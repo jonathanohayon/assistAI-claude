@@ -279,8 +279,11 @@ async function main() {
   const write = readFileSync(join(ROOT, "lib/connectors/write.ts"), "utf8");
   const create = write.slice(write.indexOf("export async function createConnector"), write.indexOf("export async function patchConnector"));
   const patchFn = write.slice(write.indexOf("export async function patchConnector"));
-  assert.ok(create.indexOf("voxPrecheck(") > 0 && create.indexOf("voxPrecheck(") < create.indexOf("db.transaction("), "create: the check runs BEFORE the transaction");
-  assert.ok(!/voxPrecheck|isTamaravoxNumber/.test(patchFn), "PATCH / test never call the check");
+  const at = (needle: string) => create.indexOf(needle);
+  assert.ok(at("lock: false, vox: null") > 0 && at("lock: false, vox: null") < at("voxCheck("), "create: the unlocked refusals run BEFORE tamaravox is asked");
+  assert.ok(at("voxCheck(") < at("db.transaction("), "create: tamaravox is asked BEFORE the transaction (no lock held)");
+  assert.ok(at("db.transaction(") < at("lock: true, vox: checked"), "create: the locked pass re-checks with the answers");
+  assert.ok(!/voxCheck|isTamaravoxNumber/.test(patchFn), "PATCH / test never call the check");
   const mod = readFileSync(join(ROOT, "lib/connectors/tamaravox-numbers.ts"), "utf8").replace(/\/\/.*$/gm, "");
   assert.ok(!/\.(json|text|arrayBuffer|blob|formData|getReader)\(/.test(mod), "the module never reads a body");
   assert.ok(!/TAMARAVOX_LOOKUP_SECRET|WORKER_SECRET|x-worker-secret/i.test(mod), "its own secret name and header, never the worker's");

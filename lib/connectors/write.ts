@@ -163,27 +163,78 @@ const VOX_UNAVAILABLE: Extract<WriteOutcome, { ok: false }> = {
   body: { error: "vox_check_unavailable", message: "Réessayez dans un instant." },
 };
 
+/** What a create would write, once every refusal before the insert passed. */
+type CreatePlan = {
+  rows: number;
+  legacy: { row: LegacyRow; numberE164: string | null } | null;
+  num: { id: string; phoneNumber: string };
+  /** The numbers this create puts on a connector: the requested one, and the converted legacy card's. */
+  numbers: string[];
+};
+
 /**
- * The tamaravox check (lib/connectors/tamaravox-numbers.ts), BEFORE the
- * transaction: no row lock is held during the HTTP call. Unlocked reads find
- * the numbers this create would put on a connector: the requested one (this
- * account's) and, when the legacy card would convert, its number too (same
- * rule). Any "unavailable" → 503, nothing written (FAIL-CLOSED);
- * "not_configured" = skipped (allowed, alerted inside the check). The
- * transaction then re-reads under the lock and refuses (503) a number that was
- * not checked here (a concurrent change between the two reads).
+ * Every create refusal before the insert, in order: account 404, the legacy
+ * acknowledgement 409, number_not_found 404 (only THIS account's number),
+ * number_in_use 409, the limits 409, then tamaravox_number 409 (last).
+ *
+ * Run twice:
+ *   1. lock: false, vox: null — UNLOCKED reads on the pool, the tamaravox step
+ *      skipped. A refusal here answers with no tamaravox call: tamaravox is
+ *      only ever asked about numbers the caller owns, on a request that would
+ *      otherwise succeed (no oracle on another account's numbers).
+ *   2. lock: true, vox: the answers — inside the transaction, the account row
+ *      locked FOR UPDATE: the same checks again (a race ends in the same
+ *      codes), plus tamaravox. A number that was not checked in between (a
+ *      concurrent change) → 503.
  */
-async function voxPrecheck(userId: string, phoneNumberId: string): Promise<Map<string, VoxCheck> | null> {
-  const [num] = await db
-    .select({ phoneNumber: phoneNumbers.phoneNumber })
+async function planCreate(
+  r: Reader,
+  opts: { lock: boolean; vox: Map<string, VoxCheck> | null },
+  a: ConnectorActor,
+  input: ConnectorCreate,
+  limits: ReturnType<typeof defaultConnectorLimits>,
+): Promise<CreatePlan> {
+  const accountQuery = r.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role }).from(users).where(eq(users.id, a.userId));
+  const [account] = opts.lock ? await accountQuery.for("update") : await accountQuery;
+  if (!account) refuse(404, { error: "not_found" });
+  const rows = await rowCount(r, a.userId);
+  const legacy = await pendingLegacy(r, a.userId, rows);
+  if (legacy && !input.acknowledgeLegacyConversion) unacknowledged(legacy.numberE164);
+
+  // The number: one of THIS account's rows (another account's = not found).
+  const [num] = await r
+    .select({ id: phoneNumbers.id, phoneNumber: phoneNumbers.phoneNumber })
     .from(phoneNumbers)
-    .where(and(eq(phoneNumbers.id, phoneNumberId), eq(phoneNumbers.userId, userId)))
+    .where(and(eq(phoneNumbers.id, input.phoneNumberId), eq(phoneNumbers.userId, a.userId)))
     .limit(1);
-  const legacy = await pendingLegacy(db, userId, await rowCount(db, userId));
-  const e164s = [...new Set([num?.phoneNumber, legacy?.numberE164].filter((x): x is string => !!x))];
-  const outcomes = await Promise.all(e164s.map((e) => isTamaravoxNumber(e)));
+  if (!num) refuse(404, { error: "number_not_found" });
+  const [held] = await r.select({ id: connectors.id }).from(connectors).where(eq(connectors.phoneNumberId, num.id)).limit(1);
+  // The legacy number is this account's oldest (pendingLegacy reads it by user id).
+  const numbers = [...new Set([num.phoneNumber, legacy?.numberE164].filter((x): x is string => !!x))];
+  if (held || legacy?.row.phoneNumberId === num.id) refuse(409, { error: "number_in_use" });
+
+  // Limits: the legacy card counts as one (it is about to become a row).
+  const can = canAddConnector({ subscriptionStatus: account!.subscriptionStatus, role: account!.role }, rows + (legacy ? 1 : 0), limits);
+  if (!can.ok) refuse(409, { error: can.reason! });
+
+  // Last, so tamaravox's answer is only ever seen on a request that would
+  // otherwise succeed: the requested number, and the converted legacy card's
+  // (the same rule).
+  if (opts.vox) {
+    const checked = opts.vox;
+    if (numbers.some((e) => !checked.has(e))) refuse(503, VOX_UNAVAILABLE.body);
+    const vox = numbers.filter((e) => checked.get(e) === "vox");
+    if (numberConflict({ e164: num.phoneNumber, connectorNumbers: [], tamaravoxNumbers: vox })) refuse(409, { error: "tamaravox_number" });
+    if (legacy?.numberE164 && vox.includes(legacy.numberE164)) refuse(409, { error: "tamaravox_number" });
+  }
+  return { rows, legacy, num: num!, numbers };
+}
+
+/** The tamaravox answers for `numbers`, or null when one is "unavailable" (→ 503, FAIL-CLOSED). */
+async function voxCheck(numbers: string[]): Promise<Map<string, VoxCheck> | null> {
+  const outcomes = await Promise.all(numbers.map((e) => isTamaravoxNumber(e)));
   if (outcomes.includes("unavailable")) return null;
-  return new Map(e164s.map((e, i) => [e, outcomes[i]]));
+  return new Map(numbers.map((e, i) => [e, outcomes[i]]));
 }
 
 async function run(fn: () => Promise<WriteOutcome>): Promise<WriteOutcome> {
@@ -218,46 +269,25 @@ async function pageAnd(userId: string, id: string | null): Promise<{ page: Conne
 export async function createConnector(a: ConnectorActor, input: ConnectorCreate, check?: CheckOptions): Promise<WriteOutcome> {
   const unsafe = await urlRefusal(input.url, check);
   if (unsafe) return unsafe;
-  const checked = await voxPrecheck(a.userId, input.phoneNumberId);
-  if (!checked) return VOX_UNAVAILABLE;
   const catalogue = await getCatalogueRow();
   const limits = catalogue.connectorLimits ?? defaultConnectorLimits();
+  // 1. Every refusal, unlocked, BEFORE tamaravox is asked (see planCreate).
+  let pre: CreatePlan | null = null;
+  const refused = await run(async () => {
+    pre = await planCreate(db, { lock: false, vox: null }, a, input, limits);
+    return { ok: true, status: 200, body: {} };
+  });
+  if (!refused.ok) return refused;
+  // 2. tamaravox, with no DB lock held during the HTTP call.
+  const checked = await voxCheck((pre as CreatePlan | null)!.numbers);
+  if (!checked) return VOX_UNAVAILABLE;
   const secret = generateConnectorSecret();
   let converted: { id: string; phoneNumberId: string | null } | null = null;
   let createdId = "";
+  // 3. The locked transaction: the same checks again, plus tamaravox's answers.
   const out = await run(async () => {
     await db.transaction(async (tx) => {
-      const account = await lockAccount(tx, a.userId);
-      if (!account) refuse(404, { error: "not_found" });
-      const rows = await rowCount(tx, a.userId);
-      const legacy = await pendingLegacy(tx, a.userId, rows);
-      if (legacy && !input.acknowledgeLegacyConversion) unacknowledged(legacy.numberE164);
-
-      // The number: one of THIS account's rows (another account's = not found).
-      const [num] = await tx
-        .select({ id: phoneNumbers.id, phoneNumber: phoneNumbers.phoneNumber })
-        .from(phoneNumbers)
-        .where(and(eq(phoneNumbers.id, input.phoneNumberId), eq(phoneNumbers.userId, a.userId)))
-        .limit(1);
-      if (!num) refuse(404, { error: "number_not_found" });
-      const [held] = await tx.select({ id: connectors.id }).from(connectors).where(eq(connectors.phoneNumberId, num.id)).limit(1);
-      // The numbers checked before the transaction must be the ones written now.
-      const written = [num.phoneNumber, legacy?.numberE164].filter((x): x is string => !!x);
-      if (written.some((e) => !checked.has(e))) refuse(503, VOX_UNAVAILABLE.body);
-      const vox = written.filter((e) => checked.get(e) === "vox");
-      const conflict = numberConflict({
-        e164: num.phoneNumber,
-        connectorNumbers: held || legacy?.row.phoneNumberId === num.id ? [num.phoneNumber] : [],
-        tamaravoxNumbers: vox,
-      });
-      if (conflict === "connector_number") refuse(409, { error: "number_in_use" });
-      if (conflict === "tamaravox_number") refuse(409, { error: "tamaravox_number" });
-      // The converted legacy card's number: the same rule.
-      if (legacy?.numberE164 && vox.includes(legacy.numberE164)) refuse(409, { error: "tamaravox_number" });
-
-      // Limits: the legacy card counts as one (it is about to become a row).
-      const can = canAddConnector({ subscriptionStatus: account!.subscriptionStatus, role: account!.role }, rows + (legacy ? 1 : 0), limits);
-      if (!can.ok) refuse(409, { error: can.reason! });
+      const { legacy, num } = await planCreate(tx, { lock: true, vox: checked }, a, input, limits);
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
       const voice = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin);
