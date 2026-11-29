@@ -105,10 +105,10 @@ export function claimRefusal(status: number, body: unknown): ClaimRefusal {
   if (status === 400 && error === "country_unavailable") return "country_unavailable";
   if (status === 400) return "invalid";
   if (status === 502 && error === "purchase_failed") return "purchase_failed";
+  if (status === 409 && error === "idempotency_conflict") return "key_conflict";
   if (status === 409) {
     const known = CLAIM_409.find((k) => k === error);
-    // The same key sent for ANOTHER connector (the attach contract): its own 409.
-    return known ?? "key_conflict";
+    return known ?? "generic";
   }
   return "generic";
 }

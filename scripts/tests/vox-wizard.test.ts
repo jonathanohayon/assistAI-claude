@@ -469,7 +469,7 @@ async function main() {
     assert.equal(g.of("claim")[0].body!.connectorId, "22222222-2222-4222-8222-222222222222", "a resumed agent claims for itself");
     assert.equal(g.of("create").length, 0, "a resumed agent is never created again");
     // The attach contract's key_conflict (the same key for another connector): terminal.
-    assert.equal(claimRefusal(409, { error: "idempotency_key_conflict" }), "key_conflict");
+    assert.equal(claimRefusal(409, { error: "idempotency_conflict" }), "key_conflict");
   }
   {
     // A taken number: the offer goes, "see another" stays; no claim on nothing.
@@ -497,7 +497,8 @@ async function main() {
     [409, "account_inactive", "account_inactive"],
     [409, "claim_in_progress", "claim_in_progress"],
     [409, "claim_released", "claim_released"],
-    [409, "something_new", "key_conflict"],
+    [409, "idempotency_conflict", "key_conflict"],
+    [409, "something_new", "generic"],
     [502, "purchase_failed", "purchase_failed"],
     [400, "country_unavailable", "country_unavailable"],
     [400, "invalid_body", "invalid"],
