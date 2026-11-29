@@ -1751,6 +1751,7 @@
     "gatePerMonth": "/ mois",
     "gateBack": "Changer de formule",
     "gateLogout": "Se déconnecter",
+    "checkoutClosed": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
     "paymentSuccess": "Paiement réussi — votre abonnement est actif.",
     "paymentFailed": "Le paiement a échoué. Merci de réessayer.",
     "paymentCancelled": "Paiement annulé.",

@@ -13,6 +13,7 @@ import {
 } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
 import { createProductsOrder, type ProductsOrderBody } from "@/lib/order-create";
+import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { productOrdersAllowed, productOrdersMode } from "@/lib/product-orders-switch";
 import { resolvePrice } from "@/lib/plan-pricing";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
@@ -54,6 +55,19 @@ export async function POST(req: NextRequest) {
       }
       const r = await createProductsOrder(guard.userId, raw as ProductsOrderBody);
       return NextResponse.json(r.body, { status: r.status });
+    }
+    // PLAN_CHECKOUT gates the legacy checkout FIRST (real HYP terminal in
+    // production; unset = off): no plan validation, no pricing read, no order
+    // row, no event, no HYP call when it refuses. Same 403 for off and for a
+    // tenant under "admin". The role is read only in "admin" mode.
+    const checkoutMode = planCheckoutMode();
+    let checkoutAdmin = false;
+    if (checkoutMode === "admin") {
+      const [me] = await db.select({ role: users.role }).from(users).where(eq(users.id, guard.userId)).limit(1);
+      checkoutAdmin = me?.role === "admin";
+    }
+    if (!planCheckoutAllowed(checkoutMode, checkoutAdmin)) {
+      return NextResponse.json({ error: "plan_checkout_off" }, { status: 403 });
     }
     const body = parsed.data;
     const { plan, period } = body;

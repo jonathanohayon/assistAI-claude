@@ -15,6 +15,7 @@ import { resolveDoor } from "@/lib/door";
 import { calls, users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
+import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { PLANS } from "@/lib/plans";
 import { currentPeriodWindow } from "@/lib/subscription";
@@ -175,6 +176,9 @@ async function DashboardShell({
       new Date(),
     ).kind === "expired";
   const gatePricing = trialOver ? await getPlanPricingMap() : null;
+  // PLAN_CHECKOUT (lib/plan-checkout-switch.ts) decided HERE: the gate only
+  // gets the boolean, never the env.
+  const planCheckoutOpen = planCheckoutAllowed(planCheckoutMode(), me?.role === "admin");
 
   const googleConnected = Boolean(me?.googleRefreshToken);
   const planMatrix = await getPlanFeatureMatrix();
@@ -208,6 +212,7 @@ async function DashboardShell({
           plans={[...PLANS]}
           paused={me?.subscriptionStatus === TRIAL_PAUSED_STATUS}
           pricing={gatePricing}
+          planCheckoutOpen={planCheckoutOpen}
           logoutAction={handleLogout}
         />
       )}

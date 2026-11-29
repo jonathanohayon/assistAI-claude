@@ -1751,6 +1751,7 @@
     "gatePerMonth": "/ month",
     "gateBack": "Change plan",
     "gateLogout": "Sign out",
+    "checkoutClosed": "Online payment opens soon. Write to us to activate your plan.",
     "paymentSuccess": "Payment successful — your subscription is active.",
     "paymentFailed": "Payment failed. Please try again.",
     "paymentCancelled": "Payment cancelled.",
