@@ -156,7 +156,8 @@ for (const r of ["app/api/dashboard/connectors/[id]/route.ts", "app/api/dashboar
 assert.match(src("app/api/dashboard/connectors/[id]/route.ts"), /export async function DELETE/, "the soft delete route");
 assert.doesNotMatch(write, /\.delete\(connectors\)/, "a connector row is never deleted (soft delete only)");
 assert.match(write, /set\(\{ deletedAt: now, phoneNumberId: null, secret: null, updatedAt: now \}\)/, "soft delete: deleted_at set, number cleared, secret wiped");
-assert.match(write, /body: \{ deletedId: id, numberKept: true, page \}/, "no release before B5: numberKept is always true");
+assert.match(write, /: \{ deletedId: id, numberKept: true, page \}/, "a number not bought through B5: numberKept true");
+assert.match(write, /\{ deletedId: id, numberKept: false, numberRelease: release === "released" \? "released" : "pending", page \}/, "B5: a claimed number is released, numberKept false");
 // Every read of the table in the write path goes through live() (deleted_at IS NULL).
 assert.equal((write.match(/eq\(connectors\.userId/g) ?? []).length, 1, "only live() filters by account");
 for (const f of ["lib/connectors/page.ts", "lib/connectors/route-load.ts"]) {
