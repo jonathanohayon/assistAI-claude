@@ -7,10 +7,14 @@ import { jsonBody } from "@/lib/connectors/route-gate";
 export const dynamic = "force-dynamic";
 
 // POST /api/dashboard/connectors/numbers/claim (B5, behind CONNECTOR_NUMBERS
-// then CONNECTORS_WRITE) { e164, country, idempotencyKey (a client UUID) }
-//   → 201 { phoneNumberId, e164 }: the number is BOUGHT and on the account;
-//   then B4's POST /api/dashboard/connectors creates the connector on it.
-// The same key again → the same result, never a second purchase.
+// then CONNECTORS_WRITE)
+//   { e164, country, idempotencyKey (a client UUID), connectorId (REQUIRED) }
+//   → 201 { phoneNumberId, e164, connectorId, connector, page }: the number is
+//   BOUGHT and attached to that connector (the caller's own, live, numberless,
+//   created first by B4's POST without a number and tested), atomically: any
+//   failure releases the number and leaves the connector numberless.
+// The same key + the same connector again → the same result, never a second
+// purchase; the same key with another connector → 409 idempotency_conflict.
 // Refusals: lib/connectors/numbers.ts claimNumber.
 export async function POST(req: NextRequest) {
   const gate = await connectorNumbersGate(req);

@@ -25,7 +25,9 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/dashboard/connectors (B4, behind CONNECTORS_WRITE) — create.
-//   { name, url, mode, phoneNumberId, voiceConfig?, enabled?, acknowledgeLegacyConversion? }
+//   { name, url, mode, phoneNumberId?, voiceConfig?, enabled?, acknowledgeLegacyConversion? }
+//   phoneNumberId absent / null → a numberless connector (it counts toward
+//   the limits); its number is attached later by POST …/numbers/claim.
 //   → 201 { connector, generatedSecret (ONCE), legacyConvertedId?, page }.
 // Refusals: lib/connectors/write.ts createConnector (codes in the PR / below).
 export async function POST(req: NextRequest) {

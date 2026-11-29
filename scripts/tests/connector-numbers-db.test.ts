@@ -4,34 +4,47 @@
 //   1. switch unset → propose / claim 404 connector_numbers_off, nothing
 //      written, the fakes never even loaded; CONNECTOR_NUMBERS=dry with
 //      CONNECTORS_WRITE unset → 404 connectors_write_off;
-//   2. dry: deterministic +1555 mock numbers, the same DB rows (sid ""),
-//      claim → B4 create → delete releases (dry), ZERO real calls: the fake
+//   2. dry, the WHOLE flow: a connector created WITHOUT a number (201; a
+//      trial's 2nd create → 409 trial_limit), tested (mocked agent), then
+//      claim { connectorId } → the number attached (connectors.phone_number_id),
+//      deterministic +1555 mock numbers, the same DB rows (sid ""), delete
+//      releases; a deleted connector → 404; ZERO real calls: the fake
 //      Twilio / LiveKit modules are never loaded;
 //   3. propose never buys; FR → 400 country_unavailable; IL ok; exclude;
 //   4. admin mode: a tenant 404, an admin the real path;
-//   5. on: claim → 201, ONE purchase + ONE trunk add; the same key again →
-//      the same result, no second purchase; a trial 2nd → 409 trial_limit;
-//      two concurrent claims (different keys) → one wins; the same key twice
-//      at once → one purchase; paid: the first included, a 2nd 409
-//      orders_closed; trial_paused → 409 account_inactive;
-//   6. failures after the purchase → released (+ the trunk entry removed),
-//      no phone_numbers row, the claim failed, 502; a failed purchase
-//      releases nothing;
+//   5. on: claim → 201, ONE purchase + ONE trunk add, the connector numbered;
+//      the same key + connector again → the same result, no second purchase;
+//      the same key with another connector → 409 idempotency_conflict; a
+//      numbered connector → 409 connector_has_number; two concurrent claims
+//      for ONE connector (different keys) → exactly one number bought, the
+//      other 409; the same key twice at once → one purchase; paid: the first
+//      included, a 2nd create 409 orders_closed, a 2nd number 409
+//      extra_number_unavailable; trial_paused → 409 account_inactive;
+//   6. failures after the purchase (trunk, DB, the connector gone at attach
+//      time) → released (+ the trunk entry removed), no phone_numbers row,
+//      the claim failed, the connector live and numberless, 502; a failed
+//      purchase releases nothing;
 //   7. DELETE: a B5-claimed number released (Twilio release once, LiveKit
 //      removal once), numberKept false, its row gone; a non-claimed number
 //      kept (numberKept true, no call); a failed release → 200, numberKept
 //      false, numberRelease "pending", ONE admin alert naming the claim id
 //      only, the number can't be attached (409 number_releasing), the
 //      cleanup retries it → released;
-//   8. sites: a claimed number attached by its claimer on the same site →
-//      201; the claim's site ≠ the account's → 409 number_wrong_site; another
-//      user → 404 number_not_found;
+//   8. ownership + sites: another user's connector → 404 not_found (nothing
+//      claimed); B4's attach of an existing claimed number: same site → 201,
+//      the claim's site ≠ the account's → 409 number_wrong_site, another user
+//      → 404 number_not_found (the claim's own site refusal is defence in
+//      depth, unit-tested: a connector's site is its owner's);
 //   9. the cleanup: an unattached claim past 24 h → released; an attached
 //      one kept; a pending claim past 1 h with no row → failed + alert.
 // Provoked DB states (declared): users.subscription_status flipped to
-// 'canceled' so a FIRST connector becomes deletable (B4's rule); one claim's
-// site flipped to 'reception' (the cross-site case); claims' created_at moved
-// back (the cleanup delays); one pending claim inserted directly (a crash).
+// 'canceled' so a FIRST connector becomes deletable (B4's rule) and back;
+// one claim's site flipped to 'reception' (the cross-site case); two
+// connectors' phone_number_id cleared (a claimed number left unattached: the
+// cross-site attach and the cleanup cases); claims' created_at moved back
+// (the cleanup delays); one pending claim inserted directly (a crash); one
+// connector soft-deleted INSIDE the claim's success transaction (rolled back
+// with it: the attach-time failure).
 // Plain `npm test` skips it. Run it with:  bash scripts/connector-numbers-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 // Mock data only (example.com / example.test, +1555 / +97235550…).
@@ -99,8 +112,10 @@ async function main() {
   const claimRoute = await import("../../app/api/dashboard/connectors/numbers/claim/route");
   const collection = await import("../../app/api/dashboard/connectors/route");
   const item = await import("../../app/api/dashboard/connectors/[id]/route");
+  const testRoute = await import("../../app/api/dashboard/connectors/[id]/test/route");
   const cron = await import("../../app/api/cron/connector-numbers/route");
   const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
+  const { claimAttachDeps } = await import("../../lib/connectors/numbers");
   const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
 
   const alerts: Array<{ key: string; subject: string; body: string }> = [];
@@ -152,6 +167,32 @@ async function main() {
         }),
       ),
     );
+  /** A connector WITHOUT a number (the agent first; its number attached by the claim). */
+  const createDraft = async (k: number) =>
+    res(
+      await collection.POST(
+        new NextRequest("http://localhost/api/dashboard/connectors", {
+          method: "POST",
+          body: JSON.stringify({ name: `Bot ${k}`, url: `https://bot${k}.example.com/hook`, mode: "lead" }),
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+  const draftId = (r: { status: number; body: Json }) => {
+    assert.equal(r.status, 201, `numberless create → 201 (${JSON.stringify(r.body)})`);
+    return (r.body.connector as Json).id as string;
+  };
+  const claimFor = (connectorId: string, e164: string, k: number, country = "IL") => claim({ e164, country, idempotencyKey: key(k), connectorId });
+  const testConn = async (cid: string) =>
+    res(
+      await testRoute.POST(new NextRequest(`http://localhost/api/dashboard/connectors/${cid}/test`, { method: "POST", body: "{}", headers: { "content-type": "application/json" } }), {
+        params: Promise.resolve({ id: cid }),
+      }),
+    );
+  const connOf = async (cid: string) =>
+    (await rows<{ phone_number_id: string | null; deleted_at: Date | null }>(sql`SELECT phone_number_id, deleted_at FROM connectors WHERE id = ${cid}`))[0];
+  const agentTests = () => ((globalThis as { __agentTests?: Array<{ url: string }> }).__agentTests ??= []);
+  const nextSid = () => `PNfake${String(fake.sidSeq + 1).padStart(4, "0")}`;
   const del = async (cid: string) =>
     res(await item.DELETE(new NextRequest(`http://localhost/api/dashboard/connectors/${cid}`, { method: "DELETE" }), { params: Promise.resolve({ id: cid }) }));
   const runCron = async () => {
@@ -203,7 +244,7 @@ async function main() {
   const before = await snapshot();
   for (const who of [ADMIN, TV]) {
     as(who);
-    for (const r of [await proposeNum("IL"), await proposeNum("FR"), await claim({ e164: IL(1), country: "IL", idempotencyKey: key(1) })]) {
+    for (const r of [await proposeNum("IL"), await proposeNum("FR"), await claim({ e164: IL(1), country: "IL", idempotencyKey: key(1), connectorId: id(0xc1) })]) {
       assert.deepEqual([r.status, r.body], [404, { error: "connector_numbers_off" }], "CONNECTOR_NUMBERS unset → 404 connector_numbers_off");
     }
   }
@@ -225,7 +266,7 @@ async function main() {
   assert.deepEqual([fake.loaded, fake.calls, network], [[], [], []], "switch off: no provider module loaded, no call, no network");
   console.log("ok: switch off (404 connector_numbers_off, nothing written, nothing called)");
 
-  // ── 2. Dry: mock numbers, same rows, zero real calls ──────────────────
+  // ── 2. Dry: the whole flow (create → test → claim → delete), zero real calls ─
   setEnv("CONNECTOR_NUMBERS", "dry");
   setEnv("CONNECTORS_WRITE", "on");
   as(TV);
@@ -237,29 +278,46 @@ async function main() {
   assert.deepEqual(await proposeNum(undefined), { status: 400, body: { error: "country_unavailable" } });
   assert.equal(await n(sql`SELECT count(*) AS n FROM connector_number_claims`), 0, "propose never claims");
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE user_id = ${TV}`), 0, "propose never buys");
+  // The agent first: a numberless connector, tested, THEN its number.
+  const tvDraft = await createDraft(1);
+  assert.equal(tvDraft.status, 201, "dry: a connector created without a number");
+  const tvConn = draftId(tvDraft);
+  assert.equal((await connOf(tvConn)).phone_number_id, null, "numberless");
+  assert.deepEqual(await createDraft(2), { status: 409, body: { error: "trial_limit" } }, "the numberless 1st counts: a trial's 2nd create → 409 trial_limit");
+  agentTests().length = 0;
+  const tvTest = await testConn(tvConn);
+  assert.deepEqual([tvTest.status, tvTest.body.ok], [200, true], "the test works on the numberless connector (mocked agent)");
+  assert.deepEqual(agentTests().map((t) => t.url), ["https://bot1.example.com/hook"]);
   assert.deepEqual(
-    await claim({ e164: IL(1), country: "IL", idempotencyKey: key(0x10) }),
+    await claim({ e164: "+15559720001", country: "IL", idempotencyKey: key(0x10) }),
+    { status: 400, body: { error: "invalid_body", fields: ["connectorId"] } },
+    "the claim needs its connectorId",
+  );
+  assert.deepEqual(
+    await claimFor(tvConn, IL(1), 0x10),
     { status: 400, body: { error: "invalid_body", fields: ["e164"] } },
     "dry: a real-looking number is not a dry mock",
   );
-  const dc = await claim({ e164: "+15559720001", country: "IL", idempotencyKey: key(0x11) });
+  const dc = await claimFor(tvConn, "+15559720001", 0x11);
   assert.equal(dc.status, 201, "dry claim → 201");
   const [dryRow] = await numbersOf(TV);
-  assert.deepEqual(dc.body, { phoneNumberId: dryRow.id, e164: "+15559720001" });
+  assert.deepEqual([dc.body.phoneNumberId, dc.body.e164, dc.body.connectorId], [dryRow.id, "+15559720001", tvConn]);
+  assert.equal((dc.body.connector as Json).numberE164, "+15559720001", "the answer carries the numbered connector");
+  assert.ok(Array.isArray((dc.body.page as Json).connectors), "…and the page");
+  assert.equal((await connOf(tvConn)).phone_number_id, dryRow.id, "the number attached: the connector now has phone_number_id");
   assert.deepEqual([dryRow.phone_number, dryRow.twilio_sid, dryRow.country_code, dryRow.label], ["+15559720001", "", "IL", "Agent"], "dry: the same phone_numbers row, no Twilio SID");
   const [dryClaim] = await claimsOf(TV);
   assert.deepEqual([dryClaim.status, dryClaim.provider, dryClaim.site, dryClaim.phone_number_id], ["active", "dry", "vox", dryRow.id], "the claim: active, dry, the claimer's site");
   assert.deepEqual((await proposeNum("IL")).body, { number: { e164: "+15559720002", label: "Mock" } }, "a taken mock number is never proposed again");
-  const dCreate = await createConnector(dryRow.id, 1);
-  assert.equal(dCreate.status, 201, "B4 creates the connector on the claimed number (same user, same site)");
-  const dConn = (dCreate.body.connector as Json).id as string;
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${TV}`); // provoked: the first connector becomes deletable
-  const dDel = await del(dConn);
+  const dDel = await del(tvConn);
   assert.deepEqual([dDel.status, dDel.body.numberKept, dDel.body.numberRelease], [200, false, "released"], "dry: the claimed number released on delete");
   assert.equal((await numbersOf(TV)).length, 0, "its phone_numbers row is gone");
   assert.equal((await claimsOf(TV))[0].status, "released");
+  await db.execute(sql`UPDATE users SET subscription_status = 'trialing' WHERE id = ${TV}`); // provoked back
+  assert.deepEqual(await claimFor(tvConn, "+15559720002", 0x12), { status: 404, body: { error: "not_found" } }, "a deleted connector → 404 not_found");
   assert.deepEqual([fake.loaded, fake.calls, network], [[], [], []], "dry: the fake Twilio / LiveKit modules were NEVER loaded, no call, no network");
-  console.log("ok: dry (mock +1555 numbers, same rows, release on delete, zero real calls, no client loaded)");
+  console.log("ok: dry (create numberless → test → claim attaches → delete releases; zero real calls, no client loaded)");
 
   // ── 3/4. Admin mode, then on ───────────────────────────────────────────
   fake.available = ["+15550009999", IL(1), IL(2), IL(3), IL(4), IL(5), IL(6), IL(7), IL(8), IL(9), IL(10), IL(11), IL(12), IL(13), IL(14), IL(15), IL(16), IL(17), IL(18), IL(19), IL(20)];
@@ -277,121 +335,152 @@ async function main() {
   as(T2);
   assert.deepEqual((await proposeNum("IL", { exclude: `${IL(1)},${IL(2)}` })).body, { number: { e164: IL(3), label: "Mock City" } }, "exclude several");
   assert.equal(purchases(), 0, "propose never buys");
-  const c1 = await claim({ e164: IL(1), country: "IL", idempotencyKey: key(0x21) });
-  assert.equal(c1.status, 201, "on: claim → 201");
+  const t2Conn = draftId(await createDraft(3));
+  const c1 = await claimFor(t2Conn, IL(1), 0x21);
+  assert.equal(c1.status, 201, "on: claim { connectorId } → 201");
   const [t2Num] = await numbersOf(T2);
-  assert.deepEqual(c1.body, { phoneNumberId: t2Num.id, e164: IL(1) });
+  assert.deepEqual([c1.body.phoneNumberId, c1.body.e164, c1.body.connectorId], [t2Num.id, IL(1), t2Conn]);
+  assert.equal((await connOf(t2Conn)).phone_number_id, t2Num.id, "the number attached to the connector");
   assert.deepEqual([t2Num.twilio_sid.startsWith("PNfake"), t2Num.country_code], [true, "IL"]);
   assert.deepEqual(fake.calls.filter((c) => !c.startsWith("search")), [`purchase ${IL(1)}`, `trunk+ ${IL(1)}`], "ONE purchase (no explicit trunkSid), ONE LiveKit add");
-  const c1again = await claim({ e164: IL(1), country: "IL", idempotencyKey: key(0x21) });
-  assert.deepEqual(c1again, c1, "the same key → the same result");
-  const c1other = await claim({ e164: IL(5), country: "IL", idempotencyKey: key(0x21).toUpperCase() });
-  assert.deepEqual(c1other, c1, "the same key (any case, any body) → the same result, never a second purchase");
+  const c1again = await claimFor(t2Conn, IL(1), 0x21);
+  assert.deepEqual(c1again, c1, "the same key + the same connector → the same result");
+  const c1other = await claim({ e164: IL(5), country: "IL", idempotencyKey: key(0x21).toUpperCase(), connectorId: t2Conn.toUpperCase() });
+  assert.deepEqual(c1other, c1, "the same key + connector (any case, any number) → the same result, never a second purchase");
+  assert.deepEqual(await claimFor(id(0xc0ffee), IL(5), 0x21), { status: 409, body: { error: "idempotency_conflict" } }, "the same key with ANOTHER connector → 409 idempotency_conflict");
   assert.equal(purchases(), 1, "idempotent: still one purchase");
-  const c2 = await claim({ e164: IL(2), country: "IL", idempotencyKey: key(0x22) });
-  assert.deepEqual([c2.status, c2.body], [409, { error: "trial_limit" }], "a trial 2nd number → 409 trial_limit");
-  assert.deepEqual(await claim({ e164: "+33612345678", country: "FR", idempotencyKey: key(0x23) }), { status: 400, body: { error: "country_unavailable" } }, "claim FR → 400 country_unavailable");
-  assert.deepEqual(await claim({ e164: "+15550009999", country: "IL", idempotencyKey: key(0x24) }), { status: 400, body: { error: "invalid_body", fields: ["e164"] } }, "a number outside the country's prefix");
+  assert.deepEqual(await claimFor(t2Conn, IL(2), 0x22), { status: 409, body: { error: "connector_has_number" } }, "an already numbered connector → 409 connector_has_number");
+  assert.deepEqual(await claimFor(t2Conn, "+33612345678", 0x23, "FR"), { status: 400, body: { error: "country_unavailable" } }, "claim FR → 400 country_unavailable");
+  assert.deepEqual(await claimFor(t2Conn, "+15550009999", 0x24), { status: 400, body: { error: "invalid_body", fields: ["e164"] } }, "a number outside the country's prefix");
   assert.equal(purchases(), 1);
-  console.log("ok: admin mode + on (propose never buys; claim 201; idempotent; trial 2nd refused; FR refused)");
+  console.log("ok: admin mode + on (propose never buys; claim attaches; idempotent; other connector 409; numbered 409; FR refused)");
 
-  // Two concurrent claims, different keys → one wins.
+  // Two concurrent claims for the SAME connector, different keys → ONE number bought.
   as(TC);
-  const [ca, cb] = await Promise.all([
-    claim({ e164: IL(3), country: "IL", idempotencyKey: key(0x31) }),
-    claim({ e164: IL(4), country: "IL", idempotencyKey: key(0x32) }),
-  ]);
-  assert.deepEqual([ca.status, cb.status].sort(), [201, 409], "two concurrent claims: one wins");
-  assert.equal([ca, cb].find((r) => r.status === 409)!.body.error, "trial_limit");
-  assert.equal((await numbersOf(TC)).length, 1, "one number bought");
+  const tcConn = draftId(await createDraft(4));
+  const [ca, cb] = await Promise.all([claimFor(tcConn, IL(3), 0x31), claimFor(tcConn, IL(4), 0x32)]);
+  assert.deepEqual([ca.status, cb.status].sort(), [201, 409], "two concurrent claims for one connector: one wins");
+  const lost = [ca, cb].find((r) => r.status === 409)!;
+  assert.ok(["claim_in_progress", "connector_has_number"].includes(lost.body.error!), `the other: 409 (${lost.body.error})`);
+  assert.equal((await numbersOf(TC)).length, 1, "exactly one number bought");
   assert.equal(purchases(), 2);
+  assert.equal((await connOf(tcConn)).phone_number_id, (await numbersOf(TC))[0].id, "the connector holds the one bought");
   // The same key twice at once → one purchase.
   as(TK);
-  const same = await Promise.all([1, 2].map(() => claim({ e164: IL(6), country: "IL", idempotencyKey: key(0x41) })));
+  const tkConn = draftId(await createDraft(5));
+  const same = await Promise.all([1, 2].map(() => claimFor(tkConn, IL(6), 0x41)));
   assert.equal(purchases(), 3, "the same key concurrently: ONE purchase");
   assert.ok(same.some((r) => r.status === 201), "one of them 201");
   for (const r of same) assert.ok(r.status === 201 || (r.status === 409 && r.body.error === "claim_in_progress"), `the other: the same 201 or 409 claim_in_progress (${r.status})`);
-  const settled = await claim({ e164: IL(6), country: "IL", idempotencyKey: key(0x41) });
+  const settled = await claimFor(tkConn, IL(6), 0x41);
   assert.deepEqual(settled, same.find((r) => r.status === 201), "a retry after → the same result");
-  console.log("ok: concurrency (different keys: one wins; same key: one purchase)");
+  console.log("ok: concurrency (one connector, different keys: one number; same key: one purchase)");
 
-  // Paid: the first included, a 2nd refused (B6).
+  // Paid: the first included; a 2nd connector, a 2nd number refused (B6).
   as(PAID);
-  const pc = await claim({ e164: IL(7), country: "IL", idempotencyKey: key(0x51) });
+  const paidConn = draftId(await createDraft(7));
+  const pc = await claimFor(paidConn, IL(7), 0x51);
   assert.equal(pc.status, 201, "paid: the first number is included");
-  assert.deepEqual(await claim({ e164: IL(8), country: "IL", idempotencyKey: key(0x52) }), { status: 409, body: { error: "orders_closed" } }, "paid 2nd, PRODUCT_ORDERS off → orders_closed");
+  assert.deepEqual(await createDraft(8), { status: 409, body: { error: "orders_closed" } }, "paid 2nd create, PRODUCT_ORDERS off → orders_closed");
   setEnv("PRODUCT_ORDERS", "on");
-  assert.deepEqual(await claim({ e164: IL(8), country: "IL", idempotencyKey: key(0x53) }), { status: 409, body: { error: "extra_number_unavailable" } }, "paid 2nd, orders open → extra_number_unavailable (B6)");
+  const paid2Conn = draftId(await createDraft(9));
+  assert.deepEqual(await claimFor(paid2Conn, IL(8), 0x53), { status: 409, body: { error: "extra_number_unavailable" } }, "a 2nd number, orders open → extra_number_unavailable (B6)");
+  assert.equal((await connOf(paid2Conn)).phone_number_id, null, "…the connector stays numberless");
   setEnv("PRODUCT_ORDERS", null);
   as(PAUSED);
-  assert.deepEqual(await claim({ e164: IL(8), country: "IL", idempotencyKey: key(0x54) }), { status: 409, body: { error: "account_inactive" } }, "trial_paused → account_inactive");
+  const pausedConn = draftId(await createDraft(10));
+  assert.deepEqual(await claimFor(pausedConn, IL(8), 0x54), { status: 409, body: { error: "account_inactive" } }, "trial_paused → account_inactive");
   assert.equal(purchases(), 4);
   console.log("ok: limits (paid: first included, 2nd refused; paused refused)");
 
-  // ── 6. Failures after the purchase → released, no row ─────────────────
+  // ── 6. Failures after the purchase → released, no row, connector numberless ─
   as(ROLL);
+  const rollConn = draftId(await createDraft(11));
+  const numberless = async () => {
+    const c = await connOf(rollConn);
+    assert.deepEqual([c.phone_number_id, c.deleted_at], [null, null], "the connector stays live and numberless");
+  };
   fake.calls.length = 0;
   fake.fail.addToTrunk = true;
-  const r1 = await claim({ e164: IL(9), country: "IL", idempotencyKey: key(0x61) });
+  const sid5 = nextSid();
+  const r1 = await claimFor(rollConn, IL(9), 0x61);
   fake.fail.addToTrunk = false;
   assert.deepEqual([r1.status, r1.body], [502, { error: "purchase_failed" }], "trunk failure → 502 purchase_failed");
-  assert.deepEqual(fake.calls, [`purchase ${IL(9)}`, `trunk+ ${IL(9)}`, "release PNfake0005"], "released (not trunked: no trunk removal)");
+  assert.deepEqual(fake.calls, [`purchase ${IL(9)}`, `trunk+ ${IL(9)}`, `release ${sid5}`], "released (not trunked: no trunk removal)");
   assert.equal((await numbersOf(ROLL)).length, 0, "no phone_numbers row");
+  await numberless();
   assert.equal((await claimsOf(ROLL))[0].status, "failed");
-  assert.deepEqual(await claim({ e164: IL(9), country: "IL", idempotencyKey: key(0x61) }), r1, "the failed key replayed → the same 502, no purchase");
+  assert.deepEqual(await claimFor(rollConn, IL(9), 0x61), r1, "the failed key replayed → the same 502, no purchase");
   assert.equal(fake.calls.length, 3);
   // A DB failure after the trunk: the purchase answers a number already on another account (UNIQUE).
   fake.calls.length = 0;
   fake.purchaseAnswers = IL(1);
-  const r2 = await claim({ e164: IL(10), country: "IL", idempotencyKey: key(0x62) });
+  const sid6 = nextSid();
+  const r2 = await claimFor(rollConn, IL(10), 0x62);
   fake.purchaseAnswers = undefined;
   assert.deepEqual([r2.status, r2.body.error], [502, "purchase_failed"]);
-  assert.deepEqual(fake.calls, [`purchase ${IL(10)}`, `trunk+ ${IL(1)}`, `trunk- ${IL(1)}`, "release PNfake0006"], "DB failure → trunk entry removed, number released");
+  assert.deepEqual(fake.calls, [`purchase ${IL(10)}`, `trunk+ ${IL(1)}`, `trunk- ${IL(1)}`, `release ${sid6}`], "DB failure → trunk entry removed, number released");
   assert.equal((await numbersOf(ROLL)).length, 0, "no row");
+  await numberless();
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE phone_number = ${IL(1)}`), 1, "the other account's row untouched");
   // A failed purchase releases nothing.
   fake.calls.length = 0;
   fake.fail.purchase = true;
-  const r3 = await claim({ e164: IL(11), country: "IL", idempotencyKey: key(0x63) });
+  const r3 = await claimFor(rollConn, IL(11), 0x63);
   fake.fail.purchase = false;
   assert.deepEqual([r3.status, fake.calls], [502, [`purchase ${IL(11)}`]], "a failed purchase: nothing to release");
   // Release failing during a rollback → one alert naming the claim id only.
   fake.calls.length = 0;
   fake.fail.addToTrunk = true;
   fake.fail.release = true;
-  const r4 = await claim({ e164: IL(12), country: "IL", idempotencyKey: key(0x64) });
+  const r4 = await claimFor(rollConn, IL(12), 0x64);
   fake.fail.addToTrunk = false;
   fake.fail.release = false;
   assert.equal(r4.status, 502);
+  // The connector deleted while the number was being bought: the attach finds
+  // no live numberless row (here: soft-deleted inside the success transaction,
+  // so the delete rolls back with it) → the whole claim rolls back, released.
+  const realAttach = claimAttachDeps.attach;
+  claimAttachDeps.attach = async (tx, t) => {
+    await tx.execute(sql`UPDATE connectors SET deleted_at = now() WHERE id = ${t.connectorId}`);
+    return realAttach(tx, t);
+  };
+  fake.calls.length = 0;
+  const sidA = nextSid();
+  const rA = await claimFor(rollConn, IL(20), 0x66);
+  claimAttachDeps.attach = realAttach;
+  assert.deepEqual([rA.status, rA.body], [502, { error: "purchase_failed" }], "the connector no longer numberless at attach time → 502");
+  assert.deepEqual(fake.calls, [`purchase ${IL(20)}`, `trunk+ ${IL(20)}`, `trunk- ${IL(20)}`, `release ${sidA}`], "bought → trunk entry removed → released");
+  assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE phone_number = ${IL(20)}`), 0, "no phone_numbers row");
+  await numberless();
   const rollClaims = await claimsOf(ROLL);
-  assert.deepEqual(rollClaims.map((c) => c.status), ["failed", "failed", "failed", "failed"], "every failed claim recorded failed; none uses a slot");
+  assert.deepEqual(rollClaims.map((c) => c.status), ["failed", "failed", "failed", "failed", "failed"], "every failed claim recorded failed; none uses a slot");
   const rollAlert = alerts.find((a) => a.key === `connector_number_release_failed:${rollClaims[3].id}`);
   assert.ok(rollAlert && rollAlert.body.includes(rollClaims[3].id) && !rollAlert.body.includes(IL(12)) && !rollAlert.body.includes(ROLL), "the alert names the claim id only");
-  // After failures the trial slot is still free.
-  const r5 = await claim({ e164: IL(13), country: "IL", idempotencyKey: key(0x65) });
+  // After failures the connector can still get its number.
+  const r5 = await claimFor(rollConn, IL(13), 0x65);
   assert.equal(r5.status, 201, "failed claims never use a slot");
-  console.log("ok: rollback (released + no row, failed claim, replay identical, alert = claim id only)");
+  assert.equal((await connOf(rollConn)).phone_number_id, r5.body.phoneNumberId);
+  console.log("ok: rollback (released + no row + connector numberless, failed claim, replay identical, alert = claim id only)");
 
   // ── 7. DELETE releases a B5-claimed number ─────────────────────────────
   as(PAID);
   const paidNum = pc.body.phoneNumberId as string;
-  const pCreate = await createConnector(paidNum, 7);
-  assert.equal(pCreate.status, 201);
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${PAID}`); // provoked: first connector deletable
   fake.calls.length = 0;
   const [paidClaim] = await claimsOf(PAID);
-  const pDel = await del((pCreate.body.connector as Json).id as string);
+  const pDel = await del(paidConn);
   assert.deepEqual([pDel.status, pDel.body.numberKept, pDel.body.numberRelease], [200, false, "released"], "B5 number: numberKept false");
   assert.deepEqual(fake.calls, [`release ${paidClaim.twilio_sid}`, `trunk- ${IL(7)}`], "Twilio release ONCE, LiveKit removal ONCE");
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${paidNum}`), 0, "its phone_numbers row deleted");
   const [paidAfter] = await claimsOf(PAID);
   assert.deepEqual([paidAfter.status, paidAfter.released_at !== null], ["released", true]);
-  assert.deepEqual(await claim({ e164: IL(7), country: "IL", idempotencyKey: key(0x51) }), { status: 409, body: { error: "claim_released" } }, "a released claim's key → claim_released");
+  assert.deepEqual(await claimFor(paidConn, IL(7), 0x51), { status: 409, body: { error: "claim_released" } }, "a released claim's key → claim_released");
 
   // A non-claimed number is kept.
   as(PAID3);
   const kCreate = await createConnector(RECEPTION_NUM, 70);
-  assert.equal(kCreate.status, 201);
+  assert.equal(kCreate.status, 201, "a create on an existing number: unchanged");
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${PAID3}`); // provoked
   fake.calls.length = 0;
   const kDel = await del((kCreate.body.connector as Json).id as string);
@@ -401,16 +490,15 @@ async function main() {
 
   // A failed release → 200, an alert, retried by the cleanup.
   as(PAID2);
-  const f = await claim({ e164: IL(14), country: "IL", idempotencyKey: key(0x71) });
+  const fConn = draftId(await createDraft(14));
+  const f = await claimFor(fConn, IL(14), 0x71);
   assert.equal(f.status, 201);
   const fNum = f.body.phoneNumberId as string;
-  const fCreate = await createConnector(fNum, 14);
-  assert.equal(fCreate.status, 201);
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${PAID2}`); // provoked
   fake.calls.length = 0;
   fake.fail.release = true;
   const alertsBefore = alerts.length;
-  const fDel = await del((fCreate.body.connector as Json).id as string);
+  const fDel = await del(fConn);
   assert.deepEqual([fDel.status, fDel.body.numberKept, fDel.body.numberRelease], [200, false, "pending"], "a failed release never fails the DELETE");
   const [fClaim] = await claimsOf(PAID2);
   assert.equal(fClaim.status, "releasing", "left releasing for the retry");
@@ -429,52 +517,63 @@ async function main() {
   console.log("ok: DELETE (claimed released once, numberKept false; non-claimed kept; failed release → 200 + alert + retry)");
 
   // The VP's real-test path, on the fakes: an admin account with a first
-  // connector on an existing number claims ONE more (PRODUCT_ORDERS=admin),
-  // attaches it as its 2nd connector, deletes it → released.
+  // connector on an existing number creates a 2nd one WITHOUT a number
+  // (PRODUCT_ORDERS=admin), tests it, claims its number, deletes it → released.
   setEnv("CONNECTOR_NUMBERS", "admin");
   setEnv("PRODUCT_ORDERS", "admin");
   as(ADMIN);
   const ADMIN_NUM = id(0x7ad);
   await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, twilio_sid, country_code) VALUES (${ADMIN_NUM}, ${ADMIN}, '+15550000701', '', 'PNmockadmin', 'IL')`);
   assert.equal((await createConnector(ADMIN_NUM, 80)).status, 201, "the admin's first connector, on its existing number");
+  const adminConn = draftId(await createDraft(81));
+  assert.equal((await testConn(adminConn)).body.ok, true, "tested before its number");
   fake.calls.length = 0;
-  const ac = await claim({ e164: IL(19), country: "IL", idempotencyKey: key(0xa1) });
+  const ac = await claimFor(adminConn, IL(19), 0xa1);
   assert.equal(ac.status, 201, "admin account: a number past the first (orders admin)");
-  const aCreate = await createConnector(ac.body.phoneNumberId as string, 81);
-  assert.equal(aCreate.status, 201);
-  const aDel = await del((aCreate.body.connector as Json).id as string);
+  const aDel = await del(adminConn);
   assert.deepEqual([aDel.status, aDel.body.numberKept, aDel.body.numberRelease], [200, false, "released"], "the 2nd connector deleted → its number released");
   const [aClaim] = await claimsOf(ADMIN);
   assert.deepEqual(fake.calls, [`purchase ${IL(19)}`, `trunk+ ${IL(19)}`, `release ${aClaim.twilio_sid}`, `trunk- ${IL(19)}`], "buy → trunk → release → trunk removal, once each");
   setEnv("PRODUCT_ORDERS", null);
   setEnv("CONNECTOR_NUMBERS", "on");
-  console.log("ok: the VP test path (admin: existing first connector, claim, attach, delete → released)");
+  console.log("ok: the VP test path (admin: existing first connector, numberless 2nd, test, claim, delete → released)");
 
-  // ── 8. Sites ───────────────────────────────────────────────────────────
+  // ── 8. Ownership and sites ─────────────────────────────────────────────
   as(SITE);
-  const s1 = await claim({ e164: IL(15), country: "IL", idempotencyKey: key(0x81) });
+  const siteConn = draftId(await createDraft(15));
+  as(OTHER);
+  assert.deepEqual(await claimFor(siteConn, IL(15), 0x80), { status: 404, body: { error: "not_found" } }, "another user's connector → 404 not_found");
+  assert.equal(await n(sql`SELECT count(*) AS n FROM connector_number_claims WHERE user_id = ${OTHER}`), 0, "…nothing claimed");
+  as(SITE);
+  const s1 = await claimFor(siteConn, IL(15), 0x81);
   assert.equal(s1.status, 201);
   const sNum = s1.body.phoneNumberId as string;
   assert.equal((await claimsOf(SITE))[0].site, "vox", "the claim records the claimer's site");
+  // B4's attach of an existing claimed number keeps B5's site rules.
+  await db.execute(sql`UPDATE connectors SET phone_number_id = NULL WHERE id = ${siteConn}`); // provoked: the claimed number unattached
   await db.execute(sql`UPDATE connector_number_claims SET site = 'reception' WHERE user_id = ${SITE}`); // provoked: cross-site
   assert.deepEqual(await createConnector(sNum, 16), { status: 409, body: { error: "number_wrong_site" } }, "a claim of another site → 409 number_wrong_site");
   await db.execute(sql`UPDATE connector_number_claims SET site = 'vox' WHERE user_id = ${SITE}`);
   as(OTHER);
   assert.deepEqual(await createConnector(sNum, 17), { status: 404, body: { error: "number_not_found" } }, "another user's claimed number → 404 number_not_found");
   as(SITE);
+  setEnv("PRODUCT_ORDERS", "on");
   assert.equal((await createConnector(sNum, 18)).status, 201, "same user, same site → 201");
-  console.log("ok: sites (cross-site 409 number_wrong_site; another user 404; same site 201)");
+  setEnv("PRODUCT_ORDERS", null);
+  console.log("ok: ownership + sites (another user's connector 404; cross-site 409 number_wrong_site; another user 404; same site 201)");
 
   // ── 9. The cleanup ─────────────────────────────────────────────────────
   as(CLEAN);
-  const u1 = await claim({ e164: IL(16), country: "IL", idempotencyKey: key(0x91) });
+  const cleanConn = draftId(await createDraft(16));
+  const u1 = await claimFor(cleanConn, IL(16), 0x91);
+  await db.execute(sql`UPDATE connectors SET phone_number_id = NULL WHERE id = ${cleanConn}`); // provoked: an unattached claimed number
   as(CLEAN2);
-  const u2 = await claim({ e164: IL(17), country: "IL", idempotencyKey: key(0x92) });
-  assert.equal((await createConnector(u2.body.phoneNumberId as string, 17)).status, 201);
+  const clean2Conn = draftId(await createDraft(17));
+  assert.equal((await claimFor(clean2Conn, IL(17), 0x92)).status, 201);
   await db.execute(sql`UPDATE connector_number_claims SET created_at = now() - interval '25 hours' WHERE user_id IN (${CLEAN}, ${CLEAN2})`); // provoked: past 24 h
   const stuckId = id(0x9ff);
   await db.execute(sql`INSERT INTO connector_number_claims (id, user_id, site, idempotency_key, e164, country_code, provider, status, created_at)
-    VALUES (${stuckId}, ${CLEAN}, 'vox', ${key(0x93)}, ${IL(18)}, 'IL', 'twilio', 'pending', now() - interval '2 hours')`); // provoked: a crashed claim
+    VALUES (${stuckId}, ${CLEAN}, 'vox', ${`${key(0x93)}:${cleanConn}`}, ${IL(18)}, 'IL', 'twilio', 'pending', now() - interval '2 hours')`); // provoked: a crashed claim
   fake.calls.length = 0;
   const cleaned = await runCron();
   assert.equal(cleaned.status, 200);

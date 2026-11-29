@@ -33,6 +33,10 @@
 //      the empty state, willConvert false, PATCH legacy 404, a POST never
 //      converts; never converted → today's legacy; created then deleted on
 //      an account without a legacy agent → reception.
+//  12. a create WITHOUT a number → 201 (secret once, enabled, tamaravox not
+//      asked), it counts toward the limits (a trial's 2nd create → 409
+//      trial_limit), the test works on it, PATCH phoneNumberId stays 400
+//      number_not_editable, it never routes.
 // Plain `npm test` skips it. Run it with:  bash scripts/connectors-write-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 // Mock data only (example.com / example.test, +1555). No network: fetch and
@@ -681,6 +685,38 @@ async function main() {
   assert.deepEqual(await routeOf(OTHER, e164(40)), { kind: "reception" }, "no legacy agent, created then deleted → reception");
   assert.deepEqual([(await get()).body.connectors, (await get()).body.legacyConversion], [[], { willConvert: false, numberE164: null }]);
   console.log("ok: ever had a row → no legacy again (reception everywhere, empty state, no conversion); never → legacy");
+
+  // ── 12. A connector WITHOUT a number (the agent first, its number last) ─
+  // A fresh trialing account with no number and no legacy agent.
+  const DRAFT = id(0x46);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
+    VALUES (${DRAFT}, 'draft@connectors-write.example.test', 'x', 'user', 'premium', 'trialing', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language) VALUES (${DRAFT}, 'mock', '', ${tools(false, "lead", null)}::jsonb, 'en')`);
+  as(DRAFT);
+  voxSeen.length = 0;
+  const draftBody = { name: "Draft bot", url: "https://draft.example.com/hook", mode: "voice" };
+  const d1 = await post(draftBody);
+  assert.equal(d1.status, 201, "a create without a number → 201");
+  assert.equal(typeof d1.body.generatedSecret, "string", "the secret generated as today (once)");
+  const [dRow] = await rowsOf(DRAFT);
+  assert.deepEqual([dRow.phone_number_id, dRow.enabled, isSealed(dRow.secret!)], [null, true, true], "numberless, enabled as today, the secret sealed");
+  assert.equal((d1.body.connector as Json).numberE164, null, "the view: no number");
+  assert.equal(voxSeen.length, 0, "no number → tamaravox never asked");
+  const d2 = await post({ ...draftBody, name: "Draft bot 2", phoneNumberId: null });
+  assert.deepEqual([d2.status, d2.body], [409, { error: "trial_limit" }], "the numberless 1st counts: a trial's 2nd create → 409 trial_limit");
+  assert.equal(((await get()).body.limits as unknown as Json).used, 1, "the limits count the numberless connector");
+  g.__agentTests = [];
+  g.__agentTestResult = { ok: true, ms: 42 };
+  const dTest = await test(dRow.id);
+  assert.deepEqual([dTest.status, dTest.body.ok], [200, true], "the test works on a numberless connector");
+  assert.deepEqual(g.__agentTests, [{ url: "https://draft.example.com/hook", secret: d1.body.generatedSecret, language: "en" }], "its url and secret, no number needed");
+  assert.equal((await rowsOf(DRAFT))[0].last_test_ok, true);
+  const dPatch = await patch(dRow.id, { phoneNumberId: num(40) });
+  assert.deepEqual([dPatch.status, dPatch.body.error], [400, "number_not_editable"], "attach is through the claim only");
+  assert.equal((await patch(dRow.id, { name: "Draft renamed" })).status, 200, "a numberless connector is editable");
+  assert.equal((await rowsOf(DRAFT))[0].phone_number_id, null);
+  assert.deepEqual(await routeOf(DRAFT, null), { kind: "reception" }, "web: a numberless connector never serves");
+  console.log("ok: numberless create (201, counts toward the trial limit, tested, number not editable, never routed)");
 
   const allEvents = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
   assert.ok(!allEvents.includes(VOX_SECRET) && !allEvents.includes("mock-vox-webhook-secret") && !allEvents.includes("numbers/exists"), "events carry no vox secret, body or URL");
