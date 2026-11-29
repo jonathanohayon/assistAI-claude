@@ -14,12 +14,22 @@ export const VOX_PATHS = {
   legal: "/mentions-legales",
   privacy: "/confidentialite",
   terms: "/conditions",
+  // V5: the customer space (behind the vox session). "newAgent" is the V6
+  // wizard's path: until V6 it is not built, and /compte/agents/nouveau
+  // falls through to the agent page, which 404s on an unknown id.
+  agents: "/compte/agents",
+  newAgent: "/compte/agents/nouveau",
 } as const;
 
 export type VoxPath = keyof typeof VOX_PATHS;
 
 export function voxHref(locale: VoxLocale, path: VoxPath): string {
   return `/${locale}${VOX_PATHS[path]}`;
+}
+
+/** One agent's settings page in the customer space (V5). */
+export function voxAgentHref(locale: VoxLocale, id: string): string {
+  return `${voxHref(locale, "agents")}/${encodeURIComponent(id)}`;
 }
 
 /** The same path in another locale: swaps the first locale segment. */

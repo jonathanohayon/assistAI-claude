@@ -1,0 +1,200 @@
+// Headless state for ONE connector's settings (B4 routes,
+// ./connector-requests.ts), framework-free so the tests drive it without a
+// DOM; ./use-connector-editor.ts is the React binding. The draft and its
+// dirty state, save, the on/off switch, the secret (regenerate only after a
+// confirmation, then the new value ONCE, memory only), the soft delete
+// (confirmation first) and the test. No markup, no copy: kinds only.
+//
+//   `writable` = the server's word (CONNECTORS_WRITE for this session, read
+//   on the server, handed over as a boolean). false → every action is a
+//   no-op HERE, whatever the markup does: no request is ever sent.
+//   The derived legacy card (id "legacy"): every write carries
+//   acknowledgeLegacyConversion (the caller shows the notice first); the
+//   answer's connector (the new row) replaces it, so the next write targets
+//   the row, and `onConverted` gets its id.
+//   The address is never read back (no read route returns it): draft.url ""
+//   = keep the stored one; a non-empty value replaces it.
+
+import type { ConnectorMode, ConnectorView } from "../types";
+import { CONNECTOR_NAME_MAX } from "../validate";
+import {
+  connectorRequests,
+  type ConnectorPatchBody,
+  type ConnectorRefusal,
+  type FetchLike,
+  type PatchResult,
+  type TestOutcome,
+} from "./connector-requests";
+
+/** What the editor needs of a connector (never its secret, never the admin's number label). */
+export type EditableConnector = Pick<
+  ConnectorView,
+  "id" | "name" | "mode" | "enabled" | "derived" | "secretSet" | "state" | "setupIssue" | "lastTestAt" | "lastTestOk"
+>;
+
+export type ConnectorDraft = { name: string; url: string; mode: ConnectorMode };
+
+export const draftOf = (c: Pick<EditableConnector, "name" | "mode">): ConnectorDraft => ({ name: c.name, url: "", mode: c.mode });
+
+/** The client-side check before a save (the server checks again). */
+export type DraftProblem = "name";
+
+export function draftProblem(d: ConnectorDraft, derived: boolean): DraftProblem | null {
+  const n = d.name.trim();
+  // The derived card's name is "" (the localized default): it may stay empty.
+  if (n === "" && derived) return null;
+  return n === "" || n.length > CONNECTOR_NAME_MAX ? "name" : null;
+}
+
+/** Only what changed; null = nothing to send. `url` "" = kept (never sent). */
+export function patchBodyOf(base: ConnectorDraft, d: ConnectorDraft, derived: boolean): ConnectorPatchBody | null {
+  const body: ConnectorPatchBody = {};
+  if (d.name.trim() !== base.name.trim() && d.name.trim() !== "") body.name = d.name.trim();
+  if (d.url.trim() !== "") body.url = d.url.trim();
+  if (d.mode !== base.mode) body.mode = d.mode;
+  if (!Object.keys(body).length) return null;
+  return derived ? { ...body, acknowledgeLegacyConversion: true } : body;
+}
+
+export type EditorStatus = { kind: "saved" } | { kind: "refused"; refused: ConnectorRefusal | DraftProblem } | null;
+
+export type ConnectorEditorState = {
+  connector: EditableConnector;
+  base: ConnectorDraft;
+  draft: ConnectorDraft;
+  dirty: boolean;
+  busy: boolean;
+  status: EditorStatus;
+  confirmingRegenerate: boolean;
+  confirmingDelete: boolean;
+  /** The new secret, shown ONCE (the caller's SecretField "revealed"). Memory only. */
+  revealed: string | null;
+  test: TestOutcome | "running" | null;
+  /** Set after a successful soft delete. */
+  deleted: boolean;
+};
+
+export type ConnectorEditorInput = {
+  connector: EditableConnector;
+  writable: boolean;
+  fetchImpl: FetchLike;
+  /** The legacy card became a real row: its new id. */
+  onConverted?: (id: string) => void;
+  /** After a successful soft delete, with the server's word on the number. */
+  onDeleted?: (numberKept: boolean | undefined) => void;
+};
+
+export type ConnectorEditorHandlers = Pick<ConnectorEditorInput, "onConverted" | "onDeleted">;
+
+export function createConnectorEditor({ connector, writable, fetchImpl, ...initialHandlers }: ConnectorEditorInput) {
+  const req = connectorRequests(fetchImpl);
+  let handlers: ConnectorEditorHandlers = initialHandlers;
+  let state: ConnectorEditorState = {
+    connector,
+    base: draftOf(connector),
+    draft: draftOf(connector),
+    dirty: false,
+    busy: false,
+    status: null,
+    confirmingRegenerate: false,
+    confirmingDelete: false,
+    revealed: null,
+    test: null,
+    deleted: false,
+  };
+  const listeners = new Set<() => void>();
+  const set = (patch: Partial<ConnectorEditorState>) => {
+    const next = { ...state, ...patch };
+    next.dirty = next.draft.name !== next.base.name || next.draft.url.trim() !== "" || next.draft.mode !== next.base.mode;
+    state = next;
+    listeners.forEach((l) => l());
+  };
+  const ack = (b: ConnectorPatchBody): ConnectorPatchBody => (state.connector.derived ? { ...b, acknowledgeLegacyConversion: true } : b);
+
+  /** One PATCH; the answer's connector becomes the editor's. */
+  const send = async (body: ConnectorPatchBody): Promise<PatchResult> => {
+    const r = await req.patch(state.connector.id, body);
+    if (r.ok) {
+      if (r.connector) set({ connector: r.connector });
+      if (r.convertedId) handlers.onConverted?.(r.convertedId);
+    }
+    return r;
+  };
+  const change = (patch: Partial<ConnectorDraft>) => set({ draft: { ...state.draft, ...patch }, status: null });
+
+  const confirmRegenerate = async () => {
+    set({ confirmingRegenerate: false });
+    if (!writable || state.busy) return;
+    set({ busy: true, status: null });
+    const r = await send(ack({ rotateSecret: true }));
+    if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
+    set({ busy: false, revealed: r.generatedSecret });
+  };
+
+  return {
+    get: () => state,
+    /** The latest callbacks (a React caller passes new closures on each render). */
+    setHandlers: (h: ConnectorEditorHandlers) => {
+      handlers = h;
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+    setName: (name: string) => change({ name }),
+    setUrl: (url: string) => change({ url }),
+    setMode: (mode: ConnectorMode) => change({ mode }),
+    async save() {
+      if (!writable || state.busy) return;
+      const problem = draftProblem(state.draft, state.connector.derived);
+      if (problem) return set({ status: { kind: "refused", refused: problem } });
+      const body = patchBodyOf(state.base, state.draft, state.connector.derived);
+      if (!body) return;
+      set({ busy: true, status: null });
+      const r = await send(body);
+      if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
+      const next = r.connector ? draftOf(r.connector) : { ...state.draft, url: "" };
+      set({ busy: false, base: next, draft: next, status: { kind: "saved" } });
+    },
+    async setEnabled(enabled: boolean) {
+      if (!writable || state.busy) return;
+      set({ busy: true, status: null });
+      const r = await send(ack({ enabled }));
+      set({ busy: false, status: r.ok ? null : { kind: "refused", refused: r.refused } });
+    },
+    /**
+     * "Régénérer" (a secret is set): never acts at once; the caller shows the
+     * warning and confirmRegenerate acts. "Générer" (none set): no old secret
+     * to break, so it acts at once.
+     */
+    requestSecret() {
+      if (!writable) return;
+      if (state.connector.secretSet) set({ confirmingRegenerate: true });
+      else void confirmRegenerate();
+    },
+    cancelRegenerate: () => set({ confirmingRegenerate: false }),
+    confirmRegenerate,
+    askDelete() {
+      if (writable && !state.connector.derived) set({ confirmingDelete: true });
+    },
+    cancelDelete: () => set({ confirmingDelete: false }),
+    async confirmDelete() {
+      set({ confirmingDelete: false });
+      if (!writable || state.busy || state.connector.derived) return;
+      set({ busy: true, status: null });
+      const r = await req.remove(state.connector.id);
+      if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
+      set({ busy: false, deleted: true });
+      handlers.onDeleted?.(r.numberKept);
+    },
+    async runTest(language?: string) {
+      if (!writable || state.test === "running") return;
+      set({ test: "running" });
+      set({ test: await req.test(state.connector.id, language) });
+    },
+  };
+}
+
+export type ConnectorEditor = ReturnType<typeof createConnectorEditor>;
