@@ -1748,7 +1748,6 @@
     "processing": "Redirection vers le paiement…",
     "gateHeading": "Votre essai gratuit est terminé",
     "gateSubtitle": "Choisissez une formule et entrez votre carte pour continuer à utiliser Tamara.",
-    "gateSubtitleClosed": "Votre essai est terminé. Le paiement en ligne ouvre bientôt : écrivez-nous pour activer votre offre.",
     "gateSelect": "Choisir",
     "gatePerMonth": "/ mois",
     "gateBack": "Changer de formule",
@@ -1823,7 +1822,7 @@
     "pausedSince": "En pause depuis le {date}",
     "gatePausedHeading": "Votre essai est terminé",
     "gatePausedSubtitle": "Souscrivez pour réactiver Tamara. Vos réglages restent, et votre numéro est conservé 30 jours après la pause.",
-    "gatePausedSubtitleClosed": "Tamara est en pause. Le paiement en ligne ouvre bientôt : écrivez-nous pour la réactiver. Vos réglages restent, et votre numéro est conservé 30 jours après la pause."
+    "gatePausedSubtitleClosed": "Vos réglages restent, et votre numéro est conservé 30 jours après la pause."
   },
   "DashboardLogs": {
     "metaTitle": "Appels · Tamara",

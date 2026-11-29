@@ -1748,7 +1748,6 @@
     "processing": "Redirecting to payment…",
     "gateHeading": "Your free trial has ended",
     "gateSubtitle": "Choose a plan and enter your card to keep using Tamara.",
-    "gateSubtitleClosed": "Your trial has ended. Online payment opens soon: write to us to activate your plan.",
     "gateSelect": "Choose",
     "gatePerMonth": "/ month",
     "gateBack": "Change plan",
@@ -1823,7 +1822,7 @@
     "pausedSince": "Paused since {date}",
     "gatePausedHeading": "Your trial has ended",
     "gatePausedSubtitle": "Subscribe to reactivate Tamara. Your settings stay, and your number is kept for 30 days after the pause.",
-    "gatePausedSubtitleClosed": "Tamara is paused. Online payment opens soon: write to us to reactivate her. Your settings stay, and your number is kept for 30 days after the pause."
+    "gatePausedSubtitleClosed": "Your settings stay, and your number is kept for 30 days after the pause."
   },
   "DashboardLogs": {
     "metaTitle": "Calls · Tamara",

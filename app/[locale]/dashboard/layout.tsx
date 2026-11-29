@@ -32,6 +32,7 @@ import { accountProductNav } from "@/lib/product-gates";
 import { UserMenu } from "./user-menu";
 import { TrialExpiredGate } from "./billing/trial-expired-gate";
 import { billingPlanCards } from "./billing/plan-cards";
+import { TrialSupportLink } from "./trial-support-link";
 import { ConnectGoogleLink } from "@/components/ConnectGoogleLink";
 import { FullMessagesProvider } from "@/components/i18n/FullMessagesProvider";
 
@@ -326,12 +327,17 @@ async function DashboardShell({
                 </>
               )}
             </span>
-            <Link
-              href="/dashboard/billing"
-              className="rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]"
-            >
-              {t("trialSubscribeButton")}
-            </Link>
+            {planCheckoutOpen ? (
+              <Link
+                href="/dashboard/billing"
+                className="rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]"
+              >
+                {t("trialSubscribeButton")}
+              </Link>
+            ) : (
+              // Checkout closed: no subscribe button, the support link instead.
+              <TrialSupportLink className="whitespace-nowrap rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]" />
+            )}
           </div>
         </div>
       )}

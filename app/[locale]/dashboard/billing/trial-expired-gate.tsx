@@ -12,17 +12,30 @@ import { type Plan, type PlanKey } from "@/lib/plans";
 type Period = "monthly" | "annual";
 
 /**
- * The gate's subtitle. While the checkout is closed it never says "choose a
- * plan and enter your card": it says online payment opens soon, write to us.
- * When open, the strings are exactly the original ones.
+ * The plan grid, sized to its card count so no column is left empty (the
+ * cards would otherwise sit to one side: left in LTR, right in RTL). One card
+ * is centred with mx-auto, which is direction-neutral. Literal class strings
+ * so Tailwind sees them.
+ */
+export function gatePlanGridClass(count: number): string {
+  if (count <= 1) return "mx-auto mt-5 grid w-full max-w-xs gap-3";
+  if (count === 2) return "mx-auto mt-5 grid w-full max-w-lg gap-3 sm:grid-cols-2";
+  return "mt-5 grid gap-3 sm:grid-cols-3";
+}
+
+/**
+ * The gate's subtitle. When the checkout is open: exactly the original
+ * strings. While it is closed, the expired gate has NO subtitle (its heading
+ * says why, and the closed notice below carries "write to us" + the support
+ * link); the paused gate keeps only the retention fact.
  */
 export function gateSubtitle(
   paused: boolean,
   planCheckoutOpen: boolean,
-  t: (key: "gateSubtitle" | "gatePausedSubtitle" | "gateSubtitleClosed" | "gatePausedSubtitleClosed") => string,
-): string {
+  t: (key: "gateSubtitle" | "gatePausedSubtitle" | "gatePausedSubtitleClosed") => string,
+): string | null {
   if (planCheckoutOpen) return paused ? t("gatePausedSubtitle") : t("gateSubtitle");
-  return paused ? t("gatePausedSubtitleClosed") : t("gateSubtitleClosed");
+  return paused ? t("gatePausedSubtitleClosed") : null;
 }
 
 /**
@@ -90,6 +103,7 @@ export function TrialExpiredGate({
   };
 
   const sym = currencySymbol(currency);
+  const subtitle = gateSubtitle(paused, planCheckoutOpen, t);
 
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-[#1e2937]/70 p-4 backdrop-blur-md sm:items-center">
@@ -125,9 +139,9 @@ export function TrialExpiredGate({
               <h2 className="mt-3 font-display text-2xl tracking-tight text-[var(--color-foreground)]">
                 {paused ? t("gatePausedHeading") : t("gateHeading")}
               </h2>
-              <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
-                {gateSubtitle(paused, planCheckoutOpen, t)}
-              </p>
+              {subtitle && (
+                <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">{subtitle}</p>
+              )}
             </div>
 
             {/* Toggle mensuel / annuel */}
@@ -150,7 +164,7 @@ export function TrialExpiredGate({
               </div>
             </div>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <div className={gatePlanGridClass(plans.length)}>
               {plans.map((p) => {
                 const price = resolvePrice(pricing, p.key, period, currency);
                 return (

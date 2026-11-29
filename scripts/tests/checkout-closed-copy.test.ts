@@ -1,10 +1,11 @@
 // Closed-checkout copy (PLAN_CHECKOUT unset = off): while `planCheckoutOpen`
-// is false, the trial-expired gate, the paused gate, the trial-expired banner
-// and the current-plan card say "online payment opens soon, write to us",
-// never "choose a plan and enter your card" / "renew before that date". When
-// open, every string is exactly what it was. The gate lists the same plans as
-// the Billing page (billingPlanCards): never a non-public plan.
-// Renders the REAL TrialExpiredGate / CurrentPlanCard to static HTML.
+// is false, the expired gate has no subtitle, the paused gate keeps only the
+// retention fact, the trial banner says "write to us" and its button is the
+// WhatsApp support link (no subscribe button), and the current-plan card says
+// "write to us" instead of "renew before that date". When open, every string
+// is exactly what it was. The gate lists the same plans as the Billing page
+// (billingPlanCards): never a non-public plan, in a grid sized to its count.
+// Renders the REAL TrialExpiredGate / CurrentPlanCard / TrialSupportLink.
 // Mock data only.
 // Run with:  npx tsx scripts/tests/checkout-closed-copy.test.ts
 
@@ -24,7 +25,9 @@ import {
   type RenewalStats,
   type RenewalView,
 } from "../../app/[locale]/dashboard/billing/renewal-view";
-import { TrialExpiredGate, gateSubtitle } from "../../app/[locale]/dashboard/billing/trial-expired-gate";
+import { TrialExpiredGate, gatePlanGridClass, gateSubtitle } from "../../app/[locale]/dashboard/billing/trial-expired-gate";
+import { TrialSupportLink } from "../../app/[locale]/dashboard/trial-support-link";
+import { supportHref } from "../../components/marketing/SupportFab";
 import { DEFAULT_PLAN_PRICING } from "../../lib/plan-pricing";
 import { PLANS, isPublicPlanKey, type PlanKey } from "../../lib/plans";
 
@@ -63,21 +66,15 @@ function inProvider(locale: string, el: ReturnType<typeof createElement>) {
 // ─── the copy, fr / en / he ──────────────────────────────────────────────────
 const WANT: Record<(typeof LOCALES)[number], Record<string, string>> = {
   fr: {
-    gateSubtitleClosed: "Votre essai est terminé. Le paiement en ligne ouvre bientôt : écrivez-nous pour activer votre offre.",
-    gatePausedSubtitleClosed:
-      "Tamara est en pause. Le paiement en ligne ouvre bientôt : écrivez-nous pour la réactiver. Vos réglages restent, et votre numéro est conservé 30 jours après la pause.",
+    gatePausedSubtitleClosed: "Vos réglages restent, et votre numéro est conservé 30 jours après la pause.",
     activeUntilClosed: "Votre offre est active jusqu'au {date}. Pour la prolonger, écrivez-nous.",
   },
   en: {
-    gateSubtitleClosed: "Your trial has ended. Online payment opens soon: write to us to activate your plan.",
-    gatePausedSubtitleClosed:
-      "Tamara is paused. Online payment opens soon: write to us to reactivate her. Your settings stay, and your number is kept for 30 days after the pause.",
+    gatePausedSubtitleClosed: "Your settings stay, and your number is kept for 30 days after the pause.",
     activeUntilClosed: "Your plan is active until {date}. To extend it, write to us.",
   },
   he: {
-    gateSubtitleClosed: "תקופת הניסיון שלכם הסתיימה. התשלום המקוון ייפתח בקרוב: כתבו לנו כדי להפעיל את התוכנית שלכם.",
-    gatePausedSubtitleClosed:
-      "Tamara מושהית. התשלום המקוון ייפתח בקרוב: כתבו לנו כדי להפעיל אותה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
+    gatePausedSubtitleClosed: "ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
     activeUntilClosed: "התוכנית שלכם פעילה עד {date}. כדי להאריך אותה, כתבו לנו.",
   },
 };
@@ -110,6 +107,9 @@ test("the closed-checkout keys exist in fr / en / he with the exact copy", () =>
     const m = messages(l);
     for (const [k, v] of Object.entries(WANT[l])) assert.equal(m.DashboardBilling[k], v, `${l} DashboardBilling.${k}`);
     assert.equal(m.Dashboard.trialExpiredClosed, WANT_BANNER[l], `${l} Dashboard.trialExpiredClosed`);
+    // the expired gate has no closed subtitle: the key is gone, not unused
+    assert.equal(m.DashboardBilling.gateSubtitleClosed, undefined, `${l} gateSubtitleClosed removed`);
+    assert.equal(m.Dashboard.trialSubscribeButtonClosed, undefined, `${l} no trialSubscribeButtonClosed`);
   }
 });
 
@@ -123,7 +123,7 @@ test("the open-state keys keep their text", () => {
 
 test("the Hebrew closed copy writes Tamara in Latin letters", () => {
   const he = messages("he");
-  for (const s of [he.DashboardBilling.gatePausedSubtitleClosed, he.Dashboard.trialExpiredClosed]) {
+  for (const s of [he.Dashboard.trialExpiredClosed]) {
     assert.ok(s.includes("Tamara"), s);
     assert.ok(!s.includes("תמרה"), s);
   }
@@ -134,7 +134,7 @@ test("gateSubtitle picks the closed keys only when closed", () => {
   const t = (k: string) => k;
   assert.equal(gateSubtitle(false, true, t), "gateSubtitle");
   assert.equal(gateSubtitle(true, true, t), "gatePausedSubtitle");
-  assert.equal(gateSubtitle(false, false, t), "gateSubtitleClosed");
+  assert.equal(gateSubtitle(false, false, t), null);
   assert.equal(gateSubtitle(true, false, t), "gatePausedSubtitleClosed");
 });
 
@@ -150,20 +150,61 @@ const renderGate = (locale: string, paused: boolean, planCheckoutOpen: boolean, 
     }),
   );
 
-test("the gate renders the closed subtitle when closed, the original one when open", () => {
+// The subtitle paragraph, as the gate renders it.
+const SUB_P = '<p class="mt-1 text-sm text-[var(--color-muted-foreground)]">';
+
+test("closed: the expired gate renders no subtitle, the paused one only the retention fact", () => {
   for (const l of LOCALES) {
     const m = messages(l).DashboardBilling;
-    for (const paused of [false, true]) {
-      const closedKey = paused ? "gatePausedSubtitleClosed" : "gateSubtitleClosed";
-      const openKey = paused ? "gatePausedSubtitle" : "gateSubtitle";
-      const closed = renderGate(l, paused, false);
-      assert.ok(closed.includes(esc(m[closedKey])), `${l}/${paused}: closed subtitle`);
-      assert.ok(!closed.includes(esc(m[openKey])), `${l}/${paused}: no open subtitle when closed`);
-      const open = renderGate(l, paused, true);
-      assert.ok(open.includes(esc(m[openKey])), `${l}/${paused}: open subtitle`);
-      assert.ok(!open.includes(esc(m[closedKey])), `${l}/${paused}: no closed subtitle when open`);
+    const expired = renderGate(l, false, false);
+    assert.ok(!expired.includes(SUB_P), `${l}: no subtitle on the expired gate`);
+    assert.ok(!expired.includes(esc(m.gateSubtitle)), `${l}: no open subtitle when closed`);
+    assert.ok(expired.includes(esc(m.checkoutClosed)), `${l}: the closed notice carries 'write to us'`);
+    const paused = renderGate(l, true, false);
+    assert.ok(paused.includes(`${SUB_P}${esc(m.gatePausedSubtitleClosed)}</p>`), `${l}: paused retention-only subtitle`);
+    assert.ok(!paused.includes(esc(m.gatePausedSubtitle)), `${l}: no open paused subtitle when closed`);
+    assert.ok(paused.includes(esc(m.checkoutClosed)), `${l}: paused closed notice`);
+  }
+});
+
+test("open: the gate subtitles are exactly the original ones", () => {
+  for (const l of LOCALES) {
+    const m = messages(l).DashboardBilling;
+    const expired = renderGate(l, false, true);
+    assert.ok(expired.includes(`${SUB_P}${esc(m.gateSubtitle)}</p>`), `${l}: open subtitle`);
+    const paused = renderGate(l, true, true);
+    assert.ok(paused.includes(`${SUB_P}${esc(m.gatePausedSubtitle)}</p>`), `${l}: open paused subtitle`);
+    assert.ok(!paused.includes(`${SUB_P}${esc(m.gatePausedSubtitleClosed)}</p>`), `${l}: no closed paused subtitle when open`);
+  }
+});
+
+// ─── the grid, sized to the card count ───────────────────────────────────────
+test("gatePlanGridClass: as many columns as cards, centred, never an empty column", () => {
+  assert.equal(gatePlanGridClass(1), "mx-auto mt-5 grid w-full max-w-xs gap-3");
+  assert.equal(gatePlanGridClass(2), "mx-auto mt-5 grid w-full max-w-lg gap-3 sm:grid-cols-2");
+  assert.equal(gatePlanGridClass(3), "mt-5 grid gap-3 sm:grid-cols-3");
+  for (const n of [1, 2, 3]) {
+    const cols = Number(gatePlanGridClass(n).match(/sm:grid-cols-(\d)/)?.[1] ?? 1);
+    assert.equal(cols, n, `${n} cards -> ${n} columns`);
+    // centring is direction-neutral (mx-auto), never a start/end or left/right offset
+    assert.doesNotMatch(gatePlanGridClass(n), /\b(ms|me|ml|mr|ps|pe|pl|pr|left|right|start|end|justify-(start|end))-/);
+  }
+});
+
+test("the gate renders the grid from its plan count (LTR and RTL)", () => {
+  for (const l of LOCALES) {
+    for (const plans of [billingPlanCards("premium"), billingPlanCards("whatsapp"), billingPlanCards("premium").slice(0, 1)]) {
+      for (const open of [false, true]) {
+        const html = renderGate(l, false, open, plans);
+        assert.ok(html.includes(`<div class="${gatePlanGridClass(plans.length)}">`), `${l}/${plans.length}/${open}: grid class`);
+      }
     }
   }
+  // the billing grid today: 2 public plans -> 2 centred columns
+  assert.equal(billingPlanCards("premium").length, 2);
+  const gateSrc = read("app/[locale]/dashboard/billing/trial-expired-gate.tsx");
+  assert.match(gateSrc, /className=\{gatePlanGridClass\(plans\.length\)\}/);
+  assert.doesNotMatch(gateSrc, /"mt-5 grid gap-3 sm:grid-cols-3">/, "no fixed 3-column grid");
 });
 
 // ─── the gate's plan list = the Billing page's ───────────────────────────────
@@ -206,6 +247,24 @@ test("the layout passes the gate billing's own filter, never the full PLANS list
 
 test("the trial-expired banner says 'write to us' only when closed", () => {
   assert.match(layout, /t\(planCheckoutOpen \? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES\)/);
+});
+
+test("the trial banner button: subscribe when open, the support link when closed", () => {
+  assert.match(
+    layout,
+    /\{planCheckoutOpen \? \(\s*<Link\s+href="\/dashboard\/billing"[\s\S]*?\{t\("trialSubscribeButton"\)\}\s*<\/Link>\s*\) : \(\s*<TrialSupportLink className="[^"]+" \/>\s*\)\}/,
+  );
+  assert.equal(layout.split('t("trialSubscribeButton")').length - 1, 1, "the subscribe button exists only in the open branch");
+  const link = read("app/[locale]/dashboard/trial-support-link.tsx");
+  assert.match(link, /^"use client";/);
+  for (const l of LOCALES) {
+    const m = messages(l).Support;
+    const html = inProvider(l, createElement(TrialSupportLink, { className: "x" }));
+    assert.ok(html.includes(`href="${esc(supportHref(m.waGreeting))}"`), `${l}: support href`);
+    assert.ok(html.includes(`>${esc(m.waLabel)}</a>`), `${l}: support label`);
+    assert.ok(html.includes('target="_blank"') && html.includes('rel="noopener noreferrer"'), `${l}: opens in a new tab`);
+    assert.ok(!html.includes(esc(messages(l).Dashboard.trialSubscribeButton)), `${l}: no subscribe label`);
+  }
 });
 
 // ─── the current-plan card ───────────────────────────────────────────────────
