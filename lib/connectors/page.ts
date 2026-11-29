@@ -106,8 +106,9 @@ export async function loadConnectorCalls(userId: string, ids: string[]): Promise
   const rows = await db
     .select({
       connectorId: calls.connectorId,
-      lastAt: sql<string | Date | null>`max(${calls.createdAt})`,
-      outcomeAt: sql<string | Date | null>`max(${calls.createdAt}) FILTER (WHERE ${calls.clientAgentReached} IS NOT NULL)`,
+      // mapWith: the column's own driver mapping (the timestamp string → Date).
+      lastAt: sql<Date | null>`max(${calls.createdAt})`.mapWith(calls.createdAt),
+      outcomeAt: sql<Date | null>`max(${calls.createdAt}) FILTER (WHERE ${calls.clientAgentReached} IS NOT NULL)`.mapWith(calls.createdAt),
       reached: sql<boolean | null>`(array_agg(${calls.clientAgentReached} ORDER BY ${calls.createdAt} DESC, ${calls.id} DESC) FILTER (WHERE ${calls.clientAgentReached} IS NOT NULL))[1]`,
     })
     .from(calls)

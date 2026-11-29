@@ -228,7 +228,7 @@ console.log("ok: production switches — unset: both closed; admin: the admin's 
   const admin = code("app/admin/users/[userId]/agent/page.tsx");
   assert.match(admin, /connectPageView\(\{\s*menu: menu\.connect,\s*showClientAgent: clientAgentEnabled\(clientAgentMode\(\), target\.role === "admin"\),\s*isAdmin: true,\s*\}\)/);
   assert.match(admin, /loadProductPage\(userId\)/, "the TENANT's menu");
-  assert.match(admin, /const connectors = view\.kind === "brick" \? await loadConnectorsMount\(userId\) : null;/, "the TENANT's connectors");
+  assert.match(admin, /const connectors = view\.kind === "brick" \? await loadConnectorsMount\(userId, \{ adminViewer: true \}\) : null;/, "the TENANT's connectors (B7: as an admin viewer, the number label kept)");
   assert.match(admin, /connectors=\{connectors\}/);
   assert.match(admin, /<ConnectPageContent\s[^>]*asUserId=\{userId\}/);
   assert.doesNotMatch(admin, /<ClientAgentBrick/, "no bare brick that hides itself");

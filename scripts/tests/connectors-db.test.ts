@@ -155,7 +155,6 @@ async function main() {
       id: "legacy",
       name: "",
       numberE164: "+15550000501",
-      numberLabel: "Main line",
       mode: "voice",
       enabled: true,
       derived: true,
@@ -166,12 +165,19 @@ async function main() {
       secretSet: true,
       deletable: false,
     },
-  ], "zero rows + enabled legacy → one derived card on the oldest number (never deletable)");
+  ], "zero rows + enabled legacy → one derived card on the oldest number (never deletable); B7: no admin label for the tenant");
+  assert.ok(!t.text.includes("numberLabel") && !t.text.includes("Main line"), "B7: a tenant GET body carries no numberLabel");
   assert.deepEqual(t.body!.limits, { max: 5, used: 1, inTrial: false });
   assert.deepEqual(t.body!.canAdd, { ok: false, reason: "orders_closed", price: { monthly: 19, currency: "EUR" } }, "paid, one used (the legacy card), PRODUCT_ORDERS off, fr → 19 EUR");
   as(TRIAL);
   const tr = await get();
-  assert.deepEqual(tr.body, { connectors: [], limits: { max: 1, used: 0, inTrial: true }, canAdd: { ok: true, price: null }, legacyConversion: { willConvert: false, numberE164: null } }, "zero rows + off → none; trial → no price");
+  // B7: the legacy setting switched OFF but with an address → an "off" card (never vanishes), no conversion.
+  assert.deepEqual(tr.body!.connectors.map((c) => [c.id, c.derived, c.enabled, c.state, c.numberE164]), [["legacy", true, false, "off", null]], "zero rows + off with an address → an off derived card");
+  assert.deepEqual(
+    { limits: tr.body!.limits, canAdd: tr.body!.canAdd, legacyConversion: tr.body!.legacyConversion },
+    { limits: { max: 1, used: 1, inTrial: true }, canAdd: { ok: false, reason: "trial_limit", price: null }, legacyConversion: { willConvert: false, numberE164: null } },
+    "the off card counts as used; trial → no price; an off card never converts",
+  );
 
   // Admin via asUserId: the target's rows (the legacy setting is ignored when rows exist).
   as(ADMIN);
@@ -183,12 +189,14 @@ async function main() {
   ], ">= 1 row → rows only, oldest first; the oldest is not deletable while the product is active");
   assert.deepEqual(a.body!.canAdd, { ok: false, reason: "orders_closed", price: { monthly: 79, currency: "ILS" } }, "he account → 79 ILS");
   assert.deepEqual(a.body!.legacyConversion, { willConvert: false, numberE164: null }, "B4: rows exist → no conversion, even with a legacy setting");
-  assert.equal(a.body!.connectors[0].numberLabel, "Bot A line");
+  assert.equal(a.body!.connectors[0].numberLabel, "Bot A line", "B7: an admin viewer keeps the label");
+  const aLegacy = await get(`?asUserId=${TENANT}`);
+  assert.equal(aLegacy.body!.connectors[0].numberLabel, "Main line", "B7: admin via asUserId → the legacy card keeps the label");
   assert.ok(!("numberLabel" in a.body!.connectors[1]), "empty label omitted");
   assert.equal(a.body!.connectors[0].lastTestAt, "2026-11-20T10:00:00.000Z");
   assert.equal(a.body!.connectors[0].lastTestOk, true);
   assert.equal(a.body!.connectors[0].lastCallAt, null, "no call with a connector yet");
-  for (const r of [t, tr, a]) {
+  for (const r of [t, tr, a, aLegacy]) {
     assert.ok(!r.text.includes(SECRET) && !r.text.includes(LEGACY_SECRET), "no secret value in the body");
     assert.ok(!/"secret"|"url"|"voiceConfig"|"phoneNumberId"|"locale"|"products"/.test(r.text), "no secret / url / internal key in the body");
   }
@@ -205,6 +213,151 @@ async function main() {
   assert.equal(a2.body!.connectors[0].lastCallAt, "2026-11-22T09:00:00.000Z", "latest call of the connector, own account only");
   assert.equal(a2.body!.connectors[1].lastCallAt, null);
   assert.deepEqual(a2.body!.limits, { max: 5, used: 2, inTrial: false });
+
+  // ── 4b. B7: the card states, lastCallAt, statement count, GET [id] ─────
+  {
+    const { sealSecret } = await import("../../lib/crypto/secret-box");
+    const detailRoute = await import("../../app/api/dashboard/connectors/[id]/route");
+    const B7 = id(0xb7);
+    const ONE = id(0xb71);
+    const TEN = id(0xb72);
+    for (const uid of [B7, ONE, TEN]) {
+      await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
+        VALUES (${uid}, ${`${uid.slice(-4)}@connectors.example.test`}, 'x', 'user', 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr')`);
+    }
+    // A sealed value under a mock key this server does NOT have (no SECRETS_KEY here) → unreadable.
+    const SEALED_ELSEWHERE = sealSecret("mock-sealed-elsewhere", { SECRETS_KEY: Buffer.alloc(32, 7).toString("base64"), SECRETS_KEY_ID: "mock7" });
+    const K = (n: number) => id(0xb700 + n);
+    const P = (n: number) => id(0xb800 + n);
+    const HOOK = "https://b7.example.com/hook";
+    // [n, url, secret, enabled, has a number, last test at, last test ok, want state, want setupIssue]
+    const cases: Array<[number, string, string | null, boolean, boolean, string | null, boolean | null, string, string | undefined]> = [
+      [1, HOOK, SECRET, true, true, "2026-11-20T10:00:00Z", true, "online", undefined],
+      [2, HOOK, SECRET, true, true, "2026-11-20T10:00:00Z", false, "unreachable", undefined],
+      [3, HOOK, SECRET, true, true, "2026-11-20T10:00:00Z", false, "online", undefined], // a later call reached it
+      [4, HOOK, SECRET, true, true, "2026-11-20T10:00:00Z", true, "unreachable", undefined], // a later call did not
+      [5, HOOK, SECRET, true, false, null, null, "setup_incomplete", "no_number"],
+      [6, HOOK, null, true, true, null, null, "setup_incomplete", "no_secret"],
+      [7, HOOK, SEALED_ELSEWHERE, true, true, null, null, "setup_incomplete", "secret_unreadable"],
+      [8, "http://b7.example.com/hook", SECRET, true, true, null, null, "setup_incomplete", "unsafe_url"],
+      [9, "", null, false, false, "2026-11-20T10:00:00Z", false, "off", undefined],
+    ];
+    for (const [n, url, secret, enabled, hasNumber, testAt, testOk] of cases) {
+      if (hasNumber) await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, created_at) VALUES (${P(n)}, ${B7}, ${`+155500007${String(n).padStart(2, "0")}`}, 'Mock admin label', now())`);
+      await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, secret, enabled, phone_number_id, last_test_at, last_test_ok, voice_config, created_at)
+        VALUES (${K(n)}, ${B7}, ${`Mock ${n}`}, ${url}, 'lead', ${secret}, ${enabled}, ${hasNumber ? P(n) : null}, ${testAt}, ${testOk},
+                ${n === 1 ? JSON.stringify({ voiceId: "mock-voice" }) : null}::jsonb, now() - make_interval(mins => ${100 - n}))`);
+    }
+    await db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, connector_id, client_agent_reached, created_at) VALUES
+      (${B7}, '+15550000901', '+15550000703', 30, ${K(3)}, true, '2026-11-21T10:00:00Z'),
+      (${B7}, '+15550000901', '+15550000704', 30, ${K(4)}, false, '2026-11-21T10:00:00Z'),
+      (${B7}, '+15550000901', '+15550000704', 30, ${K(4)}, NULL, '2026-11-23T10:00:00Z'),
+      (${B7}, '+15550000901', '+15550000701', 30, ${K(1)}, NULL, '2026-11-22T10:00:00Z')`);
+    as(B7);
+    const page = await get();
+    assert.equal(page.status, 200);
+    const byId = new Map(page.body!.connectors.map((c) => [c.id, c]));
+    for (const [n, , , , , , , state, issue] of cases) {
+      const c = byId.get(K(n))!;
+      assert.deepEqual([c.state, c.setupIssue], [state, issue], `B7 state, case ${n}`);
+      assert.equal("setupIssue" in c, issue !== undefined, `case ${n}: setupIssue only with setup_incomplete`);
+    }
+    assert.equal(byId.get(K(4))!.lastCallAt, "2026-11-23T10:00:00.000Z", "lastCallAt = the newest call (even one without an outcome)");
+    assert.equal(byId.get(K(3))!.lastCallAt, "2026-11-21T10:00:00.000Z");
+    assert.equal(byId.get(K(1))!.lastCallAt, "2026-11-22T10:00:00.000Z");
+    assert.equal(byId.get(K(1))!.state, "online", "a call without an outcome is no failure");
+    assert.equal(byId.get(K(2))!.lastCallAt, null);
+    assert.ok(!page.text.includes("numberLabel") && !page.text.includes("Mock admin label"), "tenant GET: no numberLabel");
+    assert.ok(!page.text.includes(SECRET) && !page.text.includes(SEALED_ELSEWHERE), "no secret value");
+    as(ADMIN);
+    const adminPage = await get(`?asUserId=${B7}`);
+    assert.equal(adminPage.body!.connectors.find((c) => c.id === K(1))!.numberLabel, "Mock admin label", "admin viewer: the label");
+    console.log("ok: B7 states (online / unreachable test vs call / no_number / no_secret / secret_unreadable / unsafe_url / off), lastCallAt, label tenant-hidden");
+
+    // Statements per GET: 1 vs 10 connectors (each with calls) → the same count (no N+1).
+    // The postgres-js client behind drizzle's session (db.$client is a function the
+    // lazy proxy rebinds): its `debug` hook sees every statement sent to Postgres.
+    const client = (db as unknown as { session: { client: { options: { debug: unknown } } } }).session.client;
+    assert.ok(client && client.options, "postgres-js client reachable");
+    const statements: string[] = [];
+    const insertConnectors = async (uid: string, n: number, base: number) => {
+      for (let i = 0; i < n; i++) {
+        const pid = id(base + i);
+        const cid = id(base + 0x100 + i);
+        await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, created_at) VALUES (${pid}, ${uid}, ${`+1555000${(base + i).toString().slice(-4)}`}, now())`);
+        await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, secret, phone_number_id, created_at) VALUES (${cid}, ${uid}, 'Mock', ${HOOK}, 'lead', ${SECRET}, ${pid}, now() - make_interval(mins => ${50 - i}))`);
+        await db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, connector_id, client_agent_reached) VALUES (${uid}, '+15550000901', '+15550000902', 30, ${cid}, true)`);
+      }
+    };
+    await insertConnectors(ONE, 1, 0xd000);
+    await insertConnectors(TEN, 10, 0xe000);
+    const countGet = async (uid: string) => {
+      as(uid);
+      await get(); // warm-up (any per-process cache)
+      statements.length = 0;
+      client.options.debug = (_conn: number, q: string) => {
+        statements.push(q);
+      };
+      const r = await get();
+      client.options.debug = false;
+      assert.equal(r.body!.connectors.length, uid === ONE ? 1 : 10);
+      return statements.length;
+    };
+    const n1 = await countGet(ONE);
+    const n10 = await countGet(TEN);
+    assert.ok(n1 > 0, "statements were counted");
+    assert.equal(n10, n1, `the same number of statements for 1 and 10 connectors (${n1})`);
+    console.log(`ok: B7 one calls query for the whole list (${n1} statements per GET for 1 and for 10 connectors)`);
+
+    // GET /api/dashboard/connectors/[id].
+    const getOne = async (cid: string, qs = "") => {
+      const res = await detailRoute.GET(new NextRequest(`http://localhost/api/dashboard/connectors/${cid}${qs}`), { params: Promise.resolve({ id: cid }) });
+      const text = await res.text();
+      return { status: res.status, text, body: text ? (JSON.parse(text) as Record<string, unknown>) : null };
+    };
+    const md5Before = await tableMd5();
+    as(null);
+    assert.equal((await getOne(K(1))).status, 401, "signed out → 401");
+    as(B7);
+    const own = await getOne(K(1));
+    assert.equal(own.status, 200, "the owner → 200");
+    assert.deepEqual(own.body, { ...byId.get(K(1))!, url: HOOK, voiceConfig: { voiceId: "mock-voice" } }, "the list's card + url + voiceConfig as stored");
+    assert.ok(!own.text.includes(SECRET) && !/"secret"/.test(own.text) && own.body!.secretSet === true, "never the secret (secretSet only)");
+    assert.ok(!own.text.includes("numberLabel"), "tenant: no numberLabel");
+    const noVoice = await getOne(K(8));
+    assert.deepEqual([noVoice.status, noVoice.body!.url, noVoice.body!.voiceConfig, noVoice.body!.state], [200, "http://b7.example.com/hook", null, "setup_incomplete"], "the saved address in full, even an unsafe one; no voice → null");
+    assert.equal((await getOne(K(1), `?asUserId=${ROWS}`)).status, 403, "a non-admin with a foreign asUserId → 403");
+    as(ROWS);
+    assert.deepEqual([(await getOne(K(1))).status, (await getOne(K(1))).body], [404, { error: "not_found" }], "another account's id → 404");
+    as(B7);
+    assert.equal((await getOne("not-a-uuid")).status, 404, "not a uuid → 404");
+    assert.equal((await getOne(id(0xdead))).status, 404, "unknown → 404");
+    assert.equal((await getOne("legacy")).status, 404, "an account with rows has no legacy card → 404");
+    await db.execute(sql`UPDATE connectors SET deleted_at = now() WHERE id = ${K(9)}`);
+    assert.equal((await getOne(K(9))).status, 404, "soft-deleted → 404");
+    as(ADMIN);
+    const viaAdmin = await getOne(K(1), `?asUserId=${B7}`);
+    assert.deepEqual([viaAdmin.status, viaAdmin.body!.numberLabel, viaAdmin.body!.url], [200, "Mock admin label", HOOK], "admin via asUserId → 200 with the label");
+    // The legacy card: TENANT (zero rows, legacy ON), TRIAL (zero rows, legacy OFF with an address).
+    as(TENANT);
+    const leg = await getOne("legacy");
+    assert.equal(leg.status, 200, "legacy → 200");
+    assert.deepEqual(
+      [leg.body!.id, leg.body!.derived, leg.body!.state, leg.body!.url, leg.body!.voiceConfig, leg.body!.secretSet],
+      ["legacy", true, "online", "https://agent.example.com/hook", null, true],
+      "legacy: the derived card + the account-level url / voice (voice_config not written → null)",
+    );
+    assert.ok(!leg.text.includes(LEGACY_SECRET) && !leg.text.includes("numberLabel"), "legacy: no secret, no tenant label");
+    as(TRIAL);
+    const legOff = await getOne("legacy");
+    assert.deepEqual([legOff.status, legOff.body!.state, legOff.body!.enabled], [200, "off", false], "legacy off with an address → 200, off");
+    as(ROWS);
+    assert.equal((await getOne(C1)).status, 200, "ROWS' own connector");
+    await db.execute(sql`UPDATE connectors SET deleted_at = NULL WHERE id = ${K(9)}`);
+    assert.equal(await tableMd5(), md5Before, "GET [id] wrote nothing (the soft delete above undone byte for byte)");
+    console.log("ok: B7 GET [id] (owner 200 url + voiceConfig, no secret; 401 / 403 / another account 404 / deleted 404 / not a uuid 404; admin label; legacy on / off)");
+    as(ADMIN);
+  }
 
   // ── 5. Admin catalogue PUT: the gate cases ─────────────────────────────
   const put = async (body: unknown) => {

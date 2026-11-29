@@ -21,6 +21,11 @@
 //      number still on the row: a call to B → reception (another live
 //      connector on A); deleted rows only (zero LIVE rows) → still reception:
 //      once the account has ever had a row, the legacy agent never answers.
+//   9. (VP, B7) a CONVERTED account (rows ever, all soft-deleted): the legacy
+//      PUT /api/dashboard/tools (gated by CLIENT_AGENT, not CONNECTORS_WRITE)
+//      switching the account-level clientAgent OFF then ON with a valid
+//      secret + url can't bring an agent back: no clientAgent on any number
+//      nor on the web.
 // No DNS (injected resolver), no provider call. Plain `npm test` skips it.
 // Run it with:  bash scripts/connector-route-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com, +1555).
@@ -301,6 +306,42 @@ async function main() {
   assert.ok(!("clientAgent" in parse(await call(web))), "web: no clientAgent either");
   assert.ok(events.filter((e) => e.event === "connector_route").every((e) => e.metadata?.kind === "reception"));
   console.log("ok: 8. a soft-deleted connector never routes (B → reception; deleted rows only → reception, not legacy)");
+
+  // ── 9. A converted account: the legacy PUT can't bring an agent back ────
+  {
+    const { NextRequest } = await import("next/server");
+    const toolsRoute = await import("../../app/api/dashboard/tools/route");
+    const g = globalThis as { __campgateSession?: { user: { id: string; email?: string } } | null };
+    assert.ok((globalThis as { __campgateHooks?: boolean }).__campgateHooks, "auth double loaded (scripts/connector-route-db.sh)");
+    g.__campgateSession = { user: { id: ACC, email: "b2@connector-route.example.com" } };
+    const put = async (clientAgent: Record<string, unknown>) => {
+      const res = await toolsRoute.PUT(
+        new NextRequest("http://localhost/api/dashboard/tools", { method: "PUT", body: JSON.stringify({ tools: { clientAgent } }), headers: { "content-type": "application/json" } }),
+      );
+      return res.status;
+    };
+    const [{ live, ever }] = (await db.execute(
+      sql`SELECT count(*) FILTER (WHERE deleted_at IS NULL)::int AS live, count(*)::int AS ever FROM connectors WHERE user_id = ${ACC}`,
+    )) as unknown as Array<{ live: number; ever: number }>;
+    assert.deepEqual([live, ever > 0], [0, true], "converted: rows ever, none live");
+    // An IP-literal public address: the PUT's url check needs no DNS.
+    const LEGACY_BACK = "https://93.184.216.34/hook";
+    assert.equal(await put({ enabled: false }), 200, "PUT: the account-level agent OFF");
+    assert.equal(await put({ enabled: true, url: LEGACY_BACK, mode: "lead", secret: "mock-legacy-back-secret" }), 200, "PUT: ON again with a valid secret + url");
+    const [{ stored }] = (await db.execute(sql`SELECT tools_config->'clientAgent'->>'enabled' AS stored FROM agent_configs WHERE user_id = ${ACC}`)) as unknown as Array<{
+      stored: string;
+    }>;
+    assert.equal(stored, "true", "the PUT did store the account-level agent ON");
+    reset();
+    for (const q of [onA, onB, web]) {
+      const t = await call(q);
+      assert.ok(!("clientAgent" in parse(t)), `converted account: no clientAgent after the legacy PUT (${JSON.stringify(q)})`);
+      assert.ok(!t.includes(LEGACY_BACK) && !t.includes("mock-legacy-back-secret"), "nor its url / secret anywhere");
+    }
+    assert.ok(events.filter((e) => e.event === "connector_route").every((e) => e.metadata?.kind === "reception"), "every call routed as reception");
+    g.__campgateSession = null;
+    console.log("ok: 9. converted account: the legacy PUT (OFF then ON, valid secret + url) serves no clientAgent on any number nor the web");
+  }
 
   await db.execute(sql`DELETE FROM users WHERE id = ${ACC}`);
   console.log("ALL CONNECTOR ROUTE DB TESTS PASSED");
