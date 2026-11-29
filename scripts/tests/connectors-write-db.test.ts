@@ -21,8 +21,10 @@
 //   8. test → last_test_* written, the stored secret opened, no real URL;
 //   9. the tamaravox check against a LOCAL fake tamaravox server (127.0.0.1,
 //      free port; GET /api/v1/numbers/exists + x-tamaravox-exists-secret):
-//      200 → 409 tamaravox_number (the converted legacy number too), 404 →
-//      201; 500 / a bad secret (401) / a hang past 1.5 s / the server down
+//      asked ONLY on a request that would otherwise succeed (another
+//      account's number → the same 404 vox or not, invalid body / unsafe url
+//      / unacknowledged / over the limit → ZERO requests); 200 → 409
+//      tamaravox_number (the converted legacy number too), 404 → 201; 500 / a bad secret (401) / a hang past 1.5 s / the server down
 //      → 503 vox_check_unavailable, nothing written;
 //  10. TAMARAVOX_URL / TAMARAVOX_EXISTS_SECRET unset → the check is skipped:
 //      created, and exactly ONE admin alert across two creates.
@@ -250,6 +252,7 @@ async function main() {
     [30, TRIAL_LEG, "30 days"],
     [31, TRIAL_LEG, "1 day"],
     [40, OTHER, "1 day"],
+    [41, OTHER, "1 day"],
     [50, ADMIN, "1 day"],
     [51, ADMIN, "1 day"],
     [52, ADMIN, "1 day"],
@@ -408,20 +411,22 @@ async function main() {
   // ── 6. Number conflicts ────────────────────────────────────────────────
   // At 10 rows: the number checks answer before the limit.
   const before6 = await md5("connectors");
+  voxSeen.length = 0;
   const inUse = await post(create(2));
   assert.deepEqual([inUse.status, inUse.body], [409, { error: "number_in_use" }], "another connector's number → 409");
   const foreign = await post(create(40));
   assert.deepEqual([foreign.status, foreign.body], [404, { error: "number_not_found" }], "another account's number → 404");
   voxSeen.length = 0;
   const vox = await post(create(11));
-  assert.deepEqual([vox.status, vox.body], [409, { error: "tamaravox_number" }], "a tamaravox number → 409");
-  assert.deepEqual(voxSeen, [{ path: "/api/v1/numbers/exists", phone: e164(11), secretOk: true }], "asked tamaravox: the path, the E.164, the secret header");
+  assert.deepEqual([vox.status, vox.body], [409, { error: "max_reached" }], "at the limit, a tamaravox number → the limit refusal (tamaravox is asked last)");
+  assert.equal(voxSeen.length, 0, "a request refused before the insert never asks tamaravox");
   const unsafe = await post(create(12, { url: "https://private.example.com/hook" }));
   assert.deepEqual([unsafe.status, unsafe.body.error], [400, "unsafe_url"]);
   const badBody = await post({ ...create(12), secret: "mine" });
   assert.deepEqual([badBody.status, badBody.body], [400, { error: "invalid_body", fields: ["secret"] }], "a client secret is refused");
   assert.equal(await md5("connectors"), before6, "conflicts wrote nothing");
-  console.log("ok: number conflicts (connector 409, foreign 404, tamaravox 409)");
+  assert.equal(voxSeen.length, 0, "in use / foreign / unsafe url / invalid body: tamaravox never asked");
+  console.log("ok: number conflicts (connector 409, foreign 404, at the limit 409; tamaravox not asked)");
 
   // ── Soft delete ────────────────────────────────────────────────────────
   const ids = (await rowsOf(PAID)).map((r) => r.id);
@@ -476,10 +481,12 @@ async function main() {
   as(LEG);
   const legTools = await md5("agent_configs");
   setEnv("PRODUCT_ORDERS", null);
+  voxSeen.length = 0;
   const noAck = await post(create(21));
   assert.deepEqual([noAck.status, noAck.body], [409, { error: "legacy_conversion_unacknowledged", legacyConversion: { willConvert: true, numberE164: e164(20) } }], "a conversion needs the acknowledgement");
   const rolledBack = await post(create(21, { acknowledgeLegacyConversion: true }));
   assert.deepEqual([rolledBack.status, rolledBack.body], [409, { error: "orders_closed" }], "paid, the legacy counts as 1: the new one is the 2nd");
+  assert.equal(voxSeen.length, 0, "unacknowledged / over the limit: tamaravox never asked");
   assert.equal((await rowsOf(LEG)).length, 0, "a refused write rolls the conversion back");
   setEnv("PRODUCT_ORDERS", "on");
   // The converted legacy card's number is checked too (same rule).
@@ -548,8 +555,29 @@ async function main() {
   assert.equal((await patch(X, { name: "hijack" })).status, 404);
   console.log("ok: test (last_test_* written, the stored secret opened, mocked agent)");
 
-  // ── 9. The tamaravox check: outages fail closed ───────────────────────
+  // ── 9. The tamaravox check ────────────────────────────────────────────
   as(OTHER);
+  // No oracle: another account's number → the same 404 whether it is a vox
+  // number or not, and tamaravox is never asked.
+  voxSeen.length = 0;
+  const foreignNot = await post(create(50));
+  voxSet.add(e164(50));
+  const foreignVox = await post(create(50));
+  voxSet.delete(e164(50));
+  assert.deepEqual([foreignNot.status, foreignNot.text], [404, JSON.stringify({ error: "number_not_found" })], "another account's number → 404");
+  assert.deepEqual([foreignVox.status, foreignVox.text], [foreignNot.status, foreignNot.text], "the same response when that number is a tamaravox number");
+  const invalid = await post({ ...create(40), name: 42 });
+  assert.equal(invalid.status, 400, "an invalid body → 400");
+  const unsafe9 = await post(create(40, { url: "https://private.example.com/hook" }));
+  assert.deepEqual([unsafe9.status, unsafe9.body.error], [400, "unsafe_url"]);
+  assert.equal(voxSeen.length, 0, "foreign number / invalid body / unsafe url: ZERO tamaravox requests");
+  // A vox number the caller owns, on a request that would otherwise succeed.
+  voxSet.add(e164(41));
+  const own = await post(create(41));
+  assert.deepEqual([own.status, own.body], [409, { error: "tamaravox_number" }], "a tamaravox number → 409");
+  assert.deepEqual(voxSeen, [{ path: "/api/v1/numbers/exists", phone: e164(41), secretOk: true }], "asked tamaravox once: the path, the E.164, the secret header");
+  assert.equal((await rowsOf(OTHER)).length, 0, "nothing written");
+  // Outages fail closed.
   const before9 = await snapshot();
   const unavailable = { error: "vox_check_unavailable", message: "Réessayez dans un instant." };
   voxMode = "500";
