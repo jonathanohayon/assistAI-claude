@@ -494,12 +494,11 @@
           "no_secret": "Générez un secret pour que votre agent réponde.",
           "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",
           "unsafe_url": "Corrigez l'adresse de votre agent : elle ne peut pas être utilisée.",
-          "generic": "Ouvrez ses réglages pour finir."
+          "generic": "Configuration à terminer.",
+          "no_number": "Attribuez un numéro à cet agent pour qu'il réponde."
         },
         "lastCall": "Dernier appel : {when}",
         "noCall": "Aucun appel pour l'instant",
-        "open": "Réglages",
-        "openLabel": "Ouvrir les réglages de {name}",
         "add": "Connecter un agent",
         "addPrice": "Agent supplémentaire : {price} par mois, numéro inclus.",
         "addIncluded": "Numéro inclus.",
@@ -513,7 +512,8 @@
           "help": "Lire l'aide"
         },
         "deleted": "{name} est supprimé. Le numéro reste sur votre compte.",
-        "deletedReleased": "{name} est supprimé. Son numéro est libéré."
+        "deletedReleased": "{name} est supprimé. Son numéro est libéré.",
+        "copyNumberLabel": "Copier le numéro {number}"
       },
       "agent": {
         "back": "Mes agents",
@@ -576,7 +576,7 @@
         "legacy": "Au premier enregistrement, votre agent devient un agent à part entière sur le numéro {number}.",
         "legacyNoNumber": "Au premier enregistrement, votre agent devient un agent à part entière.",
         "readOnly": "Ces réglages sont en lecture seule pour l'instant : leur modification s'ouvrira ici.",
-        "delete": "Supprimer l'agent",
+        "delete": "Supprimer cet agent",
         "deleteTitle": "Supprimer {name} ?",
         "kept": "Le numéro {number} reste sur votre compte.",
         "released": "Le numéro {number} sera libéré et ne pourra pas être récupéré.",

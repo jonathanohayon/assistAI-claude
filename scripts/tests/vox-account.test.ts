@@ -32,7 +32,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { voxAccess, type VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
 import { renderAgentPage, renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
 import { AgentEditor } from "../../components/vox/AgentEditor";
-import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
+import { AgentList } from "../../components/vox/AgentList";
+import { voxAgentOf, voxAgentsView, voxSetupLineOf } from "../../components/vox/agents";
 import { VOX_ENGINE_PER_AGENT } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -196,13 +197,34 @@ async function main() {
     const K = VOX_MESSAGES[l].Vox.kit;
 
     // ── 3. The list, per state ───────────────────────────────────────────
-    const emptyOn = await list(l, deps(pageOf([]), WRITE_ON));
-    assert.ok(emptyOn.includes('class="vx-empty"') && emptyOn.includes(`>${esc(A.agents.empty.title)}</h3>`), `${l}: empty state`);
-    assert.ok(emptyOn.includes(`href="/${l}/compte/agents/nouveau"`) && emptyOn.includes(`href="/${l}/aide"`), `${l}: empty → add + help`);
-    assert.equal((emptyOn.match(/\/compte\/agents\/nouveau/g) ?? []).length, 1, `${l}: one add button`);
-    const emptyOff = await list(l, deps(pageOf([]), PROD));
-    assert.ok(emptyOff.includes('class="vx-empty"') && emptyOff.includes(`href="/${l}/aide"`), `${l}: empty, write off → help`);
-    assert.ok(!emptyOff.includes("/compte/agents/nouveau") && emptyOff.includes("data-readonly"), `${l}: empty, write off → no add, read-only line`);
+    const SOON = `<p class="vx-note vx-account__add" data-add="soon">${esc(A.agents.soon)}</p>`;
+    const priceText = A.agents.addPrice.replace("{price}", formatConnectorPrice({ monthly: 23, currency: "EUR" }, l)).replace(/\s+/g, " ");
+    const pricePart = A.agents.addPrice.split("{price}")[0].trim();
+    for (const env of [WRITE_ON, PROD]) {
+      const empty = await list(l, deps(pageOf([]), env));
+      assert.ok(empty.includes('class="vx-empty"') && empty.includes(`>${esc(A.agents.empty.title)}</h3>`), `${l}: empty state`);
+      assert.ok(empty.includes(`href="/${l}/aide"`) && !empty.includes("/compte/agents/nouveau"), `${l}: empty → help, no add until V6`);
+      // Until V6: the same line in both write states, never a price.
+      const full = await list(l, deps(pageOf(FOUR()), env));
+      for (const html of [empty, full]) {
+        assert.ok(html.includes(SOON), `${l}: "${A.agents.soon}" (write ${env.CONNECTORS_WRITE ?? "unset"})`);
+        assert.ok(!html.includes("/compte/agents/nouveau") && !text(html).includes(pricePart) && !text(html).includes(A.agents.addIncluded), `${l}: no add control, no price line`);
+      }
+    }
+    // Once the add flow exists (ready = true), the price comes WITH the button; refusals are one line.
+    const readyList = (page: ConnectorsPageView, write: boolean) => wrap(l, h(AgentList, { view: voxAgentsView(page, { write }, true), locale: l }));
+    const ready = readyList(pageOf(FOUR()), true);
+    assert.ok(ready.includes(`href="/${l}/compte/agents/nouveau"`) && text(ready).includes(priceText), `${l}: ready → add button + price`);
+    const readyEmpty = readyList(pageOf([]), true);
+    assert.equal((readyEmpty.match(/\/compte\/agents\/nouveau/g) ?? []).length, 1, `${l}: ready, empty → one add button`);
+    assert.ok(readyList(pageOf(FOUR()), false).includes(SOON) && !text(readyList(pageOf(FOUR()), false)).includes(pricePart), `${l}: ready, write off → soon, no price`);
+    for (const [reason, key] of [["trial_limit", "trial"], ["max_reached", "max"], ["orders_closed", "soon"]] as const) {
+      const html = readyList(pageOf(FOUR(), { ok: false, reason, price: { monthly: 23, currency: "EUR" } }), true);
+      assert.ok(html.includes(`data-add="${key}"`) && !html.includes("/compte/agents/nouveau") && !text(html).includes(pricePart), `${l}: canAdd ${reason} → ${key}, no button, no price`);
+    }
+    // The checker: a price line without the add control is caught.
+    const priceWithoutControl = (html: string) => text(html).includes(pricePart) && !html.includes("/compte/agents/nouveau");
+    assert.ok(priceWithoutControl(`<p>${esc(priceText)}</p>`), `${l}: mutant (price, no control) caught`);
 
     const listOn = await list(l, deps(pageOf(FOUR()), WRITE_ON));
     const card = (name: string) => listOn.split('<li class="vx-agent"').find((c) => c.includes(`>${name}</a>`))!.split("</li>")[0];
@@ -216,32 +238,45 @@ async function main() {
     for (const [name, look, word] of pills) {
       const c = card(name);
       assert.ok(c.includes(`data-state="${look}"`) && c.includes(`${esc(word)}</span>`), `${l}: ${name} pill ${look} in words`);
+      assert.equal((c.match(/<a\b/g) ?? []).length, 1, `${l}: ${name}: one link per card`);
     }
     assert.ok(card("faq-n8n").includes(esc(A.agents.unreachable)), `${l}: unreachable line`);
     assert.ok(card("agent-client-demo").includes(esc(A.agents.setup.no_secret)), `${l}: setup line by issue`);
     assert.ok(card("agent-client-demo").includes(esc(A.agents.noNumber)), `${l}: no number yet`);
-    assert.ok(card("agent-futur").includes(esc(A.agents.setup.generic)), `${l}: unknown → generic line`);
-    assert.ok(card("agent-commandes").includes(`dir="ltr">${formatPhone("+33100000000")}</span>`), `${l}: the number in mono, LTR`);
-    assert.ok(listOn.includes(`href="/${l}/compte/agents/nouveau"`), `${l}: add button with write on`);
-    assert.ok(text(listOn).includes(A.agents.addPrice.replace("{price}", formatConnectorPrice({ monthly: 23, currency: "EUR" }, l)).replace(/\s+/g, " ")), `${l}: the price from canAdd.price`);
+    assert.ok(card("agent-futur").includes(esc(A.agents.setup.generic)), `${l}: unknown state → generic line`);
     assert.ok(text(listOn).includes(A.agents.count.includes("sur") ? "5 agents sur 5" : "5 agents of 5"), `${l}: count`);
-    // canAdd refused → one line, no button.
-    for (const [reason, key] of [["trial_limit", "trial"], ["max_reached", "max"], ["orders_closed", "soon"]] as const) {
-      const html = await list(l, deps(pageOf(FOUR(), { ok: false, reason, price: null }), WRITE_ON));
-      assert.ok(html.includes(`data-add="${key}"`) && !html.includes("/compte/agents/nouveau"), `${l}: canAdd ${reason} → ${key}, no button`);
-    }
+    // B7: no_number, and an unknown issue → the generic line (never blank).
+    const b7 = await list(l, deps(pageOf([
+      conn({ name: "sans-numero", numberE164: null, state: "setup_incomplete", setupIssue: "no_number" as unknown as ConnectorView["setupIssue"] }),
+      conn({ name: "inconnu", numberE164: "+33100000004", state: "setup_incomplete", setupIssue: "brand_new_issue" as unknown as ConnectorView["setupIssue"] }),
+      conn({ name: "sans-detail", numberE164: "+33100000005", state: "setup_incomplete", setupIssue: undefined }),
+    ]), PROD));
+    const b7card = (name: string) => b7.split('<li class="vx-agent"').find((c) => c.includes(`>${name}</a>`))!.split("</li>")[0];
+    assert.ok(b7card("sans-numero").includes(`<p class="vx-agent__warn">${esc(A.agents.setup.no_number)}</p>`), `${l}: no_number line`);
+    for (const n of ["inconnu", "sans-detail"]) assert.ok(b7card(n).includes(`<p class="vx-agent__warn">${esc(A.agents.setup.generic)}</p>`), `${l}: ${n} → generic line`);
+    assert.equal(voxSetupLineOf("no_number"), "no_number");
+    for (const v of [undefined, null, "", "brand_new_issue", 3]) assert.equal(voxSetupLineOf(v), "generic");
 
     // ── 4. Write closed (prod) vs open ───────────────────────────────────
     const listOff = await list(l, deps(pageOf(FOUR()), PROD));
     assert.ok(listOff.includes('data-write="off"') && listOff.includes(esc(A.agents.readOnly)), `${l}: read-only line`);
-    assert.ok(!listOff.includes("/compte/agents/nouveau") && listOff.includes('data-add="info"'), `${l}: no add button with write off, price as info`);
-    assert.doesNotMatch(listOff, /<(?:button|input|select|textarea|dialog)\b|role="switch"/, `${l}: no control on the read-only list`);
+    // Copying is not a write: the copy buttons are the only controls left.
+    const COPY_BTN = /<button type="button" class="vx-btn vx-btn--secondary vx-btn--sm" aria-label="[^"]+" data-copy-number="\+33\d+">[^<]+<\/button>/g;
+    const noCopy = (html: string) => html.replace(COPY_BTN, "");
+    assert.doesNotMatch(noCopy(listOff), /<(?:button|input|select|textarea|dialog)\b|role="switch"/, `${l}: no control but copy on the read-only list`);
+    for (const html of [listOn, listOff]) {
+      const c = html.split('<li class="vx-agent"').find((x) => x.includes(">agent-commandes</a>"))!.split("</li>")[0];
+      assert.ok(c.includes(`dir="ltr">${formatPhone("+33100000000")}</span>`) && c.includes(`data-copy-number="+33100000000">${K.copy}</button>`), `${l}: number + Copier on the card`);
+      assert.doesNotMatch(c, /<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<button/, `${l}: the copy button is not inside the link`);
+      assert.ok(c.includes(`aria-label="${esc(A.agents.copyNumberLabel.replace("{number}", formatPhone("+33100000000")))}"`), `${l}: copy button names the number`);
+    }
 
     const pageFour = pageOf(FOUR());
     const first = pageFour.connectors[1]; // devis-atelier: deletable, has a number
     const off = editorHtml(await agentPage(l, first.id, deps(pageFour, PROD)));
     assert.ok(off.includes('data-write="off"') && off.includes(esc(A.agent.readOnly)), `${l}: editor read-only line`);
-    assert.doesNotMatch(off, /<(?:button|input|select|textarea|dialog)\b|role="switch"/, `${l}: write off → no control at all`);
+    assert.doesNotMatch(noCopy(off), /<(?:button|input|select|textarea|dialog)\b|role="switch"/, `${l}: write off → no control but copy`);
+    assert.ok(off.includes(`data-copy-number="${first.numberE164}">${K.copy}</button>`), `${l}: the editor's number has Copier with write off`);
     assert.ok(off.includes(`>${K.secretSet}</output>`) && !off.includes(`>${K.regenerate}<`), `${l}: secret set, no Régénérer`);
     assert.ok(off.includes(esc(A.agent.urlKept)), `${l}: address shown as saved`);
     for (const word of [A.agent.save, A.agent.test, A.agent.delete, A.agent.regenerateConfirm]) assert.ok(!off.includes(`>${esc(word)}<`), `${l}: write off → no "${word}"`);
@@ -252,6 +287,12 @@ async function main() {
       assert.match(on, /role="switch"/, `${l}: switch`);
       assert.ok((on.match(/<input\b/g) ?? []).length === 2 && /<select\b/.test(on), `${l}: name + address inputs, role select`);
       for (const word of [A.agent.save, A.agent.test, A.agent.delete, K.regenerate]) assert.ok(on.includes(`>${esc(word)}</button>`), `${l}: write on → "${word}"`);
+      assert.ok(on.includes(`data-copy-number="${first.numberE164}">${K.copy}</button>`), `${l}: the editor's number has Copier with write on`);
+      // Deleting sits apart: after the actions and the status line, in its own block, a red text action.
+      const actions = on.slice(on.indexOf('class="vx-editor__actions"'), on.indexOf("</div>", on.indexOf('class="vx-editor__actions"')));
+      assert.ok(!actions.includes(esc(A.agent.delete)), `${l}: Supprimer is not next to Enregistrer`);
+      assert.match(on, new RegExp(`<div class="vx-editor__danger"><button type="button" class="vx-textaction vx-textaction--danger" data-delete="true">${esc(A.agent.delete)}</button></div>`), `${l}: the red text action at the bottom`);
+      assert.ok(on.indexOf("vx-editor__danger") > on.indexOf('data-status="'), `${l}: below the status line`);
     }
     // First connector while the product is active: not deletable → no Supprimer.
     const firstOn = editorHtml(await agentPage(l, pageFour.connectors[0].id, deps(pageFour, WRITE_ON)));

@@ -2127,4 +2127,39 @@
       padding: 18px;
     }
   }
+
+  /* V5 review: the number + its copy button; deleting apart, as red text */
+  .vx-numcopy {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .vx-editor__danger {
+    margin-block-start: 40px;
+    padding-block-start: 16px;
+    border-block-start: var(--vx-border-hair);
+  }
+  .vx-textaction {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 5px;
+    cursor: pointer;
+  }
+  /* red on paper 4.75 / on white 5.38 (sheet 1.4), weight 600 */
+  .vx-textaction--danger {
+    color: var(--vx-red);
+  }
+  .vx-textaction:disabled {
+    cursor: default;
+    color: var(--vx-ink-disabled);
+  }
 }

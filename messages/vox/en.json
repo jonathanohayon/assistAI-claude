@@ -494,12 +494,11 @@
           "no_secret": "Generate a secret so your agent can answer.",
           "secret_unreadable": "Regenerate your agent's secret: the old one can no longer be used.",
           "unsafe_url": "Fix your agent's address: it can't be used.",
-          "generic": "Open its settings to finish."
+          "generic": "Setup to finish.",
+          "no_number": "Assign a number to this agent so it can answer."
         },
         "lastCall": "Last call: {when}",
         "noCall": "No calls yet",
-        "open": "Settings",
-        "openLabel": "Open the settings of {name}",
         "add": "Connect an agent",
         "addPrice": "Extra agent: {price} per month, number included.",
         "addIncluded": "Number included.",
@@ -513,7 +512,8 @@
           "help": "Read the help"
         },
         "deleted": "{name} is deleted. The number stays on your account.",
-        "deletedReleased": "{name} is deleted. Its number is released."
+        "deletedReleased": "{name} is deleted. Its number is released.",
+        "copyNumberLabel": "Copy the number {number}"
       },
       "agent": {
         "back": "My agents",
@@ -576,7 +576,7 @@
         "legacy": "On the first save, your agent becomes a full agent on the number {number}.",
         "legacyNoNumber": "On the first save, your agent becomes a full agent.",
         "readOnly": "These settings are read-only for now: editing them will open here.",
-        "delete": "Delete the agent",
+        "delete": "Delete this agent",
         "deleteTitle": "Delete {name}?",
         "kept": "The number {number} stays on your account.",
         "released": "The number {number} will be released and cannot be recovered.",
