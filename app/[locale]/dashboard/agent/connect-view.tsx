@@ -22,6 +22,11 @@ export type ConnectPageContentProps = {
   asUserId?: string | null;
   /** C1b: the owned view's connectors, read on the server (only when view.kind is "brick"). */
   connectors?: ConnectorsMount | null;
+  /**
+   * Admin tenant view only, passed explicitly by its server page: the cards
+   * show the admin-written number label. The tenant's own page never sets it.
+   */
+  showAdminLabel?: boolean;
 };
 
 /**
@@ -39,10 +44,11 @@ export function ConnectPageContent({
   trialTerms,
   asUserId = null,
   connectors = null,
+  showAdminLabel = false,
 }: ConnectPageContentProps) {
   const t = useTranslations("DashboardNav");
   if (view.kind === "brick")
-    return <ConnectOwnedView title={title} trialNote={trialNote} showClientAgent asUserId={asUserId} connectors={connectors} />;
+    return <ConnectOwnedView title={title} trialNote={trialNote} showClientAgent asUserId={asUserId} connectors={connectors} showAdminLabel={showAdminLabel} />;
   return (
     <>
       <ProductPreviewHeader

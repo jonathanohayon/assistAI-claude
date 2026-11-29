@@ -114,6 +114,13 @@ export type ConnectorsListInput = {
   extraPrice: ConnectorExtraPrice | null;
   /** The base offer for the empty card; null = no price line. Ignored in a trial. */
   basePrice: ConnectorBasePrice | null;
+  /**
+   * The number's label (ConnectorView.numberLabel) is written by ADMINS, so
+   * it shows ONLY in the admin tenant view, which passes true from its server
+   * page. A customer's own Connect page leaves it false: no label on any card
+   * until the customer can write one (VP rule).
+   */
+  showAdminLabel?: boolean;
 };
 
 export type ConnectorCardView = {
@@ -123,6 +130,7 @@ export type ConnectorCardView = {
   derived: boolean;
   /** E.164, only when numberLine is "own". */
   number: string | null;
+  /** The admin-written label: null unless showAdminLabel (admin tenant view). */
   numberLabel: string | null;
   numberLine: "own" | "main" | "none";
   pill: CardPill;
@@ -168,7 +176,7 @@ function deletableOf(c: ConnectorView): boolean {
   return !c.derived && c.deletable === true;
 }
 
-function card(c: ConnectorView): ConnectorCardView {
+function card(c: ConnectorView, showAdminLabel: boolean): ConnectorCardView {
   const pill = cardPillOf(c.state);
   const numberLine = c.derived ? "main" : c.numberE164 ? "own" : "none";
   return {
@@ -176,7 +184,7 @@ function card(c: ConnectorView): ConnectorCardView {
     name: c.name.trim() === "" ? null : c.name,
     derived: c.derived,
     number: numberLine === "own" ? c.numberE164 : null,
-    numberLabel: numberLine === "own" ? (c.numberLabel ?? null) : null,
+    numberLabel: showAdminLabel && numberLine === "own" ? (c.numberLabel ?? null) : null,
     numberLine,
     pill,
     unreachableNote: pill === "unreachable",
@@ -188,13 +196,13 @@ function card(c: ConnectorView): ConnectorCardView {
   };
 }
 
-export function connectorsListView({ page, extraPrice, basePrice }: ConnectorsListInput): ConnectorsListView {
+export function connectorsListView({ page, extraPrice, basePrice, showAdminLabel = false }: ConnectorsListInput): ConnectorsListView {
   const add = addCard(page, extraPrice);
   if (page.connectors.length === 0) {
     const offer: EmptyOfferView = page.limits.inTrial ? { kind: "trial" } : basePrice ? { kind: "price", price: basePrice } : null;
     return { kind: "empty", add, offer };
   }
-  return { kind: "list", cards: page.connectors.map(card), add };
+  return { kind: "list", cards: page.connectors.map((c) => card(c, showAdminLabel)), add };
 }
 
 // Same rule as the pricing screens (lib/pricing-grid.ts formatGridMoney:

@@ -136,7 +136,11 @@ for (const [name, page] of Object.entries(MOCK_PAGES)) {
     ],
     "three cards: pill, note, number, delete only after the first",
   );
-  assert.equal(v.cards[1].numberLabel, "Paris");
+  // The label is admin-written: hidden by default (the tenant's page), kept in the admin tenant view.
+  assert.equal(v.cards[1].numberLabel, null, "tenant view: no admin label");
+  const va = connectorsListView({ page: MOCK_PAGES.threePaid, extraPrice: EUR, basePrice: BASE, showAdminLabel: true });
+  if (va.kind !== "list") throw new Error("va");
+  assert.equal(va.cards[1].numberLabel, "Paris", "admin tenant view: the label");
   const d = connectorsListView({ page: MOCK_PAGES.derivedPaid, extraPrice: EUR, basePrice: BASE });
   if (d.kind !== "list") throw new Error("derived: a list");
   assert.deepEqual(
