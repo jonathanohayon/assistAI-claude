@@ -3,7 +3,7 @@
 // is by VERIFIED email (Google's email_verified). The cookie store is injected
 // so the DB suite drives it without a request scope (Google is never called).
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { provisionTenant } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
@@ -54,7 +54,7 @@ export async function googleSignIn(
   for (const name of SIGNUP_COOKIES) cookieStore.delete(name);
 
   const [existing] = await db
-    .select({ id: users.id, emailVerified: users.emailVerified })
+    .select({ id: users.id, emailVerified: users.emailVerified, passwordHash: users.passwordHash })
     .from(users)
     .where(eq(users.email, email))
     .limit(1);
@@ -74,10 +74,26 @@ export async function googleSignIn(
     }
     // Login intent → link by verified email and sign in.
     if (!existing.emailVerified) {
+      // An UNVERIFIED account: whoever set its password never proved they own
+      // this inbox (anyone can sign up with someone else's email). Google now
+      // proves it, so the account is verified AND the pre-verification
+      // password is cleared in the same update (the "" sentinel = no
+      // password, refused by credentials sign-in). The owner can set a new one
+      // from settings (/api/dashboard/set-password). A VERIFIED account keeps
+      // its password: it was set by the party who proved the inbox.
+      const hadPassword = existing.passwordHash !== "";
       await db
         .update(users)
-        .set({ emailVerified: true })
-        .where(eq(users.id, existing.id));
+        .set({ emailVerified: true, passwordHash: "" })
+        .where(and(eq(users.id, existing.id), eq(users.emailVerified, false)));
+      if (hadPassword) {
+        await logEvent({
+          source: "auth",
+          event: "google_link_cleared_password",
+          message: "Google link verified the account and cleared the password set before verification",
+          userId: existing.id,
+        });
+      }
     }
     await logEvent({
       source: "auth",

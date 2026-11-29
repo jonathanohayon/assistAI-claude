@@ -1,0 +1,133 @@
+// Pre-account-takeover guard (unit part; the DB part is
+// scripts/tests/google-link-password-db.test.ts):
+//   1. credentials sign-in refuses an account with no usable password (the ""
+//      sentinel, a NULL read, a malformed hash) and never throws;
+//   2. the right password still signs in, a wrong one is refused;
+//   3. a password sign-up on an existing account (password or Google) is
+//      refused before any hash / provision: nothing is created or overwritten;
+//   4. source guards: auth.ts delegates to credentialsAuthorize; the Google
+//      link clears the hash in the SAME update that verifies the account, and
+//      only on an unverified account; its event carries no email.
+// Mock data only (example.com). Run with:  npx tsx scripts/tests/google-link-password.test.ts
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import bcrypt from "bcryptjs";
+
+import { credentialsAuthorize, type CredentialsAuthorizeDeps } from "../../lib/auth/credentials-authorize";
+import type { LogEvent } from "../../lib/logger";
+import { signupWithEmail, type SignupDeps } from "../../lib/verification-limits/signup";
+
+const EMAIL = "victim@example.com";
+const P = "attacker-pass-123";
+
+function authDeps(passwordHash: string | null, compare?: CredentialsAuthorizeDeps["compare"]) {
+  const logs: LogEvent[] = [];
+  let compares = 0;
+  const deps: CredentialsAuthorizeDeps = {
+    findUser: async () => ({ id: "u1", email: EMAIL, passwordHash }),
+    compare: async (p, h) => {
+      compares++;
+      return (compare ?? ((a, b) => bcrypt.compare(a, b)))(p, h);
+    },
+    log: async (e) => {
+      logs.push(e);
+    },
+  };
+  return { deps, logs, compares: () => compares };
+}
+
+async function main() {
+  const hashP = await bcrypt.hash(P, 4);
+
+  // ── 1. No usable password → refused, never compared, never throws ────────
+  for (const [label, hash] of [["empty sentinel", ""], ["NULL", null]] as const) {
+    const t = authDeps(hash);
+    assert.equal(await credentialsAuthorize({ email: EMAIL, password: P }, t.deps), null, `${label}: refused`);
+    assert.equal(await credentialsAuthorize({ email: EMAIL, password: "" }, t.deps), null, `${label}: empty password refused`);
+    assert.equal(t.compares(), 0, `${label}: no hash compare against a missing hash`);
+    assert.equal(t.logs[0]?.event, "login_no_password", `${label}: dedicated event`);
+  }
+  {
+    const t = authDeps("not-a-bcrypt-hash", async () => {
+      throw new Error("Invalid hash");
+    });
+    assert.equal(await credentialsAuthorize({ email: EMAIL, password: P }, t.deps), null, "a throwing compare refuses");
+    assert.equal(t.logs[0]?.event, "login_failed");
+  }
+  {
+    const t = authDeps("not-a-bcrypt-hash");
+    assert.equal(await credentialsAuthorize({ email: EMAIL, password: P }, t.deps), null, "a malformed hash refuses");
+  }
+
+  // ── 2. Normal password behaviour unchanged ──────────────────────────────
+  {
+    const t = authDeps(hashP);
+    assert.deepEqual(await credentialsAuthorize({ email: ` ${EMAIL.toUpperCase()} `, password: P }, t.deps), { id: "u1", email: EMAIL });
+    assert.equal(t.logs.at(-1)?.event, "login_success");
+    assert.equal(await credentialsAuthorize({ email: EMAIL, password: "wrong-pass-1" }, t.deps), null);
+    assert.equal(t.logs.at(-1)?.event, "login_failed");
+  }
+  {
+    const t = authDeps(hashP);
+    t.deps.findUser = async () => null;
+    assert.equal(await credentialsAuthorize({ email: EMAIL, password: P }, t.deps), null, "unknown email refused");
+  }
+  // No event of the authorize path carries the email in clear.
+  {
+    const t = authDeps("");
+    await credentialsAuthorize({ email: EMAIL, password: P }, t.deps);
+    assert.ok(!JSON.stringify(t.logs).includes("@"), "no email in clear in the events");
+  }
+
+  // ── 3. Password sign-up on an existing account: refused, nothing written ─
+  for (const [label, existingHash, expected] of [
+    ["password account", hashP, "exists"],
+    ["Google-created / Google-linked account", "", "exists_google"],
+  ] as const) {
+    let hashed = 0;
+    let provisioned = 0;
+    const deps: SignupDeps = {
+      consume: async () => ({ ok: true }) as never,
+      findUser: async () => ({ passwordHash: existingHash }),
+      hashPassword: async () => {
+        hashed++;
+        return "h";
+      },
+      provision: async () => {
+        provisioned++;
+        return { id: "new" };
+      },
+      createCode: async () => ({ ok: true, code: "0000" }),
+      send: async () => ({ ok: true }) as never,
+      log: async () => {},
+    };
+    const out = await signupWithEmail({ email: EMAIL, password: "another-pass-9", locale: "en", ip: "192.0.2.1" }, deps);
+    assert.deepEqual(out, { ok: false, error: expected }, `${label}: refused with today's code`);
+    assert.equal(hashed, 0, `${label}: no password hashed`);
+    assert.equal(provisioned, 0, `${label}: no account created / overwritten`);
+  }
+
+  // ── 4. Source guards ────────────────────────────────────────────────────
+  const auth = readFileSync("auth.ts", "utf8");
+  assert.match(auth, /authorize: \(creds\) => credentialsAuthorize\(creds, credentialsDeps\)/, "auth.ts delegates to credentialsAuthorize");
+  assert.doesNotMatch(auth, /bcrypt\.compare\(password, user\.passwordHash\)/, "no second inline compare left in auth.ts");
+  const g = readFileSync("lib/auth/google-sign-in.ts", "utf8");
+  assert.match(
+    g,
+    /\.set\(\{ emailVerified: true, passwordHash: "" \}\)\s*\.where\(and\(eq\(users\.id, existing\.id\), eq\(users\.emailVerified, false\)\)\)/,
+    "the link verifies and clears the hash in one update, only while unverified",
+  );
+  const ev = g.slice(g.indexOf('event: "google_link_cleared_password"'));
+  const call = ev.slice(0, ev.indexOf("});"));
+  assert.ok(call.length > 0, "the event exists");
+  assert.doesNotMatch(call, /email|metadata/, "the event has no email and no metadata");
+
+  console.log("google-link-password: all assertions passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
