@@ -94,6 +94,7 @@ async function main() {
   // ════ Per-host mode: SITE_HOSTS set, AUTH_URL unset ════
   setEnv({ SITE_HOSTS: HOSTS, SITE_PROXY_SECRET: SECRET, AUTH_URL: undefined, NEXTAUTH_URL: undefined });
   assert.equal(perHostAuth(), true);
+  assert.equal(perHostAuth({ SITE_HOSTS: "vox=vox.aitamara.example.com" }), false, "SITE_HOSTS without reception: per-host auth stays off");
   for (const [label, host, extra, origin] of [
     ["reception", "aitamara.example.com", {}, "https://aitamara.example.com"],
     ["vox (real Host)", "vox.aitamara.example.com", {}, "https://vox.aitamara.example.com"],

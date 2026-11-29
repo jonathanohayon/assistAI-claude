@@ -35,9 +35,13 @@ import { siteForHost, siteOrigin } from "@/lib/sites";
 
 type AuthEnv = SiteEnv & { AUTH_URL?: string; NEXTAUTH_URL?: string };
 
-/** Per-host auth is on: SITE_HOSTS valid and no AUTH_URL / NEXTAUTH_URL pinning the origin. */
+/**
+ * Per-host auth is on: SITE_HOSTS valid AND listing reception (its first host
+ * is the origin of every unknown host, as AUTH_URL was), and no AUTH_URL /
+ * NEXTAUTH_URL pinning the origin.
+ */
 export function perHostAuth(env: AuthEnv = process.env): boolean {
-  return !!siteHostMap(env) && !env.AUTH_URL && !env.NEXTAUTH_URL;
+  return !!siteOrigin("reception", siteHostMap(env)) && !env.AUTH_URL && !env.NEXTAUTH_URL;
 }
 
 /**
