@@ -53,11 +53,13 @@ export type ConnectorsPanelProps = {
   now?: string;
   /** Tests and captures: start with the editor open. */
   initialEditorOpen?: boolean;
+  /** Admin tenant view only (set by its server page): show the admin-written number label. */
+  showAdminLabel?: boolean;
 };
 
 const CLOSE = `inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-sm font-semibold text-[#0e7490] underline-offset-2 hover:underline ${FOCUS}`;
 
-export function ConnectorsPanel({ page: initial, extraPrice, basePrice, asUserId = null, now, initialEditorOpen = false }: ConnectorsPanelProps) {
+export function ConnectorsPanel({ page: initial, extraPrice, basePrice, asUserId = null, now, initialEditorOpen = false, showAdminLabel = false }: ConnectorsPanelProps) {
   const t = useTranslations("ConnectorsList");
   const tAgent = useTranslations("ToolsBrick.agent");
   const tTools = useTranslations("ToolsBrick");
@@ -98,6 +100,7 @@ export function ConnectorsPanel({ page: initial, extraPrice, basePrice, asUserId
         now={now}
         actionsFor={actionsFor}
         addSoon
+        showAdminLabel={showAdminLabel}
         onToggle={(id, v) => void toggle(id, v)}
         onTest={(id) => void test(id)}
         onEdit={edit}
