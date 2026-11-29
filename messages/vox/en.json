@@ -352,7 +352,7 @@
     "help": {
       "meta": {
         "title": "Connect your agent: help · Vox Tamara",
-        "description": "The contract between Vox Tamara and your AI agent: the signed POST request, the expected JSON reply, the time limits, the HMAC signature and the test."
+        "description": "The Vox Tamara developer reference: the agent's address, the request fields, the expected response, checking the HMAC signature, a complete Node server, failures and the test."
       },
       "eyebrow": "Help",
       "title": "Connect your agent to Vox Tamara",
@@ -371,45 +371,46 @@
       "section": "§ {n}",
       "address": {
         "body": "A public <c>https://</c> address, on port <ports></ports>, that accepts a <c>POST</c>. Internal names and private addresses are refused, and a redirect is never followed: give the final address.",
-        "rolesTitle": "Tamara's two roles",
+        "rolesTitle": "What each role sends",
         "rolesBody": "The role is set agent by agent. The request and the response have the same shape in both.",
         "modes": {
           "lead": {
             "title": "Tamara leads the conversation",
-            "body": "She handles the conversation herself (greeting, clarifying, goodbye) and asks your agent about anything that concerns your business. She may rephrase and translate its answer, but repeats prices, dates, times, numbers, names, quantities and any yes or no exactly as given."
+            "body": "Tamara handles the conversation herself and asks your agent for the rest: her question arrives in <c>question</c>. She may rephrase the answer, but repeats prices, dates, times, numbers, names, quantities and any yes or no exactly as given."
           },
           "voice": {
             "title": "Tamara only lends her voice",
-            "body": "Every caller sentence is sent to your agent, and Tamara says its answer word for word. The greeting too: a request with <c>turn_id</c> 0 and an empty <c>question</c> goes out when the call is picked up. One request is in flight at a time; a sentence said while waiting is sent right after."
+            "body": "Every caller sentence goes out in <c>question</c> and <c>caller_said</c>, and Tamara says the answer word for word. When the call is picked up, a request with <c>turn_id</c> {greeting} and an empty <c>question</c> asks for the greeting. One request is in flight at a time; a sentence said while waiting is sent right after."
           }
-        }
+        },
+        "rolesLink": "The two roles explained, on How it works"
       },
       "request": {
         "headersTitle": "Method and headers",
-        "headers": "<c>POST</c>, a UTF-8 JSON body, and three headers: <c>Content-Type: application/json</c>, <c>User-Agent: {ua}</c> and <c>{header}</c>.",
-        "fieldsTitle": "The body's fields",
-        "fieldsLabel": "Request fields",
+        "headers": "<c>POST</c>, a JSON body, and three headers: <c>Content-Type: application/json</c>, <c>User-Agent: {ua}</c> and <c>{header}</c>.",
+        "fieldsTitle": "The body's fields, in detail",
+        "fieldsLabel": "Request fields, reference",
         "fieldsHead": {
           "key": "field",
-          "value": "description",
+          "value": "details",
           "meta": "type"
         },
         "fields": {
           "call_id": {
             "type": "string",
-            "desc": "The call's identifier, the same on every request of the call: {n} lowercase hexadecimal characters."
+            "desc": "The call's identifier, the same on all its requests: {n} lowercase hexadecimal characters. Use it to group the turns of a call."
           },
           "turn_id": {
             "type": "integer",
-            "desc": "The request's rank in the call, from 1. 0 for the greeting and for a test."
+            "desc": "The request's rank in the call, increasing with each request. {greeting} for the greeting and for a test."
           },
           "language": {
             "type": "string",
-            "desc": "The call's language: <languages></languages>."
+            "desc": "The call's language: <languages></languages>. Answer in it if your agent can; otherwise Tamara translates when she leads the conversation."
           },
           "question": {
             "type": "string",
-            "desc": "What Tamara asks your agent. When she only lends her voice: what the caller said."
+            "desc": "When Tamara leads: her question to your agent. When she lends her voice: what the caller said. Empty for the greeting."
           },
           "caller_said": {
             "type": "string",
@@ -417,43 +418,20 @@
           },
           "history": {
             "type": "array",
-            "desc": "Up to the last {turns} turns, oldest first, each with <c>role</c> (<c>user</c>: the caller, <c>agent</c>: Tamara) and <c>text</c>."
+            "desc": "Up to the last {turns} turns, oldest first, each with <c>role</c> (<c>user</c>: the caller, <c>agent</c>: Tamara) and <c>text</c>. Empty for a test."
           }
         },
         "speech": "The question comes from speech: a name can arrive misspelled. Match it to a known value rather than answering \"not found\".",
-        "exampleLabel": "request sent by Tamara",
-        "exampleMeta": "POST",
-        "exampleCaptionLabel": "fig. 1",
-        "exampleCaption": "The body is indented here for reading. On the wire it arrives on a single line."
+        "exampleLink": "A complete request and response example, on How it works"
       },
       "response": {
-        "body": "A 2xx status and a JSON body with a <c>{field}</c> field: the text Tamara must say, not empty. Other fields are ignored.",
-        "size": "The response must not exceed {kb} KB.",
-        "exampleLabel": "expected response",
-        "exampleMeta": "200"
+        "body": "A {ok} status and a JSON body with a <c>{field}</c> field: the text Tamara must say, not empty. Other fields are ignored.",
+        "size": "The response must not exceed {kb} KB."
       },
       "limits": {
-        "body": "Each limit starts when the request is sent and includes the network. It cannot be changed.",
-        "tableLabel": "The contract's time limits",
-        "head": {
-          "key": "marker",
-          "value": "what happens",
-          "meta": "time"
-        },
-        "hold": {
-          "key": "Hold phrase",
-          "value": "If your agent has not answered yet, Tamara says a short hold phrase, then keeps waiting. Never on two turns in a row."
-        },
-        "voice": {
-          "key": "Limit, voice only",
-          "value": "When Tamara only lends her voice, the request is dropped and counts as a failure."
-        },
-        "lead": {
-          "key": "Limit, Tamara leads",
-          "value": "When Tamara leads the conversation, the request is dropped and counts as a failure."
-        },
-        "captionLabel": "table 1",
-        "caption": "Limits set by the contract, not measured times. Measure your agent's response time before giving it a number."
+        "body": "With no answer after {hold}, Tamara says a short hold phrase, never on two turns in a row; its wording is fixed, in the call's language. The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. Each limit starts when the request is sent, includes the network and cannot be changed.",
+        "note": "These are the contract's limits, not measured times: measure your agent's response time before giving it a number.",
+        "link": "How a turn unfolds, on How it works"
       },
       "signature": {
         "body": "The <c>{header}</c> header carries the HMAC-SHA256 of the raw body, in lowercase hexadecimal, computed with the agent's signing secret. Compute it over the bytes received, before any <c>JSON.parse</c>: a re-encoded body does not give the same value. Compare in constant time and refuse the request if the value differs.",
@@ -463,25 +441,22 @@
         "headerHelp": "HTTP header names are case-insensitive: Node exposes it in lowercase.",
         "workedLabel": "check your computation",
         "workedMeta": "HMAC-SHA256",
-        "workedCaptionLabel": "fig. 2",
-        "workedCaption": "A mock secret and the body of fig. 1 as it travels. Your code must find exactly this value."
+        "workedCaption": "A mock secret and a request body as it travels, on a single line. Your code must find exactly this value."
       },
       "server": {
         "body": "A Node server with no dependency that checks the signature and answers. Put it behind HTTPS, and replace the fixed answer with the call to your agent.",
-        "label": "server.mjs",
-        "meta": "Node 18+",
         "secretComment": "The agent's signing secret, copied when the agent was created",
-        "logicComment": "Your agent's logic goes here: answer `question`",
+        "logicComment": "Your agent's logic goes here: answer `question` in under",
         "runComment": "Run behind HTTPS"
       },
       "errors": {
-        "body": "These count as a failure: the limit passed, a status outside 2xx (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
+        "body": "These count as a failure: the limit passed, a status outside {ok} (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
         "lead": "<b>When Tamara leads</b>, she tells the caller she can't check right now and offers to take a message. She never makes the answer up.",
         "voice": "<b>When Tamara only lends her voice</b>, she apologises and asks the caller to say it again. If the greeting is what fails, she says her usual greeting."
       },
       "test": {
-        "body": "On the agent's page, \"Test\" sends a trial request to the saved address, signed with the agent's secret, in the format above: <c>turn_id</c> 0, empty <c>caller_said</c> and <c>history</c>, and the question \"<q>{question}</q>\" in the account's language.",
-        "pass": "The test passes if a 2xx response arrives within {limit}, with a non-empty <c>{field}</c> field, under {kb} KB. It never shows the body your agent returned: only \"passed\" with the time, or the reason it failed.",
+        "body": "On the agent's page, \"Test\" sends a trial request to the saved address, signed with the agent's secret, in the format above: <c>turn_id</c> {greeting}, empty <c>caller_said</c> and <c>history</c>, and the question \"<q>{question}</q>\" in the account's language.",
+        "pass": "The test passes if a {ok} response arrives within {limit}, with a non-empty <c>{field}</c> field, under {kb} KB. It never shows the body your agent returned: only \"passed\" with the time, or the reason it failed.",
         "rate": "Up to {count} tests per account every {minutes} minutes.",
         "panelTitle": "agent page",
         "panelMeta": "excerpt",
@@ -495,15 +470,7 @@
           "test": "Check the address",
           "testValue": "Test"
         },
-        "panelCaptionLabel": "fig. 3",
         "panelCaption": "The settings the test uses. The secret's value is never shown again."
-      },
-      "example": {
-        "question": "Status of order 4812?",
-        "callerSaid": "Hi, has my order 4812 shipped?",
-        "prevUser": "Hello.",
-        "prevAgent": "Hello, how can I help?",
-        "answer": "Shipped yesterday, delivery expected Thursday."
       }
     }
   }

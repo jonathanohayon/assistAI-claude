@@ -37,6 +37,7 @@ import { VOX_CONTRACT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/cont
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
+import { VOX_ANCHORS } from "../../components/vox/sections";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { ALLOWED_PORTS } from "../../lib/net/safe-url";
 import { CLIENT_AGENT_REQUEST_FIELDS, EXAMPLE_AGENT_URL, WORKER_HISTORY_TURNS, WORKER_VOICE_BUDGET_MS, exampleRequestBody } from "../../lib/tools/client-agent-help";
@@ -69,7 +70,7 @@ function flat(o: unknown, p = ""): [string, string][] {
   if (!o || typeof o !== "object") return [];
   return Object.entries(o).flatMap(([k, v]) => flat(v, p ? `${p}.${k}` : k));
 }
-const words = (l: VoxLocale) => help(l).example;
+const words = (l: VoxLocale) => VOX_MESSAGES[l].Vox.contract.example;
 
 /**
  * What the rendered page must show for these facts: the checker the page is
@@ -79,13 +80,14 @@ function contractOffenders(html: string, locale: VoxLocale, f: VoxHelpFacts): st
   const out: string[] = [];
   const need = (what: string, ok: boolean) => (ok ? null : out.push(what));
   const t = text(html);
-  need(`header ${f.header} in the request block`, html.includes(`${f.header}: <HMAC-SHA256 hex>`));
+  need(`header ${f.header} in the worked signature`, new RegExp(`${f.header}: [0-9a-f]{64}\\b`).test(html));
+  need(`header ${f.header} in the server`, html.includes(`req.headers["${f.header.toLowerCase()}"]`));
   need(`header ${f.header} in the copy and the copy field`, html.includes(`>${f.header}</code>`) && html.includes(`>${f.header}</output>`));
   need(`user agent ${f.userAgent}`, html.includes(`User-Agent: ${f.userAgent}`));
   need("exactly the fields", JSON.stringify([...html.matchAll(/data-field="([^"]+)"/g)].map((m) => m[1])) === JSON.stringify([...f.fields]));
   for (const k of f.fields) {
     need(`field row ${k}`, html.includes(`data-field="${k}">${k}<`));
-    need(`field in example ${k}`, html.includes(`"${k}": `));
+    need(`field in the signed body ${k}`, html.includes(`"${k}":`));
   }
   need(`lead ${f.leadBudgetMs}`, t.includes(formatSeconds(locale, f.leadBudgetMs)));
   need(`voice ${f.voiceBudgetMs}`, t.includes(formatSeconds(locale, f.voiceBudgetMs)));
@@ -100,7 +102,10 @@ function contractOffenders(html: string, locale: VoxLocale, f: VoxHelpFacts): st
   need(`languages ${f.languages.join(",")}`, JSON.stringify(listed("languages")) === JSON.stringify([...f.languages]));
   need(`history ${f.historyTurns}`, new RegExp(`\\b${f.historyTurns} (derniers tours|turns)`).test(t));
   need(`call id ${f.callIdLength}`, new RegExp(`: ${f.callIdLength} (caractères|lowercase)`).test(t));
-  need(`answer field ${f.responseField}`, html.includes(`{"${f.responseField}":`) && html.includes(`>${f.responseField}</code>`));
+  need(`answer field ${f.responseField}`, html.includes(`JSON.stringify({ ${f.responseField} })`) && html.includes(`>${f.responseField}</code>`));
+  need(`ok status ${f.okStatus}`, t.includes(`${f.okStatus} `));
+  need(`greeting turn ${f.greetingTurn}`, html.includes(`turn_id</code> ${locale === "fr" ? "à " : ""}${f.greetingTurn}`));
+  need("links to /fonctionnement", [VOX_ANCHORS.modes, VOX_ANCHORS.contract, VOX_ANCHORS.timing].every((a) => html.includes(`href="/${locale}${VOX_PATHS.how}#${a}"`)));
   for (const m of f.modes) need(`mode ${m}`, html.includes(`data-mode="${m}"`));
   need("test question", t.includes(f.testQuestions[locale]));
   need("rate", t.includes(`${f.testRate.count} tests`) && t.includes(`${f.testRate.minutes} minutes`));

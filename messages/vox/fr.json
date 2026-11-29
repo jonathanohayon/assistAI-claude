@@ -352,7 +352,7 @@
     "help": {
       "meta": {
         "title": "Brancher votre agent : aide · Vox Tamara",
-        "description": "Le contrat entre Vox Tamara et votre agent IA : la requête POST signée, la réponse JSON attendue, les délais, la signature HMAC et le test."
+        "description": "La référence développeur de Vox Tamara : l'adresse de l'agent, les champs de la requête, la réponse attendue, la vérification de la signature HMAC, un serveur Node complet, les échecs et le test."
       },
       "eyebrow": "Aide",
       "title": "Brancher votre agent sur Vox Tamara",
@@ -371,45 +371,46 @@
       "section": "§ {n}",
       "address": {
         "body": "Une adresse publique en <c>https://</c>, sur le port <ports></ports>, qui accepte un <c>POST</c>. Les noms internes et les adresses privées sont refusés, et une redirection n'est jamais suivie : donnez l'adresse finale.",
-        "rolesTitle": "Les deux rôles de Tamara",
+        "rolesTitle": "Ce que chaque rôle envoie",
         "rolesBody": "Le rôle se choisit agent par agent. La requête et la réponse ont la même forme dans les deux cas.",
         "modes": {
           "lead": {
             "title": "Tamara mène la conversation",
-            "body": "Elle répond seule à ce qui relève de la conversation (accueil, reformulation, au revoir) et interroge votre agent pour tout ce qui concerne votre activité. Elle peut reformuler et traduire sa réponse, mais répète tels quels les prix, dates, heures, nombres, noms, quantités et les oui ou non."
+            "body": "Tamara répond seule à ce qui relève de la conversation et interroge votre agent pour le reste : sa question arrive dans <c>question</c>. Elle peut reformuler la réponse, mais en répète tels quels les prix, dates, heures, nombres, noms, quantités et les oui ou non."
           },
           "voice": {
             "title": "Tamara prête seulement sa voix",
-            "body": "Chaque phrase de l'appelant est envoyée à votre agent, et Tamara dit sa réponse mot pour mot. La phrase d'accueil aussi : une requête avec <c>turn_id</c> à 0 et une <c>question</c> vide part au décroché. Une seule requête est en cours à la fois ; une phrase dite pendant l'attente part juste après."
+            "body": "Chaque phrase de l'appelant part dans <c>question</c> et <c>caller_said</c>, et Tamara dit la réponse mot pour mot. Au décroché, une requête avec <c>turn_id</c> à {greeting} et une <c>question</c> vide demande la phrase d'accueil. Une seule requête est en cours à la fois ; une phrase dite pendant l'attente part juste après."
           }
-        }
+        },
+        "rolesLink": "Les deux rôles expliqués, sur Fonctionnement"
       },
       "request": {
         "headersTitle": "Méthode et en-têtes",
-        "headers": "<c>POST</c>, un corps JSON en UTF-8, et trois en-têtes : <c>Content-Type: application/json</c>, <c>User-Agent: {ua}</c> et <c>{header}</c>.",
-        "fieldsTitle": "Les champs du corps",
-        "fieldsLabel": "Champs de la requête",
+        "headers": "<c>POST</c>, un corps JSON, et trois en-têtes : <c>Content-Type: application/json</c>, <c>User-Agent: {ua}</c> et <c>{header}</c>.",
+        "fieldsTitle": "Les champs du corps, en détail",
+        "fieldsLabel": "Champs de la requête, référence",
         "fieldsHead": {
           "key": "champ",
-          "value": "description",
+          "value": "précisions",
           "meta": "type"
         },
         "fields": {
           "call_id": {
             "type": "chaîne",
-            "desc": "Identifiant de l'appel, le même à chaque requête de l'appel : {n} caractères hexadécimaux en minuscules."
+            "desc": "Identifiant de l'appel, identique sur toutes ses requêtes : {n} caractères hexadécimaux en minuscules. Servez-vous-en pour regrouper les tours d'un appel."
           },
           "turn_id": {
             "type": "entier",
-            "desc": "Rang de la requête dans l'appel, à partir de 1. 0 pour la phrase d'accueil et pour un test."
+            "desc": "Rang de la requête dans l'appel, qui augmente à chaque requête. {greeting} pour la phrase d'accueil et pour un test."
           },
           "language": {
             "type": "chaîne",
-            "desc": "Langue de l'appel : <languages></languages>."
+            "desc": "Langue de l'appel : <languages></languages>. Répondez dans cette langue si votre agent le peut ; sinon Tamara traduit quand elle mène."
           },
           "question": {
             "type": "chaîne",
-            "desc": "Ce que Tamara demande à votre agent. Si elle prête seulement sa voix : ce que l'appelant a dit."
+            "desc": "Quand Tamara mène : sa question à votre agent. Quand elle prête sa voix : ce que l'appelant a dit. Vide pour la phrase d'accueil."
           },
           "caller_said": {
             "type": "chaîne",
@@ -417,43 +418,20 @@
           },
           "history": {
             "type": "tableau",
-            "desc": "Les {turns} derniers tours au plus, du plus ancien au plus récent, chacun avec <c>role</c> (<c>user</c> : l'appelant, <c>agent</c> : Tamara) et <c>text</c>."
+            "desc": "Les {turns} derniers tours au maximum, du plus ancien au plus récent, chacun avec <c>role</c> (<c>user</c> : l'appelant, <c>agent</c> : Tamara) et <c>text</c>. Vide pour un test."
           }
         },
         "speech": "La question vient de la voix : un nom peut arriver mal orthographié. Rapprochez-le d'une valeur connue plutôt que de répondre « introuvable ».",
-        "exampleLabel": "requête envoyée par Tamara",
-        "exampleMeta": "POST",
-        "exampleCaptionLabel": "fig. 1",
-        "exampleCaption": "Le corps est indenté ici pour la lecture. Sur le réseau, il arrive sur une seule ligne."
+        "exampleLink": "Un exemple complet de requête et de réponse, sur Fonctionnement"
       },
       "response": {
-        "body": "Un statut 2xx et un corps JSON avec un champ <c>{field}</c> : le texte que Tamara doit dire, non vide. Les autres champs sont ignorés.",
-        "size": "La réponse ne doit pas dépasser {kb} Ko.",
-        "exampleLabel": "réponse attendue",
-        "exampleMeta": "200"
+        "body": "Un statut {ok} et un corps JSON avec un champ <c>{field}</c> : le texte que Tamara doit dire, non vide. Les autres champs sont ignorés.",
+        "size": "La réponse ne doit pas dépasser {kb} Ko."
       },
       "limits": {
-        "body": "Chaque délai part de l'envoi de la requête et comprend le réseau. Il ne se règle pas.",
-        "tableLabel": "Délais du contrat",
-        "head": {
-          "key": "repère",
-          "value": "ce qui se passe",
-          "meta": "délai"
-        },
-        "hold": {
-          "key": "Phrase d'attente",
-          "value": "Si votre agent n'a pas encore répondu, Tamara dit une courte phrase d'attente, puis continue d'attendre. Jamais deux tours de suite."
-        },
-        "voice": {
-          "key": "Limite, voix seule",
-          "value": "Quand Tamara prête seulement sa voix, la requête est abandonnée et compte comme un échec."
-        },
-        "lead": {
-          "key": "Limite, Tamara mène",
-          "value": "Quand Tamara mène la conversation, la requête est abandonnée et compte comme un échec."
-        },
-        "captionLabel": "tabl. 1",
-        "caption": "Des limites fixées par le contrat, pas des temps mesurés. Mesurez le temps de réponse de votre agent avant de lui donner un numéro."
+        "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente, jamais deux tours de suite ; son texte est fixe, dans la langue de l'appel. La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Chaque délai part de l'envoi de la requête, comprend le réseau et ne se règle pas.",
+        "note": "Ce sont les limites du contrat, pas des temps mesurés : mesurez le temps de réponse de votre agent avant de lui donner un numéro.",
+        "link": "Le déroulé d'un tour, sur Fonctionnement"
       },
       "signature": {
         "body": "L'en-tête <c>{header}</c> porte le HMAC-SHA256 du corps brut, en hexadécimal minuscule, calculé avec le secret de signature de l'agent. Calculez-le sur les octets reçus, avant tout <c>JSON.parse</c> : un corps réencodé ne donne pas la même valeur. Comparez en temps constant et refusez la requête si la valeur diffère.",
@@ -463,25 +441,22 @@
         "headerHelp": "Les en-têtes HTTP ne tiennent pas compte de la casse : Node l'expose en minuscules.",
         "workedLabel": "vérifier votre calcul",
         "workedMeta": "HMAC-SHA256",
-        "workedCaptionLabel": "fig. 2",
-        "workedCaption": "Un secret fictif et le corps de la fig. 1 tel qu'il circule. Votre code doit retrouver exactement cette valeur."
+        "workedCaption": "Un secret fictif et un corps de requête tel qu'il circule, sur une seule ligne. Votre code doit retrouver exactement cette valeur."
       },
       "server": {
         "body": "Un serveur Node sans dépendance qui vérifie la signature et répond. Placez-le derrière HTTPS, et remplacez la réponse fixe par l'appel à votre agent.",
-        "label": "server.mjs",
-        "meta": "Node 18+",
         "secretComment": "Le secret de signature de l'agent, copié à sa création",
-        "logicComment": "La logique de votre agent : répondre à `question`",
+        "logicComment": "La logique de votre agent : répondre à `question` en moins de",
         "runComment": "À lancer derrière HTTPS"
       },
       "errors": {
-        "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors 2xx (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
+        "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors {ok} (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
         "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et propose de prendre un message. Elle n'invente jamais la réponse.",
         "voice": "<b>Si Tamara prête seulement sa voix</b>, elle s'excuse et demande à l'appelant de répéter. Si c'est la phrase d'accueil qui échoue, elle dit son accueil habituel."
       },
       "test": {
-        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à 0, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue du compte.",
-        "pass": "Le test réussit si une réponse 2xx arrive dans la limite de {limit}, avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement « réussi » avec le temps, ou la raison de l'échec.",
+        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à {greeting}, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue du compte.",
+        "pass": "Le test réussit si une réponse {ok} arrive dans la limite de {limit}, avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement « réussi » avec le temps, ou la raison de l'échec.",
         "rate": "{count} tests au maximum par compte toutes les {minutes} minutes.",
         "panelTitle": "fiche de l'agent",
         "panelMeta": "extrait",
@@ -495,15 +470,7 @@
           "test": "Vérifier l'adresse",
           "testValue": "Tester"
         },
-        "panelCaptionLabel": "fig. 3",
         "panelCaption": "Les réglages que le test utilise. La valeur du secret n'est jamais réaffichée."
-      },
-      "example": {
-        "question": "Statut de la commande 4812 ?",
-        "callerSaid": "Bonjour, ma commande 4812 est-elle partie ?",
-        "prevUser": "Bonjour.",
-        "prevAgent": "Bonjour, je vous écoute.",
-        "answer": "Expédiée hier, livraison prévue jeudi."
       }
     }
   }

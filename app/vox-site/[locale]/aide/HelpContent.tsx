@@ -1,30 +1,25 @@
-// V3: the vox public help, "how to connect your agent", for the developer who
-// has an agent today. Built from the kit (CodeBlock, SpecTable, Panel,
-// FigureCaption, CopyField) and the contract facts of ./help-contract.ts:
-// every header name, field name and limit shown here comes from the code
-// (the `facts` prop exists so the tests can prove it, see vox-help.test.ts).
-// A server component; CopyField is its only client part (a plain string).
+// V3: the vox public help, the DEVELOPER reference for connecting an agent:
+// the address rules, what each role sends, the fields in detail, the answer,
+// the limits, the signature with a worked example, a runnable server, the
+// failures and the test. /fonctionnement explains the product and owns the
+// full request/response sample and the timing table: this page links to them
+// instead of repeating them (vox-pages.test.ts checks no block is on both).
+// Built from the kit; every contract value comes from ./help-contract.ts
+// (the `facts` prop exists so the tests can prove it).
 import type { ReactNode } from "react";
 
+import { TextLink } from "@/components/vox/Button";
 import { CodeBlock } from "@/components/vox/CodeBlock";
 import { CopyField } from "@/components/vox/CopyField";
 import { FigureCaption } from "@/components/vox/FigureCaption";
 import { voxT, type VoxMessages } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { Panel, PanelRow } from "@/components/vox/Panel";
+import { voxHref } from "@/components/vox/routes";
+import { VOX_ANCHORS } from "@/components/vox/sections";
 import { SpecTable } from "@/components/vox/SpecTable";
 
-import {
-  EXAMPLE_SECRET,
-  formatSeconds,
-  voxHelpFacts,
-  voxRequestText,
-  voxResponseText,
-  voxServerText,
-  voxSignatureText,
-  type VoxHelpFacts,
-} from "./help-contract";
-import { EXAMPLE_AGENT_URL } from "@/lib/tools/client-agent-help";
+import { EXAMPLE_SECRET, SAMPLE_RUNTIME, formatSeconds, voxHelpFacts, voxServerText, voxSignatureText, type VoxHelpFacts } from "./help-contract";
 
 /** The page's sections, in order: the table of contents and the anchors. */
 export const HELP_SECTIONS = ["address", "request", "response", "limits", "signature", "server", "errors", "test"] as const;
@@ -58,21 +53,32 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
       ))}
     </span>
   );
+  // The example conversation is V2's (one mock call for the whole site).
   const words = {
-    question: t("help.example.question"),
-    callerSaid: t("help.example.callerSaid"),
-    prevUser: t("help.example.prevUser"),
-    prevAgent: t("help.example.prevAgent"),
-    answer: t("help.example.answer"),
+    question: t("contract.example.question"),
+    callerSaid: t("contract.example.callerSaid"),
+    prevUser: t("contract.example.prevUser"),
+    prevAgent: t("contract.example.prevAgent"),
+    answer: t("contract.example.answer"),
   };
   const serverWords = {
-    ...words,
+    answer: words.answer,
     secretComment: t("help.server.secretComment"),
     logicComment: t("help.server.logicComment"),
     runComment: t("help.server.runComment"),
   };
   const kb = num(facts.maxKb);
+  const ok = facts.okStatus;
+  const greeting = String(facts.greetingTurn);
   const n = (k: HelpSection) => t("help.section", { n: HELP_SECTIONS.indexOf(k) + 1 });
+  const how = (anchor: string) => `${voxHref(locale, "how")}#${anchor}`;
+  const More = ({ href, children }: { href: string; children: ReactNode }) => (
+    <p className="vx:m-0 vx:mt-4">
+      <TextLink href={href} className="vx:inline-flex vx:items-center vx:min-h-10">
+        {children}
+      </TextLink>
+    </p>
+  );
 
   return (
     <div className="vx-wrap vx:pt-9 vx:pb-13 vx:wide:pt-11" data-vox-help>
@@ -102,7 +108,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
         </nav>
 
         <div className="vx:wide:col-start-4 vx:wide:col-end-13 vx:min-w-0">
-          {/* § 1 the address and the two roles */}
+          {/* § 1 the address; what each role sends (the roles themselves: /fonctionnement) */}
           <Section id="address" n={n("address")} title={t("help.toc.address")}>
             <p className={P}>{t.rich("help.address.body", { c: code, ports: () => list("ports", facts.ports.map(String)) })}</p>
             <h3 className={H3}>{t("help.address.rolesTitle")}</h3>
@@ -111,13 +117,14 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
               {facts.modes.map((m) => (
                 <li key={m} data-mode={m} className="vx:border-t-[3px] vx:border-ultramarine vx:border-solid vx:pt-3">
                   <p className="vx:m-0 vx:font-bold vx:text-ultramarine">{t(`help.address.modes.${m}.title`)}</p>
-                  <p className="vx:m-0 vx:mt-2 vx:text-body-sm">{t.rich(`help.address.modes.${m}.body`, { c: code })}</p>
+                  <p className="vx:m-0 vx:mt-2 vx:text-body-sm">{t.rich(`help.address.modes.${m}.body`, { c: code, greeting })}</p>
                 </li>
               ))}
             </ul>
+            <More href={how(VOX_ANCHORS.modes)}>{t("help.address.rolesLink")}</More>
           </Section>
 
-          {/* § 2 the request */}
+          {/* § 2 the request: headers and the fields in detail (the full sample: /fonctionnement) */}
           <Section id="request" n={n("request")} title={t("help.toc.request")}>
             <h3 className={H3}>{t("help.request.headersTitle")}</h3>
             <p className={P} data-fact="headers">
@@ -140,6 +147,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
                         c: code,
                         n: String(facts.callIdLength),
                         turns: String(facts.historyTurns),
+                        greeting,
                         languages: () => list("languages", facts.languages),
                       })}
                     </em>
@@ -149,40 +157,22 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
               />
             </div>
             <p className={P}>{t("help.request.speech")}</p>
-            <figure className="vx:m-0 vx:mt-9">
-              <CodeBlock label={t("help.request.exampleLabel")} meta={t("help.request.exampleMeta")}>
-                {voxRequestText(locale, words, facts)}
-              </CodeBlock>
-              <FigureCaption label={t("help.request.exampleCaptionLabel")}>{t("help.request.exampleCaption")}</FigureCaption>
-            </figure>
+            <More href={how(VOX_ANCHORS.contract)}>{t("help.request.exampleLink")}</More>
           </Section>
 
           {/* § 3 the response */}
           <Section id="response" n={n("response")} title={t("help.toc.response")}>
-            <p className={P}>{t.rich("help.response.body", { c: code, field: facts.responseField })}</p>
+            <p className={P}>{t.rich("help.response.body", { c: code, field: facts.responseField, ok })}</p>
             <p className={P}>{t("help.response.size", { kb })}</p>
-            <div className="vx:mt-9">
-              <CodeBlock label={t("help.response.exampleLabel")} meta={t("help.response.exampleMeta")}>
-                {voxResponseText(words, facts)}
-              </CodeBlock>
-            </div>
           </Section>
 
-          {/* § 4 the limits (contract values, never measurements: launch gate 5) */}
+          {/* § 4 the limits (contract values, never measurements; the timing table: /fonctionnement) */}
           <Section id="limits" n={n("limits")} title={t("help.toc.limits")}>
-            <p className={P}>{t("help.limits.body")}</p>
-            <figure className="vx:m-0 vx:mt-6">
-              <SpecTable
-                label={t("help.limits.tableLabel")}
-                head={{ key: t("help.limits.head.key"), value: t("help.limits.head.value"), meta: t("help.limits.head.meta") }}
-                rows={[
-                  { key: t("help.limits.hold.key"), value: <em>{t("help.limits.hold.value")}</em>, meta: <Limit v={s(facts.holdMs)} /> },
-                  { key: t("help.limits.voice.key"), value: <em>{t("help.limits.voice.value")}</em>, meta: <Limit v={s(facts.voiceBudgetMs)} />, fixed: true },
-                  { key: t("help.limits.lead.key"), value: <em>{t("help.limits.lead.value")}</em>, meta: <Limit v={s(facts.leadBudgetMs)} />, fixed: true },
-                ]}
-              />
-              <FigureCaption label={t("help.limits.captionLabel")}>{t("help.limits.caption")}</FigureCaption>
-            </figure>
+            <p className={P} data-fact="limits">
+              {t("help.limits.body", { hold: s(facts.holdMs), voice: s(facts.voiceBudgetMs), lead: s(facts.leadBudgetMs) })}
+            </p>
+            <p className={P}>{t("help.limits.note")}</p>
+            <More href={how(VOX_ANCHORS.timing)}>{t("help.limits.link")}</More>
           </Section>
 
           {/* § 5 the signature; the secret is write-only (shown once) */}
@@ -199,7 +189,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
               <CodeBlock label={t("help.signature.workedLabel")} meta={t("help.signature.workedMeta")}>
                 {voxSignatureText(locale, words, facts)}
               </CodeBlock>
-              <FigureCaption label={t("help.signature.workedCaptionLabel")}>{t("help.signature.workedCaption")}</FigureCaption>
+              <FigureCaption label={t("labels.fig", { n: 1 })}>{t("help.signature.workedCaption")}</FigureCaption>
             </figure>
           </Section>
 
@@ -207,7 +197,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
           <Section id="server" n={n("server")} title={t("help.toc.server")}>
             <p className={P}>{t("help.server.body")}</p>
             <div className="vx:mt-6">
-              <CodeBlock label={t("help.server.label")} meta={t("help.server.meta")}>
+              <CodeBlock label="server.mjs" meta={SAMPLE_RUNTIME}>
                 {voxServerText(serverWords, locale, facts)}
               </CodeBlock>
             </div>
@@ -215,7 +205,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
 
           {/* § 7 failures */}
           <Section id="errors" n={n("errors")} title={t("help.toc.errors")}>
-            <p className={P}>{t.rich("help.errors.body", { c: code, kb, field: facts.responseField })}</p>
+            <p className={P}>{t.rich("help.errors.body", { c: code, kb, field: facts.responseField, ok })}</p>
             <p className={P}>{t.rich("help.errors.lead", { b: bold })}</p>
             <p className={P}>{t.rich("help.errors.voice", { b: bold })}</p>
           </Section>
@@ -225,18 +215,19 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
             <p className={P}>
               {t.rich("help.test.body", {
                 c: code,
+                greeting,
                 question: facts.testQuestions[locale],
                 q: (c) => <bdi>{c}</bdi>,
               })}
             </p>
-            <p className={P}>{t.rich("help.test.pass", { c: code, limit: s(facts.leadBudgetMs), field: facts.responseField, kb })}</p>
+            <p className={P}>{t.rich("help.test.pass", { c: code, limit: s(facts.leadBudgetMs), field: facts.responseField, kb, ok })}</p>
             <p className={P}>{t("help.test.rate", { count: facts.testRate.count, minutes: facts.testRate.minutes })}</p>
             {/* An excerpt of the agent's page: the secret reads "Set", never a value (VP: secrets are write-only). */}
             <figure className="vx:m-0 vx:mt-9 vx:max-w-[40rem]">
               <Panel title={t("help.test.panelTitle")} meta={t("help.test.panelMeta")}>
                 <PanelRow label={t("help.test.rows.url")}>
                   <span dir="ltr" className="vx:font-mono vx:text-data vx:break-all">
-                    {EXAMPLE_AGENT_URL}
+                    {facts.exampleUrl}
                   </span>
                 </PanelRow>
                 <PanelRow label={t("help.test.rows.secret")}>
@@ -249,7 +240,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
                   <span className="vx:font-mono vx:text-data vx:text-ultramarine vx:font-semibold">{t("help.test.rows.testValue")}</span>
                 </PanelRow>
               </Panel>
-              <FigureCaption label={t("help.test.panelCaptionLabel")}>{t("help.test.panelCaption")}</FigureCaption>
+              <FigureCaption label={t("labels.fig", { n: 2 })}>{t("help.test.panelCaption")}</FigureCaption>
             </figure>
           </Section>
         </div>
@@ -272,13 +263,5 @@ function Section({ id, n, title, children }: { id: HelpSection; n: string; title
       </h2>
       {children}
     </section>
-  );
-}
-
-function Limit({ v }: { v: string }) {
-  return (
-    <span dir="ltr" className="vx:whitespace-nowrap">
-      {v}
-    </span>
   );
 }
