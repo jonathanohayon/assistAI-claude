@@ -65,6 +65,7 @@ export const SCENARIOS: Scenario[] = [
   { name: "edit-regenerate-test-save", start: "legacy", steps: ["edit", "regenerate", "confirmYes", "brickTest", "save"] },
   { name: "edit-remove-save", start: "legacy", steps: ["edit", "remove", "save"] },
   { name: "edit-remove-undo-save", start: "legacy", steps: ["edit", "remove", "undo", "mode:voice", "save"] },
+  { name: "edit-save-generated", start: "legacy", steps: ["edit", "url:https://agent.example.test/v4", "save"], put: "generatedOnEnable" },
   { name: "edit-save-refused", start: "legacy", steps: ["edit", "url:https://agent.example.test/v3", "save"], put: "unsafeUrl" },
   { name: "edit-close-reopen", start: "legacy", steps: ["edit", "close", "edit"] },
   { name: "empty-add-save", start: "empty", steps: ["add", "url:https://agent.example.test/new", "save"] },

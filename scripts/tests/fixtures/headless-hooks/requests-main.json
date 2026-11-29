@@ -560,6 +560,68 @@
     ]
   },
   {
+    "scenario": "edit-save-generated",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/v4",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-save-generated",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/v4",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
     "scenario": "edit-save-refused",
     "who": "tenant",
     "requests": [

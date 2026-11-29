@@ -59,8 +59,21 @@ const fakeWindow = {
 (globalThis as unknown as { window: typeof fakeWindow }).window = fakeWindow;
 // Storage that records any use: a secret must never land there.
 const storageTouched: string[] = [];
-const spyStorage = (name: string) =>
-  new Proxy({}, { get: (_t, k) => (storageTouched.push(`${name}.${String(k)}`), () => null), set: (_t, k) => (storageTouched.push(`${name}.${String(k)}=`), true) });
+function spyStorage(name: string) {
+  return new Proxy(
+    {},
+    {
+      get(_t, k) {
+        storageTouched.push(`${name}.${String(k)}`);
+        return () => null;
+      },
+      set(_t, k) {
+        storageTouched.push(`${name}.${String(k)}=`);
+        return true;
+      },
+    },
+  );
+}
 for (const n of ["localStorage", "sessionStorage"]) Object.defineProperty(globalThis, n, { value: spyStorage(n), configurable: true });
 
 // ── The fake fetch ──────────────────────────────────────────────────────────
@@ -195,7 +208,7 @@ const main = async () => {
       const want = MAIN.find((m) => m.scenario === s.name && m.who === who);
       assert.ok(want, `${s.name} ${who}: captured on main`);
       assert.deepEqual(
-        sent.map(({ init: _i, ...r }) => normalize(r)),
+        sent.map((r) => normalize({ method: r.method, url: r.url, contentType: r.contentType, body: r.body })),
         want.requests,
         `${s.name} ${who}: the same requests, bodies and order as origin/main`,
       );
@@ -260,6 +273,12 @@ const main = async () => {
         const st = tree.settings()!.result;
         assert.deepEqual(st.test, { key: "ok", ms: 42 });
         assert.ok(st.shown && /^[A-Za-z0-9_-]{43}$/.test(st.shown), "the box keeps the new secret after the save, until copied");
+      }
+      if (s.name === "edit-save-generated") {
+        assert.equal(ed?.generated, MOCK_SERVER_GENERATED, "the save's answer: the server's secret, once");
+        assert.equal(tree.settings()?.result.shown, MOCK_SERVER_GENERATED, "in the one-time box");
+        assert.ok(!JSON.stringify(ed?.served).includes(MOCK_SERVER_GENERATED), "never kept in served");
+        assert.equal(ed?.dirty, false);
       }
       if (s.name === "edit-test") assert.deepEqual(tree.settings()?.result.test, { key: "ok", ms: 42 });
       if (s.name === "edit-save-refused") {
