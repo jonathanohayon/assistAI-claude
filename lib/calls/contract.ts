@@ -8,6 +8,10 @@
 // keywords in the summary, never from calls.call_type. The routes make no LLM
 // call, no network call and no write.
 
+import type { CallResponseTimes, StoredTurnMetrics } from "./turn-metrics";
+
+export type { CallResponseTimes, CallResponseTurn } from "./turn-metrics";
+
 /** What the call provably did. "conversation" = no decisive tool event. */
 export type CallOutcome = "booked" | "cancelled" | "rescheduled" | "transferred" | "conversation";
 
@@ -119,4 +123,17 @@ export interface CallDetailResponse extends CallLine {
   /** ONLY when the stored transcript has an unexpected shape: its JSON (capped), else null. */
   transcriptRaw: string | null;
   actions: CallAction[];
+  /**
+   * Per-turn response times of a call with a client agent (calls.turn_metrics
+   * kind "agent", lib/calls/turn-metrics.ts). null for every other call: no
+   * client agent (kind "latency", never shown to the customer), old calls,
+   * older workers. `method` holds the measurement texts verbatim.
+   */
+  responseTimes: CallResponseTimes | null;
+  /**
+   * ADMIN SESSIONS ONLY (the key is absent for a tenant session): the stored
+   * calls.turn_metrics as validated, either kind ("agent" | "latency"),
+   * with t_ms and the raw snake_case turns; null when none.
+   */
+  adminTurnMetrics?: StoredTurnMetrics | null;
 }

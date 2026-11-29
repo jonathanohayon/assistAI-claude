@@ -371,6 +371,13 @@ export const calls = pgTable("calls", {
   // worker, never in the dashboard calls / logs responses (explicit picks).
   connectorId: uuid("connector_id").references(() => connectors.id, { onDelete: "set null" }),
   clientAgentReached: boolean("client_agent_reached"),
+  // Per-turn response times reported by the worker at calls/end (migration
+  // 0067): { kind: "agent" | "latency", ...the parsed object } — strict parse
+  // and p50 / max recomputed server-side in lib/calls/turn-metrics.ts. NULL =
+  // not reported (every row before 0067, old workers, any invalid shape).
+  // Served to the account's call detail ONLY for kind "agent"; kind
+  // "latency" is analysis only (admin sessions). Never served to the worker.
+  turnMetrics: jsonb("turn_metrics"),
 
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

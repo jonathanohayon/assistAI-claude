@@ -80,6 +80,7 @@ const detail = (over: Partial<CallDetailResponse> = {}): CallDetailResponse => (
   transcript: [],
   transcriptRaw: null,
   actions: [],
+  responseTimes: null,
   ...over,
 });
 

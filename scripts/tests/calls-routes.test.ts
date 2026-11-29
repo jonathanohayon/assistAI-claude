@@ -374,7 +374,13 @@ assert.equal(textDirection(["שלום", "Bonjour madame comment allez-vous"]), "
 
   for (const r of ROUTES) {
     const src = readFileSync(path.join(root, r), "utf8");
-    assert.match(src, /import \{ resolveTargetUserId \} from "@\/lib\/api\/auth-guards";/, `${r}: only the scope helper`);
+    // The detail route also takes sessionIsAdmin (a read-only role lookup)
+    // for its admin-only adminTurnMetrics field; nothing else.
+    const allowed =
+      r === ROUTES[1]
+        ? /import \{ resolveTargetUserId, sessionIsAdmin \} from "@\/lib\/api\/auth-guards";/
+        : /import \{ resolveTargetUserId \} from "@\/lib\/api\/auth-guards";/;
+    assert.match(src, allowed, `${r}: only the scope helper (+ the admin check on the detail)`);
     assert.match(src, /await resolveTargetUserId\(req\)/, `${r}: scoped`);
     assert.doesNotMatch(src, /export async function (POST|PUT|PATCH|DELETE)/, `${r}: GET only`);
   }

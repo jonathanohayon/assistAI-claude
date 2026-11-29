@@ -24,6 +24,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import type { CallDetailResponse, CallListResponse, CallOutcome } from "@/lib/calls/contract";
+import { readStoredTurnMetrics, responseTimesFor } from "@/lib/calls/turn-metrics";
 import {
   attachEvents,
   CALL_PAGE_EVENTS,
@@ -243,9 +244,14 @@ async function listFiltered(
 }
 
 /** One inbound call of this tenant, or null (not found / other tenant / outbound). */
-export async function getCallDetail(userId: string, id: string): Promise<CallDetailResponse | null> {
+export async function getCallDetail(
+  userId: string,
+  id: string,
+  opts: { admin?: boolean } = {},
+): Promise<CallDetailResponse | null> {
   const res = await db.execute(sql`
-    SELECT c.id, c.created_at, c.from_number, c.to_number, c.summary, c.transcript, c.duration_seconds, c.call_id
+    SELECT c.id, c.created_at, c.from_number, c.to_number, c.summary, c.transcript, c.duration_seconds, c.call_id,
+           c.turn_metrics
     FROM calls c
     WHERE c.id = ${id}::uuid AND c.user_id = ${userId} AND ${inboundPredicate()}
     LIMIT 1
@@ -273,5 +279,9 @@ export async function getCallDetail(userId: string, id: string): Promise<CallDet
     transcript: turns,
     transcriptRaw: raw,
     actions: toActions(evs),
+    // kind "agent" only; kind "latency" is never shown to the customer.
+    responseTimes: responseTimesFor(r.turn_metrics),
+    // Admin sessions only (both kinds); the key is absent otherwise.
+    ...(opts.admin ? { adminTurnMetrics: readStoredTurnMetrics(r.turn_metrics) } : {}),
   };
 }

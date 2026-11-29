@@ -135,6 +135,19 @@ export async function POST(req: NextRequest) {
     .values({ ...callInsertValues(parsed, user.id, callId), ...attribution })
     .returning();
 
+  // The worker's turn-metrics summary differed from the one recomputed from
+  // its turns: the recomputed one is stored; numbers only in the log.
+  if (parsed.turnMetricsMismatch) {
+    await logEvent({
+      source: "agent",
+      event: "turn_metrics_mismatch",
+      message: `Turn metrics (${parsed.turnMetricsMismatch.kind}): the worker's p50 / max differ from the recomputed ones`,
+      level: "warn",
+      userId: user.id,
+      metadata: { callId: callRow.id, ...parsed.turnMetricsMismatch },
+    });
+  }
+
   await logEvent({
     source: "agent",
     event: "call_received",
