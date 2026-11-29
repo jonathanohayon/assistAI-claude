@@ -5,17 +5,14 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/email";
-import { addNumberToTrunk } from "@/lib/livekit-sip";
 import { logEvent } from "@/lib/logger";
+import { provisionNumber } from "@/lib/phone/provision";
+import { twilioProvider } from "@/lib/phone/twilio-provider";
 import { accountSite } from "@/lib/site-url";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { computeTrialEndsAt } from "@/lib/trial";
-import {
-  purchaseNumber,
-  releaseNumber,
-  searchAvailableNumbers,
-} from "@/lib/twilio-numbers";
+import { searchAvailableNumbers } from "@/lib/twilio-numbers";
 
 interface ProvisionBody {
   countryCode?: string;
@@ -96,161 +93,158 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Step 2: purchase
-  let purchased;
-  try {
-    purchased = await purchaseNumber({
-      phoneNumber: phoneToBuy,
-      friendlyName: `${session.user.email} — onboarding`,
-    });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "purchase failed";
+  // Steps 2-4 (lib/phone/provision.ts): purchase; then LiveKit + DB and every
+  // step below in `persist`. If any of them fails, the Twilio number is
+  // released so we don't pay for an orphan.
+  const userId = session.user.id;
+  const provisioned = await provisionNumber({
+    provider: twilioProvider,
+    phoneNumber: phoneToBuy,
+    friendlyName: `${session.user.email} — onboarding`,
+    persist: async (purchased) => {
+      await db.insert(phoneNumbers).values({
+        userId,
+        phoneNumber: purchased.phoneNumber,
+        label: body.label?.trim() ?? "Numéro principal",
+        twilioSid: purchased.sid,
+        countryCode,
+      });
+
+      // Persist primary language preference on the agent config (if one exists).
+      // The migrate script creates the row before onboarding, so this is just
+      // an UPDATE — silently skipped if no config row yet.
+      if (body.primaryLanguage && ["fr", "he", "en"].includes(body.primaryLanguage)) {
+        await db
+          .update(agentConfigs)
+          .set({ primaryLanguage: body.primaryLanguage, updatedAt: new Date() })
+          .where(eq(agentConfigs.userId, userId));
+      }
+
+      // Refresh trial start so onboarding ⇒ first day of trial.
+      const [me] = await db
+        .select({
+          id: users.id,
+          email: users.email,
+          subscriptionPlan: users.subscriptionPlan,
+          locale: users.locale,
+          trialEndsAt: users.trialEndsAt,
+          site: users.site,
+        })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      if (me && !me.trialEndsAt) {
+        await db
+          .update(users)
+          .set({
+            trialEndsAt: computeTrialEndsAt(),
+            subscriptionStatus: "trialing",
+          })
+          .where(eq(users.id, userId));
+      }
+
+      await logEvent({
+        source: "web",
+        event: "provision_success",
+        message: "Numéro provisionné",
+        userId,
+        metadata: {
+          tenantLine: purchased.phoneNumber,
+          twilioSid: purchased.sid,
+          countryCode,
+        },
+      });
+
+      // Welcome email best-effort : si Resend échoue ou si l'utilisateur n'a
+      // plus de row (cas limite : compte supprimé entre la query au-dessus et
+      // ici), on log et on continue. Le success de l'onboarding ne dépend
+      // PAS de l'email — il a son numéro, c'est l'essentiel.
+      if (me?.email) {
+        try {
+          const planMatrix = await getPlanFeatureMatrix();
+          const features = featuresForPlan(planMatrix, me.subscriptionPlan);
+          const trialEndsForEmail = me.trialEndsAt ?? computeTrialEndsAt();
+          // me.locale lit la valeur saved at signup (depuis URL /he/signup etc).
+          // Plus fiable que getLocale() ici car la requête vient du client en
+          // fetch sur /api/onboarding/provision (pas de locale prefix dans l'URL).
+          // No personName: the account stores no person's name, and
+          // me.displayName is the business name (lib/email-greeting.ts).
+          const res = await sendWelcomeEmail(me.email, {
+            phoneNumber: purchased.phoneNumber,
+            planKey: me.subscriptionPlan,
+            features,
+            trialEndsAt: trialEndsForEmail,
+            locale: me.locale,
+            site: accountSite(me.site),
+          });
+          if (!res.ok) {
+            await logEvent({
+              source: "web",
+              event: "welcome_email_failed",
+              message: `Envoi welcome email à ${me.id} échoué : ${res.error?.slice(0, 200) ?? "?"}`,
+              level: "warn",
+              userId,
+              metadata: { error: res.error },
+            });
+          } else {
+            await logEvent({
+              source: "web",
+              event: "welcome_email_sent",
+              message: `Welcome email envoyé à ${me.id}`,
+              userId,
+              metadata: { emailId: res.id, fallback: res.fallback },
+            });
+          }
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "unknown";
+          await logEvent({
+            source: "web",
+            event: "welcome_email_crashed",
+            message: `Welcome email crashed : ${msg.slice(0, 200)}`,
+            level: "error",
+            userId,
+            metadata: { error: msg },
+          });
+        }
+      }
+    },
+  });
+
+  if (!provisioned.ok && provisioned.stage === "purchase") {
+    const msg = provisioned.error;
     await logEvent({
       source: "web",
       event: "provision_purchase_failed",
       message: `Achat numéro échoué : ${msg.slice(0, 200)}`,
       level: "error",
-      userId: session.user.id,
+      userId,
       metadata: { tenantLine: phoneToBuy, error: msg },
     });
     return NextResponse.json({ error: msg }, { status: 500 });
   }
-
-  // Step 3 & 4: LiveKit + DB. If either fails, release the Twilio number
-  // so we don't pay for an orphan.
-  try {
-    await addNumberToTrunk(purchased.phoneNumber);
-
-    await db.insert(phoneNumbers).values({
-      userId: session.user.id,
-      phoneNumber: purchased.phoneNumber,
-      label: body.label?.trim() ?? "Numéro principal",
-      twilioSid: purchased.sid,
-      countryCode,
-    });
-
-    // Persist primary language preference on the agent config (if one exists).
-    // The migrate script creates the row before onboarding, so this is just
-    // an UPDATE — silently skipped if no config row yet.
-    if (body.primaryLanguage && ["fr", "he", "en"].includes(body.primaryLanguage)) {
-      await db
-        .update(agentConfigs)
-        .set({ primaryLanguage: body.primaryLanguage, updatedAt: new Date() })
-        .where(eq(agentConfigs.userId, session.user.id));
-    }
-
-    // Refresh trial start so onboarding ⇒ first day of trial.
-    const [me] = await db
-      .select({
-        id: users.id,
-        email: users.email,
-        subscriptionPlan: users.subscriptionPlan,
-        locale: users.locale,
-        trialEndsAt: users.trialEndsAt,
-        site: users.site,
-      })
-      .from(users)
-      .where(eq(users.id, session.user.id))
-      .limit(1);
-    if (me && !me.trialEndsAt) {
-      await db
-        .update(users)
-        .set({
-          trialEndsAt: computeTrialEndsAt(),
-          subscriptionStatus: "trialing",
-        })
-        .where(eq(users.id, session.user.id));
-    }
-
-    await logEvent({
-      source: "web",
-      event: "provision_success",
-      message: "Numéro provisionné",
-      userId: session.user.id,
-      metadata: {
-        tenantLine: purchased.phoneNumber,
-        twilioSid: purchased.sid,
-        countryCode,
-      },
-    });
-
-    // Welcome email best-effort : si Resend échoue ou si l'utilisateur n'a
-    // plus de row (cas limite : compte supprimé entre la query au-dessus et
-    // ici), on log et on continue. Le success de l'onboarding ne dépend
-    // PAS de l'email — il a son numéro, c'est l'essentiel.
-    if (me?.email) {
-      try {
-        const planMatrix = await getPlanFeatureMatrix();
-        const features = featuresForPlan(planMatrix, me.subscriptionPlan);
-        const trialEndsForEmail = me.trialEndsAt ?? computeTrialEndsAt();
-        // me.locale lit la valeur saved at signup (depuis URL /he/signup etc).
-        // Plus fiable que getLocale() ici car la requête vient du client en
-        // fetch sur /api/onboarding/provision (pas de locale prefix dans l'URL).
-        // No personName: the account stores no person's name, and
-        // me.displayName is the business name (lib/email-greeting.ts).
-        const res = await sendWelcomeEmail(me.email, {
-          phoneNumber: purchased.phoneNumber,
-          planKey: me.subscriptionPlan,
-          features,
-          trialEndsAt: trialEndsForEmail,
-          locale: me.locale,
-          site: accountSite(me.site),
-        });
-        if (!res.ok) {
-          await logEvent({
-            source: "web",
-            event: "welcome_email_failed",
-            message: `Envoi welcome email à ${me.id} échoué : ${res.error?.slice(0, 200) ?? "?"}`,
-            level: "warn",
-            userId: session.user.id,
-            metadata: { error: res.error },
-          });
-        } else {
-          await logEvent({
-            source: "web",
-            event: "welcome_email_sent",
-            message: `Welcome email envoyé à ${me.id}`,
-            userId: session.user.id,
-            metadata: { emailId: res.id, fallback: res.fallback },
-          });
-        }
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "unknown";
-        await logEvent({
-          source: "web",
-          event: "welcome_email_crashed",
-          message: `Welcome email crashed : ${msg.slice(0, 200)}`,
-          level: "error",
-          userId: session.user.id,
-          metadata: { error: msg },
-        });
-      }
-    }
-
-    return NextResponse.json({
-      ok: true,
-      phoneNumber: purchased.phoneNumber,
-      twilioSid: purchased.sid,
-      countryCode,
-    });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "post-purchase failed";
-    // Best-effort rollback so we don't leak a billed number.
-    await releaseNumber(purchased.sid).catch((err) => {
-      console.error("[provision] rollback release failed:", err);
-    });
+  if (!provisioned.ok) {
+    // The number was already released (best effort) by provisionNumber.
+    const msg = provisioned.error;
     await logEvent({
       source: "web",
       event: "provision_rollback",
       message: `Provision rollback : ${msg.slice(0, 200)}`,
       level: "error",
-      userId: session.user.id,
+      userId,
       metadata: {
-        tenantLine: purchased.phoneNumber,
-        twilioSid: purchased.sid,
+        tenantLine: provisioned.purchased.phoneNumber,
+        twilioSid: provisioned.purchased.sid,
         error: msg,
       },
     });
     return NextResponse.json({ error: msg }, { status: 500 });
   }
+
+  const { purchased } = provisioned;
+  return NextResponse.json({
+    ok: true,
+    phoneNumber: purchased.phoneNumber,
+    twilioSid: purchased.sid,
+    countryCode,
+  });
 }
