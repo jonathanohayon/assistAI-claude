@@ -1,6 +1,7 @@
 import { Calistoga, Heebo, Inter } from "next/font/google";
 
 import { isRTL, type Locale } from "@/i18n/routing";
+import type { Site } from "@/lib/sites";
 
 import "../globals.css";
 
@@ -39,12 +40,19 @@ const heebo = Heebo({
  *    re-renders that layout with the new param, which updates <html lang dir>.
  *  - the non-localized segments (admin, legacy redirects) pass the default
  *    locale, which is what getLocale() resolved to for them before.
+ *
+ * `site` (T1) is rendered as <html data-site>. Every caller passes the site it
+ * serves statically ("reception"): reading it from the request (currentSite()
+ * → headers()) here would make every page dynamic, for the same reason as the
+ * locale above. The vox site has its own root layout (app/vox-site).
  */
 export function RootHtml({
   locale,
+  site,
   children,
 }: {
   locale: Locale;
+  site: Site;
   children: React.ReactNode;
 }) {
   return (
@@ -52,6 +60,7 @@ export function RootHtml({
       lang={locale}
       dir={isRTL(locale) ? "rtl" : "ltr"}
       className={`${inter.variable} ${calistoga.variable} ${heebo.variable} h-full antialiased`}
+      data-site={site}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
