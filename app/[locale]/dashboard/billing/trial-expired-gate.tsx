@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { supportHref } from "@/components/marketing/SupportFab";
 import { currencyForLocale } from "@/lib/hyp";
 import { currencySymbol, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 import { type Plan, type PlanKey } from "@/lib/plans";
@@ -15,21 +16,28 @@ type Period = "monthly" | "annual";
  * terminé et que le compte n'est pas payé (subscription "expired"). Force le
  * choix d'une formule puis la saisie CB via l'iframe de paiement HYP — c'est
  * le même flux que la page billing (POST /api/dashboard/hyp/create-payment).
+ * While the plan checkout is closed (`planCheckoutOpen` false, decided on the
+ * server), no pay button is rendered: the plans stay visible for reference,
+ * with the "online payment opens soon" line and the support link instead.
  */
 export function TrialExpiredGate({
   plans,
   paused = false,
   pricing,
+  planCheckoutOpen,
   logoutAction,
 }: {
   plans: Plan[];
   /** Trial ended and the account is paused (number kept, never deleted). */
   paused?: boolean;
   pricing: PlanPricingMap;
+  /** Server-decided: may this account start a plan checkout right now? */
+  planCheckoutOpen: boolean;
   logoutAction: () => Promise<void>;
 }) {
   const t = useTranslations("DashboardBilling");
   const tPlans = useTranslations("Plans");
+  const tSupport = useTranslations("Support");
   const locale = useLocale();
   const currency = currencyForLocale(locale);
 
@@ -47,7 +55,7 @@ export function TrialExpiredGate({
   };
 
   const startPayment = async (plan: PlanKey) => {
-    if (loadingPlan) return;
+    if (!planCheckoutOpen || loadingPlan) return;
     setLoadingPlan(plan);
     setError(false);
     setPayUrl(null);
@@ -148,18 +156,37 @@ export function TrialExpiredGate({
                         {t("gatePerMonth")}
                       </span>
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => startPayment(p.key)}
-                      disabled={loadingPlan != null}
-                      className="mt-4 inline-flex items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-4 py-2 text-sm font-medium text-white shadow-md transition-transform hover:scale-[1.02] disabled:opacity-60"
-                    >
-                      {loadingPlan === p.key ? t("processing") : t("gateSelect")}
-                    </button>
+                    {planCheckoutOpen && (
+                      <button
+                        type="button"
+                        onClick={() => startPayment(p.key)}
+                        disabled={loadingPlan != null}
+                        className="mt-4 inline-flex items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-4 py-2 text-sm font-medium text-white shadow-md transition-transform hover:scale-[1.02] disabled:opacity-60"
+                      >
+                        {loadingPlan === p.key ? t("processing") : t("gateSelect")}
+                      </button>
+                    )}
                   </div>
                 );
               })}
             </div>
+
+            {!planCheckoutOpen && (
+              <div
+                data-testid="checkout-closed"
+                className="mt-5 flex flex-col items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-muted)] p-4 text-center"
+              >
+                <p className="text-sm text-[var(--color-foreground)]">{t("checkoutClosed")}</p>
+                <a
+                  href={supportHref(tSupport("waGreeting"))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-5 py-2 text-sm font-medium text-white shadow-md transition-transform hover:scale-[1.02]"
+                >
+                  {tSupport("waLabel")}
+                </a>
+              </div>
+            )}
 
             {error && (
               <p className="mt-3 text-center text-xs text-red-600">

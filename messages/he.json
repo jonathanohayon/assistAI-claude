@@ -1751,6 +1751,7 @@
     "gatePerMonth": "/ חודש",
     "gateBack": "החלפת חבילה",
     "gateLogout": "התנתקות",
+    "checkoutClosed": "התשלום המקוון ייפתח בקרוב. כתבו לנו כדי להפעיל את התוכנית שלכם.",
     "paymentSuccess": "התשלום בוצע — המנוי שלך פעיל.",
     "paymentFailed": "התשלום נכשל. נסה שוב.",
     "paymentCancelled": "התשלום בוטל.",
