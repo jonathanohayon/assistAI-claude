@@ -17,6 +17,8 @@ export type ConnectOwnedViewProps = {
    * server). null = not read (the account vanished): today's brick alone.
    */
   connectors?: ConnectorsMount | null;
+  /** Admin tenant view only: the cards show the admin-written number label. */
+  showAdminLabel?: boolean;
 };
 
 /**
@@ -29,7 +31,7 @@ export type ConnectOwnedViewProps = {
  * only through ConnectPageContent (connect-view.tsx), which mounts it only
  * when the brick can show (lib/connect-page-view.ts).
  */
-export function ConnectOwnedView({ title, trialNote, showClientAgent, asUserId = null, connectors = null }: ConnectOwnedViewProps) {
+export function ConnectOwnedView({ title, trialNote, showClientAgent, asUserId = null, connectors = null, showAdminLabel = false }: ConnectOwnedViewProps) {
   return (
     <section className="mb-8 space-y-5">
       <h1 className="font-display text-2xl tracking-tight text-[var(--color-foreground)] sm:text-3xl">{title}</h1>
@@ -41,6 +43,7 @@ export function ConnectOwnedView({ title, trialNote, showClientAgent, asUserId =
             extraPrice={connectors.extraPrice}
             basePrice={connectors.basePrice}
             now={connectors.now}
+            showAdminLabel={showAdminLabel}
             asUserId={asUserId}
           />
         ) : (

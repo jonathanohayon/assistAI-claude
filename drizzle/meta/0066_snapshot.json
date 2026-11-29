@@ -1,6 +1,6 @@
 {
-  "id": "358ad23a-ad87-498f-8edb-55e95d734f84",
-  "prevId": "eb323039-e5b2-4c5a-8c30-255fb5103a40",
+  "id": "74f248d7-61a7-4bfd-9b5b-de9516a61610",
+  "prevId": "26ad5f80-644a-4027-b69b-14c9dbb09172",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1338,6 +1338,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2135,6 +2141,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'persona'"
         }
       },
       "indexes": {},
@@ -2169,7 +2182,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "persona_resets_kind_check": {
+          "name": "persona_resets_kind_check",
+          "value": "\"persona_resets\".\"kind\" IN ('persona', 'company_sheet')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.phone_numbers": {

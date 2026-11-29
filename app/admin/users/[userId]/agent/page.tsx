@@ -20,7 +20,9 @@ export const dynamic = "force-dynamic";
 // request scoped with asUserId, where it can show for that account; otherwise the closed product's preview (header, no
 // "Prévenez-moi", the admin line, the sample brick). Never a title alone. The
 // title is the product's one name key (DashboardNav.connect), in French like
-// the rest of the admin. Gate: requireAdminPage.
+// the rest of the admin. Gate: requireAdminPage. showAdminLabel: the cards keep
+// the admin-written number label here, and only here (never on the tenant's
+// own page).
 export default async function AdminTenantConnectPage(props: { params: Promise<{ userId: string }> }) {
   await requireAdminPage();
   const { userId } = await props.params;
@@ -43,6 +45,7 @@ export default async function AdminTenantConnectPage(props: { params: Promise<{ 
         trialTerms={trialTerms}
         asUserId={userId}
         connectors={connectors}
+        showAdminLabel
       />
     </main>
   );

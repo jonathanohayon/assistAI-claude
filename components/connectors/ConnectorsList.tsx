@@ -61,6 +61,8 @@ export type ConnectorsListProps = ConnectorsListCallbacks & {
    * agents ici.". Locked cards (trial / max / soon) keep their own words.
    */
   addSoon?: boolean;
+  /** Admin tenant view only (set by its server page): show the admin-written number label. */
+  showAdminLabel?: boolean;
 };
 
 const CARD = "rounded-2xl border border-[var(--color-border)] bg-white p-5 shadow-sm sm:p-6";
@@ -87,9 +89,9 @@ const DOT: Record<CardPill, string> = {
   unknown: "bg-[#94a3b8]",
 };
 
-export function ConnectorsList({ page, extraPrice, basePrice, now, actionsFor, addSoon = false, ...cb }: ConnectorsListProps) {
+export function ConnectorsList({ page, extraPrice, basePrice, now, actionsFor, addSoon = false, showAdminLabel = false, ...cb }: ConnectorsListProps) {
   const t = useTranslations("ConnectorsList");
-  const view = connectorsListView({ page, extraPrice, basePrice });
+  const view = connectorsListView({ page, extraPrice, basePrice, showAdminLabel });
   const [deleting, setDeleting] = useState<ConnectorCardView | null>(null);
 
   if (view.kind === "empty") return <EmptyConnectorsCard add={view.add} offer={view.offer} onAdd={cb.onAdd} />;

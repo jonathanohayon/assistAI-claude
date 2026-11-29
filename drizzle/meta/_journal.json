@@ -453,7 +453,21 @@
     {
       "idx": 64,
       "version": "7",
-      "when": 1795953655381,
+      "when": 1795534977278,
+      "tag": "0064_connectors_deleted_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795958836164,
+      "tag": "0065_persona_resets_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795961411455,
       "tag": "0066_users_site",
       "breakpoints": true
     }
