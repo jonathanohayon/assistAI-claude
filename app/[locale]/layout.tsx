@@ -51,7 +51,7 @@ export default async function LocaleLayout({
   // in the root layout, or the language switcher freezes on soft navigation.
   const messages = pickNamespaces(await getMessages(), PUBLIC_NAMESPACES);
   return (
-    <RootHtml locale={typedLocale}>
+    <RootHtml locale={typedLocale} site="reception">
       <NextIntlClientProvider locale={typedLocale} messages={messages}>
         {children}
       </NextIntlClientProvider>
