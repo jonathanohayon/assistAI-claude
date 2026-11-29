@@ -44,7 +44,7 @@ import { serializeCatalogueRow } from "../../lib/product-catalogue-row";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
 import { voxSources } from "./lib/vox-import-guard";
-import { copyFigureOffenders, typedPriceOffenders } from "./lib/vox-source-rules";
+import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim, typedPriceOffenders } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -121,7 +121,7 @@ async function main() {
   assert.equal(VOX_LIMITS.holdSeconds, VOX_HOLD_MS / 1000);
   // The holding line's TEXT is fixed per call language (worker agent-webhook.ts:38):
   // no copy may present it as a setting, and its settings row reads "fixe".
-  const EDITABLE = /modifiable|réglable|personnalis|votre texte|your text|editable|adjustable|changeable|customi[sz]|configur/i;
+  const EDITABLE = EDITABLE_HOLD;
   for (const l of VOX_LOCALES) {
     const S = VOX_MESSAGES[l].Vox.settings;
     for (const v of [S.hold, S.holdValue, S.holdNote, VOX_MESSAGES[l].Vox.limits.hold, VOX_MESSAGES[l].Vox.help.limits.body]) assert.doesNotMatch(v, EDITABLE, `${l}: the holding line is not editable: ${v}`);
@@ -282,8 +282,7 @@ async function main() {
   assert.equal(shared(new Set(["a long enough paragraph that repeats itself on two pages"]), new Set(["a long enough paragraph that repeats itself on two pages"])).length, 1);
 
   // ── 5b. Engine: per account today; the copy may not claim a per-agent engine ──
-  const perAgentEngine = (v: string) =>
-    /(?:moteur|engine)[^.;:]{0,60}(?:par agent|per agent|au choix|agent par agent|agent by agent|chosen per|choisi)|(?:par agent|per agent|agent par agent|agent by agent|au choix)[^.;:]{0,60}(?:moteur|engine)/i.test(v);
+  const perAgentEngine = perAgentEngineClaim;
   assert.equal(VOX_ENGINE_PER_AGENT, false, "a connector has a voice, not an engine");
   for (const l of VOX_LOCALES) {
     const offenders = flatValues(VOX_MESSAGES[l]).filter(perAgentEngine);

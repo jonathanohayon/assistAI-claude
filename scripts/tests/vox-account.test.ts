@@ -1,0 +1,458 @@
+// V5: the vox customer space ("/compte/agents" and "/compte/agents/[id]").
+//   1. auth: no vox session → /{locale}/connexion; off the vox site → 404;
+//      an unknown agent id (the V6 wizard's /nouveau included) → 404;
+//   2. the switches are read on the SERVER: voxAccess over CONNECTORS_WRITE
+//      × CLIENT_AGENT × admin; no env name in any client file;
+//   3. the list per state: empty (write on / off), the four states + an
+//      unknown one ("À vérifier"), the setup and unreachable lines;
+//   4. write closed (prod: CONNECTORS_WRITE unset) vs open: nothing usable
+//      when closed (no button, input, select, switch), every control when open;
+//   5. the admin's number label never reaches a customer page (nor the props);
+//   6. the secret: "Défini" in set state, no value anywhere; Régénérer warns
+//      first (the sentence pinned to /aide's), the value only after the
+//      confirmation; "Générer" with no secret acts at once;
+//   7. the delete dialog's number line by numberKept;
+//   8. no per-agent engine, no editable holding line, no latency figure;
+//   9. the requests: what each action sends, writable=false sends nothing,
+//      refusals as kinds, the legacy card's acknowledgement and conversion.
+// Each rule is also shown to fail on a mutant (scripts/tests/vox-account
+// mutants run by hand: see the PR). Mock data only (+33 1 00 00 00 0x,
+// agent.example.test), no DB, no network.
+// Run with:  npx tsx scripts/tests/vox-account.test.ts
+import "./lib/site-render-harness";
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { voxAccess, type VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
+import { renderAgentPage, renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
+import { AgentEditor } from "../../components/vox/AgentEditor";
+import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
+import { VOX_ENGINE_PER_AGENT } from "../../components/vox/contract-facts";
+import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
+import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
+import { ToastProvider } from "../../components/vox/Toast";
+import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import { createConnectorEditor } from "../../lib/connectors/client/connector-editor-store";
+import { connectorRefusal, connectorRequests, testOutcome } from "../../lib/connectors/client/connector-requests";
+import { formatConnectorPrice } from "../../lib/connectors/list-view";
+import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
+import { formatPhone } from "../../lib/format-phone";
+import { SITE_HEADER } from "../../lib/site-from-headers";
+import { setRequestHeaders } from "./lib/site-render-harness";
+import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim } from "./lib/vox-source-rules";
+
+const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
+const ROOT = path.resolve(__dirname, "..", "..");
+const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
+const code = (p: string) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
+const LABEL = "LABEL-ADMIN-ONLY-MOCK";
+const SECRET = "whsec_mock_5b1f0c9e2a7d4836";
+const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+const esc = (s: string) => s.replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
+
+const flatValues = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(flatValues) : []);
+let n = 0;
+const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+
+function conn(over: Partial<ConnectorView> = {}): ConnectorView {
+  return {
+    id: uuid(),
+    name: "agent-commandes",
+    numberE164: "+33100000000",
+    numberLabel: LABEL,
+    mode: "lead",
+    enabled: true,
+    derived: false,
+    state: "online",
+    lastCallAt: "2026-11-24T13:32:07.000Z",
+    lastTestAt: "2026-11-24T13:02:00.000Z",
+    lastTestOk: true,
+    secretSet: true,
+    deletable: true,
+    ...over,
+  };
+}
+
+function pageOf(connectors: ConnectorView[], canAdd: ConnectorsPageView["canAdd"] = { ok: true, price: { monthly: 23, currency: "EUR" } }): ConnectorsPageView {
+  return { connectors, limits: { max: 5, used: connectors.length, inTrial: false }, canAdd, legacyConversion: { willConvert: false, numberE164: null } };
+}
+
+const FOUR = () => [
+  conn({ name: "agent-commandes", state: "online", deletable: false }),
+  conn({ name: "devis-atelier", numberE164: "+33100000001", state: "off", enabled: false, mode: "voice" }),
+  conn({ name: "faq-n8n", numberE164: "+33100000002", state: "unreachable" }),
+  conn({ name: "agent-client-demo", numberE164: null, state: "setup_incomplete", setupIssue: "no_secret", secretSet: false, lastCallAt: null, lastTestAt: null, lastTestOk: null }),
+  conn({ name: "agent-futur", numberE164: "+33100000003", state: "rebooting" as unknown as ConnectorView["state"] }),
+];
+
+function deps(page: ConnectorsPageView | null, env: Record<string, string | undefined>, o: { userId?: string | null; admin?: boolean } = {}): VoxAccountDeps {
+  return {
+    userId: async () => (o.userId === undefined ? "user-mock" : o.userId),
+    isAdmin: async () => o.admin === true,
+    loadPage: async () => page,
+    env,
+  };
+}
+// Prod's switches: CLIENT_AGENT=all, CAMPAIGN_DISPATCH=dry, PRODUCT_ORDERS off, CONNECTORS_WRITE UNSET.
+const PROD = { CLIENT_AGENT: "all", CAMPAIGN_DISPATCH: "dry" };
+const WRITE_ON = { ...PROD, CONNECTORS_WRITE: "on" };
+
+const wrap = (locale: VoxLocale, node: ReactNode) =>
+  renderToStaticMarkup(
+    h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))),
+  );
+const list = async (locale: VoxLocale, d: VoxAccountDeps) => wrap(locale, await renderAgentsPage(locale, d));
+const agentPage = async (locale: VoxLocale, id: string, d: VoxAccountDeps) => wrap(locale, await renderAgentPage(locale, id, d));
+const editorHtml = (html: string) => html.slice(html.indexOf('class="vx-editor"'));
+
+async function thrown(fn: () => Promise<unknown>): Promise<string> {
+  try {
+    await fn();
+    return "";
+  } catch (e) {
+    return String((e as { digest?: string })?.digest ?? e);
+  }
+}
+
+type Call = { url: string; method: string; body: unknown };
+function recorder(answer: (c: Call) => { status: number; body: unknown }) {
+  const calls: Call[] = [];
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    const c = { url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
+    calls.push(c);
+    const a = answer(c);
+    return new Response(JSON.stringify(a.body), { status: a.status, headers: { "Content-Type": "application/json" } });
+  };
+  return { calls, fetchImpl };
+}
+
+async function main() {
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+
+  // ── 1. Auth ─────────────────────────────────────────────────────────────
+  for (const l of VOX_LOCALES) {
+    const none = deps(pageOf(FOUR()), PROD, { userId: null });
+    for (const run of [() => renderAgentsPage(l, none), () => renderAgentPage(l, "x", none)]) {
+      const d = await thrown(run);
+      assert.match(d, new RegExp(`^NEXT_REDIRECT;[a-z]+;/${l}/connexion;30[37];`), `${l}: no session → /${l}/connexion (${d})`);
+    }
+    // A vanished account (no page) → sign-in too.
+    assert.match(await thrown(() => renderAgentsPage(l, deps(null, PROD))), new RegExp(`/${l}/connexion`), `${l}: no account → sign-in`);
+    // An unknown id (the V6 wizard's path included) → 404.
+    for (const id of ["nouveau", uuid()]) {
+      assert.match(await thrown(() => renderAgentPage(l, id, deps(pageOf(FOUR()), PROD))), /NEXT_HTTP_ERROR_FALLBACK;404/, `${l}: ${id} → 404`);
+    }
+  }
+  setRequestHeaders({ [SITE_HEADER]: "reception" });
+  assert.match(await thrown(() => renderAgentsPage("fr", deps(pageOf(FOUR()), PROD))), /NEXT_HTTP_ERROR_FALLBACK;404/, "reception site → 404");
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  assert.match(await thrown(() => renderAgentsPage("he", deps(pageOf(FOUR()), PROD))), /NEXT_HTTP_ERROR_FALLBACK;404/, "no Hebrew on vox → 404");
+  // The page files hand the real dependencies over; the session is Auth.js's, read on the vox site.
+  assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /import\("@\/auth"\)/);
+  assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /redirect\(voxHref\(locale, "login"\)\)/);
+  assert.equal(VOX_MESSAGES.fr.Vox.shell.nav.login, "Connexion");
+  console.log("  ✓ auth: no session → /connexion, off-site → 404, unknown id → 404");
+
+  // ── 2. Switches, on the server only ─────────────────────────────────────
+  const table: [Record<string, string | undefined>, boolean, boolean][] = [
+    [PROD, false, false],
+    [PROD, true, false],
+    [{ ...PROD, CONNECTORS_WRITE: "admin" }, false, false],
+    [{ ...PROD, CONNECTORS_WRITE: "admin" }, true, true],
+    [WRITE_ON, false, true],
+    [{ ...PROD, CONNECTORS_WRITE: " ON " }, false, true],
+    [{ ...PROD, CONNECTORS_WRITE: "yes" }, false, false],
+    [{ CONNECTORS_WRITE: "on" }, false, false], // CLIENT_AGENT unset: the account can't use its agent
+    [{ CONNECTORS_WRITE: "on", CLIENT_AGENT: "admin" }, true, true],
+  ];
+  for (const [env, admin, write] of table) assert.equal(voxAccess(env, admin).write, write, `voxAccess(${JSON.stringify(env)}, admin=${admin})`);
+  const CLIENT_FILES = [
+    "components/vox/AgentEditor.tsx",
+    "components/vox/AgentList.tsx",
+    "components/vox/agents.ts",
+    "lib/connectors/client/connector-editor-store.ts",
+    "lib/connectors/client/connector-requests.ts",
+    "lib/connectors/client/use-connector-editor.ts",
+  ];
+  for (const f of CLIENT_FILES) assert.doesNotMatch(code(f), /CONNECTORS_WRITE|CLIENT_AGENT|PRODUCT_ORDERS|process\.env|write-switch|client-agent-switch/, `${f}: no switch read`);
+  assert.match(read("components/vox/AgentEditor.tsx"), /^"use client";/);
+  console.log("  ✓ switches: read on the server, booleans only on the client");
+
+  for (const l of VOX_LOCALES) {
+    const A = VOX_MESSAGES[l].Vox.account;
+    const K = VOX_MESSAGES[l].Vox.kit;
+
+    // ── 3. The list, per state ───────────────────────────────────────────
+    const emptyOn = await list(l, deps(pageOf([]), WRITE_ON));
+    assert.ok(emptyOn.includes('class="vx-empty"') && emptyOn.includes(`>${esc(A.agents.empty.title)}</h3>`), `${l}: empty state`);
+    assert.ok(emptyOn.includes(`href="/${l}/compte/agents/nouveau"`) && emptyOn.includes(`href="/${l}/aide"`), `${l}: empty → add + help`);
+    assert.equal((emptyOn.match(/\/compte\/agents\/nouveau/g) ?? []).length, 1, `${l}: one add button`);
+    const emptyOff = await list(l, deps(pageOf([]), PROD));
+    assert.ok(emptyOff.includes('class="vx-empty"') && emptyOff.includes(`href="/${l}/aide"`), `${l}: empty, write off → help`);
+    assert.ok(!emptyOff.includes("/compte/agents/nouveau") && emptyOff.includes("data-readonly"), `${l}: empty, write off → no add, read-only line`);
+
+    const listOn = await list(l, deps(pageOf(FOUR()), WRITE_ON));
+    const card = (name: string) => listOn.split('<li class="vx-agent"').find((c) => c.includes(`>${name}</a>`))!.split("</li>")[0];
+    const pills: [string, string, string][] = [
+      ["agent-commandes", "online", K.pill.online],
+      ["devis-atelier", "off", K.pill.off],
+      ["faq-n8n", "unreachable", K.pill.unreachable],
+      ["agent-client-demo", "setup_incomplete", K.pill.setup_incomplete],
+      ["agent-futur", "check", K.pill.check],
+    ];
+    for (const [name, look, word] of pills) {
+      const c = card(name);
+      assert.ok(c.includes(`data-state="${look}"`) && c.includes(`${esc(word)}</span>`), `${l}: ${name} pill ${look} in words`);
+    }
+    assert.ok(card("faq-n8n").includes(esc(A.agents.unreachable)), `${l}: unreachable line`);
+    assert.ok(card("agent-client-demo").includes(esc(A.agents.setup.no_secret)), `${l}: setup line by issue`);
+    assert.ok(card("agent-client-demo").includes(esc(A.agents.noNumber)), `${l}: no number yet`);
+    assert.ok(card("agent-futur").includes(esc(A.agents.setup.generic)), `${l}: unknown → generic line`);
+    assert.ok(card("agent-commandes").includes(`dir="ltr">${formatPhone("+33100000000")}</span>`), `${l}: the number in mono, LTR`);
+    assert.ok(listOn.includes(`href="/${l}/compte/agents/nouveau"`), `${l}: add button with write on`);
+    assert.ok(text(listOn).includes(A.agents.addPrice.replace("{price}", formatConnectorPrice({ monthly: 23, currency: "EUR" }, l)).replace(/\s+/g, " ")), `${l}: the price from canAdd.price`);
+    assert.ok(text(listOn).includes(A.agents.count.includes("sur") ? "5 agents sur 5" : "5 agents of 5"), `${l}: count`);
+    // canAdd refused → one line, no button.
+    for (const [reason, key] of [["trial_limit", "trial"], ["max_reached", "max"], ["orders_closed", "soon"]] as const) {
+      const html = await list(l, deps(pageOf(FOUR(), { ok: false, reason, price: null }), WRITE_ON));
+      assert.ok(html.includes(`data-add="${key}"`) && !html.includes("/compte/agents/nouveau"), `${l}: canAdd ${reason} → ${key}, no button`);
+    }
+
+    // ── 4. Write closed (prod) vs open ───────────────────────────────────
+    const listOff = await list(l, deps(pageOf(FOUR()), PROD));
+    assert.ok(listOff.includes('data-write="off"') && listOff.includes(esc(A.agents.readOnly)), `${l}: read-only line`);
+    assert.ok(!listOff.includes("/compte/agents/nouveau") && listOff.includes('data-add="info"'), `${l}: no add button with write off, price as info`);
+    assert.doesNotMatch(listOff, /<(?:button|input|select|textarea|dialog)\b|role="switch"/, `${l}: no control on the read-only list`);
+
+    const pageFour = pageOf(FOUR());
+    const first = pageFour.connectors[1]; // devis-atelier: deletable, has a number
+    const off = editorHtml(await agentPage(l, first.id, deps(pageFour, PROD)));
+    assert.ok(off.includes('data-write="off"') && off.includes(esc(A.agent.readOnly)), `${l}: editor read-only line`);
+    assert.doesNotMatch(off, /<(?:button|input|select|textarea|dialog)\b|role="switch"/, `${l}: write off → no control at all`);
+    assert.ok(off.includes(`>${K.secretSet}</output>`) && !off.includes(`>${K.regenerate}<`), `${l}: secret set, no Régénérer`);
+    assert.ok(off.includes(esc(A.agent.urlKept)), `${l}: address shown as saved`);
+    for (const word of [A.agent.save, A.agent.test, A.agent.delete, A.agent.regenerateConfirm]) assert.ok(!off.includes(`>${esc(word)}<`), `${l}: write off → no "${word}"`);
+
+    for (const [env, admin] of [[WRITE_ON, false], [{ ...PROD, CONNECTORS_WRITE: "admin" }, true]] as const) {
+      const on = editorHtml(await agentPage(l, first.id, deps(pageFour, env, { admin })));
+      assert.ok(on.includes('data-write="on"') && !on.includes("data-readonly"), `${l}: write on`);
+      assert.match(on, /role="switch"/, `${l}: switch`);
+      assert.ok((on.match(/<input\b/g) ?? []).length === 2 && /<select\b/.test(on), `${l}: name + address inputs, role select`);
+      for (const word of [A.agent.save, A.agent.test, A.agent.delete, K.regenerate]) assert.ok(on.includes(`>${esc(word)}</button>`), `${l}: write on → "${word}"`);
+    }
+    // First connector while the product is active: not deletable → no Supprimer.
+    const firstOn = editorHtml(await agentPage(l, pageFour.connectors[0].id, deps(pageFour, WRITE_ON)));
+    assert.ok(!firstOn.includes(`>${esc(A.agent.delete)}</button>`) && !firstOn.includes("data-delete-number"), `${l}: not deletable → no delete`);
+    // No secret yet → "Générer" (no warning dialog needed), write on only.
+    const noSecretOn = editorHtml(await agentPage(l, pageFour.connectors[3].id, deps(pageFour, WRITE_ON)));
+    assert.ok(noSecretOn.includes(`>${esc(A.agent.generate)}</button>`) && noSecretOn.includes(esc(A.agent.noSecret)), `${l}: Générer when no secret`);
+    const noSecretOff = editorHtml(await agentPage(l, pageFour.connectors[3].id, deps(pageFour, PROD)));
+    assert.ok(!noSecretOff.includes(esc(A.agent.generate)), `${l}: no Générer with write off`);
+
+    // ── 5. The admin's label never reaches a customer page ───────────────
+    for (const html of [listOn, listOff, off, firstOn]) assert.ok(!html.includes(LABEL), `${l}: no numberLabel`);
+    for (const c of pageFour.connectors) assert.ok(!("numberLabel" in voxAgentOf(c)) && !JSON.stringify(voxAgentOf(c)).includes(LABEL), `${l}: projection drops numberLabel`);
+    assert.ok(!JSON.stringify(voxAgentsView(pageFour, { write: true })).includes(LABEL), `${l}: view drops numberLabel`);
+
+    // ── 6. The secret ────────────────────────────────────────────────────
+    const on = editorHtml(await agentPage(l, first.id, deps(pageFour, WRITE_ON)));
+    assert.ok(on.includes('data-state="set"') && on.includes(`>${K.secretSet}</output>`), `${l}: secret set state`);
+    assert.ok(!/whsec|data-state="revealed"/.test(on) && !on.includes(esc(K.secretOnce)), `${l}: no value, no one-time box in set state`);
+    // The warning comes before acting, in the kit's Dialog (never window.confirm).
+    assert.ok(on.includes(`<p data-regenerate-warning="true">${esc(A.agent.regenerateBody)}</p>`), `${l}: the warning in the dialog`);
+    assert.ok(/<dialog class="vx-dialog"[^>]*>[\s\S]*data-regenerate-warning/.test(on), `${l}: the kit's Dialog`);
+
+    // ── 7. Delete dialog wording by numberKept ───────────────────────────
+    const agent = voxAgentOf(first);
+    const dialog = (numberKept?: boolean) =>
+      wrap(l, h(AgentEditor, { locale: l, agent, write: true, lastCallText: null, lastTestText: null, numberKept }));
+    const num = `⁦${formatPhone(first.numberE164!)}⁩`;
+    for (const [kept, line] of [[undefined, "kept"], [true, "kept"], [false, "released"]] as const) {
+      const d = dialog(kept);
+      assert.ok(d.includes(`data-delete-number="${line}"`) && d.includes(esc(A.agent[line].replace("{number}", num))), `${l}: numberKept=${kept} → ${line}`);
+    }
+    assert.ok(A.agent.kept.includes("{number}") && A.agent.released.includes("{number}"));
+
+    // ── 8. Claims ────────────────────────────────────────────────────────
+    const values = flatValues(A);
+    assert.deepEqual(copyFigureOffenders(l, values), [], `${l}: account copy, no figure`);
+    assert.deepEqual(values.filter(perAgentEngineClaim), [], `${l}: no per-agent engine claim in the account copy`);
+    for (const html of [on, off]) {
+      const t = text(html);
+      assert.ok(!perAgentEngineClaim(t), `${l}: no per-agent engine claim on the page`);
+      assert.doesNotMatch(t, /\d\s?ms\b|\bp50\b|\bp95\b|médiane|median/i, `${l}: no latency figure`);
+      const hold = html.match(/<div class="vx-panel__row"><dt>[^<]*<small>[^<]*<\/small><\/dt><dd><span class="vx-editor__value" data-fixed="hold">[\s\S]*?<\/dd><\/div>/)?.[0] ?? "";
+      assert.ok(hold.includes(esc(VOX_MESSAGES[l].Vox.settings.holdValue)) && hold.includes(`>${VOX_MESSAGES[l].Vox.settings.fixed}</span>`), `${l}: the holding line reads fixed`);
+      assert.doesNotMatch(hold, /<(?:input|textarea|select|button)\b/, `${l}: no field for the holding line`);
+      assert.doesNotMatch(text(hold), EDITABLE_HOLD, `${l}: the holding line is not presented as editable`);
+      assert.ok(html.includes('data-account-fact="engine"') && !/engine[^>]*<select|<select[^>]*engine/i.test(html), `${l}: engine read-only, account fact`);
+    }
+  }
+  assert.equal(VOX_ENGINE_PER_AGENT, false);
+  console.log("  ✓ pages: states, write off/on, no label, secret, delete wording, claims (fr, en)");
+
+  // ── 6b. The regenerate warning, pinned to /aide (Vox.help.signature.secret) ──
+  const OLD_STOPS: Record<VoxLocale, { help: RegExp; dialog: string }> = {
+    fr: { help: /l'ancien cesse de valoir/, dialog: "L'ancien secret cessera de fonctionner immédiatement." },
+    en: { help: /the old one stops working/, dialog: "The old secret will stop working immediately." },
+  };
+  const DELAY = /\d|heure|jour|minute|après|délai|hour|day|after|grace|later|plus tard/i;
+  for (const l of VOX_LOCALES) {
+    const help = VOX_MESSAGES[l].Vox.help.signature.secret;
+    const dialog = VOX_MESSAGES[l].Vox.account.agent.regenerateBody;
+    assert.equal(dialog, OLD_STOPS[l].dialog, `${l}: the VP's sentence`);
+    assert.match(help, OLD_STOPS[l].help, `${l}: /aide says the old secret stops working`);
+    // Same claim, no delay on either side: if /aide ever grants a grace period, this fails.
+    const helpClause = help.slice(help.search(OLD_STOPS[l].help));
+    assert.doesNotMatch(helpClause, DELAY, `${l}: /aide: no delay`);
+    assert.doesNotMatch(dialog, DELAY, `${l}: dialog: no delay`);
+  }
+  for (const bad of ["l'ancien cesse de valoir après 24 heures.", "the old one stops working after a day."]) assert.match(bad, DELAY, `delay mutant caught: ${bad}`);
+  for (const f of ["components/vox/AgentEditor.tsx", "lib/connectors/client/connector-editor-store.ts"]) assert.doesNotMatch(code(f), /window\.confirm|\bconfirm\(/, `${f}: no window.confirm`);
+  console.log("  ✓ regenerate: warns first, sentence pinned to /aide");
+
+  // ── 9. Requests and the store ───────────────────────────────────────────
+  const row = conn({ id: "00000000-0000-4000-8000-0000000000aa", name: "agent-commandes", secretSet: true });
+  // writable=false: no request, whatever is called.
+  {
+    const r = recorder(() => ({ status: 200, body: {} }));
+    const ed = createConnectorEditor({ connector: row, writable: false, fetchImpl: r.fetchImpl });
+    ed.setName("autre");
+    await ed.save();
+    await ed.setEnabled(false);
+    ed.requestSecret();
+    await ed.confirmRegenerate();
+    ed.askDelete();
+    await ed.confirmDelete();
+    await ed.runTest("fr");
+    assert.equal(r.calls.length, 0, "write off → zero requests");
+    assert.equal(ed.get().confirmingRegenerate || ed.get().confirmingDelete, false, "write off → no dialog opens");
+  }
+  // Régénérer: confirm first, then the value ONCE, in memory.
+  {
+    const r = recorder((c) => ({ status: 200, body: { connector: { ...row, secretSet: true }, generatedSecret: c.body && (c.body as { rotateSecret?: boolean }).rotateSecret ? SECRET : undefined, page: null } }));
+    const ed = createConnectorEditor({ connector: row, writable: true, fetchImpl: r.fetchImpl });
+    ed.requestSecret();
+    assert.equal(r.calls.length, 0, "Régénérer does not act at once");
+    assert.equal(ed.get().confirmingRegenerate, true, "the warning opens");
+    ed.cancelRegenerate();
+    assert.equal(r.calls.length, 0, "cancel → nothing sent");
+    assert.equal(ed.get().revealed, null);
+    ed.requestSecret();
+    await ed.confirmRegenerate();
+    assert.deepEqual(r.calls, [{ url: `/api/dashboard/connectors/${row.id}`, method: "PATCH", body: { rotateSecret: true } }]);
+    assert.equal(ed.get().revealed, SECRET, "the value after the confirmation");
+    // A later save does not bring a secret back.
+    ed.setName("agent-commandes-2");
+    await ed.save();
+    assert.deepEqual(r.calls[1].body, { name: "agent-commandes-2" });
+    assert.equal(ed.get().revealed, SECRET, "still the one value shown, not a new one");
+  }
+  // Générer (no secret): acts at once (nothing to break).
+  {
+    const r = recorder(() => ({ status: 200, body: { connector: { ...row, secretSet: true }, generatedSecret: SECRET } }));
+    const ed = createConnectorEditor({ connector: { ...row, secretSet: false }, writable: true, fetchImpl: r.fetchImpl });
+    ed.requestSecret();
+    await new Promise((res) => setTimeout(res, 0));
+    assert.equal(r.calls.length, 1, "Générer acts at once");
+    assert.equal(ed.get().confirmingRegenerate, false);
+    assert.equal(ed.get().revealed, SECRET);
+  }
+  // Save: only what changed; url "" = kept; name required.
+  {
+    const r = recorder((c) => ({ status: 200, body: { connector: { ...row, ...(c.body as object) } } }));
+    const ed = createConnectorEditor({ connector: row, writable: true, fetchImpl: r.fetchImpl });
+    await ed.save();
+    assert.equal(r.calls.length, 0, "nothing changed → nothing sent");
+    ed.setName("  ");
+    await ed.save();
+    assert.deepEqual(ed.get().status, { kind: "refused", refused: "name" });
+    assert.equal(r.calls.length, 0, "empty name refused locally");
+    ed.setName("agent-commandes");
+    ed.setUrl(" https://agent.example.test/voix ");
+    ed.setMode("voice");
+    await ed.save();
+    assert.deepEqual(r.calls[0].body, { url: "https://agent.example.test/voix", mode: "voice" });
+    assert.deepEqual(ed.get().status, { kind: "saved" });
+    assert.equal(ed.get().draft.url, "", "the address is not kept on screen");
+    assert.equal(ed.get().dirty, false);
+  }
+  // Refusals → kinds (never the server's words).
+  {
+    const r = recorder(() => ({ status: 404, body: { error: "connectors_write_off" } }));
+    const ed = createConnectorEditor({ connector: row, writable: true, fetchImpl: r.fetchImpl });
+    await ed.setEnabled(false);
+    assert.deepEqual(ed.get().status, { kind: "refused", refused: "write_off" });
+    assert.equal(ed.get().connector.enabled, true, "a refused switch keeps the server's state");
+  }
+  assert.equal(connectorRefusal(400, { error: "unsafe_url", message: "x" }), "unsafe_url");
+  assert.equal(connectorRefusal(409, { error: "first_connector_active" }), "first_connector_active");
+  assert.equal(connectorRefusal(409, { error: "legacy_conversion_unacknowledged" }), "legacy_unacknowledged");
+  assert.equal(connectorRefusal(404, { error: "not_found" }), "not_found");
+  assert.equal(connectorRefusal(429, {}), "rate_limited");
+  assert.equal(connectorRefusal(503, { error: "anything" }), "generic");
+  // Delete: confirm first; the server's numberKept goes to the caller.
+  for (const kept of [true, false, undefined]) {
+    const r = recorder(() => ({ status: 200, body: { deletedId: row.id, ...(kept === undefined ? {} : { numberKept: kept }), page: null } }));
+    let got: boolean | undefined | "none" = "none";
+    const ed = createConnectorEditor({ connector: row, writable: true, fetchImpl: r.fetchImpl, onDeleted: (k) => (got = k) });
+    ed.askDelete();
+    assert.equal(r.calls.length, 0, "delete asks first");
+    await ed.confirmDelete();
+    assert.deepEqual(r.calls, [{ url: `/api/dashboard/connectors/${row.id}`, method: "DELETE", body: undefined }]);
+    assert.equal(got, kept, `numberKept ${kept} handed over`);
+  }
+  // The legacy card: every write acknowledges the conversion; the new row takes over.
+  {
+    const legacy = conn({ id: "legacy", name: "", derived: true, deletable: false });
+    const newId = "00000000-0000-4000-8000-0000000000bb";
+    const r = recorder(() => ({ status: 200, body: { connector: { ...legacy, id: newId, derived: false, name: "" }, legacyConvertedId: newId } }));
+    let converted = "";
+    const ed = createConnectorEditor({ connector: legacy, writable: true, fetchImpl: r.fetchImpl, onConverted: (id) => (converted = id) });
+    ed.askDelete();
+    assert.equal(ed.get().confirmingDelete, false, "the legacy card is never deletable");
+    await ed.setEnabled(false);
+    assert.deepEqual(r.calls[0], { url: "/api/dashboard/connectors/legacy", method: "PATCH", body: { enabled: false, acknowledgeLegacyConversion: true } });
+    assert.equal(converted, newId);
+    await ed.setEnabled(true);
+    assert.equal(r.calls[1].url, `/api/dashboard/connectors/${newId}`, "the next write targets the new row");
+    assert.deepEqual(r.calls[1].body, { enabled: true });
+  }
+  // The test: never a duration.
+  assert.deepEqual(testOutcome(200, { ok: true, ms: 812, lastTestAt: "x" }), { kind: "ok" });
+  assert.deepEqual(testOutcome(200, { ok: false, reason: "timeout" }), { kind: "failed", reason: "timeout" });
+  assert.deepEqual(testOutcome(200, { ok: false, reason: "new_reason" }), { kind: "failed", reason: "generic" });
+  assert.deepEqual(testOutcome(429, { error: "rate_limited" }), { kind: "refused", refused: "rate_limited" });
+  {
+    const r = recorder(() => ({ status: 200, body: { ok: true, ms: 812 } }));
+    assert.deepEqual(await connectorRequests(r.fetchImpl).test(row.id, "fr"), { kind: "ok" });
+    assert.deepEqual(r.calls[0], { url: `/api/dashboard/connectors/${row.id}/test`, method: "POST", body: { language: "fr" } });
+  }
+  // A secret is only taken from a rotate's answer.
+  {
+    const r = recorder(() => ({ status: 200, body: { connector: row, generatedSecret: SECRET } }));
+    const p = await connectorRequests(r.fetchImpl).patch(row.id, { name: "x" });
+    assert.ok(p.ok && p.generatedSecret === null, "no rotate → no secret kept");
+  }
+  console.log("  ✓ store + requests: write off sends nothing, confirm-first, once, kinds, legacy");
+
+  console.log("vox-account: all assertions passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
