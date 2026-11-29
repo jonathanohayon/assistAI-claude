@@ -1,5 +1,5 @@
 // SITE1: the host map (lib/sites.ts) and the inertness guard on users.site.
-// The real-DB side (migration 0064, the unique index) is in
+// The real-DB side (migration 0066, the unique index) is in
 // scripts/tests/users-site-db.test.ts, run by scripts/users-site-db.sh.
 // Run with:  npx tsx scripts/tests/sites.test.ts
 

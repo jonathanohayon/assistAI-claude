@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# SITE1: users.site (migration 0064_users_site) against a THROWAWAY Postgres
+# SITE1: users.site (migration 0066_users_site) against a THROWAWAY Postgres
 # (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then stops it:
-#   1. migration 0064 writes NO data: on a seeded database at 0063
+#   1. migration 0066 writes NO data: on a seeded database at the migration before it
 #      (scripts/fixtures/mission-m2a-seed.sql + mock example.com rows), the
 #      md5 of EVERY public table's rows (over the columns that existed
 #      before) is identical before and after; the only schema change is
@@ -51,10 +51,11 @@ expect_in() {
   case "$1" in *"$2"*) ;; *) echo "expected \"$2\" in: $1" >&2; exit 1 ;; esac
 }
 
-M_BEFORE=0063_persona_resets
-M_SITE=0064_users_site
+M_SITE=0066_users_site
+# The migration just before it in the journal (so a renumber needs one edit).
+M_BEFORE="$(TAG="$M_SITE" node -e 'const j = require("./drizzle/meta/_journal.json"); const i = j.entries.findIndex((e) => e.tag === process.env.TAG); if (i < 1) process.exit(1); console.log(j.entries[i - 1].tag)')"
 
-# ── 1. Migration 0064 writes no data ────────────────────────────────────
+# ── 1. Migration 0066 writes no data ────────────────────────────────────
 source scripts/lib/migrate-upto.sh
 migration_sorts_after_all_before "$M_SITE"
 migrate_upto "$M_BEFORE" "$URL" "$TMP/work/m63"
@@ -90,7 +91,7 @@ schema > "$TMP/work/schema-after"
 indexes > "$TMP/work/indexes-after"
 constraints > "$TMP/work/constraints-after"
 if ! diff -u "$TMP/work/md5-before" "$TMP/work/md5-after"; then
-  echo "migration 0064 changed table data" >&2
+  echo "migration 0066 changed table data" >&2
   exit 1
 fi
 d() { diff "$1" "$2" | grep '^[<>]' || true; }
@@ -105,7 +106,7 @@ grep -q '^users.users_email_unique UNIQUE (email)$' "$TMP/work/constraints-after
 [ "$(q -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')" = "$((LEDGER_BEFORE + 1))" ]
 [ "$(q -c "SELECT count(*) FROM users")" = "5" ]
 [ "$(q -c "SELECT count(*) FROM users WHERE site IS DISTINCT FROM 'reception'")" = "0" ]
-[ "$(q -c "SELECT string_agg(xmin::text, ',' ORDER BY id) FROM users")" = "$XMIN" ] || { echo "migration 0064 rewrote users rows" >&2; exit 1; }
+[ "$(q -c "SELECT string_agg(xmin::text, ',' ORDER BY id) FROM users")" = "$XMIN" ] || { echo "migration 0066 rewrote users rows" >&2; exit 1; }
 # A re-run applies nothing; the raw SQL again is a no-op.
 migrate_upto "$M_SITE" "$URL" "$TMP/work/m64b"
 q -f "drizzle/${M_SITE}.sql" 2>"$TMP/work/rerun.err"
@@ -115,7 +116,7 @@ q -f "drizzle/${M_SITE}.sql" 2>"$TMP/work/rerun.err"
 [ "$(q -c "SELECT string_agg(xmin::text, ',' ORDER BY id) FROM users")" = "$XMIN" ]
 snap > "$TMP/work/md5-rerun"
 diff -u "$TMP/work/md5-before" "$TMP/work/md5-rerun"
-echo "migration 0064: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after; schema diff = users.site + users_site_check + users_site_email_unique only; users_email_unique kept; every row 'reception'; ledger +1; users xmin unchanged; re-run no-op"
+echo "migration 0066: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after; schema diff = users.site + users_site_check + users_site_email_unique only; users_email_unique kept; every row 'reception'; ledger +1; users xmin unchanged; re-run no-op"
 
 # ── 2. The constraints ──────────────────────────────────────────────────
 # A new row with no site is 'reception'.
@@ -160,11 +161,11 @@ pq -c "INSERT INTO users (email, password_hash) VALUES
 [ "$(pq -c "SELECT count(*) FROM (SELECT lower(email) FROM users GROUP BY 1 HAVING count(*) > 1) d")" = "2" ]
 PRE_LEDGER="$(pq -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')"
 if (migrate_upto "$M_SITE" "$PRE" "$TMP/work/pre64") 2>"$TMP/work/pre64.err"; then
-  echo "migration 0064 succeeded despite case duplicates" >&2
+  echo "migration 0066 succeeded despite case duplicates" >&2
   exit 1
 fi
 ERR="$(cat "$TMP/work/pre64.err")"
-expect_in "$ERR" 'SITE1 migration 0064_users_site: 2 e-mail group(s) differ only by case within one site'
+expect_in "$ERR" 'SITE1 migration 0066_users_site: 2 e-mail group(s) differ only by case within one site'
 expect_in "$ERR" 'SELECT site, lower(email), count(*) FROM users GROUP BY 1, 2 HAVING count(*) > 1'
 # Nothing partial is left behind: no column, no index, no ledger row.
 [ "$(pq -c "SELECT count(*) FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'site'")" = "0" ]
