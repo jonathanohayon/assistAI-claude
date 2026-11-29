@@ -49,6 +49,9 @@ import {
 } from "./wizard-requests";
 import { wizardUrlProblem, type WizardUrlProblem } from "./wizard-url";
 
+/** Claim tries in all while the server says a twin claim is still buying. */
+export const CLAIM_IN_PROGRESS_TRIES = 3;
+
 export const WIZARD_STEPS = ["details", "test", "number"] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
@@ -103,6 +106,8 @@ export type WizardInput = {
   fetchImpl: FetchLike;
   /** A new idempotency key (default: crypto.randomUUID). */
   newKey?: () => string;
+  /** The pause before an automatic retry of a claim still in progress (default 1500 ms; tests pass 0). */
+  retryDelayMs?: number;
   /** Resume an agent left before its number: straight to step 3. */
   resume?: { id: string; name: string; mode: ConnectorMode };
 };
@@ -158,6 +163,7 @@ export function createWizard(input: WizardInput) {
   const req = wizardRequests(input.fetchImpl);
   const tests = connectorRequests(input.fetchImpl);
   const newKey = input.newKey ?? (() => crypto.randomUUID());
+  const retryDelayMs = input.retryDelayMs ?? 1500;
   const resume = input.resume;
   // A resumed agent: its voice is not read back (no read route returns it);
   // the picker starts on the default and only a CHANGE is sent.
@@ -201,7 +207,14 @@ export function createWizard(input: WizardInput) {
     const a = state.number.attempt;
     const attempt = a && a.connectorId === connector.id && a.e164 === offer ? a : { key: newKey(), connectorId: connector.id, e164: offer };
     setNumber({ attempt, claiming: true, claimError: null });
-    const r = await req.claim({ connectorId: attempt.connectorId, e164: attempt.e164, country: WIZARD_COUNTRY, idempotencyKey: attempt.key });
+    const send = () => req.claim({ connectorId: attempt.connectorId, e164: attempt.e164, country: WIZARD_COUNTRY, idempotencyKey: attempt.key });
+    // A twin request still buying: a few short automatic retries with the SAME
+    // key (the server then answers the twin's result), then the sentence.
+    let r = await send();
+    for (let i = 1; i < CLAIM_IN_PROGRESS_TRIES && !r.ok && r.refused === "claim_in_progress"; i++) {
+      await new Promise((res) => setTimeout(res, retryDelayMs));
+      r = await send();
+    }
     if (r.ok) return setNumber({ claiming: false, attempt: null, claimed: r.e164, claimError: null });
     const keep = CLAIM_RETRY_SAME_KEY.includes(r.refused);
     const blocked = CLAIM_BLOCKING.includes(r.refused);

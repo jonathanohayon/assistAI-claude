@@ -51,7 +51,7 @@ import {
   type CreateRefusal,
   type ProposeRefusal,
 } from "../../lib/connectors/client/wizard-requests";
-import { createWizard, detailsProblem, type WizardInput } from "../../lib/connectors/client/wizard-store";
+import { CLAIM_IN_PROGRESS_TRIES, createWizard, detailsProblem, type WizardInput } from "../../lib/connectors/client/wizard-store";
 import { wizardUrlProblem } from "../../lib/connectors/client/wizard-url";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { ALLOWED_PORTS, checkAgentUrlShape } from "../../lib/net/safe-url";
@@ -159,6 +159,7 @@ const input = (f: ReturnType<typeof fakeServer>, over: Partial<WizardInput> = {}
   voiceIds: VOX_VOICE_IDS,
   fetchImpl: f.fetchImpl,
   newKey: () => `key-${++keys}`,
+  retryDelayMs: 0,
   ...over,
 });
 async function toStep3(f: ReturnType<typeof fakeServer>, over: Partial<WizardInput> = {}) {
@@ -420,9 +421,9 @@ async function main() {
     w.back();
     assert.equal(w.get().step, "number", "no back once the number is taken");
   }
-  for (const retry of ["network", "claim_in_progress", "generic"] as const) {
-    // A retry after a network drop / a twin still buying / a 500: the SAME key.
-    const first: Answer = retry === "network" ? "throw" : retry === "claim_in_progress" ? { status: 409, body: { error: "claim_in_progress" } } : { status: 500, body: {} };
+  for (const retry of ["network", "generic"] as const) {
+    // A retry after a network drop / a 500: the SAME key.
+    const first: Answer = retry === "network" ? "throw" : { status: 500, body: {} };
     const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i === 0 ? first : { status: 201, body: { phoneNumberId: uuid(), e164: c.body!.e164 } }) });
     const w = await toStep3(f);
     await w.claim();
@@ -432,6 +433,26 @@ async function main() {
     const [a, b] = f.of("claim").map((c) => c.body!.idempotencyKey);
     assert.equal(a, b, `${retry} → the retry reuses the key`);
     assert.equal(w.get().number.claimed, OFFERS[0]);
+  }
+  {
+    // A twin still buying: automatic short retries with the SAME key (bounded), then the answer.
+    const IN_PROGRESS: Answer = { status: 409, body: { error: "claim_in_progress" } };
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i < 2 ? IN_PROGRESS : { status: 201, body: { e164: c.body!.e164 } }) });
+    const w = await toStep3(f);
+    await w.claim();
+    assert.equal(f.of("claim").length, 3, "two automatic retries");
+    assert.equal(new Set(f.of("claim").map((c) => c.body!.idempotencyKey)).size, 1, "all with the same key");
+    assert.equal(w.get().number.claimed, OFFERS[0], "the twin's result");
+    // Still in progress after the bounded tries → the sentence, the key kept, a manual retry reuses it.
+    const g = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i < CLAIM_IN_PROGRESS_TRIES ? IN_PROGRESS : { status: 201, body: { e164: c.body!.e164 } }) });
+    const w2 = await toStep3(g);
+    await w2.claim();
+    assert.equal(g.of("claim").length, CLAIM_IN_PROGRESS_TRIES, "bounded");
+    assert.equal(w2.get().number.claimError, "claim_in_progress");
+    assert.ok(w2.get().number.attempt, "the key is kept");
+    await w2.claim();
+    assert.equal(new Set(g.of("claim").map((c) => c.body!.idempotencyKey)).size, 1, "the manual retry reuses it");
+    assert.equal(w2.get().number.claimed, OFFERS[0]);
   }
   {
     // A terminal refusal (purchase_failed: the same key replays the failure) → a NEW key next time.
