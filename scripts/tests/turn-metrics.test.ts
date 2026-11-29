@@ -15,8 +15,10 @@ import {
   parseTurnMetrics,
   readStoredTurnMetrics,
   REPLY_METHOD,
+  responseSummaryFor,
   responseTimesFor,
 } from "../../lib/calls/turn-metrics";
+import * as shared from "../../lib/calls/turn-metrics-shared";
 
 type Body = Record<string, unknown>;
 const NULL_SUMMARY = { p50AgentMs: null, maxAgentMs: null, p50ReplyMs: null, maxReplyMs: null, p50FirstSoundMs: null, maxFirstSoundMs: null };
@@ -457,6 +459,44 @@ const base = {
   assert.equal(responseTimesFor({ ...agentStored(), p50AgentMs: 1 })!.p50AgentMs, 900, "a stored wrong summary is re-served recomputed");
 }
 
+// ── the list row's responseSummary: read as stored ───────────────────────
+{
+  const stored = parseTurnMetrics(agentBody(), undefined).value;
+  const expected = {
+    mode: "lead",
+    totalTurns: 4,
+    measuredReplyTurns: 2,
+    p50ReplyMs: 1500,
+    maxReplyMs: 1500,
+    agentFailedTurns: 1,
+    unmeasuredReplyTurns: 0,
+    turnsWithoutAgent: 0,
+  };
+  assert.deepEqual(responseSummaryFor(stored), expected, "kind agent → the summary");
+  // Exactly the detail's fields minus turns, method, agent / first-sound figures, callerTurnsDiscarded.
+  const detail = responseTimesFor(stored)!;
+  for (const [k, v] of Object.entries(expected)) assert.deepEqual(detail[k as keyof typeof detail], v, `${k}: same value as the detail`);
+  assert.equal(responseSummaryFor(JSON.parse(JSON.stringify(stored))) !== null, true, "jsonb round trip");
+  assert.equal(responseSummaryFor(parseTurnMetrics(undefined, latencyBody()).value), null, "kind latency → null");
+  assert.equal(responseSummaryFor(null), null, "old call (NULL) → null");
+  assert.equal(responseSummaryFor({ ...agentStored(), kind: "other" }), null, "unknown kind → null");
+  assert.equal(responseSummaryFor({ ...agentStored(), totalTurns: "4" }), null, "a wrong type → null");
+  assert.equal(responseSummaryFor({ ...agentStored(), p50ReplyMs: 70_000 }), null, "out of range → null");
+  assert.equal(responseSummaryFor(without(agentStored(), "turnsWithoutAgent")), null, "a missing field → null");
+  assert.equal(responseSummaryFor(without(agentStored(), "mode"))!.mode, null, "no mode → null");
+  // Read as stored: the turns are not parsed (a value stored by calls/end was already validated).
+  assert.deepEqual(responseSummaryFor({ ...agentStored(), turns: "not parsed" }), expected, "no per-row turn parsing");
+}
+
+// ── the client-safe module ────────────────────────────────────────────────
+{
+  const src = readFileSync(new URL("../../lib/calls/turn-metrics-shared.ts", import.meta.url), "utf8");
+  assert.ok(!/^\s*import\b|\brequire\(|\bimport\(|^\s*export\s+[^;]*\bfrom\b/m.test(src), "turn-metrics-shared.ts imports nothing");
+  assert.equal(shared.AGENT_METHOD, AGENT_METHOD, "re-exported from turn-metrics.ts");
+  assert.equal(shared.REPLY_METHOD, REPLY_METHOD);
+  assert.equal(shared.FIRST_SOUND_METHOD, FIRST_SOUND_METHOD);
+}
+
 // ── source guards ─────────────────────────────────────────────────────────
 {
   // Nothing under app/api/agent (the worker's payload routes) reads turn metrics.
@@ -468,9 +508,13 @@ const base = {
   }
   const route = readFileSync(new URL("../../app/api/calls/end/route.ts", import.meta.url), "utf8");
   assert.ok(route.includes("turn_metrics_mismatch"), "calls/end logs the mismatch");
-  // The contract imports turn-metrics as types only (no runtime in the client bundle).
+  // The contract imports the shared module, as types only (no runtime in the client bundle).
   const contract = readFileSync(new URL("../../lib/calls/contract.ts", import.meta.url), "utf8");
-  assert.ok(!/^import \{[^}]*\} from "\.\/turn-metrics"/m.test(contract), "contract.ts: type-only import");
+  assert.ok(!/from "\.\/turn-metrics"/.test(contract), "contract.ts: never the server module");
+  assert.ok(!/^import \{[^}]*\} from "\.\/turn-metrics-shared"/m.test(contract), "contract.ts: type-only import");
+  // The list reads the row's own column in its page SELECTs (no extra query).
+  const query = readFileSync(new URL("../../lib/calls/query.ts", import.meta.url), "utf8");
+  assert.equal((query.match(/c\.turn_metrics/g) ?? []).length, 3, "turn_metrics selected in the 2 list page SELECTs + the detail");
 }
 
 console.log("turn-metrics: all assertions passed");

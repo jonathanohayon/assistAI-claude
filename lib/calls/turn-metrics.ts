@@ -53,76 +53,21 @@
 // the partition, each counter <= totalTurns, agentTimedOutTurns >= the
 // timed-out turns kept, measuredFirstSoundTurns >= the first-sound figures kept.
 
-/** How an agent response time is measured (shown to the customer verbatim). */
-export const AGENT_METHOD =
-  "request sent → answer received (a timeout counts as the time waited), measured by Vox Tamara's server";
-/** How a reply time is measured (shown to the customer verbatim). */
-export const REPLY_METHOD =
-  "end of caller speech → first audio of the customer agent's answer (any phrase said while waiting excluded), measured by Vox Tamara's server";
-/** How a first-sound time is measured (shown to the customer verbatim). */
-export const FIRST_SOUND_METHOD =
-  "end of caller speech → first audio of anything, a phrase said while waiting included, measured by Vox Tamara's server";
+import type {
+  AgentTurn,
+  CallResponseSummary,
+  CallResponseTimes,
+  StoredTurnMetrics,
+  TurnMetricsMismatch,
+} from "./turn-metrics-shared";
+import { AGENT_METHOD, FIRST_SOUND_METHOD, MAX_MS, MAX_T_MS, MAX_TURNS, REPLY_METHOD } from "./turn-metrics-shared";
 
-export const MAX_TURNS = 50;
-export const MAX_MS = 60_000;
-/** t_ms: offset of the turn in the call, capped at 4 h. */
-export const MAX_T_MS = 4 * 3_600_000;
 /** Turn counters: a 4 h call cannot hold more turns than this. */
 const MAX_COUNT = 100_000;
 
-export interface AgentTurn {
-  t_ms: number;
-  agent_ms?: number;
-  agentTimedOut?: true;
-  agentRetried?: true;
-  reply_ms?: number;
-  first_sound_ms?: number;
-  heldWithFiller?: true;
-}
-export interface LatencyTurn {
-  t_ms: number;
-  reply_ms?: number;
-  first_sound_ms?: number;
-  heldWithFiller?: true;
-}
-
-interface CommonSummary {
-  v: 1;
-  totalTurns: number;
-  measuredReplyTurns: number;
-  measuredFirstSoundTurns: number;
-  unmeasuredReplyTurns: number;
-  p50ReplyMs: number | null;
-  maxReplyMs: number | null;
-  p50FirstSoundMs: number | null;
-  maxFirstSoundMs: number | null;
-}
-export interface StoredAgentMetrics extends CommonSummary {
-  kind: "agent";
-  /** The mode the call was made in (worker-recorded); absent on older calls or any other value. */
-  mode?: "lead" | "voice";
-  turns: AgentTurn[];
-  measuredAgentTurns: number;
-  agentFailedTurns: number;
-  agentTimedOutTurns: number;
-  turnsWithoutAgent: number;
-  callerTurnsDiscarded: number;
-  p50AgentMs: number | null;
-  maxAgentMs: number | null;
-}
-export interface StoredLatencyMetrics extends CommonSummary {
-  kind: "latency";
-  turns: LatencyTurn[];
-}
-/** The calls.turn_metrics value. */
-export type StoredTurnMetrics = StoredAgentMetrics | StoredLatencyMetrics;
-
-/** Summary fields the worker sent vs the ones recomputed here (numbers only). */
-export interface TurnMetricsMismatch {
-  kind: "agent" | "latency";
-  sent: Record<string, number | null>;
-  recomputed: Record<string, number | null>;
-}
+// The constants and types live in ./turn-metrics-shared (zero imports, so a
+// client component can import them); re-exported here.
+export * from "./turn-metrics-shared";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -283,54 +228,6 @@ export function readStoredTurnMetrics(stored: unknown): StoredTurnMetrics | null
   return null;
 }
 
-/** One turn of `responseTimes.turns`: a key is present only when it applies. */
-export interface CallResponseTurn {
-  agentMs?: number;
-  replyMs?: number;
-  firstSoundMs?: number;
-  /** The agent did not answer in time; agentMs = the time waited. */
-  agentTimedOut?: true;
-  /** The request to the customer's agent was retried. */
-  agentRetried?: true;
-  /** A phrase was said while waiting for the customer's agent. */
-  heldWithFiller?: true;
-}
-
-/** GET /api/dashboard/calls/[id] `responseTimes` (lib/calls/contract.ts). */
-export interface CallResponseTimes {
-  method: { agent: string; reply: string; firstSound: string };
-  /**
-   * The mode the call was made in (recorded by the worker), null when not
-   * recorded (older calls). The turnsWithoutAgent label follows THIS mode,
-   * never the connector's current one; null = the neutral label.
-   */
-  mode: "lead" | "voice" | null;
-  totalTurns: number;
-  measuredAgentTurns: number;
-  measuredReplyTurns: number;
-  /** Turns where the agent failed (an error): not measured. */
-  agentFailedTurns: number;
-  /** Turns whose reply time could not be measured. */
-  unmeasuredReplyTurns: number;
-  /** Turns where the customer's agent timed out. */
-  agentTimedOutTurns: number;
-  /** Turns the model answered alone, without the customer's agent (label per connector mode). */
-  turnsWithoutAgent: number;
-  /** Empty or replaced caller turns, never sent to the agent: NOT the agent's fault (neutral label). */
-  callerTurnsDiscarded: number;
-  p50AgentMs: number | null;
-  maxAgentMs: number | null;
-  p50ReplyMs: number | null;
-  maxReplyMs: number | null;
-  /** heldWithFiller turns with a first-sound figure, the worker's count (p50 / max are over these only). */
-  measuredFirstSoundTurns: number;
-  /** First audio of anything, a phrase said while waiting included: over heldWithFiller turns only. */
-  p50FirstSoundMs: number | null;
-  maxFirstSoundMs: number | null;
-  /** In call order. */
-  turns: CallResponseTurn[];
-}
-
 /**
  * The customer-facing response times of a call: ONLY for kind "agent" (a call
  * with a client agent). null for kind "latency" (analysis only, never shown
@@ -366,4 +263,27 @@ export function responseTimesFor(stored: unknown): CallResponseTimes | null {
       ...(t.heldWithFiller ? { heldWithFiller: true as const } : {}),
     })),
   };
+}
+
+/**
+ * The list row's `responseSummary`, read straight from the stored value (it
+ * was validated and recomputed at calls/end): no turn parsing, no
+ * recomputation, no query. Same null rules as responseTimesFor: kind "agent"
+ * only; kind "latency", NULL, or any field of the wrong type -> null.
+ */
+export function responseSummaryFor(stored: unknown): CallResponseSummary | null {
+  if (!isObj(stored) || stored.kind !== "agent" || stored.v !== 1) return null;
+  const count = (k: string) => (isInt(stored[k], MAX_COUNT) ? (stored[k] as number) : undefined);
+  const ms = (k: string) => (stored[k] === null ? null : isMs(stored[k]) ? (stored[k] as number) : undefined);
+  const out = {
+    mode: stored.mode === "lead" || stored.mode === "voice" ? stored.mode : null,
+    totalTurns: count("totalTurns"),
+    measuredReplyTurns: count("measuredReplyTurns"),
+    p50ReplyMs: ms("p50ReplyMs"),
+    maxReplyMs: ms("maxReplyMs"),
+    agentFailedTurns: count("agentFailedTurns"),
+    unmeasuredReplyTurns: count("unmeasuredReplyTurns"),
+    turnsWithoutAgent: count("turnsWithoutAgent"),
+  };
+  return Object.values(out).some((v) => v === undefined) ? null : (out as CallResponseSummary);
 }

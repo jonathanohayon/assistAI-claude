@@ -216,13 +216,14 @@ async function main() {
     assert.ok(!("adminTurnMetrics" in d), "tenant: kind latency is never served");
     assert.ok(!JSON.stringify(d).includes("reply_ms") && !JSON.stringify(d).includes("1100"), "tenant: no latency number in the body");
   }
+  let noModeId = "";
   {
     const d = await detail(absent, ACC);
     assert.equal(d.responseTimes, null, "old call (NULL) → null");
     // A call without a recorded mode (older worker): served mode null (the neutral label).
     const { mode: _mode, ...noMode } = agentBody();
     void _mode;
-    const noModeId = await end({ turnMetrics: noMode });
+    noModeId = await end({ turnMetrics: noMode });
     const nm = (await detail(noModeId, ACC)).responseTimes as { mode: unknown } | null;
     assert.ok(nm, "no mode: still served");
     assert.equal(nm.mode, null, "no mode → null");
@@ -244,16 +245,73 @@ async function main() {
     assert.equal(c.adminTurnMetrics, null, "admin: old call → null");
   }
 
-  // ── 3. The list carries no turn metrics ───────────────────────────────
-  g.__campgateSession = { user: { id: ACC } };
-  const listRes = await listRoute.GET(new NextRequest("http://localhost/api/dashboard/calls"));
-  assert.equal(listRes.status, 200);
-  const listText = await listRes.text();
-  const list = JSON.parse(listText) as { items: Array<Record<string, unknown>> };
-  assert.ok(list.items.some((i) => i.id === agentId), "the agent call is listed");
-  assert.ok(!/responseTimes|turnMetrics|turn_metrics|agent_ms/.test(listText), "the list body has no turn metrics");
+  // ── 3. The list: responseSummary per row, read from the row's own column ─
+  const expectedSummary = {
+    mode: "voice",
+    totalTurns: 4,
+    measuredReplyTurns: 2,
+    p50ReplyMs: 1500,
+    maxReplyMs: 1500,
+    agentFailedTurns: 1,
+    unmeasuredReplyTurns: 0,
+    turnsWithoutAgent: 0,
+  };
+  const list = async (as: string, query = "") => {
+    g.__campgateSession = { user: { id: as } };
+    const res = await listRoute.GET(new NextRequest(`http://localhost/api/dashboard/calls${query}`));
+    assert.equal(res.status, 200, `list ${query} → 200`);
+    const text = await res.text();
+    return { text, body: JSON.parse(text) as { items: Array<Record<string, unknown>> } };
+  };
+  for (const query of ["", "?outcome=conversation"]) {
+    const { text, body } = await list(ACC, query);
+    const byId = new Map(body.items.map((i) => [i.id as string, i]));
+    assert.equal(byId.size, n, `${query || "unfiltered"}: every posted call listed`);
+    for (const i of body.items) assert.ok("responseSummary" in i, "every row has responseSummary");
+    assert.deepEqual(byId.get(agentId)!.responseSummary, expectedSummary, `${query || "unfiltered"}: kind agent → responseSummary`);
+    assert.deepEqual(Object.keys(byId.get(agentId)!.responseSummary as object).sort(), Object.keys(expectedSummary).sort(), "exactly the summary keys");
+    assert.equal(byId.get(latencyId)!.responseSummary, null, "kind latency → null");
+    assert.equal(byId.get(absent)!.responseSummary, null, "old call (NULL) → null");
+    assert.equal((byId.get(noModeId)!.responseSummary as { mode: unknown }).mode, null, "no mode → null");
+    assert.equal((byId.get(wrongId)!.responseSummary as { maxReplyMs: unknown }).maxReplyMs, 1500, "the stored (recomputed) figure");
+    assert.ok(!/"turns"|"method"|callerTurnsDiscarded|p50AgentMs|FirstSound|responseTimes|turn_metrics|agent_ms|reply_ms|adminTurnMetrics/.test(text), "detail-only fields never in the list");
+  }
+  // An unreadable stored value → null.
+  await exec(sql`UPDATE calls SET turn_metrics = '{"kind":"agent","v":1,"totalTurns":"4"}'::jsonb WHERE id = ${absent}::uuid`);
+  assert.equal(new Map((await list(ACC)).body.items.map((i) => [i.id, i])).get(absent)!.responseSummary, null, "unreadable → null");
+  await exec(sql`UPDATE calls SET turn_metrics = NULL WHERE id = ${absent}::uuid`);
 
-  console.log(`turn-metrics-db: ${n} calls/end posts, detail tenant + admin, list — all assertions passed`);
+  // No extra query: the number of statements of a list request does not grow
+  // with the number of rows (OTHER has 1 call, ACC has ${n}).
+  const OTHER = "00000000-0000-4000-8000-0000000d7002";
+  await exec(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${OTHER}, 'tm-other@turn-metrics.example.com', 'x', 'user')`);
+  // created_at 1 s back: the list's period ends at the JS "now" (ms), which
+  // can fall inside the same millisecond as a Postgres now() (µs) insert.
+  await exec(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, turn_metrics, created_at)
+    VALUES (${OTHER}, ${CALLER}, '+15550000702', 30, ${JSON.stringify(agentStored())}::jsonb, now() - interval '1 second')`);
+  const realExecute = db.execute.bind(db);
+  let statements = 0;
+  (db as { execute: unknown }).execute = (...args: Parameters<typeof db.execute>) => {
+    statements++;
+    return realExecute(...args);
+  };
+  const countFor = async (as: string, query = "") => {
+    statements = 0;
+    const { body } = await list(as, query);
+    return { statements, rows: body.items.length, body };
+  };
+  const one = await countFor(OTHER);
+  const many = await countFor(ACC);
+  assert.equal(one.rows, 1);
+  assert.deepEqual(one.body.items[0].responseSummary, { ...expectedSummary }, "a directly stored row reads the same");
+  assert.equal(many.rows, n);
+  assert.equal(many.statements, one.statements, `list: ${one.statements} statements for 1 row and for ${n} rows (no N+1)`);
+  const oneF = await countFor(OTHER, "?outcome=conversation");
+  const manyF = await countFor(ACC, "?outcome=conversation");
+  assert.equal(manyF.statements, oneF.statements, "filtered list: no N+1");
+  (db as { execute: unknown }).execute = realExecute;
+
+  console.log(`turn-metrics-db: ${n} calls/end posts, detail tenant + admin, list responseSummary + no N+1 — all assertions passed`);
 }
 
 main().then(

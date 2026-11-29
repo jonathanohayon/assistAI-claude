@@ -8,9 +8,9 @@
 // keywords in the summary, never from calls.call_type. The routes make no LLM
 // call, no network call and no write.
 
-import type { CallResponseTimes, StoredTurnMetrics } from "./turn-metrics";
+import type { CallResponseSummary, CallResponseTimes, StoredTurnMetrics } from "./turn-metrics-shared";
 
-export type { CallResponseTimes, CallResponseTurn } from "./turn-metrics";
+export type { CallResponseSummary, CallResponseTimes, CallResponseTurn } from "./turn-metrics-shared";
 
 /** What the call provably did. "conversation" = no decisive tool event. */
 export type CallOutcome = "booked" | "cancelled" | "rescheduled" | "transferred" | "conversation";
@@ -81,8 +81,20 @@ export interface CallPeriod {
  * - Without a filter the response is unchanged (no `outcome` key); the key is
  *   present ONLY when a filter is applied.
  */
+/** One row of the list: the line + its response-time summary. */
+export interface CallListItem extends CallLine {
+  /**
+   * The call's response-time summary (calls.turn_metrics kind "agent", read
+   * as stored: no per-row recomputation, no extra query). null for kind
+   * "latency" (never shown to the customer), old calls, unreadable values.
+   * The detail's responseTimes minus turns, method, the agent / first-sound
+   * figures and callerTurnsDiscarded.
+   */
+  responseSummary: CallResponseSummary | null;
+}
+
 export interface CallListResponse {
-  items: CallLine[];
+  items: CallListItem[];
   nextCursor: string | null;
   period: CallPeriod;
   figures: CallFigures;
