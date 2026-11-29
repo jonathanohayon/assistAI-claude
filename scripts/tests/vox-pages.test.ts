@@ -182,6 +182,10 @@ async function main() {
     assert.ok(before.includes(formatVoxMoney(d.base, locale)) && before.includes(formatVoxMoney(d.extra, locale)), `${locale}: default prices shown`);
     assert.ok(after.includes(formatVoxMoney(57, locale)) && after.includes(formatVoxMoney(23, locale)) && after.includes(formatVoxMoney(0.45, locale)), `${locale}: changed source → changed page`);
     assert.ok(!after.includes(formatVoxMoney(d.base, locale)), `${locale}: the old base is gone`);
+    // Included minutes are shared per account (VP), and their figure is the source's.
+    const P = VOX_MESSAGES[locale].Vox.pricing;
+    assert.match(P.minutesShared + P.minutesValue, locale === "fr" ? /partagées entre tous vos agents[\s\S]*partagées/ : /shared across all your agents[\s\S]*shared/, `${locale}: minutes are shared`);
+    assert.ok(after.includes(P.minutesShared.replace("{minutes}", "120")) && before.includes(P.minutesShared.replace("{minutes}", String(d.minutes))), `${locale}: shared minutes follow the source`);
     assert.equal((after.match(/<tr>/g) ?? []).length, 1 + 3, `${locale}: ladder rows = header + max agents`);
     const none = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: null }));
     assert.ok(none.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `${locale}: placeholder`);

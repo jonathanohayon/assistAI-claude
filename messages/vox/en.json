@@ -282,6 +282,7 @@
       "number": "Phone number",
       "numberValue": "{n}, dedicated",
       "minutes": "Call minutes included",
+      "minutesValue": "{minutes}, shared",
       "languages": "Languages",
       "languagesValue": "fr, he, en",
       "ladderLabel": "Price by number of agents",
@@ -292,7 +293,8 @@
       },
       "max": "maximum per account",
       "ladderCaption": "Each additional agent costs {extra} per month, number included.",
-      "overage": "Beyond the {minutes} minutes included each month, a call minute costs {overage}.",
+      "minutesShared": "{minutes} minutes included each month, shared across all your agents.",
+      "overage": "Beyond them, a call minute costs {overage}.",
       "cta": "Create an account",
       "login": "I already have an account"
     },

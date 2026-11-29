@@ -279,7 +279,7 @@ export function PricingSection({ locale, n, tabl, pricing, flush = true }: Props
             items={[
               { label: t("pricing.agent"), value: pricing ? pricing.included : dash },
               { label: t("pricing.number"), value: pricing ? t("pricing.numberValue", { n: pricing.included }) : dash },
-              { label: t("pricing.minutes"), value: pricing ? pricing.minutes : dash },
+              { label: t("pricing.minutes"), value: pricing ? t("pricing.minutesValue", { minutes: pricing.minutes }) : dash },
               { label: t("pricing.languages"), value: <span dir="ltr">{t("pricing.languagesValue")}</span> },
             ]}
           />
@@ -313,7 +313,7 @@ export function PricingSection({ locale, n, tabl, pricing, flush = true }: Props
                 {t("pricing.ladderCaption", { extra: money(pricing.extra) })}
               </FigureCaption>
               <p className="vx-note vx-pricing__overage">
-                {t("pricing.overage", { minutes: pricing.minutes, overage: formatVoxMoney(pricing.overagePerMin, locale) })}
+                {t("pricing.minutesShared", { minutes: pricing.minutes })} {t("pricing.overage", { overage: formatVoxMoney(pricing.overagePerMin, locale) })}
               </p>
             </>
           ) : (
