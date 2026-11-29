@@ -21,6 +21,10 @@ const { registerHooks } = nodeModule as unknown as { registerHooks: (hooks: { re
 for (const k of Object.keys(process.env)) {
   if (/^HYP_|^DATABASE_URL$|^PLAN_CHECKOUT$|^PRODUCT_ORDERS$/.test(k)) delete process.env[k];
 }
+// A usable public base (lib/payment-base.ts): without it an allowed checkout
+// is refused 503 payment_base_unavailable before HYP; this suite tests the
+// switch, so the base is always valid here.
+process.env.APP_URL = "https://app.example.test";
 
 const fx = (f: string) => new URL(`./fixtures/plan-checkout/${f}`, import.meta.url).href;
 const MAP: Record<string, string> = {
