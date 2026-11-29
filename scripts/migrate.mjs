@@ -29,7 +29,10 @@ try {
   await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
   console.log("[migrate] ok");
 } catch (e) {
+  // drizzle wraps the driver error ("Failed query: …"): print the Postgres
+  // message too (e.g. a migration's own RAISE EXCEPTION), never params.
   console.error("[migrate] failed:", e?.message ?? e);
+  if (e?.cause?.message) console.error("[migrate] cause:", e.cause.message);
   process.exit(1);
 } finally {
   await client.end();
