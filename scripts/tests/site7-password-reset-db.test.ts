@@ -51,6 +51,7 @@ async function main() {
   const { handleResetRequest } = await import("../../lib/password-reset/request");
   const { handleResetConfirm } = await import("../../lib/password-reset/confirm");
   const { resetConfirmDeps, resetRequestDeps } = await import("../../lib/password-reset/deps");
+  const { RESET_PASSWORD_PATH: R } = await import("../../lib/password-reset/policy");
   const { GET: me } = await import("../../app/api/dashboard/me/route");
 
   const rows = async (q: ReturnType<typeof sql>) => {
@@ -118,7 +119,7 @@ async function main() {
     assert.equal(sent.length, 1, "one e-mail, for the vox account only");
     assert.equal(sent[0].to, "vox-owner@example.com");
     assert.equal(sent[0].site, "vox");
-    assert.ok(sent[0].link.startsWith("https://vox.example.com/en/reset-password#token="), "the link is on vox's origin");
+    assert.ok(sent[0].link.startsWith(`https://vox.example.com${R.vox("en")}#token=`), "the link is on vox's origin");
     const token = lastToken();
     const r = await resets(VOX);
     assert.equal(r.length, 1, "one row");
@@ -191,7 +192,7 @@ async function main() {
   {
     await request("reception", "rec-owner@example.com");
     const recToken = lastToken();
-    assert.ok(sent.at(-1)!.link.startsWith("https://app.example.com/reset-password#token="), "reception's origin");
+    assert.ok(sent.at(-1)!.link.startsWith(`https://app.example.com${R.reception}#token=`), "reception's origin");
     const before = await hashOf(REC);
     for (const site of ["vox", "leads"] as const) {
       assert.deepEqual(await confirm(site, { token: recToken, newPassword: Q }), { status: 400, body: { ok: false, error: "invalid_token" } }, `${site}: refused`);

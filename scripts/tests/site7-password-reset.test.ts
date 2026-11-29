@@ -15,6 +15,7 @@ import {
   isTokenShaped,
   newResetToken,
   passwordResetLink,
+  RESET_PASSWORD_PATH as R,
   resetPagePath,
 } from "../../lib/password-reset/policy";
 import { handleResetRequest, type ResetRequestDeps } from "../../lib/password-reset/request";
@@ -87,14 +88,14 @@ async function main() {
     assert.equal(isTokenShaped(a.slice(1)), false, "too short");
     assert.equal(isTokenShaped(`${a.slice(1)}=`), false, "padding / foreign characters");
     assert.equal(isTokenShaped(42), false);
-    assert.equal(resetPagePath("vox", "en"), "/en/reset-password");
-    assert.equal(resetPagePath("vox", "fr"), "/fr/reset-password");
-    assert.equal(resetPagePath("vox", "he"), "/fr/reset-password", "vox has no Hebrew yet: fr");
-    assert.equal(resetPagePath("reception", "he"), "/reset-password", "reception auth pages are not locale-prefixed");
+    assert.equal(resetPagePath("vox", "en"), R.vox("en"));
+    assert.equal(resetPagePath("vox", "fr"), R.vox("fr"));
+    assert.equal(resetPagePath("vox", "he"), R.vox("fr"), "vox has no Hebrew yet: fr");
+    assert.equal(resetPagePath("reception", "he"), R.reception, "reception auth pages are not locale-prefixed");
     const link = passwordResetLink("vox", "en", "T".repeat(43));
-    assert.equal(link, `https://vox.example.com/en/reset-password#token=${"T".repeat(43)}`, "the vox origin, the token in the fragment");
+    assert.equal(link, `https://vox.example.com${R.vox("en")}#token=${"T".repeat(43)}`, "the vox origin, the token in the fragment");
     assert.ok(!link.includes("?"), "never a query string");
-    assert.equal(passwordResetLink("reception", "fr", "x", {}), "https://aitamara.com/reset-password#token=x", "SITE_HOSTS unset: today's base");
+    assert.equal(passwordResetLink("reception", "fr", "x", {}), `https://aitamara.com${R.reception}#token=x`, "SITE_HOSTS unset: today's base");
     console.log("ok: policy: 43-char base64url tokens, sha256 hex at rest, link on the site's origin with #token=");
   }
 
@@ -113,7 +114,7 @@ async function main() {
     assert.equal(m.to, "known@example.com", "normalised address");
     assert.equal(m.site, "vox", "sent as the account's site (its sender + brand)");
     assert.equal(m.locale, "en");
-    assert.ok(m.link.startsWith("https://vox.example.com/en/reset-password#token="), "the link is on vox's origin");
+    assert.ok(m.link.startsWith(`https://vox.example.com${R.vox("en")}#token=`), "the link is on vox's origin");
     const token = m.link.split("#token=")[1];
     assert.ok(isTokenShaped(token));
     assert.deepEqual(k.issued, [{ userId: "u-vox", tokenHash: hashResetToken(token) }], "only the HASH is stored, for that account");
@@ -137,7 +138,7 @@ async function main() {
     // The reception account from reception: its link is on reception's origin.
     await handleResetRequest({ email: "recep@example.com" }, "203.0.113.2", r2.deps);
     assert.equal(r2.sent.length, 1);
-    assert.ok(r2.sent[0].link.startsWith("https://app.example.com/reset-password#token="), "reception's origin");
+    assert.ok(r2.sent[0].link.startsWith(`https://app.example.com${R.reception}#token=`), "reception's origin");
     assert.equal(r2.sent[0].site, "reception");
     console.log("ok: request: only an account of the CURRENT site gets a link, on that site's origin");
   }

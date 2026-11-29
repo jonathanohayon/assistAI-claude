@@ -12,9 +12,11 @@ import { sentEmails } from "./lib/email-render-harness";
 
 import assert from "node:assert/strict";
 
+import { RESET_PASSWORD_PATH as R } from "../../lib/password-reset/policy";
+
 const VOX_FROM = "Vox Tamara <noreply@vox.example.com>";
 const MOCK = "MOCK".repeat(10) + "abc"; // 43 characters, not a real token
-const VOX_LINK = (l: string) => `https://vox.example.com/${l}/reset-password#token=${MOCK}`;
+const VOX_LINK = (l: string) => `https://vox.example.com${R.vox(l as "fr" | "en")}#token=${MOCK}`;
 
 async function main() {
   process.env.SITE_HOSTS = "reception=app.example.com;vox=vox.example.com";
@@ -38,7 +40,7 @@ async function main() {
     const warn = console.warn;
     console.warn = (...a: unknown[]) => void printed.push(a.map(String).join(" "));
     try {
-      const r = await e.sendPasswordResetEmail("a@example.com", "https://app.example.com/reset-password#token=" + MOCK, "fr", "reception");
+      const r = await e.sendPasswordResetEmail("a@example.com", `https://app.example.com${R.reception}#token=${MOCK}`, "fr", "reception");
       assert.deepEqual(r, { ok: true, fallback: "console_log" });
     } finally {
       console.warn = warn;
@@ -76,8 +78,8 @@ async function main() {
 
   // ── reception (fr, he) ────────────────────────────────────────────────
   sentEmails.length = 0;
-  await e.sendPasswordResetEmail("a@example.com", "https://app.example.com/reset-password#token=" + MOCK, "fr", "reception");
-  await e.sendPasswordResetEmail("a@example.com", "https://app.example.com/reset-password#token=" + MOCK, "he", "reception");
+  await e.sendPasswordResetEmail("a@example.com", `https://app.example.com${R.reception}#token=${MOCK}`, "fr", "reception");
+  await e.sendPasswordResetEmail("a@example.com", `https://app.example.com${R.reception}#token=${MOCK}`, "he", "reception");
   assert.equal(sentEmails[0].from, "Tamara <noreply@example.test>", "reception: EMAIL_FROM");
   assert.equal(sentEmails[0].subject, "Réinitialiser votre mot de passe Tamara");
   assert.ok(sentEmails[1].html.includes('dir="rtl"'), "Hebrew: right-to-left");

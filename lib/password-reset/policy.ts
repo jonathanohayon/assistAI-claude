@@ -57,13 +57,26 @@ export function isTokenShaped(raw: unknown): raw is string {
 }
 
 /**
- * The page that sets the new password, per site (tamaraHenry's V4 screen on
- * vox). Vox pages are locale-prefixed (fr / en); reception's auth pages are
- * not (/login, /signup). Renaming the page = editing this one function.
+ * THE reset page path, per site: the ONE place it is written. The e-mail
+ * link (passwordResetLink), the proxy's Referrer-Policy / CSP for that page
+ * (lib/password-reset/page-headers.ts) and tamaraHenry's V4 page route all
+ * import it; a source guard (scripts/tests/site7-reset-page-headers.test.ts)
+ * refuses the literal anywhere else. Vox pages are locale-prefixed (fr / en);
+ * reception's auth pages are not (/login, /signup). Leads (no auth pages yet)
+ * uses reception's form.
  */
+export const RESET_PASSWORD_PATH = {
+  reception: "/reset-password",
+  vox: (locale: "fr" | "en") => `/${locale}/reset-password`,
+} as const;
+
+/** The vox locales the reset page exists in (proxy.ts VOX_LOCALES). */
+export const RESET_PAGE_VOX_LOCALES = ["fr", "en"] as const;
+
+/** The reset page path for an account of `site` reading `locale` (vox: anything but en → fr). */
 export function resetPagePath(site: Site, locale: string | null | undefined): string {
-  if (site === "vox") return `/${locale === "en" ? "en" : "fr"}/reset-password`;
-  return "/reset-password";
+  if (site === "vox") return RESET_PASSWORD_PATH.vox(locale === "en" ? "en" : "fr");
+  return RESET_PASSWORD_PATH.reception;
 }
 
 /** The e-mail link: the account's site origin + the page + #token=… (never a query string). */
