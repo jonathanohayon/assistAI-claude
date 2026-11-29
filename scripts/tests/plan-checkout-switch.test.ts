@@ -92,7 +92,8 @@ assert.match(gateSrc, /t\("gateLogout"\)/);
 // The billing page: no renew / upgrade button, the line + the support link.
 const client = read("app/[locale]/dashboard/billing/client.tsx");
 assert.match(client, /function openPayment\(planKey: PlanKey, period: Billing = billing\) \{\n\s+if \(!planCheckoutOpen\) return;/);
-assert.match(client, /view=\{planCheckoutOpen \? view : \{ \.\.\.view, renewButton: false \}\}/);
+assert.match(client, /view=\{planCheckoutOpen \? view : closedCheckoutView\(view\)\}/);
+assert.match(read("app/[locale]/dashboard/billing/renewal-view.ts"), /export function closedCheckoutView[\s\S]*?renewButton: false \};/);
 assert.match(client, /\? planCheckoutOpen\n\s+\? \{\n\s+kind: "button",[\s\S]*?onClick: \(\) => openPayment\(plan\.key\),[\s\S]*?\}\n\s+: null/);
 assert.equal(client.split("openPayment(").length - 1, 3, "openPayment: its definition + renew + upgrade, nothing else");
 assert.match(client, /\{!planCheckoutOpen && \(\s*<CheckoutClosedNotice\s+text=\{t\("checkoutClosed"\)\}\s+linkLabel=\{tSupport\("waLabel"\)\}\s+href=\{supportHref\(tSupport\("waGreeting"\)\)\}/);

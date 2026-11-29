@@ -20,7 +20,7 @@ import {
 import { type Plan, type PlanKey, formatEuro } from "@/lib/plans";
 import { classifyChange } from "@/lib/subscription";
 
-import { renewTarget, renewalView, type RenewalView } from "./renewal-view";
+import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
 
 import { DeleteAccountSection } from "../settings/delete-account-section";
 import CallsPerDayChart from "./charts/CallsPerDayChart";
@@ -328,7 +328,7 @@ export function BillingClient({
       {stats && view && (
         <CurrentPlanCard
           stats={stats}
-          view={planCheckoutOpen ? view : { ...view, renewButton: false }}
+          view={planCheckoutOpen ? view : closedCheckoutView(view)}
           statusLabel={statusLabel}
           planName={planName(stats.plan)}
           scheduledPlanName={

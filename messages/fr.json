@@ -696,6 +696,7 @@
     "whatsappPlanDesc": "Connexion à votre propre Google Calendar et Google Sheets verrouillée.",
     "upgradeLink": "Passer à Globale ou Premium →",
     "trialExpired": "Votre essai est terminé : Tamara est en pause. Souscrivez pour la réactiver. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
+    "trialExpiredClosed": "Votre essai est terminé : Tamara est en pause. Le paiement en ligne ouvre bientôt : écrivez-nous pour la réactiver. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
     "trialRemainingMessage": "Essai gratuit : {label} restants",
     "trialSubscribeButton": "Souscrire",
     "tabCalendar": "Calendrier",
@@ -1777,6 +1778,7 @@
     "statusExpired": "Expiré",
     "renewsOn": "Se renouvelle le {date}",
     "activeUntilRenewBefore": "Actif jusqu'au {date}. Pour continuer, renouvelez avant cette date.",
+    "activeUntilClosed": "Votre offre est active jusqu'au {date}. Pour la prolonger, écrivez-nous.",
     "renewButton": "Renouveler",
     "accessUntil": "Actif jusqu'au {date}",
     "trialEndsOn": "Essai gratuit jusqu'au {date}",
@@ -1819,7 +1821,8 @@
     "statusPaused": "En pause",
     "pausedSince": "En pause depuis le {date}",
     "gatePausedHeading": "Votre essai est terminé",
-    "gatePausedSubtitle": "Souscrivez pour réactiver Tamara. Vos réglages restent, et votre numéro est conservé 30 jours après la pause."
+    "gatePausedSubtitle": "Souscrivez pour réactiver Tamara. Vos réglages restent, et votre numéro est conservé 30 jours après la pause.",
+    "gatePausedSubtitleClosed": "Vos réglages restent, et votre numéro est conservé 30 jours après la pause."
   },
   "DashboardLogs": {
     "metaTitle": "Appels · Tamara",
