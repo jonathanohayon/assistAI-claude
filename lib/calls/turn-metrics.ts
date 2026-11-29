@@ -6,10 +6,14 @@
 // THE CONTRACT (worker <-> web, v 1, final field list of worker #53). Both
 // fields are OPTIONAL; at most one is sent per call:
 //   turnMetrics    (calls with a client agent) = { v: 1,
-//     turns: [{ t_ms, agent_ms?, agentTimedOut?: true, reply_ms?,
-//               first_sound_ms?, heldWithFiller?: true }] (<= 50),
+//     mode?: "lead" | "voice",
+//     turns: [{ t_ms, agent_ms?, agentTimedOut?: true, agentRetried?: true,
+//               reply_ms?, first_sound_ms?, heldWithFiller?: true }] (<= 50),
 //     totalTurns, measuredAgentTurns, measuredReplyTurns,
 //     measuredFirstSoundTurns, agentFailedTurns, unmeasuredReplyTurns,
+//     agentTimedOutTurns, turnsWithoutAgent (the model answered alone),
+//     callerTurnsDiscarded (empty or replaced caller turns, never sent to
+//     the agent: not the agent's fault),
 //     p50AgentMs, maxAgentMs, p50ReplyMs, maxReplyMs,
 //     p50FirstSoundMs, maxFirstSoundMs }
 //   latencyMetrics (calls without one; analysis only, NEVER shown to the
@@ -20,22 +24,34 @@
 // Integer milliseconds in 0-60000 (t_ms: 0 up to the call length, capped at
 // 4 h); p50 / max may be null. Per-turn keys: absent = unmeasured / false,
 // never null / false. A timed-out turn (agentTimedOut) HAS agent_ms (the time
-// waited) and COUNTS in p50 / max; a failed agent turn (an error) has no
+// waited) and COUNTS in p50 / max; measuredAgentTurns = the turns with
+// agent_ms (timeouts and non-answer replies included); a failed agent turn (an error) has no
 // figure and is counted in agentFailedTurns only. first_sound_ms appears ONLY
 // on a heldWithFiller turn; p50 / max first sound are over those turns only.
 // "The answer" (reply_ms) = the words that come from the customer's agent,
 // never a phrase said while waiting.
 //
+// THE PARTITION (else NULL): measuredReplyTurns + unmeasuredReplyTurns +
+// agentTimedOutTurns + agentFailedTurns + turnsWithoutAgent +
+// callerTurnsDiscarded = totalTurns
+// (latencyMetrics: measuredReplyTurns + unmeasuredReplyTurns = totalTurns).
+//
 // STRICT: an unknown key, a missing key, a wrong type, a value out of range,
 // more than 50 turns, inconsistent counters, or both fields at once ->
 // nothing is stored (NULL), never an error. Absent (older workers) -> NULL,
 // today's exact row.
-// p50 / max are RECOMPUTED here from the kept turns (measured = turns with a
-// figure, timed-out ones included; the upper middle for an even count; null
-// when none): the worker's summary is checked, never trusted. A difference
-// is reported as a mismatch (numbers only) for the route to log. The
+// The summary counts and p50 / max cover ALL the call's turns; the turns list
+// is capped at the first 50. When every turn is listed (turns.length ===
+// totalTurns), p50 / max are RECOMPUTED here from them (measured = turns with
+// a figure, timed-out ones included; the upper middle for an even count;
+// null when none): the worker's summary is checked, never trusted, and a
+// difference is reported as a mismatch (numbers only) for the route to log.
+// When the list is capped, the worker's summary (over all turns) is kept,
+// checked for consistency with the listed figures. turnMetrics.mode? =
+// "lead" | "voice" (any other value -> absent, not a rejection). The
 // counters are the worker's (they count beyond the 50 kept turns), checked:
-// each measured* >= the figures kept, and the sums <= totalTurns.
+// the partition, each counter <= totalTurns, agentTimedOutTurns >= the
+// timed-out turns kept, measuredFirstSoundTurns >= the first-sound figures kept.
 
 /** How an agent response time is measured (shown to the customer verbatim). */
 export const AGENT_METHOD =
@@ -58,6 +74,7 @@ export interface AgentTurn {
   t_ms: number;
   agent_ms?: number;
   agentTimedOut?: true;
+  agentRetried?: true;
   reply_ms?: number;
   first_sound_ms?: number;
   heldWithFiller?: true;
@@ -82,9 +99,14 @@ interface CommonSummary {
 }
 export interface StoredAgentMetrics extends CommonSummary {
   kind: "agent";
+  /** The mode the call was made in (worker-recorded); absent on older calls or any other value. */
+  mode?: "lead" | "voice";
   turns: AgentTurn[];
   measuredAgentTurns: number;
   agentFailedTurns: number;
+  agentTimedOutTurns: number;
+  turnsWithoutAgent: number;
+  callerTurnsDiscarded: number;
   p50AgentMs: number | null;
   maxAgentMs: number | null;
 }
@@ -128,8 +150,8 @@ type Kind = "agent" | "latency";
 /** Per kind: the optional turn keys (each with its check), the counters, the summary figures. */
 const SPEC = {
   agent: {
-    turnKeys: { agent_ms: isMs, agentTimedOut: isTrue, reply_ms: isMs, first_sound_ms: isMs, heldWithFiller: isTrue },
-    counters: ["totalTurns", "measuredAgentTurns", "measuredReplyTurns", "measuredFirstSoundTurns", "agentFailedTurns", "unmeasuredReplyTurns"],
+    turnKeys: { agent_ms: isMs, agentTimedOut: isTrue, agentRetried: isTrue, reply_ms: isMs, first_sound_ms: isMs, heldWithFiller: isTrue },
+    counters: ["totalTurns", "measuredAgentTurns", "measuredReplyTurns", "measuredFirstSoundTurns", "agentFailedTurns", "unmeasuredReplyTurns", "agentTimedOutTurns", "turnsWithoutAgent", "callerTurnsDiscarded"],
     summary: ["p50AgentMs", "maxAgentMs", "p50ReplyMs", "maxReplyMs", "p50FirstSoundMs", "maxFirstSoundMs"],
   },
   latency: {
@@ -154,7 +176,9 @@ const sameSummary = (a: Record<string, number | null>, b: Record<string, number 
 
 function parseKind(raw: unknown, kind: Kind): { value: StoredTurnMetrics; mismatch: TurnMetricsMismatch | null } | null {
   const spec = SPEC[kind];
-  if (!isObj(raw) || !hasExactKeys(raw, ["v", "turns", ...spec.counters, ...spec.summary]) || raw.v !== 1) return null;
+  const optionalKeys = kind === "agent" ? ["mode"] : [];
+  if (!isObj(raw) || !hasExactKeys(raw, ["v", "turns", ...spec.counters, ...spec.summary], optionalKeys) || raw.v !== 1)
+    return null;
   const turns = raw.turns;
   if (!Array.isArray(turns) || turns.length > MAX_TURNS || !turns.every((t) => validTurn(t, kind))) return null;
   if (!spec.counters.every((k) => isInt(raw[k], MAX_COUNT))) return null;
@@ -175,10 +199,17 @@ function parseKind(raw: unknown, kind: Kind): { value: StoredTurnMetrics; mismat
 
   // Counters: the worker's, consistent with the kept turns and totalTurns.
   const total = c.totalTurns;
-  if (turns.length > total) return null;
-  if (c.measuredReplyTurns < reply.length || c.measuredFirstSoundTurns < first.length) return null;
-  if (c.measuredReplyTurns + c.unmeasuredReplyTurns > total || c.measuredFirstSoundTurns > total) return null;
-  if (kind === "agent" && (c.measuredAgentTurns < agent.length || c.measuredAgentTurns + c.agentFailedTurns > total))
+  if (turns.length > total || !spec.counters.every((k) => c[k] <= total)) return null;
+  if (c.measuredFirstSoundTurns < first.length) return null;
+  const partition =
+    kind === "agent"
+      ? c.measuredReplyTurns + c.unmeasuredReplyTurns + c.agentTimedOutTurns + c.agentFailedTurns + c.turnsWithoutAgent + c.callerTurnsDiscarded
+      : c.measuredReplyTurns + c.unmeasuredReplyTurns;
+  if (partition !== total) return null;
+  if (kind === "agent" && c.agentTimedOutTurns < clean.filter((t) => t.agentTimedOut).length) return null;
+  // measuredAgentTurns = the turns with agent_ms: at least the listed ones,
+  // exactly them when every turn is listed.
+  if (kind === "agent" && (c.measuredAgentTurns < agent.length || (clean.length === total && c.measuredAgentTurns !== agent.length)))
     return null;
 
   const recomputed: Record<string, number | null> = {
@@ -189,14 +220,34 @@ function parseKind(raw: unknown, kind: Kind): { value: StoredTurnMetrics; mismat
     maxFirstSoundMs: max(first),
   };
   const sent = Object.fromEntries(spec.summary.map((k) => [k, raw[k] as number | null]));
+  // Every turn listed: the recomputed summary is stored (a differing worker
+  // summary is a mismatch). Capped list (totalTurns > the listed turns): the
+  // summary covers ALL the call's turns, which only the worker saw; it is
+  // kept, checked against the listed figures (a max below a listed figure,
+  // or null while figures are listed, is invalid -> NULL).
+  const complete = clean.length === total;
+  if (!complete) {
+    for (const [p50Key, maxKey] of [["p50AgentMs", "maxAgentMs"], ["p50ReplyMs", "maxReplyMs"], ["p50FirstSoundMs", "maxFirstSoundMs"]]) {
+      if (!(maxKey in recomputed)) continue;
+      const listedMax = recomputed[maxKey];
+      const sentMax = sent[maxKey];
+      if (listedMax !== null && (sentMax === null || sentMax < listedMax || sent[p50Key] === null)) return null;
+      if (sentMax !== null && sent[p50Key] !== null && (sent[p50Key] as number) > sentMax) return null;
+    }
+  }
+  const summary = complete ? recomputed : sent;
+  // turnMetrics.mode: the mode the call was made in. "lead" | "voice"; any
+  // other value is dropped (absent), never a rejection.
+  const mode = kind === "agent" && (raw.mode === "lead" || raw.mode === "voice") ? { mode: raw.mode } : {};
   const value = {
     kind,
     v: 1,
+    ...mode,
     turns: clean,
     ...Object.fromEntries(spec.counters.map((k) => [k, c[k]])),
-    ...recomputed,
+    ...summary,
   } as unknown as StoredTurnMetrics;
-  return { value, mismatch: sameSummary(sent, recomputed) ? null : { kind, sent, recomputed } };
+  return { value, mismatch: !complete || sameSummary(sent, recomputed) ? null : { kind, sent, recomputed } };
 }
 const parseAgent = (raw: unknown) => parseKind(raw, "agent");
 const parseLatency = (raw: unknown) => parseKind(raw, "latency");
@@ -239,6 +290,8 @@ export interface CallResponseTurn {
   firstSoundMs?: number;
   /** The agent did not answer in time; agentMs = the time waited. */
   agentTimedOut?: true;
+  /** The request to the customer's agent was retried. */
+  agentRetried?: true;
   /** A phrase was said while waiting for the customer's agent. */
   heldWithFiller?: true;
 }
@@ -246,6 +299,12 @@ export interface CallResponseTurn {
 /** GET /api/dashboard/calls/[id] `responseTimes` (lib/calls/contract.ts). */
 export interface CallResponseTimes {
   method: { agent: string; reply: string; firstSound: string };
+  /**
+   * The mode the call was made in (recorded by the worker), null when not
+   * recorded (older calls). The turnsWithoutAgent label follows THIS mode,
+   * never the connector's current one; null = the neutral label.
+   */
+  mode: "lead" | "voice" | null;
   totalTurns: number;
   measuredAgentTurns: number;
   measuredReplyTurns: number;
@@ -253,6 +312,12 @@ export interface CallResponseTimes {
   agentFailedTurns: number;
   /** Turns whose reply time could not be measured. */
   unmeasuredReplyTurns: number;
+  /** Turns where the customer's agent timed out. */
+  agentTimedOutTurns: number;
+  /** Turns the model answered alone, without the customer's agent (label per connector mode). */
+  turnsWithoutAgent: number;
+  /** Empty or replaced caller turns, never sent to the agent: NOT the agent's fault (neutral label). */
+  callerTurnsDiscarded: number;
   p50AgentMs: number | null;
   maxAgentMs: number | null;
   p50ReplyMs: number | null;
@@ -276,11 +341,15 @@ export function responseTimesFor(stored: unknown): CallResponseTimes | null {
   if (!m || m.kind !== "agent") return null;
   return {
     method: { agent: AGENT_METHOD, reply: REPLY_METHOD, firstSound: FIRST_SOUND_METHOD },
+    mode: m.mode ?? null,
     totalTurns: m.totalTurns,
     measuredAgentTurns: m.measuredAgentTurns,
     measuredReplyTurns: m.measuredReplyTurns,
     agentFailedTurns: m.agentFailedTurns,
     unmeasuredReplyTurns: m.unmeasuredReplyTurns,
+    agentTimedOutTurns: m.agentTimedOutTurns,
+    turnsWithoutAgent: m.turnsWithoutAgent,
+    callerTurnsDiscarded: m.callerTurnsDiscarded,
     p50AgentMs: m.p50AgentMs,
     maxAgentMs: m.maxAgentMs,
     p50ReplyMs: m.p50ReplyMs,
@@ -293,6 +362,7 @@ export function responseTimesFor(stored: unknown): CallResponseTimes | null {
       ...(t.reply_ms !== undefined ? { replyMs: t.reply_ms } : {}),
       ...(t.first_sound_ms !== undefined ? { firstSoundMs: t.first_sound_ms } : {}),
       ...(t.agentTimedOut ? { agentTimedOut: true as const } : {}),
+      ...(t.agentRetried ? { agentRetried: true as const } : {}),
       ...(t.heldWithFiller ? { heldWithFiller: true as const } : {}),
     })),
   };

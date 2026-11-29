@@ -38,8 +38,9 @@ const ADMIN = "00000000-0000-4000-8000-0000000d70ad";
 const LINE = "+15550000701";
 const CALLER = "+15550000799";
 
-const agentBody = () => ({
+const agentBody = (): Record<string, unknown> => ({
   v: 1,
+  mode: "voice",
   turns: [
     { t_ms: 1200, agent_ms: 800, reply_ms: 1500 },
     { t_ms: 9000, agent_ms: 1200 },
@@ -51,7 +52,10 @@ const agentBody = () => ({
   measuredReplyTurns: 2,
   measuredFirstSoundTurns: 1,
   agentFailedTurns: 1,
-  unmeasuredReplyTurns: 2,
+  unmeasuredReplyTurns: 0,
+  agentTimedOutTurns: 1,
+  turnsWithoutAgent: 0,
+  callerTurnsDiscarded: 0,
   p50AgentMs: 1200,
   maxAgentMs: 8000,
   p50ReplyMs: 1500,
@@ -137,6 +141,7 @@ async function main() {
     ["out of range", { latencyMetrics: { ...latencyBody(), turns: [{ t_ms: 1, reply_ms: 60_001 }] } }],
     ["a string", { turnMetrics: "fast" }],
     ["both fields", { turnMetrics: agentBody(), latencyMetrics: latencyBody() }],
+    ["a broken partition", { turnMetrics: { ...agentBody(), turnsWithoutAgent: 1 } }],
   ] as const) {
     const id = await end(extra as Record<string, unknown>);
     assert.equal(await stored(id), null, `${label} → NULL`);
@@ -176,11 +181,15 @@ async function main() {
   };
   const expectedTimes = {
     method: { agent: AGENT_METHOD, reply: REPLY_METHOD, firstSound: FIRST_SOUND_METHOD },
+    mode: "voice",
     totalTurns: 4,
     measuredAgentTurns: 3,
     measuredReplyTurns: 2,
     agentFailedTurns: 1,
-    unmeasuredReplyTurns: 2,
+    unmeasuredReplyTurns: 0,
+    agentTimedOutTurns: 1,
+    turnsWithoutAgent: 0,
+    callerTurnsDiscarded: 0,
     p50AgentMs: 1200,
     maxAgentMs: 8000,
     p50ReplyMs: 1500,
@@ -210,6 +219,15 @@ async function main() {
   {
     const d = await detail(absent, ACC);
     assert.equal(d.responseTimes, null, "old call (NULL) → null");
+    // A call without a recorded mode (older worker): served mode null (the neutral label).
+    const { mode: _mode, ...noMode } = agentBody();
+    void _mode;
+    const noModeId = await end({ turnMetrics: noMode });
+    const nm = (await detail(noModeId, ACC)).responseTimes as { mode: unknown } | null;
+    assert.ok(nm, "no mode: still served");
+    assert.equal(nm.mode, null, "no mode → null");
+    const badModeId = await end({ turnMetrics: { ...agentBody(), mode: "sales" } });
+    assert.equal(((await detail(badModeId, ACC)).responseTimes as { mode: unknown }).mode, null, "an unknown mode → absent → null");
   }
   // A hand-written old-shaped / corrupt stored value is served as null.
   await exec(sql`UPDATE calls SET turn_metrics = '{"kind":"agent","v":1}'::jsonb WHERE id = ${absent}::uuid`);

@@ -18,32 +18,59 @@ import {
   responseTimesFor,
 } from "../../lib/calls/turn-metrics";
 
-// Turn 2 timed out (agent_ms = the time waited, held with a filler); turn 4
-// is a failed agent call (no figure, counted in agentFailedTurns).
-const agentBody = (): Record<string, unknown> => ({
+type Body = Record<string, unknown>;
+const NULL_SUMMARY = { p50AgentMs: null, maxAgentMs: null, p50ReplyMs: null, maxReplyMs: null, p50FirstSoundMs: null, maxFirstSoundMs: null };
+/** An agent body whose partition holds: turnsWithoutAgent takes the remainder. */
+const agent = (b: Body): Body => {
+  const x: Body = {
+    v: 1,
+    measuredAgentTurns: 0,
+    measuredReplyTurns: 0,
+    measuredFirstSoundTurns: 0,
+    agentFailedTurns: 0,
+    unmeasuredReplyTurns: 0,
+    agentTimedOutTurns: 0,
+    callerTurnsDiscarded: 0,
+    ...NULL_SUMMARY,
+    ...b,
+  };
+  if (!("turnsWithoutAgent" in b)) {
+    const n = (k: string) => x[k] as number;
+    x.turnsWithoutAgent =
+      n("totalTurns") - n("measuredReplyTurns") - n("unmeasuredReplyTurns") - n("agentTimedOutTurns") - n("agentFailedTurns") - n("callerTurnsDiscarded");
+  }
+  return x;
+};
+
+// Turn 1 measured; turn 2 timed out (agent_ms = the time waited, a phrase said
+// while waiting); turn 3 measured; turn 4 failed (no figure).
+const agentBody = (): Body => ({
   v: 1,
+  mode: "lead",
   turns: [
     { t_ms: 1200, agent_ms: 800, reply_ms: 1500 },
-    { t_ms: 9000, agent_ms: 8000, agentTimedOut: true, heldWithFiller: true, first_sound_ms: 600, reply_ms: 8400 },
-    { t_ms: 15000, reply_ms: 900 },
+    { t_ms: 9000, agent_ms: 8000, agentTimedOut: true, heldWithFiller: true, first_sound_ms: 600 },
+    { t_ms: 15000, agent_ms: 900, reply_ms: 900 },
     { t_ms: 21000 },
   ],
   totalTurns: 4,
-  measuredAgentTurns: 2,
-  measuredReplyTurns: 3,
+  measuredAgentTurns: 3,
+  measuredReplyTurns: 2,
   measuredFirstSoundTurns: 1,
   agentFailedTurns: 1,
-  unmeasuredReplyTurns: 1,
-  p50AgentMs: 8000,
+  unmeasuredReplyTurns: 0,
+  agentTimedOutTurns: 1,
+  turnsWithoutAgent: 0,
+  callerTurnsDiscarded: 0,
+  p50AgentMs: 900,
   maxAgentMs: 8000,
   p50ReplyMs: 1500,
-  maxReplyMs: 8400,
+  maxReplyMs: 1500,
   p50FirstSoundMs: 600,
   maxFirstSoundMs: 600,
 });
-/** What is stored for agentBody(): the body + its kind. */
 const agentStored = () => ({ kind: "agent", ...agentBody() });
-const latencyBody = (): Record<string, unknown> => ({
+const latencyBody = (): Body => ({
   v: 1,
   turns: [
     { t_ms: 1000, reply_ms: 700 },
@@ -60,6 +87,11 @@ const latencyBody = (): Record<string, unknown> => ({
   maxFirstSoundMs: null,
 });
 const none = { value: null, mismatch: null };
+const without = (b: Body, ...keys: string[]) => {
+  const c = { ...b };
+  for (const k of keys) delete c[k];
+  return c;
+};
 
 // ── the method strings, verbatim ──────────────────────────────────────────
 assert.equal(AGENT_METHOD, "request sent → answer received (a timeout counts as the time waited), measured by Vox Tamara's server");
@@ -78,24 +110,23 @@ assert.equal(max([3, 9, 1]), 9);
 // ── valid agent metrics ───────────────────────────────────────────────────
 {
   const r = parseTurnMetrics(agentBody(), undefined);
-  assert.deepEqual(r.value, agentStored(), "a valid, consistent body is stored as sent (+ the counted first-sound turns)");
+  assert.deepEqual(r.value, agentStored(), "a valid, consistent body is stored as sent");
   assert.equal(r.mismatch, null, "a consistent summary is no mismatch");
 }
 {
   // The timed-out turn counts in p50 / max: a worker that left it out is a mismatch.
-  const r = parseTurnMetrics({ ...agentBody(), p50AgentMs: 800, maxAgentMs: 800 }, undefined);
-  assert.equal(r.value!.kind === "agent" && r.value!.p50AgentMs, 8000, "upper middle of [800, 8000] incl. the timeout");
+  const r = parseTurnMetrics({ ...agentBody(), p50AgentMs: 900, maxAgentMs: 900 }, undefined);
+  assert.equal(r.value!.kind === "agent" && r.value!.p50AgentMs, 900, "upper middle of [800, 900, 8000]");
   assert.equal(r.value!.kind === "agent" && r.value!.maxAgentMs, 8000, "the timeout counts in max");
   assert.deepEqual(r.mismatch, {
     kind: "agent",
-    sent: { p50AgentMs: 800, maxAgentMs: 800, p50ReplyMs: 1500, maxReplyMs: 8400, p50FirstSoundMs: 600, maxFirstSoundMs: 600 },
-    recomputed: { p50AgentMs: 8000, maxAgentMs: 8000, p50ReplyMs: 1500, maxReplyMs: 8400, p50FirstSoundMs: 600, maxFirstSoundMs: 600 },
+    sent: { p50AgentMs: 900, maxAgentMs: 900, p50ReplyMs: 1500, maxReplyMs: 1500, p50FirstSoundMs: 600, maxFirstSoundMs: 600 },
+    recomputed: { p50AgentMs: 900, maxAgentMs: 8000, p50ReplyMs: 1500, maxReplyMs: 1500, p50FirstSoundMs: 600, maxFirstSoundMs: 600 },
   });
 }
 {
-  // First sound: over the heldWithFiller turns ONLY; their count served.
-  const body = {
-    ...agentBody(),
+  // First sound: over the heldWithFiller turns ONLY.
+  const body = agent({
     turns: [
       { t_ms: 1, reply_ms: 400 }, // no filler: never a first-sound figure
       { t_ms: 2, agent_ms: 3000, heldWithFiller: true, first_sound_ms: 500, reply_ms: 3200 },
@@ -106,39 +137,26 @@ assert.equal(max([3, 9, 1]), 9);
     measuredAgentTurns: 3,
     measuredReplyTurns: 3,
     measuredFirstSoundTurns: 2,
-    agentFailedTurns: 0,
-    unmeasuredReplyTurns: 1,
+    agentTimedOutTurns: 1,
     p50AgentMs: 4000,
     maxAgentMs: 9000,
     p50ReplyMs: 3200,
     maxReplyMs: 4300,
     p50FirstSoundMs: 700,
     maxFirstSoundMs: 700,
-  };
+  });
   const r = parseTurnMetrics(body, undefined);
   assert.equal(r.mismatch, null, "first sound over the 2 filler figures: upper middle 700");
   assert.equal(r.value!.measuredFirstSoundTurns, 2, "measuredFirstSoundTurns served");
-  // The worker's own count (it counts beyond the 50 kept turns) is kept.
-  const sentCount = parseTurnMetrics({ ...body, totalTurns: 70, measuredFirstSoundTurns: 9 }, undefined);
-  assert.equal(sentCount.value!.kind === "agent" && sentCount.value!.measuredFirstSoundTurns, 9);
-  // A worker count below the kept figures, or above totalTurns, is invalid.
-  // A first_sound_ms on a non-filler turn is invalid (it would never count).
+  // A count below the listed figures, or above totalTurns, is invalid.
   assert.deepEqual(parseTurnMetrics({ ...body, measuredFirstSoundTurns: 1 }, undefined), none);
   assert.deepEqual(parseTurnMetrics({ ...body, measuredFirstSoundTurns: 5 }, undefined), none);
-  // No filler turn: first sound null, count 0.
-  const noFiller = parseTurnMetrics(
-    { ...body, turns: [{ t_ms: 1, agent_ms: 100, reply_ms: 400 }], totalTurns: 1, measuredAgentTurns: 1, measuredReplyTurns: 1, measuredFirstSoundTurns: 0, unmeasuredReplyTurns: 0, p50AgentMs: 100, maxAgentMs: 100, p50ReplyMs: 400, maxReplyMs: 400, p50FirstSoundMs: null, maxFirstSoundMs: null },
-    undefined,
-  );
-  assert.equal(noFiller.mismatch, null);
-  assert.deepEqual(
-    noFiller.value!.kind === "agent" && [noFiller.value!.p50FirstSoundMs, noFiller.value!.maxFirstSoundMs, noFiller.value!.measuredFirstSoundTurns],
-    [null, null, 0],
-  );
+  // agentTimedOutTurns below the listed timed-out turns is invalid.
+  assert.deepEqual(parseTurnMetrics({ ...body, agentTimedOutTurns: 0, turnsWithoutAgent: 1 }, undefined), none);
 }
 {
   // No measured value at all: every p50 / max is null.
-  const body = { ...agentBody(), turns: [{ t_ms: 0 }, { t_ms: 10 }], totalTurns: 2, measuredAgentTurns: 0, measuredReplyTurns: 0, measuredFirstSoundTurns: 0, agentFailedTurns: 2, unmeasuredReplyTurns: 2, p50AgentMs: null, maxAgentMs: null, p50ReplyMs: null, maxReplyMs: null, p50FirstSoundMs: null, maxFirstSoundMs: null };
+  const body = agent({ turns: [{ t_ms: 0 }, { t_ms: 10 }], totalTurns: 2, agentFailedTurns: 2 });
   const r = parseTurnMetrics(body, undefined);
   assert.equal(r.mismatch, null);
   assert.ok(r.value && r.value.kind === "agent");
@@ -147,39 +165,107 @@ assert.equal(max([3, 9, 1]), 9);
     [null, null, null, null, null, null],
     "all unmeasured: p50 / max null",
   );
-  assert.equal(parseTurnMetrics({ ...body, turns: [], totalTurns: 2 }, undefined).value?.kind, "agent", "zero turns is valid");
+  assert.equal(parseTurnMetrics(agent({ turns: [], totalTurns: 0 }), undefined).value?.kind, "agent", "zero turns is valid");
 }
 {
   // Even count: the upper middle; a worker taking the lower middle is a mismatch.
-  const body = {
-    ...agentBody(),
+  const body = agent({
     turns: [{ t_ms: 1, agent_ms: 100 }, { t_ms: 2, agent_ms: 400 }, { t_ms: 3, agent_ms: 200 }, { t_ms: 4, agent_ms: 300 }],
+    totalTurns: 4,
     measuredAgentTurns: 4,
-    measuredReplyTurns: 0,
-    measuredFirstSoundTurns: 0,
-    agentFailedTurns: 0,
-    unmeasuredReplyTurns: 0,
+    unmeasuredReplyTurns: 4,
     p50AgentMs: 300,
     maxAgentMs: 400,
-    p50ReplyMs: null,
-    maxReplyMs: null,
-    p50FirstSoundMs: null,
-    maxFirstSoundMs: null,
-  };
+  });
   assert.equal(parseTurnMetrics(body, undefined).mismatch, null, "the worker's upper middle matches");
   const lower = parseTurnMetrics({ ...body, p50AgentMs: 200 }, undefined);
   assert.equal(lower.value!.kind === "agent" && lower.value!.p50AgentMs, 300, "the upper middle is stored");
   assert.ok(lower.mismatch, "lower middle reported as a mismatch");
 }
-// Bounds are inclusive: 0 and 60000 ms, t_ms up to 4 h; 50 turns.
+// Bounds are inclusive: 0 and 60000 ms, t_ms up to 4 h.
 assert.ok(
-  parseTurnMetrics({ ...agentBody(), turns: [{ t_ms: 14_400_000, agent_ms: 60_000, reply_ms: 0 }], totalTurns: 1, measuredAgentTurns: 1, measuredReplyTurns: 1, measuredFirstSoundTurns: 0, agentFailedTurns: 0, unmeasuredReplyTurns: 0, p50AgentMs: 60_000, maxAgentMs: 60_000, p50ReplyMs: 0, maxReplyMs: 0, p50FirstSoundMs: null, maxFirstSoundMs: null }, undefined).value,
+  parseTurnMetrics(agent({ turns: [{ t_ms: 14_400_000, agent_ms: 60_000, reply_ms: 0 }], totalTurns: 1, measuredAgentTurns: 1, measuredReplyTurns: 1, p50AgentMs: 60_000, maxAgentMs: 60_000, p50ReplyMs: 0, maxReplyMs: 0 }), undefined).value,
   "the bounds are inclusive",
 );
-assert.ok(
-  parseTurnMetrics({ ...agentBody(), turns: Array.from({ length: 50 }, (_, i) => ({ t_ms: i })), totalTurns: 80, measuredAgentTurns: 0, measuredReplyTurns: 0, measuredFirstSoundTurns: 0, agentFailedTurns: 0, unmeasuredReplyTurns: 0, p50AgentMs: null, maxAgentMs: null, p50ReplyMs: null, maxReplyMs: null, p50FirstSoundMs: null, maxFirstSoundMs: null }, undefined).value,
-  "50 turns is valid",
-);
+
+// ── the partition ─────────────────────────────────────────────────────────
+{
+  // measuredReply + unmeasuredReply + agentTimedOut + agentFailed + turnsWithoutAgent + callerTurnsDiscarded = totalTurns.
+  const b = agentBody();
+  assert.ok(parseTurnMetrics(b, undefined).value, "2 + 0 + 1 + 1 + 0 + 0 = 4");
+  assert.deepEqual(parseTurnMetrics({ ...b, turnsWithoutAgent: 1 }, undefined), none, "sums to 5 ≠ 4 → NULL");
+  assert.deepEqual(parseTurnMetrics({ ...b, callerTurnsDiscarded: 1 }, undefined), none, "a discarded turn on top → 5 ≠ 4 → NULL");
+  const discarded = parseTurnMetrics({ ...b, agentFailedTurns: 0, callerTurnsDiscarded: 1 }, undefined);
+  assert.equal(discarded.value!.kind === "agent" && discarded.value!.callerTurnsDiscarded, 1, "callerTurnsDiscarded kept");
+  assert.equal(responseTimesFor(discarded.value)!.callerTurnsDiscarded, 1, "callerTurnsDiscarded served");
+  assert.deepEqual(parseTurnMetrics({ ...b, agentFailedTurns: 0 }, undefined), none, "sums to 3 ≠ 4 → NULL");
+  const alone = parseTurnMetrics({ ...b, agentFailedTurns: 0, turnsWithoutAgent: 1 }, undefined);
+  assert.equal(alone.value!.kind === "agent" && alone.value!.turnsWithoutAgent, 1, "turnsWithoutAgent kept");
+  assert.deepEqual(parseTurnMetrics({ ...b, unmeasuredReplyTurns: 1, agentFailedTurns: 0 }, undefined).value?.kind, "agent");
+  // latency: measuredReply + unmeasuredReply = totalTurns.
+  assert.ok(parseTurnMetrics(undefined, latencyBody()).value);
+  assert.deepEqual(parseTurnMetrics(undefined, { ...latencyBody(), unmeasuredReplyTurns: 1 }), none, "latency 3 + 1 ≠ 3 → NULL");
+  assert.deepEqual(parseTurnMetrics(undefined, { ...latencyBody(), measuredReplyTurns: 2 }), none, "latency 2 + 0 ≠ 3 → NULL");
+}
+
+// ── the capped list: the summary covers ALL turns ─────────────────────────
+{
+  // 50 listed out of 120: the worker's summary (over all turns) is kept, no mismatch.
+  const turns = Array.from({ length: 50 }, (_, i) => ({ t_ms: i * 1000, agent_ms: 1000 + i, reply_ms: 1500 + i }));
+  const body = agent({
+    turns,
+    totalTurns: 120,
+    measuredAgentTurns: 110,
+    measuredReplyTurns: 110,
+    agentFailedTurns: 10,
+    p50AgentMs: 1200,
+    maxAgentMs: 9000,
+    p50ReplyMs: 1700,
+    maxReplyMs: 9500,
+  });
+  const r = parseTurnMetrics(body, undefined);
+  assert.equal(r.mismatch, null, "capped: no mismatch");
+  assert.equal(r.value!.kind === "agent" && r.value!.p50AgentMs, 1200, "capped: the worker's all-turn p50 kept");
+  assert.equal(r.value!.maxReplyMs, 9500, "capped: the worker's all-turn max kept");
+  assert.equal(r.value!.turns.length, 50);
+  // A worker max below a listed figure, or null while figures are listed, is invalid.
+  assert.deepEqual(parseTurnMetrics({ ...body, maxAgentMs: 1001 }, undefined), none, "capped: max below a listed figure → NULL");
+  assert.deepEqual(parseTurnMetrics({ ...body, p50ReplyMs: null }, undefined), none, "capped: p50 null with listed figures → NULL");
+  assert.deepEqual(parseTurnMetrics({ ...body, p50AgentMs: 9001 }, undefined), none, "capped: p50 above max → NULL");
+  // 51 listed turns is too many.
+  assert.deepEqual(parseTurnMetrics({ ...body, turns: [...turns, { t_ms: 1 }] }, undefined), none, "51 turns → NULL");
+}
+
+// ── agentRetried, measuredAgentTurns ──────────────────────────────────────
+{
+  const b = agentBody();
+  const retried = { ...b, turns: [{ t_ms: 1200, agent_ms: 800, agentRetried: true, reply_ms: 1500 }, ...(b.turns as unknown[]).slice(1)] };
+  const r = parseTurnMetrics(retried, undefined);
+  assert.ok(r.value, "agentRetried: true is accepted");
+  assert.deepEqual(responseTimesFor(r.value)!.turns[0], { agentMs: 800, replyMs: 1500, agentRetried: true }, "agentRetried served per turn");
+  for (const bad of [false, "true", 1, null]) {
+    const t = { ...b, turns: [{ t_ms: 1, agent_ms: 5, agentRetried: bad }, ...(b.turns as unknown[]).slice(1)] };
+    assert.deepEqual(parseTurnMetrics(t, undefined), none, `agentRetried ${JSON.stringify(bad)} → NULL`);
+  }
+  // Every turn listed: measuredAgentTurns must equal the turns with agent_ms (3 here).
+  assert.deepEqual(parseTurnMetrics({ ...b, measuredAgentTurns: 2 }, undefined), none, "measuredAgentTurns below the turns with agent_ms → NULL");
+  assert.deepEqual(parseTurnMetrics({ ...b, measuredAgentTurns: 4 }, undefined), none, "complete list: measuredAgentTurns above them → NULL");
+}
+
+// ── mode ──────────────────────────────────────────────────────────────────
+{
+  assert.equal((parseTurnMetrics(agentBody(), undefined).value as { mode?: string }).mode, "lead");
+  assert.equal((parseTurnMetrics({ ...agentBody(), mode: "voice" }, undefined).value as { mode?: string }).mode, "voice");
+  for (const bad of ["Lead", "sales", "", 1, null, true]) {
+    const r = parseTurnMetrics({ ...agentBody(), mode: bad }, undefined);
+    assert.ok(r.value, `mode ${JSON.stringify(bad)}: the metrics are kept`);
+    assert.ok(!("mode" in r.value!), `mode ${JSON.stringify(bad)} → absent`);
+  }
+  assert.ok(!("mode" in parseTurnMetrics(without(agentBody(), "mode"), undefined).value!), "no mode → absent");
+  assert.equal(responseTimesFor(parseTurnMetrics(agentBody(), undefined).value)!.mode, "lead", "served mode");
+  assert.equal(responseTimesFor(parseTurnMetrics(without(agentBody(), "mode"), undefined).value)!.mode, null, "older call: mode null");
+  assert.deepEqual(parseTurnMetrics(undefined, { ...latencyBody(), mode: "lead" }), none, "mode is not a latency field");
+}
 
 // ── valid latency metrics ─────────────────────────────────────────────────
 {
@@ -193,7 +279,6 @@ assert.ok(
     sent: { p50ReplyMs: 700, maxReplyMs: 1100, p50FirstSoundMs: null, maxFirstSoundMs: null },
     recomputed: { p50ReplyMs: 900, maxReplyMs: 1100, p50FirstSoundMs: null, maxFirstSoundMs: null },
   });
-  // With a filler turn and the first-sound summary.
   const withFirst = {
     ...latencyBody(),
     turns: [{ t_ms: 1000, reply_ms: 700 }, { t_ms: 5000, reply_ms: 4100, heldWithFiller: true, first_sound_ms: 650 }, { t_ms: 9000 }],
@@ -219,11 +304,16 @@ const invalidAgent: Array<[string, unknown]> = [
   ["v 2", { ...agentBody(), v: 2 }],
   ["v as a string", { ...agentBody(), v: "1" }],
   ["an unknown top-level key", { ...agentBody(), extra: 1 }],
-  ["a missing key", (() => { const b = agentBody(); delete b.maxReplyMs; return b; })()],
-  ["agentFailedTurns missing", (() => { const b = agentBody(); delete b.agentFailedTurns; return b; })()],
-  ["p50FirstSoundMs missing", (() => { const b = agentBody(); delete b.p50FirstSoundMs; return b; })()],
+  ["maxReplyMs missing", without(agentBody(), "maxReplyMs")],
+  ["agentFailedTurns missing", without(agentBody(), "agentFailedTurns")],
+  ["p50FirstSoundMs missing", without(agentBody(), "p50FirstSoundMs")],
+  ["measuredFirstSoundTurns missing", without(agentBody(), "measuredFirstSoundTurns")],
+  ["unmeasuredReplyTurns missing", without(agentBody(), "unmeasuredReplyTurns")],
+  ["agentTimedOutTurns missing", without(agentBody(), "agentTimedOutTurns")],
+  ["turnsWithoutAgent missing", without(agentBody(), "turnsWithoutAgent")],
+  ["callerTurnsDiscarded missing", without(agentBody(), "callerTurnsDiscarded")],
+  ["callerTurnsDiscarded a string", { ...agentBody(), callerTurnsDiscarded: "0" }],
   ["turns not an array", { ...agentBody(), turns: {} }],
-  ["51 turns", { ...withTurns(Array.from({ length: 51 }, (_, i) => ({ t_ms: i }))), totalTurns: 51 }],
   ["a turn with an unknown key", withTurns([{ t_ms: 1, foo: 2 }])],
   ["a turn without t_ms", withTurns([{ agent_ms: 2 }])],
   ["a turn that is null", withTurns([null])],
@@ -231,6 +321,7 @@ const invalidAgent: Array<[string, unknown]> = [
   ["agent_ms null", withTurns([{ t_ms: 1, agent_ms: null }])],
   ["agent_ms > 60000", withTurns([{ t_ms: 1, agent_ms: 60_001 }])],
   ["reply_ms negative", withTurns([{ t_ms: 1, reply_ms: -1 }])],
+  ["reply_ms null", withTurns([{ t_ms: 1, reply_ms: null }])],
   ["agent_ms a float", withTurns([{ t_ms: 1, agent_ms: 12.5 }])],
   ["t_ms beyond 4 h", withTurns([{ t_ms: 14_400_001 }])],
   ["t_ms NaN", withTurns([{ t_ms: Number.NaN }])],
@@ -238,25 +329,19 @@ const invalidAgent: Array<[string, unknown]> = [
   ["agentTimedOut a string", withTurns([{ t_ms: 1, agent_ms: 5, agentTimedOut: "true" }])],
   ["agentTimedOut without agent_ms", withTurns([{ t_ms: 1, agentTimedOut: true }])],
   ["heldWithFiller 1", withTurns([{ t_ms: 1, heldWithFiller: 1 }])],
+  ["heldWithFiller false", withTurns([{ t_ms: 1, heldWithFiller: false }])],
   ["first_sound_ms without heldWithFiller", withTurns([{ t_ms: 1, first_sound_ms: 300 }])],
   ["first_sound_ms out of range", withTurns([{ t_ms: 1, heldWithFiller: true, first_sound_ms: 60_001 }])],
   ["totalTurns negative", { ...agentBody(), totalTurns: -1 }],
   ["totalTurns a string", { ...agentBody(), totalTurns: "4" }],
-  ["more turns than totalTurns", { ...agentBody(), totalTurns: 3 }],
-  ["measured + failed agent turns > totalTurns", { ...agentBody(), agentFailedTurns: 3 }],
-  ["agentFailedTurns a float", { ...agentBody(), agentFailedTurns: 0.5 }],
+  ["more turns than totalTurns", { ...agentBody(), totalTurns: 3, measuredReplyTurns: 1 }],
+  ["a counter above totalTurns", { ...agentBody(), measuredAgentTurns: 5 }],
+  ["agentFailedTurns a float", { ...agentBody(), agentFailedTurns: 0.5, turnsWithoutAgent: 0.5 }],
+  ["turnsWithoutAgent negative", { ...agentBody(), turnsWithoutAgent: -1, agentFailedTurns: 2 }],
   ["p50AgentMs out of range", { ...agentBody(), p50AgentMs: 70_000 }],
   ["maxReplyMs a string", { ...agentBody(), maxReplyMs: "1500" }],
   ["maxFirstSoundMs a string", { ...agentBody(), maxFirstSoundMs: "600" }],
   ["measuredFirstSoundTurns a string", { ...agentBody(), measuredFirstSoundTurns: "1" }],
-  ["measuredFirstSoundTurns missing", (() => { const b = agentBody(); delete b.measuredFirstSoundTurns; return b; })()],
-  ["unmeasuredReplyTurns missing", (() => { const b = agentBody(); delete b.unmeasuredReplyTurns; return b; })()],
-  ["unmeasuredReplyTurns negative", { ...agentBody(), unmeasuredReplyTurns: -1 }],
-  ["measured + unmeasured reply turns > totalTurns", { ...agentBody(), unmeasuredReplyTurns: 2 }],
-  ["measuredReplyTurns below the kept figures", { ...agentBody(), measuredReplyTurns: 2, unmeasuredReplyTurns: 0 }],
-  ["measuredAgentTurns below the kept figures", { ...agentBody(), measuredAgentTurns: 1 }],
-  ["a turn with a null figure", withTurns([{ t_ms: 1, reply_ms: null }])],
-  ["heldWithFiller false", withTurns([{ t_ms: 1, heldWithFiller: false }])],
   ["p50ReplyMs undefined", { ...agentBody(), p50ReplyMs: undefined }],
 ];
 for (const [label, body] of invalidAgent) {
@@ -265,14 +350,16 @@ for (const [label, body] of invalidAgent) {
 const invalidLatency: Array<[string, unknown]> = [
   ["agent fields in a latency body", { ...latencyBody(), measuredAgentTurns: 0 }],
   ["agentFailedTurns in a latency body", { ...latencyBody(), agentFailedTurns: 0 }],
-  ["a latency body without the first-sound summary", (() => { const b = latencyBody(); delete b.p50FirstSoundMs; delete b.maxFirstSoundMs; return b; })()],
-  ["a latency body without unmeasuredReplyTurns", (() => { const b = latencyBody(); delete b.unmeasuredReplyTurns; return b; })()],
+  ["turnsWithoutAgent in a latency body", { ...latencyBody(), turnsWithoutAgent: 0 }],
+  ["callerTurnsDiscarded in a latency body", { ...latencyBody(), callerTurnsDiscarded: 0 }],
+  ["a latency body without the first-sound summary", without(latencyBody(), "p50FirstSoundMs", "maxFirstSoundMs")],
+  ["a latency body without unmeasuredReplyTurns", without(latencyBody(), "unmeasuredReplyTurns")],
   ["a latency turn with agent_ms", { ...latencyBody(), turns: [{ t_ms: 1, reply_ms: 2, agent_ms: 3 }] }],
   ["a latency turn with agentTimedOut", { ...latencyBody(), turns: [{ t_ms: 1, reply_ms: 2, agentTimedOut: true }] }],
   ["a latency first_sound_ms without filler", { ...latencyBody(), turns: [{ t_ms: 1, reply_ms: 2, first_sound_ms: 1 }] }],
   ["reply_ms out of range", { ...latencyBody(), turns: [{ t_ms: 1, reply_ms: 60_001 }] }],
   ["v 0", { ...latencyBody(), v: 0 }],
-  ["51 turns", { ...latencyBody(), turns: Array.from({ length: 51 }, (_, i) => ({ t_ms: i, reply_ms: 1 })), totalTurns: 60 }],
+  ["51 turns", { ...latencyBody(), turns: Array.from({ length: 51 }, (_, i) => ({ t_ms: i, reply_ms: 1 })), totalTurns: 60, measuredReplyTurns: 60 }],
 ];
 for (const [label, body] of invalidLatency) {
   assert.deepEqual(parseTurnMetrics(undefined, body), none, `latencyMetrics invalid (${label}) → NULL`);
@@ -338,22 +425,26 @@ const base = {
   const stored = parseTurnMetrics(agentBody(), undefined).value;
   assert.deepEqual(responseTimesFor(stored), {
     method: { agent: AGENT_METHOD, reply: REPLY_METHOD, firstSound: FIRST_SOUND_METHOD },
+    mode: "lead",
     totalTurns: 4,
-    measuredAgentTurns: 2,
-    measuredReplyTurns: 3,
+    measuredAgentTurns: 3,
+    measuredReplyTurns: 2,
     agentFailedTurns: 1,
-    unmeasuredReplyTurns: 1,
-    p50AgentMs: 8000,
+    unmeasuredReplyTurns: 0,
+    agentTimedOutTurns: 1,
+    turnsWithoutAgent: 0,
+    callerTurnsDiscarded: 0,
+    p50AgentMs: 900,
     maxAgentMs: 8000,
     p50ReplyMs: 1500,
-    maxReplyMs: 8400,
+    maxReplyMs: 1500,
     measuredFirstSoundTurns: 1,
     p50FirstSoundMs: 600,
     maxFirstSoundMs: 600,
     turns: [
       { agentMs: 800, replyMs: 1500 },
-      { agentMs: 8000, replyMs: 8400, firstSoundMs: 600, agentTimedOut: true, heldWithFiller: true },
-      { replyMs: 900 },
+      { agentMs: 8000, firstSoundMs: 600, agentTimedOut: true, heldWithFiller: true },
+      { agentMs: 900, replyMs: 900 },
       {},
     ],
   });
@@ -363,7 +454,7 @@ const base = {
   assert.equal(responseTimesFor({ ...agentStored(), kind: "other" }), null, "unknown kind → null");
   assert.equal(responseTimesFor({ kind: "agent", v: 1 }), null, "unreadable stored value → null");
   assert.equal(readStoredTurnMetrics({ kind: "latency", ...latencyBody() })?.kind, "latency");
-  assert.equal(responseTimesFor({ ...agentStored(), p50AgentMs: 1 })!.p50AgentMs, 8000, "a stored wrong summary is re-served recomputed");
+  assert.equal(responseTimesFor({ ...agentStored(), p50AgentMs: 1 })!.p50AgentMs, 900, "a stored wrong summary is re-served recomputed");
 }
 
 // ── source guards ─────────────────────────────────────────────────────────

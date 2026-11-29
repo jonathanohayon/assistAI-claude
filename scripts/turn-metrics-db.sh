@@ -109,7 +109,7 @@ sq() { psql -X -q -At -v ON_ERROR_STOP=1 "$SNAP" "$@"; }
 sq -c "INSERT INTO calls (user_id, from_number, to_number, duration_seconds) SELECT id, '+15550000701', '+15550000702', 60 FROM users"
 snapshot() { "${CLEAN[@]}" SNAP_OUT="$PWD/$TMP/$1" DATABASE_URL="$SNAP" INTERNAL_SECRET=mock npx tsx scripts/config-bytes-snapshot.ts >/dev/null; }
 snapshot snap-null.json
-sq -c "UPDATE calls SET turn_metrics = '{\"kind\":\"agent\",\"v\":1,\"turns\":[{\"t_ms\":1000,\"agent_ms\":800,\"reply_ms\":1500}],\"totalTurns\":1,\"measuredAgentTurns\":1,\"measuredReplyTurns\":1,\"agentFailedTurns\":0,\"measuredFirstSoundTurns\":0,\"unmeasuredReplyTurns\":0,\"p50AgentMs\":800,\"maxAgentMs\":800,\"p50ReplyMs\":1500,\"maxReplyMs\":1500,\"p50FirstSoundMs\":null,\"maxFirstSoundMs\":null}'::jsonb"
+sq -c "UPDATE calls SET turn_metrics = '{\"kind\":\"agent\",\"v\":1,\"turns\":[{\"t_ms\":1000,\"agent_ms\":800,\"reply_ms\":1500}],\"totalTurns\":1,\"measuredAgentTurns\":1,\"measuredReplyTurns\":1,\"agentFailedTurns\":0,\"measuredFirstSoundTurns\":0,\"unmeasuredReplyTurns\":0,\"agentTimedOutTurns\":0,\"turnsWithoutAgent\":0,\"callerTurnsDiscarded\":0,\"p50AgentMs\":800,\"maxAgentMs\":800,\"p50ReplyMs\":1500,\"maxReplyMs\":1500,\"p50FirstSoundMs\":null,\"maxFirstSoundMs\":null}'::jsonb"
 [ "$(sq -c 'SELECT count(*) FROM calls WHERE turn_metrics IS NULL')" = "0" ]
 snapshot snap-set.json
 N="$(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))).length)' "$TMP/snap-null.json")"
