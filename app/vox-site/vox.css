@@ -1870,9 +1870,16 @@
   }
   .vx-timing .vx-spec__m {
     white-space: normal;
-    width: 40%;
     font-family: var(--vx-font-text);
     font-size: 0.9375rem;
+  }
+  /* under 900 the outcome sentence takes the full row, under the mark */
+  @media (max-width: 56.249rem) {
+    .vx-timing .vx-spec .vx-spec__m {
+      grid-row: auto;
+      grid-column: 1 / -1;
+      padding-block-start: 6px;
+    }
   }
   .vx-timing__note {
     margin-block-start: 28px;
@@ -1894,6 +1901,9 @@
     }
     .vx-timing__table {
       grid-column: 1 / 9;
+    }
+    .vx-timing .vx-spec__m {
+      width: 40%;
     }
     .vx-timing__note {
       grid-column: 9 / 13;
