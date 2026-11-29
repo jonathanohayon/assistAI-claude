@@ -94,8 +94,9 @@ for (const l of LOCALES) {
     "title, trial note, then the list (or the brick): in this order, last",
   );
   // The door's deep link (#client-agent) opens the editor that the list mounts.
-  assert.match(read("components/connectors/ConnectorsPanel.tsx"), /EDITOR_HASH = "#client-agent"/);
-  assert.match(read("components/connectors/ConnectorsPanel.tsx"), /if \(window\.location\.hash !== EDITOR_HASH\) return;\s*const id = window\.setTimeout\(\(\) => \{\s*setEditorOpen\(true\);/);
+  // (The rule is the panel's headless hook's: components/connectors/use-connectors.ts.)
+  assert.match(read("components/connectors/use-connectors.ts"), /EDITOR_HASH = "#client-agent"/);
+  assert.match(read("components/connectors/use-connectors.ts"), /if \(window\.location\.hash !== EDITOR_HASH\) return;\s*const id = window\.setTimeout\(\(\) => \{\s*setEditorOpen\(true\);/);
   const page = code("app/[locale]/dashboard/agent/page.tsx");
   assert.doesNotMatch(page, /AgentBrain|tBrain|adminBrain|AgentUrl|myAgentLink/);
   assert.match(page, /trialNote=\{<ProductTrialNote trial=\{trials\.connect\} inline \/>\}/, "the trial note (F4) is kept");
