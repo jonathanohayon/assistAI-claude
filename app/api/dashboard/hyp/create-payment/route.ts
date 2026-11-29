@@ -13,6 +13,7 @@ import {
 } from "@/lib/hyp";
 import { alertAdmins } from "@/lib/alerts";
 import { logEvent } from "@/lib/logger";
+import { accountSite } from "@/lib/site-url";
 import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
 import { createProductsOrder, type ProductsOrderBody } from "@/lib/order-create";
 import { productOrdersAllowed, productOrdersMode } from "@/lib/product-orders-switch";
@@ -73,6 +74,7 @@ export async function POST(req: NextRequest) {
         email: users.email,
         displayName: users.displayName,
         subscriptionPlan: users.subscriptionPlan,
+        site: users.site,
       })
       .from(users)
       .where(eq(users.id, guard.userId))
@@ -113,7 +115,8 @@ export async function POST(req: NextRequest) {
 
     // No usable public base → refused BEFORE anything is written or sent to
     // HYP (it used to hand HYP "undefined/api/…": charged, never activated).
-    const base = paymentReturnBase();
+    // SITE4: on the PAYER's site, so a vox payer comes back to vox.
+    const base = paymentReturnBase(accountSite(user.site));
     if (!base) {
       void alertAdmins(PAYMENT_BASE_ALERT);
       return NextResponse.json({ error: PAYMENT_BASE_UNAVAILABLE }, { status: 503 });

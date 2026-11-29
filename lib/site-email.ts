@@ -6,10 +6,12 @@
 // admin alert per site per day. It is NEVER sent from reception's sender
 // (VP's rule: refuse rather than fall back).
 //
-// Brand: the product name in subjects, bodies and footers. Reception's is
-// today's "Tamara", so a reception e-mail is byte-identical (the brand
-// functions are the identity for it). Only the brand strings change, not the
-// templates (vox's own templates are tamaraHenry's V10).
+// Brand: the PRODUCT name in subjects, bodies and footers, through the
+// explicit {brand} placeholder of messages/*.json (Email.*). Reception's is
+// today's "Tamara", so a reception e-mail is byte-identical. The persona's
+// name (the agent "Tamara", every site) is literal text, never substituted.
+// Only the brand strings change, not the templates (vox's own templates are
+// tamaraHenry's V10).
 
 import { siteEmailSender } from "@/lib/email-sender";
 import type { Site } from "@/lib/sites";
@@ -28,47 +30,15 @@ export function siteBrand(site: Site): string {
   return SITE_BRANDS[site];
 }
 
-const RECEPTION_BRAND = SITE_BRANDS.reception;
-// The brand word alone ("Tamara", never "aitamara" or "Tamaras").
-const BRAND_WORD = /(?<![\p{L}\p{N}_])Tamara(?![\p{L}\p{N}_])/gu;
-
-/** Replaces the brand word of a TEMPLATE string. Reception: the identity. */
-export function brandText(s: string, site: Site): string {
-  const brand = siteBrand(site);
-  return brand === RECEPTION_BRAND ? s : s.replace(BRAND_WORD, brand);
-}
-
-// Private-use code points: never in a message, never in customer data.
-const OPEN = "";
-const CLOSE = "";
-const TOKEN = /(\d+)/g;
-
 /**
- * Wraps a translator so its output carries the site's brand, WITHOUT touching
- * the interpolated values: every string value is swapped for a token before
- * formatting and restored after the brand pass, so a customer's business name
- * or a caller's words that contain "Tamara" stay as they are. Numbers (plural
- * selectors) and functions (rich-text tags) pass through untouched.
- * Reception: the translator itself, unwrapped.
+ * The values every account e-mail message gets: `{brand}` is an explicit
+ * placeholder in the PRODUCT-brand strings of messages/*.json (subjects,
+ * headings, signatures, "your … trial / subscription / dashboard"). It is
+ * never a text replace: the persona's name ("Tamara", the agent, the same on
+ * every site) is written literally in the messages and never changes.
  */
-export function brandTranslator<V extends Record<string, unknown> | undefined, K extends string>(
-  t: (key: K, vars?: V) => string,
-  site: Site,
-): (key: K, vars?: V) => string {
-  if (siteBrand(site) === RECEPTION_BRAND) return t;
-  return (key, vars) => {
-    if (!vars) return brandText(t(key), site);
-    const saved: string[] = [];
-    const masked: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(vars)) {
-      if (typeof v === "string") {
-        masked[k] = `${OPEN}${saved.length}${CLOSE}`;
-        saved.push(v);
-      } else masked[k] = v;
-    }
-    const out = brandText(t(key, masked as V), site);
-    return out.replace(TOKEN, (_, i: string) => saved[Number(i)] ?? "");
-  };
+export function brandValues(site: Site): { brand: string } {
+  return { brand: siteBrand(site) };
 }
 
 /** The outside effects of a refusal, injectable so tests never alert for real. */

@@ -31,7 +31,7 @@ import { greetingName } from "@/lib/email-greeting";
 import type { OrderLine } from "@/lib/order-lines";
 import { renderOrderConfirmationEmail, type OrderEmailKey } from "@/lib/order-email";
 import { renderRenewalReminderEmail, type ReminderInput, type ReminderKey } from "@/lib/renewal-reminder";
-import { brandTranslator, senderForSite, siteBrand } from "@/lib/site-email";
+import { brandValues, senderForSite, siteBrand } from "@/lib/site-email";
 import { siteBaseUrl } from "@/lib/site-url";
 import type { Site } from "@/lib/sites";
 
@@ -83,12 +83,15 @@ type EmailT = {
   markup(key: string, vars?: Record<string, unknown>): string;
 };
 
-/** getTranslations for an account e-mail, carrying the site's brand (reception: the translator itself). */
+/**
+ * getTranslations for an account e-mail: every call gets the site's {brand}
+ * value (lib/site-email.ts brandValues). Reception renders "Tamara", as before.
+ */
 async function emailT(locale: EmailLocale, namespace: string, site: Site): Promise<EmailT> {
   const t = (await getTranslations({ locale, namespace })) as unknown as EmailT;
-  const call = brandTranslator(t, site);
-  if (call === t) return t;
-  return Object.assign(call, { markup: brandTranslator(t.markup.bind(t), site) });
+  const brand = brandValues(site);
+  const call = (key: string, vars?: Record<string, unknown>) => t(key, { ...vars, ...brand });
+  return Object.assign(call, { markup: (key: string, vars?: Record<string, unknown>) => t.markup(key, { ...vars, ...brand }) });
 }
 
 /** The result of a vox / leads e-mail refused for want of its own sender (nothing sent). */
@@ -310,7 +313,7 @@ export async function sendTrialDeletedEmail(
     <div dir="${dirFor(locale)}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#1a1a1a;">
       <h1 style="font-size:22px;margin:0 0 12px;">${t("heading")}</h1>
       <p style="font-size:14px;line-height:1.6;margin:0 0 16px;color:#555;">
-        ${t("introHtml")}
+        ${t.markup("introHtml", { strong: (chunks: string) => `<strong>${chunks}</strong>` })}
       </p>
       <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:14px 18px;font-size:13px;line-height:1.6;color:#4b5563;margin:0 0 20px;">
         ${phoneLine}

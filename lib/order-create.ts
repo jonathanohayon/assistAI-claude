@@ -30,6 +30,7 @@
 import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
+import { accountSite } from "@/lib/site-url";
 import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
 
 import { db } from "@/lib/db";
@@ -201,7 +202,7 @@ export async function createProductsOrder(
   if (!sel.ok) return { status: sel.status, body: { error: sel.error } };
 
   const [user] = await db
-    .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products })
+    .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -249,7 +250,8 @@ export async function createProductsOrder(
   if (preview) return { status: 200, body: { ...quote, preview: true } };
 
   // No usable public base → refused BEFORE anything is written or sent to HYP.
-  const base = paymentReturnBase(env);
+  // SITE4: on the PAYER's site, so a vox payer comes back to vox.
+  const base = paymentReturnBase(accountSite(user.site), env);
   if (!base) {
     void alertAdmins(PAYMENT_BASE_ALERT);
     return { status: 503, body: { error: PAYMENT_BASE_UNAVAILABLE } };

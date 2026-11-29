@@ -73,7 +73,7 @@ const messages = {
 };
 const tFor = (locale: ReminderLocale) => {
   const t = createTranslator({ locale, messages: messages[locale], namespace: "Email.renewalReminder" as never });
-  return (key: "subject" | "body", vars: { date: string; link: string }) => (t as unknown as (k: string, v: unknown) => string)(key, vars);
+  return (key: "subject" | "body", vars: { date: string; link: string }) => (t as unknown as (k: string, v: unknown) => string)(key, { ...vars, brand: "Tamara" }); // lib/email.ts emailT adds the site's {brand}
 };
 assert.equal(publicAppOrigin("reception", {}), "https://aitamara.com");
 assert.equal(publicAppOrigin("reception", { APP_URL: " https://app.example.com/ " }), "https://app.example.com");

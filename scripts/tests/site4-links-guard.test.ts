@@ -18,13 +18,11 @@ const APP_URL_READ = /\benv\.APP_URL\b|\benv\[\s*["']APP_URL["']\s*\]/;
 const DOMAIN_ALLOWED: Record<string, string> = {
   "lib/site-url.ts": "the helper itself: reception's public origin with SITE_HOSTS unset",
   "lib/website-scan/crawl.ts": "the crawler's User-Agent contact URL, sent to third-party sites, not a customer link",
+  "lib/payment-base.ts": "an example value in the admin alert's text (\"Set APP_URL (e.g. https://aitamara.com)\"), not a link",
 };
 
 const APP_URL_ALLOWED: Record<string, string> = {
   "lib/site-url.ts": "the helper itself: today's base with SITE_HOSTS unset",
-  "app/api/dashboard/hyp/create-payment/route.ts":
-    "HYP return URLs: moved to lib/payment-base.ts by tamaraVlad's fail-loudly PR, then routed through the payer's site (SITE4 follow-up)",
-  "lib/order-create.ts": "HYP return URLs of a multi-line order: same follow-up as create-payment",
   "app/api/twilio/voice-bridge/route.ts": "the URL Twilio signed (signature check): the deployment's own address, not a customer link",
   "lib/app-origin.ts": "request-scoped origin (current Host first); env only outside a request, not an account link",
   "lib/google.ts": "the Calendar OAuth redirect_uri: reception-only (VP), must match the Google Console byte for byte",

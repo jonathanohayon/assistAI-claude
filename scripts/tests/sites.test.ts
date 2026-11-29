@@ -144,12 +144,14 @@ assert.equal(users.email.isUnique, true);
 // account's site (lib/site-url.ts accountSite): the list below, no other.
 const SITE4_SITE_READERS = new Set([
   "app/api/cron/trial-cleanup/route.ts",
+  "app/api/dashboard/hyp/create-payment/route.ts",
   "app/api/dashboard/hyp/callback/route.ts",
   "app/api/onboarding/google/start/route.ts",
   "app/api/onboarding/provision/route.ts",
   "lib/contact-code-store.ts",
   "lib/email-test/deps.ts",
   "lib/order-activation.ts",
+  "lib/order-create.ts",
   "lib/owner-digest-run.ts",
   "lib/renewal-reminder-deps.ts",
   "lib/usage-warnings-deps.ts",

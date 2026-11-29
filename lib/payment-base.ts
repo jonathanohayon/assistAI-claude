@@ -6,7 +6,13 @@
 // payment would be charged and never activated. Now an unusable base makes
 // the payment REFUSED before anything is written or sent to HYP.
 //
-// Pure, no imports: SITE4 routes it through the payer's site later.
+// SITE4: the base is the PAYER's site (users.site, lib/site-url.ts
+// siteAppUrl): its canonical origin when SITE_HOSTS is active, else today's
+// APP_URL rule, byte-identical (and the same refusal when it is unusable), so
+// a vox payer lands back on vox.
+
+import { siteAppUrl } from "./site-url";
+import type { Site } from "./sites";
 
 export const PAYMENT_BASE_UNAVAILABLE = "payment_base_unavailable";
 
@@ -16,8 +22,8 @@ export const PAYMENT_BASE_UNAVAILABLE = "payment_base_unavailable";
  * (dev). Anything else (unset, empty, "undefined", a relative path, another
  * scheme, a path / query / fragment) → null.
  */
-export function paymentReturnBase(env: Record<string, string | undefined> = process.env): string | null {
-  const raw = (env.APP_URL ?? "").trim().replace(/\/+$/, "");
+export function paymentReturnBase(site: Site, env: Record<string, string | undefined> = process.env): string | null {
+  const raw = (siteAppUrl(site, env) ?? "").trim().replace(/\/+$/, "");
   if (!raw) return null;
   let u: URL;
   try {

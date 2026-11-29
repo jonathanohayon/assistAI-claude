@@ -114,6 +114,7 @@ const fmtArgs = (extra: Record<string, number>) => ({
   ...extra,
   phone: "+972500000000",
   phoneLine: "PHONE",
+  brand: "Tamara", // SITE4: lib/email.ts emailT adds the site's {brand}
   strong: (c: unknown) => c,
   em: (c: unknown) => c,
 });

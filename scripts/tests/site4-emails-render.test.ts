@@ -7,8 +7,11 @@
 //      exact inputs): links, subjects, bodies, footers and sender;
 //   2. reception with SITE_HOSTS set: the same e-mails, links on reception's
 //      canonical origin;
-//   3. a vox account: vox links, "Vox Tamara", sent from EMAIL_FROM_VOX; the
-//      customer's own words ("Tamara Salon", a caller named Tamara) untouched;
+//   3. a vox account: vox links, "Vox Tamara" in the {brand} slots only, sent
+//      from EMAIL_FROM_VOX; with a sentinel brand the render equals
+//      reception's except those slots, the links and the sender, so the
+//      persona's name ("Tamara", every site) and the customer's own words are
+//      untouched;
 //   4. a vox / leads e-mail with its sender unset: refused, nothing sent, one
 //      console line, one admin alert (deduplicated per site per day).
 // Mock data only (example.com / example.test).
@@ -120,11 +123,32 @@ async function main() {
     const dump = `${m.subject}\n${m.text}\n${m.html}`;
     // Every link to the app is on vox, never on reception.
     assert.doesNotMatch(dump, /https:\/\/(app\.example\.com|aitamara\.com)\/(fr\/|he\/|en\/)?dashboard/, `vox #${i}: no reception link`);
-    // The brand word only ever appears as "Vox Tamara" (except the customer's own words below).
-    const bare = dump.replace(/Vox Tamara/g, "").replace(/Tamara (Cohen|Salon)|Reason: Tamara/g, "");
-    assert.doesNotMatch(bare, /(?<![\p{L}])Tamara(?![\p{L}])/u, `vox #${i}: no bare reception brand: ${bare.match(/.{0,40}Tamara.{0,40}/u)?.[0]}`);
   }
   const vox = JSON.stringify(sentEmails);
+  const voxPayloads = sentEmails.slice();
+
+  // The brand is an explicit placeholder, never a text replace: with a
+  // sentinel brand, the vox render is the reception one EXACTLY, except the
+  // sentinel slots, the links and the sender. So every other "Tamara" (the
+  // persona's name, the customer's words) is untouched.
+  const { SITE_BRANDS } = await import("../../lib/site-email");
+  const brands = SITE_BRANDS as Record<Site, string>;
+  brands.vox = "\u27e6BRAND\u27e7";
+  sentEmails.length = 0;
+  await renderAll(e, "vox");
+  brands.vox = "Vox Tamara";
+  let slots = 0;
+  for (let i = 0; i < 33; i++) {
+    const got = JSON.stringify({ ...sentEmails[i], from: "-" });
+    slots += got.split("\u27e6BRAND\u27e7").length - 1;
+    const back = got
+      .replaceAll("\u27e6BRAND\u27e7", "Tamara")
+      .replace(/vox\.example\.com\/((fr|he|en)\/)?dashboard/g, "aitamara.com/$1dashboard");
+    assert.ok(back === JSON.stringify({ ...(golden[i] as object), from: "-" }), `vox #${i}: only the brand slots, the links and the sender differ from reception`);
+  }
+  assert.ok(slots >= 33, `the brand slots are used (${slots})`);
+  sentEmails.length = 0;
+  sentEmails.push(...voxPayloads);
   assert.ok(vox.includes('href=\\"https://vox.example.com/dashboard/billing\\"'), "vox billing button");
   assert.ok(vox.includes('href=\\"https://vox.example.com/dashboard\\"'), "vox dashboard button");
   assert.ok(vox.includes(">Vox Tamara</h1>"), "vox header brand");
@@ -132,6 +156,15 @@ async function main() {
   const fr = sentEmails.slice(0, 11);
   assert.equal(fr[5].subject, "🔔 Test des notifications Vox Tamara", "notification test subject");
   assert.match(fr[1].subject, /^⏰ Votre essai Vox Tamara /, "trial warning subject");
+  // The persona keeps its name on every site: the default persona and the
+  // assistant are "Tamara", never "Vox Tamara".
+  const welcome = fr[3];
+  assert.ok(welcome.text.includes('s\'appelle "Tamara"'), "vox welcome: the default persona is still named Tamara");
+  assert.ok(!welcome.text.includes('"Vox Tamara"'), "vox welcome: the persona's name is not rebranded");
+  assert.ok(welcome.subject.startsWith("🎉 Votre assistante Tamara est en ligne"), "vox welcome subject: the assistant Tamara");
+  assert.ok(welcome.text.endsWith("— L'équipe Vox Tamara"), "vox welcome signature: the product brand");
+  const paused = fr[2];
+  assert.equal(paused.subject, "Votre essai Vox Tamara est terminé : Tamara est en pause", "product brand + persona in one subject");
   // The customer's own words are never rebranded.
   const recap = fr[6];
   assert.ok(recap.text.includes("Tamara Cohen") && recap.text.includes("Reason: Tamara"), "the caller's words untouched");

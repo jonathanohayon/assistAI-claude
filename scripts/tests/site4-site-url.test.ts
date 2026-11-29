@@ -3,8 +3,8 @@
 //     with SITE_HOSTS unset (exact strings pinned), the site origin when set;
 //   - the builders on top of it: usageBillingUrl, publicAppOrigin (renewal);
 //   - lib/email-sender.ts siteEmailSender: EMAIL_FROM_VOX / _LEADS only;
-//   - lib/site-email.ts: the brand (identity for reception), the translator
-//     wrapper that never rebrands interpolated values, and senderForSite
+//   - lib/site-email.ts: the brand values (the explicit {brand} placeholder
+//     of the messages; the persona's name never changes), and senderForSite
 //     (reception unchanged; vox / leads unset → refused + alert, never
 //     reception's sender).
 //   - the Google Calendar OAuth start: a vox / leads account is refused
@@ -13,12 +13,13 @@
 // Run with: npx tsx scripts/tests/site4-site-url.test.ts
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { NextResponse } from "next/server";
 
 import { siteEmailSender } from "../../lib/email-sender";
 import { calendarAvailableForSite, handleGoogleOAuthStart, type GoogleStartDeps } from "../../lib/google-oauth-start";
 import { publicAppOrigin } from "../../lib/renewal-reminder";
-import { brandText, brandTranslator, senderForSite, siteBrand, siteEmailDeps, SITE_BRANDS } from "../../lib/site-email";
+import { brandValues, senderForSite, siteBrand, siteEmailDeps, SITE_BRANDS } from "../../lib/site-email";
 import { accountSite, RECEPTION_PUBLIC_ORIGIN, siteAppUrl, siteBaseUrl } from "../../lib/site-url";
 import type { Site } from "../../lib/sites";
 import { usageBillingUrl } from "../../lib/usage-warnings";
@@ -105,19 +106,21 @@ async function main() {
   // ── Brand ──────────────────────────────────────────────────────────────
   assert.deepEqual(SITE_BRANDS, { reception: "Tamara", vox: "Vox Tamara", leads: "Leads Tamara" });
   assert.equal(siteBrand("vox"), "Vox Tamara");
-  const s = "Votre essai Tamara — aitamara.com — Tamaras — L'équipe Tamara.";
-  assert.equal(brandText(s, "reception"), s, "reception: identity");
-  assert.equal(brandText(s, "vox"), "Votre essai Vox Tamara — aitamara.com — Tamaras — L'équipe Vox Tamara.");
-  assert.equal(brandText("ב-Tamara", "vox"), "ב-Vox Tamara", "Hebrew prefix");
-  const t = (key: string, vars?: Record<string, unknown>) =>
-    `${key}: Tamara for ${String(vars?.name ?? "-")} (${String(vars?.n ?? "-")})`;
-  assert.equal(brandTranslator(t, "reception"), t, "reception: the translator itself");
-  const vt = brandTranslator(t, "vox");
-  assert.equal(vt("k", { name: "Tamara Salon", n: 2 }), "k: Vox Tamara for Tamara Salon (2)", "values never rebranded");
-  assert.equal(vt("k"), "k: Vox Tamara for - (-)");
-  // A value that looks like a token stays itself.
-  assert.equal(vt("k", { name: "0" }), "k: Vox Tamara for 0 (-)");
-  console.log("ok: brand per site, values untouched");
+  assert.deepEqual(brandValues("reception"), { brand: "Tamara" });
+  assert.deepEqual(brandValues("vox"), { brand: "Vox Tamara" });
+  assert.deepEqual(brandValues("leads"), { brand: "Leads Tamara" });
+  // The brand is an explicit {brand} placeholder in messages/*.json, never a
+  // text replace (the persona's name "Tamara" must never change).
+  const siteEmailSrc = readFileSync(new URL("../../lib/site-email.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+  assert.doesNotMatch(siteEmailSrc, /\.replace(All)?\(/, "lib/site-email.ts: no text replace");
+  for (const loc of ["fr", "he", "en"]) {
+    const m = JSON.parse(readFileSync(new URL(`../../messages/${loc}.json`, import.meta.url), "utf8")) as { Email: Record<string, Record<string, string>> };
+    assert.ok(m.Email.welcome.signature.includes("{brand}"), `${loc}: the signature is the product brand`);
+    assert.ok(m.Email.welcome.recoPersonaBody.includes("Tamara") && !m.Email.welcome.recoPersonaBody.includes("{brand}"), `${loc}: the persona keeps its name`);
+    assert.ok(!m.Email.welcome.subject.includes("{brand}"), `${loc}: "your assistant Tamara" is the persona`);
+    assert.ok(m.Email.trialDeleted.subject.includes("{brand}") && m.Email.trialDeleted.subject.includes("Tamara"), `${loc}: trial = brand, paused agent = persona`);
+  }
+  console.log("ok: brand per site through {brand}; the persona keeps its name");
 
   // ── Google Calendar OAuth: reception only ──────────────────────────────
   assert.equal(calendarAvailableForSite("reception"), true);
