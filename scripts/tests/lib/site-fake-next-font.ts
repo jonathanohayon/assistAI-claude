@@ -10,3 +10,5 @@ const font = (name: string) => (o: FontOptions) => ({
 export const Inter = font("Inter");
 export const Calistoga = font("Calistoga");
 export const Heebo = font("Heebo");
+export const Archivo = font("Archivo");
+export const IBM_Plex_Mono = font("IBM_Plex_Mono");

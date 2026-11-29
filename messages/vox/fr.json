@@ -1,0 +1,73 @@
+{
+  "Vox": {
+    "meta": {
+      "title": "Vox Tamara",
+      "description": "Une voix et un numéro de téléphone pour l'agent IA que vous avez déjà."
+    },
+    "shell": {
+      "skip": "Aller au contenu",
+      "homeLabel": "Vox Tamara, accueil",
+      "navLabel": "Navigation principale",
+      "nav": {
+        "how": "Fonctionnement",
+        "pricing": "Tarifs",
+        "help": "Aide",
+        "login": "Connexion",
+        "signup": "Créer un compte"
+      },
+      "footer": {
+        "legalLabel": "Informations légales",
+        "legal": "Mentions légales",
+        "privacy": "Confidentialité",
+        "terms": "Conditions d'utilisation",
+        "langLabel": "Langue",
+        "copyright": "© {year} Vox Tamara"
+      }
+    },
+    "home": {
+      "title": "Votre agent répond au téléphone.",
+      "lede": "Vous avez déjà un agent : un chatbot, un workflow n8n ou Make, un agent LLM maison. Vox Tamara lui donne une voix et un numéro de téléphone. Le temps de réponse est mesuré à chaque tour de chaque appel, et vous le lisez dans votre compte.",
+      "cta": "Créer un compte",
+      "secondary": "Voir le fonctionnement",
+      "limitsLabel": "Les limites du contrat",
+      "limitsHead": {
+        "key": "repère",
+        "value": "durée",
+        "meta": "réglable"
+      },
+      "limits": {
+        "hold": "Phrase d'attente",
+        "holdNote": "dite si votre agent n'a pas encore répondu",
+        "voice": "Limite de réponse",
+        "voiceNote": "si Tamara prête seulement sa voix",
+        "lead": "Limite de réponse",
+        "leadNote": "si Tamara mène la conversation",
+        "editable": "le texte",
+        "fixed": "fixe",
+        "holdValue": "1,5 s",
+        "voiceValue": "2 s",
+        "leadValue": "2,5 s"
+      },
+      "limitsCaptionLabel": "tabl. 1",
+      "limitsCaption": "Des limites fixées par le contrat, pas des temps mesurés."
+    },
+    "kit": {
+      "pill": {
+        "online": "En ligne",
+        "off": "Éteint",
+        "unreachable": "Agent injoignable",
+        "setup_incomplete": "À terminer",
+        "check": "À vérifier"
+      },
+      "switchOn": "Activé",
+      "switchOff": "Désactivé",
+      "close": "Fermer",
+      "copy": "Copier",
+      "copied": "Copié dans le presse-papiers.",
+      "copyFailed": "Copie impossible. Sélectionnez la valeur à la main.",
+      "dismiss": "Fermer la notification",
+      "errorTitle": "Erreur",
+      "notifications": "Notifications"
+    }
+  }
+}
