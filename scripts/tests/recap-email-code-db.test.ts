@@ -354,9 +354,22 @@ async function main() {
     const settings = (await rows<{ t: string }>(sql`SELECT row_to_json(s)::text AS t FROM app_settings s`)).map((r) => r.t);
     assert.ok(stored.length > 0 && events.length > 0);
     const haystacks = { stored, events, settings, printed };
+    // A code "in clear" is the 6 digits as a TOKEN: not glued to another
+    // letter / digit, nor to a "." (a timestamp's microseconds). A bare
+    // substring test was flaky: 30+ random codes against hex hashes, uuids,
+    // ms timestamps (rate-limit ledgers in app_settings) and ISO times hit a
+    // 6-digit run by chance now and then.
+    const inClear = (code: string) => new RegExp(`(?<![0-9A-Za-z.])${code}(?![0-9A-Za-z])`);
+    // The matcher still catches what it must, and only that.
+    assert.match('{"code":"123456"}', inClear("123456"));
+    assert.match("code 123456 sent", inClear("123456"));
+    assert.doesNotMatch('{"at":[1764412345678]}', inClear("123456"), "inside a ms timestamp");
+    assert.doesNotMatch('"2026-11-29T13:58:48.123456+00:00"', inClear("123456"), "a timestamp's microseconds");
+    assert.doesNotMatch('"a9f123456e0"', inClear("123456"), "inside a hex hash");
     for (const [name, list] of Object.entries(haystacks)) {
       for (const code of allCodes) {
-        const hit = list.find((t) => t.includes(code));
+        const re = inClear(code);
+        const hit = list.find((t) => re.test(t));
         assert.equal(hit, undefined, `${name} carries a code in clear`);
       }
     }
