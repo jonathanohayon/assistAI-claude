@@ -5,23 +5,34 @@
 // (site, email). It matches lower(email) within the site, which is exactly
 // the users_site_email_unique index (site, lower(email)) added by SITE1.
 //
-// currentSite() is a placeholder that always answers "reception" until SITE3
-// resolves the site from the request host (resolveSite). It is the single
-// line SITE3 changes; until then every lookup is on 'reception', which is the
-// column default of every existing row, so behaviour is unchanged.
+// currentSite() is the site of the current request (SITE3, lib/site-resolve.ts
+// resolveSite: the relay pair when its secret matches, else the real Host;
+// "reception" when SITE_HOSTS is unset / the host unknown, which is the column
+// default of every existing row, so behaviour is unchanged until SITE_HOSTS
+// is set).
 //
 // A source guard (scripts/tests/account-lookup.test.ts) keeps every
 // `eq(users.email` / `ilike(users.email` in this file.
 
 import { and, eq, sql, type SQL } from "drizzle-orm";
+import { headers } from "next/headers";
 
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { resolveSite } from "@/lib/site-resolve";
 import { isSite, type Site } from "@/lib/sites";
 
-/** The site of the current request. SITE2 placeholder: always "reception". */
+/** The site of the current request (lib/site-resolve.ts resolveSite). */
 export async function currentSite(): Promise<Site> {
-  return "reception";
+  let h: Awaited<ReturnType<typeof headers>>;
+  try {
+    h = await headers();
+  } catch {
+    // Outside a request (a script, a cron run in-process): there is no host,
+    // so it is reception, what every such caller got before SITE3.
+    return "reception";
+  }
+  return resolveSite(h).site;
 }
 
 /** The WHERE predicate of an e-mail lookup within one site (index users_site_email_unique). */

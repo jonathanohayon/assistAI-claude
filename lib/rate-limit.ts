@@ -1,3 +1,5 @@
+import { relayedClientIp } from "@/lib/site-resolve";
+
 // Fixed-window, in-memory rate limiter. Per process: Railway runs a single
 // web instance today, so this bounds abuse without a Redis. With several
 // instances the effective limit multiplies by their count. Acceptable for
@@ -52,8 +54,18 @@ export function createRateLimiter(opts: {
  *   https://station.railway.com/questions/which-header-should-i-rely-on-for-real-c-d78a6f96
  *   https://station.railway.com/questions/edge-cdn-layer-leaking-its-own-ip-as-cli-1ce29b05
  * Used by the signup per-IP cap and the anonymous /api/session limiter.
+ *
+ * SITE3: a request relayed by the vox Cloudflare Worker reaches Railway from
+ * Cloudflare, so X-Real-IP is Cloudflare's. When (and only when) the relay
+ * secret is valid, the Worker's x-tamara-client-ip is the client IP
+ * (lib/site-resolve.ts relayedClientIp, the only reader of that header). A
+ * forged x-tamara-client-ip without the secret is ignored. SITE_PROXY_SECRET
+ * unset → exactly today's order below. (Next gives no socket IP here, so the
+ * header order below IS today's source.)
  */
 export function clientIp(headers: Headers): string {
+  const relayed = relayedClientIp(headers);
+  if (relayed) return relayed;
   const realIp = headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
   const first = headers.get("x-forwarded-for")?.split(",")[0]?.trim();

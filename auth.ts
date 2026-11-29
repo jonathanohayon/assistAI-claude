@@ -8,6 +8,7 @@ import { credentialsDeps } from "@/lib/auth/credentials-deps";
 import { googleSignIn } from "@/lib/auth/google-sign-in";
 import { sessionJwt } from "@/lib/auth/session-jwt";
 import { sessionJwtDeps } from "@/lib/auth/session-jwt-deps";
+import { siteRedirect } from "@/lib/auth/site-auth";
 
 declare module "next-auth" {
   interface Session {
@@ -24,6 +25,9 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   basePath: "/api/admin/auth",
   // Trust the proxy's host header (Railway). Combined with AUTH_URL
   // env var (canonical public origin), Auth.js generates correct redirects.
+  // SITE3: with SITE_HOSTS set and AUTH_URL unset, the origin is the
+  // request's allow-listed host instead (lib/auth/site-auth.ts: the handler
+  // wrapper in auth-handlers.ts, X-Forwarded-Host set by proxy.ts).
   trustHost: true,
   // Idle timeout : 1h sans activité = logout. updateAge plus court (5min)
   // → la session se renouvelle à chaque request si le user est actif, sans
@@ -52,6 +56,10 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
     }),
   ],
   callbacks: {
+    // SITE3: post-sign-in / sign-out redirects stay on the request's site
+    // origin and refuse any other origin (lib/auth/site-auth.ts). With
+    // SITE_HOSTS unset or AUTH_URL set: Auth.js's default, verbatim.
+    redirect: (params) => siteRedirect(params),
     // Google find-or-create (and the sign-up cookies: plan, locale, door):
     // lib/auth/google-sign-in.ts. Credentials sign-ins pass straight through.
     signIn: async ({ account, profile }) => googleSignIn({ account, profile }, await cookies()),

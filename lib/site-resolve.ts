@@ -20,7 +20,7 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { parseSiteHosts, siteForHost, siteOrigin, type Site, type SiteHostMap } from "@/lib/sites";
+import { normalizeHost, parseSiteHosts, siteForHost, siteOrigin, type Site, type SiteHostMap } from "@/lib/sites";
 
 /** The request header proxy.ts sets (after deleting any incoming one) for the page tree. */
 export const SITE_REQUEST_HEADER = "x-tamara-site";
@@ -35,6 +35,7 @@ export type HeaderBag = { get(name: string): string | null };
 export type SiteEnv = {
   SITE_HOSTS?: string;
   SITE_PROXY_SECRET?: string;
+  [key: string]: string | undefined;
 };
 
 export type ResolvedSite = {
@@ -91,25 +92,8 @@ export function resolveSite(headers: HeaderBag, env: SiteEnv = process.env): Res
   const raw = relay === "valid" ? headers.get(RELAY_HOST) : headers.get("host");
   const site = siteForHost(raw, map);
   if (!site) return RECEPTION(map);
-  // The host string comes from the allow-list, not from the header.
-  const host = map.hosts[site]?.find((h) => siteForHost(raw, map) === site && h === normalizedKnown(raw, map)) ?? null;
-  return { site, origin: siteOrigin(site, map), host };
-}
-
-/** The allow-list entry matching `raw` (siteForHost already said it exists). */
-function normalizedKnown(raw: string | null, map: SiteHostMap): string | null {
-  if (!raw) return null;
-  for (const h of map.byHost.keys()) {
-    if (siteForHost(raw, map) && siteForHost(h, map) && sameHost(raw, h)) return h;
-  }
-  return null;
-}
-
-function sameHost(raw: string, known: string): boolean {
-  // siteForHost normalises (case, port, trailing dot); compare through a
-  // one-entry map so the rule stays the one in lib/sites.ts.
-  const one: SiteHostMap = { hosts: {}, byHost: new Map([[known, "reception"]]) };
-  return siteForHost(raw, one) !== null;
+  // siteForHost matched, so the normalised host IS a SITE_HOSTS entry.
+  return { site, origin: siteOrigin(site, map), host: normalizeHost(raw as string) };
 }
 
 /**
@@ -118,7 +102,6 @@ function sameHost(raw: string, known: string): boolean {
  * caller (lib/rate-limit.ts clientIp) then uses today's source.
  */
 export function relayedClientIp(headers: HeaderBag, env: SiteEnv = process.env): string | null {
-  if (!siteHostMap(env)) return null;
   if (relayState(headers, env) !== "valid") return null;
   return headers.get(RELAY_CLIENT_IP)?.trim() || null;
 }
