@@ -6,9 +6,13 @@
 
 import type { LogEvent } from "@/lib/logger";
 import { emailFields } from "@/lib/event-pii";
+import type { Site } from "@/lib/sites";
 
 export interface CredentialsAuthorizeDeps {
-  findUser(email: string): Promise<{ id: string; email: string; passwordHash: string | null } | null | undefined>;
+  /** The site of this sign-in (lib/auth/account-lookup.ts currentSite). */
+  site(): Promise<Site>;
+  /** The account of `email` on `site` only. */
+  findUser(email: string, site: Site): Promise<{ id: string; email: string; passwordHash: string | null } | null | undefined>;
   compare(password: string, hash: string): Promise<boolean>;
   log(e: LogEvent): Promise<unknown>;
 }
@@ -21,7 +25,7 @@ export async function credentialsAuthorize(
   const password = String(creds?.password ?? "");
   if (!email || !password) return null;
 
-  const user = await deps.findUser(email);
+  const user = await deps.findUser(email, await deps.site());
   if (!user) {
     await deps.log({
       source: "auth",

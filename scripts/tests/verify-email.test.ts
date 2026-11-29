@@ -45,6 +45,7 @@ function world() {
   const verifiedNow = new Set<string>();
   const users = structuredClone(ACCOUNTS);
   const deps: VerifyDeps = {
+    site: async () => "reception",
     consume: async ({ bucket, accountId, windowMs, perAccount, global }) => {
       const { result, next } = decideRateLimit(ledgers.get(bucket) ?? {}, accountId, clock.now, { windowMs, perAccount, global });
       ledgers.set(bucket, next);

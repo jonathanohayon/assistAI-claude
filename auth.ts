@@ -57,7 +57,9 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
     signIn: async ({ account, profile }) => googleSignIn({ account, profile }, await cookies()),
     // Sign-in binds the token to the account's current password (pwfp);
     // every later request re-reads the row and a password clear / set /
-    // change ends every older session: lib/auth/session-jwt.ts.
+    // change ends every older session: lib/auth/session-jwt.ts. SITE2: both
+    // reads are within currentSite(), so a token whose account is on
+    // another site ends the session.
     jwt: (params) => sessionJwt(params, sessionJwtDeps),
     session: ({ session, token }) => {
       if (token.sub) session.user.id = token.sub;

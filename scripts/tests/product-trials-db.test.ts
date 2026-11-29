@@ -240,7 +240,7 @@ async function main() {
     let i = 0;
     for (const [door, env, wantTrials] of doors) {
       const email = `signup${i++}@trials.example.test`;
-      const created = await provisionTenant({ email, displayName: "Mock", plan: "premium", locale: "fr", emailVerified: false, passwordHash: "x", door }, { env });
+      const created = await provisionTenant({ email, displayName: "Mock", plan: "premium", locale: "fr", emailVerified: false, passwordHash: "x", door, site: "reception" }, { env });
       const [u] = await rows<{ products: unknown; status: string }>(sql`SELECT products, subscription_status AS status FROM users WHERE id = ${created.id}`);
       assert.deepEqual(u.products, { base: "reception_multi", addons: [] }, `door ${door}: base reception_multi`);
       assert.equal(u.status, "trialing", `door ${door}: the sign-up trial is unchanged`);
@@ -398,7 +398,7 @@ async function main() {
     for (const l of failLogs) assert.doesNotMatch(l, /@|trials\.example|product_notify/, "error class only, no PII or query text");
     // … and through the seam (a writer that throws).
     const viaSeam = await provisionTenant(
-      { email: "n-seam@trials.example.test", displayName: "Mock", plan: "premium", locale: "fr", emailVerified: false, passwordHash: "x", door: "sales" },
+      { email: "n-seam@trials.example.test", displayName: "Mock", plan: "premium", locale: "fr", emailVerified: false, passwordHash: "x", door: "sales", site: "reception" },
       {
         env: {},
         recordNotify: async () => {
@@ -413,7 +413,7 @@ async function main() {
     // a concurrent re-record for that account stays one row.
     const race = await Promise.allSettled(
       [0, 1, 2].map(() =>
-        provisionTenant({ email: "n-race@trials.example.test", displayName: "Mock", plan: "premium", locale: "fr", emailVerified: false, passwordHash: "x", door: "sales" }, { env: {} }),
+        provisionTenant({ email: "n-race@trials.example.test", displayName: "Mock", plan: "premium", locale: "fr", emailVerified: false, passwordHash: "x", door: "sales", site: "reception" }, { env: {} }),
       ),
     );
     assert.equal(race.filter((r) => r.status === "fulfilled").length, 1, "one creation wins (unique email)");

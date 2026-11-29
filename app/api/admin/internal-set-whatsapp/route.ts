@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { internalSiteParam, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
@@ -15,11 +16,17 @@ export async function POST(req: NextRequest) {
 
   const parsed = await parseJsonBody<{
     email?: string;
+    /** SITE2: the site `email` is looked up on (default "reception"). */
+    site?: string;
     userId?: string;
     ownerWhatsapp?: string;
   }>(req);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+  const site = internalSiteParam(body.site);
+  if (!site) {
+    return NextResponse.json({ error: "site invalide (reception|leads|vox)" }, { status: 400 });
+  }
 
   if (!body.ownerWhatsapp) {
     return NextResponse.json(
@@ -34,7 +41,7 @@ export async function POST(req: NextRequest) {
     const [u] = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, body.email.toLowerCase()))
+      .where(siteEmailMatch(site, body.email.toLowerCase()))
       .limit(1);
     if (!u) {
       return NextResponse.json({ error: "user introuvable" }, { status: 404 });

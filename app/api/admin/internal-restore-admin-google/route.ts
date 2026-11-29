@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { internalSiteParam, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { sealForStorage } from "@/lib/crypto/unreadable-secret";
@@ -24,6 +25,11 @@ export async function GET(req: NextRequest) {
   if (!email) {
     return NextResponse.json({ error: "email requis" }, { status: 400 });
   }
+  // SITE2: ?site= (default "reception").
+  const site = internalSiteParam(req.nextUrl.searchParams.get("site"));
+  if (!site) {
+    return NextResponse.json({ error: "site invalide (reception|leads|vox)" }, { status: 400 });
+  }
   const [u] = await db
     .select({
       id: users.id,
@@ -34,7 +40,7 @@ export async function GET(req: NextRequest) {
       googleSheetId: users.googleSheetId,
     })
     .from(users)
-    .where(eq(users.email, email))
+    .where(siteEmailMatch(site, email))
     .limit(1);
   if (!u) return NextResponse.json({ error: "user introuvable" }, { status: 404 });
   const phones = await db
@@ -70,6 +76,8 @@ export async function POST(req: NextRequest) {
 
   const parsed = await parseJsonBody<{
     email?: string;
+    /** SITE2: the site `email` is looked up on (default "reception"). */
+    site?: string;
     userId?: string;
     phoneNumber?: string;
     label?: string;
@@ -79,13 +87,17 @@ export async function POST(req: NextRequest) {
   }>(req);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+  const site = internalSiteParam(body.site);
+  if (!site) {
+    return NextResponse.json({ error: "site invalide (reception|leads|vox)" }, { status: 400 });
+  }
 
   let userId = body.userId;
   if (!userId && body.email) {
     const [u] = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, body.email.toLowerCase()))
+      .where(siteEmailMatch(site, body.email.toLowerCase()))
       .limit(1);
     if (!u) {
       return NextResponse.json({ error: "user introuvable" }, { status: 404 });

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { internalSiteParam, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
@@ -12,7 +13,8 @@ import { users } from "@/lib/db/schema";
 // hors Stripe) qu'on veut sortir du gate trial.
 //
 // Body :
-//   { email?, userId?, status?, plan?, clearTrialDates? }
+//   { email?, site?, userId?, status?, plan?, clearTrialDates? }
+// - site : the site `email` is looked up on (SITE2, default "reception")
 // - status : 'trialing' | 'active' | 'expired' | 'cancelled'
 // - plan : 'whatsapp' | 'global' | 'premium' (legacy 'essential' accepté)
 // - clearTrialDates : true → met trial_ends_at + trial_warning_sent_at à
@@ -24,6 +26,8 @@ export async function POST(req: NextRequest) {
 
   const parsed = await parseJsonBody<{
     email?: string;
+    /** SITE2: the site `email` is looked up on (default "reception"). */
+    site?: string;
     userId?: string;
     status?: string;
     plan?: string;
@@ -31,13 +35,17 @@ export async function POST(req: NextRequest) {
   }>(req);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+  const site = internalSiteParam(body.site);
+  if (!site) {
+    return NextResponse.json({ error: "site invalide (reception|leads|vox)" }, { status: 400 });
+  }
 
   let userId = body.userId;
   if (!userId && body.email) {
     const [u] = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, body.email.toLowerCase()))
+      .where(siteEmailMatch(site, body.email.toLowerCase()))
       .limit(1);
     if (!u) {
       return NextResponse.json({ error: "email introuvable" }, { status: 404 });

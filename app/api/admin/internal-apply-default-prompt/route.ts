@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { internalSiteParam, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
@@ -15,7 +16,8 @@ import { SETTING_KEYS, getOnboardingGreetingByPlan, getOnboardingTemplateByPlan,
 // lib/neutral-seed.ts — no customer's business fact). Gated by
 // INTERNAL_SECRET. Running it rewrites that tenant's agent: an ops action.
 //
-// POST { email?: string; userId?: string; clearGlobal?: boolean }
+// POST { email?: string; site?: "reception"|"leads"|"vox"; userId?: string; clearGlobal?: boolean }
+// SITE2: `email` is looked up on `site` (default "reception").
 // clearGlobal=true also wipes the admin app_settings.global_instructions
 // (which is prepended to every tenant prompt by /api/agent/config) — useful
 // when an outdated global block is shadowing the new canonical persona.
@@ -25,11 +27,17 @@ export async function POST(req: NextRequest) {
 
   const parsed = await parseJsonBody<{
     email?: string;
+    /** SITE2: the site `email` is looked up on (default "reception"). */
+    site?: string;
     userId?: string;
     clearGlobal?: boolean;
   }>(req);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
+  const site = internalSiteParam(body.site);
+  if (!site) {
+    return NextResponse.json({ error: "site invalide (reception|leads|vox)" }, { status: 400 });
+  }
 
   let userId = body.userId;
   let resolvedUser: { id: string; subscriptionPlan: string; locale: string } | null = null;
@@ -44,7 +52,7 @@ export async function POST(req: NextRequest) {
     const [u] = await db
       .select({ id: users.id, subscriptionPlan: users.subscriptionPlan, locale: users.locale })
       .from(users)
-      .where(eq(users.email, body.email.toLowerCase()))
+      .where(siteEmailMatch(site, body.email.toLowerCase()))
       .limit(1);
     if (u) resolvedUser = u;
   }
