@@ -183,8 +183,11 @@ async function main() {
   // sent to HYP (it used to hand HYP "undefined/api/…": charged, never
   // activated). The legacy body, as a trialing account would send it.
   {
+    // The legacy checkout must be OPEN here (PLAN_CHECKOUT closes it first
+    // otherwise), so this section isolates the base check.
     const saved = process.env.APP_URL;
     delete process.env.APP_URL;
+    process.env.PLAN_CHECKOUT = "on";
     as(R1);
     const ordersBefore = (await orders(R1)).length;
     const hypBefore = mock.hypRequests.length;
@@ -194,6 +197,7 @@ async function main() {
     assert.equal((await orders(R1)).length, ordersBefore, "no base → no order row");
     assert.equal(mock.hypRequests.length, hypBefore, "no base → HYP never called");
     process.env.APP_URL = saved;
+    delete process.env.PLAN_CHECKOUT;
     console.log("ok: 1a. no public base → 503 payment_base_unavailable, no order row, HYP never called");
   }
 
