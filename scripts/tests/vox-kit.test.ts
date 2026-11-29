@@ -99,7 +99,10 @@ assert.deepEqual(core, {
 const media = [...css.matchAll(/@media\s*\(([^)]*width[^)]*)\)/g)].map((m) => m[1].replace(/\s+/g, ""));
 assert.ok(media.length > 0);
 for (const m of media) assert.match(m, /^(min-width:56\.25rem|max-width:56\.249rem)$/, `breakpoint ${m}`);
-assert.match(css, /--breakpoint-md: 56\.25rem;/);
+assert.match(css, /--breakpoint-wide: 56\.25rem;/);
+// Not a Tailwind default name (sm/md/lg/xl/2xl): today's build scans this repo and
+// would emit its own value for a default breakpoint named in vox files.
+assert.deepEqual([...css.matchAll(/--breakpoint-([a-z0-9]+)\s*:/g)].map((m) => m[1]), ["wide"]);
 // Square everywhere; only dots and the knob are round.
 assert.deepEqual([...css.matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--vx-radius(-dot)?\)$/.test(v)), [], "radii via tokens");
 assert.match(css, /--vx-radius: 0;/);
@@ -286,7 +289,7 @@ assert.equal(hexOffenders(F("app/vox-site/vox.css", `a{color:#1a1fc2}`)).length,
 for (const bad of ["a{padding-left:1px}", "a{margin-right:0}", "a{left:0}", "a{ right: 2px }", "a{text-align:left}", "a{float:right}", "a{border-left:1px solid}", "a{border-top-right-radius:2px}"]) {
   assert.equal(physicalOffenders(F("app/vox-site/vox.css", bad)).length, 1, `physical css mutant ${bad}`);
 }
-for (const bad of [`<p className="vx:ml-2"/>`, `<p className="vx:md:pr-4"/>`, `<p className="vx:text-left"/>`, `<p className="vx:left-0"/>`, `<p className="vx:-mr-1"/>`, `<p style={{ marginLeft: 4 }}/>`, `<p style={{ left: 0 }}/>`, `<p className="vx:rounded-l"/>`]) {
+for (const bad of [`<p className="vx:ml-2"/>`, `<p className="vx:wide:pr-4"/>`, `<p className="vx:text-left"/>`, `<p className="vx:left-0"/>`, `<p className="vx:-mr-1"/>`, `<p style={{ marginLeft: 4 }}/>`, `<p style={{ left: 0 }}/>`, `<p className="vx:rounded-l"/>`]) {
   assert.equal(physicalOffenders(F("components/vox/X.tsx", bad)).length, 1, `physical tsx mutant ${bad}`);
 }
 assert.equal(physicalOffenders(F("app/vox-site/vox.css", ":root{--vx-origin-start: left;} a{inset-inline-start:0;text-align:start}")).length, 0, "logical + the origin value pass");

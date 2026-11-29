@@ -4,7 +4,7 @@
  * scripts/tests/vox-kit.test.ts). Today's site never loads this file.
  *
  * Tailwind scoping:
- *  - prefix(vx): every vox utility is written `vx:flex`, `vx:md:ps-6`… The
+ *  - prefix(vx): every vox utility is written `vx:flex`, `vx:wide:ps-6`… The
  *    Tailwind build of today's site (app/globals.css, automatic source
  *    detection) does see components/vox, but `vx:` is not a variant there, so
  *    no vox class can add a single rule to today's CSS.
@@ -167,7 +167,9 @@
   --spacing-gutter: var(--vx-gutter);
   --spacing-gap: var(--vx-gap);
 
-  --breakpoint-md: 56.25rem;
+  /* Not "md": today's Tailwind (app/globals.css) scans this repo for
+     theme variable names and would then emit its own default "md" value. */
+  --breakpoint-wide: 56.25rem;
 }
 
 /* ── 3. Base ─────────────────────────────────────────────────────────────── */
@@ -477,7 +479,7 @@
   .vx-btn--ghost {
     background: transparent;
     color: inherit;
-    padding-inline: 4px;
+    padding-inline: 0;
     text-decoration: underline;
     text-decoration-thickness: 2px;
     text-underline-offset: 5px;
@@ -529,6 +531,7 @@
   /* field (C3 .field: white field, 1 px ultramarine) */
   .vx-field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     max-width: 26rem;
   }
@@ -932,7 +935,10 @@
     white-space: pre;
     overflow-x: auto;
     tab-size: 2;
-    max-width: 100%;
+    /* contributes no min-content width, then fills: a long line scrolls
+       inside the block instead of widening its grid or flex parent */
+    width: 0;
+    min-width: 100%;
   }
   .vx-code__c {
     color: var(--vx-lilac);

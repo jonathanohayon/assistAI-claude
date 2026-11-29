@@ -34,13 +34,13 @@ export default async function VoxHome({
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
   return (
-    <section className="vx:pt-9 vx:pb-12 vx:md:pt-11 vx:md:pb-13" aria-labelledby="vx-hero-title">
+    <section className="vx:pt-9 vx:pb-12 vx:wide:pt-11 vx:wide:pb-13" aria-labelledby="vx-hero-title">
       <div className="vx-wrap">
         <h1 id="vx-hero-title" className="vx:text-display-xl vx:max-w-[13.2em]">
           {t("home.title")}
         </h1>
         <div className="vx-grid vx:mt-9 vx:gap-y-9 vx:items-start">
-          <div className="vx:md:col-start-1 vx:md:col-end-6">
+          <div className="vx:wide:col-start-1 vx:wide:col-end-6">
             <p className="vx:text-lede vx:max-w-[34em] vx:m-0">{t("home.lede")}</p>
             <div className="vx:flex vx:flex-wrap vx:items-center vx:gap-x-6 vx:gap-y-3 vx:mt-6">
               <Button href={voxHref(locale, "signup")}>{t("home.cta")}</Button>
@@ -49,7 +49,7 @@ export default async function VoxHome({
               </Button>
             </div>
           </div>
-          <figure className="vx:m-0 vx:md:col-start-7 vx:md:col-end-13">
+          <figure className="vx:m-0 vx:wide:col-start-7 vx:wide:col-end-13">
             <SpecTable
               label={t("home.limitsLabel")}
               head={{ key: t("home.limitsHead.key"), value: t("home.limitsHead.value"), meta: t("home.limitsHead.meta") }}
