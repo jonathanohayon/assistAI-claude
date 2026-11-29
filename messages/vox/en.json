@@ -75,11 +75,11 @@
       "start": "POST sent to your agent",
       "zero": "start",
       "hold": "holding line, if your agent has not answered yet",
-      "holdValue": "1.5 s",
+      "holdValue": "1.5 s",
       "voice": "response limit when Tamara only lends her voice",
-      "voiceValue": "2 s",
+      "voiceValue": "2 s",
       "lead": "response limit when Tamara leads the conversation",
-      "leadValue": "2.5 s"
+      "leadValue": "2.5 s"
     },
     "tech": {
       "rail": "Technology",
@@ -176,7 +176,7 @@
       "engineNote": "among several providers",
       "hold": "Holding line",
       "holdValue": "your text",
-      "holdNote": "said after 1.5 s without an answer from the agent",
+      "holdNote": "said after 1.5 s without an answer from the agent",
       "limit": "Response limit",
       "limitLead": "when Tamara leads,",
       "limitVoice": "when she lends her voice",
@@ -187,7 +187,7 @@
       "secretValue": "generated per agent",
       "secretNote": "rotated on demand",
       "onOff": "On, off",
-      "caption": "The number is assigned. The response limit is the only setting we keep fixed: on the phone, a silence longer than 2.5 s is heard.",
+      "caption": "The number is assigned. The response limit is the only setting we keep fixed: on the phone, a silence longer than 2.5 s is heard.",
       "side": "Two agents of the same account can have two voices, two engines and two different roles."
     },
     "modes": {
@@ -195,8 +195,8 @@
       "title": "Tamara leads, or Tamara lends her voice",
       "leadText": "She greets, follows up and rephrases. When she needs an answer, she asks your agent in the question field.",
       "voiceText": "Each of the caller's sentences goes to your agent in the caller_said field. Tamara says its answer word for word.",
-      "leadLimit": "response limit: 2.5 s",
-      "voiceLimit": "response limit: 2 s",
+      "leadLimit": "response limit: 2.5 s",
+      "voiceLimit": "response limit: 2 s",
       "who": {
         "caller": "caller",
         "toAgent": "to the agent",
@@ -221,7 +221,7 @@
       "request": "request, on every turn",
       "requestMeta": "POST",
       "response": "expected response",
-      "responseMeta": "HTTP {status}, within 2.5 s (2 s voice only)",
+      "responseMeta": "HTTP {status}, within 2.5 s (2 s voice only)",
       "verify": "check the signature (Node)",
       "verifyMeta": "before JSON.parse",
       "fieldsLabel": "Request fields",
@@ -270,7 +270,7 @@
       },
       "ruleCaption": "What Tamara does while she waits: the contract's limits, not measured times.",
       "knownTitle": "a limit to know",
-      "known": "2.5 s is short for an agent that chains several tool calls. Measure its response time before you give it a number. This limit cannot be changed."
+      "known": "2.5 s is short for an agent that chains several tool calls. Measure its response time before you give it a number. This limit cannot be changed."
     },
     "pricing": {
       "rail": "Pricing",

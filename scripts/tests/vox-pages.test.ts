@@ -110,7 +110,7 @@ async function main() {
   assert.equal(VOX_LIMITS.leadSeconds, CLIENT_AGENT_TEST_BUDGET_MS / 1000);
   assert.equal(VOX_LIMITS.voiceSeconds, WORKER_VOICE_BUDGET_MS / 1000);
   assert.equal(VOX_LIMITS.holdSeconds, 1.5, "the holding line limit (VP contract value)");
-  const parse = (v: string) => Number(v.replace(" s", "").replace(",", "."));
+  const parse = (v: string) => Number(v.replace(/\s+s$/, "").replace(",", "."));
   for (const l of VOX_LOCALES) {
     const L = VOX_MESSAGES[l].Vox.limits;
     assert.deepEqual([parse(L.holdValue), parse(L.voiceValue), parse(L.leadValue)], [VOX_LIMITS.holdSeconds, VOX_LIMITS.voiceSeconds, VOX_LIMITS.leadSeconds], `${l}: copy limits = code limits`);

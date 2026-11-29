@@ -1171,6 +1171,12 @@
     gap: 14px 24px;
     margin-block-start: 24px;
   }
+  /* a text link beside a button is a 44 px target too (v1 decision 12) */
+  .vx-acts .vx-lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
   .vx-note {
     margin: 0;
     font-size: 0.9375rem;

@@ -82,8 +82,8 @@ export function fontSizesPx(css: string): { decl: string; px: number }[] {
 // counts and numbers (§ n, fig. n, R1…, the agent count) are ICU arguments
 // filled from code, so the copy itself carries no other digit.
 const LIMITS_BY_LOCALE: Record<string, RegExp> = {
-  fr: /(?<![\d,.])(?:1,5|2,5|2) s\b/g,
-  en: /(?<![\d,.])(?:1\.5|2\.5|2) s\b/g,
+  fr: /(?<![\d,.])(?:1,5|2,5|2)[ \u00a0]s\b/g,
+  en: /(?<![\d,.])(?:1\.5|2\.5|2)[ \u00a0]s\b/g,
 };
 // Names that contain a digit and are not figures.
 const DIGIT_NAMES = /\b(?:n8n|HMAC-SHA256|SHA-?256)\b/g;

@@ -75,11 +75,11 @@
       "start": "POST envoyé à votre agent",
       "zero": "départ",
       "hold": "phrase d'attente, si votre agent n'a pas encore répondu",
-      "holdValue": "1,5 s",
+      "holdValue": "1,5 s",
       "voice": "limite de réponse si Tamara prête seulement sa voix",
-      "voiceValue": "2 s",
+      "voiceValue": "2 s",
       "lead": "limite de réponse si Tamara mène la conversation",
-      "leadValue": "2,5 s"
+      "leadValue": "2,5 s"
     },
     "tech": {
       "rail": "Technologie",
@@ -176,7 +176,7 @@
       "engineNote": "parmi plusieurs fournisseurs",
       "hold": "Phrase d'attente",
       "holdValue": "votre texte",
-      "holdNote": "dit après 1,5 s sans réponse de l'agent",
+      "holdNote": "dit après 1,5 s sans réponse de l'agent",
       "limit": "Limite de réponse",
       "limitLead": "si Tamara mène,",
       "limitVoice": "si elle prête sa voix",
@@ -187,7 +187,7 @@
       "secretValue": "généré par agent",
       "secretNote": "rotation à la demande",
       "onOff": "Marche, arrêt",
-      "caption": "Le numéro est attribué. La limite de réponse est le seul réglage que nous gardons fixe : au téléphone, un silence de plus de 2,5 s s'entend.",
+      "caption": "Le numéro est attribué. La limite de réponse est le seul réglage que nous gardons fixe : au téléphone, un silence de plus de 2,5 s s'entend.",
       "side": "Deux agents du même compte peuvent avoir deux voix, deux moteurs et deux rôles différents."
     },
     "modes": {
@@ -195,8 +195,8 @@
       "title": "Tamara mène, ou Tamara prête sa voix",
       "leadText": "Elle accueille, relance et reformule. Quand il lui faut une réponse, elle la demande à votre agent dans le champ question.",
       "voiceText": "Chaque phrase de l'appelant part chez votre agent dans le champ caller_said. Tamara prononce sa réponse mot pour mot.",
-      "leadLimit": "limite de réponse : 2,5 s",
-      "voiceLimit": "limite de réponse : 2 s",
+      "leadLimit": "limite de réponse : 2,5 s",
+      "voiceLimit": "limite de réponse : 2 s",
       "who": {
         "caller": "appelant",
         "toAgent": "vers l'agent",
@@ -221,7 +221,7 @@
       "request": "requête, à chaque tour",
       "requestMeta": "POST",
       "response": "réponse attendue",
-      "responseMeta": "HTTP {status}, sous 2,5 s (2 s en voix seule)",
+      "responseMeta": "HTTP {status}, sous 2,5 s (2 s en voix seule)",
       "verify": "vérifier la signature (Node)",
       "verifyMeta": "avant JSON.parse",
       "fieldsLabel": "Champs de la requête",
@@ -270,7 +270,7 @@
       },
       "ruleCaption": "Ce que Tamara fait pendant l'attente : les limites du contrat, pas des temps mesurés.",
       "knownTitle": "limite à connaître",
-      "known": "2,5 s, c'est court pour un agent qui enchaîne plusieurs appels d'outils. Mesurez son temps de réponse avant de lui brancher un numéro. Ce délai ne se règle pas."
+      "known": "2,5 s, c'est court pour un agent qui enchaîne plusieurs appels d'outils. Mesurez son temps de réponse avant de lui brancher un numéro. Ce délai ne se règle pas."
     },
     "pricing": {
       "rail": "Tarifs",
