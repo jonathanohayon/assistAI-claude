@@ -22,6 +22,8 @@ import {
 import { CODE_TTL_MS, decideConfirm, hashCode, valueKey, type ConfirmError, type StoredCode } from "@/lib/contact-code";
 import { db } from "@/lib/db";
 import { agentConfigs, contactConfirmationCodes, users } from "@/lib/db/schema";
+import { accountSite } from "@/lib/site-url";
+import type { Site } from "@/lib/sites";
 
 // ::jsonb cast: postgres-js would serialise the object as text otherwise.
 const jsonb = (v: unknown) => sql`${JSON.stringify(v)}::jsonb`;
@@ -41,12 +43,14 @@ export interface ContactForCode {
   record: unknown;
   /** users.locale of the account. */
   locale: string | null;
+  /** SITE4: users.site of the account (the code e-mail's sender and brand). */
+  site: Site;
 }
 
 /** null = the account has no agent config. */
 export async function loadContactForCode(userId: string, kind: ContactKind): Promise<ContactForCode | null> {
   const [row] = await db
-    .select({ ...contactColumns, locale: users.locale })
+    .select({ ...contactColumns, locale: users.locale, site: users.site })
     .from(agentConfigs)
     .innerJoin(users, eq(users.id, agentConfigs.userId))
     .where(eq(agentConfigs.userId, userId))
@@ -56,6 +60,7 @@ export async function loadContactForCode(userId: string, kind: ContactKind): Pro
     value: normaliseContactValue(kind, contactValuesOf(row)[kind]),
     record: row.contactConfirmations,
     locale: row.locale,
+    site: accountSite(row.site),
   };
 }
 

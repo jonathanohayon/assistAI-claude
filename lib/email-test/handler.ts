@@ -24,12 +24,15 @@ import {
   type RateScope,
 } from "@/lib/email-test/policy";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import type { Site } from "@/lib/sites";
 
 export interface EmailTestAccount {
   loginEmail: string;
   /** Saved owner recap address ("" when none); also an allowed recipient. */
   ownerRecapEmail: string;
   displayName: string | null;
+  /** SITE4: the account's site (users.site): the test e-mail's sender and brand. */
+  site: Site;
 }
 
 export interface EmailTestSendResult {
@@ -46,7 +49,7 @@ export interface EmailTestDeps {
   loadAccount(userId: string): Promise<EmailTestAccount | null>;
   /** Counts the attempt for this account (consumeRateLimit, bucket "email_test"). */
   claim(userId: string): Promise<RateLimitResult>;
-  send(to: string, opts: { personName?: string | null; locale?: string | null }): Promise<EmailTestSendResult>;
+  send(to: string, opts: { personName?: string | null; locale?: string | null; site: Site }): Promise<EmailTestSendResult>;
   log(ev: LogEvent): Promise<void>;
   /** Values to redact from logged provider errors. */
   secrets(): string[];
@@ -107,7 +110,7 @@ export async function handleEmailTest(req: NextRequest, deps: EmailTestDeps): Pr
   try {
     // No personName: displayName is the business name and the login e-mail is
     // not a name; the mail greets with no name (lib/email-greeting.ts).
-    result = await deps.send(recipient, { locale });
+    result = await deps.send(recipient, { locale, site: account.site });
   } catch (e) {
     result = { ok: false, error: sanitizeProviderError(e, deps.secrets()) };
   }

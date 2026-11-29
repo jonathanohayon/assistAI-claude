@@ -1,17 +1,12 @@
-import { randomBytes } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { NextRequest } from "next/server";
 
 import { requireSession } from "@/lib/api/auth-guards";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
 import { getOAuthClient } from "@/lib/google";
-
-// Chemin de retour sûr : interne uniquement (commence par "/" mais pas "//"
-// ni "/\\") → évite un open-redirect via le param returnTo.
-function safeReturnTo(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
-    return "/onboarding";
-  }
-  return raw;
-}
+import { GOOGLE_OAUTH_SCOPES, handleGoogleOAuthStart } from "@/lib/google-oauth-start";
+import { accountSite } from "@/lib/site-url";
 
 // Initiate Google OAuth for the currently logged-in tenant. We embed the
 // user id in the OAuth `state` so the callback can attribute the resulting
@@ -19,31 +14,22 @@ function safeReturnTo(raw: string | null): string {
 // revenir après le callback (ex: depuis la tuile CRM → "/dashboard/crm").
 //
 // Redirect URI must point to /api/onboarding/google/callback and be
-// whitelisted in the Google OAuth client config (Cloud Console).
+// whitelisted in the Google OAuth client config (Cloud Console). SITE4: the
+// Calendar OAuth is reception-only (lib/google-oauth-start.ts): a vox / leads
+// account gets 403 calendar_not_available before any redirect to Google.
 export async function GET(req: NextRequest) {
-  const guard = await requireSession();
-  if (!guard.ok) return guard.response;
-
-  const returnTo = safeReturnTo(req.nextUrl.searchParams.get("returnTo"));
-
-  // Random state seeded with the user id. The callback verifies the seed
-  // matches by base64-encoding the userId and comparing.
-  const nonce = randomBytes(8).toString("hex");
-  const state = Buffer.from(
-    JSON.stringify({ uid: guard.userId, n: nonce, rt: returnTo }),
-  ).toString("base64url");
-
-  const oauth = getOAuthClient();
-  const url = oauth.generateAuthUrl({
-    access_type: "offline",
-    prompt: "consent", // force refresh_token even if already authorized once
-    scope: [
-      "https://www.googleapis.com/auth/calendar",
-      "https://www.googleapis.com/auth/spreadsheets",
-      "https://www.googleapis.com/auth/drive.metadata.readonly",
-    ],
-    state,
+  return handleGoogleOAuthStart(req.nextUrl.searchParams.get("returnTo"), {
+    session: requireSession,
+    siteOf: async (userId) => {
+      const [u] = await db.select({ site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
+      return u ? accountSite(u.site) : null;
+    },
+    authUrl: (state) =>
+      getOAuthClient().generateAuthUrl({
+        access_type: "offline",
+        prompt: "consent", // force refresh_token even if already authorized once
+        scope: GOOGLE_OAUTH_SCOPES,
+        state,
+      }),
   });
-
-  return NextResponse.redirect(url);
 }

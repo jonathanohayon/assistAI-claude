@@ -31,6 +31,9 @@ import { greetingName } from "@/lib/email-greeting";
 import type { OrderLine } from "@/lib/order-lines";
 import { renderOrderConfirmationEmail, type OrderEmailKey } from "@/lib/order-email";
 import { renderRenewalReminderEmail, type ReminderInput, type ReminderKey } from "@/lib/renewal-reminder";
+import { brandTranslator, senderForSite, siteBrand } from "@/lib/site-email";
+import { siteBaseUrl } from "@/lib/site-url";
+import type { Site } from "@/lib/sites";
 
 const FROM_DEFAULT = "Tamara <onboarding@resend.dev>";
 const SUPPORTED_LOCALES = ["fr", "he", "en"] as const;
@@ -69,6 +72,28 @@ const getResend = (): Resend | null => {
   return resendClient;
 };
 
+// SITE4: every account e-mail takes the ACCOUNT's site (users.site, passed by
+// the caller from the user row): its links (lib/site-url.ts siteBaseUrl), its
+// sender and its brand (lib/site-email.ts). Reception is byte-identical to
+// before SITE4; a vox / leads e-mail without its own sender is refused.
+
+/** A translator of one e-mail namespace (untyped keys, as before). */
+type EmailT = {
+  (key: string, vars?: Record<string, unknown>): string;
+  markup(key: string, vars?: Record<string, unknown>): string;
+};
+
+/** getTranslations for an account e-mail, carrying the site's brand (reception: the translator itself). */
+async function emailT(locale: EmailLocale, namespace: string, site: Site): Promise<EmailT> {
+  const t = (await getTranslations({ locale, namespace })) as unknown as EmailT;
+  const call = brandTranslator(t, site);
+  if (call === t) return t;
+  return Object.assign(call, { markup: brandTranslator(t.markup.bind(t), site) });
+}
+
+/** The result of a vox / leads e-mail refused for want of its own sender (nothing sent). */
+const SITE_SENDER_REFUSED: SendResult = { ok: false, error: "site_sender_not_configured" };
+
 export interface SendResult {
   ok: boolean;
   id?: string;
@@ -82,12 +107,15 @@ export interface SendResult {
 export async function sendVerificationEmail(
   to: string,
   code: string,
-  rawLocale?: string | null,
+  rawLocale: string | null | undefined,
+  /** SITE4: the account's site (users.site). */
+  site: Site,
 ): Promise<SendResult> {
   const locale = normalizeLocale(rawLocale);
-  const t = await getTranslations({ locale, namespace: "Email.verification" });
+  const t = await emailT(locale, "Email.verification", site);
+  const from = await senderForSite(site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "verification");
+  if (!from) return SITE_SENDER_REFUSED;
   const client = getResend();
-  const from = process.env.EMAIL_FROM ?? FROM_DEFAULT;
   const subject = t("subject", { code });
 
   if (!client) {
@@ -153,12 +181,16 @@ export async function sendTrialWarningEmail(
     locale?: string | null;
     /** The real whole days left (0 = ends today), lib/trial-end-email.ts trialWarningDays. Default: the configured warning lead. */
     warningDays?: number;
+    /** SITE4: the account's site (users.site). */
+    site: Site;
   },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
-  const t = await getTranslations({ locale, namespace: "Email.trialWarning" });
+  const t = await emailT(locale, "Email.trialWarning", opts.site);
+  const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "trial_warning");
+  if (!from) return SITE_SENDER_REFUSED;
+  const base = siteBaseUrl(opts.site);
   const client = getResend();
-  const from = process.env.EMAIL_FROM ?? FROM_DEFAULT;
   const minutes = Math.max(1, opts.minutesLeft);
   const copy = { ...TRIAL_END_COPY_VALUES, warningDays: opts.warningDays ?? TRIAL_END_COPY_VALUES.warningDays };
   // Sent 2 days before the trial ends (2026-11: the account is then PAUSED,
@@ -195,7 +227,7 @@ export async function sendTrialWarningEmail(
     `${t("textBullet", copy)}\n` +
     `  • ${t("actionLineText")}\n` +
     `  • ${phoneLineText}\n\n` +
-    `https://aitamara.com/dashboard/billing\n\n` +
+    `${base}/dashboard/billing\n\n` +
     `${t("footerText")}\n\n` +
     t("signature");
 
@@ -212,7 +244,7 @@ export async function sendTrialWarningEmail(
         ${t("actionLineHtml")}
       </p>
       <p style="margin:0 0 24px;">
-        <a href="https://aitamara.com/dashboard/billing" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
+        <a href="${base}/dashboard/billing" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
         </a>
       </p>
@@ -239,12 +271,19 @@ export async function sendTrialWarningEmail(
 // ──────────────────────────────────────────────────────────────────────
 export async function sendTrialDeletedEmail(
   to: string,
-  opts: { phoneNumber?: string | null; locale?: string | null },
+  opts: {
+    phoneNumber?: string | null;
+    locale?: string | null;
+    /** SITE4: the account's site (users.site). */
+    site: Site;
+  },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
-  const t = await getTranslations({ locale, namespace: "Email.trialDeleted" });
+  const t = await emailT(locale, "Email.trialDeleted", opts.site);
+  const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "trial_paused");
+  if (!from) return SITE_SENDER_REFUSED;
+  const base = siteBaseUrl(opts.site);
   const client = getResend();
-  const from = process.env.EMAIL_FROM ?? FROM_DEFAULT;
   const subject = t("subject");
   const phoneLine = opts.phoneNumber
     ? t("phoneLineWithPhone", { ...TRIAL_END_COPY_VALUES, phone: ltrIsolate(opts.phoneNumber) })
@@ -264,7 +303,7 @@ export async function sendTrialDeletedEmail(
     `${t("introText")}\n\n` +
     `${phoneLine}\n\n` +
     `${t("actionLine")}\n` +
-    `https://aitamara.com/dashboard/billing\n\n` +
+    `${base}/dashboard/billing\n\n` +
     `${t("footer")}\n\n` +
     t("signature");
   const html = `
@@ -280,7 +319,7 @@ export async function sendTrialDeletedEmail(
         ${t("actionLine")}
       </p>
       <p style="margin:0 0 24px;">
-        <a href="https://aitamara.com/dashboard/billing" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
+        <a href="${base}/dashboard/billing" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
         </a>
       </p>
@@ -315,12 +354,16 @@ export async function sendWelcomeEmail(
     trialEndsAt?: Date | null;
     /** Locale du destinataire — fallback fr si absent. */
     locale?: string | null;
+    /** SITE4: the account's site (users.site). */
+    site: Site;
   },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
-  const t = await getTranslations({ locale, namespace: "Email.welcome" });
+  const t = await emailT(locale, "Email.welcome", opts.site);
+  const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "welcome");
+  if (!from) return SITE_SENDER_REFUSED;
+  const dashboardUrl = `${siteBaseUrl(opts.site)}/dashboard`;
   const client = getResend();
-  const from = process.env.EMAIL_FROM ?? FROM_DEFAULT;
 
   const plan = getLocalizedPlan(locale, opts.planKey);
   const planLabel = plan.name;
@@ -360,7 +403,7 @@ export async function sendWelcomeEmail(
     recos.push({
       title: t("recoCalendarTitle", { n: n++ }),
       body: t("recoCalendarBody"),
-      href: "https://aitamara.com/dashboard",
+      href: dashboardUrl,
     });
   }
   if (opts.features.crm) {
@@ -373,13 +416,13 @@ export async function sendWelcomeEmail(
     recos.push({
       title: t("recoWhatsappTitle", { n: n++ }),
       body: t("recoWhatsappBody"),
-      href: "https://aitamara.com/dashboard",
+      href: dashboardUrl,
     });
   }
   recos.push({
     title: t("recoPersonaTitle", { n: n++ }),
     body: t("recoPersonaBody"),
-    href: "https://aitamara.com/dashboard",
+    href: dashboardUrl,
   });
 
   const subject = t("subject", { phone: ltrIsolate(opts.phoneNumber) });
@@ -473,15 +516,16 @@ export async function sendSubscriptionConfirmationEmail(
     /** The person's own name; never the business name (lib/email-greeting.ts). */
     personName?: string | null;
     locale?: string | null;
+    /** SITE4: the account's site (users.site). */
+    site: Site;
   },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
-  const t = await getTranslations({
-    locale,
-    namespace: "Email.subscriptionConfirmation",
-  });
+  const t = await emailT(locale, "Email.subscriptionConfirmation", opts.site);
+  const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "subscription_confirmation");
+  if (!from) return SITE_SENDER_REFUSED;
+  const base = siteBaseUrl(opts.site);
   const client = getResend();
-  const from = process.env.EMAIL_FROM ?? FROM_DEFAULT;
 
   const plan = getLocalizedPlan(locale, opts.planKey);
   const planLabel = plan.name;
@@ -499,6 +543,7 @@ export async function sendSubscriptionConfirmationEmail(
     : t("helloNoName");
 
   const subject = t("subject", { plan: planLabel });
+  const brand = siteBrand(opts.site);
 
   if (!client) {
     console.warn(
@@ -523,7 +568,7 @@ export async function sendSubscriptionConfirmationEmail(
         features.map((f) => `  • ${f}`).join("\n") +
         `\n\n`
       : "") +
-    `https://aitamara.com/dashboard\n\n` +
+    `${base}/dashboard\n\n` +
     `${t("footer")}\n\n` +
     t("signature");
 
@@ -539,7 +584,7 @@ export async function sendSubscriptionConfirmationEmail(
     <div dir="${dirFor(locale)}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;">
       <div style="background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:36px 32px;text-align:center;border-radius:16px 16px 0 0;">
         <p style="margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;">${t("eyebrow")}</p>
-        <h1 style="margin:0;font-size:28px;font-weight:700;color:#fff;letter-spacing:-0.01em;">Tamara</h1>
+        <h1 style="margin:0;font-size:28px;font-weight:700;color:#fff;letter-spacing:-0.01em;">${brand}</h1>
       </div>
       <div style="padding:32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;">
         <h2 style="font-size:20px;margin:0 0 12px;color:#0e7490;font-weight:700;">✓ ${t("heading")}</h2>
@@ -570,7 +615,7 @@ export async function sendSubscriptionConfirmationEmail(
             : ""
         }
         <p style="margin:24px 0 0;">
-          <a href="https://aitamara.com/dashboard" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
+          <a href="${base}/dashboard" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
             ${t("ctaButton")}
           </a>
         </p>
@@ -603,14 +648,17 @@ export async function sendNotificationTestEmail(
     /** The person's own name; never the business name (lib/email-greeting.ts). */
     personName?: string | null;
     locale?: string | null;
-  } = {},
+    /** SITE4: the account's site (users.site). */
+    site: Site;
+  },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
-  const t = await getTranslations({ locale, namespace: "Email.notificationTest" });
+  const t = await emailT(locale, "Email.notificationTest", opts.site);
   // Tenant-triggered: never from the supplier's default sender (the route
   // already answers 503 not_configured; this is the second lock).
-  const from = configuredEmailSender();
+  const from = await senderForSite(opts.site, () => configuredEmailSender(), "notification_test");
   if (!from) return { ok: false, error: "sender_not_configured" };
+  const brand = siteBrand(opts.site);
   const client = getResend();
   const name = greetingName({ personName: opts.personName });
   const hello = name ? t("hello", { name }) : t("helloNoName");
@@ -640,7 +688,7 @@ export async function sendNotificationTestEmail(
     <div dir="${dirFor(locale)}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;">
       <div style="background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:36px 32px;text-align:center;border-radius:16px 16px 0 0;">
         <p style="margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;">${t("eyebrow")}</p>
-        <h1 style="margin:0;font-size:28px;font-weight:700;color:#fff;letter-spacing:-0.01em;">Tamara</h1>
+        <h1 style="margin:0;font-size:28px;font-weight:700;color:#fff;letter-spacing:-0.01em;">${brand}</h1>
       </div>
       <div style="padding:32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;">
         <h2 style="font-size:20px;margin:0 0 12px;color:#0e7490;font-weight:700;">${t("heading")}</h2>
@@ -680,17 +728,24 @@ export async function sendNotificationTestEmail(
 // ──────────────────────────────────────────────────────────────────────
 export async function sendOwnerRecapEmail(
   to: string,
-  opts: { forOwner: string; fromNumber: string; businessName: string; locale?: string | null },
+  opts: {
+    forOwner: string;
+    fromNumber: string;
+    businessName: string;
+    locale?: string | null;
+    /** SITE4: the tenant's site (users.site). */
+    site: Site;
+  },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
-  const t = await getTranslations({ locale, namespace: "Email.ownerRecap" });
+  const t = await emailT(locale, "Email.ownerRecap", opts.site);
   const { subject, text, html } = renderOwnerRecapEmail(
     { locale, forOwner: opts.forOwner, fromNumber: opts.fromNumber, businessName: opts.businessName },
     (key, vars) => t(key, vars),
   );
   // Tenant-triggered: never from the supplier's default sender
   // (lib/owner-recap-email-send.ts already skips; this is the second lock).
-  const from = configuredEmailSender();
+  const from = await senderForSite(opts.site, () => configuredEmailSender(), "owner_recap");
   if (!from) return { ok: false, error: "sender_not_configured" };
   const client = getResend();
 
@@ -719,12 +774,17 @@ export async function sendOwnerRecapEmail(
 // ──────────────────────────────────────────────────────────────────────
 export async function sendContactCodeEmail(
   to: string,
-  opts: { code: string; locale?: string | null },
+  opts: {
+    code: string;
+    locale?: string | null;
+    /** SITE4: the tenant's site (users.site). */
+    site: Site;
+  },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
-  const t = await getTranslations({ locale, namespace: "Email.contactCode" });
+  const t = await emailT(locale, "Email.contactCode", opts.site);
   const { subject, text, html } = renderContactCodeEmail({ locale, code: opts.code }, (key) => t(key));
-  const from = configuredEmailSender();
+  const from = await senderForSite(opts.site, () => configuredEmailSender(), "contact_code");
   if (!from) return { ok: false, error: "sender_not_configured" };
   const client = getResend();
   if (!client) {
@@ -783,13 +843,14 @@ export async function sendAdminAlertEmail(
 //   no body (the fallback prints the subject only).
 // ──────────────────────────────────────────────────────────────────────
 export async function sendUsageWarningEmail(to: string, input: WarningInput): Promise<SendResult> {
-  const t = await getTranslations({ locale: input.locale, namespace: "Email.usageWarning" });
+  const t = await emailT(input.locale, "Email.usageWarning", input.site);
   const nav = await getTranslations({ locale: input.locale, namespace: "DashboardNav" });
   const { subject, text, html } = renderUsageWarningEmail(input, (key: WarningKey, vars) => t(key, vars), {
     sales: nav("sales"),
     connect: nav("connect"),
   });
-  const from = process.env.EMAIL_FROM ?? FROM_DEFAULT;
+  const from = await senderForSite(input.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "usage_warning");
+  if (!from) return SITE_SENDER_REFUSED;
   const client = getResend();
   if (!client) {
     console.warn(`[email] usage warning not sent (no email key configured), subject: ${subject}`);
@@ -811,15 +872,24 @@ export async function sendUsageWarningEmail(to: string, input: WarningInput): Pr
 // ──────────────────────────────────────────────────────────────────────
 export async function sendOrderConfirmationEmail(
   to: string,
-  opts: { lines: readonly OrderLine[]; period: "monthly" | "annual"; amount: number; currency: string; locale?: string | null },
+  opts: {
+    lines: readonly OrderLine[];
+    period: "monthly" | "annual";
+    amount: number;
+    currency: string;
+    locale?: string | null;
+    /** SITE4: the payer's site (users.site). */
+    site: Site;
+  },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
-  const t = await getTranslations({ locale, namespace: "Email.subscriptionConfirmation" });
+  const t = await emailT(locale, "Email.subscriptionConfirmation", opts.site);
   const { subject, text, html } = renderOrderConfirmationEmail(
-    { lines: opts.lines, period: opts.period, amount: opts.amount, currency: opts.currency, locale },
+    { lines: opts.lines, period: opts.period, amount: opts.amount, currency: opts.currency, locale, site: opts.site },
     (key: OrderEmailKey, vars) => t(key, vars),
   );
-  const from = process.env.EMAIL_FROM ?? FROM_DEFAULT;
+  const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "order_confirmation");
+  if (!from) return SITE_SENDER_REFUSED;
   const client = getResend();
   if (!client) {
     console.warn(`[email] order confirmation not sent (no email key configured), subject: ${subject}`);
@@ -840,9 +910,10 @@ export async function sendOrderConfirmationEmail(
 //   Nothing about it is logged: the fallback prints the subject only.
 // ──────────────────────────────────────────────────────────────────────
 export async function sendRenewalReminderEmail(to: string, input: ReminderInput): Promise<SendResult> {
-  const t = await getTranslations({ locale: input.locale, namespace: "Email.renewalReminder" });
+  const t = await emailT(input.locale, "Email.renewalReminder", input.site);
   const { subject, text, html } = renderRenewalReminderEmail(input, (key: ReminderKey, vars) => t(key, vars));
-  const from = process.env.EMAIL_FROM ?? FROM_DEFAULT;
+  const from = await senderForSite(input.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "renewal_reminder");
+  if (!from) return SITE_SENDER_REFUSED;
   const client = getResend();
   if (!client) {
     console.warn(`[email] renewal reminder not sent (no email key configured), subject: ${subject}`);

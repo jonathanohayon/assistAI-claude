@@ -48,6 +48,8 @@ const end = email.indexOf("export async function", start + 10);
 assert.ok(start >= 0 && end > start, "sendTrialDeletedEmail found");
 const body = email.slice(start, end);
 assert.doesNotMatch(body, /\/signup/, "the paused e-mail never sends the customer to a new sign-up");
-assert.equal((body.match(/https:\/\/aitamara\.com\/dashboard\/billing/g) ?? []).length, 2, "text link + button lead to billing");
+// SITE4: the base is the account's site (lib/site-url.ts siteBaseUrl).
+assert.match(body, /const base = siteBaseUrl\(opts\.site\);/, "the billing link is on the account's site");
+assert.equal((body.match(/\$\{base\}\/dashboard\/billing/g) ?? []).length, 2, "text link + button lead to billing");
 
 console.log("trial-paused-email: ok");

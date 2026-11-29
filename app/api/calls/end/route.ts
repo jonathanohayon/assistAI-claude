@@ -29,6 +29,7 @@ import {
   prependRow,
 } from "@/lib/sheets-helpers";
 import { summarizeCall, summarySignature } from "@/lib/summarize";
+import { accountSite } from "@/lib/site-url";
 import { resolveTenant, resolveTenantByUserId } from "@/lib/tenant";
 import { checkTwilioMessageStatus } from "@/lib/whatsapp";
 
@@ -419,6 +420,7 @@ export async function POST(req: NextRequest) {
     fromNumber,
     recapFeatureOn: tenantFeatures.whatsapp_recap !== false,
     transcriptEntries: transcript.length,
+    site: accountSite(user.site),
   });
 
   await db

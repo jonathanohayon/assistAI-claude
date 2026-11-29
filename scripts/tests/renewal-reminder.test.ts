@@ -75,8 +75,8 @@ const tFor = (locale: ReminderLocale) => {
   const t = createTranslator({ locale, messages: messages[locale], namespace: "Email.renewalReminder" as never });
   return (key: "subject" | "body", vars: { date: string; link: string }) => (t as unknown as (k: string, v: unknown) => string)(key, vars);
 };
-assert.equal(publicAppOrigin({}), "https://aitamara.com");
-assert.equal(publicAppOrigin({ APP_URL: " https://app.example.com/ " }), "https://app.example.com");
+assert.equal(publicAppOrigin("reception", {}), "https://aitamara.com");
+assert.equal(publicAppOrigin("reception", { APP_URL: " https://app.example.com/ " }), "https://app.example.com");
 assert.equal(reminderLocale("he-IL"), "he");
 assert.equal(reminderLocale("de"), "fr");
 assert.equal(reminderLocale(null), "fr");
@@ -92,7 +92,7 @@ for (const locale of ["fr", "he", "en"] as const) {
   const link = reminderBillingUrl(locale, "https://aitamara.com");
   assert.equal(link, `https://aitamara.com/${locale}/dashboard/billing`);
   assert.equal(formatStopDate(STOP, locale), want[locale].date, `${locale} date`);
-  const m = renderRenewalReminderEmail({ locale, paidUntil: STOP, link }, tFor(locale));
+  const m = renderRenewalReminderEmail({ locale, paidUntil: STOP, link, site: "reception" }, tFor(locale));
   assert.equal(m.subject, want[locale].subject, `${locale} subject`);
   assert.equal(m.text, want[locale].body, `${locale} body`);
   assert.ok(m.html.includes(`<a href="${link}"`), `${locale} html has the link`);
@@ -110,6 +110,7 @@ const acct = (n: number, over: Partial<ReminderAccount> = {}): ReminderAccount =
   locale: "fr",
   subscriptionStatus: "active",
   paidUntil: at(2),
+  site: "reception",
   ...over,
 });
 
@@ -176,7 +177,7 @@ const noAddress = (events: LogEvent[]) => {
     assert.deepEqual(r, { enabled: true, candidates: 1, claimed: 1, sent: 1, failed: 0 });
     assert.equal(w.sent.length, 1);
     assert.equal(w.sent[0].to, "owner1@example.com");
-    assert.deepEqual(w.sent[0].input, { locale: "he", paidUntil: at(2), link: "https://aitamara.com/he/dashboard/billing" });
+    assert.deepEqual(w.sent[0].input, { locale: "he", paidUntil: at(2), link: "https://aitamara.com/he/dashboard/billing", site: "reception" });
     assert.equal(w.events.length, 1);
     assert.equal(w.events[0].event, "renewal_reminder_sent");
     noAddress(w.events);
