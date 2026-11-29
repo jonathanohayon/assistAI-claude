@@ -266,7 +266,7 @@ console.log("ok: inert");
 
 // ── 6. Exhaustiveness ───────────────────────────────────────────────────────
 const PILLS = ["online", "off", "unreachable", "setup_incomplete", "unknown"] as const satisfies readonly CardPill[];
-const LINES = ["no_secret", "secret_unreadable", "unsafe_url", "generic"] as const satisfies readonly SetupLine[];
+const LINES = ["no_secret", "secret_unreadable", "unsafe_url", "no_number", "generic"] as const satisfies readonly SetupLine[];
 // Compile-time: these lists cover the unions (tsc fails when one grows).
 const pillsCovered: [Exclude<CardPill, (typeof PILLS)[number]>] extends [never] ? true : false = true;
 const linesCovered: [Exclude<SetupLine, (typeof LINES)[number]>] extends [never] ? true : false = true;

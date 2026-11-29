@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
+import { loadConnectorDetail } from "@/lib/connectors/detail";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { parseConnectorPatch } from "@/lib/connectors/validate";
 import { deleteConnector, patchConnector } from "@/lib/connectors/write";
@@ -8,6 +10,23 @@ export const dynamic = "force-dynamic";
 
 interface Ctx {
   params: Promise<{ id: string }>;
+}
+
+// GET (B7, read only; the PATCH's auth: the session's own account, or an
+// admin's ?asUserId; NOT behind CONNECTORS_WRITE, like the list GET)
+//   → 200 ConnectorDetail (lib/connectors/types.ts): the list's card + { url,
+//   voiceConfig } (the customer's own saved address; voice_config as stored).
+//   "legacy" → the derived card + the account-level url / voice. NEVER the
+//   secret (secretSet only). 401 signed out, 403 a non-admin's ?asUserId,
+//   404 not_found (unknown, soft-deleted, another account's, not a uuid).
+export async function GET(req: NextRequest, ctx: Ctx) {
+  const r = await resolveTargetUserId(req);
+  if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const { id } = await ctx.params;
+  const detail = await loadConnectorDetail(r.userId, id, { adminViewer: await sessionIsAdmin() });
+  if (!detail) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  return NextResponse.json(detail);
 }
 
 // B4, behind CONNECTORS_WRITE (off → 404 connectors_write_off). Tenant
