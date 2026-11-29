@@ -291,7 +291,10 @@ function checkEditor() {
     }
   }
   const src = code("components/connectors/ConnectorsPanel.tsx");
-  assert.match(src, /onEdit=\{\(id\) => \{\s*if \(id === LEGACY_ID\) openEditor\(\);\s*\}\}/, "Modifier (legacy) opens the editor");
+  // The panel draws; its state and rules are its headless hook's (moved code, same rules).
+  const hook = code("components/connectors/use-connectors.ts");
+  assert.match(src, /onEdit=\{edit\}/, "Modifier calls the hook's edit");
+  assert.match(hook, /const edit = \(id: string\) => \{\s*if \(id === LEGACY_ID\) openEditor\(\);\s*\};/, "Modifier (legacy) opens the editor");
   assert.match(src, /onAdd=\{openEditor\}/, "Commencer (empty card) opens the editor");
   assert.match(read("components/connectors/ConnectorsList.tsx"), /onClick=\{onAdd\} data-empty-cta/, "the empty card's button calls onAdd");
   assert.match(
@@ -299,12 +302,13 @@ function checkEditor() {
     /<ClientAgentBrick key=\{editorKey\} asUserId=\{asUserId\} onSaved=\{onSaved\} initialGenerated=\{handoff\} \/>/,
     "the brick, scoped to the tenant, re-reads the list once saved, and shows a secret the switch got back",
   );
-  assert.match(src, /setHandoff\(r\.generated\);\s*setEditorKey\(\(k\) => k \+ 1\);\s*if \(r\.generated\) openEditor\(\);/, "a generated secret opens the editor");
-  assert.match(src, /setEditorOpen\(false\);\s*setHandoff\(null\);/, "closing the editor forgets it");
-  assert.match(read("components/bricks/client-agent/ClientAgentBrick.tsx"), /useState<string \| null>\(initialGenerated\)/, "the brick's own one-time box shows it");
-  assert.match(src, /setEditorKey\(\(k\) => k \+ 1\)/, "after the card's switch, the editor reloads the setting");
+  assert.match(hook, /setHandoff\(r\.generated\);\s*setEditorKey\(\(k\) => k \+ 1\);\s*if \(r\.generated\) openEditor\(\);/, "a generated secret opens the editor");
+  assert.match(src, /onClick=\{closeEditor\} data-editor-close/, "the close button");
+  assert.match(hook, /setEditorOpen\(false\);\s*setHandoff\(null\);/, "closing the editor forgets it");
+  assert.match(read("components/bricks/client-agent/use-client-agent-editor.ts"), /useState<string \| null>\(initialGenerated\)/, "the brick's own one-time box shows it");
+  assert.match(hook, /setEditorKey\(\(k\) => k \+ 1\)/, "after the card's switch, the editor reloads the setting");
   assert.equal(EDITOR_HASH, "#client-agent");
-  assert.match(read("components/bricks/client-agent/ClientAgentBrick.tsx"), /setDirty\(false\);\s*onSaved\?\.\(\);/, "the brick calls onSaved after a successful save only");
+  assert.match(read("components/bricks/client-agent/use-client-agent-editor.ts"), /setDirty\(false\);\s*onSaved\?\.\(\);/, "the brick calls onSaved after a successful save only");
   // The switch's local state after a save.
   const off = withLegacyEnabled(MOCK_PAGES.derivedPaid, false);
   assert.deepEqual(off.connectors[0], { ...MOCK_PAGES.derivedPaid.connectors[0], enabled: false, state: "off" });

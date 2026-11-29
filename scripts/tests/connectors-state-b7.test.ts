@@ -386,8 +386,8 @@ const runSwitch = async () => {
       assert.match(card, /role="switch" aria-checked="false"/, `${l} OFF: the switch off`);
     }
   }
-  // The panel's switch goes through switchLegacyCard (not a bare toggle).
-  const panel = read("components/connectors/ConnectorsPanel.tsx");
+  // The panel's switch goes through switchLegacyCard (not a bare toggle), in its headless hook.
+  const panel = read("components/connectors/use-connectors.ts");
   assert.match(panel, /await switchLegacyCard\(actions, enabled, \{/);
   assert.equal(panel.split("actions.toggle(").length - 1, 1, "toggle is called only inside switchLegacyCard");
   console.log("ok: the switch re-reads the server's page");

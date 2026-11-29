@@ -1,0 +1,772 @@
+[
+  {
+    "scenario": "switch-off",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": false
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "switch-off",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": false
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "switch-off-on",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": false
+            }
+          }
+        }
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "switch-off-on",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": false
+            }
+          }
+        }
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "switch-on-generated",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": false
+            }
+          }
+        }
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "switch-on-generated",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": false
+            }
+          }
+        }
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "switch-refused",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": false
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "switch-refused",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "enabled": false
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "card-test",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "/api/dashboard/tools/client-agent/test",
+        "contentType": "application/json",
+        "body": {}
+      }
+    ]
+  },
+  {
+    "scenario": "card-test",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "/api/dashboard/tools/client-agent/test?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {}
+      }
+    ]
+  },
+  {
+    "scenario": "edit-save",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/v2",
+              "mode": "voice",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-save",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/v2",
+              "mode": "voice",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-test",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "POST",
+        "url": "/api/dashboard/tools/client-agent/test",
+        "contentType": "application/json",
+        "body": {
+          "url": "https://agent.example.test/ask"
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "edit-test",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "POST",
+        "url": "/api/dashboard/tools/client-agent/test?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "url": "https://agent.example.test/ask"
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "edit-regenerate-test-save",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "POST",
+        "url": "/api/dashboard/tools/client-agent/test",
+        "contentType": "application/json",
+        "body": {
+          "url": "https://agent.example.test/ask",
+          "secret": "<browser-generated:43>"
+        }
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "secret": "<browser-generated:43>",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-regenerate-test-save",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "POST",
+        "url": "/api/dashboard/tools/client-agent/test?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "url": "https://agent.example.test/ask",
+          "secret": "<browser-generated:43>"
+        }
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "secret": "<browser-generated:43>",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-remove-save",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "secret": null,
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-remove-save",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "secret": null,
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-remove-undo-save",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "mode": "voice",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-remove-undo-save",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "mode": "voice",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-save-generated",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/v4",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-save-generated",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/v4",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-save-refused",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/v3",
+              "enabled": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "edit-save-refused",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/v3",
+              "enabled": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "edit-close-reopen",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "edit-close-reopen",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000b1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "empty-add-save",
+    "who": "tenant",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/new",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  },
+  {
+    "scenario": "empty-add-save",
+    "who": "admin",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000c1",
+        "contentType": null,
+        "body": null
+      },
+      {
+        "method": "PUT",
+        "url": "/api/dashboard/tools?asUserId=00000000-0000-4000-8000-0000000000c1",
+        "contentType": "application/json",
+        "body": {
+          "tools": {
+            "clientAgent": {
+              "url": "https://agent.example.test/new",
+              "enabled": true
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "/api/dashboard/connectors?asUserId=00000000-0000-4000-8000-0000000000c1",
+        "contentType": null,
+        "body": null
+      }
+    ]
+  }
+]
