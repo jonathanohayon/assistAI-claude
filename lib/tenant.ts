@@ -1,7 +1,7 @@
-// Multi-tenant resolver: maps a called phone number to the user that owns it,
-// then loads their agent_config. An unknown dialed number is refused; the
-// first tenant in the DB is only used when no number is supplied (LiveTestPanel calls /api/agent/config without
-// a phone param) so single-user dev keeps working.
+// Multi-tenant resolver: maps a called phone number (or a user id) to the
+// account that owns it, then loads their agent_config. An unknown dialed
+// number, an unknown user id and a request with neither are all refused:
+// there is no "first tenant in the DB" fallback (SITE6).
 
 import { eq } from "drizzle-orm";
 
@@ -64,36 +64,25 @@ export async function resolveTenantByUserId(
   return row ?? null;
 }
 
-/**
- * Phase-1 fallback: pick the first user/config in the DB. Used by the live
- * test panel and any agent dispatch where the called number couldn't be
- * extracted from LiveKit metadata.
- */
-export async function resolveDefaultTenant(): Promise<ResolvedTenant | null> {
-  const [row] = await db
-    .select({ user: users, config: agentConfigs })
-    .from(users)
-    .innerJoin(agentConfigs, eq(agentConfigs.userId, users.id))
-    .limit(1);
-  return row ?? null;
-}
+// SITE6: resolveDefaultTenant() ("pick the FIRST user/config in the DB") is
+// GONE. It served an arbitrary account's prompt, calendar and recaps to any
+// request that carried no usable identifier. Every caller now gets "no
+// tenant" instead (see lib/tenant-resolution.ts).
 
 /**
  * Combined resolver used by /api/calls/end and /api/whatsapp/notify.
- * A dialed number with no phone_numbers row returns null (refused); the
- * default tenant is only used when no number is supplied. See
- * resolveTenantWith in lib/tenant-resolution.ts.
+ * A dialed number with no phone_numbers row returns null (refused); so does
+ * a request with no number at all (reported). See resolveTenantWith in
+ * lib/tenant-resolution.ts.
  */
 export async function resolveTenant(
   phone: string | null,
-  /** Who is asking — named in the fallback report. */
+  /** Who is asking — named in the report. */
   origin: string,
 ): Promise<ResolvedTenant | null> {
   const tenant = await resolveTenantWith(phone, {
     byPhone: resolveTenantByPhone,
-    byDefault: resolveDefaultTenant,
-    onFallback: (t) =>
-      reportTenantFallback({ origin, missed: "no_identifier", answeredBy: t?.user.id ?? null }),
+    onUnresolved: () => reportTenantFallback({ origin, missed: "no_identifier" }),
   });
   if (!tenant && phone?.trim()) {
     console.warn(`[tenant] no phone_numbers row for ${phone}, refused`);
