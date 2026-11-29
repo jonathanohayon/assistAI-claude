@@ -1,15 +1,14 @@
-import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { cookies } from "next/headers";
 
+import { credentialsAuthorize } from "@/lib/auth/credentials-authorize";
+import { credentialsDeps } from "@/lib/auth/credentials-deps";
 import { googleSignIn } from "@/lib/auth/google-sign-in";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { logEvent } from "@/lib/logger";
-import { emailFields } from "@/lib/event-pii";
 
 declare module "next-auth" {
   interface Session {
@@ -40,65 +39,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      authorize: async (creds) => {
-        const email = String(creds?.email ?? "").trim().toLowerCase();
-        const password = String(creds?.password ?? "");
-        if (!email || !password) return null;
-
-        const [user] = await db
-          .select()
-          .from(users)
-          .where(eq(users.email, email))
-          .limit(1);
-        if (!user) {
-          await logEvent({
-            source: "auth",
-            event: "login_failed",
-            message: "Login refusé — email inconnu",
-            level: "warn",
-            metadata: emailFields(email),
-          });
-          return null;
-        }
-
-        // passwordHash vide = compte Google sans mot de passe défini
-        // (sentinelle posée par provisionTenant). On refuse explicitement le
-        // login email/mdp. Le code d'erreur dédié laisse la page login
-        // afficher « connectez-vous avec Google » plutôt que « identifiants
-        // incorrects ». Voir handleLogin (app/[locale]/login/page.tsx).
-        if (user.passwordHash === "") {
-          await logEvent({
-            source: "auth",
-            event: "login_no_password",
-            message: "Login email refusé — compte sans mot de passe (Google)",
-            level: "warn",
-            userId: user.id,
-            metadata: emailFields(email),
-          });
-          return null;
-        }
-
-        const ok = await bcrypt.compare(password, user.passwordHash);
-        if (!ok) {
-          await logEvent({
-            source: "auth",
-            event: "login_failed",
-            message: `Login refusé — mot de passe incorrect`,
-            level: "warn",
-            userId: user.id,
-            metadata: emailFields(email),
-          });
-          return null;
-        }
-
-        await logEvent({
-          source: "auth",
-          event: "login_success",
-          message: "Login réussi",
-          userId: user.id,
-        });
-        return { id: user.id, email: user.email };
-      },
+      // lib/auth/credentials-authorize.ts: an account with no usable password
+      // (the "" sentinel) is always refused.
+      authorize: (creds) => credentialsAuthorize(creds, credentialsDeps),
     }),
     // Sign-in / sign-up via Google. Reutilise le meme OAuth client que le flux
     // Calendar/Sheets (GOOGLE_CLIENT_ID/SECRET) mais sur un redirect URI propre
