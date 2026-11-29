@@ -10,6 +10,7 @@ config({ path: ".env" });
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 
+import { siteEmailMatch } from "../auth/account-lookup";
 import { db } from "./index";
 import { agentConfigs, users } from "./schema";
 
@@ -75,10 +76,11 @@ async function main() {
     );
   }
 
+  // SITE2: the dev admin lives on the reception site.
   const existing = await db
     .select()
     .from(users)
-    .where(eq(users.email, email))
+    .where(siteEmailMatch("reception", email))
     .limit(1);
 
   let userId: string;
@@ -95,6 +97,7 @@ async function main() {
       .values({
         email,
         passwordHash: await bcrypt.hash(password, 12),
+        site: "reception",
       })
       .returning();
     userId = created!.id;

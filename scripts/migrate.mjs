@@ -44,8 +44,10 @@ if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     const sql = postgres(url, { max: 1, prepare: false });
     try {
       const email = process.env.ADMIN_EMAIL.trim().toLowerCase();
+      // SITE2: the admin account lives on the reception site; same lookup
+      // as lib/auth/account-lookup.ts (index users_site_email_unique).
       const existing = await sql`
-        select id, password_hash, role from users where email = ${email} limit 1
+        select id, password_hash, role from users where site = 'reception' and lower(email) = ${email} limit 1
       `;
 
       let userId;

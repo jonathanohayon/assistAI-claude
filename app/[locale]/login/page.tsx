@@ -1,10 +1,10 @@
-import { eq } from "drizzle-orm";
 import { AuthError } from "next-auth";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 
 import { auth, signIn } from "@/auth";
 import { Logo } from "@/components/ui/Logo";
+import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { Link } from "@/i18n/navigation";
@@ -54,11 +54,12 @@ export default async function LoginPage(props: {
         // Si l'email correspond à un compte Google sans mot de passe défini
         // (passwordHash sentinelle ""), on oriente vers la connexion Google
         // au lieu d'un "identifiants incorrects" trompeur.
+        // SITE2: only this site's account gives the hint.
         if (email) {
           const [u] = await db
             .select({ passwordHash: users.passwordHash })
             .from(users)
-            .where(eq(users.email, email))
+            .where(siteEmailMatch(await currentSite(), email))
             .limit(1);
           if (u && u.passwordHash === "") {
             redirect(`/${locale}/login?notice=use_google`);

@@ -64,6 +64,7 @@ function resendWorld(users: Record<string, { id: string; emailVerified: boolean 
   const state = { sendFails: false, dbCooldown: false };
   const deps: ResendDeps = {
     consume: lim.consume,
+    site: async () => "reception",
     findUser: async (email) => (users[email] ? { ...users[email], locale: "en" } : null),
     createCode: async () => (state.dbCooldown ? { ok: false, reason: "cooldown", cooldownSeconds: 30 } : { ok: true, code: "1234" }),
     send: async (to) => {
@@ -301,6 +302,7 @@ function signupWorld(existing: Record<string, { passwordHash: string }> = {}) {
   const sent: string[] = [];
   const deps: SignupDeps = {
     consume: lim.consume,
+    site: async () => "reception",
     findUser: async (email) => existing[email] ?? (created.some((c) => c.email === email) ? { passwordHash: "h" } : null),
     hashPassword: async (p) => `hash:${p.length}`,
     provision: async ({ email, locale }) => {

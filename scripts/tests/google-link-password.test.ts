@@ -26,6 +26,7 @@ function authDeps(passwordHash: string | null, compare?: CredentialsAuthorizeDep
   const logs: LogEvent[] = [];
   let compares = 0;
   const deps: CredentialsAuthorizeDeps = {
+    site: async () => "reception",
     findUser: async () => ({ id: "u1", email: EMAIL, passwordHash }),
     compare: async (p, h) => {
       compares++;
@@ -90,6 +91,7 @@ async function main() {
     let provisioned = 0;
     const deps: SignupDeps = {
       consume: async () => ({ ok: true }) as never,
+      site: async () => "reception",
       findUser: async () => ({ passwordHash: existingHash }),
       hashPassword: async () => {
         hashed++;

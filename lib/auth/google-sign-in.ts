@@ -5,12 +5,14 @@
 
 import { and, eq } from "drizzle-orm";
 
+import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { provisionTenant } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { parseDoor } from "@/lib/door";
 import { logEvent } from "@/lib/logger";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
+import type { Site } from "@/lib/sites";
 
 const SUPPORTED_LOCALES = ["fr", "he", "en"];
 
@@ -25,6 +27,8 @@ export interface SignupCookieStore {
 export async function googleSignIn(
   { account, profile }: { account?: { provider?: string } | null; profile?: { email?: string | null; name?: string | null } | null },
   cookieStore: SignupCookieStore,
+  /** Test seam: the site of this sign-in (default currentSite). */
+  opts: { site?: () => Promise<Site> } = {},
 ): Promise<boolean | string> {
   if (account?.provider !== "google") return true;
 
@@ -53,10 +57,15 @@ export async function googleSignIn(
       : "fr";
   for (const name of SIGNUP_COOKIES) cookieStore.delete(name);
 
+  // SITE2: linking stays within the site. Another site's account with the
+  // same e-mail is not found here, so it is never linked nor verified, and a
+  // new account is created on THIS site (impossible while users_email_unique
+  // exists: the insert fails, as today for a duplicate; SITE9 drops it).
+  const site = await (opts.site ?? currentSite)();
   const [existing] = await db
     .select({ id: users.id, emailVerified: users.emailVerified, passwordHash: users.passwordHash })
     .from(users)
-    .where(eq(users.email, email))
+    .where(siteEmailMatch(site, email))
     .limit(1);
 
   if (existing) {
@@ -114,6 +123,7 @@ export async function googleSignIn(
     locale,
     emailVerified: true,
     door: parseDoor(doorCookie),
+    site,
   });
   await logEvent({
     source: "auth",
