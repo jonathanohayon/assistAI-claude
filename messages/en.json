@@ -2015,6 +2015,16 @@
       "textIntro": "Hi,",
       "textCodeBlock": "Here's your 4-digit code to verify your email address on {brand}:"
     },
+    "passwordReset": {
+      "subject": "Reset your {brand} password",
+      "heading": "New password",
+      "intro": "You asked to reset the password of your {brand} account. Click the link below to choose a new one.",
+      "button": "Choose a new password",
+      "expiresLine": "This link expires in 30 minutes and works once.",
+      "ignoreLine": "If you did not ask for this, ignore this message: your password does not change.",
+      "signature": "— The {brand} team",
+      "textIntro": "Hi,"
+    },
     "trialWarning": {
       "subjectMinutes": "⏰ {minutes} minutes left in your {brand} trial",
       "subjectHours": "⏰ Your {brand} trial {warningDays, plural, =0 {ends today} =1 {ends tomorrow} other {ends in # days}}",

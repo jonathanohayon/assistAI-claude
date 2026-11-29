@@ -88,6 +88,7 @@ const DEV_MODE_KEYS = ["DashboardLogs.sourceTenant", "DashboardLogs.latency.orig
 // The admin alert mail is plain text in code and goes to us, not customers.
 const EMAIL_NAMESPACES = [
   "verification",
+  "passwordReset",
   "subscriptionConfirmation",
   "notificationTest",
   "contactCode",

@@ -1967,6 +1967,16 @@
       "textIntro": "Bonjour,",
       "textCodeBlock": "Voici votre code à 4 chiffres pour valider votre adresse email sur {brand} :"
     },
+    "passwordReset": {
+      "subject": "Réinitialiser votre mot de passe {brand}",
+      "heading": "Nouveau mot de passe",
+      "intro": "Vous avez demandé à réinitialiser le mot de passe de votre compte {brand}. Cliquez sur le lien ci-dessous pour en choisir un nouveau.",
+      "button": "Choisir un nouveau mot de passe",
+      "expiresLine": "Ce lien expire dans 30 minutes et ne sert qu'une fois.",
+      "ignoreLine": "Si vous n'avez rien demandé, ignorez ce message : votre mot de passe ne change pas.",
+      "signature": "— L'équipe {brand}",
+      "textIntro": "Bonjour,"
+    },
     "subscriptionConfirmation": {
       "subject": "Paiement confirmé — {plan}",
       "eyebrow": "Abonnement",
