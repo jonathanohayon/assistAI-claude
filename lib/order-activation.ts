@@ -30,6 +30,7 @@ import { paymentOrders, users } from "@/lib/db/schema";
 import { sendOrderConfirmationEmail } from "@/lib/email";
 import { extractCardFromVerify } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
+import { accountSite } from "@/lib/site-url";
 import { billedOverageKeys, overageKey, parseOrderLines, selectionOf, type OrderLine } from "@/lib/order-lines";
 
 export type ActivationOrder = {
@@ -203,9 +204,10 @@ export async function activateProductsOrder(opts: {
   });
 
   try {
-    const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, order.userId)).limit(1);
+    const [u] = await db.select({ email: users.email, site: users.site }).from(users).where(eq(users.id, order.userId)).limit(1);
     if (u?.email) {
       const mail = await sendOrderConfirmationEmail(u.email, {
+        site: accountSite(u.site),
         lines,
         period,
         amount: order.expectedAmount,

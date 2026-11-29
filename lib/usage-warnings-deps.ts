@@ -31,6 +31,7 @@ export async function listWarnableAccounts(): Promise<WarnRow[]> {
       id: users.id,
       email: users.email,
       locale: users.locale,
+      site: users.site,
       paidUntil: users.paidUntil,
       subscriptionPlan: users.subscriptionPlan,
       subscriptionStatus: users.subscriptionStatus,

@@ -13,6 +13,7 @@ import { events } from "@/lib/db/schema";
 import { sendOwnerRecapEmail } from "@/lib/email";
 import { emailSenderConfigured } from "@/lib/email-sender";
 import { logEvent } from "@/lib/logger";
+import type { Site } from "@/lib/sites";
 import { ownerRecapEmailTarget, redactEmailError } from "@/lib/owner-recap-email";
 import { summarySignature } from "@/lib/summarize";
 
@@ -60,6 +61,8 @@ export interface OwnerRecapEmailInput {
   recapFeatureOn: boolean;
   /** Transcript entries: ≤ 1 (greeting only) is never recapped, as WhatsApp. */
   transcriptEntries: number;
+  /** SITE4: the tenant's site (users.site): the recap's sender and brand. */
+  site: Site;
 }
 
 export type OwnerRecapEmailOutcome =
@@ -112,6 +115,7 @@ export async function sendOwnerRecapEmailBestEffort(input: OwnerRecapEmailInput)
       fromNumber: input.fromNumber,
       businessName: summarySignature(input.cfg.business),
       locale: input.cfg.primaryLanguage ?? "fr",
+      site: input.site,
     });
     if (r.ok) {
       await ownerRecapEmailDeps.log({

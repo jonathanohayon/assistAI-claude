@@ -25,6 +25,8 @@ import type { LogEvent } from "./logger";
 import { entitledProducts, type EntitlementInput } from "./product-entitlement";
 import type { ProductEntry } from "./product-values";
 import type { UsageByProduct } from "./usage-by-product";
+import { accountSite, siteBaseUrl } from "./site-url";
+import type { Site } from "./sites";
 
 export const USAGE_THRESHOLDS = [80, 100] as const;
 export type UsageThreshold = (typeof USAGE_THRESHOLDS)[number];
@@ -78,6 +80,8 @@ export type WarningInput = {
   includedMinutes: number;
   /** Per minute beyond the included ones, already formatted with its currency. */
   overageRate: string;
+  /** SITE4: the account's site (users.site): the billing link, the sender, the brand. */
+  site: Site;
 };
 
 /** The products the email names by their ONE name key (DashboardNav.<entry>). */
@@ -87,7 +91,10 @@ export type NavProductNames = Record<NavNamedEntry, string>;
 const escapeHtml = (s: string): string =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
-export const BILLING_URL = "https://aitamara.com/dashboard/billing";
+/** The billing page on the account's site (SITE4; "https://aitamara.com/dashboard/billing" with SITE_HOSTS unset). */
+export function usageBillingUrl(site: Site): string {
+  return `${siteBaseUrl(site)}/dashboard/billing`;
+}
 
 /**
  * `navNames`: the sales and connect products' names, read from the ONE key
@@ -106,13 +113,14 @@ export function renderUsageWarningEmail(
   const heading = t(input.threshold === 100 ? "heading100" : "heading80", vars);
   const body = t("body", vars);
   const overage = t("overage", vars);
-  const text = `${heading}\n\n${body}\n${overage}\n\n${t("cta")}: ${BILLING_URL}\n\n${t("footer")}`;
+  const billingUrl = usageBillingUrl(input.site);
+  const text = `${heading}\n\n${body}\n${overage}\n\n${t("cta")}: ${billingUrl}\n\n${t("footer")}`;
   const dir = input.locale === "he" ? "rtl" : "ltr";
   const html = `<div dir="${dir}" lang="${input.locale}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#1a1a1a;text-align:${dir === "rtl" ? "right" : "left"};">
   <h1 style="font-size:22px;margin:0 0 12px;">${escapeHtml(heading)}</h1>
   <p style="font-size:14px;line-height:1.6;margin:0 0 12px;color:#374151;">${escapeHtml(body)}</p>
   <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#374151;">${escapeHtml(overage)}</p>
-  <p style="margin:0 0 24px;"><a href="${BILLING_URL}" style="display:inline-block;background:#be185d;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">${escapeHtml(t("cta"))}</a></p>
+  <p style="margin:0 0 24px;"><a href="${billingUrl}" style="display:inline-block;background:#be185d;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">${escapeHtml(t("cta"))}</a></p>
   <p style="font-size:12px;line-height:1.6;margin:0;color:#6b7280;">${escapeHtml(t("footer"))}</p>
 </div>`;
   return { subject, text, html };
@@ -132,6 +140,8 @@ export type WarnAccount = EntitlementInput & {
   email: string;
   locale: string | null;
   paidUntil: Date | null;
+  /** users.site (SITE4). */
+  site: string;
 };
 
 export type UsageWarningDeps = {
@@ -178,6 +188,7 @@ export async function runUsageWarnings(deps: UsageWarningDeps): Promise<UsageWar
         usedMinutes: e.usedMinutes,
         includedMinutes: e.includedMinutes,
         overageRate: formatRate(e.overageRate, usage.currency),
+        site: accountSite(a.site),
       });
       if (r.ok) out.sent++;
       else out.failed++;

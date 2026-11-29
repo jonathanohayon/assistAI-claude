@@ -16,6 +16,7 @@ import {
 } from "@/lib/email-test/policy";
 import { emailSenderSecrets } from "@/lib/email-test/secrets";
 import { logEvent } from "@/lib/logger";
+import { accountSite } from "@/lib/site-url";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 
 export const emailTestDeps: EmailTestDeps = {
@@ -25,12 +26,24 @@ export const emailTestDeps: EmailTestDeps = {
   // may be tested before it is switched on.
   loadAccount: async (userId) => {
     const [u] = await db
-      .select({ email: users.email, displayName: users.displayName, ownerRecapEmail: agentConfigs.ownerRecapEmail })
+      .select({
+        email: users.email,
+        displayName: users.displayName,
+        ownerRecapEmail: agentConfigs.ownerRecapEmail,
+        site: users.site,
+      })
       .from(users)
       .leftJoin(agentConfigs, eq(agentConfigs.userId, users.id))
       .where(eq(users.id, userId))
       .limit(1);
-    return u ? { loginEmail: u.email, ownerRecapEmail: u.ownerRecapEmail ?? "", displayName: u.displayName } : null;
+    return u
+      ? {
+          loginEmail: u.email,
+          ownerRecapEmail: u.ownerRecapEmail ?? "",
+          displayName: u.displayName,
+          site: accountSite(u.site),
+        }
+      : null;
   },
   // accountId = the scoped account (the ?asUserId tenant for admins).
   claim: (userId) =>

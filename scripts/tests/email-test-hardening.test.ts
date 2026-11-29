@@ -63,7 +63,7 @@ function makeWorld(opts: {
     },
     loadAccount: async (id) => {
       const a = ACCOUNTS[id];
-      return a ? { loginEmail: a.loginEmail, ownerRecapEmail: a.ownerRecapEmail, displayName: a.displayName } : null;
+      return a ? { loginEmail: a.loginEmail, ownerRecapEmail: a.ownerRecapEmail, displayName: a.displayName, site: "reception" } : null;
     },
     claim:
       opts.claim ??

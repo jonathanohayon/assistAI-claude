@@ -62,7 +62,12 @@ async function main() {
     const end = emailSrc.indexOf(next, start + 10);
     const body = emailSrc.slice(start, end > start ? end : undefined);
     assert.doesNotMatch(body, /FROM_DEFAULT|process\.env/, `${fn}: no default sender, no direct env read`);
-    assert.match(body, /const from = configuredEmailSender\(\);\s*if \(!from\) return \{ ok: false/, `${fn}: refuses without a sender`);
+    // SITE4: reception's sender is today's configuredEmailSender(); a vox / leads one is its own (lib/site-email.ts).
+    assert.match(
+      body,
+      /const from = await senderForSite\(opts\.site, \(\) => configuredEmailSender\(\), "[a-z_]+"\);\s*if \(!from\) return \{ ok: false/,
+      `${fn}: refuses without a sender`,
+    );
   }
 
   // ── 2. Owner recap: unset / blank sender → not sent, one event ──────
@@ -91,6 +96,7 @@ async function main() {
     fromNumber: "+15550100001",
     recapFeatureOn: true,
     transcriptEntries: 4,
+    site: "reception" as const,
     cfg: { ownerRecapEmail: "owner@example.com", ownerRecapEmailEnabled: true, primaryLanguage: "en", business: {} },
   };
   const reset = () => {
@@ -151,7 +157,7 @@ async function main() {
         }),
         {
           resolveTarget: async () => ({ userId: base.userId }),
-          loadAccount: async () => ({ loginEmail: "owner@example.com", ownerRecapEmail: "", displayName: null }),
+          loadAccount: async () => ({ loginEmail: "owner@example.com", ownerRecapEmail: "", displayName: null, site: "reception" }),
           claim: async () => {
             claimed++;
             return { ok: true };

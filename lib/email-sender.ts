@@ -18,3 +18,13 @@ export function configuredEmailSender(env: Env = process.env): string | null {
 export function emailSenderConfigured(env: Env = process.env): boolean {
   return configuredEmailSender(env) !== null;
 }
+
+/**
+ * SITE4: the sender of a vox / leads account e-mail (EMAIL_FROM_VOX /
+ * EMAIL_FROM_LEADS), or null when unset or blank. Never EMAIL_FROM: a site
+ * without its own sender is refused (lib/site-email.ts senderForSite).
+ */
+export function siteEmailSender(site: "vox" | "leads", env: Env = process.env): string | null {
+  const v = site === "vox" ? env.EMAIL_FROM_VOX : env.EMAIL_FROM_LEADS;
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
