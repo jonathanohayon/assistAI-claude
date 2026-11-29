@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# SITE7: the password reset (migration 0067_password_resets + the real
+# SITE7: the password reset (migration 0068_password_resets + the real
 # handlers) against a THROWAWAY Postgres (127.0.0.1:<free port>, data in the
 # git-ignored .tmp/ folder), then stops it:
-#   1. migration 0067 writes NO data: on a seeded database at the migration
+#   1. migration 0068 writes NO data: on a seeded database at the migration
 #      before it (scripts/fixtures/mission-m2a-seed.sql + mock example.com
 #      rows), the md5 of EVERY public table's rows is identical before and
 #      after; the only schema change is the new table password_resets (its
@@ -35,11 +35,11 @@ pg_start_throwaway site7-password-reset
 CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 q() { psql -X -q -At -v ON_ERROR_STOP=1 "$URL" "$@"; }
 
-M_RESET=0067_password_resets
+M_RESET=0068_password_resets
 # The migration just before it in the journal (so a renumber needs one edit).
 M_BEFORE="$(TAG="$M_RESET" node -e 'const j = require("./drizzle/meta/_journal.json"); const i = j.entries.findIndex((e) => e.tag === process.env.TAG); if (i < 1) process.exit(1); console.log(j.entries[i - 1].tag)')"
 
-# ── 1. Migration 0067 writes no data ────────────────────────────────────
+# ── 1. Migration 0068 writes no data ────────────────────────────────────
 source scripts/lib/migrate-upto.sh
 migration_sorts_after_all_before "$M_RESET"
 migrate_upto "$M_BEFORE" "$URL" "$TMP/work/before"
@@ -56,7 +56,7 @@ schema > "$TMP/work/schema-before"
 indexes > "$TMP/work/indexes-before"
 constraints > "$TMP/work/constraints-before"
 TABLES="$(q -c "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1")"
-case " $(echo $TABLES) " in *" password_resets "*) echo "password_resets exists before 0067" >&2; exit 1 ;; esac
+case " $(echo $TABLES) " in *" password_resets "*) echo "password_resets exists before 0068" >&2; exit 1 ;; esac
 for t in $TABLES; do
   q -c "SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '$t'" > "$TMP/work/cols-$t"
 done
@@ -74,7 +74,7 @@ schema > "$TMP/work/schema-after"
 indexes > "$TMP/work/indexes-after"
 constraints > "$TMP/work/constraints-after"
 if ! diff -u "$TMP/work/md5-before" "$TMP/work/md5-after"; then
-  echo "migration 0067 changed table data" >&2
+  echo "migration 0068 changed table data" >&2
   exit 1
 fi
 d() { diff "$1" "$2" | grep '^[<>]' | sed 's/ *$//' || true; }
@@ -98,7 +98,7 @@ WANT_CONSTRAINTS="> password_resets.password_resets_pkey PRIMARY KEY (id)
   || { echo "unexpected constraint diff: $(d "$TMP/work/constraints-before" "$TMP/work/constraints-after")" >&2; exit 1; }
 [ "$(q -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')" = "$((LEDGER_BEFORE + 1))" ]
 [ "$(q -c 'SELECT count(*) FROM password_resets')" = "0" ]
-[ "$(q -c "SELECT string_agg(xmin::text, ',' ORDER BY id) FROM users")" = "$XMIN" ] || { echo "migration 0067 rewrote users rows" >&2; exit 1; }
+[ "$(q -c "SELECT string_agg(xmin::text, ',' ORDER BY id) FROM users")" = "$XMIN" ] || { echo "migration 0068 rewrote users rows" >&2; exit 1; }
 # A re-run applies nothing; the raw SQL again is a no-op.
 migrate_upto "$M_RESET" "$URL" "$TMP/work/after2"
 q -f "drizzle/${M_RESET}.sql" 2>"$TMP/work/rerun.err"
@@ -121,7 +121,7 @@ grep -q password_resets_one_active_per_user "$TMP/work/dup.err"
 q -c "UPDATE password_resets SET used_at = now() WHERE token_hash = 'h1'; INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ('$U', 'h2', now() + interval '30 minutes')"
 q -c "DELETE FROM users WHERE id = '$U'"
 [ "$(q -c 'SELECT count(*) FROM password_resets')" = "0" ]
-echo "migration 0067: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after; schema diff = password_resets only (6 columns, pkey, token_hash unique, FK cascade, one-active partial unique); ledger +1; users xmin unchanged; re-run no-op"
+echo "migration 0068: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after; schema diff = password_resets only (6 columns, pkey, token_hash unique, FK cascade, one-active partial unique); ledger +1; users xmin unchanged; re-run no-op"
 
 # ── 2. The handlers, sessions and the account route ─────────────────────
 FULL="$BASE/site7full"

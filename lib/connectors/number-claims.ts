@@ -1,0 +1,192 @@
+// Connector number claims (B5): the DB side of a claimed number's life and
+// its RELEASE, SERVER-ONLY. Imported by the B4 writes (lib/connectors/write.ts:
+// the attach checks, the release on delete) and by the claim / cleanup
+// (lib/connectors/numbers.ts). Never imports write.ts (no cycle).
+//
+// A claim's statuses (connector_number_claims.status):
+//   pending   → the purchase is in flight (inserted under the account lock);
+//   active    → bought: a phone_numbers row of the account (phone_number_id);
+//   releasing → its connector was deleted (or it stayed unattached past
+//               UNATTACHED_RELEASE_AFTER_MS): the number is being released;
+//               it can't be attached any more (409 number_releasing);
+//   released  → released at the provider and off the LiveKit trunk, its
+//               phone_numbers row deleted;
+//   failed    → the purchase failed or was rolled back (nothing kept).
+//
+// THE RELEASE RULE: a number bought through a B5 claim is released when its
+// connector is deleted (numberKept: false). Any other number (a reception
+// onboarding number, an admin-mapped one) is never released by a connector
+// delete (numberKept: true).
+//
+// The release runs AFTER the delete committed, through the provider that sold
+// it (twilio | dry), whatever CONNECTOR_NUMBERS says (stopping a cost is
+// always allowed): provider release (Twilio: stops billing and leaves the
+// Twilio SIP trunk), then the LiveKit allow-list removal, then the
+// phone_numbers row is deleted and the claim marked released. A failure
+// leaves the claim "releasing" (both provider steps are idempotent), raises
+// ONE admin alert naming the claim id only, and the cleanup
+// (app/api/cron/connector-numbers) retries it.
+
+import { and, eq, inArray, sql } from "drizzle-orm";
+
+import { alertAdmins } from "@/lib/alerts";
+import { db } from "@/lib/db";
+import { connectorNumberClaims, connectors, phoneNumbers } from "@/lib/db/schema";
+import { logEvent } from "@/lib/logger";
+import type { ProviderKind } from "@/lib/phone/provider";
+
+import { numberProvider } from "./numbers-provider";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Reader = Tx | typeof db;
+
+const HOUR_MS = 3600_000;
+
+/** A claimed number not attached to a connector within this delay is released by the cleanup. */
+export const UNATTACHED_RELEASE_AFTER_MS = 24 * HOUR_MS;
+/** A claim still "pending" after this (a crashed request) is settled by the cleanup. */
+export const PENDING_STALE_AFTER_MS = HOUR_MS;
+
+/** Side effects, swappable by the tests (production never reassigns them). */
+export const numberClaimDeps = {
+  alert: alertAdmins,
+  provider: numberProvider,
+};
+
+export type ClaimRow = typeof connectorNumberClaims.$inferSelect;
+
+/** The claim (active or releasing) behind each of these phone_numbers rows. */
+export async function claimsForNumbers(r: Reader, phoneNumberIds: string[]): Promise<ClaimRow[]> {
+  if (!phoneNumberIds.length) return [];
+  return r
+    .select()
+    .from(connectorNumberClaims)
+    .where(and(inArray(connectorNumberClaims.phoneNumberId, phoneNumberIds), inArray(connectorNumberClaims.status, ["active", "releasing"])));
+}
+
+/**
+ * The attach refusal for a connector on these numbers (B4's create, legacy
+ * conversion included), or null. A number bought through a claim:
+ *   - claimed by ANOTHER user → 404 number_not_found (as any foreign number);
+ *   - claimed from another site than the attaching account's → 409 number_wrong_site
+ *     (a vox number never serves a reception account, or the reverse);
+ *   - being released → 409 number_releasing.
+ */
+export async function claimAttachRefusal(
+  r: Reader,
+  account: { userId: string; site: string },
+  phoneNumberIds: string[],
+): Promise<{ status: 404 | 409; error: "number_not_found" | "number_wrong_site" | "number_releasing" } | null> {
+  for (const c of await claimsForNumbers(r, phoneNumberIds)) {
+    if (c.userId !== account.userId) return { status: 404, error: "number_not_found" };
+    if (c.site !== account.site) return { status: 409, error: "number_wrong_site" };
+    if (c.status === "releasing") return { status: 409, error: "number_releasing" };
+  }
+  return null;
+}
+
+/**
+ * Inside the delete's transaction: the ACTIVE claim behind the deleted
+ * connector's number flips to "releasing" (atomic with the soft delete).
+ * Returns its id, or null (a number not bought through B5: kept).
+ */
+export async function markClaimReleasing(tx: Tx, userId: string, phoneNumberId: string | null): Promise<string | null> {
+  if (!phoneNumberId) return null;
+  const [c] = await tx
+    .update(connectorNumberClaims)
+    .set({ status: "releasing", updatedAt: new Date() })
+    .where(
+      and(
+        eq(connectorNumberClaims.phoneNumberId, phoneNumberId),
+        eq(connectorNumberClaims.userId, userId),
+        eq(connectorNumberClaims.status, "active"),
+      ),
+    )
+    .returning({ id: connectorNumberClaims.id });
+  return c?.id ?? null;
+}
+
+const releaseAlertKey = (claimId: string) => `connector_number_release_failed:${claimId}`;
+
+/** One admin alert naming the claim id ONLY (no number, no account, no SID). */
+export async function alertReleaseFailed(claimId: string, what: string): Promise<void> {
+  try {
+    await numberClaimDeps.alert({
+      key: releaseAlertKey(claimId),
+      subject: "Connector number: release failed",
+      body: `${what} Claim ${claimId}. The number may still be billed; the connector-numbers cleanup retries it.`,
+      dedupMs: 6 * HOUR_MS,
+    });
+  } catch {
+    // alertAdmins never throws; a swapped dep might. Never fail the caller.
+  }
+}
+
+/**
+ * Releases a claim in "releasing": provider release, LiveKit removal, then
+ * the phone_numbers row deleted (unless a live connector holds it: never
+ * the case through the routes, kept as a guard) and the claim marked
+ * released. Never throws: "failed" = left releasing, alert raised.
+ */
+export async function releaseClaim(claimId: string): Promise<"released" | "failed"> {
+  const [c] = await db.select().from(connectorNumberClaims).where(eq(connectorNumberClaims.id, claimId)).limit(1);
+  if (!c) return "failed";
+  if (c.status === "released") return "released";
+  if (c.status !== "releasing") return "failed";
+  try {
+    const provider = await numberClaimDeps.provider(c.provider as ProviderKind);
+    await provider.release(c.twilioSid);
+    await provider.removeFromTrunk(c.e164);
+  } catch (e) {
+    await logEvent({
+      source: "web",
+      event: "connector_number_release_failed",
+      message: "Libération d'un numéro de connecteur échouée (réessai par le nettoyage)",
+      level: "error",
+      userId: c.userId,
+      metadata: { claimId: c.id, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
+    });
+    await alertReleaseFailed(c.id, "A claimed connector number could not be released at the provider or removed from the LiveKit trunk.");
+    return "failed";
+  }
+  await db.transaction(async (tx) => {
+    if (c.phoneNumberId) {
+      await tx
+        .delete(phoneNumbers)
+        .where(
+          and(
+            eq(phoneNumbers.id, c.phoneNumberId),
+            sql`NOT EXISTS (SELECT 1 FROM ${connectors} WHERE ${connectors.phoneNumberId} = ${phoneNumbers.id} AND ${connectors.deletedAt} IS NULL)`,
+          ),
+        );
+    }
+    const now = new Date();
+    await tx
+      .update(connectorNumberClaims)
+      .set({ status: "released", releasedAt: now, updatedAt: now })
+      .where(and(eq(connectorNumberClaims.id, c.id), eq(connectorNumberClaims.status, "releasing")));
+  });
+  await logEvent({
+    source: "web",
+    event: "connector_number_released",
+    message: "Numéro de connecteur libéré",
+    userId: c.userId,
+    metadata: { claimId: c.id, provider: c.provider },
+  });
+  return "released";
+}
+
+/** Claims of this account not yet released whose number no live connector holds (they use a slot). */
+export async function unattachedClaimCount(r: Reader, userId: string): Promise<number> {
+  const [row] = await r
+    .select({ n: sql<number>`count(*)` })
+    .from(connectorNumberClaims)
+    .where(
+      and(
+        eq(connectorNumberClaims.userId, userId),
+        sql`(${connectorNumberClaims.status} = 'pending' OR (${connectorNumberClaims.status} = 'active' AND ${connectorNumberClaims.phoneNumberId} IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM ${connectors} WHERE ${connectors.phoneNumberId} = ${connectorNumberClaims.phoneNumberId} AND ${connectors.deletedAt} IS NULL)))`,
+      ),
+    );
+  return Number(row?.n ?? 0);
+}

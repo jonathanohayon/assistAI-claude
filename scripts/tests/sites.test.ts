@@ -153,6 +153,8 @@ const SITE4_SITE_READERS = new Set([
   "app/api/dashboard/hyp/callback/route.ts",
   "app/api/onboarding/google/start/route.ts",
   "app/api/onboarding/provision/route.ts",
+  "lib/connectors/numbers.ts", // B5: a claim records its claimer's site
+  "lib/connectors/write.ts", // B5: a claimed number only attaches on its site
   "lib/contact-code-store.ts",
   "lib/email-test/deps.ts",
   "lib/order-activation.ts",

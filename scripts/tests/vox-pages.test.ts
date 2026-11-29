@@ -20,6 +20,7 @@ import path from "node:path";
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import HelpPage, { generateMetadata as helpMeta } from "../../app/vox-site/[locale]/aide/page";
 import HowPage, { generateMetadata as howMeta } from "../../app/vox-site/[locale]/fonctionnement/page";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
@@ -80,6 +81,8 @@ const PAGES: { name: string; page: Page; meta: typeof homeMeta }[] = [
   { name: "home", page: HomePage, meta: homeMeta },
   { name: "how", page: HowPage, meta: howMeta },
   { name: "pricing", page: PricingPage, meta: pricingMeta },
+  // V3: the developer help is held to the same page rules.
+  { name: "help", page: HelpPage, meta: helpMeta },
 ];
 const renderPage = async (page: Page, locale: string) =>
   renderToStaticMarkup((await VoxRootLayout({ children: (await page({ params: params(locale) })) as ReactElement, params: params(locale) })) as ReactElement);
@@ -121,7 +124,7 @@ async function main() {
   const EDITABLE = /modifiable|réglable|personnalis|votre texte|your text|editable|adjustable|changeable|customi[sz]|configur/i;
   for (const l of VOX_LOCALES) {
     const S = VOX_MESSAGES[l].Vox.settings;
-    for (const v of [S.hold, S.holdValue, S.holdNote, VOX_MESSAGES[l].Vox.limits.hold]) assert.doesNotMatch(v, EDITABLE, `${l}: the holding line is not editable: ${v}`);
+    for (const v of [S.hold, S.holdValue, S.holdNote, VOX_MESSAGES[l].Vox.limits.hold, VOX_MESSAGES[l].Vox.help.limits.body]) assert.doesNotMatch(v, EDITABLE, `${l}: the holding line is not editable: ${v}`);
     const holdRow = inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })).match(/<tr><td class="vx-spec__ref">R5<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
     assert.ok(holdRow.includes(S.hold.replace(/'/g, "&#x27;")), `${l}: R5 is the holding line`);
     assert.match(holdRow, new RegExp(`<td class="vx-spec__m vx-spec__fixed">${S.fixed}</td></tr>$`), `${l}: R5 reads fixed`);
@@ -266,10 +269,10 @@ async function main() {
   };
   const shared = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x));
   for (const locale of VOX_LOCALES) {
-    const [hm, hw, pr] = await Promise.all([renderPage(HomePage, locale), renderPage(HowPage, locale), renderPage(PricingPage, locale)]);
-    const [H, W, P] = [blocks(hm), blocks(hw), blocks(pr)];
-    assert.ok(H.size > 10 && W.size > 10 && P.size >= 1, `${locale}: the duplication check sees the blocks`);
-    assert.deepEqual([...shared(H, W), ...shared(H, P), ...shared(W, P)], [], `${locale}: no block on two pages`);
+    const [hm, hw, pr, ad] = await Promise.all([renderPage(HomePage, locale), renderPage(HowPage, locale), renderPage(PricingPage, locale), renderPage(HelpPage, locale)]);
+    const [H, W, P, A] = [blocks(hm), blocks(hw), blocks(pr), blocks(ad)];
+    assert.ok(H.size > 10 && W.size > 10 && P.size >= 1 && A.size > 10, `${locale}: the duplication check sees the blocks`);
+    assert.deepEqual([...shared(H, W), ...shared(H, P), ...shared(W, P), ...shared(A, H), ...shared(A, W), ...shared(A, P)], [], `${locale}: no block on two pages`);
     const withPrice = (node: ReactNode) => blocks(`<main>${inIntl(locale, node)}</main>`);
     const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d })]);
     const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
