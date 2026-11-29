@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -50,6 +51,11 @@ export const users = pgTable("users", {
   // (lib/door.ts). Dashboard presentation ONLY, never a right, never served
   // to the worker. NULL = "reception" at read time (resolveDoor).
   door: text("door"),
+  // The site the account belongs to (lib/sites.ts Site): one account per
+  // site, so the same e-mail may later hold one account on each site
+  // (SITE9 drops the global e-mail unique). SITE1: nothing reads it yet,
+  // never served to the worker; every existing row is 'reception'.
+  site: text("site").notNull().default("reception"),
   // The account's products (lib/product-values.ts AccountProductsRecord:
   // { base, addons }). NULL = grandfathered from the plan/status
   // (lib/product-entitlement.ts). Billing only: never served to the worker,
@@ -117,6 +123,8 @@ export const users = pgTable("users", {
     .default(sql`now()`),
 }, (t) => [
   check("users_door_check", sql`${t.door} IN ('reception', 'sales', 'connect')`),
+  check("users_site_check", sql`${t.site} IN ('reception', 'leads', 'vox')`),
+  uniqueIndex("users_site_email_unique").on(t.site, sql`lower(${t.email})`),
 ]);
 
 // 4-digit codes envoyés par email pour valider l'adresse au signup.
