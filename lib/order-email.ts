@@ -7,6 +7,9 @@
 
 import type { OrderLine } from "./order-lines";
 import { entryTitle, productTitle } from "./product-titles";
+import { siteBrand } from "./site-email";
+import { siteBaseUrl } from "./site-url";
+import type { Site } from "./sites";
 
 export type OrderEmailInput = {
   lines: readonly OrderLine[];
@@ -14,6 +17,8 @@ export type OrderEmailInput = {
   amount: number;
   currency: string;
   locale: "fr" | "he" | "en";
+  /** SITE4: the payer's site (users.site): the dashboard link and the brand. */
+  site: Site;
 };
 
 export type OrderEmailKey =
@@ -59,7 +64,8 @@ export function renderOrderConfirmationEmail(input: OrderEmailInput, t: OrderEma
   const { locale } = input;
   const dir = locale === "he" ? "rtl" : "ltr";
   const base = input.lines[0];
-  const baseTitle = base && base.kind === "base" ? productTitle(locale, base.product) : "Tamara";
+  const baseTitle = base && base.kind === "base" ? productTitle(locale, base.product) : siteBrand(input.site);
+  const dashboardUrl = `${siteBaseUrl(input.site)}/dashboard`;
   const periodLabel = input.period === "annual" ? t("periodAnnual") : t("periodMonthly");
   const total = formatOrderAmount(input.amount, input.currency, locale);
   const rows = input.lines.map((l) => ({ label: lineLabel(l, locale, t), amount: formatOrderAmount(l.amount, input.currency, locale) }));
@@ -72,7 +78,7 @@ export function renderOrderConfirmationEmail(input: OrderEmailInput, t: OrderEma
     rows.map((r) => `  • ${r.label} — ${r.amount}`).join("\n") +
     `\n\n${t("periodLabelText")} ${periodLabel}\n` +
     `${t("amountLabelText")} ${total}\n\n` +
-    `https://aitamara.com/dashboard\n\n` +
+    `${dashboardUrl}\n\n` +
     `${t("footer")}\n\n` +
     t("signature");
 
@@ -87,7 +93,7 @@ export function renderOrderConfirmationEmail(input: OrderEmailInput, t: OrderEma
     <div dir="${dir}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;">
       <div style="background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:36px 32px;text-align:center;border-radius:16px 16px 0 0;">
         <p style="margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;">${t("eyebrow")}</p>
-        <h1 style="margin:0;font-size:28px;font-weight:700;color:#fff;letter-spacing:-0.01em;">Tamara</h1>
+        <h1 style="margin:0;font-size:28px;font-weight:700;color:#fff;letter-spacing:-0.01em;">${siteBrand(input.site)}</h1>
       </div>
       <div style="padding:32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;">
         <h2 style="font-size:20px;margin:0 0 12px;color:#0e7490;font-weight:700;">✓ ${t("heading")}</h2>
@@ -100,7 +106,7 @@ export function renderOrderConfirmationEmail(input: OrderEmailInput, t: OrderEma
           <tr><td style="${cell}background:#f9fafb;color:#6b7280;font-weight:600;">${t("amountLabel")}</td><td style="${cell}border-left:0;background:#fff;color:#111827;font-weight:700;text-align:${dir === "rtl" ? "left" : "right"};white-space:nowrap;">${esc(total)}</td></tr>
         </table>
         <p style="margin:24px 0 0;">
-          <a href="https://aitamara.com/dashboard" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
+          <a href="${dashboardUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
             ${t("ctaButton")}
           </a>
         </p>

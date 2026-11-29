@@ -23,7 +23,7 @@ const ok: Array<[string, string]> = [
   ["http://app.example.test", "http://app.example.test"],
   ["http://shop.example", "http://shop.example"],
 ];
-for (const [raw, want] of ok) assert.equal(paymentReturnBase({ APP_URL: raw }), want, raw);
+for (const [raw, want] of ok) assert.equal(paymentReturnBase("reception", { APP_URL: raw }), want, raw);
 const refused = [
   undefined,
   "",
@@ -42,7 +42,7 @@ const refused = [
   "https://aitamara.com#x",
   "https://user:pass@aitamara.com",
 ];
-for (const raw of refused) assert.equal(paymentReturnBase({ APP_URL: raw }), null, String(raw));
+for (const raw of refused) assert.equal(paymentReturnBase("reception", { APP_URL: raw }), null, String(raw));
 console.log(`ok: the base (${ok.length} accepted, ${refused.length} refused)`);
 
 // 2. The URLs on a usable base: exactly the strings the routes built before.
@@ -77,5 +77,39 @@ assert.equal(PAYMENT_BASE_ALERT.dedupMs, 24 * 60 * 60 * 1000);
 assert.doesNotMatch(PAYMENT_BASE_ALERT.body, /@|\+\d{6,}/, "no e-mail / phone in the alert");
 assert.equal(PAYMENT_BASE_UNAVAILABLE, "payment_base_unavailable");
 console.log("ok: the alert");
+
+// 5. SITE4: the base is the PAYER's site.
+{
+  const HOSTS = "reception=app.example.com;leads=leads.example.com;vox=vox.example.com";
+  // SITE_HOSTS unset: today's APP_URL rule for every site, byte-identical.
+  for (const site of ["reception", "vox", "leads"] as const) {
+    assert.equal(paymentReturnBase(site, { APP_URL: "https://aitamara.com/" }), "https://aitamara.com", `${site} unset: APP_URL`);
+    assert.equal(paymentReturnBase(site, {}), null, `${site} unset + APP_URL unset: refused (503)`);
+    assert.equal(paymentReturnBase(site, { APP_URL: "undefined" }), null, `${site}: unusable APP_URL refused`);
+  }
+  assert.deepEqual(hypReturnUrls(paymentReturnBase("reception", { APP_URL: "https://aitamara.com" }) as string, "he"), {
+    successUrl: "https://aitamara.com/api/dashboard/hyp/callback?locale=he",
+    cancelUrl: "https://aitamara.com/api/dashboard/hyp/callback?locale=he&cancelled=1",
+  }, "reception, SITE_HOSTS unset: today's exact URLs");
+  // SITE_HOSTS active: the payer's site origin, over APP_URL.
+  const on = { SITE_HOSTS: HOSTS, APP_URL: "https://aitamara.com" };
+  const vox = paymentReturnBase("vox", on);
+  assert.equal(vox, "https://vox.example.com");
+  assert.deepEqual(hypReturnUrls(vox as string, "fr"), {
+    successUrl: "https://vox.example.com/api/dashboard/hyp/callback?locale=fr",
+    cancelUrl: "https://vox.example.com/api/dashboard/hyp/callback?locale=fr&cancelled=1",
+  }, "a vox payer returns to vox");
+  assert.equal(paymentReturnBase("reception", on), "https://app.example.com", "reception: its first host");
+  assert.equal(paymentReturnBase("leads", { SITE_HOSTS: HOSTS }), "https://leads.example.com", "the site origin needs no APP_URL");
+  // A site absent from SITE_HOSTS: today's APP_URL rule (and its refusal).
+  assert.equal(paymentReturnBase("vox", { SITE_HOSTS: "reception=app.example.com" }), null, "vox not served + APP_URL unset: refused");
+  // Both call sites pass the payer's users.site.
+  for (const file of ["app/api/dashboard/hyp/create-payment/route.ts", "lib/order-create.ts"]) {
+    const s = src(file);
+    assert.match(s, /site: users\.site/, `${file}: reads the payer's site`);
+    assert.match(s, /paymentReturnBase\(accountSite\(user\.site\)/, `${file}: the base is on the payer's site`);
+  }
+  console.log("ok: SITE4, the return URLs are on the payer's site; unset = today's rule");
+}
 
 console.log("\nALL PAYMENT BASE TESTS PASSED");

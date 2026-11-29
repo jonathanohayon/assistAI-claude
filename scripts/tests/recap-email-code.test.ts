@@ -177,7 +177,7 @@ const ADDRESS = "recap@example.com";
 }
 
 // ── The handlers (fakes for every I/O) ──────────────────────────────────
-type Account = { value: string; record: unknown; locale: string | null };
+type Account = { value: string; record: unknown; locale: string | null; site: "reception" };
 
 function makeWorld(opts: {
   session?: string | null;
@@ -186,7 +186,7 @@ function makeWorld(opts: {
   claim?: CodeClaim | Error;
   sendResult?: CodeSendResult | Error;
 }) {
-  const account = opts.account === undefined ? { value: ADDRESS, record: {}, locale: "he" } : opts.account;
+  const account = opts.account === undefined ? { value: ADDRESS, record: {}, locale: "he", site: "reception" as const } : opts.account;
   const rows = new Map<string, StoredCode & { code?: never }>();
   const sent: { to: string; code: string; locale?: string | null }[] = [];
   const logs: LogEvent[] = [];
@@ -318,16 +318,16 @@ async function main() {
   {
     assert.deepEqual(neutral(await makeWorld({ account: null }).sendCode()).json, { error: "no_config" });
     assert.equal((await makeWorld({ account: null }).sendCode()).status, 404);
-    const empty = makeWorld({ account: { value: "", record: {}, locale: "fr" } });
+    const empty = makeWorld({ account: { value: "", record: {}, locale: "fr", site: "reception" } });
     assert.deepEqual([(await empty.sendCode()).status, empty.calls.claim], [409, 0]);
     assert.deepEqual(neutral(await empty.confirm({ code: "123456" })).json, { error: "no_saved_address" });
     const confirmed = makeWorld({
-      account: { value: ADDRESS, record: { owner_recap_email: { value: ADDRESS, state: "confirmed", at: "2026-11-01T00:00:00.000Z", by: "code" } }, locale: "fr" },
+      account: { value: ADDRESS, record: { owner_recap_email: { value: ADDRESS, state: "confirmed", at: "2026-11-01T00:00:00.000Z", by: "code" } }, locale: "fr", site: "reception" },
     });
     assert.deepEqual(neutral(await confirmed.sendCode()).json, { error: "already_confirmed" });
     assert.equal(confirmed.calls.claim, 0);
     const admin = makeWorld({
-      account: { value: ADDRESS, record: { owner_recap_email: { value: "old@example.com", state: "confirmed", at: "2026-11-01T00:00:00.000Z", by: "admin" } }, locale: "fr" },
+      account: { value: ADDRESS, record: { owner_recap_email: { value: "old@example.com", state: "confirmed", at: "2026-11-01T00:00:00.000Z", by: "admin" } }, locale: "fr", site: "reception" },
     });
     assert.equal((await admin.sendCode()).status, 200, "a confirmed OTHER value does not count");
   }
@@ -395,7 +395,7 @@ async function main() {
     await w.sendCode();
     w.rows.set(`${TENANT}:${KIND}`, { ...w.rows.get(`${TENANT}:${KIND}`)!, expired: true });
     assert.deepEqual(neutral(await w.confirm({ code: "731946" })).json, { error: "code_expired" });
-    const acc: Account = { value: ADDRESS, record: {}, locale: "fr" };
+    const acc: Account = { value: ADDRESS, record: {}, locale: "fr", site: "reception" };
     const v = makeWorld({ account: acc });
     await v.sendCode();
     acc.value = "new@example.com";

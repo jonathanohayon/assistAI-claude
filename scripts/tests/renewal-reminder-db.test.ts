@@ -283,7 +283,7 @@ async function main() {
   const warned: string[] = [];
   console.warn = (...a: unknown[]) => void warned.push(a.join(" "));
   try {
-    const res = await sendRenewalReminderEmail(emailOf(A.DUE), { locale: "fr", paidUntil: new Date("2026-11-26T08:00:00Z"), link: "https://aitamara.com/fr/dashboard/billing" });
+    const res = await sendRenewalReminderEmail(emailOf(A.DUE), { locale: "fr", paidUntil: new Date("2026-11-26T08:00:00Z"), link: "https://aitamara.com/fr/dashboard/billing", site: "reception" });
     assert.deepEqual(res, { ok: true, fallback: "console_log" });
   } finally {
     console.warn = origWarn;

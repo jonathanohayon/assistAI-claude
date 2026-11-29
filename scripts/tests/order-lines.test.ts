@@ -258,17 +258,17 @@ const ALL_ON = { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all" };
     { kind: "addon", product: "connect", period: "monthly", amount: 39 },
     { kind: "overage", entry: "reception", periodStart: "2026-10-01T00:00:00.000Z", periodEnd: "2026-11-01T00:00:00.000Z", minutes: 50, amount: 19.5 },
   ];
-  const fr1 = renderOrderConfirmationEmail({ lines, period: "monthly", amount: 227.5, currency: "EUR", locale: "fr" }, tFor("fr"));
+  const fr1 = renderOrderConfirmationEmail({ lines, period: "monthly", amount: 227.5, currency: "EUR", locale: "fr", site: "reception" }, tFor("fr"));
   assert.equal(fr1.subject, fr.Email.subscriptionConfirmation.subject.replace("{plan}", "Clinique / Multi-sites"));
   assert.ok(fr1.text.includes("Clinique / Multi-sites — 169 €"), fr1.text);
   assert.ok(fr1.text.includes("Connecter vos agents (option) — 39 €"), fr1.text);
   assert.ok(fr1.text.includes("Dépassement Réception — 50 min — 19,50 €"), fr1.text);
   assert.ok(fr1.text.includes("227,50 €"), fr1.text);
   assert.ok(fr1.html.includes('dir="ltr"'));
-  const he1 = renderOrderConfirmationEmail({ lines, period: "annual", amount: 227.5, currency: "ILS", locale: "he" }, tFor("he"));
+  const he1 = renderOrderConfirmationEmail({ lines, period: "annual", amount: 227.5, currency: "ILS", locale: "he", site: "reception" }, tFor("he"));
   assert.ok(he1.html.includes('dir="rtl"'));
   assert.ok(he1.text.includes("₪"));
-  const en1 = renderOrderConfirmationEmail({ lines: [lines[0]], period: "monthly", amount: 169, currency: "EUR", locale: "en" }, tFor("en"));
+  const en1 = renderOrderConfirmationEmail({ lines: [lines[0]], period: "monthly", amount: 169, currency: "EUR", locale: "en", site: "reception" }, tFor("en"));
   assert.ok(!en1.text.includes("overage"), en1.text);
   assert.equal(formatOrderAmount(169, "EUR", "en"), "169 €");
   assert.equal(formatOrderAmount(0.39, "ILS", "en"), "0.39 ₪");

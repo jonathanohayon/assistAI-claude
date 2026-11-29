@@ -60,7 +60,8 @@ export interface ResendDeps {
   findUser(email: string, site: Site): Promise<{ id: string; emailVerified: boolean; locale: string | null } | null>;
   /** createEmailVerification (keeps its own 60 s DB cooldown). */
   createCode(userId: string): Promise<{ ok: boolean; code?: string; reason?: string; cooldownSeconds?: number }>;
-  send(to: string, code: string, locale: string | null): Promise<VerificationSendResult>;
+  /** `site`: the account's site (SITE4: the e-mail's sender and brand). */
+  send(to: string, code: string, locale: string | null, site: Site): Promise<VerificationSendResult>;
   log(ev: LogEvent): Promise<void>;
   /**
    * Runs `task` after the response is sent. Returns false when it could not be
@@ -137,13 +138,13 @@ export async function handleResendVerification(body: unknown, deps: ResendDeps):
 
   const userId = user.id;
   const locale = user.locale;
-  const task = () => deliverCode(email, userId, locale, deps);
+  const task = () => deliverCode(email, userId, locale, site, deps);
   if (!deps.defer(task)) await task();
   return ACCEPTED;
 }
 
 /** Code + send + log for an existing unverified account. Never throws. */
-async function deliverCode(email: string, userId: string, locale: string | null, deps: ResendDeps): Promise<void> {
+async function deliverCode(email: string, userId: string, locale: string | null, site: Site, deps: ResendDeps): Promise<void> {
   try {
     const verif = await deps.createCode(userId);
     // DB cooldown (a code from < 60 s ago, e.g. the signup one): that code is
@@ -163,7 +164,7 @@ async function deliverCode(email: string, userId: string, locale: string | null,
 
     let sent: VerificationSendResult;
     try {
-      sent = await deps.send(email, verif.code, locale);
+      sent = await deps.send(email, verif.code, locale, site);
     } catch {
       sent = { ok: false, error: "exception" };
     }

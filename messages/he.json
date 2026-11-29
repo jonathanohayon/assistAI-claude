@@ -696,6 +696,7 @@
     "whatsappPlanDesc": "חיבור ל-Google Calendar ו-Google Sheets שלך נעול.",
     "upgradeLink": "שדרוג ל-Globale או Premium →",
     "trialExpired": "תקופת הניסיון הסתיימה: תמרה מושהית. הצטרפו לתוכנית כדי להפעיל אותה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}}.",
+    "trialExpiredClosed": "תקופת הניסיון הסתיימה: Tamara מושהית. התשלום המקוון ייפתח בקרוב: כתבו לנו כדי להפעיל אותה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}}.",
     "trialRemainingMessage": "תקופת ניסיון: נותרו {label}",
     "trialSubscribeButton": "הצטרפות",
     "tabCalendar": "יומן",
@@ -1777,6 +1778,7 @@
     "statusExpired": "פג תוקף",
     "renewsOn": "מתחדש בתאריך {date}",
     "activeUntilRenewBefore": "פעיל עד {date}. כדי להמשיך, חדשו לפני תאריך זה.",
+    "activeUntilClosed": "התוכנית שלכם פעילה עד {date}. כדי להאריך אותה, כתבו לנו.",
     "renewButton": "חדשו",
     "accessUntil": "פעיל עד {date}",
     "trialEndsOn": "ניסיון חינם עד {date}",
@@ -1819,7 +1821,8 @@
     "statusPaused": "מושהה",
     "pausedSince": "מושהה מאז {date}",
     "gatePausedHeading": "תקופת הניסיון שלכם הסתיימה",
-    "gatePausedSubtitle": "הצטרפו לתוכנית כדי להפעיל את תמרה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה."
+    "gatePausedSubtitle": "הצטרפו לתוכנית כדי להפעיל את תמרה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
+    "gatePausedSubtitleClosed": "ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה."
   },
   "DashboardLogs": {
     "metaTitle": "שיחות · Tamara",
@@ -1960,7 +1963,7 @@
       "heading": "התשלום בוצע בהצלחה",
       "helloWithName": "שלום {name},",
       "helloNoName": "שלום,",
-      "intro": "תודה! התשלום שלכם התקבל והמנוי שלכם ב-Tamara פעיל מעכשיו.",
+      "intro": "תודה! התשלום שלכם התקבל והמנוי שלכם ב-{brand} פעיל מעכשיו.",
       "planLabel": "תוכנית",
       "periodLabel": "חיוב",
       "periodLabelText": "חיוב:",
@@ -1971,20 +1974,20 @@
       "includedHeading": "מה כלול",
       "ctaButton": "למעבר ללוח הבקרה",
       "footer": "אימייל זה הוא אישור תשלום. ניתן לנהל את המנוי בכל עת מלוח הבקרה.",
-      "signature": "— צוות Tamara",
+      "signature": "— צוות {brand}",
       "linesHeading": "פרטי ההזמנה",
       "addonLine": "{product} (תוספת)",
       "overageLine": "חריגה {product} — {minutes} דק׳"
     },
     "notificationTest": {
-      "subject": "🔔 בדיקת התראות Tamara",
+      "subject": "🔔 בדיקת התראות {brand}",
       "eyebrow": "בדיקת התראות",
       "heading": "ההתראות במייל שלכם עובדות ✓",
       "helloNoName": "שלום,",
       "hello": "שלום {name},",
-      "intro": "זהו מייל בדיקה מלוח הבקרה שלכם ב-Tamara. אם הגעתם לכאן, סימן שההתראות במייל מוגדרות נכון בחשבון שלכם.",
+      "intro": "זהו מייל בדיקה מלוח הבקרה שלכם ב-{brand}. אם הגעתם לכאן, סימן שההתראות במייל מוגדרות נכון בחשבון שלכם.",
       "confirm": "מעכשיו תקבלו סיכום במייל אחרי כל שיחה.",
-      "signature": "— צוות Tamara",
+      "signature": "— צוות {brand}",
       "footer": "ניתן לשנות את כתובת המייל או לכבות את ההתראות בכל רגע מלוח הבקרה. זהו מייל שירות בלבד."
     },
     "contactCode": {
@@ -2004,20 +2007,20 @@
     },
     "verification": {
       "subject": "קוד האימות שלכם: {code}",
-      "heading": "הקוד שלכם ב-Tamara",
+      "heading": "הקוד שלכם ב-{brand}",
       "intro": "הנה הקוד בן 4 הספרות שלכם לאימות כתובת האימייל.",
       "expiresLine": "הקוד תקף ל-15 דקות.",
-      "ignoreLine": "אם לא יצרתם חשבון ב-Tamara, התעלמו מההודעה הזו.",
-      "signature": "— צוות Tamara",
+      "ignoreLine": "אם לא יצרתם חשבון ב-{brand}, התעלמו מההודעה הזו.",
+      "signature": "— צוות {brand}",
       "textIntro": "שלום,",
-      "textCodeBlock": "הנה הקוד בן 4 הספרות שלכם לאימות כתובת האימייל ב-Tamara:"
+      "textCodeBlock": "הנה הקוד בן 4 הספרות שלכם לאימות כתובת האימייל ב-{brand}:"
     },
     "trialWarning": {
-      "subjectMinutes": "⏰ נותרו לכם {minutes} דקות בתקופת הניסיון של Tamara",
-      "subjectHours": "⏰ תקופת הניסיון שלכם ב-Tamara {warningDays, plural, =0 {מסתיימת היום} =1 {מסתיימת מחר} =2 {מסתיימת בעוד יומיים} other {מסתיימת בעוד # ימים}}",
+      "subjectMinutes": "⏰ נותרו לכם {minutes} דקות בתקופת הניסיון של {brand}",
+      "subjectHours": "⏰ תקופת הניסיון שלכם ב-{brand} {warningDays, plural, =0 {מסתיימת היום} =1 {מסתיימת מחר} =2 {מסתיימת בעוד יומיים} other {מסתיימת בעוד # ימים}}",
       "heading": "⏰ תקופת הניסיון שלכם מסתיימת בקרוב",
-      "introHtml": "תקופת הניסיון החינמית שלכם ב-<strong>Tamara</strong> {warningDays, plural, =0 {מסתיימת <strong>היום</strong>} =1 {מסתיימת <strong>מחר</strong>} =2 {מסתיימת בעוד <strong>יומיים</strong>} other {מסתיימת בעוד <strong># ימים</strong>}}. לאחר מכן Tamara תושהה ולא תענה יותר לשיחות שלכם.",
-      "introText": "תקופת הניסיון החינמית שלכם ב-Tamara {warningDays, plural, =0 {מסתיימת היום} =1 {מסתיימת מחר} =2 {מסתיימת בעוד יומיים} other {מסתיימת בעוד # ימים}}. לאחר מכן Tamara תושהה ולא תענה יותר לשיחות שלכם.",
+      "introHtml": "תקופת הניסיון החינמית שלכם ב-<strong>{brand}</strong> {warningDays, plural, =0 {מסתיימת <strong>היום</strong>} =1 {מסתיימת <strong>מחר</strong>} =2 {מסתיימת בעוד <strong>יומיים</strong>} other {מסתיימת בעוד <strong># ימים</strong>}}. לאחר מכן Tamara תושהה ולא תענה יותר לשיחות שלכם.",
+      "introText": "תקופת הניסיון החינמית שלכם ב-{brand} {warningDays, plural, =0 {מסתיימת היום} =1 {מסתיימת מחר} =2 {מסתיימת בעוד יומיים} other {מסתיימת בעוד # ימים}}. לאחר מכן Tamara תושהה ולא תענה יותר לשיחות שלכם.",
       "warningBoxHtml": "שום דבר לא נמחק: ההגדרות שלכם נשארות, ו{phoneLine} <strong>נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}}</strong> לאחר ההשהיה.",
       "phoneSpecific": "המספר <strong>{phone}</strong>",
       "phoneGeneric": "המספר שלכם",
@@ -2028,20 +2031,20 @@
       "footerHtml": "אפשר גם להפעיל את Tamara מחדש בכל עת לאחר ההשהיה, מלוח הבקרה.",
       "phoneLineWithPhone": "שום דבר לא נמחק: ההגדרות שלכם נשארות, והמספר {phone} נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}} לאחר ההשהיה.",
       "phoneLineGeneric": "שום דבר לא נמחק: ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}} לאחר ההשהיה.",
-      "signature": "— צוות Tamara",
+      "signature": "— צוות {brand}",
       "textBullet": "{warningDays, plural, =0 {היום:} =1 {מחר:} =2 {בעוד יומיים:} other {בעוד # ימים:}}"
     },
     "trialDeleted": {
-      "subject": "תקופת הניסיון שלכם ב-Tamara הסתיימה: Tamara מושהית",
+      "subject": "תקופת הניסיון שלכם ב-{brand} הסתיימה: Tamara מושהית",
       "heading": "Tamara מושהית",
-      "introHtml": "תקופת הניסיון החינמית שלכם ב-<strong>Tamara</strong> הסתיימה. לא הופעלה תוכנית, ולכן Tamara מושהית ולא עונה יותר לשיחות שלכם.",
-      "introText": "תקופת הניסיון החינמית שלכם ב-Tamara הסתיימה. לא הופעלה תוכנית, ולכן Tamara מושהית ולא עונה יותר לשיחות שלכם.",
+      "introHtml": "תקופת הניסיון החינמית שלכם ב-<strong>{brand}</strong> הסתיימה. לא הופעלה תוכנית, ולכן Tamara מושהית ולא עונה יותר לשיחות שלכם.",
+      "introText": "תקופת הניסיון החינמית שלכם ב-{brand} הסתיימה. לא הופעלה תוכנית, ולכן Tamara מושהית ולא עונה יותר לשיחות שלכם.",
       "actionLine": "הפעילו תוכנית מלוח הבקרה, ו-Tamara תחזור לענות לשיחות שלכם:",
       "ctaButton": "הפעלת התוכנית ←",
       "footer": "תודה שניסיתם את Tamara. אפשר להפעיל אותה מחדש בכל עת.",
       "phoneLineWithPhone": "ההגדרות והנתונים שלכם נשמרים. המספר {phone} נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}}: לאחר מכן הוא משוחרר, אבל החשבון שלכם נשאר.",
       "phoneLineGeneric": "ההגדרות והנתונים שלכם נשמרים. המספר שלכם נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}}: לאחר מכן הוא משוחרר, אבל החשבון שלכם נשאר.",
-      "signature": "— צוות Tamara"
+      "signature": "— צוות {brand}"
     },
     "welcome": {
       "subject": "🎉 העוזרת שלכם ב-Tamara באוויר — {phone}",
@@ -2056,9 +2059,9 @@
       "trialLineActive": "הניסיון החינמי שלכם פעיל.",
       "todoHeading": "מה לעשות עכשיו",
       "todoHeadingText": "מה לעשות עכשיו:",
-      "footerHtml": "צריכים עזרה? פשוט השיבו למייל הזה, אנחנו קוראים הכל.<br/>— צוות Tamara",
+      "footerHtml": "צריכים עזרה? פשוט השיבו למייל הזה, אנחנו קוראים הכל.<br/>— צוות {brand}",
       "footerText": "צריכים עזרה? השיבו למייל הזה.",
-      "signature": "— צוות Tamara",
+      "signature": "— צוות {brand}",
       "reco1Title": "1 · בדקו את העוזרת",
       "reco1Body": "התקשרו ל-{phone} מהטלפון שלכם ודברו איתה כאילו אתם לקוחות. זו הדרך הכי טובה לגלות מה היא יודעת לעשות.",
       "recoCalendarTitle": "{n} · חיבור Google Calendar",
@@ -2083,7 +2086,7 @@
     },
     "renewalReminder": {
       "subject": "השירות שלכם יופסק ב-{date}",
-      "body": "שירות Tamara שלכם יופסק ב-{date}. לחידוש: {link}"
+      "body": "שירות {brand} שלכם יופסק ב-{date}. לחידוש: {link}"
     }
   },
   "LiveTest": {

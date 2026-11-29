@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { calls, paymentOrders, phoneNumbers, users } from "@/lib/db/schema";
 import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
 import { logEvent } from "@/lib/logger";
+import { accountSite } from "@/lib/site-url";
 import {
   isTrialNumberReleaseDue,
   isTrialPauseDue,
@@ -74,6 +75,7 @@ export async function GET(req: NextRequest) {
       trialEndsAt: users.trialEndsAt,
       locale: users.locale,
       role: users.role,
+      site: users.site,
     })
     .from(users)
     .where(
@@ -110,6 +112,7 @@ export async function GET(req: NextRequest) {
       minutesLeft,
       locale: u.locale,
       warningDays,
+      site: accountSite(u.site),
     });
 
     if (res.ok) {
@@ -317,6 +320,8 @@ interface FlippedAccount {
   email: string;
   locale: string | null;
   role: string | null;
+  /** users.site (SITE4). */
+  site: string;
   hasPaidOrder: boolean;
 }
 
@@ -335,6 +340,7 @@ async function claimTrialPause(userId: string, extra: { trialEndsAt?: Date }): P
       email: users.email,
       locale: users.locale,
       role: users.role,
+      site: users.site,
       hasPaidOrder: sql<boolean>`${hasPaidOrderSql}`,
     });
   return row ?? null;
@@ -358,7 +364,11 @@ async function sendPausedEmailOnce(acc: FlippedAccount): Promise<boolean> {
       .from(phoneNumbers)
       .where(eq(phoneNumbers.userId, acc.id))
       .limit(1);
-    const res = await trialCleanupDeps.sendPaused(acc.email, { phoneNumber: pn?.phoneNumber ?? null, locale: acc.locale });
+    const res = await trialCleanupDeps.sendPaused(acc.email, {
+      phoneNumber: pn?.phoneNumber ?? null,
+      locale: acc.locale,
+      site: accountSite(acc.site),
+    });
     ok = res.ok;
     if (!res.ok) errorClass = sendErrorClass(res.error);
   } catch (e) {
