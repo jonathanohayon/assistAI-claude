@@ -72,13 +72,6 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
   const greeting = String(facts.greetingTurn);
   const n = (k: HelpSection) => t("help.section", { n: HELP_SECTIONS.indexOf(k) + 1 });
   const how = (anchor: string) => `${voxHref(locale, "how")}#${anchor}`;
-  const More = ({ href, children }: { href: string; children: ReactNode }) => (
-    <p className="vx:m-0 vx:mt-4">
-      <TextLink href={href} className="vx:inline-flex vx:items-center vx:min-h-10">
-        {children}
-      </TextLink>
-    </p>
-  );
 
   return (
     <div className="vx-wrap vx:pt-9 vx:pb-13 vx:wide:pt-11" data-vox-help>
@@ -251,6 +244,17 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
 
 /** The mock secret the worked example uses (re-exported for the tests). */
 export { EXAMPLE_SECRET };
+
+/** A link to the page that owns a topic (/fonctionnement), on its own 44 px line. */
+function More({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <p className="vx:m-0 vx:mt-4">
+      <TextLink href={href} className="vx:inline-flex vx:items-center vx:min-h-10">
+        {children}
+      </TextLink>
+    </p>
+  );
+}
 
 function Section({ id, n, title, children }: { id: HelpSection; n: string; title: string; children: ReactNode }) {
   return (
