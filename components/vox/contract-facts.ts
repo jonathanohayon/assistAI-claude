@@ -14,18 +14,19 @@ import {
   exampleRequestText,
   exampleResponseText,
   helpFacts,
+  WORKER_STALL_MS,
   type ExampleWords,
 } from "@/lib/tools/client-agent-help";
 
 /**
- * When Tamara says the holding line if the agent has not answered yet. The
- * worker's own value (repo assistAI-claude-agent, origin/main):
- * src/stall-gate.ts:9 STALL_AFTER_MS = 1500, used by src/client-agent.ts:31.
- * lib/tools/client-agent-help.ts WORKER_STALL_MS (700) is stale and fixed in
- * a separate PR, so this module does not read it. The phrase's TEXT is fixed
- * per call language (worker src/agent-webhook.ts:38): it is not a setting.
+ * When Tamara says the holding line if the agent has not answered yet: the
+ * worker's src/stall-gate.ts:9 STALL_AFTER_MS = 1500 (used by
+ * src/client-agent.ts:31), mirrored on the web as
+ * lib/tools/client-agent-help.ts WORKER_STALL_MS. The test pins it to 1500.
+ * The phrase's TEXT is fixed per call language (worker
+ * src/agent-webhook.ts:38): it is not a setting.
  */
-export const VOX_HOLD_MS = 1500;
+export const VOX_HOLD_MS = WORKER_STALL_MS;
 
 export const VOX_LIMITS = {
   /** Tamara says the holding line when the agent has not answered yet. */
