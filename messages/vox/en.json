@@ -1,0 +1,73 @@
+{
+  "Vox": {
+    "meta": {
+      "title": "Vox Tamara",
+      "description": "A voice and a phone number for the AI agent you already have."
+    },
+    "shell": {
+      "skip": "Skip to content",
+      "homeLabel": "Vox Tamara, home",
+      "navLabel": "Main navigation",
+      "nav": {
+        "how": "How it works",
+        "pricing": "Pricing",
+        "help": "Help",
+        "login": "Sign in",
+        "signup": "Create an account"
+      },
+      "footer": {
+        "legalLabel": "Legal information",
+        "legal": "Legal notice",
+        "privacy": "Privacy",
+        "terms": "Terms of use",
+        "langLabel": "Language",
+        "copyright": "© {year} Vox Tamara"
+      }
+    },
+    "home": {
+      "title": "Your agent answers the phone.",
+      "lede": "You already have an agent: a chatbot, an n8n or Make workflow, an in-house LLM agent. Vox Tamara gives it a voice and a phone number. Response time is measured on every turn of every call, and you read it in your account.",
+      "cta": "Create an account",
+      "secondary": "See how it works",
+      "limitsLabel": "The contract's limits",
+      "limitsHead": {
+        "key": "marker",
+        "value": "time",
+        "meta": "adjustable"
+      },
+      "limits": {
+        "hold": "Hold phrase",
+        "holdNote": "said if your agent has not answered yet",
+        "voice": "Response limit",
+        "voiceNote": "when Tamara only lends her voice",
+        "lead": "Response limit",
+        "leadNote": "when Tamara leads the conversation",
+        "editable": "the wording",
+        "fixed": "fixed",
+        "holdValue": "1.5 s",
+        "voiceValue": "2 s",
+        "leadValue": "2.5 s"
+      },
+      "limitsCaptionLabel": "table 1",
+      "limitsCaption": "Limits set by the contract, not measured times."
+    },
+    "kit": {
+      "pill": {
+        "online": "Online",
+        "off": "Off",
+        "unreachable": "Agent unreachable",
+        "setup_incomplete": "To finish",
+        "check": "To check"
+      },
+      "switchOn": "On",
+      "switchOff": "Off",
+      "close": "Close",
+      "copy": "Copy",
+      "copied": "Copied to the clipboard.",
+      "copyFailed": "Could not copy. Select the value by hand.",
+      "dismiss": "Dismiss the notification",
+      "errorTitle": "Error",
+      "notifications": "Notifications"
+    }
+  }
+}

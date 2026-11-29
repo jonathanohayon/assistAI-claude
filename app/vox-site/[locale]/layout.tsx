@@ -1,10 +1,37 @@
 import type { Metadata } from "next";
+import { Archivo, IBM_Plex_Mono } from "next/font/google";
+
+import { voxMessages } from "@/components/vox/i18n";
+import { voxDir } from "@/components/vox/locales";
+import { SkipLink, VOX_MAIN_ID, VoxFooter, VoxHeader } from "@/components/vox/Shell";
+import { ToastProvider } from "@/components/vox/Toast";
+import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
 
 import { requireVox } from "./guard";
 
+import "../vox.css";
+
 // The vox site's OWN root layout (there is no app/layout.tsx, see
-// app/_root/root-html.tsx). It shares nothing with today's site: no
-// globals.css, no fonts, no components. V0 brings the vox shell and tokens.
+// app/_root/root-html.tsx). It shares nothing with today's site: its own
+// tokens (../vox.css, imported here only), its own fonts (loaded here only),
+// its own copy (messages/vox), its own components (components/vox).
+
+// Archivo: variable, wght 100–900 + the wdth axis (62–125; C3 uses 100 and
+// 125 through font-stretch). IBM Plex Mono: static 400/500/600.
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--vx-font-archivo",
+  display: "swap",
+});
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--vx-font-plex-mono",
+  display: "swap",
+});
+
+// noindex until launch (T1).
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
@@ -18,8 +45,17 @@ export default async function VoxRootLayout({
 }) {
   const locale = await requireVox((await params).locale);
   return (
-    <html lang={locale} data-site="vox">
-      <body>{children}</body>
+    <html lang={locale} dir={voxDir(locale)} data-site="vox" className={`${archivo.variable} ${plexMono.variable}`}>
+      <body>
+        <VoxIntlProvider locale={locale} messages={voxMessages(locale)}>
+          <ToastProvider>
+            <SkipLink locale={locale} />
+            <VoxHeader locale={locale} />
+            <main id={VOX_MAIN_ID}>{children}</main>
+            <VoxFooter locale={locale} year={new Date().getFullYear()} />
+          </ToastProvider>
+        </VoxIntlProvider>
+      </body>
     </html>
   );
 }

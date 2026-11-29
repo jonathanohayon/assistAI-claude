@@ -1,0 +1,42 @@
+// Panel (C2 .panel structure, C3 look): a paper panel, 3 px ultramarine top
+// rule, 1 px ultramarine sides; a head (title, meta, actions at the inline
+// end) and key/value rows (stacked under 900 px, 168 px key column above).
+import { useId, type ReactNode } from "react";
+
+export function Panel({
+  title,
+  meta,
+  actions,
+  children,
+}: {
+  title: ReactNode;
+  meta?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="vx-panel" aria-labelledby={id}>
+      <div className="vx-panel__head">
+        <span className="vx-panel__title" id={id}>
+          {title}
+        </span>
+        {meta ? <span>{meta}</span> : null}
+        {actions ? <span className="vx-panel__actions">{actions}</span> : null}
+      </div>
+      <dl className="vx-panel__rows">{children}</dl>
+    </section>
+  );
+}
+
+export function PanelRow({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="vx-panel__row">
+      <dt>
+        {label}
+        {hint ? <small>{hint}</small> : null}
+      </dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}

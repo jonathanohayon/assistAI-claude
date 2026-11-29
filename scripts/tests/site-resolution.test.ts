@@ -6,7 +6,7 @@
 import { setRequestHeaders } from "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { createElement, type ReactElement } from "react";
@@ -17,6 +17,7 @@ import LocaleLayout from "../../app/[locale]/layout";
 import VoxRootLayout, { metadata as voxLayoutMetadata } from "../../app/vox-site/[locale]/layout";
 import VoxHome, { generateMetadata as voxPageMetadata } from "../../app/vox-site/[locale]/page";
 import { currentSite, SITE_HEADER, siteFromHeaderValue } from "../../lib/site-from-headers";
+import { voxImportOffenders, voxSources } from "./lib/vox-import-guard";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
@@ -114,11 +115,15 @@ async function isNotFound(run: () => Promise<unknown>): Promise<boolean> {
   }
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   for (const locale of ["fr", "en"]) {
-    assert.equal(
-      await renderVox(locale),
-      `<html lang="${locale}" data-site="vox"><head></head><body><h1>Vox Tamara</h1></body></html>`,
-      `vox placeholder ${locale}`,
+    // V0: the vox shell (its own fonts, header, main, footer) around the home.
+    const html = await renderVox(locale);
+    assert.match(
+      html,
+      new RegExp(`^<html lang="${locale}" dir="ltr" data-site="vox" class="--vx-font-archivo --vx-font-plex-mono"><head></head><body>`),
+      `vox root ${locale}`,
     );
+    assert.match(html, /<header class="vx-top">[\s\S]*<main id="vx-main">[\s\S]*<h1 [^>]*>[^<]+<\/h1>[\s\S]*<\/main><footer class="vx-foot">/, `vox shell ${locale}`);
+    assert.doesNotMatch(html, /--font-inter|--font-calistoga|--font-heebo|min-h-full/, `vox shares nothing with today's shell ${locale}`);
   }
   // fr + en only: he and unknown locales → 404 even on the vox site.
   for (const locale of ["he", "xx", "", "FR", "fr-FR"]) {
@@ -143,42 +148,12 @@ async function isNotFound(run: () => Promise<unknown>): Promise<boolean> {
   // The layout's own static metadata carries nothing but noindex.
   assert.deepEqual(Object.keys(voxLayoutMetadata), ["robots"]);
 
-  // ── Import guard: the vox tree shares nothing with today's site ──────────
-  const VOX_DIR = path.join(ROOT, "app", "vox-site");
-  const voxFiles = readdirSync(VOX_DIR, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
-    .map((e) => path.join(e.parentPath ?? e.path, e.name));
-  assert.ok(voxFiles.length >= 3, "the guard sees the vox tree");
-  const FORBIDDEN = [
-    path.join(ROOT, "components", "marketing"),
-    path.join(ROOT, "components", "dashboard"),
-    path.join(ROOT, "app", "[locale]"),
-    path.join(ROOT, "app", "_root"),
-    path.join(ROOT, "app", "globals.css"),
-  ];
-  const offenders: string[] = [];
-  for (const f of voxFiles) {
-    const rel = path.relative(ROOT, f);
-    if (!/\.(ts|tsx|js|jsx|mjs|css)$/.test(f)) {
-      offenders.push(`${rel}: unexpected file type`);
-      continue;
-    }
-    const src = strip(readFileSync(f, "utf8"));
-    const specs = [...src.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"']+)["']/g)].map((m) => m[1]);
-    for (const spec of specs) {
-      const target = spec.startsWith("@/")
-        ? path.join(ROOT, spec.slice(2))
-        : spec.startsWith(".")
-          ? path.resolve(path.dirname(f), spec)
-          : null;
-      if (/\.css$/.test(spec)) offenders.push(`${rel}: imports css ${spec}`);
-      if (/^next\/font\b/.test(spec)) offenders.push(`${rel}: imports a font ${spec}`);
-      if (target && FORBIDDEN.some((p) => target === p || target.startsWith(p + path.sep) || target.startsWith(p + "."))) {
-        offenders.push(`${rel}: imports ${spec}`);
-      }
-    }
-  }
-  assert.deepEqual(offenders, [], "the vox tree imports nothing from today's site");
+  // ── Import guard: the vox tree (app/vox-site + components/vox since V0)
+  // shares nothing with today's site. Rules: scripts/tests/lib/vox-import-guard.ts.
+  const sources = voxSources(ROOT);
+  assert.ok(sources.some((s) => s.file.includes(path.join("components", "vox"))), "the guard sees components/vox");
+  assert.ok(sources.filter((s) => s.file.includes(path.join("app", "vox-site"))).length >= 4, "the guard sees the vox tree");
+  assert.deepEqual(voxImportOffenders(ROOT, sources), [], "the vox tree imports nothing from today's site");
 
   console.log("site-resolution: all assertions passed");
 })().catch((e) => {

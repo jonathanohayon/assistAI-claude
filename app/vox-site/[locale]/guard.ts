@@ -5,14 +5,10 @@
 // the proxy's own /vox-site 404 still holds.
 import { notFound } from "next/navigation";
 
+import { isVoxLocale, type VoxLocale } from "@/components/vox/locales";
 import { currentSite } from "@/lib/site-from-headers";
 
-export const VOX_LOCALES = ["fr", "en"] as const;
-export type VoxLocale = (typeof VOX_LOCALES)[number];
-
-export function isVoxLocale(v: string): v is VoxLocale {
-  return (VOX_LOCALES as readonly string[]).includes(v);
-}
+export { VOX_LOCALES, isVoxLocale, type VoxLocale } from "@/components/vox/locales";
 
 /** notFound() unless the request is on the vox site and the locale is fr or en. */
 export async function requireVox(locale: string): Promise<VoxLocale> {
