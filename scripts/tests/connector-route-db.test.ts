@@ -19,7 +19,8 @@
 //   7. never served: the connector's name, id and test results;
 //   8. a soft-deleted connector (deleted_at set) never routes, even with its
 //      number still on the row: a call to B → reception (another live
-//      connector on A); deleted rows only → zero live rows → legacy.
+//      connector on A); deleted rows only (zero LIVE rows) → still reception:
+//      once the account has ever had a row, the legacy agent never answers.
 // No DNS (injected resolver), no provider call. Plain `npm test` skips it.
 // Run it with:  bash scripts/connector-route-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com, +1555).
@@ -295,8 +296,11 @@ async function main() {
     { kind: "reception", connectorId: null, failed: false, accountAgentIgnored: true },
   ], "routed as reception, never to the deleted id");
   await db.execute(sql`DELETE FROM connectors WHERE user_id = ${ACC} AND deleted_at IS NULL`);
-  assert.equal(await call(onB), zeroB, "deleted rows only = zero live rows → legacy (the account-level agent), as before any row");
-  console.log("ok: 8. a soft-deleted connector never routes (B → reception; deleted rows only → legacy)");
+  reset();
+  for (const q of [onA, onB]) assert.equal(await call(q), recA, `deleted rows only → reception, never the legacy agent (${q.phone})`);
+  assert.ok(!("clientAgent" in parse(await call(web))), "web: no clientAgent either");
+  assert.ok(events.filter((e) => e.event === "connector_route").every((e) => e.metadata?.kind === "reception"));
+  console.log("ok: 8. a soft-deleted connector never routes (B → reception; deleted rows only → reception, not legacy)");
 
   await db.execute(sql`DELETE FROM users WHERE id = ${ACC}`);
   console.log("ALL CONNECTOR ROUTE DB TESTS PASSED");

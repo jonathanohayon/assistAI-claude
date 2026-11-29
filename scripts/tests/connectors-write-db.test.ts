@@ -18,7 +18,12 @@
 //      the acknowledgement 409; a refused write rolls the conversion back;
 //      zero rows + legacy ON + POST on B → 2 rows (legacy on A, new on B),
 //      the events record it; PATCH "legacy" converts too; tools_config untouched;
-//   8. test → last_test_* written, the stored secret opened, no real URL.
+//   8. test → last_test_* written, the stored secret opened, no real URL;
+//   9. VP rule: once an account has EVER had a row, the legacy agent never
+//      answers again: converted then all deleted → reception on every number,
+//      the empty state, willConvert false, PATCH legacy 404, a POST never
+//      converts; never converted → today's legacy; created then deleted on
+//      an account without a legacy agent → reception.
 // Plain `npm test` skips it. Run it with:  bash scripts/connectors-write-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 // Mock data only (example.com / example.test, +1555). No network: fetch and
@@ -461,6 +466,56 @@ async function main() {
   assert.equal((await del(X)).status, 404);
   assert.equal((await patch(X, { name: "hijack" })).status, 404);
   console.log("ok: test (last_test_* written, the stored secret opened, mocked agent)");
+
+  // ── 9. Ever had a row → the legacy agent never answers again ───────────
+  const { resolveCallRouteSafely } = await import("../../lib/connectors/route-load");
+  const toolsOf = async (uid: string) => (await one<{ t: unknown }>(sql`SELECT tools_config AS t FROM agent_configs WHERE user_id = ${uid}`)).t;
+  const routeOf = async (uid: string, phone: string | null) =>
+    resolveCallRouteSafely({ accountId: uid, phone, switchOn: true, toolsConfig: await toolsOf(uid), alert: async () => undefined });
+  // Never converted (no row ever): today's legacy exactly. A fresh legacy account.
+  const NEVER = id(0x45);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
+    VALUES (${NEVER}, 'never@connectors-write.example.test', 'x', 'user', 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config) VALUES (${NEVER}, 'mock', '', ${tools(true, "lead", "mock-never-secret")}::jsonb)`);
+  await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, created_at) VALUES (${num(60)}, ${NEVER}, ${e164(60)}, '', now())`);
+  assert.deepEqual(await routeOf(NEVER, e164(60)), { kind: "legacy" }, "never had a row → legacy");
+  as(NEVER);
+  const nv = await get();
+  assert.deepEqual([nv.body.connectors.map((c) => c.derived), nv.body.legacyConversion], [[true], { willConvert: true, numberE164: e164(60) }], "never had a row → the derived card");
+
+  // Converted (LEG: legacy on A + new on B) then all deleted (the product inactive).
+  as(LEG);
+  const [legA, legB] = await rowsOf(LEG);
+  assert.equal((await del(legB.id)).status, 200);
+  assert.deepEqual((await del(legA.id)).body, { error: "first_connector_active" }, "the first while active");
+  await db.execute(sql`UPDATE users SET subscription_status = 'expired' WHERE id = ${LEG}`);
+  assert.equal((await del(legA.id)).status, 200, "product inactive → the first is deletable");
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM connectors WHERE user_id = ${LEG} AND deleted_at IS NULL`), 0);
+  for (const phone of [e164(20), e164(21), null]) {
+    assert.deepEqual(await routeOf(LEG, phone), { kind: "reception", accountAgentIgnored: true }, `converted then all deleted → reception (${phone ?? "web"})`);
+  }
+  const emptyLeg = await get();
+  assert.deepEqual(emptyLeg.body.connectors, [], "the empty state, no derived card");
+  assert.deepEqual(emptyLeg.body.legacyConversion, { willConvert: false, numberE164: null }, "willConvert false once a row ever existed");
+  assert.equal((await patch("legacy", { name: "x", acknowledgeLegacyConversion: true })).status, 404, "PATCH legacy → 404");
+  assert.equal((await test("legacy")).status, 404, "no legacy card to test");
+  await db.execute(sql`UPDATE users SET subscription_status = 'active' WHERE id = ${LEG}`);
+  const fresh = await post(create(20));
+  assert.equal(fresh.status, 201, "a POST needs no acknowledgement: it never converts");
+  assert.ok(!("legacyConvertedId" in fresh.body));
+  assert.deepEqual((await rowsOf(LEG)).filter((r) => r.id !== legA.id && r.id !== legB.id).map((r) => [r.name, r.phone_number_id]), [["Bot 20", num(20)]], "only the new row: no conversion");
+  assert.equal((await eventsOf(LEG, "connector_legacy_converted")).length, 1, "the one conversion, from before");
+  assert.deepEqual(await routeOf(LEG, e164(21)), { kind: "reception", accountAgentIgnored: true }, "B still reception");
+
+  // Created then deleted on an account WITHOUT a legacy agent → reception (unchanged).
+  as(OTHER);
+  const oc1 = await post(create(40));
+  assert.equal(oc1.status, 201);
+  await db.execute(sql`UPDATE users SET subscription_status = 'expired' WHERE id = ${OTHER}`);
+  assert.equal((await del((oc1.body.connector as Json).id as string)).status, 200);
+  assert.deepEqual(await routeOf(OTHER, e164(40)), { kind: "reception" }, "no legacy agent, created then deleted → reception");
+  assert.deepEqual([(await get()).body.connectors, (await get()).body.legacyConversion], [[], { willConvert: false, numberE164: null }]);
+  console.log("ok: ever had a row → no legacy again (reception everywhere, empty state, no conversion); never → legacy");
 
   assert.deepEqual(network.fetch, [], "no fetch left the process");
   assert.ok(network.dns.every((h) => h.endsWith(".example.com")), "DNS only for mock example.com names");

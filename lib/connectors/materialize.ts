@@ -5,7 +5,7 @@
 // Otherwise creating a second connector would silently drop the legacy agent:
 // once rows exist, routing is per number (B2) and the legacy card is gone.
 // Pure: decides WHETHER and WHAT to write; lib/connectors/write.ts writes it.
-//   - only when the account has ZERO rows and an enabled legacy agent with a
+//   - only when the account has NEVER had a row (soft-deleted included) and an enabled legacy agent with a
 //     url (the exact condition of the derived card, lib/connectors/legacy.ts);
 //   - its url / mode / secret (the stored value copied AS IS, sealed or not:
 //     nothing is re-sealed or opened), voice = null (the account voice),
@@ -17,6 +17,7 @@ import { parseTools } from "../tools/store";
 import type { ConnectorMode } from "./types";
 
 export type MaterializeInput = {
+  /** Rows the account has EVER had (soft-deleted included): > 0 = never converts. */
   connectorRowCount: number;
   /** agent_configs.tools_config as stored (NULL = never written). */
   toolsConfig: unknown;

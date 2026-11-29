@@ -110,11 +110,14 @@ export async function loadConnectorsPage(
     const last = await loadLastCallAt(userId, rows.map((r) => r.id));
     views = rows.map((r) => connectorRowView(r, last.get(r.id) ?? null));
   } else {
-    const [[cfg], mainNumber] = await Promise.all([
+    const [[cfg], mainNumber, [anyRow]] = await Promise.all([
       db.select({ toolsConfig: agentConfigs.toolsConfig }).from(agentConfigs).where(eq(agentConfigs.userId, userId)).limit(1),
       oldestTenantNumberWithLabel(userId),
+      // Soft-deleted rows INCLUDED: once the account has ever had a row, the
+      // legacy card never comes back (the empty state instead).
+      db.select({ id: connectors.id }).from(connectors).where(eq(connectors.userId, userId)).limit(1),
     ]);
-    const legacy = legacyConnectorView({ connectorRowCount: 0, toolsConfig: cfg?.toolsConfig ?? null, mainNumber });
+    const legacy = legacyConnectorView({ connectorRowCount: anyRow ? 1 : 0, toolsConfig: cfg?.toolsConfig ?? null, mainNumber });
     views = legacy ? [legacy] : [];
     // The same condition as the derived card: it is what a first write converts.
     legacyConversion = { willConvert: legacy !== null, numberE164: legacy ? legacy.numberE164 : null };

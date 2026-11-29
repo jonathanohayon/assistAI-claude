@@ -88,7 +88,14 @@ const isUniqueNumberViolation = (e: unknown): boolean => {
 const CREATED_NOW = sql`clock_timestamp()` as unknown as Date;
 
 /** The account's LIVE connectors: a soft-deleted row is never read, counted, edited or tested. */
-const live = (userId: string) => and(eq(connectors.userId, userId), isNull(connectors.deletedAt));
+const anyRow = (userId: string) => eq(connectors.userId, userId);
+const live = (userId: string) => and(anyRow(userId), isNull(connectors.deletedAt));
+
+/** Rows EVER (soft-deleted included): > 0 = the legacy agent never converts nor answers again. */
+async function everCount(tx: Tx, userId: string): Promise<number> {
+  const [r] = await tx.select({ n: count() }).from(connectors).where(anyRow(userId));
+  return Number(r?.n ?? 0);
+}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -107,6 +114,7 @@ async function rowCount(tx: Tx, userId: string): Promise<number> {
 }
 
 /** The legacy row the next write would write, or null (rows exist / no enabled legacy agent). */
+/** `rows` = the account's rows EVER (everCount). */
 async function pendingLegacy(tx: Tx, userId: string, rows: number): Promise<{ row: LegacyRow; numberE164: string | null } | null> {
   if (rows > 0) return null;
   const [[cfg], [main]] = await Promise.all([
@@ -202,7 +210,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
       const account = await lockAccount(tx, a.userId);
       if (!account) refuse(404, { error: "not_found" });
       const rows = await rowCount(tx, a.userId);
-      const legacy = await pendingLegacy(tx, a.userId, rows);
+      const legacy = await pendingLegacy(tx, a.userId, await everCount(tx, a.userId));
       if (legacy && !input.acknowledgeLegacyConversion) unacknowledged(legacy.numberE164);
 
       // The number: one of THIS account's rows (another account's = not found).
@@ -278,7 +286,7 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       const account = await lockAccount(tx, a.userId);
       if (!account) refuse(404, { error: "not_found" });
       if (id === LEGACY_CONNECTOR_ID) {
-        const legacy = await pendingLegacy(tx, a.userId, await rowCount(tx, a.userId));
+        const legacy = await pendingLegacy(tx, a.userId, await everCount(tx, a.userId));
         if (!legacy) refuse(404, { error: "not_found" });
         if (!patch.acknowledgeLegacyConversion) unacknowledged(legacy!.numberE164);
         targetId = await insertLegacy(tx, a.userId, legacy!.row);
@@ -394,7 +402,8 @@ export async function testConnector(a: ConnectorActor, id: string, language: str
   let url: string;
   let stored: string | null;
   if (id === LEGACY_CONNECTOR_ID) {
-    const [{ n }] = await db.select({ n: count() }).from(connectors).where(live(a.userId));
+    // Once the account has ever had a row, there is no legacy card to test.
+    const [{ n }] = await db.select({ n: count() }).from(connectors).where(anyRow(a.userId));
     const parsed = Number(n) === 0 && cfg ? parseTools(cfg.toolsConfig) : null;
     const ca = parsed?.ok ? parsed.value.clientAgent : null;
     if (!ca || !ca.enabled || !ca.url.trim()) return { ok: false, status: 404, body: { error: "not_found" } };
