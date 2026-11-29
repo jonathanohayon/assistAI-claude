@@ -87,7 +87,7 @@
     "tech": {
       "rail": "Technologie",
       "title": "Le trajet du signal, de l'oreille à la voix",
-      "intro": "Le moteur vocal travaille de voix à voix. Il n'y a pas de chaîne transcription, texte puis synthèse à traverser à chaque tour. Le moteur se choisit agent par agent, parmi plusieurs fournisseurs temps réel.",
+      "intro": "Le moteur vocal temps réel travaille de voix à voix. Il n'y a pas de chaîne transcription, texte puis synthèse à traverser à chaque tour. La voix se choisit agent par agent.",
       "pathLabel": "Trajet du signal pour un tour",
       "stages": {
         "caller": {
@@ -107,8 +107,8 @@
         },
         "engine": {
           "name": "Moteur vocal temps réel",
-          "sub": "voix à voix, au choix par agent",
-          "text": "Sans étape de transcription séparée. Un moteur par agent, parmi plusieurs fournisseurs."
+          "sub": "de voix à voix",
+          "text": "Sans étape de transcription séparée : il écoute l'appelant et répond avec la voix de l'agent."
         },
         "agent": {
           "name": "Votre agent",
@@ -177,8 +177,8 @@
       "language": "Langue",
       "languageNote": "puis Tamara suit celle de l'appelant",
       "engine": "Moteur vocal",
-      "engineValue": "un moteur temps réel",
-      "engineNote": "parmi plusieurs fournisseurs",
+      "engineValue": "moteur vocal temps réel, de voix à voix",
+      "engineNote": "le même pour tous les agents du compte",
       "hold": "Phrase d'attente",
       "holdValue": "dite par Tamara dans la langue de l'appel",
       "holdNote": "si votre agent n'a pas encore répondu après 1,5 s",
@@ -193,7 +193,8 @@
       "secretNote": "rotation à la demande",
       "onOff": "Marche, arrêt",
       "caption": "Le numéro est attribué. La phrase d'attente et la limite de réponse sont fixes : au téléphone, un silence de plus de 2,5 s s'entend.",
-      "side": "Deux agents du même compte peuvent avoir deux voix, deux moteurs et deux rôles différents."
+      "side": "Deux agents du même compte peuvent avoir deux voix et deux rôles différents.",
+      "perAccount": "par compte"
     },
     "modes": {
       "rail": "Les deux rôles",
@@ -296,9 +297,11 @@
       "max": "maximum par compte",
       "ladderCaption": "Chaque agent supplémentaire coûte {extra} par mois, numéro inclus.",
       "minutesShared": "{minutes} minutes incluses chaque mois, partagées entre tous vos agents.",
-      "overage": "Au-delà, la minute d'appel coûte {overage}.",
+      "overage": "Au-delà, {price} la minute, facturés sur la période suivante.",
       "cta": "Créer un compte",
-      "login": "J'ai déjà un compte"
+      "login": "J'ai déjà un compte",
+      "overageClosed": "Au-delà des minutes incluses, vos agents restent joignables ; nous vous contactons pour adapter votre offre.",
+      "tableCaption": "{base} le premier agent, {extra} les suivants"
     },
     "end": {
       "l1": "Collez l'adresse.",

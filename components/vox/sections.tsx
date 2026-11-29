@@ -9,7 +9,7 @@
 import { Band } from "./Band";
 import { Button, TextLink } from "./Button";
 import { CodeBlock } from "./CodeBlock";
-import { VOX_CONTRACT, VOX_LIMITS, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
+import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, VOX_LIMITS, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
 import { FigureCaption } from "./FigureCaption";
 import { VOX_MESSAGES, voxT } from "./i18n";
 import { LimitNote } from "./LimitNote";
@@ -146,7 +146,8 @@ export function SettingsSection({ locale, n, tabl, flush = true }: Props & { tab
     { key: t("settings.role"), value: <>{t("roles.lead")}{or}{t("roles.voice")}</>, meta: per },
     { key: t("settings.voice"), value: t("settings.voiceValue"), meta: per },
     { key: t("settings.language"), value: <><span dir="ltr">fr{bar}he{bar}en</span> <em>{t("settings.languageNote")}</em></>, meta: per },
-    { key: t("settings.engine"), value: <>{t("settings.engineValue")} <em>{t("settings.engineNote")}</em></>, meta: per },
+    // The engine is an ACCOUNT setting (plus an admin override): a connector has its own voice, no engine.
+    { key: t("settings.engine"), value: <>{t("settings.engineValue")} <em>{t("settings.engineNote")}</em></>, meta: VOX_ENGINE_PER_AGENT ? per : t("settings.perAccount") },
     { key: t("settings.hold"), value: <>{t("settings.holdValue")} <em>{t("settings.holdNote")}</em></>, meta: t("settings.fixed"), fixed: true },
     {
       key: t("settings.limit"),
@@ -329,14 +330,19 @@ export function PricingShortSection({ locale, n, pricing, flush = true }: Props 
   );
 }
 
-// ── § Tarifs ────────────────────────────────────────────────────────────────
-export function PricingSection({ locale, n, tabl, pricing, flush = true }: Props & { tabl: number; pricing: VoxPricing | null }) {
+// ── Tarifs, full (/tarifs) ──────────────────────────────────────────────────
+// No display heading of its own: it follows the page's h1, and the
+// "49 € le premier agent…" line is the price table's plain caption (VP nit).
+// `ordersOn`: the server's product-orders decision, computed by the page
+// (never the env name). Overage is only invoiced as an order line when orders
+// are on; until then the page states no per-minute charge.
+export function PricingSection({ locale, tabl, pricing, ordersOn }: { locale: VoxLocale; tabl: number; pricing: VoxPricing | null; ordersOn: boolean }) {
   const t = voxT(locale);
   const money = (v: number) => formatVoxMoney(v, locale);
-  const title = pricing ? t("pricing.title", { base: money(pricing.base), extra: money(pricing.extra) }) : t("pricing.titleNone");
   const dash = "—";
   return (
-    <Section id={VOX_ANCHORS.pricing} n={n} label={t("pricing.rail")} title={title} flush={flush}>
+    <Band ground="paper" id={VOX_ANCHORS.pricing} className="vx-sec vx-sec--flush" aria-label={t("pricing.rail")}>
+      <div className="vx-wrap">
       <div className="vx-grid vx-pricing">
         <div className="vx-pricing__block">
           <PriceBlock
@@ -377,10 +383,11 @@ export function PricingSection({ locale, n, tabl, pricing, flush = true }: Props
                 }))}
               />
               <FigureCaption as="p" label={t("labels.tabl", { n: tabl })}>
-                {t("pricing.ladderCaption", { extra: money(pricing.extra) })}
+                {t("pricing.tableCaption", { base: money(pricing.base), extra: money(pricing.extra) })}. {t("pricing.ladderCaption", { extra: money(pricing.extra) })}
               </FigureCaption>
               <p className="vx-note vx-pricing__overage">
-                {t("pricing.minutesShared", { minutes: pricing.minutes })} {t("pricing.overage", { overage: formatVoxMoney(pricing.overagePerMin, locale) })}
+                {t("pricing.minutesShared", { minutes: pricing.minutes })}{" "}
+                {ordersOn ? t("pricing.overage", { price: formatVoxMoney(pricing.overagePerMin, locale) }) : t("pricing.overageClosed")}
               </p>
               <p className="vx-note vx-pricing__overage">{t("trial.full", { ...pricing.trial })}</p>
             </>
@@ -400,7 +407,8 @@ export function PricingSection({ locale, n, tabl, pricing, flush = true }: Props
           </div>
         </div>
       </div>
-    </Section>
+      </div>
+    </Band>
   );
 }
 

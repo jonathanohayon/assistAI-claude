@@ -5,7 +5,19 @@
 // edit shows on the next request. A failed read never shows a default amount:
 // it returns null and the page shows its placeholder.
 import { voxPricing, type VoxPricing } from "@/components/vox/pricing";
+import { productOrdersMode } from "@/lib/product-orders-switch";
 import { getCatalogueRow, type CatalogueDeps } from "@/lib/products";
+
+/**
+ * Whether the public pages may state the per-minute overage charge: only when
+ * the server's product-orders decision (lib/product-orders-switch.ts) is "on"
+ * for everyone, since overage is only invoiced as a line of a product order.
+ * A public page has no account, so "admin" counts as off. Only the boolean
+ * reaches the page.
+ */
+export function voxOrdersOn(env: Record<string, string | undefined> = process.env): boolean {
+  return productOrdersMode(env) === "on";
+}
 
 export async function loadVoxPricing(deps?: CatalogueDeps): Promise<VoxPricing | null> {
   try {

@@ -23,9 +23,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import HowPage, { generateMetadata as howMeta } from "../../app/vox-site/[locale]/fonctionnement/page";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
-import { loadVoxPricing } from "../../app/vox-site/[locale]/pricing-source";
+import { loadVoxPricing, voxOrdersOn } from "../../app/vox-site/[locale]/pricing-source";
 import PricingPage, { generateMetadata as pricingMeta } from "../../app/vox-site/[locale]/tarifs/page";
-import { VOX_CONTRACT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { limitPosition, LimitRule } from "../../components/vox/LimitRule";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -181,8 +181,8 @@ async function main() {
 
   // Mutation: the page follows the source.
   for (const locale of VOX_LOCALES) {
-    const before = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: d }));
-    const after = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: m }));
+    const before = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
+    const after = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: true }));
     assert.ok(before.includes(formatVoxMoney(d.base, locale)) && before.includes(formatVoxMoney(d.extra, locale)), `${locale}: default prices shown`);
     assert.ok(after.includes(formatVoxMoney(57, locale)) && after.includes(formatVoxMoney(23, locale)) && after.includes(formatVoxMoney(0.45, locale)), `${locale}: changed source → changed page`);
     assert.ok(!after.includes(formatVoxMoney(d.base, locale)), `${locale}: the old base is gone`);
@@ -191,7 +191,19 @@ async function main() {
     assert.match(P.minutesShared + P.minutesValue, locale === "fr" ? /partagées entre tous vos agents[\s\S]*partagées/ : /shared across all your agents[\s\S]*shared/, `${locale}: minutes are shared`);
     assert.ok(after.includes(P.minutesShared.replace("{minutes}", "120")) && before.includes(P.minutesShared.replace("{minutes}", String(d.minutes))), `${locale}: shared minutes follow the source`);
     assert.equal((after.match(/<tr>/g) ?? []).length, 1 + 3, `${locale}: ladder rows = header + max agents`);
-    const none = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: null }));
+    // Overage: stated as a charge ONLY when product orders are on; never "automatic".
+    const overOn = textOf(after);
+    const overOff = textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: false })));
+    const priceTxt = textOf(formatVoxMoney(0.45, locale));
+    assert.ok(overOn.includes(P.overage.replace("{price}", priceTxt)), `${locale}: orders on → per-minute price, billed next period`);
+    assert.ok(!overOn.includes(P.overageClosed), `${locale}: orders on → no closed line`);
+    assert.ok(overOff.includes(P.overageClosed), `${locale}: orders off → agents stay reachable, we contact you`);
+    assert.ok(!overOff.includes(priceTxt), `${locale}: orders off → no per-minute amount anywhere on the section`);
+    assert.doesNotMatch(JSON.stringify(VOX_MESSAGES[locale].Vox), /automati/i, `${locale}: never an automatic charge`);
+    // The table caption carries the "base / extra" line; the section has no heading of its own.
+    assert.ok(overOn.includes(textOf(P.tableCaption.replace("{base}", formatVoxMoney(57, locale)).replace("{extra}", formatVoxMoney(23, locale)))), `${locale}: price line in the table caption`);
+    assert.doesNotMatch(after, /<h[1-6][\s>]/, `${locale}: no heading in the full pricing section`);
+    const none = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: null, ordersOn: false }));
     assert.ok(none.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `${locale}: placeholder`);
     assert.doesNotMatch(textOf(none), /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${locale}: no amount when the read failed`);
     // fig. 3: free slots up to the source's maximum.
@@ -260,11 +272,31 @@ async function main() {
     assert.deepEqual([...shared(H, W), ...shared(H, P), ...shared(W, P)], [], `${locale}: no block on two pages`);
     const withPrice = (node: ReactNode) => blocks(`<main>${inIntl(locale, node)}</main>`);
     const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d })]);
-    const tarifsPriced = withPrice(h(PricingSection, { locale, n: 1, tabl: 1, pricing: d }));
+    const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
     assert.deepEqual(shared(landingPriced, tarifsPriced), [], `${locale}: priced landing and /tarifs share no block`);
   }
   // The checker itself catches a duplicated block.
   assert.equal(shared(new Set(["a long enough paragraph that repeats itself on two pages"]), new Set(["a long enough paragraph that repeats itself on two pages"])).length, 1);
+
+  // ── 5b. Engine: per account today; the copy may not claim a per-agent engine ──
+  const perAgentEngine = (v: string) =>
+    /(?:moteur|engine)[^.;:]{0,60}(?:par agent|per agent|au choix|agent par agent|agent by agent|chosen per|choisi)|(?:par agent|per agent|agent par agent|agent by agent|au choix)[^.;:]{0,60}(?:moteur|engine)/i.test(v);
+  assert.equal(VOX_ENGINE_PER_AGENT, false, "a connector has a voice, not an engine");
+  for (const l of VOX_LOCALES) {
+    const offenders = flatValues(VOX_MESSAGES[l]).filter(perAgentEngine);
+    assert.deepEqual(VOX_ENGINE_PER_AGENT ? [] : offenders, [], `${l}: no per-agent engine claim`);
+    const R4 = inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })).match(/<tr><td class="vx-spec__ref">R4<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
+    assert.ok(R4.includes(`>${VOX_MESSAGES[l].Vox.settings.perAccount}</td></tr>`), `${l}: R4 engine reads per account`);
+    assert.ok(VOX_MESSAGES[l].Vox.tech.intro.includes(l === "fr" ? "La voix se choisit agent par agent." : "The voice is chosen agent by agent."), `${l}: the voice is per agent`);
+  }
+  for (const bad of ["Le moteur se choisit agent par agent, parmi plusieurs fournisseurs temps réel.", "voix à voix, au choix par agent — moteur", "The engine is chosen agent by agent.", "One engine per agent"]) {
+    assert.ok(perAgentEngine(bad), `engine mutant caught: ${bad}`);
+  }
+  assert.ok(!perAgentEngine("La voix se choisit agent par agent.") && !perAgentEngine("moteur vocal temps réel, de voix à voix"), "the true wording passes");
+  // The product-orders decision → the boolean (env name never reaches the page).
+  assert.deepEqual(["on", "ON ", "off", "admin", "", undefined, "yes"].map((v) => voxOrdersOn({ PRODUCT_ORDERS: v })), [true, true, false, false, false, false, false]);
+  const tarifsSrc = readFileSync(path.join(ROOT, "app/vox-site/[locale]/tarifs/page.tsx"), "utf8") + readFileSync(path.join(ROOT, "components/vox/sections.tsx"), "utf8");
+  assert.doesNotMatch(tarifsSrc, /PRODUCT_ORDERS/, "the env name stays server-side in pricing-source");
 
   // ── 6. Trial, activation, hosting, monthly only ──────────────────────────
   for (const locale of VOX_LOCALES) {
@@ -272,7 +304,7 @@ async function main() {
     // Trial figures come from lib/trial.ts (via TRIAL_COPY_VALUES) and the catalogue's trial connector limit.
     assert.deepEqual(d.trial, { days: Math.round(TRIAL_DURATION_MS / 86_400_000), minutes: TRIAL_MINUTES_INCLUDED, agents: DEFAULT_CONNECTOR_LIMITS.trial });
     const heroOf = (p: typeof d) => textOf(inIntl(locale, h(Hero, { locale, pricing: p })));
-    const tarifsOf = (p: typeof d) => textOf(inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: p })));
+    const tarifsOf = (p: typeof d) => textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: p, ordersOn: false })));
     const word = locale === "fr" ? { d: "jours", m: "minutes", one: "1 agent avec son numéro", card: /sans carte|pas de carte/ } : { d: "days", m: "minutes", one: "1 agent with its number", card: /no card/ };
     for (const text of [heroOf(d), tarifsOf(d)]) {
       assert.ok(text.includes(`14 ${word.d}`) && new RegExp(`(?:^|\\D)100 (?:call )?${word.m}`).test(text.replace(/[^.]*(?:included each month|incluses chaque mois)[^.]*\./g, "")) && text.includes(word.one) && word.card.test(text), `${locale}: trial stated`);
@@ -292,7 +324,7 @@ async function main() {
     assert.equal(V.activate.whatsapp, locale === "fr" ? "Nous écrire sur WhatsApp" : "Message us on WhatsApp");
     assert.doesNotMatch(V.activate.greeting + V.activate.text, OTHER_SITES);
     assert.match(V.activate.greeting, /Vox Tamara/, `${locale}: the greeting names Vox Tamara`);
-    const full = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: d }));
+    const full = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
     assert.ok(full.includes(`href="${voxSupportHref(V.activate.greeting).replace(/&/g, "&amp;").replace(/'/g, "&#x27;")}"`), `${locale}: activation link`);
     // Hosting: the exact allowed sentence, nothing stronger anywhere.
     assert.equal(V.tech.hosting, locale === "fr" ? "Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas)." : "Our servers and our database are hosted in Europe (the Netherlands).");

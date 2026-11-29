@@ -37,6 +37,14 @@ export const VOX_LIMITS = {
   leadSeconds: helpFacts.budgetSeconds,
 } as const;
 
+/**
+ * Whether the voice ENGINE can be chosen per agent. False today: a connector
+ * carries its own voice (connectors.voice_config) but no engine field; the
+ * engine is an account setting plus an admin override. The copy may only
+ * claim a per-agent engine when this is true (test-enforced).
+ */
+export const VOX_ENGINE_PER_AGENT = false;
+
 export const VOX_CONTRACT = {
   header: helpFacts.header,
   fields: CLIENT_AGENT_REQUEST_FIELDS,

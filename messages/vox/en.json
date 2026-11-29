@@ -87,7 +87,7 @@
     "tech": {
       "rail": "Technology",
       "title": "The path of the signal, from ear to voice",
-      "intro": "The voice engine works voice to voice. There is no transcription, text and then synthesis chain to go through on every turn. The engine is chosen agent by agent, among several real-time providers.",
+      "intro": "The real-time voice engine works voice to voice. There is no transcription, text and then synthesis chain to go through on every turn. The voice is chosen agent by agent.",
       "pathLabel": "Path of the signal for one turn",
       "stages": {
         "caller": {
@@ -107,8 +107,8 @@
         },
         "engine": {
           "name": "Real-time voice engine",
-          "sub": "voice to voice, chosen per agent",
-          "text": "No separate transcription step. One engine per agent, among several providers."
+          "sub": "voice to voice",
+          "text": "No separate transcription step: it listens to the caller and answers in the agent's voice."
         },
         "agent": {
           "name": "Your agent",
@@ -177,8 +177,8 @@
       "language": "Language",
       "languageNote": "then Tamara follows the caller's",
       "engine": "Voice engine",
-      "engineValue": "a real-time engine",
-      "engineNote": "among several providers",
+      "engineValue": "real-time voice engine, voice to voice",
+      "engineNote": "the same for every agent of the account",
       "hold": "Holding line",
       "holdValue": "said by Tamara in the call's language",
       "holdNote": "if your agent has not answered after 1.5 s",
@@ -193,7 +193,8 @@
       "secretNote": "rotated on demand",
       "onOff": "On, off",
       "caption": "The number is assigned. The holding line and the response limit are fixed: on the phone, a silence longer than 2.5 s is heard.",
-      "side": "Two agents of the same account can have two voices, two engines and two different roles."
+      "side": "Two agents of the same account can have two voices and two different roles.",
+      "perAccount": "per account"
     },
     "modes": {
       "rail": "The two roles",
@@ -296,9 +297,11 @@
       "max": "maximum per account",
       "ladderCaption": "Each additional agent costs {extra} per month, number included.",
       "minutesShared": "{minutes} minutes included each month, shared across all your agents.",
-      "overage": "Beyond them, a call minute costs {overage}.",
+      "overage": "Beyond them, {price} per minute, billed on the next period.",
       "cta": "Create an account",
-      "login": "I already have an account"
+      "login": "I already have an account",
+      "overageClosed": "Beyond the included minutes, your agents stay reachable; we contact you to adapt your plan.",
+      "tableCaption": "{base} for the first agent, {extra} for each next one"
     },
     "end": {
       "l1": "Paste the address.",

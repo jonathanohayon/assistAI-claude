@@ -6,7 +6,7 @@ import { PricingSection } from "@/components/vox/sections";
 
 import { requireVox } from "../guard";
 import { voxPageMetadata } from "../page-metadata";
-import { loadVoxPricing } from "../pricing-source";
+import { loadVoxPricing, voxOrdersOn } from "../pricing-source";
 
 // V2: "/tarifs", C3's § 6 in FULL: the yellow price block, the arithmetic by
 // number of agents, the shared minutes and overage, the trial, and how to
@@ -25,7 +25,7 @@ export default async function VoxPricingPage({ params }: { params: Promise<{ loc
   return (
     <>
       <PageHead label={t("pages.pricing.rail")} title={t("pages.pricing.h1")} lede={t("pages.pricing.lede")} />
-      <PricingSection locale={locale} n={1} tabl={1} pricing={pricing} />
+      <PricingSection locale={locale} tabl={1} pricing={pricing} ordersOn={voxOrdersOn()} />
     </>
   );
 }
