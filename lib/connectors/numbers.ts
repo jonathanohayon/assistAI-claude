@@ -21,7 +21,7 @@
 //      not attached yet. Trial: 1 (B1 limits, trial_limit). Paid: the FIRST
 //      is included; beyond it, canAddConnector's codes (max_reached /
 //      orders_closed), and with orders open 409 extra_number_unavailable
-//      (paid extras are B6). The number not already in phone_numbers (409
+//      (paid extras are B6), except on an ADMIN account (internal tests). The number not already in phone_numbers (409
 //      number_taken). Then the claim row "pending" is committed: a concurrent
 //      claim now sees the slot taken (one wins);
 //   5. the purchase via lib/phone/provision.ts (buy → LiveKit → the
@@ -209,7 +209,12 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       const can = canAddConnector(account, slots, limits);
       if (!can.ok) throw new Stop(no(409, { error: can.reason! }));
       // Paid extras (a 2nd number on a paid account) are B6: never bought here.
-      if (!connectorsInTrial(account) && slots >= 1) throw new Stop(no(409, { error: "extra_number_unavailable" }));
+      // An ADMIN account is internal (the real purchase test): past the first
+      // only where canAddConnector already let it (PRODUCT_ORDERS admin / on,
+      // and the paid limit).
+      if (!connectorsInTrial(account) && slots >= 1 && account.role !== "admin") {
+        throw new Stop(no(409, { error: "extra_number_unavailable" }));
+      }
       const [taken] = await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.phoneNumber, input.e164)).limit(1);
       if (taken) throw new Stop(no(409, { error: "number_taken" }));
       const [row] = await tx

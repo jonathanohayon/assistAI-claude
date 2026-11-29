@@ -428,6 +428,28 @@ async function main() {
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${fNum}`), 0);
   console.log("ok: DELETE (claimed released once, numberKept false; non-claimed kept; failed release → 200 + alert + retry)");
 
+  // The VP's real-test path, on the fakes: an admin account with a first
+  // connector on an existing number claims ONE more (PRODUCT_ORDERS=admin),
+  // attaches it as its 2nd connector, deletes it → released.
+  setEnv("CONNECTOR_NUMBERS", "admin");
+  setEnv("PRODUCT_ORDERS", "admin");
+  as(ADMIN);
+  const ADMIN_NUM = id(0x7ad);
+  await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, twilio_sid, country_code) VALUES (${ADMIN_NUM}, ${ADMIN}, '+15550000701', '', 'PNmockadmin', 'IL')`);
+  assert.equal((await createConnector(ADMIN_NUM, 80)).status, 201, "the admin's first connector, on its existing number");
+  fake.calls.length = 0;
+  const ac = await claim({ e164: IL(19), country: "IL", idempotencyKey: key(0xa1) });
+  assert.equal(ac.status, 201, "admin account: a number past the first (orders admin)");
+  const aCreate = await createConnector(ac.body.phoneNumberId as string, 81);
+  assert.equal(aCreate.status, 201);
+  const aDel = await del((aCreate.body.connector as Json).id as string);
+  assert.deepEqual([aDel.status, aDel.body.numberKept, aDel.body.numberRelease], [200, false, "released"], "the 2nd connector deleted → its number released");
+  const [aClaim] = await claimsOf(ADMIN);
+  assert.deepEqual(fake.calls, [`purchase ${IL(19)}`, `trunk+ ${IL(19)}`, `release ${aClaim.twilio_sid}`, `trunk- ${IL(19)}`], "buy → trunk → release → trunk removal, once each");
+  setEnv("PRODUCT_ORDERS", null);
+  setEnv("CONNECTOR_NUMBERS", "on");
+  console.log("ok: the VP test path (admin: existing first connector, claim, attach, delete → released)");
+
   // ── 8. Sites ───────────────────────────────────────────────────────────
   as(SITE);
   const s1 = await claim({ e164: IL(15), country: "IL", idempotencyKey: key(0x81) });
