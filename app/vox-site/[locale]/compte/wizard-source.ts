@@ -32,7 +32,7 @@ import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
 
 export type VoxWizardView =
   | { kind: "read_only" }
-  | { kind: "cant_add"; add: Exclude<VoxAddView, { kind: "add" | "info" }> }
+  | { kind: "cant_add"; add: Exclude<VoxAddView, { kind: "add" }> }
   | {
       kind: "wizard";
       numbersOpen: boolean;
@@ -56,7 +56,7 @@ export function voxWizardView(
     if (!a.resume) redirect(voxAgentHref(locale, a.id));
     resume = { id: a.id, name: a.name, mode: a.mode };
   } else if (view.add.kind !== "add") {
-    return { kind: "cant_add", add: view.add.kind === "info" ? { kind: "soon" } : view.add };
+    return { kind: "cant_add", add: view.add };
   }
   return {
     kind: "wizard",

@@ -34,6 +34,7 @@ import { Dialog } from "./Dialog";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { Panel, PanelRow } from "./Panel";
+import { NumberCopy } from "./NumberCopy";
 import { Pill } from "./Pill";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
@@ -192,16 +193,10 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
         </PanelRow>
         <PanelRow label={t("account.agent.number")} hint={agent.number ? t("account.agent.numberNote") : undefined}>
           {agent.number ? (
-            <span className="vx-agent__num vx-agent__num--big" dir="ltr">
-              {formatPhone(agent.number)}
-            </span>
+            <NumberCopy e164={agent.number} big />
           ) : agent.numberLine === "main" ? (
             <span className="vx-editor__value">
-              {agent.mainNumber ? (
-                <span className="vx-agent__num" dir="ltr">
-                  {formatPhone(agent.mainNumber)}
-                </span>
-              ) : null}{" "}
+              {agent.mainNumber ? <NumberCopy e164={agent.mainNumber} /> : null}
               {t("account.agent.mainNumber")}
             </span>
           ) : (
@@ -254,16 +249,20 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
           <Button onClick={() => void e.save()} disabled={!e.dirty || e.busy}>
             {e.busy ? t("account.agent.saving") : t("account.agent.save")}
           </Button>
-          {agent.deletable ? (
-            <Button variant="secondary" onClick={e.askDelete} disabled={e.busy} data-delete>
-              {t("account.agent.delete")}
-            </Button>
-          ) : null}
         </div>
       ) : null}
       <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
         {st ? t(`account.agent.${st}`) : ""}
       </p>
+
+      {/* Deleting sits apart, at the bottom, as a red text action (VP, V5 review); it opens the same Dialog. */}
+      {write && agent.deletable ? (
+        <div className="vx-editor__danger">
+          <button type="button" className="vx-textaction vx-textaction--danger" onClick={e.askDelete} disabled={e.busy} data-delete>
+            {t("account.agent.delete")}
+          </button>
+        </div>
+      ) : null}
 
       {write ? (
         <>

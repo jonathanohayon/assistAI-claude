@@ -29,6 +29,7 @@ import { createSamplesList, type SamplesState } from "@/lib/voice/samples-client
 import { Button, TextLink } from "./Button";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
+import { NumberCopy } from "./NumberCopy";
 import { Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
@@ -271,9 +272,9 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume }: Agent
       return (
         <div className="vx-wizard__done" data-claimed>
           <p className="vx-wizard__intro">{t("account.wizard.number.claimed")}</p>
-          <p className="vx-wizard__num" dir="ltr">
-            {formatPhone(n.claimed)}
-          </p>
+          <div className="vx-wizard__num">
+            <NumberCopy e164={n.claimed} big />
+          </div>
           <p className="vx-wizard__intro">{t("account.wizard.number.claimedNote")}</p>
           <div className="vx-editor__actions">
             <Button href={`tel:${n.claimed}`} aria-label={t("account.wizard.number.callLabel", { number: formatPhone(n.claimed) })} data-call>

@@ -2131,11 +2131,6 @@
   /* ── V6: the add-agent wizard (C3 §2 steps, C2 .panel) ──────────────────
      Reuses the panel, fields, buttons and V5's editor lines; only the step
      indicator and the claimed number are new. Logical properties only. */
-  .vx-agent__open {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 18px;
-  }
   .vx-wizard__steps {
     display: grid;
     gap: 0;
@@ -2206,16 +2201,11 @@
     border: var(--vx-border-field);
     border-block-start: var(--vx-border-heavy);
   }
-  .vx-wizard__num {
-    margin: 0;
-    font-family: var(--vx-font-mono);
-    font-weight: 600;
+  /* The claimed number: V5's NumberCopy, its number set larger. */
+  .vx-wizard__num .vx-agent__num--big {
     font-size: clamp(1.75rem, 6vw, 2.75rem);
     line-height: 1.1;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
     color: var(--vx-ultramarine);
-    unicode-bidi: isolate;
     overflow-wrap: anywhere;
   }
   @media (min-width: 56.25rem) {
@@ -2225,5 +2215,39 @@
     .vx-wizard__steps li {
       padding-inline-end: 12px;
     }
+  }
+  /* V5 review: the number + its copy button; deleting apart, as red text */
+  .vx-numcopy {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .vx-editor__danger {
+    margin-block-start: 40px;
+    padding-block-start: 16px;
+    border-block-start: var(--vx-border-hair);
+  }
+  .vx-textaction {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 5px;
+    cursor: pointer;
+  }
+  /* red on paper 4.75 / on white 5.38 (sheet 1.4), weight 600 */
+  .vx-textaction--danger {
+    color: var(--vx-red);
+  }
+  .vx-textaction:disabled {
+    cursor: default;
+    color: var(--vx-ink-disabled);
   }
 }

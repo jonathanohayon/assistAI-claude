@@ -1,15 +1,27 @@
 // V5: what the vox customer space shows of the account's agents, ONE pure
 // decision from the page the server reads (ConnectorsPageView, the same
 // reader as GET /api/dashboard/connectors) and two booleans the server
-// decided (`write`, `clientAgent`). Pure and client-safe: type imports and
-// the pure list rules only (lib/connectors/list-view.ts: the pill and the
-// setup line), no env var, no database, no amount of its own.
+// decided (`write`). Pure and client-safe: type imports and the pure pill
+// rule (lib/connectors/list-view.ts), no env var, no database, no amount of its own.
 //
 // The projection is EXPLICIT, field by field: the admin-written number label
 // (ConnectorView.numberLabel) and anything else the card does not draw never
 // reach the page's props, so they never reach the browser either.
-import { cardPillOf, setupLineOf, type CardPill, type SetupLine } from "@/lib/connectors/list-view";
+import { cardPillOf, type CardPill } from "@/lib/connectors/list-view";
 import type { CanAddConnectorReason, ConnectorMode, ConnectorPrice, ConnectorsPageView, ConnectorView } from "@/lib/connectors/types";
+
+/**
+ * The setup issues the vox copy names. "no_number" comes with B7 (not in
+ * ConnectorView's type yet): an agent without a number is not online. Any
+ * other or missing issue -> "generic" ("Configuration à terminer."), never
+ * a blank line.
+ */
+export const VOX_SETUP_ISSUES = ["no_secret", "secret_unreadable", "unsafe_url", "no_number"] as const;
+export type VoxSetupLine = (typeof VOX_SETUP_ISSUES)[number] | "generic";
+
+export function voxSetupLineOf(issue: unknown): VoxSetupLine {
+  return typeof issue === "string" && (VOX_SETUP_ISSUES as readonly string[]).includes(issue) ? (issue as VoxSetupLine) : "generic";
+}
 
 /** One agent as the vox pages draw it. No secret, no admin label. */
 export type VoxAgent = {
@@ -25,9 +37,8 @@ export type VoxAgent = {
   /** The server's state as it was sent: a newer server may send a value this build does not know (the Pill shows "À vérifier"). */
   state: ConnectorView["state"];
   pill: CardPill;
-  setupIssue?: ConnectorView["setupIssue"];
-  /** The one line under the pill (setup_incomplete / unknown), else null. "no_number": V6, an agent left before its number. */
-  setupLine: SetupLine | "no_number" | null;
+  /** The one line under the pill (setup_incomplete / unknown), else null. */
+  setupLine: VoxSetupLine | null;
   /** V6: a real agent with no number yet: "Reprendre" resumes the wizard at its number step. */
   resume: boolean;
   unreachable: boolean;
@@ -57,8 +68,7 @@ export function voxAgentOf(c: ConnectorView): VoxAgent {
     mainNumber: c.derived ? c.numberE164 : null,
     state: numberless ? "setup_incomplete" : c.state,
     pill,
-    ...(c.setupIssue ? { setupIssue: c.setupIssue } : {}),
-    setupLine: numberless ? "no_number" : pill === "setup_incomplete" ? setupLineOf(c.setupIssue) : pill === "unknown" ? "generic" : null,
+    setupLine: numberless ? "no_number" : pill === "setup_incomplete" ? voxSetupLineOf(c.setupIssue) : pill === "unknown" ? "generic" : null,
     resume: numberless,
     unreachable: pill === "unreachable",
     mode: c.mode,
@@ -79,25 +89,29 @@ export type VoxAccess = {
 };
 
 /**
- * The add line under the list:
- *   add   = write open AND canAdd.ok: the "Connecter un agent" button (to the
- *           V6 wizard's path) + the price of the next agent from the server's
- *           catalogue read (canAdd.price; null = included, no amount);
- *   trial / max / soon = canAdd refused: one plain line, no button;
- *   info  = write closed: no button at all, only the price line when the
- *           server has one (read-only state).
+ * Whether the add flow exists (the V6 wizard). Without it, the line under
+ * the list says "L'ajout d'agents ouvre bientôt." in BOTH write states, and
+ * no price line shows: the extra-agent price only ever appears together with
+ * a working add control (VP, V5 review). V6 ships the wizard
+ * (/compte/agents/nouveau): true. It still only opens with writes open
+ * (CONNECTORS_WRITE) and the server's canAdd.
  */
-export type VoxAddView =
-  | { kind: "add"; price: ConnectorPrice | null }
-  | { kind: "info"; price: ConnectorPrice | null }
-  | { kind: "trial"; max: number }
-  | { kind: "max"; max: number }
-  | { kind: "soon" };
+export const VOX_ADD_FLOW_READY = true;
 
-function addOf(page: ConnectorsPageView, access: VoxAccess): VoxAddView {
-  const price = page.canAdd.price ?? null;
-  if (!access.write) return { kind: "info", price };
-  if (page.canAdd.ok) return { kind: "add", price };
+/**
+ * The add line under the list:
+ *   add   = the add flow exists AND write open AND canAdd.ok: the
+ *           "Connecter un agent" button + the next agent's price from the
+ *           server's catalogue read (canAdd.price; null = included);
+ *   trial / max = canAdd refused: one plain line, no button;
+ *   soon  = anything else (no add flow yet, write closed, orders closed):
+ *           one plain line, no button, no price.
+ */
+export type VoxAddView = { kind: "add"; price: ConnectorPrice | null } | { kind: "trial"; max: number } | { kind: "max"; max: number } | { kind: "soon" };
+
+function addOf(page: ConnectorsPageView, access: VoxAccess, ready: boolean): VoxAddView {
+  if (!ready || !access.write) return { kind: "soon" };
+  if (page.canAdd.ok) return { kind: "add", price: page.canAdd.price ?? null };
   const reason: CanAddConnectorReason | undefined = page.canAdd.reason;
   if (reason === "trial_limit") return { kind: "trial", max: page.limits.max };
   if (reason === "orders_closed") return { kind: "soon" };
@@ -114,7 +128,8 @@ export type VoxAgentsView = {
   readOnly: boolean;
 };
 
-export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess): VoxAgentsView {
+/** `ready`: whether the add flow exists (tests pass false to check the state before V6). */
+export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess, ready: boolean = VOX_ADD_FLOW_READY): VoxAgentsView {
   // Resuming the wizard writes: no "Reprendre" when writes are closed.
   const agents = page.connectors.map(voxAgentOf).map((a) => (a.resume && !access.write ? { ...a, resume: false } : a));
   return {
@@ -122,7 +137,7 @@ export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess): VoxA
     agents,
     used: page.limits.used,
     max: page.limits.max,
-    add: addOf(page, access),
+    add: addOf(page, access, ready),
     readOnly: !access.write,
   };
 }
