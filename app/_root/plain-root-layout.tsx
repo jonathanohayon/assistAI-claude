@@ -20,5 +20,5 @@ export const metadata: Metadata = {
 export default function PlainRootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  return <RootHtml locale={routing.defaultLocale}>{children}</RootHtml>;
+  return <RootHtml locale={routing.defaultLocale} site="reception">{children}</RootHtml>;
 }

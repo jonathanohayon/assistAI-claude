@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+
+import { requireVox } from "./guard";
+
+// PLACEHOLDER: V0 replaces it with the real vox home.
+export const metadata: Metadata = {
+  title: "Vox Tamara",
+  robots: { index: false, follow: false },
+};
+
+export default async function VoxHome({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  // The layout guards already; the page guards too so it never renders alone.
+  await requireVox((await params).locale);
+  return <h1>Vox Tamara</h1>;
+}
