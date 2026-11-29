@@ -176,7 +176,12 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
   return "released";
 }
 
-/** Claims of this account not yet released whose number no live connector holds (they use a slot). */
+/**
+ * Claims of this account not yet released whose number no live connector
+ * holds (they use a slot). A PENDING claim linked to a connector (its key
+ * "<key>:<connectorId>", lib/connectors/numbers.ts) is not counted: its
+ * connector already holds the slot.
+ */
 export async function unattachedClaimCount(r: Reader, userId: string): Promise<number> {
   const [row] = await r
     .select({ n: sql<number>`count(*)` })
@@ -184,7 +189,7 @@ export async function unattachedClaimCount(r: Reader, userId: string): Promise<n
     .where(
       and(
         eq(connectorNumberClaims.userId, userId),
-        sql`(${connectorNumberClaims.status} = 'pending' OR (${connectorNumberClaims.status} = 'active' AND ${connectorNumberClaims.phoneNumberId} IS NOT NULL AND NOT EXISTS (
+        sql`((${connectorNumberClaims.status} = 'pending' AND position(':' in ${connectorNumberClaims.idempotencyKey}) = 0) OR (${connectorNumberClaims.status} = 'active' AND ${connectorNumberClaims.phoneNumberId} IS NOT NULL AND NOT EXISTS (
           SELECT 1 FROM ${connectors} WHERE ${connectors.phoneNumberId} = ${connectorNumberClaims.phoneNumberId} AND ${connectors.deletedAt} IS NULL)))`,
       ),
     );
