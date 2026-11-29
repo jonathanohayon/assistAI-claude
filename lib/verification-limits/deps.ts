@@ -1,9 +1,9 @@
 // Production wiring of the resend-verification and verify-email handlers and
 // the signup action. Tests reuse it and replace only the sender (and the logger).
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
 import { after } from "next/server";
 
+import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { provisionTenant } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -18,11 +18,12 @@ import { burnCodeCompare, createEmailVerification, matchesLatestCode, verifyEmai
 
 export const resendDeps: ResendDeps = {
   consume: consumeRateLimit,
-  findUser: async (email) => {
+  site: currentSite,
+  findUser: async (email, site) => {
     const [u] = await db
       .select({ id: users.id, emailVerified: users.emailVerified, locale: users.locale })
       .from(users)
-      .where(eq(users.email, email))
+      .where(siteEmailMatch(site, email))
       .limit(1);
     return u ?? null;
   },
@@ -43,19 +44,20 @@ export const resendDeps: ResendDeps = {
 
 export const signupDeps: SignupDeps = {
   consume: consumeRateLimit,
-  findUser: async (email) => {
+  site: currentSite,
+  findUser: async (email, site) => {
     const [u] = await db
       .select({ passwordHash: users.passwordHash })
       .from(users)
-      .where(eq(users.email, email))
+      .where(siteEmailMatch(site, email))
       .limit(1);
     return u ?? null;
   },
   hashPassword: (password) => bcrypt.hash(password, 12),
   // emailVerified=false → the /verify-email gate. The trial gets every feature
   // (TRIAL_PLAN_KEY); the display name is collected at onboarding.
-  provision: ({ email, locale, passwordHash, door }) =>
-    provisionTenant({ email, displayName: "", plan: TRIAL_PLAN_KEY, locale, emailVerified: false, passwordHash, door }),
+  provision: ({ email, locale, passwordHash, door, site }) =>
+    provisionTenant({ email, displayName: "", plan: TRIAL_PLAN_KEY, locale, emailVerified: false, passwordHash, door, site }),
   createCode: (userId) => createEmailVerification(userId, { skipCooldown: true }),
   send: sendVerificationEmail,
   log: logEvent,
@@ -63,11 +65,12 @@ export const signupDeps: SignupDeps = {
 
 export const verifyDeps: VerifyDeps = {
   consume: consumeRateLimit,
-  findUser: async (email) => {
+  site: currentSite,
+  findUser: async (email, site) => {
     const [u] = await db
       .select({ id: users.id, emailVerified: users.emailVerified })
       .from(users)
-      .where(eq(users.email, email))
+      .where(siteEmailMatch(site, email))
       .limit(1);
     return u ?? null;
   },

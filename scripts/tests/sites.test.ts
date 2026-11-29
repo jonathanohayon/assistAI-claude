@@ -134,9 +134,11 @@ assert.equal(users.site.default, "reception");
 // The global e-mail unique stays until SITE9.
 assert.equal(users.email.isUnique, true);
 
-// ── Inert: nothing reads users.site or lib/sites yet ──────────────────────
-// SITE1 only adds the column and the pure helpers. The first reader lands in
-// a later SITE step, which removes the matching line of this guard.
+// ── Inert: users.site has ONE reader, SITE_HOSTS none yet ─────────────────
+// SITE1 added the column and the pure helpers. SITE2 lifted the "imports
+// lib/sites" line (Site is used across the auth code) and allows users.site
+// in lib/auth/account-lookup.ts only, the one (site, email) lookup. SITE3
+// lifts the SITE_HOSTS line when it resolves the site from the host.
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const offenders: string[] = [];
@@ -151,11 +153,10 @@ for (const dir of ["app", "lib", "components", "i18n", "auth.ts", "auth-handlers
     const rel = path.relative(ROOT, f).split(path.sep).join("/");
     if (rel === "lib/sites.ts" || rel === "lib/db/schema.ts") continue;
     const src = strip(readFileSync(f, "utf8"));
-    if (/lib\/sites["']/.test(src)) offenders.push(`${rel}: imports lib/sites`);
-    if (/users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
+    if (rel !== "lib/auth/account-lookup.ts" && /users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
     if (/SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
   }
 }
-assert.deepEqual(offenders, [], "SITE1 is inert");
+assert.deepEqual(offenders, [], "users.site is read by account-lookup.ts only; SITE_HOSTS by nothing");
 
 console.log("sites: ok");

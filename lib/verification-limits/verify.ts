@@ -27,11 +27,13 @@
 
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import type { Site } from "@/lib/sites";
 import { clientIp } from "@/lib/rate-limit";
 import {
   GLOBAL_ACCOUNT_ID,
   HOUR_MS,
   isPlausibleEmail,
+  addressLimiterKey,
   limiterKey,
   normaliseEmail,
   VERIFY_ADDRESS_BUCKET,
@@ -55,7 +57,10 @@ type ConsumeRateLimit = (opts: {
 
 export interface VerifyDeps {
   consume: ConsumeRateLimit;
-  findUser(email: string): Promise<{ id: string; emailVerified: boolean } | null>;
+  /** The site of this request (lib/auth/account-lookup.ts currentSite). */
+  site(): Promise<Site>;
+  /** The account of `email` on `site` only. */
+  findUser(email: string, site: Site): Promise<{ id: string; emailVerified: boolean } | null>;
   /** verifyEmailCode: one bcrypt compare on every outcome. */
   verifyCode(userId: string, code: string): Promise<VerifyResult>;
   /** matchesLatestCode, for an already verified account: one bcrypt compare. */
@@ -83,13 +88,14 @@ export async function handleVerifyEmail(
   const email = normaliseEmail(b.email);
   const code = typeof b.code === "string" ? b.code.trim() : "";
   if (!isPlausibleEmail(email)) return fail("invalid_request", 400);
+  const site = await deps.site();
 
   // Limits, in this order: per client IP, per address, route-wide. All run
   // before the account lookup, so a refusal looks the same for any address.
   try {
     for (const rule of [
       { bucket: VERIFY_IP_BUCKET, accountId: limiterKey(clientIp(input.headers)), perAccount: VERIFY_PER_IP_PER_HOUR },
-      { bucket: VERIFY_ADDRESS_BUCKET, accountId: limiterKey(email), perAccount: VERIFY_PER_ADDRESS_PER_HOUR },
+      { bucket: VERIFY_ADDRESS_BUCKET, accountId: addressLimiterKey(site, email), perAccount: VERIFY_PER_ADDRESS_PER_HOUR },
       { bucket: VERIFY_GLOBAL_BUCKET, accountId: GLOBAL_ACCOUNT_ID, perAccount: VERIFY_GLOBAL_PER_HOUR },
     ]) {
       const r = await deps.consume({ ...rule, windowMs: HOUR_MS, global: VERIFY_GLOBAL_PER_HOUR });
@@ -113,7 +119,7 @@ export async function handleVerifyEmail(
     return INVALID();
   }
 
-  const user = await deps.findUser(email);
+  const user = await deps.findUser(email, site);
   if (!user) {
     await deps.burnCompare(code);
     return INVALID();

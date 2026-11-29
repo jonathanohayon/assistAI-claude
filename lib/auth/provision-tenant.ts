@@ -10,6 +10,7 @@ import { signupDoorTrial } from "@/lib/product-trials";
 import { insertProductTrial } from "@/lib/product-trials-start";
 import type { AccountProductsRecord, ProductEntry } from "@/lib/product-values";
 import { publicAvailability, signupDoorNotify } from "@/lib/public-offer";
+import type { Site } from "@/lib/sites";
 import {
   getOnboardingGreetingByPlan,
   getOnboardingTemplateByPlan,
@@ -33,6 +34,12 @@ interface ProvisionTenantInput {
    * Omitted / null = NULL in the DB, read as "reception".
    */
   door?: Door | null;
+  /**
+   * SITE2: the site the account is created on (lib/auth/account-lookup.ts
+   * currentSite). Required so no sign-up path can forget it; "reception"
+   * (every caller until SITE3) is also the column default.
+   */
+  site: Site;
 }
 
 /**
@@ -81,6 +88,7 @@ export async function provisionTenant(
       emailVerified,
       locale,
       door: input.door ?? null,
+      site: input.site,
       // P3: every NEW account, whatever its door, starts on reception_multi
       // (what the trial rule granted before). Existing accounts are never
       // written: this is the only place users.products is set at sign-up.
