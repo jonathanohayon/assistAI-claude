@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
@@ -7,8 +6,8 @@ import { cookies } from "next/headers";
 import { credentialsAuthorize } from "@/lib/auth/credentials-authorize";
 import { credentialsDeps } from "@/lib/auth/credentials-deps";
 import { googleSignIn } from "@/lib/auth/google-sign-in";
-import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { sessionJwt } from "@/lib/auth/session-jwt";
+import { sessionJwtDeps } from "@/lib/auth/session-jwt-deps";
 
 declare module "next-auth" {
   interface Session {
@@ -18,7 +17,7 @@ declare module "next-auth" {
   }
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   // Mounted under /api/admin/auth/* to avoid colliding with the existing
   // /api/auth/login + /api/auth/callback Google OAuth flow used by
   // Calendar/Sheets refresh-token auth (/api/auth/callback: local dev only).
@@ -56,21 +55,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // Google find-or-create (and the sign-up cookies: plan, locale, door):
     // lib/auth/google-sign-in.ts. Credentials sign-ins pass straight through.
     signIn: async ({ account, profile }) => googleSignIn({ account, profile }, await cookies()),
-    jwt: async ({ token, user, account }) => {
-      // Le `user` Google ne porte pas notre id DB → on resout par email pour
-      // que token.sub (et donc session.user.id) pointe sur notre tenant.
-      if (account?.provider === "google" && token.email) {
-        const [dbu] = await db
-          .select({ id: users.id })
-          .from(users)
-          .where(eq(users.email, token.email.toLowerCase()))
-          .limit(1);
-        if (dbu) token.sub = dbu.id;
-      } else if (user) {
-        token.sub = user.id;
-      }
-      return token;
-    },
+    // Sign-in binds the token to the account's current password (pwfp);
+    // every later request re-reads the row and a password clear / set /
+    // change ends every older session: lib/auth/session-jwt.ts.
+    jwt: (params) => sessionJwt(params, sessionJwtDeps),
     session: ({ session, token }) => {
       if (token.sub) session.user.id = token.sub;
       return session;
