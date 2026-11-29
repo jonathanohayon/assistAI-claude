@@ -5,8 +5,9 @@
 // a url, the page shows it as ONE derived card (id "legacy", derived: true)
 // riding on the account's main number (its oldest, lib/phone/oldest-number.ts).
 // Nothing is written here: the card's FIRST edit / save turns it into a row
-// (B4). With >= 1 connector row there is no derived card: the rows are the
-// truth.
+// (B4). Once the account has EVER had a connector row (soft-deleted
+// included) there is no derived card: the rows are the truth (none live =
+// the empty state).
 // The card's display name is the FE's (localized) when `name` is "".
 // TODO(B7): "unreachable" from the last test / call outcome.
 
@@ -17,7 +18,7 @@ import type { ConnectorMode } from "./types";
 export const LEGACY_CONNECTOR_ID = "legacy" as const;
 
 export type LegacyInput = {
-  /** How many connector rows the account has. */
+  /** How many connector rows the account has EVER had (soft-deleted included). */
   connectorRowCount: number;
   /** agent_configs.tools_config as stored (NULL = never written). */
   toolsConfig: unknown;

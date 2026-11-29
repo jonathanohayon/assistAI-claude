@@ -43,6 +43,19 @@ const TABLE: Array<[string, Row[], string | null, { enabled: boolean } | null, R
 for (const [name, rows, dialed, acc, want] of TABLE) {
   assert.deepEqual(routeForCall({ connectorRows: rows, dialedPhoneRowId: dialed, accountClientAgent: acc }), want, name);
 }
+// VP rule: once the account has EVER had a row (only soft-deleted ones left:
+// zero LIVE rows), the legacy agent never answers again → reception.
+const EVER: Array<[string, string | null, { enabled: boolean } | null, ReturnType<typeof routeForCall>]> = [
+  ["had rows, none live, account agent ON → reception (ignored)", PB, ACC_ON, { kind: "reception", accountAgentIgnored: true }],
+  ["had rows, none live, account agent OFF → reception", PA, ACC_OFF, { kind: "reception" }],
+  ["had rows, none live, web → reception (ignored)", null, ACC_ON, { kind: "reception", accountAgentIgnored: true }],
+];
+for (const [name, dialed, acc, want] of EVER) {
+  assert.deepEqual(routeForCall({ connectorRows: [], dialedPhoneRowId: dialed, accountClientAgent: acc, hadAnyRow: true }), want, name);
+}
+for (const [, , dialed, acc] of TABLE.slice(0, 3)) {
+  assert.deepEqual(routeForCall({ connectorRows: [], dialedPhoneRowId: dialed, accountClientAgent: acc, hadAnyRow: false }), { kind: "legacy" }, "never had a row → legacy");
+}
 // Two connectors: each number routes to its own.
 {
   const K2 = "00000000-0000-4000-8000-0000000000c2";
@@ -80,6 +93,7 @@ async function wrapper() {
   const ACC = "00000000-0000-4000-8000-0000000000aa";
   const deps = (over: Partial<ConnectorRouteDeps> = {}): ConnectorRouteDeps => ({
     loadRows: async () => [ROW],
+    hadAnyRow: async () => false,
     dialedPhoneRowId: async () => PB,
     ...over,
   });
@@ -102,6 +116,14 @@ async function wrapper() {
   reads = 0;
   assert.deepEqual(await run(deps({ loadRows: async () => [], dialedPhoneRowId: async () => (reads++, PB) })), { kind: "legacy" });
   assert.equal(reads, 0, "zero rows: no number lookup");
+  // Only soft-deleted rows (no live one, hadAnyRow) → reception, the number never looked up.
+  reads = 0;
+  assert.deepEqual(await run(deps({ loadRows: async () => [], hadAnyRow: async () => true, dialedPhoneRowId: async () => (reads++, PB) })), { kind: "reception" });
+  assert.equal(reads, 0, "no live row: no number lookup");
+  // hadAnyRow is read only when there is no live row.
+  let everReads = 0;
+  await run(deps({ hadAnyRow: async () => (everReads++, true) }));
+  assert.equal(everReads, 0, "live rows: hadAnyRow not read");
   // The connector's number → connector, served from the row.
   const c = await run(deps());
   assert.equal(c.kind, "connector");
@@ -117,6 +139,7 @@ async function wrapper() {
     ["rows read rejects", deps({ loadRows: async () => Promise.reject(new Error("db down")) })],
     ["rows read throws synchronously", deps({ loadRows: (() => { throw new Error("sync"); }) as never })],
     ["number read rejects", deps({ dialedPhoneRowId: async () => Promise.reject(new Error("db down")) })],
+    ["ever-row read rejects", deps({ loadRows: async () => [], hadAnyRow: async () => Promise.reject(new Error("db down")) })],
     ["bad row (mode)", deps({ loadRows: async () => [{ ...ROW, mode: "boss" }] })],
     ["bad row (voice_config)", deps({ loadRows: async () => [{ ...ROW, voiceConfig: { voiceId: "x" } }] })],
   ];
@@ -166,7 +189,8 @@ async function wrapper() {
 
 // ── 5. Never read, never served: the connectors columns are pinned ───────
 {
-  const NEVER_READ = ["userId", "name", "lastTestAt", "lastTestOk", "createdAt", "updatedAt"];
+  // deletedAt: only in the WHERE (deleted_at IS NULL), never selected nor served.
+  const NEVER_READ = ["userId", "name", "lastTestAt", "lastTestOk", "createdAt", "updatedAt", "deletedAt"];
   const cols = Object.keys(getTableColumns(connectors));
   for (const c of cols) {
     assert.ok(
