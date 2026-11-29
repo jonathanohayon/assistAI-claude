@@ -808,6 +808,45 @@ export const connectors = pgTable("connectors", {
   check("connectors_mode_check", sql`${t.mode} IN ('lead', 'voice')`),
 ]);
 
+// Connector number claims (B5, migration 0067): one row per explicit "Prendre
+// ce numéro" (lib/connectors/numbers.ts). The idempotency record (UNIQUE
+// (user_id, idempotency_key): a replayed claim never buys twice) and the
+// release ledger (status pending → active → releasing → released, or failed).
+// `user_id` has NO foreign key on purpose: a claim outlives its account so the
+// cleanup (app/api/cron/connector-numbers) can still finish a pending release.
+// `site` = the claimer's users.site: a number claimed on one site is never
+// attached to an account of another site (B4 refuses number_wrong_site).
+// `provider` = who sold it ('twilio', or 'dry': CONNECTOR_NUMBERS=dry mocks);
+// the release always goes through the provider that sold it. `twilio_sid`
+// is copied from the phone_numbers row so a release can run after that row
+// is gone.
+export const connectorNumberClaims = pgTable("connector_number_claims", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  site: text("site").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  e164: text("e164").notNull(),
+  countryCode: text("country_code").notNull(),
+  provider: text("provider").notNull(),
+  twilioSid: text("twilio_sid").notNull().default(""),
+  phoneNumberId: uuid("phone_number_id").references(() => phoneNumbers.id, { onDelete: "set null" }),
+  status: text("status").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .default(sql`now()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .default(sql`now()`),
+  releasedAt: timestamp("released_at", { withTimezone: true }),
+}, (t) => [
+  unique("connector_number_claims_user_key_unique").on(t.userId, t.idempotencyKey),
+  index("connector_number_claims_status_idx").on(t.status),
+  index("connector_number_claims_phone_number_id_idx").on(t.phoneNumberId),
+  check("connector_number_claims_site_check", sql`${t.site} IN ('reception', 'leads', 'vox')`),
+  check("connector_number_claims_provider_check", sql`${t.provider} IN ('twilio', 'dry')`),
+  check("connector_number_claims_status_check", sql`${t.status} IN ('pending', 'active', 'releasing', 'released', 'failed')`),
+]);
+
 // Une ligne par tentative de paiement HYP (abonnement one-shot). L'`id`
 // uuid sert d'Order opaque envoyé à HYP : le handler de retour s'y fie pour
 // connaître le plan/montant/devise ATTENDUS (jamais déduit du client). Voir
