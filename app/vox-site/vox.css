@@ -2179,6 +2179,14 @@
     letter-spacing: 0;
     color: var(--vx-ink-2);
   }
+  .vx-wizard .vx-editor__actions {
+    align-items: center;
+  }
+  .vx-wizard .vx-editor__actions .vx-lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
   .vx-wizard__intro {
     margin: 0;
     max-width: 40rem;

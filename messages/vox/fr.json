@@ -663,6 +663,7 @@
         },
         "test": {
           "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
+        "label": "Résultat du test",
           "run": "Tester",
           "again": "Tester à nouveau",
           "why": "Sans test réussi, vos appelants risquent de tomber sur un agent qui ne répond pas. Vous pouvez continuer et le tester plus tard dans ses réglages.",
@@ -696,7 +697,7 @@
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
             "not_found": "Cet agent n'existe plus. Revenez à vos agents.",
-            "number_wrong_site": "Ce numéro ne peut pas être attribué à ce compte. Demandez-en un autre.",
+            "number_wrong_site": "Ce numéro ne peut pas être attribué à cet agent depuis ce compte.",
             "connector_has_number": "Cet agent a déjà son numéro. Retrouvez-le dans vos agents.",
             "key_conflict": "Cette demande a déjà servi pour un autre agent. Réessayez.",
             "trial_limit": "Votre essai inclut déjà son numéro. Activez votre offre pour en ajouter un autre.",

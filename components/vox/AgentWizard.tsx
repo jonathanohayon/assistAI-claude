@@ -233,7 +233,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume }: Agent
       <>
         <p className="vx-wizard__intro">{t("account.wizard.test.intro")}</p>
         <Panel title={stepTitle("test")}>
-          <PanelRow label={t("account.agent.lastTest")}>
+          <PanelRow label={t("account.wizard.test.label")}>
             <div className="vx-editor__line">
               <Button variant="secondary" size="sm" onClick={() => void w.runTest(locale)} disabled={w.test === "running"} data-run-test>
                 {w.test === null ? t("account.wizard.test.run") : t("account.wizard.test.again")}

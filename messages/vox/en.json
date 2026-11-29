@@ -663,6 +663,7 @@
         },
         "test": {
           "intro": "Tamara sends a test question to your agent and checks that it answers as expected.",
+        "label": "Test result",
           "run": "Test",
           "again": "Test again",
           "why": "Without a passing test, your callers may reach an agent that does not answer. You can continue and test it later in its settings.",
@@ -696,7 +697,7 @@
             "numbers_off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
             "write_off": "Changes are not open on your account yet.",
             "not_found": "This agent no longer exists. Go back to your agents.",
-            "number_wrong_site": "This number can't be given to this account. Ask for another one.",
+            "number_wrong_site": "This number can't be given to this agent from this account.",
             "connector_has_number": "This agent already has its number. Find it in your agents.",
             "key_conflict": "This request was already used for another agent. Try again.",
             "trial_limit": "Your trial already includes its number. Activate your plan to add another one.",

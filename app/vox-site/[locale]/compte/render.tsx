@@ -56,9 +56,6 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
             ) : (
               <AddLine add={w.add} locale={l} t={t} />
             )}
-            <p>
-              <TextLink href={voxHref(l, "agents")}>{t("account.wizard.back")}</TextLink>
-            </p>
           </div>
         </div>
       </>

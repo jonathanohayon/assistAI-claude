@@ -258,7 +258,7 @@ export function createWizard(input: WizardInput) {
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
         if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
         saved = body;
-        set({ busy: false, connector: { id: r.connector.id }, secret: r.generatedSecret, urlKept: true });
+        set({ busy: false, connector: { id: r.connector.id }, secret: r.generatedSecret });
         // With no secret to show, nothing holds the customer on this step.
         if (!r.generatedSecret) goTo("test");
         return;
@@ -269,7 +269,7 @@ export function createWizard(input: WizardInput) {
         const r = await req.update(state.connector.id, body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
         saved = { ...saved!, ...body, url: body.url ?? saved!.url, voiceConfig: body.voiceConfig ?? saved!.voiceConfig };
-        set({ busy: false, draft: { ...state.draft, url: "" } });
+        set({ busy: false });
       }
       goTo("test");
     },
