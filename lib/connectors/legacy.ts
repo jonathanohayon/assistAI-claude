@@ -60,6 +60,8 @@ export function legacyConnectorView(input: LegacyInput, env: Env = process.env):
     lastTestAt: null,
     lastTestOk: null,
     secretSet: Boolean(ca.secret),
+    // The derived card is never deleted: it never releases a number.
+    deleteReleasesNumber: false,
   };
 }
 
@@ -79,6 +81,8 @@ export type ConnectorRowPick = {
   phoneLabel: string | null;
   /** The static serving checks' first failure (clientAgentSetupIssue), or null. */
   setupIssue: ConnectorSetupIssue | null;
+  /** B7: deleting it would release its number (the delete's own test, number-claims.ts). */
+  deleteReleasesNumber: boolean;
 };
 
 /** The connector's calls, as attributed to it (lib/connectors/page.ts loadConnectorCalls). */
@@ -110,5 +114,6 @@ export function connectorRowView(row: ConnectorRowPick, calls: ConnectorCallSumm
     lastTestAt: row.lastTestAt ? row.lastTestAt.toISOString() : null,
     lastTestOk: row.lastTestOk,
     secretSet: row.secretSet,
+    deleteReleasesNumber: row.deleteReleasesNumber,
   };
 }

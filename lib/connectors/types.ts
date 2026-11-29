@@ -47,6 +47,15 @@ export type ConnectorView = {
    * product is active; the derived legacy card never is.
    */
   deletable: boolean;
+  /**
+   * B7: true when deleting this connector WOULD release its number (bought
+   * through a B5 claim: the DELETE's own test, lib/connectors/number-claims.ts
+   * releasingClaimWhere). false for a numberless connector, the derived
+   * legacy card, and a kept number (reception onboarding, admin-mapped).
+   * The DELETE's numberKept = !deleteReleasesNumber. Always sent by the
+   * server; absent (older fixtures) = false.
+   */
+  deleteReleasesNumber?: boolean;
 };
 
 /** C1b: a monthly price in the account's currency. */

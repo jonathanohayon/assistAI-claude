@@ -152,6 +152,7 @@ const ko = (iso: string): ConnectorOutcome => ({ at: at(iso), ok: false });
     phoneNumber: "+15550000102",
     phoneLabel: "Mock label",
     setupIssue: null,
+    deleteReleasesNumber: false,
   };
   const failedTest = connectorRowView(base, null);
   assert.equal(failedTest.state, "unreachable", "failed test, no call");
@@ -226,7 +227,14 @@ const ko = (iso: string): ConnectorOutcome => ({ at: at(iso), ok: false });
   // ONE statement for every connector's calls: called once with all ids, never in a loop.
   assert.equal(page.match(/loadConnectorCalls\(/g)?.length, 2, "defined once, called once");
   assert.match(page, /loadConnectorCalls\(userId, rows\.map\(\(r\) => r\.id\)\)/);
-  console.log("ok: guards (shared checks, no copy, no DNS, one calls query)");
+  // deleteReleasesNumber: ONE predicate shared by the DELETE and the card.
+  const claims = strip(read("lib/connectors/number-claims.ts"));
+  assert.match(claims, /\.where\(releasingClaimWhere\(userId, phoneNumberId\)\)/, "the DELETE's release flip uses releasingClaimWhere");
+  assert.match(claims, /EXISTS \(SELECT 1 FROM \$\{connectorNumberClaims\} WHERE \$\{releasingClaimWhere\(userId, phoneNumberId\)\}\)/, "the card's EXISTS uses the same predicate");
+  assert.equal(claims.match(/eq\(connectorNumberClaims\.status, "active"\)/g)?.length, 1, "the 'active claim' test is written once");
+  assert.match(strip(read("lib/connectors/write.ts")), /markClaimReleasing\(tx, a\.userId, phoneNumberId\)/, "the DELETE goes through markClaimReleasing");
+  assert.match(page, /deleteReleasesNumber: deleteReleasesNumberSql\(userId, connectors\.phoneNumberId\),/, "batched in the rows query (no N+1)");
+  console.log("ok: guards (shared checks, no copy, no DNS, one calls query, one release predicate)");
 }
 
 console.log("\nALL CONNECTOR STATE (BE) TESTS PASSED");

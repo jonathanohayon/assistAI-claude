@@ -172,6 +172,7 @@ assert.deepEqual(legacy, {
   lastTestAt: null,
   lastTestOk: null,
   secretSet: true,
+  deleteReleasesNumber: false,
 }, "zero rows + enabled legacy → one derived card on the main number");
 assert.ok(!JSON.stringify(legacy).includes("mock-secret-value"), "no secret in the card");
 assert.equal(legacyConnectorView({ connectorRowCount: 0, toolsConfig: on, mainNumber: null })?.numberE164, null, "no number yet");
@@ -200,6 +201,7 @@ const row = {
   phoneNumber: "+15550000102",
   phoneLabel: "",
   setupIssue: null,
+  deleteReleasesNumber: false,
 };
 const rv = connectorRowView(row, { lastCallAt: new Date("2026-11-21T10:00:00Z"), lastOutcome: null });
 assert.deepEqual(rv, {
@@ -214,6 +216,7 @@ assert.deepEqual(rv, {
   lastTestAt: "2026-11-20T10:00:00.000Z",
   lastTestOk: true,
   secretSet: false,
+  deleteReleasesNumber: false,
 });
 assert.equal(connectorRowView({ ...row, enabled: true }, null).state, "online");
 const pTrial = connectorsPageView({ connectors: [legacy!], account: TRIAL, limits: L, productActive: true, currency: "EUR", env: ON });
@@ -365,7 +368,7 @@ assert.doesNotMatch(pageSrc, /\.select\(\)/, "explicit picks only");
 // checks) and destructured out before anything is handed on.
 assert.equal(pageSrc.match(/connectors\.secret/g)?.length, 1, "the secret is picked once");
 assert.match(pageSrc, /secret: connectors\.secret,/, "by the rows loader");
-assert.match(pageSrc, /rows\.map\(\(\{ url, secret, phoneNumberId, accountPhoneRowId, \.\.\.r \}\) => \(\{\s*\.\.\.r,\s*secretSet: secret !== null,/, "destructured out: only secretSet + setupIssue go on");
+assert.match(pageSrc, /rows\.map\(\(\{ url, secret, phoneNumberId, accountPhoneRowId, deleteReleasesNumber, \.\.\.r \}\) => \(\{\s*\.\.\.r,\s*secretSet: secret !== null,/, "destructured out: only secretSet + setupIssue go on");
 assert.doesNotMatch(src("lib/connectors/detail.ts"), /connectors\.secret|\.select\(\)/, "the detail reader never picks the secret");
 // Nothing outside the connectors page / schema / the B2 call-path reader
 // (lib/connectors/route-load.ts, its picks pinned in connector-route.test.ts)

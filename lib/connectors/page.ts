@@ -28,6 +28,7 @@ import {
   type ConnectorExtraMonthly,
   type ConnectorPriceCurrency,
 } from "./price";
+import { deleteReleasesNumberSql } from "./number-claims";
 import { connectorSetupIssue } from "./serving-checks";
 import type { ConnectorsPageView } from "./types";
 
@@ -80,6 +81,8 @@ export async function loadConnectorRows(userId: string, env: Env = process.env):
       lastTestOk: connectors.lastTestOk,
       phoneNumberId: connectors.phoneNumberId,
       accountPhoneRowId: phoneNumbers.id,
+      // B7: the delete's own release test (lib/connectors/number-claims.ts), batched here.
+      deleteReleasesNumber: deleteReleasesNumberSql(userId, connectors.phoneNumberId),
       phoneNumber: phoneNumbers.phoneNumber,
       phoneLabel: phoneNumbers.label,
     })
@@ -88,9 +91,11 @@ export async function loadConnectorRows(userId: string, env: Env = process.env):
     // A soft-deleted connector is never listed (nor counted).
     .where(and(eq(connectors.userId, userId), isNull(connectors.deletedAt)))
     .orderBy(connectors.createdAt, connectors.id);
-  return rows.map(({ url, secret, phoneNumberId, accountPhoneRowId, ...r }) => ({
+  return rows.map(({ url, secret, phoneNumberId, accountPhoneRowId, deleteReleasesNumber, ...r }) => ({
     ...r,
     secretSet: secret !== null,
+    // A numberless connector releases nothing (the EXISTS is false on NULL anyway).
+    deleteReleasesNumber: phoneNumberId !== null && deleteReleasesNumber === true,
     // Only an enabled connector can be "setup_incomplete" (off wins).
     setupIssue: r.enabled ? connectorSetupIssue({ phoneNumberId, accountPhoneRowId, url, secret }, env) : null,
   }));
