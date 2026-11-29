@@ -45,7 +45,11 @@ import {
   type TestWords,
   type ToolsResponse,
 } from "@/components/bricks/tools/tools-ui";
+import { agentHelpLinks, HelpLink } from "@/components/agent-help/links";
 import { CLIENT_AGENT_MODES, type ClientAgentMode } from "@/lib/tools/contract";
+
+/** The help page for the address field ("Comment obtenir cette adresse ?"). */
+export { AGENT_HELP_HREF } from "@/components/agent-help/links";
 
 export interface ClientAgentSample {
   /** A GET /api/dashboard/tools answer (lib/preview-samples.ts). */
@@ -58,7 +62,23 @@ const LINK = `inline-flex min-h-11 cursor-pointer items-center rounded-lg text-s
 const SAVE =
   "inline-flex min-h-11 items-center justify-center rounded-full bg-[#be185d] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#9d174d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490] focus-visible:ring-offset-2";
 
-export function ClientAgentBrick({ asUserId = null, sample }: { asUserId?: string | null; sample?: ClientAgentSample }) {
+export function ClientAgentBrick({
+  asUserId = null,
+  sample,
+  onSaved,
+  initialGenerated = null,
+}: {
+  asUserId?: string | null;
+  sample?: ClientAgentSample;
+  /** C1b: called after a successful save (the connectors list re-reads its page). */
+  onSaved?: () => void;
+  /**
+   * C1b: a secret the server generated in ANOTHER save's answer (the
+   * connectors card's switch), handed over to be shown once in this brick's
+   * own box. Memory only, like `generated`.
+   */
+  initialGenerated?: string | null;
+}) {
   const t = useTranslations("ClientAgentBrick");
   const tTools = useTranslations("ToolsBrick");
   const tConfig = useTranslations("DashboardConfig");
@@ -74,7 +94,7 @@ export function ClientAgentBrick({ asUserId = null, sample }: { asUserId?: strin
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   // The server-generated secret, from one save's answer: memory only, shown once.
-  const [generated, setGenerated] = useState<string | null>(null);
+  const [generated, setGenerated] = useState<string | null>(initialGenerated);
 
   // Load: the same GET the configuration page made. Never in a preview.
   useEffect(() => {
@@ -146,6 +166,7 @@ export function ClientAgentBrick({ asUserId = null, sample }: { asUserId?: strin
       setTools(data.tools);
       setBase(data.tools);
       setDirty(false);
+      onSaved?.();
       setSavedAt(new Date().toLocaleTimeString(locale === "he" ? "he-IL" : locale === "en" ? "en-US" : "fr-FR"));
     } catch {
       setError(tTools("saveError"));
@@ -367,6 +388,11 @@ function ClientAgentSettings({
         <p id={urlHintId} className={HINT}>
           {t.rich("urlHint", { l: ltr })}
         </p>
+        {/* A link, not a control: it stays usable in the read-only preview too.
+            Admin tenant view: the admin route, so the help page tests THIS tenant. */}
+        <HelpLink href={agentHelpLinks(asUserId).help} admin={Boolean(asUserId)} className={LINK} data-agent-help-link>
+          {t("howToGet")}
+        </HelpLink>
         {refused === "unsafeUrl" && (
           <p id={urlErrorId} role="alert" className={`mt-2 ${ALERT}`}>
             {t.rich("refused.unsafeUrl", { l: ltr })}
