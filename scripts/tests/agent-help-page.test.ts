@@ -156,6 +156,10 @@ async function main() {
           .replace("{stall}", num.format(WORKER_STALL_MS / 1000));
         assert.ok(html.includes(esc(time)), "time limits from the constants");
         if (l === "fr") assert.ok(html.includes("en mode voix seule, 2 s"), "voice limit wording");
+        // The holding-line delay as each locale writes it (the worker's 1500 ms).
+        const stallText = ({ fr: "après 1,5 s", en: "after 1.5 s", he: "אחרי 1.5 שניות" } as Record<string, string>)[l];
+        assert.ok(html.includes(esc(stallText)), `holding-line delay in ${l}: ${stallText}`);
+        assert.ok(!/0[,.]7\b/.test(html), "no 0,7 / 0.7 left");
         // The speech note: one sentence, right after the fields.
         assert.equal(typeof m.AgentHelp.contract.speechNote, "string");
         assert.equal(m.AgentHelp.contract.speechNote.split(/[.?!](\s|$)/).filter((x: string) => x.trim()).length, 1, "one sentence");
@@ -198,16 +202,18 @@ async function main() {
     });
   }
 
-  // The worker's CALL values (repo assistAI-claude-agent, main 6998aa0). Not
-  // importable from web: pinned here by value, each with its worker file:line.
-  await test("worker values the page shows (main 6998aa0)", () => {
-    // src/brain-mode.ts:42 CLIENT_AGENT_VOICE_BUDGET_MS = TURN_BUDGET_MS; src/agent-webhook.ts:29 TURN_BUDGET_MS = 2000
+  // The worker's CALL values (repo assistAI-claude-agent, main c69543e,
+  // checked 2026-11-29). Not importable from web: pinned here by value, each
+  // with its worker file:line.
+  await test("worker values the page shows (main c69543e)", () => {
+    // src/brain-mode.ts:44 CLIENT_AGENT_VOICE_BUDGET_MS = TURN_BUDGET_MS; src/agent-webhook.ts:29 TURN_BUDGET_MS = 2000
     assert.equal(WORKER_VOICE_BUDGET_MS, 2000);
-    // src/client-agent.ts:28 CLIENT_AGENT_HISTORY_TURNS = 6 (history.slice(-6) at :70)
+    // src/client-agent.ts:33 CLIENT_AGENT_HISTORY_TURNS = 6 (history.slice(-6) at :75)
     assert.equal(WORKER_HISTORY_TURNS, 6);
-    // src/client-agent.ts:26 CLIENT_AGENT_STALL_MS = 700
-    assert.equal(WORKER_STALL_MS, 700);
-    // src/client-agent.ts:24 CLIENT_AGENT_BUDGET_MS = 2500: the lead budget is the web test's
+    // Mirrors the worker: src/stall-gate.ts:9 STALL_AFTER_MS = 1500, re-exported as
+    // src/client-agent.ts:31 CLIENT_AGENT_STALL_MS (was 700 before; the help said 0,7 s).
+    assert.equal(WORKER_STALL_MS, 1500);
+    // src/client-agent.ts:25 CLIENT_AGENT_BUDGET_MS = 2500: the lead budget is the web test's
     assert.equal(CLIENT_AGENT_TEST_BUDGET_MS, 2500);
     // src/net/agent-post.ts:25 MAX_RESPONSE_BYTES = 64 * 1024: the call's size limit is the web test's
     assert.equal(CLIENT_AGENT_TEST_MAX_BYTES, 64 * 1024);
@@ -339,6 +345,10 @@ async function main() {
       assert.ok(html.includes(esc(m.AgentHelp.title)));
       for (const k of ["what", "contract", "example", "none"]) assert.ok(html.includes(esc(m.AgentHelp[k].title)), k);
       assert.ok(html.includes(esc(m.AgentHelp.contract.speechNote)), "names may be approximate");
+      // The holding-line delay (the worker's 1500 ms), as each locale writes it.
+      const stallText = ({ fr: "après 1,5 s", en: "after 1.5 s", he: "אחרי 1.5 שניות" } as Record<string, string>)[l];
+      assert.ok(html.includes(esc(stallText)), `public holding-line delay in ${l}: ${stallText}`);
+      assert.ok(!/0[,.]7\b/.test(html), "no 0,7 / 0.7 left");
       assert.equal((html.match(/data-copy-block/g) ?? []).length, 3, "the three examples with Copier");
       assert.ok(!html.includes(esc(m.AgentHelp.test.title)), "no test area");
       assert.ok(!html.includes("data-help-test") && !html.includes("data-test-question"), "no test, no account question");
