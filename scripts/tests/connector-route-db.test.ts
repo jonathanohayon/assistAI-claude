@@ -16,7 +16,11 @@
 //   6. throw injection at each read / a bad row → the response is
 //      byte-identical to the "reception" response + ONE connector_route_failed
 //      alert (daily); an alert sink that throws changes nothing;
-//   7. never served: the connector's name, id and test results.
+//   7. never served: the connector's name, id and test results;
+//   8. a soft-deleted connector (deleted_at set) never routes, even with its
+//      number still on the row: a call to B → reception (another live
+//      connector on A); deleted rows only (zero LIVE rows) → still reception:
+//      once the account has ever had a row, the legacy agent never answers.
 // No DNS (injected resolver), no provider call. Plain `npm test` skips it.
 // Run it with:  bash scripts/connector-route-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com, +1555).
@@ -108,7 +112,8 @@ async function main() {
     assert.equal(res.status, 200, `status for ${JSON.stringify(q)}`);
     // Let fire-and-forget sinks run.
     await new Promise((r) => setImmediate(r));
-    return (await res.text()).replace(/"updatedAt":"[^"]+"/g, '"updatedAt":"*"');
+    // B3: the route token carries iat (seconds): normalised here, checked in 2b.
+    return (await res.text()).replace(/"updatedAt":"[^"]+"/g, '"updatedAt":"*"').replace(/"connectorRoute":"[^"]+"/g, '"connectorRoute":"*"');
   };
   const parse = (t: string) => JSON.parse(t) as Record<string, unknown>;
   const without = (t: string, k: string) => {
@@ -142,8 +147,13 @@ async function main() {
   reset();
   const connB = await call(onB);
   assert.deepEqual(parse(connB).clientAgent, { url: BOT_HOOK, secret: CONNECTOR_SECRET, mode: "voice" }, "the connector's agent, secret opened");
-  assert.equal(without(connB, "clientAgent"), without(zeroA, "clientAgent"), "the rest of the payload is the account's");
-  assert.deepEqual(Object.keys(parse(connB)), Object.keys(parse(zeroA)), "same keys, same order (no new served field)");
+  assert.equal(without(without(connB, "clientAgent"), "connectorRoute"), without(zeroA, "clientAgent"), "the rest of the payload is the account's");
+  assert.deepEqual(
+    Object.keys(parse(connB)).filter((k) => k !== "connectorRoute"),
+    Object.keys(parse(zeroA)),
+    "same keys, same order (B3's connectorRoute is the only new served field)",
+  );
+  assert.equal(parse(connB).connectorRoute, "*", "B3: the connector route token is served on the connector route");
   assert.deepEqual(events.filter((e) => e.event === "connector_route").map((e) => e.metadata), [
     { kind: "connector", connectorId: K, failed: false, accountAgentIgnored: false },
   ]);
@@ -158,6 +168,31 @@ async function main() {
   assert.ok(!("clientAgent" in parse(recWeb)), "web (no number) with rows: no clientAgent");
   assert.equal(alerts.length, 0, "no alert on the normal paths");
   console.log("ok: 2. connector on B: its agent (url / mode / opened secret), the rest = the account's; A and web: no clientAgent");
+
+  // ── 2b. B3: the served route token verifies for this account and connector ─
+  {
+    const { verifyConnectorRoute, connectorRouteKey } = await import("../../lib/connectors/route-token");
+    const raw = await buildInboundConfig(new URLSearchParams(onB), fx());
+    const token = ((await raw.json()) as Record<string, unknown>).connectorRoute;
+    assert.equal(typeof token, "string");
+    assert.deepEqual(verifyConnectorRoute(token, { accountId: ACC, key: connectorRouteKey() }), { ok: true, connectorId: K });
+    assert.ok(!(token as string).includes(K), "the id is not served in clear");
+    assert.ok(!("connectorRoute" in parse(recA)) && !("connectorRoute" in parse(recWeb)), "reception payloads: no token");
+    assert.ok(!("connectorRoute" in parse(zeroA)) && !("connectorRoute" in parse(zeroWeb)), "legacy payloads: no token");
+    // No SECRETS_KEY → no token: the rest of the connector payload is unchanged.
+    const saved = { k: process.env.SECRETS_KEY, id: process.env.SECRETS_KEY_ID };
+    delete process.env.SECRETS_KEY;
+    delete process.env.SECRETS_KEY_ID;
+    // A plain secret, so the connector's agent is still served without a key.
+    await setRow(sql`secret = ${CONNECTOR_SECRET}`);
+    const noKey = await call(onB);
+    process.env.SECRETS_KEY = saved.k;
+    process.env.SECRETS_KEY_ID = saved.id;
+    await setRow(sql`secret = ${sealed}`);
+    assert.ok(!("connectorRoute" in parse(noKey)), "no SECRETS_KEY: no token");
+    assert.equal(noKey, without(connB, "connectorRoute"), "no SECRETS_KEY: the connector payload minus the token");
+    console.log("ok: 2b. B3 token: served on the connector route only, verifies (account + connector), absent without SECRETS_KEY");
+  }
 
   // ── 3. The connector OFF ───────────────────────────────────────────────
   await setRow(sql`enabled = false`);
@@ -247,6 +282,25 @@ async function main() {
     assert.ok(!t.includes(sealed), "the sealed secret is never served");
   }
   console.log("ok: 7. never served: connector name / id / number id / test results / sealed value");
+
+  // ── 8. A soft-deleted connector never routes ───────────────────────────
+  // Worst case: deleted_at set but the number NOT cleared (the DELETE route
+  // clears it too): the deleted_at filter alone keeps it off the call path.
+  const [{ id: PA_ID }] = (await db.execute(sql`SELECT id FROM phone_numbers WHERE phone_number = ${PA}`)) as unknown as Array<{ id: string }>;
+  await db.execute(sql`INSERT INTO connectors (user_id, name, url, mode, secret, phone_number_id, enabled)
+    VALUES (${ACC}, 'Mock bot A', 'https://bot-a.example.com/hook', 'lead', ${sealed}, ${PA_ID}, false)`);
+  await setRow(sql`deleted_at = now()`);
+  reset();
+  assert.equal(await call(onB), recA, "a deleted connector on B → reception (byte-identical)");
+  assert.deepEqual(events.filter((e) => e.event === "connector_route").map((e) => e.metadata), [
+    { kind: "reception", connectorId: null, failed: false, accountAgentIgnored: true },
+  ], "routed as reception, never to the deleted id");
+  await db.execute(sql`DELETE FROM connectors WHERE user_id = ${ACC} AND deleted_at IS NULL`);
+  reset();
+  for (const q of [onA, onB]) assert.equal(await call(q), recA, `deleted rows only → reception, never the legacy agent (${q.phone})`);
+  assert.ok(!("clientAgent" in parse(await call(web))), "web: no clientAgent either");
+  assert.ok(events.filter((e) => e.event === "connector_route").every((e) => e.metadata?.kind === "reception"));
+  console.log("ok: 8. a soft-deleted connector never routes (B → reception; deleted rows only → reception, not legacy)");
 
   await db.execute(sql`DELETE FROM users WHERE id = ${ACC}`);
   console.log("ALL CONNECTOR ROUTE DB TESTS PASSED");

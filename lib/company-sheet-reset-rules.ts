@@ -1,7 +1,7 @@
 // The admin "clear the company sheet" rules (pure: no DB, no network).
 // The DB side is lib/company-sheet-reset.ts; the routes are
 // app/api/admin/users/[userId]/reset-company-sheet/{route,undo/route}.ts.
-// Stored in persona_resets with kind = 'company_sheet' (migration 0064).
+// Stored in persona_resets with kind = 'company_sheet' (migration 0065).
 //
 // - What a reset writes (the values of an account that never had a sheet):
 //     agent_configs.business  = DEFAULT_BUSINESS (lib/business.ts)

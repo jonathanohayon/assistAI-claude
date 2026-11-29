@@ -1,9 +1,11 @@
 // Number → connector routing on the inbound call path (B2). PURE.
 //
 // The rule (VP, binding):
-//   - ZERO connector rows for the account → "legacy": today's behaviour
-//     exactly (the account-level tools_config.clientAgent, as served today).
-//   - >= 1 connector row:
+//   - the account has NEVER had a connector row (none at all, soft-deleted
+//     included) → "legacy": today's behaviour exactly (the account-level
+//     tools_config.clientAgent, as served today).
+//   - it has EVER had one (live or soft-deleted): the legacy account-level
+//     agent never answers again; over its LIVE rows (deleted ones never serve):
 //       the dialed number BELONGS to an ENABLED connector → "connector": that
 //         connector's agent (url / mode / secret) and its voice if set;
 //       the connector on that number is OFF, or the dialed number is not a
@@ -54,9 +56,15 @@ export function routeForCall(args: {
   dialedPhoneRowId: string | null;
   /** The account-level tools_config.clientAgent (only its switch matters here). */
   accountClientAgent: Pick<ClientAgentStored, "enabled"> | null;
+  /**
+   * Whether the account has EVER had a connector row (soft-deleted included).
+   * `connectorRows` are the LIVE rows only. Omitted = "live rows exist".
+   */
+  hadAnyRow?: boolean;
 }): CallRoute {
   const { connectorRows, dialedPhoneRowId, accountClientAgent } = args;
-  if (connectorRows.length === 0) return { kind: "legacy" };
+  const hadAnyRow = args.hadAnyRow ?? connectorRows.length > 0;
+  if (connectorRows.length === 0 && !hadAnyRow) return { kind: "legacy" };
   const own = dialedPhoneRowId ? connectorRows.find((r) => r.phoneNumberId === dialedPhoneRowId) : undefined;
   if (own && own.enabled) return { kind: "connector", connectorId: own.id };
   return accountClientAgent?.enabled === true ? { kind: "reception", accountAgentIgnored: true } : { kind: "reception" };

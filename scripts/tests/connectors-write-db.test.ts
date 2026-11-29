@@ -1,0 +1,697 @@
+// Connectors B4 (create / edit / soft delete / test, behind CONNECTORS_WRITE)
+// against a THROWAWAY Postgres, through the real route handlers:
+//   1. switch unset → every write route (POST, PATCH, DELETE, test) 404 connectors_write_off, nothing
+//      written (connectors / events / agent_configs / users md5), GET unchanged;
+//   2. admin mode: an admin session 201 (via ?asUserId, source "admin"), a
+//      tenant 404;
+//   3. on: create (the secret ONCE, sealed at rest, enabled by default),
+//      patch (omitted kept, rotate), the SOFT delete (first while active 409;
+//      a second 200 + numberKept: true; the row kept with deleted_at, number
+//      cleared and reusable, secret wiped; not listed, not counted, 404 on
+//      PATCH / test / DELETE again; past calls keep connector_id);
+//   4. the 4 gate cases on PATCH (voiceConfig.engine is admin-only);
+//   5. limits: trial 1 → trial_limit; paid 2nd → orders_closed (PRODUCT_ORDERS
+//      off); the hard 10 → max_reached;
+//   6. number conflicts: another connector's number 409, another account's
+//      number 404, a tamaravox number 409;
+//   7. the legacy materialization: GET exposes legacyConversion; POST without
+//      the acknowledgement 409; a refused write rolls the conversion back;
+//      zero rows + legacy ON + POST on B → 2 rows (legacy on A, new on B),
+//      the events record it; PATCH "legacy" converts too; tools_config untouched;
+//   8. test → last_test_* written, the stored secret opened, no real URL;
+//   9. the tamaravox check against a LOCAL fake tamaravox server (127.0.0.1,
+//      free port; GET /api/v1/numbers/exists + x-tamaravox-exists-secret):
+//      asked ONLY on a request that would otherwise succeed (another
+//      account's number → the same 404 vox or not, invalid body / unsafe url
+//      / unacknowledged / over the limit → ZERO requests); 200 → 409
+//      tamaravox_number (the converted legacy number too), 404 → 201; 500 / a bad secret (401) / a hang past 1.5 s / the server down
+//      → 503 vox_check_unavailable, nothing written;
+//  10. TAMARAVOX_URL / TAMARAVOX_EXISTS_SECRET unset → the check is skipped:
+//      created, and exactly ONE admin alert across two creates.
+//  11. VP rule: once an account has EVER had a row, the legacy agent never
+//      answers again: converted then all deleted → reception on every number,
+//      the empty state, willConvert false, PATCH legacy 404, a POST never
+//      converts; never converted → today's legacy; created then deleted on
+//      an account without a legacy agent → reception.
+// Plain `npm test` skips it. Run it with:  bash scripts/connectors-write-db.sh
+// Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
+// Mock data only (example.com / example.test, +1555). No network: fetch and
+// DNS are replaced (DNS answers a documentation-range-free public mock).
+
+import assert from "node:assert/strict";
+import dns from "node:dns";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+
+const url = process.env.CONNECTORS_WRITE_DB_TEST_URL;
+if (!url) {
+  console.log("skip: connectors write DB part (no CONNECTORS_WRITE_DB_TEST_URL — see scripts/connectors-write-db.sh)");
+  process.exit(0);
+}
+const host = new URL(url).hostname;
+if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
+if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE)|OPENAI|REALTIME_API_KEY|EMAIL_FROM|CAMPAIGN_DISPATCH|CLIENT_AGENT|PRODUCT_ORDERS|^CONNECTORS_WRITE$|SECRETS_KEY|TAMARAVOX/i.test(k))) {
+  throw new Error("refusing to run with provider env or product flags set");
+}
+if (!(globalThis as { __connectorsWriteHooks?: boolean }).__connectorsWriteHooks) throw new Error("module hooks missing: run through scripts/connectors-write-db.sh");
+process.env.DATABASE_URL = url;
+// A MOCK sealing key (32 bytes of 0x07), this process only.
+process.env.SECRETS_KEY = Buffer.alloc(32, 7).toString("base64");
+process.env.SECRETS_KEY_ID = "mocktest";
+
+// Nothing leaves the process: fetch refused except to the local fake
+// tamaravox origins (127.0.0.1, this process); DNS answers a fixed public
+// address for *.example.com and fails everything else (recorded).
+const network = { fetch: [] as string[], dns: [] as string[] };
+const realFetch = globalThis.fetch;
+const localOrigins = new Set<string>();
+globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  const u = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (localOrigins.has(new URL(u).origin)) return realFetch(input, init);
+  network.fetch.push(u);
+  throw new Error(`test: no network (${u})`);
+}) as typeof fetch;
+
+// The fake tamaravox: GET /api/v1/numbers/exists?phone=… with the mock
+// secret → 200 (a body carrying a mock webhook secret, never to be read) if
+// the phone is in `voxSet`, else 404; a wrong secret → 401; mode "500" /
+// "hang" (never answers) for the outages.
+const VOX_SECRET = "mock-exists-secret-0123456789";
+const voxSet = new Set<string>();
+const voxSeen: Array<{ path: string; phone: string | null; secretOk: boolean }> = [];
+let voxMode: "normal" | "500" | "hang" = "normal";
+const fakeVox = http.createServer((req, res) => {
+  const u = new URL(req.url ?? "/", "http://127.0.0.1");
+  const secretOk = req.headers["x-tamaravox-exists-secret"] === VOX_SECRET;
+  voxSeen.push({ path: u.pathname, phone: u.searchParams.get("phone"), secretOk });
+  if (voxMode === "hang") return;
+  if (voxMode === "500") return void res.writeHead(500).end("mock error");
+  if (u.pathname !== "/api/v1/numbers/exists") return void res.writeHead(404).end();
+  if (!secretOk) return void res.writeHead(401).end(JSON.stringify({ error: "unauthorized" }));
+  const phone = u.searchParams.get("phone") ?? "";
+  if (!voxSet.has(phone)) return void res.writeHead(404).end(JSON.stringify({ error: "not_found" }));
+  res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ exists: true, webhookSecret: "mock-vox-webhook-secret-never-read" }));
+});
+async function listen(server: http.Server): Promise<string> {
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+const setVoxEnv = (u: string | null, secret: string | null) => {
+  if (u === null) delete process.env.TAMARAVOX_URL;
+  else process.env.TAMARAVOX_URL = u;
+  if (secret === null) delete process.env.TAMARAVOX_EXISTS_SECRET;
+  else process.env.TAMARAVOX_EXISTS_SECRET = secret;
+};
+(dns.promises as { lookup: unknown }).lookup = async (hostname: string) => {
+  network.dns.push(hostname);
+  if (hostname === "private.example.com") return [{ address: "10.0.0.7", family: 4 }];
+  if (hostname.endsWith(".example.com")) return [{ address: "8.8.4.4", family: 4 }];
+  throw new Error("test: no DNS");
+};
+
+const g = globalThis as {
+  __campgateSession?: { user: { id: string; email?: string } } | null;
+  __agentTests?: Array<{ url: string; secret: string | null; language: string }>;
+  __agentTestResult?: { ok: true; ms: number } | { ok: false; reason: string };
+};
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const ADMIN = id(0xad);
+const PAID = id(0x41); // paid, no legacy: create / patch / gate cases / hard 10
+const LEG = id(0x42); // paid, legacy agent enabled, numbers A (oldest) + B
+const TRIAL_LEG = id(0x43); // trialing, legacy agent enabled: PATCH "legacy", trial limit
+const OTHER = id(0x44); // another account (its number)
+const num = (n: number) => id(0x600 + n);
+const e164 = (n: number) => `+1555000${(600 + n).toString().padStart(4, "0")}`;
+const LEGACY_URL = "https://legacy.example.com/hook?token=mock-query";
+
+type Json = Record<string, unknown> & { error?: string };
+
+async function main() {
+  const { sql } = await import("drizzle-orm");
+  const { NextRequest } = await import("next/server");
+  const { db } = await import("../../lib/db");
+  const { sealSecret, openSecret, isSealed } = await import("../../lib/crypto/secret-box");
+  const collection = await import("../../app/api/dashboard/connectors/route");
+  const item = await import("../../app/api/dashboard/connectors/[id]/route");
+  const testRoute = await import("../../app/api/dashboard/connectors/[id]/test/route");
+  const adminCatalogue = await import("../../app/api/admin/product-catalogue/route");
+  const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
+  const { alertAdmins } = await import("../../lib/alerts");
+
+  // The fake tamaravox, and a closed port for "tamaravox down".
+  const VOX = await listen(fakeVox);
+  const closed = http.createServer();
+  const DOWN = await listen(closed);
+  await new Promise<void>((r) => closed.close(() => r()));
+  localOrigins.add(VOX).add(DOWN);
+  setVoxEnv(VOX, VOX_SECRET);
+  // Admin alerts: the real alertAdmins (its DB ledger dedups), sending
+  // replaced by a recorder; the clock at a daytime instant (no quiet hours).
+  const sentAlerts: Array<{ to: string; subject: string; body: string }> = [];
+  const noon = new Date();
+  noon.setUTCHours(10, 0, 0, 0);
+  voxCheckDeps.alert = (args) =>
+    alertAdmins(args, {
+      emailRecipients: async () => ["ops@connectors-write.example.test"],
+      whatsappRecipients: async () => [],
+      sendEmail: async (to, m) => {
+        sentAlerts.push({ to, ...m });
+        return { ok: true };
+      },
+      sendWhatsApp: async () => false,
+      now: () => noon.getTime(),
+    });
+
+  const rows = async <T>(q: ReturnType<typeof sql>) => {
+    const r = (await db.execute(q)) as unknown;
+    return (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as T[];
+  };
+  const one = async <T>(q: ReturnType<typeof sql>) => (await rows<T>(q))[0];
+  const n = async (q: ReturnType<typeof sql>) => Number((await rows<{ n: number }>(q))[0].n);
+  const as = (uid: string | null) => {
+    g.__campgateSession = uid ? { user: { id: uid, email: `${uid.slice(-4)}@example.test` } } : null;
+  };
+  const call = async (
+    fn: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ id: string }> }) => Promise<Response>,
+    method: string,
+    path: string,
+    cid: string,
+    body?: unknown,
+  ) => {
+    const req = new NextRequest(`http://localhost${path}`, {
+      method,
+      ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+    });
+    const res = await fn(req, { params: Promise.resolve({ id: cid }) });
+    const text = await res.text();
+    return { status: res.status, text, body: (text ? JSON.parse(text) : null) as Json };
+  };
+  const qs = (asUserId?: string) => (asUserId ? `?asUserId=${asUserId}` : "");
+  const post = (body: unknown, asUserId?: string) =>
+    call((req) => collection.POST(req), "POST", `/api/dashboard/connectors${qs(asUserId)}`, "", body);
+  const patch = (cid: string, body: unknown, asUserId?: string) =>
+    call(item.PATCH, "PATCH", `/api/dashboard/connectors/${cid}${qs(asUserId)}`, cid, body);
+  const del = (cid: string, asUserId?: string) => call(item.DELETE, "DELETE", `/api/dashboard/connectors/${cid}${qs(asUserId)}`, cid);
+  const test = (cid: string, body: unknown = {}, asUserId?: string) =>
+    call(testRoute.POST, "POST", `/api/dashboard/connectors/${cid}/test${qs(asUserId)}`, cid, body);
+  const get = async (asUserId?: string) => {
+    const res = await collection.GET(new NextRequest(`http://localhost/api/dashboard/connectors${qs(asUserId)}`));
+    const text = await res.text();
+    return { status: res.status, text, body: JSON.parse(text) as Json & { connectors: Json[]; legacyConversion: Json } };
+  };
+  const md5 = async (table: string) =>
+    (await one<{ m: string }>(sql.raw(`SELECT count(*) || ':' || md5(coalesce(string_agg(t::text, E'\\n' ORDER BY t::text), '')) AS m FROM ${table} t`))).m;
+  const snapshot = async () => [await md5("connectors"), await md5("events"), await md5("agent_configs"), await md5("users"), await md5("phone_numbers")].join("|");
+  const rowsOf = (uid: string) =>
+    rows<{ id: string; name: string; url: string; mode: string; secret: string | null; voice_config: unknown; enabled: boolean; phone_number_id: string | null; last_test_at: Date | null; last_test_ok: boolean | null }>(
+      sql`SELECT id, name, url, mode, secret, voice_config, enabled, phone_number_id, last_test_at, last_test_ok FROM connectors WHERE user_id = ${uid} ORDER BY created_at, id`,
+    );
+  const eventsOf = (uid: string, ev: string) =>
+    rows<{ source: string; metadata: Record<string, unknown> }>(sql`SELECT source, metadata FROM events WHERE user_id = ${uid} AND event = ${ev} ORDER BY created_at, id`);
+  const setEnv = (k: "CONNECTORS_WRITE" | "PRODUCT_ORDERS", v: string | null) => {
+    if (v === null) delete process.env[k];
+    else process.env[k] = v;
+  };
+
+  // ── Seed (mock only) ───────────────────────────────────────────────────
+  const paidUntil = new Date(Date.now() + 10 * 86400_000).toISOString();
+  for (const [uid, role, status] of [
+    [ADMIN, "admin", "active"],
+    [PAID, "user", "active"],
+    [LEG, "user", "active"],
+    [TRIAL_LEG, "user", "trialing"],
+    [OTHER, "user", "active"],
+  ] as const) {
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
+      VALUES (${uid}, ${`${uid.slice(-4)}@connectors-write.example.test`}, 'x', ${role}, 'premium', ${status}, 'monthly', ${paidUntil}, true, 'fr')`);
+  }
+  const tools = (enabled: boolean, mode: string, secret: string | null) =>
+    JSON.stringify({
+      version: 1,
+      booking: { enabled: true, defaultDurationMinutes: null, minNoticeMinutes: null },
+      contacts: { enabled: true },
+      transfer: { enabled: false, when: "always" },
+      orders: { enabled: false, ask: "" },
+      clientAgent: { enabled, url: LEGACY_URL, mode, secret },
+    });
+  const LEGACY_SEALED = sealSecret("mock-legacy-secret-0123456789");
+  for (const [uid, t, lang] of [
+    [ADMIN, tools(false, "lead", null), "fr"],
+    [PAID, tools(false, "lead", null), "he"],
+    [LEG, tools(true, "voice", LEGACY_SEALED), "fr"],
+    [TRIAL_LEG, tools(true, "lead", "mock-plain-legacy-secret"), "fr"],
+    [OTHER, tools(false, "lead", null), "fr"],
+  ] as const) {
+    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language) VALUES (${uid}, 'mock', '', ${t}::jsonb, ${lang})`);
+  }
+  // PAID: numbers 1..12 (11 is the tamaravox one); LEG: 20 (A, oldest) + 21 (B); TRIAL_LEG: 30, 31; OTHER: 40; ADMIN: 50.
+  const owners: Array<[number, string, string]> = [
+    ...Array.from({ length: 12 }, (_, i) => [i + 1, PAID, `${i + 1} days`] as [number, string, string]),
+    [20, LEG, "30 days"],
+    [21, LEG, "1 day"],
+    [30, TRIAL_LEG, "30 days"],
+    [31, TRIAL_LEG, "1 day"],
+    [40, OTHER, "1 day"],
+    [41, OTHER, "1 day"],
+    [50, ADMIN, "1 day"],
+    [51, ADMIN, "1 day"],
+    [52, ADMIN, "1 day"],
+  ];
+  for (const [k, uid, age] of owners) {
+    await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, created_at) VALUES (${num(k)}, ${uid}, ${e164(k)}, '', now() - ${age}::interval)`);
+  }
+  voxSet.add(e164(11));
+  const create = (k: number, extra: Record<string, unknown> = {}) => ({ name: `Bot ${k}`, url: `https://bot${k}.example.com/hook`, mode: "lead", phoneNumberId: num(k), ...extra });
+
+  // ── 1. Switch unset → 404 everywhere, nothing written ──────────────────
+  setEnv("CONNECTORS_WRITE", null);
+  const before = await snapshot();
+  for (const who of [ADMIN, PAID, LEG]) {
+    as(who);
+    for (const r of [
+      await post(create(1)),
+      await post(create(21, { acknowledgeLegacyConversion: true })),
+      await patch("legacy", { name: "x", acknowledgeLegacyConversion: true }),
+      await patch(id(0xc0), { name: "x" }),
+      await del(id(0xc0)),
+      await del("legacy"),
+      await test(id(0xc0)),
+      await test("legacy"),
+    ]) {
+      assert.deepEqual([r.status, r.body], [404, { error: "connectors_write_off" }], "switch off → 404 connectors_write_off");
+    }
+  }
+  as(ADMIN);
+  assert.deepEqual([(await post(create(1), PAID)).status], [404], "off refuses an admin via asUserId too");
+  assert.equal(await snapshot(), before, "switch off: nothing written (connectors, events, agent_configs, users, phone_numbers)");
+  assert.deepEqual(g.__agentTests ?? [], [], "switch off: no agent test ran");
+  as(LEG);
+  const legGet = await get();
+  assert.equal(legGet.status, 200, "the GET is unchanged by the switch");
+  assert.deepEqual(legGet.body.legacyConversion, { willConvert: true, numberE164: e164(20) }, "the GET exposes the pending conversion, on the main number");
+  as(null);
+  assert.equal((await post(create(1))).status, 401, "signed out → 401");
+  as(PAID);
+  assert.equal((await post(create(1), OTHER)).status, 403, "a tenant with a foreign asUserId → 403");
+  console.log("ok: switch off (404 connectors_write_off on POST / PATCH / DELETE / test, nothing written, GET unchanged)");
+
+  // ── 2. Admin mode ──────────────────────────────────────────────────────
+  setEnv("CONNECTORS_WRITE", "admin");
+  as(PAID);
+  const tenantRefused = await post(create(1));
+  assert.deepEqual([tenantRefused.status, tenantRefused.body], [404, { error: "connectors_write_off" }], "admin mode: a tenant is refused");
+  assert.equal((await rowsOf(PAID)).length, 0);
+  as(ADMIN);
+  const c1 = await post(create(1), PAID);
+  assert.equal(c1.status, 201, "admin mode: an admin creates (via asUserId)");
+  const X = (c1.body.connector as Json).id as string;
+  assert.deepEqual((await eventsOf(PAID, "connector_created")).map((e) => e.source), ["admin"], "admin write → source admin");
+  console.log("ok: admin mode (admin 201, tenant 404)");
+
+  // ── 3. On: create / secret once / patch / rotate ───────────────────────
+  setEnv("CONNECTORS_WRITE", "on");
+  const created = c1.body;
+  assert.deepEqual(Object.keys(created).sort(), ["connector", "generatedSecret", "page"]);
+  const secret1 = created.generatedSecret as string;
+  assert.match(secret1, /^[A-Za-z0-9_-]{43}$/, "32 random bytes, base64url");
+  assert.deepEqual(created.connector, {
+    id: X,
+    name: "Bot 1",
+    numberE164: e164(1),
+    mode: "lead",
+    enabled: true,
+    derived: false,
+    state: "online",
+    lastCallAt: null,
+    lastTestAt: null,
+    lastTestOk: null,
+    secretSet: true,
+    deletable: false,
+  }, "the created connector: enabled by default, the first is not deletable while active");
+  const [r1] = await rowsOf(PAID);
+  assert.ok(isSealed(r1.secret) && r1.secret !== secret1, "stored sealed");
+  assert.deepEqual(openSecret(r1.secret!), { ok: true, value: secret1 }, "the sealed value opens to the generated secret");
+  assert.deepEqual([r1.url, r1.voice_config, r1.phone_number_id], ["https://bot1.example.com/hook", null, num(1)]);
+  as(PAID);
+  const g1 = await get();
+  assert.ok(!g1.text.includes(secret1) && !g1.text.includes('"secret"'), "the GET never carries the secret");
+  assert.equal((g1.body.connectors[0] as Json).secretSet, true);
+  const p0 = await patch(X, { name: "Renamed" });
+  assert.equal(p0.status, 200);
+  assert.ok(!("generatedSecret" in p0.body) && !p0.text.includes(secret1), "a PATCH without rotate returns no secret");
+  const [r1b] = await rowsOf(PAID);
+  assert.deepEqual([r1b.name, r1b.url, r1b.mode, r1b.enabled, r1b.secret, r1b.phone_number_id], ["Renamed", r1.url, "lead", true, r1.secret, num(1)], "omitted fields kept");
+  const rot = await patch(X, { rotateSecret: true });
+  const secret2 = rot.body.generatedSecret as string;
+  assert.ok(rot.status === 200 && typeof secret2 === "string" && secret2 !== secret1, "rotate → a new secret, once");
+  assert.deepEqual(openSecret((await rowsOf(PAID))[0].secret!), { ok: true, value: secret2 });
+  assert.equal((await rowsOf(PAID))[0].name, "Renamed", "rotate keeps the other fields");
+  const all = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
+  assert.ok(!all.includes(secret1) && !all.includes(secret2) && !all.includes("bot1.example.com/hook") && !all.includes("mock-query"), "events carry no secret, url path or query");
+  assert.deepEqual((await eventsOf(PAID, "connector_updated")).map((e) => (e.metadata as { fields: string[] }).fields), [["name"], ["secretRotated"]], "updated events name the fields only");
+  const pBad = await patch(X, { phoneNumberId: num(2) });
+  assert.deepEqual([pBad.status, pBad.body.error], [400, "number_not_editable"], "the number can't be changed in B4");
+  const pUnsafe = await patch(X, { url: "https://private.example.com/hook" });
+  assert.deepEqual([pUnsafe.status, pUnsafe.body.error], [400, "unsafe_url"], "the url check (private DNS answer)");
+  const pHttp = await patch(X, { url: "http://bot1.example.com/hook" });
+  assert.deepEqual([pHttp.status, pHttp.body.error], [400, "unsafe_url"], "the url check (not https)");
+  assert.equal((await rowsOf(PAID))[0].url, "https://bot1.example.com/hook", "a refused url wrote nothing");
+  assert.equal((await patch(id(0xbad), { name: "x" })).status, 404, "unknown id → 404");
+  assert.equal((await patch("not-a-uuid", { name: "x" })).status, 404, "a non-uuid id → 404");
+  assert.equal((await patch("legacy", { name: "x", acknowledgeLegacyConversion: true })).status, 404, "no legacy agent → PATCH legacy 404");
+  const pDis = await patch(X, { enabled: false, mode: "voice" });
+  assert.equal(pDis.status, 200);
+  assert.deepEqual([(pDis.body.connector as Json).state, (pDis.body.connector as Json).mode], ["off", "voice"]);
+  await patch(X, { enabled: true, mode: "lead" });
+  console.log("ok: create (secret once, sealed, defaults), patch (omitted kept, rotate, number not editable, url check)");
+
+  // ── 4. The 4 gate cases on PATCH (voiceConfig.engine is admin-only) ────
+  as(PAID);
+  const voiceBytes = async () => (await one<{ v: string | null }>(sql`SELECT voice_config::text AS v FROM connectors WHERE id = ${X}`)).v;
+  const v0 = await voiceBytes();
+  const t1 = await patch(X, { voiceConfig: { engine: "openai" } });
+  assert.deepEqual([t1.status, t1.body.error], [403, "admin_only"], "gate 1: a tenant changing the engine → 403");
+  assert.equal(await voiceBytes(), v0, "gate 1: nothing written");
+  as(ADMIN);
+  const t2 = await patch(X, { voiceConfig: { engine: "openai", patience: 2 } }, PAID);
+  assert.equal(t2.status, 200, "gate 2: an admin sets the engine");
+  assert.equal(JSON.parse((await voiceBytes())!).engine, "openai");
+  as(PAID);
+  const t3 = await patch(X, { voiceConfig: { engine: "openai", patience: 4 } });
+  assert.equal(t3.status, 200, "gate 3: a tenant re-sending the admin value with another field → 200");
+  assert.deepEqual([JSON.parse((await voiceBytes())!).engine, JSON.parse((await voiceBytes())!).patience], ["openai", 4]);
+  const v3 = await voiceBytes();
+  const t4 = await patch(X, { name: "Renamed again" });
+  assert.equal(t4.status, 200);
+  assert.equal(await voiceBytes(), v3, "gate 4: voiceConfig omitted → the stored value kept, byte for byte");
+  const t5 = await patch(X, { voiceConfig: null });
+  assert.equal(t5.status, 200);
+  assert.equal(await voiceBytes(), null, "voiceConfig: null → back to the account voice");
+  console.log("ok: the 4 gate cases on PATCH (tenant 403, admin 200, kept value re-sent 200, omitted kept)");
+
+  // ── 5. Limits ──────────────────────────────────────────────────────────
+  as(PAID);
+  setEnv("PRODUCT_ORDERS", null);
+  const oc = await post(create(2));
+  assert.deepEqual([oc.status, oc.body], [409, { error: "orders_closed" }], "paid: the 2nd → orders_closed while PRODUCT_ORDERS is off");
+  // The hard 10: paid limit 10 in the catalogue, orders on.
+  as(ADMIN);
+  const cat = await adminCatalogue.PUT(
+    new NextRequest("http://localhost/api/admin/product-catalogue", { method: "PUT", body: JSON.stringify({ connectorLimits: { paid: 10 } }), headers: { "content-type": "application/json" } }),
+  );
+  assert.equal(cat.status, 200);
+  setEnv("PRODUCT_ORDERS", "on");
+  as(PAID);
+  for (const k of [2, 3, 4, 5, 6, 7, 8, 9, 10]) assert.equal((await post(create(k))).status, 201, `connector ${k} of 10`);
+  assert.equal((await rowsOf(PAID)).length, 10);
+  const mx = await post(create(12));
+  assert.deepEqual([mx.status, mx.body], [409, { error: "max_reached" }], "the 11th → max_reached (hard 10)");
+  console.log("ok: limits (orders_closed, hard 10 → max_reached)");
+
+  // ── 6. Number conflicts ────────────────────────────────────────────────
+  // At 10 rows: the number checks answer before the limit.
+  const before6 = await md5("connectors");
+  voxSeen.length = 0;
+  const inUse = await post(create(2));
+  assert.deepEqual([inUse.status, inUse.body], [409, { error: "number_in_use" }], "another connector's number → 409");
+  const foreign = await post(create(40));
+  assert.deepEqual([foreign.status, foreign.body], [404, { error: "number_not_found" }], "another account's number → 404");
+  voxSeen.length = 0;
+  const vox = await post(create(11));
+  assert.deepEqual([vox.status, vox.body], [409, { error: "max_reached" }], "at the limit, a tamaravox number → the limit refusal (tamaravox is asked last)");
+  assert.equal(voxSeen.length, 0, "a request refused before the insert never asks tamaravox");
+  const unsafe = await post(create(12, { url: "https://private.example.com/hook" }));
+  assert.deepEqual([unsafe.status, unsafe.body.error], [400, "unsafe_url"]);
+  const badBody = await post({ ...create(12), secret: "mine" });
+  assert.deepEqual([badBody.status, badBody.body], [400, { error: "invalid_body", fields: ["secret"] }], "a client secret is refused");
+  assert.equal(await md5("connectors"), before6, "conflicts wrote nothing");
+  assert.equal(voxSeen.length, 0, "in use / foreign / unsafe url / invalid body: tamaravox never asked");
+  console.log("ok: number conflicts (connector 409, foreign 404, at the limit 409; tamaravox not asked)");
+
+  // ── Soft delete ────────────────────────────────────────────────────────
+  const ids = (await rowsOf(PAID)).map((r) => r.id);
+  assert.equal(ids.length, 10);
+  const D2 = ids[1];
+  // A past call attributed to D2 (mock).
+  await db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, connector_id, created_at)
+    VALUES (${PAID}, '+15550000901', ${e164(2)}, 30, ${D2}, now() - interval '1 day')`);
+  const first = await del(ids[0]);
+  assert.deepEqual([first.status, first.body], [409, { error: "first_connector_active" }], "the first while the product is active → 409");
+  const beforeDel = await one<{ secret: string | null }>(sql`SELECT secret FROM connectors WHERE id = ${D2}`);
+  assert.ok(beforeDel.secret, "D2 had a secret");
+  const second = await del(D2);
+  assert.equal(second.status, 200);
+  assert.deepEqual(Object.keys(second.body).sort(), ["deletedId", "numberKept", "page"]);
+  assert.deepEqual([second.body.deletedId, second.body.numberKept], [D2, true], "200 { deletedId, numberKept: true } (no release before B5)");
+  const kept = await one<{ deleted_at: Date | null; phone_number_id: string | null; secret: string | null; name: string; url: string }>(
+    sql`SELECT deleted_at, phone_number_id, secret, name, url FROM connectors WHERE id = ${D2}`,
+  );
+  assert.ok(kept, "the row is KEPT");
+  assert.ok(kept.deleted_at, "deleted_at set");
+  assert.equal(kept.phone_number_id, null, "the number is cleared on the row (frees the UNIQUE)");
+  assert.equal(kept.secret, null, "the secret is wiped");
+  assert.deepEqual([kept.name, kept.url], ["Bot 2", "https://bot2.example.com/hook"], "the rest of the history kept");
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE id = ${num(2)} AND user_id = ${PAID}`), 1, "the number stays on the account");
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM calls WHERE connector_id = ${D2}`), 1, "past calls keep their connector_id");
+  const listed = (await get()).body;
+  assert.ok(!listed.connectors.some((c) => c.id === D2), "a deleted connector is never listed");
+  assert.equal((listed.limits as Json).used, 9, "nor counted toward the limits");
+  assert.deepEqual(((second.body.page as Json).connectors as Json[]).map((c) => c.id), listed.connectors.map((c) => c.id), "the response page = the GET");
+  assert.equal((await patch(D2, { name: "x" })).status, 404, "a deleted connector can't be PATCHed");
+  assert.equal((await test(D2)).status, 404, "nor tested");
+  assert.equal((await del(D2)).status, 404, "nor deleted again");
+  const reuse = await post(create(2));
+  assert.equal(reuse.status, 201, "the freed number hosts a new connector (and the slot is free again: 10 live)");
+  assert.equal((await rowsOf(PAID)).filter((r) => r.phone_number_id === num(2)).length, 1);
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM connectors WHERE user_id = ${PAID} AND deleted_at IS NULL`), 10);
+  assert.deepEqual((await post(create(12))).body, { error: "max_reached" }, "10 live again → max_reached");
+  assert.equal((await del("legacy")).status, 409, "legacy → 409 legacy_not_deletable");
+  assert.equal((await del(id(0xbad))).status, 404);
+  assert.equal((await del("not-a-uuid")).status, 404);
+  const delEvents = await eventsOf(PAID, "connector_deleted");
+  assert.deepEqual(delEvents.map((e) => e.metadata), [{ connectorId: D2, phoneNumberId: num(2) }], "connector_deleted, no secret / url");
+  as(ADMIN);
+  const viaAdmin = await del(ids[2], PAID);
+  assert.equal(viaAdmin.status, 200, "an admin via asUserId");
+  assert.equal((await eventsOf(PAID, "connector_deleted")).at(-1)!.source, "admin");
+  as(PAID);
+  console.log("ok: soft delete (first 409; 200 + numberKept; row kept, number freed + reusable, secret wiped; not listed / counted; 404 after; calls kept)");
+
+  // ── 7. The legacy materialization ──────────────────────────────────────
+  as(LEG);
+  const legTools = await md5("agent_configs");
+  setEnv("PRODUCT_ORDERS", null);
+  voxSeen.length = 0;
+  const noAck = await post(create(21));
+  assert.deepEqual([noAck.status, noAck.body], [409, { error: "legacy_conversion_unacknowledged", legacyConversion: { willConvert: true, numberE164: e164(20) } }], "a conversion needs the acknowledgement");
+  const rolledBack = await post(create(21, { acknowledgeLegacyConversion: true }));
+  assert.deepEqual([rolledBack.status, rolledBack.body], [409, { error: "orders_closed" }], "paid, the legacy counts as 1: the new one is the 2nd");
+  assert.equal(voxSeen.length, 0, "unacknowledged / over the limit: tamaravox never asked");
+  assert.equal((await rowsOf(LEG)).length, 0, "a refused write rolls the conversion back");
+  setEnv("PRODUCT_ORDERS", "on");
+  // The converted legacy card's number is checked too (same rule).
+  voxSet.add(e164(20));
+  voxSeen.length = 0;
+  const legVox = await post(create(21, { acknowledgeLegacyConversion: true }));
+  assert.deepEqual([legVox.status, legVox.body], [409, { error: "tamaravox_number" }], "the legacy number is a tamaravox number → 409");
+  assert.deepEqual(voxSeen.map((r) => r.phone).sort(), [e164(20), e164(21)].sort(), "both numbers checked: the new one and the legacy one");
+  assert.equal((await rowsOf(LEG)).length, 0, "nothing written, no conversion");
+  voxSet.delete(e164(20));
+  const conv = await post(create(21, { acknowledgeLegacyConversion: true }));
+  assert.equal(conv.status, 201, "zero rows + legacy ON + POST on B → created");
+  const legRows = await rowsOf(LEG);
+  assert.equal(legRows.length, 2, "2 rows: the legacy and the new one");
+  assert.deepEqual(
+    [legRows[0].name, legRows[0].url, legRows[0].mode, legRows[0].secret, legRows[0].voice_config, legRows[0].enabled, legRows[0].phone_number_id],
+    ["", LEGACY_URL, "voice", LEGACY_SEALED, null, true, num(20)],
+    "the legacy row: its url / mode / secret (sealed, copied as is), account voice, on A",
+  );
+  assert.deepEqual([legRows[1].name, legRows[1].phone_number_id], ["Bot 21", num(21)], "the new one on B");
+  assert.equal(conv.body.legacyConvertedId, legRows[0].id);
+  assert.equal(await md5("agent_configs"), legTools, "tools_config.clientAgent is not modified");
+  assert.deepEqual((await eventsOf(LEG, "connector_legacy_converted")).map((e) => e.metadata), [{ connectorId: legRows[0].id, phoneNumberId: num(20), trigger: "create" }]);
+  assert.deepEqual((await eventsOf(LEG, "connector_created")).map((e) => e.metadata.connectorId), [legRows[1].id]);
+  const legAfter = await get();
+  assert.deepEqual(legAfter.body.legacyConversion, { willConvert: false, numberE164: null }, "once converted, no conversion pending");
+  assert.deepEqual(legAfter.body.connectors.map((c) => [c.derived, c.numberE164, c.deletable]), [[false, e164(20), false], [false, e164(21), true]]);
+  assert.ok(!legAfter.text.includes(LEGACY_SEALED));
+  assert.equal((await post(create(20))).body.error, "number_in_use", "the legacy's number is now held");
+  assert.equal((await patch("legacy", { name: "x", acknowledgeLegacyConversion: true })).status, 404, "rows exist → no legacy card to patch");
+  // PATCH "legacy" (trial account).
+  as(TRIAL_LEG);
+  const tl0 = await patch("legacy", { name: "My agent" });
+  assert.deepEqual([tl0.status, tl0.body.error], [409, "legacy_conversion_unacknowledged"]);
+  const tl1 = await patch("legacy", { name: "My agent", acknowledgeLegacyConversion: true });
+  assert.equal(tl1.status, 200, "PATCH legacy converts, then applies the patch");
+  const tlRows = await rowsOf(TRIAL_LEG);
+  assert.deepEqual(tlRows.map((r) => [r.name, r.url, r.mode, r.secret, r.phone_number_id]), [["My agent", LEGACY_URL, "lead", "mock-plain-legacy-secret", num(30)]], "a plain stored secret is copied as is too");
+  assert.equal((tl1.body.connector as Json).id, tlRows[0].id);
+  assert.deepEqual((await eventsOf(TRIAL_LEG, "connector_legacy_converted")).map((e) => e.metadata.trigger), ["patch_legacy"]);
+  const tl2 = await post(create(31));
+  assert.deepEqual([tl2.status, tl2.body], [409, { error: "trial_limit" }], "trial: the 2nd → trial_limit");
+  console.log("ok: legacy materialization (exposed, acknowledged, rolled back on refusal, 2 rows, events, PATCH legacy)");
+
+  // ── 8. Test ────────────────────────────────────────────────────────────
+  as(PAID);
+  g.__agentTests = [];
+  const tOk = await test(X);
+  assert.equal(tOk.status, 200);
+  assert.deepEqual([tOk.body.ok, tOk.body.ms], [true, 42]);
+  assert.deepEqual(g.__agentTests, [{ url: "https://bot1.example.com/hook", secret: secret2, language: "he" }], "the connector's url, its secret opened, the account language");
+  const [rx] = (await rowsOf(PAID)).filter((r) => r.id === X);
+  assert.ok(rx.last_test_at instanceof Date || typeof rx.last_test_at === "string");
+  assert.equal(rx.last_test_ok, true, "last_test_ok written");
+  assert.equal(new Date(rx.last_test_at as Date).toISOString(), tOk.body.lastTestAt);
+  g.__agentTestResult = { ok: false, reason: "timeout" };
+  const tKo = await test(X, { language: "en" });
+  assert.deepEqual([tKo.body.ok, tKo.body.reason], [false, "timeout"]);
+  assert.equal((await rowsOf(PAID)).find((r) => r.id === X)!.last_test_ok, false, "a failed test writes false");
+  assert.equal(g.__agentTests!.at(-1)!.language, "en");
+  assert.ok(!tOk.text.includes(secret2));
+  assert.equal((await test(id(0xbad))).status, 404);
+  as(OTHER);
+  assert.equal((await test(X)).status, 404, "another account's connector → 404");
+  assert.equal((await del(X)).status, 404);
+  assert.equal((await patch(X, { name: "hijack" })).status, 404);
+  console.log("ok: test (last_test_* written, the stored secret opened, mocked agent)");
+
+  // ── 9. The tamaravox check ────────────────────────────────────────────
+  as(OTHER);
+  // No oracle: another account's number → the same 404 whether it is a vox
+  // number or not, and tamaravox is never asked.
+  voxSeen.length = 0;
+  const foreignNot = await post(create(50));
+  voxSet.add(e164(50));
+  const foreignVox = await post(create(50));
+  voxSet.delete(e164(50));
+  assert.deepEqual([foreignNot.status, foreignNot.text], [404, JSON.stringify({ error: "number_not_found" })], "another account's number → 404");
+  assert.deepEqual([foreignVox.status, foreignVox.text], [foreignNot.status, foreignNot.text], "the same response when that number is a tamaravox number");
+  const invalid = await post({ ...create(40), name: 42 });
+  assert.equal(invalid.status, 400, "an invalid body → 400");
+  const unsafe9 = await post(create(40, { url: "https://private.example.com/hook" }));
+  assert.deepEqual([unsafe9.status, unsafe9.body.error], [400, "unsafe_url"]);
+  assert.equal(voxSeen.length, 0, "foreign number / invalid body / unsafe url: ZERO tamaravox requests");
+  // A vox number the caller owns, on a request that would otherwise succeed.
+  voxSet.add(e164(41));
+  const own = await post(create(41));
+  assert.deepEqual([own.status, own.body], [409, { error: "tamaravox_number" }], "a tamaravox number → 409");
+  assert.deepEqual(voxSeen, [{ path: "/api/v1/numbers/exists", phone: e164(41), secretOk: true }], "asked tamaravox once: the path, the E.164, the secret header");
+  assert.equal((await rowsOf(OTHER)).length, 0, "nothing written");
+  // Outages fail closed.
+  const before9 = await snapshot();
+  const unavailable = { error: "vox_check_unavailable", message: "Réessayez dans un instant." };
+  voxMode = "500";
+  const r500 = await post(create(40));
+  assert.deepEqual([r500.status, r500.body], [503, unavailable], "tamaravox 500 → 503");
+  voxMode = "normal";
+  setVoxEnv(VOX, "mock-wrong-secret");
+  voxSeen.length = 0;
+  const r401 = await post(create(40));
+  assert.deepEqual([r401.status, r401.body], [503, unavailable], "a bad secret (401) → 503");
+  assert.deepEqual(voxSeen.map((r) => r.secretOk), [false]);
+  setVoxEnv(VOX, VOX_SECRET);
+  voxMode = "hang";
+  const t0 = Date.now();
+  const rHang = await post(create(40));
+  const took = Date.now() - t0;
+  assert.deepEqual([rHang.status, rHang.body], [503, unavailable], "tamaravox hangs → 503");
+  assert.ok(took >= 1400 && took < 4000, `the 1.5 s timeout (${took} ms)`);
+  voxMode = "normal";
+  fakeVox.closeAllConnections();
+  setVoxEnv(DOWN, VOX_SECRET);
+  const rDown = await post(create(40));
+  assert.deepEqual([rDown.status, rDown.body], [503, unavailable], "tamaravox down → 503");
+  assert.equal(await snapshot(), before9, "the outages wrote nothing (connectors, events, agent_configs, users, phone_numbers)");
+  assert.deepEqual(sentAlerts, [], "an outage is not the not-configured alert");
+  setVoxEnv(VOX, VOX_SECRET);
+  voxSeen.length = 0;
+  const rOk = await post(create(40));
+  assert.equal(rOk.status, 201, "not a tamaravox number (404) → 201");
+  assert.deepEqual(voxSeen.map((r) => [r.phone, r.secretOk]), [[e164(40), true]]);
+  console.log("ok: tamaravox check (500 / 401 / hang / down → 503, nothing written; 404 → 201)");
+
+  // ── 10. Not configured → skipped, one alert a day ─────────────────────
+  as(ADMIN);
+  voxSet.add(e164(52)); // a vox number: proves the check is skipped, not answered
+  voxSeen.length = 0;
+  for (const [vars, label] of [[[null, VOX_SECRET], "TAMARAVOX_URL unset"], [[VOX, null], "TAMARAVOX_EXISTS_SECRET unset"]] as const) {
+    setVoxEnv(vars[0], vars[1]);
+    const k = label.startsWith("TAMARAVOX_URL") ? 51 : 52;
+    const r = await post(create(k));
+    assert.equal(r.status, 201, `${label} → created (check skipped)`);
+  }
+  for (let i = 0; i < 50 && sentAlerts.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(voxSeen.length, 0, "not configured: tamaravox never asked");
+  assert.equal(sentAlerts.length, 1, "exactly ONE admin alert across two creates in a day");
+  assert.equal(sentAlerts[0].subject, "Tamaravox number check not configured");
+  const ledger = await one<{ v: string }>(sql`SELECT value AS v FROM app_settings WHERE value LIKE '%vox_check_not_configured%'`);
+  assert.ok(ledger, "the alert ledger holds vox_check_not_configured (24 h dedup)");
+  assert.equal((await rowsOf(ADMIN)).length, 2);
+  setVoxEnv(VOX, VOX_SECRET);
+  console.log("ok: not configured (skipped, created, one alert across two creates)");
+
+  // ── 11. Ever had a row → the legacy agent never answers again ──────────
+  const { resolveCallRouteSafely } = await import("../../lib/connectors/route-load");
+  const toolsOf = async (uid: string) => (await one<{ t: unknown }>(sql`SELECT tools_config AS t FROM agent_configs WHERE user_id = ${uid}`)).t;
+  const routeOf = async (uid: string, phone: string | null) =>
+    resolveCallRouteSafely({ accountId: uid, phone, switchOn: true, toolsConfig: await toolsOf(uid), alert: async () => undefined });
+  // Never converted (no row ever): today's legacy exactly. A fresh legacy account.
+  const NEVER = id(0x45);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
+    VALUES (${NEVER}, 'never@connectors-write.example.test', 'x', 'user', 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config) VALUES (${NEVER}, 'mock', '', ${tools(true, "lead", "mock-never-secret")}::jsonb)`);
+  await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, created_at) VALUES (${num(60)}, ${NEVER}, ${e164(60)}, '', now())`);
+  assert.deepEqual(await routeOf(NEVER, e164(60)), { kind: "legacy" }, "never had a row → legacy");
+  as(NEVER);
+  const nv = await get();
+  assert.deepEqual([nv.body.connectors.map((c) => c.derived), nv.body.legacyConversion], [[true], { willConvert: true, numberE164: e164(60) }], "never had a row → the derived card");
+
+  // Converted (LEG: legacy on A + new on B) then all deleted (the product inactive).
+  as(LEG);
+  const [legA, legB] = await rowsOf(LEG);
+  assert.equal((await del(legB.id)).status, 200);
+  assert.deepEqual((await del(legA.id)).body, { error: "first_connector_active" }, "the first while active");
+  await db.execute(sql`UPDATE users SET subscription_status = 'expired' WHERE id = ${LEG}`);
+  assert.equal((await del(legA.id)).status, 200, "product inactive → the first is deletable");
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM connectors WHERE user_id = ${LEG} AND deleted_at IS NULL`), 0);
+  for (const phone of [e164(20), e164(21), null]) {
+    assert.deepEqual(await routeOf(LEG, phone), { kind: "reception", accountAgentIgnored: true }, `converted then all deleted → reception (${phone ?? "web"})`);
+  }
+  const emptyLeg = await get();
+  assert.deepEqual(emptyLeg.body.connectors, [], "the empty state, no derived card");
+  assert.deepEqual(emptyLeg.body.legacyConversion, { willConvert: false, numberE164: null }, "willConvert false once a row ever existed");
+  assert.equal((await patch("legacy", { name: "x", acknowledgeLegacyConversion: true })).status, 404, "PATCH legacy → 404");
+  assert.equal((await test("legacy")).status, 404, "no legacy card to test");
+  await db.execute(sql`UPDATE users SET subscription_status = 'active' WHERE id = ${LEG}`);
+  const fresh = await post(create(20));
+  assert.equal(fresh.status, 201, "a POST needs no acknowledgement: it never converts");
+  assert.ok(!("legacyConvertedId" in fresh.body));
+  assert.deepEqual((await rowsOf(LEG)).filter((r) => r.id !== legA.id && r.id !== legB.id).map((r) => [r.name, r.phone_number_id]), [["Bot 20", num(20)]], "only the new row: no conversion");
+  assert.equal((await eventsOf(LEG, "connector_legacy_converted")).length, 1, "the one conversion, from before");
+  assert.deepEqual(await routeOf(LEG, e164(21)), { kind: "reception", accountAgentIgnored: true }, "B still reception");
+
+  // Created then deleted on an account WITHOUT a legacy agent → reception (unchanged).
+  // OTHER's only connector (created on 40 by section 9).
+  as(OTHER);
+  const otherRows = await rowsOf(OTHER);
+  assert.deepEqual(otherRows.map((r) => r.phone_number_id), [num(40)]);
+  await db.execute(sql`UPDATE users SET subscription_status = 'expired' WHERE id = ${OTHER}`);
+  assert.equal((await del(otherRows[0].id)).status, 200);
+  assert.deepEqual(await routeOf(OTHER, e164(40)), { kind: "reception" }, "no legacy agent, created then deleted → reception");
+  assert.deepEqual([(await get()).body.connectors, (await get()).body.legacyConversion], [[], { willConvert: false, numberE164: null }]);
+  console.log("ok: ever had a row → no legacy again (reception everywhere, empty state, no conversion); never → legacy");
+
+  const allEvents = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
+  assert.ok(!allEvents.includes(VOX_SECRET) && !allEvents.includes("mock-vox-webhook-secret") && !allEvents.includes("numbers/exists"), "events carry no vox secret, body or URL");
+  fakeVox.close();
+  assert.deepEqual(network.fetch, [], "no fetch left the process");
+  assert.ok(network.dns.every((h) => h.endsWith(".example.com")), "DNS only for mock example.com names");
+  console.log("ALL CONNECTORS WRITE DB TESTS PASSED");
+  process.exit(0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

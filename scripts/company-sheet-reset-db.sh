@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The admin company-sheet reset (migration 0064 + /api/admin/users/[userId]/reset-company-sheet)
+# The admin company-sheet reset (migration 0065 + /api/admin/users/[userId]/reset-company-sheet)
 # against a THROWAWAY Postgres (127.0.0.1:<free port>, data in the
 # git-ignored .tmp/ folder), then stops it:
-#   1. migration 0064 writes NO data: on a seeded database at 0063
+#   1. migration 0065 writes NO data: on a seeded database at 0064
 #      (scripts/fixtures/mission-m2a-seed.sql + a mock admin + mock persona
 #      resets), the md5 of EVERY public table's rows (over the columns that
 #      existed before) is identical before and after; the only schema change
@@ -32,10 +32,10 @@ pg_start_throwaway company-sheet-reset
 CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 q() { psql -X -q -At -v ON_ERROR_STOP=1 "$URL" "$@"; }
 
-# ── 1. Migration 0064 writes no data ────────────────────────────────────
+# ── 1. Migration 0065 writes no data ────────────────────────────────────
 source scripts/lib/migrate-upto.sh
-migration_sorts_after_all_before 0064_persona_resets_kind
-migrate_upto 0063_persona_resets "$URL" "$TMP/work/m63pre"
+migration_sorts_after_all_before 0065_persona_resets_kind
+migrate_upto 0064_connectors_deleted_at "$URL" "$TMP/work/m64pre"
 q -f scripts/fixtures/mission-m2a-seed.sql
 q -c "INSERT INTO users (id, email, password_hash, role, locale) VALUES
         ('00000000-0000-4000-8000-0000000000f1', 'mig-admin@example.test', 'x', 'admin', 'fr');
@@ -63,11 +63,11 @@ grep -q '^agent_configs|3|' "$TMP/work/md5-before"
 grep -q '^persona_resets|2|' "$TMP/work/md5-before"
 xmin_now() { q -c "SELECT (SELECT string_agg(xmin::text, ',' ORDER BY id) FROM users) || '/' || (SELECT string_agg(xmin::text, ',' ORDER BY id) FROM agent_configs) || '/' || (SELECT string_agg(xmin::text, ',' ORDER BY id) FROM persona_resets)"; }
 XMIN="$(xmin_now)"
-migrate_upto 0064_persona_resets_kind "$URL" "$TMP/work/m64"
+migrate_upto 0065_persona_resets_kind "$URL" "$TMP/work/m65"
 snap > "$TMP/work/md5-after"
 schema > "$TMP/work/schema-after"
 if ! diff -u "$TMP/work/md5-before" "$TMP/work/md5-after"; then
-  echo "migration 0064 changed table data" >&2
+  echo "migration 0065 changed table data" >&2
   exit 1
 fi
 SCHEMA_DIFF="$(diff "$TMP/work/schema-before" "$TMP/work/schema-after" | grep '^[<>]' || true)"
@@ -79,16 +79,16 @@ if q -c "INSERT INTO persona_resets (user_id, previous, applied, kind) VALUES ('
   echo "the kind CHECK accepted an unknown kind" >&2; exit 1
 fi
 [ "$(q -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')" = "$((LEDGER_BEFORE + 1))" ]
-[ "$(xmin_now)" = "$XMIN" ] || { echo "migration 0064 rewrote users / agent_configs / persona_resets rows" >&2; exit 1; }
+[ "$(xmin_now)" = "$XMIN" ] || { echo "migration 0065 rewrote users / agent_configs / persona_resets rows" >&2; exit 1; }
 # A re-run applies nothing; the raw SQL again is a no-op (idempotent).
-migrate_upto 0064_persona_resets_kind "$URL" "$TMP/work/m64b"
-q -f drizzle/0064_persona_resets_kind.sql 2>/dev/null
+migrate_upto 0065_persona_resets_kind "$URL" "$TMP/work/m65b"
+q -f drizzle/0065_persona_resets_kind.sql 2>/dev/null
 [ "$(q -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')" = "$((LEDGER_BEFORE + 1))" ]
 [ "$(xmin_now)" = "$XMIN" ]
 snap > "$TMP/work/md5-rerun"
 cmp -s "$TMP/work/md5-before" "$TMP/work/md5-rerun"
 md5of() { md5 -q "$1" 2>/dev/null || md5sum "$1" | cut -d' ' -f1; }
-echo "migration 0064: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after (md5 of the per-table list $(md5of "$TMP/work/md5-after")); schema diff = persona_resets.kind only; existing rows = 'persona'; CHECK enforced; ledger +1; users + agent_configs + persona_resets xmin unchanged; re-run no-op"
+echo "migration 0065: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after (md5 of the per-table list $(md5of "$TMP/work/md5-after")); schema diff = persona_resets.kind only; existing rows = 'persona'; CHECK enforced; ledger +1; users + agent_configs + persona_resets xmin unchanged; re-run no-op"
 
 # ── 2. The DB test (every migration from here on), through the real routes ─
 "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs >/dev/null

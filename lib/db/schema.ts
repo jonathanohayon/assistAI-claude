@@ -424,7 +424,7 @@ export const renewalReminders = pgTable(
 // events table: lib/logger.ts masks phone numbers and emails inside event
 // text, so a prompt holding the business's own number would come back altered.
 // Admin-only, never served to the worker. lib/persona-reset.ts.
-// `kind` (0064): 'persona' (the above) or 'company_sheet' (POST
+// `kind` (0065): 'persona' (the above) or 'company_sheet' (POST
 // …/reset-company-sheet, lib/company-sheet-reset.ts): previous / applied =
 // { business, knowledge, companySheet? } (companySheet absent = SQL NULL).
 // Each kind has its own "latest reset" for the undo rule.
@@ -791,6 +791,10 @@ export const connectors = pgTable("connectors", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .default(sql`now()`),
+  // Soft delete (migration 0064): set = deleted. The row is KEPT (past calls
+  // keep their connector_id); its number is cleared and its secret wiped at
+  // deletion. A deleted row never routes, is never listed, never counts.
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
 }, (t) => [
   index("connectors_user_id_idx").on(t.userId),
   check("connectors_mode_check", sql`${t.mode} IN ('lead', 'voice')`),

@@ -84,7 +84,7 @@ assert.equal((personaLib.match(/PERSONA\)\)/g) ?? []).length, 3, "the three pers
 assert.match(personaLib, /kind: "persona"/);
 
 // The migration: add-only, idempotent.
-const mig = read("drizzle/0064_persona_resets_kind.sql");
+const mig = read("drizzle/0065_persona_resets_kind.sql");
 assert.match(mig, /ADD COLUMN IF NOT EXISTS "kind" text DEFAULT 'persona' NOT NULL/);
 assert.match(mig, /CHECK \("persona_resets"\."kind" IN \('persona', 'company_sheet'\)\)/);
 assert.match(mig, /EXCEPTION WHEN duplicate_object THEN NULL/);

@@ -8,7 +8,7 @@
 // never throws nor rejects: the call is never failed by a connector.
 // CLIENT_AGENT switch off for the account → "legacy" with NO query at all.
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { connectors, phoneNumbers } from "@/lib/db/schema";
@@ -32,7 +32,10 @@ export type ResolvedCallRoute =
 
 /** The reads, injected so tests can make each one fail. Unset = the real ones. */
 export interface ConnectorRouteDeps {
+  /** The LIVE rows (deleted_at IS NULL): the only ones that may serve. */
   loadRows: (accountId: string) => Promise<ConnectorRouteRow[]>;
+  /** Whether the account has EVER had a row (soft-deleted included). Read only when no live row. */
+  hadAnyRow: (accountId: string) => Promise<boolean>;
   dialedPhoneRowId: (accountId: string, phone: string) => Promise<string | null>;
 }
 
@@ -49,7 +52,14 @@ async function loadRows(accountId: string): Promise<ConnectorRouteRow[]> {
       phoneNumberId: connectors.phoneNumberId,
     })
     .from(connectors)
-    .where(eq(connectors.userId, accountId));
+    // A soft-deleted connector never routes.
+    .where(and(eq(connectors.userId, accountId), isNull(connectors.deletedAt)));
+}
+
+/** An explicit id pick, deleted rows INCLUDED: never served, only "has the account ever had one". */
+async function hadAnyRow(accountId: string): Promise<boolean> {
+  const rows = await db.select({ id: connectors.id }).from(connectors).where(eq(connectors.userId, accountId)).limit(1);
+  return rows.length > 0;
 }
 
 /**
@@ -66,7 +76,7 @@ async function dialedPhoneRowId(accountId: string, phone: string): Promise<strin
   return (rows.find((r) => r.phoneNumber === n) ?? rows[0])?.id ?? null;
 }
 
-export const LIVE_CONNECTOR_ROUTE_DEPS: ConnectorRouteDeps = { loadRows, dialedPhoneRowId };
+export const LIVE_CONNECTOR_ROUTE_DEPS: ConnectorRouteDeps = { loadRows, hadAnyRow, dialedPhoneRowId };
 
 type RouteAlert = (args: {
   key: string;
@@ -102,9 +112,11 @@ export async function resolveCallRouteSafely(args: {
   const deps = args.deps ?? LIVE_CONNECTOR_ROUTE_DEPS;
   try {
     const rows = await deps.loadRows(args.accountId);
-    if (rows.length === 0) return { kind: "legacy" };
-    const dialed = args.phone ? await deps.dialedPhoneRowId(args.accountId, args.phone) : null;
-    const route = routeForCall({ connectorRows: rows, dialedPhoneRowId: dialed, accountClientAgent: accountAgentOn(args.toolsConfig) });
+    // Never had a row → legacy, as before B2. Had one (only deleted ones left) → reception.
+    const hadAny = rows.length > 0 || (await deps.hadAnyRow(args.accountId));
+    if (!hadAny) return { kind: "legacy" };
+    const dialed = args.phone && rows.length ? await deps.dialedPhoneRowId(args.accountId, args.phone) : null;
+    const route = routeForCall({ connectorRows: rows, dialedPhoneRowId: dialed, accountClientAgent: accountAgentOn(args.toolsConfig), hadAnyRow: true });
     if (route.kind === "connector") {
       const row = rows.find((r) => r.id === route.connectorId)!;
       return { kind: "connector", connectorId: row.id, serving: connectorServing(row) };
