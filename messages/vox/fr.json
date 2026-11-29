@@ -67,7 +67,10 @@
       "copyFailed": "Copie impossible. Sélectionnez la valeur à la main.",
       "dismiss": "Fermer la notification",
       "errorTitle": "Erreur",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "secretSet": "Défini",
+      "regenerate": "Régénérer",
+      "secretOnce": "Copiez-le maintenant : il ne sera plus affiché."
     }
   }
 }
