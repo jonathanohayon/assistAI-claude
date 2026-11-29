@@ -68,6 +68,163 @@
       "dismiss": "Dismiss the notification",
       "errorTitle": "Error",
       "notifications": "Notifications"
+    },
+    "help": {
+      "meta": {
+        "title": "Connect your agent: help · Vox Tamara",
+        "description": "The contract between Vox Tamara and your AI agent: the signed POST request, the expected JSON reply, the time limits, the HMAC signature and the test."
+      },
+      "eyebrow": "Help",
+      "title": "Connect your agent to Vox Tamara",
+      "lede": "This page is for whoever develops the agent. During a call, Tamara sends a signed HTTPS request to your agent's address, and your agent replies with the text to say. Nothing else to install.",
+      "tocLabel": "On this page",
+      "toc": {
+        "address": "The agent's address",
+        "request": "The request",
+        "response": "The response",
+        "limits": "Time limits",
+        "signature": "The signature",
+        "server": "A complete server",
+        "errors": "When it fails",
+        "test": "Test before you call"
+      },
+      "section": "§ {n}",
+      "address": {
+        "body": "A public <c>https://</c> address, on port <ports></ports>, that accepts a <c>POST</c>. Internal names and private addresses are refused, and a redirect is never followed: give the final address.",
+        "rolesTitle": "Tamara's two roles",
+        "rolesBody": "The role is set agent by agent. The request and the response have the same shape in both.",
+        "modes": {
+          "lead": {
+            "title": "Tamara leads the conversation",
+            "body": "She handles the conversation herself (greeting, clarifying, goodbye) and asks your agent about anything that concerns your business. She may rephrase and translate its answer, but repeats prices, dates, times, numbers, names, quantities and any yes or no exactly as given."
+          },
+          "voice": {
+            "title": "Tamara only lends her voice",
+            "body": "Every caller sentence is sent to your agent, and Tamara says its answer word for word. The greeting too: a request with <c>turn_id</c> 0 and an empty <c>question</c> goes out when the call is picked up. One request is in flight at a time; a sentence said while waiting is sent right after."
+          }
+        }
+      },
+      "request": {
+        "headersTitle": "Method and headers",
+        "headers": "<c>POST</c>, a UTF-8 JSON body, and three headers: <c>Content-Type: application/json</c>, <c>User-Agent: {ua}</c> and <c>{header}</c>.",
+        "fieldsTitle": "The body's fields",
+        "fieldsLabel": "Request fields",
+        "fieldsHead": {
+          "key": "field",
+          "value": "description",
+          "meta": "type"
+        },
+        "fields": {
+          "call_id": {
+            "type": "string",
+            "desc": "The call's identifier, the same on every request of the call: {n} lowercase hexadecimal characters."
+          },
+          "turn_id": {
+            "type": "integer",
+            "desc": "The request's rank in the call, from 1. 0 for the greeting and for a test."
+          },
+          "language": {
+            "type": "string",
+            "desc": "The call's language: <languages></languages>."
+          },
+          "question": {
+            "type": "string",
+            "desc": "What Tamara asks your agent. When she only lends her voice: what the caller said."
+          },
+          "caller_said": {
+            "type": "string",
+            "desc": "The caller's last sentence, as transcribed. Empty for the greeting and for a test."
+          },
+          "history": {
+            "type": "array",
+            "desc": "Up to the last {turns} turns, oldest first, each with <c>role</c> (<c>user</c>: the caller, <c>agent</c>: Tamara) and <c>text</c>."
+          }
+        },
+        "speech": "The question comes from speech: a name can arrive misspelled. Match it to a known value rather than answering \"not found\".",
+        "exampleLabel": "request sent by Tamara",
+        "exampleMeta": "POST",
+        "exampleCaptionLabel": "fig. 1",
+        "exampleCaption": "The body is indented here for reading. On the wire it arrives on a single line."
+      },
+      "response": {
+        "body": "A 2xx status and a JSON body with a <c>{field}</c> field: the text Tamara must say, not empty. Other fields are ignored.",
+        "size": "The response must not exceed {kb} KB.",
+        "exampleLabel": "expected response",
+        "exampleMeta": "200"
+      },
+      "limits": {
+        "body": "Each limit starts when the request is sent and includes the network. It cannot be changed.",
+        "tableLabel": "The contract's time limits",
+        "head": {
+          "key": "marker",
+          "value": "what happens",
+          "meta": "time"
+        },
+        "hold": {
+          "key": "Hold phrase",
+          "value": "If your agent has not answered yet, Tamara says a short hold phrase, then keeps waiting. Never on two turns in a row."
+        },
+        "voice": {
+          "key": "Limit, voice only",
+          "value": "When Tamara only lends her voice, the request is dropped and counts as a failure."
+        },
+        "lead": {
+          "key": "Limit, Tamara leads",
+          "value": "When Tamara leads the conversation, the request is dropped and counts as a failure."
+        },
+        "captionLabel": "table 1",
+        "caption": "Limits set by the contract, not measured times. Measure your agent's response time before giving it a number."
+      },
+      "signature": {
+        "body": "The <c>{header}</c> header carries the HMAC-SHA256 of the raw body, in lowercase hexadecimal, computed with the agent's signing secret. Compute it over the bytes received, before any <c>JSON.parse</c>: a re-encoded body does not give the same value. Compare in constant time and refuse the request if the value differs.",
+        "secretTitle": "The signing secret",
+        "secret": "Each agent has its own secret, created with the agent. Its value is shown once, at creation: copy it then. After that, the agent's page only says \"Set\". If you lost it, regenerate it: a new secret is shown once, and the old one stops working.",
+        "headerLabel": "Header name",
+        "headerHelp": "HTTP header names are case-insensitive: Node exposes it in lowercase.",
+        "workedLabel": "check your computation",
+        "workedMeta": "HMAC-SHA256",
+        "workedCaptionLabel": "fig. 2",
+        "workedCaption": "A mock secret and the body of fig. 1 as it travels. Your code must find exactly this value."
+      },
+      "server": {
+        "body": "A Node server with no dependency that checks the signature and answers. Put it behind HTTPS, and replace the fixed answer with the call to your agent.",
+        "label": "server.mjs",
+        "meta": "Node 18+",
+        "secretComment": "The agent's signing secret, copied when the agent was created",
+        "logicComment": "Your agent's logic goes here: answer `question`",
+        "runComment": "Run behind HTTPS"
+      },
+      "errors": {
+        "body": "These count as a failure: the limit passed, a status outside 2xx (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
+        "lead": "<b>When Tamara leads</b>, she tells the caller she can't check right now and offers to take a message. She never makes the answer up.",
+        "voice": "<b>When Tamara only lends her voice</b>, she apologises and asks the caller to say it again. If the greeting is what fails, she says her usual greeting."
+      },
+      "test": {
+        "body": "On the agent's page, \"Test\" sends a trial request to the saved address, signed with the agent's secret, in the format above: <c>turn_id</c> 0, empty <c>caller_said</c> and <c>history</c>, and the question \"<q>{question}</q>\" in the account's language.",
+        "pass": "The test passes if a 2xx response arrives within {limit}, with a non-empty <c>{field}</c> field, under {kb} KB. It never shows the body your agent returned: only \"passed\" with the time, or the reason it failed.",
+        "rate": "Up to {count} tests per account every {minutes} minutes.",
+        "panelTitle": "agent page",
+        "panelMeta": "excerpt",
+        "rows": {
+          "url": "Agent address",
+          "secret": "Signing secret",
+          "secretValue": "Set",
+          "secretAction": "Regenerate",
+          "role": "Tamara's role",
+          "roleValue": "Tamara leads the conversation",
+          "test": "Test",
+          "testValue": "Test"
+        },
+        "panelCaptionLabel": "fig. 3",
+        "panelCaption": "The settings the test uses. The secret's value is never shown again."
+      },
+      "example": {
+        "question": "Status of order 4812?",
+        "callerSaid": "Hi, has my order 4812 shipped?",
+        "prevUser": "Hello.",
+        "prevAgent": "Hello, how can I help?",
+        "answer": "Shipped yesterday, delivery expected Thursday."
+      }
     }
   }
 }
