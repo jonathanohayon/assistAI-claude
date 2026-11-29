@@ -97,6 +97,15 @@ export function resolveSite(headers: HeaderBag, env: SiteEnv = process.env): Res
 }
 
 /**
+ * SITE5: true when this request came through the vox relay (the relay pair
+ * is present and its secret matches). The proxy never applies the www → apex
+ * rule to a relayed request: its public host is the relayed one, not Host.
+ */
+export function isRelayed(headers: HeaderBag, env: SiteEnv = process.env): boolean {
+  return relayState(headers, env) === "valid";
+}
+
+/**
  * The relayed client IP: `x-tamara-client-ip`, ONLY when the relay pair is
  * valid; null otherwise (a forged header without the secret is ignored). The
  * caller (lib/rate-limit.ts clientIp) then uses today's source.
