@@ -142,8 +142,11 @@ assert.equal(users.email.isUnique, true);
 // only (lib/auth/site-auth.ts goes through it). SITE4 reads users.site from
 // the account rows whose e-mails / links / OAuth start depend on the
 // account's site (lib/site-url.ts accountSite): the list below, no other.
+// SITE6 adds the /onboarding page (a vox / leads account never sees the
+// reception wizard; the provision route was already listed for SITE4).
 // SITE7 adds GET /api/dashboard/me (the session's own account, read-only).
 const SITE4_SITE_READERS = new Set([
+  "app/[locale]/onboarding/page.tsx",
   "app/api/cron/trial-cleanup/route.ts",
   "app/api/dashboard/hyp/create-payment/route.ts",
   "app/api/dashboard/me/route.ts", // SITE7: the account's own site, shown in vox "Réglages"

@@ -27,7 +27,7 @@ export type StartTrialResult =
  * callers decide whether the product may be started.
  */
 export async function insertProductTrial(userId: string, product: Product, now: Date): Promise<ProductTrialRow | null> {
-  const w = productTrialWindow(now);
+  const w = productTrialWindow(now, product);
   const [row] = await db
     .insert(accountProductTrials)
     .values({ userId, product, startedAt: w.startedAt, endsAt: w.endsAt, minutesIncluded: w.minutesIncluded })
