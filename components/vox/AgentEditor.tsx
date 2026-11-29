@@ -136,11 +136,7 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
               onCheckedChange={(v) => void e.setEnabled(v)}
               stateLabels={{ on: t("account.agent.switchOn"), off: t("account.agent.switchOff") }}
             />
-          ) : (
-            <span className="vx-editor__value" data-enabled={c.enabled ? "on" : "off"}>
-              {c.enabled ? t("account.agent.switchOn") : t("account.agent.switchOff")}
-            </span>
-          )
+          ) : undefined
         }
       >
         <PanelRow label={write ? <label htmlFor={`${ids}-name`}>{t("account.agent.name")}</label> : t("account.agent.name")}>

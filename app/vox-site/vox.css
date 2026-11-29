@@ -2107,6 +2107,9 @@
     font-size: 0.9375rem;
     line-height: 1.45;
   }
+  .vx-editor__status:empty {
+    min-height: 0;
+  }
   .vx-editor__status--error {
     color: var(--vx-red);
     font-weight: 600;
