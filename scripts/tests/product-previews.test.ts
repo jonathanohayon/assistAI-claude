@@ -272,7 +272,7 @@ async function main() {
     "components/bricks/developer-mode-store.ts": [/export function loadDeveloperMode\(asUserId\?: string \| null, f: Fetch = fetch\)/, /enabled: boolean,\s*f: Fetch = fetch,\s*\): Promise<boolean>/],
     "components/bricks/use-developer-mode.ts": [/const dataFetch = useDataFetch\(\);[\s\S]*?void loadDeveloperMode\(asUserId, dataFetch\);[\s\S]*?setDeveloperMode\(asUserId, enabled, dataFetch\)/],
     "components/preview/preview-context.tsx": [/const browserFetch: typeof fetch = \(input, init\) => fetch\(input, init\);/],
-    "components/bricks/client-agent/ClientAgentBrick.tsx": [
+    "components/bricks/client-agent/use-client-agent-editor.ts": [
       /useEffect\(\(\) => \{\s*if \(preview\) return;[\s\S]{0,200}?fetch\(`\/api\/dashboard\/tools\$\{qs\}`/,
       /const save = async \(\) => \{\s*if \(preview \|\| saving\) return;[\s\S]{0,700}?fetch\(req\.url/,
       /const runTest = async \(\) => \{\s*\/\/ A preview never pings an address\.\s*if \(sampleTest\) return;[\s\S]{0,500}?fetch\(`\/api\/dashboard\/tools\/client-agent\/test/,
@@ -337,7 +337,7 @@ async function main() {
   assert.equal(clientAgentSaveRequest(base, structuredClone(base)), null, "nothing changed → no request");
   // The brick only ever sends clientAgent, even if another key differed on screen.
   assert.equal(clientAgentSaveRequest(base, { ...ca({ enabled: true }), orders: { enabled: true, ask: "" } })?.body, '{"tools":{"clientAgent":{"enabled":true}}}');
-  const brick = read("components/bricks/client-agent/ClientAgentBrick.tsx");
+  const brick = read("components/bricks/client-agent/use-client-agent-editor.ts");
   assert.match(brick, /fetch\(req\.url, \{ method: "PUT", headers: \{ "Content-Type": "application\/json" \}, body: req\.body \}\)/, "PUT, JSON, the request's bytes");
   // The row renders as before (one switch, its fields), now outside the Tools brick.
   const s = { ...samples.PREVIEW_CLIENT_AGENT, tools: base };
@@ -354,7 +354,8 @@ async function main() {
   const connect = read("app/[locale]/dashboard/agent/page.tsx");
   assert.match(connect, /showClientAgent: clientAgentEnabled\(clientAgentMode\(\), isAdmin\)/, "the page mounts the brick only where CLIENT_AGENT is on");
   assert.match(read("app/[locale]/dashboard/agent/connect-owned.tsx"), /\{showClientAgent &&\s*\(connectors \? \(\s*<ConnectorsPanel\s[^>]*asUserId=\{asUserId\}\s*\/>\s*\) : \(\s*<ClientAgentBrick asUserId=\{asUserId\} \/>\s*\)\)\}/, "the view follows the page's decision");
-  assert.match(read("components/bricks/client-agent/ClientAgentBrick.tsx"), /if \(!clientAgentRowVisible\("inbound", served\)\) return null;/, "and the brick follows the server's answer");
+  assert.match(read("components/bricks/client-agent/use-client-agent-editor.ts"), /const visible = served !== null && clientAgentRowVisible\("inbound", served\);/, "and the brick follows the server's answer");
+  assert.match(read("components/bricks/client-agent/ClientAgentBrick.tsx"), /if \(!visible\) return null;/, "and the brick follows the server's answer");
   // Previews never touch a server gate: no gate helper is imported by preview code.
   for (const f of ["components/preview/SalesPreview.tsx", "components/preview/ReceptionPreview.tsx", "components/preview/ConnectPreview.tsx", "components/preview/preview-context.tsx", "lib/preview-fetch.ts"])
     assert.doesNotMatch(read(f), /product-gates|plan-gate|product-entitlement|requireAdmin/, f);

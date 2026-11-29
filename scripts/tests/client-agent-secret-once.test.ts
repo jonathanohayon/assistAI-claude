@@ -139,13 +139,14 @@ const putAnswer: ToolsResponse = { ...afterSave, generatedSecret: GENERATED };
 
 // 5. Source guards: memory only, never storage / URL / log; wired through the save
 {
-  for (const f of ["components/bricks/client-agent/ClientAgentBrick.tsx", "components/bricks/tools/tools-ui.ts"]) {
+  for (const f of ["components/bricks/client-agent/ClientAgentBrick.tsx", "components/bricks/client-agent/use-client-agent-editor.ts", "components/bricks/tools/tools-ui.ts"]) {
     const src = read(f);
     assert.doesNotMatch(src, /localStorage|sessionStorage|indexedDB|document\.cookie|caches\./, `${f}: no storage`);
     assert.doesNotMatch(src, /history\.(push|replace)State|location\.(hash|search|href)\s*=|router\.(push|replace)|useRouter|useSearchParams|URLSearchParams/, `${f}: no URL write`);
     assert.doesNotMatch(src, /console\./, `${f}: never logged`);
   }
-  const brick = read("components/bricks/client-agent/ClientAgentBrick.tsx");
+  // The brick draws; its state and requests are its headless hook's (moved code, same rules).
+  const brick = read("components/bricks/client-agent/ClientAgentBrick.tsx") + read("components/bricks/client-agent/use-client-agent-editor.ts");
   // The raw field is read in ONE place (the helper); the brick only uses its answer.
   assert.doesNotMatch(brick, /\.generatedSecret|generatedSecret\s*[:,}]|\[\s*["'`]generatedSecret/, "the brick never reads the raw field");
   assert.match(brick, /const answer = clientAgentSavedAnswer\(data\);\s*if \(answer\.generated\) setGenerated\(answer\.generated\);\s*setServed\(answer\.served\);/, "stripped before it is kept; absent = unchanged");
@@ -154,9 +155,11 @@ const putAnswer: ToolsResponse = { ...afterSave, generatedSecret: GENERATED };
   // connectors card's switch got back from ITS save (memory only, ConnectorsPanel).
   assert.match(brick, /const \[generated, setGenerated\] = useState<string \| null>\(initialGenerated\);/, "component state (a reload drops it)");
   assert.match(brick, /initialGenerated = null,/, "starts empty unless handed one");
-  assert.match(brick, /generated=\{generated\}\s*onGeneratedDone=\{\(\) => setGenerated\(null\)\}/);
+  assert.match(brick, /generated=\{generated\}\s*onGeneratedDone=\{clearGenerated\}/);
+  assert.match(brick, /clearGenerated: \(\) => setGenerated\(null\)/);
   assert.match(brick, /const shown = revealed \?\? generated \?\? /);
-  assert.match(brick, /setRevealed\(null\);\s*onGeneratedDone\?\.\(\);[\s\S]*?t\("copiedDone"\)/, '"copied" closes it');
+  assert.match(brick, /copiedDone: \(\) => \{\s*setRevealed\(null\);\s*onGeneratedDone\?\.\(\);/, '"copied" closes it');
+  assert.match(brick, /onClick=\{copiedDone\}\s*>\s*\{t\("copiedDone"\)\}/, '"copied" closes it');
   assert.match(read("components/bricks/tools/tools-ui.ts"), /const PLAUSIBLE_SECRET = \/\^\[\\x21-\\x7e\]\{16,256\}\$\/;/);
 }
 
