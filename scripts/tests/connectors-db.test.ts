@@ -163,6 +163,7 @@ async function main() {
       lastTestAt: null,
       lastTestOk: null,
       secretSet: true,
+      deleteReleasesNumber: false,
       deletable: false,
     },
   ], "zero rows + enabled legacy → one derived card on the oldest number (never deletable); B7: no admin label for the tenant");
