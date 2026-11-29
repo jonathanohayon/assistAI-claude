@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import PlainRootLayout from "../../app/_root/plain-root-layout";
 import LocaleLayout from "../../app/[locale]/layout";
 import VoxRootLayout, { metadata as voxLayoutMetadata } from "../../app/vox-site/[locale]/layout";
-import VoxHome, { metadata as voxPageMetadata } from "../../app/vox-site/[locale]/page";
+import VoxHome, { generateMetadata as voxPageMetadata } from "../../app/vox-site/[locale]/page";
 import { currentSite, SITE_HEADER, siteFromHeaderValue } from "../../lib/site-from-headers";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -126,10 +126,22 @@ async function isNotFound(run: () => Promise<unknown>): Promise<boolean> {
     assert.ok(await isNotFound(() => VoxHome({ params: params(locale) })), `vox page 404 ${locale}`);
   }
   // noindex on both the layout and the placeholder.
-  for (const m of [voxLayoutMetadata, voxPageMetadata]) {
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  const pageMeta = await voxPageMetadata({ params: params("fr") });
+  for (const m of [voxLayoutMetadata, pageMeta]) {
     assert.deepEqual(m.robots, { index: false, follow: false });
   }
-  assert.equal(voxPageMetadata.title, "Vox Tamara");
+  assert.equal(pageMeta.title, "Vox Tamara");
+  // The page metadata is guarded too (Next resolves it even when the layout
+  // 404s): off the vox site it is a 404, so the title never leaks.
+  for (const header of [{} as Record<string, string>, { [SITE_HEADER]: "reception" }]) {
+    setRequestHeaders(header);
+    assert.ok(await isNotFound(() => voxPageMetadata({ params: params("fr") })), "page metadata 404 off vox");
+  }
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  assert.ok(await isNotFound(() => voxPageMetadata({ params: params("he") })), "page metadata 404 for he");
+  // The layout's own static metadata carries nothing but noindex.
+  assert.deepEqual(Object.keys(voxLayoutMetadata), ["robots"]);
 
   // ── Import guard: the vox tree shares nothing with today's site ──────────
   const VOX_DIR = path.join(ROOT, "app", "vox-site");
