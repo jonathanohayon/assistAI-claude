@@ -142,9 +142,11 @@ assert.equal(users.email.isUnique, true);
 // only (lib/auth/site-auth.ts goes through it). SITE4 reads users.site from
 // the account rows whose e-mails / links / OAuth start depend on the
 // account's site (lib/site-url.ts accountSite): the list below, no other.
+// SITE7 adds GET /api/dashboard/me (the session's own account, read-only).
 const SITE4_SITE_READERS = new Set([
   "app/api/cron/trial-cleanup/route.ts",
   "app/api/dashboard/hyp/create-payment/route.ts",
+  "app/api/dashboard/me/route.ts", // SITE7: the account's own site, shown in vox "Réglages"
   "app/api/dashboard/hyp/callback/route.ts",
   "app/api/onboarding/google/start/route.ts",
   "app/api/onboarding/provision/route.ts",

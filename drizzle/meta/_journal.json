@@ -470,6 +470,13 @@
       "when": 1795961411455,
       "tag": "0066_users_site",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795987789635,
+      "tag": "0067_password_resets",
+      "breakpoints": true
     }
   ]
 }

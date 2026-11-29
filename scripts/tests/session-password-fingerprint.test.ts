@@ -186,6 +186,9 @@ async function main() {
       "lib/auth/provision-tenant.ts": "writer", // INSERT of a new account (no older session)
       "lib/db/seed.ts": "writer", // dev seed: admin password reset
       "scripts/migrate.mjs": "writer", // startup: ADMIN_PASSWORD rotation of the admin
+      "lib/password-reset/deps.ts": "writer", // SITE7: reset link (single-use token, the account's own site)
+      "lib/password-reset/confirm.ts": "reader", // SITE7: hashes the new password for deps.ts
+      "app/api/dashboard/me/route.ts": "reader", // SITE7: hasPassword boolean computed in SQL
       "lib/verification-limits/signup.ts": "reader", // hashes for provisionTenant (insert)
       "lib/verification-limits/deps.ts": "reader",
       "lib/auth/credentials-authorize.ts": "reader",
