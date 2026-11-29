@@ -12,6 +12,20 @@ import { type Plan, type PlanKey } from "@/lib/plans";
 type Period = "monthly" | "annual";
 
 /**
+ * The gate's subtitle. While the checkout is closed it never says "choose a
+ * plan and enter your card": it says online payment opens soon, write to us.
+ * When open, the strings are exactly the original ones.
+ */
+export function gateSubtitle(
+  paused: boolean,
+  planCheckoutOpen: boolean,
+  t: (key: "gateSubtitle" | "gatePausedSubtitle" | "gateSubtitleClosed" | "gatePausedSubtitleClosed") => string,
+): string {
+  if (planCheckoutOpen) return paused ? t("gatePausedSubtitle") : t("gateSubtitle");
+  return paused ? t("gatePausedSubtitleClosed") : t("gateSubtitleClosed");
+}
+
+/**
  * Gate bloquant affiché par le layout dashboard quand l'essai gratuit est
  * terminé et que le compte n'est pas payé (subscription "expired"). Force le
  * choix d'une formule puis la saisie CB via l'iframe de paiement HYP — c'est
@@ -112,7 +126,7 @@ export function TrialExpiredGate({
                 {paused ? t("gatePausedHeading") : t("gateHeading")}
               </h2>
               <p className="mt-1 text-sm text-[var(--color-muted-foreground)]">
-                {paused ? t("gatePausedSubtitle") : t("gateSubtitle")}
+                {gateSubtitle(paused, planCheckoutOpen, t)}
               </p>
             </div>
 

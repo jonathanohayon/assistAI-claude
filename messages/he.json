@@ -696,6 +696,7 @@
     "whatsappPlanDesc": "חיבור ל-Google Calendar ו-Google Sheets שלך נעול.",
     "upgradeLink": "שדרוג ל-Globale או Premium →",
     "trialExpired": "תקופת הניסיון הסתיימה: תמרה מושהית. הצטרפו לתוכנית כדי להפעיל אותה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}}.",
+    "trialExpiredClosed": "תקופת הניסיון הסתיימה: Tamara מושהית. התשלום המקוון ייפתח בקרוב: כתבו לנו כדי להפעיל אותה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך {retentionDays, plural, =1 {יום אחד} =2 {יומיים} other {# ימים}}.",
     "trialRemainingMessage": "תקופת ניסיון: נותרו {label}",
     "trialSubscribeButton": "הצטרפות",
     "tabCalendar": "יומן",
@@ -1747,6 +1748,7 @@
     "processing": "מעבר לתשלום…",
     "gateHeading": "תקופת הניסיון שלך הסתיימה",
     "gateSubtitle": "בחר חבילה והזן את הכרטיס כדי להמשיך להשתמש ב-Tamara.",
+    "gateSubtitleClosed": "תקופת הניסיון שלכם הסתיימה. התשלום המקוון ייפתח בקרוב: כתבו לנו כדי להפעיל את התוכנית שלכם.",
     "gateSelect": "בחירה",
     "gatePerMonth": "/ חודש",
     "gateBack": "החלפת חבילה",
@@ -1777,6 +1779,7 @@
     "statusExpired": "פג תוקף",
     "renewsOn": "מתחדש בתאריך {date}",
     "activeUntilRenewBefore": "פעיל עד {date}. כדי להמשיך, חדשו לפני תאריך זה.",
+    "activeUntilClosed": "התוכנית שלכם פעילה עד {date}. כדי להאריך אותה, כתבו לנו.",
     "renewButton": "חדשו",
     "accessUntil": "פעיל עד {date}",
     "trialEndsOn": "ניסיון חינם עד {date}",
@@ -1819,7 +1822,8 @@
     "statusPaused": "מושהה",
     "pausedSince": "מושהה מאז {date}",
     "gatePausedHeading": "תקופת הניסיון שלכם הסתיימה",
-    "gatePausedSubtitle": "הצטרפו לתוכנית כדי להפעיל את תמרה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה."
+    "gatePausedSubtitle": "הצטרפו לתוכנית כדי להפעיל את תמרה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
+    "gatePausedSubtitleClosed": "Tamara מושהית. התשלום המקוון ייפתח בקרוב: כתבו לנו כדי להפעיל אותה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה."
   },
   "DashboardLogs": {
     "metaTitle": "שיחות · Tamara",
