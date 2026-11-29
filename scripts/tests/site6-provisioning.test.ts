@@ -68,10 +68,13 @@ assert.equal(onboardingPageFor("leads"), "not_found");
 const route = code("app/api/onboarding/provision/route.ts");
 const gate = route.indexOf("onboardingPurchaseRefused(");
 assert.ok(gate > 0, "the provision route reads the gate");
-for (const call of ["searchAvailableNumbers(", "purchaseNumber(", "addNumberToTrunk(", "releaseNumber("]) {
+// B5: the purchase / trunk / release run inside lib/phone/provision.ts, which
+// the route calls; neither it nor the search may run before the gate.
+for (const call of ["searchAvailableNumbers(", "provisionNumber("]) {
   const at = route.indexOf(call, route.indexOf("export async function POST"));
   assert.ok(at > gate, `${call} comes after the site gate`);
 }
+assert.doesNotMatch(route, /purchaseNumber\(|addNumberToTrunk\(|releaseNumber\(/, "no direct provider call in the route (all through provisionNumber)");
 assert.match(route, /\{ error: "wrong_site" \}, \{ status: 409 \}/);
 
 // The /onboarding page: vox → redirect to the vox site, leads → 404, both before the wizard.

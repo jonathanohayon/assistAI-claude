@@ -1,6 +1,8 @@
 // Connector writes (B4) — SERVER-ONLY. Create / edit / soft delete / test, behind
 // CONNECTORS_WRITE (lib/connectors/write-switch.ts, checked by the routes).
-// No number purchase or release here (B5), no payment (B6).
+// No number purchase here (B5: lib/connectors/numbers.ts), no payment (B6).
+// The DELETE releases a number bought through a B5 claim
+// (lib/connectors/number-claims.ts, the release rule).
 //
 // Every write locks the account's users row FOR UPDATE first, so two writes
 // on one account can't both pass the limit / number checks, nor both
@@ -37,6 +39,7 @@ import { DEFAULT_VOICE, parseVoice, type Voice } from "@/lib/voice/contract";
 import { planVoiceWrite } from "@/lib/voice/store";
 
 import { connectorDeletable, connectProductActive } from "./deletable";
+import { claimAttachRefusal, markClaimReleasing, releaseClaim } from "./number-claims";
 import { canAddConnector } from "./entitlement";
 import { LEGACY_CONNECTOR_ID } from "./legacy";
 import { defaultConnectorLimits } from "./limits";
@@ -97,9 +100,9 @@ async function everCount(tx: Reader, userId: string): Promise<number> {
   return Number(r?.n ?? 0);
 }
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /** A transaction, or the pool for the unlocked reads before one. */
-type Reader = Tx | typeof db;
+export type Reader = Tx | typeof db;
 
 async function lockAccount(tx: Tx, userId: string) {
   const [account] = await tx
@@ -130,6 +133,17 @@ async function pendingLegacy(tx: Reader, userId: string, rows: number): Promise<
   ]);
   const row = legacyMaterialization({ connectorRowCount: rows, toolsConfig: cfg?.toolsConfig ?? null, mainNumber: main ?? null });
   return row ? { row, numberE164: main?.phoneNumber ?? null } : null;
+}
+
+/**
+ * B5: the connector slots the account uses: its live rows, plus the derived
+ * legacy card when the next write would convert it (it counts as one, as in
+ * planCreate). The number claim adds its unattached claims on top.
+ */
+export async function connectorSlotsUsed(tx: Reader, userId: string): Promise<number> {
+  const rows = await rowCount(tx, userId);
+  const legacy = await pendingLegacy(tx, userId, await everCount(tx, userId));
+  return rows + (legacy ? 1 : 0);
 }
 
 async function insertLegacy(tx: Tx, userId: string, row: LegacyRow): Promise<string> {
@@ -188,7 +202,9 @@ type CreatePlan = {
 /**
  * Every create refusal before the insert, in order: account 404, the legacy
  * acknowledgement 409, number_not_found 404 (only THIS account's number),
- * number_in_use 409, the limits 409, then tamaravox_number 409 (last).
+ * number_in_use 409, the B5 claim checks (another user's claim 404
+ * number_not_found, another site's 409 number_wrong_site, a release under way
+ * 409 number_releasing), the limits 409, then tamaravox_number 409 (last).
  *
  * Run twice:
  *   1. lock: false, vox: null — UNLOCKED reads on the pool, the tamaravox step
@@ -207,7 +223,7 @@ async function planCreate(
   input: ConnectorCreate,
   limits: ReturnType<typeof defaultConnectorLimits>,
 ): Promise<CreatePlan> {
-  const accountQuery = r.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role }).from(users).where(eq(users.id, a.userId));
+  const accountQuery = r.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, site: users.site }).from(users).where(eq(users.id, a.userId));
   const [account] = opts.lock ? await accountQuery.for("update") : await accountQuery;
   if (!account) refuse(404, { error: "not_found" });
   const rows = await rowCount(r, a.userId);
@@ -226,6 +242,10 @@ async function planCreate(
   // The legacy number is this account's oldest (pendingLegacy reads it by user id).
   const numbers = [...new Set([num.phoneNumber, legacy?.numberE164].filter((x): x is string => !!x))];
   if (held || legacy?.row.phoneNumberId === num.id) refuse(409, { error: "number_in_use" });
+  // B5: a number bought through a claim only serves its claimer, on its site,
+  // and never while it is being released.
+  const claimRefusal = await claimAttachRefusal(r, { userId: a.userId, site: account!.site }, [num!.id, legacy?.row.phoneNumberId].filter((x): x is string => !!x));
+  if (claimRefusal) refuse(claimRefusal.status, { error: claimRefusal.error });
 
   // Limits: the legacy card counts as one (it is about to become a row).
   const can = canAddConnector({ subscriptionStatus: account!.subscriptionStatus, role: account!.role }, rows + (legacy ? 1 : 0), limits);
@@ -405,8 +425,13 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
 /**
  * A SOFT delete: deleted_at set, phone_number_id CLEARED (frees the UNIQUE:
  * the number stays on the account and can host another connector), the
- * secret WIPED, the row KEPT (past calls keep their connector_id). No Twilio
- * release here (B5): numberKept is always true until then.
+ * secret WIPED, the row KEPT (past calls keep their connector_id).
+ * B5, the release rule: when the number was bought through a B5 claim, its
+ * claim flips to "releasing" in the SAME transaction, and AFTER the commit
+ * the number is released (provider + LiveKit trunk, its phone_numbers row
+ * deleted): numberKept: false, numberRelease "released", or "pending" when
+ * the release failed (one admin alert naming the claim id; the cleanup
+ * retries; the DELETE still answers 200). Any other number: numberKept: true.
  * The first connector while the product is active is refused (the server's
  * deletable rule, same order as the GET). A deleted row: 404.
  */
@@ -415,6 +440,7 @@ export async function deleteConnector(a: ConnectorActor, id: string): Promise<Wr
   if (!isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
   const trials = await loadProductTrials(a.userId);
   let phoneNumberId: string | null = null;
+  let releasingClaim: string | null = null;
   const out = await run(async () => {
     await db.transaction(async (tx) => {
       const account = await lockAccount(tx, a.userId);
@@ -434,19 +460,29 @@ export async function deleteConnector(a: ConnectorActor, id: string): Promise<Wr
         .update(connectors)
         .set({ deletedAt: now, phoneNumberId: null, secret: null, updatedAt: now })
         .where(and(eq(connectors.id, id), live(a.userId)));
+      releasingClaim = await markClaimReleasing(tx, a.userId, phoneNumberId);
     });
     return { ok: true, status: 200, body: {} };
   });
   if (!out.ok) return out;
+  // After the commit: never fails the DELETE (releaseClaim never throws).
+  const claimId = releasingClaim as string | null;
+  const release = claimId ? await releaseClaim(claimId) : null;
   await logEvent({
     source: source(a),
     event: "connector_deleted",
-    message: "Connecteur supprimé (numéro conservé sur le compte)",
+    message: claimId ? "Connecteur supprimé (numéro libéré)" : "Connecteur supprimé (numéro conservé sur le compte)",
     userId: a.userId,
-    metadata: { connectorId: id, phoneNumberId },
+    metadata: { connectorId: id, phoneNumberId, ...(claimId ? { claimId, numberRelease: release === "released" ? "released" : "pending" } : {}) },
   });
   const { page } = await pageAnd(a.userId, null);
-  return { ok: true, status: 200, body: { deletedId: id, numberKept: true, page } };
+  return {
+    ok: true,
+    status: 200,
+    body: claimId
+      ? { deletedId: id, numberKept: false, numberRelease: release === "released" ? "released" : "pending", page }
+      : { deletedId: id, numberKept: true, page },
+  };
 }
 
 // ── POST /api/dashboard/connectors/[id]/test ────────────────────────────

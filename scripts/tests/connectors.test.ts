@@ -375,7 +375,10 @@ const allowed = new Set([
   "lib/connectors/route-load.ts",
   "lib/connectors/call-attribution.ts",
   "lib/connectors/write.ts",
+  // B5: the number claims test "is this number held by a live connector" only.
+  "lib/connectors/number-claims.ts",
 ]);
+assert.doesNotMatch(src("lib/connectors/number-claims.ts"), /connectors\.(secret|url|name|voiceConfig|mode|id)\b/, "the claims read a connector's number and deleted_at only");
 assert.doesNotMatch(src("lib/connectors/route-load.ts"), /\.select\(\)/, "the call-path reader: explicit picks only");
 assert.match(src("lib/connectors/call-attribution.ts"), /\.select\(\{ id: connectors\.id \}\)/, "the attribution reader picks the id only");
 assert.doesNotMatch(src("lib/connectors/call-attribution.ts"), /\.select\(\)|connectors\.(secret|url|name|voiceConfig)/, "the attribution reader: id only");
