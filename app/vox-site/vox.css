@@ -1850,6 +1850,57 @@
     }
   }
 
+  /* short sections (landing) and the extra lines of V2 round 3 */
+  .vx-short p {
+    margin: 0;
+    font-size: 1.125rem;
+    max-width: 36em;
+  }
+  .vx-hero__trial {
+    margin-block-start: 14px;
+  }
+  .vx-hosting {
+    margin: 28px 0 0;
+    font-size: 0.9375rem;
+    color: var(--vx-lilac);
+    max-width: 40em;
+  }
+  .vx-nowrap {
+    white-space: nowrap;
+  }
+  .vx-timing .vx-spec__m {
+    white-space: normal;
+    width: 40%;
+    font-family: var(--vx-font-text);
+    font-size: 0.9375rem;
+  }
+  .vx-timing__note {
+    margin-block-start: 28px;
+  }
+  .vx-activate {
+    margin-block-start: 28px;
+    padding-block-start: 14px;
+    border-block-start: var(--vx-border-hair);
+    max-width: 36em;
+  }
+  .vx-activate .vx-lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
+  @media (min-width: 56.25rem) {
+    .vx-short {
+      grid-column: 3 / 11;
+    }
+    .vx-timing__table {
+      grid-column: 1 / 9;
+    }
+    .vx-timing__note {
+      grid-column: 9 / 13;
+      margin-block-start: 0;
+    }
+  }
+
   /* end band (C3 .end) */
   .vx-end {
     padding-block: 72px;

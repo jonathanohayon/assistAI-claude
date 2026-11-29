@@ -118,7 +118,8 @@
           "text": "French, Hebrew or English. Tamara follows the caller's language."
         }
       },
-      "caption": "Path of the signal for one turn: from the caller to your agent, then from Tamara's voice back to the caller."
+      "caption": "Path of the signal for one turn: from the caller to your agent, then from Tamara's voice back to the caller.",
+      "hosting": "Our servers and our database are hosted in Europe (the Netherlands)."
     },
     "how": {
       "rail": "How it works",
@@ -146,7 +147,8 @@
         "quotes": "quotes-agent",
         "support": "support-agent",
         "trial": "test-agent"
-      }
+      },
+      "more": "The settings, the two roles, the contract and the time limits in detail"
     },
     "roles": {
       "lead": "Tamara leads the conversation",
@@ -267,10 +269,7 @@
         "prevUser": "Hello, I'm calling about an order.",
         "prevAgent": "Of course. What name is it under?",
         "answer": "Shipped yesterday, delivery on Thursday."
-      },
-      "ruleCaption": "What Tamara does while she waits: the contract's limits, not measured times.",
-      "knownTitle": "a limit to know",
-      "known": "2.5 s is short for an agent that chains several tool calls. Measure its response time before you give it a number. This limit cannot be changed."
+      }
     },
     "pricing": {
       "rail": "Pricing",
@@ -305,6 +304,44 @@
       "text": "Your agent keeps its code and its hosting. Vox Tamara adds a voice and a number.",
       "cta": "Create an account",
       "docs": "Read the documentation"
+    },
+    "trial": {
+      "hero": "Free trial: {days} days or {minutes} minutes, {agents, plural, one {# agent with its number} other {# agents, each with its number}}, no card.",
+      "full": "The trial lasts {days} days or {minutes} call minutes, whichever comes first. It includes {agents, plural, one {# agent with its number} other {# agents, each with its number}}, and asks for no card."
+    },
+    "contractShort": {
+      "rail": "The contract",
+      "title": "A signed POST, a JSON in return",
+      "text": "On every turn, Tamara sends your agent a POST request signed with HMAC-SHA256, with the question and the call's recent history. Your agent replies with a JSON holding the answer field, within the contract's limit.",
+      "link": "Read the full HTTP contract"
+    },
+    "timing": {
+      "rail": "Time limits",
+      "title": "What Tamara does while she waits",
+      "label": "The time limits of one turn",
+      "head": {
+        "key": "mark",
+        "value": "time since the POST",
+        "meta": "what happens"
+      },
+      "hold": "Holding line",
+      "holdWhat": "Tamara says a short holding line in the call's language; your agent can still answer.",
+      "voice": "Limit, Tamara lends her voice",
+      "voiceWhat": "With no answer from your agent, Tamara asks the caller to repeat.",
+      "lead": "Limit, Tamara leads",
+      "leadWhat": "With no answer from your agent, Tamara tells the caller and takes a message.",
+      "caption": "The contract's time limits, counted from the moment the POST is sent. These are limits, not measured times.",
+      "knownTitle": "a limit to know",
+      "known": "2.5 s is short for an agent that chains several tool calls. Measure its response time before you give it a number. This limit cannot be changed."
+    },
+    "pricingShort": {
+      "text": "The first agent and its number are included in the monthly subscription. Each additional agent, number included, is added at the same price; the included minutes are shared across your agents.",
+      "link": "See the pricing in detail"
+    },
+    "activate": {
+      "text": "Online payment opens soon. Write to us to activate your plan.",
+      "whatsapp": "Message us on WhatsApp",
+      "greeting": "Hi, I have a question about Vox Tamara."
     }
   }
 }

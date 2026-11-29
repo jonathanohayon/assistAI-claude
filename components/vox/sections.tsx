@@ -24,12 +24,13 @@ import { SignalPath } from "./SignalPath";
 import { SlotList, type Slot } from "./SlotList";
 import { SpecTable } from "./SpecTable";
 import { SpecimenChoice, SpecimenField, SpecimenNumber, Steps } from "./Steps";
+import { voxSupportHref } from "./support";
 
 type T = ReturnType<typeof voxT>;
 type Props = { locale: VoxLocale; n: number; flush?: boolean };
 
 /** Anchors, shared by the pages and the links that point at them. */
-export const VOX_ANCHORS = { tech: "technologie", how: "fonctionnement", settings: "reglages", modes: "roles", contract: "contrat", pricing: "tarifs" } as const;
+export const VOX_ANCHORS = { tech: "technologie", how: "fonctionnement", settings: "reglages", modes: "roles", contract: "contrat", timing: "delais", pricing: "tarifs" } as const;
 
 /** Mock phone numbers (the +33 1 00 00 00 0x reserved-looking range), never real lines. */
 export const MOCK_NUMBERS = ["+33 1 00 00 00 01", "+33 1 00 00 00 02", "+33 1 00 00 00 03", "+33 1 00 00 00 04"] as const;
@@ -46,7 +47,7 @@ function limitMarks(t: T): LimitMark[] {
 }
 
 // ── Hero (landing only: it holds the page's h1) ─────────────────────────────
-export function Hero({ locale }: { locale: VoxLocale }) {
+export function Hero({ locale, pricing }: { locale: VoxLocale; pricing: VoxPricing | null }) {
   const t = voxT(locale);
   return (
     <section className="vx-hero" aria-labelledby="vx-hero-title">
@@ -59,8 +60,9 @@ export function Hero({ locale }: { locale: VoxLocale }) {
             <p className="vx-hero__lede">{t("hero.lede")}</p>
             <div className="vx-acts">
               <Button href={voxHref(locale, "signup")}>{t("hero.cta")}</Button>
-              <TextLink href={`#${VOX_ANCHORS.contract}`}>{t("hero.contract")}</TextLink>
+              <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("hero.contract")}</TextLink>
             </div>
+            {pricing ? <p className="vx-note vx-hero__trial">{t("trial.hero", { ...pricing.trial })}</p> : null}
             <p className="vx-note vx-hero__limit">
               <b>{t("hero.limitLabel")}</b> {t("hero.limit")}
             </p>
@@ -92,6 +94,7 @@ export function TechSection({ locale, n, fig }: Props & { fig: number }) {
         />
         <FigureCaption label={t("labels.fig", { n: fig })}>{t("tech.caption")}</FigureCaption>
       </figure>
+      <p className="vx-hosting">{t("tech.hosting")}</p>
     </Section>
   );
 }
@@ -125,6 +128,9 @@ export function HowSection({ locale, n, fig, maxAgents, flush }: Props & { fig: 
           <SlotList slots={slots} max={maxAgents ?? slots.length} freeLabel={t("how.free")} />
           <FigureCaption label={t("labels.fig", { n: fig })}>{maxAgents === null ? t("how.slotsCaptionNone") : t("how.slotsCaption", { max: maxAgents })}</FigureCaption>
         </figure>
+      </div>
+      <div className="vx-acts">
+        <TextLink href={voxHref(locale, "how")}>{t("how.more")}</TextLink>
       </div>
     </Section>
   );
@@ -208,7 +214,7 @@ export function ModesSection({ locale, n, flush = true }: Props) {
 }
 
 // ── § Le contrat ────────────────────────────────────────────────────────────
-export function ContractSection({ locale, n, tabl, fig, flush = true }: Props & { tabl: number; fig?: number }) {
+export function ContractSection({ locale, n, tabl, flush = true }: Props & { tabl: number }) {
   const t = voxT(locale);
   const words = VOX_MESSAGES[locale].Vox.contract.example;
   type FieldKey = "history";
@@ -247,14 +253,75 @@ export function ContractSection({ locale, n, tabl, fig, flush = true }: Props & 
               {t("contract.fieldsCaption")}
             </FigureCaption>
           </div>
-          <div className="vx-blk">
-            {fig !== undefined ? (
-              <figure className="vx-fig">
-                <LimitRule marks={limitMarks(t)} />
-                <FigureCaption label={t("labels.fig", { n: fig })}>{t("contract.ruleCaption")}</FigureCaption>
-              </figure>
-            ) : null}
-            <LimitNote title={t("contract.knownTitle")}>{t("contract.known")}</LimitNote>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+// ── § Le contrat, short (landing): one paragraph + the link to the full one ──
+export function ContractShortSection({ locale, n, flush = true }: Props) {
+  const t = voxT(locale);
+  return (
+    <Section id={VOX_ANCHORS.contract} n={n} label={t("contractShort.rail")} title={t("contractShort.title")} flush={flush}>
+      <div className="vx-grid">
+        <div className="vx-short">
+          <p>{t("contractShort.text")}</p>
+          <div className="vx-acts">
+            <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("contractShort.link")}</TextLink>
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+// ── § Les délais (/fonctionnement): the timing rules in full ────────────────
+export function TimingSection({ locale, n, tabl, flush = true }: Props & { tabl: number }) {
+  const t = voxT(locale);
+  const v = (s: string) => (
+    <span className="vx-nowrap" dir="ltr">
+      {s}
+    </span>
+  );
+  return (
+    <Section id={VOX_ANCHORS.timing} n={n} label={t("timing.rail")} title={t("timing.title")} flush={flush}>
+      <div className="vx-grid vx-timing">
+        <div className="vx-timing__table">
+          <SpecTable
+            label={t("timing.label")}
+            head={VOX_MESSAGES[locale].Vox.timing.head}
+            rows={[
+              { key: t("timing.hold"), value: v(t("limits.holdValue")), meta: t("timing.holdWhat") },
+              { key: t("timing.voice"), value: v(t("limits.voiceValue")), meta: t("timing.voiceWhat") },
+              { key: t("timing.lead"), value: v(t("limits.leadValue")), meta: t("timing.leadWhat"), fixed: true },
+            ]}
+          />
+          <FigureCaption as="p" label={t("labels.tabl", { n: tabl })}>
+            {t("timing.caption")}
+          </FigureCaption>
+        </div>
+        <div className="vx-timing__note">
+          <LimitNote title={t("timing.knownTitle")}>{t("timing.known")}</LimitNote>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+// ── § Tarifs, short (landing) ───────────────────────────────────────────────
+export function PricingShortSection({ locale, n, pricing, flush = true }: Props & { pricing: VoxPricing | null }) {
+  const t = voxT(locale);
+  const money = (x: number) => formatVoxMoney(x, locale);
+  const title = pricing ? t("pricing.title", { base: money(pricing.base), extra: money(pricing.extra) }) : t("pricing.titleNone");
+  return (
+    <Section id={VOX_ANCHORS.pricing} n={n} label={t("pricing.rail")} title={title} flush={flush}>
+      <div className="vx-grid">
+        <div className="vx-short">
+          <p>{pricing ? t("pricingShort.text") : t("pricing.unavailable")}</p>
+          <div className="vx-acts">
+            <Button href={voxHref(locale, "signup")}>{t("pricing.cta")}</Button>
+            <TextLink href={voxHref(locale, "pricing")}>{t("pricingShort.link")}</TextLink>
           </div>
         </div>
       </div>
@@ -315,6 +382,7 @@ export function PricingSection({ locale, n, tabl, pricing, flush = true }: Props
               <p className="vx-note vx-pricing__overage">
                 {t("pricing.minutesShared", { minutes: pricing.minutes })} {t("pricing.overage", { overage: formatVoxMoney(pricing.overagePerMin, locale) })}
               </p>
+              <p className="vx-note vx-pricing__overage">{t("trial.full", { ...pricing.trial })}</p>
             </>
           ) : (
             <p className="vx-note">{t("pricing.unavailable")}</p>
@@ -322,6 +390,13 @@ export function PricingSection({ locale, n, tabl, pricing, flush = true }: Props
           <div className="vx-acts">
             <Button href={voxHref(locale, "signup")}>{t("pricing.cta")}</Button>
             <TextLink href={voxHref(locale, "login")}>{t("pricing.login")}</TextLink>
+          </div>
+          {/* Activation while online payment is closed: today's billing words (DashboardBilling.checkoutClosed). */}
+          <div className="vx-activate">
+            <p className="vx-note">{t("activate.text")}</p>
+            <a className="vx-lnk" href={voxSupportHref(t("activate.greeting"))} target="_blank" rel="noopener noreferrer">
+              {t("activate.whatsapp")}
+            </a>
           </div>
         </div>
       </div>

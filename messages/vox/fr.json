@@ -118,7 +118,8 @@
           "text": "Français, hébreu ou anglais. Tamara suit la langue de l'appelant."
         }
       },
-      "caption": "Trajet du signal pour un tour : de l'appelant jusqu'à votre agent, puis de la voix de Tamara jusqu'à l'appelant."
+      "caption": "Trajet du signal pour un tour : de l'appelant jusqu'à votre agent, puis de la voix de Tamara jusqu'à l'appelant.",
+      "hosting": "Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas)."
     },
     "how": {
       "rail": "Fonctionnement",
@@ -146,7 +147,8 @@
         "quotes": "agent-devis",
         "support": "agent-support",
         "trial": "agent-essai"
-      }
+      },
+      "more": "Les réglages, les deux rôles, le contrat et les délais en détail"
     },
     "roles": {
       "lead": "Tamara mène la conversation",
@@ -267,10 +269,7 @@
         "prevUser": "Bonjour, j'appelle pour une commande.",
         "prevAgent": "Bien sûr. À quel nom est-elle ?",
         "answer": "Expédiée hier, livraison jeudi."
-      },
-      "ruleCaption": "Ce que Tamara fait pendant l'attente : les limites du contrat, pas des temps mesurés.",
-      "knownTitle": "limite à connaître",
-      "known": "2,5 s, c'est court pour un agent qui enchaîne plusieurs appels d'outils. Mesurez son temps de réponse avant de lui brancher un numéro. Ce délai ne se règle pas."
+      }
     },
     "pricing": {
       "rail": "Tarifs",
@@ -305,6 +304,44 @@
       "text": "Votre agent garde son code et son hébergement. Vox Tamara lui ajoute une voix et un numéro.",
       "cta": "Créer un compte",
       "docs": "Lire la documentation"
+    },
+    "trial": {
+      "hero": "Essai gratuit : {days} jours ou {minutes} minutes, {agents, plural, one {# agent avec son numéro} other {# agents, chacun avec son numéro}}, sans carte.",
+      "full": "L'essai dure {days} jours ou {minutes} minutes d'appel, au premier des deux seuils atteint. Il comprend {agents, plural, one {# agent avec son numéro} other {# agents, chacun avec son numéro}}, et ne demande pas de carte."
+    },
+    "contractShort": {
+      "rail": "Le contrat",
+      "title": "Un POST signé, un JSON en retour",
+      "text": "À chaque tour, Tamara envoie à votre agent une requête POST signée HMAC-SHA256 avec la question et l'historique récent de l'appel. Votre agent répond par un JSON qui contient le champ answer, dans la limite du contrat.",
+      "link": "Lire le contrat HTTP complet"
+    },
+    "timing": {
+      "rail": "Les délais",
+      "title": "Ce que Tamara fait pendant l'attente",
+      "label": "Les délais d'un tour",
+      "head": {
+        "key": "repère",
+        "value": "délai depuis le POST",
+        "meta": "ce qui se passe"
+      },
+      "hold": "Phrase d'attente",
+      "holdWhat": "Tamara dit une courte phrase d'attente dans la langue de l'appel ; votre agent peut encore répondre.",
+      "voice": "Limite, Tamara prête sa voix",
+      "voiceWhat": "Sans réponse de votre agent, Tamara demande à l'appelant de répéter.",
+      "lead": "Limite, Tamara mène",
+      "leadWhat": "Sans réponse de votre agent, Tamara le dit à l'appelant et prend un message.",
+      "caption": "Les délais du contrat, comptés depuis l'envoi du POST. Ce sont des limites, pas des temps mesurés.",
+      "knownTitle": "limite à connaître",
+      "known": "2,5 s, c'est court pour un agent qui enchaîne plusieurs appels d'outils. Mesurez son temps de réponse avant de lui brancher un numéro. Ce délai ne se règle pas."
+    },
+    "pricingShort": {
+      "text": "Le premier agent et son numéro sont compris dans l'abonnement mensuel. Chaque agent supplémentaire, numéro compris, s'ajoute au même prix ; les minutes incluses sont partagées entre vos agents.",
+      "link": "Voir le détail des tarifs"
+    },
+    "activate": {
+      "text": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
+      "whatsapp": "Nous écrire sur WhatsApp",
+      "greeting": "Bonjour, j'ai une question sur Vox Tamara."
     }
   }
 }

@@ -12,10 +12,17 @@
 //     (lib/connectors/limits.ts, connectorLimits.paid).
 // The first agent is included in the product (lib/connectors/price.ts
 // nextConnectorPrice: "paid with 0 connectors → the first one is included").
-// fr and en are both shown in EUR.
+// fr and en are both shown in EUR. MONTHLY prices only: no yearly price is
+// shown while online payment is closed (VP).
+// The free trial (VP: 14 days or 100 minutes, 1 agent with its number, no
+// card) is the account sign-up trial (lib/trial.ts TRIAL_DURATION_MS /
+// TRIAL_MINUTES_INCLUDED, through lib/trial-copy.ts TRIAL_COPY_VALUES) and
+// the trial connector limit (connectorLimits.trial, the same one
+// lib/connectors/entitlement.ts applies to an account in trial).
 import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/limits";
 import { defaultConnectorExtraMonthly, type ConnectorExtraMonthly } from "@/lib/connectors/price";
 import type { ProductCatalogue } from "@/lib/product-catalogue";
+import { TRIAL_COPY_VALUES } from "@/lib/trial-copy";
 
 import type { VoxLocale } from "./locales";
 
@@ -48,14 +55,19 @@ export type VoxPricing = {
   included: number;
   /** 1 … maxAgents agents: base + (n − 1) × extra. */
   ladder: VoxLadderRow[];
+  /** The free trial: the sign-up trial (lib/trial.ts via lib/trial-copy.ts) and the trial connector limit. */
+  trial: VoxTrial;
 };
+
+export type VoxTrial = { days: number; minutes: number; agents: number };
 
 /** The vox price view from the row in force. null row (load failed) → null: the page shows its placeholder. */
 export function voxPricing(row: VoxPricingRow | null): VoxPricing | null {
   if (!row) return null;
   const p = row.catalogue[VOX_PRODUCT][VOX_CURRENCY];
   const extra = (row.connectorExtraMonthly ?? defaultConnectorExtraMonthly())[VOX_CURRENCY];
-  const maxAgents = Math.max(VOX_INCLUDED_AGENTS, (row.connectorLimits ?? defaultConnectorLimits()).paid);
+  const limits = row.connectorLimits ?? defaultConnectorLimits();
+  const maxAgents = Math.max(VOX_INCLUDED_AGENTS, limits.paid);
   const ladder: VoxLadderRow[] = [];
   for (let agents = 1; agents <= maxAgents; agents++) {
     const extras = Math.max(0, agents - VOX_INCLUDED_AGENTS);
@@ -70,6 +82,7 @@ export function voxPricing(row: VoxPricingRow | null): VoxPricing | null {
     maxAgents,
     included: VOX_INCLUDED_AGENTS,
     ladder,
+    trial: { days: TRIAL_COPY_VALUES.days, minutes: TRIAL_COPY_VALUES.minutes, agents: limits.trial },
   };
 }
 

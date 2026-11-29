@@ -2,13 +2,11 @@ import type { Metadata } from "next";
 
 import { voxT } from "@/components/vox/i18n";
 import {
-  ContractSection,
+  ContractShortSection,
   EndBand,
   Hero,
   HowSection,
-  ModesSection,
-  PricingSection,
-  SettingsSection,
+  PricingShortSection,
   TechSection,
 } from "@/components/vox/sections";
 
@@ -16,7 +14,9 @@ import { requireVox } from "./guard";
 import { loadVoxPricing } from "./pricing-source";
 import { voxPageMetadata } from "./page-metadata";
 
-// V2: the vox landing, C3's sections in C3's order (mockup vox-C3.html).
+// V2: the vox landing, C3's sections in C3's order (mockup vox-C3.html), each
+// in a SHORT version with a link: the full contract and time limits live on
+// /fonctionnement, the full pricing on /tarifs (no section body on two pages).
 // LAUNCH GATE 5: no latency figure; the hero figure shows the contract's
 // limits only. Prices come from the catalogue in force (pricing-source.ts).
 // Metadata is guarded too: Next resolves a page's metadata even when the
@@ -34,13 +34,11 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   const pricing = await loadVoxPricing();
   return (
     <>
-      <Hero locale={locale} />
+      <Hero locale={locale} pricing={pricing} />
       <TechSection locale={locale} n={1} fig={2} />
       <HowSection locale={locale} n={2} fig={3} maxAgents={pricing?.maxAgents ?? null} />
-      <SettingsSection locale={locale} n={3} tabl={1} />
-      <ModesSection locale={locale} n={4} />
-      <ContractSection locale={locale} n={5} tabl={2} />
-      <PricingSection locale={locale} n={6} tabl={3} pricing={pricing} />
+      <ContractShortSection locale={locale} n={3} />
+      <PricingShortSection locale={locale} n={4} pricing={pricing} />
       <EndBand locale={locale} />
     </>
   );

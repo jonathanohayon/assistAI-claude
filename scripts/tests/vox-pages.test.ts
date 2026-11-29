@@ -30,7 +30,11 @@ import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { limitPosition, LimitRule } from "../../components/vox/LimitRule";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { formatVoxMoney, voxPricing, type VoxPricingRow } from "../../components/vox/pricing";
-import { HowSection, PricingSection, SettingsSection } from "../../components/vox/sections";
+import { Hero, HowSection, PricingSection, PricingShortSection, SettingsSection } from "../../components/vox/sections";
+import { voxSupportHref } from "../../components/vox/support";
+import { DEFAULT_CONNECTOR_LIMITS } from "../../lib/connectors/limits";
+import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "../../lib/trial";
+import { TRIAL_COPY_VALUES } from "../../lib/trial-copy";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { WORKER_VOICE_BUDGET_MS } from "../../lib/tools/client-agent-help";
 import { CLIENT_AGENT_TEST_BUDGET_MS } from "../../lib/tools/client-agent-test";
@@ -222,21 +226,99 @@ async function main() {
     }
   }
   assert.equal(titles.size, PAGES.length * VOX_LOCALES.length, "every page has its own title per locale");
-  // Landing: C3's sections in C3's order; the sub-pages hold their halves.
+  // Landing: C3's order, each section SHORT; the full ones live on the sub-pages.
   const home = await renderPage(HomePage, "fr");
   const ids = [...home.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(ids, ["technologie", "fonctionnement", "reglages", "roles", "contrat", "tarifs"], "landing sections");
+  assert.deepEqual(ids, ["technologie", "fonctionnement", "contrat", "tarifs"], "landing sections");
   assert.match(home, /<h1 id="vx-hero-title" class="vx-hero__h1">Votre agent répond au téléphone\.<\/h1>/);
   assert.ok(home.indexOf("vx-hero") < home.indexOf('id="technologie"') && home.indexOf('id="tarifs"') < home.indexOf("vx-end"), "hero first, end band last");
+  assert.ok(home.includes('href="/fr/fonctionnement#contrat"') && home.includes('href="/fr/tarifs"') && home.includes('href="/fr/fonctionnement"'), "landing links to the full sections");
+  assert.doesNotMatch(home, /<pre/, "the landing carries no contract sample (it is on /fonctionnement)");
   const how = await renderPage(HowPage, "en");
-  assert.deepEqual([...how.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]), ["fonctionnement", "reglages", "roles", "contrat"]);
-  assert.equal((how.match(/class="vx-rule"/g) ?? []).length, 1, "how: the limit rule in the contract");
+  assert.deepEqual([...how.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]), ["reglages", "roles", "contrat", "delais"]);
   const pricing = await renderPage(PricingPage, "en");
   assert.deepEqual([...pricing.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]), ["tarifs"]);
+  for (const page of [how, pricing]) assert.doesNotMatch(page, /vx-end/, "the end band is the landing's only");
   // The request sample is the code's (field names, header, mock url).
-  for (const f of [...VOX_CONTRACT.fields, VOX_CONTRACT.header, VOX_CONTRACT.exampleUrl]) assert.ok(home.includes(f), `contract sample shows ${f}`);
-  // No trial is defined for vox in code: the pages promise none.
-  for (const l of VOX_LOCALES) assert.doesNotMatch(JSON.stringify(VOX_MESSAGES[l]), /essai gratuit|essayer gratuitement|free trial|try (it )?free|sans carte|no card/i, `${l}: no trial promised`);
+  for (const f of [...VOX_CONTRACT.fields, VOX_CONTRACT.header, VOX_CONTRACT.exampleUrl]) assert.ok(how.includes(f), `contract sample shows ${f}`);
+
+  // ── 5. No section body rendered verbatim on two pages ────────────────────
+  // Every text block (paragraph, list item, cell, definition, code) of <main>,
+  // shell and headings aside. Pages are rendered once without the price source
+  // (placeholder) and once section by section WITH it (trial and price lines).
+  const blocks = (html: string) => {
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    return new Set(
+      [...main.matchAll(/<(p|li|td|dd|pre|figcaption)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => textOf(m[2]).trim()).filter((s) => s.length >= 40),
+    );
+  };
+  const shared = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x));
+  for (const locale of VOX_LOCALES) {
+    const [hm, hw, pr] = await Promise.all([renderPage(HomePage, locale), renderPage(HowPage, locale), renderPage(PricingPage, locale)]);
+    const [H, W, P] = [blocks(hm), blocks(hw), blocks(pr)];
+    assert.ok(H.size > 10 && W.size > 10 && P.size >= 1, `${locale}: the duplication check sees the blocks`);
+    assert.deepEqual([...shared(H, W), ...shared(H, P), ...shared(W, P)], [], `${locale}: no block on two pages`);
+    const withPrice = (node: ReactNode) => blocks(`<main>${inIntl(locale, node)}</main>`);
+    const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d })]);
+    const tarifsPriced = withPrice(h(PricingSection, { locale, n: 1, tabl: 1, pricing: d }));
+    assert.deepEqual(shared(landingPriced, tarifsPriced), [], `${locale}: priced landing and /tarifs share no block`);
+  }
+  // The checker itself catches a duplicated block.
+  assert.equal(shared(new Set(["a long enough paragraph that repeats itself on two pages"]), new Set(["a long enough paragraph that repeats itself on two pages"])).length, 1);
+
+  // ── 6. Trial, activation, hosting, monthly only ──────────────────────────
+  for (const locale of VOX_LOCALES) {
+    const V = VOX_MESSAGES[locale].Vox;
+    // Trial figures come from lib/trial.ts (via TRIAL_COPY_VALUES) and the catalogue's trial connector limit.
+    assert.deepEqual(d.trial, { days: Math.round(TRIAL_DURATION_MS / 86_400_000), minutes: TRIAL_MINUTES_INCLUDED, agents: DEFAULT_CONNECTOR_LIMITS.trial });
+    const heroOf = (p: typeof d) => textOf(inIntl(locale, h(Hero, { locale, pricing: p })));
+    const tarifsOf = (p: typeof d) => textOf(inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: p })));
+    const word = locale === "fr" ? { d: "jours", m: "minutes", one: "1 agent avec son numéro", card: /sans carte|pas de carte/ } : { d: "days", m: "minutes", one: "1 agent with its number", card: /no card/ };
+    for (const text of [heroOf(d), tarifsOf(d)]) {
+      assert.ok(text.includes(`14 ${word.d}`) && new RegExp(`(?:^|\\D)100 (?:call )?${word.m}`).test(text.replace(/[^.]*(?:included each month|incluses chaque mois)[^.]*\./g, "")) && text.includes(word.one) && word.card.test(text), `${locale}: trial stated`);
+    }
+    // Change each source → the copy changes.
+    const t2 = { ...d, trial: { days: 21, minutes: 150, agents: 2 } };
+    for (const text of [heroOf(t2), tarifsOf(t2)]) assert.ok(text.includes(`21 ${word.d}`) && new RegExp(`150 (?:call )?${word.m}`).test(text) && text.includes("2 agents"), `${locale}: trial follows its source`);
+    const stored2 = serializeCatalogueRow(defaultProductCatalogue(), undefined, { trial: 3, paid: 5 }, undefined);
+    assert.equal((await loadVoxPricing({ read: async () => stored2, onInvalid: noop }))!.trial.agents, 3, "trial agents = the stored connectorLimits.trial");
+    const saved = TRIAL_COPY_VALUES.days;
+    TRIAL_COPY_VALUES.days = 30;
+    assert.equal(voxPricing(row())!.trial.days, 30, "trial days = TRIAL_COPY_VALUES (lib/trial.ts)");
+    TRIAL_COPY_VALUES.days = saved;
+    // Activation: today's billing words, exactly; the same support link as today's supportHref.
+    const today = JSON.parse(readFileSync(path.join(ROOT, `messages/${locale}.json`), "utf8")).DashboardBilling.checkoutClosed;
+    assert.equal(V.activate.text, today, `${locale}: activation line = DashboardBilling.checkoutClosed`);
+    assert.equal(V.activate.whatsapp, locale === "fr" ? "Nous écrire sur WhatsApp" : "Message us on WhatsApp");
+    assert.doesNotMatch(V.activate.greeting + V.activate.text, OTHER_SITES);
+    assert.match(V.activate.greeting, /Vox Tamara/, `${locale}: the greeting names Vox Tamara`);
+    const full = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: d }));
+    assert.ok(full.includes(`href="${voxSupportHref(V.activate.greeting).replace(/&/g, "&amp;").replace(/'/g, "&#x27;")}"`), `${locale}: activation link`);
+    // Hosting: the exact allowed sentence, nothing stronger anywhere.
+    assert.equal(V.tech.hosting, locale === "fr" ? "Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas)." : "Our servers and our database are hosted in Europe (the Netherlands).");
+    const all = JSON.stringify(V);
+    assert.equal(all.split(/Europe/).length - 1, 1, `${locale}: Europe is named once, in the hosting sentence`);
+    assert.doesNotMatch(all, /rest(?:e|ent) en Europe|stays? in Europe|remain[s]? in Europe|données vocales|voice data|audio data|appels? (?:sont )?hébergés|calls? (?:are )?hosted|en Europe de bout en bout|end-to-end in Europe/i, `${locale}: no stronger hosting claim`);
+    // Monthly only: no yearly price while online payment is closed.
+    for (const text of [tarifsOf(d), heroOf(d), textOf(inIntl(locale, h(PricingShortSection, { locale, n: 4, pricing: d })))]) {
+      assert.doesNotMatch(text, /par an\b|annuel|\/an\b|per year|yearly|annual|\/yr/i, `${locale}: monthly only`);
+      assert.ok(!text.includes(formatVoxMoney(DEFAULT_PRODUCT_CATALOGUE.connect.EUR.annual, locale)), `${locale}: no yearly amount`);
+    }
+  }
+  // Mutants for the hosting rules.
+  for (const bad of ["Vos appels restent en Europe.", "Calls stay in Europe.", "Vos données vocales sont hébergées en Europe."]) {
+    assert.match(bad, /rest(?:e|ent) en Europe|stays? in Europe|données vocales/i, `hosting mutant caught: ${bad}`);
+  }
+  // The vox support helper = today's supportHref, with and without the env var.
+  const { supportHref } = await import("../../components/marketing/SupportFab");
+  for (const env of [undefined, "+972 58-000-0000"]) {
+    const prev = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
+    if (env === undefined) delete process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
+    else process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP = env;
+    for (const g of ["Bonjour, j'ai une question sur Vox Tamara.", "a&b ?"]) assert.equal(voxSupportHref(g), supportHref(g), `support link equal (${env ?? "default"})`);
+    if (prev === undefined) delete process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
+    else process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP = prev;
+  }
   // Off the vox site, or in Hebrew: 404, metadata too.
   for (const header of [{} as Record<string, string>, { [SITE_HEADER]: "reception" }]) {
     setRequestHeaders(header);
