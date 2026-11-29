@@ -235,7 +235,7 @@ async function main() {
   // ON + address: one email, the recap + the tenant's signature; same bytes.
   await sameAsMain(T.on, "ON");
   assert.equal(sends.length, 1, "ON: one email (main's route sends none)");
-  assert.deepEqual(sends[0], ["owner@example.com", { forOwner: SUMMARY.for_owner, fromNumber: "+15550100001", businessName: "Demo Salon", locale: "en" }]);
+  assert.deepEqual(sends[0], ["owner@example.com", { forOwner: SUMMARY.for_owner, fromNumber: "+15550100001", businessName: "Demo Salon", locale: "en", site: "reception" }]);
   const sent = await rows<{ metadata: Record<string, unknown> }>(sql`SELECT metadata FROM events WHERE user_id = ${T.on} AND event = 'email_sent_owner'`);
   assert.equal(sent.length, 1);
   assert.ok(!JSON.stringify(sent[0].metadata).includes("owner@example.com"), "no address in the sent event");
