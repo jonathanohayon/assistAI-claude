@@ -207,7 +207,7 @@ async function main() {
       // Until V6: the same line in both write states, never a price.
       const full = await list(l, deps(pageOf(FOUR()), env));
       for (const html of [empty, full]) {
-        assert.ok(html.includes(SOON), `${l}: "${A.agents.soon}" (write ${env.CONNECTORS_WRITE ?? "unset"})`);
+        assert.ok(html.includes(SOON), `${l}: "${A.agents.soon}" (write ${(env as Record<string, string | undefined>).CONNECTORS_WRITE ?? "unset"})`);
         assert.ok(!html.includes("/compte/agents/nouveau") && !text(html).includes(pricePart) && !text(html).includes(A.agents.addIncluded), `${l}: no add control, no price line`);
       }
     }
