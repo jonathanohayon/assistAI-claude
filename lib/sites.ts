@@ -72,7 +72,7 @@ export function parseSiteHosts(
 }
 
 /** "Example.COM:8080" → "example.com"; "[::1]:3000" → "[::1]"; trailing dot dropped. */
-function normalizeHost(host: string): string {
+export function normalizeHost(host: string): string {
   let h = host.trim().toLowerCase();
   if (h.startsWith("[")) {
     const end = h.indexOf("]");

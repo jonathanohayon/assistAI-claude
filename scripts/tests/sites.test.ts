@@ -138,7 +138,8 @@ assert.equal(users.email.isUnique, true);
 // SITE1 added the column and the pure helpers. SITE2 lifted the "imports
 // lib/sites" line (Site is used across the auth code) and allows users.site
 // in lib/auth/account-lookup.ts only, the one (site, email) lookup. SITE3
-// lifts the SITE_HOSTS line when it resolves the site from the host.
+// resolves the site from the host: SITE_HOSTS is read by lib/site-resolve.ts
+// only (lib/auth/site-auth.ts goes through it).
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const offenders: string[] = [];
@@ -154,9 +155,9 @@ for (const dir of ["app", "lib", "components", "i18n", "auth.ts", "auth-handlers
     if (rel === "lib/sites.ts" || rel === "lib/db/schema.ts") continue;
     const src = strip(readFileSync(f, "utf8"));
     if (rel !== "lib/auth/account-lookup.ts" && /users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
-    if (/SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
+    if (rel !== "lib/site-resolve.ts" && /SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
   }
 }
-assert.deepEqual(offenders, [], "users.site is read by account-lookup.ts only; SITE_HOSTS by nothing");
+assert.deepEqual(offenders, [], "users.site is read by account-lookup.ts only; SITE_HOSTS by site-resolve.ts only");
 
 console.log("sites: ok");

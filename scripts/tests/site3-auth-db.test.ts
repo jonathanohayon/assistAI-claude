@@ -1,0 +1,149 @@
+// SITE3: sign-in per host, end to end, against a THROWAWAY Postgres, through
+// the REAL Auth.js route handlers (auth-handlers.ts → auth.ts): credentials
+// authorize and the jwt callback run with the real currentSite() →
+// resolveSite (next/headers is swapped by scripts/tests/fixtures/site3-auth
+// for the request being driven). The same e-mail holds one account on
+// reception and one on vox: each host signs in its own account, and a
+// session minted on one host reads as signed out on the other.
+//
+// Plain `npm test` skips it. Run it with:  bash scripts/site3-auth-db.sh
+// Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com).
+
+import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+(globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage ??= AsyncLocalStorage;
+
+const url = process.env.SITE3_AUTH_DB_URL;
+if (!url) {
+  console.log("skip: site3-auth DB part (no SITE3_AUTH_DB_URL — see scripts/site3-auth-db.sh)");
+  process.exit(0);
+}
+const dbHost = new URL(url).hostname;
+if (dbHost !== "127.0.0.1" && dbHost !== "localhost") throw new Error(`refusing non-local database host ${dbHost}`);
+if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE_CLIENT)|OPENAI|REALTIME_API_KEY|EMAIL_FROM/i.test(k))) {
+  throw new Error("refusing to run with provider env set");
+}
+if (!(globalThis as { __site3AuthHooks?: boolean }).__site3AuthHooks) throw new Error("run with --import scripts/tests/fixtures/site3-auth/hooks.mjs");
+process.env.DATABASE_URL = url;
+process.env.SITE_HOSTS = "reception=aitamara.example.com;leads=leads.aitamara.example.com;vox=vox.aitamara.example.com";
+process.env.SITE_PROXY_SECRET = "site3-mock-proxy-secret";
+delete process.env.AUTH_URL;
+delete process.env.NEXTAUTH_URL;
+
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const R_BOTH = id(0x3b1); // reception, both@example.com, password P
+const V_BOTH = id(0x3c1); // vox, both@example.com, password Q
+const P = "mock-pass-reception-3";
+const Q = "mock-pass-vox-3";
+const BASE = "/api/admin/auth";
+const RELAY = { "x-tamara-site-host": "vox.aitamara.example.com", "x-tamara-site-proxy-secret": "site3-mock-proxy-secret" };
+const SESSION = "__Secure-authjs.session-token";
+
+async function main() {
+  const bcrypt = (await import("bcryptjs")).default;
+  const { sql } = await import("drizzle-orm");
+  const { NextRequest } = await import("next/server");
+  const { db } = await import("../../lib/db");
+  const { GET, POST } = await import("../../auth-handlers");
+  const { currentSite } = await import("../../lib/auth/account-lookup");
+  const g = globalThis as { __site3Headers?: Headers };
+
+  // Drive one handler call with headers() = this request's headers, as in a route handler.
+  const call = async (method: "GET" | "POST", path: string, host: string, extra: Record<string, string> = {}, body?: string) => {
+    const req = new NextRequest(`http://localhost:8080${BASE}${path}`, {
+      method,
+      headers: { host, ...(body ? { "content-type": "application/x-www-form-urlencoded" } : {}), ...extra },
+      body,
+    });
+    g.__site3Headers = new Headers(req.headers);
+    try {
+      return await (method === "GET" ? GET : POST)(req);
+    } finally {
+      g.__site3Headers = undefined;
+    }
+  };
+  const pairs = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0]);
+  const cookieOf = (res: Response, name: string) =>
+    res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))?.split(";")[0].slice(name.length + 1);
+
+  async function signIn(host: string, extra: Record<string, string>, email: string, password: string) {
+    const csrf = await call("GET", "/csrf", host, extra);
+    const { csrfToken } = (await csrf.json()) as { csrfToken: string };
+    const res = await call(
+      "POST",
+      "/callback/credentials",
+      host,
+      { ...extra, cookie: pairs(csrf).join("; ") },
+      new URLSearchParams({ csrfToken, email, password, callbackUrl: "/dashboard" }).toString(),
+    );
+    for (const c of res.headers.getSetCookie()) assert.doesNotMatch(c, /;\s*domain=/i, `host-only cookie: ${c.split("=")[0]}`);
+    return { status: res.status, location: res.headers.get("location"), session: cookieOf(res, SESSION) };
+  }
+  async function sessionOn(host: string, extra: Record<string, string>, token: string) {
+    const res = await call("GET", "/session", host, { ...extra, cookie: `${SESSION}=${token}` });
+    const body = (await res.json()) as { user?: { id?: string } } | null;
+    return { userId: body?.user?.id ?? null, cleared: res.headers.getSetCookie().some((c) => c.startsWith(`${SESSION}=;`) || /^__Secure-authjs\.session-token=;|Max-Age=0|Expires=Thu, 01 Jan 1970/.test(c)) };
+  }
+
+  // ── Setup: the same e-mail on reception and vox ─────────────────────────
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site) VALUES
+    (${R_BOTH}, 'both@example.com', ${await bcrypt.hash(P, 4)}, 'user', true, 'reception')`);
+  await db.execute(sql`ALTER TABLE users DROP CONSTRAINT users_email_unique`);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site) VALUES
+    (${V_BOTH}, 'both@example.com', ${await bcrypt.hash(Q, 4)}, 'user', true, 'vox')`);
+  console.log("ok: setup (users_email_unique dropped in this throwaway DB only; SITE9 drops it for real)");
+
+  assert.equal(await currentSite(), "reception", "currentSite() outside a request → reception");
+
+  // ── Sign-in on each host finds its own account ──────────────────────────
+  const rOk = await signIn("aitamara.example.com", {}, "both@example.com", P);
+  assert.equal(rOk.location, "https://aitamara.example.com/dashboard", "reception: back to reception");
+  assert.ok(rOk.session, "reception: a session cookie");
+  const rWrong = await signIn("aitamara.example.com", {}, "both@example.com", Q);
+  assert.equal(rWrong.session, undefined, "reception: the vox password does not open the reception account");
+  assert.match(rWrong.location ?? "", /^https:\/\/aitamara\.example\.com\/login\?error=CredentialsSignin/, "reception: the error page on reception");
+
+  for (const [label, host, extra] of [
+    ["vox (real Host)", "vox.aitamara.example.com", {}],
+    ["vox (relay)", "aitamara.example.com", RELAY],
+  ] as const) {
+    const ok = await signIn(host, extra, "both@example.com", Q);
+    assert.equal(ok.location, "https://vox.aitamara.example.com/dashboard", `${label}: back to vox`);
+    assert.ok(ok.session, `${label}: a session cookie`);
+    const wrong = await signIn(host, extra, "both@example.com", P);
+    assert.equal(wrong.session, undefined, `${label}: the reception password does not open the vox account`);
+    assert.match(wrong.location ?? "", /^https:\/\/vox\.aitamara\.example\.com\/login\?error=CredentialsSignin/, `${label}: the error page on vox`);
+  }
+  {
+    // A forged relay (wrong secret) on the reception host stays reception.
+    const forged = await signIn("aitamara.example.com", { ...RELAY, "x-tamara-site-proxy-secret": "wrong" }, "both@example.com", Q);
+    assert.equal(forged.session, undefined, "a forged relay cannot sign in the vox account");
+  }
+  console.log("ok: each host signs in its own account (credentials, real handlers)");
+
+  // ── Sessions: valid on their own site only (the real jwt callback) ──────
+  const vOk = await signIn("vox.aitamara.example.com", {}, "both@example.com", Q);
+  assert.equal((await sessionOn("aitamara.example.com", {}, rOk.session!)).userId, R_BOTH, "reception session on reception");
+  assert.equal((await sessionOn("vox.aitamara.example.com", {}, vOk.session!)).userId, V_BOTH, "vox session on vox");
+  assert.equal((await sessionOn("aitamara.example.com", RELAY, vOk.session!)).userId, V_BOTH, "vox session through the relay");
+  for (const [label, host, extra, token] of [
+    ["a reception session on vox", "vox.aitamara.example.com", {}, rOk.session!],
+    ["a reception session through the vox relay", "aitamara.example.com", RELAY, rOk.session!],
+    ["a vox session on reception", "aitamara.example.com", {}, vOk.session!],
+    ["a vox session on leads", "leads.aitamara.example.com", {}, vOk.session!],
+  ] as const) {
+    const s = await sessionOn(host, extra, token);
+    assert.equal(s.userId, null, `${label}: signed out`);
+    assert.equal(s.cleared, true, `${label}: the cookie is cleared`);
+  }
+  console.log("ok: a session is refused on another host (jwt callback reads (id, site) → no row)");
+
+  console.log("site3-auth-db: ok");
+  process.exit(0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
