@@ -107,7 +107,7 @@ export default async function SettingsPage(props: {
           <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
             {t("passwordDesc")}
           </p>
-          <PasswordSection />
+          <PasswordSection hasPassword={me.passwordHash !== ""} />
         </div>
 
         {/* Display: account-level developer mode (shared by every brick). */}
