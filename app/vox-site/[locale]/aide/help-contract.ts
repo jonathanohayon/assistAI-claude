@@ -5,9 +5,8 @@
 // worker's file:line, as lib/tools/client-agent-help.ts already does).
 // SERVER-ONLY by import (lib/tools/client-agent-test.ts uses node:crypto):
 // the help page is a server component; no client part receives these modules.
-import { CLIENT_AGENT_REQUEST_FIELDS, EXAMPLE_AGENT_URL, EXAMPLE_CALL_ID, WORKER_HISTORY_TURNS, WORKER_VOICE_BUDGET_MS, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
+import { CLIENT_AGENT_REQUEST_FIELDS, EXAMPLE_AGENT_URL, WORKER_VOICE_BUDGET_MS, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
 import {
-  CLIENT_AGENT_SIGNATURE_HEADER,
   CLIENT_AGENT_TEST_BUDGET_MS,
   CLIENT_AGENT_TEST_MAX_BYTES,
   CLIENT_AGENT_TEST_QUESTIONS,
@@ -16,18 +15,11 @@ import {
 } from "@/lib/tools/client-agent-test";
 import { CLIENT_AGENT_MODES } from "@/lib/tools/contract";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
+import { VOX_CONTRACT, VOX_HOLD_MS } from "@/components/vox/contract-facts";
 import type { VoxLocale } from "@/components/vox/locales";
 
-/**
- * The holding line's delay. Worker only (not importable from web), pinned by
- * the test with its source:
- *   src/stall-gate.ts:9   STALL_AFTER_MS = 1500
- *   src/client-agent.ts:31 CLIENT_AGENT_STALL_MS = STALL_AFTER_MS
- *   used by both roles: lead (tool call) and voice (src/brain-mode.ts:261).
- * NOTE: lib/tools/client-agent-help.ts WORKER_STALL_MS still says 700 (the
- * worker before stall-gate); today's help page is out of V3's scope.
- */
-export const VOX_HOLD_MS = 1500;
+// The hold delay, the header and the call id format have ONE owner:
+// components/vox/contract-facts.ts (V2), which pins them to the worker.
 
 /** The response field the test route and the worker read (hasAnswer, askClientAgent). */
 export const RESPONSE_FIELD = "answer";
@@ -39,18 +31,18 @@ export const RESPONSE_FIELD = "answer";
  */
 export const TEST_RATE_LIMIT = { count: 5, minutes: 10 };
 
-/** Mock secret of the signature example. Real secrets are random, with no prefix. */
-export const EXAMPLE_SECRET = "whsec_mock_5f1d0c";
+/** Mock secret of the examples: obviously fake, unprefixed (it must not look like a real format). */
+export const EXAMPLE_SECRET = "mock-secret-5f1d0c";
 
 export const voxHelpFacts = {
-  header: CLIENT_AGENT_SIGNATURE_HEADER,
+  header: VOX_CONTRACT.header,
   userAgent: CLIENT_AGENT_USER_AGENT,
   fields: CLIENT_AGENT_REQUEST_FIELDS,
   responseField: RESPONSE_FIELD,
   modes: CLIENT_AGENT_MODES,
   languages: Object.keys(CLIENT_AGENT_TEST_QUESTIONS) as readonly string[],
-  callIdLength: EXAMPLE_CALL_ID.length,
-  historyTurns: WORKER_HISTORY_TURNS,
+  callIdLength: VOX_CONTRACT.callIdHex,
+  historyTurns: VOX_CONTRACT.historyTurns,
   holdMs: VOX_HOLD_MS,
   voiceBudgetMs: WORKER_VOICE_BUDGET_MS,
   leadBudgetMs: CLIENT_AGENT_TEST_BUDGET_MS,

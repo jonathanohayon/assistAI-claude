@@ -7,6 +7,7 @@ import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/email";
 import { addNumberToTrunk } from "@/lib/livekit-sip";
 import { logEvent } from "@/lib/logger";
+import { accountSite } from "@/lib/site-url";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { computeTrialEndsAt } from "@/lib/trial";
@@ -146,6 +147,7 @@ export async function POST(req: NextRequest) {
         subscriptionPlan: users.subscriptionPlan,
         locale: users.locale,
         trialEndsAt: users.trialEndsAt,
+        site: users.site,
       })
       .from(users)
       .where(eq(users.id, session.user.id))
@@ -192,6 +194,7 @@ export async function POST(req: NextRequest) {
           features,
           trialEndsAt: trialEndsForEmail,
           locale: me.locale,
+          site: accountSite(me.site),
         });
         if (!res.ok) {
           await logEvent({

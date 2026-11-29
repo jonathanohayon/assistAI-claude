@@ -15,8 +15,9 @@ import { resolveDoor } from "@/lib/door";
 import { calls, users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
+import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
-import { PLANS } from "@/lib/plans";
+import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
 import { currentPeriodWindow } from "@/lib/subscription";
 import {
   TRIAL_PAUSED_STATUS,
@@ -30,6 +31,8 @@ import { navBlocks } from "@/lib/dashboard-nav";
 import { accountProductNav } from "@/lib/product-gates";
 import { UserMenu } from "./user-menu";
 import { TrialExpiredGate } from "./billing/trial-expired-gate";
+import { billingPlanCards } from "./billing/plan-cards";
+import { TrialSupportLink } from "./trial-support-link";
 import { ConnectGoogleLink } from "@/components/ConnectGoogleLink";
 import { FullMessagesProvider } from "@/components/i18n/FullMessagesProvider";
 
@@ -175,6 +178,12 @@ async function DashboardShell({
       new Date(),
     ).kind === "expired";
   const gatePricing = trialOver ? await getPlanPricingMap() : null;
+  // PLAN_CHECKOUT (lib/plan-checkout-switch.ts) decided HERE: the gate only
+  // gets the boolean, never the env.
+  const planCheckoutOpen = planCheckoutAllowed(planCheckoutMode(), me?.role === "admin");
+  // The gate lists the same plans as the Billing page (billingPlanCards, the
+  // checkout's rule): never a non-public plan the account is not already on.
+  const gatePlanKey = isValidPlanKey(me?.subscriptionPlan) ? me.subscriptionPlan : DEFAULT_PLAN_KEY;
 
   const googleConnected = Boolean(me?.googleRefreshToken);
   const planMatrix = await getPlanFeatureMatrix();
@@ -205,9 +214,10 @@ async function DashboardShell({
       <IdleWatcher />
       {trialOver && gatePricing && (
         <TrialExpiredGate
-          plans={[...PLANS]}
+          plans={billingPlanCards(gatePlanKey)}
           paused={me?.subscriptionStatus === TRIAL_PAUSED_STATUS}
           pricing={gatePricing}
+          planCheckoutOpen={planCheckoutOpen}
           logoutAction={handleLogout}
         />
       )}
@@ -299,7 +309,7 @@ async function DashboardShell({
           >
             <span>
               {trial.expired ? (
-                t("trialExpired", TRIAL_END_COPY_VALUES)
+                t(planCheckoutOpen ? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES)
               ) : (
                 <>
                   {t("trialRemainingMessage", {
@@ -317,12 +327,17 @@ async function DashboardShell({
                 </>
               )}
             </span>
-            <Link
-              href="/dashboard/billing"
-              className="rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]"
-            >
-              {t("trialSubscribeButton")}
-            </Link>
+            {planCheckoutOpen ? (
+              <Link
+                href="/dashboard/billing"
+                className="rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]"
+              >
+                {t("trialSubscribeButton")}
+              </Link>
+            ) : (
+              // Checkout closed: no subscribe button, the support link instead.
+              <TrialSupportLink className="whitespace-nowrap rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]" />
+            )}
           </div>
         </div>
       )}

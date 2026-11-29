@@ -10,6 +10,7 @@ import {
   PlanCard,
   useExchangeRates,
 } from "@/components/plans/PlanCard";
+import { supportHref } from "@/components/marketing/SupportFab";
 import { currencyForLocale } from "@/lib/hyp";
 import {
   currencySymbol,
@@ -19,7 +20,7 @@ import {
 import { type Plan, type PlanKey, formatEuro } from "@/lib/plans";
 import { classifyChange } from "@/lib/subscription";
 
-import { renewTarget, renewalView, type RenewalView } from "./renewal-view";
+import { closedCheckoutView, renewTarget, renewalView, type RenewalView } from "./renewal-view";
 
 import { DeleteAccountSection } from "../settings/delete-account-section";
 import CallsPerDayChart from "./charts/CallsPerDayChart";
@@ -131,6 +132,7 @@ export function BillingClient({
   initialBilling,
   email,
   autoRenew,
+  planCheckoutOpen,
 }: {
   plans: Plan[];
   pricing: PlanPricingMap;
@@ -140,8 +142,13 @@ export function BillingClient({
   email: string;
   /** Server-decided: can this account really be charged again by itself? */
   autoRenew: boolean;
+  /** Server-decided: may this account start a plan checkout right now?
+   *  False: no pay / renew / upgrade button is rendered, the "online payment
+   *  opens soon" line and the support link are shown instead. */
+  planCheckoutOpen: boolean;
 }) {
   const t = useTranslations("DashboardBilling");
+  const tSupport = useTranslations("Support");
   const tPlans = useTranslations("Plans");
   // lib/plans.ts names are French; the localized name lives in messages.
   const planName = (key: string) =>
@@ -208,6 +215,7 @@ export function BillingClient({
   })();
 
   function openPayment(planKey: PlanKey, period: Billing = billing) {
+    if (!planCheckoutOpen) return;
     setPayError(null);
     setPayUrl(null);
     setPayPeriod(period);
@@ -320,7 +328,7 @@ export function BillingClient({
       {stats && view && (
         <CurrentPlanCard
           stats={stats}
-          view={view}
+          view={planCheckoutOpen ? view : closedCheckoutView(view)}
           statusLabel={statusLabel}
           planName={planName(stats.plan)}
           scheduledPlanName={
@@ -436,6 +444,14 @@ export function BillingClient({
           </p>
         </div>
 
+        {!planCheckoutOpen && (
+          <CheckoutClosedNotice
+            text={t("checkoutClosed")}
+            linkLabel={tSupport("waLabel")}
+            href={supportHref(tSupport("waGreeting"))}
+          />
+        )}
+
         {/* 2 cards (the public grid) like the landing; 3 only for a legacy
             subscriber, whose own plan is shown next to the public ones. */}
         <div
@@ -489,14 +505,16 @@ export function BillingClient({
                             onClick: clearSchedule,
                           }
                         : change === "upgrade"
-                          ? {
-                              kind: "button",
-                              label: pending
-                                ? t("processing")
-                                : t("planUpgradeCta", { plan: planName(plan.key) }),
-                              onClick: () => openPayment(plan.key),
-                              pending,
-                            }
+                          ? planCheckoutOpen
+                            ? {
+                                kind: "button",
+                                label: pending
+                                  ? t("processing")
+                                  : t("planUpgradeCta", { plan: planName(plan.key) }),
+                                onClick: () => openPayment(plan.key),
+                                pending,
+                              }
+                            : null // closed: no pay button (the notice above says why)
                           : {
                               kind: "button",
                               label: t("planDowngradeCta", { plan: planName(plan.key) }),
@@ -558,6 +576,36 @@ export function BillingClient({
 }
 
 // ─── Current plan card ───────────────────────────────────────────────────────
+
+// Checkout closed (decided on the server, the client gets a boolean): the line that
+// replaces the pay buttons, with the support conversation link.
+export function CheckoutClosedNotice({
+  text,
+  linkLabel,
+  href,
+}: {
+  text: string;
+  linkLabel: string;
+  href: string;
+}) {
+  return (
+    <div
+      role="status"
+      data-testid="checkout-closed"
+      className="mx-auto flex w-full max-w-3xl flex-col items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-white p-4 text-center sm:flex-row sm:justify-between sm:text-start"
+    >
+      <p className="text-sm text-[var(--color-foreground)]">{text}</p>
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-5 py-2 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-90"
+      >
+        {linkLabel}
+      </a>
+    </div>
+  );
+}
 
 export function CurrentPlanCard({
   stats,

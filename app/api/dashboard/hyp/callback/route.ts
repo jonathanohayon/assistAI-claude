@@ -8,6 +8,7 @@ import { paymentOrders, users } from "@/lib/db/schema";
 import { sendSubscriptionConfirmationEmail } from "@/lib/email";
 import { extractCardFromVerify, verifyPayment } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
+import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
 
 export const dynamic = "force-dynamic";
@@ -253,7 +254,7 @@ export async function GET(req: NextRequest) {
   // retour (l'abonnement est déjà activé). Locale = langue de la page de paiement.
   try {
     const [u] = await db
-      .select({ email: users.email })
+      .select({ email: users.email, site: users.site })
       .from(users)
       .where(eq(users.id, order.userId))
       .limit(1);
@@ -266,6 +267,7 @@ export async function GET(req: NextRequest) {
         amount: order.expectedAmount,
         currency: order.currency,
         locale,
+        site: accountSite(u.site),
       });
       if (!mail.ok) {
         await logEvent({

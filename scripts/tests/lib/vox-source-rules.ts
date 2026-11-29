@@ -76,3 +76,38 @@ export function fontSizesPx(css: string): { decl: string; px: number }[] {
   }
   return out;
 }
+
+// ── V2: the launch gate on the vox copy (gate 5) ─────────────────────────────
+// The contract's limits are the ONLY figures the vox copy may hold. Prices,
+// counts and numbers (§ n, fig. n, R1…, the agent count) are ICU arguments
+// filled from code, so the copy itself carries no other digit.
+const LIMITS_BY_LOCALE: Record<string, RegExp> = {
+  fr: /(?<![\d,.])(?:1,5|2,5|2)[ \u00a0]s\b/g,
+  en: /(?<![\d,.])(?:1\.5|2\.5|2)[ \u00a0]s\b/g,
+};
+// Names that contain a digit and are not figures.
+const DIGIT_NAMES = /\b(?:n8n|HMAC-SHA256|SHA-?256)\b/g;
+
+/** Every figure in a locale's copy that is not one of the contract's limits. */
+export function copyFigureOffenders(locale: string, values: readonly string[]): string[] {
+  const limits = LIMITS_BY_LOCALE[locale];
+  if (!limits) return [`${locale}: unknown locale`];
+  const out: string[] = [];
+  for (const v of values) {
+    const rest = v.replace(/\{[a-zA-Z]+\}/g, "").replace(DIGIT_NAMES, "").replace(limits, "");
+    if (/\d/.test(rest)) out.push(`figure: ${v}`);
+    if (/%/.test(v)) out.push(`percent: ${v}`);
+    if (/\b(?:ms|millisecond|milliseconde|p50|p95|médiane|median|centile|percentile)/i.test(v)) out.push(`measure word: ${v}`);
+  }
+  return out;
+}
+
+/** A price typed into a vox file (the one price source is components/vox/pricing.ts, which types none). */
+export function typedPriceOffenders(files: readonly { file: string; src: string }[]): string[] {
+  const out: string[] = [];
+  for (const { file, src } of files) {
+    const code = stripComments(src);
+    for (const m of code.matchAll(/\d+(?:[.,]\d+)?\s?(?:€|₪|EUR\b|ILS\b)|(?:€|₪)\s?\d/g)) out.push(`${file}: ${m[0]}`);
+  }
+  return out;
+}

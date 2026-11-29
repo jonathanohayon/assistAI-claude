@@ -29,6 +29,10 @@
 
 import { and, eq, gte, isNotNull, lt } from "drizzle-orm";
 
+import { alertAdmins } from "@/lib/alerts";
+import { accountSite } from "@/lib/site-url";
+import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
+
 import { db } from "@/lib/db";
 import { calls, campaignCalls, paymentOrders, users } from "@/lib/db/schema";
 import { CURRENCY_COIN, createPaymentUrl, currencyForLocale, pageLangFor } from "@/lib/hyp";
@@ -74,7 +78,7 @@ export type ProductsOrderResult =
   | { status: 200; body: ProductsOrderQuote & { url: string } }
   | { status: 200; body: ProductsOrderQuote & { preview: true } }
   | { status: 409; body: { error: "overage_currency_pending"; currency: CatalogueCurrency; amount: number } }
-  | { status: 400 | 404 | 409; body: { error: string } };
+  | { status: 400 | 404 | 409 | 503; body: { error: string } };
 
 /** A PAID multi-line order of an account: its lines, row currency and paid time. */
 export type PaidOrder = { lines: OrderLine[]; currency: string; paidAt: Date | null };
@@ -198,7 +202,7 @@ export async function createProductsOrder(
   if (!sel.ok) return { status: sel.status, body: { error: sel.error } };
 
   const [user] = await db
-    .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products })
+    .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -245,6 +249,14 @@ export async function createProductsOrder(
   // Preview: the same computation, nothing created or sent.
   if (preview) return { status: 200, body: { ...quote, preview: true } };
 
+  // No usable public base → refused BEFORE anything is written or sent to HYP.
+  // SITE4: on the PAYER's site, so a vox payer comes back to vox.
+  const base = paymentReturnBase(accountSite(user.site), env);
+  if (!base) {
+    void alertAdmins(PAYMENT_BASE_ALERT);
+    return { status: 503, body: { error: PAYMENT_BASE_UNAVAILABLE } };
+  }
+
   const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
   const [order] = await db
     .insert(paymentOrders)
@@ -274,9 +286,7 @@ export async function createProductsOrder(
     .set({ deletionLockedUntil: new Date(now.getTime() + 2 * 60 * 60 * 1000) })
     .where(eq(users.id, userId));
 
-  const base = process.env.APP_URL;
-  const successUrl = base + "/api/dashboard/hyp/callback?locale=" + locale;
-  const cancelUrl = base + "/api/dashboard/hyp/callback?locale=" + locale + "&cancelled=1";
+  const { successUrl, cancelUrl } = hypReturnUrls(base, locale);
   const url = await createPaymentUrl({
     orderId: order.id,
     amount,

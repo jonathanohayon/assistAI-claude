@@ -139,7 +139,23 @@ assert.equal(users.email.isUnique, true);
 // lib/sites" line (Site is used across the auth code) and allows users.site
 // in lib/auth/account-lookup.ts only, the one (site, email) lookup. SITE3
 // resolves the site from the host: SITE_HOSTS is read by lib/site-resolve.ts
-// only (lib/auth/site-auth.ts goes through it).
+// only (lib/auth/site-auth.ts goes through it). SITE4 reads users.site from
+// the account rows whose e-mails / links / OAuth start depend on the
+// account's site (lib/site-url.ts accountSite): the list below, no other.
+const SITE4_SITE_READERS = new Set([
+  "app/api/cron/trial-cleanup/route.ts",
+  "app/api/dashboard/hyp/create-payment/route.ts",
+  "app/api/dashboard/hyp/callback/route.ts",
+  "app/api/onboarding/google/start/route.ts",
+  "app/api/onboarding/provision/route.ts",
+  "lib/contact-code-store.ts",
+  "lib/email-test/deps.ts",
+  "lib/order-activation.ts",
+  "lib/order-create.ts",
+  "lib/owner-digest-run.ts",
+  "lib/renewal-reminder-deps.ts",
+  "lib/usage-warnings-deps.ts",
+]);
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const offenders: string[] = [];
@@ -154,10 +170,10 @@ for (const dir of ["app", "lib", "components", "i18n", "auth.ts", "auth-handlers
     const rel = path.relative(ROOT, f).split(path.sep).join("/");
     if (rel === "lib/sites.ts" || rel === "lib/db/schema.ts") continue;
     const src = strip(readFileSync(f, "utf8"));
-    if (rel !== "lib/auth/account-lookup.ts" && /users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
+    if (rel !== "lib/auth/account-lookup.ts" && !SITE4_SITE_READERS.has(rel) && /users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
     if (rel !== "lib/site-resolve.ts" && /SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
   }
 }
-assert.deepEqual(offenders, [], "users.site is read by account-lookup.ts only; SITE_HOSTS by site-resolve.ts only");
+assert.deepEqual(offenders, [], "users.site is read by account-lookup.ts and the SITE4 readers only; SITE_HOSTS by site-resolve.ts only");
 
 console.log("sites: ok");

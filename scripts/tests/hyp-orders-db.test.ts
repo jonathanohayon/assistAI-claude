@@ -11,6 +11,10 @@
 //      unreachable (never invoked), nothing written, no event; admin lets
 //      only an admin account through; a products order paid after the switch
 //      went back to off is activated normally;
+//   1c. PLAN_CHECKOUT (off by default; the legacy capture above runs with it
+//      on): unset / off refuses the legacy body 403 plan_checkout_off for
+//      tenant and admin, "admin" refuses a tenant, under every PRODUCT_ORDERS
+//      mode, with HYP unreachable, nothing written;
 //   2. the products body: refusals (4xx, nothing written; a sales / connect
 //      BASE refused even with every flag on), a client amount ignored, the
 //      lines + sum + SIGN params, add-ons behind their flags;
@@ -47,7 +51,7 @@ if (!url) {
 }
 const host = new URL(url).hostname;
 if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
-if (Object.keys(process.env).some((k) => /HYP|^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE)|OPENAI|REALTIME_API_KEY|EMAIL_FROM|ADMIN_ALERT|CAMPAIGN_DISPATCH|CLIENT_AGENT|PRODUCT_ORDERS|APP_URL/i.test(k))) {
+if (Object.keys(process.env).some((k) => /HYP|^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE)|OPENAI|REALTIME_API_KEY|EMAIL_FROM|ADMIN_ALERT|CAMPAIGN_DISPATCH|CLIENT_AGENT|PRODUCT_ORDERS|PLAN_CHECKOUT|APP_URL/i.test(k))) {
   throw new Error("refusing to run with provider env, HYP env or product flags set");
 }
 if (!(globalThis as { __hypOrdersHooks?: boolean }).__hypOrdersHooks) throw new Error("module hooks missing: run through scripts/hyp-orders-db.sh");
@@ -80,6 +84,10 @@ async function main() {
   const { captureLegacy } = await import("./fixtures/hyp-orders/legacy-capture");
 
   // ── 1. Legacy byte-identity ─────────────────────────────────────────
+  // The legacy checkout is closed unless PLAN_CHECKOUT allows it
+  // (lib/plan-checkout-switch.ts): the capture runs with it on; "off" is
+  // checked in 1b.
+  process.env.PLAN_CHECKOUT = "on";
   const capture = await captureLegacy();
   const text = JSON.stringify(capture, null, 2) + "\n";
   if (process.env.ORDERS_RECORD) {
@@ -108,6 +116,7 @@ async function main() {
     delete process.env.PRODUCT_ORDERS;
     assert.equal(again, fixture, `the legacy payment differs from the recorded fixture (PRODUCT_ORDERS=${mode})`);
   }
+  delete process.env.PLAN_CHECKOUT;
   // Sanity on what the fixture pins: no lines anywhere on a legacy order.
   for (const [k, v] of Object.entries(capture)) {
     const c = v as { signRequests: Array<Record<string, string>>; billingStats: { body: { payments: Array<Record<string, unknown>> } }; emails: unknown[] };
@@ -170,6 +179,28 @@ async function main() {
   const sent = () => g.__sentEmails ?? [];
   await db.execute(sql`UPDATE users SET role = 'admin' WHERE id = ${ADM}`);
 
+  // ── 1a. No usable public base → refused BEFORE anything is written or
+  // sent to HYP (it used to hand HYP "undefined/api/…": charged, never
+  // activated). The legacy body, as a trialing account would send it.
+  {
+    // The legacy checkout must be OPEN here (PLAN_CHECKOUT closes it first
+    // otherwise), so this section isolates the base check.
+    const saved = process.env.APP_URL;
+    delete process.env.APP_URL;
+    process.env.PLAN_CHECKOUT = "on";
+    as(R1);
+    const ordersBefore = (await orders(R1)).length;
+    const hypBefore = mock.hypRequests.length;
+    const r = await post({ plan: "global", period: "monthly", locale: "fr" });
+    assert.equal(r.status, 503, "no base → 503");
+    assert.deepEqual(r.body, { error: "payment_base_unavailable" });
+    assert.equal((await orders(R1)).length, ordersBefore, "no base → no order row");
+    assert.equal(mock.hypRequests.length, hypBefore, "no base → HYP never called");
+    process.env.APP_URL = saved;
+    delete process.env.PLAN_CHECKOUT;
+    console.log("ok: 1a. no public base → 503 payment_base_unavailable, no order row, HYP never called");
+  }
+
   // ── 1b. PRODUCT_ORDERS ──────────────────────────────────────────────
   const productBody = { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" };
   const disabled = { status: 400, body: { error: "product_orders_disabled" } };
@@ -210,6 +241,29 @@ async function main() {
     }
   }
   delete process.env.PRODUCT_ORDERS;
+  // PLAN_CHECKOUT unset / off (and "admin" for a tenant): the legacy body is
+  // refused 403 before anything, with HYP unreachable, under every
+  // PRODUCT_ORDERS mode.
+  const legacyBody = { plan: "global", period: "monthly", locale: "fr" };
+  for (const [pc, uids] of [
+    [undefined, [R1, ADM]],
+    ["off", [R1, ADM]],
+    ["admin", [R1]],
+  ] as const) {
+    if (pc === undefined) delete process.env.PLAN_CHECKOUT;
+    else process.env.PLAN_CHECKOUT = pc;
+    for (const po of [undefined, "on"]) {
+      if (po === undefined) delete process.env.PRODUCT_ORDERS;
+      else process.env.PRODUCT_ORDERS = po;
+      for (const uid of uids) {
+        as(uid);
+        assert.deepEqual(await post(legacyBody), { status: 403, body: { error: "plan_checkout_off" } }, `PLAN_CHECKOUT=${pc} PRODUCT_ORDERS=${po} ${uid === ADM ? "admin" : "tenant"}`);
+        gateCases++;
+      }
+    }
+  }
+  delete process.env.PLAN_CHECKOUT;
+  delete process.env.PRODUCT_ORDERS;
   globalThis.fetch = mockFetch;
   assert.equal(unreachableCalls, 0, "a refused products body invoked fetch (HYP)");
   assert.equal((await orders(R1)).length + (await orders(ADM)).length, 0, "a refused products body wrote an order");
@@ -240,7 +294,7 @@ async function main() {
   as(ADM);
   assert.equal((await post(productBody)).status, 200);
   assert.equal((await orders(ADM)).length, 2);
-  console.log(`  ✓ PRODUCT_ORDERS: ${gateCases} refusals (unset/off/unknown × tenant+admin, admin × tenant) with HYP unreachable: fetch never invoked, no order, no event, user untouched; admin → admin only; a products order paid after the switch went off is activated; on → everyone`);
+  console.log(`  ✓ PRODUCT_ORDERS + PLAN_CHECKOUT: ${gateCases} refusals (unset/off/unknown × tenant+admin, admin × tenant) with HYP unreachable: fetch never invoked, no order, no event, user untouched; admin → admin only; a products order paid after the switch went off is activated; on → everyone`);
 
   // ── 2. The products body: refusals ──────────────────────────────────
   as(null);
@@ -615,6 +669,7 @@ async function main() {
   assert.ok(mock.hypRequests.every((r) => r.params.Masof === "0000000001"));
   as(null);
   delete process.env.PRODUCT_ORDERS;
+  delete process.env.PLAN_CHECKOUT;
   console.log("hyp-orders DB: all passed");
   process.exit(0);
 }

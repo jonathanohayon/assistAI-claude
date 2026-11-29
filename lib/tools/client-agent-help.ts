@@ -24,19 +24,22 @@ export const EXAMPLE_CALL_ID = "3f9a1c2e7b4d8a60";
 
 /**
  * The worker's own values for a CALL (repo assistAI-claude-agent, read at
- * main 6998aa0). The worker isn't importable from web: these are copies,
- * pinned by scripts/tests/agent-help-page.test.ts with the same file:line.
- *   voice budget    src/brain-mode.ts:42 CLIENT_AGENT_VOICE_BUDGET_MS = TURN_BUDGET_MS
- *                   (src/agent-webhook.ts:29 = 2000), used at :216 and :256
- *   history cap     src/client-agent.ts:28 CLIENT_AGENT_HISTORY_TURNS = 6 (slice at :70)
- *   holding line    src/client-agent.ts:26 CLIENT_AGENT_STALL_MS = 700
- *                   (lead: tools/client-agent.ts:55-57; voice: src/brain-mode.ts:200-204)
- *   lead budget     src/client-agent.ts:24 CLIENT_AGENT_BUDGET_MS = 2500 (= the web test's)
+ * main c69543e, checked 2026-11-29). The worker isn't importable from web:
+ * these are copies, pinned by scripts/tests/agent-help-page.test.ts with the
+ * same file:line.
+ *   voice budget    src/brain-mode.ts:44 CLIENT_AGENT_VOICE_BUDGET_MS = TURN_BUDGET_MS
+ *                   (src/agent-webhook.ts:29 = 2000), used at :276 and :340
+ *   history cap     src/client-agent.ts:33 CLIENT_AGENT_HISTORY_TURNS = 6 (slice at :75)
+ *   holding line    src/stall-gate.ts:9 STALL_AFTER_MS = 1500, re-exported as
+ *                   src/client-agent.ts:31 CLIENT_AGENT_STALL_MS
+ *                   (lead: tools/client-agent.ts:79; voice: src/brain-mode.ts:261)
+ *   lead budget     src/client-agent.ts:25 CLIENT_AGENT_BUDGET_MS = 2500 (= the web test's)
  *   size limit      src/net/agent-post.ts:25 MAX_RESPONSE_BYTES = 64 KB (= the web test's)
  */
 export const WORKER_VOICE_BUDGET_MS = 2000;
 export const WORKER_HISTORY_TURNS = 6;
-export const WORKER_STALL_MS = 700;
+/** Mirrors the worker's src/stall-gate.ts:9 STALL_AFTER_MS = 1500 (main c69543e, checked 2026-11-29). */
+export const WORKER_STALL_MS = 1500;
 
 export const helpFacts = {
   header: CLIENT_AGENT_SIGNATURE_HEADER,

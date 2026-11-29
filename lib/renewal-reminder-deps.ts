@@ -19,6 +19,7 @@ const accountColumns = {
   email: users.email,
   role: users.role,
   locale: users.locale,
+  site: users.site,
   subscriptionStatus: users.subscriptionStatus,
   paidUntil: users.paidUntil,
 };
@@ -55,7 +56,7 @@ async function claim({ userId, periodEnd }: { userId: string; periodEnd: Date })
 export const renewalReminderDeps: RenewalReminderDeps = {
   switchValue: () => process.env.RENEWAL_REMINDER_EMAIL,
   now: () => new Date(),
-  origin: () => publicAppOrigin(process.env),
+  origin: (site) => publicAppOrigin(site, process.env),
   listCandidates,
   paidOrderLines: (userId) => paidOrderLines(userId),
   reread,

@@ -24,33 +24,6 @@
         "copyright": "© {year} Vox Tamara"
       }
     },
-    "home": {
-      "title": "Votre agent répond au téléphone.",
-      "lede": "Vous avez déjà un agent : un chatbot, un workflow n8n ou Make, un agent LLM maison. Vox Tamara lui donne une voix et un numéro de téléphone. Le temps de réponse est mesuré à chaque tour de chaque appel, et vous le lisez dans votre compte.",
-      "cta": "Créer un compte",
-      "secondary": "Voir le fonctionnement",
-      "limitsLabel": "Les limites du contrat",
-      "limitsHead": {
-        "key": "repère",
-        "value": "durée",
-        "meta": "réglable"
-      },
-      "limits": {
-        "hold": "Phrase d'attente",
-        "holdNote": "dite si votre agent n'a pas encore répondu",
-        "voice": "Limite de réponse",
-        "voiceNote": "si Tamara prête seulement sa voix",
-        "lead": "Limite de réponse",
-        "leadNote": "si Tamara mène la conversation",
-        "editable": "le texte",
-        "fixed": "fixe",
-        "holdValue": "1,5 s",
-        "voiceValue": "2 s",
-        "leadValue": "2,5 s"
-      },
-      "limitsCaptionLabel": "tabl. 1",
-      "limitsCaption": "Des limites fixées par le contrat, pas des temps mesurés."
-    },
     "kit": {
       "pill": {
         "online": "En ligne",
@@ -67,7 +40,314 @@
       "copyFailed": "Copie impossible. Sélectionnez la valeur à la main.",
       "dismiss": "Fermer la notification",
       "errorTitle": "Erreur",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "secretSet": "Défini",
+      "regenerate": "Régénérer",
+      "secretOnce": "Copiez-le maintenant : il ne sera plus affiché."
+    },
+    "labels": {
+      "fig": "fig. {n}",
+      "tabl": "tabl. {n}"
+    },
+    "pages": {
+      "how": {
+        "title": "Fonctionnement · Vox Tamara",
+        "description": "Comment Vox Tamara relie votre agent IA au téléphone : trois réglages, deux rôles, un POST signé et un JSON en retour.",
+        "rail": "Fonctionnement",
+        "h1": "Un POST signé par tour, une voix au téléphone",
+        "lede": "Vox Tamara ne remplace pas votre agent. Elle décroche, écoute et parle ; votre agent reçoit chaque tour en HTTPS et renvoie sa réponse."
+      },
+      "pricing": {
+        "title": "Tarifs · Vox Tamara",
+        "description": "Le prix d'un abonnement Vox Tamara : le premier agent et son numéro, puis chaque agent supplémentaire.",
+        "rail": "Tarifs",
+        "h1": "Un abonnement, un prix par agent supplémentaire",
+        "lede": "Chaque agent a son propre numéro. Le premier agent est compris dans l'abonnement."
+      }
+    },
+    "hero": {
+      "title": "Votre agent répond au téléphone.",
+      "lede": "Vous avez déjà un agent : un chatbot, un workflow n8n ou Make, un agent LLM maison. Vox Tamara lui donne une voix et un numéro de téléphone. Le temps de réponse est mesuré à chaque tour de chaque appel, et vous le lisez dans votre compte.",
+      "cta": "Créer un compte",
+      "contract": "Lire le contrat HTTP",
+      "limitLabel": "Ce que nous ne maîtrisons pas :",
+      "limit": "le temps de votre agent. Le délai d'un tour dépend d'abord de lui.",
+      "figCaption": "Les repères d'un tour, depuis l'envoi du POST. Ce sont les limites fixées par le contrat, pas des temps mesurés."
+    },
+    "limits": {
+      "start": "POST envoyé à votre agent",
+      "zero": "départ",
+      "hold": "phrase d'attente, si votre agent n'a pas encore répondu",
+      "holdValue": "1,5 s",
+      "voice": "limite de réponse si Tamara prête seulement sa voix",
+      "voiceValue": "2 s",
+      "lead": "limite de réponse si Tamara mène la conversation",
+      "leadValue": "2,5 s"
+    },
+    "tech": {
+      "rail": "Technologie",
+      "title": "Le trajet du signal, de l'oreille à la voix",
+      "intro": "Le moteur vocal temps réel travaille de voix à voix. Il n'y a pas de chaîne transcription, texte puis synthèse à traverser à chaque tour. La voix se choisit agent par agent.",
+      "pathLabel": "Trajet du signal pour un tour",
+      "stages": {
+        "caller": {
+          "name": "Appelant",
+          "sub": "n'importe quel téléphone",
+          "text": "Il compose le numéro de l'agent."
+        },
+        "network": {
+          "name": "Réseau téléphonique",
+          "sub": "SIP, numéro dédié",
+          "text": "Un numéro dédié par agent."
+        },
+        "noise": {
+          "name": "Réduction de bruit",
+          "sub": "audio de l'appelant",
+          "text": "Appliquée à l'audio de l'appelant avant le moteur."
+        },
+        "engine": {
+          "name": "Moteur vocal temps réel",
+          "sub": "de voix à voix",
+          "text": "Sans étape de transcription séparée : il écoute l'appelant et répond avec la voix de l'agent."
+        },
+        "agent": {
+          "name": "Votre agent",
+          "sub": "HTTPS, chez vous",
+          "text": "Il reçoit un POST signé HMAC-SHA256 et renvoie un JSON. Il ne déménage pas."
+        },
+        "voice": {
+          "name": "Voix",
+          "sub": "fr, he, en",
+          "text": "Français, hébreu ou anglais. Tamara suit la langue de l'appelant."
+        }
+      },
+      "caption": "Trajet du signal pour un tour : de l'appelant jusqu'à votre agent, puis de la voix de Tamara jusqu'à l'appelant.",
+      "hosting": "Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas)."
+    },
+    "how": {
+      "rail": "Fonctionnement",
+      "title": "Trois réglages, dans cet ordre",
+      "address": {
+        "title": "Donnez l'adresse",
+        "text": "Collez l'adresse HTTPS de votre agent. C'est là que Tamara envoie ses requêtes signées. Votre agent reste où il est, vous ne le réécrivez pas.",
+        "field": "adresse de l'agent"
+      },
+      "role": {
+        "title": "Choisissez le rôle",
+        "text": "Tamara mène la conversation et interroge votre agent quand il le faut, ou bien elle prête seulement sa voix à ses réponses.",
+        "selected": "choisi"
+      },
+      "call": {
+        "title": "Appelez le numéro",
+        "text": "L'agent reçoit son propre numéro. Composez-le : votre agent répond à voix haute."
+      },
+      "slotsLabel": "Les agents d'un compte",
+      "slotsCaption": "Un agent, un numéro. Jusqu'à {max} agents par compte, chacun avec son adresse, son numéro et son état.",
+      "slotsCaptionNone": "Un agent, un numéro. Chaque agent a son adresse, son numéro et son état.",
+      "free": "emplacement libre",
+      "agents": {
+        "orders": "agent-commandes",
+        "quotes": "agent-devis",
+        "support": "agent-support",
+        "trial": "agent-essai"
+      },
+      "more": "Les réglages, les deux rôles, le contrat et les délais en détail"
+    },
+    "roles": {
+      "lead": "Tamara mène la conversation",
+      "voice": "Tamara prête seulement sa voix"
+    },
+    "settings": {
+      "rail": "Réglages par agent",
+      "title": "Chaque agent a sa propre fiche",
+      "label": "Réglages d'un agent",
+      "head": {
+        "ref": "réf.",
+        "key": "réglage",
+        "value": "valeurs admises",
+        "meta": "modifiable"
+      },
+      "or": "ou",
+      "perAgent": "par agent",
+      "fixed": "fixe",
+      "assigned": "attribué",
+      "role": "Rôle",
+      "voice": "Voix",
+      "voiceValue": "une voix du catalogue",
+      "language": "Langue",
+      "languageNote": "puis Tamara suit celle de l'appelant",
+      "engine": "Moteur vocal",
+      "engineValue": "moteur vocal temps réel, de voix à voix",
+      "engineNote": "le même pour tous les agents du compte",
+      "hold": "Phrase d'attente",
+      "holdValue": "dite par Tamara dans la langue de l'appel",
+      "holdNote": "si votre agent n'a pas encore répondu après 1,5 s",
+      "limit": "Limite de réponse",
+      "limitLead": "si Tamara mène,",
+      "limitVoice": "si elle prête sa voix",
+      "number": "Numéro",
+      "numberValue": "un numéro dédié",
+      "numberNote": "il ne sert qu'à cet agent",
+      "secret": "Secret de signature",
+      "secretValue": "généré par agent",
+      "secretNote": "rotation à la demande",
+      "onOff": "Marche, arrêt",
+      "caption": "Le numéro est attribué. La phrase d'attente et la limite de réponse sont fixes : au téléphone, un silence de plus de 2,5 s s'entend.",
+      "side": "Deux agents du même compte peuvent avoir deux voix et deux rôles différents.",
+      "perAccount": "par compte"
+    },
+    "modes": {
+      "rail": "Les deux rôles",
+      "title": "Tamara mène, ou Tamara prête sa voix",
+      "leadText": "Elle accueille, relance et reformule. Quand il lui faut une réponse, elle la demande à votre agent dans le champ question.",
+      "voiceText": "Chaque phrase de l'appelant part chez votre agent dans le champ caller_said. Tamara prononce sa réponse mot pour mot.",
+      "leadLimit": "limite de réponse : 2,5 s",
+      "voiceLimit": "limite de réponse : 2 s",
+      "who": {
+        "caller": "appelant",
+        "toAgent": "vers l'agent",
+        "fromAgent": "de l'agent",
+        "tamara": "Tamara"
+      },
+      "lead": {
+        "caller": "Bonjour, ma commande au nom de Martin est-elle partie ?",
+        "question": "Statut de la commande de M. Martin ?",
+        "answer": "Expédiée hier, livraison jeudi.",
+        "tamara": "Oui, elle est partie hier. Vous la recevrez jeudi."
+      },
+      "voice": {
+        "caller": "Est-ce que vous livrez en Belgique ?",
+        "answer": "Oui, nous livrons en Belgique et au Luxembourg.",
+        "tamara": "Oui, nous livrons en Belgique et au Luxembourg."
+      }
+    },
+    "contract": {
+      "rail": "Le contrat",
+      "title": "Un POST signé, un JSON en retour",
+      "request": "requête, à chaque tour",
+      "requestMeta": "POST",
+      "response": "réponse attendue",
+      "responseMeta": "HTTP {status}, sous 2,5 s (2 s en voix seule)",
+      "verify": "vérifier la signature (Node)",
+      "verifyMeta": "avant JSON.parse",
+      "fieldsLabel": "Champs de la requête",
+      "fieldsCaption": "Champs de la requête. La signature porte sur le corps tel qu'il est reçu, octet pour octet : vérifiez-la avant de parser le JSON.",
+      "fieldsHead": {
+        "key": "champ",
+        "value": "contenu",
+        "meta": "type"
+      },
+      "fields": {
+        "call_id": {
+          "type": "chaîne, {hex} hex",
+          "text": "Identifiant de l'appel, le même à chaque tour."
+        },
+        "turn_id": {
+          "type": "entier",
+          "text": "Rang du tour dans l'appel."
+        },
+        "language": {
+          "type": "fr | en | he",
+          "text": "Langue parlée par l'appelant à ce tour."
+        },
+        "question": {
+          "type": "chaîne",
+          "text": "Ce que Tamara demande à votre agent."
+        },
+        "caller_said": {
+          "type": "chaîne",
+          "text": "La dernière phrase de l'appelant."
+        },
+        "history": {
+          "type": "tableau",
+          "text": "Les {turns} derniers tours de l'appel."
+        },
+        "signature": {
+          "type": "en-tête",
+          "text": "HMAC-SHA256 du corps brut, calculé avec le secret de l'agent."
+        }
+      },
+      "example": {
+        "question": "Statut de la commande de M. Martin ?",
+        "callerSaid": "Ma commande au nom de Martin est partie ?",
+        "prevUser": "Bonjour, j'appelle pour une commande.",
+        "prevAgent": "Bien sûr. À quel nom est-elle ?",
+        "answer": "Expédiée hier, livraison jeudi."
+      }
+    },
+    "pricing": {
+      "rail": "Tarifs",
+      "title": "{base} le premier agent, {extra} les suivants",
+      "titleNone": "Le prix d'un abonnement",
+      "perMonth": "par mois",
+      "unavailable": "Tarifs indisponibles pour le moment.",
+      "agent": "Agent connecté",
+      "number": "Numéro de téléphone",
+      "numberValue": "{n}, dédié",
+      "minutes": "Minutes d'appel incluses",
+      "minutesValue": "{minutes}, partagées",
+      "languages": "Langues",
+      "languagesValue": "fr, he, en",
+      "ladderLabel": "Prix par nombre d'agents",
+      "ladderHead": {
+        "key": "agents et numéros",
+        "value": "calcul",
+        "meta": "total par mois"
+      },
+      "max": "maximum par compte",
+      "ladderCaption": "Chaque agent supplémentaire coûte {extra} par mois, numéro inclus.",
+      "minutesShared": "{minutes} minutes incluses chaque mois, partagées entre tous vos agents.",
+      "overage": "Au-delà, {price} la minute, facturés sur la période suivante.",
+      "cta": "Créer un compte",
+      "login": "J'ai déjà un compte",
+      "overageClosed": "Au-delà des minutes incluses, vos agents restent joignables ; nous vous contactons pour adapter votre offre.",
+      "tableCaption": "{base} le premier agent, {extra} les suivants"
+    },
+    "end": {
+      "l1": "Collez l'adresse.",
+      "l2": "Choisissez le rôle.",
+      "l3": "Appelez le numéro.",
+      "text": "Votre agent garde son code et son hébergement. Vox Tamara lui ajoute une voix et un numéro.",
+      "cta": "Créer un compte",
+      "docs": "Lire la documentation"
+    },
+    "trial": {
+      "hero": "Essai gratuit : {days} jours ou {minutes} minutes, {agents, plural, one {# agent avec son numéro} other {# agents, chacun avec son numéro}}, sans carte.",
+      "full": "L'essai dure {days} jours ou {minutes} minutes d'appel, au premier des deux seuils atteint. Il comprend {agents, plural, one {# agent avec son numéro} other {# agents, chacun avec son numéro}}, et ne demande pas de carte."
+    },
+    "contractShort": {
+      "rail": "Le contrat",
+      "title": "Un POST signé, un JSON en retour",
+      "text": "À chaque tour, Tamara envoie à votre agent une requête POST signée HMAC-SHA256 avec la question et l'historique récent de l'appel. Votre agent répond par un JSON qui contient le champ answer, dans la limite du contrat.",
+      "link": "Lire le contrat HTTP complet"
+    },
+    "timing": {
+      "rail": "Les délais",
+      "title": "Ce que Tamara fait pendant l'attente",
+      "label": "Les délais d'un tour",
+      "head": {
+        "key": "repère",
+        "value": "délai depuis le POST",
+        "meta": "ce qui se passe"
+      },
+      "hold": "Phrase d'attente",
+      "holdWhat": "Tamara dit une courte phrase d'attente dans la langue de l'appel ; votre agent peut encore répondre.",
+      "voice": "Limite, Tamara prête sa voix",
+      "voiceWhat": "Sans réponse de votre agent, Tamara demande à l'appelant de répéter.",
+      "lead": "Limite, Tamara mène",
+      "leadWhat": "Sans réponse de votre agent, Tamara le dit à l'appelant et prend un message.",
+      "caption": "Les délais du contrat, comptés depuis l'envoi du POST. Ce sont des limites, pas des temps mesurés.",
+      "knownTitle": "limite à connaître",
+      "known": "2,5 s, c'est court pour un agent qui enchaîne plusieurs appels d'outils. Mesurez son temps de réponse avant de lui brancher un numéro. Ce délai ne se règle pas."
+    },
+    "pricingShort": {
+      "text": "Le premier agent et son numéro sont compris dans l'abonnement mensuel. Chaque agent supplémentaire, numéro compris, s'ajoute au même prix ; les minutes incluses sont partagées entre vos agents.",
+      "link": "Voir le détail des tarifs"
+    },
+    "activate": {
+      "text": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
+      "whatsapp": "Nous écrire sur WhatsApp",
+      "greeting": "Bonjour, j'ai une question sur Vox Tamara."
     },
     "help": {
       "meta": {

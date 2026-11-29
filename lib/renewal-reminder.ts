@@ -22,6 +22,8 @@
 
 import type { LogEvent } from "./logger";
 import type { OrderLine } from "./order-lines";
+import { accountSite, siteAppUrl, siteBaseUrl } from "./site-url";
+import type { Site } from "./sites";
 import { JERUSALEM_TZ } from "./tz";
 
 /** How many days before paid_until the reminder goes out. */
@@ -76,6 +78,8 @@ export type ReminderAccount = {
   locale: string | null;
   subscriptionStatus: string | null;
   paidUntil: Date | null;
+  /** users.site (SITE4): the link, the sender and the brand of the reminder. */
+  site: string;
 };
 
 /** Whether this account may get the reminder for its current paid_until, now. */
@@ -102,10 +106,13 @@ export function reminderLocale(raw: string | null | undefined): ReminderLocale {
   return short === "he" || short === "en" ? short : "fr";
 }
 
-/** The app's public origin: APP_URL, else the production domain. */
-export function publicAppOrigin(env: Record<string, string | undefined> = process.env): string {
-  const v = (env.APP_URL ?? "").trim().replace(/\/+$/, "");
-  return v || "https://aitamara.com";
+/**
+ * The public origin of the account's site (SITE4, lib/site-url.ts): with
+ * SITE_HOSTS unset, APP_URL, else the production domain, as before.
+ */
+export function publicAppOrigin(site: Site, env: Record<string, string | undefined> = process.env): string {
+  const v = (siteAppUrl(site, env) ?? "").trim().replace(/\/+$/, "");
+  return v || siteBaseUrl(site, env);
 }
 
 /** The billing page in the account's locale, on the app's public URL. */
@@ -119,7 +126,13 @@ export function formatStopDate(paidUntil: Date, locale: ReminderLocale): string 
   return new Intl.DateTimeFormat(tag, { timeZone: JERUSALEM_TZ, day: "numeric", month: "long", year: "numeric" }).format(paidUntil);
 }
 
-export type ReminderInput = { locale: ReminderLocale; paidUntil: Date; link: string };
+export type ReminderInput = {
+  locale: ReminderLocale;
+  paidUntil: Date;
+  link: string;
+  /** SITE4: the account's site (users.site): the sender and the brand. */
+  site: Site;
+};
 
 const escapeHtml = (s: string): string =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -148,8 +161,8 @@ export type RenewalReminderDeps = {
   /** The raw RENEWAL_REMINDER_EMAIL value, read at call time. */
   switchValue: () => string | undefined;
   now: () => Date;
-  /** The app's public origin for the billing link. */
-  origin: () => string;
+  /** The public origin of the account's site, for the billing link. */
+  origin: (site: Site) => string;
   /** Candidates: active, paid_until in the window, not admin (the runner re-checks). */
   listCandidates: (now: Date) => Promise<ReminderAccount[]>;
   /** The lines of the account's PAID multi-line orders. */
@@ -213,7 +226,8 @@ async function remindOne(deps: RenewalReminderDeps, a: ReminderAccount, now: Dat
   const locale = reminderLocale(fresh.locale);
   let r: { ok: boolean; error?: string };
   try {
-    r = await deps.send(fresh.email as string, { locale, paidUntil: periodEnd, link: reminderBillingUrl(locale, deps.origin()) });
+    const site = accountSite(fresh.site);
+    r = await deps.send(fresh.email as string, { locale, paidUntil: periodEnd, link: reminderBillingUrl(locale, deps.origin(site)), site });
   } catch (err) {
     r = { ok: false, error: `${errorClass(err)}:` };
   }

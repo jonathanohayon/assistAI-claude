@@ -34,7 +34,8 @@ export interface SignupDeps {
   /** `site`: the account is created on this site. */
   provision(input: { email: string; locale: string; passwordHash: string; door: Door; site: Site }): Promise<{ id: string }>;
   createCode(userId: string): Promise<{ ok: boolean; code?: string; reason?: string }>;
-  send(to: string, code: string, locale: string): Promise<VerificationSendResult>;
+  /** `site`: the new account's site (SITE4: the e-mail's sender and brand). */
+  send(to: string, code: string, locale: string, site: Site): Promise<VerificationSendResult>;
   log(ev: LogEvent): Promise<void>;
 }
 
@@ -92,7 +93,7 @@ export async function signupWithEmail(
   if (verif.ok && verif.code) {
     let sent: VerificationSendResult;
     try {
-      sent = await deps.send(email, verif.code, input.locale);
+      sent = await deps.send(email, verif.code, input.locale, site);
     } catch {
       sent = { ok: false, error: "exception" };
     }

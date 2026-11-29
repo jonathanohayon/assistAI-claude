@@ -1,0 +1,59 @@
+// Steps (C3 .steps): numbered steps, big display numeral (decorative; the
+// list order carries the number for screen readers), a heading, a text and an
+// optional specimen under it. Specimens (C3 .field / .radio / .num-big) are
+// PICTURES of the product's controls, not controls: they are not focusable.
+import type { ReactNode } from "react";
+
+export type Step = { title: ReactNode; text: ReactNode; specimen?: ReactNode };
+
+export function Steps({ items }: { items: readonly Step[] }) {
+  return (
+    <ol className="vx-steps">
+      {items.map((s, i) => (
+        <li key={i}>
+          <span className="vx-steps__k" aria-hidden="true">
+            {i + 1}
+          </span>
+          <div>
+            <h3>{s.title}</h3>
+            <p>{s.text}</p>
+          </div>
+          {s.specimen ? <div className="vx-steps__in">{s.specimen}</div> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A read-only value in a white field (C3 .field): label over a mono value. */
+export function SpecimenField({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="vx-specimen-field">
+      <small>{label}</small>
+      <span dir="ltr">{value}</span>
+    </span>
+  );
+}
+
+/** A choice list with one option selected (C3 .radio), as a picture. */
+export function SpecimenChoice({ options, selected, selectedLabel }: { options: readonly string[]; selected: number; selectedLabel: string }) {
+  return (
+    <ul className="vx-specimen-choice">
+      {options.map((o, i) => (
+        <li key={o} className={i === selected ? "vx-specimen-choice__on" : undefined}>
+          {o}
+          {i === selected ? <span className="vx-sr"> ({selectedLabel})</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A big mono value (C3 .num-big), e.g. a mock phone number. */
+export function SpecimenNumber({ children }: { children: ReactNode }) {
+  return (
+    <span className="vx-specimen-number" dir="ltr">
+      {children}
+    </span>
+  );
+}

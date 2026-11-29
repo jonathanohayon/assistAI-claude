@@ -15,6 +15,7 @@ import {
   yesterdayWindow,
   type DigestStats,
 } from "@/lib/owner-digest";
+import { accountSite, siteAppUrl } from "@/lib/site-url";
 import { sendWhatsApp } from "@/lib/whatsapp";
 
 export interface OwnerDigestRunResult {
@@ -88,6 +89,7 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
       businessName: users.displayName,
       ownerWhatsapp: agentConfigs.ownerWhatsapp,
       language: agentConfigs.primaryLanguage,
+      site: users.site,
     })
     .from(agentConfigs)
     .innerJoin(users, eq(users.id, agentConfigs.userId))
@@ -101,7 +103,6 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
     skippedAlreadySent: 0,
     failed: 0,
   };
-  const appUrl = process.env.APP_URL?.replace(/\/$/, "");
 
   for (const t of tenants) {
     try {
@@ -115,6 +116,8 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
         continue;
       }
       const language = t.language ?? "fr";
+      // SITE4: the link points at the tenant's own site (APP_URL, unchanged, with SITE_HOSTS unset).
+      const appUrl = siteAppUrl(accountSite(t.site))?.replace(/\/$/, "");
       const body = formatOwnerDigest(language, day, stats, {
         businessName: t.businessName ?? "",
         dashboardUrl: appUrl ? `${appUrl}/dashboard` : undefined,

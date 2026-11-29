@@ -199,6 +199,7 @@ async function main() {
       subscriptionPlan: "global",
       subscriptionStatus: "active",
       products: { base: "reception", addons: [] },
+      site: "reception",
     };
     const included = DEFAULT_PRODUCT_CATALOGUE.reception.EUR.minutes;
     const at80 = Math.floor(included * 60 * 0.8);

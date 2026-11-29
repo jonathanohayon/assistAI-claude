@@ -2,16 +2,20 @@ import createMiddleware from "next-intl/middleware";
 import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "./i18n/routing";
-import { resolveSite, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
+import { isSite, siteOrigin, type Site } from "./lib/sites";
+import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
 
 const intlMiddleware = createMiddleware(routing);
 // SITE3: Vox Tamara speaks French and English only (Hebrew later): its
 // locale is settled among those two, so a reception NEXT_LOCALE=he cookie or
 // an Accept-Language: he never sends a vox visitor to a /he it does not have.
-const VOX_LOCALES = ["fr", "en"] as const;
+// SITE5: adding "he" here (once vox speaks Hebrew) also retires the vox
+// /he → /fr redirect below, which only fires for a locale not in this list.
+export const VOX_LOCALES = ["fr", "en"] as const;
+const VOX_DEFAULT_LOCALE = "fr";
 const voxIntlMiddleware = createMiddleware({
   locales: VOX_LOCALES,
-  defaultLocale: "fr",
+  defaultLocale: VOX_DEFAULT_LOCALE,
   localePrefix: routing.localePrefix,
 });
 
@@ -92,6 +96,76 @@ function downstreamHeaders(request: NextRequest, resolved: ResolvedSite): Header
   return headers;
 }
 
+// ─── SITE5: host routing ────────────────────────────────────────────────
+// Every rule below needs a valid SITE_HOSTS and a request for an
+// allow-listed host (resolved.host); SITE_HOSTS unset → none fires (today).
+
+/** SITES_LIVE: a comma list of site ids whose own site is live (e.g. "vox"). Unset → none. */
+export function sitesLive(raw: string | undefined = process.env.SITES_LIVE): ReadonlySet<Site> {
+  const live = new Set<Site>();
+  for (const id of (raw ?? "").split(",")) {
+    const v = id.trim().toLowerCase();
+    if (isSite(v)) live.add(v);
+  }
+  return live;
+}
+
+// The reception pages that move to their own site once it is live.
+const MOVED_PAGES: Record<string, Site> = { connect: "vox", sales: "leads" };
+// [locale]/(connect|sales)[/rest], the locale optional (next-intl adds it).
+const MOVED_PATH = /^(?:\/(fr|he|en))?\/(connect|sales)(\/.*)?$/;
+// A reception locale prefix; on vox, the ones outside VOX_LOCALES (/he, /he/…) redirect.
+const VOX_MISSING_LOCALE = /^\/(fr|he|en)(\/.*)?$/;
+
+function redirectTo(location: string, status: 307 | 308) {
+  return applySecurityHeaders(NextResponse.redirect(location, status));
+}
+
+/**
+ * The SITE5 redirect for this request, or null:
+ *   1. a non-first host of its site (www.aitamara.com) → 308 to the site's
+ *      first host (siteOrigin), same path + query; never for a relayed request;
+ *   2. the vox site, a locale vox does not have (/he, /he/…) → ONE 307 to
+ *      /fr/… on the vox host, the rest of the path + query kept;
+ *   3. reception /connect and /sales → 308 to the vox / leads site, only when
+ *      that site is in SITES_LIVE and in SITE_HOSTS:
+ *        /<locale>/connect/<rest> → https://<vox>/<locale>/<rest>
+ *          (a locale vox lacks, he, becomes fr),
+ *        /connect/<rest> (no locale) → https://<vox>/<rest> (vox settles the locale),
+ *        /<locale>/sales/<rest> → https://<leads>/<locale>/<rest>, likewise.
+ */
+function site5Redirect(request: NextRequest, resolved: ResolvedSite): NextResponse | null {
+  const map = siteHostMap();
+  if (!map || !resolved.host) return null;
+  const { pathname, search } = request.nextUrl;
+
+  const first = map.hosts[resolved.site]?.[0];
+  if (resolved.origin && first !== resolved.host && !isRelayed(request.headers)) {
+    return redirectTo(`${resolved.origin}${pathname}${search}`, 308);
+  }
+
+  if (resolved.site === "vox") {
+    const m = VOX_MISSING_LOCALE.exec(pathname);
+    if (m && !(VOX_LOCALES as readonly string[]).includes(m[1])) {
+      return redirectTo(`https://${resolved.host}/${VOX_DEFAULT_LOCALE}${m[2] ?? ""}${search}`, 307);
+    }
+  }
+
+  if (resolved.site === "reception") {
+    const m = MOVED_PATH.exec(pathname);
+    const target = m ? MOVED_PAGES[m[2]] : undefined;
+    const origin = target && sitesLive().has(target) ? siteOrigin(target, map) : null;
+    if (m && target && origin) {
+      let locale = m[1];
+      if (locale && target === "vox" && !(VOX_LOCALES as readonly string[]).includes(locale)) locale = VOX_DEFAULT_LOCALE;
+      const rest = m[3] ?? "";
+      const path = locale ? `/${locale}${rest}` : rest || "/";
+      return redirectTo(`${origin}${path}${search}`, 308);
+    }
+  }
+  return null;
+}
+
 function notFound() {
   return applySecurityHeaders(new NextResponse(null, { status: 404 }));
 }
@@ -101,6 +175,8 @@ export default function middleware(request: NextRequest) {
   if (isVoxTreePath(pathname)) return notFound();
 
   const resolved = resolveSite(request.headers);
+  const moved = site5Redirect(request, resolved);
+  if (moved) return moved;
   const headers = downstreamHeaders(request, resolved);
   // next-intl copies request.headers into its own override, so it gets the
   // cleaned set through a request clone (same URL, same cookies).

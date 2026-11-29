@@ -30,7 +30,8 @@ export type DateLineKey =
   | "expiredOn"
   | "accessUntil"
   | "renewsOn"
-  | "activeUntilRenewBefore";
+  | "activeUntilRenewBefore"
+  | "activeUntilClosed";
 
 export interface RenewalView {
   /** Status line under the plan name; null = no line. `date` is an ISO string. */
@@ -87,4 +88,18 @@ export function renewTarget<P extends string>(
   fallbackPeriod: RenewalPeriod,
 ): { plan: P; period: RenewalPeriod } {
   return { plan: currentPlanKey, period: stats.period ?? fallbackPeriod };
+}
+
+/**
+ * The view while the plan checkout is closed (PLAN_CHECKOUT, decided on the
+ * server): no "Renew" button, and the "renew before that date" line becomes
+ * "your plan is active until {date}. To extend it, write to us". Every other
+ * line is unchanged. When the checkout is open the view is used as is.
+ */
+export function closedCheckoutView(view: RenewalView): RenewalView {
+  const dateLine =
+    view.dateLine?.key === "activeUntilRenewBefore"
+      ? { key: "activeUntilClosed" as const, date: view.dateLine.date }
+      : view.dateLine;
+  return { ...view, dateLine, renewButton: false };
 }

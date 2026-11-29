@@ -60,8 +60,8 @@ async function main() {
     for (const withPhone of [true, false]) {
       const phoneNumber = withPhone ? PHONE : null;
       const before = sentEmails.length;
-      const w = await sendTrialWarningEmail(TO, { phoneNumber, minutesLeft: 2880, locale });
-      const p = await sendTrialDeletedEmail(TO, { phoneNumber, locale });
+      const w = await sendTrialWarningEmail(TO, { phoneNumber, minutesLeft: 2880, locale, site: "reception" });
+      const p = await sendTrialDeletedEmail(TO, { phoneNumber, locale, site: "reception" });
       assert.ok(w.ok && p.ok, `${locale}: both sent to the fake client`);
       assert.equal(sentEmails.length, before + 2, `${locale}: two payloads recorded`);
       const [warning, paused] = sentEmails.slice(-2);

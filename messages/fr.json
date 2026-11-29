@@ -696,6 +696,7 @@
     "whatsappPlanDesc": "Connexion à votre propre Google Calendar et Google Sheets verrouillée.",
     "upgradeLink": "Passer à Globale ou Premium →",
     "trialExpired": "Votre essai est terminé : Tamara est en pause. Souscrivez pour la réactiver. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
+    "trialExpiredClosed": "Votre essai est terminé : Tamara est en pause. Le paiement en ligne ouvre bientôt : écrivez-nous pour la réactiver. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
     "trialRemainingMessage": "Essai gratuit : {label} restants",
     "trialSubscribeButton": "Souscrire",
     "tabCalendar": "Calendrier",
@@ -1751,6 +1752,7 @@
     "gatePerMonth": "/ mois",
     "gateBack": "Changer de formule",
     "gateLogout": "Se déconnecter",
+    "checkoutClosed": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
     "paymentSuccess": "Paiement réussi — votre abonnement est actif.",
     "paymentFailed": "Le paiement a échoué. Merci de réessayer.",
     "paymentCancelled": "Paiement annulé.",
@@ -1776,6 +1778,7 @@
     "statusExpired": "Expiré",
     "renewsOn": "Se renouvelle le {date}",
     "activeUntilRenewBefore": "Actif jusqu'au {date}. Pour continuer, renouvelez avant cette date.",
+    "activeUntilClosed": "Votre offre est active jusqu'au {date}. Pour la prolonger, écrivez-nous.",
     "renewButton": "Renouveler",
     "accessUntil": "Actif jusqu'au {date}",
     "trialEndsOn": "Essai gratuit jusqu'au {date}",
@@ -1818,7 +1821,8 @@
     "statusPaused": "En pause",
     "pausedSince": "En pause depuis le {date}",
     "gatePausedHeading": "Votre essai est terminé",
-    "gatePausedSubtitle": "Souscrivez pour réactiver Tamara. Vos réglages restent, et votre numéro est conservé 30 jours après la pause."
+    "gatePausedSubtitle": "Souscrivez pour réactiver Tamara. Vos réglages restent, et votre numéro est conservé 30 jours après la pause.",
+    "gatePausedSubtitleClosed": "Vos réglages restent, et votre numéro est conservé 30 jours après la pause."
   },
   "DashboardLogs": {
     "metaTitle": "Appels · Tamara",
@@ -1955,13 +1959,13 @@
   "Email": {
     "verification": {
       "subject": "Votre code de vérification : {code}",
-      "heading": "Votre code Tamara",
+      "heading": "Votre code {brand}",
       "intro": "Voici votre code à 4 chiffres pour valider votre adresse email.",
       "expiresLine": "Ce code expire dans 15 minutes.",
-      "ignoreLine": "Si vous n'avez pas créé de compte sur Tamara, ignorez ce message.",
-      "signature": "— L'équipe Tamara",
+      "ignoreLine": "Si vous n'avez pas créé de compte sur {brand}, ignorez ce message.",
+      "signature": "— L'équipe {brand}",
       "textIntro": "Bonjour,",
-      "textCodeBlock": "Voici votre code à 4 chiffres pour valider votre adresse email sur Tamara :"
+      "textCodeBlock": "Voici votre code à 4 chiffres pour valider votre adresse email sur {brand} :"
     },
     "subscriptionConfirmation": {
       "subject": "Paiement confirmé — {plan}",
@@ -1969,7 +1973,7 @@
       "heading": "Paiement réussi",
       "helloWithName": "Bonjour {name},",
       "helloNoName": "Bonjour,",
-      "intro": "Merci ! Votre paiement a bien été reçu et votre abonnement Tamara est désormais actif.",
+      "intro": "Merci ! Votre paiement a bien été reçu et votre abonnement {brand} est désormais actif.",
       "planLabel": "Formule",
       "periodLabel": "Facturation",
       "periodLabelText": "Facturation :",
@@ -1980,20 +1984,20 @@
       "includedHeading": "Ce qui est inclus",
       "ctaButton": "Accéder à mon tableau de bord",
       "footer": "Cet email est une confirmation de paiement. Vous pouvez gérer votre abonnement à tout moment depuis votre tableau de bord.",
-      "signature": "— L'équipe Tamara",
+      "signature": "— L'équipe {brand}",
       "linesHeading": "Votre commande",
       "addonLine": "{product} (option)",
       "overageLine": "Dépassement {product} — {minutes} min"
     },
     "notificationTest": {
-      "subject": "🔔 Test des notifications Tamara",
+      "subject": "🔔 Test des notifications {brand}",
       "eyebrow": "Test des notifications",
       "heading": "Vos notifications email sont OK ✓",
       "helloNoName": "Bonjour,",
       "hello": "Bonjour {name},",
-      "intro": "Ceci est un email de test envoyé depuis votre tableau de bord Tamara. Si vous lisez ce message, cela veut dire que les notifications email sont correctement configurées sur votre compte.",
+      "intro": "Ceci est un email de test envoyé depuis votre tableau de bord {brand}. Si vous lisez ce message, cela veut dire que les notifications email sont correctement configurées sur votre compte.",
       "confirm": "Vous recevrez désormais un récap email après chaque appel.",
-      "signature": "— L'équipe Tamara",
+      "signature": "— L'équipe {brand}",
       "footer": "Vous pouvez changer l'adresse ou désactiver les notifications email à tout moment depuis votre tableau de bord. Cet email est un simple message de service."
     },
     "contactCode": {
@@ -2012,11 +2016,11 @@
       "footer": "Vous recevez cet email car le récap d'appel par email est activé sur votre compte. Vous pouvez changer l'adresse ou le désactiver à tout moment depuis votre tableau de bord."
     },
     "trialWarning": {
-      "subjectMinutes": "⏰ Il vous reste {minutes} minutes d'essai Tamara",
-      "subjectHours": "⏰ Votre essai Tamara {warningDays, plural, =0 {se termine aujourd'hui} =1 {se termine demain} other {se termine dans # jours}}",
+      "subjectMinutes": "⏰ Il vous reste {minutes} minutes d'essai {brand}",
+      "subjectHours": "⏰ Votre essai {brand} {warningDays, plural, =0 {se termine aujourd'hui} =1 {se termine demain} other {se termine dans # jours}}",
       "heading": "⏰ Votre essai se termine bientôt",
-      "introHtml": "Votre essai gratuit <strong>Tamara</strong> {warningDays, plural, =0 {se termine <strong>aujourd'hui</strong>} =1 {se termine <strong>demain</strong>} other {se termine dans <strong># jours</strong>}}. Ensuite, Tamara est mise en pause : elle ne répond plus à vos appels.",
-      "introText": "Votre essai gratuit Tamara {warningDays, plural, =0 {se termine aujourd'hui} =1 {se termine demain} other {se termine dans # jours}}. Ensuite, Tamara est mise en pause : elle ne répond plus à vos appels.",
+      "introHtml": "Votre essai gratuit <strong>{brand}</strong> {warningDays, plural, =0 {se termine <strong>aujourd'hui</strong>} =1 {se termine <strong>demain</strong>} other {se termine dans <strong># jours</strong>}}. Ensuite, Tamara est mise en pause : elle ne répond plus à vos appels.",
+      "introText": "Votre essai gratuit {brand} {warningDays, plural, =0 {se termine aujourd'hui} =1 {se termine demain} other {se termine dans # jours}}. Ensuite, Tamara est mise en pause : elle ne répond plus à vos appels.",
       "warningBoxHtml": "Rien n'est supprimé : vos réglages restent, et {phoneLine} est <strong>conservé pendant {retentionDays, plural, one {# jour} other {# jours}}</strong> après la pause.",
       "phoneSpecific": "le numéro <strong>{phone}</strong>",
       "phoneGeneric": "votre numéro",
@@ -2027,20 +2031,20 @@
       "footerHtml": "Vous pouvez aussi réactiver Tamara à tout moment après la pause, depuis votre tableau de bord.",
       "phoneLineWithPhone": "Rien n'est supprimé : vos réglages restent, et votre numéro {phone} est conservé {retentionDays, plural, one {# jour} other {# jours}} après la pause.",
       "phoneLineGeneric": "Rien n'est supprimé : vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}} après la pause.",
-      "signature": "— L'équipe Tamara",
+      "signature": "— L'équipe {brand}",
       "textBullet": "{warningDays, plural, =0 {Aujourd'hui :} =1 {Demain :} other {Dans # jours :}}"
     },
     "trialDeleted": {
-      "subject": "Votre essai Tamara est terminé : Tamara est en pause",
+      "subject": "Votre essai {brand} est terminé : Tamara est en pause",
       "heading": "Tamara est en pause",
-      "introHtml": "Votre essai gratuit <strong>Tamara</strong> est terminé. Aucun plan n'a été activé : Tamara est donc en pause et ne répond plus à vos appels.",
-      "introText": "Votre essai gratuit Tamara est terminé. Aucun plan n'a été activé : Tamara est donc en pause et ne répond plus à vos appels.",
+      "introHtml": "Votre essai gratuit <strong>{brand}</strong> est terminé. Aucun plan n'a été activé : Tamara est donc en pause et ne répond plus à vos appels.",
+      "introText": "Votre essai gratuit {brand} est terminé. Aucun plan n'a été activé : Tamara est donc en pause et ne répond plus à vos appels.",
       "actionLine": "Activez un plan depuis votre tableau de bord, et Tamara répond de nouveau à vos appels :",
       "ctaButton": "Activer mon plan →",
       "footer": "Merci d'avoir essayé Tamara. Vous pouvez la réactiver à tout moment.",
       "phoneLineWithPhone": "Vos réglages et vos données restent. Votre numéro {phone} est conservé {retentionDays, plural, one {# jour} other {# jours}} : passé ce délai, il est libéré, mais votre compte reste.",
       "phoneLineGeneric": "Vos réglages et vos données restent. Votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}} : passé ce délai, il est libéré, mais votre compte reste.",
-      "signature": "— L'équipe Tamara"
+      "signature": "— L'équipe {brand}"
     },
     "welcome": {
       "subject": "🎉 Votre assistante Tamara est en ligne — {phone}",
@@ -2055,9 +2059,9 @@
       "trialLineActive": "Votre essai gratuit est actif.",
       "todoHeading": "À faire maintenant",
       "todoHeadingText": "À FAIRE MAINTENANT :",
-      "footerHtml": "Besoin d'aide ? Répondez directement à ce mail, on lit tout.<br/>— L'équipe Tamara",
+      "footerHtml": "Besoin d'aide ? Répondez directement à ce mail, on lit tout.<br/>— L'équipe {brand}",
       "footerText": "Besoin d'aide ? Répondez à ce mail.",
-      "signature": "— L'équipe Tamara",
+      "signature": "— L'équipe {brand}",
       "reco1Title": "1 · Testez votre assistante",
       "reco1Body": "Appelez le {phone} depuis votre téléphone et discutez avec elle comme avec un client. C'est le meilleur moyen de découvrir ce qu'elle sait faire.",
       "recoCalendarTitle": "{n} · Connectez Google Calendar",
@@ -2082,7 +2086,7 @@
     },
     "renewalReminder": {
       "subject": "Votre service s'arrête le {date}",
-      "body": "Votre service Tamara s'arrête le {date}. Renouvelez ici : {link}"
+      "body": "Votre service {brand} s'arrête le {date}. Renouvelez ici : {link}"
     }
   },
   "LiveTest": {

@@ -189,6 +189,7 @@ async function main() {
     fromNumber: "+15550100001",
     recapFeatureOn: true,
     transcriptEntries: 4,
+    site: "reception" as const,
   };
 
   // OFF / empty → never called, no query, no event.
@@ -220,7 +221,7 @@ async function main() {
   reset();
   assert.equal(await sendOwnerRecapEmailBestEffort({ ...base, cfg: on }), "sent");
   assert.equal(sends.length, 1, "on: called once");
-  assert.deepEqual(sends[0], ["owner@example.com", { forOwner: forOwner.en, fromNumber: "+15550100001", businessName: "Demo Salon", locale: "en" }]);
+  assert.deepEqual(sends[0], ["owner@example.com", { forOwner: forOwner.en, fromNumber: "+15550100001", businessName: "Demo Salon", locale: "en", site: "reception" }]);
   const sentRender = renderOwnerRecapEmail({ ...sends[0][1], locale: "en" }, stringsFor("en"));
   assert.ok(sentRender.text.includes(forOwner.en) && sentRender.text.trimEnd().endsWith("— Demo Salon"));
   assert.equal(logs.length, 1);

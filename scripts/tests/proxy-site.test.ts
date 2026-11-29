@@ -76,7 +76,8 @@ async function main() {
     getRedirectUrl(await call("/", "vox.aitamara.example.com", { "accept-language": "he", cookie: "NEXT_LOCALE=he" })),
     "https://vox.aitamara.example.com/fr",
   );
-  assert.equal(getRedirectUrl(await call("/he", "vox.aitamara.example.com")), "https://vox.aitamara.example.com/en/he");
+  // SITE5: /he on vox → /fr (scripts/tests/proxy-site5.test.ts covers the rule).
+  assert.equal(getRedirectUrl(await call("/he", "vox.aitamara.example.com")), "https://vox.aitamara.example.com/fr");
   // A public file on the vox host is served as is.
   {
     const res = await call("/icon.svg", "vox.aitamara.example.com");

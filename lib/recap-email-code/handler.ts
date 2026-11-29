@@ -34,6 +34,7 @@ import { CODE_TTL_MS, parseCodeInput, valueKey } from "@/lib/contact-code";
 import type { ConfirmCodeResult, ContactForCode } from "@/lib/contact-code-store";
 import { sanitizeProviderError } from "@/lib/email-test/policy";
 import type { LogEvent } from "@/lib/logger";
+import type { Site } from "@/lib/sites";
 import {
   RECAP_EMAIL_KIND,
   type RecapEmailCodeError,
@@ -62,7 +63,7 @@ export interface RecapEmailCodeDeps {
   generateSalt(): string;
   issue(input: { userId: string; kind: ContactKind; value: string; code: string; salt: string }): Promise<void>;
   drop(userId: string, kind: ContactKind, salt: string): Promise<void>;
-  send(to: string, opts: { code: string; locale?: string | null }): Promise<CodeSendResult>;
+  send(to: string, opts: { code: string; locale?: string | null; site: Site }): Promise<CodeSendResult>;
   confirm(userId: string, kind: ContactKind, code: string): Promise<ConfirmCodeResult>;
   log(ev: LogEvent): Promise<void>;
   /** Values to redact from logged provider errors. */
@@ -120,7 +121,7 @@ export async function handleSendRecapEmailCode(req: NextRequest, deps: RecapEmai
 
   let result: CodeSendResult;
   try {
-    result = await deps.send(contact.value, { code, locale: contact.locale });
+    result = await deps.send(contact.value, { code, locale: contact.locale, site: contact.site });
   } catch (e) {
     result = { ok: false, error: sanitizeProviderError(e, deps.secrets()) };
   }

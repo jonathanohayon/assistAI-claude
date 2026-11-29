@@ -11,8 +11,12 @@ import {
   currencyForLocale,
   pageLangFor,
 } from "@/lib/hyp";
+import { alertAdmins } from "@/lib/alerts";
 import { logEvent } from "@/lib/logger";
+import { accountSite } from "@/lib/site-url";
+import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
 import { createProductsOrder, type ProductsOrderBody } from "@/lib/order-create";
+import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { productOrdersAllowed, productOrdersMode } from "@/lib/product-orders-switch";
 import { resolvePrice } from "@/lib/plan-pricing";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
@@ -55,6 +59,19 @@ export async function POST(req: NextRequest) {
       const r = await createProductsOrder(guard.userId, raw as ProductsOrderBody);
       return NextResponse.json(r.body, { status: r.status });
     }
+    // PLAN_CHECKOUT gates the legacy checkout FIRST (real HYP terminal in
+    // production; unset = off): no plan validation, no pricing read, no order
+    // row, no event, no HYP call when it refuses. Same 403 for off and for a
+    // tenant under "admin". The role is read only in "admin" mode.
+    const checkoutMode = planCheckoutMode();
+    let checkoutAdmin = false;
+    if (checkoutMode === "admin") {
+      const [me] = await db.select({ role: users.role }).from(users).where(eq(users.id, guard.userId)).limit(1);
+      checkoutAdmin = me?.role === "admin";
+    }
+    if (!planCheckoutAllowed(checkoutMode, checkoutAdmin)) {
+      return NextResponse.json({ error: "plan_checkout_off" }, { status: 403 });
+    }
     const body = parsed.data;
     const { plan, period } = body;
 
@@ -71,6 +88,7 @@ export async function POST(req: NextRequest) {
         email: users.email,
         displayName: users.displayName,
         subscriptionPlan: users.subscriptionPlan,
+        site: users.site,
       })
       .from(users)
       .where(eq(users.id, guard.userId))
@@ -108,6 +126,15 @@ export async function POST(req: NextRequest) {
     // Montant résolu côté serveur depuis la grille admin (jamais du client).
     const pricing = await getPlanPricingMap();
     const amount = resolvePrice(pricing, plan, period, currency);
+
+    // No usable public base → refused BEFORE anything is written or sent to
+    // HYP (it used to hand HYP "undefined/api/…": charged, never activated).
+    // SITE4: on the PAYER's site, so a vox payer comes back to vox.
+    const base = paymentReturnBase(accountSite(user.site));
+    if (!base) {
+      void alertAdmins(PAYMENT_BASE_ALERT);
+      return NextResponse.json({ error: PAYMENT_BASE_UNAVAILABLE }, { status: 503 });
+    }
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
@@ -152,12 +179,9 @@ export async function POST(req: NextRequest) {
       .set({ deletionLockedUntil: new Date(now.getTime() + 2 * 60 * 60 * 1000) })
       .where(eq(users.id, guard.userId));
 
-    const base = process.env.APP_URL;
     // Succès ET annulation passent par le callback : il casse l'iframe vers le
     // top-level (le paiement tourne dans une iframe popup).
-    const successUrl = base + "/api/dashboard/hyp/callback?locale=" + locale;
-    const cancelUrl =
-      base + "/api/dashboard/hyp/callback?locale=" + locale + "&cancelled=1";
+    const { successUrl, cancelUrl } = hypReturnUrls(base, locale);
     const info = planByKey(plan).name + " (" + period + ")";
 
     const url = await createPaymentUrl({

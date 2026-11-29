@@ -58,6 +58,7 @@ const acct = (over: Partial<WarnAccount> = {}): WarnAccount => ({
   subscriptionPlan: "premium",
   subscriptionStatus: "active",
   products: REC,
+  site: "reception",
   ...over,
 });
 assert.equal(warnableAccount(acct()), true);
@@ -147,7 +148,7 @@ async function main() {
   assert.deepEqual(w.sent.map((s) => s.input.threshold), [80, 100, 80], "new period: 80 again");
   assert.equal(w.claims.size, 3);
   assert.equal(w.sent[0].to, A.email, "the account's own address");
-  assert.deepEqual(w.sent[1].input, { locale: "fr", entry: "reception", threshold: 100, usedMinutes: 200, includedMinutes: 200, overageRate: "0.39 €" });
+  assert.deepEqual(w.sent[1].input, { locale: "fr", entry: "reception", threshold: 100, usedMinutes: 200, includedMinutes: 200, overageRate: "0.39 €", site: "reception" });
 }
 // 150% on the first tick: both claimed, ONE email (for 100).
 {
@@ -224,7 +225,7 @@ const stringsFor = (locale: WarningLocale): WarningStrings => {
 const subjects = new Set<string>();
 for (const locale of ["fr", "he", "en"] as const) {
   for (const threshold of [80, 100] as const) {
-    const m = renderUsageWarningEmail({ locale, entry: "sales", threshold, usedMinutes: 321, includedMinutes: 400, overageRate: "1.9 ₪" }, stringsFor(locale), navNames(locale));
+    const m = renderUsageWarningEmail({ locale, entry: "sales", threshold, usedMinutes: 321, includedMinutes: 400, overageRate: "1.9 ₪", site: "reception" }, stringsFor(locale), navNames(locale));
     for (const part of [m.subject, m.text, m.html]) assert.doesNotMatch(part, /\{\w+\}/, `${locale} ${threshold}: no placeholder left`);
     assert.match(m.text, /321/);
     assert.match(m.text, /400/);
@@ -237,15 +238,15 @@ for (const locale of ["fr", "he", "en"] as const) {
 }
 assert.equal(subjects.size, 6, "six distinct subjects (3 locales × 2 thresholds)");
 {
-  const en = renderUsageWarningEmail({ locale: "en", entry: "reception", threshold: 80, usedMinutes: 160, includedMinutes: 200, overageRate: "0.39 €" }, stringsFor("en"), navNames("en"));
+  const en = renderUsageWarningEmail({ locale: "en", entry: "reception", threshold: 80, usedMinutes: 160, includedMinutes: 200, overageRate: "0.39 €", site: "reception" }, stringsFor("en"), navNames("en"));
   assert.equal(en.subject, "You have used 80% of your \"Receptionist\" minutes");
-  const he = renderUsageWarningEmail({ locale: "he", entry: "reception", threshold: 100, usedMinutes: 200, includedMinutes: 200, overageRate: "1.5 ₪" }, stringsFor("he"), navNames("he"));
+  const he = renderUsageWarningEmail({ locale: "he", entry: "reception", threshold: 100, usedMinutes: 200, includedMinutes: 200, overageRate: "1.5 ₪", site: "reception" }, stringsFor("he"), navNames("he"));
   assert.match(he.subject, /פקידת קבלה/);
-  const connect = renderUsageWarningEmail({ locale: "fr", entry: "connect", threshold: 80, usedMinutes: 80, includedMinutes: 100, overageRate: "0.39 €" }, stringsFor("fr"), navNames("fr"));
+  const connect = renderUsageWarningEmail({ locale: "fr", entry: "connect", threshold: 80, usedMinutes: 80, includedMinutes: 100, overageRate: "0.39 €", site: "reception" }, stringsFor("fr"), navNames("fr"));
   assert.equal(connect.subject, "Vous avez utilisé 80 % des minutes de l'offre « Connecter vos agents »", "connect: named by DashboardNav.connect");
-  const sales = renderUsageWarningEmail({ locale: "fr", entry: "sales", threshold: 100, usedMinutes: 400, includedMinutes: 400, overageRate: "0.39 €" }, stringsFor("fr"), navNames("fr"));
+  const sales = renderUsageWarningEmail({ locale: "fr", entry: "sales", threshold: 100, usedMinutes: 400, includedMinutes: 400, overageRate: "0.39 €", site: "reception" }, stringsFor("fr"), navNames("fr"));
   assert.equal(sales.subject, "Vous avez utilisé toutes les minutes de l'offre « Centre d'appels »", "sales: named by DashboardNav.sales");
-  const html = renderUsageWarningEmail({ locale: "fr", entry: "connect", threshold: 80, usedMinutes: 80, includedMinutes: 100, overageRate: "<b>" }, stringsFor("fr"), navNames("fr")).html;
+  const html = renderUsageWarningEmail({ locale: "fr", entry: "connect", threshold: 80, usedMinutes: 80, includedMinutes: 100, overageRate: "<b>", site: "reception" }, stringsFor("fr"), navNames("fr")).html;
   assert.ok(!html.includes("<b>") && html.includes("&lt;b&gt;"), "values are HTML-escaped");
 }
 console.log("ok: FR / HE / EN copy");

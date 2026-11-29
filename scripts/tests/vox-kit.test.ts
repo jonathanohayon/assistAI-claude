@@ -30,6 +30,7 @@ import { Menu } from "../../components/vox/Menu";
 import { menuKey } from "../../components/vox/menu-keys";
 import { Panel, PanelRow } from "../../components/vox/Panel";
 import { Pill, pillLook, PILL_STATES } from "../../components/vox/Pill";
+import { SecretField } from "../../components/vox/SecretField";
 import { swapLocale, voxHref } from "../../components/vox/routes";
 import { SkipLink, VoxFooter, VoxHeader } from "../../components/vox/Shell";
 import { SpecTable } from "../../components/vox/SpecTable";
@@ -186,12 +187,14 @@ const kit = (): ReactNode[] => [
   h(Toast, { key: 19, tone: "info" }, "i"),
   h(ToastProvider, { key: 20 }, "x"),
   h(EmptyState, { key: 21, title: "E", action: "a" }, "body"),
+  h(SecretField, { key: 22, state: "set", label: "S", onRegenerate: noop }),
+  h(SecretField, { key: 23, state: "revealed", label: "S", value: "whsec_mock_0000" }),
 ];
 const K = (l: VoxLocale) => VOX_MESSAGES[l].Vox.kit;
 for (const locale of VOX_LOCALES) {
   const html = render(locale, kit());
   assert.doesNotMatch(html, /Vox\.(kit|shell|home)\.|MISSING_MESSAGE/, `${locale}: no missing message`);
-  for (const word of [K(locale).copy, K(locale).close, K(locale).dismiss, K(locale).errorTitle, K(locale).switchOn, K(locale).switchOff, K(locale).notifications]) {
+  for (const word of [K(locale).copy, K(locale).close, K(locale).dismiss, K(locale).errorTitle, K(locale).switchOn, K(locale).switchOff, K(locale).notifications, K(locale).secretSet, K(locale).regenerate]) {
     assert.ok(html.includes(word), `${locale}: renders "${word}"`);
   }
   for (const look of ["online", "off", "unreachable", "setup_incomplete", "check"] as const) {
@@ -239,7 +242,8 @@ assert.equal(pill("setup_incomplete"), '<span class="vx-pill vx-pill--setup_inco
 for (const unknown of ["unknown", "degraded", null]) {
   assert.equal(pill(unknown), '<span class="vx-pill vx-pill--check" data-state="check">À vérifier</span>');
 }
-assert.match(render("en", h(Pill, { state: "whatever" })), />To check<\/span>$/);
+assert.match(render("en", h(Pill, { state: "whatever" })), />Check needed<\/span>$/);
+assert.match(render("en", h(Pill, { state: "setup_incomplete" })), />Setup needed<\/span>$/);
 // Shapes, not colour alone: each look has its own border style or dot.
 const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
 assert.match(block(".vx-pill--online"), /background: var\(--vx-signal\)/);

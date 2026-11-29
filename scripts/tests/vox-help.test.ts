@@ -27,13 +27,13 @@ import {
   EXAMPLE_SECRET,
   RESPONSE_FIELD,
   TEST_RATE_LIMIT,
-  VOX_HOLD_MS,
   formatSeconds,
   voxHelpFacts,
   voxRawBody,
   voxServerText,
   type VoxHelpFacts,
 } from "../../app/vox-site/[locale]/aide/help-contract";
+import { VOX_CONTRACT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
@@ -207,19 +207,18 @@ async function main() {
     assert.deepEqual((exampleRequestBody("fr", words("fr")).history as { role: string }[]).map((x) => x.role), ["user", "agent"]);
   });
 
-  // Worker-only values (repo assistAI-claude-agent; not importable from web).
-  await test("worker values the page shows, pinned with their source", () => {
-    // src/stall-gate.ts:9 STALL_AFTER_MS = 1500; src/client-agent.ts:31 CLIENT_AGENT_STALL_MS = STALL_AFTER_MS
-    assert.equal(VOX_HOLD_MS, 1500);
+  // The worker-only values (hold, voice budget, history, size) are pinned to
+  // the worker by their owners (contract-facts.ts via vox-pages.test.ts, and
+  // agent-help-page.test.ts): this page only proves it shows those modules' values.
+  await test("worker-mirrored values come from their one owner", () => {
     assert.equal(voxHelpFacts.holdMs, VOX_HOLD_MS);
-    // src/brain-mode.ts:44 CLIENT_AGENT_VOICE_BUDGET_MS = TURN_BUDGET_MS; src/agent-webhook.ts:29 TURN_BUDGET_MS = 2000
-    assert.equal(WORKER_VOICE_BUDGET_MS, 2000);
-    // src/client-agent.ts:25 CLIENT_AGENT_BUDGET_MS = 2500 (= the web test's budget)
-    assert.equal(CLIENT_AGENT_TEST_BUDGET_MS, 2500);
-    // src/client-agent.ts:33 CLIENT_AGENT_HISTORY_TURNS = 6
-    assert.equal(WORKER_HISTORY_TURNS, 6);
-    // src/net/agent-post.ts:25 MAX_RESPONSE_BYTES = 64 * 1024
-    assert.equal(CLIENT_AGENT_TEST_MAX_BYTES, 64 * 1024);
+    assert.equal(voxHelpFacts.holdMs / 1000, VOX_LIMITS.holdSeconds);
+    assert.equal(voxHelpFacts.voiceBudgetMs / 1000, VOX_LIMITS.voiceSeconds);
+    assert.equal(voxHelpFacts.leadBudgetMs / 1000, VOX_LIMITS.leadSeconds);
+    assert.equal(voxHelpFacts.historyTurns, VOX_CONTRACT.historyTurns);
+    assert.equal(voxHelpFacts.callIdLength, VOX_CONTRACT.callIdHex);
+    assert.equal(voxHelpFacts.header, VOX_CONTRACT.header);
+    assert.equal(WORKER_HISTORY_TURNS, VOX_CONTRACT.historyTurns);
   });
 
   await test("the Tester rate limit is the route's", () => {
@@ -229,15 +228,6 @@ async function main() {
     assert.deepEqual({ count: Number(m![1]), minutes: Number(m![2]) }, TEST_RATE_LIMIT);
     // The test signs with the agent's secret (lib/connectors/write.ts testConnector).
     assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang \}\)/);
-  });
-
-  await test("the home's limits (V0, typed in its copy) equal the contract", () => {
-    for (const l of VOX_LOCALES) {
-      const lim = VOX_MESSAGES[l].Vox.home.limits;
-      assert.equal(lim.holdValue, formatSeconds(l, VOX_HOLD_MS), `${l} hold`);
-      assert.equal(lim.voiceValue, formatSeconds(l, WORKER_VOICE_BUDGET_MS), `${l} voice`);
-      assert.equal(lim.leadValue, formatSeconds(l, CLIENT_AGENT_TEST_BUDGET_MS), `${l} lead`);
-    }
   });
 
   // ── 2. Copy: parity, no retyped constant, real names only ──────────────────
@@ -309,7 +299,7 @@ async function main() {
       assert.deepEqual([...secs].sort(), [formatSeconds(l, VOX_HOLD_MS), formatSeconds(l, WORKER_VOICE_BUDGET_MS), formatSeconds(l, CLIENT_AGENT_TEST_BUDGET_MS)].sort());
       assert.doesNotMatch(t, /\d\s?ms\b/);
       for (const u of t.match(/https?:\/\/[^\s"<]+/g) ?? []) assert.equal(u, EXAMPLE_AGENT_URL, `only the mock address: ${u}`);
-      assert.ok(t.includes(EXAMPLE_SECRET) && EXAMPLE_SECRET.startsWith("whsec_mock_"), "mock secret");
+      assert.ok(t.includes(EXAMPLE_SECRET) && EXAMPLE_SECRET.startsWith("mock-secret-"), "mock secret");
       assert.doesNotMatch(t, OTHER_SITES);
       assert.doesNotMatch(t, CONNECTORS);
     });
