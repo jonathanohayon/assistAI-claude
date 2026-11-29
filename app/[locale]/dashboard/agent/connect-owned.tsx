@@ -43,8 +43,8 @@ export function ConnectOwnedView({ title, trialNote, showClientAgent, asUserId =
             extraPrice={connectors.extraPrice}
             basePrice={connectors.basePrice}
             now={connectors.now}
-            asUserId={asUserId}
             showAdminLabel={showAdminLabel}
+            asUserId={asUserId}
           />
         ) : (
           <ClientAgentBrick asUserId={asUserId} />
