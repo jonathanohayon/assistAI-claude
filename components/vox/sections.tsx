@@ -141,7 +141,7 @@ export function SettingsSection({ locale, n, tabl, flush = true }: Props & { tab
     { key: t("settings.voice"), value: t("settings.voiceValue"), meta: per },
     { key: t("settings.language"), value: <><span dir="ltr">fr{bar}he{bar}en</span> <em>{t("settings.languageNote")}</em></>, meta: per },
     { key: t("settings.engine"), value: <>{t("settings.engineValue")} <em>{t("settings.engineNote")}</em></>, meta: per },
-    { key: t("settings.hold"), value: <>{t("settings.holdValue")} <em>{t("settings.holdNote")}</em></>, meta: per },
+    { key: t("settings.hold"), value: <>{t("settings.holdValue")} <em>{t("settings.holdNote")}</em></>, meta: t("settings.fixed"), fixed: true },
     {
       key: t("settings.limit"),
       value: <>{t("limits.leadValue")} <em>{t("settings.limitLead")}</em> {t("limits.voiceValue")} <em>{t("settings.limitVoice")}</em></>,

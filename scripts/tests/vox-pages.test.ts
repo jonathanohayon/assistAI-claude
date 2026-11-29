@@ -25,12 +25,12 @@ import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
 import { loadVoxPricing } from "../../app/vox-site/[locale]/pricing-source";
 import PricingPage, { generateMetadata as pricingMeta } from "../../app/vox-site/[locale]/tarifs/page";
-import { VOX_CONTRACT, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { VOX_CONTRACT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { limitPosition, LimitRule } from "../../components/vox/LimitRule";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { formatVoxMoney, voxPricing, type VoxPricingRow } from "../../components/vox/pricing";
-import { HowSection, PricingSection } from "../../components/vox/sections";
+import { HowSection, PricingSection, SettingsSection } from "../../components/vox/sections";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { WORKER_VOICE_BUDGET_MS } from "../../lib/tools/client-agent-help";
 import { CLIENT_AGENT_TEST_BUDGET_MS } from "../../lib/tools/client-agent-test";
@@ -109,7 +109,23 @@ async function main() {
   // ── 2. The contract facts on the page are the code's ─────────────────────
   assert.equal(VOX_LIMITS.leadSeconds, CLIENT_AGENT_TEST_BUDGET_MS / 1000);
   assert.equal(VOX_LIMITS.voiceSeconds, WORKER_VOICE_BUDGET_MS / 1000);
-  assert.equal(VOX_LIMITS.holdSeconds, 1.5, "the holding line limit (VP contract value)");
+  // The worker's src/stall-gate.ts:9 STALL_AFTER_MS = 1500 (pinned here: the worker is not importable).
+  assert.equal(VOX_HOLD_MS, 1500, "the holding line delay = the worker's");
+  assert.equal(VOX_LIMITS.holdSeconds, VOX_HOLD_MS / 1000);
+  // The holding line's TEXT is fixed per call language (worker agent-webhook.ts:38):
+  // no copy may present it as a setting, and its settings row reads "fixe".
+  const EDITABLE = /modifiable|réglable|personnalis|votre texte|your text|editable|adjustable|changeable|customi[sz]|configur/i;
+  for (const l of VOX_LOCALES) {
+    const S = VOX_MESSAGES[l].Vox.settings;
+    for (const v of [S.hold, S.holdValue, S.holdNote, VOX_MESSAGES[l].Vox.limits.hold]) assert.doesNotMatch(v, EDITABLE, `${l}: the holding line is not editable: ${v}`);
+    const holdRow = inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })).match(/<tr><td class="vx-spec__ref">R5<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
+    assert.ok(holdRow.includes(S.hold.replace(/'/g, "&#x27;")), `${l}: R5 is the holding line`);
+    assert.match(holdRow, new RegExp(`<td class="vx-spec__m vx-spec__fixed">${S.fixed}</td></tr>$`), `${l}: R5 reads fixed`);
+  }
+  // Mutants: the old copy is caught.
+  for (const bad of ["votre texte", "your text", "le texte est modifiable", "réglable : le texte"]) assert.match(bad, EDITABLE, `editable mutant caught: ${bad}`);
+  // No input for the holding line in any vox component (specimens included).
+  for (const s of sources) assert.doesNotMatch(s.src, /hold(?:ing)?[-_ ]?(?:phrase|line)[^\n]*<(?:input|textarea|Input|Field)\b|<(?:input|textarea|Input|Field)\b[^\n]*hold/i, `${s.file}: no holding-line input`);
   const parse = (v: string) => Number(v.replace(/\s+s$/, "").replace(",", "."));
   for (const l of VOX_LOCALES) {
     const L = VOX_MESSAGES[l].Vox.limits;

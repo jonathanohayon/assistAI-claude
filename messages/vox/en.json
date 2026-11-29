@@ -175,8 +175,8 @@
       "engineValue": "a real-time engine",
       "engineNote": "among several providers",
       "hold": "Holding line",
-      "holdValue": "your text",
-      "holdNote": "said after 1.5 s without an answer from the agent",
+      "holdValue": "said by Tamara in the call's language",
+      "holdNote": "if your agent has not answered after 1.5 s",
       "limit": "Response limit",
       "limitLead": "when Tamara leads,",
       "limitVoice": "when she lends her voice",
@@ -187,7 +187,7 @@
       "secretValue": "generated per agent",
       "secretNote": "rotated on demand",
       "onOff": "On, off",
-      "caption": "The number is assigned. The response limit is the only setting we keep fixed: on the phone, a silence longer than 2.5 s is heard.",
+      "caption": "The number is assigned. The holding line and the response limit are fixed: on the phone, a silence longer than 2.5 s is heard.",
       "side": "Two agents of the same account can have two voices, two engines and two different roles."
     },
     "modes": {

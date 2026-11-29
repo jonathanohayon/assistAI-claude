@@ -5,8 +5,7 @@
 // components import this module.
 //
 // The three limits shown everywhere are the contract's, never measurements
-// (launch gate 5). The holding line's 1,5 s is the VP's contract value (C3,
-// tokens v1 §13); the copy carries its formatted text and a test pins the
+// (launch gate 5); the copy carries their formatted text and a test pins the
 // copy to these numbers.
 import {
   CLIENT_AGENT_REQUEST_FIELDS,
@@ -18,9 +17,19 @@ import {
   type ExampleWords,
 } from "@/lib/tools/client-agent-help";
 
+/**
+ * When Tamara says the holding line if the agent has not answered yet. The
+ * worker's own value (repo assistAI-claude-agent, origin/main):
+ * src/stall-gate.ts:9 STALL_AFTER_MS = 1500, used by src/client-agent.ts:31.
+ * lib/tools/client-agent-help.ts WORKER_STALL_MS (700) is stale and fixed in
+ * a separate PR, so this module does not read it. The phrase's TEXT is fixed
+ * per call language (worker src/agent-webhook.ts:38): it is not a setting.
+ */
+export const VOX_HOLD_MS = 1500;
+
 export const VOX_LIMITS = {
   /** Tamara says the holding line when the agent has not answered yet. */
-  holdSeconds: 1.5,
+  holdSeconds: VOX_HOLD_MS / 1000,
   /** Response limit when Tamara only lends her voice. */
   voiceSeconds: helpFacts.voiceBudgetSeconds,
   /** Response limit when Tamara leads the conversation. */

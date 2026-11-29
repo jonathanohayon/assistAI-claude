@@ -175,8 +175,8 @@
       "engineValue": "un moteur temps réel",
       "engineNote": "parmi plusieurs fournisseurs",
       "hold": "Phrase d'attente",
-      "holdValue": "votre texte",
-      "holdNote": "dit après 1,5 s sans réponse de l'agent",
+      "holdValue": "dite par Tamara dans la langue de l'appel",
+      "holdNote": "si votre agent n'a pas encore répondu après 1,5 s",
       "limit": "Limite de réponse",
       "limitLead": "si Tamara mène,",
       "limitVoice": "si elle prête sa voix",
@@ -187,7 +187,7 @@
       "secretValue": "généré par agent",
       "secretNote": "rotation à la demande",
       "onOff": "Marche, arrêt",
-      "caption": "Le numéro est attribué. La limite de réponse est le seul réglage que nous gardons fixe : au téléphone, un silence de plus de 2,5 s s'entend.",
+      "caption": "Le numéro est attribué. La phrase d'attente et la limite de réponse sont fixes : au téléphone, un silence de plus de 2,5 s s'entend.",
       "side": "Deux agents du même compte peuvent avoir deux voix, deux moteurs et deux rôles différents."
     },
     "modes": {
