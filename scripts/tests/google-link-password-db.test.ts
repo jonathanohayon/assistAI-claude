@@ -172,7 +172,7 @@ async function main() {
   assert.equal((await userRow("victim@example.com")).password_hash, "", "cleared hash not overwritten by a sign-up");
   // Even a sign-up racing past the lookup cannot overwrite: the insert hits the unique email.
   await assert.rejects(
-    signupDeps.provision({ email: "victim@example.com", locale: "en", passwordHash: hashP, door: "reception" }),
+    signupDeps.provision({ email: "victim@example.com", locale: "en", passwordHash: hashP, door: "reception", site: "reception" }),
     "a direct insert on an existing email fails",
   );
   assert.equal((await userRow("victim@example.com")).password_hash, "", "still not overwritten");

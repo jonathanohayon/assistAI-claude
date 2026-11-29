@@ -21,12 +21,13 @@
 
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import type { Site } from "@/lib/sites";
 import {
   DAY_MS,
   GLOBAL_ACCOUNT_ID,
   HOUR_MS,
   isPlausibleEmail,
-  limiterKey,
+  addressLimiterKey,
   normaliseEmail,
   RESEND_ADDRESS_BUCKET,
   RESEND_COOLDOWN_BUCKET,
@@ -53,7 +54,10 @@ export interface VerificationSendResult {
 
 export interface ResendDeps {
   consume: ConsumeRateLimit;
-  findUser(email: string): Promise<{ id: string; emailVerified: boolean; locale: string | null } | null>;
+  /** The site of this request (lib/auth/account-lookup.ts currentSite). */
+  site(): Promise<Site>;
+  /** The account of `email` on `site` only. */
+  findUser(email: string, site: Site): Promise<{ id: string; emailVerified: boolean; locale: string | null } | null>;
   /** createEmailVerification (keeps its own 60 s DB cooldown). */
   createCode(userId: string): Promise<{ ok: boolean; code?: string; reason?: string; cooldownSeconds?: number }>;
   send(to: string, code: string, locale: string | null): Promise<VerificationSendResult>;
@@ -82,7 +86,8 @@ const ACCEPTED: HandlerResponse = { status: 200, body: { ok: true } };
 export async function handleResendVerification(body: unknown, deps: ResendDeps): Promise<HandlerResponse> {
   const email = normaliseEmail(body && typeof body === "object" ? (body as { email?: unknown }).email : undefined);
   if (!isPlausibleEmail(email)) return fail("invalid_email", 400);
-  const key = limiterKey(email);
+  const site = await deps.site();
+  const key = addressLimiterKey(site, email);
 
   // Limits, in this order: a double tap does not burn a daily slot, and
   // requests refused for one address do not eat into the route-wide ceiling.
@@ -127,7 +132,7 @@ export async function handleResendVerification(body: unknown, deps: ResendDeps):
     return fail("rate_limited", 429);
   }
 
-  const user = await deps.findUser(email);
+  const user = await deps.findUser(email, site);
   if (!user || user.emailVerified) return ACCEPTED;
 
   const userId = user.id;

@@ -134,13 +134,12 @@ assert.equal(users.site.default, "reception");
 // The global e-mail unique stays until SITE9.
 assert.equal(users.email.isUnique, true);
 
-// ── Inert: nothing reads users.site or SITE_HOSTS yet ─────────────────────
-// SITE1 only adds the column and the pure helpers. The first reader lands in
-// a later SITE step, which removes the matching line of this guard.
-// lib/sites is imported ONLY by the importers listed here (T1: the front-end
-// site helper, and the root shell for the `Site` type), exactly these.
-const SITES_IMPORTERS = ["app/_root/root-html.tsx", "lib/site-from-headers.ts"];
-const sitesImporters: string[] = [];
+// ── Inert: users.site has ONE reader, SITE_HOSTS none yet ─────────────────
+// SITE1 added the column and the pure helpers. SITE2 lifted the "imports
+// lib/sites" line (Site is used across the auth code) and allows users.site
+// in lib/auth/account-lookup.ts only, the one (site, email) lookup. SITE3
+// resolves the site from the host: SITE_HOSTS is read by lib/site-resolve.ts
+// only (lib/auth/site-auth.ts goes through it).
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const offenders: string[] = [];
@@ -155,16 +154,10 @@ for (const dir of ["app", "lib", "components", "i18n", "auth.ts", "auth-handlers
     const rel = path.relative(ROOT, f).split(path.sep).join("/");
     if (rel === "lib/sites.ts" || rel === "lib/db/schema.ts") continue;
     const src = strip(readFileSync(f, "utf8"));
-    const importsSites = /lib\/sites["']/.test(src) || (rel.startsWith("lib/") && /from\s*["']\.\/sites["']/.test(src));
-    if (importsSites) {
-      sitesImporters.push(rel);
-      if (!SITES_IMPORTERS.includes(rel)) offenders.push(`${rel}: imports lib/sites`);
-    }
-    if (/users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
-    if (/SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
+    if (rel !== "lib/auth/account-lookup.ts" && /users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
+    if (rel !== "lib/site-resolve.ts" && /SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
   }
 }
-assert.deepEqual(offenders, [], "SITE1 is inert");
-assert.deepEqual(sitesImporters.sort(), [...SITES_IMPORTERS].sort(), "the lib/sites importers are exactly the allow-list");
+assert.deepEqual(offenders, [], "users.site is read by account-lookup.ts only; SITE_HOSTS by site-resolve.ts only");
 
 console.log("sites: ok");

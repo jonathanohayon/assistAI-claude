@@ -8,6 +8,8 @@
 
 import { createHash } from "node:crypto";
 
+import type { Site } from "@/lib/sites";
+
 export const MINUTE_MS = 60_000;
 export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
@@ -46,6 +48,17 @@ export type VerificationError = (typeof VERIFICATION_ERRORS)[number];
 /** Limiter key for an address or an IP: sha256 hex of the normalised value. */
 export const limiterKey = (value: string): string =>
   createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
+
+/**
+ * SITE2: limiter key for an e-mail address ON A SITE (each site counts its
+ * own accounts). The reception key is BYTE-IDENTICAL to the key used before
+ * sites existed (limiterKey(email)), so no counter resets at deploy; any other
+ * site hashes "<site>\n<email>". No plausible address contains a newline
+ * (isPlausibleEmail refuses whitespace), so a reception address can never
+ * share a key with another site's.
+ */
+export const addressLimiterKey = (site: Site, email: string): string =>
+  site === "reception" ? limiterKey(email) : limiterKey(`${site}\n${email}`);
 
 export const normaliseEmail = (raw: unknown): string =>
   typeof raw === "string" ? raw.trim().toLowerCase() : "";

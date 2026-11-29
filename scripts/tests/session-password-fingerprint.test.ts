@@ -35,6 +35,7 @@ function store(initial: Record<string, { email: string; passwordHash: string }>)
   const rows = { ...initial };
   const reads: string[] = [];
   const deps: Deps = {
+    site: async () => "reception",
     findByEmail: async (email) => {
       reads.push(`email:${email}`);
       const e = Object.entries(rows).find(([, r]) => r.email === email);
