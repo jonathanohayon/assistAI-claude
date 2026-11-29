@@ -29,6 +29,14 @@ export function siteEmailMatch(site: Site, email: string): SQL {
   return and(eq(users.site, site), sql`lower(${users.email}) = ${email.toLowerCase()}`) as SQL;
 }
 
+/**
+ * The WHERE predicate of an id read that must stay within one site (the jwt
+ * callback's per-request read): an account of another site matches nothing.
+ */
+export function userIdOnSite(site: Site, userId: string): SQL {
+  return and(eq(users.id, userId), eq(users.site, site)) as SQL;
+}
+
 /** The account holding `email` on `site`, or null. Never matches another site's account. */
 export async function findUserBySiteEmail(site: Site, email: string): Promise<typeof users.$inferSelect | null> {
   const [u] = await db.select().from(users).where(siteEmailMatch(site, email)).limit(1);

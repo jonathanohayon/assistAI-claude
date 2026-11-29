@@ -1,5 +1,5 @@
 // SITE2: the (site, email) account lookup (lib/auth/account-lookup.ts), the
-// per-site address limiter key, the jwt callback's site check, and the source
+// per-site address limiter key, the jwt callback's site scoping (sessionJwt), and the source
 // guard that keeps every e-mail → account lookup in account-lookup.ts.
 // The real-DB side is scripts/tests/site-email-lookups-db.test.ts, run by
 // scripts/site-email-lookups-db.sh.
@@ -11,8 +11,10 @@ import path from "node:path";
 
 import { PgDialect } from "drizzle-orm/pg-core";
 
-import { currentSite, internalSiteParam, siteEmailMatch } from "../../lib/auth/account-lookup";
-import { jwtCallback, tokenSite, type JwtCallbackDeps } from "../../lib/auth/jwt-callback";
+process.env.AUTH_SECRET = "unit-test-secret-not-a-real-one";
+
+import { currentSite, internalSiteParam, siteEmailMatch, userIdOnSite } from "../../lib/auth/account-lookup";
+import { sessionJwt, type SessionJwtDeps } from "../../lib/auth/session-jwt";
 import { SITES } from "../../lib/sites";
 import { addressLimiterKey, limiterKey } from "../../lib/verification-limits/policy";
 
@@ -56,60 +58,52 @@ async function main() {
   // the separator is a newline, which no plausible address holds.
   assert.notEqual(addressLimiterKey("reception", "vox:owner@example.com"), addressLimiterKey("vox", "owner@example.com"));
 
-  // ── jwtCallback: sign-in within the site, refuse another site's token ─────
-  const accounts: Record<string, Record<string, string>> = {
-    reception: { "owner@example.com": "id-reception" },
-    vox: { "owner@example.com": "id-vox" },
-  };
-  const deps = (site: (typeof SITES)[number]): JwtCallbackDeps & { lookups: number } => {
-    const d = {
-      lookups: 0,
+  const idq = new PgDialect().sqlToQuery(userIdOnSite("leads", "u1"));
+  assert.equal(idq.sql, `("users"."id" = $1 and "users"."site" = $2)`);
+  assert.deepEqual(idq.params, ["u1", "leads"]);
+
+  // ── sessionJwt: every read is within the request's site ───────────────────
+  // One "users table" holding the same e-mail on reception and vox.
+  const H = "$2a$04$mockmockmockmockmockmuQ1y0oZJ8cE4kqV0Xx1xYwz9nB2c3d4e"; // bcrypt-shaped mock
+  const table = [
+    { id: "id-reception", site: "reception", email: "owner@example.com", passwordHash: H },
+    { id: "id-vox", site: "vox", email: "owner@example.com", passwordHash: H },
+  ];
+  const deps = (site: (typeof SITES)[number]): SessionJwtDeps & { reads: string[] } => {
+    const reads: string[] = [];
+    return {
+      reads,
       site: async () => site,
-      findUserIdBySiteEmail: async (s: string, email: string) => {
-        d.lookups++;
-        return accounts[s]?.[email] ?? null;
+      findByEmail: async (email, s) => {
+        reads.push(`email:${s}:${email}`);
+        return table.find((r) => r.site === s && r.email === email);
+      },
+      findPasswordHash: async (id, s) => {
+        reads.push(`id:${s}:${id}`);
+        return table.find((r) => r.site === s && r.id === id)?.passwordHash;
       },
     };
-    return d;
   };
   const google = { provider: "google" };
-
-  // Reception, Google: resolved by (reception, e-mail); the token keeps today's shape.
-  {
-    const d = deps("reception");
-    const t = await jwtCallback({ token: { sub: "google-sub", email: "Owner@Example.com" }, account: google }, d);
-    assert.deepEqual(t, { sub: "id-reception", email: "Owner@Example.com" }, "reception token: same fields as before SITE2");
-  }
-  // Vox, Google: the vox account, and the token is stamped "vox".
-  {
-    const t = await jwtCallback({ token: { sub: "google-sub", email: "owner@example.com" }, account: google }, deps("vox"));
-    assert.deepEqual(t, { sub: "id-vox", email: "owner@example.com", site: "vox" });
-  }
-  // Credentials: the authorize() user id is taken as is.
-  {
-    const d = deps("reception");
-    const t = await jwtCallback({ token: { sub: "x" }, user: { id: "u-cred" }, account: { provider: "credentials" } }, d);
-    assert.deepEqual(t, { sub: "u-cred" });
-    assert.equal(d.lookups, 0, "no e-mail lookup for a credentials sign-in");
-  }
-  // Later requests: no lookup at all, only the site check.
-  {
-    const d = deps("reception");
-    assert.deepEqual(await jwtCallback({ token: { sub: "id-reception", email: "owner@example.com" } }, d), { sub: "id-reception", email: "owner@example.com" }, "a pre-SITE2 token (no site) passes on reception");
-    assert.equal(d.lookups, 0, "the id in the token is used, never the e-mail");
-    assert.equal(await jwtCallback({ token: { sub: "id-vox", site: "vox" } }, d), null, "a vox token is refused on reception");
-    assert.equal(await jwtCallback({ token: { sub: "id-reception" } }, deps("vox")), null, "a reception token is refused on vox");
-    assert.equal(await jwtCallback({ token: { sub: "id", site: "nope" } }, d), null, "an unknown site is refused");
-    assert.deepEqual(await jwtCallback({ token: { sub: "id-vox", site: "vox" } }, deps("vox")), { sub: "id-vox", site: "vox" });
-  }
-  // Google e-mail unknown on this site: sub left as is (as before), still the site's token.
-  {
-    const t = await jwtCallback({ token: { sub: "google-sub", email: "ghost@example.com" }, account: google }, deps("reception"));
-    assert.deepEqual(t, { sub: "google-sub", email: "ghost@example.com" });
-  }
-  assert.equal(tokenSite({}), "reception");
-  assert.equal(tokenSite({ site: "leads" }), "leads");
-  assert.equal(tokenSite({ site: 3 }), null);
+  const rec = deps("reception");
+  const recTok = await sessionJwt({ token: { sub: "google-sub", email: "Owner@Example.com" }, account: google, trigger: "signIn" }, rec);
+  assert.equal(recTok?.sub, "id-reception", "reception: the reception account");
+  assert.deepEqual(rec.reads, ["email:reception:owner@example.com"]);
+  assert.equal(Object.keys(recTok!).sort().join(","), "email,pwfp,sub", "no site field added to the token");
+  const vox = deps("vox");
+  const voxTok = await sessionJwt({ token: { sub: "google-sub", email: "owner@example.com" }, account: google, trigger: "signIn" }, vox);
+  assert.equal(voxTok?.sub, "id-vox", "vox: the vox account");
+  // Later requests: the id is read within the site; another site's token ends.
+  assert.ok(await sessionJwt({ token: { ...recTok! } }, deps("reception")), "reception token kept on reception");
+  assert.equal(await sessionJwt({ token: { ...recTok! } }, deps("vox")), null, "reception token refused on vox");
+  assert.equal(await sessionJwt({ token: { ...voxTok! } }, deps("reception")), null, "vox token refused on reception");
+  assert.ok(await sessionJwt({ token: { ...voxTok! } }, deps("vox")));
+  // Credentials: the authorize() id must be on the site too.
+  assert.equal(await sessionJwt({ token: {}, user: { id: "id-vox" }, account: { provider: "credentials" }, trigger: "signIn" }, deps("reception")), null);
+  assert.equal((await sessionJwt({ token: {}, user: { id: "id-reception" }, account: { provider: "credentials" }, trigger: "signIn" }, deps("reception")))?.sub, "id-reception");
+  // Google e-mail held only on another site: no account on this site → no session.
+  table.splice(0, 1);
+  assert.equal(await sessionJwt({ token: { sub: "g", email: "owner@example.com" }, account: google, trigger: "signIn" }, deps("reception")), null);
 
   // ── Source guard: every e-mail → account lookup goes through account-lookup.ts ─
   // No admin e-mail search exists today (no ilike/like on users.email), so

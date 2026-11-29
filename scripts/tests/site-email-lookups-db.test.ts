@@ -1,7 +1,7 @@
 // SITE2: every e-mail → account lookup is (site, email), against a THROWAWAY
 // Postgres, through the real code: findUserBySiteEmail, credentials sign-in
-// (credentialsAuthorize + its real DB deps), the jwt callback (+ its real DB
-// deps), the Google signIn callback (injected cookie store; Google is never
+// (credentialsAuthorize + its real DB deps), the jwt callback (sessionJwt +
+// its real DB deps), the Google signIn callback (injected cookie store; Google is never
 // called), the e-mail sign-up, resend-verification and verify-email handlers
 // (real deps, fake sender), the per-site rate-limit keys, the 5 INTERNAL_SECRET
 // ops routes, the startup admin bootstrap (scripts/migrate.mjs) and the dev
@@ -51,8 +51,8 @@ async function main() {
   const { findUserBySiteEmail } = await import("../../lib/auth/account-lookup");
   const { credentialsAuthorize } = await import("../../lib/auth/credentials-authorize");
   const { credentialsDeps } = await import("../../lib/auth/credentials-deps");
-  const { jwtCallback } = await import("../../lib/auth/jwt-callback");
-  const { jwtDeps } = await import("../../lib/auth/jwt-deps");
+  const { sessionJwt } = await import("../../lib/auth/session-jwt");
+  const { sessionJwtDeps } = await import("../../lib/auth/session-jwt-deps");
   const { googleSignIn } = await import("../../lib/auth/google-sign-in");
   const { resendDeps, signupDeps, verifyDeps } = await import("../../lib/verification-limits/deps");
   const { signupWithEmail } = await import("../../lib/verification-limits/signup");
@@ -125,19 +125,25 @@ async function main() {
   assert.equal(await login("vox", "reception-only@example.com", P), null, "reception-only e-mail refused on vox");
   console.log("ok: credentials sign-in is per site; another site's e-mail = unknown account");
 
-  // ── 3. jwt callback ───────────────────────────────────────────────────
+  // ── 3. jwt callback (sessionJwt) ──────────────────────────────────────
   const google = { provider: "google" };
-  const tok = (email: string) => ({ sub: "google-sub", email, name: "Mock" });
-  assert.deepEqual(await jwtCallback({ token: tok("both@example.com"), account: google }, jwtDeps), { sub: R_BOTH, email: "both@example.com", name: "Mock" }, "production deps: reception account, token shape unchanged");
-  const voxTok = await jwtCallback({ token: tok("both@example.com"), account: google }, { ...jwtDeps, site: at("vox") });
-  assert.deepEqual(voxTok, { sub: V_BOTH, email: "both@example.com", name: "Mock", site: "vox" });
-  assert.equal(await jwtCallback({ token: { ...voxTok! } }, jwtDeps), null, "a vox token is refused on reception");
-  const recTok = await jwtCallback({ token: { sub: "x", email: "both@example.com" }, user: { id: R_BOTH }, account: { provider: "credentials" } }, jwtDeps);
-  assert.deepEqual(recTok, { sub: R_BOTH, email: "both@example.com" });
-  assert.equal(await jwtCallback({ token: { ...recTok! } }, { ...jwtDeps, site: at("vox") }), null, "a reception token is refused on vox");
-  assert.deepEqual(await jwtCallback({ token: { ...recTok! } }, jwtDeps), recTok, "and kept on reception");
-  assert.equal((await jwtCallback({ token: tok("vox-only@example.com"), account: google }, jwtDeps))?.sub, "google-sub", "reception never resolves a vox-only e-mail");
-  console.log("ok: jwt callback resolves within the site and refuses another site's token");
+  const jwtAt = (site: Site) => ({ ...sessionJwtDeps, site: at(site) });
+  assert.equal(await sessionJwtDeps.site(), "reception", "production deps: currentSite() = reception");
+  const gTok = (email: string) => ({ sub: "google-sub", email, name: "Mock" });
+  const recG = await sessionJwt({ token: gTok("both@example.com"), account: google, trigger: "signIn" }, sessionJwtDeps);
+  assert.equal(recG?.sub, R_BOTH, "production deps: the reception account");
+  assert.equal(Object.keys(recG!).sort().join(","), "email,name,pwfp,sub", "token fields as before SITE2 (no site field)");
+  const voxG = await sessionJwt({ token: gTok("both@example.com"), account: google, trigger: "signIn" }, jwtAt("vox"));
+  assert.equal(voxG?.sub, V_BOTH, "vox: the vox account");
+  assert.ok(await sessionJwt({ token: { ...recG! } }, sessionJwtDeps), "reception token kept on reception");
+  assert.equal(await sessionJwt({ token: { ...voxG! } }, sessionJwtDeps), null, "a vox account's token is refused on reception (its row is not on this site)");
+  assert.equal(await sessionJwt({ token: { ...recG! } }, jwtAt("vox")), null, "a reception account's token is refused on vox");
+  assert.ok(await sessionJwt({ token: { ...voxG! } }, jwtAt("vox")));
+  const recC = await sessionJwt({ token: { email: "both@example.com" }, user: { id: R_BOTH }, account: { provider: "credentials" }, trigger: "signIn" }, sessionJwtDeps);
+  assert.equal(recC?.sub, R_BOTH);
+  assert.equal(await sessionJwt({ token: { email: "both@example.com" }, user: { id: V_BOTH }, account: { provider: "credentials" }, trigger: "signIn" }, sessionJwtDeps), null, "a vox id never signs in on reception");
+  assert.equal(await sessionJwt({ token: gTok("vox-only@example.com"), account: google, trigger: "signIn" }, sessionJwtDeps), null, "reception never resolves a vox-only e-mail");
+  console.log("ok: jwt callback reads within the site and refuses another site's account");
 
   // ── 4. Google sign-in linking stays within the site ───────────────────
   const store = (cookies: Record<string, string> = {}) => ({
