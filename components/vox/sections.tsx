@@ -294,7 +294,7 @@ export function TimingSection({ locale, n, tabl, flush = true }: Props & { tabl:
             rows={[
               { key: t("timing.hold"), value: v(t("limits.holdValue")), meta: t("timing.holdWhat") },
               { key: t("timing.voice"), value: v(t("limits.voiceValue")), meta: t("timing.voiceWhat") },
-              { key: t("timing.lead"), value: v(t("limits.leadValue")), meta: t("timing.leadWhat"), fixed: true },
+              { key: t("timing.lead"), value: v(t("limits.leadValue")), meta: t("timing.leadWhat") },
             ]}
           />
           <FigureCaption as="p" label={t("labels.tabl", { n: tabl })}>
