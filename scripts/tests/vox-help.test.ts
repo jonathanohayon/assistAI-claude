@@ -90,7 +90,7 @@ function contractOffenders(html: string, locale: VoxLocale, f: VoxHelpFacts): st
   need(`lead ${f.leadBudgetMs}`, t.includes(formatSeconds(locale, f.leadBudgetMs)));
   need(`voice ${f.voiceBudgetMs}`, t.includes(formatSeconds(locale, f.voiceBudgetMs)));
   need(`hold ${f.holdMs}`, t.includes(formatSeconds(locale, f.holdMs)));
-  need(`size ${f.maxKb}`, t.includes(`${f.maxKb} ${locale === "en" ? "KB" : "Ko"}`));
+  need(`size ${f.maxKb}`, t.includes(`${f.maxKb}\u00a0${locale === "en" ? "KB" : "Ko"}`));
   const listed = (name: string) => {
     const at = html.indexOf(`data-list="${name}"`);
     const chunk = at < 0 ? "" : html.slice(at, html.indexOf("</span></span>", at));

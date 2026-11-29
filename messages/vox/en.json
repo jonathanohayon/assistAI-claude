@@ -148,7 +148,7 @@
       },
       "response": {
         "body": "A 2xx status and a JSON body with a <c>{field}</c> field: the text Tamara must say, not empty. Other fields are ignored.",
-        "size": "The response must not exceed {kb} KB.",
+        "size": "The response must not exceed {kb} KB.",
         "exampleLabel": "expected response",
         "exampleMeta": "200"
       },
@@ -195,13 +195,13 @@
         "runComment": "Run behind HTTPS"
       },
       "errors": {
-        "body": "These count as a failure: the limit passed, a status outside 2xx (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
+        "body": "These count as a failure: the limit passed, a status outside 2xx (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
         "lead": "<b>When Tamara leads</b>, she tells the caller she can't check right now and offers to take a message. She never makes the answer up.",
         "voice": "<b>When Tamara only lends her voice</b>, she apologises and asks the caller to say it again. If the greeting is what fails, she says her usual greeting."
       },
       "test": {
         "body": "On the agent's page, \"Test\" sends a trial request to the saved address, signed with the agent's secret, in the format above: <c>turn_id</c> 0, empty <c>caller_said</c> and <c>history</c>, and the question \"<q>{question}</q>\" in the account's language.",
-        "pass": "The test passes if a 2xx response arrives within {limit}, with a non-empty <c>{field}</c> field, under {kb} KB. It never shows the body your agent returned: only \"passed\" with the time, or the reason it failed.",
+        "pass": "The test passes if a 2xx response arrives within {limit}, with a non-empty <c>{field}</c> field, under {kb} KB. It never shows the body your agent returned: only \"passed\" with the time, or the reason it failed.",
         "rate": "Up to {count} tests per account every {minutes} minutes.",
         "panelTitle": "agent page",
         "panelMeta": "excerpt",
@@ -212,7 +212,7 @@
           "secretAction": "Regenerate",
           "role": "Tamara's role",
           "roleValue": "Tamara leads the conversation",
-          "test": "Test",
+          "test": "Check the address",
           "testValue": "Test"
         },
         "panelCaptionLabel": "fig. 3",

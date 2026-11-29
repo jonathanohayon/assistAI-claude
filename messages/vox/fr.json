@@ -148,7 +148,7 @@
       },
       "response": {
         "body": "Un statut 2xx et un corps JSON avec un champ <c>{field}</c> : le texte que Tamara doit dire, non vide. Les autres champs sont ignorés.",
-        "size": "La réponse ne doit pas dépasser {kb} Ko.",
+        "size": "La réponse ne doit pas dépasser {kb} Ko.",
         "exampleLabel": "réponse attendue",
         "exampleMeta": "200"
       },
@@ -195,13 +195,13 @@
         "runComment": "À lancer derrière HTTPS"
       },
       "errors": {
-        "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors 2xx (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
+        "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors 2xx (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
         "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et propose de prendre un message. Elle n'invente jamais la réponse.",
         "voice": "<b>Si Tamara prête seulement sa voix</b>, elle s'excuse et demande à l'appelant de répéter. Si c'est la phrase d'accueil qui échoue, elle dit son accueil habituel."
       },
       "test": {
         "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à 0, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue du compte.",
-        "pass": "Le test réussit si une réponse 2xx arrive dans la limite de {limit}, avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement « réussi » avec le temps, ou la raison de l'échec.",
+        "pass": "Le test réussit si une réponse 2xx arrive dans la limite de {limit}, avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement « réussi » avec le temps, ou la raison de l'échec.",
         "rate": "{count} tests au maximum par compte toutes les {minutes} minutes.",
         "panelTitle": "fiche de l'agent",
         "panelMeta": "extrait",
@@ -212,7 +212,7 @@
           "secretAction": "Régénérer",
           "role": "Rôle de Tamara",
           "roleValue": "Tamara mène la conversation",
-          "test": "Test",
+          "test": "Vérifier l'adresse",
           "testValue": "Tester"
         },
         "panelCaptionLabel": "fig. 3",
