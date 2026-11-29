@@ -235,7 +235,8 @@ const en = messages("en").ToolsBrick;
   assert.equal(secretState(served(true, stored()).tools), "unset");
   // Regenerating asks first (the confirmation copy exists in every language).
   for (const l of LOCALES) assert.ok(messages(l).ToolsBrick.agent.confirmRegenerate.length > 20, l);
-  const brick = read("components/bricks/client-agent/ClientAgentBrick.tsx");
+  // The brick draws; its state and rules are its headless hook's (moved code, same rules).
+  const brick = read("components/bricks/client-agent/ClientAgentBrick.tsx") + read("components/bricks/client-agent/use-client-agent-editor.ts");
   assert.match(brick, /secret === "set" \? setConfirming\(true\) : generate\(\)/, "regenerate → confirm");
   // Never logged.
   assert.doesNotMatch(brick, /console\./, "no logging in the brick");
@@ -267,7 +268,7 @@ const en = messages("en").ToolsBrick;
   assert.deepEqual(toolsSaveBody(base, { ...base, orders: { ...base.orders, enabled: true } }), { orders: { enabled: true } });
   // The page's save (other capabilities) and the client-agent brick's save use it.
   assert.match(read("app/[locale]/dashboard/config-form.tsx"), /const tchanges = toolsSaveBody\(toolsBase, tools\)/);
-  assert.match(read("components/bricks/client-agent/ClientAgentBrick.tsx"), /const req = clientAgentSaveRequest\(base, tools, asUserId\)/);
+  assert.match(read("components/bricks/client-agent/use-client-agent-editor.ts"), /const req = clientAgentSaveRequest\(base, tools, asUserId\)/);
 
   // The test request: the unsaved address; the secret only when generated / removed.
   assert.deepEqual(clientAgentTestBody({ ...base, clientAgent: { ...base.clientAgent, url: "  https://x.example.test/a " } }), { url: "https://x.example.test/a" });
@@ -309,11 +310,18 @@ const en = messages("en").ToolsBrick;
 // Design review (tamaraVP): the new-secret box is NOT tied to the save — it stays until
 // "C'est copié" (or leaving the page); "Annuler" only before the save.
 {
-  const src = read("components/bricks/client-agent/ClientAgentBrick.tsx");
+  // The state is the headless hook's (moved code); the markup stays in the brick.
+  const src = read("components/bricks/client-agent/use-client-agent-editor.ts");
   assert.match(src, /const \[revealed, setRevealed\] = useState<string \| null>\(null\)/);
   assert.match(src, /setRevealed\(s\);\s*set\(\{ secret: s \}\)/, "generate keeps its own copy");
   assert.match(src, /const shown = revealed \?\? /);
-  assert.match(src, /secret === "new" \? \([\s\S]*?t\("undo"\)[\s\S]*?\) : \([\s\S]*?setRevealed\(null\)[\s\S]*?t\("copiedDone"\)/, "Annuler before save, C'est copié after");
+  assert.match(src, /undoNew: \(\) => \{\s*setRevealed\(null\);\s*keepStoredSecret\(\);/);
+  assert.match(src, /copiedDone: \(\) => \{\s*setRevealed\(null\);/);
+  assert.match(
+    read("components/bricks/client-agent/ClientAgentBrick.tsx"),
+    /secret === "new" \? \([\s\S]*?onClick=\{undoNew\}[\s\S]*?t\("undo"\)[\s\S]*?\) : \([\s\S]*?onClick=\{copiedDone\}[\s\S]*?t\("copiedDone"\)/,
+    "Annuler before save, C'est copié after",
+  );
   for (const l of ["fr", "en", "he"]) assert.ok(messages(l).ToolsBrick.agent.copiedDone, l);
   assert.equal(messages("fr").ToolsBrick.agent.copiedDone, "C'est copié");
 }
