@@ -170,6 +170,24 @@ async function main() {
   const sent = () => g.__sentEmails ?? [];
   await db.execute(sql`UPDATE users SET role = 'admin' WHERE id = ${ADM}`);
 
+  // ── 1a. No usable public base → refused BEFORE anything is written or
+  // sent to HYP (it used to hand HYP "undefined/api/…": charged, never
+  // activated). The legacy body, as a trialing account would send it.
+  {
+    const saved = process.env.APP_URL;
+    delete process.env.APP_URL;
+    as(R1);
+    const ordersBefore = (await orders(R1)).length;
+    const hypBefore = mock.hypRequests.length;
+    const r = await post({ plan: "global", period: "monthly", locale: "fr" });
+    assert.equal(r.status, 503, "no base → 503");
+    assert.deepEqual(r.body, { error: "payment_base_unavailable" });
+    assert.equal((await orders(R1)).length, ordersBefore, "no base → no order row");
+    assert.equal(mock.hypRequests.length, hypBefore, "no base → HYP never called");
+    process.env.APP_URL = saved;
+    console.log("ok: 1a. no public base → 503 payment_base_unavailable, no order row, HYP never called");
+  }
+
   // ── 1b. PRODUCT_ORDERS ──────────────────────────────────────────────
   const productBody = { products: { base: "reception", addons: [] }, period: "monthly", locale: "fr" };
   const disabled = { status: 400, body: { error: "product_orders_disabled" } };
