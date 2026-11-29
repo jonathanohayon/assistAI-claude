@@ -29,8 +29,8 @@
         "online": "Online",
         "off": "Off",
         "unreachable": "Agent unreachable",
-        "setup_incomplete": "To finish",
-        "check": "To check"
+        "setup_incomplete": "Setup needed",
+        "check": "Check needed"
       },
       "switchOn": "On",
       "switchOff": "Off",
@@ -40,7 +40,10 @@
       "copyFailed": "Could not copy. Select the value by hand.",
       "dismiss": "Dismiss the notification",
       "errorTitle": "Error",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "secretSet": "Set",
+      "regenerate": "Regenerate",
+      "secretOnce": "Copy it now: it won't be shown again."
     },
     "labels": {
       "fig": "fig. {n}",

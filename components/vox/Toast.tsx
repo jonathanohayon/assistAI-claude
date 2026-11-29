@@ -3,20 +3,73 @@
 // Toast: a short message at the block end / inline end of the viewport.
 // Tones (v1 decision 7: no green): success = ultramarine block + check glyph,
 // error = C3's .known (3 px red inline-start, red mono title, ink text),
-// info = white with a 1 px ultramarine border. Toasts stay until dismissed
-// (nothing times out under the reader). success/info are announced politely
-// (the region is a live region); an error is role="alert".
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+// info = white with a 1 px ultramarine border. success/info are announced
+// politely (the region is a live region); an error is role="alert".
+//
+// Lifetime (dismiss-timer.ts): an ERROR toast never times out, nor does an
+// INFO one; both stay until dismissed. A SUCCESS toast from the provider
+// leaves by itself after SUCCESS_TOAST_MS, and that timer PAUSES while the
+// pointer is over the toast or focus is inside it, then resumes with the time
+// left. It just disappears: no exit animation, so nothing to reduce for
+// prefers-reduced-motion.
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+} from "react";
 import { useTranslations } from "next-intl";
 
 import { CloseGlyph } from "./Dialog";
+import { autoDismissMs, startDismissTimer, type DismissTimer } from "./dismiss-timer";
 
 export type ToastTone = "info" | "success" | "error";
 
-export function Toast({ tone, children, onDismiss }: { tone: ToastTone; children: ReactNode; onDismiss?: () => void }) {
+export function Toast({
+  tone,
+  children,
+  onDismiss,
+  timeoutMs = null,
+}: {
+  tone: ToastTone;
+  children: ReactNode;
+  onDismiss?: () => void;
+  /** Leaves by itself (calls onDismiss) after this many ms of un-paused time; null = never. */
+  timeoutMs?: number | null;
+}) {
   const t = useTranslations("Vox.kit");
+  const timer = useRef<DismissTimer | null>(null);
+  const expire = useRef(onDismiss);
+  useEffect(() => {
+    expire.current = onDismiss;
+  });
+  useEffect(() => {
+    if (timeoutMs === null) return;
+    const tm = startDismissTimer(timeoutMs, () => expire.current?.());
+    timer.current = tm;
+    return () => {
+      tm.cancel();
+      timer.current = null;
+    };
+  }, [timeoutMs]);
+  const onBlur = (e: FocusEvent<HTMLDivElement>) => {
+    // Focus moving between two elements of the same toast keeps it paused.
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) timer.current?.resume("focus");
+  };
   return (
-    <div className={`vx-toast vx-toast--${tone}`} role={tone === "error" ? "alert" : undefined}>
+    <div
+      className={`vx-toast vx-toast--${tone}`}
+      role={tone === "error" ? "alert" : undefined}
+      onMouseEnter={() => timer.current?.pause("hover")}
+      onMouseLeave={() => timer.current?.resume("hover")}
+      onFocus={() => timer.current?.pause("focus")}
+      onBlur={onBlur}
+    >
       {tone === "success" ? (
         <span className="vx-toast__glyph" aria-hidden="true">
           ✓
@@ -51,7 +104,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <section aria-label={t("notifications")} aria-live="polite" className="vx-toasts">
         {items.map((it) => (
-          <Toast key={it.id} tone={it.tone} onDismiss={() => setItems((xs) => xs.filter((x) => x.id !== it.id))}>
+          <Toast
+            key={it.id}
+            tone={it.tone}
+            timeoutMs={autoDismissMs(it.tone)}
+            onDismiss={() => setItems((xs) => xs.filter((x) => x.id !== it.id))}
+          >
             {it.message}
           </Toast>
         ))}
