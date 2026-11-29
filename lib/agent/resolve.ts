@@ -4,7 +4,7 @@
 // outbound-agent queries), so it can never resolve differently from the
 // routes — including the refusals:
 //   - phone with no phone_numbers row → 404 unknown_number (never another tenant);
-//   - web/call_me userId with no match → the default tenant (today's fallback);
+//   - web/call_me userId with no match → 404 No tenant (SITE6: never another account);
 //   - campaign: 400 missing_params / 404 campaign_not_found / contact_not_found;
 //   - outbound test: 400 missing_params / 404 agent_not_found.
 // Nothing reads it yet.
@@ -15,7 +15,7 @@ import { accountFrom, agentFromOutbound, agentFromReceptionist } from "@/lib/age
 import type { CallOrigin, Resolution } from "@/lib/agent/contract";
 import { db } from "@/lib/db";
 import { agentConfigs, campaignContacts, campaigns, outboundAgents, users } from "@/lib/db/schema";
-import { resolveDefaultTenant, resolveTenantByPhone, resolveTenantByUserId } from "@/lib/tenant";
+import { resolveTenantByPhone, resolveTenantByUserId } from "@/lib/tenant";
 import { reportTenantFallback } from "@/lib/tenant-fallback";
 import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
 
@@ -51,8 +51,6 @@ export async function resolveCall(
         {
           byUserId: resolveTenantByUserId,
           byPhone: resolveTenantByPhone,
-          byDefault: resolveDefaultTenant,
-          accountId: (t) => t.user.id,
           // Off when the caller already ran the legacy handler (it reported).
           onFallback: opts.reportFallback === false ? () => {} : reportTenantFallback,
         },

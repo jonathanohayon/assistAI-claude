@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/email";
 import { logEvent } from "@/lib/logger";
+import { onboardingPurchaseRefused } from "@/lib/onboarding-site";
 import { provisionNumber } from "@/lib/phone/provision";
 import { twilioProvider } from "@/lib/phone/twilio-provider";
 import { accountSite } from "@/lib/site-url";
@@ -35,6 +36,18 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // SITE6: only a reception account buys a number at onboarding. A vox
+  // account takes its number when its first agent is added (B5), a leads
+  // account has no onboarding yet (SITE10): refused BEFORE any Twilio call.
+  const [siteRow] = await db
+    .select({ site: users.site })
+    .from(users)
+    .where(eq(users.id, session.user.id))
+    .limit(1);
+  if (onboardingPurchaseRefused(siteRow?.site)) {
+    return NextResponse.json({ error: "wrong_site" }, { status: 409 });
   }
 
   // body optionnel : tous les champs ont des défauts (countryCode US,
