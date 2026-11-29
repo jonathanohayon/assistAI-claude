@@ -11,7 +11,9 @@ import {
   currencyForLocale,
   pageLangFor,
 } from "@/lib/hyp";
+import { alertAdmins } from "@/lib/alerts";
 import { logEvent } from "@/lib/logger";
+import { PAYMENT_BASE_ALERT, PAYMENT_BASE_UNAVAILABLE, hypReturnUrls, paymentReturnBase } from "@/lib/payment-base";
 import { createProductsOrder, type ProductsOrderBody } from "@/lib/order-create";
 import { productOrdersAllowed, productOrdersMode } from "@/lib/product-orders-switch";
 import { resolvePrice } from "@/lib/plan-pricing";
@@ -109,6 +111,14 @@ export async function POST(req: NextRequest) {
     const pricing = await getPlanPricingMap();
     const amount = resolvePrice(pricing, plan, period, currency);
 
+    // No usable public base → refused BEFORE anything is written or sent to
+    // HYP (it used to hand HYP "undefined/api/…": charged, never activated).
+    const base = paymentReturnBase();
+    if (!base) {
+      void alertAdmins(PAYMENT_BASE_ALERT);
+      return NextResponse.json({ error: PAYMENT_BASE_UNAVAILABLE }, { status: 503 });
+    }
+
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
 
@@ -152,12 +162,9 @@ export async function POST(req: NextRequest) {
       .set({ deletionLockedUntil: new Date(now.getTime() + 2 * 60 * 60 * 1000) })
       .where(eq(users.id, guard.userId));
 
-    const base = process.env.APP_URL;
     // Succès ET annulation passent par le callback : il casse l'iframe vers le
     // top-level (le paiement tourne dans une iframe popup).
-    const successUrl = base + "/api/dashboard/hyp/callback?locale=" + locale;
-    const cancelUrl =
-      base + "/api/dashboard/hyp/callback?locale=" + locale + "&cancelled=1";
+    const { successUrl, cancelUrl } = hypReturnUrls(base, locale);
     const info = planByKey(plan).name + " (" + period + ")";
 
     const url = await createPaymentUrl({
