@@ -2127,4 +2127,103 @@
       padding: 18px;
     }
   }
+
+  /* ── V6: the add-agent wizard (C3 §2 steps, C2 .panel) ──────────────────
+     Reuses the panel, fields, buttons and V5's editor lines; only the step
+     indicator and the claimed number are new. Logical properties only. */
+  .vx-agent__open {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+  }
+  .vx-wizard__steps {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block-start: var(--vx-border-heavy);
+  }
+  .vx-wizard__steps li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--vx-hit);
+    padding-block: 6px;
+    border-block-end: var(--vx-border-hair);
+    color: var(--vx-ink-2);
+    font-size: 0.9375rem;
+  }
+  .vx-wizard__steps li[aria-current="step"] {
+    color: var(--vx-ink);
+    font-weight: 700;
+  }
+  .vx-wizard__k {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    flex: none;
+    border: var(--vx-border-field);
+    font-family: var(--vx-font-mono);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--vx-ultramarine);
+    background: var(--vx-white);
+  }
+  .vx-wizard__steps li[aria-current="step"] .vx-wizard__k {
+    background: var(--vx-ultramarine);
+    color: var(--vx-white);
+  }
+  .vx-wizard__of {
+    display: block;
+    margin-block-end: 4px;
+    font-family: var(--vx-font-mono);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--vx-ink-2);
+  }
+  .vx-wizard__intro {
+    margin: 0;
+    max-width: 40rem;
+    line-height: 1.5;
+    color: var(--vx-ink-2);
+  }
+  .vx-wizard__note {
+    margin: 0 0 8px;
+    max-width: 34rem;
+    line-height: 1.45;
+  }
+  .vx-wizard__why {
+    max-width: 40rem;
+  }
+  .vx-wizard__done {
+    display: grid;
+    gap: 12px;
+    padding: 18px;
+    background: var(--vx-white);
+    border: var(--vx-border-field);
+    border-block-start: var(--vx-border-heavy);
+  }
+  .vx-wizard__num {
+    margin: 0;
+    font-family: var(--vx-font-mono);
+    font-weight: 600;
+    font-size: clamp(1.75rem, 6vw, 2.75rem);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    color: var(--vx-ultramarine);
+    unicode-bidi: isolate;
+    overflow-wrap: anywhere;
+  }
+  @media (min-width: 56.25rem) {
+    .vx-wizard__steps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .vx-wizard__steps li {
+      padding-inline-end: 12px;
+    }
+  }
 }

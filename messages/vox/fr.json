@@ -494,7 +494,8 @@
           "no_secret": "Générez un secret pour que votre agent réponde.",
           "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",
           "unsafe_url": "Corrigez l'adresse de votre agent : elle ne peut pas être utilisée.",
-          "generic": "Ouvrez ses réglages pour finir."
+          "generic": "Ouvrez ses réglages pour finir.",
+          "no_number": "Attribuez un numéro à cet agent pour qu'il réponde."
         },
         "lastCall": "Dernier appel : {when}",
         "noCall": "Aucun appel pour l'instant",
@@ -513,7 +514,8 @@
           "help": "Lire l'aide"
         },
         "deleted": "{name} est supprimé. Le numéro reste sur votre compte.",
-        "deletedReleased": "{name} est supprimé. Son numéro est libéré."
+        "deletedReleased": "{name} est supprimé. Son numéro est libéré.",
+        "resume": "Reprendre"
       },
       "agent": {
         "back": "Mes agents",
@@ -581,6 +583,139 @@
         "kept": "Le numéro {number} reste sur votre compte.",
         "released": "Le numéro {number} sera libéré et ne pourra pas être récupéré.",
         "deleteConfirm": "Supprimer"
+      },
+      "wizard": {
+        "meta": {
+          "title": "Connecter un agent · Vox Tamara",
+          "description": "Connectez votre agent : son adresse, un test, puis son numéro."
+        },
+        "h1": "Connecter un agent",
+        "lede": "Trois étapes : l'adresse de votre agent, un test, puis son numéro. Rien n'est acheté avant la dernière.",
+        "back": "Mes agents",
+        "stepsLabel": "Étapes",
+        "stepOf": "Étape {n} sur {total}",
+        "stepCurrent": "étape en cours",
+        "stepDone": "faite",
+        "steps": {
+          "details": "Donnez l'adresse",
+          "test": "Testez",
+          "number": "Son numéro"
+        },
+        "previous": "Retour",
+        "details": {
+          "intro": "Collez l'adresse HTTPS de votre agent : c'est là que Tamara envoie ses requêtes signées. Votre agent reste où il est.",
+          "name": "Nom de l'agent",
+          "nameHelp": "Pour vous retrouver dans vos agents. Vos appelants ne l'entendent pas.",
+          "url": "Adresse de l'agent",
+          "urlPlaceholder": "https://",
+          "urlHelp": "HTTPS uniquement, sur le port {ports}.",
+          "urlKept": "L'adresse enregistrée est gardée si vous laissez ce champ vide.",
+          "role": "Rôle de Tamara",
+          "roleHelp": "Tamara mène la conversation et interroge votre agent quand il le faut, ou bien elle prête seulement sa voix à ses réponses.",
+          "voice": "Voix de l'agent",
+          "voiceHelp": "Chaque agent a sa voix. Le moteur vocal reste celui de votre compte.",
+          "voiceOption": "Voix {n}, {gender}",
+          "gender": {
+            "f": "féminine",
+            "m": "masculine"
+          },
+          "listen": "Écouter",
+          "listenLabel": "Écouter la voix {n}",
+          "continue": "Continuer",
+          "creating": "Création de l'agent…",
+          "saving": "Enregistrement…",
+          "created": "Votre agent est enregistré. Voici son secret de signature : votre agent s'en sert pour vérifier que chaque requête vient de Tamara.",
+          "secret": "Secret de signature",
+          "toTest": "Continuer vers le test",
+          "ports": "{first} ou {second}",
+          "problem": {
+            "name": {
+              "empty": "Donnez un nom à cet agent.",
+              "too_long": "Ce nom est trop long."
+            },
+            "url": {
+              "empty": "Collez l'adresse de votre agent.",
+              "invalid": "Cette adresse n'est pas valide.",
+              "not_https": "L'adresse doit commencer par https://.",
+              "userinfo": "L'adresse ne doit contenir ni identifiant ni mot de passe.",
+              "port": "Ce port n'est pas accepté. Utilisez le port {ports}.",
+              "unsafe": "Cette adresse ne peut pas être utilisée. L'aide détaille les adresses acceptées."
+            },
+            "voice": {
+              "invalid": "Choisissez une des voix proposées."
+            },
+            "form": {
+              "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
+              "unsafe_url": "Cette adresse ne peut pas être utilisée. L'aide détaille les adresses acceptées.",
+              "invalid": "Un champ n'est pas valide. Vérifiez-les.",
+              "voice": "Choisissez une des voix proposées.",
+              "trial_limit": "Votre essai compte déjà son agent. Activez votre offre pour en ajouter.",
+              "max_reached": "Votre compte a atteint son nombre d'agents.",
+              "orders_closed": "L'ajout d'agents ouvre bientôt.",
+              "legacy_unacknowledged": "Votre agent actuel doit d'abord être enregistré dans ses réglages.",
+              "first_connector_active": "Cette action n'est pas possible sur votre premier agent.",
+              "legacy_not_deletable": "Cette action n'est pas possible sur cet agent.",
+              "not_found": "Cet agent n'existe plus. Revenez à vos agents.",
+              "rate_limited": "Trop d'essais d'affilée. Réessayez dans quelques minutes.",
+              "unavailable": "Réessayez dans un instant.",
+              "generic": "L'enregistrement a échoué. Réessayez."
+            }
+          }
+        },
+        "test": {
+          "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
+          "run": "Tester",
+          "again": "Tester à nouveau",
+          "why": "Sans test réussi, vos appelants risquent de tomber sur un agent qui ne répond pas. Vous pouvez continuer et le tester plus tard dans ses réglages.",
+          "next": "Continuer vers le numéro"
+        },
+        "number": {
+          "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
+          "offer": "Numéro proposé",
+          "another": "En voir un autre",
+          "take": "Prendre ce numéro",
+          "taking": "Attribution du numéro…",
+          "loading": "Recherche d'un numéro…",
+          "none": "Aucun numéro n'est disponible pour l'instant. Réessayez plus tard.",
+          "off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
+          "resumed": "Cet agent est enregistré sans numéro. Attribuez-lui son numéro pour qu'il réponde.",
+          "claimed": "Le numéro de votre agent",
+          "call": "Appelez-le",
+          "callLabel": "Appeler le {number}",
+          "claimedNote": "Composez-le depuis votre téléphone : votre agent répond à voix haute.",
+          "toAgent": "Voir ses réglages",
+          "toList": "Mes agents",
+          "propose": {
+            "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
+            "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
+            "rate_limited": "Trop de recherches d'affilée. Réessayez dans quelques minutes.",
+            "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
+            "search_failed": "La recherche d'un numéro a échoué. Réessayez.",
+            "generic": "La recherche d'un numéro n'a pas pu être lancée. Réessayez."
+          },
+          "claim": {
+            "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
+            "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
+            "not_found": "Cet agent n'existe plus. Revenez à vos agents.",
+            "number_wrong_site": "Ce numéro ne peut pas être attribué à ce compte. Demandez-en un autre.",
+            "connector_has_number": "Cet agent a déjà son numéro. Retrouvez-le dans vos agents.",
+            "key_conflict": "Cette demande a déjà servi pour un autre agent. Réessayez.",
+            "trial_limit": "Votre essai inclut déjà son numéro. Activez votre offre pour en ajouter un autre.",
+            "orders_closed": "L'ajout de numéros ouvre bientôt.",
+            "max_reached": "Votre compte a atteint son nombre de numéros.",
+            "extra_number_unavailable": "Un numéro de plus n'est pas encore proposé sur votre compte.",
+            "number_taken": "Ce numéro vient d'être pris. Voyez-en un autre.",
+            "account_inactive": "Votre compte n'est pas actif : réactivez votre offre pour prendre un numéro.",
+            "claim_in_progress": "Votre numéro est en cours d'attribution. Réessayez dans un instant.",
+            "claim_released": "Ce numéro a été libéré. Voyez-en un autre.",
+            "purchase_failed": "Le numéro n'a pas pu être attribué. Rien n'a été facturé. Réessayez.",
+            "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
+            "invalid": "Ce numéro ne peut pas être pris. Voyez-en un autre.",
+            "rate_limited": "Trop de demandes d'affilée. Réessayez dans quelques minutes.",
+            "network": "La connexion a été interrompue. Réessayez : le numéro ne sera pas pris deux fois.",
+            "generic": "L'attribution du numéro a échoué. Réessayez."
+          }
+        }
       }
     }
   }

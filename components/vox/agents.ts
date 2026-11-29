@@ -26,8 +26,10 @@ export type VoxAgent = {
   state: ConnectorView["state"];
   pill: CardPill;
   setupIssue?: ConnectorView["setupIssue"];
-  /** The one line under the pill (setup_incomplete / unknown), else null. */
-  setupLine: SetupLine | null;
+  /** The one line under the pill (setup_incomplete / unknown), else null. "no_number": V6, an agent left before its number. */
+  setupLine: SetupLine | "no_number" | null;
+  /** V6: a real agent with no number yet: "Reprendre" resumes the wizard at its number step. */
+  resume: boolean;
   unreachable: boolean;
   mode: ConnectorMode;
   enabled: boolean;
@@ -39,8 +41,13 @@ export type VoxAgent = {
 };
 
 export function voxAgentOf(c: ConnectorView): VoxAgent {
-  const pill = cardPillOf(c.state);
   const numberLine = c.derived ? "main" : c.numberE164 ? "own" : "none";
+  // V6 (VP): a real agent without a number is NEVER "En ligne": it is "À
+  // terminer" with its own line, whatever state the server sent, and the
+  // wizard resumes at its number step. The number's attach is what lets it
+  // go online.
+  const numberless = numberLine === "none";
+  const pill = numberless ? "setup_incomplete" : cardPillOf(c.state);
   return {
     id: c.id,
     name: c.name,
@@ -48,10 +55,11 @@ export function voxAgentOf(c: ConnectorView): VoxAgent {
     number: numberLine === "own" ? c.numberE164 : null,
     numberLine,
     mainNumber: c.derived ? c.numberE164 : null,
-    state: c.state,
+    state: numberless ? "setup_incomplete" : c.state,
     pill,
     ...(c.setupIssue ? { setupIssue: c.setupIssue } : {}),
-    setupLine: pill === "setup_incomplete" ? setupLineOf(c.setupIssue) : pill === "unknown" ? "generic" : null,
+    setupLine: numberless ? "no_number" : pill === "setup_incomplete" ? setupLineOf(c.setupIssue) : pill === "unknown" ? "generic" : null,
+    resume: numberless,
     unreachable: pill === "unreachable",
     mode: c.mode,
     enabled: c.enabled,
@@ -107,7 +115,8 @@ export type VoxAgentsView = {
 };
 
 export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess): VoxAgentsView {
-  const agents = page.connectors.map(voxAgentOf);
+  // Resuming the wizard writes: no "Reprendre" when writes are closed.
+  const agents = page.connectors.map(voxAgentOf).map((a) => (a.resume && !access.write ? { ...a, resume: false } : a));
   return {
     kind: agents.length ? "list" : "empty",
     agents,

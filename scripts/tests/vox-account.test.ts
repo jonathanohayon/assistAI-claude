@@ -94,7 +94,8 @@ const FOUR = () => [
   conn({ name: "agent-commandes", state: "online", deletable: false }),
   conn({ name: "devis-atelier", numberE164: "+33100000001", state: "off", enabled: false, mode: "voice" }),
   conn({ name: "faq-n8n", numberE164: "+33100000002", state: "unreachable" }),
-  conn({ name: "agent-client-demo", numberE164: null, state: "setup_incomplete", setupIssue: "no_secret", secretSet: false, lastCallAt: null, lastTestAt: null, lastTestOk: null }),
+  // V6: a numberless agent is always "À terminer" with its own line (scripts/tests/vox-wizard.test.ts), so this card has a number.
+  conn({ name: "agent-client-demo", numberE164: "+33100000004", state: "setup_incomplete", setupIssue: "no_secret", secretSet: false, lastCallAt: null, lastTestAt: null, lastTestOk: null }),
   conn({ name: "agent-futur", numberE164: "+33100000003", state: "rebooting" as unknown as ConnectorView["state"] }),
 ];
 
@@ -219,7 +220,7 @@ async function main() {
     }
     assert.ok(card("faq-n8n").includes(esc(A.agents.unreachable)), `${l}: unreachable line`);
     assert.ok(card("agent-client-demo").includes(esc(A.agents.setup.no_secret)), `${l}: setup line by issue`);
-    assert.ok(card("agent-client-demo").includes(esc(A.agents.noNumber)), `${l}: no number yet`);
+    assert.ok(card("agent-client-demo").includes(formatPhone("+33100000004")), `${l}: its number, whatever its setup line`);
     assert.ok(card("agent-futur").includes(esc(A.agents.setup.generic)), `${l}: unknown → generic line`);
     assert.ok(card("agent-commandes").includes(`dir="ltr">${formatPhone("+33100000000")}</span>`), `${l}: the number in mono, LTR`);
     assert.ok(listOn.includes(`href="/${l}/compte/agents/nouveau"`), `${l}: add button with write on`);

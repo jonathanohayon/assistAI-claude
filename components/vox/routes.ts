@@ -15,8 +15,8 @@ export const VOX_PATHS = {
   privacy: "/confidentialite",
   terms: "/conditions",
   // V5: the customer space (behind the vox session). "newAgent" is the V6
-  // wizard's path: until V6 it is not built, and /compte/agents/nouveau
-  // falls through to the agent page, which 404s on an unknown id.
+  // wizard (app/vox-site/[locale]/compte/agents/nouveau, a static segment
+  // that wins over [id]).
   agents: "/compte/agents",
   newAgent: "/compte/agents/nouveau",
 } as const;
@@ -30,6 +30,11 @@ export function voxHref(locale: VoxLocale, path: VoxPath): string {
 /** One agent's settings page in the customer space (V5). */
 export function voxAgentHref(locale: VoxLocale, id: string): string {
   return `${voxHref(locale, "agents")}/${encodeURIComponent(id)}`;
+}
+
+/** V6: the wizard resumed at its number step for an agent left before its number. */
+export function voxResumeHref(locale: VoxLocale, id: string): string {
+  return `${voxHref(locale, "newAgent")}?agent=${encodeURIComponent(id)}`;
 }
 
 /** The same path in another locale: swaps the first locale segment. */

@@ -1,0 +1,293 @@
+// Headless state of the add-agent wizard (V6), framework-free so the tests
+// drive it without a DOM; ./use-wizard.ts is the React binding. No markup,
+// no copy: kinds only.
+//
+// THE CREATION PLAN (VP, 30/11: "nobody takes a number before their agent
+// has answered a test"), in C3's order:
+//   1 "details" Donnez l'adresse: name, https address, Tamara's role, the
+//               voice. "Continuer" CREATES the connector without a number
+//               (POST, ./wizard-requests.ts create); its secret comes back
+//               ONCE and is shown on this step, before moving on. Back to
+//               this step later edits the SAME connector (PATCH): there is
+//               never a second create.
+//   2 "test"    Testez: the existing test route; the outcome in words, never
+//               a duration. Continuing without a passing test is allowed.
+//   3 "number"  Son numéro: propose (search only) → claim WITH an
+//               idempotencyKey, bought AND attached to this connector in one
+//               step. The attach is what lets the agent go online.
+// Nothing is created before the step that creates it; back is always
+// possible (step 1's back is the list, the caller's link).
+//
+// The idempotency key: ONE per (attempt, connector, number), generated when
+// the claim starts, kept with the connectorId and the number, REUSED when the
+// same claim is sent again (a network failure, a twin still buying, a
+// double click: a click while a claim is in flight returns that same claim,
+// no second request), and dropped after a success or a terminal refusal (the
+// next attempt gets a new key). Another number or another connector → a new
+// key.
+//
+// Switches (the server's word, booleans only): `writable` false → every
+// action is a no-op HERE (no request is ever sent); `numbersOpen` false →
+// step 3 neither proposes nor claims.
+// The secret: memory only, shown on step 1 right after the create, dropped
+// as soon as the customer leaves step 1. It never comes back.
+
+import type { ConnectorMode } from "../types";
+import { CONNECTOR_NAME_MAX } from "../validate";
+import type { FetchLike, TestOutcome } from "./connector-requests";
+import { connectorRequests } from "./connector-requests";
+import {
+  CLAIM_BLOCKING,
+  CLAIM_RETRY_SAME_KEY,
+  wizardRequests,
+  WIZARD_COUNTRY,
+  type ClaimRefusal,
+  type CreateBody,
+  type CreateRefusal,
+  type ProposeRefusal,
+  type UpdateBody,
+} from "./wizard-requests";
+import { wizardUrlProblem, type WizardUrlProblem } from "./wizard-url";
+
+export const WIZARD_STEPS = ["details", "test", "number"] as const;
+export type WizardStep = (typeof WIZARD_STEPS)[number];
+
+export type WizardDraft = { name: string; url: string; mode: ConnectorMode; voiceId: string };
+
+/** A problem on step 1, by field: the client check, or the server's refusal. */
+export type DetailsProblem =
+  | { field: "name"; reason: "empty" | "too_long" }
+  | { field: "url"; reason: WizardUrlProblem | "unsafe" }
+  | { field: "voice"; reason: "invalid" }
+  | { field: "form"; reason: CreateRefusal };
+
+export type NumberState = {
+  /** The offered number (E.164, as the API gave it), or null. */
+  offer: string | null;
+  offerState: "idle" | "loading" | "ready" | "none" | "refused";
+  proposeError: ProposeRefusal | null;
+  /** Every number shown so far ("En voir un autre" excludes them). */
+  shown: string[];
+  /** The running claim's key, with what it was made for. */
+  attempt: { key: string; connectorId: string; e164: string } | null;
+  claiming: boolean;
+  claimError: ClaimRefusal | null;
+  /** A refusal after which no claim button is shown (the line says why). */
+  blocked: boolean;
+  /** The number bought and attached to this agent. */
+  claimed: string | null;
+};
+
+export type WizardState = {
+  step: WizardStep;
+  draft: WizardDraft;
+  problem: DetailsProblem | null;
+  busy: boolean;
+  /** The created connector (step 1's create, or the resumed one). */
+  connector: { id: string } | null;
+  /** The secret, ONCE, right after the create (step 1 only). */
+  secret: string | null;
+  /** The address is kept on the server (a resumed agent): an empty field keeps it. */
+  urlKept: boolean;
+  test: TestOutcome | "running" | null;
+  number: NumberState;
+};
+
+export type WizardInput = {
+  writable: boolean;
+  numbersOpen: boolean;
+  /** lib/net/safe-url.ts ALLOWED_PORTS, handed over by the server page. */
+  allowedPorts: readonly number[];
+  /** The voices the customer may pick (the first is the default). */
+  voiceIds: readonly string[];
+  fetchImpl: FetchLike;
+  /** A new idempotency key (default: crypto.randomUUID). */
+  newKey?: () => string;
+  /** Resume an agent left before its number: straight to step 3. */
+  resume?: { id: string; name: string; mode: ConnectorMode };
+};
+
+const freshNumber = (): NumberState => ({
+  offer: null,
+  offerState: "idle",
+  proposeError: null,
+  shown: [],
+  attempt: null,
+  claiming: false,
+  claimError: null,
+  blocked: false,
+  claimed: null,
+});
+
+/** Step 1's client check (the server checks again). */
+export function detailsProblem(d: WizardDraft, o: { allowedPorts: readonly number[]; voiceIds: readonly string[]; urlKept: boolean }): DetailsProblem | null {
+  const n = d.name.trim();
+  if (!n) return { field: "name", reason: "empty" };
+  if (n.length > CONNECTOR_NAME_MAX) return { field: "name", reason: "too_long" };
+  if (!(o.urlKept && d.url.trim() === "")) {
+    const u = wizardUrlProblem(d.url, o.allowedPorts);
+    if (u) return { field: "url", reason: u };
+  }
+  if (!o.voiceIds.includes(d.voiceId)) return { field: "voice", reason: "invalid" };
+  return null;
+}
+
+const bodyOf = (d: WizardDraft): CreateBody => ({ name: d.name.trim(), url: d.url.trim(), mode: d.mode, voiceConfig: { voiceId: d.voiceId } });
+
+/** Only what changed since the last write; null = nothing to send. */
+export function updateBodyOf(saved: CreateBody, d: WizardDraft): UpdateBody | null {
+  const next = bodyOf(d);
+  const body: UpdateBody = {};
+  if (next.name !== saved.name) body.name = next.name;
+  if (next.url !== "" && next.url !== saved.url) body.url = next.url;
+  if (next.mode !== saved.mode) body.mode = next.mode;
+  if (next.voiceConfig.voiceId !== saved.voiceConfig.voiceId) body.voiceConfig = next.voiceConfig;
+  return Object.keys(body).length ? body : null;
+}
+
+const formProblem = (refused: CreateRefusal, fields: string[]): DetailsProblem => {
+  if (refused === "unsafe_url") return { field: "url", reason: "unsafe" };
+  if (refused === "voice") return { field: "voice", reason: "invalid" };
+  if (refused === "invalid" && fields.includes("name")) return { field: "name", reason: "empty" };
+  if (refused === "invalid" && fields.includes("url")) return { field: "url", reason: "invalid" };
+  return { field: "form", reason: refused };
+};
+
+export function createWizard(input: WizardInput) {
+  const { writable, numbersOpen, allowedPorts, voiceIds } = input;
+  const req = wizardRequests(input.fetchImpl);
+  const tests = connectorRequests(input.fetchImpl);
+  const newKey = input.newKey ?? (() => crypto.randomUUID());
+  const resume = input.resume;
+  // A resumed agent: its voice is not read back (no read route returns it);
+  // the picker starts on the default and only a CHANGE is sent.
+  let saved: CreateBody | null = resume ? { name: resume.name, url: "", mode: resume.mode, voiceConfig: { voiceId: voiceIds[0] ?? "" } } : null;
+  let state: WizardState = {
+    step: resume ? "number" : "details",
+    draft: { name: resume?.name ?? "", url: "", mode: resume?.mode ?? "lead", voiceId: voiceIds[0] ?? "" },
+    problem: null,
+    busy: false,
+    connector: resume ? { id: resume.id } : null,
+    secret: null,
+    urlKept: !!resume,
+    test: null,
+    number: freshNumber(),
+  };
+  const listeners = new Set<() => void>();
+  const set = (patch: Partial<WizardState>) => {
+    state = { ...state, ...patch };
+    listeners.forEach((l) => l());
+  };
+  const setNumber = (patch: Partial<NumberState>) => set({ number: { ...state.number, ...patch } });
+  const change = (patch: Partial<WizardDraft>) => set({ draft: { ...state.draft, ...patch }, problem: null });
+  /** Leaving step 1 drops the one-time secret for good. */
+  const goTo = (step: WizardStep) => set({ step, secret: step === "details" ? state.secret : null, problem: null });
+
+  let claimInFlight: Promise<void> | null = null;
+
+  const propose = async () => {
+    if (!writable || !numbersOpen || !state.connector || state.number.offerState === "loading" || state.number.claimed) return;
+    setNumber({ offerState: "loading", proposeError: null, claimError: state.number.blocked ? state.number.claimError : null });
+    const r = await req.propose(state.number.shown);
+    if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, offer: null });
+    if (!r.e164) return setNumber({ offerState: "none", offer: null });
+    setNumber({ offerState: "ready", offer: r.e164, shown: state.number.shown.includes(r.e164) ? state.number.shown : [...state.number.shown, r.e164] });
+  };
+
+  const claimOnce = async () => {
+    const connector = state.connector;
+    const offer = state.number.offer;
+    if (!connector || !offer) return;
+    const a = state.number.attempt;
+    const attempt = a && a.connectorId === connector.id && a.e164 === offer ? a : { key: newKey(), connectorId: connector.id, e164: offer };
+    setNumber({ attempt, claiming: true, claimError: null });
+    const r = await req.claim({ connectorId: attempt.connectorId, e164: attempt.e164, country: WIZARD_COUNTRY, idempotencyKey: attempt.key });
+    if (r.ok) return setNumber({ claiming: false, attempt: null, claimed: r.e164, claimError: null });
+    const keep = CLAIM_RETRY_SAME_KEY.includes(r.refused);
+    const blocked = CLAIM_BLOCKING.includes(r.refused);
+    // A taken number can't be bought: the customer asks for another one.
+    const taken = r.refused === "number_taken";
+    setNumber({
+      claiming: false,
+      claimError: r.refused,
+      attempt: keep ? attempt : null,
+      blocked,
+      ...(taken ? { offer: null, offerState: "idle" as const } : {}),
+    });
+  };
+
+  return {
+    get: () => state,
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+    setName: (name: string) => change({ name }),
+    setUrl: (url: string) => change({ url }),
+    setMode: (mode: ConnectorMode) => change({ mode }),
+    setVoice: (voiceId: string) => change({ voiceId }),
+
+    /**
+     * Step 1's "Continuer". No connector yet → the create (the secret then
+     * shows on this step; a second call moves on). A connector already →
+     * the changes as a PATCH, then step 2.
+     */
+    async submitDetails() {
+      if (!writable || state.busy) return;
+      const problem = detailsProblem(state.draft, { allowedPorts, voiceIds, urlKept: state.urlKept });
+      if (problem) return set({ problem });
+      if (!state.connector) {
+        set({ busy: true, problem: null });
+        const body = bodyOf(state.draft);
+        const r = await req.create(body);
+        if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
+        if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
+        saved = body;
+        set({ busy: false, connector: { id: r.connector.id }, secret: r.generatedSecret, urlKept: true });
+        // With no secret to show, nothing holds the customer on this step.
+        if (!r.generatedSecret) goTo("test");
+        return;
+      }
+      const body = saved ? updateBodyOf(saved, state.draft) : null;
+      if (body) {
+        set({ busy: true, problem: null });
+        const r = await req.update(state.connector.id, body);
+        if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
+        saved = { ...saved!, ...body, url: body.url ?? saved!.url, voiceConfig: body.voiceConfig ?? saved!.voiceConfig };
+        set({ busy: false, draft: { ...state.draft, url: "" } });
+      }
+      goTo("test");
+    },
+    async runTest(language?: string) {
+      if (!writable || !state.connector || state.test === "running") return;
+      set({ test: "running" });
+      set({ test: await tests.test(state.connector.id, language) });
+    },
+    /** Step 2 → 3 (a passing test is not required). */
+    async toNumber() {
+      if (!writable || !state.connector || state.step !== "test") return;
+      goTo("number");
+      if (state.number.offerState === "idle" && !state.number.claimed) await propose();
+    },
+    /** "En voir un autre" (or the first proposal on a resumed agent). */
+    propose,
+    /** "Prendre ce numéro": a click while a claim is in flight returns that claim. */
+    claim(): Promise<void> {
+      if (!writable || !numbersOpen || state.number.claimed || state.number.blocked) return Promise.resolve();
+      if (claimInFlight) return claimInFlight;
+      if (!state.connector || !state.number.offer) return Promise.resolve();
+      claimInFlight = claimOnce().finally(() => {
+        claimInFlight = null;
+      });
+      return claimInFlight;
+    },
+    back() {
+      if (state.step === "number" && !state.number.claimed) goTo("test");
+      else if (state.step === "test") goTo("details");
+    },
+  };
+}
+
+export type Wizard = ReturnType<typeof createWizard>;
