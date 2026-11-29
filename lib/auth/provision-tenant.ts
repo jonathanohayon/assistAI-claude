@@ -2,7 +2,7 @@ import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import type { Door } from "@/lib/door-values";
-import { seedForNewAccount } from "@/lib/neutral-seed";
+import { neutralSeed, seedForNewAccount } from "@/lib/neutral-seed";
 import { recordNotifyRequest } from "@/lib/product-notify";
 import { type PlanKey } from "@/lib/plans";
 import { TRIAL_CAPS_ENFORCED } from "@/lib/product-trial-caps";
@@ -49,8 +49,23 @@ interface ProvisionTenantInput {
  * server action signup classique ET le callback signIn Google pour garantir
  * un setup identique quel que soit le mode d'inscription.
  */
-/** users.products written for every new account (P3). */
+/** users.products written for every new reception account (P3). */
 export const SIGNUP_PRODUCTS: AccountProductsRecord = { base: "reception_multi", addons: [] };
+
+/** SITE6: users.products of a new vox account: the connect product ONLY. */
+export const VOX_SIGNUP_PRODUCTS: AccountProductsRecord = { base: "connect", addons: [] };
+
+/**
+ * SITE6: the product a new account is born with, per site. With SITE_HOSTS
+ * unset every sign-up is on "reception" (currentSite), so this is today's
+ * SIGNUP_PRODUCTS for every account.
+ */
+export function signupProductsFor(site: Site): AccountProductsRecord {
+  // A fresh object each time: the insert must never share a mutable constant.
+  if (site === "vox") return { base: VOX_SIGNUP_PRODUCTS.base, addons: [] };
+  // TODO("SITE10"): the leads site's own product; until then, reception's.
+  return { base: SIGNUP_PRODUCTS.base, addons: [] };
+}
 
 export async function provisionTenant(
   input: ProvisionTenantInput,
@@ -89,12 +104,41 @@ export async function provisionTenant(
       locale,
       door: input.door ?? null,
       site: input.site,
-      // P3: every NEW account, whatever its door, starts on reception_multi
-      // (what the trial rule granted before). Existing accounts are never
-      // written: this is the only place users.products is set at sign-up.
-      products: SIGNUP_PRODUCTS,
+      // P3: every NEW reception account, whatever its door, starts on
+      // reception_multi (what the trial rule granted before); SITE6: a vox
+      // account on connect only. Existing accounts are never written: this is
+      // the only place users.products is set at sign-up.
+      products: signupProductsFor(input.site),
     })
     .returning();
+
+  // SITE6: a vox account buys nothing and gets the connect product only. No
+  // door trial / notify (the door is the reception site's landing), no
+  // per-plan reception template: the NEUTRAL seed, because the call engine
+  // needs a config row. Its number is taken when the first agent is added
+  // (B5), never here or at /onboarding (POST /api/onboarding/provision
+  // answers 409 wrong_site).
+  if (input.site === "vox") {
+    // The vox trial: 14 days OR 100 minutes, whichever first. The account-wide
+    // trial above (trialing + trialEndsAt = 14 d, the 100-min gate at call
+    // answering, lib/agent/session-config/trial-gate.ts) enforces it; the
+    // connect trial row records the same terms (PRODUCT_TRIAL_OVERRIDES).
+    await insertProductTrial(created.id, "connect", new Date());
+    const neutral = neutralSeed(locale);
+    await db.insert(agentConfigs).values({
+      userId: created.id,
+      instructions: neutral.instructions,
+      greetingInstructions: neutral.greeting,
+      primaryLanguage: neutral.primaryLanguage,
+    });
+    await alertAdmins({
+      key: `trial_signup:${created.id}`,
+      subject: "New trial signup",
+      body: signupNotice({ email, displayName, plan, locale, trialEndsAt }),
+      dedupMs: 365 * 24 * 3600_000,
+    });
+    return created;
+  }
 
   // P3: the door's product, when it is not reception, gets its per-product
   // trial (7 days / 30 min) — only if that trial is startable now (flag on

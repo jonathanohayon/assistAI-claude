@@ -1,7 +1,8 @@
 // Per-product trials (P3), PURE (imports only zero-import modules), so it is
 // table-tested (scripts/tests/product-trials.test.ts).
 //
-// A per-product trial = 7 days + 30 minutes, no card, ONCE per account ×
+// A per-product trial = 7 days + 30 minutes by default (connect: 14 days +
+// 100 minutes, SITE6, PRODUCT_TRIAL_OVERRIDES), no card, ONCE per account ×
 // product (the unique (user_id, product) of account_product_trials). It is
 // separate from the account-wide sign-up trial (lib/trial.ts, 14 days /
 // 100 min, users.subscription_status "trialing"), which is unchanged.
@@ -17,6 +18,23 @@ import { clientAgentMode } from "./tools/client-agent-switch";
 
 export const PRODUCT_TRIAL_DAYS = 7;
 export const PRODUCT_TRIAL_MINUTES = 30;
+
+export type ProductTrialTerms = { days: number; minutes: number };
+
+/**
+ * SITE6: per-product overrides of the default terms (7 days / 30 min).
+ * connect = the vox trial (14 days / 100 min, whichever first), the same
+ * bounds as the account-wide sign-up trial (lib/trial.ts), which a vox
+ * account is on from sign-up. Every other product keeps the default.
+ */
+export const PRODUCT_TRIAL_OVERRIDES: Readonly<Partial<Record<Product, ProductTrialTerms>>> = Object.freeze({
+  connect: Object.freeze({ days: 14, minutes: 100 }),
+});
+
+/** The trial terms of one product: its override, else the default. */
+export function productTrialTerms(product: Product): ProductTrialTerms {
+  return PRODUCT_TRIAL_OVERRIDES[product] ?? { days: PRODUCT_TRIAL_DAYS, minutes: PRODUCT_TRIAL_MINUTES };
+}
 
 /** Whether each product's per-product trial cap is enforced somewhere. */
 export type TrialCaps = Record<Product, boolean>;
@@ -56,12 +74,19 @@ export function signupDoorTrial(door: string | null, env: Env, caps: TrialCaps):
   return productTrialStartable(door, env, caps) ? door : null;
 }
 
-/** The new trial's bounds from `now`. */
-export function productTrialWindow(now: Date): { startedAt: Date; endsAt: Date; minutesIncluded: number } {
+/**
+ * The new trial's bounds from `now`, with the product's terms
+ * (productTrialTerms). No product = the default terms (7 days / 30 min).
+ */
+export function productTrialWindow(
+  now: Date,
+  product?: Product,
+): { startedAt: Date; endsAt: Date; minutesIncluded: number } {
+  const t = product ? productTrialTerms(product) : { days: PRODUCT_TRIAL_DAYS, minutes: PRODUCT_TRIAL_MINUTES };
   return {
     startedAt: now,
-    endsAt: new Date(now.getTime() + PRODUCT_TRIAL_DAYS * 24 * 3600_000),
-    minutesIncluded: PRODUCT_TRIAL_MINUTES,
+    endsAt: new Date(now.getTime() + t.days * 24 * 3600_000),
+    minutesIncluded: t.minutes,
   };
 }
 

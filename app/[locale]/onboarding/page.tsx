@@ -1,15 +1,19 @@
 import { eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { isVoxLocale } from "@/components/vox/locales";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { getAccountDoor } from "@/lib/door";
 import { onboardingScreen, previewHref } from "@/lib/onboarding-route";
+import { onboardingPageFor } from "@/lib/onboarding-site";
 import { accountProducts } from "@/lib/products";
 import { publicOffer } from "@/lib/public-offer";
+import { siteHostMap } from "@/lib/site-resolve";
+import { siteOrigin } from "@/lib/sites";
 import { TRIAL_COPY_VALUES } from "@/lib/trial-copy";
 
 import { DoorWelcome } from "./door-welcome";
@@ -29,10 +33,20 @@ export default async function OnboardingPage(props: {
 
   // Email verification gate : bouncer si pas encore verify.
   const [meCheck] = await db
-    .select({ email: users.email, emailVerified: users.emailVerified })
+    .select({ email: users.email, emailVerified: users.emailVerified, site: users.site })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
+  // SITE6: this wizard buys a reception number; it is for reception accounts
+  // only. A vox account goes to the vox site (its number comes with its first
+  // agent, B5); a leads account has no onboarding yet (SITE10): 404.
+  const page = onboardingPageFor(meCheck?.site);
+  if (page === "vox") {
+    const origin = siteOrigin("vox", siteHostMap());
+    if (!origin) notFound();
+    redirect(`${origin}/${isVoxLocale(locale) ? locale : "fr"}`);
+  }
+  if (page === "not_found") notFound();
   if (meCheck && !meCheck.emailVerified) {
     redirect(`/${locale}/verify-email?email=${encodeURIComponent(meCheck.email)}`);
   }
