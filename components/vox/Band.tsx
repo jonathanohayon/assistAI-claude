@@ -10,19 +10,22 @@ export function Band({
   ground,
   as = "section",
   className,
+  id,
   children,
   ...aria
 }: {
   ground: Ground;
   as?: "section" | "div" | "aside";
   className?: string;
+  /** Anchor target (e.g. #contrat). */
+  id?: string;
   children: ReactNode;
   "aria-label"?: string;
   "aria-labelledby"?: string;
 }) {
   const Tag = as;
   return (
-    <Tag data-ground={ground} className={className} {...aria}>
+    <Tag data-ground={ground} className={className} id={id} {...aria}>
       {children}
     </Tag>
   );
