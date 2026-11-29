@@ -1,0 +1,240 @@
+// V2: the vox public pages (landing "/", "/fonctionnement", "/tarifs").
+//   - every page renders in fr and en inside the real vox root layout, with
+//     one h1, its own title/description, noindex, and 404 off the vox site;
+//   - launch gate 5: the copy holds no figure but the contract's limits, no
+//     percentage, no measure word; the rendered pages neither;
+//   - prices come from the one source (components/vox/pricing.ts over the
+//     catalogue row in force): changing the source changes the page; a failed
+//     read shows the placeholder, never a default amount;
+//   - the pages never name the other two sites;
+//   - the contract facts on the page are the code's;
+//   - each rule is shown to fail on a mutant.
+// Mock data only, no DB (a read is injected or fails). Run with:
+//   npx tsx scripts/tests/vox-pages.test.ts
+import "./lib/site-render-harness";
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import HowPage, { generateMetadata as howMeta } from "../../app/vox-site/[locale]/fonctionnement/page";
+import VoxRootLayout from "../../app/vox-site/[locale]/layout";
+import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
+import { loadVoxPricing } from "../../app/vox-site/[locale]/pricing-source";
+import PricingPage, { generateMetadata as pricingMeta } from "../../app/vox-site/[locale]/tarifs/page";
+import { VOX_CONTRACT, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
+import { limitPosition, LimitRule } from "../../components/vox/LimitRule";
+import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
+import { formatVoxMoney, voxPricing, type VoxPricingRow } from "../../components/vox/pricing";
+import { HowSection, PricingSection } from "../../components/vox/sections";
+import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import { WORKER_VOICE_BUDGET_MS } from "../../lib/tools/client-agent-help";
+import { CLIENT_AGENT_TEST_BUDGET_MS } from "../../lib/tools/client-agent-test";
+import { DEFAULT_PRODUCT_CATALOGUE, defaultProductCatalogue } from "../../lib/product-catalogue";
+import { serializeCatalogueRow } from "../../lib/product-catalogue-row";
+import { SITE_HEADER } from "../../lib/site-from-headers";
+import { setRequestHeaders } from "./lib/site-render-harness";
+import { voxSources } from "./lib/vox-import-guard";
+import { copyFigureOffenders, typedPriceOffenders } from "./lib/vox-source-rules";
+
+const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
+const ROOT = path.resolve(__dirname, "..", "..");
+const params = (locale: string) => Promise.resolve({ locale });
+
+function flatValues(o: unknown): string[] {
+  if (typeof o === "string") return [o];
+  if (typeof o !== "object" || o === null) return [];
+  return Object.values(o).flatMap(flatValues);
+}
+/** Visible text of a page: tags out, entities decoded, code blocks out (they are the contract's sample). */
+function textOf(html: string): string {
+  return html
+    .replace(/<pre[\s\S]*?<\/pre>/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;| | /g, " ")
+    .replace(/\s+/g, " ");
+}
+const OTHER_SITES = /aitamara|leads\.|\bleads site|réception|reception|centre d'appels|call cent(?:er|re)|outbound|appels sortants/i;
+const isNotFound = async (fn: () => Promise<unknown>) => {
+  try {
+    await fn();
+    return false;
+  } catch (e) {
+    return String((e as { digest?: string })?.digest ?? e).includes("NEXT_HTTP_ERROR_FALLBACK;404") || String(e).includes("NEXT_NOT_FOUND");
+  }
+};
+
+type Page = (p: { params: Promise<{ locale: string }> }) => Promise<unknown>;
+const PAGES: { name: string; page: Page; meta: typeof homeMeta }[] = [
+  { name: "home", page: HomePage, meta: homeMeta },
+  { name: "how", page: HowPage, meta: howMeta },
+  { name: "pricing", page: PricingPage, meta: pricingMeta },
+];
+const renderPage = async (page: Page, locale: string) =>
+  renderToStaticMarkup((await VoxRootLayout({ children: (await page({ params: params(locale) })) as ReactElement, params: params(locale) })) as ReactElement);
+const inIntl = (locale: VoxLocale, node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node));
+
+async function main() {
+  // ── 1. Copy: launch gate 5 and no typed price ────────────────────────────
+  for (const l of VOX_LOCALES) {
+    assert.deepEqual(copyFigureOffenders(l, flatValues(VOX_MESSAGES[l])), [], `${l}: the only figures in the copy are the contract's limits`);
+    assert.deepEqual(typedPriceOffenders([{ file: `messages/vox/${l}.json`, src: JSON.stringify(VOX_MESSAGES[l]) }]), [], `${l}: no price in the copy`);
+    assert.doesNotMatch(JSON.stringify(VOX_MESSAGES[l]), OTHER_SITES, `${l}: the copy never names the other sites`);
+  }
+  const sources = voxSources(ROOT);
+  assert.deepEqual(typedPriceOffenders(sources), [], "no price typed in a vox file");
+  for (const s of sources) {
+    // The amounts of the catalogue defaults never appear as literals in vox code.
+    if (/\.(tsx?|css)$/.test(s.file)) assert.doesNotMatch(s.src.replace(/\/\/.*$/gm, ""), /\b(?:49|19|39|79|0\.39)\b(?!\s*(?:px|rem|em|%|ch|fr))/, `${s.file}: a catalogue amount typed in`);
+  }
+  // Mutants: each one is caught.
+  for (const bad of ["Votre agent répond en 0,84 s.", "p50 du temps de réponse", "sous 48 heures", "85 % des appels", "en 300 ms", "1 204 tours", "médiane du tour"]) {
+    assert.ok(copyFigureOffenders("fr", [bad]).length >= 1, `figure mutant caught: ${bad}`);
+  }
+  for (const ok of ["phrase d'attente : 1,5 s", "limite : 2 s", "sous 2,5 s", "Jusqu'à {max} agents", "un workflow n8n", "HMAC-SHA256"]) {
+    assert.deepEqual(copyFigureOffenders("fr", [ok]), [], `allowed: ${ok}`);
+  }
+  assert.ok(copyFigureOffenders("en", ["1,5 s"]).length === 1, "a French limit in English is caught");
+  for (const bad of ['const p = "49 €";', "<p>€19</p>", "x = '79 ILS'"]) {
+    assert.equal(typedPriceOffenders([{ file: "components/vox/X.tsx", src: bad }]).length, 1, `typed price mutant caught: ${bad}`);
+  }
+
+  // ── 2. The contract facts on the page are the code's ─────────────────────
+  assert.equal(VOX_LIMITS.leadSeconds, CLIENT_AGENT_TEST_BUDGET_MS / 1000);
+  assert.equal(VOX_LIMITS.voiceSeconds, WORKER_VOICE_BUDGET_MS / 1000);
+  assert.equal(VOX_LIMITS.holdSeconds, 1.5, "the holding line limit (VP contract value)");
+  const parse = (v: string) => Number(v.replace(" s", "").replace(",", "."));
+  for (const l of VOX_LOCALES) {
+    const L = VOX_MESSAGES[l].Vox.limits;
+    assert.deepEqual([parse(L.holdValue), parse(L.voiceValue), parse(L.leadValue)], [VOX_LIMITS.holdSeconds, VOX_LIMITS.voiceSeconds, VOX_LIMITS.leadSeconds], `${l}: copy limits = code limits`);
+    const fields = VOX_MESSAGES[l].Vox.contract.fields as Record<string, unknown>;
+    for (const f of VOX_CONTRACT.fields) assert.ok(f in fields, `${l}: copy for request field ${f}`);
+    assert.deepEqual(Object.keys(fields).sort(), [...VOX_CONTRACT.fields, "signature"].sort(), `${l}: no copy for a field the request does not send`);
+  }
+  assert.equal(limitPosition(1.5, 2.5), 60);
+  assert.equal(limitPosition(2, 2.5), 80);
+  assert.equal(limitPosition(9, 2.5), 100);
+  assert.equal(limitPosition(1, 0), 0);
+  const rule = renderToStaticMarkup(
+    h(LimitRule, {
+      marks: [
+        { kind: "start", at: 0, value: "0", label: "a" },
+        { kind: "hold", at: 1.5, value: "1,5 s", label: "b" },
+        { kind: "voice", at: 2, value: "2 s", label: "c" },
+        { kind: "lead", at: 2.5, value: "2,5 s", label: "d" },
+      ],
+    }),
+  );
+  assert.match(rule, /<div class="vx-rule__track" dir="ltr" aria-hidden="true"><span class="vx-rule__hold" style="inset-inline-start:60%"><\/span><span class="vx-rule__mark vx-rule__mark--hold" style="inset-inline-start:60%"><\/span><span class="vx-rule__mark vx-rule__mark--voice" style="inset-inline-start:80%"><\/span><span class="vx-rule__mark vx-rule__mark--lead" style="inset-inline-start:100%"><\/span><\/div><dl class="vx-rule__key">/);
+
+  // ── 3. The price source ──────────────────────────────────────────────────
+  const row = (over: Partial<VoxPricingRow> = {}): VoxPricingRow => ({ catalogue: defaultProductCatalogue(), ...over });
+  const d = voxPricing(row())!;
+  const c = DEFAULT_PRODUCT_CATALOGUE.connect.EUR;
+  assert.deepEqual(
+    { base: d.base, minutes: d.minutes, overage: d.overagePerMin, max: d.maxAgents, currency: d.currency },
+    { base: c.monthly, minutes: c.minutes, overage: c.overagePerMin, max: 5, currency: "EUR" },
+    "defaults = the connect product + the paid connector limit",
+  );
+  assert.equal(d.extra, 19, "extra agent = the connectors' extra price (C1b default)");
+  assert.deepEqual(d.ladder.map((r) => r.total), [0, 1, 2, 3, 4].map((k) => c.monthly + k * 19));
+  assert.equal(voxPricing(null), null);
+  // Through the loader: absent row → defaults; a stored row → its values; a failed read → null.
+  const noop = () => {};
+  assert.deepEqual(await loadVoxPricing({ read: async () => null, onInvalid: noop }), d);
+  const cat = defaultProductCatalogue();
+  cat.connect.EUR = { ...cat.connect.EUR, monthly: 57, minutes: 120, overagePerMin: 0.45 };
+  const stored = serializeCatalogueRow(cat, undefined, { trial: 1, paid: 3 }, { EUR: 23, ILS: 90 });
+  const m = (await loadVoxPricing({ read: async () => stored, onInvalid: noop }))!;
+  assert.deepEqual({ base: m.base, extra: m.extra, minutes: m.minutes, max: m.maxAgents, totals: m.ladder.map((r) => r.total) }, { base: 57, extra: 23, minutes: 120, max: 3, totals: [57, 80, 103] });
+  assert.equal(await loadVoxPricing({ read: async () => { throw new Error("db down"); }, onInvalid: noop }), null, "a failed read → placeholder");
+  let invalid = 0;
+  assert.deepEqual(await loadVoxPricing({ read: async () => "{not json", onInvalid: () => invalid++ }), d, "an invalid row → the defaults, flagged");
+  assert.equal(invalid, 1);
+
+  // Mutation: the page follows the source.
+  for (const locale of VOX_LOCALES) {
+    const before = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: d }));
+    const after = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: m }));
+    assert.ok(before.includes(formatVoxMoney(d.base, locale)) && before.includes(formatVoxMoney(d.extra, locale)), `${locale}: default prices shown`);
+    assert.ok(after.includes(formatVoxMoney(57, locale)) && after.includes(formatVoxMoney(23, locale)) && after.includes(formatVoxMoney(0.45, locale)), `${locale}: changed source → changed page`);
+    assert.ok(!after.includes(formatVoxMoney(d.base, locale)), `${locale}: the old base is gone`);
+    assert.equal((after.match(/<tr>/g) ?? []).length, 1 + 3, `${locale}: ladder rows = header + max agents`);
+    const none = inIntl(locale, h(PricingSection, { locale, n: 1, tabl: 1, pricing: null }));
+    assert.ok(none.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `${locale}: placeholder`);
+    assert.doesNotMatch(textOf(none), /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${locale}: no amount when the read failed`);
+    // fig. 3: free slots up to the source's maximum.
+    const slots = (max: number | null) => (inIntl(locale, h(HowSection, { locale, n: 1, fig: 1, maxAgents: max })).match(/vx-slots__row--free/g) ?? []).length;
+    assert.deepEqual([slots(5), slots(6), slots(4), slots(2), slots(null)], [1, 2, 0, 0, 0], `${locale}: free slots follow the maximum`);
+  }
+  assert.equal(formatVoxMoney(49, "fr").replace(/\s/g, " "), "49 €");
+  assert.equal(formatVoxMoney(0.39, "en"), "€0.39");
+
+  // ── 4. Every page, fr and en, in the real vox shell ──────────────────────
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  const titles = new Set<string>();
+  for (const { name, page, meta } of PAGES) {
+    for (const locale of VOX_LOCALES) {
+      const html = await renderPage(page, locale);
+      const text = textOf(html);
+      assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1, `${name} ${locale}: one h1`);
+      assert.match(html, new RegExp(`^<html lang="${locale}" dir="ltr" data-site="vox"`), `${name} ${locale}: vox root`);
+      assert.doesNotMatch(html, /MISSING_MESSAGE|Vox\.[a-z]+\.[a-zA-Z.]+/, `${name} ${locale}: no missing message`);
+      assert.doesNotMatch(html, OTHER_SITES, `${name} ${locale}: never names the other sites`);
+      assert.doesNotMatch(text, /\b(?:ms|p50|p95)\b|%/, `${name} ${locale}: no measured figure`);
+      const secs = [...new Set([...text.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((x) => x[0]))].sort();
+      for (const s of secs) assert.ok((locale === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"]).includes(s), `${name} ${locale}: duration ${s} is not a limit`);
+      // No DB in this test: the pages show the price placeholder, never a default amount.
+      assert.doesNotMatch(text, /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${name} ${locale}: no amount without the source`);
+      // CTAs: sign-up and sign-in paths (V4).
+      assert.ok(html.includes(`href="/${locale}/inscription"`), `${name} ${locale}: sign-up CTA`);
+      const md = await meta({ params: params(locale) });
+      assert.deepEqual(md.robots, { index: false, follow: false }, `${name} ${locale}: noindex`);
+      assert.ok(typeof md.title === "string" && typeof md.description === "string" && md.description.length > 40, `${name} ${locale}: title + description`);
+      titles.add(`${locale}:${md.title}`);
+    }
+  }
+  assert.equal(titles.size, PAGES.length * VOX_LOCALES.length, "every page has its own title per locale");
+  // Landing: C3's sections in C3's order; the sub-pages hold their halves.
+  const home = await renderPage(HomePage, "fr");
+  const ids = [...home.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]);
+  assert.deepEqual(ids, ["technologie", "fonctionnement", "reglages", "roles", "contrat", "tarifs"], "landing sections");
+  assert.match(home, /<h1 id="vx-hero-title" class="vx-hero__h1">Votre agent répond au téléphone\.<\/h1>/);
+  assert.ok(home.indexOf("vx-hero") < home.indexOf('id="technologie"') && home.indexOf('id="tarifs"') < home.indexOf("vx-end"), "hero first, end band last");
+  const how = await renderPage(HowPage, "en");
+  assert.deepEqual([...how.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]), ["fonctionnement", "reglages", "roles", "contrat"]);
+  assert.equal((how.match(/class="vx-rule"/g) ?? []).length, 1, "how: the limit rule in the contract");
+  const pricing = await renderPage(PricingPage, "en");
+  assert.deepEqual([...pricing.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]), ["tarifs"]);
+  // The request sample is the code's (field names, header, mock url).
+  for (const f of [...VOX_CONTRACT.fields, VOX_CONTRACT.header, VOX_CONTRACT.exampleUrl]) assert.ok(home.includes(f), `contract sample shows ${f}`);
+  // No trial is defined for vox in code: the pages promise none.
+  for (const l of VOX_LOCALES) assert.doesNotMatch(JSON.stringify(VOX_MESSAGES[l]), /essai gratuit|essayer gratuitement|free trial|try (it )?free|sans carte|no card/i, `${l}: no trial promised`);
+  // Off the vox site, or in Hebrew: 404, metadata too.
+  for (const header of [{} as Record<string, string>, { [SITE_HEADER]: "reception" }]) {
+    setRequestHeaders(header);
+    for (const { name, page, meta } of PAGES) {
+      assert.ok(await isNotFound(() => page({ params: params("fr") })), `${name}: 404 off vox`);
+      assert.ok(await isNotFound(() => meta({ params: params("fr") })), `${name}: metadata 404 off vox`);
+    }
+  }
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  for (const { name, page } of PAGES) assert.ok(await isNotFound(() => page({ params: params("he") })), `${name}: 404 in he`);
+
+  // The pages are the only vox routes besides the home (no committed fixture).
+  const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
+  assert.doesNotMatch(css, /@keyframes|animation:|transition:/, "no animation");
+  console.log("vox-pages: all assertions passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

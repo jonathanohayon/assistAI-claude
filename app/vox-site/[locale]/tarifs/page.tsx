@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+
+import { voxT } from "@/components/vox/i18n";
+import { PageHead } from "@/components/vox/Section";
+import { EndBand, PricingSection } from "@/components/vox/sections";
+
+import { requireVox } from "../guard";
+import { voxPageMetadata } from "../page-metadata";
+import { loadVoxPricing } from "../pricing-source";
+
+// V2: "/tarifs", C3's § 6 on its own page: the yellow price block, the
+// arithmetic by number of agents, the overage line. Every amount comes from
+// the catalogue in force (pricing-source.ts → components/vox/pricing.ts).
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const locale = await requireVox((await params).locale);
+  const t = voxT(locale);
+  return voxPageMetadata(t("pages.pricing.title"), t("pages.pricing.description"));
+}
+
+export default async function VoxPricingPage({ params }: { params: Promise<{ locale: string }> }) {
+  const locale = await requireVox((await params).locale);
+  const t = voxT(locale);
+  const pricing = await loadVoxPricing();
+  return (
+    <>
+      <PageHead label={t("pages.pricing.rail")} title={t("pages.pricing.h1")} lede={t("pages.pricing.lede")} />
+      <PricingSection locale={locale} n={1} tabl={1} pricing={pricing} />
+      <EndBand locale={locale} />
+    </>
+  );
+}

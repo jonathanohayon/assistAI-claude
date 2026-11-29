@@ -1,0 +1,58 @@
+// The contract facts the vox pages show, read from the code that sends the
+// request (lib/tools/client-agent-help.ts, which mirrors the worker), so the
+// public pages and the real request cannot drift apart. SERVER-ONLY by import
+// (client-agent-help → client-agent-test uses node:crypto): only server
+// components import this module.
+//
+// The three limits shown everywhere are the contract's, never measurements
+// (launch gate 5). The holding line's 1,5 s is the VP's contract value (C3,
+// tokens v1 §13); the copy carries its formatted text and a test pins the
+// copy to these numbers.
+import {
+  CLIENT_AGENT_REQUEST_FIELDS,
+  EXAMPLE_AGENT_URL,
+  EXAMPLE_CALL_ID,
+  exampleRequestText,
+  exampleResponseText,
+  helpFacts,
+  type ExampleWords,
+} from "@/lib/tools/client-agent-help";
+
+export const VOX_LIMITS = {
+  /** Tamara says the holding line when the agent has not answered yet. */
+  holdSeconds: 1.5,
+  /** Response limit when Tamara only lends her voice. */
+  voiceSeconds: helpFacts.voiceBudgetSeconds,
+  /** Response limit when Tamara leads the conversation. */
+  leadSeconds: helpFacts.budgetSeconds,
+} as const;
+
+export const VOX_CONTRACT = {
+  header: helpFacts.header,
+  fields: CLIENT_AGENT_REQUEST_FIELDS,
+  historyTurns: helpFacts.historyTurns,
+  callIdHex: EXAMPLE_CALL_ID.length,
+  okStatus: 200,
+  exampleUrl: EXAMPLE_AGENT_URL,
+} as const;
+
+export function voxRequestExample(language: string, w: ExampleWords): string {
+  return exampleRequestText(language, w);
+}
+
+export function voxResponseExample(w: ExampleWords): string {
+  return exampleResponseText(w);
+}
+
+/** The signature check, in Node (the same steps as the help page's server). */
+export function voxVerifySnippet(): string {
+  const header = VOX_CONTRACT.header.toLowerCase();
+  return `import { createHmac, timingSafeEqual } from "node:crypto";
+
+// rawBody: the bytes as received, before JSON.parse
+const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
+const received = String(req.headers["${header}"] ?? "");
+const ok = received.length === expected.length &&
+  timingSafeEqual(Buffer.from(received), Buffer.from(expected));
+if (!ok) return res.writeHead(401).end();`;
+}
