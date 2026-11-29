@@ -6,6 +6,7 @@ import { auth } from "@/auth";
 import { renewsAutomatically } from "@/lib/billing/auto-renew";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { getLocalizedPlan } from "@/lib/plan-i18n";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { DEFAULT_PLAN_KEY, canPurchasePlan, isValidPlanKey } from "@/lib/plans";
@@ -31,6 +32,7 @@ export default async function BillingPage(props: {
       subscriptionStatus: users.subscriptionStatus,
       autoRenew: users.autoRenew,
       hypToken: users.hypToken,
+      role: users.role,
     })
     .from(users)
     .where(eq(users.id, session.user.id))
@@ -49,6 +51,9 @@ export default async function BillingPage(props: {
   // One owner for "can this account be charged again by itself?" (lib/billing).
   // Only the boolean reaches the client, never the row.
   const autoRenew = renewsAutomatically(me);
+  // PLAN_CHECKOUT (lib/plan-checkout-switch.ts) decided HERE: the client only
+  // gets the boolean, never the env.
+  const planCheckoutOpen = planCheckoutAllowed(planCheckoutMode(), me?.role === "admin");
 
   const t = await getTranslations({ locale, namespace: "DashboardBilling" });
 
@@ -81,6 +86,7 @@ export default async function BillingPage(props: {
         initialBilling={hintedBilling === "annual" ? "annual" : "monthly"}
         email={session.user.email ?? ""}
         autoRenew={autoRenew}
+        planCheckoutOpen={planCheckoutOpen}
       />
     </div>
   );

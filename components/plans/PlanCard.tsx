@@ -8,7 +8,8 @@
 // The card body (theme, animated tier icon, price, features, overage badge,
 // bestFor, model line) is identical everywhere. The differences are passed in:
 //   - `action`  : the CTA — a signup <Link> (landing) or a button with
-//                 pending/disabled state (billing → opens the HYP payment modal)
+//                 pending/disabled state (billing → opens the HYP payment modal),
+//                 or null: no CTA at all (billing while the checkout is closed)
 //   - `status`  : billing-only highlight — "current" (active plan) or "hinted"
 //   - `quote`   : render "sur mesure" instead of a price (landing premium tier)
 // Currency selection (the EUR/USD/ILS dropdown) stays in the landing wrapper;
@@ -422,7 +423,7 @@ export function PlanCard({
   /** null while the landing loads the grid (or if that failed): the card
    *  shows a placeholder and no amount. Never substitute the defaults. */
   pricing: PlanPricingMap | null;
-  action: PlanCardAction;
+  action: PlanCardAction | null;
   status?: PlanCardStatus;
   /** Label of the "current plan" badge — required when status === "current". */
   currentBadgeLabel?: string;
@@ -681,36 +682,38 @@ export function PlanCard({
         </p>
       )}
 
-      <div className="mt-auto pt-7">
-        {action.kind === "link" ? (
-          <Link
-            href={action.href}
-            aria-label={action.ariaLabel ?? action.label}
-            className={`cta-shine group/cta relative inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r ${theme.ctaGradient} px-5 py-3 text-sm font-semibold text-white shadow-md transition-all hover:scale-[1.03] hover:shadow-xl active:scale-[0.97]`}
-            style={{ boxShadow: `0 10px 24px -10px ${theme.accent}80` }}
-          >
-            <CtaInner label={action.label} />
-          </Link>
-        ) : action.disabled ? (
-          <button
-            type="button"
-            disabled
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[var(--color-primary)] bg-[var(--color-muted)] px-5 py-3 text-sm font-medium text-[var(--color-foreground)]"
-          >
-            {action.label}
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={action.pending}
-            onClick={action.onClick}
-            className={`cta-shine group/cta relative inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r ${theme.ctaGradient} px-5 py-3 text-sm font-semibold text-white shadow-md transition-all hover:scale-[1.03] hover:shadow-xl active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100`}
-            style={{ boxShadow: `0 10px 24px -10px ${theme.accent}80` }}
-          >
-            <CtaInner label={action.label} />
-          </button>
-        )}
-      </div>
+      {action && (
+        <div className="mt-auto pt-7">
+          {action.kind === "link" ? (
+            <Link
+              href={action.href}
+              aria-label={action.ariaLabel ?? action.label}
+              className={`cta-shine group/cta relative inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r ${theme.ctaGradient} px-5 py-3 text-sm font-semibold text-white shadow-md transition-all hover:scale-[1.03] hover:shadow-xl active:scale-[0.97]`}
+              style={{ boxShadow: `0 10px 24px -10px ${theme.accent}80` }}
+            >
+              <CtaInner label={action.label} />
+            </Link>
+          ) : action.disabled ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[var(--color-primary)] bg-[var(--color-muted)] px-5 py-3 text-sm font-medium text-[var(--color-foreground)]"
+            >
+              {action.label}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={action.pending}
+              onClick={action.onClick}
+              className={`cta-shine group/cta relative inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r ${theme.ctaGradient} px-5 py-3 text-sm font-semibold text-white shadow-md transition-all hover:scale-[1.03] hover:shadow-xl active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100`}
+              style={{ boxShadow: `0 10px 24px -10px ${theme.accent}80` }}
+            >
+              <CtaInner label={action.label} />
+            </button>
+          )}
+        </div>
+      )}
     </motion.article>
   );
 }
