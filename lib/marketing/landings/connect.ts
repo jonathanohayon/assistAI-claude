@@ -259,7 +259,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
         body: t({
           fr: "Si vous définissez un secret, chaque requête porte l'en-tête X-Tamara-Signature : le HMAC-SHA256, en hexadécimal, du corps brut calculé avec votre secret. Sans secret, la requête part sans signature et votre agent ne peut pas vérifier qu'elle vient de Tamara. Définissez-en un.",
           en: "If you set a secret, every request carries the X-Tamara-Signature header: the hex HMAC-SHA256 of the raw body, computed with your secret. Without a secret, the request is sent unsigned and your agent can't check that it comes from Tamara. Set one.",
-          he: "אם הגדרתם סוד, כל בקשה נושאת את הכותרת X-Tamara-Signature: חתימת HMAC-SHA256 בהקסדצימלי של גוף הבקשה הגולמי, מחושבת עם הסוד שלכם. בלי סוד, הבקשה נשלחת בלי חתימה והסוכן שלכם לא יכול לוודא שהיא הגיעה מ-Tamara. מומלץ להגדיר סוד.",
+          he: "אם הגדרתם סוד, כל בקשה נושאת את הכותרת X-Tamara-Signature: חתימת HMAC-SHA256 בהקסדצימלי של גוף הבקשה הגולמי, מחושבת עם הסוד שלכם. בלי סוד, הבקשה נשלחת בלי חתימה והסוכן שלכם לא יכול לוודא שהיא נשלחה על ידי Tamara. מומלץ להגדיר סוד.",
         }),
         code: VERIFY_SNIPPET,
       },
