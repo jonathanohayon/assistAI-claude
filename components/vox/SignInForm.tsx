@@ -20,18 +20,25 @@ export function SignInForm({
   locale,
   action,
   notice,
+  authError = false,
+  callbackUrl,
 }: {
   locale: VoxLocale;
   action: VoxFormAction<VoxSignInState>;
   notice: VoxSignInNotice | null;
+  /** ?error= was present (any Auth.js code): one neutral sentence, the code never shown. */
+  authError?: boolean;
+  /** Already checked by safeVoxCallback (and checked again by the action). */
+  callbackUrl: string;
 }) {
   const t = useTranslations("Vox");
   const [state, formAction, pending] = useActionState(action, {});
-  const error = state.error ? t(`auth.signIn.errors.${state.error}`) : null;
+  const error = state.error ? t(`auth.signIn.errors.${state.error}`) : authError ? t("auth.signIn.authError") : null;
   return (
     <form action={formAction} className="vx-auth__form">
       {notice && !error ? <AuthNotice tone="info">{t(`auth.signIn.notices.${notice}`)}</AuthNotice> : null}
       {error ? <AuthNotice tone="error">{error}</AuthNotice> : null}
+      <input type="hidden" name="callbackUrl" value={callbackUrl} />
       <Field id="vx-signin-email" label={t("auth.fields.email")}>
         <Input name="email" type="email" autoComplete="email" required defaultValue={state.email ?? ""} />
       </Field>

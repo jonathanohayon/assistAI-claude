@@ -9,7 +9,7 @@
 //
 // Redirects are vox PATHS (relative), never an Auth.js URL: Auth.js is called
 // with redirect: false, so the browser lands on the page it was on's origin.
-import type { VoxSignInState, VoxSignUpState } from "@/components/vox/auth-state";
+import { safeVoxCallback, type VoxSignInState, type VoxSignUpState } from "@/components/vox/auth-state";
 import { isVoxLocale, type VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 import type { Site } from "@/lib/sites";
@@ -56,7 +56,8 @@ export async function voxSignIn(rawLocale: unknown, fd: FormData, deps: VoxAuthD
     // Google-only account or another site's account.
     return { error: type === "CredentialsSignin" ? "credentials" : "generic", email };
   }
-  return deps.redirect(voxHref(locale, "agents"));
+  // The page's callbackUrl, re-checked here (it came back from the browser).
+  return deps.redirect(safeVoxCallback(fd.get("callbackUrl"), voxHref(locale, "agents")));
 }
 
 export async function voxSignUp(rawLocale: unknown, fd: FormData, deps: VoxSignUpDeps): Promise<VoxSignUpState> {

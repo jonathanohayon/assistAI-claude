@@ -52,7 +52,7 @@ import {
   VOX_AUTH_BASE_PATH,
   type ResetWindow,
 } from "../../components/vox/auth-client";
-import { signInNotice } from "../../components/vox/auth-state";
+import { safeVoxCallback, signInHasAuthError, signInNotice } from "../../components/vox/auth-state";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS, voxHref } from "../../components/vox/routes";
@@ -345,7 +345,7 @@ async function main() {
     assert.deepEqual(r, ["/en"], "sign-out → the vox home");
     void d;
   }
-  assert.deepEqual([signInNotice("reset"), signInNotice("created"), signInNotice("x"), signInNotice(["reset"])], ["reset", "created", null, null]);
+  assert.deepEqual([signInNotice("reset"), signInNotice("created"), signInNotice("exists"), signInNotice("x"), signInNotice(["reset"])], ["reset", "created", "exists", null, null]);
   console.log("  ✓ actions: vox only, one credentials sentence, vox redirects, sign-up → code, sign-out → home");
 
   // ── 6. The pages ──────────────────────────────────────────────────────────
@@ -420,6 +420,58 @@ async function main() {
     typeof o === "object" && o !== null ? Object.entries(o).flatMap(([k, v]) => keys(v, p ? `${p}.${k}` : k)) : [p];
   assert.deepEqual(keys(VOX_MESSAGES.en.Vox.auth), keys(VOX_MESSAGES.fr.Vox.auth), "fr and en: the same auth keys");
   console.log("  ✓ pages: fr + en, one h1, noindex, own titles, 404 off vox / in he, signed in → agents, code page states");
+
+  // ── 6b. /connexion's query (the proxy sends Auth.js's /login here) ───────────
+  {
+    const AGENTS = "/fr/compte/agents";
+    // callbackUrl: a relative vox path only.
+    for (const good of ["/fr/compte/agents", "/en/compte/agents/abc?x=1", "/fr", "/en?tab=1", "/fr/aide#limits"]) {
+      assert.equal(safeVoxCallback(good, AGENTS), good, `kept: ${good}`);
+    }
+    const EVIL = [
+      "//evil.example", "https://evil.example", "http://evil.example/fr", "/\\evil.example", "\\\\evil.example", "/fr//evil.example",
+      "%2F%2Fevil.example", "/%2F%2Fevil.example", "/fr/%2F%2Fevil.example", "/%5Cevil.example", "/fr/%5C%5Cevil.example", "%2Ffr",
+      "javascript:alert(1)", "/fr\tx", "/fr\nx", "%0A/fr", "/fr%0Ax", "data:text/html,x", "evil.example/fr", "fr/compte", "/he/compte", "/frx", "",
+      "/fr/%E0%A4%A", "/" + "a".repeat(600),
+    ];
+    for (const bad of EVIL) assert.equal(safeVoxCallback(bad, AGENTS), AGENTS, `refused: ${JSON.stringify(bad)}`);
+    for (const bad of [undefined, null, 42, ["/fr"], { a: 1 }]) assert.equal(safeVoxCallback(bad, AGENTS), AGENTS);
+    // ?error: ANY value (empty, unknown, markup) → present; absent → none.
+    for (const v of ["Configuration", "AccessDenied", "", "x<script>", ["a", "b"]]) assert.equal(signInHasAuthError(v), true);
+    assert.equal(signInHasAuthError(undefined), false);
+    for (const l of VOX_LOCALES) {
+      const S = VOX_MESSAGES[l].Vox.auth.signIn;
+      const render = async (search: Record<string, string | string[]>) => wrap(l, (await renderSignInPage(l, search, pageDeps())) as ReactElement);
+      for (const code of ["Configuration", "AccessDenied", "OAuthAccountNotLinked", "CredentialsSignin", "", "zz-unknown", "<img src=x onerror=1>"]) {
+        const html = await render({ error: code });
+        assert.ok(html.includes(esc(S.authError)), `${l}: ?error=${code} → the one sentence`);
+        assert.equal(html.match(/role="alert"/g)?.length, 1, `${l}: one alert`);
+        if (code) assert.ok(!html.includes(esc(code)) && !html.includes(code), `${l}: the code ${code} is never rendered`);
+      }
+      assert.doesNotMatch(await render({}), /role="alert"/, `${l}: no error without ?error`);
+      // ?notice=exists: its sentence (info).
+      const exists = await render({ notice: "exists" });
+      assert.ok(exists.includes(esc(S.notices.exists)) && exists.includes('role="status"'), `${l}: ?notice=exists`);
+      // callbackUrl reaches the form and Google only when safe.
+      const kept = await render({ callbackUrl: `/${l}/compte/agents/a1` });
+      assert.ok(kept.includes(`name="callbackUrl" value="/${l}/compte/agents/a1"`), `${l}: a vox callbackUrl is kept`);
+      for (const bad of ["//evil.example", "https://evil.example", "/\\evil.example", "/%2F%2Fevil.example"]) {
+        const html = await render({ callbackUrl: bad });
+        assert.ok(html.includes(`name="callbackUrl" value="/${l}/compte/agents"`), `${l}: ${bad} → agents`);
+        assert.ok(!html.includes("evil.example"), `${l}: ${bad} never rendered`);
+      }
+      // Signed in: straight to the safe callbackUrl.
+      assert.equal(redirectTarget(await thrown(() => renderSignInPage(l, { callbackUrl: `/${l}/aide` }, pageDeps({ userId: "u1" })))), `/${l}/aide`);
+      assert.equal(redirectTarget(await thrown(() => renderSignInPage(l, { callbackUrl: "//evil.example" }, pageDeps({ userId: "u1" })))), voxHref(l, "agents"));
+    }
+    // The action re-checks the callbackUrl it gets back from the browser.
+    for (const [cb, want] of [["/en/aide", "/en/aide"], ["//evil.example", "/en/compte/agents"], ["https://evil.example", "/en/compte/agents"], ["/%5Cevil.example", "/en/compte/agents"]]) {
+      const d = authDeps();
+      assert.equal(redirectTarget(await thrown(() => voxSignIn("en", fd({ email: "a@example.test", password: "p", callbackUrl: cb }), d.deps))), want, `action: ${cb}`);
+    }
+    for (const l of VOX_LOCALES) assert.doesNotMatch(VOX_MESSAGES[l].Vox.auth.signIn.authError, /\{/, `${l}: the error sentence takes no argument (never the code)`);
+  }
+  console.log("  ✓ connexion query: ?error → one sentence (code never rendered), ?notice=exists, callbackUrl relative vox path only (open-redirect attempts refused)");
 
   // ── 7. The header ─────────────────────────────────────────────────────────
   const signOut = async () => {};

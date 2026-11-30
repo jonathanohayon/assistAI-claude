@@ -10,10 +10,52 @@ export type VoxSignUpState = { error?: VoxSignUpError; email?: string };
 
 export type VoxFormAction<S> = (state: S, formData: FormData) => Promise<S>;
 
-/** The vox sign-in page's notices (?notice=…): anything else shows nothing. */
-export const VOX_SIGN_IN_NOTICES = ["reset", "created"] as const;
+/**
+ * The vox sign-in page's notices (?notice=…): anything else shows nothing.
+ * "exists": a Google sign-up on an address that already has a vox account
+ * (lib/auth/google-sign-in.ts, sent here by the proxy's per-site sign-in path).
+ */
+export const VOX_SIGN_IN_NOTICES = ["reset", "created", "exists"] as const;
 export type VoxSignInNotice = (typeof VOX_SIGN_IN_NOTICES)[number];
 
 export function signInNotice(raw: unknown): VoxSignInNotice | null {
   return (VOX_SIGN_IN_NOTICES as readonly unknown[]).includes(raw) ? (raw as VoxSignInNotice) : null;
+}
+
+/**
+ * ?error=<Auth.js code> (Auth.js's pages.error, sent here by the proxy): ONE
+ * neutral sentence for ANY value, empty or unknown included. The value itself
+ * is never rendered nor matched against a list: only its presence counts.
+ */
+export function signInHasAuthError(raw: unknown): boolean {
+  return raw !== undefined && raw !== null;
+}
+
+/**
+ * ?callbackUrl=… honoured ONLY when it is a relative path of this vox site:
+ * "/fr" or "/en" then "/", "?", "#" or the end; no "//" or "\" anywhere, no
+ * scheme, no control character, and the same after percent-decoding (an
+ * encoded "%2F%2F" or "%5C" is refused). Anything else → `fallback`
+ * ("Mes agents"). The open-redirect guard of the vox sign-in page.
+ */
+export function safeVoxCallback(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 512) return fallback;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return fallback;
+  }
+  for (const s of [raw, decoded]) {
+    if (!/^\/(?:fr|en)(?:[/?#]|$)/.test(s)) return fallback;
+    if (s.includes("//") || s.includes("\\") || [...s].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) || /^[a-z][a-z0-9+.-]*:/i.test(s)) return fallback;
+  }
+  // Last word: resolved against a vox origin, it must stay on that origin.
+  const base = "https://vox.invalid";
+  try {
+    if (new URL(raw, base).origin !== base) return fallback;
+  } catch {
+    return fallback;
+  }
+  return raw;
 }

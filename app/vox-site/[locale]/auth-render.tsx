@@ -13,7 +13,7 @@ import { redirect } from "next/navigation";
 
 import { AuthOr, AuthPanel } from "@/components/vox/AuthPanel";
 import type { VoxFormAction, VoxSignInState, VoxSignUpState } from "@/components/vox/auth-state";
-import { signInNotice } from "@/components/vox/auth-state";
+import { safeVoxCallback, signInHasAuthError, signInNotice } from "@/components/vox/auth-state";
 import { TextLink } from "@/components/vox/Button";
 import { ForgotPasswordForm } from "@/components/vox/ForgotPasswordForm";
 import { GoogleButton } from "@/components/vox/GoogleButton";
@@ -73,17 +73,27 @@ function Aside({ text, href, link }: { text: string; href: string; link: string 
   );
 }
 
-export async function renderSignInPage(locale: string, search: { notice?: string | string[] }, deps: VoxAuthPageDeps) {
+export type VoxSignInSearch = { notice?: string | string[]; error?: string | string[]; callbackUrl?: string | string[] };
+
+export async function renderSignInPage(locale: string, search: VoxSignInSearch, deps: VoxAuthPageDeps) {
   const l = await requireVox(locale);
-  await leaveIfSignedIn(l, deps);
+  // The open-redirect guard: only a relative vox path, else "Mes agents".
+  const callbackUrl = safeVoxCallback(search.callbackUrl, voxHref(l, "agents"));
+  if (await deps.userId()) redirect(callbackUrl);
   const t = voxT(l);
   return (
     <>
       <PageHead label={t("auth.rail")} title={t("auth.signIn.h1")} lede={t("auth.signIn.lede")} />
       <AuthPanel aside={<Aside text={t("auth.signIn.noAccount")} href={voxHref(l, "signup")} link={t("auth.signIn.signUpLink")} />}>
-        <GoogleButton callbackUrl={voxHref(l, "agents")} />
+        <GoogleButton callbackUrl={callbackUrl} />
         <AuthOr label={t("auth.or")} />
-        <SignInForm locale={l} action={deps.signInAction(l)} notice={signInNotice(search.notice)} />
+        <SignInForm
+          locale={l}
+          action={deps.signInAction(l)}
+          notice={signInNotice(search.notice)}
+          authError={signInHasAuthError(search.error)}
+          callbackUrl={callbackUrl}
+        />
       </AuthPanel>
     </>
   );

@@ -64,9 +64,11 @@
           "missing": "Enter your e-mail address and your password.",
           "generic": "Signing in did not work. Try again in a moment."
         },
+        "authError": "Signing in did not work. Try again, or use your e-mail address and your password.",
         "notices": {
           "reset": "Your password has been changed. Sign in with the new one.",
-          "created": "Your account is ready. Sign in to continue."
+          "created": "Your account is ready. Sign in to continue.",
+          "exists": "An account already exists for this address: sign in."
         }
       },
       "signUp": {
@@ -769,7 +771,7 @@
         },
         "test": {
           "intro": "Tamara sends a test question to your agent and checks that it answers as expected.",
-        "label": "Test result",
+          "label": "Test result",
           "run": "Test",
           "again": "Test again",
           "why": "Without a passing test, your callers may reach an agent that does not answer. You can continue and test it later in its settings.",

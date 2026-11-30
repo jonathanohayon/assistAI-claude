@@ -64,9 +64,11 @@
           "missing": "Saisissez votre adresse e-mail et votre mot de passe.",
           "generic": "La connexion n'a pas abouti. Réessayez dans un instant."
         },
+        "authError": "La connexion n'a pas abouti. Réessayez, ou utilisez votre adresse et votre mot de passe.",
         "notices": {
           "reset": "Votre mot de passe a été modifié. Connectez-vous avec le nouveau.",
-          "created": "Votre compte est créé. Connectez-vous pour continuer."
+          "created": "Votre compte est créé. Connectez-vous pour continuer.",
+          "exists": "Un compte existe déjà avec cette adresse : connectez-vous."
         }
       },
       "signUp": {
@@ -769,7 +771,7 @@
         },
         "test": {
           "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
-        "label": "Résultat du test",
+          "label": "Résultat du test",
           "run": "Tester",
           "again": "Tester à nouveau",
           "why": "Sans test réussi, vos appelants risquent de tomber sur un agent qui ne répond pas. Vous pouvez continuer et le tester plus tard dans ses réglages.",
