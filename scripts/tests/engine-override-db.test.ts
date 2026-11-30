@@ -135,7 +135,8 @@ async function main() {
   // Admin sets the reception override.
   {
     const r = await cat(ADMIN, "PUT", SET_REC);
-    assert.deepEqual(r, { status: 200, body: { ok: true, catalogue: D, engineOverrides: { ...NONE, reception: { engine: "xai", model: null } } } });
+    // ENGINE × LANGUAGE: a body carrying an engineOverride → wouldFallBack (b's he skips Grok, OpenAI speaks it).
+    assert.deepEqual(r, { status: 200, body: { ok: true, catalogue: D, engineOverrides: { ...NONE, reception: { engine: "xai", model: null } }, wouldFallBack: 0 } });
     const raw = JSON.parse((await storedRaw())!);
     assert.deepEqual(raw.reception.engineOverride, { engine: "xai", model: null });
     assert.equal(raw.sales.engineOverride, undefined, "only the product written");
