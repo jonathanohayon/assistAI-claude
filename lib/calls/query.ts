@@ -139,6 +139,21 @@ async function accountLanguage(userId: string): Promise<string> {
   return typeof v === "string" && v ? v : "fr";
 }
 
+/**
+ * The ?connectorId= ownership check: the account's connector with this id,
+ * soft-deleted ones INCLUDED (their past calls stay listed), as its canonical
+ * lowercase id; null otherwise. Exactly one query whatever the value: an
+ * unknown id, another account's id and a malformed string all run the same
+ * SELECT (compared as text, so no uuid cast can fail) and all return null.
+ */
+export async function ownedConnectorId(userId: string, raw: string): Promise<string | null> {
+  const res = await db.execute(sql`
+    SELECT id FROM connectors WHERE user_id = ${userId} AND id::text = ${raw.toLowerCase()} LIMIT 1
+  `);
+  const v = rowsOf(res)[0]?.id;
+  return v == null ? null : String(v);
+}
+
 const CURSOR_TS = sql.raw(`to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`);
 
 export async function listCalls(opts: {
@@ -148,12 +163,19 @@ export async function listCalls(opts: {
   cursor: Cursor | null;
   /** Only calls with this outcome (the cursor must carry the same; see contract). */
   outcome?: CallOutcome | null;
+  /**
+   * Only calls handled by this connector (as attributed at calls/end). MUST already be
+   * an id owned by userId (ownedConnectorId): the route checks it first.
+   * The figures then cover this agent's calls of the period.
+   */
+  connectorId?: string | null;
 }): Promise<CallListResponse> {
   const { userId, period, limit, cursor } = opts;
+  const connectorId = opts.connectorId ?? null;
   const scope = sql`c.user_id = ${userId}
     AND c.created_at >= ${period.since.toISOString()} AND c.created_at < ${period.until.toISOString()}
-    AND ${inboundPredicate()}`;
-  if (opts.outcome) return listFiltered(userId, period, limit, cursor, opts.outcome, scope);
+    AND ${inboundPredicate()}${connectorId ? sql` AND c.connector_id = ${connectorId}::uuid` : sql``}`;
+  if (opts.outcome) return listFiltered(userId, period, limit, cursor, opts.outcome, scope, connectorId);
 
   const pageRes = await db.execute(sql`
     SELECT c.id, c.created_at, ${CURSOR_TS} AS cursor_ts, c.from_number, c.to_number, c.summary, c.transcript,
@@ -189,10 +211,18 @@ export async function listCalls(opts: {
       };
     }),
     nextCursor:
-      hasMore && last ? encodeCursor({ period, createdAt: String(last.cursor_ts), id: String(last.id) }) : null,
+      hasMore && last
+        ? encodeCursor({
+            period,
+            createdAt: String(last.cursor_ts),
+            id: String(last.id),
+            ...(connectorId ? { connectorId } : {}),
+          })
+        : null,
     period: { since: period.since.toISOString(), until: period.until.toISOString() },
     figures,
     accountLanguage: await accountLanguage(userId),
+    ...(connectorId ? { connectorId } : {}),
   };
 }
 
@@ -207,6 +237,7 @@ async function listFiltered(
   cursor: Cursor | null,
   outcome: CallOutcome,
   scope: SQL,
+  connectorId: string | null,
 ): Promise<CallListResponse> {
   const allRes = await db.execute(sql`
     SELECT c.id, c.call_id, c.created_at, ${CURSOR_TS} AS cursor_ts, c.duration_seconds FROM calls c WHERE ${scope}
@@ -244,11 +275,15 @@ async function listFiltered(
       ...toLine(row, events.get(row.id) ?? [], names.get(row.fromNumber) ?? null),
       responseSummary: responseSummaryFor(stored.get(row.id)),
     })),
-    nextCursor: hasMore && last ? encodeCursor({ period, createdAt: last.cursorTs, id: last.id, outcome }) : null,
+    nextCursor:
+      hasMore && last
+        ? encodeCursor({ period, createdAt: last.cursorTs, id: last.id, outcome, ...(connectorId ? { connectorId } : {}) })
+        : null,
     period: { since: period.since.toISOString(), until: period.until.toISOString() },
     figures,
     accountLanguage: await accountLanguage(userId),
     outcome,
+    ...(connectorId ? { connectorId } : {}),
   };
 }
 

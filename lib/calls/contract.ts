@@ -62,7 +62,7 @@ export interface CallPeriod {
 }
 
 /**
- * GET /api/dashboard/calls[?since&until&outcome&cursor&limit&asUserId]
+ * GET /api/dashboard/calls[?since&until&outcome&connectorId&cursor&limit&asUserId]
  * - Period: ?since / ?until (ISO 8601). Default: the last 30 days up to now.
  *   At most 366 days. Bad values → 400 { error: "invalid_period" }.
  * - Order: newest first (created_at desc, id desc). limit default 50, max 100.
@@ -80,6 +80,16 @@ export interface CallPeriod {
  *   { error: "invalid_cursor" }.
  * - Without a filter the response is unchanged (no `outcome` key); the key is
  *   present ONLY when a filter is applied.
+ * - Agent filter: ?connectorId=<uuid> = only the calls that connector handled
+ *   (attributed at the end of the call), for a connector of THIS account (admins: of the
+ *   ?asUserId account), soft-deleted connectors included (their calls stay
+ *   listed). Combinable with ?outcome=. The figures then cover that agent's
+ *   calls of the period. Another account's id, an unknown id and a malformed
+ *   value → the SAME 404 { error: "not_found" } (no oracle). The nextCursor
+ *   carries it like the outcome (later pages need only ?cursor=); a cursor
+ *   used with a different ?connectorId, or an unfiltered cursor used with
+ *   one → 400 { error: "invalid_cursor" }. Absent param = the response is
+ *   unchanged (no `connectorId` key).
  */
 /** One row of the list: the line + its response-time summary. */
 export interface CallListItem extends CallLine {
@@ -102,6 +112,8 @@ export interface CallListResponse {
   accountLanguage: string;
   /** The applied ?outcome= filter. Present ONLY when filtering; absent otherwise. */
   outcome?: CallOutcome;
+  /** The applied ?connectorId= filter (lowercase). Present ONLY when filtering; absent otherwise. */
+  connectorId?: string;
 }
 
 export interface CallTranscriptTurn {

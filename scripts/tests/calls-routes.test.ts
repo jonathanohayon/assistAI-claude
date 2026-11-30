@@ -10,6 +10,7 @@ import path from "node:path";
 import {
   attachEvents,
   callKeys,
+  connectorForRequest,
   decodeCursor,
   durationOrNull,
   encodeCursor,
@@ -329,6 +330,62 @@ assert.equal(textDirection(["שלום", "Bonjour madame comment allez-vous"]), "
   assert.deepEqual(fig, { callsReceived: 2, booked: 1, transferred: 1 }, "figures are period-wide");
 }
 
+// ── Agent filter (?connectorId=): cursor and request rules ──────────────
+{
+  const p = parsePeriod("2026-11-01T00:00:00Z", "2026-11-05T00:00:00Z")!;
+  const K = "50000000-0000-4000-8000-0000000000c1";
+  const head = `${p.since.toISOString()}|${p.until.toISOString()}|2026-11-01T10:00:00.123456Z|${A}`;
+  const plain = { period: p, createdAt: "2026-11-01T10:00:00.123456Z", id: A };
+  const enc = (s: string) => Buffer.from(s).toString("base64url");
+
+  // Encoding: unfiltered stays 4 fields; the agent filter is a tagged last field.
+  assert.equal(encodeCursor(plain), enc(head), "no agent filter: 4-field cursor, unchanged");
+  assert.equal(encodeCursor({ ...plain, connectorId: K }), enc(`${head}|c:${K}`), "agent filter alone: c:<uuid>");
+  assert.equal(
+    encodeCursor({ ...plain, outcome: "booked", connectorId: K }),
+    enc(`${head}|booked|c:${K}`),
+    "outcome first, then the agent filter",
+  );
+  assert.equal(encodeCursor({ ...plain, connectorId: K.toUpperCase() }), enc(`${head}|c:${K}`), "stored lowercase");
+
+  // Round trips.
+  assert.deepEqual(decodeCursor(enc(`${head}|c:${K}`)), { ...plain, connectorId: K });
+  assert.deepEqual(decodeCursor(enc(`${head}|booked|c:${K}`)), { ...plain, outcome: "booked", connectorId: K });
+  assert.ok(!("connectorId" in decodeCursor(enc(head))!), "unfiltered cursor decodes without connectorId");
+  assert.ok(!("connectorId" in decodeCursor(enc(`${head}|booked`))!), "outcome-only cursor decodes without connectorId");
+
+  // Refused cursors.
+  for (const bad of [
+    `${head}|c:not-a-uuid`,
+    `${head}|c:${K.toUpperCase()}`,
+    `${head}|${K}`,
+    `${head}|c:${K}|booked`,
+    `${head}|booked|c:${K}|x`,
+    `${head}|booked|booked`,
+    `${head}|c:`,
+  ]) {
+    assert.equal(decodeCursor(enc(bad)), null, `refused cursor ${bad.slice(head.length)}`);
+  }
+
+  // Request rules (mirror of outcomeForRequest).
+  const cPlain = decodeCursor(enc(head));
+  const cK = decodeCursor(enc(`${head}|c:${K}`));
+  assert.deepEqual(connectorForRequest(null, null), { connectorId: null }, "absent → no filter");
+  assert.deepEqual(connectorForRequest(K, null), { connectorId: K });
+  assert.deepEqual(connectorForRequest("not-a-uuid", null), { connectorId: "not-a-uuid" }, "not validated here: the ownership query decides");
+  assert.deepEqual(connectorForRequest("", null), { connectorId: "" }, "an empty value is a value (→ ownership query → 404)");
+  assert.deepEqual(connectorForRequest(null, cK), { connectorId: K }, "later pages need only ?cursor=");
+  assert.deepEqual(connectorForRequest(K, cK), { connectorId: K }, "same filter repeated is fine");
+  assert.deepEqual(connectorForRequest(K.toUpperCase(), cK), { connectorId: K }, "case-insensitive");
+  assert.deepEqual(
+    connectorForRequest("50000000-0000-4000-8000-0000000000c2", cK),
+    { error: "invalid_cursor" },
+    "different agent → invalid_cursor",
+  );
+  assert.deepEqual(connectorForRequest(K, cPlain), { error: "invalid_cursor" }, "unfiltered cursor with an agent → invalid_cursor");
+  assert.deepEqual(connectorForRequest(null, cPlain), { connectorId: null });
+}
+
 // ── Source-level guards ─────────────────────────────────────────────────
 {
   const root = path.resolve(new URL("../..", import.meta.url).pathname);
@@ -387,6 +444,16 @@ assert.equal(textDirection(["שלום", "Bonjour madame comment allez-vous"]), "
   const list = readFileSync(path.join(root, ROUTES[0]), "utf8");
   assert.match(list, /parseOutcome\(q\.get\("outcome"\)\)/, "list route parses ?outcome=");
   assert.match(list, /outcomeForRequest\(asked\.outcome, cursor\)/, "list route checks the cursor's filter");
+  // Agent filter: ONE refusal path for another account's / unknown / malformed
+  // ids (no isUuid pre-check that would answer differently or skip the query).
+  assert.match(list, /connectorForRequest\(q\.get\("connectorId"\), cursor\)/, "list route reads ?connectorId= through the cursor rule");
+  assert.match(list, /await ownedConnectorId\(r\.userId, agent\.connectorId\)/, "ownership checked against the scoped account");
+  assert.equal(list.match(/ownedConnectorId\(/g)?.length, 1, "one ownership call");
+  assert.equal(list.match(/\{ error: "not_found" \}, \{ status: 404 \}/g)?.length, 1, "one refusal body");
+  assert.doesNotMatch(list, /isUuid/, "no format pre-check (malformed = unknown = another's)");
+  const query = readFileSync(path.join(root, "lib/calls/query.ts"), "utf8");
+  const owned = query.slice(query.indexOf("export async function ownedConnectorId"));
+  assert.doesNotMatch(owned.slice(0, owned.indexOf("\n}\n")), /deleted_at/, "ownership includes soft-deleted connectors");
   const detail = readFileSync(path.join(root, ROUTES[1]), "utf8");
   assert.match(detail, /if \(!call\) return NextResponse\.json\(\{ error: "not_found" \}, \{ status: 404 \}\)/);
 
