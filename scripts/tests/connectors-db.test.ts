@@ -322,7 +322,9 @@ async function main() {
     as(B7);
     const own = await getOne(K(1));
     assert.equal(own.status, 200, "the owner → 200");
-    assert.deepEqual(own.body, { ...byId.get(K(1))!, url: HOOK, voiceConfig: { voiceId: "mock-voice" } }, "the list's card + url + voiceConfig as stored");
+    const { voiceChoice: ownChoice, ...ownRest } = own.body as Record<string, unknown> & { voiceChoice?: { options?: unknown[] } };
+    assert.deepEqual(ownRest, { ...byId.get(K(1))!, url: HOOK, voiceConfig: { voiceId: "mock-voice" } }, "the list's card + url + voiceConfig as stored");
+    assert.equal(ownChoice, null, "plus voiceChoice: null for an account without an agent config");
     assert.ok(!own.text.includes(SECRET) && !/"secret"/.test(own.text) && own.body!.secretSet === true, "never the secret (secretSet only)");
     assert.ok(!own.text.includes("numberLabel"), "tenant: no numberLabel");
     const noVoice = await getOne(K(8));
@@ -349,6 +351,7 @@ async function main() {
       "legacy: the derived card + the account-level url / voice (voice_config not written → null)",
     );
     assert.ok(!leg.text.includes(LEGACY_SECRET) && !leg.text.includes("numberLabel"), "legacy: no secret, no tenant label");
+    assert.ok(Array.isArray((leg.body!.voiceChoice as { options?: unknown[] } | null)?.options), "legacy: voiceChoice = the account's choice");
     as(TRIAL);
     const legOff = await getOne("legacy");
     assert.deepEqual([legOff.status, legOff.body!.state, legOff.body!.enabled], [200, "off", false], "legacy off with an address → 200, off");

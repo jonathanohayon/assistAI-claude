@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
 import { loadConnectorDetail } from "@/lib/connectors/detail";
+import { LEGACY_CONNECTOR_ID } from "@/lib/connectors/legacy";
+import { connectorVoiceChoice } from "@/lib/connectors/voice-choice";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { parseConnectorPatch } from "@/lib/connectors/validate";
 import { deleteConnector, patchConnector } from "@/lib/connectors/write";
@@ -16,7 +18,9 @@ interface Ctx {
 // admin's ?asUserId; NOT behind CONNECTORS_WRITE, like the list GET)
 //   → 200 ConnectorDetail (lib/connectors/types.ts): the list's card + { url,
 //   voiceConfig } (the customer's own saved address; voice_config as stored).
-//   "legacy" → the derived card + the account-level url / voice. NEVER the
+//   "legacy" → the derived card + the account-level url / voice. Plus
+//   `voiceChoice` (TenantVoiceChoice | null): the connector's voice choice on
+//   the engine its calls run on (no own voice / legacy: the account's). NEVER the
 //   secret (secretSet only). 401 signed out, 403 a non-admin's ?asUserId,
 //   404 not_found (unknown, soft-deleted, another account's, not a uuid).
 export async function GET(req: NextRequest, ctx: Ctx) {
@@ -24,9 +28,13 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const { id } = await ctx.params;
-  const detail = await loadConnectorDetail(r.userId, id, { adminViewer: await sessionIsAdmin() });
+  const admin = await sessionIsAdmin();
+  const detail = await loadConnectorDetail(r.userId, id, { adminViewer: admin });
   if (!detail) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  return NextResponse.json(detail);
+  // The receptionist's voiceChoice shape (our ids, samples of the engine the
+  // connector's calls run on; lib/connectors/voice-choice.ts).
+  const voiceChoice = await connectorVoiceChoice(r.userId, id === LEGACY_CONNECTOR_ID ? null : id, admin);
+  return NextResponse.json({ ...detail, voiceChoice });
 }
 
 // B4, behind CONNECTORS_WRITE (off → 404 connectors_write_off). Tenant

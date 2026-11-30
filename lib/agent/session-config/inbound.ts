@@ -35,6 +35,7 @@ import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { fireSafely } from "@/lib/agent/fire-safely";
 import { servedConnectorVoice } from "@/lib/connectors/route";
+import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connectors/route-load";
 import { connectorRouteField } from "@/lib/connectors/route-token";
 import { clientAgentSecretMissing } from "@/lib/connectors/serving-checks";
@@ -508,7 +509,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // B2: a connector's own voice when it has one, else the account's (today's).
   const todayVoice =
     route.kind === "connector" && route.serving.voice
-      ? servedConnectorVoice(route.serving.voice, tenant.config.model || "gpt-realtime-2")
+      ? servedConnectorVoice(route.serving.voice, tenant.config.model || "gpt-realtime-2", effectiveRealtimeProvider(tenant.config.realtimeProvider))
       : servedInboundVoice(tenant.config, tenant.config.model || "gpt-realtime-2");
   // Fail-open: a throw inside the decision → apply false (today's bytes) + one alert.
   const { decision: engineDecision } = await decideEngineSafely(
