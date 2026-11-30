@@ -97,7 +97,7 @@ const OPEN: Record<(typeof LOCALES)[number], Record<string, string>> = {
   },
   he: {
     gateSubtitle: "בחר חבילה והזן את הכרטיס כדי להמשיך להשתמש ב-Tamara.",
-    gatePausedSubtitle: "הצטרפו לתוכנית כדי להפעיל את תמרה מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
+    gatePausedSubtitle: "הצטרפו לתוכנית כדי להפעיל את Tamara מחדש. ההגדרות שלכם נשארות, והמספר שלכם נשמר למשך 30 יום לאחר ההשהיה.",
     activeUntilRenewBefore: "פעיל עד {date}. כדי להמשיך, חדשו לפני תאריך זה.",
   },
 };

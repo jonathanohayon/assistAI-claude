@@ -58,6 +58,12 @@ export type CallLanguageGuardInput = {
   deps?: DecideDeps;
   /** The served voice on the fallback engine (receptionist / connector mapping). */
   remap: (fb: LanguageFallbackTarget) => Voice;
+  /**
+   * Set when the engine that can't speak the language is a CONNECTOR's
+   * admin-pinned one (not the account's): the alert then names the connector.
+   * `name` is read only when the alert fires (null → the connector's id).
+   */
+  pinnedConnector?: { id: string; name: () => Promise<string | null> };
 };
 
 export type CallLanguageResult = {
@@ -65,18 +71,39 @@ export type CallLanguageResult = {
   guard: LanguageGuard | { kind: "failed" };
 };
 
-// Non-fatal: if alerting throws, the guard's result stands.
-async function alertLanguage(input: CallLanguageGuardInput, g: Exclude<LanguageGuard, { kind: "speaks" }>) {
+/**
+ * The alert body: WHERE the engine came from. The account's engine → today's
+ * text; a connector's admin-pinned engine → the connector named.
+ */
+export function languageAlertBody(
+  input: Pick<CallLanguageGuardInput, "path" | "userId" | "language">,
+  g: Exclude<LanguageGuard, { kind: "speaks" }>,
+  connector?: { name: string },
+): string {
   const w = g.ignored.wanted;
+  if (connector) {
+    const outcome =
+      g.kind === "fallback"
+        ? `its calls run on ${g.engine} ${g.model} instead.`
+        : `no engine of the fallback order speaks it: its calls keep ${w.engine} until this is fixed.`;
+    return `The connector ${connector.name} of account ${input.userId} is pinned to ${w.engine} ${w.model}, which does not speak its language (${input.language}); ${outcome}`;
+  }
   const outcome =
     g.kind === "fallback"
       ? `Its ${input.path} calls run on ${g.engine} ${g.model} instead until this is fixed.`
       : `No engine of the fallback order speaks it: its ${input.path} calls keep ${w.engine} until this is fixed.`;
+  return `The engine ${w.engine} ${w.model} of account ${input.userId} does not speak its language (${input.language}). ${outcome}`;
+}
+
+// Non-fatal: if alerting throws, the guard's result stands.
+async function alertLanguage(input: CallLanguageGuardInput, g: Exclude<LanguageGuard, { kind: "speaks" }>) {
   try {
+    const pc = input.pinnedConnector;
+    const connector = pc ? { name: (await pc.name().catch(() => null)) || pc.id } : undefined;
     await input.alert({
       key: engineLanguageFallbackAlertKey(input.userId),
-      subject: "Engine does not speak the account language",
-      body: `The engine ${w.engine} ${w.model} of account ${input.userId} does not speak its language (${input.language}). ${outcome}`,
+      subject: connector ? "Connector engine does not speak the account language" : "Engine does not speak the account language",
+      body: languageAlertBody(input, g, connector),
       dedupMs: DAY_MS,
       severity: "warning",
     });

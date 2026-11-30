@@ -4,6 +4,7 @@
 // Mock data only. No database: the wrapper's reads are injected.
 
 import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import { getTableColumns } from "drizzle-orm";
@@ -213,6 +214,30 @@ async function wrapper() {
   const inbound = readFileSync(new URL("../../lib/agent/session-config/inbound.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(inbound, /\.\.\.(route|row)\b/, "no connector row spread into the payload");
   assert.doesNotMatch(inbound, /connectorName|lastTest/);
+  // The ONE connector-name read on the call path (the language-fallback admin
+  // alert's label): visible to this guard, and only ever an alert argument.
+  //   - inbound.ts names it exactly twice: its import, and the pinnedConnector
+  //     argument of guardCallLanguageSafely (never in the served body);
+  //   - nothing else imports the alert-name module;
+  //   - in the guard module the label is read in alertLanguage only, into the
+  //     alert body (never returned).
+  const uses = [...inbound.matchAll(/connectorAlertLabel/g)].length;
+  assert.equal(uses, 2, "connectorAlertLabel: its import + the alert argument, nothing else");
+  assert.match(inbound, /^import \{ connectorAlertLabel \} from "@\/lib\/connectors\/alert-name";$/m, "use 1: the import");
+  const guardCall = /await guardCallLanguageSafely\(\{([\s\S]*?)\n  \}\);/.exec(inbound)?.[1] ?? "";
+  assert.match(guardCall, /pinnedConnector: \{ id: route\.connectorId, name: \(\) => connectorAlertLabel\(route\.connectorId\) \}/, "use 2: inside the guard call's argument");
+  assert.match(inbound, /const \{ voice: voiceConfig \} = await guardCallLanguageSafely\(/, "only the voice is taken from the guard's result");
+  const served = inbound.slice(inbound.lastIndexOf("return NextResponse.json({"));
+  assert.doesNotMatch(served, /connectorAlertLabel|pinnedConnector|alert-name/, "never in the served body");
+  assert.doesNotMatch(inbound, /\.\.\.\s*(pinnedConnector|guardCall|languageGuard)\b/, "nothing of the guard spread into the payload");
+  const importers = execSync(`grep -rl "connectors/alert-name" app lib --include=*.ts --include=*.tsx || true`, { cwd: new URL("../..", import.meta.url).pathname }).toString().trim().split("\n").filter(Boolean);
+  assert.deepEqual(importers, ["lib/agent/session-config/inbound.ts"], "the alert label has one caller");
+  const guardLoad = readFileSync(new URL("../../lib/engine-language-guard-load.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+  const nameReads = [...guardLoad.matchAll(/pc\.name\(\)|pinnedConnector/g)].map((m) => m[0]);
+  assert.deepEqual(nameReads.filter((x) => x === "pc.name()").length, 1, "the label is read once");
+  const alertFn = /async function alertLanguage[\s\S]*?\n\}/.exec(guardLoad)?.[0] ?? "";
+  assert.match(alertFn, /const pc = input\.pinnedConnector;[\s\S]*pc\.name\(\)[\s\S]*body: languageAlertBody\(input, g, connector\)/, "read in alertLanguage, into the alert body only");
+  assert.equal([...guardLoad.matchAll(/input\.pinnedConnector/g)].length, 1, "pinnedConnector read only by alertLanguage");
 }
 
 wrapper().then(

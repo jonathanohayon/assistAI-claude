@@ -29,7 +29,8 @@ import type { ClientVoice } from "./voice-client";
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
-import { samplePlan } from "@/lib/voice/samples";
+import { DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
+import { defaultEngineSamplePlan } from "@/lib/voice/sample-plans";
 import { useVoiceLabel } from "@/lib/use-voice-label";
 
 const OPTION_KEY: Record<string, string> = {
@@ -237,11 +238,13 @@ function TextField({
 type SampleEngine = "openai" | "gemini" | "xai";
 const SAMPLE_ENGINES: readonly SampleEngine[] = ["openai", "gemini", "xai"];
 /**
- * Samples per engine. OpenAI: every voice × style × language (72). Gemini and
- * Grok (V8c): the six recommended voices, "warm" only, Grok without Hebrew —
- * mirror of lib/voice/engine-samples.ts (server-only), pinned by a test.
+ * Samples per engine under the DEFAULT engine language table, the fallback
+ * when the server does not say (the server's `total` follows the stored
+ * table). OpenAI: 6 voices × 4 styles × fr/he/en (72). Gemini and Grok
+ * (V8c): the six recommended voices, "warm" only, fr/en (12 each) — mirror
+ * of lib/voice/engine-samples.ts (server-only), pinned by a test.
  */
-export const SAMPLE_TOTALS: Record<SampleEngine, number> = { openai: samplePlan().length, gemini: 18, xai: 12 };
+export const SAMPLE_TOTALS: Record<SampleEngine, number> = { openai: defaultEngineSamplePlan(DEFAULT_ENGINE_LANGUAGES).length, gemini: 12, xai: 12 };
 /** Which engine a listed sample belongs to: our ids 2xx = Gemini, 3xx = Grok; OpenAI keys are voice names. */
 export const sampleEngineOf = (voiceId: string): SampleEngine =>
   voiceId.startsWith("voice-2") ? "gemini" : voiceId.startsWith("voice-3") ? "xai" : "openai";

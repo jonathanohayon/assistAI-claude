@@ -29,12 +29,12 @@ export function salesMeta(l: LandingLocale): LandingMeta {
     title: t({
       fr: "Tamara — Appels sortants pour vos prospects",
       en: "Tamara — Outbound calls for your prospects",
-      he: "תמרה — שיחות יוצאות ללקוחות הפוטנציאליים שלכם",
+      he: "Tamara — שיחות יוצאות ללקוחות הפוטנציאליים שלכם",
     }),
     description: t({
       fr: "Tamara appelle vos contacts, repère ceux qui sont intéressés et vous dit qui rappeler.",
       en: "Tamara calls your contacts, spots the ones who are interested and tells you whom to call back.",
-      he: "תמרה מתקשרת לאנשי הקשר שלכם, מזהה מי מעוניין ואומרת לכם למי לחזור.",
+      he: "Tamara מתקשרת לאנשי הקשר שלכם, מזהה מי מעוניין ואומרת לכם למי לחזור.",
     }),
   };
 }
@@ -72,12 +72,12 @@ export function buildSalesContent(l: LandingLocale, sw: LandingSwitches = LANDIN
           ? t({
               fr: "Tamara appelle vos contacts, repère ceux qui sont intéressés et réserve le rendez-vous dans l'agenda de vos vendeurs. Vos équipes ne parlent qu'aux prospects prêts.",
               en: "Tamara calls your contacts, spots the ones who are interested and books the meeting in your sales team's calendar. Your people only talk to prospects who are ready.",
-              he: "תמרה מתקשרת לאנשי הקשר שלכם, מזהה מי מעוניין וקובעת את הפגישה ביומן של אנשי המכירות. הצוות שלכם מדבר רק עם לקוחות שמוכנים.",
+              he: "Tamara מתקשרת לאנשי הקשר שלכם, מזהה מי מעוניין וקובעת את הפגישה ביומן של אנשי המכירות. הצוות שלכם מדבר רק עם לקוחות שמוכנים.",
             })
           : t({
               fr: "Tamara appelle vos contacts, repère ceux qui sont intéressés et vous dit qui rappeler. Vos vendeurs ne parlent qu'aux bons prospects.",
               en: "Tamara calls your contacts, spots the ones who are interested and tells you whom to call back. Your sales team only talks to the right prospects.",
-              he: "תמרה מתקשרת לאנשי הקשר שלכם, מזהה מי מעוניין ואומרת לכם למי לחזור. אנשי המכירות שלכם מדברים רק עם הלקוחות הנכונים.",
+              he: "Tamara מתקשרת לאנשי הקשר שלכם, מזהה מי מעוניין ואומרת לכם למי לחזור. אנשי המכירות שלכם מדברים רק עם הלקוחות הנכונים.",
             }),
         primary: { label: trialLabel, href: SALES_SIGNUP_HREF },
         secondary: { label: talkLabel, href: "#talk" },
@@ -177,7 +177,7 @@ export function buildSalesContent(l: LandingLocale, sw: LandingSwitches = LANDIN
       subtitle: t({
         fr: "Des réponses courtes, sur ce que Tamara fait aujourd'hui.",
         en: "Short answers about what Tamara does today.",
-        he: "תשובות קצרות על מה שתמרה עושה היום.",
+        he: "תשובות קצרות על מה ש-Tamara עושה היום.",
       }),
       items: [
         {
@@ -218,7 +218,7 @@ export function buildSalesContent(l: LandingLocale, sw: LandingSwitches = LANDIN
             t({
               fr: "Tamara note sa demande et vous la retrouvez dans les résultats de la campagne.",
               en: "Tamara notes the request and you find it in the campaign results.",
-              he: "תמרה רושמת את הבקשה, ואתם מוצאים אותה בתוצאות הקמפיין.",
+              he: "Tamara רושמת את הבקשה, ואתם מוצאים אותה בתוצאות הקמפיין.",
             }) +
             (sw.outboundTransferEffective
               ? t({

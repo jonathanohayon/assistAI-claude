@@ -9,6 +9,7 @@ import {
   parseSampleKey,
   pcmToWav,
   RECOMMENDED_VOICE_IDS,
+  SAMPLE_LANGUAGES,
   SAMPLE_TEXT,
   samplePlan,
   sampleUrl,
@@ -38,7 +39,7 @@ assert.deepEqual(renderSessionUpdate({ text: "x", voice: "marin", model: "gpt-re
 }
 
 // 3 voices × 4 styles × 3 languages, stable order, no duplicates
-const plan = samplePlan();
+const plan = samplePlan(SAMPLE_LANGUAGES);
 assert.equal(plan.length, 72);
 assert.equal(new Set(plan.map((k) => `${k.voiceId}/${k.style}/${k.language}`)).size, 72);
 // 6 recommended voices, 3 female + 3 male, interleaved (tamaraHenry's picker)

@@ -29,9 +29,11 @@ import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
 import { sealForStorage } from "@/lib/crypto/secret-box";
 import { isTamaravoxNumber, type VoxCheck } from "@/lib/connectors/tamaravox-numbers";
 import { logEvent } from "@/lib/logger";
+import { connectorEngineLanguageRefusal } from "@/lib/engine-language-save";
 import { checkAgentUrl, SAFE_URL_MESSAGE, type CheckOptions } from "@/lib/net/safe-url";
 import { activeTrialProducts } from "@/lib/product-trials";
-import { ACCOUNT_PRODUCTS_PICK, getCatalogueRow, loadProductTrials } from "@/lib/products";
+import { holdsEntry } from "@/lib/product-menu";
+import { ACCOUNT_PRODUCTS_PICK, entitlementOf, getCatalogueRow, loadProductTrials } from "@/lib/products";
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 import { runClientAgentTest, type ClientAgentTestResult } from "@/lib/tools/client-agent-test";
 import { parseTools } from "@/lib/tools/store";
@@ -227,6 +229,24 @@ function voiceToStore(current: unknown, patch: Record<string, unknown> | null, i
   return pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
 }
 
+/**
+ * ENGINE × LANGUAGE at save time (VP rule): the voice about to be stored pins
+ * an engine (admins only) that can't speak the account's language → 409
+ * engine_language_unsupported, the transaction rolled back. "auto" is never
+ * refused; an unchanged pinned engine passes (lib/engine-language-save.ts).
+ */
+async function refusePinnedEngineLanguage(tx: Tx, userId: string, stored: unknown, next: Voice | null): Promise<void> {
+  if (!next || next.engine === "auto") return;
+  const [cfg] = await tx
+    .select({ primaryLanguage: agentConfigs.primaryLanguage, model: agentConfigs.model })
+    .from(agentConfigs)
+    .where(eq(agentConfigs.userId, userId))
+    .limit(1);
+  const before = stored == null ? null : parseVoice(stored);
+  const r = await connectorEngineLanguageRefusal(before?.ok ? before.value : null, next, { primaryLanguage: cfg?.primaryLanguage, model: cfg?.model });
+  if (r) refuse(r.status, r.body);
+}
+
 async function urlRefusal(url: string | undefined, check?: CheckOptions): Promise<WriteOutcome | null> {
   if (url === undefined) return null;
   const r = await checkAgentUrl(url, check);
@@ -239,6 +259,33 @@ const VOX_UNAVAILABLE: Extract<WriteOutcome, { ok: false }> = {
   body: { error: "vox_check_unavailable", message: "Réessayez dans un instant." },
 };
 
+// ── Connect held: a create needs the connect product ────────────────────
+// The TARGET account (an admin's ?asUserId: the tenant's own entitlement)
+// must HOLD connect: the connect page's own rule (lib/product-menu.ts
+// holdsEntry, the entitlement half of menu.connect "owned"): an admin-role
+// account holds it; otherwise its entitlement lists connect (the product
+// itself, a paid connect add-on, or an ACTIVE connect trial). Without it:
+// 409 connect_not_owned, nothing written, no URL / DNS / tamaravox step.
+// Only the CREATE asks: PATCH / DELETE / test on existing rows are unchanged
+// (an account that lost connect still manages / deletes what it has).
+
+export const CONNECT_NOT_OWNED = { error: "connect_not_owned" } as const;
+
+type ConnectAccount = { subscriptionPlan: string | null; subscriptionStatus: string | null; products: unknown; role: string | null };
+
+/** Whether the account holds connect (its trial rows read on `r`: the pool, or the locked transaction). */
+async function holdsConnect(r: Reader, userId: string, account: ConnectAccount): Promise<boolean> {
+  const trials = await loadProductTrials(userId, r);
+  return holdsEntry(entitlementOf(account, trials, new Date()), "connect", account.role === "admin");
+}
+
+/** The early, unlocked check (before the URL check's DNS); planCreate asks again under the lock. */
+async function connectRefusal(userId: string): Promise<WriteOutcome | null> {
+  const [account] = await db.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!account) return null; // planCreate's own 404 follows
+  return (await holdsConnect(db, userId, account)) ? null : { ok: false, status: 409, body: { ...CONNECT_NOT_OWNED } };
+}
+
 /** What a create would write, once every refusal before the insert passed. */
 type CreatePlan = {
   rows: number;
@@ -250,7 +297,8 @@ type CreatePlan = {
 };
 
 /**
- * Every create refusal before the insert, in order: account 404, the legacy
+ * Every create refusal before the insert, in order: account 404,
+ * connect_not_owned 409 (the account doesn't hold connect), the legacy
  * acknowledgement 409, number_not_found 404 (only THIS account's number),
  * number_in_use 409 (both skipped for a numberless create: phoneNumberId null), the B5 claim checks (another user's claim 404
  * number_not_found, another site's 409 number_wrong_site, a release under way
@@ -276,6 +324,7 @@ async function planCreate(
   const accountQuery = r.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, site: users.site }).from(users).where(eq(users.id, a.userId));
   const [account] = opts.lock ? await accountQuery.for("update") : await accountQuery;
   if (!account) refuse(404, { error: "not_found" });
+  if (!(await holdsConnect(r, a.userId, account!))) refuse(409, { ...CONNECT_NOT_OWNED });
   const rows = await rowCount(r, a.userId);
   // The conversion (and its acknowledgement) only when the account NEVER had a row.
   const legacy = await pendingLegacy(r, a.userId, await everCount(r, a.userId));
@@ -361,6 +410,9 @@ async function pageAnd(a: ConnectorActor, id: string | null): Promise<{ page: Co
 export async function createConnector(a: ConnectorActor, input: ConnectorCreate, check?: CheckOptions): Promise<WriteOutcome> {
   const wrongSite = await siteRefusal(a.userId, null);
   if (wrongSite) return wrongSite;
+  // Before the URL check (no DNS for an account without connect).
+  const notOwned = await connectRefusal(a.userId);
+  if (notOwned) return notOwned;
   const unsafe = await urlRefusal(input.url, check);
   if (unsafe) return unsafe;
   const catalogue = await getCatalogueRow();
@@ -385,6 +437,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
       const voice = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+      await refusePinnedEngineLanguage(tx, a.userId, null, voice);
       const [ins] = await tx
         .insert(connectors)
         .values({
@@ -476,7 +529,11 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (patch.url !== undefined) set.url = patch.url;
       if (patch.mode !== undefined) set.mode = patch.mode;
       if (patch.enabled !== undefined) set.enabled = patch.enabled;
-      if (patch.voiceConfig !== undefined) set.voiceConfig = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+      if (patch.voiceConfig !== undefined) {
+        const voice = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+        await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice);
+        set.voiceConfig = voice;
+      }
       if (secret) set.secret = sealForStorage(secret);
       changed.push(...Object.keys(set).filter((k) => k !== "secret"), ...(secret ? ["secretRotated"] : []));
       if (!Object.keys(set).length) return;

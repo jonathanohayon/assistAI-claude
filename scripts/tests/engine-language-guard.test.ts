@@ -32,9 +32,18 @@ import {
   engineLanguageFallbackAlertKey,
   engineLanguageGuardFailedAlertKey,
   guardCallLanguageSafely,
+  languageAlertBody,
   type CallLanguageGuardInput,
 } from "../../lib/engine-language-guard-load";
-import { engineLanguageSaveRefusal, languageHintOf, stateAfter, voiceLanguageMismatch, type LanguageSaveState } from "../../lib/engine-language-save";
+import {
+  connectorEngineLanguageRefusal,
+  engineLanguageSaveRefusal,
+  languageHintOf,
+  stateAfter,
+  voiceLanguageMismatch,
+  type LanguageSaveDeps,
+  type LanguageSaveState,
+} from "../../lib/engine-language-save";
 import { DEFAULT_ENGINE_LANGUAGES, type EngineLanguages } from "../../lib/engine-languages";
 import { noEngineOverrides } from "../../lib/engine-override";
 import type { DecideDeps, EngineAlert } from "../../lib/engine-override-load";
@@ -287,7 +296,7 @@ async function main() {
   assert.equal(voiceLanguageMismatch(S({ voiceProfile: { languageHint: "he" } }), S({ voiceProfile: { languageHint: "he" } })), null, "unchanged re-send passes");
   assert.equal(voiceLanguageMismatch(S({ voiceProfile: { languageHint: "he" } }), stateAfter(S({ voiceProfile: { languageHint: "he" } }), {})), null, "omitted keeps the stored value");
   // Engine/language codes, with injected reads (no override → no DB read).
-  const noXaiHe: DecideDeps = { overrides: async () => noEngineOverrides(), languages: async () => DEFAULT_ENGINE_LANGUAGES };
+  const noXaiHe: LanguageSaveDeps = { overrides: async () => noEngineOverrides(), languages: async () => DEFAULT_ENGINE_LANGUAGES, pinnedConnectors: async () => [] };
   const xai = S({ realtimeProvider: "xai" });
   for (const isAdmin of [false, true]) {
     assert.equal(await engineLanguageSaveRefusal(USER, xai, { ...xai, primaryLanguage: "en" }, isAdmin, noXaiHe), null, "allowed: Grok speaks en");
@@ -307,16 +316,73 @@ async function main() {
   }, "an admin engine choice that can't speak he");
   // The EFFECTIVE engine: a product override that speaks the language is what the calls run on.
   {
-    const deps: DecideDeps = {
+    const deps: LanguageSaveDeps = {
       overrides: async () => ({ ...noEngineOverrides(), reception: { engine: "xai", model: null } }),
       entitled: async () => ["reception"],
       languages: async () => DEFAULT_ENGINE_LANGUAGES,
+      pinnedConnectors: async () => [],
     };
     assert.equal(await engineLanguageSaveRefusal(USER, S(), S({ primaryLanguage: "he" }), false, deps), null, "the override is ignored for he at call time → OpenAI speaks it");
-    const noOpenaiHe: DecideDeps = { ...deps, languages: async () => ({ ...DEFAULT_ENGINE_LANGUAGES, openai: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en", "he"] } }) };
+    const noOpenaiHe: LanguageSaveDeps = { ...deps, languages: async () => ({ ...DEFAULT_ENGINE_LANGUAGES, openai: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en", "he"] } }) };
     assert.equal(await engineLanguageSaveRefusal(USER, S(), S({ primaryLanguage: "he" }), false, noOpenaiHe), null, "the product override (Grok) speaks he → allowed");
   }
-  console.log("ok: 5. save time: voice_language_mismatch (400), language_unsupported_by_engine / engine_language_unsupported (409); allowed / refused / re-send / omitted");
+  // The reverse: a primaryLanguage change a live connector's PINNED engine can't speak.
+  {
+    const C1 = "00000000-0000-4000-8000-0000000c0001";
+    const C2 = "00000000-0000-4000-8000-0000000c0002";
+    const pins: LanguageSaveDeps = {
+      ...noXaiHe,
+      pinnedConnectors: async () => [
+        { id: C1, engine: "xai", model: null },
+        { id: C2, engine: "openai", model: "gpt-realtime-2.1" },
+      ],
+    };
+    const fr = S();
+    assert.equal(await engineLanguageSaveRefusal(USER, fr, { ...fr, primaryLanguage: "en" }, true, pins), null, "allowed: every pinned engine speaks en");
+    assert.deepEqual(await engineLanguageSaveRefusal(USER, fr, { ...fr, primaryLanguage: "he" }, true, pins), {
+      status: 409,
+      body: { error: "language_unsupported_by_engine", language: "he", connectorIds: [C1] },
+    }, "refused: the admin sees which connector (pinned xai) can't speak he");
+    assert.deepEqual(await engineLanguageSaveRefusal(USER, fr, { ...fr, primaryLanguage: "he" }, false, pins), {
+      status: 409,
+      body: { error: "language_unsupported_by_engine", language: "he" },
+    }, "refused: a tenant sees no connector id");
+    const he = S({ primaryLanguage: "he" });
+    assert.equal(await engineLanguageSaveRefusal(USER, he, he, true, pins), null, "unchanged re-send passes");
+    assert.equal(await engineLanguageSaveRefusal(USER, he, stateAfter(he, { agentName: "x" }), true, pins), null, "omitted keeps the stored value");
+  }
+  // Connector POST / PATCH: an admin-pinned engine that can't speak the account's language.
+  {
+    const L: Pick<DecideDeps, "languages"> = { languages: async () => DEFAULT_ENGINE_LANGUAGES };
+    const he = { primaryLanguage: "he", model: "gpt-realtime-2" };
+    const pinned = (engine: Voice["engine"]): Voice => ({ ...DEFAULT_VOICE, engine });
+    assert.equal(await connectorEngineLanguageRefusal(null, pinned("openai"), he, L), null, "allowed: a pinned OpenAI speaks he");
+    assert.equal(await connectorEngineLanguageRefusal(null, pinned("auto"), he, L), null, "auto is never refused");
+    assert.deepEqual(await connectorEngineLanguageRefusal(pinned("auto"), pinned("xai"), he, L), {
+      status: 409,
+      body: { error: "engine_language_unsupported", language: "he", engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
+    }, "refused: pinned xai on a he account");
+    assert.deepEqual((await connectorEngineLanguageRefusal(null, pinned("gemini"), he, L))?.body.error, "engine_language_unsupported", "refused on a create too");
+    assert.equal(await connectorEngineLanguageRefusal(pinned("xai"), pinned("xai"), he, L), null, "unchanged re-send passes (stored before the rule)");
+    assert.equal(await connectorEngineLanguageRefusal(pinned("xai"), null, he, L), null, "nothing pinned to store (NULL voice): passes");
+    assert.equal(await connectorEngineLanguageRefusal(null, pinned("xai"), { primaryLanguage: "fr", model: null }, L), null, "allowed: xai speaks fr");
+  }
+  // The alert names WHERE the engine came from.
+  {
+    const g = { kind: "fallback" as const, engine: "openai" as const, model: "gpt-realtime-2", ignored: { reason: "language" as const, wanted: { engine: "xai" as const, model: "grok-voice-3.0" } } };
+    const base = { path: "inbound" as const, userId: USER, language: "he" };
+    assert.equal(
+      languageAlertBody(base, g),
+      `The engine xai grok-voice-3.0 of account ${USER} does not speak its language (he). Its inbound calls run on openai gpt-realtime-2 instead until this is fixed.`,
+      "receptionist: the account-engine text, as before",
+    );
+    assert.equal(
+      languageAlertBody(base, g, { name: "Agent de démonstration" }),
+      `The connector Agent de démonstration of account ${USER} is pinned to xai grok-voice-3.0, which does not speak its language (he); its calls run on openai gpt-realtime-2 instead.`,
+      "connector: named, with its pinned engine",
+    );
+  }
+  console.log("ok: 5. save time: voice_language_mismatch (400), language_unsupported_by_engine / engine_language_unsupported (409); allowed / refused / re-send / omitted; connector pins (both directions); the alert texts");
   console.log("ALL ENGINE-LANGUAGE GUARD TESTS PASSED");
 }
 

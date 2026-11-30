@@ -741,6 +741,7 @@
     "previewTrialActive": "Trial running until {date}.",
     "previewTrialUsed": "Your trial has ended.",
     "previewOffer": "See the offer",
+    "connectMovedToVox": "This feature is now on <link>Vox Tamara</link>.",
     "previewTrialErrorUsed": "You've already used your {product} trial. See the offer to continue.",
     "previewTrialErrorUnavailable": "The {product} trial isn't available right now. Please try again later.",
     "previewTrialError": "The {product} trial couldn't start. Please try again."
@@ -3014,6 +3015,7 @@
     },
     "moreActions": "More actions for {name}",
     "actionsSoon": "Coming soon: this agent's settings will be here.",
+    "setupSoon": "This agent's settings are coming soon.",
     "closeEditor": "Close"
   },
   "AgentHelp": {

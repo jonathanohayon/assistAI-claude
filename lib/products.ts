@@ -169,9 +169,9 @@ export const ACCOUNT_PRODUCTS_PICK = {
   products: users.products,
 } as const;
 
-/** The account's per-product trial rows (any userId). */
-export async function loadProductTrials(userId: string): Promise<ProductTrialRow[]> {
-  return db
+/** The account's per-product trial rows (any userId). `r`: the pool, or a transaction (the connector create reads them under its lock). */
+export async function loadProductTrials(userId: string, r: Pick<typeof db, "select"> = db): Promise<ProductTrialRow[]> {
+  return r
     .select({
       product: accountProductTrials.product,
       startedAt: accountProductTrials.startedAt,
@@ -180,6 +180,20 @@ export async function loadProductTrials(userId: string): Promise<ProductTrialRow
     })
     .from(accountProductTrials)
     .where(eq(accountProductTrials.userId, userId));
+}
+
+/**
+ * The entitlement of an account row (the ACCOUNT_PRODUCTS_PICK columns) and
+ * its per-product trial rows: an ACTIVE trial at `now` adds its product.
+ * What accountProducts returns, and what the connector create asks
+ * (lib/connectors/write.ts) on the row it locked.
+ */
+export function entitlementOf(
+  u: { subscriptionPlan: string | null; subscriptionStatus: string | null; products: unknown },
+  trialRows: ProductTrialRow[],
+  now: Date,
+): Entitlement {
+  return entitledProducts({ ...u, activeTrials: activeTrialProducts(trialRows, now) });
 }
 
 /**
@@ -230,7 +244,7 @@ export async function accountProducts(
   const { site, ...u } = row;
   const [rows, notifyRequested] = await Promise.all([loadProductTrials(userId), loadNotifyRequested(userId)]);
   return {
-    ...entitledProducts({ ...u, activeTrials: activeTrialProducts(rows, now) }),
+    ...entitlementOf(u, rows, now),
     trials: withStartable(rows, { ...u, site, trialledProducts: rows.map((r) => r.product) }, now, env),
     notifyRequested,
   };

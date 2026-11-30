@@ -170,7 +170,7 @@ async function main() {
   assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store({ signup_plan: "starter", signup_locale: "en" })), true);
   assert.ok(await bySite("reception", "g-new@example.com"), "reception sign-up creates its own account");
   // …and on vox, where it exists: "exists".
-  assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store({ signup_plan: "starter", signup_locale: "en" }), { site: at("vox") }), "/en/login?notice=exists");
+  assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store({ signup_plan: "starter", signup_locale: "en" }), { site: at("vox") }), "/en/connexion?notice=exists");
   console.log("ok: Google links only within the site; new accounts carry the site");
 
   // ── 5. E-mail sign-up ─────────────────────────────────────────────────

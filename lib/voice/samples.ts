@@ -37,12 +37,16 @@ export interface SampleKey {
   language: SampleLanguage;
 }
 
-/** Every sample to render, in a stable order. */
-export function samplePlan(): SampleKey[] {
+/**
+ * Every sample to render in `languages`, in a stable order. The languages
+ * come from the engine language table (lib/voice/sample-plans.ts
+ * sampleLanguagesFor): required, so no plan can forget the table.
+ */
+export function samplePlan(languages: readonly SampleLanguage[]): SampleKey[] {
   const out: SampleKey[] = [];
   for (const voiceId of RECOMMENDED_VOICE_IDS)
     for (const style of VOICE_STYLES)
-      for (const language of SAMPLE_LANGUAGES) out.push({ voiceId, style, language });
+      for (const language of SAMPLE_LANGUAGES) if (languages.includes(language)) out.push({ voiceId, style, language });
   return out;
 }
 
