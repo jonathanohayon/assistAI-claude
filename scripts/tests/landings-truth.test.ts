@@ -264,7 +264,7 @@ for (const l of LANDING_LOCALES) {
 const NOTE = {
   fr: "Le même contrat sert aux deux modes : Tamara mène la conversation, ou prête seulement sa voix.",
   en: "The same contract serves both modes: Tamara leads the conversation, or only lends her voice.",
-  he: "אותו חוזה משמש את שני המצבים: תמרה מנהלת את השיחה, או רק משאילה את הקול שלה.",
+  he: "אותו חוזה משמש את שני המצבים: Tamara מנהלת את השיחה, או רק משאילה את הקול שלה.",
 } as const;
 for (const l of LANDING_LOCALES) {
   assert.equal(buildConnectContent(l).contract?.scope, NOTE[l], `${l}: contract note`);
