@@ -4,12 +4,14 @@
 // Run with:  npx tsx scripts/tests/calls-routes.test.ts
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import {
+  __forceAgentFilterAbsentForTests,
   attachEvents,
   callKeys,
+  isAgentFilterForcedAbsent,
   connectorForRequest,
   decodeCursor,
   durationOrNull,
@@ -386,6 +388,26 @@ assert.equal(textDirection(["שלום", "Bonjour madame comment allez-vous"]), "
   assert.deepEqual(connectorForRequest(null, cPlain), { connectorId: null });
 }
 
+// ── Agent filter test-only seam: refused in production, inert there ────
+{
+  const env = process.env as Record<string, string | undefined>;
+  const before = env.NODE_ENV;
+  try {
+    assert.equal(isAgentFilterForcedAbsent(), false, "off by default");
+    __forceAgentFilterAbsentForTests(true);
+    assert.equal(isAgentFilterForcedAbsent(), true, "a test can force it");
+    env.NODE_ENV = "production";
+    assert.equal(isAgentFilterForcedAbsent(), false, "production: the reader ignores a forced flag");
+    assert.throws(() => __forceAgentFilterAbsentForTests(true), /test-only/, "production: setting the seam throws");
+    assert.throws(() => __forceAgentFilterAbsentForTests(false), /test-only/, "production: even clearing it throws");
+  } finally {
+    if (before === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = before;
+    __forceAgentFilterAbsentForTests(false);
+  }
+  assert.equal(isAgentFilterForcedAbsent(), false);
+}
+
 // ── Source-level guards ─────────────────────────────────────────────────
 {
   const root = path.resolve(new URL("../..", import.meta.url).pathname);
@@ -451,6 +473,21 @@ assert.equal(textDirection(["שלום", "Bonjour madame comment allez-vous"]), "
   assert.equal(list.match(/ownedConnectorId\(/g)?.length, 1, "one ownership call");
   assert.equal(list.match(/\{ error: "not_found" \}, \{ status: 404 \}/g)?.length, 1, "one refusal body");
   assert.doesNotMatch(list, /isUuid/, "no format pre-check (malformed = unknown = another's)");
+  // The test-only seam: set only from scripts/tests, defined in core.ts, read
+  // by the list route only.
+  for (const f of ["app", "lib", "components"].flatMap((d) =>
+    readdirSync(path.join(root, d), { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile() && /\.(ts|tsx|js|mjs)$/.test(e.name))
+      .map((e) => path.relative(root, path.join(e.parentPath, e.name))),
+  )) {
+    const src = readFileSync(path.join(root, f), "utf8");
+    const setter = (src.match(/__forceAgentFilterAbsentForTests/g) ?? []).length;
+    if (f === "lib/calls/core.ts") assert.equal(setter, 2, "core.ts: the setter definition only (its name + its error text)");
+    else assert.equal(setter, 0, `${f}: never references the test-only seam setter`);
+    const reader = /isAgentFilterForcedAbsent|agentFilterForcedAbsent/.test(src);
+    if (!["lib/calls/core.ts", ROUTES[0]].includes(f)) assert.ok(!reader, `${f}: never reads the test-only seam`);
+  }
+  assert.equal(list.match(/isAgentFilterForcedAbsent\(\)/g)?.length, 1, "the route reads the seam once");
   const query = readFileSync(path.join(root, "lib/calls/query.ts"), "utf8");
   const owned = query.slice(query.indexOf("export async function ownedConnectorId"));
   assert.doesNotMatch(owned.slice(0, owned.indexOf("\n}\n")), /deleted_at/, "ownership includes soft-deleted connectors");

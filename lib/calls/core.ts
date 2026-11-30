@@ -386,6 +386,27 @@ export function connectorForRequest(
   return { connectorId: carried };
 }
 
+// TEST-ONLY seam for the agent filter's "absent param = today" invariant:
+// when forced absent, the list route ignores ?connectorId= and any filter a
+// cursor carries, and lists exactly as before the filter existed. A DB suite
+// compares the real no-param response (body + SQL statements) with this path
+// on the same seed. Never set outside scripts/tests (source guard); setting
+// it throws in production, and the reader ignores it there.
+let agentFilterForcedAbsent = false;
+
+/** TEST-ONLY (scripts/tests): force the ?connectorId= filter absent / back. Throws in production. */
+export function __forceAgentFilterAbsentForTests(absent: boolean): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("__forceAgentFilterAbsentForTests is test-only and refused in production");
+  }
+  agentFilterForcedAbsent = absent;
+}
+
+/** true only when a test forced the agent filter absent (never in production). */
+export function isAgentFilterForcedAbsent(): boolean {
+  return agentFilterForcedAbsent && process.env.NODE_ENV !== "production";
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PG_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const CONNECTOR_PART = "c:";

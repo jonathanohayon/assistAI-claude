@@ -4,6 +4,7 @@ import { resolveTargetUserId } from "@/lib/api/auth-guards";
 import {
   connectorForRequest,
   decodeCursor,
+  isAgentFilterForcedAbsent,
   outcomeForRequest,
   parseLimit,
   parseOutcome,
@@ -36,8 +37,11 @@ export async function GET(req: NextRequest) {
 
   // Agent filter (absent = every agent; a cursor carries it like the outcome).
   // Another account's id, an unknown id and a malformed value take the same
-  // path: one ownership query, then the same 404 body (no oracle).
-  const agent = connectorForRequest(q.get("connectorId"), cursor);
+  // path: one ownership query, then the same 404 body (no oracle). The
+  // test-only seam skips the whole filter (see lib/calls/core.ts).
+  const agent = isAgentFilterForcedAbsent()
+    ? { connectorId: null }
+    : connectorForRequest(q.get("connectorId"), cursor);
   if ("error" in agent) return NextResponse.json({ error: agent.error }, { status: 400 });
   let connectorId: string | null = null;
   if (agent.connectorId !== null) {

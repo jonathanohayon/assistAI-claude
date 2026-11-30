@@ -3,8 +3,8 @@
 # Postgres (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then
 # stops it. Calls the real GET /api/dashboard/calls handler with ?connectorId=
 # (own live / soft-deleted connector, another account's, unknown, malformed,
-# admin ?asUserId) and compares the unfiltered body with origin/main's route
-# byte for byte. "@/auth" is mapped to a test session stub
+# admin ?asUserId) and compares the no-param response (body + SQL statements)
+# with the agent filter forced absent (test-only seam), same tree. "@/auth" is mapped to a test session stub
 # (scripts/tests/helpers/auth-session-stub.ts) by a test tsconfig in .tmp/.
 # Never uses DATABASE_URL from your shell; clean env.
 set -euo pipefail

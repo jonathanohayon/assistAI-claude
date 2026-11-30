@@ -5,11 +5,15 @@
 //   allowed   — A's own connector, live or soft-deleted (also via admin ?asUserId);
 //   refused   — B's connector id, an unknown uuid, malformed values: the SAME
 //               status and byte-identical body, one ownership query each;
-//   unchanged — no ?connectorId: the body is byte-identical to the route as it
-//               is on CALLS_FILTER_MAIN_REF (default origin/main, loaded via
-//               git show into a git-ignored scripts/tests/.calls-main-ref-*
-//               folder, removed on exit), every page, with and without ?outcome;
-//   omitted   — the absent param is today's response (same comparison).
+//   unchanged — no ?connectorId: every page's body bytes AND SQL statements
+//               (text + params) equal the same request with the agent filter
+//               FORCED ABSENT through the test-only seam
+//               (lib/calls/core.ts __forceAgentFilterAbsentForTests: the route
+//               then lists exactly as before the filter), same tree, same seed,
+//               with and without ?outcome, tenant and admin ?asUserId;
+//   omitted   — the absent param = that forced-absent path (same comparison).
+// The seam is checked to be effective (forced absent, a ?connectorId= is
+// ignored). No other git ref is read: the suite never assumes origin/main.
 // Plus ?outcome= combined, keyset pagination with the cursor alone, cursor
 // misuse, no N+1 and an unchanged row shape. Mock data only (+1555, example.com).
 // Runs only when CALLS_FILTER_DB_URL points at a THROWAWAY, migrated database
@@ -17,9 +21,6 @@
 // session stub); otherwise skipped, so plain `npm test` never touches a DB.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
 
 const url = process.env.CALLS_FILTER_DB_URL;
 if (!url) {
@@ -34,22 +35,7 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { setTestSession } = await import("./helpers/auth-session-stub");
   const { GET } = await import("../../app/api/dashboard/calls/route");
-  const { decodeCursor } = await import("../../lib/calls/core");
-
-  // main's route + query + core, same DB module, same auth stub.
-  const root = path.resolve(new URL("../..", import.meta.url).pathname);
-  const ref = process.env.CALLS_FILTER_MAIN_REF || "origin/main";
-  const refDir = mkdtempSync(path.join(root, "scripts/tests/.calls-main-ref-"));
-  process.on("exit", () => rmSync(refDir, { recursive: true, force: true }));
-  const fromRef = (f: string) =>
-    execFileSync("git", ["show", `${ref}:${f}`], { cwd: root, encoding: "utf8" })
-      .replaceAll('"@/lib/calls/core"', '"./core"')
-      .replaceAll('"@/lib/calls/query"', '"./query"')
-      .replaceAll('"@/', `"${root}/`);
-  writeFileSync(path.join(refDir, "core.ts"), fromRef("lib/calls/core.ts"));
-  writeFileSync(path.join(refDir, "query.ts"), fromRef("lib/calls/query.ts"));
-  writeFileSync(path.join(refDir, "route.ts"), fromRef("app/api/dashboard/calls/route.ts"));
-  const mainRoute = (await import(path.join(refDir, "route.ts"))) as typeof import("../../app/api/dashboard/calls/route");
+  const { __forceAgentFilterAbsentForTests, decodeCursor } = await import("../../lib/calls/core");
 
   // Query log: the SQL text of every query lib/db builds (lib/db is a Proxy
   // over the real instance; its dialect object is the real one, and every
@@ -57,11 +43,11 @@ async function main() {
   const log: string[] = [];
   const exec = (q: ReturnType<typeof sql>) => db.execute(q);
   const wrapQueryLog = () => {
-    const d = (db as unknown as { dialect: { sqlToQuery: (q: unknown) => { sql: string } } }).dialect;
+    const d = (db as unknown as { dialect: { sqlToQuery: (q: unknown) => { sql: string; params: unknown[] } } }).dialect;
     const original = d.sqlToQuery.bind(d);
     d.sqlToQuery = (q: unknown) => {
       const built = original(q);
-      log.push(built.sql);
+      log.push(`${built.sql} -- params ${JSON.stringify(built.params)}`);
       return built;
     };
   };
@@ -145,15 +131,30 @@ async function main() {
     }
   };
 
-  // ── Unchanged / omitted: no ?connectorId = main, byte for byte ──
-  const sameAsMain = async (session: string, first: string, label: string, keep = "limit=2") => {
+  // ── Unchanged / omitted: no ?connectorId = the filter forced absent, byte for byte ──
+  /** One request, its response and the SQL statements it ran. */
+  const traced = async (session: string, qs: string, forcedAbsent: boolean) => {
+    __forceAgentFilterAbsentForTests(forcedAbsent);
+    try {
+      log.length = 0;
+      const r = await get(session, qs);
+      return { ...r, sql: [...log] };
+    } finally {
+      __forceAgentFilterAbsentForTests(false);
+    }
+  };
+  const sameAsForcedAbsent = async (session: string, first: string, label: string, keep = "limit=2") => {
     let qs = first;
     let pages = 0;
     for (;;) {
-      const mine = await get(session, qs);
-      const theirs = await call(mainRoute.GET, session, qs);
-      assert.equal(mine.status, theirs.status, `${label}: page ${pages + 1} same status`);
-      assert.equal(mine.text, theirs.text, `${label}: page ${pages + 1} byte-identical to ${ref}`);
+      const mine = await traced(session, qs, false);
+      const absent = await traced(session, qs, true);
+      assert.equal(mine.status, 200, `${label}: page ${pages + 1} is 200`);
+      assert.equal(mine.status, absent.status, `${label}: page ${pages + 1} same status`);
+      assert.equal(mine.text, absent.text, `${label}: page ${pages + 1} body byte-identical to the filter forced absent`);
+      assert.deepEqual(mine.sql, absent.sql, `${label}: page ${pages + 1} same SQL statements, same order, same params`);
+      assert.ok(mine.sql.length > 0, `${label}: the query log saw the request`);
+      assert.ok(!mine.sql.some((q) => /from connectors/i.test(q)), `${label}: no ownership query`);
       assert.ok(!mine.text.includes('"connectorId"'), `${label}: no connectorId key without the filter`);
       pages++;
       const next = json(mine).nextCursor;
@@ -161,11 +162,22 @@ async function main() {
       qs = [keep, `cursor=${next}`].filter(Boolean).join("&");
     }
   };
-  assert.ok((await sameAsMain(A, "limit=2", "tenant A, limit 2")) >= 5);
-  assert.equal(await sameAsMain(A, "", "tenant A, default limit"), 1);
-  assert.ok((await sameAsMain(A, "limit=2&outcome=booked", "tenant A, booked, limit 2")) >= 2);
-  assert.equal(await sameAsMain(B, "", "tenant B"), 1);
-  assert.ok((await sameAsMain(ADMIN, `asUserId=${A}&limit=3`, "admin as A", `asUserId=${A}&limit=3`)) >= 3);
+  assert.ok((await sameAsForcedAbsent(A, "limit=2", "tenant A, limit 2")) >= 5);
+  assert.equal(await sameAsForcedAbsent(A, "", "tenant A, default limit"), 1);
+  assert.ok((await sameAsForcedAbsent(A, "limit=2&outcome=booked", "tenant A, booked, limit 2")) >= 2);
+  assert.equal(await sameAsForcedAbsent(B, "", "tenant B"), 1);
+  assert.ok((await sameAsForcedAbsent(ADMIN, `asUserId=${A}&limit=3`, "admin as A", `asUserId=${A}&limit=3`)) >= 3);
+  assert.equal(await sameAsForcedAbsent(ADMIN, "", "admin, own (empty) account"), 1);
+  // The seam is effective: forced absent, a ?connectorId= (own, foreign,
+  // malformed) is ignored and the response is the no-param one.
+  const noParam = await traced(A, "", false);
+  for (const qs of [`connectorId=${KA1}`, `connectorId=${KB}`, "connectorId=not-a-uuid"]) {
+    const forced = await traced(A, qs, true);
+    assert.equal(forced.status, 200, `seam: ${qs} ignored (200)`);
+    assert.equal(forced.text, noParam.text, `seam: ${qs} ignored (no-param body)`);
+    assert.deepEqual(forced.sql, noParam.sql, `seam: ${qs} ignored (no-param SQL)`);
+  }
+  assert.notEqual((await traced(A, `connectorId=${KA1}`, false)).text, noParam.text, "seam released: the filter applies again");
   const allA = json(await get(A, ""));
   assert.equal(allA.items.length, 9, "the unfiltered list keeps every account call (all agents + reception)");
 
@@ -305,7 +317,6 @@ async function main() {
   assert.equal(replay.status, 404);
   assert.equal(replay.text, refusalText, "a cursor carrying another account's agent → the same refusal");
 
-  rmSync(refDir, { recursive: true, force: true });
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM users`);
   console.log("ALL CALLS-CONNECTOR-FILTER DB TESTS PASSED");
