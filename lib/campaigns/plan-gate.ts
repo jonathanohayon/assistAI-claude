@@ -21,6 +21,8 @@ import { canUseOutboundCampaigns, featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { accountProducts } from "@/lib/products";
 import { leadsCampaignsAccess } from "@/lib/campaigns/leads-access";
+import { WRONG_SITE } from "@/lib/site-offers";
+import { newResourceRefused } from "@/lib/sites-live";
 
 export const OUTBOUND_FEATURE = "outbound_campaigns" as const;
 
@@ -64,4 +66,18 @@ export async function outboundCampaignsGate(): Promise<NextResponse | null> {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { enabled } = await loadOutboundCampaignsAccess(session.user.id);
   return enabled ? null : planFeatureRequired();
+}
+
+/**
+ * SITE11: once leads is live (SITES_LIVE), a reception non-admin account
+ * creates no NEW campaign (409 wrong_site, nothing written): sales moved to
+ * leads. Its existing campaigns keep every other route (edit, contacts,
+ * start / pause, test call) and the dispatcher never asks this, so a running
+ * campaign keeps dialling exactly as before. `userId` = the TARGET account
+ * (an admin's ?asUserId: the tenant's). Returns null when allowed.
+ */
+export async function newCampaignSiteRefusal(userId: string): Promise<NextResponse | null> {
+  const [account] = await db.select({ site: users.site, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!account || !newResourceRefused(account, "sales")) return null;
+  return NextResponse.json(WRONG_SITE, { status: 409 });
 }

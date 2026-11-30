@@ -11,6 +11,8 @@ import { PLANS } from "@/lib/plans";
 import { getTileToggles } from "@/lib/tile-toggles";
 import { TOOL_NAMES } from "@/lib/tools/admin-names";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
+import { legacyCardOffered } from "@/lib/connectors/legacy";
+import { WRONG_SITE } from "@/lib/site-offers";
 import { publicTools } from "@/lib/tools/contract";
 import { accountTransferNumber, outboundCapabilities, receptionistCapabilities } from "@/lib/tools/store";
 import { writeTools } from "@/lib/tools/write";
@@ -54,7 +56,7 @@ async function scope(req: NextRequest): Promise<Scope | { error: Response }> {
 
 async function accountOf(userId: string) {
   const [u] = await db
-    .select({ plan: users.subscriptionPlan, google: users.googleRefreshToken, role: users.role })
+    .select({ plan: users.subscriptionPlan, google: users.googleRefreshToken, role: users.role, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -102,8 +104,13 @@ async function view(s: Scope, once: { generatedSecret?: string } = {}): Promise<
   } else {
     const [row] = await receptionistRow(s.userId);
     if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
-    clientAgentVisible = clientAgentEnabled(clientAgentMode(), account.role === "admin");
-    result = receptionistCapabilities(row, await getTileToggles(s.userId), googleConnected, plan, clientAgentVisible);
+    const clientAgentOn = clientAgentEnabled(clientAgentMode(), account.role === "admin");
+    // The capabilities are the call's own computation: unchanged by SITE11.
+    result = receptionistCapabilities(row, await getTileToggles(s.userId), googleConnected, plan, clientAgentOn);
+    // SITE11: once vox is live, a reception account is no longer offered the
+    // account-level agent (lib/connectors/legacy.ts legacyCardOffered): its
+    // row is hidden. The stored setting is kept and the calls still read it.
+    clientAgentVisible = clientAgentOn && legacyCardOffered(account);
     transferNumber = accountTransferNumber(row);
   }
   return NextResponse.json({
@@ -122,6 +129,10 @@ async function view(s: Scope, once: { generatedSecret?: string } = {}): Promise<
   });
 }
 
+function sendsClientAgent(tools: unknown): boolean {
+  return Boolean(tools) && typeof tools === "object" && !Array.isArray(tools) && Object.prototype.hasOwnProperty.call(tools, "clientAgent");
+}
+
 export async function GET(req: NextRequest) {
   const s = await scope(req);
   if ("error" in s) return s.error;
@@ -132,6 +143,15 @@ export async function PUT(req: NextRequest) {
   const s = await scope(req);
   if ("error" in s) return s.error;
   const body = (await req.json().catch(() => null)) as { tools?: unknown } | null;
+  // SITE11: the account-level agent (tools.clientAgent) is not written on a
+  // reception account once vox is live: 409 wrong_site, nothing written. Any
+  // other tool saves as before (the screen sends only the changed keys).
+  if (!s.agentId && sendsClientAgent(body?.tools)) {
+    const account = await accountOf(s.userId);
+    if (account && !legacyCardOffered(account)) {
+      return NextResponse.json({ ...WRONG_SITE, fields: ["clientAgent"] }, { status: 409 });
+    }
+  }
 
   // T4: the outbound gate needs this account's OUTBOUND_TOOLS decision.
   // T5: the receptionist gate needs this account's CLIENT_AGENT decision.

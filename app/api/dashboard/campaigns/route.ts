@@ -12,7 +12,7 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { fromNumberNotOwnedResponse, ownedFromNumber } from "@/lib/campaigns/from-number";
 import { dispatchMode } from "@/lib/campaigns/dispatch-mode";
-import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
+import { newCampaignSiteRefusal, outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
 import { createGoalPreset, presetGateRefusal } from "@/lib/campaigns/preset-gate";
 import { outboundBookingActive } from "@/lib/campaigns/preset-gate-load";
@@ -103,6 +103,9 @@ export async function POST(req: NextRequest) {
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
   if (planGate) return planGate;
+  // SITE11: no new campaign on a reception account once leads is live.
+  const wrongSite = await newCampaignSiteRefusal(r.userId);
+  if (wrongSite) return wrongSite;
 
   const parsed = await parseJsonBody<Record<string, unknown>>(req);
   if (!parsed.ok) return parsed.response;

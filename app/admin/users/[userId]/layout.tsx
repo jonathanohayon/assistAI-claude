@@ -89,7 +89,7 @@ export default async function AdminTenantLayout({
   const isDemo = (await getDemoUserId()) === target.id;
   const door = resolveDoor(target.door);
   const nav = await accountProductNav(target.id, target.role, featuresForPlan(await getPlanFeatureMatrix(), target.subscriptionPlan), target.site);
-  const menuBlocks = navBlocks(door, nav.menu, target.id, nav.trials, target.site);
+  const menuBlocks = navBlocks(door, nav.menu, target.id, nav.trials, target.site, nav.moved);
   // "Illimité gratuit" = actif avec paidUntil très lointain (>= 2090).
   const isUnlimited =
     target.subscriptionStatus === "active" &&

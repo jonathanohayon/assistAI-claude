@@ -163,7 +163,7 @@ function addCard(page: ConnectorsPageView, extraPrice: ConnectorExtraPrice | nul
   if (page.canAdd.ok) return { kind: "add", price: extraPrice };
   const reason: CanAddConnectorReason | undefined = page.canAdd.reason;
   if (reason === "trial_limit") return { kind: "trial", max: page.limits.max };
-  if (reason === "orders_closed") return { kind: "soon" };
+  if (reason === "orders_closed" || reason === "wrong_site") return { kind: "soon" };
   // max_reached, and any refusal without a reason: locked with the max (never "add").
   return { kind: "max", max: page.limits.max };
 }

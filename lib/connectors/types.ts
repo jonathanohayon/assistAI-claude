@@ -61,7 +61,8 @@ export type ConnectorView = {
 /** C1b: a monthly price in the account's currency. */
 export type ConnectorPrice = { monthly: number; currency: "EUR" | "ILS" };
 
-export type CanAddConnectorReason = "trial_limit" | "max_reached" | "orders_closed";
+// SITE11: "wrong_site" = a reception account once vox is live (new connectors are made on vox).
+export type CanAddConnectorReason = "trial_limit" | "max_reached" | "orders_closed" | "wrong_site";
 
 export type ConnectorsPageView = {
   connectors: ConnectorView[];

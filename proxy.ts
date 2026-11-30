@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { routing } from "./i18n/routing";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
 import { siteOrigin, type Site } from "./lib/sites";
-import { siteOpen, sitesLive } from "./lib/sites-live";
+import { MOVED_OFFERS, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
 import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
 
@@ -107,8 +107,9 @@ function downstreamHeaders(request: NextRequest, resolved: ResolvedSite): Header
 // (re-exported here for the existing callers and tests).
 export { sitesLive };
 
-// The reception pages that move to their own site once it is live.
-const MOVED_PAGES: Record<string, Site> = { connect: "vox", sales: "leads" };
+// The reception pages that move to their own site once it is live: the
+// SAME map and switch as every other SITE11 narrowing (lib/sites-live.ts).
+const MOVED_PAGES: Readonly<Record<MovedOffer, Site>> = MOVED_OFFERS;
 // [locale]/(connect|sales)[/rest], the locale optional (next-intl adds it).
 const MOVED_PATH = /^(?:\/(fr|he|en))?\/(connect|sales)(\/.*)?$/;
 // A reception locale prefix; on vox, the ones outside VOX_LOCALES (/he, /he/…) redirect.
@@ -150,8 +151,9 @@ function site5Redirect(request: NextRequest, resolved: ResolvedSite): NextRespon
 
   if (resolved.site === "reception") {
     const m = MOVED_PATH.exec(pathname);
-    const target = m ? MOVED_PAGES[m[2]] : undefined;
-    const origin = target && sitesLive().has(target) ? siteOrigin(target, map) : null;
+    const offer = m?.[2] as MovedOffer | undefined;
+    const target = offer ? MOVED_PAGES[offer] : undefined;
+    const origin = offer && target && movedOffReception(offer) ? siteOrigin(target, map) : null;
     if (m && target && origin) {
       let locale = m[1];
       if (locale && target === "vox" && !(VOX_LOCALES as readonly string[]).includes(locale)) locale = VOX_DEFAULT_LOCALE;

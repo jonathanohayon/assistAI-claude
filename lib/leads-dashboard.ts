@@ -53,7 +53,7 @@ export async function leadsDashboardData(
     site: "leads",
     dispatchMode: dispatchMode(env),
     sales: nav.menu.sales,
-    nav: navBlocks(resolveDoor(u.door ?? null), nav.menu, null, nav.trials, u.site),
+    nav: navBlocks(resolveDoor(u.door ?? null), nav.menu, null, nav.trials, u.site, nav.moved),
     trial: { terms: siteTrialTerms(u.site), sales: nav.trials.sales },
   };
 }

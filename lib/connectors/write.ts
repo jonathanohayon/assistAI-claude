@@ -35,6 +35,8 @@ import { ACCOUNT_PRODUCTS_PICK, getCatalogueRow, loadProductTrials } from "@/lib
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 import { runClientAgentTest, type ClientAgentTestResult } from "@/lib/tools/client-agent-test";
 import { parseTools } from "@/lib/tools/store";
+import { WRONG_SITE } from "@/lib/site-offers";
+import { newResourceRefused } from "@/lib/sites-live";
 import { DEFAULT_VOICE, parseVoice, type Voice } from "@/lib/voice/contract";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { planVoiceWrite } from "@/lib/voice/store";
@@ -43,7 +45,7 @@ import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { connectorDeletable, connectProductActive } from "./deletable";
 import { claimAttachRefusal, markClaimReleasing, releaseClaim } from "./number-claims";
 import { canAddConnector } from "./entitlement";
-import { LEGACY_CONNECTOR_ID } from "./legacy";
+import { LEGACY_CONNECTOR_ID, legacyCardOffered } from "./legacy";
 import { defaultConnectorLimits } from "./limits";
 import { legacyMaterialization, type LegacyRow } from "./materialize";
 import { numberConflict } from "./number-exclusivity";
@@ -357,6 +359,8 @@ async function pageAnd(a: ConnectorActor, id: string | null): Promise<{ page: Co
 // ── POST /api/dashboard/connectors ──────────────────────────────────────
 
 export async function createConnector(a: ConnectorActor, input: ConnectorCreate, check?: CheckOptions): Promise<WriteOutcome> {
+  const wrongSite = await siteRefusal(a.userId, null);
+  if (wrongSite) return wrongSite;
   const unsafe = await urlRefusal(input.url, check);
   if (unsafe) return unsafe;
   const catalogue = await getCatalogueRow();
@@ -417,10 +421,33 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
   };
 }
 
+// ── SITE11: Connect moved to vox ────────────────────────────────────────
+// Once vox is live (SITES_LIVE), a reception non-admin account creates no NEW
+// connector (409 wrong_site) and is no longer offered the legacy card (its
+// PATCH / test answer 404 not_found, as for an account without one). Its
+// existing rows keep every route (edit, test, delete, claim), and nothing is
+// deleted nor changed: the call path never asks this. Read FIRST, before any
+// URL check, number read or write.
+
+async function accountSiteRole(userId: string): Promise<{ site: string | null; role: string | null } | null> {
+  const [row] = await db.select({ site: users.site, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  return row ?? null;
+}
+
+async function siteRefusal(userId: string, id: string | null): Promise<WriteOutcome | null> {
+  const account = await accountSiteRole(userId);
+  if (!account) return null; // the route's own 404 follows
+  if (id === null) return newResourceRefused(account, "connect") ? { ok: false, status: 409, body: { ...WRONG_SITE } } : null;
+  if (id === LEGACY_CONNECTOR_ID && !legacyCardOffered(account)) return { ok: false, status: 404, body: { error: "not_found" } };
+  return null;
+}
+
 // ── PATCH /api/dashboard/connectors/[id] ────────────────────────────────
 
 export async function patchConnector(a: ConnectorActor, id: string, patch: ConnectorPatch, check?: CheckOptions): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
+  const legacyGone = await siteRefusal(a.userId, id);
+  if (legacyGone) return legacyGone;
   const unsafe = await urlRefusal(patch.url, check);
   if (unsafe) return unsafe;
   const secret = patch.rotateSecret ? generateConnectorSecret() : null;
@@ -554,6 +581,8 @@ const LANGUAGES = ["fr", "he", "en"];
  */
 export async function testConnector(a: ConnectorActor, id: string, language: string | undefined): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
+  const legacyGone = await siteRefusal(a.userId, id);
+  if (legacyGone) return legacyGone;
   const [cfg] = await db
     .select({ toolsConfig: agentConfigs.toolsConfig, primaryLanguage: agentConfigs.primaryLanguage })
     .from(agentConfigs)

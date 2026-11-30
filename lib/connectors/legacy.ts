@@ -15,6 +15,7 @@
 // static serving checks as a row; the legacy card has no stored test result
 // nor connector-attributed call, so never "unreachable" from them.
 
+import { newResourceRefused } from "../sites-live";
 import { parseTools } from "../tools/store";
 import type { ConnectorCard } from "./deletable";
 import { clientAgentSetupIssue, type ConnectorSetupIssue } from "./serving-checks";
@@ -32,11 +33,35 @@ export type LegacyInput = {
   toolsConfig: unknown;
   /** The account's main (oldest) number, or null when it has none. */
   mainNumber: { phoneNumber: string; label: string } | null;
+  /**
+   * SITE11: the account's users.site and role. Once vox is live (SITES_LIVE),
+   * a reception (non-admin) account is no longer offered the legacy card
+   * (legacyCardOffered). Omitted = offered (today's card).
+   */
+  account?: { site: string | null | undefined; role: string | null | undefined };
 };
+
+/**
+ * SITE11: whether the legacy account-level agent card, and its routes (GET /
+ * PATCH / test on id "legacy", the account-level clientAgent writes of PUT
+ * /api/dashboard/tools and its test), are offered to this account. False for
+ * a reception non-admin account once vox is live (Connect moved to vox,
+ * lib/sites-live.ts newResourceRefused): the card is not shown and its routes
+ * answer as if there were none. The stored agent_configs.tools_config.
+ * clientAgent is NEVER deleted nor changed by this, and the call path still
+ * reads it exactly as before (lib/agent/session-config never asks this).
+ */
+export function legacyCardOffered(
+  account: { site: string | null | undefined; role: string | null | undefined },
+  env: Env = process.env,
+): boolean {
+  return !newResourceRefused(account, "connect", env);
+}
 
 // `deletable` is set by the page (lib/connectors/deletable.ts withDeletable).
 export function legacyConnectorView(input: LegacyInput, env: Env = process.env): ConnectorCard | null {
   if (input.connectorRowCount > 0) return null;
+  if (input.account && !legacyCardOffered(input.account, env)) return null;
   const parsed = parseTools(input.toolsConfig);
   if (!parsed.ok) return null;
   const ca = parsed.value.clientAgent;
