@@ -200,13 +200,13 @@ export function dateInWords(date: string, lang: BookingLang): string {
   return `${weekday} ${day} ב${month}`;
 }
 
-/** A wall-clock time read out: "9 h", "17 h 30" / "9 a.m.", "5:30 p.m." / "9:00". */
+/** A wall-clock time read out: "9 h", "17 h 30" / "9 AM", "5:30 PM" / "9:00". */
 export function timeInWords(hhmm: string, lang: BookingLang): string {
   const [h, m] = hhmm.split(":").map(Number);
   if (lang === "fr") return m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
   if (lang === "en") {
     const h12 = h % 12 === 0 ? 12 : h % 12;
-    const suffix = h < 12 ? "a.m." : "p.m.";
+    const suffix = h < 12 ? "AM" : "PM";
     return m ? `${h12}:${String(m).padStart(2, "0")} ${suffix}` : `${h12} ${suffix}`;
   }
   return `${h}:${String(m).padStart(2, "0")}`;
@@ -218,7 +218,8 @@ function joinWords(items: string[], lang: BookingLang): string {
   const last = items[items.length - 1];
   if (lang === "fr") return `${head} et ${last}`;
   if (lang === "en") return `${head} and ${last}`;
-  return `${head} ו${last}`;
+  // "ו" sticks to a Hebrew word; before a Latin name or a digit it takes a hyphen.
+  return /^[\u0590-\u05FF]/.test(last) ? `${head} ו${last}` : `${head} ו-${last}`;
 }
 
 const DIGIT_RUN = /\d{7,}/;
