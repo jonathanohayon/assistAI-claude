@@ -849,7 +849,12 @@ export const connectors = pgTable("connectors", {
 // `provider` = who sold it ('twilio', or 'dry': CONNECTOR_NUMBERS=dry mocks);
 // the release always goes through the provider that sold it. `twilio_sid`
 // is copied from the phone_numbers row so a release can run after that row
-// is gone.
+// is gone. `connector_id` (migration 0070, add-only, no backfill) = the
+// connector the claim was made for, written by the claim itself; NULL on the
+// rows made before it (their connector is in the old key form
+// "<key>:<connectorId>", read by lib/connectors/claim-connector.ts) and on a
+// B5 claim made before the link. ON DELETE SET NULL: connectors are
+// soft-deleted, a hard delete never loses the claim.
 export const connectorNumberClaims = pgTable("connector_number_claims", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull(),
@@ -868,10 +873,12 @@ export const connectorNumberClaims = pgTable("connector_number_claims", {
     .notNull()
     .default(sql`now()`),
   releasedAt: timestamp("released_at", { withTimezone: true }),
+  connectorId: uuid("connector_id").references(() => connectors.id, { onDelete: "set null" }),
 }, (t) => [
   unique("connector_number_claims_user_key_unique").on(t.userId, t.idempotencyKey),
   index("connector_number_claims_status_idx").on(t.status),
   index("connector_number_claims_phone_number_id_idx").on(t.phoneNumberId),
+  index("connector_number_claims_connector_id_idx").on(t.connectorId),
   check("connector_number_claims_site_check", sql`${t.site} IN ('reception', 'leads', 'vox')`),
   check("connector_number_claims_provider_check", sql`${t.provider} IN ('twilio', 'dry')`),
   check("connector_number_claims_status_check", sql`${t.status} IN ('pending', 'active', 'releasing', 'released', 'failed')`),

@@ -17,11 +17,12 @@ import { voicesFor } from "@/lib/realtime";
 import { inboundLegacyVoiceUpdates, inboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
 import { currentInboundVoice } from "@/lib/voice/store";
 import { currentInboundPersona, inboundPersonaAfterLegacy, inboundPersonaUpdates } from "@/lib/persona/store";
-import { parseRealtimeProvider } from "@/lib/realtime-provider";
+import { effectiveRealtimeProvider, parseRealtimeProvider } from "@/lib/realtime-provider";
 import { parseTransferNumber } from "@/lib/transfer-number";
 import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
+import { connectorVoicesAfterEngineSwitch } from "@/lib/connectors/voice-engine-switch";
 import { mergeVoiceProfile } from "@/lib/voice-profile";
 
 interface Ctx {
@@ -190,11 +191,19 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   // lib/contact-confirmation-store.ts). Kept out of `updates` (event unchanged).
   const confirmations = contactConfirmationsWrite(currentRow, updates);
 
-  const [updated] = await db
-    .update(agentConfigs)
-    .set({ ...updates, ...confirmations })
-    .where(eq(agentConfigs.userId, userId))
-    .returning();
+  // An engine switch moves the account's connector voices too, in the same
+  // transaction (lib/connectors/voice-engine-switch.ts).
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(agentConfigs)
+      .set({ ...updates, ...confirmations })
+      .where(eq(agentConfigs.userId, userId))
+      .returning();
+    if (row) {
+      await connectorVoicesAfterEngineSwitch(tx, userId, effectiveRealtimeProvider(currentRow.realtimeProvider), effectiveRealtimeProvider(row.realtimeProvider));
+    }
+    return row;
+  });
 
   await logEvent({
     source: "web",

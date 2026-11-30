@@ -4,6 +4,8 @@
 //   @/auth               → a session the test sets
 //   @/lib/twilio-numbers → a FAKE Twilio (records calls, never a request)
 //   @/lib/livekit-sip    → a FAKE LiveKit trunk (records calls, never a request)
+//   @/lib/tools/client-agent-test → the connectors-write test double (records
+//                          the test call, never reaches a URL)
 // The real provider module (lib/phone/twilio-provider.ts) runs unchanged on
 // top of the fakes: CONNECTOR_NUMBERS=on exercises the real path.
 import { registerHooks } from "node:module";
@@ -13,6 +15,7 @@ const MAP = {
   "@/auth": new URL("../campaigns-plan-gate/mock-auth.ts", import.meta.url).href,
   "@/lib/twilio-numbers": here("./fake-twilio-numbers.ts"),
   "@/lib/livekit-sip": here("./fake-livekit-sip.ts"),
+  "@/lib/tools/client-agent-test": new URL("../connectors-write/mock-client-agent-test.ts", import.meta.url).href,
 };
 globalThis.__campgateHooks = true;
 globalThis.__connectorNumbersHooks = true;

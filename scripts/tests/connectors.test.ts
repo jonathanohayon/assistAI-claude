@@ -390,15 +390,30 @@ const allowed = new Set([
   "lib/connectors/write.ts",
   // B5: the number claims test "is this number held by a live connector" only.
   "lib/connectors/number-claims.ts",
+  // An admin engine switch moves the connectors' own voices (id + voice_config only).
+  "lib/connectors/voice-engine-switch.ts",
+  // A connector's voice choice (GET [id]): voice_config only.
+  "lib/connectors/voice-choice.ts",
 ]);
+assert.doesNotMatch(src("lib/connectors/voice-choice.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.from\(connectors\)[^;]*\.select\(\)/, "the voice choice reads a connector's voice only");
+assert.doesNotMatch(src("lib/connectors/voice-engine-switch.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the engine switch reads a connector's id and voice only");
 assert.doesNotMatch(src("lib/connectors/number-claims.ts"), /connectors\.(secret|url|name|voiceConfig|mode|id)\b/, "the claims read a connector's number and deleted_at only");
 assert.doesNotMatch(src("lib/connectors/route-load.ts"), /\.select\(\)/, "the call-path reader: explicit picks only");
 assert.match(src("lib/connectors/call-attribution.ts"), /\.select\(\{ id: connectors\.id \}\)/, "the attribution reader picks the id only");
 assert.doesNotMatch(src("lib/connectors/call-attribution.ts"), /\.select\(\)|connectors\.(secret|url|name|voiceConfig)/, "the attribution reader: id only");
+// 0070: these two name connector_number_claims.connector_id (the claim's own
+// column, lib/connectors/claim-connector.ts), never a calls column: the bare
+// "connector_id" is allowed there, the calls table must not be imported.
+const claimsColumn = new Set(["lib/connectors/claim-connector.ts", "lib/connectors/numbers.ts"]);
 for (const f of files) {
   if (allowed.has(f)) continue;
   const s = src(f);
   assert.doesNotMatch(s, /\bconnectors\b\s*[,}]\s*from\s*"@\/lib\/db\/schema"|\{[^}]*\bconnectors\b[^}]*\}\s*from\s*"@\/lib\/db\/schema"/, `${f} does not import the connectors table`);
+  if (claimsColumn.has(f)) {
+    assert.doesNotMatch(s, /\{[^}]*\bcalls\b[^}]*\}\s*from\s*"@\/lib\/db\/schema"/, `${f} does not import the calls table`);
+    assert.doesNotMatch(s, /calls\.connectorId|calls\.clientAgentReached|calls\.connector_id|client_agent_reached/, `${f} does not read the new calls columns`);
+    continue;
+  }
   assert.doesNotMatch(s, /calls\.connectorId|calls\.clientAgentReached|connector_id|client_agent_reached/, `${f} does not read the new calls columns`);
 }
 console.log(`ok: source guards (${files.length} files scanned)`);
