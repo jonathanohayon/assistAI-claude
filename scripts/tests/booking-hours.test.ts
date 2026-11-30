@@ -304,6 +304,19 @@ test("field: absent when off, when the switch does not apply, when no place; pre
   assert.deepEqual(alerts, []);
 });
 
+test("field: no place (no business, no centres key, an EMPTY centres list) → ABSENT under every value, never []", () => {
+  for (const business of [null, {}, biz([]), { centres: [] }, { centres: [{ name: "No id" }] }]) {
+    for (const mode of ["off", "admin", "on"] as const) {
+      for (const role of ["admin", "user"]) {
+        const f = calendarPlacesField({ userId: "u-mock", role, business, alert, mode });
+        assert.deepEqual(f, {}, `${mode} ${role} ${JSON.stringify(business)}`);
+        // As spread into the payload: the raw JSON never holds the key.
+        assert.doesNotMatch(JSON.stringify({ features: {}, ...f, updatedAt: "*" }), /calendarPlaces/);
+      }
+    }
+  }
+});
+
 test("field: invalid hours → served with hours null + one invalid-hours alert key", async () => {
   const f = calendarPlacesField({ userId: "u-mock", role: "admin", mode: "on", business: biz([{ ...studio, hours: "bad" }]), alert });
   assert.deepEqual(f, { calendarPlaces: [{ id: "ctr_studio", name: "Studio Mock", hours: null }] });

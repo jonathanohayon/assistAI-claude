@@ -101,3 +101,24 @@ if ! cmp -s "$TMP/on.json" "$TMP/admin-a.json"; then
   exit 1
 fi
 echo "(c) account a admin + BOOKING_HOURS=admin: byte-identical to (b) (md5 $(md5of "$TMP/admin-a.json"))"
+
+# (d) accounts with NO place (b: no centres key; c: an EMPTY centres list):
+# the raw payload text never holds "calendarPlaces" (absent, never []),
+# under every BOOKING_HOURS value; also b and c made admin under "admin".
+sq -c "update users set role = 'admin' where id in ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000c')"
+sq -c "DELETE FROM app_settings WHERE key = 'admin_alert_ledger'"
+snapshot admin-bc.json admin
+node -e '
+  const fs = require("fs");
+  let n = 0;
+  for (const f of process.argv.slice(1)) {
+    const s = JSON.parse(fs.readFileSync(f, "utf8"));
+    for (const [k, v] of Object.entries(s)) {
+      if (!/ (b|c)$/.test(k)) continue;
+      n++;
+      if (v.text.includes("calendarPlaces")) { console.error(f, k, "holds calendarPlaces"); process.exit(1); }
+    }
+  }
+  if (n < 16) { console.error("too few b / c cases checked:", n); process.exit(1); }
+  console.log("(d) accounts b (no centres key) and c (empty centres list): " + n + " raw payloads without \"calendarPlaces\" across unset / admin / on / admin with b,c admin");
+' "$TMP/off.json" "$TMP/admin-noadmin.json" "$TMP/on.json" "$TMP/admin-bc.json"
