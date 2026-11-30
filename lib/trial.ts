@@ -1,3 +1,6 @@
+import { productTrialTerms } from "./product-trials";
+import { isSite, SITES, type Site } from "./sites";
+
 // Constantes du free trial. Source unique de vérité — importée par signup,
 // onboarding/provision (création / refresh du trial), le cron trial-cleanup
 // (warning + pause + number release), et le dashboard layout (countdown).
@@ -49,15 +52,63 @@ export const TRIAL_SECONDS_LIMIT = TRIAL_MINUTES_INCLUDED * 60; // 6000
  * paused non-admin account. The billing display (lib/products-usage.ts) uses
  * this same predicate to show the trial cap.
  */
-export function signupTrialGateApplies(user: { subscriptionStatus: string; role: string | null }): boolean {
+export function signupTrialGateApplies(user: { subscriptionStatus: string; role: string | null; site?: string | null }): boolean {
   return (
     (user.subscriptionStatus === "trialing" || user.subscriptionStatus === TRIAL_PAUSED_STATUS) &&
-    user.role !== "admin"
+    user.role !== "admin" &&
+    // SITE10: a leads account has no account trial (accountTrialApplies, below).
+    accountTrialApplies(user.site)
   );
 }
 
 export function computeTrialEndsAt(from: Date = new Date()): Date {
   return new Date(from.getTime() + TRIAL_DURATION_MS);
+}
+
+// ── SITE10: ONE trial rule per site ─────────────────────────────────────
+//   reception, vox → the ACCOUNT trial above (14 days / 100 min, the cron's
+//                    warning + pause; vox's connect row records the same
+//                    terms), unchanged;
+//   leads          → its PRODUCT trial only, the sales one (lib/product-trials.ts
+//                    productTrialTerms("sales"): 7 days OR 30 outbound minutes,
+//                    whichever first, enforced by the campaign dispatcher's
+//                    sales trial cap). The account trial never applies to a
+//                    leads account: users.trial_ends_at mirrors the sales
+//                    trial's end, and the trial-cleanup cron (warning, pause,
+//                    minutes pause, number release) skips the site.
+
+export type SiteTrialRule = { kind: "account" } | { kind: "product"; product: "sales" };
+
+export const SITE_TRIAL_RULES: Readonly<Record<Site, SiteTrialRule>> = Object.freeze({
+  reception: Object.freeze({ kind: "account" as const }),
+  vox: Object.freeze({ kind: "account" as const }),
+  leads: Object.freeze({ kind: "product" as const, product: "sales" as const }),
+});
+
+function siteOf(raw: string | null | undefined): Site {
+  return isSite(raw) ? raw : "reception";
+}
+
+/** Whether the ACCOUNT trial (14 days / 100 min, the cron) applies to an account of this users.site. */
+export function accountTrialApplies(rawSite: string | null | undefined): boolean {
+  return SITE_TRIAL_RULES[siteOf(rawSite)].kind === "account";
+}
+
+/** The sites the account trial never applies to (the cron's SQL filter). */
+export const SITES_WITHOUT_ACCOUNT_TRIAL: readonly Site[] = Object.freeze(SITES.filter((s) => !accountTrialApplies(s)));
+
+/** The trial terms an account of this site reads (copy, dashboard data): from the constants, never hard-coded. */
+export function siteTrialTerms(rawSite: string | null | undefined): { days: number; minutes: number } {
+  const rule = SITE_TRIAL_RULES[siteOf(rawSite)];
+  if (rule.kind === "product") return productTrialTerms(rule.product);
+  return { days: Math.round(TRIAL_DURATION_MS / (24 * 60 * 60 * 1000)), minutes: TRIAL_MINUTES_INCLUDED };
+}
+
+/** users.trial_ends_at at sign-up: the account trial's end, or (leads) the sales trial's end from the same instant. */
+export function signupTrialEndsAt(rawSite: string | null | undefined, from: Date = new Date()): Date {
+  const rule = SITE_TRIAL_RULES[siteOf(rawSite)];
+  if (rule.kind === "product") return new Date(from.getTime() + productTrialTerms(rule.product).days * 24 * 60 * 60 * 1000);
+  return computeTrialEndsAt(from);
 }
 
 /**

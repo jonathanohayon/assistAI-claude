@@ -232,7 +232,8 @@ async function main() {
   {
     const src = strip(read("lib/order-create.ts"));
     const fn = src.slice(src.indexOf("export async function createProductsOrder"));
-    const g = fn.search(/siteAllowsProducts\(user\.site, \[sel\.selection\.base, \.\.\.sel\.selection\.addons\]\)/);
+    // SITE10: asked on the RAW (shape-validated) lines, before the leads selection.
+    const g = fn.search(/siteAllowsProducts\(user\.site, \[raw\.base, \.\.\.raw\.addons\]\)/);
     assert.ok(g >= 0, "createProductsOrder asks the rule on every line");
     for (const e of [/pendingOverageFor\(/, /if \(preview\)/, /\.insert\(paymentOrders\)/, /createPaymentUrl\(/, /logEvent\(/]) {
       assert.ok(g < fn.search(e), `createProductsOrder: the rule runs before ${e}`);

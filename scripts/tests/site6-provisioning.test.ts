@@ -62,11 +62,11 @@ for (const s of ["reception", null, undefined, "", "other"]) {
 assert.equal(onboardingPurchaseRefused("vox"), true);
 assert.equal(onboardingPurchaseRefused("leads"), true);
 assert.equal(onboardingPageFor("vox"), "vox");
-assert.equal(onboardingPageFor("leads"), "not_found");
+assert.equal(onboardingPageFor("leads"), "leads", "SITE10: leads goes straight to the campaigns dashboard");
 
 // The route checks the site BEFORE any Twilio call (the DB suite proves zero calls).
 const route = code("app/api/onboarding/provision/route.ts");
-const gate = route.indexOf("onboardingPurchaseRefused(");
+const gate = route.indexOf("onboardingProvisionFor(");
 assert.ok(gate > 0, "the provision route reads the gate");
 // B5: the purchase / trunk / release run inside lib/phone/provision.ts, which
 // the route calls; neither it nor the search may run before the gate.
@@ -77,7 +77,7 @@ for (const call of ["searchAvailableNumbers(", "provisionNumber("]) {
 assert.doesNotMatch(route, /purchaseNumber\(|addNumberToTrunk\(|releaseNumber\(/, "no direct provider call in the route (all through provisionNumber)");
 assert.match(route, /\{ error: "wrong_site" \}, \{ status: 409 \}/);
 
-// The /onboarding page: vox → redirect to the vox site, leads → 404, both before the wizard.
+// The /onboarding page: vox → redirect to the vox site, leads → the campaigns dashboard, both before the wizard.
 const page = code("app/[locale]/onboarding/page.tsx");
 assert.match(page, /onboardingPageFor\(meCheck\?\.site\)/);
 assert.ok(page.indexOf("onboardingPageFor(") < page.indexOf("<WizardCard"), "the gate runs before the wizard renders");
@@ -86,7 +86,8 @@ assert.ok(page.indexOf("onboardingPageFor(") < page.indexOf("<WizardCard"), "the
 const prov = code("lib/auth/provision-tenant.ts");
 assert.match(prov, /VOX_SIGNUP_PRODUCTS: AccountProductsRecord = \{ base: "connect", addons: \[\] \}/);
 assert.match(prov, /products: signupProductsFor\(input\.site\)/);
-assert.match(prov, /TODO\("SITE10"\)/, "leads keeps reception's product, marked for SITE10");
+assert.match(prov, /LEADS_SIGNUP_PRODUCTS: AccountProductsRecord = \{ base: "sales", addons: \[\] \}/, "SITE10: leads is born with the sales product");
+assert.doesNotMatch(prov, /TODO\("SITE10"\)/, "SITE10 resolved the leads TODO");
 
 // ── The default-tenant fallback is CLOSED: no definition, no caller ────────
 const scan = scanSources(["app", "lib"], { ext: /\.(ts|tsx|mjs)$/ });

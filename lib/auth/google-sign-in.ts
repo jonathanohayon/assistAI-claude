@@ -13,6 +13,7 @@ import { parseDoor } from "@/lib/door";
 import { logEvent } from "@/lib/logger";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
 import type { Site } from "@/lib/sites";
+import { siteOpen } from "@/lib/sites-live";
 
 const SUPPORTED_LOCALES = ["fr", "he", "en"];
 
@@ -62,6 +63,9 @@ export async function googleSignIn(
   // new account is created on THIS site (SITE9 dropped the global
   // users_email_unique; users_site_email_unique refuses a same-site duplicate).
   const site = await (opts.site ?? currentSite)();
+  // SITE10: a closed site (leads until SITES_LIVE names it) signs nobody in
+  // and creates no account: refused before any lookup or write.
+  if (!siteOpen(site)) return false;
   const [existing] = await db
     .select({ id: users.id, emailVerified: users.emailVerified, passwordHash: users.passwordHash })
     .from(users)

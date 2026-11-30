@@ -187,6 +187,13 @@ const SITE4_SITE_READERS = new Set([
   "lib/product-trials-start.ts", // the trial POST's decision (wrong_site)
   "lib/products.ts", // the trial's `startable`, the same decision as the POST
   "lib/account-site-load.ts", // the site-aware early sender check of the send routes
+  // SITE10: the leads site (sales only).
+  "lib/campaigns/plan-gate.ts", // the call centre opens for a leads account holding sales
+  "lib/campaigns/sales-trial-gate.ts", // a leads account on its sign-up trial is capped by its sales trial
+  "lib/product-gates.ts", // the menu's sales gate follows the same leads rule
+  "lib/leads-dashboard.ts", // the leads dashboard data (dispatchMode, the sales-only menu)
+  "app/admin/users/[userId]/sales/page.tsx", // the admin sees the tenant's menu state, leads rule included
+  "app/api/dashboard/billing-stats/route.ts", // the sign-up trial cap is shown only where the account trial applies
 ]);
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

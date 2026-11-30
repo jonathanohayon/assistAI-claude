@@ -50,6 +50,8 @@ export async function GET(req: NextRequest) {
       subscriptionPlan: users.subscriptionPlan,
       subscriptionPeriod: users.subscriptionPeriod,
       trialEndsAt: users.trialEndsAt,
+      // SITE10: the sign-up trial's cap is shown only where the account trial applies.
+      site: users.site,
       paidUntil: users.paidUntil,
       autoRenew: users.autoRenew,
       cancelledAt: users.cancelledAt,
@@ -242,7 +244,7 @@ export async function GET(req: NextRequest) {
           currency,
           planMinutes: minutesIncluded,
           planOverage: OVERAGE_RATE_ILS_PER_MIN,
-          account: { subscriptionStatus: me.subscriptionStatus, role: me.role, trialEndsAt: me.trialEndsAt ?? null },
+          account: { subscriptionStatus: me.subscriptionStatus, role: me.role, trialEndsAt: me.trialEndsAt ?? null, site: me.site },
         })
       : null;
 

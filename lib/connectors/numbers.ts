@@ -63,6 +63,7 @@
 
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 
+import { numberRouteRefused } from "@/lib/admin/account-site-rules";
 import { db } from "@/lib/db";
 import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
@@ -262,6 +263,8 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
         .where(eq(users.id, a.userId))
         .for("update");
       if (!account) throw new Stop(no(404, { error: "not_found" }));
+      // SITE10: a leads account never gets a number (an inbound route), before anything else is read.
+      if (numberRouteRefused(account.site)) throw new Stop(no(409, { error: "wrong_site" }));
       [again] = await findKey(tx, a.userId, input.idempotencyKey);
       if (again) return;
       if (account.role !== "admin" && !["active", "trialing"].includes(account.subscriptionStatus)) {

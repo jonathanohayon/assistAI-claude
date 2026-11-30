@@ -20,6 +20,7 @@ import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
 import { currentPeriodWindow } from "@/lib/subscription";
 import {
+  accountTrialApplies,
   TRIAL_PAUSED_STATUS,
   TRIAL_SECONDS_LIMIT,
   TRIAL_WARNING_BEFORE_END_MS,
@@ -157,12 +158,17 @@ async function DashboardShell({
       .where(eq(calls.userId, me.id));
     trialSecondsUsed = usage?.seconds ?? 0;
   }
-  const trial = computeTrialCountdown(me, trialSecondsUsed);
+  // SITE10: the account trial's banner and gate are for the sites it applies
+  // to (lib/trial.ts accountTrialApplies): a leads account's one trial is its
+  // sales trial, served by GET /api/dashboard/leads (lib/leads-dashboard.ts).
+  const accountTrial = accountTrialApplies(me?.site);
+  const trial = accountTrial ? computeTrialCountdown(me, trialSecondsUsed) : null;
 
   // Essai terminé et compte non payé → gate bloquant (choix formule + CB).
   // Les admins n'y sont jamais soumis. Réutilise currentPeriodWindow.
   const trialOver =
     !!me &&
+    accountTrial &&
     me.role !== "admin" &&
     currentPeriodWindow(
       {
@@ -192,8 +198,10 @@ async function DashboardShell({
   // preview from its entitlement and the product gates, all computed HERE
   // (lib/product-gates.ts reads the env): the browser only gets the result.
   // An admin's own dashboard: everything owned.
-  const nav = await accountProductNav(session.user.id, me?.role, features);
-  const menuBlocks = navBlocks(resolveDoor(me?.door ?? null), nav.menu, null, nav.trials);
+  // SITE10: the account's site decides the gates (a leads account holding
+  // sales has its campaigns workspace) and the entries (leads: sales only).
+  const nav = await accountProductNav(session.user.id, me?.role, features, me?.site);
+  const menuBlocks = navBlocks(resolveDoor(me?.door ?? null), nav.menu, null, nav.trials, me?.site);
 
   const t = await getTranslations({ locale, namespace: "Dashboard" });
 
