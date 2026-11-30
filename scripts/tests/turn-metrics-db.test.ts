@@ -214,7 +214,9 @@ async function main() {
     const d = await detail(latencyId, ACC);
     assert.equal(d.responseTimes, null, "tenant: kind latency → null");
     assert.ok(!("adminTurnMetrics" in d), "tenant: kind latency is never served");
-    assert.ok(!JSON.stringify(d).includes("reply_ms") && !JSON.stringify(d).includes("1100"), "tenant: no latency number in the body");
+    // Structural check, not a substring one: a random id or timestamp in the
+    // body may contain the digits "1100" by chance (a flaky failure seen 30/11).
+    assert.ok(!hasKey(d, "reply_ms") && !hasNumber(d, 1100) && !hasNumber(d, 700), "tenant: no latency number in the body");
   }
   let noModeId = "";
   {
@@ -321,3 +323,18 @@ main().then(
     process.exit(1);
   },
 );
+
+/** true when any object key in `v` (deeply) equals `key`. */
+function hasKey(v: unknown, key: string): boolean {
+  if (Array.isArray(v)) return v.some((x) => hasKey(x, key));
+  if (v && typeof v === "object") return Object.entries(v).some(([k, x]) => k === key || hasKey(x, key));
+  return false;
+}
+
+/** true when any NUMBER value in `v` (deeply) equals `n` (strings are ignored: ids, dates). */
+function hasNumber(v: unknown, n: number): boolean {
+  if (typeof v === "number") return v === n;
+  if (Array.isArray(v)) return v.some((x) => hasNumber(x, n));
+  if (v && typeof v === "object") return Object.values(v).some((x) => hasNumber(x, n));
+  return false;
+}
