@@ -5,8 +5,11 @@
 //   - accountProducts(userId).trials[entry].startable (lib/products.ts), so
 //     the "Essayer gratuitement" button is shown only when the POST would
 //     return 201.
-// Refusal order (the POST's): product_unavailable → account_not_found →
-// product_owned → trial_used. Table-tested in
+// Refusal order (the POST's): wrong_site → product_unavailable →
+// account_not_found → product_owned → trial_used. wrong_site (one product
+// family per site, lib/site-offers.ts: vox = Connect, leads = sales) is asked
+// first, only when the account (and so its site) is known; an account with
+// no `site` reads as reception (everything today, narrowed at SITE11). Table-tested in
 // scripts/tests/product-trial-decision.test.ts.
 //
 // "Owned" is the account's entitlement WITHOUT its active trials (the three
@@ -18,10 +21,11 @@
 import { entitledProducts } from "./product-entitlement";
 import { productTrialStartable, type TrialCaps } from "./product-trials";
 import { entryOf, type Product, type ProductEntry } from "./product-values";
+import { offerOfProduct, siteAllows } from "./site-offers";
 
 type Env = Record<string, string | undefined>;
 
-export type TrialStartRefusal = "product_unavailable" | "account_not_found" | "product_owned" | "trial_used";
+export type TrialStartRefusal = "wrong_site" | "product_unavailable" | "account_not_found" | "product_owned" | "trial_used";
 export type TrialStartDecision = { ok: true } | { ok: false; code: TrialStartRefusal };
 
 /** What the decision reads about the account (null = no such account). */
@@ -31,6 +35,8 @@ export type TrialStartAccount = {
   products: unknown;
   /** account_product_trials.product of every row the account has (any state). */
   trialledProducts: readonly string[];
+  /** users.site; absent / unknown = reception (lib/site-offers.ts). */
+  site?: string | null;
 };
 
 /**
@@ -50,6 +56,7 @@ export function trialStartDecision(
   env: Env,
   caps: TrialCaps,
 ): TrialStartDecision {
+  if (account && !siteAllows(account.site, offerOfProduct(product))) return { ok: false, code: "wrong_site" };
   if (!productTrialStartable(product, env, caps)) return { ok: false, code: "product_unavailable" };
   if (!account) return { ok: false, code: "account_not_found" };
   const owned = entitledProducts({

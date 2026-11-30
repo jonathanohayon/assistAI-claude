@@ -223,12 +223,15 @@ export async function accountProducts(
   opts: { env?: Env } = {},
 ): Promise<AccountProducts> {
   const env = opts.env ?? process.env;
-  const [u] = await db.select(ACCOUNT_PRODUCTS_PICK).from(users).where(eq(users.id, userId)).limit(1);
-  if (!u) return { base: null, addons: [], entries: [], source: "grandfathered", trials: withStartable([], null, now, env), notifyRequested: [] };
+  const [row] = await db.select({ ...ACCOUNT_PRODUCTS_PICK, site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!row) return { base: null, addons: [], entries: [], source: "grandfathered", trials: withStartable([], null, now, env), notifyRequested: [] };
+  // The site only decides `startable` (one product family per site, the
+  // trial POST's wrong_site); the entitlement reads the three columns only.
+  const { site, ...u } = row;
   const [rows, notifyRequested] = await Promise.all([loadProductTrials(userId), loadNotifyRequested(userId)]);
   return {
     ...entitledProducts({ ...u, activeTrials: activeTrialProducts(rows, now) }),
-    trials: withStartable(rows, { ...u, trialledProducts: rows.map((r) => r.product) }, now, env),
+    trials: withStartable(rows, { ...u, site, trialledProducts: rows.map((r) => r.product) }, now, env),
     notifyRequested,
   };
 }

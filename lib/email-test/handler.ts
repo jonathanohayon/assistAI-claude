@@ -10,7 +10,9 @@
 //   403 { error: "forbidden" }              ?asUserId by a non-admin
 //   403 { error: "recipient_not_allowed" }  neither the login nor the saved recap address
 //   429 { error: "rate_limited", scope: "account" | "global" } + Retry-After header
-//   503 { error: "not_configured" }         no email sender configured (nothing is sent, nothing counted)
+//   503 { error: "not_configured" }         no email sender configured for the account's site
+//                                           (EMAIL_FROM / EMAIL_FROM_VOX / EMAIL_FROM_LEADS):
+//                                           nothing is sent, nothing counted
 //   500 { error: "send_failed" } | { error: "not_configured" }
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -53,8 +55,13 @@ export interface EmailTestDeps {
   log(ev: LogEvent): Promise<void>;
   /** Values to redact from logged provider errors. */
   secrets(): string[];
-  /** A sender is configured (lib/email-sender.ts). false → 503, never the default sender. */
-  senderConfigured(): boolean;
+  /**
+   * A sender is configured for the account's site (lib/site-email.ts
+   * siteSenderReady). false → 503, never the default sender.
+   */
+  senderConfigured(site: Site): boolean | Promise<boolean>;
+  /** The scoped account's site (users.site). Absent = reception (today's check). */
+  siteOf?(userId: string): Promise<Site>;
 }
 
 const fail = (error: EmailTestError, status: number, scope?: RateScope, retryAfterSec?: number) =>
@@ -70,7 +77,9 @@ export async function handleEmailTest(req: NextRequest, deps: EmailTestDeps): Pr
   const userId = target.userId;
   // A tenant never triggers an email from the supplier's default sender.
   // Checked before anything is counted: the attempt costs no quota.
-  if (!deps.senderConfigured()) return fail("not_configured", 503);
+  // Site-aware: a vox / leads account needs ITS site's sender.
+  const site: Site = deps.siteOf ? await deps.siteOf(userId) : "reception";
+  if (!(await deps.senderConfigured(site))) return fail("not_configured", 503);
 
   let body: unknown;
   try {

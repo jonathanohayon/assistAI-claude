@@ -9,6 +9,7 @@ import { logEvent } from "@/lib/logger";
 import { emailFields } from "@/lib/event-pii";
 import { isValidPlanKey } from "@/lib/plans";
 import { fullyDeleteUser } from "@/lib/release-user";
+import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
 import { accountSite } from "@/lib/site-url";
 
 // Date très lointaine = "accès illimité" : le compte reste 'active' et n'est
@@ -51,6 +52,11 @@ export async function PATCH(
   if (body.plan != null) {
     if (!isValidPlanKey(body.plan))
       return NextResponse.json({ error: "plan invalide" }, { status: 400 });
+    // Every plan is a reception plan: refused for a vox / leads account
+    // (lib/site-offers.ts), nothing written. freeUnlimited is not a plan
+    // (account-wide access) and is not refused.
+    if (!siteAllows(target.site, offerOfPlan(body.plan)))
+      return NextResponse.json(WRONG_SITE, { status: 409 });
     updates.subscriptionPlan = body.plan;
     changed.push(`plan=${body.plan}`);
   }
