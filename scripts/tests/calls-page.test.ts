@@ -265,7 +265,7 @@ test("the transcriptRaw fallback, and the bubbles", () => {
   );
   assert.ok(!he.includes("data-transcript-raw"));
   assert.match(he, /<div dir="rtl" class="flex flex-col gap-1\.5">/);
-  assert.match(he, /<span class="sr-only">תמרה: <\/span>שלום, כאן תמרה/);
+  assert.match(he, /<span class="sr-only">Tamara: <\/span>שלום, כאן תמרה/);
 });
 
 test("summary pending when there is no summary", () => {

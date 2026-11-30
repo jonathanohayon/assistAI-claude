@@ -15,7 +15,7 @@ const HEADING: { kicker: Localized; title: Localized; subtitle: Localized } = {
   subtitle: {
     fr: "Chaque agent Tamara est fait des mêmes six modules.",
     en: "Every Tamara agent is made of the same six modules.",
-    he: "כל סוכן של תמרה בנוי מאותם שישה מודולים.",
+    he: "כל סוכן של Tamara בנוי מאותם שישה מודולים.",
   },
 };
 
@@ -69,5 +69,5 @@ export function sixModules(l: LandingLocale): ModulesCopy {
 export const LANDING_FOOTER_TAGLINE: Localized = {
   fr: "Tamara, votre agent vocal IA",
   en: "Tamara, your AI voice agent",
-  he: "תמרה, סוכנת הקול ה-AI שלכם",
+  he: "Tamara, סוכנת הקול ה-AI שלכם",
 };

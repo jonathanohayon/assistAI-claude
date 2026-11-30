@@ -60,7 +60,7 @@ function types(node: ReactNode, out = new Set<unknown>()): Set<unknown> {
 const REMOVED_COPY: Record<(typeof LOCALES)[number], string[]> = {
   fr: ["Qui répond", "Ce que Tamara envoie", "contactez l'équipe", "Réglage admin (ancien branchement)", "Agent joignable"],
   en: ["Who answers the phone", "What Tamara sends to your agent", "contact the Tamara team", "Admin setting (legacy connection)", "Reachable agent"],
-  he: ["מי עונה לטלפון", "מה תמרה שולחת לסוכן שלכם", "פנו לצוות תמרה", "הגדרת מנהל (חיבור ישן)", "הסוכן זמין לשיחות"],
+  he: ["מי עונה לטלפון", "מה Tamara שולחת לסוכן שלכם", "פנו לצוות Tamara", "הגדרת מנהל (חיבור ישן)", "הסוכן זמין לשיחות"],
 };
 
 // ── 1. Tenant and admin: the brick, nothing else ────────────────────────────

@@ -33,12 +33,12 @@ export function connectMeta(l: LandingLocale): LandingMeta {
     title: t({
       fr: "Tamara — Une voix et un numéro pour votre agent IA",
       en: "Tamara — A voice and a phone number for your AI agent",
-      he: "תמרה — קול ומספר טלפון לסוכן ה-AI שלכם",
+      he: "Tamara — קול ומספר טלפון לסוכן ה-AI שלכם",
     }),
     description: t({
       fr: "Vous avez déjà un agent conversationnel. Tamara lui apporte le téléphone.",
       en: "You already have a conversational agent. Tamara brings it the phone.",
-      he: "כבר יש לכם סוכן שיחה. תמרה מביאה לו את הטלפון.",
+      he: "כבר יש לכם סוכן שיחה. Tamara מביאה לו את הטלפון.",
     }),
   };
 }
@@ -134,7 +134,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
         subtitle: t({
           fr: "Vous avez déjà un agent conversationnel. Tamara lui apporte le téléphone : elle mène la conversation avec naturel et interroge votre agent en direct.",
           en: "You already have a conversational agent. Tamara brings it the phone: she leads the conversation naturally and asks your agent live.",
-          he: "כבר יש לכם סוכן שיחה. תמרה מביאה לו את הטלפון: היא מנהלת את השיחה בטבעיות ושואלת את הסוכן שלכם תוך כדי השיחה.",
+          he: "כבר יש לכם סוכן שיחה. Tamara מביאה לו את הטלפון: היא מנהלת את השיחה בטבעיות ושואלת את הסוכן שלכם תוך כדי השיחה.",
         }),
         primary: { label: connectLabel, href: CONNECT_SIGNUP_HREF },
         secondary: { label: t({ fr: "Lire le contrat", en: "Read the contract", he: "לקרוא את החוזה" }), href: "#contract" },
@@ -143,11 +143,11 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
         caption: t({
           fr: "L'appelant parle à Tamara. Quand la réponse doit venir de votre agent, Tamara la lui demande, puis la dit avec sa voix.",
           en: "The caller talks to Tamara. When the answer has to come from your agent, Tamara asks it, then says it in her own voice.",
-          he: "המתקשר מדבר עם תמרה. כשהתשובה צריכה להגיע מהסוכן שלכם, תמרה שואלת אותו ואומרת את התשובה בקול שלה.",
+          he: "המתקשר מדבר עם Tamara. כשהתשובה צריכה להגיע מהסוכן שלכם, Tamara שואלת אותו ואומרת את התשובה בקול שלה.",
         }),
         actors: {
           caller: t({ fr: "L'appelant", en: "The caller", he: "המתקשר" }),
-          tamara: t({ fr: "Tamara", en: "Tamara", he: "תמרה" }),
+          tamara: t({ fr: "Tamara", en: "Tamara", he: "Tamara" }),
           agent: t({ fr: "Votre agent", en: "Your agent", he: "הסוכן שלכם" }),
         },
         links: {
@@ -186,7 +186,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
           body: t({
             fr: "Tamara mène la conversation, ou prête seulement sa voix.",
             en: "Tamara leads the conversation, or only lends her voice.",
-            he: "תמרה מנהלת את השיחה, או רק משאילה את הקול שלה.",
+            he: "Tamara מנהלת את השיחה, או רק משאילה את הקול שלה.",
           }),
         },
         {
@@ -194,7 +194,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
           body: t({
             fr: "Vos appelants le composent et parlent à Tamara.",
             en: "Your callers dial it and talk to Tamara.",
-            he: "המתקשרים שלכם מחייגים אליו ומדברים עם תמרה.",
+            he: "המתקשרים שלכם מחייגים אליו ומדברים עם Tamara.",
           }),
         },
       ],
@@ -205,27 +205,27 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
       subtitle: t({
         fr: "Ce que Tamara envoie à votre agent, et ce qu'elle attend en retour.",
         en: "What Tamara sends your agent, and what she expects back.",
-        he: "מה תמרה שולחת לסוכן שלכם, ומה היא מצפה לקבל בחזרה.",
+        he: "מה Tamara שולחת לסוכן שלכם, ומה היא מצפה לקבל בחזרה.",
       }),
       scope: t({
         fr: "Le même contrat sert aux deux modes : Tamara mène la conversation, ou prête seulement sa voix.",
         en: "The same contract serves both modes: Tamara leads the conversation, or only lends her voice.",
         // [HE] to confirm
-        he: "אותו חוזה משמש את שני המצבים: תמרה מנהלת את השיחה, או רק משאילה את הקול שלה.",
+        he: "אותו חוזה משמש את שני המצבים: Tamara מנהלת את השיחה, או רק משאילה את הקול שלה.",
       }),
       request: {
-        title: t({ fr: "Ce que Tamara envoie", en: "What Tamara sends", he: "מה תמרה שולחת" }),
+        title: t({ fr: "Ce que Tamara envoie", en: "What Tamara sends", he: "מה Tamara שולחת" }),
         body: t({
           fr: "Un POST JSON à l'adresse de votre agent, chaque fois que Tamara a besoin de lui.",
           en: "A JSON POST to your agent's address, each time Tamara needs it.",
-          he: "בקשת POST עם JSON לכתובת של הסוכן שלכם, בכל פעם שתמרה צריכה אותו.",
+          he: "בקשת POST עם JSON לכתובת של הסוכן שלכם, בכל פעם ש-Tamara צריכה אותו.",
         }),
         code: sampleRequest(l),
         fields: [
           { name: "call_id", body: t({ fr: "l'identifiant de l'appel", en: "the call's id", he: "מזהה השיחה" }) },
           { name: "turn_id", body: t({ fr: "le numéro du tour", en: "the turn number", he: "מספר התור בשיחה" }) },
           { name: "language", body: t({ fr: "la langue de l'appel : fr, en ou he", en: "the call's language: fr, en or he", he: "שפת השיחה: fr, en או he" }) },
-          { name: "question", body: t({ fr: "ce que Tamara demande à votre agent", en: "what Tamara asks your agent", he: "מה שתמרה שואלת את הסוכן שלכם" }) },
+          { name: "question", body: t({ fr: "ce que Tamara demande à votre agent", en: "what Tamara asks your agent", he: "מה ש-Tamara שואלת את הסוכן שלכם" }) },
           { name: "caller_said", body: t({ fr: "les mots de l'appelant", en: "the caller's words", he: "המילים של המתקשר" }) },
           {
             name: "history",
@@ -242,7 +242,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
         body: t({
           fr: "Un JSON avec un seul champ, answer : une réponse courte, en texte. Tamara la dit dans la langue de l'appelant, sans changer les prix, dates, heures, nombres ni noms.",
           en: "JSON with one field, answer: a short answer, in text. Tamara says it in the caller's language, without changing prices, dates, times, numbers or names.",
-          he: "JSON עם שדה אחד, answer: תשובה קצרה בטקסט. תמרה אומרת אותה בשפה של המתקשר, בלי לשנות מחירים, תאריכים, שעות, מספרים או שמות.",
+          he: "JSON עם שדה אחד, answer: תשובה קצרה בטקסט. Tamara אומרת אותה בשפה של המתקשר, בלי לשנות מחירים, תאריכים, שעות, מספרים או שמות.",
         }),
         code: sampleReply(l),
       },
@@ -251,7 +251,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
         body: t({
           fr: "Passé ce délai, ou sans réponse valide, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant et propose de prendre un message. Elle n'invente jamais la réponse.",
           en: "Past that, or without a valid answer, Tamara tells the caller she can't check right now and offers to take a message. She never makes the answer up.",
-          he: "אחרי הזמן הזה, או בלי תשובה תקינה, תמרה אומרת למתקשר שהיא לא יכולה לבדוק כרגע ומציעה להשאיר הודעה. היא אף פעם לא ממציאה תשובה.",
+          he: "אחרי הזמן הזה, או בלי תשובה תקינה, Tamara אומרת למתקשר שהיא לא יכולה לבדוק כרגע ומציעה להשאיר הודעה. היא אף פעם לא ממציאה תשובה.",
         }),
       },
       signature: {
@@ -259,7 +259,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
         body: t({
           fr: "Si vous définissez un secret, chaque requête porte l'en-tête X-Tamara-Signature : le HMAC-SHA256, en hexadécimal, du corps brut calculé avec votre secret. Sans secret, la requête part sans signature et votre agent ne peut pas vérifier qu'elle vient de Tamara. Définissez-en un.",
           en: "If you set a secret, every request carries the X-Tamara-Signature header: the hex HMAC-SHA256 of the raw body, computed with your secret. Without a secret, the request is sent unsigned and your agent can't check that it comes from Tamara. Set one.",
-          he: "אם הגדרתם סוד, כל בקשה נושאת את הכותרת X-Tamara-Signature: חתימת HMAC-SHA256 בהקסדצימלי של גוף הבקשה הגולמי, מחושבת עם הסוד שלכם. בלי סוד, הבקשה נשלחת בלי חתימה והסוכן שלכם לא יכול לוודא שהיא הגיעה מתמרה. מומלץ להגדיר סוד.",
+          he: "אם הגדרתם סוד, כל בקשה נושאת את הכותרת X-Tamara-Signature: חתימת HMAC-SHA256 בהקסדצימלי של גוף הבקשה הגולמי, מחושבת עם הסוד שלכם. בלי סוד, הבקשה נשלחת בלי חתימה והסוכן שלכם לא יכול לוודא שהיא הגיעה מ-Tamara. מומלץ להגדיר סוד.",
         }),
         code: VERIFY_SNIPPET,
       },
@@ -334,7 +334,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
           answer: t({
             fr: "Votre agent a 2,5 secondes. Au-delà, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant et propose de prendre un message. Elle n'invente pas la réponse.",
             en: "Your agent has 2.5 seconds. Past that, Tamara tells the caller she can't check right now and offers to take a message. She does not make the answer up.",
-            he: "לסוכן שלכם יש 2.5 שניות. אחרי זה תמרה אומרת למתקשר שהיא לא יכולה לבדוק כרגע ומציעה להשאיר הודעה. היא לא ממציאה תשובה.",
+            he: "לסוכן שלכם יש 2.5 שניות. אחרי זה Tamara אומרת למתקשר שהיא לא יכולה לבדוק כרגע ומציעה להשאיר הודעה. היא לא ממציאה תשובה.",
           }),
         },
         {
@@ -343,7 +343,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
           answer: t({
             fr: "Tamara envoie à votre agent seulement les champs du contrat : identifiants de l'appel et du tour, langue, question, mots de l'appelant et les 6 derniers tours.",
             en: "Tamara sends your agent only the contract's fields: call and turn ids, language, question, the caller's words and the last 6 turns.",
-            he: "תמרה שולחת לסוכן שלכם רק את השדות שבחוזה: מזהי השיחה והתור, שפה, שאלה, המילים של המתקשר ו-6 חילופי הדברים האחרונים.",
+            he: "Tamara שולחת לסוכן שלכם רק את השדות שבחוזה: מזהי השיחה והתור, שפה, שאלה, המילים של המתקשר ו-6 חילופי הדברים האחרונים.",
           }),
         },
         {
@@ -352,7 +352,7 @@ export function buildConnectContent(l: LandingLocale, _sw: LandingSwitches = LAN
           answer: t({
             fr: "Vous choisissez parmi les voix de Tamara.",
             en: "You pick one of Tamara's voices.",
-            he: "אתם בוחרים מבין הקולות של תמרה.",
+            he: "אתם בוחרים מבין הקולות של Tamara.",
           }),
         },
         {

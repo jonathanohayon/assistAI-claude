@@ -63,9 +63,8 @@ for (const l of LOCALES) {
 }
 
 // 1d. Hebrew writes the brand in Latin, "Tamara", never "תמרה" (any prefix).
-// Scanned over every string of he.json; enforced for AgentUrl here (the
-// trial e-mails are enforced in trial-paused-email.test.ts). The other
-// namespaces still have it (95 strings on 23/11), left for a separate PR.
+// Enforced over every string of he.json (the repo-wide guard, every source
+// file, is scripts/tests/he-brand-latin.test.ts).
 {
   const hits: string[] = [];
   const walk = (o: Record<string, unknown>, p: string) => {
@@ -77,9 +76,7 @@ for (const l of LOCALES) {
     }
   };
   walk(messages("he"), "");
-  const ENFORCED = ["AgentUrl.", "Email.trialDeleted.", "Email.trialWarning."];
-  const bad = hits.filter((k) => ENFORCED.some((p) => k.startsWith(p)));
-  assert.deepEqual(bad, [], `he: "תמרה" instead of "Tamara" in ${bad.join(", ")}`);
+  assert.deepEqual(hits, [], `he: "תמרה" instead of "Tamara" in ${hits.join(", ")}`);
   for (const k of ["title", "desc", "urlHint", "emptyText", "urlLabel", "warning"])
     assert.match(messages("he").AgentUrl[k], /Tamara/, `he.AgentUrl.${k}: "Tamara" in Latin`);
 }
