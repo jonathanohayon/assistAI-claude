@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { routing } from "./i18n/routing";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
 import { isSite, siteOrigin, type Site } from "./lib/sites";
+import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
 import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
 
 const intlMiddleware = createMiddleware(routing);
@@ -180,8 +181,18 @@ function notFound() {
 // here, after routing, because the proxy is the one place that sees the
 // public path of the rewritten vox page (next.config headers() would match
 // the rewrite target instead). lib/password-reset/page-headers.ts.
+//
+// Every response for the VOX site (resolveSite, the same verdict route()
+// uses: real Host or a valid relay pair) gets lib/vox-headers.ts's strict CSP
+// and Referrer-Policy, whatever route() answered (rewrite, redirect, 404,
+// public file); the reset page's stricter set is applied after it. Reception
+// and leads keep the global headers, byte for byte. SITE_HOSTS unset → no
+// request resolves to vox, and the vox tree is unreachable (requireVox 404s).
 export default function middleware(request: NextRequest) {
   const response = route(request);
+  if (resolveSite(request.headers).site === "vox") {
+    for (const [k, v] of Object.entries(VOX_PAGE_HEADERS)) response.headers.set(k, v);
+  }
   if (isResetPagePath(request.nextUrl.pathname)) {
     for (const [k, v] of Object.entries(RESET_PAGE_HEADERS)) response.headers.set(k, v);
   }

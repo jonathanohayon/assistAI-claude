@@ -7,7 +7,7 @@
 //      the reset page: reception's path, vox's per locale (served through
 //      the /vox-site rewrite, direct and relayed), vox's unprefixed form
 //      (redirected), a trailing slash; SITE_HOSTS unset too. Other pages keep
-//      the global headers, and the global CSP does NOT forbid third-party
+//      the global headers (vox pages: lib/vox-headers.ts), and the global CSP does NOT forbid third-party
 //      scripts (pinned, so the reset page's own CSP stays needed);
 //   3. a source guard: the literal page path is written ONLY in policy.ts.
 // Mock hosts only (example.com).
@@ -94,11 +94,19 @@ async function main() {
   assertResetHeaders(await call(R.reception, "aitamara.example.com"), "SITE_HOSTS unset");
   process.env.SITE_HOSTS = HOSTS;
 
-  // Other pages: the global headers, unchanged.
-  for (const [p, h] of [["/dashboard", "aitamara.example.com"], ["/fr", "vox.aitamara.example.com"], ["/login", "aitamara.example.com"], [`${R.reception}-x`, "aitamara.example.com"], [`/fr/a${R.reception}`, "vox.aitamara.example.com"]] as const) {
+  // Other reception pages: the global headers, unchanged.
+  for (const [p, h] of [["/dashboard", "aitamara.example.com"], ["/login", "aitamara.example.com"], [`${R.reception}-x`, "aitamara.example.com"]] as const) {
     const res = await call(p, h);
     assert.equal(res.headers.get("referrer-policy"), null, `${p}: no page-specific Referrer-Policy`);
     assert.equal(res.headers.get("content-security-policy"), "upgrade-insecure-requests", `${p}: the global CSP`);
+  }
+  // Other vox pages: the vox page headers (lib/vox-headers.ts), not the reset page's.
+  const { VOX_PAGE_HEADERS } = await import("../../lib/vox-headers");
+  for (const p of ["/fr", `/fr/a${R.reception}`]) {
+    const res = await call(p, "vox.aitamara.example.com");
+    assert.equal(res.headers.get("referrer-policy"), VOX_PAGE_HEADERS["Referrer-Policy"], `vox ${p}: the vox Referrer-Policy`);
+    assert.equal(res.headers.get("content-security-policy"), VOX_PAGE_HEADERS["Content-Security-Policy"], `vox ${p}: the vox CSP`);
+    assert.equal(res.headers.get("cache-control"), null, `vox ${p}: no reset-page no-store`);
   }
   // Pinned: the global CSP does not restrict script sources, so the reset page needs its own.
   assert.ok(!/script-src|default-src/.test((await call("/dashboard", "aitamara.example.com")).headers.get("content-security-policy") ?? ""));
