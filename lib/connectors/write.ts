@@ -36,7 +36,9 @@ import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 import { runClientAgentTest, type ClientAgentTestResult } from "@/lib/tools/client-agent-test";
 import { parseTools } from "@/lib/tools/store";
 import { DEFAULT_VOICE, parseVoice, type Voice } from "@/lib/voice/contract";
+import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { planVoiceWrite } from "@/lib/voice/store";
+import type { RealtimeProvider } from "@/lib/realtime-provider";
 
 import { connectorDeletable, connectProductActive } from "./deletable";
 import { claimAttachRefusal, markClaimReleasing, releaseClaim } from "./number-claims";
@@ -45,6 +47,8 @@ import { LEGACY_CONNECTOR_ID } from "./legacy";
 import { defaultConnectorLimits } from "./limits";
 import { legacyMaterialization, type LegacyRow } from "./materialize";
 import { numberConflict } from "./number-exclusivity";
+import { connectorEngine, pinEngineVoice } from "./voice-engine";
+import { accountEngine } from "./voice-engine-switch";
 import { loadConnectorsPage } from "./page";
 import type { ConnectorCreate, ConnectorPatch } from "./validate";
 import { isConnectorUuid } from "./validate";
@@ -201,13 +205,24 @@ function unacknowledged(numberE164: string | null): never {
   return refuse(409, { error: "legacy_conversion_unacknowledged", legacyConversion: { willConvert: true, numberE164 } });
 }
 
-/** A voice patch → the voice to store (null = the account voice), or a refusal. */
-function voiceToStore(current: unknown, patch: Record<string, unknown> | null, isAdmin: boolean): Voice | null {
+/**
+ * A voice patch → the voice to store (null = the account voice), or a refusal.
+ * The admin gate runs on the caller's RAW patch first (a tenant still can't
+ * write voiceOverrides); then a voice CHOSEN by its voiceId is resolved on the
+ * engine the connector runs on (the account's, unless an admin pinned one),
+ * exactly as the receptionist's (lib/voice/choice.ts resolveVoiceChoice), with
+ * that engine's override written explicitly (pinEngineVoice). A patch without
+ * a voiceId stores exactly what planVoiceWrite gives (byte-identical).
+ */
+function voiceToStore(current: unknown, patch: Record<string, unknown> | null, isAdmin: boolean, engineOfAccount: RealtimeProvider): Voice | null {
   if (patch === null) return null;
   const parsed = parseVoice(current);
-  const plan = planVoiceWrite(parsed.ok ? parsed.value : DEFAULT_VOICE, patch, isAdmin);
+  const base = parsed.ok ? parsed.value : DEFAULT_VOICE;
+  const plan = planVoiceWrite(base, patch, isAdmin);
   if (!plan.ok) return refuse(plan.status, { error: plan.error, fields: plan.fields });
-  return plan.voice;
+  if (typeof patch.voiceId !== "string" || !patch.voiceId.trim()) return plan.voice;
+  const engine = connectorEngine(plan.voice, engineOfAccount);
+  return pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
 }
 
 async function urlRefusal(url: string | undefined, check?: CheckOptions): Promise<WriteOutcome | null> {
@@ -365,7 +380,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
       const { legacy, num } = await planCreate(tx, { lock: true, vox: checked }, a, input, limits);
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
-      const voice = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin);
+      const voice = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
       const [ins] = await tx
         .insert(connectors)
         .values({
@@ -434,7 +449,7 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (patch.url !== undefined) set.url = patch.url;
       if (patch.mode !== undefined) set.mode = patch.mode;
       if (patch.enabled !== undefined) set.enabled = patch.enabled;
-      if (patch.voiceConfig !== undefined) set.voiceConfig = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin);
+      if (patch.voiceConfig !== undefined) set.voiceConfig = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
       if (secret) set.secret = sealForStorage(secret);
       changed.push(...Object.keys(set).filter((k) => k !== "secret"), ...(secret ? ["secretRotated"] : []));
       if (!Object.keys(set).length) return;
