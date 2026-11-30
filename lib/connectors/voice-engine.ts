@@ -13,7 +13,7 @@
 
 import type { RealtimeProvider } from "../realtime-provider";
 import { catalogueIdFor } from "../voice/catalogue";
-import { effectiveEngineVoiceName } from "../voice/choice";
+import { effectiveEngineVoiceName, voiceAfterEngineSwitch, voiceEngineOf } from "../voice/choice";
 import type { Voice } from "../voice/contract";
 
 /** The engine a connector's voice runs on: its own when an admin set one, else the account's. */
@@ -28,6 +28,23 @@ export function connectorEngine(voice: Voice, accountEngine: RealtimeProvider): 
  */
 export function connectorVoiceOnAccountEngine(voice: Voice, accountEngine: RealtimeProvider): Voice {
   return voice.engine === "auto" && accountEngine !== "openai" ? { ...voice, engine: accountEngine } : voice;
+}
+
+/**
+ * READ-TIME mapping (no stored voice is rewritten): the connector's voice for
+ * a call, on the engine the call runs on. When that engine is Gemini / Grok
+ * and the stored voice carries no override for it (e.g. a voice stored before
+ * the write path wrote one), the override is filled with the catalogue's
+ * equivalent of the stored OpenAI voice (voiceAfterEngineSwitch from OpenAI =
+ * equivalentVoice), so the payload always names the voice explicitly and the
+ * worker never takes its gender fallback. A voice outside the catalogue (an
+ * admin's custom name) is served as stored.
+ */
+export function connectorVoiceForCall(voice: Voice, accountEngine: RealtimeProvider): Voice {
+  const onEngine = connectorVoiceOnAccountEngine(voice, accountEngine);
+  const engine = voiceEngineOf(onEngine);
+  if (engine === "openai" || onEngine.advanced.voiceOverrides[engine]?.trim()) return onEngine;
+  return voiceAfterEngineSwitch(onEngine, "openai", engine);
 }
 
 /**

@@ -36,6 +36,7 @@ import { workerSpeaks, type WorkerPayload } from "./fixtures/connector-voice-eng
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const src = (f: string) => readFileSync(join(ROOT, f), "utf8");
+const marinPlain = (): Voice => ({ ...DEFAULT_VOICE, voiceId: "marin" });
 const ENGINES: RealtimeProvider[] = ["openai", "gemini", "xai"];
 
 // The connector write rule (lib/connectors/write.ts voiceToStore), composed
@@ -93,6 +94,24 @@ for (const engine of ENGINES) {
 }
 console.log("ok: 2. 6 distinct served voices on openai / gemini / xai (OpenAI names and catalogue ids)");
 
+// ── 2b. Read-time mapping: a stored voice WITHOUT an override ───────────
+// (pre-#483 rows): the served payload names the catalogue's voice.
+for (const engine of ["gemini", "xai"] as RealtimeProvider[]) {
+  const heard = RECOMMENDED_VOICE_IDS.map((pick) => {
+    const stored = { ...DEFAULT_VOICE, voiceId: pick };
+    const s = workerSpeaks(payloadOf(stored, engine));
+    assert.deepEqual([s.engine, s.voice, s.branch], [engine, equivalentVoice(catalogueIdFor("openai", pick)!, engine)!.name, "override"], `stored ${pick} without override on ${engine}`);
+    return s.voice;
+  });
+  assert.equal(new Set(heard).size, 6, `${engine}: 6 distinct at read time`);
+}
+const custom = { ...DEFAULT_VOICE, voiceId: "not-a-catalogue-voice" };
+assert.deepEqual(servedConnectorVoice(custom, "m", "xai").advanced.voiceOverrides, {}, "a voice outside the catalogue: served as stored");
+const adminSet = { ...DEFAULT_VOICE, voiceId: "marin", advanced: { ...DEFAULT_VOICE.advanced, voiceOverrides: { gemini: "Zephyr" } } };
+assert.equal(servedConnectorVoice(adminSet, "m", "gemini").advanced.voiceOverrides.gemini, "Zephyr", "an existing override wins");
+assert.equal(JSON.stringify(servedConnectorVoice(marinPlain(), "m", "openai")), JSON.stringify({ ...marinPlain(), advanced: { ...marinPlain().advanced, model: "m" } }), "OpenAI: nothing added");
+console.log("ok: 2b. read-time mapping: 12 stored-without-override cases → the catalogue's voice, override branch; custom / existing override / OpenAI untouched");
+
 // ── 3. Gate and byte-identity ───────────────────────────────────────────
 for (const engine of ENGINES) {
   const r = store(DEFAULT_VOICE, { voiceId: "cedar", advanced: { voiceOverrides: { gemini: "Puck" } } }, false, engine);
@@ -143,4 +162,8 @@ for (const f of ["app/api/admin/configs/[userId]/route.ts", "app/api/dashboard/c
   assert.ok(tx.indexOf(".update(agentConfigs)") < tx.indexOf("connectorVoicesAfterEngineSwitch(tx,"), `${f}: the connector move runs in the engine-switch transaction`);
 }
 assert.match(src("lib/agent/session-config/inbound.ts"), /servedConnectorVoice\(route\.serving\.voice, [^\n]*effectiveRealtimeProvider\(tenant\.config\.realtimeProvider\)\)/);
+const vc = src("lib/connectors/voice-choice.ts");
+assert.match(vc, /import \{ voiceChoiceFor, voiceChoiceOn \} from "@\/lib\/voice\/choice-load";/, "the connector choice reuses the receptionist's loader");
+assert.ok(!/samples\.find|availableSampleKeys|tenantVoiceChoice\(/.test(vc), "no copy of the sample lookup");
+assert.match(src("lib/voice/choice-load.ts"), /return voiceChoiceOn\(currentInboundVoice\(row\.voiceConfig, row\), effectiveRealtimeProvider\(row\.realtimeProvider\), row\.primaryLanguage, isAdmin\);/, "the receptionist's choice goes through the same function");
 console.log("ok: 5. source guards (reuse, gate first, both writes, transaction, served on the account's engine)");

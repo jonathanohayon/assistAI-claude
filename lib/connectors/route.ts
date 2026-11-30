@@ -25,7 +25,7 @@
 import { CLIENT_AGENT_MODES, type ClientAgentMode, type ClientAgentStored } from "../tools/contract";
 import { parseVoice, type Voice } from "../voice/contract";
 import type { RealtimeProvider } from "../realtime-provider";
-import { connectorVoiceOnAccountEngine } from "./voice-engine";
+import { connectorVoiceForCall } from "./voice-engine";
 
 /** The connector columns the call path READS. Every other column is never read nor served. */
 export const CONNECTOR_ROUTE_COLUMNS = ["id", "url", "mode", "secret", "voiceConfig", "enabled", "phoneNumberId"] as const;
@@ -109,11 +109,13 @@ export function connectorServing(row: ConnectorRouteRow): ConnectorServing {
 /**
  * The voice as served for a connector: the model filled like
  * servedInboundVoice, on the ACCOUNT's engine when the connector has none of
- * its own (lib/connectors/voice-engine.ts; omitted / OpenAI = unchanged).
+ * its own, the engine's override filled at read time when the stored voice
+ * has none (lib/connectors/voice-engine.ts connectorVoiceForCall; an OpenAI
+ * call = unchanged).
  * Its advanced.voiceOverrides are served as they are stored
  * (voiceProfile.voiceOverrides, lib/voice/engine.ts toEngineSettings).
  */
 export function servedConnectorVoice(v: Voice, defaultModel: string, accountEngine: RealtimeProvider = "openai"): Voice {
-  const onEngine = connectorVoiceOnAccountEngine(v, accountEngine);
+  const onEngine = connectorVoiceForCall(v, accountEngine);
   return { ...onEngine, advanced: { ...onEngine.advanced, model: onEngine.advanced.model ?? defaultModel } };
 }

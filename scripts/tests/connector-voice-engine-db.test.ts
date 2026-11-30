@@ -10,6 +10,12 @@
 //   2. PATCH cycling the 6 picks on one connector per engine: the same;
 //   3. a tenant writing voiceOverrides → 403, nothing written; a save without
 //      a voiceId (another field, or no voiceConfig) → voice_config byte-identical;
+//   5. read-time mapping: a stored voice WITHOUT an override (pre-#483) ×
+//      6 picks × Gemini / Grok → the catalogue's voice named in the payload
+//      (override branch, 0 fallbacks), the stored voice never rewritten;
+//   6. voiceChoice on GET [id] and on the wizard route: for the 6 options ×
+//      3 engines × fr / he / en, each sample is a recording of the call
+//      engine's voice; Grok + Hebrew → no sampleUrl, never another engine's;
 //   4. the admin engine switch (PUT /api/admin/configs/[userId]): the
 //      connector's own voice follows, a NULL voice stays NULL, an
 //      admin-pinned engine is kept, a soft-deleted row untouched; the call
@@ -175,6 +181,93 @@ async function main() {
     assert.equal(await voiceText(cid), before, `${engine}: no voiceConfig → byte-identical`);
   }
   console.log("ok: 3. tenant voiceOverrides → 403 nothing written; no voiceId → voice_config byte-identical");
+
+  // ── 5. Read-time mapping: a stored voice WITHOUT an override ───────────
+  // (as a pre-#483 write stored it: written raw, never through the write path)
+  const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+  const readTime: string[] = [];
+  for (const [ei, engine] of ENGINES.entries()) {
+    if (engine === "openai") continue;
+    for (const [pi, pick] of PICKS.entries()) {
+      const raw = JSON.stringify({ ...DEFAULT_VOICE, voiceId: pick });
+      await db.execute(sql`UPDATE connectors SET voice_config = ${raw}::jsonb WHERE id = ${cids[engine][pi]}`);
+      const before = await voiceText(cids[engine][pi]);
+      const s = await spoken(e164(ei * 16 + pi));
+      assert.deepEqual([s.engine, s.voice, s.branch], [engine, want(pick, engine), "override"], `stored ${pick} without override on ${engine}: the catalogue's voice, named in the payload`);
+      assert.equal(await voiceText(cids[engine][pi]), before, "read time only: the stored voice is never rewritten");
+      readTime.push(`${engine}/${pick}→${s.voice}`);
+    }
+    assert.equal(new Set(readTime.filter((x) => x.startsWith(engine)).map((x) => x.split("→")[1])).size, 6, `${engine}: 6 distinct`);
+  }
+  console.log(`ok: 5. stored voices without an override (12 cases, gemini / xai): read-time mapping, 0 fallbacks, nothing rewritten\n  ${readTime.join(" ")}`);
+
+  // ── 6. voiceChoice: the sample's engine = the call's engine ────────────
+  // Samples of EVERY engine recorded (OpenAI by name, Gemini / Grok by our
+  // id; Grok has no Hebrew, as in production), so a leak would show.
+  const { recommendedVoices, catalogueVoice } = await import("../../lib/voice/catalogue");
+  const { VOICE_SAMPLE_VERSION } = await import("../../lib/voice/samples");
+  const LANGS = ["fr", "he", "en"] as const;
+  for (const engine of ENGINES) {
+    for (const v of recommendedVoices(engine)) {
+      for (const lang of LANGS) {
+        if (engine === "xai" && lang === "he") continue;
+        const key = engine === "openai" ? v.name : v.id;
+        await db.execute(sql`INSERT INTO voice_samples (voice_id, style, language, version, audio_pcm) VALUES (${key}, 'warm', ${lang}, ${VOICE_SAMPLE_VERSION}, '\\x00'::bytea)`);
+      }
+    }
+  }
+  const detailRoute = await import("../../app/api/dashboard/connectors/[id]/route");
+  const wizardRoute = await import("../../app/api/dashboard/connectors/voice-choice/route");
+  type Choice = { current: string | null; options: Array<{ id: string; recommended: boolean; sampleUrl?: string }> };
+  const asOwner = (uid: string) => (g.__campgateSession = { user: { id: uid, email: `${uid.slice(-4)}@connector-voice.example.test` } });
+  const sampleEngineOk = (choice: Choice, callEngine: Engine, lang: string, label: string) => {
+    const rec = choice.options.filter((o) => o.recommended);
+    assert.deepEqual(rec.map((o) => o.id).sort(), recommendedVoices(callEngine).map((v) => v.id).sort(), `${label}: the 6 recommended options of the call's engine`);
+    for (const o of choice.options) assert.equal(catalogueVoice(o.id)?.engine, callEngine, `${label}: option ${o.id} is a voice of the call's engine`);
+    for (const o of rec) {
+      if (callEngine === "xai" && lang === "he") {
+        assert.equal(o.sampleUrl, undefined, `${label}: Grok + Hebrew has no sample: none, never another engine's`);
+        continue;
+      }
+      const m = /^\/api\/voice\/samples\/([^/]+)\/warm\/([a-z]+)\?v=/.exec(o.sampleUrl ?? "");
+      assert.ok(m, `${label}: ${o.id} has a sample`);
+      const sampleVoice = callEngine === "openai" ? catalogueIdFor("openai", m![1]) : catalogueVoice(m![1])?.id;
+      assert.equal(sampleVoice, o.id, `${label}: ${o.id}'s sample is its own voice`);
+      assert.equal(catalogueVoice(sampleVoice!)!.engine, callEngine, `${label}: the sample's engine = the call's engine`);
+      assert.equal(m![2], lang, `${label}: the account's language`);
+    }
+    return rec.length;
+  };
+  let checked = 0;
+  for (const [ei, engine] of ENGINES.entries()) {
+    for (const [pi, lang] of LANGS.entries()) {
+      const uid = acc(ei, pi);
+      await db.execute(sql`UPDATE agent_configs SET primary_language = ${lang} WHERE user_id = ${uid}`);
+      asOwner(uid);
+      // (a) GET [id]: the connector with its own voice.
+      const cid = cids[engine][pi];
+      const res = await detailRoute.GET(new NextRequest(`http://localhost/api/dashboard/connectors/${cid}`), { params: Promise.resolve({ id: cid }) });
+      assert.equal(res.status, 200);
+      const detail = (await res.json()) as { voiceChoice: Choice };
+      const callEngine = (await spoken(e164(ei * 16 + pi))).engine;
+      assert.equal(callEngine, engine);
+      checked += sampleEngineOk(detail.voiceChoice, callEngine, lang, `GET [id] ${engine}/${lang}`);
+      assert.equal(detail.voiceChoice.current, catalogueIdFor(engine, want(PICKS[pi], engine)), `GET [id] ${engine}/${lang}: current = the voice callers hear`);
+      // (b) the wizard: the account's choice on the account's engine.
+      const wiz = await wizardRoute.GET(new NextRequest("http://localhost/api/dashboard/connectors/voice-choice"));
+      assert.equal(wiz.status, 200);
+      checked += sampleEngineOk(((await wiz.json()) as { voiceChoice: Choice }).voiceChoice, engine, lang, `wizard ${engine}/${lang}`);
+    }
+  }
+  // Auth as GET [id]: signed out 401, a non-admin's ?asUserId 403, an admin's 200.
+  g.__campgateSession = null;
+  assert.equal((await wizardRoute.GET(new NextRequest("http://localhost/api/dashboard/connectors/voice-choice"))).status, 401);
+  asOwner(acc(0, 0));
+  assert.equal((await wizardRoute.GET(new NextRequest(`http://localhost/api/dashboard/connectors/voice-choice?asUserId=${acc(1, 0)}`))).status, 403);
+  asOwner(ADMIN);
+  assert.equal((await wizardRoute.GET(new NextRequest(`http://localhost/api/dashboard/connectors/voice-choice?asUserId=${acc(1, 0)}`))).status, 200);
+  g.__campgateSession = null;
+  console.log(`ok: 6. voiceChoice (GET [id] + the wizard route): ${checked} option checks over 3 engines × fr / he / en; the sample's engine = the call's engine; Grok + he → no sampleUrl; auth 401 / 403 / admin 200`);
 
   // ── 4. The admin engine switch ─────────────────────────────────────────
   process.env.PRODUCT_ORDERS = "on"; // several connectors on one account (this process only)

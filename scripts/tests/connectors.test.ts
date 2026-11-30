@@ -392,7 +392,10 @@ const allowed = new Set([
   "lib/connectors/number-claims.ts",
   // An admin engine switch moves the connectors' own voices (id + voice_config only).
   "lib/connectors/voice-engine-switch.ts",
+  // A connector's voice choice (GET [id]): voice_config only.
+  "lib/connectors/voice-choice.ts",
 ]);
+assert.doesNotMatch(src("lib/connectors/voice-choice.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.from\(connectors\)[^;]*\.select\(\)/, "the voice choice reads a connector's voice only");
 assert.doesNotMatch(src("lib/connectors/voice-engine-switch.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the engine switch reads a connector's id and voice only");
 assert.doesNotMatch(src("lib/connectors/number-claims.ts"), /connectors\.(secret|url|name|voiceConfig|mode|id)\b/, "the claims read a connector's number and deleted_at only");
 assert.doesNotMatch(src("lib/connectors/route-load.ts"), /\.select\(\)/, "the call-path reader: explicit picks only");
