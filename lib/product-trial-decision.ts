@@ -56,7 +56,7 @@ export function trialStartDecision(
   env: Env,
   caps: TrialCaps,
 ): TrialStartDecision {
-  if (account && !siteAllows(account.site, offerOfProduct(product))) return { ok: false, code: "wrong_site" };
+  if (account && !siteAllows(account.site, offerOfProduct(product), env)) return { ok: false, code: "wrong_site" };
   if (!productTrialStartable(product, env, caps)) return { ok: false, code: "product_unavailable" };
   if (!account) return { ok: false, code: "account_not_found" };
   const owned = entitledProducts({
