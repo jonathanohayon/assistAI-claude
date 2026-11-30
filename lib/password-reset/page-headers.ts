@@ -12,8 +12,10 @@
 //     today); inline code is the app's own, never a third party's.
 // The app's global CSP (proxy.ts applySecurityHeaders) is only
 // "upgrade-insecure-requests": it does NOT forbid third-party scripts, so
-// this path gets its own, replacing it.
+// this path gets its own, replacing it (on vox, it also replaces the vox
+// page CSP, lib/vox-headers.ts: this one is stricter).
 
+import { strictCsp } from "@/lib/csp";
 import { RESET_PAGE_VOX_LOCALES, RESET_PASSWORD_PATH } from "@/lib/password-reset/policy";
 
 // Every PUBLIC path of the reset page, from the one constant: reception's,
@@ -30,20 +32,8 @@ export function isResetPagePath(pathname: string): boolean {
   return RESET_PAGE_PATHS.has(p.toLowerCase());
 }
 
-export const RESET_PAGE_CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "frame-src 'none'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  "upgrade-insecure-requests",
-].join("; ");
+// lib/csp.ts's strict base, with base-uri 'none' (the vox pages keep 'self').
+export const RESET_PAGE_CSP = strictCsp({ "base-uri": ["'none'"] });
 
 /** The headers set on every response for the reset page (replacing the global CSP). */
 export const RESET_PAGE_HEADERS: Readonly<Record<string, string>> = {
