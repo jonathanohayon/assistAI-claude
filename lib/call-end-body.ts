@@ -3,6 +3,7 @@
 
 import { parseCallId } from "./call-id";
 import { productForCall } from "./call-product";
+import { parseTurnMetrics, type StoredTurnMetrics, type TurnMetricsMismatch } from "./calls/turn-metrics";
 
 export type TranscriptEntry = { role: "user" | "assistant"; text: string };
 
@@ -34,6 +35,15 @@ export interface CallEndInput {
    * undefined when absent.
    */
   connectorRoute: unknown;
+  /**
+   * Optional (worker >= turn metrics v1): the per-turn response times, from
+   * `turnMetrics` (kind "agent") or `latencyMetrics` (kind "latency"),
+   * strictly parsed with p50 / max recomputed (lib/calls/turn-metrics.ts).
+   * null = absent or invalid (never an error).
+   */
+  turnMetrics: StoredTurnMetrics | null;
+  /** The worker's p50 / max differed from the recomputed ones (numbers only), else null. */
+  turnMetricsMismatch: TurnMetricsMismatch | null;
 }
 
 export function parseCallEndBody(raw: unknown): CallEndInput {
@@ -55,7 +65,13 @@ export function parseCallEndBody(raw: unknown): CallEndInput {
     callId: parseCallId(b.callId),
     clientAgentReached: typeof b.clientAgentReached === "boolean" ? b.clientAgentReached : null,
     connectorRoute: b.connectorRoute,
+    ...turnMetricsOf(b),
   };
+}
+
+function turnMetricsOf(b: Record<string, unknown>) {
+  const { value, mismatch } = parseTurnMetrics(b.turnMetrics, b.latencyMetrics);
+  return { turnMetrics: value, turnMetricsMismatch: mismatch };
 }
 
 /** Values of the calls row inserted at call end. `toNumber` is stored as
@@ -77,5 +93,8 @@ export function callInsertValues(input: CallEndInput, userId: string, callId: st
     // B3: only when the worker reported it; absent = the column's NULL default
     // (the inserted values are then exactly today's).
     ...(input.clientAgentReached !== null ? { clientAgentReached: input.clientAgentReached } : {}),
+    // Turn metrics: only when reported and valid; absent = the column's NULL
+    // default (the inserted values are then exactly today's).
+    ...(input.turnMetrics !== null ? { turnMetrics: input.turnMetrics } : {}),
   };
 }

@@ -8,6 +8,10 @@
 // keywords in the summary, never from calls.call_type. The routes make no LLM
 // call, no network call and no write.
 
+import type { CallResponseSummary, CallResponseTimes, StoredTurnMetrics } from "./turn-metrics-shared";
+
+export type { CallResponseSummary, CallResponseTimes, CallResponseTurn } from "./turn-metrics-shared";
+
 /** What the call provably did. "conversation" = no decisive tool event. */
 export type CallOutcome = "booked" | "cancelled" | "rescheduled" | "transferred" | "conversation";
 
@@ -77,8 +81,20 @@ export interface CallPeriod {
  * - Without a filter the response is unchanged (no `outcome` key); the key is
  *   present ONLY when a filter is applied.
  */
+/** One row of the list: the line + its response-time summary. */
+export interface CallListItem extends CallLine {
+  /**
+   * The call's response-time summary (calls.turn_metrics kind "agent", read
+   * as stored: no per-row recomputation, no extra query). null for kind
+   * "latency" (never shown to the customer), old calls, unreadable values.
+   * The detail's responseTimes minus turns, method, the agent / first-sound
+   * figures and callerTurnsDiscarded.
+   */
+  responseSummary: CallResponseSummary | null;
+}
+
 export interface CallListResponse {
-  items: CallLine[];
+  items: CallListItem[];
   nextCursor: string | null;
   period: CallPeriod;
   figures: CallFigures;
@@ -119,4 +135,17 @@ export interface CallDetailResponse extends CallLine {
   /** ONLY when the stored transcript has an unexpected shape: its JSON (capped), else null. */
   transcriptRaw: string | null;
   actions: CallAction[];
+  /**
+   * Per-turn response times of a call with a client agent (calls.turn_metrics
+   * kind "agent", lib/calls/turn-metrics.ts). null for every other call: no
+   * client agent (kind "latency", never shown to the customer), old calls,
+   * older workers. `method` holds the measurement texts verbatim.
+   */
+  responseTimes: CallResponseTimes | null;
+  /**
+   * ADMIN SESSIONS ONLY (the key is absent for a tenant session): the stored
+   * calls.turn_metrics as validated, either kind ("agent" | "latency"),
+   * with t_ms and the raw snake_case turns; null when none.
+   */
+  adminTurnMetrics?: StoredTurnMetrics | null;
 }
