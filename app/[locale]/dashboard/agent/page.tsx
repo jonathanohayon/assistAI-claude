@@ -7,6 +7,7 @@ import { sessionIsAdmin } from "@/lib/api/auth-guards";
 import { connectPageView } from "@/lib/connect-page-view";
 import { loadConnectorsMount } from "@/lib/connectors/mount";
 import { loadProductPage, productPageMoved } from "@/lib/product-gates";
+import { movedOfferOrigin } from "@/lib/sites-live";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 import { ConnectPageContent } from "./connect-view";
@@ -62,6 +63,7 @@ export default async function ConnectPage(props: { params: Promise<{ locale: str
         trial={trials.connect}
         trialTerms={trialTerms}
         connectors={connectors}
+        voxOrigin={moved.includes("connect") ? movedOfferOrigin("connect") : null}
       />
     </main>
   );

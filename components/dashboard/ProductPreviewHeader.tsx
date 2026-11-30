@@ -15,6 +15,12 @@
  *              trial button the server would refuse.
  *     The offer link is the existing upsell path: for Sales, the campaigns
  *     upsell modal; for the other products, the subscription page.
+ *     `movedOffer` (the connect page only, from its server page) replaces
+ *     that link: the subscription page sells nothing of connect, so the
+ *     preview never sends there (VP). origin null (vox not live for this
+ *     account): only "Bientôt disponible.", no link; an origin (connect has
+ *     moved to vox, lib/sites-live.ts movedOfferOrigin): "Cette fonction est
+ *     maintenant sur Vox Tamara", "Vox Tamara" linking to that origin.
  *   - cta "soon": the plain line "Bientôt disponible.", then ONE button,
  *     "Prévenez-moi" (POST /api/dashboard/products/notify, lib/notify-me.ts).
  *     Once stored (201, or 200 = already stored) the button gives way to
@@ -200,6 +206,31 @@ function OfferLink({ entry }: { entry: ProductEntry }) {
   );
 }
 
+/**
+ * The connect preview's replacement for the offer link (see the header
+ * comment): never a link to the subscription page.
+ */
+export function MovedOfferLine({ origin, className }: { origin: string | null; className: string }) {
+  const t = useTranslations("DashboardNav");
+  if (!origin)
+    return (
+      <p className={`${className} text-sm font-semibold text-[#9d174d]`} data-offer-moved="soon">
+        {t("previewSoon")}
+      </p>
+    );
+  return (
+    <p className={`${className} text-sm font-semibold text-[#334155]`} data-offer-moved="vox">
+      {t.rich("connectMovedToVox", {
+        link: (chunks) => (
+          <a href={origin} className="text-[#0e7490] underline underline-offset-2 hover:text-[#155e75]">
+            {chunks}
+          </a>
+        ),
+      })}
+    </p>
+  );
+}
+
 export function ProductPreviewHeader({
   entry,
   cta,
@@ -208,6 +239,7 @@ export function ProductPreviewHeader({
   trialTerms,
   asUserId,
   notify = true,
+  movedOffer,
 }: {
   entry: ProductEntry;
   cta: ProductCta;
@@ -221,6 +253,8 @@ export function ProductPreviewHeader({
   asUserId?: string | null;
   /** "soon": offer "Prévenez-moi" (false for an admin: lib/connect-page-view.ts). */
   notify?: boolean;
+  /** Connect only (its server page): replaces the offer link; origin = movedOfferOrigin, or null. */
+  movedOffer?: { origin: string | null };
 }) {
   const t = useTranslations("DashboardNav");
   const computed: TrialCtaView = trialCta({ state: "preview", cta }, trial);
@@ -242,10 +276,16 @@ export function ProductPreviewHeader({
       ) : view.kind === "used" ? (
         <>
           <p className="mt-4 text-sm font-semibold text-[#9d174d]">{t("previewTrialUsed")}</p>
-          <div className="mt-4">
-            <OfferLink entry={entry} />
-          </div>
+          {movedOffer ? (
+            <MovedOfferLine origin={movedOffer.origin} className="mt-2" />
+          ) : (
+            <div className="mt-4">
+              <OfferLink entry={entry} />
+            </div>
+          )}
         </>
+      ) : movedOffer ? (
+        <MovedOfferLine origin={movedOffer.origin} className="mt-4" />
       ) : (
         <div className="mt-5">
           <OfferLink entry={entry} />

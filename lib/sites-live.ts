@@ -163,3 +163,15 @@ export function movedDoorSignupUrl(
   if (l === "he" && site === "vox") l = "fr";
   return `${origin}${l ? `/${l}` : ""}/signup${search}`;
 }
+
+/**
+ * Where a moved offer now lives: its site's origin once the offer has moved
+ * off reception (movedOffReception), else null. The connect preview asks it
+ * only for an account the offer moved off (lib/product-gates.ts movedEntries):
+ * that page then says "Cette fonction est maintenant sur Vox Tamara" with a
+ * link here; null = it says only that the function is coming, no link.
+ */
+export function movedOfferOrigin(offer: MovedOffer, env: Env = process.env): string | null {
+  if (!movedOffReception(offer, env)) return null;
+  return siteOrigin(MOVED_OFFERS[offer], parseSiteHosts(env.SITE_HOSTS, silent));
+}
