@@ -1,9 +1,10 @@
-// The in-page half of the sliding session (the other half: proxy.ts →
-// lib/auth/session-renewal.ts, on page requests). components/IdleWatcher.tsx
+// The in-app half of the sliding session (the other half: proxy.ts →
+// lib/auth/session-renewal.ts, on full page loads). components/IdleWatcher.tsx
 // calls the Auth.js session endpoint on USER ACTIVITY (mouse, keyboard,
 // scroll, touch, tab focus), at most once per SESSION_PING_EVERY_MS: a user
-// working inside one page for more than an hour (fetches to /api only, no
-// navigation) keeps a live cookie. Never on a timer: an idle tab sends
+// moving through the dashboard by client navigations (RSC fetches, which the
+// proxy does not renew) or working inside one page (fetches to /api only)
+// keeps a live cookie. Never on a timer: an idle tab sends
 // nothing, its cookie expires 1 h after the last activity, and IdleWatcher
 // signs it out.
 //

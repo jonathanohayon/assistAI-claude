@@ -30,7 +30,8 @@ async function main() {
 
   const req = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
     new NextRequest(`http://localhost:8080${path}`, { method: init.method ?? "GET", headers: { host: "aitamara.example.com", ...init.headers } });
-  const withSession = (extra: Record<string, string> = {}) => ({ cookie: `${SESSION}=mock-token`, ...extra });
+  const DOC = { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" };
+  const withSession = (extra: Record<string, string> = {}) => ({ cookie: `${SESSION}=mock-token`, ...DOC, ...extra });
 
   // ── The session cookie, in every form Auth.js writes it ──────────────────
   for (const name of ["authjs.session-token", "__Secure-authjs.session-token", "__Secure-authjs.session-token.0", "authjs.session-token.1"]) {
@@ -44,7 +45,11 @@ async function main() {
   // ── Which requests renew ─────────────────────────────────────────────────
   for (const path of ["/dashboard", "/dashboard/calls", "/fr", "/fr/dashboard", "/admin", "/admin/users/x", "/login"]) {
     assert.equal(isRenewableRequest(req(path, { headers: withSession() })), true, `GET ${path} with a session: renews`);
-    assert.equal(isRenewableRequest(req(path, { headers: withSession({ rsc: "1" }) })), true, `RSC navigation ${path}: renews`);
+    assert.equal(
+      isRenewableRequest(req(path, { headers: { cookie: `${SESSION}=x`, accept: "text/html,application/xhtml+xml,*/*;q=0.8" } })),
+      true,
+      `GET ${path}, no Fetch Metadata, Accept HTML: renews`,
+    );
   }
   for (const [label, r] of [
     ["no session cookie (a visitor, the worker, a cron)", req("/dashboard")],
@@ -56,16 +61,20 @@ async function main() {
     ["an optimised image", req("/_next/image", { headers: withSession() })],
     ["a public file", req("/icon.svg", { headers: withSession() })],
     ["robots.txt", req("/robots.txt", { headers: withSession() })],
-    ["a router prefetch", req("/dashboard", { headers: withSession({ "next-router-prefetch": "1", rsc: "1" }) })],
-    ["a segment prefetch", req("/dashboard", { headers: withSession({ "next-router-segment-prefetch": "/_tree", rsc: "1" }) })],
+    // Next strips RSC / Next-Router-Prefetch before the proxy: a client
+    // navigation and a <Link> prefetch both reach it as a plain fetch.
+    ["a fetch (RSC navigation or <Link> prefetch, as the proxy sees it)", req("/dashboard", { headers: withSession({ "sec-fetch-dest": "empty", "sec-fetch-mode": "cors", accept: "*/*" }) })],
+    ["no Fetch Metadata, no HTML Accept", req("/dashboard", { headers: { cookie: `${SESSION}=x`, accept: "*/*" } })],
+    ["an iframe", req("/dashboard", { headers: withSession({ "sec-fetch-dest": "iframe" }) })],
     ["a browser prefetch (Purpose)", req("/dashboard", { headers: withSession({ purpose: "prefetch" }) })],
-    ["a browser prefetch (Sec-Purpose)", req("/dashboard", { headers: withSession({ "sec-purpose": "prefetch;prerender" }) })],
+    ["a browser prefetch (Sec-Purpose)", req("/dashboard", { headers: withSession({ "sec-purpose": "prefetch" }) })],
+    ["a browser prerender (Sec-Purpose)", req("/dashboard", { headers: withSession({ "sec-purpose": "prefetch;prerender" }) })],
     ["a server action (POST)", req("/fr/login", { method: "POST", headers: withSession({ "next-action": "abc" }) })],
     ["a HEAD", req("/dashboard", { method: "HEAD", headers: withSession() })],
   ] as const) {
     assert.equal(isRenewableRequest(r), false, `${label}: no renewal`);
   }
-  console.log("ok: only GET page requests of a signed-in user renew");
+  console.log("ok: only GET document requests of a signed-in user renew");
 
   // ── Which responses renew ────────────────────────────────────────────────
   assert.equal(isRenewableResponse(NextResponse.next()), true, "next(): renews");
@@ -142,7 +151,7 @@ async function main() {
   const { RESET_PAGE_HEADERS } = await import("../../lib/password-reset/page-headers");
   const { RESET_PASSWORD_PATH } = await import("../../lib/password-reset/policy");
   const call = (path: string, host: string, extra: Record<string, string> = {}) =>
-    proxy(new NextRequest(`http://localhost:8080${path}`, { headers: { host, "accept-language": "fr", ...extra } }));
+    proxy(new NextRequest(`http://localhost:8080${path}`, { headers: { host, "accept-language": "fr", ...DOC, ...extra } }));
   const sessionCookies = (res: Response) => res.headers.getSetCookie().filter((c) => /^(?:__Secure-)?authjs\.session-token/.test(c));
   const setEnv = (env: Record<string, string | undefined>) => {
     for (const [k, v] of Object.entries(env)) {

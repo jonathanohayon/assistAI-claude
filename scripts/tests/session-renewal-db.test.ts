@@ -136,9 +136,9 @@ async function main() {
     assert.ok(jar.session(), `${w.label}: signed in`);
     return jar;
   }
-  // A page navigation: the proxy sees the INCOMING headers (Next's request store in the proxy).
+  // A full page load (a document request): the proxy sees the INCOMING headers (Next's request store in the proxy).
   async function navigate(w: Where, jar: Jar, path = w.page, extra: Extra = {}) {
-    const req = new NextRequest(`http://localhost:8080${path}`, { headers: { host: w.host, "accept-language": "fr", ...w.extra, cookie: jar.header(), ...extra } });
+    const req = new NextRequest(`http://localhost:8080${path}`, { headers: { host: w.host, "accept-language": "fr", "sec-fetch-dest": "document", "sec-fetch-mode": "navigate", ...w.extra, cookie: jar.header(), ...extra } });
     const res = await withHeaders(new Headers(req.headers), () => proxy(req));
     const renewed = res.headers.getSetCookie().filter((c) => c.startsWith(`${SESSION}=`) || c.startsWith("authjs.session-token="));
     jar.take(res);
@@ -183,6 +183,10 @@ async function main() {
       const signedInAt = clock;
       near(jar.session()!.expires, signedInAt + 60 * MIN, `${tag}: sign-in cookie expires at +1 h`);
       advance(50);
+      // A fetch (an RSC navigation or a <Link> prefetch, as the proxy sees
+      // it) never renews: a prefetch is not user activity.
+      const fetchNav = await navigate(w, jar, w.page, { "sec-fetch-dest": "empty", "sec-fetch-mode": "cors", accept: "*/*" });
+      assert.equal(fetchNav.renewed.length, 0, `${tag}: a fetch at 50 min does not renew`);
       const at50 = await navigate(w, jar);
       assert.equal(at50.renewed.length, 1, `${tag}: a navigation at 50 min renews`);
       assert.ok(at50.res.status < 300, `${tag}: the page is served`);
@@ -220,10 +224,18 @@ async function main() {
       // ── (4) active every 20 min for 3 h: still alive at 3 h ─────────────
       const active = await signIn(w, emailOf(w), new Jar());
       const firstToken = active.session()!.value;
+      // Alternately a full page load (the proxy) and IdleWatcher's activity
+      // ping (GET <basePath>/session, lib/auth/session-keepalive.ts).
       for (let t = 20; t <= 180; t += 20) {
         advance(20);
-        const step = await navigate(w, active);
-        assert.equal(step.renewed.length, 1, `${tag}: renewed at ${t} min`);
+        if ((t / 20) % 2 === 1) {
+          const step = await navigate(w, active);
+          assert.equal(step.renewed.length, 1, `${tag}: renewed by a page load at ${t} min`);
+        } else {
+          const ping = await handler("GET", "/session", w, { cookie: active.header() });
+          active.take(ping);
+          near(active.session()!.expires, clock + 60 * MIN, `${tag}: renewed by the activity ping at ${t} min`);
+        }
       }
       assert.ok(active.session(), `${tag}: the cookie is still in the browser at 3 h`);
       assert.equal(await serverRead(w, active), 200, `${tag}: active for 3 h → still signed in`);

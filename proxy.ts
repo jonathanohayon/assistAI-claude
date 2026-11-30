@@ -195,7 +195,7 @@ function notFound() {
 // and leads keep the global headers, byte for byte. SITE_HOSTS unset → no
 // request resolves to vox, and the vox tree is unreachable (requireVox 404s).
 //
-// Sliding session (lib/auth/session-renewal.ts): a GET page request of a
+// Sliding session (lib/auth/session-renewal.ts): a GET document request of a
 // signed-in user that the proxy serves (no redirect, no 404) gets the
 // re-issued session cookie, read with the same downstream headers the app
 // sees, so 1 h is an IDLE limit. A request without a session cookie returns

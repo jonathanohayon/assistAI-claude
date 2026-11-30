@@ -32,9 +32,10 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   // Idle timeout: 1 h without activity = signed out. With the JWT strategy
   // every session read re-issues the cookie with a fresh 1 h expiry
   // (updateAge only throttles database sessions), but only where the
-  // Set-Cookie can reach the browser: proxy.ts renews it on the page requests
+  // Set-Cookie can reach the browser: proxy.ts renews it on full page loads
   // of a signed-in user (lib/auth/session-renewal.ts), and IdleWatcher pings
-  // the session endpoint on user activity within a page. The server-side
+  // the session endpoint on user activity (client navigations, in-page work;
+  // lib/auth/session-keepalive.ts). The server-side
   // auth() calls cannot (next-auth drops their Set-Cookie). IdleWatcher also
   // signs an idle open tab out on the client.
   session: { strategy: "jwt", maxAge: 60 * 60, updateAge: 60 * 5 },

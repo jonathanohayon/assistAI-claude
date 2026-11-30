@@ -11,11 +11,18 @@
 // the framework lets us write can carry it: the proxy's.
 //
 // What this module does, per request:
-//   1. isRenewableRequest: a GET page request (document or RSC navigation, not
-//      a prefetch) carrying an Auth.js session cookie. API routes are outside
-//      the proxy matcher; _next/* and public files are skipped here too. A
-//      request without a session cookie (the worker, the crons, a visitor)
-//      returns before any import or database read.
+//   1. isRenewableRequest: a GET DOCUMENT request (a full page load: the
+//      browser's own navigation, not a fetch) carrying an Auth.js session
+//      cookie. Not an RSC fetch: Next strips the router headers (RSC,
+//      Next-Router-Prefetch) before the proxy (next/dist/server/web/adapter.js,
+//      FLIGHT_HEADERS), so the proxy cannot tell a <Link> prefetch, which
+//      runs without any user action, from a client navigation; both are
+//      left alone. In-app client navigations and in-page work renew through
+//      components/IdleWatcher.tsx instead, on real user activity
+//      (lib/auth/session-keepalive.ts). API routes are outside the proxy
+//      matcher; _next/* and public files are skipped here too. A request
+//      without a session cookie (the worker, the crons, a visitor) returns
+//      before any import or database read.
 //   2. isRenewableResponse: the proxy is serving the page (next / rewrite),
 //      not a redirect, a 404 or an error.
 //   3. the session is read through next-auth's supported `auth({ req, res })`
@@ -51,24 +58,33 @@ export function hasSessionCookie(request: Pick<RequestLike, "cookies">): boolean
   return request.cookies.getAll().some((c) => SESSION_COOKIE.test(c.name));
 }
 
-/** A prefetch is not user activity: Next's router and the browser's speculative loads. */
-function isPrefetch(headers: Headers): boolean {
-  if (headers.get("next-router-prefetch") || headers.get("next-router-segment-prefetch")) return true;
+/**
+ * A document request the user's browser made itself: Sec-Fetch-Dest
+ * "document" (every current browser), or, without Fetch Metadata, an Accept
+ * asking for HTML. A fetch (Sec-Fetch-Dest "empty": RSC navigations and
+ * prefetches, API calls) is not one; nor is a browser prefetch / prerender
+ * (Purpose / Sec-Purpose), which is not user activity.
+ */
+function isDocumentRequest(headers: Headers): boolean {
   const purpose = `${headers.get("purpose") ?? ""} ${headers.get("sec-purpose") ?? ""}`.toLowerCase();
-  return purpose.includes("prefetch");
+  if (purpose.includes("prefetch") || purpose.includes("prerender")) return false;
+  const dest = headers.get("sec-fetch-dest");
+  if (dest !== null) return dest === "document";
+  return (headers.get("accept") ?? "").toLowerCase().includes("text/html");
 }
 
 /**
  * A request whose session may be renewed: GET (never a server action, whose
  * own signIn / signOut cookies must stay the only ones), a page path (not
- * /api, not /_next, not a public file), not a prefetch, with a session cookie.
+ * /api, not /_next, not a public file), a document request (not a fetch, not
+ * a prefetch), with a session cookie.
  */
 export function isRenewableRequest(request: RequestLike): boolean {
   if (request.method !== "GET") return false;
   const { pathname } = request.nextUrl;
   if (pathname === "/api" || pathname.startsWith("/api/") || pathname.startsWith("/_next/")) return false;
   if (FILE_PATH.test(pathname)) return false;
-  if (isPrefetch(request.headers)) return false;
+  if (!isDocumentRequest(request.headers)) return false;
   return hasSessionCookie(request);
 }
 
