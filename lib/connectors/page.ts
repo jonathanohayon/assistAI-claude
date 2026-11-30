@@ -1,9 +1,13 @@
-// The connectors page (B1): the pure assembly + the server loader behind
-// GET /api/dashboard/connectors. Read only: nothing here writes.
-// The secret is NEVER selected: the query picks `secret IS NOT NULL` as
-// secretSet (explicit field picks, the admin-routes-no-secrets rule).
+// The connectors page (B1, states B7): the pure assembly + the server loader
+// behind GET /api/dashboard/connectors. Read only: nothing here writes.
+// The secret NEVER leaves the loader: loadConnectorRows reads it only to run
+// the static serving checks (lib/connectors/serving-checks.ts: could it be
+// opened, is there one) and hands on `secretSet` + `setupIssue`, never the
+// value (explicit field picks, the admin-routes-no-secrets rule).
+// numberLabel (phone_numbers.label) is written by ADMINS only and can carry a
+// past customer's name: it is sent to an ADMIN viewer only (B7).
 
-import { and, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agentConfigs, calls, connectors, phoneNumbers, users } from "@/lib/db/schema";
@@ -14,7 +18,7 @@ import { ACCOUNT_PRODUCTS_PICK, getCatalogueRow, loadProductTrials } from "@/lib
 
 import { connectProductActive, withDeletable, type ConnectorCard } from "./deletable";
 import { canAddConnector, connectorsInTrial, maxConnectors, type ConnectorAccount } from "./entitlement";
-import { connectorRowView, legacyConnectorView, type ConnectorRowPick } from "./legacy";
+import { connectorRowView, legacyConnectorView, type ConnectorCallSummary, type ConnectorRowPick } from "./legacy";
 import { defaultConnectorLimits, type ConnectorLimits } from "./limits";
 import type { LegacyConversion } from "./materialize";
 import {
@@ -24,6 +28,8 @@ import {
   type ConnectorExtraMonthly,
   type ConnectorPriceCurrency,
 } from "./price";
+import { deleteReleasesNumberSql } from "./number-claims";
+import { connectorSetupIssue } from "./serving-checks";
 import type { ConnectorsPageView } from "./types";
 
 /**
@@ -55,17 +61,28 @@ export function connectorsPageView(args: {
   };
 }
 
-/** The account's connector rows, picked field by field (never `secret`). */
-export async function loadConnectorRows(userId: string): Promise<ConnectorRowPick[]> {
-  return db
+type Env = Record<string, string | undefined>;
+
+/**
+ * The account's live connector rows, oldest first. The stored secret is read
+ * HERE only, for the static serving checks, and dropped: the result carries
+ * secretSet + setupIssue, never the value.
+ */
+export async function loadConnectorRows(userId: string, env: Env = process.env): Promise<ConnectorRowPick[]> {
+  const rows = await db
     .select({
       id: connectors.id,
       name: connectors.name,
+      url: connectors.url,
+      secret: connectors.secret,
       mode: connectors.mode,
       enabled: connectors.enabled,
-      secretSet: sql<boolean>`(${connectors.secret} IS NOT NULL)`,
       lastTestAt: connectors.lastTestAt,
       lastTestOk: connectors.lastTestOk,
+      phoneNumberId: connectors.phoneNumberId,
+      accountPhoneRowId: phoneNumbers.id,
+      // B7: the delete's own release test (lib/connectors/number-claims.ts), batched here.
+      deleteReleasesNumber: deleteReleasesNumberSql(userId, connectors.phoneNumberId),
       phoneNumber: phoneNumbers.phoneNumber,
       phoneLabel: phoneNumbers.label,
     })
@@ -74,41 +91,80 @@ export async function loadConnectorRows(userId: string): Promise<ConnectorRowPic
     // A soft-deleted connector is never listed (nor counted).
     .where(and(eq(connectors.userId, userId), isNull(connectors.deletedAt)))
     .orderBy(connectors.createdAt, connectors.id);
+  return rows.map(({ url, secret, phoneNumberId, accountPhoneRowId, deleteReleasesNumber, ...r }) => ({
+    ...r,
+    secretSet: secret !== null,
+    // A numberless connector releases nothing (the EXISTS is false on NULL anyway).
+    deleteReleasesNumber: phoneNumberId !== null && deleteReleasesNumber === true,
+    // Only an enabled connector can be "setup_incomplete" (off wins).
+    setupIssue: r.enabled ? connectorSetupIssue({ phoneNumberId, accountPhoneRowId, url, secret }, env) : null,
+  }));
 }
 
-/** Last call per connector, from calls.connector_id (empty until B3 writes it). */
-export async function loadLastCallAt(userId: string, ids: string[]): Promise<Map<string, Date>> {
+/**
+ * The calls of the given connectors, from calls.connector_id: per connector
+ * the newest call and the newest call with a recorded outcome
+ * (client_agent_reached not null). ONE statement for the whole list (no N+1).
+ */
+export async function loadConnectorCalls(userId: string, ids: string[]): Promise<Map<string, ConnectorCallSummary>> {
   if (!ids.length) return new Map();
   const rows = await db
-    .select({ connectorId: calls.connectorId, at: max(calls.createdAt) })
+    .select({
+      connectorId: calls.connectorId,
+      // mapWith: the column's own driver mapping (the timestamp string → Date).
+      lastAt: sql<Date | null>`max(${calls.createdAt})`.mapWith(calls.createdAt),
+      outcomeAt: sql<Date | null>`max(${calls.createdAt}) FILTER (WHERE ${calls.clientAgentReached} IS NOT NULL)`.mapWith(calls.createdAt),
+      reached: sql<boolean | null>`(array_agg(${calls.clientAgentReached} ORDER BY ${calls.createdAt} DESC, ${calls.id} DESC) FILTER (WHERE ${calls.clientAgentReached} IS NOT NULL))[1]`,
+    })
     .from(calls)
     .where(and(eq(calls.userId, userId), isNotNull(calls.connectorId), inArray(calls.connectorId, ids)))
     .groupBy(calls.connectorId);
-  const out = new Map<string, Date>();
-  for (const r of rows) if (r.connectorId && r.at) out.set(r.connectorId, new Date(r.at));
+  const out = new Map<string, ConnectorCallSummary>();
+  for (const r of rows) {
+    if (!r.connectorId) continue;
+    out.set(r.connectorId, {
+      lastCallAt: r.lastAt ? new Date(r.lastAt) : null,
+      lastOutcome: r.outcomeAt && r.reached !== null ? { at: new Date(r.outcomeAt), ok: r.reached } : null,
+    });
+  }
   return out;
 }
 
+/** B7: the admin-written number label is dropped unless the viewer is an admin. */
+export function forViewer<T extends { numberLabel?: string }>(cards: T[], adminViewer: boolean): T[] {
+  if (adminViewer) return cards;
+  return cards.map((c) => {
+    if (!("numberLabel" in c)) return c;
+    const { numberLabel: _hidden, ...rest } = c;
+    void _hidden;
+    return rest as T;
+  });
+}
+
+export type ConnectorsPageOptions = {
+  /** An admin viewer (admin session, own or ?asUserId) keeps numberLabel. Default false. */
+  adminViewer?: boolean;
+  env?: Env;
+};
+
 /** The whole page for an account, or null when the account does not exist. */
-export async function loadConnectorsPage(
-  userId: string,
-  env: Record<string, string | undefined> = process.env,
-): Promise<ConnectorsPageView | null> {
+export async function loadConnectorsPage(userId: string, opts: ConnectorsPageOptions = {}): Promise<ConnectorsPageView | null> {
+  const env = opts.env ?? process.env;
   const [account] = await db
     .select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, locale: users.locale })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   if (!account) return null;
-  const [rows, row, trials] = await Promise.all([loadConnectorRows(userId), getCatalogueRow(), loadProductTrials(userId)]);
+  const [rows, row, trials] = await Promise.all([loadConnectorRows(userId, env), getCatalogueRow(), loadProductTrials(userId)]);
   const limits = row.connectorLimits ?? defaultConnectorLimits();
   const prices = row.connectorExtraMonthly ?? defaultConnectorExtraMonthly();
   const productActive = connectProductActive({ ...account, activeTrials: activeTrialProducts(trials, new Date()) });
   let views: ConnectorCard[];
   let legacyConversion: LegacyConversion = { willConvert: false, numberE164: null };
   if (rows.length) {
-    const last = await loadLastCallAt(userId, rows.map((r) => r.id));
-    views = rows.map((r) => connectorRowView(r, last.get(r.id) ?? null));
+    const byConnector = await loadConnectorCalls(userId, rows.map((r) => r.id));
+    views = rows.map((r) => connectorRowView(r, byConnector.get(r.id) ?? null));
   } else {
     const [[cfg], mainNumber, [anyRow]] = await Promise.all([
       db.select({ toolsConfig: agentConfigs.toolsConfig }).from(agentConfigs).where(eq(agentConfigs.userId, userId)).limit(1),
@@ -117,13 +173,15 @@ export async function loadConnectorsPage(
       // legacy card never comes back (the empty state instead).
       db.select({ id: connectors.id }).from(connectors).where(eq(connectors.userId, userId)).limit(1),
     ]);
-    const legacy = legacyConnectorView({ connectorRowCount: anyRow ? 1 : 0, toolsConfig: cfg?.toolsConfig ?? null, mainNumber });
+    const legacy = legacyConnectorView({ connectorRowCount: anyRow ? 1 : 0, toolsConfig: cfg?.toolsConfig ?? null, mainNumber }, env);
     views = legacy ? [legacy] : [];
-    // The same condition as the derived card: it is what a first write converts.
-    legacyConversion = { willConvert: legacy !== null, numberE164: legacy ? legacy.numberE164 : null };
+    // What a first write converts (lib/connectors/materialize.ts): an ENABLED
+    // derived card only. Since B7 the card also shows switched off (no conversion).
+    const converting = legacy?.enabled ? legacy : null;
+    legacyConversion = { willConvert: converting !== null, numberE164: converting ? converting.numberE164 : null };
   }
   return connectorsPageView({
-    connectors: views,
+    connectors: forViewer(views, opts.adminViewer === true),
     account,
     limits,
     productActive,

@@ -32,6 +32,24 @@ export function sealClientAgentSecretWrite(tools: Tools, patch: unknown, env: En
   return { ...tools, clientAgent: { ...tools.clientAgent, secret: sealForStorage(secret, env) } };
 }
 
+/**
+ * A stored client agent secret as SERVING opens it: a plain (or empty) value
+ * as is, a sealed one opened, or `unreadable` (then reported, secret null).
+ * The one rule behind openClientAgentTools and the connector card's
+ * setup check (lib/connectors/serving-checks.ts).
+ */
+export function openClientAgentSecret(
+  stored: string | null,
+  report: UnreadableReporter = reportUnreadableSecret,
+  env: Env = process.env,
+): { secret: string | null; unreadable: boolean } {
+  if (!stored || !isSealed(stored)) return { secret: stored, unreadable: false };
+  const r = openSecret(stored, env);
+  if (r.ok) return { secret: r.value, unreadable: false };
+  report("client_agent", r.reason);
+  return { secret: null, unreadable: true };
+}
+
 /** The Tools value to SERVE: the secret opened, or `unreadable` (then reported, secret dropped). */
 export function openClientAgentTools(
   tools: Tools,
@@ -40,10 +58,8 @@ export function openClientAgentTools(
 ): { tools: Tools; unreadable: boolean } {
   const stored = tools.clientAgent.secret;
   if (!stored || !isSealed(stored)) return { tools, unreadable: false };
-  const r = openSecret(stored, env);
-  if (r.ok) return { tools: { ...tools, clientAgent: { ...tools.clientAgent, secret: r.value } }, unreadable: false };
-  report("client_agent", r.reason);
-  return { tools: { ...tools, clientAgent: { ...tools.clientAgent, secret: null } }, unreadable: true };
+  const r = openClientAgentSecret(stored, report, env);
+  return { tools: { ...tools, clientAgent: { ...tools.clientAgent, secret: r.secret } }, unreadable: r.unreadable };
 }
 
 /**

@@ -293,8 +293,9 @@ async function logConverted(a: ConnectorActor, connectorId: string, phoneNumberI
   });
 }
 
-async function pageAnd(userId: string, id: string | null): Promise<{ page: ConnectorsPageView | null; connector: ConnectorView | null }> {
-  const page = await loadConnectorsPage(userId);
+async function pageAnd(a: ConnectorActor, id: string | null): Promise<{ page: ConnectorsPageView | null; connector: ConnectorView | null }> {
+  // B7: the admin-written number label only for an admin session.
+  const page = await loadConnectorsPage(a.userId, { adminViewer: a.sessionIsAdmin });
   return { page, connector: id ? (page?.connectors.find((c) => c.id === id) ?? null) : null };
 }
 
@@ -353,7 +354,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
     userId: a.userId,
     metadata: { connectorId: createdId, phoneNumberId: input.phoneNumberId, mode: input.mode, host: safeHost(input.url) },
   });
-  const { page, connector } = await pageAnd(a.userId, createdId);
+  const { page, connector } = await pageAnd(a, createdId);
   return {
     ok: true,
     status: 201,
@@ -412,7 +413,7 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
     // Field NAMES only: never a value (the url, the secret).
     metadata: { connectorId: targetId, fields: changed, ...(patch.url !== undefined ? { host: safeHost(patch.url) } : {}) },
   });
-  const { page, connector } = await pageAnd(a.userId, targetId);
+  const { page, connector } = await pageAnd(a, targetId);
   return {
     ok: true,
     status: 200,
@@ -475,7 +476,7 @@ export async function deleteConnector(a: ConnectorActor, id: string): Promise<Wr
     userId: a.userId,
     metadata: { connectorId: id, phoneNumberId, ...(claimId ? { claimId, numberRelease: release === "released" ? "released" : "pending" } : {}) },
   });
-  const { page } = await pageAnd(a.userId, null);
+  const { page } = await pageAnd(a, null);
   return {
     ok: true,
     status: 200,
