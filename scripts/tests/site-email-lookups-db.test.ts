@@ -7,9 +7,9 @@
 // ops routes, the startup admin bootstrap (scripts/migrate.mjs) and the dev
 // seed (lib/db/seed.ts).
 //
-// The same e-mail on 'reception' and 'vox' is impossible while
-// users_email_unique exists, so this test DROPS that constraint in its
-// throwaway database before inserting the vox rows. SITE9 drops it for real.
+// The same e-mail on 'reception' and 'vox': allowed since SITE9 (migration
+// 0071 drops the global users_email_unique; the per-site index
+// users_site_email_unique stays).
 //
 // Plain `npm test` skips it. Run it with:  bash scripts/site-email-lookups-db.sh
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com).
@@ -71,22 +71,17 @@ async function main() {
   const bySite = async (site: string, email: string) => (await rows(sql`SELECT * FROM users WHERE site = ${site} AND email = ${email}`))[0];
   const at = (site: Site) => async () => site;
 
-  // ── Setup: reception rows, then drop users_email_unique, then vox rows ───
+  // ── Setup: reception rows, then vox rows with the same e-mail ──────────
   const hashP = await bcrypt.hash(P, 4);
   const hashQ = await bcrypt.hash(Q, 4);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site) VALUES
     (${R_BOTH}, 'both@example.com', ${hashP}, 'user', true, 'reception'),
     (${R_ONLY}, 'reception-only@example.com', ${hashP}, 'user', true, 'reception')`);
-  await assert.rejects(
-    db.execute(sql`INSERT INTO users (id, email, password_hash, site) VALUES (${V_BOTH}, 'both@example.com', ${hashQ}, 'vox')`),
-    "precondition: users_email_unique still refuses the same e-mail on another site",
-  );
-  await db.execute(sql`ALTER TABLE users DROP CONSTRAINT users_email_unique`);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site) VALUES
     (${V_BOTH}, 'both@example.com', ${hashQ}, 'user', false, 'vox'),
     (${V_ONLY}, 'vox-only@example.com', ${hashP}, 'user', true, 'vox'),
     (${V_PENDING}, 'pending@example.com', ${hashP}, 'user', false, 'vox')`);
-  console.log("ok: setup (users_email_unique dropped in this throwaway DB only; SITE9 drops it for real)");
+  console.log("ok: setup (the same e-mail on reception and vox, allowed since SITE9)");
 
   // ── 1. findUserBySiteEmail ────────────────────────────────────────────
   assert.equal((await findUserBySiteEmail("reception", "both@example.com"))?.id, R_BOTH);
@@ -165,7 +160,7 @@ async function main() {
   assert.equal(await googleSignIn({ account: google, profile: profile("vox-only@example.com") }, store()), true);
   assert.deepEqual(await byId(V_ONLY), vOnlyBefore, "the vox account is not linked");
   const created = await bySite("reception", "vox-only@example.com");
-  assert.ok(created, "a reception account is created (possible only once users_email_unique is gone: SITE9)");
+  assert.ok(created, "a reception account is created (possible since SITE9 dropped users_email_unique)");
   assert.equal(created.email_verified, true);
   // Vox, new e-mail: created on vox.
   assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store(), { site: at("vox") }), true);
@@ -193,7 +188,27 @@ async function main() {
   const sr = await signup("reception", "fresh@example.com");
   assert.equal(sr.ok, true);
   assert.equal((await byId(sr.ok ? sr.userId : ""))?.site, "reception", "production sign-up writes site = reception");
-  console.log("ok: e-mail sign-up checks and creates within the site");
+  // SITE9: the same e-mail (a case variant) signs up on vox too: two rows, one per site.
+  assert.deepEqual(await signup("reception", "FRESH@Example.com"), { ok: false, error: "exists" }, "a case variant on the same site = exists");
+  const sv2 = await signup("vox", "Fresh@Example.COM");
+  assert.equal(sv2.ok, true, "the same e-mail (case variant) signs up on vox");
+  const freshRows = await rows(sql`SELECT id, site FROM users WHERE lower(email) = 'fresh@example.com' ORDER BY site`);
+  assert.deepEqual(freshRows.map((r) => r.site), ["reception", "vox"], "two rows, one per site");
+  assert.notEqual(freshRows[0].id, freshRows[1].id);
+  assert.deepEqual(await signup("vox", "fresh@example.com"), { ok: false, error: "exists" }, "twice on vox = exists");
+  // The database refuses a same-site duplicate even past the app's lookup (a race): users_site_email_unique.
+  await assert.rejects(
+    signupD("vox").provision({ email: "FRESH@example.com", locale: "en", passwordHash: "x", door: "reception", site: "vox" }),
+    (e: unknown) => {
+      for (let x = e as { cause?: unknown; constraint_name?: string; message?: string } | undefined; x; x = x.cause as typeof x) {
+        if (x.constraint_name === "users_site_email_unique" || /users_site_email_unique/.test(x.message ?? "")) return true;
+      }
+      return false;
+    },
+    "a same-site case-variant insert is refused by users_site_email_unique",
+  );
+  assert.equal((await rows(sql`SELECT count(*)::int AS n FROM users WHERE lower(email) = 'fresh@example.com'`))[0].n, 2);
+  console.log("ok: e-mail sign-up checks and creates within the site; the same e-mail on two sites = two rows (SITE9)");
 
   // ── 6. Resend + verify, and the per-site rate-limit keys ──────────────
   const sent: { to: string; code: string }[] = [];
