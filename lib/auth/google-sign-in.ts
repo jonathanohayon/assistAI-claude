@@ -59,8 +59,8 @@ export async function googleSignIn(
 
   // SITE2: linking stays within the site. Another site's account with the
   // same e-mail is not found here, so it is never linked nor verified, and a
-  // new account is created on THIS site (impossible while users_email_unique
-  // exists: the insert fails, as today for a duplicate; SITE9 drops it).
+  // new account is created on THIS site (SITE9 dropped the global
+  // users_email_unique; users_site_email_unique refuses a same-site duplicate).
   const site = await (opts.site ?? currentSite)();
   const [existing] = await db
     .select({ id: users.id, emailVerified: users.emailVerified, passwordHash: users.passwordHash })

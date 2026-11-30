@@ -94,10 +94,8 @@ async function main() {
   siteEmailDeps.log = () => {};
 
   // ── Setup ────────────────────────────────────────────────────────────
-  // The same e-mail on the three sites needs the global e-mail unique gone:
-  // dropped here in this throwaway DB only (SITE9 drops it for real; IF
-  // EXISTS so the suite stays green once SITE9 is on main).
-  await exec(sql`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_unique`);
+  // The same e-mail on the three sites: allowed since SITE9 (migration 0071
+  // drops the global users_email_unique).
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM users`);
   await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name) VALUES
@@ -187,15 +185,17 @@ async function main() {
     await resetLimits();
     g.__site8Mail = [];
     alerts.length = 0;
+    const codesBefore = await exec(sql`SELECT salt FROM contact_confirmation_codes WHERE user_id = ${VOX}`);
+    // The site-aware early check (vox-connect-only PR): 503 not_configured
+    // before any work, never a 500.
     const t = await emailTestRoute.POST(req(`/api/dashboard/notifications/email-test?asUserId=${VOX}`, { method: "POST", body: { to: SHARED_EMAIL } }));
-    assert.ok(t.status >= 400, `refused (${t.status})`);
+    assert.deepEqual([t.status, await t.json()], [503, { error: "not_configured" }]);
     const c = await codeRoute.POST(req(`/api/dashboard/notifications/email/code?asUserId=${VOX}`, { method: "POST" }));
-    assert.ok(c.status >= 400, `refused (${c.status})`);
+    assert.deepEqual([c.status, await c.json()], [503, { error: "not_configured" }]);
     assert.deepEqual(g.__site8Mail, [], "nothing sent, from any sender");
     assert.deepEqual(alerts, ["site4_email_sender_missing:vox", "site4_email_sender_missing:vox"], "one site alert per refusal (deduplicated per day by the ledger)");
-    // The live recap code was dropped (nothing delivered).
-    const [{ n }] = (await exec(sql`SELECT count(*)::int AS n FROM contact_confirmation_codes WHERE user_id = ${VOX}`)) as unknown as [{ n: number }];
-    assert.equal(n, 0);
+    // Refused before any work: no new code issued, the earlier one untouched.
+    assert.deepEqual(await exec(sql`SELECT salt FROM contact_confirmation_codes WHERE user_id = ${VOX}`), codesBefore);
   } finally {
     process.env.EMAIL_FROM_VOX = voxFrom;
   }

@@ -58,6 +58,7 @@ import { parseProductsRecord } from "@/lib/product-entitlement";
 import { productTitle } from "@/lib/product-titles";
 import type { CatalogueCurrency, ProductCatalogue } from "@/lib/product-catalogue";
 import { getProductCatalogue } from "@/lib/products";
+import { siteAllowsProducts, WRONG_SITE } from "@/lib/site-offers";
 import { linesTerms, previousPaidOrder, termsChanges, type QuotedTerms, type TermsChange } from "@/lib/order-terms";
 
 export type ProductsOrderBody = { products?: unknown; period?: unknown; locale?: unknown; preview?: unknown };
@@ -207,6 +208,12 @@ export async function createProductsOrder(
     .where(eq(users.id, userId))
     .limit(1);
   if (!user) return { status: 404, body: { error: "not found" } };
+  // One product family per site (lib/site-offers.ts): a line the account's
+  // site does not sell is refused before anything is read further, written
+  // or sent to HYP (preview included).
+  if (!siteAllowsProducts(user.site, [sel.selection.base, ...sel.selection.addons])) {
+    return { status: 409, body: { ...WRONG_SITE } };
+  }
 
   // Name and locale: the same rules as the legacy branch (kept in step).
   const fullName = (user.displayName ?? "").trim();

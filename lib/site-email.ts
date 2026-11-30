@@ -13,7 +13,7 @@
 // Only the brand strings change, not the templates (vox's own templates are
 // tamaraHenry's V10).
 
-import { siteEmailSender } from "@/lib/email-sender";
+import { emailSenderConfigured, siteEmailSender } from "@/lib/email-sender";
 import type { Site } from "@/lib/sites";
 
 /** Leads' name is PROVISIONAL: Jonathan names the product later; change it here only. */
@@ -89,4 +89,21 @@ export async function senderForSite(
     // Alerting never breaks the caller; the console line above is the trace.
   }
   return null;
+}
+
+/**
+ * The site-aware EARLY CHECK of a tenant-triggered send route (answered 503
+ * { error: "not_configured" } BEFORE any work: nothing parsed, counted,
+ * stored or sent, never a 500 send_failed):
+ *   - reception → today's check, unchanged (EMAIL_FROM set, no alert);
+ *   - vox / leads → its own sender (EMAIL_FROM_VOX / EMAIL_FROM_LEADS);
+ *     unset → false, with senderForSite's console line + daily site alert.
+ */
+export async function siteSenderReady(
+  site: Site,
+  kind: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<boolean> {
+  if (site === "reception") return emailSenderConfigured(env);
+  return (await senderForSite(site, () => null, kind, env)) !== null;
 }

@@ -144,7 +144,10 @@ async function main() {
     const { handleEmailTest } = await import("../../lib/email-test/handler");
     const { NextRequest } = await import("next/server");
     // The production wiring's own check (lib/email-test/deps.ts) is the helper.
-    assert.match(code("lib/email-test/deps.ts"), /senderConfigured: \(\) => emailSenderConfigured\(\)/);
+    // Site-aware since the vox-connect-only PR: reception's branch IS the helper
+    // (lib/site-email.ts siteSenderReady → emailSenderConfigured).
+    assert.match(code("lib/email-test/deps.ts"), /senderConfigured: \(site\) => siteSenderReady\(site, "notification_test"\)/);
+    assert.match(code("lib/site-email.ts"), /if \(site === "reception"\) return emailSenderConfigured\(env\);/);
     let sent = 0;
     let claimed = 0;
     for (const env of [undefined, "", "  "]) {

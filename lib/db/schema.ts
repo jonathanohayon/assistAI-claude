@@ -28,7 +28,7 @@ const bytea = customType<{ data: Buffer; default: false }>({
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email").notNull().unique(),
+  email: text("email").notNull(),
   passwordHash: text("password_hash").notNull(),
   // 'admin' = global ops (manage tenants, assign numbers); 'user' = standard tenant.
   role: text("role").notNull().default("user"),

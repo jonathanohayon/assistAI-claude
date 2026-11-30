@@ -2,8 +2,8 @@
 # SITE2: every e-mail → account lookup is (site, email). Runs
 # scripts/tests/site-email-lookups-db.test.ts against a THROWAWAY Postgres
 # (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then stops
-# it. The test drops users_email_unique INSIDE that throwaway database to hold
-# the same e-mail on 'reception' and 'vox' (SITE9 drops it for real).
+# it. The test holds the same e-mail on 'reception' and 'vox' (allowed since
+# SITE9, migration 0071).
 # Never uses DATABASE_URL from your shell; clean env (no provider key); the
 # INTERNAL_SECRET and AUTH_SECRET are mock values. Mock data only (example.com).
 set -euo pipefail

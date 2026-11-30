@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { getTableConfig } from "drizzle-orm/pg-core";
+
 import { users } from "../../lib/db/schema";
 import { isSite, parseSiteHosts, siteForHost, siteOrigin, SITES } from "../../lib/sites";
 
@@ -131,8 +133,12 @@ for (const [raw, why] of INVALID) {
 assert.equal(users.site.name, "site");
 assert.equal(users.site.notNull, true);
 assert.equal(users.site.default, "reception");
-// The global e-mail unique stays until SITE9.
-assert.equal(users.email.isUnique, true);
+// SITE9 dropped the global e-mail unique; uniqueness is per site
+// (users_site_email_unique on (site, lower(email))).
+assert.equal(users.email.isUnique, false, "no global unique on users.email (SITE9)");
+const siteEmail = getTableConfig(users).indexes.find((i) => i.config.name === "users_site_email_unique");
+assert.ok(siteEmail?.config.unique, "the per-site unique index users_site_email_unique stays");
+assert.equal(getTableConfig(users).uniqueConstraints.length, 0, "no unique constraint on users");
 
 // ── Inert: users.site has ONE reader, SITE_HOSTS none yet ─────────────────
 // SITE1 added the column and the pure helpers. SITE2 lifted the "imports
@@ -147,7 +153,8 @@ assert.equal(users.email.isUnique, true);
 // SITE7 adds GET /api/dashboard/me (the session's own account, read-only).
 // SITE8 adds the admin console: the users list (its site column + filter),
 // the per-account header, and the admin routes whose rules or payloads
-// follow the account's site.
+// follow the account's site. The vox-connect-only PR adds the grant paths
+// (one product family per site) and the early sender check's site read.
 const SITE4_SITE_READERS = new Set([
   "app/[locale]/onboarding/page.tsx",
   "app/api/cron/trial-cleanup/route.ts",
@@ -174,6 +181,12 @@ const SITE4_SITE_READERS = new Set([
   "app/api/admin/users/[userId]/route.ts", // SITE8: payload site
   "lib/admin/users-list.ts", // SITE8: the list's ?site= filter
   "lib/finance/cost.ts", // SITE8: the finance tenants carry their site
+  // One product family per site (lib/site-offers.ts): the grant paths read
+  // the account's site to refuse what it may not be given.
+  "app/api/dashboard/subscription/schedule-change/route.ts", // a plan change is a reception plan
+  "lib/product-trials-start.ts", // the trial POST's decision (wrong_site)
+  "lib/products.ts", // the trial's `startable`, the same decision as the POST
+  "lib/account-site-load.ts", // the site-aware early sender check of the send routes
 ]);
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
