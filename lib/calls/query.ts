@@ -24,6 +24,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import type { CallDetailResponse, CallListResponse, CallOutcome } from "@/lib/calls/contract";
+import { readStoredTurnMetrics, responseSummaryFor, responseTimesFor } from "@/lib/calls/turn-metrics";
 import {
   attachEvents,
   CALL_PAGE_EVENTS,
@@ -156,7 +157,7 @@ export async function listCalls(opts: {
 
   const pageRes = await db.execute(sql`
     SELECT c.id, c.created_at, ${CURSOR_TS} AS cursor_ts, c.from_number, c.to_number, c.summary, c.transcript,
-           c.duration_seconds, c.call_id
+           c.duration_seconds, c.call_id, c.turn_metrics
     FROM calls c
     WHERE ${scope}
       ${cursor ? sql`AND (c.created_at, c.id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)` : sql``}
@@ -182,7 +183,10 @@ export async function listCalls(opts: {
   return {
     items: rows.map((r) => {
       const row = toCallRow(r);
-      return toLine(row, pageEvents.get(row.id) ?? [], names.get(row.fromNumber) ?? null);
+      return {
+        ...toLine(row, pageEvents.get(row.id) ?? [], names.get(row.fromNumber) ?? null),
+        responseSummary: responseSummaryFor(r.turn_metrics),
+      };
     }),
     nextCursor:
       hasMore && last ? encodeCursor({ period, createdAt: String(last.cursor_ts), id: String(last.id) }) : null,
@@ -222,18 +226,24 @@ async function listFiltered(
   const ids = pageKeys.map((k) => k.id);
   const fullRes = ids.length
     ? await db.execute(sql`
-        SELECT c.id, c.created_at, c.from_number, c.to_number, c.summary, c.transcript, c.duration_seconds
+        SELECT c.id, c.created_at, c.from_number, c.to_number, c.summary, c.transcript, c.duration_seconds,
+               c.turn_metrics
         FROM calls c
         WHERE ${scope} AND c.id IN (${sql.join(ids.map((x) => sql`${x}::uuid`), sql`, `)})
       `)
     : [];
-  const byId = new Map(rowsOf(fullRes).map((r) => [String(r.id), toCallRow(r)]));
+  const full = rowsOf(fullRes);
+  const byId = new Map(full.map((r) => [String(r.id), toCallRow(r)]));
+  const stored = new Map(full.map((r) => [String(r.id), r.turn_metrics]));
   const rows = ids.map((x) => byId.get(x)).filter((r): r is CallRow => !!r);
   const names = await contactNames(userId, rows.map((r) => r.fromNumber));
 
   const last = pageKeys[pageKeys.length - 1];
   return {
-    items: rows.map((row) => toLine(row, events.get(row.id) ?? [], names.get(row.fromNumber) ?? null)),
+    items: rows.map((row) => ({
+      ...toLine(row, events.get(row.id) ?? [], names.get(row.fromNumber) ?? null),
+      responseSummary: responseSummaryFor(stored.get(row.id)),
+    })),
     nextCursor: hasMore && last ? encodeCursor({ period, createdAt: last.cursorTs, id: last.id, outcome }) : null,
     period: { since: period.since.toISOString(), until: period.until.toISOString() },
     figures,
@@ -243,9 +253,14 @@ async function listFiltered(
 }
 
 /** One inbound call of this tenant, or null (not found / other tenant / outbound). */
-export async function getCallDetail(userId: string, id: string): Promise<CallDetailResponse | null> {
+export async function getCallDetail(
+  userId: string,
+  id: string,
+  opts: { admin?: boolean } = {},
+): Promise<CallDetailResponse | null> {
   const res = await db.execute(sql`
-    SELECT c.id, c.created_at, c.from_number, c.to_number, c.summary, c.transcript, c.duration_seconds, c.call_id
+    SELECT c.id, c.created_at, c.from_number, c.to_number, c.summary, c.transcript, c.duration_seconds, c.call_id,
+           c.turn_metrics
     FROM calls c
     WHERE c.id = ${id}::uuid AND c.user_id = ${userId} AND ${inboundPredicate()}
     LIMIT 1
@@ -273,5 +288,9 @@ export async function getCallDetail(userId: string, id: string): Promise<CallDet
     transcript: turns,
     transcriptRaw: raw,
     actions: toActions(evs),
+    // kind "agent" only; kind "latency" is never shown to the customer.
+    responseTimes: responseTimesFor(r.turn_metrics),
+    // Admin sessions only (both kinds); the key is absent otherwise.
+    ...(opts.admin ? { adminTurnMetrics: readStoredTurnMetrics(r.turn_metrics) } : {}),
   };
 }

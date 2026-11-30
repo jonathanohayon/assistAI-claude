@@ -51,7 +51,15 @@ async function main() {
     for (;;) {
       const mine = await listCalls({ userId, period: p, limit, cursor: rawCursor ? decodeCursor(rawCursor) : null });
       const theirs = await mainQuery.listCalls({ userId, period: p, limit, cursor: rawCursor ? mainCore.decodeCursor(rawCursor) : null });
-      assert.equal(JSON.stringify(mine), JSON.stringify(theirs), `${label}: page ${pages + 1} byte-identical to ${ref}`);
+      // responseSummary (per-turn response times, lib/calls/turn-metrics.ts) is
+      // the one key added to each row; everything else is byte-identical.
+      const stripped = { ...mine, items: mine.items.map(({ responseSummary: _rs, ...rest }) => (void _rs, rest)) };
+      const theirsComparable = JSON.stringify(theirs).includes('"responseSummary"') ? JSON.stringify(theirs) : null;
+      assert.equal(
+        theirsComparable ? JSON.stringify(mine) : JSON.stringify(stripped),
+        JSON.stringify(theirs),
+        `${label}: page ${pages + 1} byte-identical to ${ref} (minus responseSummary)`,
+      );
       assert.ok(!("outcome" in mine), `${label}: no outcome key without a filter`);
       pages++;
       if (!mine.nextCursor) return pages;

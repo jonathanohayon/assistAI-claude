@@ -2,7 +2,11 @@
 // 400 { error, fields } on a refusal; the URL's SAFETY (DNS) and the voice's
 // rules (lib/voice/store.ts planVoiceWrite) are checked by the write path.
 //
-// POST   { name, url, mode, phoneNumberId, voiceConfig?, enabled?, acknowledgeLegacyConversion? }
+// POST   { name, url, mode, phoneNumberId?, voiceConfig?, enabled?, acknowledgeLegacyConversion? }
+//   phoneNumberId absent (or null) = a NUMBERLESS connector: the agent is
+//   created and tested first, its number attached later by the claim
+//   (POST …/numbers/claim { connectorId }: "nobody takes a number before
+//   their agent has answered a test").
 // PATCH  { name?, url?, mode?, voiceConfig?, enabled?, rotateSecret?, acknowledgeLegacyConversion? }
 //   omitted = the stored value is kept. The number can't be changed in B4
 //   (phoneNumberId in a PATCH → 400 number_not_editable). A secret is never
@@ -20,7 +24,8 @@ export type ConnectorCreate = {
   name: string;
   url: string;
   mode: ConnectorMode;
-  phoneNumberId: string;
+  /** null = a numberless connector (the number is attached later by the claim). */
+  phoneNumberId: string | null;
   /** Absent = null (the account voice); an object = a voice patch onto the default voice. */
   voiceConfig?: Record<string, unknown> | null;
   enabled: boolean;
@@ -65,7 +70,7 @@ export function parseConnectorCreate(body: unknown): { ok: true; value: Connecto
   if (!nameOk(body.name)) bad.push("name");
   if (!urlOk(body.url)) bad.push("url");
   if (!modeOk(body.mode)) bad.push("mode");
-  if (!isConnectorUuid(body.phoneNumberId)) bad.push("phoneNumberId");
+  if (body.phoneNumberId !== undefined && body.phoneNumberId !== null && !isConnectorUuid(body.phoneNumberId)) bad.push("phoneNumberId");
   common(body, bad);
   if (bad.length) return { ok: false, error: "invalid_body", fields: bad };
   return {
@@ -74,7 +79,7 @@ export function parseConnectorCreate(body: unknown): { ok: true; value: Connecto
       name: (body.name as string).trim(),
       url: (body.url as string).trim(),
       mode: body.mode as ConnectorMode,
-      phoneNumberId: (body.phoneNumberId as string).toLowerCase(),
+      phoneNumberId: isConnectorUuid(body.phoneNumberId) ? body.phoneNumberId.toLowerCase() : null,
       ...("voiceConfig" in body ? { voiceConfig: body.voiceConfig as Record<string, unknown> | null } : {}),
       enabled: body.enabled === undefined ? true : (body.enabled as boolean),
       acknowledgeLegacyConversion: body.acknowledgeLegacyConversion === true,

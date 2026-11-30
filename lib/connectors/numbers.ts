@@ -7,29 +7,47 @@
 // Search ≠ buy: propose only searches. A purchase only ever happens in
 // claimNumber, on an explicit request carrying a client idempotency key.
 //
-// Claim, in order:
+// Claim, in order (the claim ATTACHES the number to an existing connector:
+// the agent is created numberless and tested first, then gets its number):
 //   1. the body: country in CONNECTOR_NUMBER_COUNTRIES (else 400
 //      country_unavailable), an E.164 the provider could sell for it (real:
-//      the country's prefix; dry: a +1555 mock), a UUID idempotencyKey;
+//      the country's prefix; dry: a +1555 mock), a UUID idempotencyKey, a
+//      UUID connectorId (REQUIRED);
 //   2. the key already used by this account → the SAME result, no purchase
 //      (active → the same 201; pending → 409 claim_in_progress, retry; failed
-//      → the same 502 purchase_failed; releasing / released → 409 claim_released);
+//      → the same 502 purchase_failed; releasing / released → 409
+//      claim_released); the key used for ANOTHER connector → 409
+//      idempotency_conflict;
 //   3. per-account rate limit;
 //   4. under the account lock (users row FOR UPDATE): the key again (a
 //      concurrent replay), the account active (active / trialing, or an
-//      admin), the slots: live connectors + the pending legacy card + claims
-//      not attached yet. Trial: 1 (B1 limits, trial_limit). Paid: the FIRST
-//      is included; beyond it, canAddConnector's codes (max_reached /
-//      orders_closed), and with orders open 409 extra_number_unavailable
-//      (paid extras are B6), except on an ADMIN account (internal tests). The number not already in phone_numbers (409
-//      number_taken). Then the claim row "pending" is committed: a concurrent
-//      claim now sees the slot taken (one wins);
+//      admin), the connector (attachTargetRefusal: the caller's own and live,
+//      else 404 not_found; on the claimer's site, else 409 number_wrong_site;
+//      numberless, else 409 connector_has_number), no other claim in flight
+//      for it (409 claim_in_progress), then the slots: the account's OTHER
+//      live connectors + the pending legacy card + unlinked claims not
+//      attached yet (the target connector already holds its slot). Trial: 1
+//      (B1 limits, trial_limit). Paid: the FIRST is included; beyond it,
+//      canAddConnector's codes (max_reached / orders_closed), and with orders
+//      open 409 extra_number_unavailable (paid extras are B6), except on an
+//      ADMIN account (internal tests). The number not already in phone_numbers
+//      (409 number_taken). Then the claim row "pending" is committed (linked
+//      to the connector): a concurrent claim for the same connector now gets
+//      409 claim_in_progress (one wins);
 //   5. the purchase via lib/phone/provision.ts (buy → LiveKit → the
-//      phone_numbers row + the claim "active", in ONE transaction); any
-//      failure after the purchase releases the number (and its trunk entry):
-//      no row, the claim "failed", 502 purchase_failed;
-//   6. → 201 { phoneNumberId, e164 }. The connector is then created on it by
-//      B4's POST (phoneNumberId).
+//      phone_numbers row + the claim "active" + connectors.phone_number_id,
+//      in ONE transaction); any failure after the purchase (the connector
+//      deleted or numbered meanwhile included) releases the number (and its
+//      trunk entry): no row, the claim "failed", the connector stays
+//      numberless, 502 purchase_failed;
+//   6. → 201 { phoneNumberId, e164, connectorId, connector, page }.
+//
+// The claim ↔ connector link, with no migration: the stored idempotency_key
+// is "<client key>:<connectorId>" (linkedKey). The unique (user_id,
+// idempotency_key) still holds per pair; the client key alone is matched by
+// findKey (exact, or "<key>:%"), always under the account lock before an
+// insert, so one client key never serves two connectors. A key stored
+// without ":" is a B5 claim made before the link (unattached by design).
 //
 // The cleanup (runConnectorNumberCleanup, cron app/api/cron/connector-numbers):
 //   - pending older than 1 h (a crashed request): its row exists → active,
@@ -40,7 +58,7 @@
 //     trial numbers released by lib/release-user.ts) → released;
 //   - releasing → releaseClaim again (the retry).
 
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, like, lt, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
@@ -53,6 +71,7 @@ import { consumeRateLimit } from "@/lib/rate-limit-db";
 
 import { canAddConnector, connectorsInTrial } from "./entitlement";
 import { defaultConnectorLimits } from "./limits";
+import { loadConnectorsPage } from "./page";
 import {
   alertReleaseFailed,
   numberClaimDeps,
@@ -63,7 +82,10 @@ import {
 } from "./number-claims";
 import { COUNTRY_E164_PREFIX, connectorNumberCountry } from "./numbers-switch";
 import { isConnectorUuid } from "./validate";
-import { connectorSlotsUsed, type ConnectorActor, type WriteOutcome } from "./write";
+import { attachClaimedNumber, claimTarget, connectorSlotsUsed, type ConnectorActor, type WriteOutcome } from "./write";
+
+/** The attach step, swappable by the tests (production never reassigns it). */
+export const claimAttachDeps = { attach: attachClaimedNumber };
 
 type Refused = Extract<WriteOutcome, { ok: false }>;
 const no = (status: Refused["status"] | 502, body: Refused["body"]) => ({ ok: false as const, status, body });
@@ -139,7 +161,7 @@ export async function proposeNumber(a: ConnectorActor, kind: ProviderKind, q: { 
 
 // ── POST …/numbers/claim ────────────────────────────────────────────────
 
-export type ClaimInput = { e164: string; country: string; idempotencyKey: string };
+export type ClaimInput = { e164: string; country: string; idempotencyKey: string; connectorId: string };
 
 /** The body → the input, or a 400 (country_unavailable first: FR is refused as such). */
 export function parseClaim(body: unknown): { ok: true; value: ClaimInput } | { ok: false; outcome: NumbersOutcome } {
@@ -150,29 +172,82 @@ export function parseClaim(body: unknown): { ok: true; value: ClaimInput } | { o
   if (!country) bad.push("country");
   if (typeof b.e164 !== "string" || !E164_RE.test(b.e164)) bad.push("e164");
   if (!isConnectorUuid(b.idempotencyKey)) bad.push("idempotencyKey");
+  if (!isConnectorUuid(b.connectorId)) bad.push("connectorId");
   if (bad.length) return { ok: false, outcome: no(400, { error: "invalid_body", fields: bad }) };
-  return { ok: true, value: { e164: b.e164 as string, country: country!, idempotencyKey: (b.idempotencyKey as string).toLowerCase() } };
+  return {
+    ok: true,
+    value: {
+      e164: b.e164 as string,
+      country: country!,
+      idempotencyKey: (b.idempotencyKey as string).toLowerCase(),
+      connectorId: (b.connectorId as string).toLowerCase(),
+    },
+  };
 }
 
-const claimed = (c: { phoneNumberId: string | null; e164: string }): NumbersOutcome => ({
-  ok: true,
-  status: 201,
-  body: { phoneNumberId: c.phoneNumberId, e164: c.e164 },
-});
+/** The stored idempotency_key of a claim for this connector (see the top of this file). */
+export const linkedKey = (key: string, connectorId: string) => `${key}:${connectorId}`;
+/** The connector a stored key is linked to, or null (a B5 claim made before the link). */
+export const keyConnector = (stored: string): string | null => {
+  const i = stored.indexOf(":");
+  return i < 0 ? null : stored.slice(i + 1);
+};
+
+/**
+ * Whether this connector may receive the claimed number, in order: missing,
+ * another user's, or soft-deleted → 404 not_found (never an oracle on
+ * another account's ids); its site ≠ the claimer's → 409 number_wrong_site
+ * (a vox number never serves a reception account, or the reverse; a
+ * connector's site is its owner's users.site, so this is defence in depth
+ * behind the ownership check); already numbered → 409 connector_has_number.
+ * Pure.
+ */
+export function attachTargetRefusal(
+  c: { userId: string; ownerSite: string; deletedAt: Date | null; phoneNumberId: string | null } | null,
+  claimer: { userId: string; site: string },
+): NumbersOutcome | null {
+  if (!c || c.userId !== claimer.userId || c.deletedAt !== null) return no(404, { error: "not_found" });
+  if (c.ownerSite !== claimer.site) return no(409, { error: "number_wrong_site" });
+  if (c.phoneNumberId !== null) return no(409, { error: "connector_has_number" });
+  return null;
+}
+
+const claimed = async (userId: string, c: { phoneNumberId: string | null; e164: string; connectorId: string }): Promise<NumbersOutcome> => {
+  const page = await loadConnectorsPage(userId);
+  return {
+    ok: true,
+    status: 201,
+    body: {
+      phoneNumberId: c.phoneNumberId,
+      e164: c.e164,
+      connectorId: c.connectorId,
+      connector: page?.connectors.find((x) => x.id === c.connectorId) ?? null,
+      page,
+    },
+  };
+};
 
 /** The result an already-used key gives back (no purchase). */
-function replay(c: typeof connectorNumberClaims.$inferSelect): NumbersOutcome {
-  if (c.status === "active" && c.phoneNumberId) return claimed(c);
+async function replay(c: typeof connectorNumberClaims.$inferSelect, connectorId: string): Promise<NumbersOutcome> {
+  if (keyConnector(c.idempotencyKey) !== connectorId) return no(409, { error: "idempotency_conflict" });
+  if (c.status === "active" && c.phoneNumberId) return claimed(c.userId, { phoneNumberId: c.phoneNumberId, e164: c.e164, connectorId });
   if (c.status === "pending") return no(409, { error: "claim_in_progress" });
   if (c.status === "failed") return no(502, { error: "purchase_failed" });
   return no(409, { error: "claim_released" });
 }
 
+/** The claim made with this client key (linked to any connector, or unlinked). */
 const findKey = (r: Pick<typeof db, "select">, userId: string, key: string) =>
   r
     .select()
     .from(connectorNumberClaims)
-    .where(and(eq(connectorNumberClaims.userId, userId), eq(connectorNumberClaims.idempotencyKey, key)))
+    .where(
+      and(
+        eq(connectorNumberClaims.userId, userId),
+        or(eq(connectorNumberClaims.idempotencyKey, key), like(connectorNumberClaims.idempotencyKey, `${key}:%`)),
+      ),
+    )
+    .orderBy(connectorNumberClaims.createdAt)
     .limit(1);
 
 class Stop extends Error {
@@ -184,14 +259,15 @@ class Stop extends Error {
 export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: ClaimInput): Promise<NumbersOutcome> {
   if (!sellable(kind, input.country, input.e164)) return no(400, { error: "invalid_body", fields: ["e164"] });
   const [prior] = await findKey(db, a.userId, input.idempotencyKey);
-  if (prior) return replay(prior);
+  if (prior) return replay(prior, input.connectorId);
   const limited = await rateLimited("connector_number_claim", a.userId, CLAIM_RATE);
   if (limited) return limited;
   const catalogue = await getCatalogueRow();
   const limits = catalogue.connectorLimits ?? defaultConnectorLimits();
 
-  // 4. Under the account lock: the key, the account, the slots, the number; then "pending".
+  // 4. Under the account lock: the key, the account, the connector, the slots, the number; then "pending".
   let claimId = "";
+  let again: typeof connectorNumberClaims.$inferSelect | null = null;
   try {
     await db.transaction(async (tx) => {
       const [account] = await tx
@@ -200,19 +276,36 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
         .where(eq(users.id, a.userId))
         .for("update");
       if (!account) throw new Stop(no(404, { error: "not_found" }));
-      const [again] = await findKey(tx, a.userId, input.idempotencyKey);
-      if (again) throw new Stop(replay(again));
+      [again] = await findKey(tx, a.userId, input.idempotencyKey);
+      if (again) return;
       if (account.role !== "admin" && !["active", "trialing"].includes(account.subscriptionStatus)) {
         throw new Stop(no(409, { error: "account_inactive" }));
       }
-      const slots = (await connectorSlotsUsed(tx, a.userId)) + (await unattachedClaimCount(tx, a.userId));
-      const can = canAddConnector(account, slots, limits);
+      const target = await claimTarget(tx, input.connectorId);
+      const refusal = attachTargetRefusal(target, { userId: a.userId, site: account.site });
+      if (refusal) throw new Stop(refusal);
+      const [inFlight] = await tx
+        .select({ id: connectorNumberClaims.id })
+        .from(connectorNumberClaims)
+        .where(
+          and(
+            eq(connectorNumberClaims.userId, a.userId),
+            eq(connectorNumberClaims.status, "pending"),
+            like(connectorNumberClaims.idempotencyKey, `%:${input.connectorId}`),
+          ),
+        )
+        .limit(1);
+      if (inFlight) throw new Stop(no(409, { error: "claim_in_progress" }));
+      // The target connector already holds its slot (B4's create counted it):
+      // count the OTHERS, as B5 counts the slots used before a new number.
+      const others = (await connectorSlotsUsed(tx, a.userId)) - 1 + (await unattachedClaimCount(tx, a.userId));
+      const can = canAddConnector(account, others, limits);
       if (!can.ok) throw new Stop(no(409, { error: can.reason! }));
       // Paid extras (a 2nd number on a paid account) are B6: never bought here.
       // An ADMIN account is internal (the real purchase test): past the first
       // only where canAddConnector already let it (PRODUCT_ORDERS admin / on,
       // and the paid limit).
-      if (!connectorsInTrial(account) && slots >= 1 && account.role !== "admin") {
+      if (!connectorsInTrial(account) && others >= 1 && account.role !== "admin") {
         throw new Stop(no(409, { error: "extra_number_unavailable" }));
       }
       const [taken] = await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.phoneNumber, input.e164)).limit(1);
@@ -222,7 +315,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
         .values({
           userId: a.userId,
           site: account.site,
-          idempotencyKey: input.idempotencyKey,
+          idempotencyKey: linkedKey(input.idempotencyKey, input.connectorId),
           e164: input.e164,
           countryCode: input.country,
           provider: kind,
@@ -235,8 +328,10 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     if (e instanceof Stop) return e.outcome;
     throw e;
   }
+  if (again) return replay(again, input.connectorId);
 
-  // 5. The purchase (no DB lock held during the provider calls).
+  // 5. The purchase (no DB lock held during the provider calls), then ONE
+  // transaction: the number row, the claim active, the connector numbered.
   const provider = await numberClaimDeps.provider(kind);
   const result = await provisionNumber({
     provider,
@@ -246,6 +341,8 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     onReleaseError: () => undefined,
     persist: async (purchased) =>
       db.transaction(async (tx) => {
+        // The account lock again: a concurrent DELETE of the connector waits or wins.
+        await tx.select({ id: users.id }).from(users).where(eq(users.id, a.userId)).for("update");
         const [num] = await tx
           .insert(phoneNumbers)
           .values({ userId: a.userId, phoneNumber: purchased.phoneNumber, label: "Agent", twilioSid: purchased.sid, countryCode: input.country })
@@ -256,6 +353,8 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
           .where(and(eq(connectorNumberClaims.id, claimId), eq(connectorNumberClaims.status, "pending")))
           .returning({ id: connectorNumberClaims.id });
         if (!done.length) throw new Error("claim no longer pending");
+        const attached = await claimAttachDeps.attach(tx, { userId: a.userId, connectorId: input.connectorId, phoneNumberId: num.id });
+        if (!attached) throw new Error("connector no longer numberless");
         return num.id;
       }),
   });
@@ -271,7 +370,13 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       message: result.stage === "purchase" ? "Achat du numéro échoué" : "Achat du numéro annulé (numéro libéré)",
       level: "error",
       userId: a.userId,
-      metadata: { claimId, provider: kind, error: result.error.slice(0, 200), ...(result.stage === "rollback" ? { released: result.released } : {}) },
+      metadata: {
+        claimId,
+        connectorId: input.connectorId,
+        provider: kind,
+        error: result.error.slice(0, 200),
+        ...(result.stage === "rollback" ? { released: result.released } : {}),
+      },
     });
     if (result.stage === "rollback" && !result.released) {
       await alertReleaseFailed(claimId, "A connector number purchase was rolled back but its release failed.");
@@ -281,11 +386,11 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   await logEvent({
     source: source(a),
     event: "connector_number_claimed",
-    message: "Numéro de connecteur pris",
+    message: "Numéro de connecteur pris et rattaché à son connecteur",
     userId: a.userId,
-    metadata: { claimId, phoneNumberId: result.value, provider: kind, country: input.country },
+    metadata: { claimId, connectorId: input.connectorId, phoneNumberId: result.value, provider: kind, country: input.country },
   });
-  return claimed({ phoneNumberId: result.value, e164: result.purchased.phoneNumber });
+  return claimed(a.userId, { phoneNumberId: result.value, e164: result.purchased.phoneNumber, connectorId: input.connectorId });
 }
 
 // ── The cleanup ─────────────────────────────────────────────────────────

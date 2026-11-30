@@ -38,6 +38,8 @@ const TABLE: Array<[string, Row[], string | null, { enabled: boolean } | null, R
   ["another number, account agent ON → reception (account agent ignored)", [on], PA, ACC_ON, { kind: "reception", accountAgentIgnored: true }],
   ["rows but no number (web / call_me) → reception", [on], null, ACC_ON, { kind: "reception", accountAgentIgnored: true }],
   ["a connector without a number never matches → reception", [noNumber], PB, null, { kind: "reception" }],
+  ["a numberless connector, no dialed number (web) → reception, never the connector", [noNumber], null, ACC_OFF, { kind: "reception" }],
+  ["a numberless connector next to a numbered one: only the numbered one routes", [noNumber, { ...on, id: "00000000-0000-4000-8000-0000000000ff" }], PB, null, { kind: "connector", connectorId: "00000000-0000-4000-8000-0000000000ff" }],
   ["unparseable account tools (null) → reception", [on], PA, null, { kind: "reception" }],
 ];
 for (const [name, rows, dialed, acc, want] of TABLE) {
