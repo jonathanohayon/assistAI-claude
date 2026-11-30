@@ -359,6 +359,22 @@ async function main() {
     const body = s.bodies[s.alerts.indexOf(FALLBACK_KEY)];
     out("B4 alert body", body);
     assert.equal(body, `The connector Agent de démonstration of account ${ADMIN} is pinned to xai grok-voice-3.0, which does not speak its language (he); its calls run on openai gpt-realtime-2 instead.`);
+    // The name reaches the alert ONLY: a distinctive mock name never appears in
+    // the session-config body (no key, no value), while the alert text has it.
+    const ODD = "Zq9-demo-name";
+    assert.equal((await patch("B4 rename", { name: ODD })).status, 200);
+    alertKeys.length = 0;
+    alertBodies.length = 0;
+    const res = await buildInboundConfig(new URLSearchParams({ phone: NUMBER }), fx);
+    await new Promise((r) => setTimeout(r, 200));
+    const text = await res.text();
+    assert.equal(res.status, 200);
+    assert.equal((JSON.parse(text) as { realtimeProvider?: string }).realtimeProvider, "openai", "B4: still on the fallback");
+    assert.equal(text.includes(ODD), false, "B4: the connector's name is nowhere in the served body");
+    const oddAlert = alertBodies[alertKeys.indexOf(FALLBACK_KEY)] ?? "";
+    assert.ok(oddAlert.includes(`The connector ${ODD} of account`), "B4: the alert names it");
+    out("B4 name check", { nameInServedBody: text.includes(ODD), nameInAlert: oddAlert.includes(ODD) });
+    assert.equal((await patch("B4 rename back", { name: "Agent de démonstration" })).status, 200);
     // The receptionist's text is unchanged: connector OFF, the account itself on xai + he (stored before the rule).
     assert.equal((await patch("B4 connector OFF", { enabled: false })).status, 200);
     await db.execute(sql`UPDATE agent_configs SET realtime_provider = 'xai' WHERE user_id = ${ADMIN}`);
