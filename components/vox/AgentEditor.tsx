@@ -39,6 +39,7 @@ import { Pill } from "./Pill";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
+import { ListenButton } from "./ListenButton";
 import { VoicePicker } from "./VoicePicker";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
@@ -215,9 +216,13 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
         {voices.length ? (
           <PanelRow label={<span id={`${ids}-voice-label`}>{t("account.agent.voice")}</span>}>
             {outside ? (
-              <p className="vx-editor__value" data-voice-outside>
-                {t("account.agent.voiceCurrent", { n: outside.number })}
-              </p>
+              <div className="vx-editor__line" data-voice-outside-row>
+                <p className="vx-editor__value" data-voice-outside>
+                  {t("account.agent.voiceCurrent", { n: outside.number })}
+                </p>
+                {/* Only that voice's own sample on the call engine; otherwise nothing. */}
+                <ListenButton voice={outside} />
+              </div>
             ) : null}
             {canWrite ? (
               <VoicePicker

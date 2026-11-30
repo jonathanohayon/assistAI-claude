@@ -8,7 +8,7 @@
 // the voice's number, the id stays in memory.
 import { useTranslations } from "next-intl";
 
-import { Button } from "./Button";
+import { ListenButton } from "./ListenButton";
 import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
 export type VoicePickerProps = {
@@ -35,20 +35,7 @@ export function VoicePicker({ idPrefix, choice, value, onChange, disabled, label
             <input type="radio" name={`${idPrefix}-voice`} value={String(v.number)} checked={value === v.id} disabled={disabled} onChange={() => onChange(v.id)} />
             <span>{label(v.number, v.gender)}</span>
           </label>
-          {v.sampleUrl ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-label={t("account.wizard.details.listenLabel", { n: v.number })}
-              onClick={() => {
-                const audio = new Audio(v.sampleUrl);
-                void audio.play().catch(() => undefined);
-              }}
-              data-listen={v.number}
-            >
-              {t("account.wizard.details.listen")}
-            </Button>
-          ) : null}
+          <ListenButton voice={v} />
         </div>
       ))}
     </div>

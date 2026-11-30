@@ -379,6 +379,14 @@ async function main() {
         const html = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => admin }));
         assert.ok(html.includes(`<p class="vx-editor__value" data-voice-outside="true">${esc(A.agent.voiceCurrent.replace("{n}", "9"))}</p>`), `${l}: "Voix actuelle : Voix 9"`);
         assert.ok(!html.includes('value="9"') && !/checked=""[^>]*type="radio"|type="radio"[^>]*checked=""/.test(html), `${l}: not an option, nothing checked`);
+        const outsideRow = (h2: string) => h2.slice(h2.indexOf("data-voice-outside-row"), h2.indexOf('class="vx-voices"'));
+        assert.ok(!outsideRow(html).includes("data-listen"), `${l}: no sample for the current voice → no Écouter beside it`);
+        const withSample = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "/api/voice/samples/voice-mock-9/warm/fr?v=mock" } : o)) };
+        const html2 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => withSample }));
+        assert.match(outsideRow(html2), /data-listen="9">/, `${l}: its own sample → Écouter beside the line`);
+        const otherHost = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "https://elsewhere.example.test/9.wav" } : o)) };
+        const html3 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => otherHost }));
+        assert.ok(!outsideRow(html3).includes("data-listen"), `${l}: another host's sample → nothing`);
         const r2 = recorder(() => ({ status: 200, body: { connector: first, page: null } }));
         const ed2 = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r2.fetchImpl, saved: { url: URL_SAVED, voiceId: "" } });
         ed2.setName("devis-atelier-2");
