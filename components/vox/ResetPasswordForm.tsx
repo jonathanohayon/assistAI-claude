@@ -51,15 +51,18 @@ export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: s
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
+    // FIRST: take the token and clean the URL (before anything else runs).
     const hadFragment = window.location.hash !== "";
-    const token = holdToken();
-    if (!token) setLinkValid(false);
-    if (!hadFragment) return;
-    // Next's router read the URL (fragment included) when it started, and its
-    // history patch is installed by an effect that runs after this one: once
-    // it is, tell it the clean URL too, so no later router update writes the
-    // fragment back. The URL is already clean; this call carries no token.
-    const id = window.setTimeout(() => window.history.replaceState(null, "", path), 0);
+    holdToken();
+    const id = window.setTimeout(() => {
+      // Next's router read the URL (fragment included) when it started, and
+      // its history patch is installed by an effect that runs after this one:
+      // now that it is, tell it the clean URL too, so no later router update
+      // writes the fragment back. The URL is already clean; no token here.
+      if (hadFragment) window.history.replaceState(null, "", path);
+      // No token (no fragment, or one without a token): the invalid-link state.
+      if (!heldToken) setLinkValid(false);
+    }, 0);
     return () => window.clearTimeout(id);
   }, [path]);
 
@@ -103,7 +106,7 @@ export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: s
   return (
     <form onSubmit={onSubmit} className="vx-auth__form">
       {error ? <AuthNotice tone="error">{t(`auth.reset.errors.${error}`, { min: MIN_PASSWORD_LENGTH })}</AuthNotice> : null}
-      <Field id="vx-reset-password" label={t("auth.fields.newPassword")} help={t("auth.fields.passwordHelp", { min: MIN_PASSWORD_LENGTH })}>
+      <Field id="vx-reset-new" label={t("auth.fields.newPassword")} help={t("auth.fields.passwordHelp", { min: MIN_PASSWORD_LENGTH })}>
         <Input name="password" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} />
       </Field>
       <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
