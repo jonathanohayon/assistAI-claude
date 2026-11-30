@@ -186,14 +186,22 @@ export function ConnectorCard({
         </p>
       )}
 
-      {card.setupLine && (
+      {/* "soon": the card's controls are disabled, so never an instruction the
+          customer cannot follow here (VP): the pill keeps the state, ONE
+          neutral line says the settings come later (it then replaces the
+          actionsSoon line below, and describes the disabled controls). */}
+      {card.setupLine && soon ? (
+        <p id={soonId} className="-mt-1 text-sm font-medium text-[#475569]" data-setup-line="soon">
+          {t("setupSoon")}
+        </p>
+      ) : card.setupLine ? (
         <p
           className={`-mt-1 text-sm font-medium ${card.pill === "setup_incomplete" ? "text-[#92400e]" : "text-[#475569]"}`}
           data-setup-line={card.setupLine}
         >
           {t(`setupLine.${card.setupLine}`)}
         </p>
-      )}
+      ) : null}
 
       {card.numberLine === "own" && card.number ? (
         <NumberLine e164={card.number} label={card.numberLabel} />
@@ -227,7 +235,7 @@ export function ConnectorCard({
         </button>
         {card.deletable && onDelete && !soon && <CardMenu label={t("moreActions", { name })} onDelete={onDelete} />}
       </div>
-      {soon && (
+      {soon && !card.setupLine && (
         <p id={soonId} className="-mt-1 text-sm text-[#475569]" data-actions-soon>
           {t("actionsSoon")}
         </p>

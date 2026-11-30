@@ -273,6 +273,8 @@ async function main() {
       VALUES (${uid}, ${`${uid.slice(-4)}@connector-numbers.example.test`}, 'x', ${role}, 'premium', ${status}, 'monthly', ${paidUntil}, true, 'fr', ${site})`);
     await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, primary_language) VALUES (${uid}, 'mock', '', 'fr')`);
   }
+  // Creating a connector needs the connect product (409 connect_not_owned): every seeded tenant holds it ({ products } keeps its former grandfathered entries, adds connect).
+  await db.execute(sql`UPDATE users SET products = CASE WHEN subscription_status IN ('trialing', 'trial_paused') THEN '{"base":"reception_multi","addons":["connect"]}'::jsonb ELSE '{"base":"reception_multi","addons":["sales","connect"]}'::jsonb END WHERE products IS NULL AND role <> 'admin'`);
   // PAID3: a reception (onboarding-style) number, NOT claimed through B5.
   const RECEPTION_NUM = id(0x700);
   await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, twilio_sid, country_code) VALUES (${RECEPTION_NUM}, ${PAID3}, '+15550000700', 'Numéro principal', 'PNmockreception', 'IL')`);

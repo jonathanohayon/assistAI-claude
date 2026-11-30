@@ -27,6 +27,13 @@ export type ConnectPageContentProps = {
    * show the admin-written number label. The tenant's own page never sets it.
    */
   showAdminLabel?: boolean;
+  /**
+   * The preview never links to the subscription page (it sells nothing of
+   * connect): null = "Bientôt disponible." only; an origin (connect has moved
+   * to vox for this account, lib/sites-live.ts movedOfferOrigin, read by the
+   * server page) = "Cette fonction est maintenant sur Vox Tamara" linking there.
+   */
+  voxOrigin?: string | null;
 };
 
 /**
@@ -45,6 +52,7 @@ export function ConnectPageContent({
   asUserId = null,
   connectors = null,
   showAdminLabel = false,
+  voxOrigin = null,
 }: ConnectPageContentProps) {
   const t = useTranslations("DashboardNav");
   if (view.kind === "brick")
@@ -59,6 +67,7 @@ export function ConnectPageContent({
         trial={trial}
         trialTerms={trialTerms}
         asUserId={asUserId}
+        movedOffer={{ origin: voxOrigin }}
       />
       {view.adminNote && (
         <p className="-mt-4 mb-6 text-sm text-[#475569]" data-admin-note="connect">

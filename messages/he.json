@@ -741,6 +741,7 @@
     "previewTrialActive": "תקופת הניסיון פעילה עד {date}.",
     "previewTrialUsed": "תקופת הניסיון שלכם הסתיימה.",
     "previewOffer": "לצפייה בהצעה",
+    "connectMovedToVox": "הפונקציה הזו נמצאת עכשיו ב-<link>Vox Tamara</link>.",
     "previewTrialErrorUsed": "כבר השתמשתם בתקופת הניסיון של {product}. צפו בהצעה כדי להמשיך.",
     "previewTrialErrorUnavailable": "תקופת הניסיון של {product} אינה זמינה כרגע. נסו שוב מאוחר יותר.",
     "previewTrialError": "לא הצלחנו להתחיל את תקופת הניסיון של {product}. נסו שוב."
@@ -3014,6 +3015,7 @@
     },
     "moreActions": "פעולות נוספות עבור {name}",
     "actionsSoon": "בקרוב: ההגדרות של הסוכן הזה יופיעו כאן.",
+    "setupSoon": "ההגדרות של הסוכן הזה יגיעו בקרוב.",
     "closeEditor": "סגירה"
   },
   "AgentHelp": {

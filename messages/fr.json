@@ -741,6 +741,7 @@
     "previewTrialActive": "Essai en cours jusqu'au {date}.",
     "previewTrialUsed": "Votre essai est terminé.",
     "previewOffer": "Voir l'offre",
+    "connectMovedToVox": "Cette fonction est maintenant sur <link>Vox Tamara</link>.",
     "previewTrialErrorUsed": "Vous avez déjà utilisé votre essai de « {product} ». Voir l'offre pour continuer.",
     "previewTrialErrorUnavailable": "L'essai de « {product} » n'est pas disponible pour le moment. Réessayez plus tard.",
     "previewTrialError": "L'essai de « {product} » n'a pas pu démarrer. Réessayez."
@@ -3014,6 +3015,7 @@
     },
     "moreActions": "Plus d'actions pour {name}",
     "actionsSoon": "Bientôt : les réglages de cet agent arrivent ici.",
+    "setupSoon": "Les réglages de cet agent arrivent bientôt.",
     "closeEditor": "Fermer"
   },
   "AgentHelp": {
