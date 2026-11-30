@@ -335,6 +335,8 @@ export interface Cursor {
   id: string;
   /** The ?outcome= filter of the first page; absent = unfiltered list. */
   outcome?: CallOutcome;
+  /** The ?connectorId= filter of the first page (lowercase uuid); absent = every agent. */
+  connectorId?: string;
 }
 
 export const CALL_OUTCOMES: readonly CallOutcome[] = ["booked", "cancelled", "rescheduled", "transferred", "conversation"];
@@ -365,15 +367,58 @@ export function outcomeForRequest(
   return { outcome: carried };
 }
 
+/**
+ * The agent filter applied to a request, as outcomeForRequest does for the
+ * outcome: a cursor carries its own (later pages need only ?cursor=); an
+ * explicit ?connectorId= must then name the same one (case-insensitive), and
+ * an unfiltered cursor cannot be reused with one. The value is NOT validated
+ * here: any string (malformed included) goes to the ownership query, so an
+ * unknown, malformed or another account's id all take the same path.
+ * null param (absent) = no filter.
+ */
+export function connectorForRequest(
+  requested: string | null,
+  cursor: Cursor | null,
+): { connectorId: string | null } | { error: "invalid_cursor" } {
+  if (!cursor) return { connectorId: requested };
+  const carried = cursor.connectorId ?? null;
+  if (requested !== null && requested.toLowerCase() !== carried) return { error: "invalid_cursor" };
+  return { connectorId: carried };
+}
+
+// TEST-ONLY seam for the agent filter's "absent param = today" invariant:
+// when forced absent, the list route ignores ?connectorId= and any filter a
+// cursor carries, and lists exactly as before the filter existed. A DB suite
+// compares the real no-param response (body + SQL statements) with this path
+// on the same seed. Never set outside scripts/tests (source guard); setting
+// it throws in production, and the reader ignores it there.
+let agentFilterForcedAbsent = false;
+
+/** TEST-ONLY (scripts/tests): force the ?connectorId= filter absent / back. Throws in production. */
+export function __forceAgentFilterAbsentForTests(absent: boolean): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("__forceAgentFilterAbsentForTests is test-only and refused in production");
+  }
+  agentFilterForcedAbsent = absent;
+}
+
+/** true only when a test forced the agent filter absent (never in production). */
+export function isAgentFilterForcedAbsent(): boolean {
+  return agentFilterForcedAbsent && process.env.NODE_ENV !== "production";
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PG_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+const CONNECTOR_PART = "c:";
 
 export const isUuid = (v: string) => UUID_RE.test(v);
 
-// Unfiltered cursor: 4 fields (unchanged format). Filtered: a 5th field, the outcome.
+// Unfiltered cursor: 4 fields (unchanged format). Filtered: the outcome as a
+// 5th field, then the agent filter as "c:<uuid>" (each only when applied).
 export function encodeCursor(c: Cursor): string {
   const parts = [c.period.since.toISOString(), c.period.until.toISOString(), c.createdAt, c.id];
   if (c.outcome) parts.push(c.outcome);
+  if (c.connectorId) parts.push(`${CONNECTOR_PART}${c.connectorId.toLowerCase()}`);
   return Buffer.from(parts.join("|"), "utf8").toString("base64url");
 }
 
@@ -384,12 +429,20 @@ export function decodeCursor(raw: string): Cursor | null {
   } catch {
     return null;
   }
-  if (parts.length !== 4 && parts.length !== 5) return null;
-  const [s, u, createdAt, id, outcome] = parts;
+  if (parts.length < 4 || parts.length > 6) return null;
+  const [s, u, createdAt, id, ...rest] = parts;
   const period = parsePeriod(s, u);
   if (!period || !PG_TS_RE.test(createdAt) || !isUuid(id)) return null;
-  if (outcome === undefined) return { period, createdAt, id };
-  return isOutcome(outcome) ? { period, createdAt, id, outcome } : null;
+  const out: Cursor = { period, createdAt, id };
+  // Extra fields, in this order: [outcome] then [c:<uuid>].
+  if (rest.length > 0 && isOutcome(rest[0])) out.outcome = rest.shift() as CallOutcome;
+  if (rest.length > 0) {
+    const c = rest.shift()!;
+    const v = c.slice(CONNECTOR_PART.length);
+    if (!c.startsWith(CONNECTOR_PART) || !isUuid(v) || v !== v.toLowerCase()) return null;
+    out.connectorId = v;
+  }
+  return rest.length === 0 ? out : null;
 }
 
 /** Keyset order of the list: created_at desc, id desc (Postgres cursor text + lowercase uuid). */
