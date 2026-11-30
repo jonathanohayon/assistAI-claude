@@ -8,6 +8,7 @@ import { type PlanKey } from "@/lib/plans";
 import { TRIAL_CAPS_ENFORCED } from "@/lib/product-trial-caps";
 import { signupDoorTrial } from "@/lib/product-trials";
 import { insertProductTrial } from "@/lib/product-trials-start";
+import { offerOfProduct, siteAllows } from "@/lib/site-offers";
 import type { AccountProductsRecord, ProductEntry } from "@/lib/product-values";
 import { publicAvailability, signupDoorNotify } from "@/lib/public-offer";
 import type { Site } from "@/lib/sites";
@@ -145,7 +146,9 @@ export async function provisionTenant(
   // AND cap enforced). Otherwise no row: it stays "available" for later.
   const env = opts.env ?? process.env;
   const doorTrial = signupDoorTrial(input.door ?? null, env, TRIAL_CAPS_ENFORCED);
-  if (doorTrial) await insertProductTrial(created.id, doorTrial, new Date());
+  // One product family per site (lib/site-offers.ts): a leads account never
+  // starts a Connect door trial (reception: everything today, SITE11).
+  if (doorTrial && siteAllows(input.site, offerOfProduct(doorTrial))) await insertProductTrial(created.id, doorTrial, new Date());
 
   // The door's product is NOT usable yet (the public `available` the sign-up
   // page reads): record its "prévenez-moi" row now, so the page's "you will

@@ -9,19 +9,21 @@
 //     aitamara.com's home page, reception's: any other site → 409 wrong_site.
 // An unknown / missing users.site reads as reception (the column default),
 // so with every account on reception nothing changes.
+// Both are reception resources, so both ask the ONE site rule
+// (lib/site-offers.ts siteAllows(site, "reception")): reception only today,
+// the same answers as before.
 
-import { onboardingPurchaseRefused } from "@/lib/onboarding-site";
-import { accountSite } from "@/lib/site-url";
+import { siteAllows, WRONG_SITE } from "@/lib/site-offers";
 
 /** The error body of a refusal (status 409). */
-export const WRONG_SITE = { error: "wrong_site" } as const;
+export { WRONG_SITE };
 
 /** POST /api/admin/numbers refuses this account (409 wrong_site). */
 export function adminNumberAssignRefused(rawSite: string | null | undefined): boolean {
-  return onboardingPurchaseRefused(rawSite);
+  return !siteAllows(rawSite, "reception");
 }
 
 /** POST /api/admin/demo-user refuses this account as the home-page demo (409 wrong_site). */
 export function adminDemoAccountRefused(rawSite: string | null | undefined): boolean {
-  return accountSite(rawSite) !== "reception";
+  return !siteAllows(rawSite, "reception");
 }

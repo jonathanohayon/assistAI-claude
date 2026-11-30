@@ -57,7 +57,7 @@ export async function startProductTrial(
   const env = opts.env ?? process.env;
   const now = opts.now ?? new Date();
   const [u] = await db
-    .select({ subscriptionPlan: users.subscriptionPlan, subscriptionStatus: users.subscriptionStatus, products: users.products })
+    .select({ subscriptionPlan: users.subscriptionPlan, subscriptionStatus: users.subscriptionStatus, products: users.products, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);

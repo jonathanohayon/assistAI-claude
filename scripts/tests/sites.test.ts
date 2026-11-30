@@ -147,7 +147,8 @@ assert.equal(users.email.isUnique, true);
 // SITE7 adds GET /api/dashboard/me (the session's own account, read-only).
 // SITE8 adds the admin console: the users list (its site column + filter),
 // the per-account header, and the admin routes whose rules or payloads
-// follow the account's site.
+// follow the account's site. The vox-connect-only PR adds the grant paths
+// (one product family per site) and the early sender check's site read.
 const SITE4_SITE_READERS = new Set([
   "app/[locale]/onboarding/page.tsx",
   "app/api/cron/trial-cleanup/route.ts",
@@ -174,6 +175,12 @@ const SITE4_SITE_READERS = new Set([
   "app/api/admin/users/[userId]/route.ts", // SITE8: payload site
   "lib/admin/users-list.ts", // SITE8: the list's ?site= filter
   "lib/finance/cost.ts", // SITE8: the finance tenants carry their site
+  // One product family per site (lib/site-offers.ts): the grant paths read
+  // the account's site to refuse what it may not be given.
+  "app/api/dashboard/subscription/schedule-change/route.ts", // a plan change is a reception plan
+  "lib/product-trials-start.ts", // the trial POST's decision (wrong_site)
+  "lib/products.ts", // the trial's `startable`, the same decision as the POST
+  "lib/account-site-load.ts", // the site-aware early sender check of the send routes
 ]);
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

@@ -165,7 +165,8 @@ async function main() {
   // ── accountProducts: explicit pick of three columns ─────────────────────
   assert.deepEqual(Object.keys(ACCOUNT_PRODUCTS_PICK).sort(), ["products", "subscriptionPlan", "subscriptionStatus"]);
   const prod = code("lib/products.ts");
-  assert.match(prod, /db\.select\(ACCOUNT_PRODUCTS_PICK\)\.from\(users\)\.where\(eq\(users\.id, userId\)\)/);
+  // + users.site, read for the trial's `startable` only (one product family per site).
+  assert.match(prod, /db\.select\(\{ \.\.\.ACCOUNT_PRODUCTS_PICK, site: users\.site \}\)\.from\(users\)\.where\(eq\(users\.id, userId\)\)/);
   assert.doesNotMatch(prod, /db\.select\(\)/, "never a whole users row");
 
   // ── Static guards on the routes ─────────────────────────────────────────
