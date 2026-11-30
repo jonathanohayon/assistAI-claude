@@ -1,0 +1,51 @@
+"use client";
+
+// V4: the vox sign-in form. The server action (auth-actions.ts) signs in
+// with the vox site's credentials (an account of another site is refused by
+// lib/auth/credentials-authorize.ts) and redirects to "Mes agents"; on a
+// refusal it hands back ONE sentence, the same whether or not the address
+// has an account.
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useActionState } from "react";
+
+import { AuthNotice } from "./AuthPanel";
+import type { VoxFormAction, VoxSignInNotice, VoxSignInState } from "./auth-state";
+import { Button } from "./Button";
+import { Field, Input } from "./Field";
+import type { VoxLocale } from "./locales";
+import { voxHref } from "./routes";
+
+export function SignInForm({
+  locale,
+  action,
+  notice,
+}: {
+  locale: VoxLocale;
+  action: VoxFormAction<VoxSignInState>;
+  notice: VoxSignInNotice | null;
+}) {
+  const t = useTranslations("Vox");
+  const [state, formAction, pending] = useActionState(action, {});
+  const error = state.error ? t(`auth.signIn.errors.${state.error}`) : null;
+  return (
+    <form action={formAction} className="vx-auth__form">
+      {notice && !error ? <AuthNotice tone="info">{t(`auth.signIn.notices.${notice}`)}</AuthNotice> : null}
+      {error ? <AuthNotice tone="error">{error}</AuthNotice> : null}
+      <Field id="vx-signin-email" label={t("auth.fields.email")}>
+        <Input name="email" type="email" autoComplete="email" required defaultValue={state.email ?? ""} />
+      </Field>
+      <Field id="vx-signin-password" label={t("auth.fields.password")}>
+        <Input name="password" type="password" autoComplete="current-password" required />
+      </Field>
+      <p className="vx-auth__line">
+        <Link className="vx-lnk" href={voxHref(locale, "forgot")}>
+          {t("auth.signIn.forgot")}
+        </Link>
+      </p>
+      <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
+        {pending ? t("auth.signIn.pending") : t("auth.signIn.submit")}
+      </Button>
+    </form>
+  );
+}
