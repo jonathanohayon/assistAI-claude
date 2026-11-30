@@ -198,6 +198,32 @@ async function main() {
       assert.match(at50.renewed[0], /;\s*Secure/i, `${tag}: Secure`);
       // (5) the vox strict headers on the renewal response.
       if (w.site === "vox") for (const [k, v] of Object.entries(VOX_PAGE_HEADERS)) assert.equal(at50.res.headers.get(k), v, `${tag}: ${k} on the renewal response`);
+      // (6) #502: Auth.js's /login on vox is a 307 to vox's /<locale>/connexion.
+      // That redirect is never renewed (signed in or not), its Location and
+      // query are untouched; the /connexion page load that follows renews.
+      // Same clock as the 50 min renewal, so the timings below are unchanged.
+      if (w.site === "vox") {
+        for (const [path, expected] of [
+          ["/login?error=OAuthAccountNotLinked&callbackUrl=%2Ffr%2Fcompte%2Fagents", "/fr/connexion?error=OAuthAccountNotLinked&callbackUrl=%2Ffr%2Fcompte%2Fagents"],
+          ["/en/login?notice=exists", "/en/connexion?notice=exists"],
+          ["/he/login", "/fr/connexion"],
+        ] as const) {
+          for (const [who, cookieJar] of [
+            ["signed in", jar],
+            ["signed out", new Jar()],
+          ] as const) {
+            const redirect = await navigate(w, cookieJar, path);
+            assert.equal(redirect.res.status, 307, `${tag}, ${who}: ${path} → 307`);
+            assert.equal(redirect.res.headers.get("location"), `https://${w.publicHost}${expected}`, `${tag}, ${who}: ${path} → ${expected}, query kept`);
+            assert.equal(redirect.renewed.length, 0, `${tag}, ${who}: the 307 is not renewed`);
+            assert.ok(!redirect.res.headers.getSetCookie().some((c) => /authjs\.session-token/.test(c)), `${tag}, ${who}: no session Set-Cookie on the 307`);
+          }
+          const page = await navigate(w, jar, expected);
+          assert.ok(page.res.status < 300, `${tag}: ${expected} is served`);
+          assert.equal(page.renewed.length, 1, `${tag}: the ${expected} page load renews a signed-in vox user`);
+        }
+        near(jar.session()!.expires, clock + 60 * MIN, `${tag}: still expires at now + 1 h after /connexion`);
+      }
       // VP's proof, in miniature: at 65 min after sign-in, still 200.
       advance(15);
       assert.equal(await serverRead(w, jar), 200, `${tag}: 65 min after sign-in (active), still signed in`);

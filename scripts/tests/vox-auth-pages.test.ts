@@ -103,6 +103,14 @@ async function main() {
       assert.equal(next.headers.get("location"), null, `${mode} ${expected}: no second hop`);
       assert.equal(isRewrite(next), true, `${mode} ${expected}: the vox rewrite`);
     }
+    // A document request carrying a session cookie (here a broken one: no
+    // signed-in read): the 307 is unchanged and writes no session cookie.
+    for (const [path, expected] of CASES) {
+      const res = await call(path, VOX, { cookie: "__Secure-authjs.session-token=mock-broken", "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" });
+      assert.equal(res.status, 307, `${mode} ${path} with a session cookie: 307`);
+      assert.equal(getRedirectUrl(res), `https://${VOX}${expected}`, `${mode} ${path} with a session cookie: same Location`);
+      assert.ok(!res.headers.getSetCookie().some((c) => /authjs\.session-token/.test(c)), `${mode} ${path}: no session Set-Cookie on the 307`);
+    }
     // Paths that only look like /login stay on vox's normal routing.
     for (const path of ["/fr/login-help", "/fr/compte/login", "/fr/connexion"]) {
       const res = await call(path, VOX);
