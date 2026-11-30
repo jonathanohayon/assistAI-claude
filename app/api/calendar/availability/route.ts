@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { computeFreeSlots } from "@/lib/calendar-conflict";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { noteIgnoredCenter, oldWorkerLabel, resolvePlace } from "@/lib/booking-place";
+import { bookingHoursGate, planDay, withPlaceLabel } from "@/lib/booking-hours-load";
 import { invalidDateError, isRealIsoDate } from "@/lib/iso-date";
 
 export async function POST(req: NextRequest) {
@@ -13,9 +14,8 @@ export async function POST(req: NextRequest) {
   const { date, duration } = body as { date?: string; duration?: number };
   // The tenant's own place (`location`), or none. No weekday rule, no centre
   // label, for either request shape (lib/booking-place.ts).
-  const placed = resolvePlace(body);
-  noteIgnoredCenter("availability", placed);
-  const location = placed.place.label;
+  const requested = resolvePlace(body);
+  noteIgnoredCenter("availability", requested);
   // Slots must fit the requested service length, not a fixed 30 min.
   const durationMin =
     typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 30;
@@ -49,6 +49,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no read).
+  const hours = await bookingHoursGate(caller.userId, body);
+  if (hours.kind === "refuse") return NextResponse.json(hours.body, { status: hours.status });
+  const day = planDay(hours, date, null, durationMin);
+  if (day.kind === "refuse") return NextResponse.json(day.body, { status: day.status });
+  const placed = withPlaceLabel(hours, requested);
+  const location = placed.place.label;
+
   try {
     // Slot generation + overlap is centralised so book/availability agree and
     // the full service duration is respected (not a hardcoded 30-min window).
@@ -57,6 +65,7 @@ export async function POST(req: NextRequest) {
       caller.calendarId,
       date,
       durationMin,
+      day.kind === "window" ? day.win : undefined,
     );
 
     return NextResponse.json({
