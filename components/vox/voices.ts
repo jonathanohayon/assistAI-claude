@@ -21,7 +21,21 @@ export const VOX_VOICE_OPTIONS: readonly VoxVoiceOption[] = RECOMMENDED_VOICE_ID
   gender: VOICE_GENDER[id] ?? "f",
 }));
 
-export const VOX_VOICE_IDS: readonly string[] = VOX_VOICE_OPTIONS.map((v) => v.id);
+/**
+ * The voices a customer may pick, ONE decision for the whole vox tree (the
+ * wizard draws exactly this list, and its checks accept exactly these ids).
+ * `available`: the voiceIds the server says THIS account may use (a plain
+ * list, never an engine name; the contract comes later). Given and not empty
+ * → only those, in catalogue order, each keeping its "Voix N"; an id outside
+ * the catalogue is ignored. Absent or empty → all six.
+ */
+export function voxPickableVoices(available?: readonly string[]): readonly VoxVoiceOption[] {
+  if (!available || available.length === 0) return VOX_VOICE_OPTIONS;
+  const picked = VOX_VOICE_OPTIONS.filter((v) => available.includes(v.id));
+  return picked.length ? picked : VOX_VOICE_OPTIONS;
+}
+
+export const VOX_VOICE_IDS: readonly string[] = voxPickableVoices().map((v) => v.id);
 
 /** The only style a customer hears and gets (samples are listed per style). */
 export const VOX_VOICE_STYLE = "warm";

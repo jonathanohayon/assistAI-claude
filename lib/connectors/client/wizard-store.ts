@@ -192,7 +192,7 @@ export function createWizard(input: WizardInput) {
   let claimInFlight: Promise<void> | null = null;
 
   const propose = async () => {
-    if (!writable || !numbersOpen || !state.connector || state.number.offerState === "loading" || state.number.claimed) return;
+    if (!writable || !numbersOpen || !state.connector || state.number.offerState === "loading" || state.number.claimed || state.number.blocked) return;
     setNumber({ offerState: "loading", proposeError: null, claimError: state.number.blocked ? state.number.claimError : null });
     const r = await req.propose(state.number.shown);
     if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, offer: null });

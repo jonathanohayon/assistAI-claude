@@ -38,6 +38,8 @@ export type VoxWizardView =
       numbersOpen: boolean;
       allowedPorts: number[];
       resume: { id: string; name: string; mode: ConnectorMode } | null;
+      /** The voiceIds this account may use (a plain list, no engine name). Undefined until the server sends one: all six. */
+      availableVoiceIds?: string[];
     };
 
 /** Pure: the wizard's view from the account's view, the switches and the session's role. */
@@ -63,6 +65,7 @@ export function voxWizardView(
     numbersOpen: connectorNumbersProvider(connectorNumbersMode(env), isAdmin) !== null,
     allowedPorts: [...ALLOWED_PORTS],
     resume,
+    availableVoiceIds: undefined,
   };
 }
 

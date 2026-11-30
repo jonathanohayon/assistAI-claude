@@ -33,7 +33,7 @@ import { NumberCopy } from "./NumberCopy";
 import { Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
-import { VOX_VOICE_IDS, VOX_VOICE_OPTIONS, VOX_VOICE_STYLE } from "./voices";
+import { VOX_VOICE_STYLE, voxPickableVoices } from "./voices";
 
 export type AgentWizardProps = {
   locale: VoxLocale;
@@ -43,6 +43,10 @@ export type AgentWizardProps = {
   allowedPorts: readonly number[];
   /** An agent left before its number: straight to step 3. */
   resume: { id: string; name: string; mode: ConnectorMode } | null;
+  /** The vox support conversation (components/vox/support.ts), built on the server. */
+  supportHref: string;
+  /** The voiceIds this account may use, from the server (undefined today: all six). */
+  availableVoiceIds?: readonly string[];
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -52,10 +56,12 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportHref, availableVoiceIds }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds: VOX_VOICE_IDS, resume: resume ?? undefined });
+  // The voices offered: ONE function decides (components/vox/voices.ts).
+  const [voices] = useState(() => voxPickableVoices(availableVoiceIds));
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds: voices.map((v) => v.id), resume: resume ?? undefined });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   const [samples] = useState(() => createSamplesList());
@@ -81,11 +87,9 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume }: Agent
   const index = WIZARD_STEPS.indexOf(w.step);
   const stepTitle = (s: WizardStep) => t(`account.wizard.steps.${s}`);
   const voiceLabel = (id: string) => {
-    const v = VOX_VOICE_OPTIONS.find((o) => o.id === id)!;
+    const v = voices.find((o) => o.id === id)!;
     return t("account.wizard.details.voiceOption", { n: v.number, gender: t(`account.wizard.details.gender.${v.gender}`) });
   };
-  const sample = samples.sampleFor(w.draft.voiceId, VOX_VOICE_STYLE, locale);
-  const voiceNumber = VOX_VOICE_OPTIONS.find((o) => o.id === w.draft.voiceId)?.number ?? 0;
 
   const err = (field: DetailsProblem["field"]) => {
     const k = problemKey(w.problem, field);
@@ -159,35 +163,53 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume }: Agent
               {t("account.wizard.details.roleHelp")}
             </p>
           </PanelRow>
-          <PanelRow label={<label htmlFor={`${ids}-voice`}>{t("account.wizard.details.voice")}</label>}>
-            <div className="vx-editor__line">
-              <Select
-                id={`${ids}-voice`}
-                value={w.draft.voiceId}
-                disabled={locked}
-                aria-describedby={`${ids}-voice-help${voiceErr ? ` ${ids}-voice-err` : ""}`}
-                aria-invalid={voiceErr ? true : undefined}
-                onChange={(ev) => w.setVoice(ev.target.value)}
-                options={VOX_VOICE_OPTIONS.map((v) => ({ value: v.id, label: voiceLabel(v.id) }))}
-              />
-              {sample ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  aria-label={t("account.wizard.details.listenLabel", { n: voiceNumber })}
-                  onClick={() => {
-                    const audio = new Audio(sample);
-                    audio.addEventListener("error", () => samples.markMissing(sample), { once: true });
-                    void audio.play().catch(() => undefined);
-                  }}
-                  data-listen
-                >
-                  {t("account.wizard.details.listen")}
-                </Button>
-              ) : null}
+          <PanelRow label={<span id={`${ids}-voice-label`}>{t("account.wizard.details.voice")}</span>}>
+            <div
+              role="radiogroup"
+              className="vx-voices"
+              aria-labelledby={`${ids}-voice-label`}
+              aria-describedby={`${ids}-voice-help ${ids}-voice-later${voiceErr ? ` ${ids}-voice-err` : ""}`}
+              aria-invalid={voiceErr ? true : undefined}
+            >
+              {voices.map((v) => {
+                const sample = samples.sampleFor(v.id, VOX_VOICE_STYLE, locale);
+                return (
+                  <div className="vx-voices__row" key={v.id} data-voice={v.number}>
+                    <label className="vx-voices__choice">
+                      <input
+                        type="radio"
+                        name={`${ids}-voice`}
+                        value={String(v.number)}
+                        checked={w.draft.voiceId === v.id}
+                        disabled={locked}
+                        onChange={() => w.setVoice(v.id)}
+                      />
+                      <span>{voiceLabel(v.id)}</span>
+                    </label>
+                    {sample ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={t("account.wizard.details.listenLabel", { n: v.number })}
+                        onClick={() => {
+                          const audio = new Audio(sample);
+                          audio.addEventListener("error", () => samples.markMissing(sample), { once: true });
+                          void audio.play().catch(() => undefined);
+                        }}
+                        data-listen={v.number}
+                      >
+                        {t("account.wizard.details.listen")}
+                      </Button>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
             <p className="vx-field__help" id={`${ids}-voice-help`}>
               {t("account.wizard.details.voiceHelp")}
+            </p>
+            <p className="vx-field__help" id={`${ids}-voice-later`} data-voice-later>
+              {t("account.wizard.details.voiceLater")}
             </p>
             {voiceErr ? (
               <p className="vx-field__error" id={`${ids}-voice-err`}>
@@ -326,6 +348,14 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume }: Agent
               <p className={n.claimError ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-claim-error={n.claimError ?? ""}>
                 {claimLine}
               </p>
+              {n.claimError === "number_wrong_site" ? (
+                // This account can't take a number here: no retry, only the way to reach us.
+                <p className="vx-editor__line" data-support>
+                  <a className="vx-lnk" href={supportHref} target="_blank" rel="noopener noreferrer">
+                    {t("activate.whatsapp")}
+                  </a>
+                </p>
+              ) : null}
             </PanelRow>
           </Panel>
         )}

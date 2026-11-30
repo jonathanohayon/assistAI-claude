@@ -8,6 +8,7 @@ import { AgentWizard } from "@/components/vox/AgentWizard";
 import { TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
+import { voxSupportHref } from "@/components/vox/support";
 import { PageHead } from "@/components/vox/Section";
 
 import { requireVox } from "../guard";
@@ -66,7 +67,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {back}
       {head}
       <div className="vx-wrap vx-account__wrap">
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportHref={voxSupportHref(t("activate.greeting"))} availableVoiceIds={w.availableVoiceIds} />
       </div>
     </>
   );

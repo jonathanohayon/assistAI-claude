@@ -613,6 +613,7 @@
           "roleHelp": "Tamara mène la conversation et interroge votre agent quand il le faut, ou bien elle prête seulement sa voix à ses réponses.",
           "voice": "Voix de l'agent",
           "voiceHelp": "Chaque agent a sa voix. Le moteur vocal reste celui de votre compte.",
+          "voiceLater": "Vous pourrez changer de voix plus tard, sur la page de l'agent.",
           "voiceOption": "Voix {n}, {gender}",
           "gender": {
             "f": "féminine",
@@ -697,7 +698,7 @@
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
             "not_found": "Cet agent n'existe plus. Revenez à vos agents.",
-            "number_wrong_site": "Ce numéro ne peut pas être attribué à cet agent depuis ce compte.",
+            "number_wrong_site": "Ce compte ne peut pas prendre de numéro ici. Écrivez-nous : nous regardons avec vous.",
             "connector_has_number": "Cet agent a déjà son numéro. Retrouvez-le dans vos agents.",
             "key_conflict": "Cette demande a déjà servi pour un autre agent. Réessayez.",
             "trial_limit": "Votre essai inclut déjà son numéro. Activez votre offre pour en ajouter un autre.",
