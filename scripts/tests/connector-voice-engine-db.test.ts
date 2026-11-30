@@ -242,6 +242,12 @@ async function main() {
     return rec.length;
   };
   let checked = 0;
+  // ENGINE × LANGUAGE guard: this section checks the voice screen against the
+  // engine the call runs on, for every engine × language. With the default
+  // table Gemini / Grok speak no Hebrew, so those calls now fall back to
+  // OpenAI (lib/engine-language-guard.ts); a table where every engine speaks
+  // fr / he / en keeps each call on its own engine here (restored below).
+  await db.execute(sql`INSERT INTO app_settings (key, value) VALUES ('engine_languages_v1', ${JSON.stringify({ openai: { "*": ["fr", "en", "he"] }, gemini: { "*": ["fr", "en", "he"] }, xai: { "*": ["fr", "en", "he"] } })}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
   for (const [ei, engine] of ENGINES.entries()) {
     for (const [pi, lang] of LANGS.entries()) {
       const uid = acc(ei, pi);
@@ -262,6 +268,7 @@ async function main() {
       checked += sampleEngineOk(((await wiz.json()) as { voiceChoice: Choice }).voiceChoice, engine, lang, `wizard ${engine}/${lang}`);
     }
   }
+  await db.execute(sql`DELETE FROM app_settings WHERE key = 'engine_languages_v1'`);
   // Auth as GET [id]: signed out 401, a non-admin's ?asUserId 403, an admin's 200.
   g.__campgateSession = null;
   assert.equal((await wizardRoute.GET(new NextRequest("http://localhost/api/dashboard/connectors/voice-choice"))).status, 401);
