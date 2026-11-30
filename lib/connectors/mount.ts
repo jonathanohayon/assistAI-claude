@@ -43,9 +43,10 @@ export function connectorsMount(
 }
 
 /** The list's inputs for an account, or null when it does not exist. */
-export async function loadConnectorsMount(userId: string): Promise<ConnectorsMount | null> {
+export async function loadConnectorsMount(userId: string, opts: { adminViewer?: boolean } = {}): Promise<ConnectorsMount | null> {
   const [page, catalogue, [account]] = await Promise.all([
-    loadConnectorsPage(userId),
+    // B7: the number label is sent only to an admin viewer (the admin tenant view).
+    loadConnectorsPage(userId, { adminViewer: opts.adminViewer === true }),
     getProductCatalogue(),
     db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1),
   ]);

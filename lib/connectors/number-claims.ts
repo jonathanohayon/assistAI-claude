@@ -27,7 +27,7 @@
 // ONE admin alert naming the claim id only, and the cleanup
 // (app/api/cron/connector-numbers) retries it.
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -86,6 +86,26 @@ export async function claimAttachRefusal(
 }
 
 /**
+ * THE release rule's test, ONE predicate: the claim rows that make a delete
+ * RELEASE this number = an ACTIVE claim of this account behind it. Used by
+ * the delete (markClaimReleasing) AND the card's `deleteReleasesNumber` (B7,
+ * lib/connectors/page.ts, an EXISTS over the same condition with the row's
+ * own column). `phoneNumberId` = a value or the connectors column.
+ */
+export function releasingClaimWhere(userId: string, phoneNumberId: string | AnyColumn): SQL {
+  return and(
+    eq(connectorNumberClaims.phoneNumberId, phoneNumberId as string),
+    eq(connectorNumberClaims.userId, userId),
+    eq(connectorNumberClaims.status, "active"),
+  )!;
+}
+
+/** B7: SQL true when deleting the connector on `phoneNumberId` would release its number. */
+export function deleteReleasesNumberSql(userId: string, phoneNumberId: AnyColumn): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM ${connectorNumberClaims} WHERE ${releasingClaimWhere(userId, phoneNumberId)})`;
+}
+
+/**
  * Inside the delete's transaction: the ACTIVE claim behind the deleted
  * connector's number flips to "releasing" (atomic with the soft delete).
  * Returns its id, or null (a number not bought through B5: kept).
@@ -95,13 +115,7 @@ export async function markClaimReleasing(tx: Tx, userId: string, phoneNumberId: 
   const [c] = await tx
     .update(connectorNumberClaims)
     .set({ status: "releasing", updatedAt: new Date() })
-    .where(
-      and(
-        eq(connectorNumberClaims.phoneNumberId, phoneNumberId),
-        eq(connectorNumberClaims.userId, userId),
-        eq(connectorNumberClaims.status, "active"),
-      ),
-    )
+    .where(releasingClaimWhere(userId, phoneNumberId))
     .returning({ id: connectorNumberClaims.id });
   return c?.id ?? null;
 }

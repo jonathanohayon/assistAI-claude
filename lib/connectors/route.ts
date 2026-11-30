@@ -51,6 +51,16 @@ export type CallRoute = {
   accountAgentIgnored?: true;
 };
 
+/**
+ * Whether a call on the account's phone_numbers row `phoneRowId` reaches this
+ * connector: routing is ONLY by number, so a connector whose number is not one
+ * of the account's rows (none, or cleared) can never take a call. Shared with
+ * the card's "no_number" state (lib/connectors/serving-checks.ts).
+ */
+export function connectorOwnsNumber(row: Pick<ConnectorRouteRow, "phoneNumberId">, phoneRowId: string | null): boolean {
+  return phoneRowId !== null && row.phoneNumberId === phoneRowId;
+}
+
 /** Which route a call takes. Pure; see the rule at the top of this file. */
 export function routeForCall(args: {
   connectorRows: ReadonlyArray<Pick<ConnectorRouteRow, "id" | "enabled" | "phoneNumberId">>;
@@ -67,7 +77,7 @@ export function routeForCall(args: {
   const { connectorRows, dialedPhoneRowId, accountClientAgent } = args;
   const hadAnyRow = args.hadAnyRow ?? connectorRows.length > 0;
   if (connectorRows.length === 0 && !hadAnyRow) return { kind: "legacy" };
-  const own = dialedPhoneRowId ? connectorRows.find((r) => r.phoneNumberId === dialedPhoneRowId) : undefined;
+  const own = connectorRows.find((r) => connectorOwnsNumber(r, dialedPhoneRowId));
   if (own && own.enabled) return { kind: "connector", connectorId: own.id };
   return accountClientAgent?.enabled === true ? { kind: "reception", accountAgentIgnored: true } : { kind: "reception" };
 }

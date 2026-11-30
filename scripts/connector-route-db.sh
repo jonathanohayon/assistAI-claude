@@ -34,7 +34,8 @@ CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 # ── 1. The DB test ─────────────────────────────────────────────────────────
 "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs >/dev/null
 psql -X -q -v ON_ERROR_STOP=1 "$URL" -f scripts/fixtures/mission-m2a-seed.sql
-"${CLEAN[@]}" CONNECTOR_ROUTE_DB_TEST_URL="$URL" npx tsx scripts/tests/connector-route-db.test.ts
+# The auth double (scripts/tests/fixtures/campaigns-plan-gate/hooks.mjs) for part 9: the real PUT /api/dashboard/tools.
+"${CLEAN[@]}" CONNECTOR_ROUTE_DB_TEST_URL="$URL" npx tsx --import ./scripts/tests/fixtures/campaigns-plan-gate/hooks.mjs scripts/tests/connector-route-db.test.ts
 
 # ── 2. Worker payloads: zero rows never change one ─────────────────────────
 SNAP="$BASE/snap"

@@ -236,9 +236,18 @@ export function clientAgentRefused(current: Tools, next: Tools, enabled: boolean
   return !enabled && next.clientAgent.enabled && !current.clientAgent.enabled ? ["tools.clientAgent.enabled"] : [];
 }
 
+/**
+ * The static URL check (no DNS) on one address: the rule behind
+ * clientAgentUrlOk and the connector card's setup check
+ * (lib/connectors/serving-checks.ts).
+ */
+export function clientAgentUrlShapeOk(url: string): boolean {
+  return url !== "" && checkAgentUrlShape(url).ok;
+}
+
 /** The static URL check (no DNS) the capability's prerequisite uses. */
 export function clientAgentUrlOk(tools: Tools): boolean {
-  return tools.clientAgent.url !== "" && checkAgentUrlShape(tools.clientAgent.url).ok;
+  return clientAgentUrlShapeOk(tools.clientAgent.url);
 }
 
 // ── The ONE capabilities computation the call and the screen share ─────

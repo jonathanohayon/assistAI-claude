@@ -35,7 +35,7 @@ export default async function AdminTenantConnectPage(props: { params: Promise<{ 
     showClientAgent: clientAgentEnabled(clientAgentMode(), target.role === "admin"),
     isAdmin: true,
   });
-  const connectors = view.kind === "brick" ? await loadConnectorsMount(userId) : null;
+  const connectors = view.kind === "brick" ? await loadConnectorsMount(userId, { adminViewer: true }) : null;
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pb-20 pt-6 sm:px-6">
       <ConnectPageContent

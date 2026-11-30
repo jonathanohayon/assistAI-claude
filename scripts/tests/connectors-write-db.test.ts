@@ -326,6 +326,7 @@ async function main() {
     lastTestAt: null,
     lastTestOk: null,
     secretSet: true,
+    deleteReleasesNumber: false,
     deletable: false,
   }, "the created connector: enabled by default, the first is not deletable while active");
   const [r1] = await rowsOf(PAID);
