@@ -194,6 +194,10 @@ const SITE4_SITE_READERS = new Set([
   "lib/leads-dashboard.ts", // the leads dashboard data (dispatchMode, the sales-only menu)
   "app/admin/users/[userId]/sales/page.tsx", // the admin sees the tenant's menu state, leads rule included
   "app/api/dashboard/billing-stats/route.ts", // the sign-up trial cap is shown only where the account trial applies
+  // SITE11: reception stops offering Connect / sales once vox / leads is live.
+  "lib/connectors/page.ts", // the legacy card and canAdd follow the account's site
+  "app/api/dashboard/tools/route.ts", // the account-level agent is not offered on reception once vox is live
+  "app/api/dashboard/tools/client-agent/test/route.ts", // likewise its test
 ]);
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

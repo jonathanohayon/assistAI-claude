@@ -181,11 +181,11 @@ assert.equal(
   // ONE accountProducts read gives the menu and the trials (the sidebar badge).
   assert.match(
     readFileSync("lib/product-gates.ts", "utf8"),
-    /const products = await accountProducts\(userId\);\s*return \{ menu: menuFor\(products, role, features, process\.env, site\), trials: products\.trials \};/,
+    /const products = await accountProducts\(userId\);\s*return \{ menu: menuFor\(products, role, features, process\.env, site\), trials: products\.trials, moved: movedEntries\(site\) \};/,
   );
   assert.match(readFileSync("lib/product-gates.ts", "utf8"), /return \(await accountProductNav\(userId, role, features, site\)\)\.menu;/);
-  assert.match(readFileSync("app/[locale]/dashboard/layout.tsx", "utf8"), /const nav = await accountProductNav\(session\.user\.id, me\?\.role, features, me\?\.site\);\s*const menuBlocks = navBlocks\(resolveDoor\(me\?\.door \?\? null\), nav\.menu, null, nav\.trials, me\?\.site\);/);
-  assert.match(readFileSync("app/admin/users/[userId]/layout.tsx", "utf8"), /const nav = await accountProductNav\(target\.id, target\.role, [^\n]*, target\.site\);\s*const menuBlocks = navBlocks\(door, nav\.menu, target\.id, nav\.trials, target\.site\);/);
+  assert.match(readFileSync("app/[locale]/dashboard/layout.tsx", "utf8"), /const nav = await accountProductNav\(session\.user\.id, me\?\.role, features, me\?\.site\);\s*const menuBlocks = navBlocks\(resolveDoor\(me\?\.door \?\? null\), nav\.menu, null, nav\.trials, me\?\.site, nav\.moved\);/);
+  assert.match(readFileSync("app/admin/users/[userId]/layout.tsx", "utf8"), /const nav = await accountProductNav\(target\.id, target\.role, [^\n]*, target\.site\);\s*const menuBlocks = navBlocks\(door, nav\.menu, target\.id, nav\.trials, target\.site, nav\.moved\);/);
 }
 
 // ── "Prévenez-moi" refuses only what the menu shows as owned ──────────────
@@ -231,7 +231,7 @@ assert.equal(
   const route = readFileSync("app/api/dashboard/products/notify/route.ts", "utf8");
   assert.match(route, /shownAsOwned\(await menuForAccount\(r\.userId, owned\), product\)/);
   assert.doesNotMatch(route, /entries\.includes/);
-  assert.match(readFileSync("lib/product-gates.ts", "utf8"), /return menuFor\(entitlement, u\?\.role, features, env, u\?\.site\);/);
+  assert.match(readFileSync("lib/product-gates.ts", "utf8"), /return \{ menu: menuFor\(entitlement, u\?\.role, features, env, u\?\.site\), site: u\?\.site \};/);
 }
 
 // ── Client safety: the menu modules read no env and pull no server module ──

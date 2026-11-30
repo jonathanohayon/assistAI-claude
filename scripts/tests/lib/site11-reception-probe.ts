@@ -118,7 +118,7 @@ for (const SITES_LIVE of [undefined, " reception,bogus "]) {
 
 const ENTRIES: Entries[] = [["reception"], ["reception", "sales"], ["reception", "connect"], ["reception", "sales", "connect"], ["connect"], []];
 const ROLES = [null, "admin"];
-const FEATURES = [{}, { outbound_campaigns: true }];
+const FEATURES: Record<string, boolean>[] = [{}, { outbound_campaigns: true }];
 const DOORS = ["reception", "sales", "connect"];
 const SITES_RECEPTION: (string | null)[] = ["reception", null];
 const TRIALS = [{}, { connect: { state: "available", startable: true }, sales: { state: "available", startable: true } }];
