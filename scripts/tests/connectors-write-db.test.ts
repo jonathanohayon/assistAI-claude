@@ -248,6 +248,10 @@ async function main() {
   ] as const) {
     await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language) VALUES (${uid}, 'mock', '', ${t}::jsonb, ${lang})`);
   }
+  // Creating a connector needs the connect product (409 connect_not_owned):
+  // every seeded tenant HOLDS connect (a products record that keeps its former
+  // grandfathered entries and adds connect). Admin-role accounts hold it anyway.
+  await db.execute(sql`UPDATE users SET products = CASE WHEN subscription_status IN ('trialing', 'trial_paused') THEN '{"base":"reception_multi","addons":["connect"]}'::jsonb ELSE '{"base":"reception_multi","addons":["sales","connect"]}'::jsonb END WHERE products IS NULL AND role <> 'admin'`);
   // PAID: numbers 1..12 (11 is the tamaravox one); LEG: 20 (A, oldest) + 21 (B); TRIAL_LEG: 30, 31; OTHER: 40; ADMIN: 50.
   const owners: Array<[number, string, string]> = [
     ...Array.from({ length: 12 }, (_, i) => [i + 1, PAID, `${i + 1} days`] as [number, string, string]),
@@ -645,6 +649,7 @@ async function main() {
   const NEVER = id(0x45);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
     VALUES (${NEVER}, 'never@connectors-write.example.test', 'x', 'user', 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`UPDATE users SET products = '{"base":"reception_multi","addons":["sales","connect"]}'::jsonb WHERE id = ${NEVER}`);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config) VALUES (${NEVER}, 'mock', '', ${tools(true, "lead", "mock-never-secret")}::jsonb)`);
   await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, created_at) VALUES (${num(60)}, ${NEVER}, ${e164(60)}, '', now())`);
   assert.deepEqual(await routeOf(NEVER, e164(60)), { kind: "legacy" }, "never had a row → legacy");
@@ -692,6 +697,7 @@ async function main() {
   const DRAFT = id(0x46);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
     VALUES (${DRAFT}, 'draft@connectors-write.example.test', 'x', 'user', 'premium', 'trialing', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`UPDATE users SET products = '{"base":"reception_multi","addons":["connect"]}'::jsonb WHERE id = ${DRAFT}`);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language) VALUES (${DRAFT}, 'mock', '', ${tools(false, "lead", null)}::jsonb, 'en')`);
   as(DRAFT);
   voxSeen.length = 0;

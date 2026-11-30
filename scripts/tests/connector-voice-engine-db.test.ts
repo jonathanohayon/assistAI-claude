@@ -111,6 +111,8 @@ async function main() {
   const seed = async (uid: string, role: string, engine: Engine | null, n: number) => {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
       VALUES (${uid}, ${`${uid.slice(-4)}@connector-voice.example.test`}, 'x', ${role}, 'premium', 'active', 'monthly', ${paidUntil}, true, 'en')`);
+    // Creating a connector needs the connect product (409 connect_not_owned): every seeded tenant holds it ({ products } keeps its former grandfathered entries, adds connect).
+    if (role !== "admin") await db.execute(sql`UPDATE users SET products = '{"base":"reception_multi","addons":["sales","connect"]}'::jsonb WHERE id = ${uid}`);
     await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, agent_name, voice, primary_language, tools_config, realtime_provider)
       VALUES (${uid}, 'Mock instructions.', 'Hello, Mock here.', 'Mock', 'marin', 'en', ${tools}::jsonb, ${engine === "openai" ? null : engine})`);
     const [{ id: pid }] = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${uid}, ${e164(n)}) RETURNING id`);
