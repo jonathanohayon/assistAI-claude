@@ -35,6 +35,8 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   // composant IdleWatcher complète avec un timer côté client (pour les
   // onglets ouverts sans interaction).
   session: { strategy: "jwt", maxAge: 60 * 60, updateAge: 60 * 5 },
+  // One static page (Auth.js takes one value). On the vox site, proxy.ts
+  // sends /login to vox's own sign-in page (lib/auth/sign-in-path.ts).
   pages: { signIn: "/login", error: "/login" },
   providers: [
     Credentials({

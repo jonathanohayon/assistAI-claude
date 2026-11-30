@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "./i18n/routing";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
+import { SIGN_IN_PATH, voxSignInLocale } from "./lib/auth/sign-in-path";
 import { siteOrigin, type Site } from "./lib/sites";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
@@ -114,6 +115,8 @@ const MOVED_PAGES: Readonly<Record<MovedOffer, Site>> = MOVED_OFFERS;
 const MOVED_PATH = /^(?:\/(fr|he|en))?\/(connect|sales)(\/.*)?$/;
 // Reception's sign-up page, the locale optional (/signup redirects to it).
 const SIGNUP_PATH = /^(?:\/(fr|he|en))?\/signup\/?$/;
+// Auth.js's static sign-in / error page (auth.ts pages), the locale optional.
+const AUTH_LOGIN_PATH = /^(?:\/(fr|he|en))?\/login\/?$/;
 // A reception locale prefix; on vox, the ones outside VOX_LOCALES (/he, /he/…) redirect.
 const VOX_MISSING_LOCALE = /^\/(fr|he|en)(\/.*)?$/;
 
@@ -125,9 +128,12 @@ function redirectTo(location: string, status: 307 | 308) {
  * The SITE5 redirect for this request, or null:
  *   1. a non-first host of its site (www.aitamara.com) → 308 to the site's
  *      first host (siteOrigin), same path + query; never for a relayed request;
- *   2. the vox site, a locale vox does not have (/he, /he/…) → ONE 307 to
+ *   2. the vox site, Auth.js's sign-in / error page (/login, /<locale>/login)
+ *      → ONE 307 to vox's own (SIGN_IN_PATH.vox: /<locale>/connexion), the
+ *      query kept (callbackUrl, error, notice); he or no locale → fr;
+ *   3. the vox site, a locale vox does not have (/he, /he/…) → ONE 307 to
  *      /fr/… on the vox host, the rest of the path + query kept;
- *   3. reception /connect and /sales → 308 to the vox / leads site, only when
+ *   4. reception /connect and /sales → 308 to the vox / leads site, only when
  *      that site is in SITES_LIVE and in SITE_HOSTS:
  *        /<locale>/connect/<rest> → https://<vox>/<locale>/<rest>
  *          (a locale vox lacks, he, becomes fr),
@@ -145,6 +151,10 @@ function site5Redirect(request: NextRequest, resolved: ResolvedSite): NextRespon
   }
 
   if (resolved.site === "vox") {
+    const login = AUTH_LOGIN_PATH.exec(pathname);
+    if (login) {
+      return redirectTo(`https://${resolved.host}${SIGN_IN_PATH.vox(voxSignInLocale(login[1]))}${search}`, 307);
+    }
     const m = VOX_MISSING_LOCALE.exec(pathname);
     if (m && !(VOX_LOCALES as readonly string[]).includes(m[1])) {
       return redirectTo(`https://${resolved.host}/${VOX_DEFAULT_LOCALE}${m[2] ?? ""}${search}`, 307);
