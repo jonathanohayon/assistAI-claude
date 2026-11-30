@@ -462,6 +462,14 @@
   .vx-btn--primary:hover {
     background: var(--vx-ink);
   }
+  /* V6: destructive confirm only (white on red 5.38, sheet 1.4). */
+  .vx-btn--danger {
+    background: var(--vx-red);
+    color: var(--vx-white);
+  }
+  .vx-btn--danger:hover {
+    background: var(--vx-ink);
+  }
   .vx-btn--secondary {
     background: transparent;
     color: var(--vx-ultramarine);
@@ -2208,6 +2216,143 @@
     }
   }
 
+  /* ── V6: the add-agent wizard (C3 §2 steps, C2 .panel) ──────────────────
+     Reuses the panel, fields, buttons and V5's editor lines; only the step
+     indicator and the claimed number are new. Logical properties only. */
+  .vx-wizard__steps {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block-start: var(--vx-border-heavy);
+  }
+  .vx-wizard__steps li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--vx-hit);
+    padding-block: 6px;
+    border-block-end: var(--vx-border-hair);
+    color: var(--vx-ink-2);
+    font-size: 0.9375rem;
+  }
+  .vx-wizard__steps li[aria-current="step"] {
+    color: var(--vx-ink);
+    font-weight: 700;
+  }
+  .vx-wizard__k {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    flex: none;
+    border: var(--vx-border-field);
+    font-family: var(--vx-font-mono);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--vx-ultramarine);
+    background: var(--vx-white);
+  }
+  .vx-wizard__steps li[aria-current="step"] .vx-wizard__k {
+    background: var(--vx-ultramarine);
+    color: var(--vx-white);
+  }
+  .vx-wizard__of {
+    display: block;
+    margin-block-end: 4px;
+    font-family: var(--vx-font-mono);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--vx-ink-2);
+  }
+  .vx-wizard .vx-editor__actions {
+    align-items: center;
+  }
+  .vx-wizard .vx-editor__actions .vx-lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
+  /* The agent page's saved address, read-only: mono, never overflowing. */
+  .vx-editor__url {
+    font-family: var(--vx-font-mono);
+    overflow-wrap: anywhere;
+    unicode-bidi: isolate;
+  }
+  /* The voice list: one row per voice (a radio, its "Écouter" when a sample exists). */
+  .vx-voices {
+    display: grid;
+    max-width: 34rem;
+    border: var(--vx-border-field);
+    background: var(--vx-white);
+  }
+  .vx-voices__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding-inline: 12px 6px;
+    border-block-start: var(--vx-border-hair);
+  }
+  .vx-voices__row:first-child {
+    border-block-start: 0;
+  }
+  .vx-voices__choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--vx-hit);
+    cursor: pointer;
+  }
+  .vx-voices__choice input {
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 0;
+    accent-color: var(--vx-ultramarine);
+  }
+  .vx-voices__row .vx-btn {
+    margin-block: 4px;
+  }
+  .vx-wizard__intro {
+    margin: 0;
+    max-width: 40rem;
+    line-height: 1.5;
+    color: var(--vx-ink-2);
+  }
+  .vx-wizard__note {
+    margin: 0 0 8px;
+    max-width: 34rem;
+    line-height: 1.45;
+  }
+  .vx-wizard__why {
+    max-width: 40rem;
+  }
+  .vx-wizard__done {
+    display: grid;
+    gap: 12px;
+    padding: 18px;
+    background: var(--vx-white);
+    border: var(--vx-border-field);
+    border-block-start: var(--vx-border-heavy);
+  }
+  /* The claimed number: V5's NumberCopy, its number set larger. */
+  .vx-wizard__num .vx-agent__num--big {
+    font-size: clamp(1.75rem, 6vw, 2.75rem);
+    line-height: 1.1;
+    color: var(--vx-ultramarine);
+    overflow-wrap: anywhere;
+  }
+  @media (min-width: 56.25rem) {
+    .vx-wizard__steps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .vx-wizard__steps li {
+      padding-inline-end: 12px;
+    }
+  }
   /* V5 review: the number + its copy button; deleting apart, as red text */
   .vx-numcopy {
     display: inline-flex;
