@@ -13,7 +13,7 @@ import { parseDoor } from "@/lib/door";
 import { logEvent } from "@/lib/logger";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
 import type { Site } from "@/lib/sites";
-import { siteOpen } from "@/lib/sites-live";
+import { movedDoorSignupUrl, siteOpen } from "@/lib/sites-live";
 
 const SUPPORTED_LOCALES = ["fr", "he", "en"];
 
@@ -116,6 +116,11 @@ export async function googleSignIn(
     });
     return true;
   }
+
+  // SITE11 (VP): a NEW account through a door whose site is live is never
+  // created on reception: no session, sent to that site's sign-up.
+  const movedDoor = site === "reception" ? movedDoorSignupUrl(doorCookie, locale, doorCookie ? `?door=${doorCookie}` : "") : null;
+  if (movedDoor) return movedDoor;
 
   // New tenant. Email already verified → no /verify-email gate; it is routed
   // to /onboarding (redirectTo) to pick its number.

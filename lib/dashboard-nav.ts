@@ -118,13 +118,23 @@ export function navBlocks(
   trials?: Partial<Record<ProductEntry, TrialCtaTrial>>,
   /** SITE10: the account's users.site; "leads" → LEADS_NAV only. Omitted / any other: today's menu. */
   site?: string | null,
+  /**
+   * SITE11: the product entries that have MOVED off this account's site
+   * (lib/product-gates.ts accountProductNav `moved`: reception's connect /
+   * sales once vox / leads is in SITES_LIVE). Such a tile goes, unless the
+   * account already OWNS the entry (it keeps managing what it has).
+   * Omitted / [] = today's menu.
+   */
+  moved: readonly ProductEntry[] = [],
 ): NavBlock[] {
   const leads = site === "leads";
   const item = (id: NavEntryId): NavItem | null => {
     const href = entryHref(id, asUserId);
     return href === null ? null : { id, href, labelKey: ENTRY_LABEL_KEY[id] };
   };
-  const order = leads ? productOrder(door).filter((e) => LEADS_NAV.products.includes(e)) : productOrder(door);
+  const order = (leads ? productOrder(door).filter((e) => LEADS_NAV.products.includes(e)) : productOrder(door)).filter(
+    (e) => !moved.includes(e) || menu[e].state === "owned",
+  );
   const products = order.map((e) => {
     const it = item(e)!;
     const s = menu[e];

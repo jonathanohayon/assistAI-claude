@@ -188,7 +188,8 @@ for (const l of ["fr", "en", "he"]) assert.doesNotMatch(read(`messages/${l}.json
   const sales = code("app/[locale]/dashboard/sales/page.tsx");
   assert.match(sales, /if \(!session\?\.user\?\.id\) redirect\(`\/\$\{locale\}\/login`\);/);
   assert.match(sales, /const \{ isAdmin, enabled \} = await loadOutboundCampaignsAccess\(session\.user\.id\);/, "sales: the API's own gate");
-  assert.match(sales, /const \{ menu, notifyRequested, trials, trialTerms \} = await loadProductPage\(session\.user\.id\);\s*const state = menu\.sales;/, "sales: its menu state");
+  // SITE11: the moved check (404 when leads is live and sales is not owned) sits between.
+  assert.match(sales, /const \{ menu, notifyRequested, trials, trialTerms, moved \} = await loadProductPage\(session\.user\.id\);\s*if \(productPageMoved\(menu, moved, "sales"\)\) notFound\(\);\s*const state = menu\.sales;/, "sales: its menu state");
   assert.match(sales, /if \(state\.state === "preview"\) \{[\s\S]*?<ProductPreviewHeader entry="sales" cta=\{state\.cta\} notifyRequested=\{notifyRequested\.includes\("sales"\)\} trial=\{trials\.sales\} trialTerms=\{trialTerms\} \/>\s*<SalesPreview \/>/, "sales: preview = its header + the sample workspace");
   assert.match(sales, /if \(!enabled\) return <TenantConfigPage locale=\{locale\} section="sales" \/>;/, "sales: locked otherwise = today's tile");
   assert.match(sales, /<CampaignsPageClient isAdmin=\{isAdmin\} captureOn=\{captureMode\(\) === "on"\} \/>/, "sales owned: today's workspace");
@@ -301,7 +302,7 @@ assert.deepEqual(mergeSectionOrder(["voice"], ["prompt"]), ["voice", "prompt"]);
   assert.match(reception, /<ProductTrialNote trial=\{trials\.reception\} \/>\s*<TenantConfigPage locale=\{locale\} section="reception" products=\{\{ menu, trials \}\} \/>/, "owned: today's layout (a running trial's line above it); the checklist gets the same menu read");
   const connect = code("app/[locale]/dashboard/agent/page.tsx");
   // Connect decides through lib/connect-page-view.ts (pinned by connect-page-view.test.ts).
-  assert.match(connect, /\{ menu, notifyRequested, trials, trialTerms \}[\s\S]*?loadProductPage\(session\.user\.id\)[\s\S]*?connectPageView\(\{\s*menu: menu\.connect,/);
+  assert.match(connect, /\{ menu, notifyRequested, trials, trialTerms, moved \}[\s\S]*?loadProductPage\(session\.user\.id\)[\s\S]*?connectPageView\(\{\s*menu: menu\.connect,/);
   assert.match(code("app/[locale]/dashboard/agent/connect-view.tsx"), /<ProductPreviewHeader\s+entry="connect"\s+cta=\{view\.cta\}\s+notifyRequested=\{notifyRequested\}\s+notify=\{view\.notify\}\s+trial=\{trial\}\s+trialTerms=\{trialTerms\}[\s\S]*?<ConnectPreview asUserId=\{asUserId\} \/>/);
   const form = code("app/[locale]/dashboard/config-form.tsx");
   assert.match(form, /\{gridHeading && \(\s*<div className="mb-4">\s*<h2/, "the generic heading is switchable");

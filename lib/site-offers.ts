@@ -10,9 +10,10 @@
 //
 //   vox       → Connect only;
 //   leads     → sales only (no reception plan, no reception product, no Connect);
-//   reception → everything, as today. TODO("SITE11"): reception is narrowed
-//               (no Connect, no sales tile) at SITE11; until then a reception
-//               account may still hold Connect and sales (a pinned test).
+//   reception → everything, MINUS each family whose own site is live
+//               (SITE11, lib/sites-live.ts movedOffReception: SITES_LIVE
+//               naming vox drops "connect", naming leads drops "sales",
+//               independently). SITES_LIVE unset → everything, as before.
 //
 // Only NEW grants are refused. An account that already holds an offer its
 // site no longer allows (test data only) keeps reading it: entitlement and
@@ -23,13 +24,14 @@
 // changes.
 
 import { isSite, type Site } from "./sites";
+import { isMovedOffer, movedOffReception } from "./sites-live";
 import { entryOf, type Product, type ProductEntry } from "./product-values";
 
 /** A product family: the three dashboard entries (reception_multi is reception). */
 export type Offer = ProductEntry;
 
 export const SITE_OFFERS: Readonly<Record<Site, readonly Offer[]>> = Object.freeze({
-  // reception: everything today, narrowed at SITE11.
+  // reception: the BASE list; siteAllows takes away what has moved (SITE11).
   reception: Object.freeze(["reception", "sales", "connect"] as const),
   leads: Object.freeze(["sales"] as const),
   vox: Object.freeze(["connect"] as const),
@@ -42,9 +44,21 @@ function siteOf(raw: string | null | undefined): Site {
   return isSite(raw) ? raw : "reception";
 }
 
+type Env = Record<string, string | undefined>;
+
+/**
+ * The offers an account of this users.site may be GIVEN right now: the
+ * site's SITE_OFFERS, and for reception minus what has moved to a live
+ * sister site (SITE11).
+ */
+export function siteOffersNow(rawSite: string | null | undefined, env: Env = process.env): Offer[] {
+  const site = siteOf(rawSite);
+  return SITE_OFFERS[site].filter((o) => !(site === "reception" && isMovedOffer(o) && movedOffReception(o, env)));
+}
+
 /** Whether an account of this users.site may be GIVEN this offer (a new grant). */
-export function siteAllows(rawSite: string | null | undefined, offer: Offer): boolean {
-  return SITE_OFFERS[siteOf(rawSite)].includes(offer);
+export function siteAllows(rawSite: string | null | undefined, offer: Offer, env: Env = process.env): boolean {
+  return siteOffersNow(rawSite, env).includes(offer);
 }
 
 /** The family of a catalogue product (reception_multi → reception). */
@@ -63,9 +77,25 @@ export function offerOfPlan(planKey: string): Offer {
   return "reception";
 }
 
-/** Whether this account may be given every one of these products. */
-export function siteAllowsProducts(rawSite: string | null | undefined, products: readonly Product[]): boolean {
-  return products.every((p) => siteAllows(rawSite, offerOfProduct(p)));
+/**
+ * Whether this account may be given every one of these products.
+ * SITE11: `held` = the products the account ALREADY holds (its users.products
+ * record). A held product whose family moved off reception (Connect once vox
+ * is live, sales once leads is live) is not a new grant: re-ordering it (a
+ * renewal, a period change) passes. Only a reception account is concerned;
+ * every other refusal is unchanged. Omitted = [] (today's rule).
+ */
+export function siteAllowsProducts(
+  rawSite: string | null | undefined,
+  products: readonly Product[],
+  env: Env = process.env,
+  held: readonly Product[] = [],
+): boolean {
+  return products.every((p) => {
+    const offer = offerOfProduct(p);
+    if (siteAllows(rawSite, offer, env)) return true;
+    return held.includes(p) && siteOf(rawSite) === "reception" && isMovedOffer(offer) && movedOffReception(offer, env);
+  });
 }
 
 /**

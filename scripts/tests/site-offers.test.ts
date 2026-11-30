@@ -58,13 +58,19 @@ async function main() {
   assert.equal(siteAllowsProducts("leads", ["connect"]), false);
   console.log("ok: 1. the table (vox = Connect, leads = sales, reception = everything)");
 
-  // ── 2. The reverse is NOT built yet (SITE11) ─────────────────────────
-  // TODO("SITE11"): a reception account will no longer be given Connect (nor
-  // the sales tile). Until then this pins today's behaviour: it still can.
-  assert.equal(siteAllows("reception", "connect"), true, "SITE11: reception may still be given Connect today");
-  assert.equal(siteAllows("reception", "sales"), true, "SITE11: reception may still be given sales today");
+  // ── 2. Reception while SITES_LIVE names neither vox nor leads ──────────
+  // SITE11 narrows reception per live sister site (the 4 combinations are in
+  // scripts/tests/site11-reception-cleanup.test.ts). With the switch unset a
+  // reception account may still be given Connect and sales, as before.
+  assert.equal(process.env.SITES_LIVE, undefined, "this file runs with SITES_LIVE unset");
+  assert.equal(siteAllows("reception", "connect"), true, "SITES_LIVE unset: reception may still be given Connect");
+  assert.equal(siteAllows("reception", "sales"), true, "SITES_LIVE unset: reception may still be given sales");
   assert.equal(siteAllowsProducts("reception", ["reception", "connect", "sales"]), true);
-  console.log("ok: 2. the reverse pinned (reception may still hold Connect, until SITE11)");
+  const H = "reception=aitamara.example.com;leads=leads.example.com;vox=vox.example.com";
+  assert.equal(siteAllows("reception", "connect", { SITES_LIVE: "vox", SITE_HOSTS: H }), false, "vox live: reception is no longer given Connect");
+  assert.equal(siteAllows("reception", "sales", { SITES_LIVE: "leads", SITE_HOSTS: H }), false, "leads live: reception is no longer given sales");
+  assert.equal(siteAllows("reception", "connect", { SITES_LIVE: "vox" }), true, "vox live without a host (rule 9): not live");
+  console.log("ok: 2. reception keeps Connect + sales while SITES_LIVE is unset; each goes with its live site");
 
   // ── 3. The trial decision (tenant + admin POST, and `startable`) ─────
   const on = { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all" };
@@ -233,7 +239,8 @@ async function main() {
     const src = strip(read("lib/order-create.ts"));
     const fn = src.slice(src.indexOf("export async function createProductsOrder"));
     // SITE10: asked on the RAW (shape-validated) lines, before the leads selection.
-    const g = fn.search(/siteAllowsProducts\(user\.site, \[raw\.base, \.\.\.raw\.addons\]\)/);
+    // SITE11: with the env and the products the account already holds (a held moved product re-orders).
+    const g = fn.search(/siteAllowsProducts\(user\.site, \[raw\.base, \.\.\.raw\.addons\], env, held \? \[held\.base, \.\.\.held\.addons\] : \[\]\)/);
     assert.ok(g >= 0, "createProductsOrder asks the rule on every line");
     for (const e of [/pendingOverageFor\(/, /if \(preview\)/, /\.insert\(paymentOrders\)/, /createPaymentUrl\(/, /logEvent\(/]) {
       assert.ok(g < fn.search(e), `createProductsOrder: the rule runs before ${e}`);
@@ -246,7 +253,7 @@ async function main() {
     const src = strip(read("lib/product-trial-decision.ts"));
     const fn = src.slice(src.indexOf("export function trialStartDecision"));
     const first = fn.indexOf("if (");
-    assert.equal(fn.indexOf("if (account && !siteAllows(account.site, offerOfProduct(product)))"), first, "wrong_site is the decision's first refusal");
+    assert.equal(fn.indexOf("if (account && !siteAllows(account.site, offerOfProduct(product), env))"), first, "wrong_site is the decision's first refusal");
     const start = strip(read("lib/product-trials-start.ts"));
     assert.match(start, /site: users\.site/, "the POST's decision reads the account's site");
     assert.ok(start.indexOf("trialStartDecision(") < start.indexOf("await insertProductTrial("), "decided before the insert");

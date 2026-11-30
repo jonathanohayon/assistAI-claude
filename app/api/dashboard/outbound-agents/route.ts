@@ -2,7 +2,7 @@ import { desc, eq, inArray, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
-import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
+import { newCampaignSiteRefusal, outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
 import { outboundVoiceConfigAfterLegacy, outboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
 import { currentOutboundVoice, voiceForViewer } from "@/lib/voice/store";
@@ -62,6 +62,9 @@ export async function POST(req: NextRequest) {
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
   if (planGate) return planGate;
+  // SITE11 (VP): no new outbound agent on a reception account once leads is live.
+  const wrongSite = await newCampaignSiteRefusal(r.userId);
+  if (wrongSite) return wrongSite;
 
   // body optionnel : normalizeAgentFields applique des défauts sur tout.
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;

@@ -151,7 +151,7 @@ export type ConnectorsPageOptions = {
 export async function loadConnectorsPage(userId: string, opts: ConnectorsPageOptions = {}): Promise<ConnectorsPageView | null> {
   const env = opts.env ?? process.env;
   const [account] = await db
-    .select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, locale: users.locale })
+    .select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, locale: users.locale, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -173,7 +173,11 @@ export async function loadConnectorsPage(userId: string, opts: ConnectorsPageOpt
       // legacy card never comes back (the empty state instead).
       db.select({ id: connectors.id }).from(connectors).where(eq(connectors.userId, userId)).limit(1),
     ]);
-    const legacy = legacyConnectorView({ connectorRowCount: anyRow ? 1 : 0, toolsConfig: cfg?.toolsConfig ?? null, mainNumber }, env);
+    const legacy = legacyConnectorView(
+      // SITE11: the account decides whether the card is offered (legacyCardOffered).
+      { connectorRowCount: anyRow ? 1 : 0, toolsConfig: cfg?.toolsConfig ?? null, mainNumber, account: { site: account.site, role: account.role } },
+      env,
+    );
     views = legacy ? [legacy] : [];
     // What a first write converts (lib/connectors/materialize.ts): an ENABLED
     // derived card only. Since B7 the card also shows switched off (no conversion).

@@ -201,7 +201,7 @@ async function DashboardShell({
   // SITE10: the account's site decides the gates (a leads account holding
   // sales has its campaigns workspace) and the entries (leads: sales only).
   const nav = await accountProductNav(session.user.id, me?.role, features, me?.site);
-  const menuBlocks = navBlocks(resolveDoor(me?.door ?? null), nav.menu, null, nav.trials, me?.site);
+  const menuBlocks = navBlocks(resolveDoor(me?.door ?? null), nav.menu, null, nav.trials, me?.site, nav.moved);
 
   const t = await getTranslations({ locale, namespace: "Dashboard" });
 

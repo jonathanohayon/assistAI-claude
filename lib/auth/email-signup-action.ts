@@ -35,6 +35,8 @@ export async function emailSignupAction(
     ip: ctx.ip,
     door,
   });
+  // SITE11: a moved door → that site's sign-up, no account here.
+  if (!outcome.ok && outcome.error === "door_moved") return deps.redirect(outcome.redirect);
   if (!outcome.ok) return deps.redirect(signupErrorPath(ctx.locale, outcome.error, door));
   const { email } = outcome;
   const password = String(formData.get("password") ?? "");

@@ -20,7 +20,7 @@ export function leadsCampaignsAccess(
   return (
     account.site === "leads" &&
     siteOpen("leads", env) &&
-    siteAllows(account.site, "sales") &&
+    siteAllows(account.site, "sales", env) &&
     account.entries.includes("sales")
   );
 }
