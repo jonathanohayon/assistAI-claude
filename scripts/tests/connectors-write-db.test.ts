@@ -848,12 +848,20 @@ async function main() {
   as(EXTRA);
   const [extraFirst] = await rowsOf(EXTRA);
   assert.deepEqual((await get()).body.connectors.map((c) => c.deletable), [false], "owns connect: the first connector is kept");
+  // An admin via ?asUserId: the TARGET's ownership and lock (a non-admin owning connect → locked).
+  as(ADMIN);
+  assert.deepEqual((await get(EXTRA)).body.connectors.map((c) => c.deletable), [false], "admin via ?asUserId, target owns connect → the first is locked");
+  assert.deepEqual([(await del(extraFirst.id, EXTRA)).status], [409], "admin via ?asUserId, target owns connect → DELETE 409 first_connector_active");
+  as(EXTRA);
   assert.deepEqual([(await del(extraFirst.id)).status], [409], "owns connect: DELETE of the first → 409 first_connector_active");
   process.env.CLIENT_AGENT = "admin";
   assert.deepEqual((await get()).body.connectors.map((c) => c.deletable), [true], "CLIENT_AGENT closed for it: the first connector is deletable");
   process.env.CLIENT_AGENT = "all";
   await db.execute(sql`UPDATE users SET products = NULL WHERE id = ${EXTRA}`);
   assert.deepEqual((await get()).body.connectors.map((c) => c.deletable), [true], "grandfathered: the first connector is deletable");
+  as(ADMIN);
+  assert.deepEqual((await get(EXTRA)).body.connectors.map((c) => c.deletable), [true], "admin via ?asUserId, grandfathered target → the first is deletable");
+  as(EXTRA);
   assert.equal((await del(extraFirst.id)).status, 200, "grandfathered: DELETE of the first → 200");
   assert.deepEqual((await get()).body.connectors, [], "grandfathered: the connector is gone from the page (soft-deleted)");
 
@@ -861,6 +869,13 @@ async function main() {
   as(ADMIN2);
   const adminOwn = await post(ncBody("Admin own", "https://held.example.com/hook"));
   assert.equal(adminOwn.status, 201, `an admin-role account's own create → 201 (as today): ${adminOwn.text.slice(0, 120)}`);
+  // The admin's OWN account owns connect, yet its first connector is not locked
+  // (the lock protects the connector included in a CUSTOMER's plan): DELETE 200, live status.
+  const adminRows = await rowsOf(ADMIN2);
+  assert.equal(adminRows.length, 1, "the admin's account has exactly its first connector");
+  const [adminFirst] = adminRows;
+  assert.deepEqual((await get()).body.connectors.map((c) => c.deletable), [true], "admin's own account: the first connector is deletable");
+  assert.equal((await del(adminFirst.id)).status, 200, "admin's own account, status active: DELETE of the first → 200");
 
   // Unchanged: an account that LOST connect still tests / edits / deletes its rows.
   as(OWN);

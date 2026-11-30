@@ -19,7 +19,7 @@ import { join } from "node:path";
 
 import { ownsConnect, ownsConnectFromMenu } from "../../lib/connect-ownership";
 import { connectPageView, type ConnectPageInput } from "../../lib/connect-page-view";
-import { connectProductActive, connectorDeletable } from "../../lib/connectors/deletable";
+import { connectProductActive, connectorDeletable, firstConnectorLocked } from "../../lib/connectors/deletable";
 import { entitledProducts } from "../../lib/product-entitlement";
 import { menuFor } from "../../lib/product-gates";
 import { holdsEntry, type ProductEntryState } from "../../lib/product-menu";
@@ -93,9 +93,11 @@ for (const [accLabel, plan, products] of accounts) {
 
           // 3. The delete lock: the first connector is kept iff owned and the subscription is live.
           const active = connectProductActive({ ...account, activeTrials: activeTrialProducts(rows, NOW) }, accountIsAdmin, gate);
-          assert.equal(active, owns && status !== null && LIVE.includes(status), `deletable: ${label}`);
+          // Ownership is the same rule in all three; the LOCK is firstConnectorLocked: live AND owned AND not an admin-role account.
+          assert.equal(active, owns && status !== null && LIVE.includes(status) && !accountIsAdmin, `deletable: ${label}`);
+          assert.equal(active, firstConnectorLocked(status, owns, accountIsAdmin), `the lock is firstConnectorLocked: ${label}`);
           if (status !== null && LIVE.includes(status)) {
-            assert.equal(connectorDeletable({ derived: false, index: 0, productActive: active }), !owns, `first connector deletable iff not owned: ${label}`);
+            assert.equal(connectorDeletable({ derived: false, index: 0, productActive: active }), !owns || accountIsAdmin, `first connector deletable iff not owned or an admin account: ${label}`);
           }
           counts[owns ? "owned" : "notOwned"]++;
           cells++;
@@ -111,9 +113,28 @@ console.log(`ok: the three callers agree in every cell (${cells} cells: ${counts
 assert.equal(connectProductActive({ subscriptionPlan: "premium", subscriptionStatus: "active", products: null, activeTrials: ["connect"] }, false, true), true, "grandfathered + an active connect trial, gate open → active");
 assert.equal(connectProductActive({ subscriptionPlan: "premium", subscriptionStatus: "active", products: null }, false, true), false, "grandfathered, gate open → not active (first connector deletable)");
 assert.equal(connectProductActive({ subscriptionPlan: "premium", subscriptionStatus: "active", products: { base: "connect", addons: [] } }, false, false), false, "connect, gate closed → not active");
-assert.equal(connectProductActive({ subscriptionPlan: "premium", subscriptionStatus: "active", products: { base: "reception", addons: [] } }, true, true), true, "admin-role account, gate open → active");
+// The admin's OWN account (role admin): owns connect in all three callers, and its first connector is deletable.
+for (const products of [null, { base: "reception", addons: [] }, { base: "connect", addons: [] }]) {
+  for (const status of LIVE) {
+    const adminAccount = { subscriptionPlan: "premium", subscriptionStatus: status, products };
+    const gate = clientAgentEnabled(clientAgentMode({ CLIENT_AGENT: "all" }), true);
+    const e = entitledProducts(adminAccount);
+    const l = `admin's own account, products=${JSON.stringify(products)}, ${status}`;
+    assert.equal(ownsConnect(e, true, gate), true, `create: owns (${l})`);
+    assert.equal(connectPageView({ menu: menuFor(e, "admin", null, { CLIENT_AGENT: "all" }).connect, showClientAgent: gate, isAdmin: true }).kind, "brick", `page: owns (${l})`);
+    assert.equal(connectProductActive(adminAccount, true, gate), false, `deletable: not locked (${l})`);
+    assert.equal(connectorDeletable({ derived: false, index: 0, productActive: connectProductActive(adminAccount, true, gate) }), true, `first connector deletable (${l})`);
+  }
+}
+// An admin via ?asUserId: every input is the TARGET's (its role false here), never the admin's.
+const target = (products: unknown) => ({ subscriptionPlan: "premium", subscriptionStatus: "active", products });
+assert.equal(ownsConnect(entitledProducts(target({ base: "connect", addons: [] })), false, true), true, "asUserId, target owns connect → owned");
+assert.equal(connectProductActive(target({ base: "connect", addons: [] }), false, true), true, "asUserId, target owns connect → its first connector locked");
+assert.equal(ownsConnect(entitledProducts(target(null)), false, true), false, "asUserId, grandfathered target → not owned");
+assert.equal(connectProductActive(target(null), false, true), false, "asUserId, grandfathered target → its first connector deletable");
+assert.equal(connectProductActive(target({ base: "reception", addons: [] }), false, true), false, "asUserId, target without connect → deletable");
 assert.equal(entitledProducts({ subscriptionPlan: "premium", subscriptionStatus: "active", products: null }).entries.includes("connect"), false, "a grandfathered entitlement never lists connect");
-console.log("ok: connectProductActive spot checks (grandfathered refused, gate, admin)");
+console.log("ok: connectProductActive spot checks (grandfathered refused, gate, the admin's own account owns + deletable, asUserId follows the target)");
 
 // ── The connect page: byte-identical view ──────────────────────────────
 // The former inline rule of connectPageView (before this PR), verbatim.
@@ -151,8 +172,11 @@ has(write, "ownsConnect(entitlementOf(account, trials, new Date()), accountIsAdm
 assert.ok(!write.includes("holdsEntry"), "the create never asks holdsEntry directly");
 
 const del = src("lib/connectors/deletable.ts");
-has(del, "return ownsConnect(entitledProducts(input), accountIsAdmin, clientAgentGate);", "deletable asks the rule");
+has(del, "ownsConnect(entitledProducts(input), accountIsAdmin, clientAgentGate)", "deletable asks the rule");
 assert.ok(!del.includes('"grandfathered"') && !del.includes('includes("connect")'), "deletable: no grandfathered / entitlement logic of its own");
+has(del, "return firstConnectorLocked(input.subscriptionStatus, ownsConnect(", "connectProductActive is the named lock rule over ownsConnect");
+has(del, "/** Protects the connector included in a customer's plan. */", "the lock's one-line reason");
+assert.equal(del.split("ACTIVE_STATUSES.includes(").length - 1, 1, "deletable: the live-status check only in firstConnectorLocked");
 for (const f of ["lib/connectors/page.ts", "lib/connectors/write.ts"]) {
   has(src(f), "clientAgentEnabled(clientAgentMode(", `${f}: connectProductActive gets the account's CLIENT_AGENT result`);
 }
@@ -171,5 +195,9 @@ for (const f of [...walk("lib"), ...walk("app"), ...walk("components")]) {
   assert.ok(!/entries\.includes\(\s*"connect"\s*\)/.test(text), `${f}: no direct entitlement check for connect`);
   assert.ok(!/holdsEntry\([^)]*"connect"/.test(text), `${f}: no direct holdsEntry(connect) outside the rule`);
   assert.ok(!/source\s*===\s*"grandfathered"[^\n]*connect|connect[^\n]*source\s*===\s*"grandfathered"/.test(text), `${f}: no grandfathered logic for connect`);
+}
+for (const f of [...walk("lib"), ...walk("app"), ...walk("components")]) {
+  if (f === "lib/connectors/deletable.ts") continue;
+  assert.ok(!/first_connector_active[^\n]*(subscriptionStatus|role)|ACTIVE_STATUSES/.test(src(f)), `${f}: no other place decides the first-connector lock`);
 }
 console.log("ok: source guards (one rule; the page, the create and deletable ask it; no copy anywhere else)");

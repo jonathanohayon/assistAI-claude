@@ -110,13 +110,13 @@ for (const entries of subsets(PRODUCT_ENTRIES)) {
         if (record) {
           const input = { subscriptionPlan: "premium", subscriptionStatus: "active", products: record };
           assert.deepEqual(entitledProducts(input).entries, entries, `record reproduces the entries ${cell}`);
-          assert.equal(connectProductActive(input, isAdmin, connect), owns, `deletable ${cell}`);
+          assert.equal(connectProductActive(input, isAdmin, connect), owns && !isAdmin, `deletable: locked iff owned and not an admin account ${cell}`);
         } else {
           // No record = grandfathered: never holds connect (refused unless admin), the three agree too.
           const input = { subscriptionPlan: "premium", subscriptionStatus: "active", products: null };
           const g = ownsConnect(entitledProducts(input), isAdmin, connect);
           assert.equal(g, isAdmin && connect, `grandfathered ${cell}`);
-          assert.equal(connectProductActive(input, isAdmin, connect), g, `deletable grandfathered ${cell}`);
+          assert.equal(connectProductActive(input, isAdmin, connect), false, `deletable grandfathered: never locked ${cell}`);
         }
       }
     }
