@@ -4,7 +4,7 @@ export type SentMail = { from: string; to: string[]; subject: string; text?: str
 const g = globalThis as { __site8Mail?: SentMail[] };
 
 export class Resend {
-  constructor(_key: string) {}
+  // The constructor's key is ignored: nothing is ever sent.
   emails = {
     send: async (mail: SentMail) => {
       (g.__site8Mail ??= []).push(mail);
