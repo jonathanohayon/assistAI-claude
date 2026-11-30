@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { adminNumberAssignRefused, WRONG_SITE } from "@/lib/admin/account-site-rules";
 import { requireAdmin } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
@@ -44,12 +45,17 @@ export async function POST(req: NextRequest) {
 
   // Verify the target tenant exists.
   const [target] = await db
-    .select({ id: users.id })
+    .select({ id: users.id, site: users.site })
     .from(users)
     .where(eq(users.id, body.userId))
     .limit(1);
   if (!target) {
     return NextResponse.json({ error: "tenant introuvable" }, { status: 404 });
+  }
+  // SITE8: the ACCOUNT's site rules (lib/admin/account-site-rules.ts): a
+  // manual number is reception's; nothing is written for another site.
+  if (adminNumberAssignRefused(target.site)) {
+    return NextResponse.json(WRONG_SITE, { status: 409 });
   }
 
   try {

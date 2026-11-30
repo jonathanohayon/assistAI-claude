@@ -151,6 +151,9 @@ assert.equal(getTableConfig(users).uniqueConstraints.length, 0, "no unique const
 // SITE6 adds the /onboarding page (a vox / leads account never sees the
 // reception wizard; the provision route was already listed for SITE4).
 // SITE7 adds GET /api/dashboard/me (the session's own account, read-only).
+// SITE8 adds the admin console: the users list (its site column + filter),
+// the per-account header, and the admin routes whose rules or payloads
+// follow the account's site.
 const SITE4_SITE_READERS = new Set([
   "app/[locale]/onboarding/page.tsx",
   "app/api/cron/trial-cleanup/route.ts",
@@ -168,6 +171,15 @@ const SITE4_SITE_READERS = new Set([
   "lib/owner-digest-run.ts",
   "lib/renewal-reminder-deps.ts",
   "lib/usage-warnings-deps.ts",
+  "app/admin/users/[userId]/layout.tsx", // SITE8: the site badge of every per-account page
+  "app/api/admin/demo-user/route.ts", // SITE8: the home-page demo is a reception account
+  "app/api/admin/internal-restore-admin-google/route.ts", // SITE8: a manual number is reception's; payload site
+  "app/api/admin/internal-set-subscription/route.ts", // SITE8: payload site
+  "app/api/admin/internal-tenants-status/route.ts", // SITE8: payload site
+  "app/api/admin/numbers/route.ts", // SITE8: a manual number is reception's
+  "app/api/admin/users/[userId]/route.ts", // SITE8: payload site
+  "lib/admin/users-list.ts", // SITE8: the list's ?site= filter
+  "lib/finance/cost.ts", // SITE8: the finance tenants carry their site
 ]);
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

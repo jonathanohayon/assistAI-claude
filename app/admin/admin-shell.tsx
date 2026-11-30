@@ -19,6 +19,8 @@ import type {
 import type { PlanFeatureMatrix } from "@/lib/plan-features";
 import type { PlanPricingMap } from "@/lib/plan-pricing";
 import type { ProductNames } from "@/lib/product-values";
+import type { AdminUsersQuery } from "@/lib/admin/users-list";
+import type { Site } from "@/lib/sites";
 
 import { AdminTable } from "./admin-table";
 import { ApiTranscriptsExplorer } from "./api-transcripts-explorer";
@@ -67,6 +69,8 @@ type AdminTableRow = {
   subscriptionPlan: string;
   subscriptionStatus: string;
   createdAt: Date | string;
+  /** SITE8: the account's site (users.site). */
+  site: Site;
   numbers: Array<{ id: string; phoneNumber: string; label: string }>;
 };
 
@@ -85,7 +89,15 @@ export interface AdminShellProps {
   capabilitiesByPlan: CapabilitiesDirectiveByPlan;
   planFeatures: PlanFeatureMatrix;
   planPricing: PlanPricingMap;
+  /** Every account (tile summary, transcripts explorer). */
   rows: AdminTableRow[];
+  /** SITE8: the users list as filtered on the server (?site=, ?q=). */
+  listRows: AdminTableRow[];
+  listQuery: AdminUsersQuery;
+  /** SITE8: each site's label (lib/site-labels.ts), in French. */
+  siteLabels: Record<Site, string>;
+  /** The panel open on load ("users" when the list is filtered). */
+  initialTile?: "users" | null;
   currentUserId: string;
   /** The products' names: their one key each (DashboardNav.<entry>), in French (lib/product-names.ts). */
   productNames: ProductNames;
@@ -149,7 +161,7 @@ function useDnDReorder<T extends string>(
 const ADMIN_TILE_ORDER_KEY = "tamara.admin.tileOrder.v1";
 
 export function AdminShell(props: AdminShellProps) {
-  const [active, setActive] = useState<TileId | null>(null);
+  const [active, setActive] = useState<TileId | null>(props.initialTile ?? null);
 
   const tiles: ReadonlyArray<TileDef> = [
     {
@@ -497,7 +509,13 @@ export function AdminShell(props: AdminShellProps) {
               </div>
             )}
             {active === "users" && (
-              <AdminTable rows={props.rows} currentUserId={props.currentUserId} />
+              <AdminTable
+                rows={props.listRows}
+                totalCount={props.rows.length}
+                query={props.listQuery}
+                siteLabels={props.siteLabels}
+                currentUserId={props.currentUserId}
+              />
             )}
             {active === "finance" && <FinanceDashboard />}
             {active === "api-transcripts" && (
@@ -506,6 +524,7 @@ export function AdminShell(props: AdminShellProps) {
                   id: r.id,
                   email: r.email,
                   displayName: r.displayName,
+                  siteLabel: props.siteLabels[r.site],
                 }))}
               />
             )}

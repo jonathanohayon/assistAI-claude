@@ -9,6 +9,7 @@ import { signOut } from "@/auth";
 import { AuroraBackground } from "@/components/AuroraBackground";
 import { IdleWatcher } from "@/components/IdleWatcher";
 import { Logo } from "@/components/ui/Logo";
+import { SiteBadge } from "@/components/admin/SiteBadge";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { navBlocks } from "@/lib/dashboard-nav";
 import { db } from "@/lib/db";
@@ -20,6 +21,8 @@ import { accountProductNav } from "@/lib/product-gates";
 import { productNames } from "@/lib/product-names";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { getDemoUserId } from "@/lib/settings";
+import { siteLabel } from "@/lib/site-labels";
+import { accountSite } from "@/lib/site-url";
 
 import { CompanySheetResetControl } from "./CompanySheetResetControl";
 import { DemoAccountToggle } from "./DemoAccountToggle";
@@ -54,6 +57,7 @@ export default async function AdminTenantLayout({
       paidUntil: users.paidUntil,
       door: users.door,
       role: users.role,
+      site: users.site,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -92,6 +96,11 @@ export default async function AdminTenantLayout({
     !!target.paidUntil &&
     target.paidUntil.getFullYear() >= 2090;
 
+  // SITE8: the account's site, shown on every /admin/users/[userId]/* page;
+  // every action here follows THIS site, never the admin's host.
+  const site = accountSite(target.site);
+  const siteName = siteLabel(site, "fr");
+
   // The products' names: their one key each (DashboardNav.<entry>), in French.
   const names = await productNames("fr");
 
@@ -121,6 +130,7 @@ export default async function AdminTenantLayout({
               </Link>
             </div>
             <div className="flex items-center gap-3">
+              <SiteBadge site={site} label={siteName} />
               <span className="hidden text-xs text-[var(--color-muted-foreground)] sm:inline">
                 {target.email}
               </span>
@@ -142,7 +152,7 @@ export default async function AdminTenantLayout({
               <strong className="font-semibold">
                 {target.displayName || target.email}
               </strong>{" "}
-              · plan {planLabel} · statut {target.subscriptionStatus}
+              <SiteBadge site={site} label={siteName} /> · plan {planLabel} · statut {target.subscriptionStatus}
             </span>
             <div className="flex flex-wrap items-center gap-3">
               <PlanAccessControl

@@ -27,6 +27,8 @@ export interface CostBucket extends CategoryCost {
 export interface TenantCost {
   userId: string;
   email: string;
+  /** SITE8: the account's site. */
+  site: "reception" | "leads" | "vox";
   displayName: string;
   plan: string;
   cost: CategoryCost;

@@ -92,6 +92,7 @@ export async function POST(req: NextRequest) {
     .returning({
       id: users.id,
       email: users.email,
+      site: users.site,
       subscriptionStatus: users.subscriptionStatus,
       subscriptionPlan: users.subscriptionPlan,
       trialEndsAt: users.trialEndsAt,

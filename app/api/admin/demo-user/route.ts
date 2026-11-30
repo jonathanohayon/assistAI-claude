@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { adminDemoAccountRefused, WRONG_SITE } from "@/lib/admin/account-site-rules";
 import { requireAdmin } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -27,12 +28,15 @@ export async function POST(req: NextRequest) {
 
   if (userId) {
     const [target] = await db
-      .select({ id: users.id })
+      .select({ id: users.id, site: users.site })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
     if (!target)
       return NextResponse.json({ error: "user_not_found" }, { status: 404 });
+    // SITE8: the demo answers on reception's home page; never another site's account.
+    if (adminDemoAccountRefused(target.site))
+      return NextResponse.json(WRONG_SITE, { status: 409 });
   }
 
   await setDemoUserId(userId || null);
