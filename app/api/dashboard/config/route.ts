@@ -25,6 +25,7 @@ import { withoutToolsStore } from "@/lib/tools/store";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { connectorVoicesAfterEngineSwitch } from "@/lib/connectors/voice-engine-switch";
 import { mergeVoiceProfile } from "@/lib/voice-profile";
+import { engineLanguageSaveRefusal, stateAfter } from "@/lib/engine-language-save";
 
 export async function GET() {
   const guard = await requireSession();
@@ -296,6 +297,11 @@ export async function PUT(req: NextRequest) {
   }
   if (personaWrite) Object.assign(updates, personaWrite.updates);
   else updates.personaConfig = inboundPersonaAfterLegacy(current, updates);
+
+  // ENGINE × LANGUAGE (VP rule): a changed language / voice language / engine
+  // the account's effective engine can't speak → refused, nothing written.
+  const languageRefusal = await engineLanguageSaveRefusal(guard.userId, current, stateAfter(current, updates), isAdmin);
+  if (languageRefusal) return NextResponse.json(languageRefusal.body, { status: languageRefusal.status });
 
   // Verified numbers (N1): a NEW owner WhatsApp / transfer number is recorded
   // unconfirmed (same value: kept; empty: cleared; omitted: untouched).

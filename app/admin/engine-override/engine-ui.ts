@@ -52,7 +52,17 @@ export type ProductEngineOptions = { honoured?: unknown; options: EngineOption[]
 export type CatalogueEngineData = {
   engineOverrides: Record<Product, EngineOverride | null>;
   engineOptions: Record<Product, ProductEngineOptions>;
+  /** ENGINE × LANGUAGE: accounts that fall back on language with these overrides (computed server side). */
+  wouldFallBack?: number;
 };
+
+/** The admin line for wouldFallBack (null = nothing to say). */
+export function wouldFallBackLine(n: number | undefined): string | null {
+  if (!n) return null;
+  return n === 1
+    ? "1 compte passe à l'appel sur un autre moteur : son moteur ne parle pas sa langue (une alerte admin par jour)."
+    : `${n} comptes passent à l'appel sur un autre moteur : leur moteur ne parle pas leur langue (une alerte admin par jour et par compte).`;
+}
 
 export type EngineSource = "client" | "product" | "default";
 export type IgnoredChoice = {
@@ -63,6 +73,8 @@ export type ResolvedRow = {
   language: string;
   resolved: { engine: RealtimeProvider; model: string; source: EngineSource };
   ignored?: IgnoredChoice;
+  /** ENGINE × LANGUAGE: the decided engine doesn't speak the language ("applied" = resolved is the fallback). */
+  languageFallback?: "applied" | "none";
   costPerMinUsd: number | null;
 };
 export type BannerProduct =
@@ -162,9 +174,15 @@ export function languageWarning(missing: readonly string[], scope: "product" | "
 }
 
 /** The server's own `ignored` flag, in plain French. */
-export function ignoredLine(ig: IgnoredChoice | undefined, language: string): string | null {
+export function ignoredLine(ig: IgnoredChoice | undefined, language: string, languageFallback?: "applied" | "none"): string | null {
   if (!ig) return null;
   const what = engineChoiceLabel(ig.wanted.engine, ig.wanted.model);
+  if (languageFallback === "applied") {
+    return `Le moteur ${what} ne parle pas ${languageName(language)} : les appels passent sur le moteur ci-dessus (ordre fixe OpenAI, Gemini, Grok). Une alerte admin par jour.`;
+  }
+  if (languageFallback === "none") {
+    return `Le moteur ${what} ne parle pas ${languageName(language)} et aucun moteur ne la parle : l'appel garde ce moteur. Une alerte admin par jour.`;
+  }
   return ig.reason === "language"
     ? `Moteur imposé ignoré (${what}) : il ne parle pas ${languageName(language)}. Une alerte admin est levée à l'appel.`
     : `Moteur imposé ignoré (${what}) : ${NOT_HONOURED_LINE}`;

@@ -16,7 +16,7 @@
 // i.e. today's bytes, plus ONE deduplicated admin alert per product family
 // per day. The engine speaking the language → nothing changes, nothing alerts.
 
-import type { CallPath, EngineSourceForCall } from "@/lib/engine-override";
+import type { CallPath } from "@/lib/engine-override";
 import type { DecideDeps, EngineAlert } from "@/lib/engine-override-load";
 import { languageGuard, type LanguageGuard } from "@/lib/engine-language-guard";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
@@ -133,19 +133,4 @@ export async function guardCallLanguageSafely(input: CallLanguageGuardInput): Pr
     }
     return { voice: input.voice, guard: { kind: "failed" } };
   }
-}
-
-/**
- * The admin banner's view of the same rule (GET /api/admin/users/[userId]/engine):
- * the decided engine, moved to the language fallback when it does not speak
- * the language. Same pure languageGuard as the call; no alert.
- */
-export function bannerWithLanguageFallback<T extends { engine: string; model: string; source: EngineSourceForCall }>(
-  resolved: T,
-  g: LanguageGuard,
-): { resolved: T | (Omit<T, "engine" | "model"> & { engine: string; model: string }); languageIgnored?: { reason: "language"; wanted: { source: EngineSourceForCall; engine: string; model: string } }; noLanguageFallback?: true } {
-  if (g.kind === "speaks") return { resolved };
-  const languageIgnored = { reason: "language" as const, wanted: { source: resolved.source, ...g.ignored.wanted } };
-  if (g.kind === "none") return { resolved, languageIgnored, noLanguageFallback: true };
-  return { resolved: { ...resolved, engine: g.engine, model: g.model }, languageIgnored };
 }

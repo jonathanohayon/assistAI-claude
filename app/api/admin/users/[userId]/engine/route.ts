@@ -6,6 +6,9 @@ import { db } from "@/lib/db";
 import { agentConfigs, outboundAgents, users } from "@/lib/db/schema";
 import { decideInboundEngine, decideSalesEngine, getClientSalesOverride, NO_ENGINE_ALERT } from "@/lib/engine-override-load";
 import { parseEngineOverride, salesOverrideWrite, type EngineForCall } from "@/lib/engine-override";
+import { languageGuard } from "@/lib/engine-language-guard";
+import { getEngineLanguages } from "@/lib/engine-languages-storage";
+import { honouredOptions } from "@/lib/engine-resolve";
 import { perMinuteUsdFor } from "@/lib/finance/rates";
 import { getCostRates } from "@/lib/finance/rates-storage";
 import { accountProducts } from "@/lib/products";
@@ -21,7 +24,10 @@ import { outboundModel } from "@/lib/voice/serve";
 //
 // Response: { userId, salesOverride, products: [{ entry, product, language, resolved, ignored?, costPerMinUsd, byLanguage? }] }
 //   resolved  { engine, model, source: "client" | "product" | "default" } | null (connect: not resolved here)
-//   ignored   { reason: "language" | "not_honoured", wanted: { source, engine, model } } — the override skipped
+//   ignored   { reason: "language" | "not_honoured", wanted: { source, engine, model } } — the override skipped,
+//             or (reason "language") the decided engine that does not speak the language: `resolved` is then the
+//             language fallback the call runs on (lib/engine-language-guard.ts)
+//   languageFallback  "applied" (resolved = the fallback engine) | "none" (no engine of the order speaks it: today's kept)
 //   costPerMinUsd  the per-minute rate card value for the resolved engine/model, null = unknown
 //   byLanguage     sales only, when the account's outbound agents speak several languages: one row per language
 //   salesOverride  { engine, model } | null — users.sales_engine_override (ranked above the sales
@@ -36,7 +42,8 @@ import { outboundModel } from "@/lib/voice/serve";
 type Row = {
   language: string;
   resolved: { engine: string; model: string; source: string };
-  ignored?: EngineForCall["ignored"];
+  ignored?: EngineForCall["ignored"] | { reason: "language"; wanted: { source: string; engine: string; model: string } };
+  languageFallback?: "applied" | "none";
   costPerMinUsd: number | null;
 };
 
@@ -50,12 +57,28 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
   const ent = await accountProducts(userId);
   const products: Product[] = ent.base ? [ent.base, ...ent.addons] : [...ent.addons];
   const rates = await getCostRates();
-  const row = (language: string, d: EngineForCall): Row => ({
-    language,
-    resolved: { engine: d.engine, model: d.model, source: d.source },
-    ...(d.ignored ? { ignored: d.ignored } : {}),
-    costPerMinUsd: perMinuteUsdFor(rates, d.engine, d.model),
-  });
+  const languages = await getEngineLanguages();
+  // ENGINE × LANGUAGE: the SAME pure guard as the call. The decided engine
+  // doesn't speak the language → the fallback engine is shown, with
+  // `ignored.reason: "language"` (noLanguageFallback: no engine speaks it).
+  const row = (language: string, d: EngineForCall, product: Product, openaiModel: string): Row => {
+    const g = languageGuard({ engine: d.engine, model: d.model, openaiModel, language, languages, honoured: honouredOptions(product) });
+    const engine = g.kind === "fallback" ? g.engine : d.engine;
+    const model = g.kind === "fallback" ? g.model : d.model;
+    return {
+      language,
+      resolved: { engine, model, source: d.source },
+      ...(g.kind !== "speaks"
+        ? {
+            ignored: { reason: "language" as const, wanted: { source: d.source, ...g.ignored.wanted } },
+            languageFallback: g.kind === "fallback" ? ("applied" as const) : ("none" as const),
+          }
+        : d.ignored
+          ? { ignored: d.ignored }
+          : {}),
+      costPerMinUsd: perMinuteUsdFor(rates, engine, model),
+    };
+  };
 
   const out: Array<{ entry: ProductEntry; product: Product } & (Row | { resolved: null; costPerMinUsd: null }) & { byLanguage?: Row[] }> = [];
   for (const product of products) {
@@ -68,7 +91,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
         .limit(1);
       const config = cfg ?? { realtimeProvider: null, model: "gpt-realtime-2", primaryLanguage: "fr" };
       const { decision } = await decideInboundEngine(userId, config, NO_ENGINE_ALERT);
-      out.push({ entry, product, ...row(config.primaryLanguage || "fr", decision) });
+      out.push({ entry, product, ...row(config.primaryLanguage || "fr", decision, product, config.model || "gpt-realtime-2") });
     } else if (product === "sales") {
       // The call path uses each agent's language (fallback "fr", as campaign.ts).
       const agents = await db.select({ language: outboundAgents.language }).from(outboundAgents).where(eq(outboundAgents.userId, userId));
@@ -79,7 +102,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
       const rows: Row[] = [];
       for (const l of langs) {
         const { decision } = await decideSalesEngine("campaign", userId, l, { engine: "openai", model: outboundModel() }, NO_ENGINE_ALERT);
-        rows.push(row(l, decision));
+        rows.push(row(l, decision, "sales", outboundModel()));
       }
       out.push({ entry, product, ...rows[0]!, ...(rows.length > 1 ? { byLanguage: rows } : {}) });
     } else {
