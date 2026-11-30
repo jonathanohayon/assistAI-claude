@@ -10,7 +10,8 @@ import { engineVoices } from "../../lib/voice/catalogue";
 import { tenantVoiceChoice } from "../../lib/voice/choice";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 import { engineSamplePlan } from "../../lib/voice/engine-samples";
-import { samplePlan } from "../../lib/voice/samples";
+import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
+import { defaultEngineSamplePlan } from "../../lib/voice/sample-plans";
 import { SAMPLE_TOTALS, sampleEngineOf } from "../../components/bricks/voice/VoiceAdminFields";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
@@ -89,9 +90,10 @@ const choice: ServedVoiceChoice = {
 
 // 7. Generate samples per engine: the screen's totals are the server's plans; keys sorted by engine
 {
-  assert.deepEqual(SAMPLE_TOTALS, { openai: samplePlan().length, gemini: engineSamplePlan("gemini").length, xai: engineSamplePlan("xai").length });
-  for (const e of ["gemini", "xai"] as const) for (const k of engineSamplePlan(e)) assert.equal(sampleEngineOf(k.voiceId), e);
-  for (const k of samplePlan()) assert.equal(sampleEngineOf(k.voiceId), "openai");
+  const T = DEFAULT_ENGINE_LANGUAGES;
+  assert.deepEqual(SAMPLE_TOTALS, { openai: defaultEngineSamplePlan(T).length, gemini: engineSamplePlan("gemini", T).length, xai: engineSamplePlan("xai", T).length });
+  for (const e of ["gemini", "xai"] as const) for (const k of engineSamplePlan(e, T)) assert.equal(sampleEngineOf(k.voiceId), e);
+  for (const k of defaultEngineSamplePlan(T)) assert.equal(sampleEngineOf(k.voiceId), "openai");
   const src = read("components/bricks/voice/VoiceAdminFields.tsx");
   assert.match(src, /engine === "openai" \? "" : `&engine=\$\{engine\}`/, "OpenAI = the endpoint's default");
   assert.match(src, /order\.map\(\(e\) => \(\s*<GenerateSamples key=\{e\} engine=\{e\}/, "one button per engine");

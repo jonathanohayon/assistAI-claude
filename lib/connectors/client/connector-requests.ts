@@ -48,6 +48,8 @@ export type ConnectorPatchBody = {
   enabled?: boolean;
   rotateSecret?: boolean;
   acknowledgeLegacyConversion?: boolean;
+  /** V6: the picked voice option's id (#483). */
+  voiceConfig?: { voiceId: string };
 };
 
 export type PatchResult =

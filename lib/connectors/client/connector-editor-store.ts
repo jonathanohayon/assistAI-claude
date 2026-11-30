@@ -32,9 +32,19 @@ export type EditableConnector = Pick<
   "id" | "name" | "mode" | "enabled" | "derived" | "secretSet" | "state" | "setupIssue" | "lastTestAt" | "lastTestOk"
 >;
 
-export type ConnectorDraft = { name: string; url: string; mode: ConnectorMode };
+export type ConnectorDraft = { name: string; url: string; mode: ConnectorMode; voiceId: string };
 
-export const draftOf = (c: Pick<EditableConnector, "name" | "mode">): ConnectorDraft => ({ name: c.name, url: "", mode: c.mode });
+/**
+ * V6: `saved` = what the server read back (B7's GET [id]: the customer's own
+ * saved address; #483's voiceChoice.current). Absent → "" (an empty address
+ * field keeps the stored one; no voice picked).
+ */
+export const draftOf = (c: Pick<EditableConnector, "name" | "mode">, saved: { url?: string; voiceId?: string } = {}): ConnectorDraft => ({
+  name: c.name,
+  url: saved.url ?? "",
+  mode: c.mode,
+  voiceId: saved.voiceId ?? "",
+});
 
 /** The client-side check before a save (the server checks again). */
 export type DraftProblem = "name";
@@ -46,12 +56,14 @@ export function draftProblem(d: ConnectorDraft, derived: boolean): DraftProblem 
   return n === "" || n.length > CONNECTOR_NAME_MAX ? "name" : null;
 }
 
-/** Only what changed; null = nothing to send. `url` "" = kept (never sent). */
+/** Only what changed; null = nothing to send. `url` "" or unchanged = kept (never sent). */
 export function patchBodyOf(base: ConnectorDraft, d: ConnectorDraft, derived: boolean): ConnectorPatchBody | null {
   const body: ConnectorPatchBody = {};
   if (d.name.trim() !== base.name.trim() && d.name.trim() !== "") body.name = d.name.trim();
-  if (d.url.trim() !== "") body.url = d.url.trim();
+  if (d.url.trim() !== "" && d.url.trim() !== base.url.trim()) body.url = d.url.trim();
   if (d.mode !== base.mode) body.mode = d.mode;
+  // The voice: the picked option's id (#483), only when it changed.
+  if (d.voiceId !== "" && d.voiceId !== base.voiceId) body.voiceConfig = { voiceId: d.voiceId };
   if (!Object.keys(body).length) return null;
   return derived ? { ...body, acknowledgeLegacyConversion: true } : body;
 }
@@ -82,17 +94,19 @@ export type ConnectorEditorInput = {
   onConverted?: (id: string) => void;
   /** After a successful soft delete, with the server's word on the number. */
   onDeleted?: (numberKept: boolean | undefined) => void;
+  /** V6: what the server read back (B7's saved address, #483's current voice). */
+  saved?: { url?: string; voiceId?: string };
 };
 
 export type ConnectorEditorHandlers = Pick<ConnectorEditorInput, "onConverted" | "onDeleted">;
 
-export function createConnectorEditor({ connector, writable, fetchImpl, ...initialHandlers }: ConnectorEditorInput) {
+export function createConnectorEditor({ connector, writable, fetchImpl, saved, ...initialHandlers }: ConnectorEditorInput) {
   const req = connectorRequests(fetchImpl);
   let handlers: ConnectorEditorHandlers = initialHandlers;
   let state: ConnectorEditorState = {
     connector,
-    base: draftOf(connector),
-    draft: draftOf(connector),
+    base: draftOf(connector, saved),
+    draft: draftOf(connector, saved),
     dirty: false,
     busy: false,
     status: null,
@@ -105,7 +119,11 @@ export function createConnectorEditor({ connector, writable, fetchImpl, ...initi
   const listeners = new Set<() => void>();
   const set = (patch: Partial<ConnectorEditorState>) => {
     const next = { ...state, ...patch };
-    next.dirty = next.draft.name !== next.base.name || next.draft.url.trim() !== "" || next.draft.mode !== next.base.mode;
+    next.dirty =
+      next.draft.name !== next.base.name ||
+      (next.draft.url.trim() !== "" && next.draft.url.trim() !== next.base.url.trim()) ||
+      next.draft.mode !== next.base.mode ||
+      (next.draft.voiceId !== "" && next.draft.voiceId !== next.base.voiceId);
     state = next;
     listeners.forEach((l) => l());
   };
@@ -146,6 +164,7 @@ export function createConnectorEditor({ connector, writable, fetchImpl, ...initi
     setName: (name: string) => change({ name }),
     setUrl: (url: string) => change({ url }),
     setMode: (mode: ConnectorMode) => change({ mode }),
+    setVoice: (voiceId: string) => change({ voiceId }),
     async save() {
       if (!writable || state.busy) return;
       const problem = draftProblem(state.draft, state.connector.derived);
@@ -155,7 +174,8 @@ export function createConnectorEditor({ connector, writable, fetchImpl, ...initi
       set({ busy: true, status: null });
       const r = await send(body);
       if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
-      const next = r.connector ? draftOf(r.connector) : { ...state.draft, url: "" };
+      // What was just saved becomes the base (the address stays shown).
+      const next: ConnectorDraft = { ...state.draft, url: state.draft.url.trim(), name: r.connector?.name ?? state.draft.name, mode: r.connector?.mode ?? state.draft.mode };
       set({ busy: false, base: next, draft: next, status: { kind: "saved" } });
     },
     async setEnabled(enabled: boolean) {

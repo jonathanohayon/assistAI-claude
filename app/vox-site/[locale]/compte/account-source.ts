@@ -19,7 +19,8 @@ import { voxAgentsView, type VoxAccess, type VoxAgentsView } from "@/components/
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 import { connectorsWriteAllowed, connectorsWriteMode } from "@/lib/connectors/write-switch";
-import type { ConnectorsPageView } from "@/lib/connectors/types";
+import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types";
+import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 type Env = Record<string, string | undefined>;
@@ -31,20 +32,31 @@ export type VoxAccountDeps = {
   isAdmin: () => Promise<boolean>;
   /** The account's connectors page (GET /api/dashboard/connectors's reader). */
   loadPage: (userId: string) => Promise<ConnectorsPageView | null>;
+  /** V6: one connector with its saved address (GET …/connectors/[id]'s reader, B7). Absent → null. */
+  loadDetail?: (userId: string, id: string) => Promise<ConnectorDetail | null>;
+  /** V6: the voice choice (#483): a connector's own (id), or the account's (null, the wizard). Absent → null. */
+  loadVoiceChoice?: (userId: string, connectorId: string | null) => Promise<TenantVoiceChoice | null>;
   env: Env;
 };
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
-  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }] = await Promise.all([
+  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }] = await Promise.all([
     import("@/auth"),
     import("@/lib/api/auth-guards"),
     import("@/lib/connectors/page"),
+    import("@/lib/connectors/detail"),
+    import("@/lib/connectors/voice-choice"),
   ]);
   return {
     userId: async () => (await auth())?.user?.id ?? null,
     isAdmin: sessionIsAdmin,
     loadPage: (id) => loadConnectorsPage(id),
+    loadDetail: (userId, id) => loadConnectorDetail(userId, id),
+    loadVoiceChoice: async (userId, connectorId) => {
+      const admin = await sessionIsAdmin();
+      return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
+    },
     env: process.env,
   };
 }
@@ -63,7 +75,7 @@ export async function requireVoxAccount(locale: VoxLocale, deps: Pick<VoxAccount
   return id;
 }
 
-export type VoxAccountData = { access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
+export type VoxAccountData = { userId: string; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
@@ -71,5 +83,5 @@ export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): P
   const [page, isAdmin] = await Promise.all([deps.loadPage(userId), deps.isAdmin()]);
   if (!page) redirect(voxHref(locale, "login"));
   const access = voxAccess(deps.env, isAdmin);
-  return { access, page, view: voxAgentsView(page, access) };
+  return { userId, access, page, view: voxAgentsView(page, access) };
 }

@@ -11,7 +11,9 @@ import {
   markSampleMissing,
   sampleFor,
 } from "../../components/bricks/voice/voice-samples-store";
-import { samplePlan, sampleUrl, versionedSampleUrl, VOICE_SAMPLE_VERSION } from "../../lib/voice/samples";
+import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
+import { defaultEngineSamplePlan } from "../../lib/voice/sample-plans";
+import { sampleUrl, versionedSampleUrl, VOICE_SAMPLE_VERSION } from "../../lib/voice/samples";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -49,6 +51,7 @@ async function main() {
   }
 
   // generation loop: runs until all exist, reports progress, safe to re-click
+  const samplePlan = () => defaultEngineSamplePlan(DEFAULT_ENGINE_LANGUAGES);
   const TOTAL = samplePlan().length;
   assert.equal(TOTAL, 72);
   const keyOf = (k: { voiceId: string; style: string; language: string }) => `${k.voiceId}/${k.style}/${k.language}`;
