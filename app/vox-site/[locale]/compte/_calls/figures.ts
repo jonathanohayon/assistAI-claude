@@ -23,14 +23,24 @@
 import type { VoxLocale } from "@/components/vox/locales";
 import {
   AGENT_METHOD,
+  AGENT_METHOD_FR,
   FIRST_SOUND_METHOD,
+  FIRST_SOUND_METHOD_FR,
   REPLY_METHOD,
+  REPLY_METHOD_FR,
   type CallResponseSummary,
   type CallResponseTimes,
 } from "@/lib/calls/turn-metrics-shared";
 
-/** The method strings shown with each figure: the shared constants, as is. */
-export const CALL_METHODS = { reply: REPLY_METHOD, agent: AGENT_METHOD, firstSound: FIRST_SOUND_METHOD } as const;
+/** The method strings shown with each figure, per locale: the shared constants, as is. */
+export const CALL_METHODS = {
+  fr: { reply: REPLY_METHOD_FR, agent: AGENT_METHOD_FR, firstSound: FIRST_SOUND_METHOD_FR },
+  en: { reply: REPLY_METHOD, agent: AGENT_METHOD, firstSound: FIRST_SOUND_METHOD },
+} as const satisfies Record<VoxLocale, { reply: string; agent: string; firstSound: string }>;
+
+export function callMethods(locale: VoxLocale) {
+  return CALL_METHODS[locale];
+}
 
 /**
  * Milliseconds → hundredths of a second, ROUNDED UP (ceil), integer math
@@ -79,7 +89,11 @@ export function callNotes(s: NoteCounts, discarded?: number): CallNote[] {
   return out;
 }
 
-/** One p50 / max pair as measured, with its count and its method. */
+/**
+ * One p50 / max pair as measured, with its count and its method. The p50 is
+ * ALWAYS drawn with its count beside it; at 0 measured turns neither p50 nor
+ * max is drawn, only "aucun tour mesuré ({total} tours)".
+ */
 export type FigurePair = {
   p50: string | null;
   max: string | null;
@@ -99,7 +113,7 @@ export function listFigures(s: CallResponseSummary | null, locale: VoxLocale): L
       max: formatSeconds(s.maxReplyMs, locale),
       measured: s.measuredReplyTurns,
       total: s.totalTurns,
-      method: CALL_METHODS.reply,
+      method: CALL_METHODS[locale].reply,
     },
     // callerTurnsDiscarded is not in the list row (detail only).
     notes: callNotes(s),
@@ -118,7 +132,12 @@ export type TurnView = {
 
 export type DetailFigures = {
   reply: FigurePair;
-  agent: FigurePair & { timedOut: number };
+  /**
+   * timedOut: agentTimedOutTurns (shown when > 0). ONE red signal per fact:
+   * when a listed turn already carries the red "délai dépassé" pill, this
+   * line is neutral; red only when no timed-out turn is listed (beyond 50).
+   */
+  agent: FigurePair & { timedOut: CallNote | null };
   /** Only when measuredFirstSoundTurns > 0: p50 / max over those turns only. */
   firstSound: FigurePair | null;
   notes: CallNote[];
@@ -135,15 +154,18 @@ export function detailFigures(rt: CallResponseTimes | null, locale: VoxLocale): 
       max: formatSeconds(rt.maxReplyMs, locale),
       measured: rt.measuredReplyTurns,
       total: rt.totalTurns,
-      method: CALL_METHODS.reply,
+      method: CALL_METHODS[locale].reply,
     },
     agent: {
       p50: formatSeconds(rt.p50AgentMs, locale),
       max: formatSeconds(rt.maxAgentMs, locale),
       measured: rt.measuredAgentTurns,
       total: rt.totalTurns,
-      method: CALL_METHODS.agent,
-      timedOut: rt.agentTimedOutTurns,
+      method: CALL_METHODS[locale].agent,
+      timedOut:
+        rt.agentTimedOutTurns > 0
+          ? { key: "timedOut", n: rt.agentTimedOutTurns, tone: rt.turns.some((t) => t.agentTimedOut === true) ? "neutral" : "red" }
+          : null,
     },
     firstSound:
       rt.measuredFirstSoundTurns > 0
@@ -152,7 +174,7 @@ export function detailFigures(rt: CallResponseTimes | null, locale: VoxLocale): 
             max: formatSeconds(rt.maxFirstSoundMs, locale),
             measured: rt.measuredFirstSoundTurns,
             total: null,
-            method: CALL_METHODS.firstSound,
+            method: CALL_METHODS[locale].firstSound,
           }
         : null,
     notes: callNotes(rt, rt.callerTurnsDiscarded),

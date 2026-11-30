@@ -29,8 +29,9 @@
       "p50": "p50",
       "max": "max",
       "notMeasured": "not measured",
-      "measuredOf": "p50 over {measured, plural, one {# measured turn} other {# measured turns}} / {total}",
-      "firstSoundOf": "p50 over {measured, plural, one {# turn with a waiting phrase} other {# turns with a waiting phrase}}",
+      "over": "over {measured, plural, one {# measured turn} other {# measured turns}} / {total}",
+      "firstSoundOver": "over {measured, plural, one {# turn with a waiting phrase} other {# turns with a waiting phrase}}",
+      "noneMeasured": "no measured turn ({total, plural, one {# turn} other {# turns}})",
       "method": "Method"
     },
     "notes": {

@@ -73,40 +73,54 @@ function Notes({ notes, t }: { notes: CallNote[]; t: VoxCallsT }) {
 function Method({ method, t }: { method: string; t: VoxCallsT }) {
   return (
     <small className="vx-calls__method">
-      <span>{t("figures.method")}</span> <span lang="en">{method}</span>
+      <span>{t("figures.method")}</span> <span>{method}</span>
     </small>
   );
 }
 
 /** p50 / max + the measured count (+ notes). `ofKey`: the count's wording. */
+/**
+ * p50 / max + the measured count (+ notes). The p50 always carries its
+ * count BESIDE it, in the same group ("p50 1,37 s sur 5 tours mesurés / 7");
+ * at 0 measured turns, no p50 / max at all: "aucun tour mesuré ({total} tours)".
+ * `ofKey`: the count's wording (reply / agent, or first sound).
+ */
 function Pair({
   pair,
   t,
-  ofKey = "measuredOf",
+  ofKey = "over",
   notes = [],
   method = true,
   extra,
 }: {
   pair: FigurePair;
   t: VoxCallsT;
-  ofKey?: "measuredOf" | "firstSoundOf";
+  ofKey?: "over" | "firstSoundOver";
   notes?: CallNote[];
   method?: boolean;
   extra?: ReactNode;
 }) {
   return (
     <div className="vx-calls__pair">
-      <p className="vx-calls__figs">
-        <span className="vx-calls__fig">
-          <span className="vx-calls__k">{t("figures.p50")}</span> <Fig value={pair.p50} t={t} />
-        </span>
-        <span className="vx-calls__fig">
-          <span className="vx-calls__k">{t("figures.max")}</span> <Fig value={pair.max} t={t} />
-        </span>
-      </p>
-      <p className="vx-calls__count" data-count={ofKey}>
-        {ofKey === "measuredOf" ? t("figures.measuredOf", { measured: pair.measured, total: pair.total ?? 0 }) : t("figures.firstSoundOf", { measured: pair.measured })}
-      </p>
+      {pair.measured > 0 ? (
+        <p className="vx-calls__figs">
+          <span className="vx-calls__fig vx-calls__fig--p50" data-p50>
+            <span className="vx-calls__k">{t("figures.p50")}</span> <Fig value={pair.p50} t={t} />{" "}
+            <span className="vx-calls__count" data-count={ofKey}>
+              {ofKey === "over" ? t("figures.over", { measured: pair.measured, total: pair.total ?? 0 }) : t("figures.firstSoundOver", { measured: pair.measured })}
+            </span>
+          </span>
+          <span className="vx-calls__fig">
+            <span className="vx-calls__k">{t("figures.max")}</span> <Fig value={pair.max} t={t} />
+          </span>
+        </p>
+      ) : (
+        <p className="vx-calls__figs">
+          <span className="vx-calls__none" data-figure="none" data-count="none">
+            {t("figures.noneMeasured", { total: pair.total ?? 0 })}
+          </span>
+        </p>
+      )}
       <Notes notes={notes} t={t} />
       {extra}
       {method ? <Method method={pair.method} t={t} /> : null}
@@ -222,7 +236,7 @@ export function CallLog({
             </tbody>
           </table>
           <FigureCaption label={t("figures.method")}>
-            <span lang="en">{CALL_METHODS.reply}</span>
+            <span>{CALL_METHODS[locale].reply}</span>
           </FigureCaption>
         </figure>
       )}
@@ -312,11 +326,11 @@ export function CallDetail({
                   <Pair
                     pair={f.agent}
                     t={t}
-                    extra={f.agent.timedOut > 0 ? <Notes notes={[{ key: "timedOut", n: f.agent.timedOut, tone: "red" }]} t={t} /> : null}
+                    extra={f.agent.timedOut ? <Notes notes={[f.agent.timedOut]} t={t} /> : null}
                   />
                 ),
               },
-              ...(f.firstSound ? [{ key: t("detail.firstSound"), value: <Pair pair={f.firstSound} t={t} ofKey="firstSoundOf" /> }] : []),
+              ...(f.firstSound ? [{ key: t("detail.firstSound"), value: <Pair pair={f.firstSound} t={t} ofKey="firstSoundOver" /> }] : []),
             ]}
           />
         ) : (
@@ -358,14 +372,14 @@ export function CallDetail({
             <figcaption className="vx-cap vx-calls__methods">
               <b>{t("figures.method")}</b>
               <span className="vx-calls__mline">
-                <span className="vx-calls__mk">{t("detail.turnReply")}</span> <span lang="en">{CALL_METHODS.reply}</span>
+                <span className="vx-calls__mk">{t("detail.turnReply")}</span> <span>{CALL_METHODS[locale].reply}</span>
               </span>
               <span className="vx-calls__mline">
-                <span className="vx-calls__mk">{t("detail.turnAgent")}</span> <span lang="en">{CALL_METHODS.agent}</span>
+                <span className="vx-calls__mk">{t("detail.turnAgent")}</span> <span>{CALL_METHODS[locale].agent}</span>
               </span>
               {f.turns.some((x) => x.firstSound) ? (
                 <span className="vx-calls__mline">
-                  <span className="vx-calls__mk">{t("detail.firstSound")}</span> <span lang="en">{CALL_METHODS.firstSound}</span>
+                  <span className="vx-calls__mk">{t("detail.firstSound")}</span> <span>{CALL_METHODS[locale].firstSound}</span>
                 </span>
               ) : null}
             </figcaption>

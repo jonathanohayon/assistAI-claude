@@ -1,7 +1,9 @@
 // V7: the vox customer space's "Appels" (/compte/appels, /compte/appels/[id]).
 // The VP's rules, one block each:
-//   1. method strings: the shared constants (AGENT / REPLY / FIRST_SOUND_METHOD),
-//      never retyped, shown with every figure;
+//   1. method strings: the shared constants per locale (AGENT / REPLY /
+//      FIRST_SOUND_METHOD and their _FR twins), never retyped, shown with
+//      every figure; the p50 ALWAYS has its count beside it; 0 measured
+//      turns → no p50 / max, only "aucun tour mesuré ({total} tours)";
 //   2. rounding: UP to the next 0.01 s, integer math (0, 1, 9, 10, 11, 1360,
 //      1361, 2500, 2501), FR comma / EN dot, seconds only, never "ms";
 //   3. null → "non mesuré" (null summary, null figure, null responseTimes,
@@ -53,8 +55,11 @@ import type { CallDetailResponse, CallListItem, CallListResponse } from "../../l
 import { decodeCursor, encodeCursor } from "../../lib/calls/core";
 import {
   AGENT_METHOD,
+  AGENT_METHOD_FR,
   FIRST_SOUND_METHOD,
+  FIRST_SOUND_METHOD_FR,
   REPLY_METHOD,
+  REPLY_METHOD_FR,
   type CallResponseSummary,
   type CallResponseTimes,
   type CallResponseTurn,
@@ -242,6 +247,14 @@ const wrap = (locale: VoxLocale, node: ReactNode) =>
 const listPage = async (l: VoxLocale, d: VoxCallsDeps, sp: Record<string, string> = {}) => wrap(l, await renderCallsPage(l, sp, d));
 const callPage = async (l: VoxLocale, id: string, d: VoxCallsDeps) => wrap(l, await renderCallPage(l, id, d));
 
+/** The new rule: every p50 drawn carries its count beside it (same group), and no "p50" label stands alone. */
+function p50WithCount(html: string, where: string) {
+  const groups = html.split("data-p50").slice(1).map((g) => g.slice(0, g.indexOf('class="vx-calls__fig"')));
+  assert.ok(groups.length > 0, `${where}: some p50`);
+  for (const g of groups) assert.match(g, /data-count="(over|firstSoundOver)"/, `${where}: p50 without its count`);
+  assert.equal((html.match(/class="vx-calls__k">p50</g) ?? []).length, groups.length, `${where}: a p50 label outside its group`);
+}
+
 async function thrown(fn: () => Promise<unknown>): Promise<string> {
   try {
     await fn();
@@ -266,13 +279,21 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
 
   // ── 1. Method strings: the shared constants, never retyped ─────────────
-  assert.equal(CALL_METHODS.reply, REPLY_METHOD);
-  assert.equal(CALL_METHODS.agent, AGENT_METHOD);
-  assert.equal(CALL_METHODS.firstSound, FIRST_SOUND_METHOD);
+  assert.equal(CALL_METHODS.en.reply, REPLY_METHOD);
+  assert.equal(CALL_METHODS.en.agent, AGENT_METHOD);
+  assert.equal(CALL_METHODS.en.firstSound, FIRST_SOUND_METHOD);
+  assert.equal(CALL_METHODS.fr.reply, REPLY_METHOD_FR);
+  assert.equal(CALL_METHODS.fr.agent, AGENT_METHOD_FR);
+  assert.equal(CALL_METHODS.fr.firstSound, FIRST_SOUND_METHOD_FR);
+  // The VP's French wording (pinned).
+  assert.equal(REPLY_METHOD_FR, "de la fin de la parole de l'appelant au premier son de la vraie réponse, mesuré par le serveur de Vox Tamara");
+  assert.equal(AGENT_METHOD_FR, "de l'envoi de la requête à la réponse de votre agent (un délai dépassé compte comme le temps attendu), mesuré par le serveur de Vox Tamara");
+  assert.equal(FIRST_SOUND_METHOD_FR, "de la fin de la parole de l'appelant au premier son, phrase d'attente comprise, mesuré par le serveur de Vox Tamara");
+  for (const m of [REPLY_METHOD_FR, AGENT_METHOD_FR, FIRST_SOUND_METHOD_FR]) assert.ok(m.endsWith("mesuré par le serveur de Vox Tamara") && !/\d/.test(m));
   const figuresSrc = code(read("app/vox-site/[locale]/compte/_calls/figures.ts"));
-  assert.match(figuresSrc, /import \{\s*AGENT_METHOD,\s*FIRST_SOUND_METHOD,\s*REPLY_METHOD,[\s\S]*?\} from "@\/lib\/calls\/turn-metrics-shared";/);
+  assert.match(figuresSrc, /import \{\s*AGENT_METHOD,\s*AGENT_METHOD_FR,\s*FIRST_SOUND_METHOD,\s*FIRST_SOUND_METHOD_FR,\s*REPLY_METHOD,\s*REPLY_METHOD_FR,[\s\S]*?\} from "@\/lib\/calls\/turn-metrics-shared";/);
   // No vox file, no vox copy types a method sentence of its own.
-  const fragments = [REPLY_METHOD, AGENT_METHOD, FIRST_SOUND_METHOD].map((m) => m.slice(10, 50));
+  const fragments = [REPLY_METHOD, AGENT_METHOD, FIRST_SOUND_METHOD, REPLY_METHOD_FR, AGENT_METHOD_FR, FIRST_SOUND_METHOD_FR].map((m) => m.slice(10, 50));
   for (const s of voxSources(ROOT)) for (const f of fragments) assert.ok(!code(s.src).includes(f), `${s.file}: method retyped (${f})`);
   for (const l of VOX_LOCALES) for (const f of fragments) assert.ok(!JSON.stringify(VOX_CALLS_MESSAGES[l]).includes(f) && !JSON.stringify(VOX_MESSAGES[l]).includes(f), `${l}: method in copy`);
   console.log("  ✓ method strings: the shared constants, not retyped");
@@ -309,7 +330,8 @@ async function main() {
   // The list row: null summary → null (one "non mesuré"); the reply method; never a discarded note.
   assert.equal(listFigures(null, "fr"), null);
   const lf = listFigures(summary({ agentFailedTurns: 2 }), "fr")!;
-  assert.equal(lf.reply.method, REPLY_METHOD);
+  assert.equal(lf.reply.method, REPLY_METHOD_FR);
+  assert.equal(listFigures(summary(), "en")!.reply.method, REPLY_METHOD);
   assert.deepEqual(lf.notes.map((x) => x.key), ["failed"]);
   console.log("  ✓ rounding: up to the next 0.01 s, integer math, fr comma / en dot");
 
@@ -333,9 +355,12 @@ async function main() {
     // 4. Headline = reply p50 / max with the measured count; no agent / first-sound figure in the list.
     const z = rowOf(html, zeros.id);
     assert.ok(z.includes(`data-figure="${s137}"`) && z.includes(`data-figure="${s251}"`), `${l}: p50 / max reply`);
-    assert.ok(text(z).includes(t.figures.measuredOf.replace(/\{measured, plural, one \{# ([^}]*)\} other \{# ([^}]*)\}\}/, "5 $2").replace("{total}", "7")), `${l}: measured count`);
-    assert.ok(html.includes(`<span lang="en">${REPLY_METHOD.replace(/'/g, "&#x27;")}</span>`), `${l}: the list shows the reply method`);
-    assert.ok(!text(html).includes(AGENT_METHOD) && !text(html).includes(FIRST_SOUND_METHOD), `${l}: no agent / first-sound method in the list`);
+    const M = CALL_METHODS[l];
+    assert.ok(text(z).includes(`p50 ${s137.replace(NBSP, " ")} ${l === "fr" ? "sur 5 tours mesurés / 7" : "over 5 measured turns / 7"} max ${s251.replace(NBSP, " ")}`), `${l}: p50 with its count beside it`);
+    assert.ok(text(html).includes(M.reply), `${l}: the list shows the reply method, in its language`);
+    assert.ok(!text(html).includes(M.agent) && !text(html).includes(M.firstSound), `${l}: no agent / first-sound method in the list`);
+    assert.ok(!text(html).includes(CALL_METHODS[l === "fr" ? "en" : "fr"].reply), `${l}: never the other language's method`);
+    p50WithCount(html, `${l} list`);
     assert.doesNotMatch(text(html), /\d\s?ms\b|millisec/i, `${l}: never ms`);
 
     // 5. Counts only when > 0.
@@ -364,7 +389,11 @@ async function main() {
     assert.ok(text(ns).includes(NM) && !/\d[,.]\d\d\s?s/.test(text(ns).replace(/\d{1,2}:\d{2}/g, "")), `${l}: null summary → ${NM}, no figure`);
     assert.ok(text(ns).includes(t.list.hiddenCaller), `${l}: hidden caller`);
     const nf = rowOf(html, nullFig.id);
-    assert.equal((nf.match(/data-figure="none"/g) ?? []).length, 2, `${l}: null p50 and max → ${NM} twice`);
+    assert.doesNotMatch(nf, /data-p50|>max</, `${l}: 0 measured turns → no p50 / max`);
+    assert.ok(text(nf).includes(l === "fr" ? "aucun tour mesuré (7 tours)" : "no measured turn (7 turns)"), `${l}: 0 measured → "aucun tour mesuré (7 tours)"`);
+    // ICU: one total turn.
+    const one = rowOf(await listPage(l, deps({ list: listOf([{ ...nullFig, responseSummary: summary({ totalTurns: 1, measuredReplyTurns: 0, unmeasuredReplyTurns: 1, p50ReplyMs: null, maxReplyMs: null }) }]) }).d), nullFig.id);
+    assert.ok(text(one).includes(l === "fr" ? "aucun tour mesuré (1 tour)" : "no measured turn (1 turn)"), `${l}: ICU singular`);
     assert.doesNotMatch(nf, /0[,.]00/, `${l}: never 0 for null`);
 
     // 7. Discarded: never in the list.
@@ -381,7 +410,8 @@ async function main() {
     const call = detail(RICH);
     const dh = await callPage(l, call.id, deps({ call }).d);
     const dt = text(dh);
-    for (const m of [REPLY_METHOD, AGENT_METHOD, FIRST_SOUND_METHOD]) assert.ok(dt.includes(m), `${l}: detail shows ${m.slice(0, 20)}…`);
+    for (const m of Object.values(CALL_METHODS[l])) assert.ok(dt.includes(m), `${l}: detail shows ${m.slice(0, 20)}…`);
+    p50WithCount(dh, `${l} detail`);
     // 8. From the summary: the agent p50 911 → 0,92 s (no recomputation from the turns: their p50 would be 910 → 0,91 s).
     assert.ok(dh.includes(`data-figure="${formatSeconds(911, l)}"`) && !dh.includes(`data-figure="${formatSeconds(910, l)}"></b></td><td data-label="${t.detail.turnNotes}"`), `${l}: summary p50, not recomputed`);
     const timesBlock = dh.slice(dh.indexOf('id="vx-calls-times"'), dh.indexOf('id="vx-calls-turns"'));
@@ -391,10 +421,18 @@ async function main() {
     assert.match(timesBlock, /data-note="failed" data-tone="red"/);
     assert.match(timesBlock, /data-note="discarded" data-tone="neutral"/, `${l}: discarded in the detail, neutral`);
     assert.ok(text(timesBlock).includes(l === "fr" ? "1 phrase de l'appelant non transmise : vide ou remplacée par la suivante" : "1 caller sentence not sent: empty or replaced by the next one"));
-    assert.match(timesBlock, /data-note="timedOut" data-tone="red"/, `${l}: timeouts counted (agentTimedOutTurns > 0)`);
+    // One red signal per fact: the listed timed-out turn carries the red pill → the call-level line is neutral.
+    assert.match(timesBlock, /data-note="timedOut" data-tone="neutral"/, `${l}: timeouts counted, neutral beside the red pill`);
+    assert.equal((dh.match(/data-flag="timedOut"/g) ?? []).length, 1);
+    // The timed-out turns beyond the 50 listed (no pill on the page) → the line is the red signal.
+    const hidden = detail(times(RICH_TURNS.filter((x) => !x.agentTimedOut), { ...RICH, turns: RICH_TURNS.filter((x) => !x.agentTimedOut), totalTurns: 9, agentTimedOutTurns: 2 }));
+    const hh = await callPage(l, hidden.id, deps({ call: hidden }).d);
+    assert.match(hh, /data-note="timedOut" data-tone="red"/, `${l}: no pill shown → the line is red`);
+    assert.doesNotMatch(hh, /data-flag="timedOut"/);
+    assert.equal(detailFigures(times([{ agentMs: 100 }], { agentTimedOutTurns: 0 }), l)!.agent.timedOut, null, "0 timeouts → no line");
     assert.doesNotMatch(timesBlock, /data-note="unmeasured"|data-note="withoutAgent/, `${l}: zero counts hidden in the detail`);
     // First sound: call level over its own count, never the headline.
-    assert.ok(text(timesBlock).includes(l === "fr" ? "p50 sur 1 tour avec phrase d'attente" : "p50 over 1 turn with a waiting phrase"), `${l}: first-sound count`);
+    assert.ok(text(timesBlock).includes(l === "fr" ? `p50 ${formatSeconds(1500, "fr")!.replace(NBSP, " ")} sur 1 tour avec phrase d'attente` : `p50 ${formatSeconds(1500, "en")!.replace(NBSP, " ")} over 1 turn with a waiting phrase`), `${l}: first-sound count`);
     assert.ok(timesBlock.indexOf(t.detail.reply.replace(/'/g, "&#x27;")) < timesBlock.indexOf(t.detail.firstSound), `${l}: reply first`);
     // Truncated: 6 of 8 listed.
     assert.ok(dt.includes(l === "fr" ? "6 premiers tours sur 8" : "First 6 turns of 8"), `${l}: truncated line`);
@@ -421,7 +459,9 @@ async function main() {
     const leadCall = detail(times([{}], { mode: null, totalTurns: 1, turnsWithoutAgent: 1 }));
     const lh = await callPage(l, leadCall.id, deps({ call: leadCall }).d);
     assert.match(lh, /data-note="withoutAgentLead" data-tone="neutral"/, `${l}: detail null mode → neutral`);
-    assert.equal((lh.slice(lh.indexOf('id="vx-calls-times"'), lh.indexOf('id="vx-calls-turns"')).match(/data-figure="none"/g) ?? []).length, 4, `${l}: null p50 / max → ${NM}`);
+    const lt = lh.slice(lh.indexOf('id="vx-calls-times"'), lh.indexOf('id="vx-calls-turns"'));
+    assert.doesNotMatch(lt, /data-p50|>max</, `${l}: 0 measured → no p50 / max in the detail`);
+    assert.equal((text(lt).match(l === "fr" ? /aucun tour mesuré \(1 tour\)/g : /no measured turn \(1 turn\)/g) ?? []).length, 2, `${l}: reply and agent rows say "aucun tour mesuré"`);
 
     // A null call (old call, no client agent): one "non mesuré", no figure, no method claim.
     const old = detail(null, { summary: null, transcript: [] });

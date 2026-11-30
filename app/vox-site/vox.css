@@ -2084,6 +2084,11 @@
     gap: 6px;
     white-space: nowrap;
   }
+  /* the p50 and its count stay one group; the group may wrap, the figure never */
+  .vx-calls__fig--p50 {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
   .vx-calls__k {
     font-family: var(--vx-font-mono);
     font-size: 0.75rem;
