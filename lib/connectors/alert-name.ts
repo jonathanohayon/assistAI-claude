@@ -14,7 +14,7 @@ export function alertSafeName(name: string): string {
   return name.replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
-export async function connectorNameForAlert(connectorId: string): Promise<string | null> {
+export async function connectorAlertLabel(connectorId: string): Promise<string | null> {
   try {
     const [row] = await db.select({ name: connectors.name }).from(connectors).where(eq(connectors.id, connectorId)).limit(1);
     const name = row ? alertSafeName(row.name) : "";

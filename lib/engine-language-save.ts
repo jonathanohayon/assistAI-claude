@@ -35,37 +35,15 @@
 // (it locks the call to the primary language), so the hint is the voice
 // profile's only language.
 
-import { and, eq, isNull } from "drizzle-orm";
-
-import { db } from "@/lib/db";
-import { connectors } from "@/lib/db/schema";
+import { loadPinnedConnectorEngines, type PinnedConnectorEngine } from "@/lib/connectors/pinned-engines";
 import { runningModelOf, speaksOn } from "@/lib/engine-language-guard";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { decideInboundEngine, NO_ENGINE_ALERT, type DecideDeps } from "@/lib/engine-override-load";
 import { effectiveRealtimeProvider, REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "@/lib/realtime-provider";
-import { parseVoice, type Voice } from "@/lib/voice/contract";
-
-/** A live connector whose engine an admin pinned (voice.engine ≠ "auto"). */
-export type PinnedConnectorEngine = { id: string; engine: RealtimeProvider; model: string | null };
+import type { Voice } from "@/lib/voice/contract";
 
 /** The save check's reads: the engine decision's, plus the account's pinned connectors (tests inject them). */
 export type LanguageSaveDeps = DecideDeps & { pinnedConnectors?: (userId: string) => Promise<PinnedConnectorEngine[]> };
-
-/** The account's LIVE connectors with an admin-pinned engine (explicit column picks). */
-export async function loadPinnedConnectorEngines(userId: string): Promise<PinnedConnectorEngine[]> {
-  const rows = await db
-    .select({ id: connectors.id, voiceConfig: connectors.voiceConfig })
-    .from(connectors)
-    .where(and(eq(connectors.userId, userId), isNull(connectors.deletedAt)));
-  const out: PinnedConnectorEngine[] = [];
-  for (const r of rows) {
-    if (r.voiceConfig == null) continue;
-    const v = parseVoice(r.voiceConfig);
-    if (!v.ok || v.value.engine === "auto") continue;
-    out.push({ id: r.id, engine: v.value.engine, model: v.value.advanced.model });
-  }
-  return out.sort((a, b) => a.id.localeCompare(b.id));
-}
 
 /** The model a pinned connector engine runs on: OpenAI = its own model, else the account's; Gemini / Grok = the worker's env model. */
 const pinnedModel = (engine: RealtimeProvider, model: string | null, accountModel: string | null | undefined) =>

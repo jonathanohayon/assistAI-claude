@@ -394,7 +394,13 @@ const allowed = new Set([
   "lib/connectors/voice-engine-switch.ts",
   // A connector's voice choice (GET [id]): voice_config only.
   "lib/connectors/voice-choice.ts",
+  // ENGINE × LANGUAGE save check: the pinned engines (id + voice_config only).
+  "lib/connectors/pinned-engines.ts",
+  // The language-fallback admin alert names the connector (name only, never served).
+  "lib/connectors/alert-name.ts",
 ]);
+assert.doesNotMatch(src("lib/connectors/pinned-engines.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the pinned engines: id and voice only");
+assert.doesNotMatch(src("lib/connectors/alert-name.ts"), /connectors\.(secret|url|voiceConfig|mode|phoneNumberId)\b|\.select\(\)/, "the alert label: the name only");
 assert.doesNotMatch(src("lib/connectors/voice-choice.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.from\(connectors\)[^;]*\.select\(\)/, "the voice choice reads a connector's voice only");
 assert.doesNotMatch(src("lib/connectors/voice-engine-switch.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the engine switch reads a connector's id and voice only");
 assert.doesNotMatch(src("lib/connectors/number-claims.ts"), /connectors\.(secret|url|name|voiceConfig|mode|id)\b/, "the claims read a connector's number and deleted_at only");
