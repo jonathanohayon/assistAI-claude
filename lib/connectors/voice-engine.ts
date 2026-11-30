@@ -1,0 +1,47 @@
+// A connector's own voice on the ACCOUNT's engine. PURE.
+//
+// A tenant can't set a voice's engine (admin-only), so a connector voice saved
+// by a tenant has engine "auto". For a connector, "auto" means "the engine of
+// the account" (agent_configs.realtime_provider), the engine the receptionist
+// runs on. An admin may still pin a connector to its own engine
+// (voice.engine set): that engine is then kept.
+//
+// Before this, "auto" was served as OpenAI on every account, and the voice
+// choice was stored without the per-engine override the receptionist gets
+// (lib/voice/choice.ts resolveVoiceChoice), so on a Gemini / Grok account the
+// 6 recommended picks did not reach the caller as 6 distinct voices.
+
+import type { RealtimeProvider } from "../realtime-provider";
+import { catalogueIdFor } from "../voice/catalogue";
+import { effectiveEngineVoiceName } from "../voice/choice";
+import type { Voice } from "../voice/contract";
+
+/** The engine a connector's voice runs on: its own when an admin set one, else the account's. */
+export function connectorEngine(voice: Voice, accountEngine: RealtimeProvider): RealtimeProvider {
+  return voice.engine === "auto" ? accountEngine : voice.engine;
+}
+
+/**
+ * The connector's voice as served: "auto" becomes the account's engine. On an
+ * OpenAI account "auto" is kept as it is (auto = OpenAI already): the payload
+ * of every OpenAI account is byte-identical.
+ */
+export function connectorVoiceOnAccountEngine(voice: Voice, accountEngine: RealtimeProvider): Voice {
+  return voice.engine === "auto" && accountEngine !== "openai" ? { ...voice, engine: accountEngine } : voice;
+}
+
+/**
+ * After a voice CHOICE on Gemini / Grok: the engine's override written
+ * explicitly, so the worker takes its override branch and never its gender
+ * fallback. resolveVoiceChoice writes no override when the pick is the voice
+ * the calls already use (a re-send); this pins that same voice. Only for an
+ * OpenAI catalogue voice id (then effectiveEngineVoiceName mirrors the
+ * worker's mapping exactly); OpenAI engine: nothing (the voice column IS the
+ * choice).
+ */
+export function pinEngineVoice(voice: Voice, engine: RealtimeProvider): Voice {
+  if (engine === "openai" || voice.advanced.voiceOverrides[engine]?.trim()) return voice;
+  if (!catalogueIdFor("openai", voice.voiceId)) return voice;
+  const name = effectiveEngineVoiceName(voice, engine);
+  return { ...voice, advanced: { ...voice.advanced, voiceOverrides: { ...voice.advanced.voiceOverrides, [engine]: name } } };
+}
