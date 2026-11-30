@@ -346,7 +346,7 @@
     },
     "activate": {
       "text": "Online payment opens soon. Write to us to activate your plan.",
-      "whatsapp": "Message us on WhatsApp",
+      "email": "Email us",
       "greeting": "Hi, I have a question about Vox Tamara."
     },
     "help": {
@@ -518,6 +518,7 @@
         },
         "deleted": "{name} is deleted. The number stays on your account.",
         "deletedReleased": "{name} is deleted. Its number is released.",
+        "resume": "Resume",
         "copyNumberLabel": "Copy the number {number}"
       },
       "agent": {
@@ -529,7 +530,6 @@
         "name": "Name",
         "url": "Agent address",
         "urlPlaceholder": "https://",
-        "urlHelp": "The saved address is not shown. To change it, type the new one; left empty, the current one is kept.",
         "urlKept": "Saved",
         "secret": "Signing secret",
         "noSecret": "No secret",
@@ -543,7 +543,8 @@
         "numberNote": "dedicated to this agent",
         "mainNumber": "your main number",
         "voice": "Voice",
-        "voiceValue": "Each agent has its own voice. Choosing it will open on this page.",
+        "voiceAccount": "Your account's voice",
+        "voiceCurrent": "Current voice: Voice {n}",
         "engineNote": "account setting",
         "lastTest": "Last test",
         "lastTestOk": "passed, {when}",
@@ -584,8 +585,143 @@
         "delete": "Delete this agent",
         "deleteTitle": "Delete {name}?",
         "kept": "The number {number} stays on your account.",
-        "released": "The number {number} will be released and cannot be recovered.",
+        "released": "The number {number} will be released: it can't be recovered.",
         "deleteConfirm": "Delete"
+      },
+      "wizard": {
+        "meta": {
+          "title": "Connect an agent · Vox Tamara",
+          "description": "Connect your agent: its address, a test, then its number."
+        },
+        "h1": "Connect an agent",
+        "lede": "Three steps: your agent's address, a test, then its number. Nothing is bought before the last one.",
+        "back": "My agents",
+        "stepsLabel": "Steps",
+        "stepOf": "Step {n} of {total}",
+        "stepCurrent": "current step",
+        "stepDone": "done",
+        "steps": {
+          "details": "Give the address",
+          "test": "Test it",
+          "number": "Its number"
+        },
+        "previous": "Back",
+        "details": {
+          "intro": "Paste your agent's HTTPS address: that is where Tamara sends her signed requests. Your agent stays where it is.",
+          "name": "Agent name",
+          "nameHelp": "To find it among your agents. Your callers never hear it.",
+          "url": "Agent address",
+          "urlPlaceholder": "https://",
+          "urlHelp": "HTTPS only, on port {ports}.",
+          "urlKept": "The saved address is kept if you leave this field empty.",
+          "role": "Tamara's role",
+          "roleHelp": "Tamara leads the conversation and asks your agent when needed, or she only lends her voice to its answers.",
+          "voice": "Agent voice",
+          "voiceHelp": "Each agent has its own voice. The voice engine stays your account's.",
+          "voiceLater": "You can change the voice later on the agent's page.",
+          "voiceOption": "Voice {n}, {gender}",
+          "gender": {
+            "f": "female",
+            "m": "male"
+          },
+          "listen": "Listen",
+          "listenLabel": "Listen to voice {n}",
+          "continue": "Continue",
+          "creating": "Creating the agent…",
+          "saving": "Saving…",
+          "created": "Your agent is saved. Here is its signing secret: your agent uses it to check that each request comes from Tamara.",
+          "secret": "Signing secret",
+          "toTest": "Continue to the test",
+          "ports": "{first} or {second}",
+          "problem": {
+            "name": {
+              "empty": "Give this agent a name.",
+              "too_long": "This name is too long."
+            },
+            "url": {
+              "empty": "Paste your agent's address.",
+              "invalid": "This address is not valid.",
+              "not_https": "The address must start with https://.",
+              "userinfo": "The address must not contain a username or a password.",
+              "port": "This port is not accepted. Use port {ports}.",
+              "unsafe": "This address can't be used. The help lists the accepted addresses."
+            },
+            "voice": {
+              "invalid": "Pick one of the voices offered."
+            },
+            "form": {
+              "write_off": "Changes are not open on your account yet.",
+              "unsafe_url": "This address can't be used. The help lists the accepted addresses.",
+              "invalid": "A field is not valid. Check them.",
+              "voice": "Pick one of the voices offered.",
+              "trial_limit": "Your trial already has its agent. Activate your plan to add more.",
+              "max_reached": "Your account has reached its number of agents.",
+              "orders_closed": "Adding agents opens soon.",
+              "legacy_unacknowledged": "Your current agent must first be saved in its settings.",
+              "first_connector_active": "This is not possible on your first agent.",
+              "legacy_not_deletable": "This is not possible on this agent.",
+              "not_found": "This agent no longer exists. Go back to your agents.",
+              "rate_limited": "Too many tries in a row. Try again in a few minutes.",
+              "unavailable": "Try again in a moment.",
+              "generic": "Saving failed. Try again."
+            }
+          }
+        },
+        "test": {
+          "intro": "Tamara sends a test question to your agent and checks that it answers as expected.",
+        "label": "Test result",
+          "run": "Test",
+          "again": "Test again",
+          "why": "Without a passing test, your callers may reach an agent that does not answer. You can continue and test it later in its settings.",
+          "next": "Continue to the number"
+        },
+        "number": {
+          "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
+          "offer": "Number offered",
+          "another": "See another one",
+          "take": "Take this number",
+          "taking": "Assigning the number…",
+          "loading": "Looking for a number…",
+          "none": "No number is available right now. Try again later.",
+          "off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
+          "resumed": "This agent is saved without a number. Give it its number so it can answer.",
+          "claimed": "Your agent's number",
+          "call": "Call it",
+          "callLabel": "Call {number}",
+          "claimedNote": "Dial it from your phone: your agent answers out loud.",
+          "toAgent": "See its settings",
+          "toList": "My agents",
+          "propose": {
+            "numbers_off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
+            "write_off": "Changes are not open on your account yet.",
+            "rate_limited": "Too many searches in a row. Try again in a few minutes.",
+            "country_unavailable": "Numbers are not offered in this country yet.",
+            "search_failed": "The number search failed. Try again.",
+            "generic": "The number search could not start. Try again."
+          },
+          "claim": {
+            "numbers_off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
+            "write_off": "Changes are not open on your account yet.",
+            "not_found": "This agent no longer exists. Go back to your agents.",
+            "number_wrong_site": "This account can't take a number here. Write to us: we'll look into it with you.",
+            "connector_has_number": "This agent already has its number. Find it in your agents.",
+            "key_conflict": "This request was already used for another agent. Try again.",
+            "trial_limit": "Your trial already includes its number. Activate your plan to add another one.",
+            "orders_closed": "Adding numbers opens soon.",
+            "max_reached": "Your account has reached its number of numbers.",
+            "extra_number_unavailable": "One more number is not offered on your account yet.",
+            "number_taken": "This number was just taken. See another one.",
+            "account_inactive": "Your account is not active: reactivate your plan to take a number.",
+            "claim_in_progress": "Your number is being assigned. Try again in a moment.",
+            "claim_released": "This number was released. See another one.",
+            "purchase_failed": "The number could not be assigned. Nothing was charged. Try again.",
+            "country_unavailable": "Numbers are not offered in this country yet.",
+            "invalid": "This number can't be taken. See another one.",
+            "rate_limited": "Too many requests in a row. Try again in a few minutes.",
+            "network": "The connection dropped. Try again: the number will not be taken twice.",
+            "generic": "Assigning the number failed. Try again."
+          }
+        }
       }
     }
   }
