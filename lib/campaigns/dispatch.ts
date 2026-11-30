@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { appSettings, campaignContacts } from "@/lib/db/schema";
 import { claimCampaignJobs } from "@/lib/campaigns/claim";
 import { dialContact } from "@/lib/campaigns/dial";
+import { dialCallerId } from "@/lib/campaigns/from-number";
 import { dispatchMode, type DryRunCounts } from "@/lib/campaigns/dispatch-mode";
 import type { SalesTrialRefusal } from "@/lib/campaigns/sales-trial-cap";
 import { salesTrialGate } from "@/lib/campaigns/sales-trial-gate";
@@ -131,10 +132,14 @@ export async function dispatchDueJobs(
     // comme campagne dès l'entrée, sans dépendre de la metadata SIP/job :
     //   campaign__<campaignId>__<contactId>__<attempts>
     const roomName = `campaign__${job.campaignId}__${job.contactId}__${job.attempts}`;
+    // The stored caller id, re-checked now (a number released since the
+    // campaign was saved): not owned or a failing check → the default caller
+    // id, never the unchecked number (lib/campaigns/from-number.ts).
+    const callerId = await dialCallerId({ userId: job.userId, campaignId: job.campaignId, fromNumber: job.fromNumber });
     try {
       await d.dial({
         phoneNumber: job.phoneNumber,
-        fromNumber: job.fromNumber || undefined,
+        fromNumber: callerId,
         roomName,
         campaignId: job.campaignId,
         contactId: job.contactId,

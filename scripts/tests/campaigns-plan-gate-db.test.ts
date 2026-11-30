@@ -255,6 +255,9 @@ async function main() {
     tenants.push(t);
     campaignOf.set(t, id(0x2000 + i));
     await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan) VALUES (${t}, ${`t${i}@example.test`}, 'x', 'user', 'premium')`);
+    // The campaign's caller id is one of the tenant's own numbers (a caller id
+    // the account doesn't own is re-checked at dial time: lib/campaigns/from-number.ts).
+    await exec(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${t}, ${`+1555020${String(i).padStart(4, "0")}`})`);
     await exec(sql`INSERT INTO campaigns (id, user_id, name, status, from_number) VALUES (${id(0x2000 + i)}, ${t}, 'Mock', 'draft', ${`+1555020${String(i).padStart(4, "0")}`})`);
   }
   const call = (t: string, viaAdmin = false) => {

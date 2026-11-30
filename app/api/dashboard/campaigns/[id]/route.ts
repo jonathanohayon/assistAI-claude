@@ -14,6 +14,7 @@ import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { withoutMissionStore } from "@/lib/mission/store";
 import { planCappedCampaignPatch } from "@/lib/campaigns/patch-plan";
+import { fromNumberNotOwnedResponse, ownedFromNumber } from "@/lib/campaigns/from-number";
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
 import { patchPresetGateInput, presetGateRefusal } from "@/lib/campaigns/preset-gate";
 import { outboundBookingActive } from "@/lib/campaigns/preset-gate-load";
@@ -126,6 +127,16 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       { error: plan.error, fields: plan.fields, status: campaign.status },
       { status: 409 },
     );
+  }
+
+  // A CHANGED caller id must be one of the account's own numbers (for an
+  // admin via ?asUserId: the target's): lib/campaigns/from-number.ts, the
+  // same rule as the create and the dial. Not owned → 400, NOTHING applied.
+  // An unchanged re-send is not in `changes` (the dial re-checks it).
+  if ("fromNumber" in plan.changes) {
+    const from = await ownedFromNumber(r.userId, plan.changes.fromNumber);
+    if (!from.ok) return fromNumberNotOwnedResponse();
+    plan.changes.fromNumber = from.fromNumber;
   }
 
   const patch: Record<string, unknown> = { updatedAt: sql`now()`, ...plan.changes };
