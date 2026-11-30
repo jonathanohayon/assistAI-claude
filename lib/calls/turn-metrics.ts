@@ -1,5 +1,5 @@
 // Per-turn response times reported by the worker in the POST /api/calls/end
-// body, stored in calls.turn_metrics (migration 0067) and served to the
+// body, stored in calls.turn_metrics (migration 0069) and served to the
 // account's call detail (GET /api/dashboard/calls/[id], `responseTimes`).
 // Pure: no DB, no network. Unit-tested in scripts/tests/turn-metrics.test.ts.
 //

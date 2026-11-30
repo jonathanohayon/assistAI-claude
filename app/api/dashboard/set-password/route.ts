@@ -6,6 +6,7 @@ import { unstable_update } from "@/auth";
 import { requireSession } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { passwordFingerprint, rotationProof } from "@/lib/auth/password-fingerprint";
+import { checkNewPassword } from "@/lib/auth/password-rules";
 import { ROTATION_FIELD } from "@/lib/auth/session-jwt";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -38,10 +39,9 @@ export async function POST(req: NextRequest) {
 
   const parsed = await parseJsonBody<{ password?: string; currentPassword?: string }>(req);
   if (!parsed.ok) return parsed.response;
-  const password = String(parsed.data.password ?? "");
-  if (password.length < 8) {
-    return NextResponse.json({ error: "too_short" }, { status: 400 });
-  }
+  const rule = checkNewPassword(parsed.data.password);
+  if (!rule.ok) return NextResponse.json({ error: rule.error }, { status: 400 });
+  const password = rule.password;
 
   const [row] = await db
     .select({ passwordHash: users.passwordHash })

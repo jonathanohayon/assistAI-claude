@@ -1,0 +1,311 @@
+"use client";
+
+// V5: one agent's settings (C2 .panel "Réglages de l'agent", C3 look). The
+// state, rules and requests are the headless hook's
+// (lib/connectors/client/use-connector-editor.ts, B4 routes); this file only
+// draws them. `write` is the server's boolean (CONNECTORS_WRITE for this
+// session): false → the panel with its values and NO action at all (no
+// enabled input, switch, regenerate, test, save or delete), plus one neutral
+// line.
+//   per agent, editable: name, address (write-only: the saved one is never
+//     read back), Tamara's role, on/off, the signing secret (write-only:
+//     "Défini" + "Régénérer"; the new value shows ONCE, after a confirmation
+//     that warns the old one stops working);
+//   per agent, shown: the number (NEVER the admin's label), the last test
+//     and the last call; the voice (per agent, its picker is not here yet);
+//   fixed, shown: the holding line (no field: its text is fixed per call
+//     language), the response limit;
+//   account fact, read-only: the voice engine (never a per-agent setting).
+// No latency figure (V7 brings measured ones): a test says only whether the
+// agent answered.
+import { useId } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+
+import { deleteNumberLine } from "@/lib/connectors/delete-number-line";
+import { useConnectorEditor, type EditorStatus } from "@/lib/connectors/client/use-connector-editor";
+import type { ConnectorMode } from "@/lib/connectors/types";
+import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
+import { formatPhone } from "@/lib/format-phone";
+
+import type { VoxAgent } from "./agents";
+import { Button } from "./Button";
+import { Dialog } from "./Dialog";
+import { Input, Select } from "./Field";
+import type { VoxLocale } from "./locales";
+import { Panel, PanelRow } from "./Panel";
+import { NumberCopy } from "./NumberCopy";
+import { Pill } from "./Pill";
+import { voxAgentHref, voxHref } from "./routes";
+import { SecretField } from "./SecretField";
+import { Switch } from "./Switch";
+import { useToast } from "./Toast";
+
+export type AgentEditorProps = {
+  locale: VoxLocale;
+  agent: VoxAgent;
+  /** The server's word: CONNECTORS_WRITE (and CLIENT_AGENT) open for this session. */
+  write: boolean;
+  /** Pre-formatted on the server (same text on the server and in the browser). */
+  lastCallText: string | null;
+  lastTestText: string | null;
+  /**
+   * The server's word on the number if this agent is deleted (B5). Absent
+   * (today: B4 always keeps it) → "reste sur votre compte".
+   */
+  numberKept?: boolean;
+};
+
+const MODES: readonly ConnectorMode[] = ["lead", "voice"];
+
+function statusKey(s: EditorStatus): string | null {
+  if (!s) return null;
+  return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
+}
+
+export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, numberKept }: AgentEditorProps) {
+  const t = useTranslations("Vox");
+  const router = useRouter();
+  const toast = useToast();
+  const ids = useId();
+  const name = agent.name.trim() === "" ? t("account.agents.defaultName") : agent.name;
+  const e = useConnectorEditor({
+    connector: agent,
+    writable: write,
+    // The legacy card became a real row: the address bar follows, the page stays (and its one-time secret with it).
+    onConverted: (id) => window.history.replaceState(null, "", voxAgentHref(locale, id)),
+    onDeleted: (kept) => {
+      toast("success", t(kept === false ? "account.agents.deletedReleased" : "account.agents.deleted", { name }));
+      router.push(voxHref(locale, "agents"));
+    },
+  });
+  const c = e.connector;
+  const st = statusKey(e.status);
+  const number = agent.number ?? agent.mainNumber;
+  const isolated = (n: string) => `⁦${formatPhone(n)}⁩`;
+
+  const secretRow = () => {
+    if (e.revealed) return <SecretField state="revealed" label={t("account.agent.secret")} value={e.revealed} labelHidden />;
+    if (c.secretSet) {
+      return write ? (
+        <SecretField state="set" label={t("account.agent.secret")} onRegenerate={e.requestSecret} labelHidden />
+      ) : (
+        <SecretField state="set" label={t("account.agent.secret")} readOnly labelHidden />
+      );
+    }
+    return (
+      <div className="vx-editor__line">
+        <span className="vx-editor__value">{t("account.agent.noSecret")}</span>
+        {write ? (
+          <Button variant="secondary" size="sm" onClick={e.requestSecret} disabled={e.busy}>
+            {t("account.agent.generate")}
+          </Button>
+        ) : null}
+      </div>
+    );
+  };
+
+  const testLine = () => {
+    if (e.test === null) return null;
+    if (e.test === "running") return t("account.agent.testing");
+    if (e.test.kind === "ok") return t("account.agent.testResult.ok");
+    if (e.test.kind === "failed") return t(`account.agent.testResult.${e.test.reason}`);
+    return t(`account.agent.refused.${e.test.refused}`);
+  };
+
+  return (
+    <div className="vx-editor" data-write={write ? "on" : "off"}>
+      {!write ? (
+        <p className="vx-note vx-account__readonly" data-readonly>
+          {t("account.agent.readOnly")}
+        </p>
+      ) : null}
+      {write && c.derived ? (
+        <p className="vx-note" data-legacy-notice>
+          {agent.mainNumber ? t("account.agent.legacy", { number: isolated(agent.mainNumber) }) : t("account.agent.legacyNoNumber")}
+        </p>
+      ) : null}
+      <Panel
+        title={t("account.agent.settings")}
+        meta={<Pill state={c.state} />}
+        actions={
+          write ? (
+            <Switch
+              label={t("account.agent.switch")}
+              checked={c.enabled}
+              disabled={e.busy}
+              onCheckedChange={(v) => void e.setEnabled(v)}
+              stateLabels={{ on: t("account.agent.switchOn"), off: t("account.agent.switchOff") }}
+            />
+          ) : undefined
+        }
+      >
+        <PanelRow label={write ? <label htmlFor={`${ids}-name`}>{t("account.agent.name")}</label> : t("account.agent.name")}>
+          {write ? (
+            <Input
+              id={`${ids}-name`}
+              value={e.draft.name}
+              placeholder={c.derived ? t("account.agents.defaultName") : undefined}
+              maxLength={CONNECTOR_NAME_MAX}
+              onChange={(ev) => e.setName(ev.target.value)}
+              aria-invalid={e.status?.kind === "refused" && e.status.refused === "name" ? true : undefined}
+            />
+          ) : (
+            <span className="vx-editor__value">{name}</span>
+          )}
+        </PanelRow>
+        <PanelRow label={write ? <label htmlFor={`${ids}-url`}>{t("account.agent.url")}</label> : t("account.agent.url")}>
+          {write ? (
+            <>
+              <Input
+                id={`${ids}-url`}
+                mono
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                value={e.draft.url}
+                placeholder={t("account.agent.urlPlaceholder")}
+                aria-describedby={`${ids}-url-help`}
+                aria-invalid={e.status?.kind === "refused" && e.status.refused === "unsafe_url" ? true : undefined}
+                onChange={(ev) => e.setUrl(ev.target.value)}
+              />
+              <p className="vx-field__help" id={`${ids}-url-help`}>
+                {t("account.agent.urlHelp")}
+              </p>
+            </>
+          ) : (
+            <span className="vx-editor__value">{t("account.agent.urlKept")}</span>
+          )}
+        </PanelRow>
+        <PanelRow label={t("account.agent.secret")}>{secretRow()}</PanelRow>
+        <PanelRow label={write ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")}>
+          {write ? (
+            <Select
+              id={`${ids}-mode`}
+              value={e.draft.mode}
+              onChange={(ev) => e.setMode(ev.target.value as ConnectorMode)}
+              options={MODES.map((m) => ({ value: m, label: t(`roles.${m}`) }))}
+            />
+          ) : (
+            <span className="vx-editor__value">{t(`roles.${c.mode}`)}</span>
+          )}
+        </PanelRow>
+        <PanelRow label={t("account.agent.number")} hint={agent.number ? t("account.agent.numberNote") : undefined}>
+          {agent.number ? (
+            <NumberCopy e164={agent.number} big />
+          ) : agent.numberLine === "main" ? (
+            <span className="vx-editor__value">
+              {agent.mainNumber ? <NumberCopy e164={agent.mainNumber} /> : null}
+              {t("account.agent.mainNumber")}
+            </span>
+          ) : (
+            <span className="vx-editor__value">{t("account.agents.noNumber")}</span>
+          )}
+        </PanelRow>
+        <PanelRow label={t("account.agent.voice")}>
+          <span className="vx-editor__value">{t("account.agent.voiceValue")}</span>
+        </PanelRow>
+        <PanelRow label={t("settings.engine")} hint={t("account.agent.engineNote")}>
+          <span className="vx-editor__value" data-account-fact="engine">
+            {t("settings.engineValue")}, {t("settings.engineNote")}
+          </span>
+        </PanelRow>
+        <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
+          <span className="vx-editor__value" data-fixed="hold">
+            {t("settings.holdValue")} <span className="vx-editor__fixed">{t("settings.fixed")}</span>
+          </span>
+        </PanelRow>
+        <PanelRow label={t("settings.limit")}>
+          <span className="vx-editor__value" data-fixed="limit">
+            {t("limits.leadValue")} {t("settings.limitLead")} {t("limits.voiceValue")} {t("settings.limitVoice")}{" "}
+            <span className="vx-editor__fixed">{t("settings.fixed")}</span>
+          </span>
+        </PanelRow>
+        <PanelRow label={t("account.agent.lastTest")}>
+          <div className="vx-editor__line">
+            <span className="vx-editor__value">
+              {lastTestText && c.lastTestOk !== null
+                ? t(c.lastTestOk ? "account.agent.lastTestOk" : "account.agent.lastTestFailed", { when: lastTestText })
+                : t("account.agent.noTest")}
+            </span>
+            {write ? (
+              <Button variant="secondary" size="sm" onClick={() => void e.runTest(locale)} disabled={e.test === "running"}>
+                {t("account.agent.test")}
+              </Button>
+            ) : null}
+          </div>
+          <p className="vx-editor__status" role="status">
+            {testLine()}
+          </p>
+        </PanelRow>
+        <PanelRow label={t("account.agent.lastCall")}>
+          <span className="vx-editor__value">{lastCallText ?? t("account.agents.noCall")}</span>
+        </PanelRow>
+      </Panel>
+
+      {write ? (
+        <div className="vx-editor__actions">
+          <Button onClick={() => void e.save()} disabled={!e.dirty || e.busy}>
+            {e.busy ? t("account.agent.saving") : t("account.agent.save")}
+          </Button>
+        </div>
+      ) : null}
+      <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
+        {st ? t(`account.agent.${st}`) : ""}
+      </p>
+
+      {/* Deleting sits apart, at the bottom, as a red text action (VP, V5 review); it opens the same Dialog. */}
+      {write && agent.deletable ? (
+        <div className="vx-editor__danger">
+          <button type="button" className="vx-textaction vx-textaction--danger" onClick={e.askDelete} disabled={e.busy} data-delete>
+            {t("account.agent.delete")}
+          </button>
+        </div>
+      ) : null}
+
+      {write ? (
+        <>
+          <Dialog
+            open={e.confirmingRegenerate}
+            onClose={e.cancelRegenerate}
+            title={t("account.agent.regenerateTitle")}
+            actions={
+              <>
+                <Button variant="secondary" onClick={e.cancelRegenerate} autoFocus>
+                  {t("account.agent.cancel")}
+                </Button>
+                <Button onClick={() => void e.confirmRegenerate()} data-regenerate-confirm>
+                  {t("account.agent.regenerateConfirm")}
+                </Button>
+              </>
+            }
+          >
+            <p data-regenerate-warning>{t("account.agent.regenerateBody")}</p>
+          </Dialog>
+          {agent.deletable ? (
+            <Dialog
+              open={e.confirmingDelete}
+              onClose={e.cancelDelete}
+              title={t("account.agent.deleteTitle", { name })}
+              actions={
+                <>
+                  <Button variant="secondary" onClick={e.cancelDelete} autoFocus>
+                    {t("account.agent.cancel")}
+                  </Button>
+                  <Button onClick={() => void e.confirmDelete()} data-delete-confirm>
+                    {t("account.agent.deleteConfirm")}
+                  </Button>
+                </>
+              }
+            >
+              {number ? (
+                <p data-delete-number={deleteNumberLine(numberKept)}>{t(`account.agent.${deleteNumberLine(numberKept)}`, { number: isolated(number) })}</p>
+              ) : null}
+            </Dialog>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}

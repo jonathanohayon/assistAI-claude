@@ -1,0 +1,119 @@
+// V3: the contract facts the vox help page (/<locale>/aide) shows, read from
+// the code. The values /fonctionnement also shows (hold delay, header, call id
+// format, history cap, request fields) have ONE owner, V2's
+// components/vox/contract-facts.ts, which pins them to the worker; this module
+// adds only what the developer reference needs on top (User-Agent, size limit,
+// ports, the test's shape and rate limit) and the code samples.
+// SERVER-ONLY by import (lib/tools/client-agent-test.ts uses node:crypto).
+import { VOX_CONTRACT, VOX_HOLD_MS } from "@/components/vox/contract-facts";
+import type { VoxLocale } from "@/components/vox/locales";
+import { ALLOWED_PORTS } from "@/lib/net/safe-url";
+import { EXAMPLE_AGENT_URL, WORKER_VOICE_BUDGET_MS, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
+import {
+  CLIENT_AGENT_TEST_BUDGET_MS,
+  CLIENT_AGENT_TEST_MAX_BYTES,
+  CLIENT_AGENT_TEST_QUESTIONS,
+  CLIENT_AGENT_USER_AGENT,
+  clientAgentTestBody,
+  signBody,
+} from "@/lib/tools/client-agent-test";
+import { CLIENT_AGENT_MODES } from "@/lib/tools/contract";
+
+/** The response field the test route and the worker read (pinned against hasAnswer). */
+export const RESPONSE_FIELD = "answer";
+
+/** The statuses that count as an answer (pinned against runClientAgentTest: 200..299). */
+export const OK_STATUS_CLASS = "2xx";
+
+/**
+ * turn_id of a test request, and of the greeting request in voice-only mode
+ * (worker src/brain-mode.ts:339 builds the greeting with turnId: 0).
+ */
+export const GREETING_TURN_ID = (JSON.parse(clientAgentTestBody("fr")) as { turn_id: number }).turn_id;
+
+/**
+ * The "Tester" route's rate limit (app/api/dashboard/connectors/[id]/test/
+ * route.ts, its inline createRateLimiter, not exported): pinned by the test
+ * against that line.
+ */
+export const TEST_RATE_LIMIT = { count: 5, minutes: 10 };
+
+/** Mock secret of the examples: obviously fake, unprefixed (it must not look like a real format). */
+export const EXAMPLE_SECRET = "mock-secret-5f1d0c";
+
+/** The Node sample's runtime (node:http + node:crypto only). */
+export const SAMPLE_RUNTIME = "Node 18+";
+
+export const voxHelpFacts = {
+  header: VOX_CONTRACT.header,
+  userAgent: CLIENT_AGENT_USER_AGENT,
+  fields: VOX_CONTRACT.fields,
+  responseField: RESPONSE_FIELD,
+  okStatus: OK_STATUS_CLASS,
+  greetingTurn: GREETING_TURN_ID,
+  modes: CLIENT_AGENT_MODES,
+  languages: Object.keys(CLIENT_AGENT_TEST_QUESTIONS) as readonly string[],
+  callIdLength: VOX_CONTRACT.callIdHex,
+  historyTurns: VOX_CONTRACT.historyTurns,
+  holdMs: VOX_HOLD_MS,
+  voiceBudgetMs: WORKER_VOICE_BUDGET_MS,
+  leadBudgetMs: CLIENT_AGENT_TEST_BUDGET_MS,
+  maxKb: CLIENT_AGENT_TEST_MAX_BYTES / 1024,
+  ports: ALLOWED_PORTS,
+  testQuestions: CLIENT_AGENT_TEST_QUESTIONS,
+  testRate: TEST_RATE_LIMIT,
+  exampleUrl: EXAMPLE_AGENT_URL,
+};
+export type VoxHelpFacts = typeof voxHelpFacts;
+
+/** "2,5 s" / "2.5 s" (no-break space, as V2's copy): a limit in seconds, in the page's locale. */
+export function formatSeconds(locale: VoxLocale, ms: number): string {
+  return `${new Intl.NumberFormat(locale === "en" ? "en-US" : "fr-FR", { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
+}
+
+export type VoxServerWords = { answer: string; secretComment: string; logicComment: string; runComment: string };
+
+/** The compact body as it travels (the bytes that are signed). */
+export function voxRawBody(language: string, w: ExampleWords): string {
+  return JSON.stringify(exampleRequestBody(language, w));
+}
+
+/** A worked signature: mock secret, the raw body, the hex HMAC computed here. */
+export function voxSignatureText(language: string, w: ExampleWords, f: VoxHelpFacts = voxHelpFacts): string {
+  const raw = voxRawBody(language, w);
+  return [`secret = ${EXAMPLE_SECRET}`, `body   = ${raw}`, "", `${f.header}: ${signBody(raw, EXAMPLE_SECRET)}`].join("\n");
+}
+
+/** A minimal Node server (no dependency): checks the signature, answers. */
+export function voxServerText(w: VoxServerWords, locale: VoxLocale, f: VoxHelpFacts = voxHelpFacts): string {
+  return `// server.mjs (${SAMPLE_RUNTIME}, no dependency)
+// ${w.runComment}: AGENT_SECRET=${EXAMPLE_SECRET} node server.mjs
+import { createServer } from "node:http";
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+// ${w.secretComment}
+const SECRET = process.env.AGENT_SECRET;
+if (!SECRET) {
+  console.error("AGENT_SECRET is required");
+  process.exit(1);
+}
+
+createServer((req, res) => {
+  if (req.method !== "POST") return res.writeHead(405).end();
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    const raw = Buffer.concat(chunks); // the raw bytes, before JSON.parse
+    const expected = createHmac("sha256", SECRET).update(raw).digest("hex");
+    const got = String(req.headers["${f.header.toLowerCase()}"] ?? "");
+    if (got.length !== expected.length || !timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {
+      return res.writeHead(401).end();
+    }
+    const { question } = JSON.parse(raw.toString("utf8"));
+    // ${w.logicComment} ${formatSeconds(locale, f.leadBudgetMs)}
+    const ${f.responseField} = ${JSON.stringify(w.answer)};
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ${f.responseField} }));
+  });
+}).listen(Number(process.env.PORT ?? 3000));`;
+}

@@ -348,6 +348,240 @@
       "text": "Online payment opens soon. Write to us to activate your plan.",
       "whatsapp": "Message us on WhatsApp",
       "greeting": "Hi, I have a question about Vox Tamara."
+    },
+    "help": {
+      "meta": {
+        "title": "Connect your agent: help · Vox Tamara",
+        "description": "The Vox Tamara developer reference: the agent's address, the request fields, the expected response, checking the HMAC signature, a complete Node server, failures and the test."
+      },
+      "eyebrow": "Help",
+      "title": "Connect your agent to Vox Tamara",
+      "lede": "This page is for whoever develops the agent. During a call, Tamara sends a signed HTTPS request to your agent's address, and your agent replies with the text to say. Nothing else to install.",
+      "tocLabel": "On this page",
+      "toc": {
+        "address": "The agent's address",
+        "request": "The request",
+        "response": "The response",
+        "limits": "Time limits",
+        "signature": "The signature",
+        "server": "A complete server",
+        "errors": "When it fails",
+        "test": "Test before you call"
+      },
+      "section": "§ {n}",
+      "address": {
+        "body": "A public <c>https://</c> address, on port <ports></ports>, that accepts a <c>POST</c>. Internal names and private addresses are refused, and a redirect is never followed: give the final address.",
+        "rolesTitle": "What each role sends",
+        "rolesBody": "The role is set agent by agent. The request and the response have the same shape in both.",
+        "modes": {
+          "lead": {
+            "title": "Tamara leads the conversation",
+            "body": "Tamara handles the conversation herself and asks your agent for the rest: her question arrives in <c>question</c>. She may rephrase the answer, but repeats prices, dates, times, numbers, names, quantities and any yes or no exactly as given."
+          },
+          "voice": {
+            "title": "Tamara only lends her voice",
+            "body": "Every caller sentence goes out in <c>question</c> and <c>caller_said</c>, and Tamara says the answer word for word. When the call is picked up, a request with <c>turn_id</c> {greeting} and an empty <c>question</c> asks for the greeting. One request is in flight at a time; a sentence said while waiting is sent right after."
+          }
+        },
+        "rolesLink": "The two roles explained, on How it works"
+      },
+      "request": {
+        "headersTitle": "Method and headers",
+        "headers": "<c>POST</c>, a JSON body, and three headers: <c>Content-Type: application/json</c>, <c>User-Agent: {ua}</c> and <c>{header}</c>.",
+        "fieldsTitle": "The body's fields, in detail",
+        "fieldsLabel": "Request fields, reference",
+        "fieldsHead": {
+          "key": "field",
+          "value": "details",
+          "meta": "type"
+        },
+        "fields": {
+          "call_id": {
+            "type": "string",
+            "desc": "The call's identifier, the same on all its requests: {n} lowercase hexadecimal characters. Use it to group the turns of a call."
+          },
+          "turn_id": {
+            "type": "integer",
+            "desc": "The request's rank in the call, increasing with each request. {greeting} for the greeting and for a test."
+          },
+          "language": {
+            "type": "string",
+            "desc": "The call's language: <languages></languages>. Answer in it if your agent can; otherwise Tamara translates when she leads the conversation."
+          },
+          "question": {
+            "type": "string",
+            "desc": "When Tamara leads: her question to your agent. When she lends her voice: what the caller said. Empty for the greeting."
+          },
+          "caller_said": {
+            "type": "string",
+            "desc": "The caller's last sentence, as transcribed. Empty for the greeting and for a test."
+          },
+          "history": {
+            "type": "array",
+            "desc": "Up to the last {turns} turns, oldest first, each with <c>role</c> (<c>user</c>: the caller, <c>agent</c>: Tamara) and <c>text</c>. Empty for a test."
+          }
+        },
+        "speech": "The question comes from speech: a name can arrive misspelled. Match it to a known value rather than answering \"not found\".",
+        "exampleLink": "A complete request and response example, on How it works"
+      },
+      "response": {
+        "body": "A {ok} status and a JSON body with a <c>{field}</c> field: the text Tamara must say, not empty. Other fields are ignored.",
+        "size": "The response must not exceed {kb} KB."
+      },
+      "limits": {
+        "body": "With no answer after {hold}, Tamara says a short hold phrase, never on two turns in a row; its wording is fixed, in the call's language. The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. Each limit starts when the request is sent, includes the network and cannot be changed.",
+        "note": "These are the contract's limits, not measured times: measure your agent's response time before giving it a number.",
+        "link": "How a turn unfolds, on How it works"
+      },
+      "signature": {
+        "body": "The <c>{header}</c> header carries the HMAC-SHA256 of the raw body, in lowercase hexadecimal, computed with the agent's signing secret. Compute it over the bytes received, before any <c>JSON.parse</c>: a re-encoded body does not give the same value. Compare in constant time and refuse the request if the value differs.",
+        "secretTitle": "The signing secret",
+        "secret": "Each agent has its own secret, created with the agent. Its value is shown once, at creation: copy it then. After that, the agent's page only says \"Set\". If you lost it, regenerate it: a new secret is shown once, and the old one stops working.",
+        "headerLabel": "Header name",
+        "headerHelp": "HTTP header names are case-insensitive: Node exposes it in lowercase.",
+        "workedLabel": "check your computation",
+        "workedMeta": "HMAC-SHA256",
+        "workedCaption": "A mock secret and a request body as it travels, on a single line. Your code must find exactly this value."
+      },
+      "server": {
+        "body": "A Node server with no dependency that checks the signature and answers. Put it behind HTTPS, and replace the fixed answer with the call to your agent.",
+        "secretComment": "The agent's signing secret, copied when the agent was created",
+        "logicComment": "Your agent's logic goes here: answer `question` in under",
+        "runComment": "Run behind HTTPS"
+      },
+      "errors": {
+        "body": "These count as a failure: the limit passed, a status outside {ok} (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
+        "lead": "<b>When Tamara leads</b>, she tells the caller she can't check right now and offers to take a message. She never makes the answer up.",
+        "voice": "<b>When Tamara only lends her voice</b>, she apologises and asks the caller to say it again. If the greeting is what fails, she says her usual greeting."
+      },
+      "test": {
+        "body": "On the agent's page, \"Test\" sends a trial request to the saved address, signed with the agent's secret, in the format above: <c>turn_id</c> {greeting}, empty <c>caller_said</c> and <c>history</c>, and the question \"<q>{question}</q>\" in the account's language.",
+        "pass": "The test passes if a {ok} response arrives within {limit}, with a non-empty <c>{field}</c> field, under {kb} KB. It never shows the body your agent returned: only \"passed\" with the time, or the reason it failed.",
+        "rate": "Up to {count} tests per account every {minutes} minutes.",
+        "panelTitle": "agent page",
+        "panelMeta": "excerpt",
+        "rows": {
+          "url": "Agent address",
+          "secret": "Signing secret",
+          "secretValue": "Set",
+          "secretAction": "Regenerate",
+          "role": "Tamara's role",
+          "roleValue": "Tamara leads the conversation",
+          "test": "Check the address",
+          "testValue": "Test"
+        },
+        "panelCaption": "The settings the test uses. The secret's value is never shown again."
+      }
+    },
+    "account": {
+      "meta": {
+        "agentsTitle": "My agents · Vox Tamara",
+        "agentsDescription": "Your connected agents, their numbers and their state.",
+        "agentTitle": "{name} · Vox Tamara",
+        "agentDescription": "The settings of a connected agent."
+      },
+      "rail": "Your account",
+      "agents": {
+        "h1": "My agents",
+        "lede": "Each agent has its own number, role and voice. Open an agent to see its settings.",
+        "listLabel": "Your agents",
+        "count": "{used, plural, one {# agent} other {# agents}} of {max}",
+        "defaultName": "Your agent",
+        "mainNumber": "Answers on your main number",
+        "noNumber": "No number yet",
+        "unreachable": "Tamara answers on her own in the meantime.",
+        "setup": {
+          "no_secret": "Generate a secret so your agent can answer.",
+          "secret_unreadable": "Regenerate your agent's secret: the old one can no longer be used.",
+          "unsafe_url": "Fix your agent's address: it can't be used.",
+          "generic": "Setup to finish.",
+          "no_number": "Assign a number to this agent so it can answer."
+        },
+        "lastCall": "Last call: {when}",
+        "noCall": "No calls yet",
+        "add": "Connect an agent",
+        "addPrice": "Extra agent: {price} per month, number included.",
+        "addIncluded": "Number included.",
+        "trial": "{max, plural, one {# agent} other {# agents}} during the trial. Activate your plan to add more.",
+        "max": "Up to {max, plural, one {# agent} other {# agents}} on your account.",
+        "soon": "Adding agents opens soon.",
+        "readOnly": "Your agents are read-only for now: their settings will open here.",
+        "empty": {
+          "title": "No agent connected",
+          "body": "Connect your agent: it gets a voice and a phone number. The help explains what your agent must accept.",
+          "help": "Read the help"
+        },
+        "deleted": "{name} is deleted. The number stays on your account.",
+        "deletedReleased": "{name} is deleted. Its number is released.",
+        "copyNumberLabel": "Copy the number {number}"
+      },
+      "agent": {
+        "back": "My agents",
+        "settings": "Settings",
+        "switch": "Agent online",
+        "switchOn": "On",
+        "switchOff": "Off",
+        "name": "Name",
+        "url": "Agent address",
+        "urlPlaceholder": "https://",
+        "urlHelp": "The saved address is not shown. To change it, type the new one; left empty, the current one is kept.",
+        "urlKept": "Saved",
+        "secret": "Signing secret",
+        "noSecret": "No secret",
+        "generate": "Generate a secret",
+        "regenerateTitle": "Regenerate the secret?",
+        "regenerateBody": "The old secret will stop working immediately.",
+        "regenerateConfirm": "Regenerate",
+        "cancel": "Cancel",
+        "role": "Tamara's role",
+        "number": "Number",
+        "numberNote": "dedicated to this agent",
+        "mainNumber": "your main number",
+        "voice": "Voice",
+        "voiceValue": "Each agent has its own voice. Choosing it will open on this page.",
+        "engineNote": "account setting",
+        "lastTest": "Last test",
+        "lastTestOk": "passed, {when}",
+        "lastTestFailed": "failed, {when}",
+        "noTest": "Not tested yet",
+        "test": "Test",
+        "testing": "Testing…",
+        "testResult": {
+          "ok": "Your agent answered.",
+          "no_agent_url": "No address saved for this agent.",
+          "blocked_address": "This address can't be used.",
+          "timeout": "Your agent did not answer in time.",
+          "http_status": "Your agent answered with an error.",
+          "bad_shape": "Your agent's answer is not in the expected shape.",
+          "too_large": "Your agent's answer is too long.",
+          "network": "Your agent can't be reached.",
+          "generic": "The test could not run. Try again."
+        },
+        "lastCall": "Last call",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Settings saved.",
+        "refused": {
+          "write_off": "Changes are not open on your account yet.",
+          "unsafe_url": "This address can't be used. The help lists the accepted addresses.",
+          "invalid": "A setting is not valid. Check the fields.",
+          "name": "Give this agent a name.",
+          "legacy_unacknowledged": "Save again to confirm.",
+          "first_connector_active": "Your first agent can't be deleted while your plan is active.",
+          "legacy_not_deletable": "This agent can't be deleted.",
+          "not_found": "This agent no longer exists.",
+          "rate_limited": "Too many tests in a row. Try again in a few minutes.",
+          "generic": "Saving failed. Try again."
+        },
+        "legacy": "On the first save, your agent becomes a full agent on the number {number}.",
+        "legacyNoNumber": "On the first save, your agent becomes a full agent.",
+        "readOnly": "These settings are read-only for now: editing them will open here.",
+        "delete": "Delete this agent",
+        "deleteTitle": "Delete {name}?",
+        "kept": "The number {number} stays on your account.",
+        "released": "The number {number} will be released and cannot be recovered.",
+        "deleteConfirm": "Delete"
+      }
     }
   }
 }

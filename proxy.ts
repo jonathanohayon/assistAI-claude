@@ -2,6 +2,7 @@ import createMiddleware from "next-intl/middleware";
 import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "./i18n/routing";
+import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
 import { isSite, siteOrigin, type Site } from "./lib/sites";
 import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
 
@@ -170,7 +171,24 @@ function notFound() {
   return applySecurityHeaders(new NextResponse(null, { status: 404 }));
 }
 
+// SITE7: the password-reset page (a live token in its URL fragment) gets
+// Referrer-Policy: no-referrer and a CSP with no third-party script, on
+// every response for its PUBLIC paths (lib/password-reset/policy.ts
+// RESET_PASSWORD_PATH: reception's, and vox's per locale), whether it is
+// served directly, rewritten to the /vox-site tree, or redirected (vox's
+// unprefixed form → its /fr form). Set
+// here, after routing, because the proxy is the one place that sees the
+// public path of the rewritten vox page (next.config headers() would match
+// the rewrite target instead). lib/password-reset/page-headers.ts.
 export default function middleware(request: NextRequest) {
+  const response = route(request);
+  if (isResetPagePath(request.nextUrl.pathname)) {
+    for (const [k, v] of Object.entries(RESET_PAGE_HEADERS)) response.headers.set(k, v);
+  }
+  return response;
+}
+
+function route(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
   if (isVoxTreePath(pathname)) return notFound();
 

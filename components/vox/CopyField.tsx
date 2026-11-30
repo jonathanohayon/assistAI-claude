@@ -8,13 +8,14 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "./Button";
 
-export function CopyField({ label, value, help }: { label: string; value: string; help?: string }) {
+/** `labelHidden`: the label stays for assistive tech only (a row heading already shows it, V5). */
+export function CopyField({ label, value, help, labelHidden = false }: { label: string; value: string; help?: string; labelHidden?: boolean }) {
   const t = useTranslations("Vox.kit");
   const id = useId();
   const [status, setStatus] = useState<"" | "copied" | "failed">("");
   return (
     <div className="vx-field vx-field--wide">
-      <span className="vx-field__label" id={`${id}-label`}>
+      <span className={labelHidden ? "vx-field__label vx-sr" : "vx-field__label"} id={`${id}-label`}>
         {label}
       </span>
       <div className="vx-copy">

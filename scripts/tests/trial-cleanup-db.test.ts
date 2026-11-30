@@ -38,12 +38,26 @@ process.env.INTERNAL_SECRET = "mock-internal-secret";
 const H = 3_600_000;
 const DAY = 24 * H;
 
+/** Wall-clock ms from `d` to the next local midnight in `timeZone`. */
+function msToNextLocalMidnight(d: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hourCycle: "h23",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(d);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const elapsed = ((get("hour") * 60 + get("minute")) * 60 + get("second")) * 1000 + d.getMilliseconds();
+  return DAY - elapsed;
+}
+
 async function main() {
   const { sql } = await import("drizzle-orm");
   const { NextRequest } = await import("next/server");
   const { db } = await import("../../lib/db");
   const { trialCleanupDeps } = await import("../../lib/trial-cleanup-deps");
-  const { trialWarningDays } = await import("../../lib/trial-end-email");
+  const { trialWarningDays, TRIAL_WARNING_TIME_ZONE } = await import("../../lib/trial-end-email");
   const { GET } = await import("../../app/api/cron/trial-cleanup/route");
 
   // ─── Injected effects: count, never send ──────────────────────────────
@@ -344,7 +358,19 @@ async function main() {
   await reset();
   await mkUser(60, { endsInMs: 47 * H, locale: "he", phone: true });
   await mkUser(61, { endsInMs: 25 * H });
-  await mkUser(62, { endsInMs: 10 * 60_000, locale: "en" }); // ends in 10 minutes
+  // Account 62 must end later TODAY in the warning's time zone (Asia/Jerusalem)
+  // whatever the suite clock: "10 minutes from now" crosses the local midnight
+  // after 23:50 local and is then rightly "tomorrow" (1), not 0. So it ends 10
+  // minutes from now, capped 1 minute before the next local midnight; within 2
+  // minutes of that midnight the case first waits for it to pass (only on
+  // such a run, at most ~2 minutes).
+  let msToMidnight = msToNextLocalMidnight(new Date(), TRIAL_WARNING_TIME_ZONE);
+  if (msToMidnight < 2 * 60_000) {
+    await new Promise((r) => setTimeout(r, msToMidnight + 1000));
+    msToMidnight = msToNextLocalMidnight(new Date(), TRIAL_WARNING_TIME_ZONE);
+  }
+  const endsLaterToday = Date.now() - T0 + Math.min(10 * 60_000, msToMidnight - 60_000);
+  await mkUser(62, { endsInMs: endsLaterToday, locale: "en" }); // ends later today, local
   await mkUser(63, { endsInMs: -10 * 60_000 }); // ended 10 minutes ago, never warned
   await mkUser(64, { endsInMs: 49 * H }); // not yet in the window
   await mkUser(65, { endsInMs: 30 * H, seconds: 6000 }); // minutes used up
@@ -353,11 +379,11 @@ async function main() {
   const got = Object.fromEntries(warnings.map((w) => [w.to, w.opts]));
   assert.deepEqual(sorted(Object.keys(got)), sorted([emailOf(60), emailOf(61), emailOf(62), emailOf(65)]), "switch off: minutes used up still warned as before; ended and too-early skipped");
   for (const n of [60, 61, 62]) {
-    const expected = trialWarningDays(new Date(T0 + (n === 60 ? 47 * H : n === 61 ? 25 * H : 10 * 60_000)), now);
+    const expected = trialWarningDays(new Date(T0 + (n === 60 ? 47 * H : n === 61 ? 25 * H : endsLaterToday)), now);
     assert.equal(got[emailOf(n)].warningDays, expected, `account ${n}: the real days left`);
     assert.ok([0, 1, 2].includes(got[emailOf(n)].warningDays!), `account ${n}: 0, 1 or 2`);
   }
-  assert.equal(got[emailOf(62)].warningDays, 0, "ends in 10 minutes -> 0");
+  assert.equal(got[emailOf(62)].warningDays, 0, "ends later today (local) -> 0");
   assert.equal(got[emailOf(60)].locale, "he");
   assert.equal(got[emailOf(60)].phoneNumber, "+15550000060");
   assert.ok((await user(60)).trial_warning_sent_at, "stamped");

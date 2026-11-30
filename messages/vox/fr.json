@@ -348,6 +348,240 @@
       "text": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
       "whatsapp": "Nous écrire sur WhatsApp",
       "greeting": "Bonjour, j'ai une question sur Vox Tamara."
+    },
+    "help": {
+      "meta": {
+        "title": "Brancher votre agent : aide · Vox Tamara",
+        "description": "La référence développeur de Vox Tamara : l'adresse de l'agent, les champs de la requête, la réponse attendue, la vérification de la signature HMAC, un serveur Node complet, les échecs et le test."
+      },
+      "eyebrow": "Aide",
+      "title": "Brancher votre agent sur Vox Tamara",
+      "lede": "Cette page s'adresse à la personne qui développe l'agent. Pendant un appel, Tamara envoie une requête HTTPS signée à l'adresse de votre agent, et votre agent répond par le texte à dire. Rien d'autre à installer.",
+      "tocLabel": "Sur cette page",
+      "toc": {
+        "address": "L'adresse de l'agent",
+        "request": "La requête",
+        "response": "La réponse",
+        "limits": "Les délais",
+        "signature": "La signature",
+        "server": "Un serveur complet",
+        "errors": "En cas d'échec",
+        "test": "Tester avant d'appeler"
+      },
+      "section": "§ {n}",
+      "address": {
+        "body": "Une adresse publique en <c>https://</c>, sur le port <ports></ports>, qui accepte un <c>POST</c>. Les noms internes et les adresses privées sont refusés, et une redirection n'est jamais suivie : donnez l'adresse finale.",
+        "rolesTitle": "Ce que chaque rôle envoie",
+        "rolesBody": "Le rôle se choisit agent par agent. La requête et la réponse ont la même forme dans les deux cas.",
+        "modes": {
+          "lead": {
+            "title": "Tamara mène la conversation",
+            "body": "Tamara répond seule à ce qui relève de la conversation et interroge votre agent pour le reste : sa question arrive dans <c>question</c>. Elle peut reformuler la réponse, mais en répète tels quels les prix, dates, heures, nombres, noms, quantités et les oui ou non."
+          },
+          "voice": {
+            "title": "Tamara prête seulement sa voix",
+            "body": "Chaque phrase de l'appelant part dans <c>question</c> et <c>caller_said</c>, et Tamara dit la réponse mot pour mot. Au décroché, une requête avec <c>turn_id</c> à {greeting} et une <c>question</c> vide demande la phrase d'accueil. Une seule requête est en cours à la fois ; une phrase dite pendant l'attente part juste après."
+          }
+        },
+        "rolesLink": "Les deux rôles expliqués, sur Fonctionnement"
+      },
+      "request": {
+        "headersTitle": "Méthode et en-têtes",
+        "headers": "<c>POST</c>, un corps JSON, et trois en-têtes : <c>Content-Type: application/json</c>, <c>User-Agent: {ua}</c> et <c>{header}</c>.",
+        "fieldsTitle": "Les champs du corps, en détail",
+        "fieldsLabel": "Champs de la requête, référence",
+        "fieldsHead": {
+          "key": "champ",
+          "value": "précisions",
+          "meta": "type"
+        },
+        "fields": {
+          "call_id": {
+            "type": "chaîne",
+            "desc": "Identifiant de l'appel, identique sur toutes ses requêtes : {n} caractères hexadécimaux en minuscules. Servez-vous-en pour regrouper les tours d'un appel."
+          },
+          "turn_id": {
+            "type": "entier",
+            "desc": "Rang de la requête dans l'appel, qui augmente à chaque requête. {greeting} pour la phrase d'accueil et pour un test."
+          },
+          "language": {
+            "type": "chaîne",
+            "desc": "Langue de l'appel : <languages></languages>. Répondez dans cette langue si votre agent le peut ; sinon Tamara traduit quand elle mène."
+          },
+          "question": {
+            "type": "chaîne",
+            "desc": "Quand Tamara mène : sa question à votre agent. Quand elle prête sa voix : ce que l'appelant a dit. Vide pour la phrase d'accueil."
+          },
+          "caller_said": {
+            "type": "chaîne",
+            "desc": "La dernière phrase de l'appelant, telle que transcrite. Vide pour la phrase d'accueil et pour un test."
+          },
+          "history": {
+            "type": "tableau",
+            "desc": "Les {turns} derniers tours au maximum, du plus ancien au plus récent, chacun avec <c>role</c> (<c>user</c> : l'appelant, <c>agent</c> : Tamara) et <c>text</c>. Vide pour un test."
+          }
+        },
+        "speech": "La question vient de la voix : un nom peut arriver mal orthographié. Rapprochez-le d'une valeur connue plutôt que de répondre « introuvable ».",
+        "exampleLink": "Un exemple complet de requête et de réponse, sur Fonctionnement"
+      },
+      "response": {
+        "body": "Un statut {ok} et un corps JSON avec un champ <c>{field}</c> : le texte que Tamara doit dire, non vide. Les autres champs sont ignorés.",
+        "size": "La réponse ne doit pas dépasser {kb} Ko."
+      },
+      "limits": {
+        "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente, jamais deux tours de suite ; son texte est fixe, dans la langue de l'appel. La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Chaque délai part de l'envoi de la requête, comprend le réseau et ne se règle pas.",
+        "note": "Ce sont les limites du contrat, pas des temps mesurés : mesurez le temps de réponse de votre agent avant de lui donner un numéro.",
+        "link": "Le déroulé d'un tour, sur Fonctionnement"
+      },
+      "signature": {
+        "body": "L'en-tête <c>{header}</c> porte le HMAC-SHA256 du corps brut, en hexadécimal minuscule, calculé avec le secret de signature de l'agent. Calculez-le sur les octets reçus, avant tout <c>JSON.parse</c> : un corps réencodé ne donne pas la même valeur. Comparez en temps constant et refusez la requête si la valeur diffère.",
+        "secretTitle": "Le secret de signature",
+        "secret": "Chaque agent a son propre secret, créé avec l'agent. Sa valeur n'est affichée qu'une fois, à la création : copiez-la à ce moment-là. Ensuite, la fiche de l'agent indique seulement « Défini ». Si vous l'avez perdue, régénérez-la : un nouveau secret s'affiche une fois, et l'ancien cesse de valoir.",
+        "headerLabel": "Nom de l'en-tête",
+        "headerHelp": "Les en-têtes HTTP ne tiennent pas compte de la casse : Node l'expose en minuscules.",
+        "workedLabel": "vérifier votre calcul",
+        "workedMeta": "HMAC-SHA256",
+        "workedCaption": "Un secret fictif et un corps de requête tel qu'il circule, sur une seule ligne. Votre code doit retrouver exactement cette valeur."
+      },
+      "server": {
+        "body": "Un serveur Node sans dépendance qui vérifie la signature et répond. Placez-le derrière HTTPS, et remplacez la réponse fixe par l'appel à votre agent.",
+        "secretComment": "Le secret de signature de l'agent, copié à sa création",
+        "logicComment": "La logique de votre agent : répondre à `question` en moins de",
+        "runComment": "À lancer derrière HTTPS"
+      },
+      "errors": {
+        "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors {ok} (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
+        "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et propose de prendre un message. Elle n'invente jamais la réponse.",
+        "voice": "<b>Si Tamara prête seulement sa voix</b>, elle s'excuse et demande à l'appelant de répéter. Si c'est la phrase d'accueil qui échoue, elle dit son accueil habituel."
+      },
+      "test": {
+        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à {greeting}, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue du compte.",
+        "pass": "Le test réussit si une réponse {ok} arrive dans la limite de {limit}, avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement « réussi » avec le temps, ou la raison de l'échec.",
+        "rate": "{count} tests au maximum par compte toutes les {minutes} minutes.",
+        "panelTitle": "fiche de l'agent",
+        "panelMeta": "extrait",
+        "rows": {
+          "url": "Adresse de l'agent",
+          "secret": "Secret de signature",
+          "secretValue": "Défini",
+          "secretAction": "Régénérer",
+          "role": "Rôle de Tamara",
+          "roleValue": "Tamara mène la conversation",
+          "test": "Vérifier l'adresse",
+          "testValue": "Tester"
+        },
+        "panelCaption": "Les réglages que le test utilise. La valeur du secret n'est jamais réaffichée."
+      }
+    },
+    "account": {
+      "meta": {
+        "agentsTitle": "Mes agents · Vox Tamara",
+        "agentsDescription": "Vos agents connectés, leur numéro et leur état.",
+        "agentTitle": "{name} · Vox Tamara",
+        "agentDescription": "Les réglages d'un agent connecté."
+      },
+      "rail": "Votre compte",
+      "agents": {
+        "h1": "Mes agents",
+        "lede": "Chaque agent a son numéro, son rôle et sa voix. Ouvrez un agent pour voir ses réglages.",
+        "listLabel": "Vos agents",
+        "count": "{used, plural, one {# agent} other {# agents}} sur {max}",
+        "defaultName": "Votre agent",
+        "mainNumber": "Répond sur votre numéro principal",
+        "noNumber": "Pas encore de numéro",
+        "unreachable": "Tamara répond seule en attendant.",
+        "setup": {
+          "no_secret": "Générez un secret pour que votre agent réponde.",
+          "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",
+          "unsafe_url": "Corrigez l'adresse de votre agent : elle ne peut pas être utilisée.",
+          "generic": "Configuration à terminer.",
+          "no_number": "Attribuez un numéro à cet agent pour qu'il réponde."
+        },
+        "lastCall": "Dernier appel : {when}",
+        "noCall": "Aucun appel pour l'instant",
+        "add": "Connecter un agent",
+        "addPrice": "Agent supplémentaire : {price} par mois, numéro inclus.",
+        "addIncluded": "Numéro inclus.",
+        "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.",
+        "max": "{max, plural, one {# agent au maximum} other {# agents au maximum}} sur votre compte.",
+        "soon": "L'ajout d'agents ouvre bientôt.",
+        "readOnly": "Vos agents s'affichent en lecture seule pour l'instant : leurs réglages s'ouvriront ici.",
+        "empty": {
+          "title": "Aucun agent connecté",
+          "body": "Connectez votre agent : il reçoit une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter.",
+          "help": "Lire l'aide"
+        },
+        "deleted": "{name} est supprimé. Le numéro reste sur votre compte.",
+        "deletedReleased": "{name} est supprimé. Son numéro est libéré.",
+        "copyNumberLabel": "Copier le numéro {number}"
+      },
+      "agent": {
+        "back": "Mes agents",
+        "settings": "Réglages",
+        "switch": "Agent en ligne",
+        "switchOn": "Allumé",
+        "switchOff": "Éteint",
+        "name": "Nom",
+        "url": "Adresse de l'agent",
+        "urlPlaceholder": "https://",
+        "urlHelp": "L'adresse enregistrée n'est pas affichée. Pour la changer, saisissez la nouvelle ; laissé vide, l'actuelle est gardée.",
+        "urlKept": "Enregistrée",
+        "secret": "Secret de signature",
+        "noSecret": "Aucun secret",
+        "generate": "Générer un secret",
+        "regenerateTitle": "Régénérer le secret ?",
+        "regenerateBody": "L'ancien secret cessera de fonctionner immédiatement.",
+        "regenerateConfirm": "Régénérer",
+        "cancel": "Annuler",
+        "role": "Rôle de Tamara",
+        "number": "Numéro",
+        "numberNote": "dédié à cet agent",
+        "mainNumber": "votre numéro principal",
+        "voice": "Voix",
+        "voiceValue": "Chaque agent a sa propre voix. Son choix s'ouvrira sur cette page.",
+        "engineNote": "réglage du compte",
+        "lastTest": "Dernier test",
+        "lastTestOk": "réussi, {when}",
+        "lastTestFailed": "échoué, {when}",
+        "noTest": "Pas encore testé",
+        "test": "Tester",
+        "testing": "Test en cours…",
+        "testResult": {
+          "ok": "Votre agent a répondu.",
+          "no_agent_url": "Aucune adresse enregistrée pour cet agent.",
+          "blocked_address": "Cette adresse ne peut pas être utilisée.",
+          "timeout": "Votre agent n'a pas répondu à temps.",
+          "http_status": "Votre agent a répondu par une erreur.",
+          "bad_shape": "La réponse de votre agent n'a pas la forme attendue.",
+          "too_large": "La réponse de votre agent est trop longue.",
+          "network": "Votre agent est injoignable.",
+          "generic": "Le test n'a pas pu être lancé. Réessayez."
+        },
+        "lastCall": "Dernier appel",
+        "save": "Enregistrer",
+        "saving": "Enregistrement…",
+        "saved": "Réglages enregistrés.",
+        "refused": {
+          "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
+          "unsafe_url": "Cette adresse ne peut pas être utilisée. L'aide détaille les adresses acceptées.",
+          "invalid": "Un réglage n'est pas valide. Vérifiez les champs.",
+          "name": "Donnez un nom à cet agent.",
+          "legacy_unacknowledged": "Enregistrez à nouveau pour confirmer.",
+          "first_connector_active": "Votre premier agent ne peut pas être supprimé tant que votre offre est active.",
+          "legacy_not_deletable": "Cet agent ne peut pas être supprimé.",
+          "not_found": "Cet agent n'existe plus.",
+          "rate_limited": "Trop de tests d'affilée. Réessayez dans quelques minutes.",
+          "generic": "L'enregistrement a échoué. Réessayez."
+        },
+        "legacy": "Au premier enregistrement, votre agent devient un agent à part entière sur le numéro {number}.",
+        "legacyNoNumber": "Au premier enregistrement, votre agent devient un agent à part entière.",
+        "readOnly": "Ces réglages sont en lecture seule pour l'instant : leur modification s'ouvrira ici.",
+        "delete": "Supprimer cet agent",
+        "deleteTitle": "Supprimer {name} ?",
+        "kept": "Le numéro {number} reste sur votre compte.",
+        "released": "Le numéro {number} sera libéré et ne pourra pas être récupéré.",
+        "deleteConfirm": "Supprimer"
+      }
     }
   }
 }

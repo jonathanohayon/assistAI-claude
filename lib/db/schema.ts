@@ -127,6 +127,29 @@ export const users = pgTable("users", {
   uniqueIndex("users_site_email_unique").on(t.site, sql`lower(${t.email})`),
 ]);
 
+// SITE7: password-reset links. The token (32 random bytes, base64url, sent
+// once in the e-mail) is NEVER stored: only its sha256 (hex). One ACTIVE
+// (unused) token per user, enforced by the partial unique index: a new
+// request replaces the previous one (ON CONFLICT … DO UPDATE). Single use:
+// confirming sets used_at in the same transaction as the password write.
+// Expiry: expires_at (30 min, the database clock). lib/password-reset/*.
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [uniqueIndex("password_resets_one_active_per_user").on(t.userId).where(sql`${t.usedAt} IS NULL`)],
+);
+
 // 4-digit codes envoyés par email pour valider l'adresse au signup.
 // Une ligne par tentative : on garde l'historique pour audit, le code
 // "actif" est le plus récent non-consumé. Hash bcrypt du code en DB
@@ -372,9 +395,9 @@ export const calls = pgTable("calls", {
   connectorId: uuid("connector_id").references(() => connectors.id, { onDelete: "set null" }),
   clientAgentReached: boolean("client_agent_reached"),
   // Per-turn response times reported by the worker at calls/end (migration
-  // 0067): { kind: "agent" | "latency", ...the parsed object } — strict parse
+  // 0069): { kind: "agent" | "latency", ...the parsed object } — strict parse
   // and p50 / max recomputed server-side in lib/calls/turn-metrics.ts. NULL =
-  // not reported (every row before 0067, old workers, any invalid shape).
+  // not reported (every row before 0069, old workers, any invalid shape).
   // Served to the account's call detail ONLY for kind "agent"; kind
   // "latency" is analysis only (admin sessions). Never served to the worker.
   turnMetrics: jsonb("turn_metrics"),
@@ -813,6 +836,45 @@ export const connectors = pgTable("connectors", {
 }, (t) => [
   index("connectors_user_id_idx").on(t.userId),
   check("connectors_mode_check", sql`${t.mode} IN ('lead', 'voice')`),
+]);
+
+// Connector number claims (B5, migration 0067): one row per explicit "Prendre
+// ce numéro" (lib/connectors/numbers.ts). The idempotency record (UNIQUE
+// (user_id, idempotency_key): a replayed claim never buys twice) and the
+// release ledger (status pending → active → releasing → released, or failed).
+// `user_id` has NO foreign key on purpose: a claim outlives its account so the
+// cleanup (app/api/cron/connector-numbers) can still finish a pending release.
+// `site` = the claimer's users.site: a number claimed on one site is never
+// attached to an account of another site (B4 refuses number_wrong_site).
+// `provider` = who sold it ('twilio', or 'dry': CONNECTOR_NUMBERS=dry mocks);
+// the release always goes through the provider that sold it. `twilio_sid`
+// is copied from the phone_numbers row so a release can run after that row
+// is gone.
+export const connectorNumberClaims = pgTable("connector_number_claims", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  site: text("site").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  e164: text("e164").notNull(),
+  countryCode: text("country_code").notNull(),
+  provider: text("provider").notNull(),
+  twilioSid: text("twilio_sid").notNull().default(""),
+  phoneNumberId: uuid("phone_number_id").references(() => phoneNumbers.id, { onDelete: "set null" }),
+  status: text("status").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .default(sql`now()`),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .default(sql`now()`),
+  releasedAt: timestamp("released_at", { withTimezone: true }),
+}, (t) => [
+  unique("connector_number_claims_user_key_unique").on(t.userId, t.idempotencyKey),
+  index("connector_number_claims_status_idx").on(t.status),
+  index("connector_number_claims_phone_number_id_idx").on(t.phoneNumberId),
+  check("connector_number_claims_site_check", sql`${t.site} IN ('reception', 'leads', 'vox')`),
+  check("connector_number_claims_provider_check", sql`${t.provider} IN ('twilio', 'dry')`),
+  check("connector_number_claims_status_check", sql`${t.status} IN ('pending', 'active', 'releasing', 'released', 'failed')`),
 ]);
 
 // Une ligne par tentative de paiement HYP (abonnement one-shot). L'`id`

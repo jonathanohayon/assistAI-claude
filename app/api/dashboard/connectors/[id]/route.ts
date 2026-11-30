@@ -26,11 +26,14 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   return respond(await patchConnector(gate.actor, id, parsed.value));
 }
 
-// DELETE → 200 { deletedId, numberKept: true, page }. A SOFT delete
+// DELETE → 200 { deletedId, numberKept, numberRelease?, page }. A SOFT delete
 // (lib/connectors/write.ts deleteConnector): the row is kept with deleted_at,
-// its number cleared (it stays on the account: no release before B5, so
-// numberKept is always true) and its secret wiped. A deleted connector is
-// never listed, routed, counted, edited or tested (404).
+// its number cleared and its secret wiped. A deleted connector is never
+// listed, routed, counted, edited or tested (404).
+// The number (B5's release rule): bought through a B5 claim → RELEASED after
+// the commit, numberKept: false, numberRelease "released" ("pending" when the
+// release failed: an admin alert, the cleanup retries; still 200); any other
+// number stays on the account, numberKept: true (no numberRelease).
 //   409 first_connector_active (lib/connectors/deletable.ts), 409 legacy_not_deletable, 404 not_found.
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const gate = await connectorsWriteGate(req);

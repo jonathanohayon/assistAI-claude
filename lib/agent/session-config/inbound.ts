@@ -56,7 +56,6 @@ export const clientAgentNoSecretAlertKey = (userId: string) => `client_agent_no_
 /** DNS budget of the serve-time webhook check (call setup path). */
 const SERVE_DNS_TIMEOUT_MS = 500;
 import {
-  resolveDefaultTenant,
   resolveTenantByPhone,
   resolveTenantByUserId,
 } from "@/lib/tenant";
@@ -145,14 +144,13 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // Inline resolution so we can log WHICH path was taken — silent fallback
   // to default tenant has burned us before (calendar tools used the wrong
   // user's Google credentials → "Google not connected" symptom).
-  // Every default-tenant fallback is reported (tenant_fallback_used + alert).
+  // SITE6: there is no default tenant. A userId miss or no identifier is
+  // reported (tenant_fallback_used + alert) and answered 404 "No tenant".
   const lookup = await resolveInboundTenantWith(
     { origin: "agent_config", phone, userId },
     {
       byUserId: resolveTenantByUserId,
       byPhone: resolveTenantByPhone,
-      byDefault: resolveDefaultTenant,
-      accountId: (t) => t.user.id,
       onFallback: fx.onFallback,
     },
   );
