@@ -24,6 +24,8 @@ import {
 import { engineBreakdown, type EngineCost, type EngineUsageRow } from "@/lib/finance/by-engine";
 import { openaiCostUsd } from "@/lib/finance/openai-cost";
 import { type CostRates } from "@/lib/finance/rates";
+import { accountSite } from "@/lib/site-url";
+import type { Site } from "@/lib/sites";
 
 export type Granularity = "day" | "month" | "year";
 
@@ -67,6 +69,8 @@ export interface CostBucket extends CategoryCost {
 export interface TenantCost {
   userId: string;
   email: string;
+  /** SITE8: the account's site (the same e-mail may hold one account per site). */
+  site: Site;
   displayName: string;
   plan: string;
   cost: CategoryCost;
@@ -564,6 +568,7 @@ async function computeTenantBreakdown(args: {
       .select({
         id: users.id,
         email: users.email,
+        site: users.site,
         displayName: users.displayName,
         plan: users.subscriptionPlan,
       })
@@ -700,6 +705,7 @@ async function computeTenantBreakdown(args: {
     out.push({
       userId: user.id,
       email: user.email,
+      site: accountSite(user.site),
       displayName: user.displayName,
       plan: user.plan,
       cost,
