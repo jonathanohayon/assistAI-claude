@@ -3,14 +3,18 @@
 import { notFound } from "next/navigation";
 
 import { AgentEditor } from "@/components/vox/AgentEditor";
-import { AgentList, agentName, voxDate } from "@/components/vox/AgentList";
+import { AddLine, AgentList, agentName, voxDate } from "@/components/vox/AgentList";
+import { AgentWizard } from "@/components/vox/AgentWizard";
 import { TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
+import { voxSupportHref } from "@/components/vox/support";
+import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
 
 import { requireVox } from "../guard";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
+import { loadVoxWizard } from "./wizard-source";
 
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
@@ -26,12 +30,61 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   );
 }
 
+/**
+ * V6: the add-agent wizard (/compte/agents/nouveau[?agent=<id>]). Read-only
+ * and can't-add pages: V5's line and a back link, zero controls.
+ */
+export async function renderWizardPage(locale: string, deps: VoxAccountDeps, resumeId: string | null) {
+  const l = await requireVox(locale);
+  const t = voxT(l);
+  const w = await loadVoxWizard(l, deps, resumeId);
+  const back = (
+    <div className="vx-wrap vx-account__back">
+      <TextLink href={voxHref(l, "agents")}>{t("account.wizard.back")}</TextLink>
+    </div>
+  );
+  const head = <PageHead label={t("account.rail")} title={t("account.wizard.h1")} lede={w.kind === "wizard" ? t("account.wizard.lede") : undefined} />;
+  if (w.kind !== "wizard") {
+    return (
+      <>
+        {back}
+        {head}
+        <div className="vx-wrap vx-account__wrap">
+          <div className="vx-account" data-wizard={w.kind}>
+            {w.kind === "read_only" ? (
+              <p className="vx-note vx-account__readonly" data-readonly>
+                {t("account.agents.readOnly")}
+              </p>
+            ) : (
+              <AddLine add={w.add} locale={l} t={t} />
+            )}
+          </div>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      {back}
+      {head}
+      <div className="vx-wrap vx-account__wrap">
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportHref={voxSupportHref(t("activate.greeting"))} voiceChoice={w.voiceChoice} />
+      </div>
+    </>
+  );
+}
+
 export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, access } = await loadVoxAccount(l, deps);
+  const { view, access, userId } = await loadVoxAccount(l, deps);
   const agent = view.agents.find((a) => a.id === id);
   if (!agent) notFound();
+  // B7 + #483, read on the server: the saved address and this agent's voice choice.
+  const [detail, choice] = await Promise.all([
+    deps.loadDetail ? deps.loadDetail(userId, agent.id) : null,
+    deps.loadVoiceChoice ? deps.loadVoiceChoice(userId, agent.derived ? null : agent.id) : null,
+  ]);
   return (
     <>
       <div className="vx-wrap vx-account__back">
@@ -45,6 +98,8 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           write={access.write}
           lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l) : null}
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l) : null}
+          savedUrl={detail?.url ? detail.url : null}
+          voiceChoice={voxVoiceChoiceView(choice)}
         />
       </div>
     </>

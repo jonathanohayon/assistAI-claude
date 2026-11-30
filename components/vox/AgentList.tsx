@@ -22,7 +22,7 @@ import { voxT } from "./i18n";
 import type { VoxLocale } from "./locales";
 import { NumberCopy } from "./NumberCopy";
 import { Pill } from "./Pill";
-import { voxAgentHref, voxHref } from "./routes";
+import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 
 type T = ReturnType<typeof voxT>;
 
@@ -62,6 +62,11 @@ function AgentCard({ agent, locale, t }: { agent: VoxAgent; locale: VoxLocale; t
       <p className="vx-agent__sub">
         {agent.lastCallAt ? t("account.agents.lastCall", { when: voxDate(agent.lastCallAt, locale) }) : t("account.agents.noCall")}
       </p>
+      {agent.resume ? (
+        <p className="vx-agent__open" data-resume>
+          <TextLink href={voxResumeHref(locale, agent.id)}>{t("account.agents.resume")}</TextLink>
+        </p>
+      ) : null}
     </li>
   );
 }

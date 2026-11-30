@@ -32,7 +32,9 @@ import { limitPosition, LimitRule } from "../../components/vox/LimitRule";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { formatVoxMoney, voxPricing, type VoxPricingRow } from "../../components/vox/pricing";
 import { Hero, HowSection, PricingSection, PricingShortSection, SettingsSection } from "../../components/vox/sections";
-import { voxSupportHref } from "../../components/vox/support";
+import { VOX_SUPPORT_EMAIL, voxSupportHref } from "../../components/vox/support";
+
+const esc2 = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
 import { DEFAULT_CONNECTOR_LIMITS } from "../../lib/connectors/limits";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "../../lib/trial";
 import { TRIAL_COPY_VALUES } from "../../lib/trial-copy";
@@ -320,14 +322,15 @@ async function main() {
     TRIAL_COPY_VALUES.days = 30;
     assert.equal(voxPricing(row())!.trial.days, 30, "trial days = TRIAL_COPY_VALUES (lib/trial.ts)");
     TRIAL_COPY_VALUES.days = saved;
-    // Activation: today's billing words, exactly; the same support link as today's supportHref.
+    // Activation: today's billing words, exactly; support by e-mail only (no WhatsApp on vox), no link while no address is set.
     const today = JSON.parse(readFileSync(path.join(ROOT, `messages/${locale}.json`), "utf8")).DashboardBilling.checkoutClosed;
     assert.equal(V.activate.text, today, `${locale}: activation line = DashboardBilling.checkoutClosed`);
-    assert.equal(V.activate.whatsapp, locale === "fr" ? "Nous écrire sur WhatsApp" : "Message us on WhatsApp");
+    assert.equal(V.activate.email, locale === "fr" ? "Nous écrire par e-mail" : "Email us");
     assert.doesNotMatch(V.activate.greeting + V.activate.text, OTHER_SITES);
     assert.match(V.activate.greeting, /Vox Tamara/, `${locale}: the greeting names Vox Tamara`);
     const full = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
-    assert.ok(full.includes(`href="${voxSupportHref(V.activate.greeting).replace(/&/g, "&amp;").replace(/'/g, "&#x27;")}"`), `${locale}: activation link`);
+    assert.equal(VOX_SUPPORT_EMAIL, null, "no support address until the mailbox exists (launch gate)");
+    assert.ok(full.includes(esc2(V.activate.text)) && !full.includes("data-support") && !full.includes("mailto:"), `${locale}: the sentence, no link while no address`);
     // Hosting: the exact allowed sentence, nothing stronger anywhere.
     assert.equal(V.tech.hosting, locale === "fr" ? "Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas)." : "Our servers and our database are hosted in Europe (the Netherlands).");
     const all = JSON.stringify(V);
@@ -343,15 +346,22 @@ async function main() {
   for (const bad of ["Vos appels restent en Europe.", "Calls stay in Europe.", "Vos données vocales sont hébergées en Europe."]) {
     assert.match(bad, /rest(?:e|ent) en Europe|stays? in Europe|données vocales/i, `hosting mutant caught: ${bad}`);
   }
-  // The vox support helper = today's supportHref, with and without the env var.
-  const { supportHref } = await import("../../components/marketing/SupportFab");
-  for (const env of [undefined, "+972 58-000-0000"]) {
-    const prev = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
-    if (env === undefined) delete process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
-    else process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP = env;
-    for (const g of ["Bonjour, j'ai une question sur Vox Tamara.", "a&b ?"]) assert.equal(voxSupportHref(g), supportHref(g), `support link equal (${env ?? "default"})`);
-    if (prev === undefined) delete process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
-    else process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP = prev;
+  // The vox support link: an e-mail only, and only once an address is set.
+  assert.equal(voxSupportHref("x"), null, "null address → no link");
+  assert.equal(voxSupportHref("Bonjour, j'ai une question sur Vox Tamara.", "help@example.test"), "mailto:help@example.test?subject=Bonjour%2C%20j'ai%20une%20question%20sur%20Vox%20Tamara.");
+  // No WhatsApp anywhere on vox (one sender for every site would reach the reception number).
+  {
+    const { readdirSync } = await import("node:fs");
+    const files = [
+      ...["app/vox-site", "components/vox"].flatMap((d) =>
+        readdirSync(path.join(ROOT, d), { recursive: true, withFileTypes: true })
+          .filter((e) => e.isFile())
+          .map((e) => path.join(e.parentPath ?? e.path, e.name)),
+      ),
+      path.join(ROOT, "messages/vox/fr.json"),
+      path.join(ROOT, "messages/vox/en.json"),
+    ];
+    for (const f of files) assert.doesNotMatch(readFileSync(f, "utf8"), /wa\.me|whatsapp/i, `${path.relative(ROOT, f)}: no WhatsApp on vox`);
   }
   // Off the vox site, or in Hebrew: 404, metadata too.
   for (const header of [{} as Record<string, string>, { [SITE_HEADER]: "reception" }]) {

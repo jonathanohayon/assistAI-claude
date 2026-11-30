@@ -1,4 +1,6 @@
 // Button (C3 .btn / .btn.sm / .btn.y) and TextLink (C3 .lnk).
+// `danger` (V6): the confirm of a destructive, unrecoverable action only
+// (red, white text: 5.38, the sheet's allowed pair); never a default focus.
 // Small buttons are 44 px (v1 decision 12). The signal (yellow) variant only
 // exists on an ultramarine or ink ground (on-signal rule, sheet 1.4.6): the
 // type makes `ground` required for it, so a yellow button on paper does not
@@ -6,7 +8,7 @@
 import Link from "next/link";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type DarkGround = "ultramarine" | "ink";
 
 type Look =
