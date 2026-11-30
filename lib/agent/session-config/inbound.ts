@@ -18,6 +18,8 @@ import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { toEngineSettings } from "@/lib/voice/engine";
 import { decideEngineSafely, decideInboundEngine, inboundToday, type DecideDeps } from "@/lib/engine-override-load";
 import { voiceOnEngine } from "@/lib/voice/override-voice";
+import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
+import { connectorVoiceOnFallback, receptionistVoiceOnFallback } from "@/lib/voice/language-fallback-voice";
 import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
@@ -516,7 +518,25 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     () => decideInboundEngine(tenant.user.id, tenant.config, fx.alertAdmins, fx.engineDeps),
     { path: "inbound", alert: fx.alertAdmins, today: inboundToday(tenant.config) },
   );
-  const voiceConfig = engineDecision.apply ? voiceOnEngine(todayVoice, engineDecision) : todayVoice;
+  const decidedVoice = engineDecision.apply ? voiceOnEngine(todayVoice, engineDecision) : todayVoice;
+  // ENGINE × LANGUAGE guard (VP rule): the resolved engine does not speak the
+  // account's language → the first engine of the fixed order that does, the
+  // voice following it (receptionist: the equivalence table; connector: #483's
+  // read-time mapping onto the FALLBACK engine), + one admin alert per account
+  // per day. Speaks it → the voice untouched (today's bytes). Fail-open.
+  const { voice: voiceConfig } = await guardCallLanguageSafely({
+    path: "inbound",
+    userId: tenant.user.id,
+    voice: decidedVoice,
+    language: tenant.config.primaryLanguage || "fr",
+    openaiModel: tenant.config.model || "gpt-realtime-2",
+    alert: fx.alertAdmins,
+    deps: fx.engineDeps,
+    remap: (fb) =>
+      route.kind === "connector" && route.serving.voice
+        ? connectorVoiceOnFallback(route.serving.voice, fb, tenant.config.model || "gpt-realtime-2")
+        : receptionistVoiceOnFallback(decidedVoice, fb),
+  });
   const engine = toEngineSettings(voiceConfig, { defaultModel: tenant.config.model || "gpt-realtime-2" });
 
   return NextResponse.json({
