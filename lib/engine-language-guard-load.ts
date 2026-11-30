@@ -18,10 +18,9 @@
 
 import type { CallPath } from "@/lib/engine-override";
 import type { DecideDeps, EngineAlert } from "@/lib/engine-override-load";
-import { languageGuard, type LanguageGuard } from "@/lib/engine-language-guard";
+import type { LanguageGuard } from "@/lib/engine-language-guard";
+import { languageGuardedVoice } from "@/lib/engine-language-voice";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
-import { honouredOptions } from "@/lib/engine-resolve";
-import { voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
 
@@ -89,17 +88,10 @@ async function alertLanguage(input: CallLanguageGuardInput, g: Exclude<LanguageG
 /** The guard itself (may throw): call only through guardCallLanguageSafely. */
 export async function guardCallLanguage(input: CallLanguageGuardInput): Promise<CallLanguageResult> {
   const languages = await (input.deps?.languages ?? (() => getEngineLanguages()))();
-  const g = languageGuard({
-    engine: voiceEngineOf(input.voice),
-    model: input.voice.advanced.model ?? input.openaiModel,
-    openaiModel: input.openaiModel,
-    language: input.language,
-    languages,
-    honoured: honouredOptions(input.path === "inbound" ? "reception" : "sales"),
-  });
-  if (g.kind === "speaks") return { voice: input.voice, guard: g };
+  // The pure core, shared with the voice picker (lib/voice/inbound-call-voice.ts).
   // The remap runs before the alert: a remap that throws alerts once (failed).
-  const voice = g.kind === "fallback" ? input.remap({ engine: g.engine, model: g.model }) : input.voice;
+  const { voice, guard: g } = languageGuardedVoice({ ...input, languages });
+  if (g.kind === "speaks") return { voice, guard: g };
   console.warn(
     `[engine-language] ${input.path} ${input.userId}: ${g.ignored.wanted.engine} does not speak ${input.language}; ${g.kind === "fallback" ? `fallback ${g.engine}` : "no fallback, today's engine kept"}`,
   );
