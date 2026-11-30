@@ -70,8 +70,8 @@ export async function outboundCampaignsGate(): Promise<NextResponse | null> {
 
 /**
  * SITE11: once leads is live (SITES_LIVE), a reception non-admin account
- * creates no NEW campaign (409 wrong_site, nothing written): sales moved to
- * leads. Its existing campaigns keep every other route (edit, contacts,
+ * creates no NEW campaign and no NEW outbound agent (409 wrong_site, nothing
+ * written): sales moved to leads. Existing outbound agents stay editable. Its existing campaigns keep every other route (edit, contacts,
  * start / pause, test call) and the dispatcher never asks this, so a running
  * campaign keeps dialling exactly as before. `userId` = the TARGET account
  * (an admin's ?asUserId: the tenant's). Returns null when allowed.

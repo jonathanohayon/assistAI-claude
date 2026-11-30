@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { routing } from "./i18n/routing";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
 import { siteOrigin, type Site } from "./lib/sites";
-import { MOVED_OFFERS, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
+import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
 import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
 
@@ -112,6 +112,8 @@ export { sitesLive };
 const MOVED_PAGES: Readonly<Record<MovedOffer, Site>> = MOVED_OFFERS;
 // [locale]/(connect|sales)[/rest], the locale optional (next-intl adds it).
 const MOVED_PATH = /^(?:\/(fr|he|en))?\/(connect|sales)(\/.*)?$/;
+// Reception's sign-up page, the locale optional (/signup redirects to it).
+const SIGNUP_PATH = /^(?:\/(fr|he|en))?\/signup\/?$/;
 // A reception locale prefix; on vox, the ones outside VOX_LOCALES (/he, /he/…) redirect.
 const VOX_MISSING_LOCALE = /^\/(fr|he|en)(\/.*)?$/;
 
@@ -161,6 +163,12 @@ function site5Redirect(request: NextRequest, resolved: ResolvedSite): NextRespon
       const path = locale ? `/${locale}${rest}` : rest || "/";
       return redirectTo(`${origin}${path}${search}`, 308);
     }
+    // SITE11 (VP): a sign-up through a live sister site's door (door=connect
+    // once vox is live, door=sales once leads is live) goes to that site's
+    // sign-up (308, query kept, its locale rule), never to reception's.
+    const signup = SIGNUP_PATH.exec(pathname);
+    const doorUrl = signup ? movedDoorSignupUrl(request.nextUrl.searchParams.get("door"), signup[1], search) : null;
+    if (doorUrl) return redirectTo(doorUrl, 308);
   }
   return null;
 }

@@ -1,19 +1,25 @@
 // SITE11: aitamara.com (reception) stops offering Connect once vox is live
 // and the sales tile once leads is live, each INDEPENDENTLY, through ONE
-// switch (SITES_LIVE, lib/sites-live.ts). Pure parts + the REAL proxy:
-//   1. SITES_LIVE naming neither vox nor leads: BYTE-IDENTICAL to origin/main
-//      (fixtures/site11-reception-main.json, recorded from main with
-//      scripts/tests/lib/site11-reception-record.ts): every proxy response
-//      (status + every header), and the server-rendered dashboard data of
-//      reception accounts (menu tiles / hrefs / CTA / badges, tenant and admin
-//      view; the grant rule; the trial decision; the legacy card; canAdd);
-//   2. the 4 combinations (none / vox / leads / vox+leads): grants
-//      (siteAllows → wrong_site), tiles, pages, new connectors / campaigns,
-//      the legacy card; leads and vox accounts never change;
-//   3. the 308s: path, query, locale (vox has no Hebrew: /he → /fr), and
-//      with each site live ONLY that site's paths change in the proxy;
+// switch (SITES_LIVE, lib/sites-live.ts). Pure parts + the REAL proxy. No
+// stored fixture: every comparison is between runs of THIS tree.
+//   1. the invariant: the proxy matrix (864 responses: status + Location +
+//      sha256 of every header) and the dashboard data matrix (11,808 rows:
+//      menu tiles / hrefs / CTA / badges for tenant and admin view, the grant
+//      rule, the trial decision, the legacy card, canAdd) are BYTE-IDENTICAL
+//      with SITES_LIVE unset, garbage, "reception", and with the narrowing
+//      FORCED OFF at its single reader (the test-only seam); and with vox /
+//      leads / both live, the ONLY differences from the forced-off run of the
+//      same SITES_LIVE are, row by row, the documented ones (the 308s on the
+//      site's own paths and sign-up door, the tile / grant / trial / legacy /
+//      canAdd removals): every row is compared to its expected value;
+//   2. the 4 combinations, unit by unit; rule 9 (live without a host = not
+//      live) and its daily alert; the door redirects; the off-only switch;
+//   3. the 308s: path, query, locale (vox has no Hebrew: /he → /fr);
 //   4. the source guard: ONE reader of SITES_LIVE, every consumer named, the
-//      call path (session-config, the campaign dispatcher) never asks.
+//      call path never asks, the seam is referenced from scripts/tests only and
+//      refused / ignored in production.
+// The one-time proof that this tree equals origin/main 223a880c byte for
+// byte (the recorded fixture) is in the PR body, not in the test run.
 // The existing-account test (session-config payload + the dispatcher's dial
 // byte-identical before / after) is the DB suite
 // scripts/tests/site11-reception-db.test.ts. Mock data only (example.com).
@@ -24,12 +30,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-import type { Adapter, Fingerprint, NavInput, PackedData } from "./lib/site11-reception-probe";
+import type { Adapter, Fingerprint, NavInput } from "./lib/site11-reception-probe";
 
 (globalThis as { AsyncLocalStorage?: unknown }).AsyncLocalStorage ??= AsyncLocalStorage;
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const FIXTURE = path.join(ROOT, "scripts/tests/fixtures/site11-reception-main.json");
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 const strip = (s: string) => s.replace(/^\s*(\/\/|\*|\/\*).*$/gm, "").replace(/\s\/\/.*$/gm, "");
 
@@ -64,20 +69,114 @@ async function main() {
     canAdd: (account, count, env) => ent.canAddConnector(account as never, count, limits.defaultConnectorLimits(), env),
   };
 
-  // ── 1. Byte-identical to origin/main while neither vox nor leads is live ──
-  const fixture: { proxy: Fingerprint[]; data: PackedData } = JSON.parse(readFileSync(FIXTURE, "utf8"));
-  const now = await probe.probeProxy(proxy);
-  assert.equal(now.length, fixture.proxy.length, "the same requests");
-  assert.ok(now.length >= 800, "the probe covers the whole matrix");
-  for (let i = 0; i < now.length; i++) assert.deepEqual(now[i], fixture.proxy[i], `proxy byte-identical to main: ${fixture.proxy[i].key}`);
-  const rows = probe.probeData(adapter);
-  const packed = probe.packData(rows);
-  assert.equal(packed.rows, fixture.data.rows, "the same data rows");
-  assert.equal(packed.keysSha, fixture.data.keysSha, "the same data keys, in order");
-  for (let i = 0; i < rows.length; i++) {
-    assert.equal(rows[i].value, fixture.data.values[fixture.data.order[i]], `dashboard data byte-identical to main: ${rows[i].key}`);
+  // ── 1. The run-time invariant (same tree) ─────────────────────────────
+  const HOSTS = probe.PROBE_HOSTS;
+  const withLive = (v: string | undefined) => (env: Env): Env => ({ ...env, SITES_LIVE: v });
+  // The data envs carry no SITE_HOSTS: the live passes add it (rule 9: a live site needs a host).
+  const withLiveHosts = (v: string | undefined) => (env: Env): Env => ({ ...env, SITES_LIVE: v, SITE_HOSTS: HOSTS });
+  const forcedOff = async <T>(fn: () => Promise<T> | T): Promise<T> => {
+    live.__forceReceptionNarrowingOffForTests(true);
+    try {
+      return await fn();
+    } finally {
+      live.__forceReceptionNarrowingOffForTests(false);
+    }
+  };
+  const same = <T>(a: T[], b: T[], label: string) => {
+    assert.equal(a.length, b.length, `${label}: same rows`);
+    for (let i = 0; i < a.length; i++) assert.deepEqual(a[i], b[i], `${label}: ${JSON.stringify((a[i] as { key?: string }).key)}`);
+  };
+  const pA = await probe.probeProxy(proxy, withLive(undefined));
+  assert.equal(pA.length, 864, "the proxy matrix: 864 responses");
+  same(await probe.probeProxy(proxy, withLive(" bogus ,voxx,,lead")), pA, "proxy: garbage == unset");
+  same(await probe.probeProxy(proxy, withLive("reception")), pA, "proxy: reception == unset");
+  same(await forcedOff(() => probe.probeProxy(proxy, withLive("vox"))), pA, "proxy: vox with the narrowing forced off == unset");
+  const dA = probe.probeData(adapter, withLiveHosts(undefined));
+  assert.equal(dA.length, 11808, "the data matrix: 11,808 rows");
+  same(probe.probeData(adapter, withLiveHosts(" bogus ,voxx,,lead")), dA, "data: garbage == unset");
+  same(probe.probeData(adapter, withLiveHosts("reception")), dA, "data: reception == unset");
+  same(await forcedOff(() => probe.probeData(adapter, withLiveHosts("vox,leads"))), dA, "data: vox + leads with the narrowing forced off == unset");
+  same(probe.probeData(adapter, (env) => ({ ...env, SITES_LIVE: "vox,leads" })), dA, "data: vox + leads WITHOUT a host (rule 9) == unset");
+  console.log(`ok: 1a. ${pA.length} proxy responses + ${dA.length} data rows identical: unset == garbage == "reception" == narrowing forced off`);
+
+  // The exact expected value of every row once `moved` is live, from its forced-off value.
+  const MOVED_RE = /^(?:\/(fr|he|en))?\/(connect|sales)(\/[^?]*)?(\?.*)?$/;
+  const SIGNUP_RE = /^(?:\/(fr|he|en))?\/signup\/?(\?.*)?$/;
+  const origin = { connect: "https://vox.aitamara.example.com", sales: "https://leads.aitamara.example.com" } as const;
+  const expectedProxy = (f: Fingerprint, moved: Set<string>): { status: number; location: string | null } | null => {
+    // key = `${env} ${host}[ (relay)] ${path}`
+    // The env JSON may hold spaces (" bogus ,…"): split after its closing brace.
+    const cut = f.key.indexOf("} ") + 1;
+    const envJson = f.key.slice(0, cut);
+    const [host, ...rest] = f.key.slice(cut + 1).split(" ");
+    const relay = rest[0] === "(relay)";
+    const p = relay ? rest[1] : rest[0];
+    if (!JSON.parse(envJson).SITE_HOSTS || host !== "aitamara.example.com" || relay) return null;
+    const m = MOVED_RE.exec(p);
+    if (m && moved.has(m[2])) {
+      let locale = m[1];
+      if (locale === "he" && m[2] === "connect") locale = "fr";
+      const r = m[3] ?? "";
+      return { status: 308, location: `${origin[m[2] as "connect" | "sales"]}${locale ? `/${locale}${r}` : r || "/"}${m[4] ?? ""}` };
+    }
+    const sg = SIGNUP_RE.exec(p);
+    const door = sg ? new URLSearchParams(sg[2] ?? "").get("door") : null;
+    if (sg && door && moved.has(door)) {
+      let locale = sg[1];
+      if (locale === "he" && door === "connect") locale = "fr";
+      return { status: 308, location: `${origin[door as "connect" | "sales"]}${locale ? `/${locale}` : ""}/signup${sg[2] ?? ""}` };
+    }
+    return null;
+  };
+  const dropTile = (navJson: string, entry: string) => {
+    const blocks = JSON.parse(navJson) as { id: string; items: { id: string; preview?: unknown }[] }[];
+    blocks[0].items = blocks[0].items.filter((i) => !(i.id === entry && "preview" in i));
+    return JSON.stringify(blocks);
+  };
+  const expectedData = (key: string, value: string, moved: Set<string>): string => {
+    // key = `${kind} ${envJson} ${site} …`; the env JSON may hold spaces.
+    const kind = key.slice(0, key.indexOf(" "));
+    const [, ...rest] = key.slice(key.indexOf("} ") + 2).split(" ");
+    let v = value;
+    for (const offer of moved) {
+      if (kind === "nav") v = dropTile(v, offer);
+      else if (kind === "siteAllows" && rest[0] === offer) v = "false";
+      else if (kind === "siteAllowsProducts" && rest[0].split("+").includes(offer)) v = "false";
+      else if (kind === "trialStart" && rest[0] === offer) v = JSON.stringify({ ok: false, code: "wrong_site" });
+      else if (kind === "legacy" && offer === "connect" && rest[0] !== "admin") v = "null";
+      else if (kind === "canAdd" && offer === "connect" && rest[0] !== "admin") v = JSON.stringify({ ok: false, reason: "wrong_site" });
+    }
+    return v;
+  };
+  for (const [SITES_LIVE, movedList] of [
+    ["vox", ["connect"]],
+    ["leads", ["sales"]],
+    ["vox,leads", ["connect", "sales"]],
+  ] as const) {
+    const moved = new Set<string>(movedList);
+    const offP = await forcedOff(() => probe.probeProxy(proxy, withLive(SITES_LIVE)));
+    const onP = await probe.probeProxy(proxy, withLive(SITES_LIVE));
+    let changedP = 0;
+    for (let i = 0; i < onP.length; i++) {
+      const want = expectedProxy(offP[i], moved);
+      if (want) {
+        changedP++;
+        assert.deepEqual({ status: onP[i].status, location: onP[i].location }, want, `${SITES_LIVE}: ${onP[i].key} → 308`);
+        assert.notDeepEqual(offP[i].location, want.location, `${SITES_LIVE}: ${onP[i].key} was not already that redirect`);
+      } else assert.deepEqual(onP[i], offP[i], `${SITES_LIVE}: ${onP[i].key} unchanged`);
+    }
+    const offD = await forcedOff(() => probe.probeData(adapter, withLiveHosts(SITES_LIVE)));
+    const onD = probe.probeData(adapter, withLiveHosts(SITES_LIVE));
+    let changedD = 0;
+    for (let i = 0; i < onD.length; i++) {
+      assert.equal(onD[i].key, offD[i].key);
+      const want = expectedData(offD[i].key, offD[i].value, moved);
+      if (want !== offD[i].value) changedD++;
+      assert.equal(onD[i].value, want, `${SITES_LIVE}: ${onD[i].key}`);
+    }
+    assert.ok(changedP > 0 && changedD > 0, `${SITES_LIVE}: something moved`);
+    console.log(`ok: 1b. ${SITES_LIVE} live: exactly ${changedP} proxy rows (308s on its paths + door) and ${changedD} data rows (the documented removals) differ from the forced-off run; every other row identical`);
   }
-  console.log(`ok: 1. ${now.length} proxy responses + ${rows.length} dashboard data rows byte-identical to origin/main (SITES_LIVE naming neither vox nor leads)`);
 
   // ── 2. The 4 combinations ─────────────────────────────────────────────
   const COMBOS: [string | undefined, { connect: boolean; sales: boolean }][] = [
@@ -95,7 +194,7 @@ async function main() {
       .sort();
   };
   for (const [SITES_LIVE, moved] of COMBOS) {
-    const env: Env = { SITES_LIVE, CLIENT_AGENT: "all", CAMPAIGN_DISPATCH: "on" };
+    const env: Env = { SITES_LIVE, SITE_HOSTS: probe.PROBE_HOSTS, CLIENT_AGENT: "all", CAMPAIGN_DISPATCH: "on" };
     const label = `SITES_LIVE=${JSON.stringify(SITES_LIVE)}`;
     // The switch itself.
     assert.equal(live.movedOffReception("connect", env), moved.connect, `${label}: connect moved`);
@@ -179,6 +278,118 @@ async function main() {
   const lv = listView.connectorsListView({ page: page as never, extraPrice: null, basePrice: null });
   assert.deepEqual(lv.add, { kind: "soon" }, "reception list: wrong_site = no add button");
 
+  // ── 2b. Rule 9, doors, the off-only switch, the seam ──────────────────
+  {
+    const alertMod = await import("../../lib/sites-live-alert");
+    const signupMod = await import("../../lib/verification-limits/signup");
+    const actionMod = await import("../../lib/auth/email-signup-action");
+    // Rule 9: live but absent from SITE_HOSTS = NOT live (no narrowing without the 308).
+    const NO_VOX = "reception=aitamara.example.com;leads=leads.aitamara.example.com";
+    for (const hostsEnv of [undefined, "", NO_VOX, "garbage=x"]) {
+      const env: Env = { SITES_LIVE: "vox", SITE_HOSTS: hostsEnv };
+      assert.equal(live.movedOffReception("connect", env), false, `vox live, SITE_HOSTS=${String(hostsEnv)}: not moved`);
+      assert.equal(offers.siteAllows("reception", "connect", env), true);
+      assert.deepEqual(gates.movedEntries("reception", env), []);
+      assert.equal(live.movedDoorSignupUrl("connect", "fr", "", env), null);
+    }
+    assert.deepEqual(live.halfConfiguredSites({ SITES_LIVE: "vox,leads", SITE_HOSTS: NO_VOX }), ["vox"]);
+    assert.deepEqual(live.halfConfiguredSites({ SITES_LIVE: "vox,leads", SITE_HOSTS: undefined }), ["vox", "leads"]);
+    assert.deepEqual(live.halfConfiguredSites({ SITES_LIVE: "vox,leads,reception", SITE_HOSTS: HOSTS }), []);
+    assert.deepEqual(live.halfConfiguredSites({}), []);
+    const sent: { key: string; dedupMs: number }[] = [];
+    const fake = async (a: { key: string; dedupMs: number }) => {
+      sent.push({ key: a.key, dedupMs: a.dedupMs });
+      return true;
+    };
+    assert.deepEqual(await alertMod.reportHalfConfiguredSites({ SITES_LIVE: "vox,leads", SITE_HOSTS: NO_VOX }, fake), ["vox"]);
+    assert.deepEqual(sent, [{ key: "sites_live_without_host:vox", dedupMs: 24 * 60 * 60 * 1000 }], "ONE alert, a per-site key, deduped a day");
+    sent.length = 0;
+    await alertMod.reportHalfConfiguredSites({ SITES_LIVE: "vox,leads", SITE_HOSTS: HOSTS }, fake);
+    assert.deepEqual(sent, [], "fully configured: no alert");
+    await alertMod.reportHalfConfiguredSites({ SITES_LIVE: "vox" }, async () => {
+      throw new Error("sink down");
+    }); // never throws
+    console.log("ok: 2b. rule 9: a live site without a host is not live (no narrowing), alerted once a day per site");
+
+    // Doors: every door × live combination.
+    for (const [SITES_LIVE, moved] of COMBOS) {
+      const env: Env = { SITES_LIVE, SITE_HOSTS: HOSTS };
+      for (const [door, offer] of [["connect", "connect"], ["sales", "sales"], ["reception", null]] as const) {
+        const isMoved = offer !== null && moved[offer];
+        const url = live.movedDoorSignupUrl(door, "he", `?door=${door}&x=1`, env);
+        const host = door === "connect" ? "vox" : "leads";
+        assert.equal(url, isMoved ? `https://${host}.aitamara.example.com/${door === "connect" ? "fr" : "he"}/signup?door=${door}&x=1` : null, `${SITES_LIVE} door=${door}`);
+        assert.equal(live.movedDoorSignupUrl(door, null, "", env), isMoved ? `https://${host}.aitamara.example.com/signup` : null);
+        // The e-mail sign-up (the page's server action): no account, sent to that site.
+        process.env.SITES_LIVE = SITES_LIVE ?? "";
+        process.env.SITE_HOSTS = HOSTS;
+        let provisioned = 0;
+        const deps = {
+          consume: async () => ({ ok: true }),
+          site: async () => "reception",
+          findUser: async () => null,
+          hashPassword: async () => "hash",
+          provision: async () => {
+            provisioned++;
+            return { id: "00000000-0000-4000-8000-0000000b1199" };
+          },
+          createCode: async () => ({ ok: true, code: "1234" }),
+          send: async () => ({ ok: true }),
+          log: async () => {},
+        } as never;
+        const out = await signupMod.signupWithEmail({ email: "door@example.com", password: "mock-password-1", locale: "en", ip: "203.0.113.9", door }, deps);
+        if (isMoved) {
+          assert.deepEqual(out, { ok: false, error: "door_moved", redirect: `https://${host}.aitamara.example.com/en/signup?door=${door}` }, `${SITES_LIVE} e-mail sign-up door=${door}`);
+          assert.equal(provisioned, 0, "no account on reception");
+          const fd = new FormData();
+          fd.set("door", door);
+          let to = "";
+          await actionMod
+            .emailSignupAction(fd, { locale: "en", ip: "203.0.113.9" }, {
+              signup: async () => out as never,
+              signIn: async () => assert.fail("no sign-in"),
+              authErrorType: () => null,
+              redirect: ((u: string) => {
+                to = u;
+                throw new Error("redirected");
+              }) as never,
+            })
+            .catch(() => {});
+          assert.equal(to, out.ok === false && "redirect" in out ? out.redirect : "", "the action follows the redirect");
+        } else assert.notEqual((out as { error?: string }).error, "door_moved", `${SITES_LIVE} door=${door}: signs up here`);
+        // The same door on the leads / vox site itself is never moved.
+        const own = await signupMod.signupWithEmail(
+          { email: "own@example.com", password: "mock-password-1", locale: "en", ip: "203.0.113.9", door },
+          { ...(deps as object), site: async () => (door === "connect" ? "vox" : "leads") } as never,
+        );
+        assert.notEqual((own as { error?: string }).error, "door_moved");
+      }
+    }
+    for (const k of ["SITES_LIVE", "SITE_HOSTS"]) delete process.env[k];
+    console.log("ok: 2b. doors: door=connect / door=sales sign-ups go to vox / leads once live (e-mail sign-up: no account), reception's door never");
+
+    // The off-only switch of the account-level agent.
+    assert.equal(legacy.clientAgentOffOnly({ enabled: false }), true);
+    for (const bad of [{ enabled: true }, { enabled: false, url: "https://x.example.com" }, { url: "https://x.example.com" }, { enabled: false, secret: null }, {}, null, "off", [false]]) {
+      assert.equal(legacy.clientAgentOffOnly(bad), false, `not off-only: ${JSON.stringify(bad)}`);
+    }
+
+    // The seam: refused at set time in production, ignored by the reader in production.
+    const prev = process.env.NODE_ENV;
+    const envMut = process.env as Record<string, string | undefined>;
+    envMut.NODE_ENV = "production";
+    assert.throws(() => live.__forceReceptionNarrowingOffForTests(true), /test-only/, "production: setting the seam throws");
+    envMut.NODE_ENV = prev;
+    live.__forceReceptionNarrowingOffForTests(true);
+    envMut.NODE_ENV = "production";
+    assert.equal(live.movedOffReception("connect", { SITES_LIVE: "vox", SITE_HOSTS: HOSTS }), true, "production: the reader ignores a set seam");
+    envMut.NODE_ENV = prev;
+    assert.equal(live.movedOffReception("connect", { SITES_LIVE: "vox", SITE_HOSTS: HOSTS }), false, "tests: the seam forces it off");
+    live.__forceReceptionNarrowingOffForTests(false);
+    assert.equal(live.movedOffReception("connect", { SITES_LIVE: "vox", SITE_HOSTS: HOSTS }), true);
+    console.log("ok: 2b. off-only switch; the seam throws when set in production and is ignored there");
+  }
+
   // ── 3. The 308s and the proxy per live site ───────────────────────────
   const call = (p: string, host = "aitamara.example.com") =>
     proxy(new NextRequest(`http://localhost:8080${p}`, { headers: { host, "accept-language": "fr" } }));
@@ -202,8 +413,30 @@ async function main() {
     ["/en/sales/demo?a=b", "https://leads.aitamara.example.com/en/demo?a=b"],
     ["/sales", "https://leads.aitamara.example.com/"],
   ];
+  const DOORS: [string, "connect" | "sales" | null, string][] = [
+    ["/fr/signup?door=connect", "connect", "https://vox.aitamara.example.com/fr/signup?door=connect"],
+    ["/he/signup?door=connect&plan=x", "connect", "https://vox.aitamara.example.com/fr/signup?door=connect&plan=x"],
+    ["/signup?door=connect", "connect", "https://vox.aitamara.example.com/signup?door=connect"],
+    ["/en/signup?door=sales", "sales", "https://leads.aitamara.example.com/en/signup?door=sales"],
+    ["/he/signup/?door=sales", "sales", "https://leads.aitamara.example.com/he/signup?door=sales"],
+    ["/signup?door=sales&x=1", "sales", "https://leads.aitamara.example.com/signup?door=sales&x=1"],
+    ["/fr/signup?door=reception", null, ""],
+    ["/fr/signup", null, ""],
+  ];
   for (const [SITES_LIVE, moved] of COMBOS) {
     setLive(SITES_LIVE);
+    for (const [p, offer, want] of DOORS) {
+      for (const method of ["GET", "POST"]) {
+        const res = await proxy(new NextRequest(`http://localhost:8080${p}`, { method, headers: { host: "aitamara.example.com", "accept-language": "fr" } }));
+        if (offer && moved[offer]) {
+          assert.equal(res.status, 308, `${SITES_LIVE} ${method} ${p}: 308`);
+          assert.equal(res.headers.get("location"), want, `${SITES_LIVE} ${method} ${p} → ${want}`);
+        } else assert.notEqual(res.status, 308, `${SITES_LIVE} ${method} ${p}: reception's sign-up`);
+      }
+      // The door on the vox / leads hosts themselves is theirs: never moved.
+      const own = await call(p, offer === "sales" ? "leads.aitamara.example.com" : "vox.aitamara.example.com");
+      assert.ok(!(own.headers.get("location") ?? "").startsWith("https://aitamara.example.com"), `${p} on its own site`);
+    }
     for (const [p, want] of CONNECT) {
       const res = await call(p);
       if (moved.connect) {
@@ -219,25 +452,6 @@ async function main() {
       } else assert.notEqual(res.status, 308, `${SITES_LIVE} ${p}: stays on reception`);
     }
   }
-  // With ONE site live, only that site's reception paths differ from main.
-  const CONNECT_PATH = / (?:\/(?:fr|he|en))?\/connect(?:\/|\?|$)/;
-  const SALES_PATH = / (?:\/(?:fr|he|en))?\/sales(?:\/|\?|$)/;
-  for (const [add, re, other] of [
-    ["vox", CONNECT_PATH, SALES_PATH],
-    ["leads", SALES_PATH, CONNECT_PATH],
-  ] as const) {
-    const changed = await probe.probeProxy(proxy, (env) => ({ ...env, SITES_LIVE: [env.SITES_LIVE, add].filter(Boolean).join(",") }));
-    // The leads host itself opens with leads live (SITE10's rule, not this one): left out.
-    const diff = changed.filter((f, i) => JSON.stringify(f) !== JSON.stringify(fixture.proxy[i]) && !f.key.includes(" leads.aitamara.example.com "));
-    for (const f of diff) {
-      assert.match(f.key, re, `${add} live: only its own paths change (${f.key})`);
-      assert.doesNotMatch(f.key, other, `${add} live: the other site's paths never change (${f.key})`);
-      assert.ok(f.key.includes(" aitamara.example.com "), `${add} live: only reception's apex changes (${f.key})`);
-      assert.equal(f.status, 308, `${add} live: a change is a 308 (${f.key})`);
-    }
-    assert.ok(diff.length > 0, `${add} live: its paths did move`);
-    console.log(`ok: 3. ${add} live: ${diff.length} reception responses change, all 308 on its own paths`);
-  }
   for (const k of ["SITES_LIVE", "SITE_HOSTS", "SITE_PROXY_SECRET"]) delete process.env[k];
 
   // ── 4. The source guard ───────────────────────────────────────────────
@@ -252,7 +466,8 @@ async function main() {
   for (const d of ["app", "lib", "components"]) walk(d);
   files.push("proxy.ts");
   // ONE reader of the switch: lib/sites-live.ts (process.env.SITES_LIVE / env.SITES_LIVE).
-  const readers = files.filter((f) => /\bSITES_LIVE\b/.test(strip(read(f))));
+  // A read = a property access (env.SITES_LIVE, process.env.SITES_LIVE, ["SITES_LIVE"]); messages may name it.
+  const readers = files.filter((f) => /\.SITES_LIVE\b|\[\s*["'`]SITES_LIVE["'`]\s*\]/.test(strip(read(f))));
   assert.deepEqual(readers, ["lib/sites-live.ts"], "SITES_LIVE is read in lib/sites-live.ts only");
   // Every SITE11 consumer asks the shared helpers (renaming one around fails the behaviour tests above too).
   const CONSUMERS: Record<string, RegExp> = {
@@ -289,7 +504,27 @@ async function main() {
   }
   // site-offers stays client-safe (no server import added).
   assert.doesNotMatch(read("lib/site-offers.ts"), /from "@\/lib\/db|from "\.\/db|next\/server/);
-  assert.doesNotMatch(read("lib/sites-live.ts"), /^import (?!\{ isSite, type Site \} from "\.\/sites";)/m, "sites-live imports lib/sites.ts only");
+  assert.doesNotMatch(read("lib/sites-live.ts"), /^import (?!\{ isSite, parseSiteHosts, siteOrigin, type Site \} from "\.\/sites";)/m, "sites-live imports lib/sites.ts only");
+  // The seam: referenced from scripts/tests only (its definition aside), never an env var.
+  for (const f of files) {
+    if (f === "lib/sites-live.ts") continue;
+    assert.doesNotMatch(read(f), /__forceReceptionNarrowingOffForTests|narrowingForcedOff/, `${f}: never references the test-only seam`);
+  }
+  const seamSrc = strip(read("lib/sites-live.ts"));
+  assert.match(seamSrc, /if \(process\.env\.NODE_ENV === "production"\) \{\s*throw new Error/, "the setter throws in production");
+  assert.match(seamSrc, /if \(narrowingForcedOff && process\.env\.NODE_ENV !== "production"\) return new Set\(\);/, "the reader ignores it in production");
+  assert.deepEqual(seamSrc.match(/narrowingForcedOff = [^;]*;/g), ["narrowingForcedOff = false;", "narrowingForcedOff = off;"], "declared off, set only from the setter's argument");
+  // Every door entry point asks the rule.
+  for (const [f, re] of Object.entries({
+    "proxy.ts": /movedDoorSignupUrl\(request\.nextUrl\.searchParams\.get\("door"\), signup\[1\], search\)/,
+    "lib/verification-limits/signup.ts": /if \(moved\) return \{ ok: false, error: "door_moved", redirect: moved \};/,
+    "lib/auth/email-signup-action.ts": /outcome\.error === "door_moved"\) return deps\.redirect\(outcome\.redirect\)/,
+    "app/[locale]/signup/page.tsx": /movedDoorSignupUrl\(door, locale, `\?door=\$\{door\}`\)[\s\S]*movedDoorSignupUrl\(door, locale, `\?door=\$\{door\}`\)/,
+    "lib/auth/google-sign-in.ts": /if \(movedDoor\) return movedDoor;\s*const plan = /,
+    "app/api/dashboard/outbound-agents/route.ts": /const wrongSite = await newCampaignSiteRefusal\(r\.userId\);\s*if \(wrongSite\) return wrongSite;/,
+    "app/api/dashboard/tools/route.ts": /!legacyCardOffered\(account\) && !clientAgentOffOnly\(ca\)/,
+    "lib/product-gates.ts": /void reportHalfConfiguredSites\(\);/,
+  })) assert.match(strip(read(f)), re, `${f} asks the SITE11 rule`);
   console.log("ok: 4. source guard: one SITES_LIVE reader, every consumer, the call path never asks");
 
   console.log("ALL SITE11 TESTS PASSED");

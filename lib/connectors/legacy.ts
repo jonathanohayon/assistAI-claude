@@ -58,6 +58,13 @@ export function legacyCardOffered(
   return !newResourceRefused(account, "connect", env);
 }
 
+/** SITE11 (VP): a PUT /api/dashboard/tools clientAgent patch that only switches the agent OFF; allowed even when the card is not offered. The patch is exactly { enabled: false } (a switch-off, nothing else). */
+export function clientAgentOffOnly(ca: unknown): boolean {
+  if (!ca || typeof ca !== "object" || Array.isArray(ca)) return false;
+  const keys = Object.keys(ca);
+  return keys.length === 1 && keys[0] === "enabled" && (ca as { enabled: unknown }).enabled === false;
+}
+
 // `deletable` is set by the page (lib/connectors/deletable.ts withDeletable).
 export function legacyConnectorView(input: LegacyInput, env: Env = process.env): ConnectorCard | null {
   if (input.connectorRowCount > 0) return null;

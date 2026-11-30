@@ -24,6 +24,7 @@ import { productMenu, type ProductGates, type ProductMenu } from "@/lib/product-
 import { PRODUCT_TRIAL_DAYS, PRODUCT_TRIAL_MINUTES } from "@/lib/product-trials";
 import { accountProducts } from "@/lib/products";
 import { movedOffAccountSite } from "@/lib/sites-live";
+import { reportHalfConfiguredSites } from "@/lib/sites-live-alert";
 import type { TrialCtaTrial } from "@/lib/trial-cta";
 import type { ProductEntry } from "@/lib/product-values";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
@@ -91,6 +92,8 @@ export async function accountProductNav(
   site?: string | null,
 ): Promise<{ menu: ProductMenu; trials: Record<ProductEntry, TrialCtaTrial>; moved: ProductEntry[] }> {
   const products = await accountProducts(userId);
+  // SITE11: a live site without a host is reported (fire-and-forget, deduped daily).
+  void reportHalfConfiguredSites();
   return { menu: menuFor(products, role, features, process.env, site), trials: products.trials, moved: movedEntries(site) };
 }
 

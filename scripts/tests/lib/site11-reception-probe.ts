@@ -1,15 +1,13 @@
-// SITE11: what aitamara.com (reception) answers and renders, for the
-// byte-identical fixture (fixtures/site11-reception-main.json). Shared by
-// scripts/tests/site11-reception-cleanup.test.ts (the branch) and the one-off
-// recorder scripts/tests/lib/site11-reception-record.ts (run against an
-// origin/main snapshot). The probe only takes FUNCTIONS (an adapter), so
-// the same matrix runs over main's signatures and the branch's.
-// Mock hosts only (example.com).
+// SITE11: what aitamara.com (reception) answers and renders, as a matrix of
+// requests and dashboard data computed on the CURRENT tree (no stored
+// fixture: scripts/tests/site11-reception-cleanup.test.ts compares runs of
+// the same tree with different SITES_LIVE values and the narrowing forced
+// off). The probe only takes FUNCTIONS (an adapter). Mock hosts only.
 //
 // Two parts:
-//   1. the proxy: every reception / vox / relay / unknown-host request ×
-//      path × env where SITES_LIVE names neither vox nor leads → status +
-//      sha256 of every response header (sorted);
+//   1. the proxy: reception / www / leads / vox / relay / unknown-host
+//      requests × paths × envs → status + Location + sha256 of every response
+//      header (sorted);
 //   2. the server-rendered dashboard data of reception accounts: the left
 //      menu (navBlocks over menuFor: tiles, hrefs, preview CTA, badges) for
 //      tenant and admin view, the grant rule (siteAllows / siteAllowsProducts),
@@ -45,7 +43,7 @@ export const PROBE_ENVS: Record<string, string | undefined>[] = [
   { SITE_HOSTS: PROBE_HOSTS, SITE_PROXY_SECRET: PROBE_SECRET, SITES_LIVE: " bogus ,voxx,lead" },
 ];
 
-export type Fingerprint = { key: string; status: number; headers: string };
+export type Fingerprint = { key: string; status: number; location: string | null; headers: string };
 
 type Proxy = (req: import("next/server").NextRequest) => Response | Promise<Response>;
 
@@ -72,6 +70,7 @@ export async function probeProxy(
         out.push({
           key: `${JSON.stringify(env)} ${host}${Object.keys(extra).length ? " (relay)" : ""} ${path}`,
           status: res.status,
+          location: res.headers.get("location"),
           headers: createHash("sha256").update(JSON.stringify(headers)).digest("hex").slice(0, 16),
         });
       }
@@ -138,11 +137,13 @@ export function legacyTools(enabled: boolean) {
   };
 }
 
-export function probeData(a: Adapter): { key: string; value: string }[] {
+/** `override` rewrites every env passed to the adapter (the "SITES_LIVE = X" passes); the key keeps the base env. */
+export function probeData(a: Adapter, override: (env: Env) => Env = (env) => env): { key: string; value: string }[] {
   const out: { key: string; value: string }[] = [];
   const put = (key: string, value: unknown) => out.push({ key, value: JSON.stringify(value) });
-  for (const env of DATA_ENVS) {
-    const e = JSON.stringify(env);
+  for (const baseEnv of DATA_ENVS) {
+    const e = JSON.stringify(baseEnv);
+    const env = override(baseEnv);
     for (const site of SITES_RECEPTION) {
       for (const entries of ENTRIES) for (const role of ROLES) for (const features of FEATURES) for (const door of DOORS) {
         for (const asUserId of [null, "00000000-0000-4000-8000-0000000b1101"]) for (const trials of TRIALS) {
@@ -176,22 +177,4 @@ export function probeData(a: Adapter): { key: string; value: string }[] {
     }
   }
   return out;
-}
-
-/** The fixture form: the distinct values once, then each row's index (rows in probe order, keys hashed). */
-export type PackedData = { rows: number; keysSha: string; values: string[]; order: number[] };
-
-export function packData(rows: { key: string; value: string }[]): PackedData {
-  const values: string[] = [];
-  const at = new Map<string, number>();
-  const order = rows.map((r) => {
-    let i = at.get(r.value);
-    if (i === undefined) {
-      i = values.length;
-      values.push(r.value);
-      at.set(r.value, i);
-    }
-    return i;
-  });
-  return { rows: rows.length, keysSha: createHash("sha256").update(rows.map((r) => r.key).join("\n")).digest("hex"), values, order };
 }

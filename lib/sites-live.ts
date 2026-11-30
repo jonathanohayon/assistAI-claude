@@ -11,7 +11,7 @@
 //     campaigns access (lib/campaigns/plan-gate.ts) stays closed.
 // The leads launch is adding "leads" to SITES_LIVE: a separate decision.
 
-import { isSite, type Site } from "./sites";
+import { isSite, parseSiteHosts, siteOrigin, type Site } from "./sites";
 
 type Env = Record<string, string | undefined>;
 
@@ -66,14 +66,55 @@ export function isMovedOffer(v: unknown): v is MovedOffer {
   return v === "connect" || v === "sales";
 }
 
+// TEST-ONLY seam: forces the SITE11 narrowing OFF (SITES_LIVE then still
+// opens leads for SITE10, it just moves nothing off reception), so the
+// regression suite can compare "narrowing on" against "narrowing off" on the
+// SAME tree. It is NOT an env var: nothing outside scripts/tests may
+// reference it (a source guard), setting it THROWS when NODE_ENV is
+// "production", and the reader ignores it in production (next build inlines
+// NODE_ENV, so that branch is dead code there): it fails closed both ways.
+let narrowingForcedOff = false;
+
+/** TEST-ONLY (scripts/tests): force the SITE11 narrowing off / back on. Throws in production. */
+export function __forceReceptionNarrowingOffForTests(off: boolean): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("__forceReceptionNarrowingOffForTests is test-only and refused in production");
+  }
+  narrowingForcedOff = off;
+}
+
+const silent = () => {};
+
+/**
+ * THE single reader of the SITE11 narrowing: the sites whose offers move off
+ * reception = named in SITES_LIVE AND present in SITE_HOSTS (VP rule: a site
+ * live but absent from SITE_HOSTS has no host to 308 to, so it is treated as
+ * NOT live: reception is never narrowed without the redirect;
+ * halfConfiguredSites reports it, lib/sites-live-alert.ts alerts once a day).
+ */
+function movingSites(env: Env): ReadonlySet<Site> {
+  if (narrowingForcedOff && process.env.NODE_ENV !== "production") return new Set();
+  const map = parseSiteHosts(env.SITE_HOSTS, silent);
+  const out = new Set<Site>();
+  // `?? ""`: an explicit env without SITES_LIVE must not fall back to process.env.
+  for (const s of sitesLive(env.SITES_LIVE ?? "")) if (map?.hosts[s]?.length) out.add(s);
+  return out;
+}
+
+/** The sister sites named in SITES_LIVE but absent from SITE_HOSTS (so NOT moved off reception). */
+export function halfConfiguredSites(env: Env = process.env): Site[] {
+  const map = parseSiteHosts(env.SITE_HOSTS, silent);
+  return [...sitesLive(env.SITES_LIVE ?? "")].filter((s) => s !== "reception" && !map?.hosts[s]?.length);
+}
+
 /** Whether this offer has moved off reception (its own site is in SITES_LIVE). */
 export function movedOffReception(offer: MovedOffer, env: Env = process.env): boolean {
-  return sitesLive(env.SITES_LIVE).has(MOVED_OFFERS[offer]);
+  return movingSites(env).has(MOVED_OFFERS[offer]);
 }
 
 /** The offers that have moved off reception right now, in MOVED_OFFERS order. */
 export function receptionMovedOffers(env: Env = process.env): MovedOffer[] {
-  const live = sitesLive(env.SITES_LIVE);
+  const live = movingSites(env);
   return (Object.keys(MOVED_OFFERS) as MovedOffer[]).filter((o) => live.has(MOVED_OFFERS[o]));
 }
 
@@ -99,4 +140,26 @@ export function newResourceRefused(
   env: Env = process.env,
 ): boolean {
   return account.role !== "admin" && movedOffAccountSite(account.site, offer, env);
+}
+
+/**
+ * SITE11 (VP): a reception sign-up through a door whose site is live goes to
+ * THAT site's sign-up, never creates an account on reception. The URL of that
+ * sign-up for this door, or null (reception door, or its site not moved):
+ *   /<locale>/signup<search> on the site's first host (vox has no Hebrew:
+ *   he → fr, as the /connect move), /signup<search> when no locale is known.
+ */
+export function movedDoorSignupUrl(
+  door: string | null | undefined,
+  locale: string | null | undefined,
+  search: string,
+  env: Env = process.env,
+): string | null {
+  if (!isMovedOffer(door) || !movedOffReception(door, env)) return null;
+  const site = MOVED_OFFERS[door];
+  const origin = siteOrigin(site, parseSiteHosts(env.SITE_HOSTS, silent));
+  if (!origin) return null;
+  let l = locale && ["fr", "he", "en"].includes(locale) ? locale : null;
+  if (l === "he" && site === "vox") l = "fr";
+  return `${origin}${l ? `/${l}` : ""}/signup${search}`;
 }
