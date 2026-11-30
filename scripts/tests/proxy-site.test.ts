@@ -70,7 +70,9 @@ async function main() {
     const next = await call("/en", "vox.aitamara.example.com");
     assert.equal(isRewrite(next), true, `${label}: the redirect target is rewritten, no loop`);
   }
-  assert.equal(getRedirectUrl(await call("/login", "vox.aitamara.example.com")), "https://vox.aitamara.example.com/en/login");
+  // Auth.js's /login on vox lands on vox's own sign-in page, in ONE hop (no
+  // locale → fr; scripts/tests/vox-auth-pages.test.ts covers the rule).
+  assert.equal(getRedirectUrl(await call("/login", "vox.aitamara.example.com")), "https://vox.aitamara.example.com/fr/connexion");
   // Hebrew is not a vox locale: neither the path, the cookie nor the browser language reaches /he.
   assert.equal(
     getRedirectUrl(await call("/", "vox.aitamara.example.com", { "accept-language": "he", cookie: "NEXT_LOCALE=he" })),

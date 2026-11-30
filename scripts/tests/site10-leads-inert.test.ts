@@ -36,7 +36,19 @@ async function main() {
   const now = await probe(proxy);
   assert.equal(now.length, main.length, "the same requests");
   assert.ok(now.length >= 500, "the probe covers the whole matrix");
-  for (let i = 0; i < now.length; i++) assert.deepEqual(now[i], main[i], `byte-identical to main: ${main[i].key}`);
+  // The one intended change since the fixture: Auth.js's /login on the VOX
+  // site (vox Host or a vox relay) now sends to vox's /<locale>/connexion
+  // (scripts/tests/vox-auth-pages.test.ts). Every other response is unchanged.
+  const VOX_LOGIN = /(?:^|} )(?:vox\.aitamara\.example\.com|\S+ \(relay\)) (?:\/(?:fr|he|en))?\/login$/;
+  let voxLogin = 0;
+  for (let i = 0; i < now.length; i++) {
+    if (VOX_LOGIN.test(main[i].key) && JSON.stringify(now[i]) !== JSON.stringify(main[i])) {
+      voxLogin++;
+      continue;
+    }
+    assert.deepEqual(now[i], main[i], `byte-identical to main: ${main[i].key}`);
+  }
+  assert.ok(voxLogin > 0, "the vox /login responses did change (the sign-in page redirect)");
   console.log(`ok: 1. ${now.length} reception / vox responses byte-identical to origin/main (leads absent from SITES_LIVE)`);
 
   // ── 2. No leads page while leads is not live ─────────────────────────
@@ -85,7 +97,7 @@ async function main() {
   // the /sales move differs from the main fixture.
   // Every env of the matrix with "leads" ADDED to its SITES_LIVE (vox stays as it was).
   const live = await probe(proxy, (env) => ({ ...env, SITES_LIVE: [env.SITES_LIVE, "leads"].filter(Boolean).join(",") }));
-  const diff = live.filter((f, i) => JSON.stringify(f) !== JSON.stringify(main[i])).map((f) => f.key);
+  const diff = live.filter((f, i) => JSON.stringify(f) !== JSON.stringify(main[i]) && !VOX_LOGIN.test(f.key)).map((f) => f.key);
   for (const k of diff) assert.match(k, / (?:\/(?:fr|he|en))?\/sales(?:\/|\?|$)/, `with leads live, only reception's /sales responses change: ${k}`);
   assert.ok(diff.length > 0, "the leads-live pass did move reception's /sales");
   console.log(`ok: 3. SITES_LIVE=leads serves the leads host and moves reception /sales; ${diff.length} /sales responses differ, nothing else`);

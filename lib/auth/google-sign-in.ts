@@ -6,6 +6,7 @@
 import { and, eq } from "drizzle-orm";
 
 import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
+import { signInPath } from "@/lib/auth/sign-in-path";
 import { provisionTenant } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -75,7 +76,7 @@ export async function googleSignIn(
   if (existing) {
     if (isSignupIntent) {
       // "Sign up with Google" on an existing account → NOT signed in, sent to
-      // /login with an "already registered" popup. Returning a string =
+      // this site's sign-in page with an "already registered" popup. Returning a string =
       // redirect without a session (cf. @auth/core handleAuthorized).
       await logEvent({
         source: "auth",
@@ -83,7 +84,8 @@ export async function googleSignIn(
         message: "Signup Google refusé — compte déjà existant",
         userId: existing.id,
       });
-      return `/${locale}/login?notice=exists`;
+      // The sign-in page of THIS site (vox: /<locale>/connexion).
+      return `${signInPath(site, locale)}?notice=exists`;
     }
     // Login intent → link by verified email and sign in.
     if (!existing.emailVerified) {
