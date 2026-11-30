@@ -619,9 +619,8 @@
     gap: 20px;
     padding-block-end: 72px;
   }
+  /* under 900 px the panel runs edge to edge (the gutter is inside it) */
   .vx-auth__panel {
-    width: 100%;
-    max-width: 30rem;
     display: grid;
     gap: 20px;
     padding: 20px var(--vx-gutter) 24px;
@@ -683,6 +682,7 @@
   }
   @media (min-width: 56.25rem) {
     .vx-auth__panel {
+      max-width: 30rem;
       margin-inline: 0;
       padding: 28px 32px 32px;
       border: var(--vx-border-field);
