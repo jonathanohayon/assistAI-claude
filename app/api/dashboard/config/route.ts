@@ -54,8 +54,9 @@ export async function GET() {
     // N1: the confirmation record is never returned (N2 adds its own view).
     ...withoutContactConfirmations(withoutToolsStore(config)),
     voiceConfig: voiceForViewer(currentInboundVoice(row.config.voiceConfig, row.config), row.role === "admin"),
-    // V8b: the voice choice as OUR ids for the account's engine (no engine
-    // name, no engine voice name) — what the picker sends back as voiceId.
+    // V8b: the voice choice as OUR ids for the engine the calls run on (the
+    // account's, or the language fallback's; no engine name, no engine voice
+    // name) — what the picker sends back as voiceId.
     voiceChoice: await voiceChoiceFor(row.config, row.role === "admin"),
     personaConfig: currentInboundPersona(row.config.personaConfig, row.config),
   });

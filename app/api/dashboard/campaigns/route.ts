@@ -6,11 +6,11 @@ import {
   campaignContacts,
   campaigns,
   outboundAgents,
-  phoneNumbers,
 } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
+import { fromNumberNotOwnedResponse, ownedFromNumber } from "@/lib/campaigns/from-number";
 import { dispatchMode } from "@/lib/campaigns/dispatch-mode";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
@@ -118,17 +118,12 @@ export async function POST(req: NextRequest) {
   const extraction = planCreateExtractionSchema(body.extractionSchema);
   if (!extraction.ok) return NextResponse.json(extraction.body, { status: extraction.status });
 
-  // Le caller-id doit appartenir au tenant (sinon vide → worker utilisera le
-  // numéro par défaut). On valide contre phone_numbers.
-  let fromNumber = "";
-  if (typeof body.fromNumber === "string" && body.fromNumber.trim()) {
-    const candidate = body.fromNumber.trim();
-    const owned = await db
-      .select({ phoneNumber: phoneNumbers.phoneNumber })
-      .from(phoneNumbers)
-      .where(eq(phoneNumbers.userId, r.userId));
-    if (owned.some((p) => p.phoneNumber === candidate)) fromNumber = candidate;
-  }
+  // The caller id must be one of the account's OWN numbers (for an admin via
+  // ?asUserId: the target's): lib/campaigns/from-number.ts, the same rule as
+  // the edit and the dial. Not owned → 400, nothing written. "" = default.
+  const from = await ownedFromNumber(r.userId, body.fromNumber);
+  if (!from.ok) return fromNumberNotOwnedResponse();
+  const fromNumber = from.fromNumber;
 
   // M2d: admin-only presets + book_for_seller needs effective booking.
   // An absent goalPreset creates "custom", never an admin-only preset.

@@ -161,9 +161,10 @@ for (const f of ["app/api/admin/configs/[userId]/route.ts", "app/api/dashboard/c
   const tx = s.slice(s.indexOf("db.transaction(async (tx)"));
   assert.ok(tx.indexOf(".update(agentConfigs)") < tx.indexOf("connectorVoicesAfterEngineSwitch(tx,"), `${f}: the connector move runs in the engine-switch transaction`);
 }
-assert.match(src("lib/agent/session-config/inbound.ts"), /servedConnectorVoice\(route\.serving\.voice, [^\n]*effectiveRealtimeProvider\(tenant\.config\.realtimeProvider\)\)/);
+assert.match(src("lib/agent/session-config/inbound.ts"), /inboundTodayVoice\(tenant\.config, connectorVoice\)/);
+assert.match(src("lib/voice/inbound-call-voice.ts"), /servedConnectorVoice\(connectorVoice, [^\n]*effectiveRealtimeProvider\(config\.realtimeProvider\)\)/);
 const vc = src("lib/connectors/voice-choice.ts");
-assert.match(vc, /import \{ voiceChoiceFor, voiceChoiceOn \} from "@\/lib\/voice\/choice-load";/, "the connector choice reuses the receptionist's loader");
+assert.match(vc, /import \{ callVoiceForChoice, voiceChoiceFor, voiceChoiceOn \} from "@\/lib\/voice\/choice-load";/, "the connector choice reuses the receptionist's loader");
 assert.ok(!/samples\.find|availableSampleKeys|tenantVoiceChoice\(/.test(vc), "no copy of the sample lookup");
-assert.match(src("lib/voice/choice-load.ts"), /return voiceChoiceOn\(currentInboundVoice\(row\.voiceConfig, row\), effectiveRealtimeProvider\(row\.realtimeProvider\), row\.primaryLanguage, isAdmin\);/, "the receptionist's choice goes through the same function");
+assert.match(src("lib/voice/choice-load.ts"), /receptionistChoiceVoice\(currentInboundVoice\(row\.voiceConfig, row\), effectiveRealtimeProvider\(row\.realtimeProvider\), served\);\s+return voiceChoiceOn\(voice, engine, row\.primaryLanguage, isAdmin\);/, "the receptionist's choice goes through the same function");
 console.log("ok: 5. source guards (reuse, gate first, both writes, transaction, served on the account's engine)");

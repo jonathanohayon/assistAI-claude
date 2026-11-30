@@ -33,7 +33,8 @@ for (const path of ["../../app/api/dashboard/call-me/route.ts", "../../app/api/d
 }
 {
   const src = readFileSync(new URL("../../app/api/dashboard/campaigns/[id]/test-call/route.ts", import.meta.url), "utf8");
-  assert.match(src, /campaign\.fromNumber\?\.trim\(\) \|\| ""/, "the campaign's own number still wins");
+  // The campaign's own number still wins, once re-checked as owned (lib/campaigns/from-number.ts).
+  assert.match(src, /dialCallerId\(\{ userId: r\.userId, campaignId: id, fromNumber: campaign\.fromNumber \}\)\) \?\? ""/, "the campaign's own (owned) number still wins");
   assert.match(src, /no_caller_id/, "still 409 no_caller_id when the tenant has no number");
 }
 
