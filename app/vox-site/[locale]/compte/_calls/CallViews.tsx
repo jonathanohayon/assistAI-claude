@@ -1,0 +1,407 @@
+// V7: "Appels", the call log and one call's detail (C2 .logs / .log /
+// .turns structure, C3 tokens). Server components: they draw the figures
+// ./figures.ts decided, nothing is computed here. CUSTOMER SPACE ONLY.
+//
+// Kit first: EmptyState, FigureCaption, SpecTable, TextLink, the kit's pill
+// look (.vx-pill, never colour alone: "délai dépassé" is the solid red pill
+// WITH its words). New here (listed in the PR): the .vx-log table (C2 .log,
+// reflowing into cards under 900 px), the figure block, the period links.
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { agentName, voxDate } from "@/components/vox/AgentList";
+import type { VoxAgentsView } from "@/components/vox/agents";
+import { TextLink } from "@/components/vox/Button";
+import { EmptyState } from "@/components/vox/EmptyState";
+import { FigureCaption } from "@/components/vox/FigureCaption";
+import { voxT } from "@/components/vox/i18n";
+import type { VoxLocale } from "@/components/vox/locales";
+import { voxCallHref, voxCallsHref, voxHref } from "@/components/vox/routes";
+import { SpecTable } from "@/components/vox/SpecTable";
+import type { CallDetailResponse, CallLine, CallListItem, CallListResponse } from "@/lib/calls/contract";
+import { formatPhone } from "@/lib/format-phone";
+
+import type { VoxCallsT } from "./copy";
+import { CALL_METHODS, detailFigures, formatDuration, listFigures, type CallNote, type FigurePair } from "./figures";
+import { PERIOD_DAYS, type PeriodDays } from "./source";
+
+/** E.164 → the agent's name, from the account's agents (own number, or the main number for the derived card). */
+export function agentNamesByNumber(view: VoxAgentsView, locale: VoxLocale): Map<string, string> {
+  const t = voxT(locale);
+  const out = new Map<string, string>();
+  for (const a of view.agents) {
+    const n = a.number ?? a.mainNumber;
+    if (n && !out.has(n)) out.set(n, agentName(a, t));
+  }
+  return out;
+}
+
+function Mono({ children }: { children: ReactNode }) {
+  return (
+    <bdi className="vx-calls__mono" dir="ltr">
+      {children}
+    </bdi>
+  );
+}
+
+/** A figure, or "non mesuré" (never 0, never a placeholder number). */
+function Fig({ value, t }: { value: string | null; t: VoxCallsT }) {
+  return value === null ? (
+    <span className="vx-calls__none" data-figure="none">
+      {t("figures.notMeasured")}
+    </span>
+  ) : (
+    <b className="vx-calls__v" data-figure={value}>
+      <Mono>{value}</Mono>
+    </b>
+  );
+}
+
+function Notes({ notes, t }: { notes: CallNote[]; t: VoxCallsT }) {
+  if (notes.length === 0) return null;
+  return (
+    <ul className="vx-calls__notes">
+      {notes.map((n) => (
+        <li key={n.key} data-note={n.key} data-tone={n.tone}>
+          {t(`notes.${n.key}`, { n: n.n })}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Method({ method, t }: { method: string; t: VoxCallsT }) {
+  return (
+    <small className="vx-calls__method">
+      <span>{t("figures.method")}</span> <span lang="en">{method}</span>
+    </small>
+  );
+}
+
+/** p50 / max + the measured count (+ notes). `ofKey`: the count's wording. */
+function Pair({
+  pair,
+  t,
+  ofKey = "measuredOf",
+  notes = [],
+  method = true,
+  extra,
+}: {
+  pair: FigurePair;
+  t: VoxCallsT;
+  ofKey?: "measuredOf" | "firstSoundOf";
+  notes?: CallNote[];
+  method?: boolean;
+  extra?: ReactNode;
+}) {
+  return (
+    <div className="vx-calls__pair">
+      <p className="vx-calls__figs">
+        <span className="vx-calls__fig">
+          <span className="vx-calls__k">{t("figures.p50")}</span> <Fig value={pair.p50} t={t} />
+        </span>
+        <span className="vx-calls__fig">
+          <span className="vx-calls__k">{t("figures.max")}</span> <Fig value={pair.max} t={t} />
+        </span>
+      </p>
+      <p className="vx-calls__count" data-count={ofKey}>
+        {ofKey === "measuredOf" ? t("figures.measuredOf", { measured: pair.measured, total: pair.total ?? 0 }) : t("figures.firstSoundOf", { measured: pair.measured })}
+      </p>
+      <Notes notes={notes} t={t} />
+      {extra}
+      {method ? <Method method={pair.method} t={t} /> : null}
+    </div>
+  );
+}
+
+function callerOf(line: CallLine, t: VoxCallsT): ReactNode {
+  if (!line.fromNumber) return t("list.hiddenCaller");
+  return (
+    <>
+      <Mono>{formatPhone(line.fromNumber)}</Mono>
+      {line.contactName ? <span className="vx-calls__sub">{line.contactName}</span> : null}
+    </>
+  );
+}
+
+function agentOf(line: CallLine, names: Map<string, string>, t: VoxCallsT): ReactNode {
+  const name = line.toNumber ? names.get(line.toNumber) : undefined;
+  if (name) return name;
+  return line.toNumber ? <Mono>{formatPhone(line.toNumber)}</Mono> : t("list.unknownAgent");
+}
+
+function durationOf(line: CallLine, t: VoxCallsT): ReactNode {
+  const d = formatDuration(line.durationSeconds);
+  return d ? <Mono>{d}</Mono> : t("detail.durationUnknown");
+}
+
+function Row({ item, locale, names, t }: { item: CallListItem; locale: VoxLocale; names: Map<string, string>; t: VoxCallsT }) {
+  const f = listFigures(item.responseSummary, locale);
+  return (
+    <tr data-call={item.id} data-measured={f ? "yes" : "no"}>
+      <th scope="row" data-label={t("list.when")}>
+        <Link href={voxCallHref(locale, item.id)} className="vx-lnk vx-calls__open">
+          {voxDate(item.createdAt, locale)}
+        </Link>
+      </th>
+      <td data-label={t("list.caller")}>{callerOf(item, t)}</td>
+      <td data-label={t("list.agent")}>{agentOf(item, names, t)}</td>
+      <td data-label={t("list.duration")}>{durationOf(item, t)}</td>
+      <td data-label={t("list.reply")} className="vx-log__reply">
+        {f ? <Pair pair={f.reply} t={t} notes={f.notes} method={false} /> : <Fig value={null} t={t} />}
+      </td>
+    </tr>
+  );
+}
+
+function periodHref(locale: VoxLocale, days: PeriodDays) {
+  return `${voxCallsHref(locale)}?jours=${days}`;
+}
+
+export function CallLog({
+  data,
+  locale,
+  days,
+  paged,
+  names,
+  t,
+}: {
+  data: CallListResponse;
+  locale: VoxLocale;
+  days: PeriodDays;
+  /** This page came from a cursor (not the newest page). */
+  paged: boolean;
+  names: Map<string, string>;
+  t: VoxCallsT;
+}) {
+  const empty = data.items.length === 0;
+  return (
+    <div className="vx-account vx-calls" data-calls={empty ? "empty" : "list"}>
+      <div className="vx-account__bar">
+        <h2 className="vx-account__title">{t("list.label")}</h2>
+        <span className="vx-account__count">{t("list.count", { n: data.figures.callsReceived })}</span>
+      </div>
+      <nav className="vx-calls__period" aria-label={t("period.label")}>
+        <ul>
+          {PERIOD_DAYS.map((d) => (
+            <li key={d}>
+              <Link href={periodHref(locale, d)} aria-current={!paged && d === days ? "page" : undefined}>
+                {t("period.days", { n: d })}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {empty ? (
+        <EmptyState
+          title={t("empty.title")}
+          action={
+            <div className="vx-acts">
+              <TextLink href={voxHref(locale, "agents")}>{t("empty.action")}</TextLink>
+            </div>
+          }
+        >
+          {t("empty.body")}
+        </EmptyState>
+      ) : (
+        <figure className="vx-fig vx-calls__fig">
+          <table className="vx-log" aria-label={t("list.label")}>
+            <thead>
+              <tr>
+                <th scope="col">{t("list.when")}</th>
+                <th scope="col">{t("list.caller")}</th>
+                <th scope="col">{t("list.agent")}</th>
+                <th scope="col">{t("list.duration")}</th>
+                <th scope="col">{t("list.reply")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((item) => (
+                <Row key={item.id} item={item} locale={locale} names={names} t={t} />
+              ))}
+            </tbody>
+          </table>
+          <FigureCaption label={t("figures.method")}>
+            <span lang="en">{CALL_METHODS.reply}</span>
+          </FigureCaption>
+        </figure>
+      )}
+      {data.nextCursor || paged ? (
+        <div className="vx-acts vx-calls__pager">
+          {data.nextCursor ? (
+            <TextLink href={`${voxCallsHref(locale)}?cursor=${encodeURIComponent(data.nextCursor)}`}>{t("list.older")}</TextLink>
+          ) : null}
+          {paged ? <TextLink href={periodHref(locale, days)}>{t("list.newest")}</TextLink> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function TurnRow({ turn, t }: { turn: NonNullable<ReturnType<typeof detailFigures>>["turns"][number]; t: VoxCallsT }) {
+  return (
+    <tr data-turn={turn.n}>
+      <th scope="row" data-label={t("detail.turn")}>
+        {t("detail.turnN", { n: turn.n })}
+      </th>
+      <td data-label={t("detail.turnReply")}>
+        <Fig value={turn.reply} t={t} />
+      </td>
+      <td data-label={t("detail.turnAgent")}>
+        <Fig value={turn.agent} t={t} />
+      </td>
+      <td data-label={t("detail.turnNotes")} className="vx-log__notes">
+        {turn.timedOut ? (
+          <span className="vx-pill vx-pill--unreachable" data-flag="timedOut">
+            {t("detail.timedOut")}
+          </span>
+        ) : null}
+        {turn.retried ? (
+          <span className="vx-pill" data-flag="retried">
+            {t("detail.retried")}
+          </span>
+        ) : null}
+        {turn.firstSound ? (
+          <span className="vx-calls__sub" data-flag="firstSound">
+            {t("detail.firstSoundLine", { x: turn.firstSound })}
+          </span>
+        ) : null}
+      </td>
+    </tr>
+  );
+}
+
+export function CallDetail({
+  call,
+  locale,
+  names,
+  t,
+}: {
+  call: CallDetailResponse;
+  locale: VoxLocale;
+  names: Map<string, string>;
+  t: VoxCallsT;
+}) {
+  const f = detailFigures(call.responseTimes, locale);
+  return (
+    <div className="vx-account vx-calls" data-call={call.id} data-measured={f ? "yes" : "no"}>
+      <SpecTable
+        label={t("detail.factsLabel")}
+        head={{ key: t("detail.factsHead"), value: t("detail.factsValue") }}
+        rows={[
+          { key: t("detail.when"), value: voxDate(call.createdAt, locale) },
+          { key: t("list.caller"), value: callerOf(call, t) },
+          { key: t("list.agent"), value: agentOf(call, names, t) },
+          { key: t("list.duration"), value: durationOf(call, t) },
+        ]}
+      />
+
+      <section className="vx-calls__block" aria-labelledby="vx-calls-times">
+        <h2 id="vx-calls-times" className="vx-account__title">
+          {t("detail.timesTitle")}
+        </h2>
+        {f ? (
+          <SpecTable
+            label={t("detail.timesLabel")}
+            head={{ key: t("detail.timesHead"), value: t("detail.timesValue") }}
+            rows={[
+              { key: t("detail.reply"), value: <Pair pair={f.reply} t={t} notes={f.notes} /> },
+              {
+                key: t("detail.agent"),
+                value: (
+                  <Pair
+                    pair={f.agent}
+                    t={t}
+                    extra={f.agent.timedOut > 0 ? <Notes notes={[{ key: "timedOut", n: f.agent.timedOut, tone: "red" }]} t={t} /> : null}
+                  />
+                ),
+              },
+              ...(f.firstSound ? [{ key: t("detail.firstSound"), value: <Pair pair={f.firstSound} t={t} ofKey="firstSoundOf" /> }] : []),
+            ]}
+          />
+        ) : (
+          <div className="vx-calls__nodata" data-figure="none">
+            <p className="vx-note">{t("detail.none")}</p>
+            <p className="vx-calls__figs">
+              <Fig value={null} t={t} />
+            </p>
+          </div>
+        )}
+      </section>
+
+      {f && f.turns.length > 0 ? (
+        <section className="vx-calls__block" aria-labelledby="vx-calls-turns">
+          <h2 id="vx-calls-turns" className="vx-account__title">
+            {t("detail.turnsTitle")}
+          </h2>
+          {f.truncated ? (
+            <p className="vx-note" data-truncated>
+              {t("detail.truncated", { shown: f.truncated.shown, total: f.truncated.total })}
+            </p>
+          ) : null}
+          <figure className="vx-fig vx-calls__fig">
+            <table className="vx-log vx-log--turns" aria-label={t("detail.turnsLabel")}>
+              <thead>
+                <tr>
+                  <th scope="col">{t("detail.turn")}</th>
+                  <th scope="col">{t("detail.turnReply")}</th>
+                  <th scope="col">{t("detail.turnAgent")}</th>
+                  <th scope="col">{t("detail.turnNotes")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {f.turns.map((turn) => (
+                  <TurnRow key={turn.n} turn={turn} t={t} />
+                ))}
+              </tbody>
+            </table>
+            <figcaption className="vx-cap vx-calls__methods">
+              <b>{t("figures.method")}</b>
+              <span className="vx-calls__mline">
+                <span className="vx-calls__mk">{t("detail.turnReply")}</span> <span lang="en">{CALL_METHODS.reply}</span>
+              </span>
+              <span className="vx-calls__mline">
+                <span className="vx-calls__mk">{t("detail.turnAgent")}</span> <span lang="en">{CALL_METHODS.agent}</span>
+              </span>
+              {f.turns.some((x) => x.firstSound) ? (
+                <span className="vx-calls__mline">
+                  <span className="vx-calls__mk">{t("detail.firstSound")}</span> <span lang="en">{CALL_METHODS.firstSound}</span>
+                </span>
+              ) : null}
+            </figcaption>
+          </figure>
+        </section>
+      ) : null}
+
+      {call.summary ? (
+        <section className="vx-calls__block" aria-labelledby="vx-calls-summary">
+          <h2 id="vx-calls-summary" className="vx-account__title">
+            {t("detail.summary")}
+          </h2>
+          <p className="vx-calls__text" dir={call.direction}>
+            {call.summary}
+          </p>
+        </section>
+      ) : null}
+
+      {call.transcript.length > 0 ? (
+        <section className="vx-calls__block" aria-labelledby="vx-calls-transcript">
+          <h2 id="vx-calls-transcript" className="vx-account__title">
+            {t("detail.transcript")}
+          </h2>
+          <ol className="vx-calls__transcript" dir={call.direction}>
+            {call.transcript.map((turn, i) => (
+              <li key={i} data-role={turn.role}>
+                <span className="vx-calls__who">
+                  <i aria-hidden="true" />
+                  {turn.role === "caller" ? t("detail.roleCaller") : t("detail.roleAgent")}
+                </span>
+                <p>{turn.text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+    </div>
+  );
+}

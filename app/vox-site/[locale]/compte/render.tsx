@@ -2,6 +2,7 @@
 // files pass the real ones; the tests pass mocks). SERVER ONLY.
 import { notFound } from "next/navigation";
 
+import { AccountNav } from "@/components/vox/AccountNav";
 import { AgentEditor } from "@/components/vox/AgentEditor";
 import { AgentList, agentName, voxDate } from "@/components/vox/AgentList";
 import { TextLink } from "@/components/vox/Button";
@@ -19,6 +20,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   return (
     <>
       <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
+      <AccountNav locale={l} current="agents" />
       <div className="vx-wrap vx-account__wrap">
         <AgentList view={view} locale={l} />
       </div>

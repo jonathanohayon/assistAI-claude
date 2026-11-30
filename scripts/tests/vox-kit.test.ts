@@ -148,7 +148,10 @@ for (const s of sources) {
 assert.match(css, /\.vx-btn--signal \{\s*background: var\(--vx-signal\);\s*color: var\(--vx-on-signal\);/);
 
 // ── 2. Messages: fr + en only, same keys ────────────────────────────────────
-assert.deepEqual(readdirSync(at("messages/vox")).sort(), ["en.json", "fr.json"], "fr + en only");
+// V7: messages/vox/calls holds the customer space's call-log copy (kept out of
+// VOX_MESSAGES so it never travels with the public pages); fr + en there too.
+assert.deepEqual(readdirSync(at("messages/vox")).sort(), ["calls", "en.json", "fr.json"], "fr + en only");
+assert.deepEqual(readdirSync(at("messages/vox/calls")).sort(), ["en.json", "fr.json"], "calls: fr + en only");
 assert.deepEqual(flatKeys(VOX_MESSAGES.en).sort(), flatKeys(VOX_MESSAGES.fr).sort(), "fr/en key parity");
 for (const l of VOX_LOCALES) for (const v of flatValues(VOX_MESSAGES[l])) assert.ok(v.trim().length > 0, `${l}: empty string`);
 // Launch gate: the only durations are the contract's limits; no superlative.

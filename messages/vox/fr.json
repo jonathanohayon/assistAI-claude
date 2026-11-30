@@ -481,6 +481,11 @@
         "agentDescription": "Les réglages d'un agent connecté."
       },
       "rail": "Votre compte",
+      "nav": {
+        "label": "Votre espace",
+        "agents": "Mes agents",
+        "calls": "Appels"
+      },
       "agents": {
         "h1": "Mes agents",
         "lede": "Chaque agent a son numéro, son rôle et sa voix. Ouvrez un agent pour voir ses réglages.",

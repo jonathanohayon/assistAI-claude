@@ -1,0 +1,82 @@
+{
+  "VoxCalls": {
+    "meta": {
+      "listTitle": "Calls · Vox Tamara",
+      "listDescription": "The calls your agents received and the measured response time of each.",
+      "callTitle": "A call · Vox Tamara",
+      "callDescription": "One call in detail and its response times, turn by turn."
+    },
+    "h1": "Calls",
+    "lede": "The calls your agents received, newest first. Every response time is shown as measured, with its method.",
+    "period": {
+      "label": "Period",
+      "days": "{n, plural, one {Last # day} other {Last # days}}"
+    },
+    "list": {
+      "label": "Call log",
+      "count": "{n, plural, =0 {No calls} one {# call} other {# calls}} in the period",
+      "when": "Call",
+      "caller": "Caller",
+      "agent": "Agent",
+      "duration": "Duration",
+      "reply": "Response time",
+      "hiddenCaller": "Hidden number",
+      "unknownAgent": "Not recorded",
+      "older": "Older calls",
+      "newest": "Back to the latest"
+    },
+    "figures": {
+      "p50": "p50",
+      "max": "max",
+      "notMeasured": "not measured",
+      "measuredOf": "p50 over {measured, plural, one {# measured turn} other {# measured turns}} / {total}",
+      "firstSoundOf": "p50 over {measured, plural, one {# turn with a waiting phrase} other {# turns with a waiting phrase}}",
+      "method": "Method"
+    },
+    "notes": {
+      "failed": "{n, plural, one {# turn failed, not measured} other {# turns failed, not measured}}",
+      "unmeasured": "{n, plural, one {# turn not measured} other {# turns not measured}}",
+      "withoutAgentLead": "{n, plural, one {# turn Tamara answered alone} other {# turns Tamara answered alone}}",
+      "withoutAgentVoice": "{n, plural, one {# turn without an answer from your agent} other {# turns without an answer from your agent}}",
+      "discarded": "{n, plural, one {# caller sentence not sent: empty or replaced by the next one} other {# caller sentences not sent: empty or replaced by the next one}}",
+      "timedOut": "{n, plural, one {# time limit exceeded, counted as the time waited} other {# time limits exceeded, counted as the time waited}}"
+    },
+    "empty": {
+      "title": "No calls in this period",
+      "body": "Calls received on your agents' numbers will show here.",
+      "action": "My agents"
+    },
+    "detail": {
+      "back": "Calls",
+      "h1": "Call of {when}",
+      "factsLabel": "The call",
+      "factsHead": "Fact",
+      "factsValue": "Value",
+      "when": "Date",
+      "durationUnknown": "not recorded",
+      "timesTitle": "Response times",
+      "timesLabel": "Response times of the call",
+      "timesHead": "Measure",
+      "timesValue": "As measured",
+      "reply": "Your agent's answer",
+      "agent": "Your agent",
+      "firstSound": "First sound",
+      "none": "No response time is recorded for this call.",
+      "turnsTitle": "Turn by turn",
+      "turnsLabel": "Response time of each turn",
+      "truncated": "First {shown} turns of {total}",
+      "turn": "Turn",
+      "turnN": "Turn {n}",
+      "turnReply": "Answer",
+      "turnAgent": "Your agent",
+      "turnNotes": "Details",
+      "timedOut": "time limit exceeded",
+      "retried": "retried",
+      "firstSoundLine": "first sound at {x}, waiting phrase included",
+      "summary": "Summary",
+      "transcript": "Transcript",
+      "roleCaller": "Caller",
+      "roleAgent": "Tamara, out loud"
+    }
+  }
+}
