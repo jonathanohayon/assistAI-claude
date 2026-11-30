@@ -94,10 +94,8 @@ async function main() {
   siteEmailDeps.log = () => {};
 
   // ── Setup ────────────────────────────────────────────────────────────
-  // The same e-mail on the three sites needs the global e-mail unique gone:
-  // dropped here in this throwaway DB only (SITE9 drops it for real; IF
-  // EXISTS so the suite stays green once SITE9 is on main).
-  await exec(sql`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_unique`);
+  // The same e-mail on the three sites: allowed since SITE9 (migration 0071
+  // drops the global users_email_unique).
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM users`);
   await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name) VALUES
