@@ -40,7 +40,7 @@ import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
 import { VoicePicker } from "./VoicePicker";
-import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
+import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
 
 export type AgentEditorProps = {
@@ -73,7 +73,10 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
   // An OFF legacy card can't be written (its writes 404): no switch, no Tester, no field.
   const canWrite = write && !(agent.derived && !agent.enabled);
   const voices = voxPickableVoices(voiceChoice);
+  // Picked = the current voice when listed; a current voice outside the list
+  // is named in one line, and no radio is checked (saving without a pick sends nothing).
   const currentVoice = voiceChoice?.current && voices.some((v) => v.id === voiceChoice.current) ? voiceChoice.current : "";
+  const outside = voxCurrentOutsideList(voiceChoice);
   const e = useConnectorEditor({
     connector: agent,
     writable: canWrite,
@@ -211,6 +214,11 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
         </PanelRow>
         {voices.length ? (
           <PanelRow label={<span id={`${ids}-voice-label`}>{t("account.agent.voice")}</span>}>
+            {outside ? (
+              <p className="vx-editor__value" data-voice-outside>
+                {t("account.agent.voiceCurrent", { n: outside.number })}
+              </p>
+            ) : null}
             {canWrite ? (
               <VoicePicker
                 idPrefix={ids}
@@ -224,7 +232,7 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
               <span className="vx-editor__value" data-voice-current>
                 {(() => {
                   const v = voices.find((o) => o.id === currentVoice);
-                  return v ? t("account.wizard.details.voiceOption", { n: v.number, gender: t(`account.wizard.details.gender.${v.gender}`) }) : t("account.agent.voiceAccount");
+                  return v ? t("account.wizard.details.voiceOption", { n: v.number, gender: t(`account.wizard.details.gender.${v.gender}`) }) : outside ? null : t("account.agent.voiceAccount");
                 })()}
               </span>
             )}
@@ -317,7 +325,8 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
                   <Button variant="secondary" onClick={e.cancelDelete} autoFocus>
                     {t("account.agent.cancel")}
                   </Button>
-                  <Button onClick={() => void e.confirmDelete()} data-delete-confirm>
+                  {/* Destructive and unrecoverable: the red variant; Annuler keeps the default focus. */}
+                  <Button variant="danger" onClick={() => void e.confirmDelete()} data-delete-confirm>
                     {t("account.agent.deleteConfirm")}
                   </Button>
                 </>

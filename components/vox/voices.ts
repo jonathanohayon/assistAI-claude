@@ -6,8 +6,7 @@
 //   - voxVoiceChoiceView: the explicit projection the server hands the page
 //     (field by field: nothing else of the server's object travels);
 //   - voxPickableVoices: the ONE decision of what the picker lists (the
-//     recommended options, plus the current one when it isn't one of them),
-//     in the server's order, each keeping its number;
+//     recommended options only), by number ascending, each keeping its number;
 //   - "Écouter" plays ONLY the option's own sampleUrl (a recording of that
 //     engine's voice, same-origin): never another key, never another engine.
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
@@ -31,9 +30,20 @@ export function voxVoiceChoiceView(choice: TenantVoiceChoice | null | undefined)
   };
 }
 
-/** The options the picker lists: recommended first-class, plus the current one; never empty when options exist. */
+/**
+ * The options the picker lists: ONLY the server's recommended ones (VP: the
+ * six), sorted by their number, ascending (1, 2, 3, 4, 7, 11). No
+ * recommendation signal is shown. A current voice that isn't recommended is
+ * never listed (the agent page names it in one line instead: voxCurrentOutsideList).
+ */
 export function voxPickableVoices(choice: VoxVoiceChoice | null): readonly VoxVoiceOption[] {
-  if (!choice || choice.options.length === 0) return [];
-  const listed = choice.options.filter((o) => o.recommended || o.id === choice.current);
-  return listed.length ? listed : choice.options;
+  if (!choice) return [];
+  return choice.options.filter((o) => o.recommended).sort((a, b) => a.number - b.number);
+}
+
+/** The agent's current voice when the picker doesn't list it (e.g. set by an admin), else null. */
+export function voxCurrentOutsideList(choice: VoxVoiceChoice | null): VoxVoiceOption | null {
+  if (!choice?.current) return null;
+  if (voxPickableVoices(choice).some((o) => o.id === choice.current)) return null;
+  return choice.options.find((o) => o.id === choice.current) ?? null;
 }

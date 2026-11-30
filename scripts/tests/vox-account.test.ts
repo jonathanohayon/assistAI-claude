@@ -334,6 +334,15 @@ async function main() {
       assert.ok(d.includes(`data-delete-number="${line}"`) && d.includes(esc(A.agent[line].replace("{number}", num))), `${l}: deleteReleasesNumber=${flag} → ${line}`);
     }
     assert.equal(voxDeleteNumberKept({ deleteReleasesNumber: true }), false);
+    // The confirm is the red variant; Annuler holds the default focus (autofocus), the confirm never does.
+    {
+      const d = editor({});
+      const dlg = d.slice(d.indexOf('<dialog class="vx-dialog"', d.indexOf("data-delete-number") - 2000));
+      const del = dlg.slice(dlg.indexOf("data-delete-number"));
+      assert.match(del, /<button type="button" class="vx-btn vx-btn--danger" data-delete-confirm="true">/, `${l}: Supprimer is the danger variant`);
+      assert.match(del, /<button type="button" class="vx-btn vx-btn--secondary" autofocus="">[^<]+<\/button><button type="button" class="vx-btn vx-btn--danger"/, `${l}: Annuler autofocus, right before Supprimer`);
+      assert.doesNotMatch(del, /vx-btn--danger"[^>]*autofocus|autofocus=""[^>]*vx-btn--danger/, `${l}: never focus the destructive button`);
+    }
     assert.equal(voxDeleteNumberKept({ deleteReleasesNumber: false }), true);
     assert.ok(A.agent.kept.includes("{number}") && A.agent.released.includes("{number}"));
     assert.equal(A.agent.released, l === "fr" ? "Le numéro {number} sera libéré : il ne pourra pas être récupéré." : "The number {number} will be released: it can't be recovered.");
@@ -363,6 +372,22 @@ async function main() {
       ed.setVoice("voice-mock-1");
       await ed.save();
       assert.deepEqual(r.calls[0].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "PATCH voiceConfig.voiceId");
+      // A current voice outside the list (e.g. set by an admin): one plain line, not an option; no radio checked;
+      // saving without a pick sends no voice, a pick replaces it.
+      {
+        const admin = { current: "voice-mock-9", options: [...choice.options, { id: "voice-mock-9", number: 9, gender: "f" as const, recommended: false }] };
+        const html = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => admin }));
+        assert.ok(html.includes(`<p class="vx-editor__value" data-voice-outside="true">${esc(A.agent.voiceCurrent.replace("{n}", "9"))}</p>`), `${l}: "Voix actuelle : Voix 9"`);
+        assert.ok(!html.includes('value="9"') && !/checked=""[^>]*type="radio"|type="radio"[^>]*checked=""/.test(html), `${l}: not an option, nothing checked`);
+        const r2 = recorder(() => ({ status: 200, body: { connector: first, page: null } }));
+        const ed2 = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r2.fetchImpl, saved: { url: URL_SAVED, voiceId: "" } });
+        ed2.setName("devis-atelier-2");
+        await ed2.save();
+        assert.deepEqual(r2.calls[0].body, { name: "devis-atelier-2" }, "saving without a pick sends no voice");
+        ed2.setVoice("voice-mock-1");
+        await ed2.save();
+        assert.deepEqual(r2.calls[1].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "a pick replaces it");
+      }
       // The OFF legacy card: no switch, no Tester (its writes 404).
       const legacyOff = editor({ id: "legacy", derived: true, enabled: false, state: "off", deletable: false });
       assert.doesNotMatch(legacyOff, /role="switch"/, `${l}: legacy off → no switch`);

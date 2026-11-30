@@ -539,6 +539,7 @@
         "mainNumber": "your main number",
         "voice": "Voice",
         "voiceAccount": "Your account's voice",
+        "voiceCurrent": "Current voice: Voice {n}",
         "engineNote": "account setting",
         "lastTest": "Last test",
         "lastTestOk": "passed, {when}",

@@ -41,7 +41,7 @@ import { AgentWizard } from "../../components/vox/AgentWizard";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
-import { voxPickableVoices, voxVoiceChoiceView, type VoxVoiceChoice } from "../../components/vox/voices";
+import { voxCurrentOutsideList, voxPickableVoices, voxVoiceChoiceView, type VoxVoiceChoice } from "../../components/vox/voices";
 import type { TenantVoiceChoice } from "../../lib/voice/choice";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import {
@@ -226,8 +226,9 @@ async function main() {
     assert.ok(on.includes('aria-current="step"') && (on.match(/aria-current="step"/g) ?? []).length === 1, `${l}: one current step`);
     assert.equal((on.match(/<input\b(?![^>]*type="radio")/g) ?? []).length, 2, `${l}: name + address`);
     assert.equal((on.match(/<select\b/g) ?? []).length, 1, `${l}: the role`);
-    assert.equal((on.match(/<input type="radio"/g) ?? []).length, 4, `${l}: the server's recommended voices + the current one`);
-    assert.ok(on.includes('checked="" value="9"'), `${l}: the account's current voice is checked`);
+    assert.equal((on.match(/<input type="radio"/g) ?? []).length, 3, `${l}: only the server's recommended voices`);
+    assert.ok(!on.includes('value="8"') && !on.includes('value="9"'), `${l}: a non-recommended voice is never listed`);
+    assert.ok(on.includes('checked="" value="1"'), `${l}: the account's voice isn't listed → the first recommended one is preselected`);
     assert.ok(on.includes(esc(A.wizard.details.voiceLater)), `${l}: "you can change the voice later"`);
     assert.ok(on.includes(`data-next="details"`) && !on.includes("data-claim") && !on.includes("tel:"), `${l}: nothing to claim on step 1`);
     assert.ok(on.includes(esc(A.wizard.details.urlHelp.replace("{ports}", A.wizard.details.ports.replace("{first}", "443").replace("{second}", "8443")))), `${l}: the server's ports in the help`);
@@ -354,15 +355,25 @@ async function main() {
     assert.equal(f.of("create").length, 1, "never a second create");
     assert.deepEqual(f.of("update")[0], { url: "/api/dashboard/connectors/11111111-1111-4111-8111-111111111111", method: "PATCH", body: { name: "devis-atelier" } });
   }
-  // 3b'. The voice: the account's current one by default → NO voiceConfig (the agent uses the account's voice).
+  // 3b'. The voice. The account's current voice listed → preselected, and unchanged → NO voiceConfig.
   {
     const f = fakeServer({ create: () => CREATED() });
-    const w = createWizard(input(f));
-    assert.equal(w.get().draft.voiceId, CHOICE.current, "starts on the account's current voice");
+    const w = createWizard(input(f, { initialVoiceId: "voice-mock-2" }));
+    assert.equal(w.get().draft.voiceId, "voice-mock-2", "starts on the account's current voice");
     w.setName("a");
     w.setUrl("https://agent.example.test");
     await w.submitDetails();
     assert.ok(!("voiceConfig" in f.of("create")[0].body!), "unchanged voice → no voiceConfig");
+  }
+  // Not listed (not recommended) → the first recommended one is preselected AND sent (it differs from the account's).
+  {
+    const f = fakeServer({ create: () => CREATED() });
+    const w = createWizard(input(f));
+    assert.equal(w.get().draft.voiceId, "voice-mock-1", "the first recommended one");
+    w.setName("a");
+    w.setUrl("https://agent.example.test");
+    await w.submitDetails();
+    assert.deepEqual(f.of("create")[0].body!.voiceConfig, { voiceId: "voice-mock-1" }, "the shown pick is the one saved");
   }
   // 3c. The secret renders as SecretField "revealed" with the kit's one-time line (rendered from the kit).
   {
@@ -693,10 +704,31 @@ async function main() {
   assert.equal(CHOICE.options[2].sampleUrl, undefined, "another host's sample is dropped (the CSP allows none)");
   assert.equal(voxVoiceChoiceView(null), null);
   // voxPickableVoices: the server's options ALWAYS; recommended + current, server order, numbers unchanged.
-  assert.deepEqual(voxPickableVoices(CHOICE).map((v) => [v.id, v.number]), [["voice-mock-1", 1], ["voice-mock-2", 2], ["voice-mock-3", 3], ["voice-mock-9", 9]]);
+  assert.deepEqual(voxPickableVoices(CHOICE).map((v) => [v.id, v.number]), [["voice-mock-1", 1], ["voice-mock-2", 2], ["voice-mock-3", 3]]);
+  assert.ok(voxPickableVoices(CHOICE).every((o) => o.recommended), "every option shown is recommended");
+  assert.equal(voxCurrentOutsideList(CHOICE)?.number, 9, "the current voice outside the list is named apart");
+  // Ascending by number, whatever order the server sends; the selection is by id, so it stays.
+  {
+    const shuffled: VoxVoiceChoice = { current: "voice-mock-7", options: [
+      { id: "voice-mock-5", number: 5, gender: "m", recommended: false },
+      { id: "voice-mock-11", number: 11, gender: "m", recommended: true },
+      { id: "voice-mock-4", number: 4, gender: "f", recommended: true },
+      { id: "voice-mock-1", number: 1, gender: "f", recommended: true },
+      { id: "voice-mock-7", number: 7, gender: "m", recommended: true },
+      { id: "voice-mock-3", number: 3, gender: "f", recommended: true },
+      { id: "voice-mock-2", number: 2, gender: "m", recommended: true },
+    ] };
+    assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.number), [1, 2, 3, 4, 7, 11], "ascending");
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: shuffled }));
+    const order = [...html.matchAll(/data-voice="(\d+)"/g)].map((m) => Number(m[1]));
+    assert.deepEqual(order, [1, 2, 3, 4, 7, 11], "the page draws them ascending");
+    assert.ok(html.includes('checked="" value="7"'), "the current voice stays selected where it lands");
+    assert.ok(!html.includes('data-voice="5"'), "a non-recommended voice is never listed");
+    assert.doesNotMatch(html, /recommand|recommended/i, "no recommendation signal");
+  }
   assert.deepEqual(voxPickableVoices(null), [], "no choice → no picker");
   assert.deepEqual(voxPickableVoices({ current: null, options: [] }), [], "no options → no picker");
-  assert.equal(voxPickableVoices({ current: null, options: [{ id: "x", number: 5, gender: "m", recommended: false }] }).length, 1, "none recommended → every option (never empty)");
+  assert.equal(voxPickableVoices({ current: null, options: [{ id: "x", number: 5, gender: "m", recommended: false }] }).length, 0, "none recommended → no picker");
   {
     const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
     // Écouter ONLY where the option carries its own sampleUrl: never a lookup by id, never another engine's.

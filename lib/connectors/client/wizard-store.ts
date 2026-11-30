@@ -171,7 +171,11 @@ const formProblem = (refused: CreateRefusal, fields: string[]): DetailsProblem =
 
 export function createWizard(input: WizardInput) {
   const { writable, numbersOpen, allowedPorts, voiceIds } = input;
-  const initialVoiceId = input.initialVoiceId && voiceIds.includes(input.initialVoiceId) ? input.initialVoiceId : "";
+  // The account's current voice: the base a pick is compared with (only a
+  // different pick is sent). The preselected radio: that voice when the
+  // picker lists it, else the first listed one (VP: never an empty pick).
+  const initialVoiceId = input.initialVoiceId ?? "";
+  const preselected = voiceIds.includes(initialVoiceId) ? initialVoiceId : (voiceIds[0] ?? "");
   const req = wizardRequests(input.fetchImpl);
   const tests = connectorRequests(input.fetchImpl);
   const newKey = input.newKey ?? (() => crypto.randomUUID());
@@ -182,7 +186,7 @@ export function createWizard(input: WizardInput) {
   let saved: CreateBody | null = resume ? { name: resume.name, url: resume.url ?? "", mode: resume.mode } : null;
   let state: WizardState = {
     step: resume ? "number" : "details",
-    draft: { name: resume?.name ?? "", url: resume?.url ?? "", mode: resume?.mode ?? "lead", voiceId: initialVoiceId },
+    draft: { name: resume?.name ?? "", url: resume?.url ?? "", mode: resume?.mode ?? "lead", voiceId: preselected },
     problem: null,
     busy: false,
     connector: resume ? { id: resume.id } : null,

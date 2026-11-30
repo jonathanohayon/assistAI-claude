@@ -462,6 +462,14 @@
   .vx-btn--primary:hover {
     background: var(--vx-ink);
   }
+  /* V6: destructive confirm only (white on red 5.38, sheet 1.4). */
+  .vx-btn--danger {
+    background: var(--vx-red);
+    color: var(--vx-white);
+  }
+  .vx-btn--danger:hover {
+    background: var(--vx-ink);
+  }
   .vx-btn--secondary {
     background: transparent;
     color: var(--vx-ultramarine);

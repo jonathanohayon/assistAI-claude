@@ -539,6 +539,7 @@
         "mainNumber": "votre numéro principal",
         "voice": "Voix",
         "voiceAccount": "La voix de votre compte",
+        "voiceCurrent": "Voix actuelle : Voix {n}",
         "engineNote": "réglage du compte",
         "lastTest": "Dernier test",
         "lastTestOk": "réussi, {when}",

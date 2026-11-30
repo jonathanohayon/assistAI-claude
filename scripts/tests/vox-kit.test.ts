@@ -146,6 +146,9 @@ for (const s of sources) {
   for (const m of s.src.matchAll(/<Button\b[^>]*variant="signal"[^>]*>/g)) assert.match(m[0], /ground="(ultramarine|ink)"/, `${s.file}: ${m[0]}`);
 }
 assert.match(css, /\.vx-btn--signal \{\s*background: var\(--vx-signal\);\s*color: var\(--vx-on-signal\);/);
+// V6: the danger variant = white on the red token (5.38, an allowed pair of the sheet).
+assert.match(css, /\.vx-btn--danger \{\s*background: var\(--vx-red\);\s*color: var\(--vx-white\);/);
+assert.equal(renderToStaticMarkup(h(Button, { variant: "danger" }, "x")), '<button type="button" class="vx-btn vx-btn--danger">x</button>');
 
 // ── 2. Messages: fr + en only, same keys ────────────────────────────────────
 assert.deepEqual(readdirSync(at("messages/vox")).sort(), ["en.json", "fr.json"], "fr + en only");
@@ -168,6 +171,7 @@ const kit = (): ReactNode[] => [
   h(Button, { key: 1 }, "b"),
   h(Button, { key: 2, variant: "secondary", size: "sm" }, "b"),
   h(Button, { key: 3, variant: "ghost", href: "/fr" }, "b"),
+  h(Button, { key: "danger", variant: "danger" }, "d"),
   h(Band, { key: 4, ground: "ultramarine" }, h(Button, { variant: "signal", ground: "ultramarine" }, "y")),
   h(TextLink, { key: 5, href: "/fr" }, "l"),
   h(Field, { key: 6, id: "f1", label: "L", help: "H", error: "E" }, h(Input, { mono: true })),
