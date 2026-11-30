@@ -39,13 +39,24 @@ function gateOf(entry: ProductEntry, gates: ProductGates): boolean {
   return entry === "reception" ? true : gates[entry];
 }
 
+/**
+ * Whether the account HOLDS the entry: the entitlement half of "owned"
+ * (an admin account holds every entry; otherwise its entitlement lists it:
+ * the product itself, a paid add-on, or an ACTIVE per-product trial).
+ * The menu's owned = holds AND (admin OR the entry's gate). The connector
+ * create (lib/connectors/write.ts, 409 connect_not_owned) asks this same
+ * function: one rule, never a copy.
+ */
+export function holdsEntry(entitlement: Pick<Entitlement, "entries">, entry: ProductEntry, accountIsAdmin: boolean): boolean {
+  return accountIsAdmin || entitlement.entries.includes(entry);
+}
+
 export function productMenu(input: ProductMenuInput): ProductMenu {
-  const entitled = input.entitlement.entries;
   const out = {} as Record<ProductEntry, ProductEntryState>;
   for (const entry of PRODUCT_ENTRIES) {
     const gate = gateOf(entry, input.gates);
     out[entry] =
-      input.isAdmin || (entitled.includes(entry) && gate)
+      holdsEntry(input.entitlement, entry, input.isAdmin) && (input.isAdmin || gate)
         ? { state: "owned" }
         : { state: "preview", cta: gate ? "try" : "soon" };
   }

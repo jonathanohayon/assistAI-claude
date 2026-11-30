@@ -248,6 +248,10 @@ async function main() {
   ] as const) {
     await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language) VALUES (${uid}, 'mock', '', ${t}::jsonb, ${lang})`);
   }
+  // Creating a connector needs the connect product (409 connect_not_owned):
+  // every seeded tenant HOLDS connect (a products record that keeps its former
+  // grandfathered entries and adds connect). Admin-role accounts hold it anyway.
+  await db.execute(sql`UPDATE users SET products = CASE WHEN subscription_status IN ('trialing', 'trial_paused') THEN '{"base":"reception_multi","addons":["connect"]}'::jsonb ELSE '{"base":"reception_multi","addons":["sales","connect"]}'::jsonb END WHERE products IS NULL AND role <> 'admin'`);
   // PAID: numbers 1..12 (11 is the tamaravox one); LEG: 20 (A, oldest) + 21 (B); TRIAL_LEG: 30, 31; OTHER: 40; ADMIN: 50.
   const owners: Array<[number, string, string]> = [
     ...Array.from({ length: 12 }, (_, i) => [i + 1, PAID, `${i + 1} days`] as [number, string, string]),
@@ -645,6 +649,7 @@ async function main() {
   const NEVER = id(0x45);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
     VALUES (${NEVER}, 'never@connectors-write.example.test', 'x', 'user', 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`UPDATE users SET products = '{"base":"reception_multi","addons":["sales","connect"]}'::jsonb WHERE id = ${NEVER}`);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config) VALUES (${NEVER}, 'mock', '', ${tools(true, "lead", "mock-never-secret")}::jsonb)`);
   await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, created_at) VALUES (${num(60)}, ${NEVER}, ${e164(60)}, '', now())`);
   assert.deepEqual(await routeOf(NEVER, e164(60)), { kind: "legacy" }, "never had a row → legacy");
@@ -692,6 +697,7 @@ async function main() {
   const DRAFT = id(0x46);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
     VALUES (${DRAFT}, 'draft@connectors-write.example.test', 'x', 'user', 'premium', 'trialing', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`UPDATE users SET products = '{"base":"reception_multi","addons":["connect"]}'::jsonb WHERE id = ${DRAFT}`);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language) VALUES (${DRAFT}, 'mock', '', ${tools(false, "lead", null)}::jsonb, 'en')`);
   as(DRAFT);
   voxSeen.length = 0;
@@ -719,6 +725,115 @@ async function main() {
   assert.equal((await rowsOf(DRAFT))[0].phone_number_id, null);
   assert.deepEqual(await routeOf(DRAFT, null), { kind: "reception" }, "web: a numberless connector never serves");
   console.log("ok: numberless create (201, counts toward the trial limit, tested, number not editable, never routed)");
+
+  // ── 13. A create needs the connect product (409 connect_not_owned) ────
+  // The connect page's own rule (lib/product-menu.ts holdsEntry): the
+  // product itself, a paid connect add-on, an ACTIVE connect trial, or an
+  // admin-role account. The TARGET's entitlement under ?asUserId.
+  const NOC = id(0x47); // paid, grandfathered (no connect), legacy agent enabled, number 70
+  const OWN = id(0x48); // the connect product itself
+  const TRY = id(0x49); // reception + an ACTIVE connect trial
+  const EXTRA = id(0x4a); // reception_multi + a paid connect add-on
+  const ENDED = id(0x4b); // reception + an ENDED connect trial
+  const ADMIN2 = id(0xae); // an admin-role account, grandfathered (no connect in its entitlement)
+  const seedProducts: Array<[string, string, string | null]> = [
+    [NOC, "user", null],
+    [OWN, "user", JSON.stringify({ base: "connect", addons: [] })],
+    [TRY, "user", JSON.stringify({ base: "reception", addons: [] })],
+    [EXTRA, "user", JSON.stringify({ base: "reception_multi", addons: ["connect"] })],
+    [ENDED, "user", JSON.stringify({ base: "reception", addons: [] })],
+    [ADMIN2, "admin", null],
+  ];
+  for (const [uid, role, products] of seedProducts) {
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale, products)
+      VALUES (${uid}, ${`${uid.slice(-4)}@connectors-write.example.test`}, 'x', ${role}, 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr', ${products}::jsonb)`);
+    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language)
+      VALUES (${uid}, 'mock', '', ${uid === NOC ? tools(true, "lead", "mock-noc-legacy-secret") : tools(false, "lead", null)}::jsonb, 'fr')`);
+  }
+  await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, created_at) VALUES (${num(70)}, ${NOC}, ${e164(70)}, '', now())`);
+  const dayMs = 86400_000;
+  await db.execute(sql`INSERT INTO account_product_trials (user_id, product, started_at, ends_at, minutes_included) VALUES
+    (${TRY}, 'connect', ${new Date(Date.now() - dayMs).toISOString()}, ${new Date(Date.now() + 6 * dayMs).toISOString()}, 30),
+    (${ENDED}, 'connect', ${new Date(Date.now() - 9 * dayMs).toISOString()}, ${new Date(Date.now() - 2 * dayMs).toISOString()}, 30)`);
+  const noConnect = { error: "connect_not_owned" };
+  const ncBody = (name: string, url = "https://noconnect.example.com/hook") => ({ name, url, mode: "lead" });
+
+  // Allowed with connect: own product, an active trial, a paid add-on (numberless creates).
+  for (const [uid, label] of [[OWN, "the connect product"], [EXTRA, "a paid connect add-on"]] as const) {
+    as(uid);
+    const r = await post(ncBody(`Held ${label}`, "https://held.example.com/hook"));
+    assert.equal(r.status, 201, `holds connect (${label}) → 201: ${r.text.slice(0, 120)}`);
+  }
+  // An admin via ?asUserId on a target holding connect (an active trial) → 201.
+  as(ADMIN);
+  const tryCreated = await post(ncBody("Held via admin", "https://held.example.com/hook"), TRY);
+  assert.equal(tryCreated.status, 201, `an active connect trial, admin via ?asUserId → 201: ${tryCreated.text.slice(0, 120)}`);
+  assert.deepEqual((await eventsOf(TRY, "connector_created")).map((e) => e.source), ["admin"]);
+
+  // Refused without connect: 409, NOTHING written, no URL / DNS / tamaravox step.
+  as(NOC);
+  const nocBefore = await get();
+  assert.deepEqual(
+    [nocBefore.body.connectors.map((c) => c.derived), nocBefore.body.legacyConversion],
+    [[true], { willConvert: true, numberE164: e164(70) }],
+    "before: the legacy card is shown",
+  );
+  const snapNoc = await snapshot();
+  const dnsBefore = network.dns.length;
+  const fetchBefore = network.fetch.length;
+  voxSeen.length = 0;
+  for (const [label, body] of [
+    ["numberless, acknowledged", { ...ncBody("No connect"), acknowledgeLegacyConversion: true }],
+    ["numberless, not acknowledged", ncBody("No connect")],
+    ["with its own number", { ...ncBody("No connect"), phoneNumberId: num(70), acknowledgeLegacyConversion: true }],
+    ["another account's number", { ...ncBody("No connect"), phoneNumberId: num(40), acknowledgeLegacyConversion: true }],
+    ["an unsafe url (connect_not_owned comes first)", { ...ncBody("No connect", "https://private.example.com/hook"), acknowledgeLegacyConversion: true }],
+  ] as const) {
+    const r = await post(body);
+    assert.deepEqual([r.status, r.body], [409, noConnect], `no connect → 409 connect_not_owned (${label})`);
+  }
+  for (const [uid, label] of [[ENDED, "an ended connect trial"]] as const) {
+    as(uid);
+    const r = await post(ncBody("Ended"));
+    assert.deepEqual([r.status, r.body], [409, noConnect], `no connect → 409 (${label})`);
+  }
+  as(ADMIN);
+  const adminForNoc = await post({ ...ncBody("Admin for NOC"), acknowledgeLegacyConversion: true }, NOC);
+  assert.deepEqual([adminForNoc.status, adminForNoc.body], [409, noConnect], "an admin via ?asUserId → the TARGET's entitlement (refused)");
+  assert.equal(await snapshot(), snapNoc, "refused: nothing written (connectors, events, agent_configs, users, phone_numbers)");
+  assert.equal(network.dns.length - dnsBefore, 0, "refused: no DNS lookup");
+  assert.equal(network.fetch.length - fetchBefore, 0, "refused: no outbound fetch");
+  assert.equal(voxSeen.length, 0, "refused: tamaravox never asked");
+
+  // Behavioural (VP): an account WITHOUT connect can't end up with a numberless
+  // row hiding its legacy card: after the POSTs, the page still shows the card.
+  as(NOC);
+  const nocAfter = await get();
+  assert.deepEqual(
+    [nocAfter.body.connectors.map((c) => [c.id, c.derived]), nocAfter.body.legacyConversion],
+    [[["legacy", true]], { willConvert: true, numberE164: e164(70) }],
+    "after: the legacy card is still there, still convertible",
+  );
+  assert.equal((await rowsOf(NOC)).length, 0, "no row for NOC");
+  assert.deepEqual(await routeOf(NOC, e164(70)), { kind: "legacy" }, "its calls still reach the legacy agent");
+
+  // Omitted (as today): an admin-role account's OWN create holds connect.
+  as(ADMIN2);
+  const adminOwn = await post(ncBody("Admin own", "https://held.example.com/hook"));
+  assert.equal(adminOwn.status, 201, `an admin-role account's own create → 201 (as today): ${adminOwn.text.slice(0, 120)}`);
+
+  // Unchanged: an account that LOST connect still tests / edits / deletes its rows.
+  as(OWN);
+  const [ownRow] = await rowsOf(OWN);
+  await db.execute(sql`UPDATE users SET products = ${JSON.stringify({ base: "reception", addons: [] })}::jsonb WHERE id = ${OWN}`);
+  g.__agentTestResult = { ok: true, ms: 7 };
+  assert.deepEqual([(await test(ownRow.id)).status], [200], "lost connect: test still works");
+  assert.equal((await patch(ownRow.id, { name: "Renamed after losing connect" })).status, 200, "lost connect: PATCH still works");
+  assert.equal((await rowsOf(OWN))[0].name, "Renamed after losing connect");
+  const lostCreate = await post(ncBody("Another"));
+  assert.deepEqual([lostCreate.status, lostCreate.body], [409, noConnect], "lost connect: a NEW create is refused");
+  assert.equal((await del(ownRow.id)).status, 200, "lost connect: DELETE still works (the product no longer active)");
+  console.log("ok: a create needs connect (own / trial / add-on 201; without 409 connect_not_owned, nothing written, no DNS / fetch / tamaravox; asUserId → the target's; legacy card kept; admin own 201; PATCH / DELETE / test unchanged)");
 
   const allEvents = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
   assert.ok(!allEvents.includes(VOX_SECRET) && !allEvents.includes("mock-vox-webhook-secret") && !allEvents.includes("numbers/exists"), "events carry no vox secret, body or URL");

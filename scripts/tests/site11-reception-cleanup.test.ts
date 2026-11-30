@@ -493,7 +493,7 @@ async function main() {
   for (const [f, re] of Object.entries(CONSUMERS)) assert.match(strip(read(f)), re, `${f} asks the SITE11 rule`);
   // write.ts: the refusal precedes every other step of create / patch / test.
   const write = strip(read("lib/connectors/write.ts"));
-  assert.match(write, /createConnector\([^)]*\): Promise<WriteOutcome> \{\s*const wrongSite = await siteRefusal\(a\.userId, null\);\s*if \(wrongSite\) return wrongSite;\s*const unsafe/);
+  assert.match(write, /createConnector\([^)]*\): Promise<WriteOutcome> \{\s*const wrongSite = await siteRefusal\(a\.userId, null\);\s*if \(wrongSite\) return wrongSite;\s*const notOwned = await connectRefusal\(a\.userId\);\s*if \(notOwned\) return notOwned;\s*const unsafe/, "create: wrong_site first, then connect_not_owned, then the URL check");
   assert.equal((write.match(/const legacyGone = await siteRefusal\(a\.userId, id\);\s*if \(legacyGone\) return legacyGone;/g) ?? []).length, 2, "patch + test");
   // The call path and the dispatcher never ask any of it (calls and running campaigns unchanged).
   const CALL_PATH = files.filter((f) => /^lib\/agent\/|^app\/api\/agent\/|^lib\/campaigns\/dispatch|^app\/api\/cron\/campaign|^lib\/connectors\/route/.test(f));
