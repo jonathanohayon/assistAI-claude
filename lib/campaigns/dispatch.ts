@@ -133,9 +133,10 @@ export async function dispatchDueJobs(
     //   campaign__<campaignId>__<contactId>__<attempts>
     const roomName = `campaign__${job.campaignId}__${job.contactId}__${job.attempts}`;
     // The stored caller id, re-checked now (a number released since the
-    // campaign was saved): not owned or a failing check → the default caller
-    // id, never the unchecked number (lib/campaigns/from-number.ts).
-    const callerId = await dialCallerId({ userId: job.userId, campaignId: job.campaignId, fromNumber: job.fromNumber });
+    // campaign was saved) against the CAMPAIGN's owner, never the contact's
+    // account: not owned or a failing check → the default caller id, never
+    // the unchecked number (lib/campaigns/from-number.ts).
+    const callerId = await dialCallerId({ userId: job.campaignUserId, campaignId: job.campaignId, fromNumber: job.fromNumber });
     try {
       await d.dial({
         phoneNumber: job.phoneNumber,

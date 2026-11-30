@@ -74,6 +74,8 @@ for (const [f, expr] of [
   assert.ok(lines.length >= 1, `${f} reads ${expr}`);
   for (const l of lines) assert.ok(l.includes("dialCallerId("), `${f}: ${expr} outside dialCallerId: ${l.trim()}`);
 }
+assert.match(src("lib/campaigns/dispatch.ts"), /dialCallerId\(\{ userId: job\.campaignUserId,/, "the dispatcher checks against the CAMPAIGN's owner");
+assert.match(src("lib/campaigns/claim.ts"), /c\.user_id AS campaign_user_id/, "the claim returns the campaign's owner");
 assert.match(src("lib/campaigns/dispatch.ts"), /await d\.dial\(\{\s*phoneNumber: job\.phoneNumber,\s*fromNumber: callerId,/);
 // The other dial paths never read a campaign's caller id.
 for (const f of ["app/api/dashboard/call-me/route.ts", "app/api/dashboard/campaigns/[id]/status/route.ts", "app/api/cron/campaign-dispatch/route.ts"]) {

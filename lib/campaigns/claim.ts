@@ -14,6 +14,8 @@ export interface CampaignJob {
   contactId: string;
   campaignId: string;
   userId: string;
+  /** The CAMPAIGN's owner (campaigns.user_id): whose numbers the caller id is checked against. */
+  campaignUserId: string;
   phoneNumber: string;
   contactName: string;
   vars: Record<string, string>;
@@ -79,7 +81,7 @@ export async function claimCampaignJobs(
     )
     SELECT u.id AS contact_id, u.campaign_id, u.user_id, u.phone_number,
            u.contact_name, u.vars, u.attempts,
-           c.from_number, c.objective, c.goal_preset
+           c.user_id AS campaign_user_id, c.from_number, c.objective, c.goal_preset
     FROM updated u
     JOIN campaigns c ON c.id = u.campaign_id
   `);
@@ -91,6 +93,7 @@ export async function claimCampaignJobs(
     contactId: String(r.contact_id),
     campaignId: String(r.campaign_id),
     userId: String(r.user_id),
+    campaignUserId: String(r.campaign_user_id),
     phoneNumber: String(r.phone_number ?? ""),
     contactName: String(r.contact_name ?? ""),
     vars: (r.vars as Record<string, string>) ?? {},

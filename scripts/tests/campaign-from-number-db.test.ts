@@ -16,6 +16,10 @@
 //   7. Dispatcher tick (dry, then on): a stored number no longer owned → the
 //      dial gets the default caller id (undefined) + one alert per campaign
 //      per day; an owned one is handed over unchanged; fail-open.
+//   8. The dial-time check is against the CAMPAIGN's owner (campaigns.user_id),
+//      never the contact's account. PROVOKED DB STATE: a campaign_contacts row
+//      whose user_id (B) differs from its campaign's owner (A), the campaign's
+//      from_number being B's number → the default caller id + the alert.
 // Run with:  bash scripts/campaign-from-number-db.sh
 // Skipped in a plain `npm test`. Mock data only (example.test, +1555 numbers).
 
@@ -46,6 +50,7 @@ const B = id(0xb0); // another tenant
 const CAMP_A = id(0xc0); // A's draft campaign
 const CAMP_RUN = id(0xc1); // A's running campaign (dispatcher)
 const CAMP_OWN = id(0xc2); // A's running campaign with an owned caller id
+const CAMP_MIX = id(0xc3); // A's running campaign, its contact row carries B's user_id (provoked)
 const N = {
   admin: "+15550300001",
   aOldest: "+15550300010", // A's first number = its default caller id
@@ -304,6 +309,21 @@ async function main() {
   assert.ok(ev.length >= 1);
   assert.ok(!JSON.stringify(ev).includes(N.aOther), "the event never names the number");
   console.log("  ok dispatcher: dry dials nothing; on → released number dialled with the default caller id, owned one unchanged, 1 alert/campaign/day");
+  // ── 8. The campaign's owner, not the contact's account ─────────────────
+  await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, from_number, concurrency, call_window) VALUES
+    (${CAMP_MIX}, ${A}, 'Mock running mixed', 'running', ${N.b}, 5, ${open}::jsonb)`); // provoked: a caller id only B owns
+  await db.execute(sql`INSERT INTO campaign_contacts (campaign_id, user_id, phone_number, contact_name) VALUES
+    (${CAMP_MIX}, ${B}, '+15550308090', 'Mock Contact')`); // provoked: contact user_id (B) ≠ campaign owner (A)
+  alertKeys.length = 0;
+  sent.length = 0;
+  await dispatchDueJobs(10, "cron", { env: { CAMPAIGN_DISPATCH: "on" } });
+  assert.equal(byCampaign(CAMP_MIX).length, 1);
+  assert.equal(byCampaign(CAMP_MIX)[0].userId, B, "the provoked contact row is the one dialled");
+  assert.equal(byCampaign(CAMP_MIX)[0].fromNumber, undefined, "B's number on A's campaign → default caller id, even for a contact row of B");
+  assert.deepEqual(alertKeys, [`campaign_from_number_not_owned:${CAMP_MIX}`]);
+  assert.equal(sent.length, 1);
+  console.log("  ok dispatcher: checked against the campaign's owner, not the contact's account (provoked mismatch → default caller id + alert)");
+
   // Fail-open in the dispatcher.
   F.fromNumberDeps.isOwned = async () => {
     throw new Error("mock ownership failure");
