@@ -45,16 +45,27 @@ assert.deepEqual(parseConnectorCreate(good), {
   ok: true,
   value: { name: "Sales bot", url: "https://agent.example.com/hook", mode: "lead", phoneNumberId: NUM, enabled: true, acknowledgeLegacyConversion: false },
 }, "enabled defaults true; voiceConfig absent stays absent");
+// No number: a numberless connector (absent or null), its number attached later by the claim.
+const { phoneNumberId: _drop, ...noNumber } = good;
+void _drop;
+for (const body of [noNumber, { ...noNumber, phoneNumberId: null }]) {
+  assert.deepEqual(parseConnectorCreate(body), {
+    ok: true,
+    value: { name: "Sales bot", url: "https://agent.example.com/hook", mode: "lead", phoneNumberId: null, enabled: true, acknowledgeLegacyConversion: false },
+  }, "a create without a number → phoneNumberId null (a numberless connector)");
+}
+assert.equal((parseConnectorCreate({ ...good, phoneNumberId: NUM.toUpperCase() }) as { value: { phoneNumberId: string } }).value.phoneNumberId, NUM, "a number id is lowercased");
 const withVoice = parseConnectorCreate({ ...good, voiceConfig: null, enabled: false, acknowledgeLegacyConversion: true });
 assert.ok(withVoice.ok && withVoice.value.voiceConfig === null && withVoice.value.enabled === false && withVoice.value.acknowledgeLegacyConversion);
 const createBad: Array<[string, unknown, string[]]> = [
   ["not an object", [], []],
-  ["missing everything", {}, ["name", "url", "mode", "phoneNumberId"]],
+  ["missing everything", {}, ["name", "url", "mode"]],
   ["empty name", { ...good, name: "  " }, ["name"]],
   ["long name", { ...good, name: "x".repeat(81) }, ["name"]],
   ["empty url", { ...good, url: "" }, ["url"]],
   ["bad mode", { ...good, mode: "chat" }, ["mode"]],
   ["bad number id", { ...good, phoneNumberId: "+15550000501" }, ["phoneNumberId"]],
+  ["empty number id", { ...good, phoneNumberId: "" }, ["phoneNumberId"]],
   ["client secret refused", { ...good, secret: "mock" }, ["secret"]],
   ["voice not an object", { ...good, voiceConfig: "alloy" }, ["voiceConfig"]],
   ["enabled not boolean", { ...good, enabled: "yes" }, ["enabled"]],

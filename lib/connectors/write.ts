@@ -146,6 +146,38 @@ export async function connectorSlotsUsed(tx: Reader, userId: string): Promise<nu
   return rows + (legacy ? 1 : 0);
 }
 
+/**
+ * B5 attach (lib/connectors/numbers.ts claimNumber): the claim's target
+ * connector, by id, ANY owner (the caller compares the owner: a foreign id
+ * answers the same 404 as a missing one), with its owner's site.
+ */
+export async function claimTarget(
+  tx: Reader,
+  connectorId: string,
+): Promise<{ userId: string; ownerSite: string; deletedAt: Date | null; phoneNumberId: string | null } | null> {
+  const [row] = await tx
+    .select({ userId: connectors.userId, ownerSite: users.site, deletedAt: connectors.deletedAt, phoneNumberId: connectors.phoneNumberId })
+    .from(connectors)
+    .innerJoin(users, eq(users.id, connectors.userId))
+    .where(eq(connectors.id, connectorId))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * B5 attach, inside the claim's success transaction: the bought number set
+ * on the target connector, only while it is still this user's, live and
+ * numberless. false → the claim rolls back and the number is released.
+ */
+export async function attachClaimedNumber(tx: Tx, t: { userId: string; connectorId: string; phoneNumberId: string }): Promise<boolean> {
+  const r = await tx
+    .update(connectors)
+    .set({ phoneNumberId: t.phoneNumberId, updatedAt: new Date() })
+    .where(and(eq(connectors.id, t.connectorId), live(t.userId), isNull(connectors.phoneNumberId)))
+    .returning({ id: connectors.id });
+  return r.length === 1;
+}
+
 async function insertLegacy(tx: Tx, userId: string, row: LegacyRow): Promise<string> {
   const [ins] = await tx
     .insert(connectors)
@@ -194,7 +226,8 @@ const VOX_UNAVAILABLE: Extract<WriteOutcome, { ok: false }> = {
 type CreatePlan = {
   rows: number;
   legacy: { row: LegacyRow; numberE164: string | null } | null;
-  num: { id: string; phoneNumber: string };
+  /** null = a numberless connector. */
+  num: { id: string; phoneNumber: string } | null;
   /** The numbers this create puts on a connector: the requested one, and the converted legacy card's. */
   numbers: string[];
 };
@@ -202,7 +235,7 @@ type CreatePlan = {
 /**
  * Every create refusal before the insert, in order: account 404, the legacy
  * acknowledgement 409, number_not_found 404 (only THIS account's number),
- * number_in_use 409, the B5 claim checks (another user's claim 404
+ * number_in_use 409 (both skipped for a numberless create: phoneNumberId null), the B5 claim checks (another user's claim 404
  * number_not_found, another site's 409 number_wrong_site, a release under way
  * 409 number_releasing), the limits 409, then tamaravox_number 409 (last).
  *
@@ -232,22 +265,29 @@ async function planCreate(
   if (legacy && !input.acknowledgeLegacyConversion) unacknowledged(legacy.numberE164);
 
   // The number: one of THIS account's rows (another account's = not found).
-  const [num] = await r
-    .select({ id: phoneNumbers.id, phoneNumber: phoneNumbers.phoneNumber })
-    .from(phoneNumbers)
-    .where(and(eq(phoneNumbers.id, input.phoneNumberId), eq(phoneNumbers.userId, a.userId)))
-    .limit(1);
-  if (!num) refuse(404, { error: "number_not_found" });
-  const [held] = await r.select({ id: connectors.id }).from(connectors).where(eq(connectors.phoneNumberId, num.id)).limit(1);
+  // No number (null) = a numberless connector: no number check, the number is
+  // attached later by the claim (lib/connectors/numbers.ts, { connectorId }).
+  let num: { id: string; phoneNumber: string } | null = null;
+  if (input.phoneNumberId !== null) {
+    [num] = await r
+      .select({ id: phoneNumbers.id, phoneNumber: phoneNumbers.phoneNumber })
+      .from(phoneNumbers)
+      .where(and(eq(phoneNumbers.id, input.phoneNumberId), eq(phoneNumbers.userId, a.userId)))
+      .limit(1);
+    if (!num) refuse(404, { error: "number_not_found" });
+    const [held] = await r.select({ id: connectors.id }).from(connectors).where(eq(connectors.phoneNumberId, num!.id)).limit(1);
+    if (held || legacy?.row.phoneNumberId === num!.id) refuse(409, { error: "number_in_use" });
+  }
   // The legacy number is this account's oldest (pendingLegacy reads it by user id).
-  const numbers = [...new Set([num.phoneNumber, legacy?.numberE164].filter((x): x is string => !!x))];
-  if (held || legacy?.row.phoneNumberId === num.id) refuse(409, { error: "number_in_use" });
+  const numbers = [...new Set([num?.phoneNumber, legacy?.numberE164].filter((x): x is string => !!x))];
   // B5: a number bought through a claim only serves its claimer, on its site,
   // and never while it is being released.
-  const claimRefusal = await claimAttachRefusal(r, { userId: a.userId, site: account!.site }, [num!.id, legacy?.row.phoneNumberId].filter((x): x is string => !!x));
+  const claimRefusal = await claimAttachRefusal(r, { userId: a.userId, site: account!.site }, [num?.id, legacy?.row.phoneNumberId].filter((x): x is string => !!x));
   if (claimRefusal) refuse(claimRefusal.status, { error: claimRefusal.error });
 
-  // Limits: the legacy card counts as one (it is about to become a row).
+  // Limits: the legacy card counts as one (it is about to become a row). A
+  // numberless connector counts like any other: abandoned drafts can't
+  // exceed the limits.
   const can = canAddConnector({ subscriptionStatus: account!.subscriptionStatus, role: account!.role }, rows + (legacy ? 1 : 0), limits);
   if (!can.ok) refuse(409, { error: can.reason! });
 
@@ -258,10 +298,10 @@ async function planCreate(
     const checked = opts.vox;
     if (numbers.some((e) => !checked.has(e))) refuse(503, VOX_UNAVAILABLE.body);
     const vox = numbers.filter((e) => checked.get(e) === "vox");
-    if (numberConflict({ e164: num.phoneNumber, connectorNumbers: [], tamaravoxNumbers: vox })) refuse(409, { error: "tamaravox_number" });
+    if (num && numberConflict({ e164: num.phoneNumber, connectorNumbers: [], tamaravoxNumbers: vox })) refuse(409, { error: "tamaravox_number" });
     if (legacy?.numberE164 && vox.includes(legacy.numberE164)) refuse(409, { error: "tamaravox_number" });
   }
-  return { rows, legacy, num: num!, numbers };
+  return { rows, legacy, num, numbers };
 }
 
 /** The tamaravox answers for `numbers`, or null when one is "unavailable" (→ 503, FAIL-CLOSED). */
@@ -336,7 +376,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
           secret: sealForStorage(secret),
           voiceConfig: voice,
           enabled: input.enabled,
-          phoneNumberId: num.id,
+          phoneNumberId: num?.id ?? null,
           createdAt: CREATED_NOW,
         })
         .returning({ id: connectors.id });

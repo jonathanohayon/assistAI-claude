@@ -20,12 +20,14 @@
 //   8. a soft-deleted connector (deleted_at set) never routes, even with its
 //      number still on the row: a call to B → reception (another live
 //      connector on A); deleted rows only (zero LIVE rows) → still reception:
-//      once the account has ever had a row, the legacy agent never answers.
+//      once the account has ever had a row, the legacy agent never answers;
 //   9. (VP, B7) a CONVERTED account (rows ever, all soft-deleted): the legacy
 //      PUT /api/dashboard/tools (gated by CLIENT_AGENT, not CONNECTORS_WRITE)
 //      switching the account-level clientAgent OFF then ON with a valid
 //      secret + url can't bring an agent back: no clientAgent on any number
-//      nor on the web.
+//      nor on the web;
+//  10. a NUMBERLESS connector (created before its number), enabled with a
+//      valid url / secret, never routes: every number and the web → reception.
 // No DNS (injected resolver), no provider call. Plain `npm test` skips it.
 // Run it with:  bash scripts/connector-route-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com, +1555).
@@ -342,6 +344,19 @@ async function main() {
     g.__campgateSession = null;
     console.log("ok: 9. converted account: the legacy PUT (OFF then ON, valid secret + url) serves no clientAgent on any number nor the web");
   }
+
+  // ── 10. A NUMBERLESS connector never routes ─────────────────────────────
+  // Created before its number (POST without phoneNumberId), enabled, a valid
+  // url and secret: no call reaches it, on any number nor on the web.
+  const [{ id: NL }] = (await db.execute(sql`INSERT INTO connectors (user_id, name, url, mode, secret, phone_number_id, enabled)
+    VALUES (${ACC}, 'Mock numberless', ${BOT_HOOK}, 'voice', ${sealed}, NULL, true) RETURNING id`)) as unknown as Array<{ id: string }>;
+  reset();
+  for (const q of [onA, onB]) assert.equal(await call(q), recA, `a numberless connector: ${q.phone} → reception (byte-identical)`);
+  const nlWeb = await call(web);
+  assert.ok(!("clientAgent" in parse(nlWeb)) && !("connectorRoute" in parse(nlWeb)), "web: no clientAgent, no route token");
+  assert.ok(events.filter((e) => e.event === "connector_route").every((e) => e.metadata?.kind === "reception" && e.metadata?.connectorId === null), "never routed to the numberless id");
+  assert.ok(![await call(onA), await call(onB), nlWeb].some((t) => t.includes(NL)), "its id never served");
+  console.log("ok: 10. a numberless connector never routes (A, B, web → reception)");
 
   await db.execute(sql`DELETE FROM users WHERE id = ${ACC}`);
   console.log("ALL CONNECTOR ROUTE DB TESTS PASSED");
