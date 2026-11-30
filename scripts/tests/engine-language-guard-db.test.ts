@@ -114,11 +114,12 @@ async function main() {
     assert.deepEqual(spoken, { engine: "openai", voice: want, branch: "voice-column" }, "the worker speaks the catalogue equivalent, never a gender fallback");
     // Only the engine fields move; every other field of the payload is today's.
     const strip = (x: Record<string, unknown>) => {
-      const { realtimeProvider: _r, voiceConfig, voice: _v, voiceProfile, ...rest } = x as Record<string, unknown> & { voiceConfig: Record<string, unknown>; voiceProfile: Record<string, unknown> };
-      const { engine: _e, voiceId: _id, advanced, ...vc } = voiceConfig as Record<string, unknown> & { advanced: Record<string, unknown> };
-      const { voiceOverrides: _o, ...adv } = advanced;
-      const { voiceOverrides: _po, ...vp } = voiceProfile;
-      return { rest, vc, adv, vp };
+      const c = structuredClone(x) as Record<string, unknown> & { voiceConfig: Record<string, unknown> & { advanced: Record<string, unknown> }; voiceProfile: Record<string, unknown> };
+      for (const k of ["realtimeProvider", "voice"]) delete c[k];
+      for (const k of ["engine", "voiceId"]) delete c.voiceConfig[k];
+      delete c.voiceConfig.advanced.voiceOverrides;
+      delete c.voiceProfile.voiceOverrides;
+      return c;
     };
     assert.deepEqual(strip(p), strip(before), "only the engine / voice leaves change");
     assert.equal(await inbound(B), todayB, "b (OpenAI, he) speaks: byte-identical");

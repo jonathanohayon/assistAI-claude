@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 source scripts/lib/pg-free-port.sh
 pick_free_port
 pg_layout() {
-  TMP=".tmp/engine-language-${PORT}"
+  TMP=".tmp/engine-language-guard-${PORT}"
   DIR="$TMP/pg"
   PGLOG="$TMP/pg.log"
   BASE="postgres://postgres@127.0.0.1:${PORT}"
@@ -34,7 +34,7 @@ pg_layout() {
 }
 pg_layout
 pg_on_exit 'pg_ctl -D "$DIR" -m fast stop >/dev/null 2>&1 || true; rm -rf "$TMP"'
-pg_start_throwaway engine-language
+pg_start_throwaway engine-language-guard
 [ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ]
 CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 
