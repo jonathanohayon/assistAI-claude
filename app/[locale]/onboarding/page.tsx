@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { getAccountDoor } from "@/lib/door";
 import { onboardingScreen, previewHref } from "@/lib/onboarding-route";
-import { onboardingPageFor } from "@/lib/onboarding-site";
+import { LEADS_ONBOARDING_NEXT, onboardingPageFor } from "@/lib/onboarding-site";
 import { accountProducts } from "@/lib/products";
 import { publicOffer } from "@/lib/public-offer";
 import { siteHostMap } from "@/lib/site-resolve";
@@ -39,14 +39,15 @@ export default async function OnboardingPage(props: {
     .limit(1);
   // SITE6: this wizard buys a reception number; it is for reception accounts
   // only. A vox account goes to the vox site (its number comes with its first
-  // agent, B5); a leads account has no onboarding yet (SITE10): 404.
+  // agent, B5); a leads account (SITE10) buys nothing and goes straight to
+  // the campaigns dashboard (its e-mail gate is the dashboard layout's).
   const page = onboardingPageFor(meCheck?.site);
   if (page === "vox") {
     const origin = siteOrigin("vox", siteHostMap());
     if (!origin) notFound();
     redirect(`${origin}/${isVoxLocale(locale) ? locale : "fr"}`);
   }
-  if (page === "not_found") notFound();
+  if (page === "leads") redirect(`/${locale}${LEADS_ONBOARDING_NEXT}`);
   if (meCheck && !meCheck.emailVerified) {
     redirect(`/${locale}/verify-email?email=${encodeURIComponent(meCheck.email)}`);
   }

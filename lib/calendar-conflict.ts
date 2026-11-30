@@ -10,7 +10,7 @@
 import type { calendar_v3 } from "@googleapis/calendar";
 
 import { logEvent } from "@/lib/logger";
-import { JERUSALEM_TZ, jerusalemToUTCISO } from "@/lib/tz";
+import { JERUSALEM_TZ, jerusalemToUTCISO, zonedToUTCISO } from "@/lib/tz";
 
 /**
  * Mesure la durée d'un appel Google `events.list` et la logge (fire-and-forget
@@ -117,6 +117,47 @@ export function freeSlotsFromBusy(
   return slots;
 }
 
+/**
+ * G1: a place's opening window on one day ("HH:MM" wall clock in `tz`). When
+ * a route passes one, slots are the 30-min grid (:00 / :30) clipped to
+ * [open, close) instead of the fixed 09:00-18:00. Absent = today's code path,
+ * untouched.
+ */
+export interface SlotWindow {
+  open: string;
+  close: string;
+  tz: string;
+}
+
+/** freeSlotsFromBusy within a place's window (the same grid, buffer and overlap rule). Pure. */
+export function freeSlotsInWindow(
+  date: string,
+  durationMin: number,
+  busy: BusyInterval[],
+  nowMs: number,
+  win: SlotWindow,
+): string[] {
+  const [oh, om] = win.open.split(":").map(Number);
+  const [ch, cm] = win.close.split(":").map(Number);
+  const openMin = oh * 60 + om;
+  const closeMin = ch * 60 + cm;
+  const slots: string[] = [];
+  for (let t = Math.ceil(openMin / GRID_MIN) * GRID_MIN; t + durationMin <= closeMin; t += GRID_MIN) {
+    const hh = String(Math.floor(t / 60)).padStart(2, "0");
+    const mm = String(t % 60).padStart(2, "0");
+    const startMs = new Date(zonedToUTCISO(date, `${hh}:${mm}:00`, win.tz)).getTime();
+    const endMs = startMs + durationMin * 60_000;
+    if (startMs <= nowMs + SLOT_BUFFER_MS) continue; // too soon / past
+    if (!busy.some((b) => intervalsOverlap(startMs, endMs, b.s, b.e))) slots.push(`${hh}:${mm}`);
+  }
+  return slots;
+}
+
+/** The Google read span of a windowed day: the whole civil day in `tz`. */
+function wholeDaySpan(first: string, last: string, tz: string): { timeMin: string; timeMax: string } {
+  return { timeMin: zonedToUTCISO(first, "00:00:00", tz), timeMax: zonedToUTCISO(addDaysIso(last, 1), "00:00:00", tz) };
+}
+
 /** Events that actually block a slot: timed (not all-day) and not "free". */
 function blockingIntervals(
   items: calendar_v3.Schema$Event[],
@@ -199,9 +240,11 @@ export async function computeFreeSlots(
   calendarId: string,
   date: string,
   durationMin: number,
+  win?: SlotWindow,
 ): Promise<string[]> {
-  const timeMin = jerusalemToUTCISO(date, "08:00:00");
-  const timeMax = jerusalemToUTCISO(date, "20:00:00");
+  const { timeMin, timeMax } = win
+    ? wholeDaySpan(date, date, win.tz)
+    : { timeMin: jerusalemToUTCISO(date, "08:00:00"), timeMax: jerusalemToUTCISO(date, "20:00:00") };
   const res = await timedEventsList(
     calendar,
     {
@@ -216,7 +259,7 @@ export async function computeFreeSlots(
   );
 
   const busy = blockingIntervals(res.data.items || []);
-  return freeSlotsFromBusy(date, durationMin, busy, Date.now());
+  return win ? freeSlotsInWindow(date, durationMin, busy, Date.now(), win) : freeSlotsFromBusy(date, durationMin, busy, Date.now());
 }
 
 /** How far ahead list-dates looks for a day with a free slot (one Google read). */
@@ -244,10 +287,13 @@ export async function datesWithFreeSlots(
   days: string[],
   durationMin: number,
   count: number,
+  /** G1: a place's window per day (null = closed that day). Absent = today's 09:00-18:00. */
+  windows?: { tz: string; of: (day: string) => SlotWindow | null },
 ): Promise<string[]> {
   if (days.length === 0 || count <= 0) return [];
-  const timeMin = jerusalemToUTCISO(days[0], "08:00:00");
-  const timeMax = jerusalemToUTCISO(days[days.length - 1], "20:00:00");
+  const { timeMin, timeMax } = windows
+    ? wholeDaySpan(days[0], days[days.length - 1], windows.tz)
+    : { timeMin: jerusalemToUTCISO(days[0], "08:00:00"), timeMax: jerusalemToUTCISO(days[days.length - 1], "20:00:00") };
   const items: calendar_v3.Schema$Event[] = [];
   let pageToken: string | undefined;
   do {
@@ -274,6 +320,11 @@ export async function datesWithFreeSlots(
   const out: string[] = [];
   for (const day of days) {
     if (out.length >= count) break;
+    if (windows) {
+      const win = windows.of(day);
+      if (win && freeSlotsInWindow(day, durationMin, busy, now, win).length > 0) out.push(day);
+      continue;
+    }
     if (freeSlotsFromBusy(day, durationMin, busy, now).length > 0) out.push(day);
   }
   return out;

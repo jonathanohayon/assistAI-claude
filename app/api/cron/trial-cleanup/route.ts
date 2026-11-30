@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
@@ -10,6 +10,7 @@ import { accountSite } from "@/lib/site-url";
 import {
   isTrialNumberReleaseDue,
   isTrialPauseDue,
+  SITES_WITHOUT_ACCOUNT_TRIAL,
   TRIAL_NUMBER_RELEASE_AFTER_MS,
   TRIAL_PAUSED_STATUS,
   TRIAL_SECONDS_LIMIT,
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest) {
     .from(users)
     .where(
       and(
+        accountTrialSite,
         eq(users.subscriptionStatus, "trialing"),
         isNotNull(users.trialEndsAt),
         lt(users.trialEndsAt, warningCutoff),
@@ -153,6 +155,7 @@ export async function GET(req: NextRequest) {
     .from(users)
     .where(
       and(
+        accountTrialSite,
         eq(users.subscriptionStatus, "trialing"),
         isNotNull(users.trialEndsAt),
         lte(users.trialEndsAt, now),
@@ -203,6 +206,7 @@ export async function GET(req: NextRequest) {
       .from(users)
       .where(
         and(
+          accountTrialSite,
           eq(users.subscriptionStatus, "trialing"),
           or(isNull(users.role), ne(users.role, "admin")),
           or(isNull(users.trialEndsAt), gt(users.trialEndsAt, now)),
@@ -244,6 +248,7 @@ export async function GET(req: NextRequest) {
     .from(users)
     .where(
       and(
+        accountTrialSite,
         eq(users.subscriptionStatus, TRIAL_PAUSED_STATUS),
         isNotNull(users.trialEndsAt),
         lte(users.trialEndsAt, releaseBefore),
@@ -301,6 +306,14 @@ export async function GET(req: NextRequest) {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────
+
+/**
+ * SITE10: only accounts the ACCOUNT trial applies to (lib/trial.ts
+ * SITE_TRIAL_RULES): a leads account's one trial is its sales trial (the
+ * dispatcher's cap), so this cron never warns, pauses or releases it.
+ * Reception and vox: every row, as before.
+ */
+const accountTrialSite = notInArray(users.site, [...SITES_WITHOUT_ACCOUNT_TRIAL]);
 
 /** SQL: this users row has a PAID payment order (any kind, legacy or multi-line). */
 const hasPaidOrderSql = sql`exists (select 1 from ${paymentOrders} where ${paymentOrders.userId} = ${users.id} and ${paymentOrders.status} = 'paid')`;

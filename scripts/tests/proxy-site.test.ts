@@ -133,10 +133,17 @@ async function main() {
     // Reception's / keeps today's redirect, on the reception origin.
     const res = await call("/", "aitamara.example.com");
     assert.equal(getRedirectUrl(res), "https://aitamara.example.com/en");
-    // Leads: no rewrite (SITE10), just the header.
+    // Leads (SITE10): closed until SITES_LIVE names it → 404, nothing forwarded.
+    delete process.env.SITES_LIVE;
+    const closed = await call("/fr", "leads.aitamara.example.com");
+    assert.equal(closed.status, 404, "leads not live: 404");
+    assert.equal(downstream(closed, "x-tamara-site"), undefined);
+    // Live: no rewrite, just the header.
+    process.env.SITES_LIVE = "leads";
     const leads = await call("/fr", "leads.aitamara.example.com");
     assert.equal(isRewrite(leads), false);
     assert.equal(downstream(leads, "x-tamara-site"), "leads");
+    delete process.env.SITES_LIVE;
   }
   {
     // An unknown host: today's behaviour, its headers untouched but x-tamara-site.

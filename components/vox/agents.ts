@@ -39,19 +39,28 @@ export type VoxAgent = {
   pill: CardPill;
   /** The one line under the pill (setup_incomplete / unknown), else null. */
   setupLine: VoxSetupLine | null;
+  /** V6: a real agent with no number yet: "Reprendre" resumes the wizard at its number step. */
+  resume: boolean;
   unreachable: boolean;
   mode: ConnectorMode;
   enabled: boolean;
   secretSet: boolean;
   deletable: boolean;
+  /** B7: deleting this agent releases its number (bought through a claim). Absent = false. */
+  deleteReleasesNumber: boolean;
   lastCallAt: string | null;
   lastTestAt: string | null;
   lastTestOk: boolean | null;
 };
 
 export function voxAgentOf(c: ConnectorView): VoxAgent {
-  const pill = cardPillOf(c.state);
   const numberLine = c.derived ? "main" : c.numberE164 ? "own" : "none";
+  // V6 (VP): a real agent without a number is NEVER "En ligne": it is "À
+  // terminer" with its own line, whatever state the server sent, and the
+  // wizard resumes at its number step. The number's attach is what lets it
+  // go online.
+  const numberless = numberLine === "none";
+  const pill = numberless ? "setup_incomplete" : cardPillOf(c.state);
   return {
     id: c.id,
     name: c.name,
@@ -59,15 +68,17 @@ export function voxAgentOf(c: ConnectorView): VoxAgent {
     number: numberLine === "own" ? c.numberE164 : null,
     numberLine,
     mainNumber: c.derived ? c.numberE164 : null,
-    state: c.state,
+    state: numberless ? "setup_incomplete" : c.state,
     pill,
-    setupLine: pill === "setup_incomplete" ? voxSetupLineOf(c.setupIssue) : pill === "unknown" ? "generic" : null,
+    setupLine: numberless ? "no_number" : pill === "setup_incomplete" ? voxSetupLineOf(c.setupIssue) : pill === "unknown" ? "generic" : null,
+    resume: numberless,
     unreachable: pill === "unreachable",
     mode: c.mode,
     enabled: c.enabled,
     secretSet: c.secretSet,
     // The server's one rule (#444); the derived card never.
     deletable: !c.derived && c.deletable === true,
+    deleteReleasesNumber: c.deleteReleasesNumber === true,
     lastCallAt: c.lastCallAt,
     lastTestAt: c.lastTestAt,
     lastTestOk: c.lastTestOk,
@@ -81,12 +92,14 @@ export type VoxAccess = {
 };
 
 /**
- * Whether the add flow exists (the V6 wizard). Until it does, the line under
+ * Whether the add flow exists (the V6 wizard). Without it, the line under
  * the list says "L'ajout d'agents ouvre bientôt." in BOTH write states, and
  * no price line shows: the extra-agent price only ever appears together with
- * a working add control (VP, V5 review).
+ * a working add control (VP, V5 review). V6 ships the wizard
+ * (/compte/agents/nouveau): true. It still only opens with writes open
+ * (CONNECTORS_WRITE) and the server's canAdd.
  */
-export const VOX_ADD_FLOW_READY = false;
+export const VOX_ADD_FLOW_READY = true;
 
 /**
  * The add line under the list:
@@ -104,7 +117,7 @@ function addOf(page: ConnectorsPageView, access: VoxAccess, ready: boolean): Vox
   if (page.canAdd.ok) return { kind: "add", price: page.canAdd.price ?? null };
   const reason: CanAddConnectorReason | undefined = page.canAdd.reason;
   if (reason === "trial_limit") return { kind: "trial", max: page.limits.max };
-  if (reason === "orders_closed") return { kind: "soon" };
+  if (reason === "orders_closed" || reason === "wrong_site") return { kind: "soon" };
   return { kind: "max", max: page.limits.max };
 }
 
@@ -118,9 +131,10 @@ export type VoxAgentsView = {
   readOnly: boolean;
 };
 
-/** `ready`: whether the add flow exists (tests pass true to check the add state). */
+/** `ready`: whether the add flow exists (tests pass false to check the state before V6). */
 export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess, ready: boolean = VOX_ADD_FLOW_READY): VoxAgentsView {
-  const agents = page.connectors.map(voxAgentOf);
+  // Resuming the wizard writes: no "Reprendre" when writes are closed.
+  const agents = page.connectors.map(voxAgentOf).map((a) => (a.resume && !access.write ? { ...a, resume: false } : a));
   return {
     kind: agents.length ? "list" : "empty",
     agents,
@@ -129,4 +143,13 @@ export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess, ready
     add: addOf(page, access, ready),
     readOnly: !access.write,
   };
+}
+
+/**
+ * The delete dialog's number line, from the server's flag ONLY (B7
+ * deleteReleasesNumber; the DELETE's numberKept = !deleteReleasesNumber):
+ * released → "sera libéré", else "reste sur votre compte". Never guessed.
+ */
+export function voxDeleteNumberKept(a: Pick<VoxAgent, "deleteReleasesNumber">): boolean {
+  return !a.deleteReleasesNumber;
 }

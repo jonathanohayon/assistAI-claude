@@ -40,6 +40,7 @@ import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { fireSafely } from "@/lib/agent/fire-safely";
+import { calendarPlacesField } from "@/lib/booking-hours-config";
 import { connectorAlertLabel } from "@/lib/connectors/alert-name";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connectors/route-load";
@@ -571,6 +572,14 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     ...(route.kind === "connector" && "clientAgent" in clientAgentField
       ? connectorRouteField(tenant.user.id, route.connectorId)
       : {}),
+    // G1c: the account's places for the booking tools (id, name, hours),
+    // ONLY when BOOKING_HOURS applies to it and it has a place; else absent.
+    ...calendarPlacesField({
+      userId: tenant.user.id,
+      role: tenant.user.role,
+      business: tenant.config.business,
+      alert: fx.alertAdmins,
+    }),
     updatedAt,
     // Template per-call avec placeholders {date_fr}, {iso_date}, {time},
     // {caller_hint_block} substitués côté worker à chaque appel.

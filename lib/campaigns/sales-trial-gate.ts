@@ -12,6 +12,11 @@ import { db } from "@/lib/db";
 import { accountProductTrials, campaignCalls, users } from "@/lib/db/schema";
 import { entitledProducts } from "@/lib/product-entitlement";
 
+/** SITE10: a leads account still on its sign-up trial (not yet paid). Pure. */
+export function leadsOnSignupTrial(u: { site?: string | null; subscriptionStatus: string | null }): boolean {
+  return u.site === "leads" && (u.subscriptionStatus === "trialing" || u.subscriptionStatus === "trial_paused");
+}
+
 export async function salesTrialGate(userId: string, now: Date = new Date()): Promise<SalesTrialRefusal | null> {
   const [trial] = await db
     .select({
@@ -24,12 +29,15 @@ export async function salesTrialGate(userId: string, now: Date = new Date()): Pr
     .limit(1);
   if (!trial) return null;
   const [u] = await db
-    .select({ subscriptionPlan: users.subscriptionPlan, subscriptionStatus: users.subscriptionStatus, products: users.products })
+    .select({ subscriptionPlan: users.subscriptionPlan, subscriptionStatus: users.subscriptionStatus, products: users.products, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   // Entitled WITHOUT trials: a paid record or the grandfathered rule.
-  if (u && entitledProducts(u).entries.includes("sales")) return null;
+  // SITE10: a leads account is BORN with the sales record (its only product,
+  // lib/auth/provision-tenant.ts), so while it is on its sign-up trial the
+  // record is not a payment: its sales trial row decides (leadsOnSignupTrial).
+  if (u && entitledProducts(u).entries.includes("sales") && !leadsOnSignupTrial(u)) return null;
   const [used] = await db
     .select({ seconds: sql<number>`coalesce(sum(${campaignCalls.durationSeconds}), 0)::int` })
     .from(campaignCalls)

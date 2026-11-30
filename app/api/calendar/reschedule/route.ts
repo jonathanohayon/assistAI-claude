@@ -4,6 +4,7 @@ import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerG
 import { logEvent } from "@/lib/logger";
 import { callIdMeta } from "@/lib/call-id";
 import { eventTitle, nameFromTitle, noteIgnoredCenter, resolvePlace } from "@/lib/booking-place";
+import { bookingHoursGate, planDay, withPlaceLabel } from "@/lib/booking-hours-load";
 import { invalidDateError, isRealIsoDate } from "@/lib/iso-date";
 import { JERUSALEM_TZ, addMinutesJerusalem, jerusalemToUTCISO } from "@/lib/tz";
 
@@ -32,10 +33,8 @@ export async function POST(req: NextRequest) {
   if (!isRealIsoDate(newDate)) {
     return NextResponse.json({ error: invalidDateError(newDate) }, { status: 400 });
   }
-  const placed = resolvePlace(body);
-  noteIgnoredCenter("reschedule", placed);
-  const { place } = placed;
-  const placeField = { location: place.label };
+  const requested = resolvePlace(body);
+  noteIgnoredCenter("reschedule", requested);
 
   // Refuse moving a RDV into the past (5-min grace for clock skew) — same as book.
   try {
@@ -82,6 +81,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no read).
+  const hours = await bookingHoursGate(caller.userId, body);
+  if (hours.kind === "refuse") return NextResponse.json(hours.body, { status: hours.status });
+  const { place } = withPlaceLabel(hours, requested);
+  const placeField = { location: place.label };
+
   try {
     const existing = await caller.calendar.events.get({
       calendarId: caller.calendarId,
@@ -99,6 +104,11 @@ export async function POST(req: NextRequest) {
         : 30;
     const durationMin = duration ?? oldDurationMin;
 
+    // G1: closed day / outside the hours → 409 before the overlap check.
+    const day = planDay(hours, newDate, newTime, durationMin);
+    if (day.kind === "refuse") return NextResponse.json(day.body, { status: day.status });
+    const win = day.kind === "window" ? day.win : undefined;
+
     // Same deterministic overlap guard as book — but exclude THIS event so a
     // reschedule never reports a conflict against its own current slot.
     const conflicts = await findConflicts(
@@ -115,6 +125,7 @@ export async function POST(req: NextRequest) {
         caller.calendarId,
         newDate,
         durationMin,
+        win,
       );
       return NextResponse.json(
         {

@@ -11,7 +11,9 @@
 //   6. the secret: "Défini" in set state, no value anywhere; Régénérer warns
 //      first (the sentence pinned to /aide's), the value only after the
 //      confirmation; "Générer" with no secret acts at once;
-//   7. the delete dialog's number line by numberKept;
+//   7. the delete dialog's number line by B7's deleteReleasesNumber (one
+//      function); V6: the saved address, the voice picker (voiceChoice), the
+//      OFF legacy card without switch or Tester;
 //   8. no per-agent engine, no editable holding line, no latency figure;
 //   9. the requests: what each action sends, writable=false sends nothing,
 //      refusals as kinds, the legacy card's acknowledgement and conversion.
@@ -33,7 +35,7 @@ import { voxAccess, type VoxAccountDeps } from "../../app/vox-site/[locale]/comp
 import { renderAgentPage, renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
 import { AgentEditor } from "../../components/vox/AgentEditor";
 import { AgentList } from "../../components/vox/AgentList";
-import { voxAgentOf, voxAgentsView, voxSetupLineOf } from "../../components/vox/agents";
+import { VOX_ADD_FLOW_READY, voxAgentOf, voxDeleteNumberKept, voxAgentsView, voxSetupLineOf } from "../../components/vox/agents";
 import { VOX_ENGINE_PER_AGENT } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -95,7 +97,8 @@ const FOUR = () => [
   conn({ name: "agent-commandes", state: "online", deletable: false }),
   conn({ name: "devis-atelier", numberE164: "+33100000001", state: "off", enabled: false, mode: "voice" }),
   conn({ name: "faq-n8n", numberE164: "+33100000002", state: "unreachable" }),
-  conn({ name: "agent-client-demo", numberE164: null, state: "setup_incomplete", setupIssue: "no_secret", secretSet: false, lastCallAt: null, lastTestAt: null, lastTestOk: null }),
+  // V6: a numberless agent is always "À terminer" with its own line (scripts/tests/vox-wizard.test.ts), so this card has a number.
+  conn({ name: "agent-client-demo", numberE164: "+33100000004", state: "setup_incomplete", setupIssue: "no_secret", secretSet: false, lastCallAt: null, lastTestAt: null, lastTestOk: null }),
   conn({ name: "agent-futur", numberE164: "+33100000003", state: "rebooting" as unknown as ConnectorView["state"] }),
 ];
 
@@ -200,17 +203,23 @@ async function main() {
     const SOON = `<p class="vx-note vx-account__add" data-add="soon">${esc(A.agents.soon)}</p>`;
     const priceText = A.agents.addPrice.replace("{price}", formatConnectorPrice({ monthly: 23, currency: "EUR" }, l)).replace(/\s+/g, " ");
     const pricePart = A.agents.addPrice.split("{price}")[0].trim();
-    for (const env of [WRITE_ON, PROD]) {
-      const empty = await list(l, deps(pageOf([]), env));
+    // Before V6 (ready = false): the same line in both write states, never a price.
+    const notReady = (page: ConnectorsPageView, write: boolean) => wrap(l, h(AgentList, { view: voxAgentsView(page, { write }, false), locale: l }));
+    for (const write of [true, false]) {
+      const env = write ? WRITE_ON : PROD;
+      const empty = notReady(pageOf([]), write);
       assert.ok(empty.includes('class="vx-empty"') && empty.includes(`>${esc(A.agents.empty.title)}</h3>`), `${l}: empty state`);
       assert.ok(empty.includes(`href="/${l}/aide"`) && !empty.includes("/compte/agents/nouveau"), `${l}: empty → help, no add until V6`);
-      // Until V6: the same line in both write states, never a price.
-      const full = await list(l, deps(pageOf(FOUR()), env));
+      const full = notReady(pageOf(FOUR()), write);
       for (const html of [empty, full]) {
         assert.ok(html.includes(SOON), `${l}: "${A.agents.soon}" (write ${(env as Record<string, string | undefined>).CONNECTORS_WRITE ?? "unset"})`);
         assert.ok(!html.includes("/compte/agents/nouveau") && !text(html).includes(pricePart) && !text(html).includes(A.agents.addIncluded), `${l}: no add control, no price line`);
       }
     }
+    // V6 ships the add flow: the page's default is ready (write on → the add button, write off → soon).
+    assert.equal(VOX_ADD_FLOW_READY, true);
+    assert.ok((await list(l, deps(pageOf(FOUR()), WRITE_ON))).includes(`href="/${l}/compte/agents/nouveau"`), `${l}: V6, write on → add`);
+    assert.ok((await list(l, deps(pageOf(FOUR()), PROD))).includes(SOON), `${l}: V6, write off (prod) → soon`);
     // Once the add flow exists (ready = true), the price comes WITH the button; refusals are one line.
     const readyList = (page: ConnectorsPageView, write: boolean) => wrap(l, h(AgentList, { view: voxAgentsView(page, { write }, true), locale: l }));
     const ready = readyList(pageOf(FOUR()), true);
@@ -242,7 +251,7 @@ async function main() {
     }
     assert.ok(card("faq-n8n").includes(esc(A.agents.unreachable)), `${l}: unreachable line`);
     assert.ok(card("agent-client-demo").includes(esc(A.agents.setup.no_secret)), `${l}: setup line by issue`);
-    assert.ok(card("agent-client-demo").includes(esc(A.agents.noNumber)), `${l}: no number yet`);
+    assert.ok(card("agent-client-demo").includes(formatPhone("+33100000004")), `${l}: its number, whatever its setup line`);
     assert.ok(card("agent-futur").includes(esc(A.agents.setup.generic)), `${l}: unknown state → generic line`);
     assert.ok(text(listOn).includes(A.agents.count.includes("sur") ? "5 agents sur 5" : "5 agents of 5"), `${l}: count`);
     // B7: no_number, and an unknown issue → the generic line (never blank).
@@ -316,16 +325,84 @@ async function main() {
     assert.ok(on.includes(`<p data-regenerate-warning="true">${esc(A.agent.regenerateBody)}</p>`), `${l}: the warning in the dialog`);
     assert.ok(/<dialog class="vx-dialog"[^>]*>[\s\S]*data-regenerate-warning/.test(on), `${l}: the kit's Dialog`);
 
-    // ── 7. Delete dialog wording by numberKept ───────────────────────────
-    const agent = voxAgentOf(first);
-    const dialog = (numberKept?: boolean) =>
-      wrap(l, h(AgentEditor, { locale: l, agent, write: true, lastCallText: null, lastTestText: null, numberKept }));
+    // ── 7. Delete dialog wording by B7's deleteReleasesNumber ────────────
+    const editor = (over: Partial<ConnectorView>, props: Record<string, unknown> = {}) =>
+      wrap(l, h(AgentEditor, { locale: l, agent: voxAgentOf({ ...first, ...over }), write: true, lastCallText: null, lastTestText: null, savedUrl: null, voiceChoice: null, ...props }));
     const num = `⁦${formatPhone(first.numberE164!)}⁩`;
-    for (const [kept, line] of [[undefined, "kept"], [true, "kept"], [false, "released"]] as const) {
-      const d = dialog(kept);
-      assert.ok(d.includes(`data-delete-number="${line}"`) && d.includes(esc(A.agent[line].replace("{number}", num))), `${l}: numberKept=${kept} → ${line}`);
+    for (const [flag, line] of [[undefined, "kept"], [false, "kept"], [true, "released"]] as const) {
+      const d = editor({ deleteReleasesNumber: flag });
+      assert.ok(d.includes(`data-delete-number="${line}"`) && d.includes(esc(A.agent[line].replace("{number}", num))), `${l}: deleteReleasesNumber=${flag} → ${line}`);
     }
+    assert.equal(voxDeleteNumberKept({ deleteReleasesNumber: true }), false);
+    // The confirm is the red variant; Annuler holds the default focus (autofocus), the confirm never does.
+    {
+      const d = editor({});
+      const dlg = d.slice(d.indexOf('<dialog class="vx-dialog"', d.indexOf("data-delete-number") - 2000));
+      const del = dlg.slice(dlg.indexOf("data-delete-number"));
+      assert.match(del, /<button type="button" class="vx-btn vx-btn--danger" data-delete-confirm="true">/, `${l}: Supprimer is the danger variant`);
+      assert.match(del, /<button type="button" class="vx-btn vx-btn--secondary" autofocus="">[^<]+<\/button><button type="button" class="vx-btn vx-btn--danger"/, `${l}: Annuler autofocus, right before Supprimer`);
+      assert.doesNotMatch(del, /vx-btn--danger"[^>]*autofocus|autofocus=""[^>]*vx-btn--danger/, `${l}: never focus the destructive button`);
+    }
+    assert.equal(voxDeleteNumberKept({ deleteReleasesNumber: false }), true);
     assert.ok(A.agent.kept.includes("{number}") && A.agent.released.includes("{number}"));
+    assert.equal(A.agent.released, l === "fr" ? "Le numéro {number} sera libéré : il ne pourra pas être récupéré." : "The number {number} will be released: it can't be recovered.");
+
+    // ── 7b. V6: saved address, voice picker, OFF legacy card ─────────────
+    {
+      const URL_SAVED = "https://agent.example.test/voix";
+      const choice = { current: "voice-mock-2", options: [
+        { id: "voice-mock-1", number: 1, gender: "f" as const, recommended: true, sampleUrl: "/api/voice/samples/voice-mock-1/warm/fr?v=mock" },
+        { id: "voice-mock-2", number: 2, gender: "m" as const, recommended: true },
+      ] };
+      const page = await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice });
+      const on = editorHtml(page);
+      assert.ok(on.includes(`value="${URL_SAVED}"`), `${l}: the saved address in the field`);
+      assert.ok(!/laiss|left empty/i.test(on), `${l}: no "left empty" help`);
+      assert.equal((on.match(/<input type="radio"/g) ?? []).length, 2, `${l}: the voice picker`);
+      assert.ok(on.includes('checked="" value="2"'), `${l}: the agent's current voice checked`);
+      assert.equal((on.match(/data-listen=/g) ?? []).length, 1, `${l}: Écouter only where a sample exists`);
+      const offPage = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, PROD), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice }));
+      assert.ok(offPage.includes(`data-saved-url="true">${URL_SAVED}</span>`), `${l}: write off → the saved address as text`);
+      assert.ok(offPage.includes("data-voice-current") && !offPage.includes('type="radio"'), `${l}: write off → the voice as text`);
+      // PATCH the picked voice's id, only when it changed.
+      const r = recorder(() => ({ status: 200, body: { connector: first, page: null } }));
+      const ed = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r.fetchImpl, saved: { url: URL_SAVED, voiceId: "voice-mock-2" } });
+      ed.setVoice("voice-mock-2");
+      assert.equal(ed.get().dirty, false, "same voice → nothing to save");
+      ed.setVoice("voice-mock-1");
+      await ed.save();
+      assert.deepEqual(r.calls[0].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "PATCH voiceConfig.voiceId");
+      // A current voice outside the list (e.g. set by an admin): one plain line, not an option; no radio checked;
+      // saving without a pick sends no voice, a pick replaces it.
+      {
+        const admin = { current: "voice-mock-9", options: [...choice.options, { id: "voice-mock-9", number: 9, gender: "f" as const, recommended: false }] };
+        const html = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => admin }));
+        assert.ok(html.includes(`<p class="vx-editor__value" data-voice-outside="true">${esc(A.agent.voiceCurrent.replace("{n}", "9"))}</p>`), `${l}: "Voix actuelle : Voix 9"`);
+        assert.ok(!html.includes('value="9"') && !/checked=""[^>]*type="radio"|type="radio"[^>]*checked=""/.test(html), `${l}: not an option, nothing checked`);
+        const outsideRow = (h2: string) => h2.slice(h2.indexOf("data-voice-outside-row"), h2.indexOf('class="vx-voices"'));
+        assert.ok(!outsideRow(html).includes("data-listen"), `${l}: no sample for the current voice → no Écouter beside it`);
+        const withSample = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "/api/voice/samples/voice-mock-9/warm/fr?v=mock" } : o)) };
+        const html2 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => withSample }));
+        assert.match(outsideRow(html2), /data-listen="9">/, `${l}: its own sample → Écouter beside the line`);
+        const otherHost = { ...admin, options: admin.options.map((o) => (o.id === "voice-mock-9" ? { ...o, sampleUrl: "https://elsewhere.example.test/9.wav" } : o)) };
+        const html3 = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => otherHost }));
+        assert.ok(!outsideRow(html3).includes("data-listen"), `${l}: another host's sample → nothing`);
+        const r2 = recorder(() => ({ status: 200, body: { connector: first, page: null } }));
+        const ed2 = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r2.fetchImpl, saved: { url: URL_SAVED, voiceId: "" } });
+        ed2.setName("devis-atelier-2");
+        await ed2.save();
+        assert.deepEqual(r2.calls[0].body, { name: "devis-atelier-2" }, "saving without a pick sends no voice");
+        ed2.setVoice("voice-mock-1");
+        await ed2.save();
+        assert.deepEqual(r2.calls[1].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "a pick replaces it");
+      }
+      // The OFF legacy card: no switch, no Tester (its writes 404).
+      const legacyOff = editor({ id: "legacy", derived: true, enabled: false, state: "off", deletable: false });
+      assert.doesNotMatch(legacyOff, /role="switch"/, `${l}: legacy off → no switch`);
+      assert.ok(!legacyOff.includes(`>${esc(A.agent.test)}</button>`), `${l}: legacy off → no Tester`);
+      const legacyOn = editor({ id: "legacy", derived: true, enabled: true, state: "online", deletable: false });
+      assert.match(legacyOn, /role="switch"/, `${l}: legacy on keeps its switch`);
+    }
 
     // ── 8. Claims ────────────────────────────────────────────────────────
     const values = flatValues(A);
@@ -428,7 +505,7 @@ async function main() {
     await ed.save();
     assert.deepEqual(r.calls[0].body, { url: "https://agent.example.test/voix", mode: "voice" });
     assert.deepEqual(ed.get().status, { kind: "saved" });
-    assert.equal(ed.get().draft.url, "", "the address is not kept on screen");
+    assert.equal(ed.get().draft.url, "https://agent.example.test/voix", "B7: the saved address stays shown");
     assert.equal(ed.get().dirty, false);
   }
   // Refusals → kinds (never the server's words).

@@ -1,12 +1,12 @@
 import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { ProductTrialNote } from "@/components/dashboard/ProductTrialNote";
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
 import { connectPageView } from "@/lib/connect-page-view";
 import { loadConnectorsMount } from "@/lib/connectors/mount";
-import { loadProductPage } from "@/lib/product-gates";
+import { loadProductPage, productPageMoved } from "@/lib/product-gates";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 import { ConnectPageContent } from "./connect-view";
@@ -38,7 +38,10 @@ export default async function ConnectPage(props: { params: Promise<{ locale: str
   const session = await auth();
   if (!session?.user?.id) redirect(`/${locale}/login`);
 
-  const { menu, notifyRequested, trials, trialTerms } = await loadProductPage(session.user.id);
+  const { menu, notifyRequested, trials, trialTerms, moved } = await loadProductPage(session.user.id);
+  // SITE11: once vox is live, a reception account that does not OWN
+  // connect has no connect page here (its tile is gone too): 404.
+  if (productPageMoved(menu, moved, "connect")) notFound();
   const isAdmin = await sessionIsAdmin();
   const t = await getTranslations({ locale, namespace: "DashboardNav" });
   const view = connectPageView({

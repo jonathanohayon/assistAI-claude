@@ -1,0 +1,756 @@
+// V6: the add-agent wizard ("/compte/agents/nouveau[?agent=<id>]").
+//   1. the page per state: write closed → V5's read-only line, zero controls;
+//      the server refuses one more agent → V5's line for that reason, zero
+//      controls; open → the three steps; resume: unknown id → 404, an agent
+//      with its number → its settings page, a numberless one → step 3;
+//   2. switches on the server only: numbers off / dry / admin / on → one
+//      boolean; no env name in any client file;
+//   3. the flow, headless (the store): step 1's checks (mirroring the
+//      server's shape rules), the create WITHOUT a number, the secret ONCE
+//      then gone, back = the same agent (a PATCH, never a second create),
+//      a double click = one create; step 2's outcomes in words (no duration),
+//      continuing without a pass; step 3's propose / see another / claim;
+//   4. the idempotency key: one per (attempt, connector, number), reused on
+//      a retry and a double click (ONE claim request), new after a success or
+//      a terminal refusal, new for another number or another connector;
+//   5. every refusal kind has its sentence (FR + EN), never a raw code;
+//   6. writes off / numbers off: no request at all from the store;
+//   7. a numberless agent: never "En ligne", the no_number line, "Reprendre"
+//      (write open only), it counts;
+//   8. copy rules: no figure, no per-agent engine, no editable holding line,
+//      no other site, no supplier voice name; the voice list.
+// Mutants: scripts/tests/vox-wizard mutants are run by hand (see the PR).
+// Mock data only (+972 5x / +1555 dry numbers, agent.example.test), no DB,
+// no network.
+// Run with:  npx tsx scripts/tests/vox-wizard.test.ts
+import "./lib/site-render-harness";
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
+import { renderAgentsPage, renderWizardPage } from "../../app/vox-site/[locale]/compte/render";
+import { voxWizardView } from "../../app/vox-site/[locale]/compte/wizard-source";
+import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
+import { AgentWizard } from "../../components/vox/AgentWizard";
+import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
+import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
+import { ToastProvider } from "../../components/vox/Toast";
+import { voxCurrentOutsideList, voxPickableVoices, voxVoiceChoiceView, type VoxVoiceChoice } from "../../components/vox/voices";
+import type { TenantVoiceChoice } from "../../lib/voice/choice";
+import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import {
+  claimRefusal,
+  createRefusal,
+  proposeRefusal,
+  type ClaimRefusal,
+  type CreateRefusal,
+  type ProposeRefusal,
+} from "../../lib/connectors/client/wizard-requests";
+import { CLAIM_IN_PROGRESS_TRIES, createWizard, detailsProblem, type WizardInput } from "../../lib/connectors/client/wizard-store";
+import { wizardUrlProblem } from "../../lib/connectors/client/wizard-url";
+import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
+import { ALLOWED_PORTS, checkAgentUrlShape } from "../../lib/net/safe-url";
+import { SITE_HEADER } from "../../lib/site-from-headers";
+import { setRequestHeaders } from "./lib/site-render-harness";
+import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim } from "./lib/vox-source-rules";
+
+const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
+const ROOT = path.resolve(__dirname, "..", "..");
+const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
+const code = (p: string) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
+const LABEL = "LABEL-ADMIN-ONLY-MOCK";
+const SECRET = "whsec_mock_9c4e1a7b2d6f0835";
+const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const flatValues = (o: unknown): string[] => (typeof o === "string" ? [o] : o && typeof o === "object" ? Object.values(o).flatMap(flatValues) : []);
+const CONTROLS = /<(?:button|input|select|textarea|dialog)\b|role="switch"/;
+
+let n = 0;
+const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+
+function conn(over: Partial<ConnectorView> = {}): ConnectorView {
+  return {
+    id: uuid(),
+    name: "agent-commandes",
+    numberE164: "+972500000001",
+    numberLabel: LABEL,
+    mode: "lead",
+    enabled: true,
+    derived: false,
+    state: "online",
+    lastCallAt: null,
+    lastTestAt: null,
+    lastTestOk: null,
+    secretSet: true,
+    deletable: true,
+    ...over,
+  };
+}
+const pageOf = (connectors: ConnectorView[], canAdd: ConnectorsPageView["canAdd"] = { ok: true, price: null }, inTrial = false): ConnectorsPageView => ({
+  connectors,
+  limits: { max: inTrial ? 1 : 5, used: connectors.length, inTrial },
+  canAdd,
+  legacyConversion: { willConvert: false, numberE164: null },
+});
+const SAMPLE = "/api/voice/samples/voice-mock-1/warm/fr?v=mock";
+const TENANT_CHOICE: TenantVoiceChoice = {
+  current: "voice-mock-9",
+  options: [
+    { id: "voice-mock-1", number: 1, gender: "f", recommended: true, sampleUrl: SAMPLE },
+    { id: "voice-mock-2", number: 2, gender: "m", recommended: true },
+    { id: "voice-mock-3", number: 3, gender: "f", recommended: true, sampleUrl: "https://elsewhere.example.test/a.wav" },
+    { id: "voice-mock-8", number: 8, gender: "m", recommended: false },
+    { id: "voice-mock-9", number: 9, gender: "f", recommended: false },
+  ],
+};
+const CHOICE: VoxVoiceChoice = voxVoiceChoiceView(TENANT_CHOICE)!;
+const VOICE_IDS = voxPickableVoices(CHOICE).map((v) => v.id);
+function deps(page: ConnectorsPageView | null, env: Record<string, string | undefined>, o: { userId?: string | null; admin?: boolean; choice?: TenantVoiceChoice | null } = {}): VoxAccountDeps {
+  return {
+    userId: async () => (o.userId === undefined ? "user-mock" : o.userId),
+    isAdmin: async () => o.admin === true,
+    loadPage: async () => page,
+    loadVoiceChoice: async () => (o.choice === undefined ? TENANT_CHOICE : o.choice),
+    env,
+  };
+}
+const PROD = { CLIENT_AGENT: "all", CAMPAIGN_DISPATCH: "dry" };
+const WRITE_ON = { ...PROD, CONNECTORS_WRITE: "on" };
+const DRY = { ...WRITE_ON, CONNECTOR_NUMBERS: "dry" };
+
+const wrap = (locale: VoxLocale, node: ReactNode) =>
+  renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))));
+const wizardPage = async (l: VoxLocale, d: VoxAccountDeps, agent: string | null = null) => wrap(l, await renderWizardPage(l, d, agent));
+async function thrown(fn: () => Promise<unknown>): Promise<string> {
+  try {
+    await fn();
+    return "";
+  } catch (e) {
+    return String((e as { digest?: string })?.digest ?? e);
+  }
+}
+
+// ── A fake server: every route the wizard calls, scripted per test ──────────
+type Call = { url: string; method: string; body: Record<string, unknown> | undefined };
+type Answer = { status: number; body: unknown } | "throw";
+function fakeServer(script: Partial<Record<"create" | "update" | "test" | "propose" | "claim", (c: Call, i: number) => Answer>>) {
+  const calls: Call[] = [];
+  const count: Record<string, number> = {};
+  const route = (c: Call) =>
+    c.url === "/api/dashboard/connectors" && c.method === "POST"
+      ? "create"
+      : c.url.startsWith("/api/dashboard/connectors/numbers/propose")
+        ? "propose"
+        : c.url === "/api/dashboard/connectors/numbers/claim"
+          ? "claim"
+          : c.url.endsWith("/test")
+            ? "test"
+            : c.method === "PATCH"
+              ? "update"
+              : "unknown";
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    const c: Call = { url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
+    calls.push(c);
+    const r = route(c);
+    count[r] = (count[r] ?? 0) + 1;
+    const fn = script[r as keyof typeof script];
+    // Lets two clicks land while the first request is in flight.
+    await new Promise((res) => setTimeout(res, 5));
+    const a: Answer = fn ? fn(c, count[r] - 1) : { status: 500, body: { error: "unscripted" } };
+    if (a === "throw") throw new TypeError("network down (mock)");
+    return new Response(JSON.stringify(a.body), { status: a.status, headers: { "Content-Type": "application/json" } });
+  };
+  return { calls, fetchImpl, of: (r: string) => calls.filter((c) => route(c) === r) };
+}
+const CREATED = (id = "11111111-1111-4111-8111-111111111111") => ({ status: 201, body: { connector: { id, name: "agent-commandes", mode: "lead", numberLabel: LABEL }, generatedSecret: SECRET, page: {} } });
+const OFFERS = ["+972500000101", "+972500000102", "+972500000103"];
+const PROPOSE = (_c: Call, i: number): Answer => ({ status: 200, body: { number: { e164: OFFERS[i] ?? null, label: LABEL } } });
+let keys = 0;
+const input = (f: ReturnType<typeof fakeServer>, over: Partial<WizardInput> = {}): WizardInput => ({
+  writable: true,
+  numbersOpen: true,
+  allowedPorts: ALLOWED_PORTS,
+  voiceIds: VOICE_IDS,
+  initialVoiceId: CHOICE.current,
+  fetchImpl: f.fetchImpl,
+  newKey: () => `key-${++keys}`,
+  retryDelayMs: 0,
+  ...over,
+});
+async function toStep3(f: ReturnType<typeof fakeServer>, over: Partial<WizardInput> = {}) {
+  const w = createWizard(input(f, over));
+  w.setName("agent-commandes");
+  w.setUrl("https://agent.example.test/tamara");
+  await w.submitDetails();
+  await w.submitDetails();
+  await w.toNumber();
+  return w;
+}
+
+async function main() {
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+
+  // ── 1. The page, per state ──────────────────────────────────────────────
+  for (const l of VOX_LOCALES) {
+    const A = VOX_MESSAGES[l].Vox.account;
+    // No session → the vox sign-in page.
+    assert.match(await thrown(() => renderWizardPage(l, deps(pageOf([]), WRITE_ON, { userId: null }), null)), new RegExp(`/${l}/connexion`), `${l}: no session → sign-in`);
+    // Write closed (prod): V5's read-only line + back, zero controls.
+    const off = await wizardPage(l, deps(pageOf([]), PROD));
+    assert.ok(off.includes('data-wizard="read_only"') && off.includes(esc(A.agents.readOnly)), `${l}: write off → read-only line`);
+    assert.ok(off.includes(`href="/${l}/compte/agents"`), `${l}: write off → back to the list`);
+    assert.doesNotMatch(off, CONTROLS, `${l}: write off → zero controls`);
+    assert.ok(!off.includes("vx-wizard"), `${l}: write off → no step at all`);
+    // The server refuses one more agent: V5's line, zero controls, never a payment state.
+    for (const [reason, key, line] of [
+      ["trial_limit", "trial", A.agents.trial.split("{")[0]],
+      ["max_reached", "max", A.agents.max.split("{")[0]],
+      ["orders_closed", "soon", A.agents.soon],
+    ] as const) {
+      const html = await wizardPage(l, deps(pageOf([conn()], { ok: false, reason, price: { monthly: 23, currency: "EUR" } }, reason === "trial_limit"), WRITE_ON));
+      assert.ok(html.includes('data-wizard="cant_add"') && html.includes(`data-add="${key}"`), `${l}: canAdd ${reason} → V5's ${key} line`);
+      assert.ok(line === "" || html.includes(esc(line.trim())), `${l}: ${reason} words`);
+      assert.doesNotMatch(html, CONTROLS, `${l}: ${reason} → zero controls`);
+      assert.ok(!/€|₪|EUR|ILS/.test(html), `${l}: ${reason} → no price`);
+    }
+    // Open: the three steps, step 1's controls, no number yet.
+    const on = await wizardPage(l, deps(pageOf([]), DRY));
+    assert.ok(on.includes('data-step="details"'), `${l}: open → step 1`);
+    for (const s of ["details", "test", "number"] as const) assert.ok(on.includes(esc(A.wizard.steps[s])), `${l}: indicator names ${s}`);
+    assert.ok(on.includes('aria-current="step"') && (on.match(/aria-current="step"/g) ?? []).length === 1, `${l}: one current step`);
+    assert.equal((on.match(/<input\b(?![^>]*type="radio")/g) ?? []).length, 2, `${l}: name + address`);
+    assert.equal((on.match(/<select\b/g) ?? []).length, 1, `${l}: the role`);
+    assert.equal((on.match(/<input type="radio"/g) ?? []).length, 3, `${l}: only the server's recommended voices`);
+    assert.ok(!on.includes('value="8"') && !on.includes('value="9"'), `${l}: a non-recommended voice is never listed`);
+    assert.ok(on.includes('checked="" value="1"'), `${l}: the account's voice isn't listed → the first recommended one is preselected`);
+    assert.ok(on.includes(esc(A.wizard.details.voiceLater)), `${l}: "you can change the voice later"`);
+    assert.ok(on.includes(`data-next="details"`) && !on.includes("data-claim") && !on.includes("tel:"), `${l}: nothing to claim on step 1`);
+    assert.ok(on.includes(esc(A.wizard.details.urlHelp.replace("{ports}", A.wizard.details.ports.replace("{first}", "443").replace("{second}", "8443")))), `${l}: the server's ports in the help`);
+    assert.ok(!on.includes(LABEL), `${l}: no numberLabel`);
+    // Resume: unknown id → 404; with a number → its settings; numberless → step 3.
+    const numberless = conn({ name: "sans-numero", numberE164: null, state: "online" });
+    const withNumber = conn({ name: "avec-numero" });
+    const page = pageOf([withNumber, numberless], { ok: false, reason: "trial_limit", price: null }, true);
+    assert.match(await thrown(() => renderWizardPage(l, deps(page, DRY), uuid())), /NEXT_HTTP_ERROR_FALLBACK;404/, `${l}: resume unknown → 404`);
+    assert.match(await thrown(() => renderWizardPage(l, deps(page, DRY), withNumber.id)), new RegExp(`NEXT_REDIRECT;[a-z]+;/${l}/compte/agents/${withNumber.id};`), `${l}: resume an agent with its number → its settings`);
+    const resumed = await wizardPage(l, deps(page, DRY), numberless.id);
+    assert.ok(resumed.includes('data-step="number"') && resumed.includes(esc(A.wizard.number.resumed)), `${l}: resume → step 3 (even at the trial limit: it already counts)`);
+    assert.ok(!resumed.includes("data-numbers"), `${l}: resume, numbers dry → no "soon" line`);
+    // Resume with numbers closed: the neutral line, no claim, no proposal.
+    const resumedOff = await wizardPage(l, deps(page, WRITE_ON), numberless.id);
+    assert.ok(resumedOff.includes('data-numbers="off"') && resumedOff.includes(esc(A.wizard.number.off)), `${l}: numbers off → the neutral line`);
+    assert.ok(!resumedOff.includes("data-claim") && !resumedOff.includes("data-another"), `${l}: numbers off → no claim, no other`);
+    // Resume with write closed → the read-only page.
+    assert.ok((await wizardPage(l, deps(page, PROD), numberless.id)).includes('data-wizard="read_only"'), `${l}: resume, write off → read-only`);
+  }
+  setRequestHeaders({ [SITE_HEADER]: "reception" });
+  assert.match(await thrown(() => renderWizardPage("fr", deps(pageOf([]), DRY), null)), /NEXT_HTTP_ERROR_FALLBACK;404/, "reception site → 404");
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  console.log("  ✓ page: read-only / can't add → zero controls; open → three steps; resume → step 3");
+
+  // ── 2. Switches on the server only ──────────────────────────────────────
+  const view = voxAgentsView(pageOf([]), { write: true });
+  const numbersOpen = (env: Record<string, string | undefined>, admin: boolean) => {
+    const v = voxWizardView(view, env, admin, null, "fr");
+    return v.kind === "wizard" ? v.numbersOpen : null;
+  };
+  for (const [env, admin, open] of [
+    [WRITE_ON, false, false],
+    [{ ...WRITE_ON, CONNECTOR_NUMBERS: "off" }, false, false],
+    [{ ...WRITE_ON, CONNECTOR_NUMBERS: "yes" }, false, false],
+    [DRY, false, true],
+    [{ ...WRITE_ON, CONNECTOR_NUMBERS: "admin" }, false, false],
+    [{ ...WRITE_ON, CONNECTOR_NUMBERS: "admin" }, true, true],
+    [{ ...WRITE_ON, CONNECTOR_NUMBERS: "on" }, false, true],
+  ] as const) {
+    assert.equal(numbersOpen(env, admin), open, `numbersOpen(${JSON.stringify(env)}, admin=${admin})`);
+  }
+  {
+    const v = voxWizardView(view, DRY, false, null, "fr");
+    assert.ok(v.kind === "wizard" && JSON.stringify(v.allowedPorts) === JSON.stringify(ALLOWED_PORTS), "the ports are the server's ALLOWED_PORTS");
+  }
+  const CLIENT_FILES = [
+    "components/vox/AgentWizard.tsx",
+    "components/vox/voices.ts",
+    "components/vox/agents.ts",
+    "components/vox/AgentList.tsx",
+    "lib/connectors/client/wizard-store.ts",
+    "lib/connectors/client/wizard-requests.ts",
+    "lib/connectors/client/wizard-url.ts",
+    "lib/connectors/client/use-wizard.ts",
+    "components/vox/VoicePicker.tsx",
+  ];
+  for (const f of CLIENT_FILES) {
+    assert.doesNotMatch(code(f), /CONNECTORS_WRITE|CONNECTOR_NUMBERS|CLIENT_AGENT|PRODUCT_ORDERS|process\.env|write-switch|numbers-switch|client-agent-switch|safe-url|voice\/catalogue/, `${f}: no switch read, no server module`);
+  }
+  assert.match(read("components/vox/AgentWizard.tsx"), /^"use client";/);
+  console.log("  ✓ switches: numbers off / dry / admin / on → one boolean, read on the server");
+
+  // ── 3. The flow, headless ───────────────────────────────────────────────
+  // 3a. Step 1's checks mirror the server's shape rules (same verdict, same port list).
+  const table: [string, string | null][] = [
+    ["https://agent.example.test/tamara", null],
+    ["https://agent.example.test:8443/x", null],
+    ["https://agent.example.test:443/x", null],
+    ["http://agent.example.test/x", "not_https"],
+    ["https://user:pw@agent.example.test/x", "userinfo"],
+    ["https://agent.example.test:8080/x", "port"],
+    ["https://agent.example.test:22/x", "port"],
+    ["agent.example.test", "invalid"],
+    ["ftp://agent.example.test", "not_https"],
+  ];
+  for (const [url, want] of table) {
+    assert.equal(wizardUrlProblem(url, ALLOWED_PORTS), want, `client check ${url}`);
+    const server = checkAgentUrlShape(url);
+    assert.equal(server.ok, want === null, `the server agrees on ${url}`);
+    if (!server.ok && want) assert.equal(server.code === "invalid_url" ? "invalid" : server.code, want, `same reason for ${url}`);
+  }
+  assert.equal(wizardUrlProblem("  ", ALLOWED_PORTS), "empty");
+  const base = { name: "a", url: "https://agent.example.test", mode: "lead" as const, voiceId: VOICE_IDS[0] };
+  const opts = { allowedPorts: ALLOWED_PORTS, voiceIds: VOICE_IDS, urlKept: false };
+  assert.equal(detailsProblem({ ...base, voiceId: "" }, opts), null, "no pick = the account's voice");
+  assert.deepEqual(detailsProblem({ ...base, name: " " }, opts), { field: "name", reason: "empty" });
+  assert.deepEqual(detailsProblem({ ...base, name: "x".repeat(81) }, opts), { field: "name", reason: "too_long" });
+  assert.deepEqual(detailsProblem({ ...base, voiceId: "voice-mock-8" }, opts), { field: "voice", reason: "invalid" }, "a voice the picker doesn't list");
+  assert.deepEqual(detailsProblem({ ...base, url: "" }, { ...opts, urlKept: true }), null, "a resumed agent keeps its address");
+
+  // 3b. Step 1: nothing sent on a bad field; the create carries NO number; the secret once.
+  {
+    const f = fakeServer({ create: () => CREATED(), update: () => ({ status: 200, body: { connector: {} } }) });
+    const w = createWizard(input(f));
+    w.setName("agent-commandes");
+    w.setUrl("http://agent.example.test");
+    await w.submitDetails();
+    assert.deepEqual(w.get().problem, { field: "url", reason: "not_https" });
+    assert.equal(f.calls.length, 0, "a client-side problem sends nothing");
+    w.setUrl("https://agent.example.test/tamara");
+    w.setMode("voice");
+    w.setVoice("voice-mock-2");
+    // A double click on Continuer: ONE create.
+    await Promise.all([w.submitDetails(), w.submitDetails()]);
+    assert.equal(f.of("create").length, 1, "double click → one create");
+    assert.deepEqual(f.of("create")[0].body, { name: "agent-commandes", url: "https://agent.example.test/tamara", mode: "voice", voiceConfig: { voiceId: "voice-mock-2" } });
+    assert.ok(!("phoneNumberId" in f.of("create")[0].body!), "the create carries no number (VP: test before the number)");
+    assert.equal(w.get().step, "details", "the secret holds step 1");
+    assert.equal(w.get().secret, SECRET, "the secret, once");
+    assert.ok(!JSON.stringify(w.get()).includes(LABEL), "the store keeps no numberLabel");
+    await w.submitDetails();
+    assert.equal(w.get().step, "test");
+    assert.equal(w.get().secret, null, "leaving step 1 drops the secret");
+    // Back to step 1: the same agent. No change → no request; a change → a PATCH of the change only.
+    w.back();
+    assert.equal(w.get().step, "details");
+    assert.equal(w.get().secret, null, "the secret never comes back");
+    await w.submitDetails();
+    assert.equal(f.calls.length, 1, "back + continue with no change → nothing sent");
+    w.back();
+    w.setName("devis-atelier");
+    await w.submitDetails();
+    assert.equal(f.of("create").length, 1, "never a second create");
+    assert.deepEqual(f.of("update")[0], { url: "/api/dashboard/connectors/11111111-1111-4111-8111-111111111111", method: "PATCH", body: { name: "devis-atelier" } });
+  }
+  // 3b'. The voice. The account's current voice listed → preselected, and unchanged → NO voiceConfig.
+  {
+    const f = fakeServer({ create: () => CREATED() });
+    const w = createWizard(input(f, { initialVoiceId: "voice-mock-2" }));
+    assert.equal(w.get().draft.voiceId, "voice-mock-2", "starts on the account's current voice");
+    w.setName("a");
+    w.setUrl("https://agent.example.test");
+    await w.submitDetails();
+    assert.ok(!("voiceConfig" in f.of("create")[0].body!), "unchanged voice → no voiceConfig");
+  }
+  // Not listed (not recommended) → the first recommended one is preselected AND sent (it differs from the account's).
+  {
+    const f = fakeServer({ create: () => CREATED() });
+    const w = createWizard(input(f));
+    assert.equal(w.get().draft.voiceId, "voice-mock-1", "the first recommended one");
+    w.setName("a");
+    w.setUrl("https://agent.example.test");
+    await w.submitDetails();
+    assert.deepEqual(f.of("create")[0].body!.voiceConfig, { voiceId: "voice-mock-1" }, "the shown pick is the one saved");
+  }
+  // 3c. The secret renders as SecretField "revealed" with the kit's one-time line (rendered from the kit).
+  {
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+    assert.ok(!html.includes("whsec") && !html.includes('data-state="revealed"'), "no secret before the create");
+    assert.match(code("components/vox/AgentWizard.tsx"), /<SecretField state="revealed" label=\{[^}]+\} value=\{w\.secret\}/, "the secret goes through SecretField revealed");
+  }
+  // 3d. Server refusals on step 1 → a field or a sentence, never a raw code.
+  for (const [status, body, want] of [
+    [400, { error: "unsafe_url", fields: ["url"] }, { field: "url", reason: "unsafe" }],
+    [400, { error: "invalid_body", fields: ["name"] }, { field: "name", reason: "empty" }],
+    [400, { error: "invalid_voice_config", fields: ["voice: invalid"] }, { field: "voice", reason: "invalid" }],
+    [403, { error: "admin_only", fields: ["engine"] }, { field: "voice", reason: "invalid" }],
+    [409, { error: "trial_limit" }, { field: "form", reason: "trial_limit" }],
+    [409, { error: "orders_closed" }, { field: "form", reason: "orders_closed" }],
+    [404, { error: "connectors_write_off" }, { field: "form", reason: "write_off" }],
+    [503, { error: "vox_check_unavailable" }, { field: "form", reason: "unavailable" }],
+    [500, { error: "boom" }, { field: "form", reason: "generic" }],
+  ] as const) {
+    const f = fakeServer({ create: () => ({ status, body }) });
+    const w = createWizard(input(f));
+    w.setName("a");
+    w.setUrl("https://agent.example.test");
+    await w.submitDetails();
+    assert.deepEqual(w.get().problem, want, `create ${status} ${body.error}`);
+    assert.equal(w.get().connector, null, "nothing created");
+    assert.equal(w.get().step, "details");
+  }
+
+  // 3e. Step 2: outcomes in words, never a duration; continuing without a pass.
+  for (const [answer, kind] of [
+    [{ status: 200, body: { ok: true, ms: 812, lastTestAt: "x" } }, "ok"],
+    [{ status: 200, body: { ok: false, reason: "timeout", lastTestAt: "x" } }, "failed"],
+    [{ status: 429, body: { error: "rate_limited" } }, "refused"],
+  ] as const) {
+    const f = fakeServer({ create: () => CREATED(), test: () => answer, propose: PROPOSE });
+    const w = createWizard(input(f));
+    w.setName("a");
+    w.setUrl("https://agent.example.test");
+    await w.submitDetails();
+    await w.submitDetails();
+    await w.runTest("fr");
+    const t = w.get().test;
+    assert.ok(t !== null && t !== "running" && t.kind === kind, `test → ${kind}`);
+    assert.ok(!JSON.stringify(t).includes("812") && !JSON.stringify(t).includes("ms"), "no duration kept");
+    assert.deepEqual(f.of("test")[0].body, { language: "fr" });
+    await w.toNumber();
+    assert.equal(w.get().step, "number", `continue after a test ${kind}`);
+  }
+  {
+    // Continuing without any test.
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE });
+    const w = await toStep3(f);
+    assert.equal(w.get().step, "number");
+    assert.equal(f.of("test").length, 0, "no test required");
+    assert.equal(w.get().number.offer, OFFERS[0]);
+    assert.equal(f.of("propose")[0].url, "/api/dashboard/connectors/numbers/propose?country=IL", "IL only, nothing excluded yet");
+    await w.propose();
+    assert.equal(w.get().number.offer, OFFERS[1]);
+    assert.equal(f.of("propose")[1].url, `/api/dashboard/connectors/numbers/propose?country=IL&exclude=${encodeURIComponent(OFFERS[0])}`, "see another → the shown ones excluded");
+    assert.ok(!JSON.stringify(w.get()).includes(LABEL), "the API's label is dropped (number only)");
+    w.back();
+    assert.equal(w.get().step, "test", "back from step 3");
+  }
+  {
+    // No number available → its line; a failed search → its kind.
+    const f = fakeServer({ create: () => CREATED(), propose: () => ({ status: 200, body: { number: null } }) });
+    const w = await toStep3(f);
+    assert.equal(w.get().number.offerState, "none");
+    const g = fakeServer({ create: () => CREATED(), propose: () => ({ status: 502, body: { error: "search_failed" } }) });
+    assert.equal((await toStep3(g)).get().number.proposeError, "search_failed");
+  }
+  console.log("  ✓ flow: checks mirror the server, create without a number, secret once, back = PATCH, test in words");
+
+  // ── 4. The idempotency key ──────────────────────────────────────────────
+  {
+    // Double click while the claim is in flight → ONE request.
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c) => ({ status: 201, body: { phoneNumberId: uuid(), e164: c.body!.e164 } }) });
+    const w = await toStep3(f);
+    await Promise.all([w.claim(), w.claim(), w.claim()]);
+    assert.equal(f.of("claim").length, 1, "double click → one claim");
+    const b = f.of("claim")[0].body!;
+    assert.deepEqual(Object.keys(b).sort(), ["connectorId", "country", "e164", "idempotencyKey"]);
+    assert.equal(b.connectorId, "11111111-1111-4111-8111-111111111111");
+    assert.equal(b.e164, OFFERS[0]);
+    assert.equal(b.country, "IL");
+    assert.equal(w.get().number.claimed, OFFERS[0], "claimed");
+    assert.equal(w.get().number.attempt, null, "the key is dropped after a success");
+    await w.claim();
+    assert.equal(f.of("claim").length, 1, "claimed → no more claims");
+    w.back();
+    assert.equal(w.get().step, "number", "no back once the number is taken");
+  }
+  for (const retry of ["network", "generic"] as const) {
+    // A retry after a network drop / a 500: the SAME key.
+    const first: Answer = retry === "network" ? "throw" : { status: 500, body: {} };
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i === 0 ? first : { status: 201, body: { phoneNumberId: uuid(), e164: c.body!.e164 } }) });
+    const w = await toStep3(f);
+    await w.claim();
+    assert.equal(w.get().number.claimError, retry, `${retry} → its kind`);
+    assert.ok(w.get().number.attempt, `${retry} → the key is kept`);
+    await w.claim();
+    const [a, b] = f.of("claim").map((c) => c.body!.idempotencyKey);
+    assert.equal(a, b, `${retry} → the retry reuses the key`);
+    assert.equal(w.get().number.claimed, OFFERS[0]);
+  }
+  {
+    // A twin still buying: automatic short retries with the SAME key (bounded), then the answer.
+    const IN_PROGRESS: Answer = { status: 409, body: { error: "claim_in_progress" } };
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i < 2 ? IN_PROGRESS : { status: 201, body: { e164: c.body!.e164 } }) });
+    const w = await toStep3(f);
+    await w.claim();
+    assert.equal(f.of("claim").length, 3, "two automatic retries");
+    assert.equal(new Set(f.of("claim").map((c) => c.body!.idempotencyKey)).size, 1, "all with the same key");
+    assert.equal(w.get().number.claimed, OFFERS[0], "the twin's result");
+    // Still in progress after the bounded tries → the sentence, the key kept, a manual retry reuses it.
+    const g = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i < CLAIM_IN_PROGRESS_TRIES ? IN_PROGRESS : { status: 201, body: { e164: c.body!.e164 } }) });
+    const w2 = await toStep3(g);
+    await w2.claim();
+    assert.equal(g.of("claim").length, CLAIM_IN_PROGRESS_TRIES, "bounded");
+    assert.equal(w2.get().number.claimError, "claim_in_progress");
+    assert.ok(w2.get().number.attempt, "the key is kept");
+    await w2.claim();
+    assert.equal(new Set(g.of("claim").map((c) => c.body!.idempotencyKey)).size, 1, "the manual retry reuses it");
+    assert.equal(w2.get().number.claimed, OFFERS[0]);
+  }
+  {
+    // A terminal refusal (purchase_failed: the same key replays the failure) → a NEW key next time.
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i === 0 ? { status: 502, body: { error: "purchase_failed" } } : { status: 201, body: { e164: c.body!.e164 } }) });
+    const w = await toStep3(f);
+    await w.claim();
+    assert.equal(w.get().number.claimError, "purchase_failed");
+    assert.equal(w.get().number.attempt, null);
+    await w.claim();
+    const [a, b] = f.of("claim").map((c) => c.body!.idempotencyKey);
+    assert.notEqual(a, b, "purchase_failed → a new key");
+  }
+  {
+    // Another number → a new key (the old one was for the old number).
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i === 0 ? "throw" : { status: 201, body: { e164: c.body!.e164 } }) });
+    const w = await toStep3(f);
+    await w.claim();
+    await w.propose();
+    await w.claim();
+    const [a, b] = f.of("claim");
+    assert.notEqual(a.body!.idempotencyKey, b.body!.idempotencyKey, "another number → a new key");
+    assert.equal(b.body!.e164, OFFERS[1]);
+  }
+  {
+    // The key is stored WITH its connector: another connector never reuses it.
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => "throw" });
+    const w1 = await toStep3(f);
+    await w1.claim();
+    const g = fakeServer({ propose: PROPOSE, claim: () => "throw" });
+    const w2 = createWizard(input(g, { resume: { id: "22222222-2222-4222-8222-222222222222", name: "b", mode: "lead" } }));
+    await w2.propose();
+    await w2.claim();
+    assert.equal(w2.get().step, "number");
+    assert.notEqual(f.of("claim")[0].body!.idempotencyKey, g.of("claim")[0].body!.idempotencyKey);
+    assert.equal(g.of("claim")[0].body!.connectorId, "22222222-2222-4222-8222-222222222222", "a resumed agent claims for itself");
+    assert.equal(g.of("create").length, 0, "a resumed agent is never created again");
+    // The attach contract's key_conflict (the same key for another connector): terminal.
+    assert.equal(claimRefusal(409, { error: "idempotency_conflict" }), "key_conflict");
+  }
+  {
+    // A taken number: the offer goes, "see another" stays; no claim on nothing.
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => ({ status: 409, body: { error: "number_taken" } }) });
+    const w = await toStep3(f);
+    await w.claim();
+    assert.equal(w.get().number.offer, null);
+    await w.claim();
+    assert.equal(f.of("claim").length, 1, "no offer → no claim");
+  }
+  console.log("  ✓ idempotency: double click → one claim; retry → same key; terminal / other number / other agent → new key");
+
+  // ── 5. Every refusal → its sentence; blocking ones hide the claim ───────
+  const CLAIM_CASES: [number, string, ClaimRefusal][] = [
+    [404, "connector_numbers_off", "numbers_off"],
+    [404, "connectors_write_off", "write_off"],
+    [404, "not_found", "not_found"],
+    [409, "number_wrong_site", "number_wrong_site"],
+    [409, "connector_has_number", "connector_has_number"],
+    [409, "trial_limit", "trial_limit"],
+    [409, "orders_closed", "orders_closed"],
+    [409, "max_reached", "max_reached"],
+    [409, "extra_number_unavailable", "extra_number_unavailable"],
+    [409, "number_taken", "number_taken"],
+    [409, "account_inactive", "account_inactive"],
+    [409, "claim_in_progress", "claim_in_progress"],
+    [409, "claim_released", "claim_released"],
+    [409, "idempotency_conflict", "key_conflict"],
+    [409, "something_new", "generic"],
+    [502, "purchase_failed", "purchase_failed"],
+    [400, "country_unavailable", "country_unavailable"],
+    [400, "invalid_body", "invalid"],
+    [429, "rate_limited", "rate_limited"],
+    [500, "boom", "generic"],
+  ];
+  for (const [status, error, kind] of CLAIM_CASES) assert.equal(claimRefusal(status, { error }), kind, `claim ${status} ${error}`);
+  const ALL_CLAIM: Record<ClaimRefusal, true> = {
+    numbers_off: true, write_off: true, not_found: true, number_wrong_site: true, connector_has_number: true, key_conflict: true, trial_limit: true,
+    orders_closed: true, max_reached: true, extra_number_unavailable: true, number_taken: true, account_inactive: true, claim_in_progress: true,
+    claim_released: true, purchase_failed: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
+  };
+  const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, search_failed: true, generic: true };
+  const ALL_CREATE: Record<CreateRefusal, true> = {
+    write_off: true, unsafe_url: true, invalid: true, legacy_unacknowledged: true, first_connector_active: true, legacy_not_deletable: true, not_found: true,
+    rate_limited: true, generic: true, voice: true, trial_limit: true, max_reached: true, orders_closed: true, unavailable: true,
+  };
+  assert.equal(proposeRefusal(404, { error: "connector_numbers_off" }), "numbers_off");
+  assert.equal(proposeRefusal(400, { error: "country_unavailable" }), "country_unavailable");
+  assert.equal(proposeRefusal(502, { error: "search_failed" }), "search_failed");
+  assert.equal(proposeRefusal(429, { error: "rate_limited" }), "rate_limited");
+  assert.equal(createRefusal(409, { error: "max_reached" }), "max_reached");
+  for (const l of VOX_LOCALES) {
+    const W = VOX_MESSAGES[l].Vox.account.wizard;
+    const codes = new Set([...Object.keys(ALL_CLAIM), ...CLAIM_CASES.map((c) => c[1])]);
+    for (const k of Object.keys(ALL_CLAIM)) assert.ok((W.number.claim as Record<string, string>)[k], `${l}: claim ${k} has its sentence`);
+    for (const k of Object.keys(ALL_PROPOSE)) assert.ok((W.number.propose as Record<string, string>)[k], `${l}: propose ${k} has its sentence`);
+    for (const k of Object.keys(ALL_CREATE)) assert.ok((W.details.problem.form as Record<string, string>)[k], `${l}: create ${k} has its sentence`);
+    // No sentence shows a raw code.
+    for (const v of flatValues(W)) for (const c of codes) if (c.includes("_")) assert.ok(!v.includes(c), `${l}: raw code ${c} in "${v}"`);
+    // Each claim kind has its OWN sentence, except the off line (the same neutral line as step 3's).
+    const claimLines = Object.entries(W.number.claim).filter(([k]) => k !== "numbers_off").map(([, v]) => v);
+    assert.equal(new Set(claimLines).size, claimLines.length, `${l}: one sentence per claim kind`);
+    assert.equal(W.number.claim.numbers_off, W.number.off, `${l}: numbers off = the step's neutral line`);
+  }
+  {
+    // Blocking refusals: no claim button any more (the line says why), no further request.
+    for (const kind of ["trial_limit", "number_wrong_site", "account_inactive", "connector_has_number", "numbers_off"] as const) {
+      const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => ({ status: kind === "numbers_off" ? 404 : 409, body: { error: kind === "numbers_off" ? "connector_numbers_off" : kind } }) });
+      const w = await toStep3(f);
+      await w.claim();
+      assert.ok(w.get().number.blocked, `${kind} blocks`);
+      await w.claim();
+      assert.equal(f.of("claim").length, 1, `${kind}: no second claim`);
+    }
+    assert.match(code("components/vox/AgentWizard.tsx"), /const canClaim = numbersOpen && !n\.blocked/, "the claim button needs an unblocked state");
+    assert.match(code("components/vox/AgentWizard.tsx"), /const canPropose = numbersOpen && !n\.blocked/, "no other number once blocked");
+    // number_wrong_site: no claim, no other number, only the support link.
+    {
+      const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => ({ status: 409, body: { error: "number_wrong_site" } }) });
+      const w = await toStep3(f);
+      await w.claim();
+      const before = f.calls.length;
+      await w.propose();
+      await w.claim();
+      assert.equal(f.calls.length, before, "number_wrong_site → no retry, no other proposal");
+      assert.match(code("components/vox/AgentWizard.tsx"), /n\.claimError === "number_wrong_site" && supportHref \? \([\s\S]{0,200}data-support[\s\S]{0,120}href=\{supportHref\}/, "the support link after number_wrong_site, only with an address");
+      for (const l of VOX_LOCALES) {
+        const W = VOX_MESSAGES[l].Vox.account.wizard;
+        assert.doesNotMatch(W.number.claim.number_wrong_site, /autre|another|réessayez|try again/i, `${l}: wrong site never invites a retry`);
+      }
+    }
+  }
+  console.log("  ✓ refusals: every code → its own sentence (FR + EN), blocking ones end the claim");
+
+  // ── 6. Writes off / numbers off: the store sends nothing ────────────────
+  {
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => ({ status: 201, body: {} }) });
+    const w = createWizard(input(f, { writable: false }));
+    w.setName("a");
+    w.setUrl("https://agent.example.test");
+    await w.submitDetails();
+    await w.runTest();
+    await w.toNumber();
+    await w.propose();
+    await w.claim();
+    assert.equal(f.calls.length, 0, "writable false → nothing sent");
+    const g = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => ({ status: 201, body: {} }) });
+    const w2 = await toStep3(g, { numbersOpen: false });
+    await w2.propose();
+    await w2.claim();
+    assert.equal(w2.get().step, "number");
+    assert.equal(g.of("propose").length + g.of("claim").length, 0, "numbers off → no proposal, no claim");
+  }
+  console.log("  ✓ switches in the store: write off → no request; numbers off → no propose / claim");
+
+  // ── 7. A numberless agent in "Mes agents" ───────────────────────────────
+  for (const l of VOX_LOCALES) {
+    const A = VOX_MESSAGES[l].Vox.account;
+    const K = VOX_MESSAGES[l].Vox.kit;
+    const lonely = conn({ name: "sans-numero", numberE164: null, state: "online" });
+    const a = voxAgentOf(lonely);
+    assert.equal(a.pill, "setup_incomplete", "a numberless agent is never En ligne");
+    assert.equal(a.state, "setup_incomplete");
+    assert.equal(a.setupLine, "no_number");
+    assert.ok(a.resume);
+    assert.equal(voxAgentOf(conn({ numberE164: null, derived: true, id: "legacy" })).resume, false, "the derived card never resumes");
+    const page = pageOf([conn({ name: "avec-numero" }), lonely]);
+    const on = wrap(l, await renderAgentsPage(l, deps(page, WRITE_ON)));
+    const card = on.split('<li class="vx-agent"').find((c) => c.includes(">sans-numero</a>"))!.split("</li>")[0];
+    assert.ok(card.includes(`data-state="setup_incomplete"`) && !card.includes(K.pill.online), `${l}: À terminer, not En ligne`);
+    assert.ok(card.includes(esc(A.agents.setup.no_number)), `${l}: the no_number line`);
+    assert.ok(card.includes(`href="/${l}/compte/agents/nouveau?agent=${lonely.id}"`) && card.includes(`>${esc(A.agents.resume)}</a>`), `${l}: Reprendre → step 3`);
+    assert.ok(on.includes(l === "fr" ? "2 agents sur 5" : "2 agents of 5"), `${l}: it counts`);
+    const off = wrap(l, await renderAgentsPage(l, deps(page, PROD)));
+    assert.ok(!off.includes("?agent="), `${l}: write off → no Reprendre`);
+  }
+  console.log("  ✓ numberless agent: À terminer + its line + Reprendre (write open), counted");
+
+  // ── 8. Copy rules + the voice list ──────────────────────────────────────
+  for (const l of VOX_LOCALES) {
+    const W = VOX_MESSAGES[l].Vox.account.wizard;
+    const values = [...flatValues(W), VOX_MESSAGES[l].Vox.account.agents.setup.no_number, VOX_MESSAGES[l].Vox.account.agents.resume];
+    assert.deepEqual(copyFigureOffenders(l, values), [], `${l}: no figure in the wizard copy`);
+    for (const raw of values) {
+      const v = raw.replace(/\{[a-zA-Z]+\}/g, "");
+      assert.ok(!perAgentEngineClaim(v), `${l}: no per-agent engine: ${v}`);
+      assert.ok(!(/attente|hold|patiente/i.test(v) && EDITABLE_HOLD.test(v)), `${l}: no editable holding line: ${v}`);
+      assert.doesNotMatch(v, /aitamara|leads\.|réception|reception|receptionist|réceptionniste/i, `${l}: no other site: ${v}`);
+      assert.doesNotMatch(v, /openai|gemini|grok|xai|twilio|livekit|marin|cedar|coral|ballad|sage\b|ash\b/i, `${l}: no supplier name: ${v}`);
+      assert.doesNotMatch(v, /latence|latency|\bms\b|secondes?|seconds?/i, `${l}: no latency: ${v}`);
+    }
+    assert.ok(perAgentEngineClaim("Le moteur se choisit par agent."), "checker sanity: a per-agent engine claim is caught");
+    const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+    assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);
+    for (const v of voxPickableVoices(CHOICE)) {
+      const label = W.details.voiceOption.replace("{n}", String(v.number)).replace("{gender}", W.details.gender[v.gender]);
+      const row = html.split(`data-voice="${v.number}"`)[1]?.split('class="vx-voices__row"')[0] ?? "";
+      assert.ok(row.includes(`<span>${esc(label)}</span>`) && row.includes(`value="${v.number}"`), `${l}: voice row ${label}`);
+    }
+    assert.ok(!html.includes("voice-mock"), `${l}: the ids stay in memory (the radio's value is the number)`);
+  }
+  // voxVoiceChoiceView: field by field; a sample only as a same-origin path.
+  assert.deepEqual(Object.keys(CHOICE.options[0]).sort(), ["gender", "id", "number", "recommended", "sampleUrl"]);
+  assert.equal(CHOICE.options[0].sampleUrl, SAMPLE, "the call engine's own sample, as the server gave it");
+  assert.equal(CHOICE.options[2].sampleUrl, undefined, "another host's sample is dropped (the CSP allows none)");
+  assert.equal(voxVoiceChoiceView(null), null);
+  // voxPickableVoices: the server's options ALWAYS; recommended + current, server order, numbers unchanged.
+  assert.deepEqual(voxPickableVoices(CHOICE).map((v) => [v.id, v.number]), [["voice-mock-1", 1], ["voice-mock-2", 2], ["voice-mock-3", 3]]);
+  assert.ok(voxPickableVoices(CHOICE).every((o) => o.recommended), "every option shown is recommended");
+  assert.equal(voxCurrentOutsideList(CHOICE)?.number, 9, "the current voice outside the list is named apart");
+  // Ascending by number, whatever order the server sends; the selection is by id, so it stays.
+  {
+    const shuffled: VoxVoiceChoice = { current: "voice-mock-7", options: [
+      { id: "voice-mock-5", number: 5, gender: "m", recommended: false },
+      { id: "voice-mock-11", number: 11, gender: "m", recommended: true },
+      { id: "voice-mock-4", number: 4, gender: "f", recommended: true },
+      { id: "voice-mock-1", number: 1, gender: "f", recommended: true },
+      { id: "voice-mock-7", number: 7, gender: "m", recommended: true },
+      { id: "voice-mock-3", number: 3, gender: "f", recommended: true },
+      { id: "voice-mock-2", number: 2, gender: "m", recommended: true },
+    ] };
+    assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.number), [1, 2, 3, 4, 7, 11], "ascending");
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: shuffled }));
+    const order = [...html.matchAll(/data-voice="(\d+)"/g)].map((m) => Number(m[1]));
+    assert.deepEqual(order, [1, 2, 3, 4, 7, 11], "the page draws them ascending");
+    assert.ok(html.includes('checked="" value="7"'), "the current voice stays selected where it lands");
+    assert.ok(!html.includes('data-voice="5"'), "a non-recommended voice is never listed");
+    assert.doesNotMatch(html, /recommand|recommended/i, "no recommendation signal");
+  }
+  assert.deepEqual(voxPickableVoices(null), [], "no choice → no picker");
+  assert.deepEqual(voxPickableVoices({ current: null, options: [] }), [], "no options → no picker");
+  assert.equal(voxPickableVoices({ current: null, options: [{ id: "x", number: 5, gender: "m", recommended: false }] }).length, 0, "none recommended → no picker");
+  {
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+    // Écouter ONLY where the option carries its own sampleUrl: never a lookup by id, never another engine's.
+    assert.equal((html.match(/data-listen=/g) ?? []).length, 1, "one sample → one Écouter");
+    assert.ok(html.includes('data-listen="1"'), "on the voice that has it");
+    for (const f of ["components/vox/VoicePicker.tsx", "components/vox/ListenButton.tsx", "components/vox/AgentEditor.tsx"]) {
+      assert.doesNotMatch(code(f), /sampleFor|samples-client|\/api\/voice\/samples/, `${f}: no fallback lookup`);
+    }
+    assert.match(code("components/vox/ListenButton.tsx"), /if \(!voice\.sampleUrl\) return null;[\s\S]*new Audio\(url\)/, "plays the option's own sampleUrl, nothing without one");
+    const none = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: null }));
+    assert.ok(!none.includes('type="radio"') && !none.includes("data-voice-later"), "no voiceChoice → no picker at all");
+    for (const f of ["components/vox/AgentWizard.tsx", "components/vox/AgentEditor.tsx"]) {
+      assert.match(code(f), /voxPickableVoices\(voiceChoice\)/, `${f}: voices only through voxPickableVoices(voiceChoice)`);
+    }
+  }
+  assert.doesNotMatch(code("components/vox/voices.ts"), /voice\/catalogue|voice\/public/, "no static voice list as the source");
+  console.log("  ✓ copy: no figure, no per-agent engine, no other site, no supplier name; the server's voices");
+
+  console.log("vox-wizard: all assertions passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

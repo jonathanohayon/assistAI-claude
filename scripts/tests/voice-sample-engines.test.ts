@@ -3,6 +3,7 @@
 // Run with:  npx tsx scripts/tests/voice-sample-engines.test.ts
 import assert from "node:assert/strict";
 
+import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import { sampleEngineStatus, sampleKeyStatus } from "../../lib/voice/sample-engines";
 
 const SECRET = "sk-SUPER-SECRET-value-123";
@@ -20,21 +21,24 @@ const s = sampleEngineStatus(
   [
     { voiceId: "marin", style: "warm", language: "fr" },
     { voiceId: "voice-226", style: "warm", language: "fr" },
-    { voiceId: "voice-226", style: "warm", language: "he" },
+    { voiceId: "voice-226", style: "warm", language: "he" }, // refused by the default table: orphaned
     { voiceId: "voice-309", style: "warm", language: "fr" },
-    { voiceId: "voice-309", style: "warm", language: "he" }, // not in Grok's plan (no Hebrew)
+    { voiceId: "voice-309", style: "warm", language: "he" }, // refused by the default table: orphaned
     { voiceId: "unknown", style: "warm", language: "fr" },
   ],
+  DEFAULT_ENGINE_LANGUAGES,
   env,
 );
 assert.deepEqual(
   { o: [s.openai.ready, s.openai.total], g: [s.gemini.ready, s.gemini.total], x: [s.xai.ready, s.xai.total] },
-  { o: [1, 72], g: [2, 18], x: [1, 12] },
+  { o: [1, 72], g: [1, 12], x: [1, 12] },
 );
+assert.deepEqual([s.openai.orphaned, s.gemini.orphaned, s.xai.orphaned], [0, 1, 1]);
+assert.deepEqual([s.openai.unrenderable, s.gemini.unrenderable, s.xai.unrenderable], [[], [], []]);
 
 // NEVER a value in the response (any part of any key).
 const json = JSON.stringify(s);
 for (const v of [SECRET, `${SECRET}-g`, "SUPER-SECRET", "sk-"]) assert.ok(!json.includes(v), `leaks ${v}`);
-for (const e of Object.values(s)) assert.deepEqual(Object.keys(e).sort(), ["env", "keySet", "ready", "total"]);
+for (const e of Object.values(s)) assert.deepEqual(Object.keys(e).sort(), ["env", "keySet", "orphaned", "ready", "total", "unrenderable"]);
 
 console.log("ALL VOICE-SAMPLE-ENGINES TESTS PASSED");
