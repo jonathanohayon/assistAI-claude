@@ -288,6 +288,30 @@ async function main() {
     console.log("ok: GET /api/dashboard/me: own account only, documented keys, never the hash; 401 / 404");
   }
 
+  // ── SITE9: the same e-mail on reception and vox; a reset reaches only its site's row
+  {
+    const REC_TWIN = id(0x705);
+    const INVALID = { status: 400, body: { ok: false, error: "invalid_token" } };
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site, locale) VALUES
+      (${REC_TWIN}, 'Vox-Owner@Example.com', ${hashP}, 'user', true, 'reception', 'fr')`);
+    const voxHash = await hashOf(VOX);
+    const voxResets = (await resets(VOX)).length;
+    const before = sent.length;
+    assert.equal((await request("reception", "vox-owner@example.com", { noLimits: true })).status, 200);
+    assert.equal(sent.length, before + 1, "one e-mail");
+    assert.equal(sent.at(-1)!.site, "reception");
+    assert.ok(sent.at(-1)!.link.startsWith("https://app.example.com"), "the link is on reception's origin");
+    assert.equal((await resets(REC_TWIN)).length, 1, "the token belongs to the reception row");
+    assert.equal((await resets(VOX)).length, voxResets, "no token for the vox row with the same e-mail");
+    const token = lastToken();
+    assert.deepEqual(await confirm("vox", { token, newPassword: "mock-reset-pass-9" }), INVALID, "the reception token on vox = the generic error");
+    assert.deepEqual(await confirm("reception", { token, newPassword: "mock-reset-pass-9" }), { status: 200, body: { ok: true, signInRequired: true } });
+    assert.equal(await hashOf(VOX), voxHash, "the vox row's password is untouched");
+    assert.ok(await canSignIn("reception", "vox-owner@example.com", "mock-reset-pass-9"), "reception signs in with the new password");
+    assert.equal(await canSignIn("vox", "vox-owner@example.com", "mock-reset-pass-9"), false, "vox does not");
+    console.log("ok: SITE9: the same e-mail on two sites; the reset reaches only the requesting site's row");
+  }
+
   console.log("site7-password-reset-db: all assertions passed");
   process.exit(0);
 }

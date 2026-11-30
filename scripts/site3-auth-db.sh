@@ -2,9 +2,8 @@
 # SITE3: sign-in per host through the REAL Auth.js route handlers
 # (auth-handlers.ts) and the real currentSite() → resolveSite, against a
 # THROWAWAY Postgres (127.0.0.1:<free port>, data in the git-ignored .tmp/
-# folder), then stops it. The test drops users_email_unique INSIDE that
-# throwaway database to hold the same e-mail on 'reception' and 'vox' (SITE9
-# drops it for real). Never uses DATABASE_URL from your shell; clean env (no
+# folder), then stops it. The test holds the same e-mail on 'reception' and
+# 'vox' (allowed since SITE9, migration 0071). Never uses DATABASE_URL from your shell; clean env (no
 # provider key); every secret is a mock value. Mock data only (example.com).
 set -euo pipefail
 cd "$(dirname "$0")/.."

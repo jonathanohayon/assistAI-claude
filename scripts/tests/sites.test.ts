@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { getTableConfig } from "drizzle-orm/pg-core";
+
 import { users } from "../../lib/db/schema";
 import { isSite, parseSiteHosts, siteForHost, siteOrigin, SITES } from "../../lib/sites";
 
@@ -131,8 +133,12 @@ for (const [raw, why] of INVALID) {
 assert.equal(users.site.name, "site");
 assert.equal(users.site.notNull, true);
 assert.equal(users.site.default, "reception");
-// The global e-mail unique stays until SITE9.
-assert.equal(users.email.isUnique, true);
+// SITE9 dropped the global e-mail unique; uniqueness is per site
+// (users_site_email_unique on (site, lower(email))).
+assert.equal(users.email.isUnique, false, "no global unique on users.email (SITE9)");
+const siteEmail = getTableConfig(users).indexes.find((i) => i.config.name === "users_site_email_unique");
+assert.ok(siteEmail?.config.unique, "the per-site unique index users_site_email_unique stays");
+assert.equal(getTableConfig(users).uniqueConstraints.length, 0, "no unique constraint on users");
 
 // ── Inert: users.site has ONE reader, SITE_HOSTS none yet ─────────────────
 // SITE1 added the column and the pure helpers. SITE2 lifted the "imports
