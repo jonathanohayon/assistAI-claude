@@ -1,0 +1,190 @@
+// The voice PICKER is built on the engine the calls really run on, the
+// engine override and the ENGINE × LANGUAGE fallback (#486) included. PURE
+// part (the behavioural end-to-end equivalence, through the real payload and
+// the real routes, is scripts/tests/voice-picker-fallback-db.test.ts):
+//   1. the engine table: OpenAI / Gemini / Grok accounts × fr / en / he ×
+//      receptionist / connector "auto" / connector pinned, with the default
+//      language table: the engine inboundCallEngine gives = the rule (the
+//      account's / pinned engine when it speaks the language, else OpenAI);
+//   2. the receptionist's choice: on the account's engine → today's choice
+//      exactly; on a fallback → the served voice on the served engine;
+//   3. pick-then-call (receptionist, through the real write glue): pick
+//      option k on a Grok / Gemini + Hebrew account → the stored voice keeps
+//      the account's engine; the call (on OpenAI) speaks option k; the
+//      choice's `current` reads option k;
+//   4. fail-open: the decision throwing → null (today's choice), one alert
+//      keyed per account with a 24 h dedup; the alert throwing is swallowed;
+//   5. source guards: the call path and the picker run the SAME steps.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { DEFAULT_ENGINE_LANGUAGES, engineSpeaks } from "../../lib/engine-languages";
+import type { EngineForCall } from "../../lib/engine-override";
+import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "../../lib/realtime-provider";
+import { catalogueIdFor, catalogueVoice, engineVoices } from "../../lib/voice/catalogue";
+import { tenantVoiceChoice, voiceEngineOf } from "../../lib/voice/choice";
+import { callVoiceForChoice, choiceEngineDeps, receptionistChoiceVoice, voiceChoiceEngineFailedAlertKey, type ChoiceAccountRow } from "../../lib/voice/choice-load";
+import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
+import { inboundCallEngine, inboundCallVoice } from "../../lib/voice/inbound-call-voice";
+import { inboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
+import { currentInboundVoice } from "../../lib/voice/store";
+
+const ROOT = new URL("../../", import.meta.url).pathname;
+const code = (f: string) => readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+const ENGINES: RealtimeProvider[] = ["openai", "gemini", "xai"];
+const LANGS = ["fr", "en", "he"] as const;
+const NO_OVERRIDE: EngineForCall = { apply: false, engine: "openai", model: "gpt-realtime-2", servedModel: "gpt-realtime-2", source: "default" };
+const allowAll = () => engineVoices("openai").map((v) => v.name);
+
+function account(engine: RealtimeProvider, lang: string, voice = "marin"): ChoiceAccountRow {
+  return {
+    userId: "00000000-0000-4000-8000-00000000f001",
+    voice,
+    model: "gpt-realtime-2",
+    speed: 1,
+    realtimeProvider: engine === "openai" ? null : engine,
+    voiceProfile: null,
+    noiseReductionLevel: null,
+    primaryLanguage: lang,
+    voiceConfig: null,
+  };
+}
+const speaks = (e: RealtimeProvider, lang: string) => engineSpeaks(e, REALTIME_PROVIDER_MODEL[e], lang, DEFAULT_ENGINE_LANGUAGES);
+const pinnedFor = (e: RealtimeProvider): RealtimeProvider => (e === "xai" ? "gemini" : "xai");
+
+async function main() {
+  // ── 1. The engine table ────────────────────────────────────────────────
+  const rows: string[] = [];
+  for (const e of ENGINES) {
+    for (const lang of LANGS) {
+      const states: Array<[string, Voice | null, RealtimeProvider]> = [
+        ["receptionist", null, e],
+        ["connector auto", { ...DEFAULT_VOICE, voiceId: "sage" }, e],
+        ["connector pinned", { ...DEFAULT_VOICE, engine: pinnedFor(e), voiceId: "ash" }, pinnedFor(e)],
+      ];
+      for (const [state, connectorVoice, runsOn] of states) {
+        const want = speaks(runsOn, lang) ? runsOn : "openai";
+        const got = inboundCallEngine({ config: account(e, lang), connectorVoice, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES });
+        assert.equal(got, want, `${e} ${lang} ${state}`);
+        rows.push(`${e}/${lang}/${state}→${got}`);
+      }
+    }
+  }
+  assert.equal(rows.length, 27);
+  // An applied engine override is followed (then the language guard runs on it).
+  const forced: EngineForCall = { apply: true, engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini, servedModel: "gpt-realtime-2", source: "product" };
+  assert.equal(inboundCallEngine({ config: account("openai", "fr"), connectorVoice: null, decision: forced, languages: DEFAULT_ENGINE_LANGUAGES }), "gemini");
+  assert.equal(inboundCallEngine({ config: account("openai", "he"), connectorVoice: null, decision: forced, languages: DEFAULT_ENGINE_LANGUAGES }), "openai");
+  console.log(`ok: 1. engine table, 27 states + the override: ${rows.join(" ")}`);
+
+  // ── 2. The receptionist's choice voice ─────────────────────────────────
+  {
+    const row = account("xai", "fr");
+    const stored = currentInboundVoice(row.voiceConfig, row);
+    const served = inboundCallVoice({ config: row, connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES }).voice;
+    assert.deepEqual(receptionistChoiceVoice(stored, "xai", served), { voice: stored, engine: "xai" }, "speaks: today's choice, the stored voice");
+    assert.deepEqual(receptionistChoiceVoice(stored, "xai", null), { voice: stored, engine: "xai" }, "decision failed: today's choice");
+    const he = account("xai", "he");
+    const heServed = inboundCallVoice({ config: he, connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES }).voice;
+    const r = receptionistChoiceVoice(currentInboundVoice(he.voiceConfig, he), "xai", heServed);
+    assert.equal(r.engine, "openai", "Grok + Hebrew: the choice is on OpenAI");
+    assert.equal(r.voice, heServed);
+    const choice = tenantVoiceChoice(r.voice, r.engine);
+    for (const o of choice.options) assert.equal(catalogueVoice(o.id)?.engine, "openai", `option ${o.id} is an OpenAI voice`);
+    assert.equal(choice.current, catalogueIdFor("openai", heServed.voiceId), "current = the voice the call speaks");
+  }
+  console.log("ok: 2. receptionist: speaks → today's choice; fallback → the served voice on the served engine");
+
+  // ── 3. Pick-then-call (receptionist, the real write glue) ──────────────
+  let roundTrips = 0;
+  for (const e of ["xai", "gemini"] as RealtimeProvider[]) {
+    for (const k of engineVoices("openai").filter((v) => v.available)) {
+      const row = account(e, "he", "cedar");
+      const w = inboundVoiceConfigUpdates({ voiceConfig: { voiceId: k.id } }, { ...row, model: "gpt-realtime-2" }, false, allowAll);
+      assert.ok(w && "updates" in w, `${e}: pick ${k.id} accepted`);
+      const stored = w.voice;
+      assert.equal(stored.engine, e, `${e}: the stored voice keeps the account's engine (never the fallback's)`);
+      const after = { ...row, ...(w.updates as Partial<ChoiceAccountRow>) } as ChoiceAccountRow;
+      assert.equal(after.realtimeProvider, e, `${e}: the account's engine column unchanged`);
+      const served = inboundCallVoice({ config: after, connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES }).voice;
+      assert.equal(voiceEngineOf(served), "openai", `${e} + he: the call runs on OpenAI`);
+      assert.equal(served.voiceId, k.name, `${e} + he: pick ${k.id} → the call speaks ${k.name}`);
+      const c = receptionistChoiceVoice(currentInboundVoice(after.voiceConfig, after), e, served);
+      assert.equal(tenantVoiceChoice(c.voice, c.engine).current, k.id, `${e} + he: current reads ${k.id}`);
+      roundTrips++;
+    }
+  }
+  console.log(`ok: 3. pick-then-call on Grok / Gemini + Hebrew: ${roundTrips} picks, each spoken on OpenAI and read back as current`);
+
+  // ── 4. Fail-open ───────────────────────────────────────────────────────
+  {
+    const saved = { ...choiceEngineDeps };
+    const alerts: Array<{ key: string; dedupMs: number }> = [];
+    try {
+      choiceEngineDeps.decide = async () => {
+        throw new TypeError("mock decision failure");
+      };
+      choiceEngineDeps.languages = async () => DEFAULT_ENGINE_LANGUAGES;
+      choiceEngineDeps.alert = async (a) => {
+        alerts.push({ key: a.key, dedupMs: a.dedupMs });
+        return true;
+      };
+      const row = account("xai", "he");
+      assert.equal(await callVoiceForChoice(row, null), null, "decision throws → null (today's choice)");
+      assert.deepEqual(alerts, [{ key: voiceChoiceEngineFailedAlertKey(row.userId), dedupMs: 24 * 60 * 60 * 1000 }], "one alert, per account, 24 h dedup");
+      choiceEngineDeps.alert = async () => {
+        throw new Error("mock alert failure");
+      };
+      assert.equal(await callVoiceForChoice(row, null), null, "the alert throwing is swallowed");
+      choiceEngineDeps.decide = async () => ({ decision: NO_OVERRIDE });
+      choiceEngineDeps.languages = async () => {
+        throw new Error("mock table failure");
+      };
+      assert.equal(await callVoiceForChoice(row, null), null, "the table read throwing → null too");
+      choiceEngineDeps.languages = async () => DEFAULT_ENGINE_LANGUAGES;
+      assert.equal(voiceEngineOf((await callVoiceForChoice(row, null))!), "openai", "working deps → the served engine");
+    } finally {
+      Object.assign(choiceEngineDeps, saved);
+    }
+  }
+  console.log("ok: 4. fail-open: null + one per-account alert (24 h); alert failure swallowed");
+
+  // ── 5. Source guards ───────────────────────────────────────────────────
+  {
+    const inbound = code("lib/agent/session-config/inbound.ts");
+    assert.match(inbound, /const todayVoice = inboundTodayVoice\(tenant\.config, connectorVoice\);/);
+    assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, engineDecision\);/);
+    assert.match(inbound, /remap: inboundFallbackRemap\(tenant\.config, connectorVoice, decidedVoice\),/);
+    assert.match(inbound, /language: inboundCallLanguage\(tenant\.config\),\s+openaiModel: inboundOpenaiModel\(tenant\.config\),/);
+    assert.doesNotMatch(inbound, /voiceOnEngine\(|VoiceOnFallback\(|servedConnectorVoice\(|servedInboundVoice\(/, "no inline copy of a step in the handler");
+    const guardLoad = code("lib/engine-language-guard-load.ts");
+    assert.match(guardLoad, /languageGuardedVoice\(\{ \.\.\.input, languages \}\)/, "the call's guard runs the shared pure core");
+    assert.doesNotMatch(guardLoad, /languageGuard\(/, "no second copy of the decision");
+    const steps = code("lib/voice/inbound-call-voice.ts");
+    assert.match(steps, /inboundDecidedVoice\(inboundTodayVoice\(input\.config, input\.connectorVoice\), input\.decision\)/);
+    assert.match(steps, /remap: inboundFallbackRemap\(input\.config, input\.connectorVoice, decided\)/);
+    assert.match(steps, /return languageGuardedVoice\(\{/);
+    const load = code("lib/voice/choice-load.ts");
+    assert.match(load, /inboundCallVoice\(\{ config: row, connectorVoice, decision, languages \}\)/);
+    assert.match(load, /decideInboundEngine\(userId, config, NO_ENGINE_ALERT\)/, "the picker decides like the calls, silently");
+    assert.match(load, /const served = await callVoiceForChoice\(row, null\);/);
+    const vc = code("lib/connectors/voice-choice.ts");
+    assert.match(vc, /\(await callVoiceForChoice\(cfg, own\.value\)\) \?\? connectorVoiceForCall\(own\.value, effectiveRealtimeProvider\(cfg\.realtimeProvider\)\)/);
+    // Every voice-choice builder goes through choice-load (no direct tenantVoiceChoice elsewhere).
+    for (const f of ["app/api/dashboard/config/route.ts", "app/api/admin/configs/[userId]/route.ts", "lib/admin/tenant-config-deps.ts", "app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) {
+      const c = code(f);
+      assert.match(c, /voiceChoiceFor\(/, `${f}: through voiceChoiceFor`);
+      assert.doesNotMatch(c, /voiceChoiceOn\(|tenantVoiceChoice\(/, `${f}: never on an engine of its own`);
+    }
+  }
+  console.log("ok: 5. source guards (the handler, the guard and the picker run the same steps)");
+  console.log("ALL VOICE-PICKER-FALLBACK TESTS PASSED");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

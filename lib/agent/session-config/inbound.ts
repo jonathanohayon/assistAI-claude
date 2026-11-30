@@ -12,14 +12,18 @@ import { alertLegacyBrainOverlapSafely } from "@/lib/agent/legacy-brain-overlap"
 import { logEvent } from "@/lib/logger";
 import { reportTenantFallback } from "@/lib/tenant-fallback";
 import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
-import { servedInboundVoice } from "@/lib/voice/serve";
 import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { toEngineSettings } from "@/lib/voice/engine";
 import { decideEngineSafely, decideInboundEngine, inboundToday, type DecideDeps } from "@/lib/engine-override-load";
-import { voiceOnEngine } from "@/lib/voice/override-voice";
 import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
-import { connectorVoiceOnFallback, receptionistVoiceOnFallback } from "@/lib/voice/language-fallback-voice";
+import {
+  inboundCallLanguage,
+  inboundDecidedVoice,
+  inboundFallbackRemap,
+  inboundOpenaiModel,
+  inboundTodayVoice,
+} from "@/lib/voice/inbound-call-voice";
 import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
@@ -36,10 +40,8 @@ import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { fireSafely } from "@/lib/agent/fire-safely";
-import { servedConnectorVoice } from "@/lib/connectors/route";
 import { connectorAlertLabel } from "@/lib/connectors/alert-name";
 import { voiceEngineOf } from "@/lib/voice/choice";
-import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connectors/route-load";
 import { connectorRouteField } from "@/lib/connectors/route-token";
 import { clientAgentSecretMissing } from "@/lib/connectors/serving-checks";
@@ -511,16 +513,16 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // override (or a client setting, or an ignored one) → apply false → the
   // voice below is today's, untouched. An ignored override alerts the admins.
   // B2: a connector's own voice when it has one, else the account's (today's).
-  const todayVoice =
-    route.kind === "connector" && route.serving.voice
-      ? servedConnectorVoice(route.serving.voice, tenant.config.model || "gpt-realtime-2", effectiveRealtimeProvider(tenant.config.realtimeProvider))
-      : servedInboundVoice(tenant.config, tenant.config.model || "gpt-realtime-2");
+  // The steps are lib/voice/inbound-call-voice.ts's, the same ones the voice
+  // picker composes (inboundCallVoice): the picker lists the engine served here.
+  const connectorVoice = route.kind === "connector" ? route.serving.voice : null;
+  const todayVoice = inboundTodayVoice(tenant.config, connectorVoice);
   // Fail-open: a throw inside the decision → apply false (today's bytes) + one alert.
   const { decision: engineDecision } = await decideEngineSafely(
     () => decideInboundEngine(tenant.user.id, tenant.config, fx.alertAdmins, fx.engineDeps),
     { path: "inbound", alert: fx.alertAdmins, today: inboundToday(tenant.config) },
   );
-  const decidedVoice = engineDecision.apply ? voiceOnEngine(todayVoice, engineDecision) : todayVoice;
+  const decidedVoice = inboundDecidedVoice(todayVoice, engineDecision);
   // ENGINE × LANGUAGE guard (VP rule): the resolved engine does not speak the
   // account's language → the first engine of the fixed order that does, the
   // voice following it (receptionist: the equivalence table; connector: #483's
@@ -530,18 +532,15 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     path: "inbound",
     userId: tenant.user.id,
     voice: decidedVoice,
-    language: tenant.config.primaryLanguage || "fr",
-    openaiModel: tenant.config.model || "gpt-realtime-2",
+    language: inboundCallLanguage(tenant.config),
+    openaiModel: inboundOpenaiModel(tenant.config),
     alert: fx.alertAdmins,
     deps: fx.engineDeps,
     // The engine came from the connector's admin pin (not the account's): the alert names the connector.
     ...(route.kind === "connector" && route.serving.voice && route.serving.voice.engine !== "auto" && voiceEngineOf(decidedVoice) === route.serving.voice.engine
       ? { pinnedConnector: { id: route.connectorId, name: () => connectorAlertLabel(route.connectorId) } }
       : {}),
-    remap: (fb) =>
-      route.kind === "connector" && route.serving.voice
-        ? connectorVoiceOnFallback(route.serving.voice, fb, tenant.config.model || "gpt-realtime-2")
-        : receptionistVoiceOnFallback(decidedVoice, fb),
+    remap: inboundFallbackRemap(tenant.config, connectorVoice, decidedVoice),
   });
   const engine = toEngineSettings(voiceConfig, { defaultModel: tenant.config.model || "gpt-realtime-2" });
 
