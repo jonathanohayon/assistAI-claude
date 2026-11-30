@@ -111,3 +111,12 @@ export function typedPriceOffenders(files: readonly { file: string; src: string 
   }
   return out;
 }
+
+// ── V2 checkers, shared with V5 (the customer space) ─────────────────────────
+/** The holding line presented as a setting (its TEXT is fixed per call language). */
+export const EDITABLE_HOLD = /modifiable|réglable|personnalis|votre texte|your text|editable|adjustable|changeable|customi[sz]|configur/i;
+
+/** A claim that the voice ENGINE is chosen per agent (VOX_ENGINE_PER_AGENT is false). */
+export function perAgentEngineClaim(v: string): boolean {
+  return /(?:moteur|engine)[^.;:]{0,60}(?:par agent|per agent|au choix|agent par agent|agent by agent|chosen per|choisi)|(?:par agent|per agent|agent par agent|agent by agent|au choix)[^.;:]{0,60}(?:moteur|engine)/i.test(v);
+}

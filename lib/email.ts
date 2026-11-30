@@ -174,6 +174,69 @@ export async function sendVerificationEmail(
 }
 
 // ──────────────────────────────────────────────────────────────────────
+//   SITE7: password reset link (lib/password-reset/request.ts)
+// ──────────────────────────────────────────────────────────────────────
+// `link` is built by the caller on the ACCOUNT's site (passwordResetLink).
+// It carries the token: the console fallback (no RESEND_API_KEY) never
+// prints it, and nothing here logs it.
+export async function sendPasswordResetEmail(
+  to: string,
+  link: string,
+  rawLocale: string | null | undefined,
+  /** The account's site (users.site): its sender and brand. */
+  site: Site,
+): Promise<SendResult> {
+  const locale = normalizeLocale(rawLocale);
+  const t = await emailT(locale, "Email.passwordReset", site);
+  const from = await senderForSite(site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "password_reset");
+  if (!from) return SITE_SENDER_REFUSED;
+  const client = getResend();
+  const subject = t("subject");
+
+  if (!client) {
+    console.warn(
+      `\n=================== EMAIL FALLBACK (no RESEND_API_KEY) ===================` +
+        `\nTo:   ${to}` +
+        `\nFrom: ${from}` +
+        `\nSubject: ${subject}` +
+        `\n(password reset link not printed)` +
+        `\n==========================================================================\n`,
+    );
+    return { ok: true, fallback: "console_log" };
+  }
+
+  const text =
+    `${t("textIntro")}\n\n` +
+    `${t("intro")}\n\n` +
+    `${link}\n\n` +
+    `${t("expiresLine")}\n` +
+    `${t("ignoreLine")}\n\n` +
+    t("signature");
+  const html = `
+    <div dir="${dirFor(locale)}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1a1a1a;">
+      <h1 style="font-size:22px;margin:0 0 16px;">${t("heading")}</h1>
+      <p style="font-size:14px;line-height:1.6;margin:0 0 24px;color:#555;">${t("intro")}</p>
+      <p style="margin:0 0 24px;"><a href="${link}" style="display:inline-block;background:#1a1a1a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:14px;font-weight:600;">${t("button")}</a></p>
+      <p style="font-size:12px;line-height:1.6;margin:0;color:#888;">
+        ${t("expiresLine")}<br/>
+        ${t("ignoreLine")}
+      </p>
+      <p style="font-size:12px;line-height:1.6;margin:16px 0 0;color:#888;">${t("signature")}</p>
+    </div>
+  `;
+
+  try {
+    const res = await client.emails.send({ from, to: [to], subject, text, html });
+    if (res.error) {
+      return { ok: false, error: `${res.error.name}: ${res.error.message}` };
+    }
+    return { ok: true, id: res.data?.id };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Resend error" };
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────────
 //   Trial warning (H-2 avant expiration)
 // ──────────────────────────────────────────────────────────────────────
 export async function sendTrialWarningEmail(

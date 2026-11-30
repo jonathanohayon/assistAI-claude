@@ -37,6 +37,7 @@ import { fireSafely } from "@/lib/agent/fire-safely";
 import { servedConnectorVoice } from "@/lib/connectors/route";
 import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connectors/route-load";
 import { connectorRouteField } from "@/lib/connectors/route-token";
+import { clientAgentSecretMissing } from "@/lib/connectors/serving-checks";
 import { CLIENT_AGENT_OFF } from "@/lib/tools/contract";
 import {
   getCapabilitiesDirectiveByPlan,
@@ -449,7 +450,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // client agent is NOT served (Tamara answers alone), one admin alert per
   // account per day (one key for both routes). The rest of the payload is
   // unchanged.
-  if ("clientAgent" in clientAgentField && !opened.tools.clientAgent.secret) {
+  if ("clientAgent" in clientAgentField && clientAgentSecretMissing(opened.tools.clientAgent.secret)) {
     clientAgentField = {};
     await fx.logEvent({
       source: "tenant",

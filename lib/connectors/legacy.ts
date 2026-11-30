@@ -1,19 +1,27 @@
-// The legacy connector card (B1). Pure.
+// The legacy connector card (B1, states B7). Pure (the secret check opens a
+// sealed secret with the env's key, nothing else).
 //
 // ZERO connector rows = today's behaviour exactly: the account-level
-// agent_configs.tools_config.clientAgent. When that setting is enabled with
-// a url, the page shows it as ONE derived card (id "legacy", derived: true)
-// riding on the account's main number (its oldest, lib/phone/oldest-number.ts).
-// Nothing is written here: the card's FIRST edit / save turns it into a row
-// (B4). Once the account has EVER had a connector row (soft-deleted
-// included) there is no derived card: the rows are the truth (none live =
-// the empty state).
+// agent_configs.tools_config.clientAgent. Whenever that setting has an
+// ADDRESS (a url), ON or OFF, the page shows it as ONE derived card (id
+// "legacy", derived: true) riding on the account's main number (its oldest,
+// lib/phone/oldest-number.ts): switched off it is an "off" card, it never
+// vanishes (B7). Nothing is written here: the card's FIRST edit / save turns
+// it into a row (B4). Once the account has EVER had a connector row
+// (soft-deleted included) there is no derived card: the rows are the truth
+// (none live = the empty state).
 // The card's display name is the FE's (localized) when `name` is "".
-// TODO(B7): "unreachable" from the last test / call outcome.
+// State (lib/connectors/state.ts): off / setup_incomplete from the same
+// static serving checks as a row; the legacy card has no stored test result
+// nor connector-attributed call, so never "unreachable" from them.
 
 import { parseTools } from "../tools/store";
 import type { ConnectorCard } from "./deletable";
+import { clientAgentSetupIssue, type ConnectorSetupIssue } from "./serving-checks";
+import { connectorState, lastTestOutcome, type ConnectorOutcome } from "./state";
 import type { ConnectorMode } from "./types";
+
+type Env = Record<string, string | undefined>;
 
 export const LEGACY_CONNECTOR_ID = "legacy" as const;
 
@@ -27,29 +35,40 @@ export type LegacyInput = {
 };
 
 // `deletable` is set by the page (lib/connectors/deletable.ts withDeletable).
-export function legacyConnectorView(input: LegacyInput): ConnectorCard | null {
+export function legacyConnectorView(input: LegacyInput, env: Env = process.env): ConnectorCard | null {
   if (input.connectorRowCount > 0) return null;
   const parsed = parseTools(input.toolsConfig);
   if (!parsed.ok) return null;
   const ca = parsed.value.clientAgent;
-  if (!ca.enabled || !ca.url.trim()) return null;
+  if (!ca.url.trim()) return null;
+  const st = connectorState({
+    enabled: ca.enabled,
+    setupIssue: ca.enabled ? clientAgentSetupIssue({ url: ca.url, secret: ca.secret }, env) : null,
+    lastTest: null,
+    lastCall: null,
+  });
   return {
     id: LEGACY_CONNECTOR_ID,
     name: "",
     numberE164: input.mainNumber?.phoneNumber ?? null,
     ...(input.mainNumber?.label ? { numberLabel: input.mainNumber.label } : {}),
     mode: ca.mode,
-    enabled: true,
+    enabled: ca.enabled,
     derived: true,
-    state: "online",
+    ...st,
     lastCallAt: null,
     lastTestAt: null,
     lastTestOk: null,
     secretSet: Boolean(ca.secret),
+    // The derived card is never deleted: it never releases a number.
+    deleteReleasesNumber: false,
   };
 }
 
-/** A connector row as the read path picks it: NEVER the secret itself. */
+/**
+ * A connector row as the read path hands it on: NEVER the secret itself (the
+ * loader opens it for the setup check and drops it, lib/connectors/page.ts).
+ */
 export type ConnectorRowPick = {
   id: string;
   name: string;
@@ -60,9 +79,22 @@ export type ConnectorRowPick = {
   lastTestOk: boolean | null;
   phoneNumber: string | null;
   phoneLabel: string | null;
+  /** The static serving checks' first failure (clientAgentSetupIssue), or null. */
+  setupIssue: ConnectorSetupIssue | null;
+  /** B7: deleting it would release its number (the delete's own test, number-claims.ts). */
+  deleteReleasesNumber: boolean;
 };
 
-export function connectorRowView(row: ConnectorRowPick, lastCallAt: Date | null): ConnectorCard {
+/** The connector's calls, as attributed to it (lib/connectors/page.ts loadConnectorCalls). */
+export type ConnectorCallSummary = {
+  /** The newest call on this connector. */
+  lastCallAt: Date | null;
+  /** The newest call with a recorded outcome (the "agent reached" column not null). */
+  lastOutcome: ConnectorOutcome;
+};
+
+export function connectorRowView(row: ConnectorRowPick, calls: ConnectorCallSummary | null): ConnectorCard {
+  const lastCallAt = calls?.lastCallAt ?? null;
   return {
     id: row.id,
     name: row.name,
@@ -72,11 +104,16 @@ export function connectorRowView(row: ConnectorRowPick, lastCallAt: Date | null)
     mode: row.mode as ConnectorMode,
     enabled: row.enabled,
     derived: false,
-    // TODO(B7): "unreachable".
-    state: row.enabled ? "online" : "off",
+    ...connectorState({
+      enabled: row.enabled,
+      setupIssue: row.setupIssue,
+      lastTest: lastTestOutcome(row.lastTestAt, row.lastTestOk),
+      lastCall: calls?.lastOutcome ?? null,
+    }),
     lastCallAt: lastCallAt ? lastCallAt.toISOString() : null,
     lastTestAt: row.lastTestAt ? row.lastTestAt.toISOString() : null,
     lastTestOk: row.lastTestOk,
     secretSet: row.secretSet,
+    deleteReleasesNumber: row.deleteReleasesNumber,
   };
 }

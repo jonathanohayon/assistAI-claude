@@ -24,6 +24,12 @@
 //      time) → released (+ the trunk entry removed), no phone_numbers row,
 //      the claim failed, the connector live and numberless, 502; a failed
 //      purchase releases nothing;
+//   7b. (B7) the card's deleteReleasesNumber: true for a number attached
+//      through the claim { connectorId } (key "<key>:<connectorId>": the
+//      release predicate ignores the key), in the list GET AND in the
+//      claim's own card; false for a reception onboarding number and a
+//      numberless connector (whose card shows setup_incomplete / no_number);
+//      the DELETE's numberKept = !deleteReleasesNumber for the same connector;
 //   7. DELETE: a B5-claimed number released (Twilio release once, LiveKit
 //      removal once), numberKept false, its row gone; a non-claimed number
 //      kept (numberKept true, no call); a failed release → 200, numberKept
@@ -195,6 +201,13 @@ async function main() {
   const nextSid = () => `PNfake${String(fake.sidSeq + 1).padStart(4, "0")}`;
   const del = async (cid: string) =>
     res(await item.DELETE(new NextRequest(`http://localhost/api/dashboard/connectors/${cid}`, { method: "DELETE" }), { params: Promise.resolve({ id: cid }) }));
+  // B7: the card's deleteReleasesNumber, as the list GET sends it (the session's account).
+  const releasesFlag = async (cid: string) => {
+    const page = await res(await collection.GET(new NextRequest("http://localhost/api/dashboard/connectors")));
+    const card = (page.body.connectors as Json[]).find((c) => c.id === cid);
+    assert.ok(card, `card ${cid} listed`);
+    return card!.deleteReleasesNumber;
+  };
   const runCron = async () => {
     process.env.INTERNAL_SECRET = "mock-internal-secret";
     return res(await cron.GET(new NextRequest("http://localhost/api/cron/connector-numbers", { headers: { "x-internal-secret": "mock-internal-secret" } })));
@@ -283,6 +296,11 @@ async function main() {
   assert.equal(tvDraft.status, 201, "dry: a connector created without a number");
   const tvConn = draftId(tvDraft);
   assert.equal((await connOf(tvConn)).phone_number_id, null, "numberless");
+  assert.deepEqual(
+    [(tvDraft.body.connector as Json).state, (tvDraft.body.connector as Json).setupIssue, (tvDraft.body.connector as Json).deleteReleasesNumber],
+    ["setup_incomplete", "no_number", false],
+    "B7: a connector created without a number shows setup_incomplete / no_number (never online), nothing to release",
+  );
   assert.deepEqual(await createDraft(2), { status: 409, body: { error: "trial_limit" } }, "the numberless 1st counts: a trial's 2nd create → 409 trial_limit");
   agentTests().length = 0;
   const tvTest = await testConn(tvConn);
@@ -305,6 +323,9 @@ async function main() {
   assert.equal((dc.body.connector as Json).numberE164, "+15559720001", "the answer carries the numbered connector");
   assert.ok(Array.isArray((dc.body.page as Json).connectors), "…and the page");
   assert.equal((await connOf(tvConn)).phone_number_id, dryRow.id, "the number attached: the connector now has phone_number_id");
+  assert.notEqual((dc.body.connector as Json).setupIssue, "no_number", "B7: once numbered, no longer no_number");
+  assert.equal((dc.body.connector as Json).deleteReleasesNumber, true, "B7: a dry-claimed number → deleteReleasesNumber true");
+  assert.equal(await releasesFlag(tvConn), true, "…in the list GET too");
   assert.deepEqual([dryRow.phone_number, dryRow.twilio_sid, dryRow.country_code, dryRow.label], ["+15559720001", "", "IL", "Agent"], "dry: the same phone_numbers row, no Twilio SID");
   const [dryClaim] = await claimsOf(TV);
   assert.deepEqual([dryClaim.status, dryClaim.provider, dryClaim.site, dryClaim.phone_number_id], ["active", "dry", "vox", dryRow.id], "the claim: active, dry, the claimer's site");
@@ -469,8 +490,12 @@ async function main() {
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${PAID}`); // provoked: first connector deletable
   fake.calls.length = 0;
   const [paidClaim] = await claimsOf(PAID);
+  const pFlag = await releasesFlag(paidConn);
+  assert.equal(pFlag, true, "B7: a number claimed through { connectorId } → deleteReleasesNumber true (list GET)");
+  assert.equal((pc.body.connector as Json).deleteReleasesNumber, true, "B7: …and in the claim response's card");
   const pDel = await del(paidConn);
   assert.deepEqual([pDel.status, pDel.body.numberKept, pDel.body.numberRelease], [200, false, "released"], "B5 number: numberKept false");
+  assert.equal(pDel.body.numberKept, !pFlag, "B7: the DELETE's numberKept = !deleteReleasesNumber");
   assert.deepEqual(fake.calls, [`release ${paidClaim.twilio_sid}`, `trunk- ${IL(7)}`], "Twilio release ONCE, LiveKit removal ONCE");
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${paidNum}`), 0, "its phone_numbers row deleted");
   const [paidAfter] = await claimsOf(PAID);
@@ -483,8 +508,17 @@ async function main() {
   assert.equal(kCreate.status, 201, "a create on an existing number: unchanged");
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${PAID3}`); // provoked
   fake.calls.length = 0;
+  const kFlag = await releasesFlag((kCreate.body.connector as Json).id as string);
+  assert.equal(kFlag, false, "B7: a reception onboarding number → deleteReleasesNumber false");
+  // B7, provoked state (declared): a numberless live connector, inserted directly (no number = nothing to release).
+  const NUMBERLESS = id(0x7b7);
+  await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, phone_number_id) VALUES (${NUMBERLESS}, ${PAID3}, 'Mock numberless', 'https://numberless.example.com/hook', 'lead', NULL)`);
+  assert.equal(await releasesFlag(NUMBERLESS), false, "B7: a numberless connector → deleteReleasesNumber false");
   const kDel = await del((kCreate.body.connector as Json).id as string);
   assert.deepEqual([kDel.status, kDel.body.numberKept, "numberRelease" in kDel.body], [200, true, false], "a non-claimed number: numberKept true");
+  assert.equal(kDel.body.numberKept, !kFlag, "B7: the DELETE's numberKept = !deleteReleasesNumber");
+  const nDel = await del(NUMBERLESS);
+  assert.deepEqual([nDel.status, nDel.body.numberKept], [200, true], "B7: the numberless connector's DELETE keeps (releases nothing)");
   assert.deepEqual(fake.calls, [], "…and no provider call");
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${RECEPTION_NUM}`), 1, "…and its row kept");
 
@@ -498,8 +532,10 @@ async function main() {
   fake.calls.length = 0;
   fake.fail.release = true;
   const alertsBefore = alerts.length;
+  const fFlag = await releasesFlag(fConn);
   const fDel = await del(fConn);
   assert.deepEqual([fDel.status, fDel.body.numberKept, fDel.body.numberRelease], [200, false, "pending"], "a failed release never fails the DELETE");
+  assert.deepEqual([fFlag, fDel.body.numberKept], [true, false], "B7: numberKept = !deleteReleasesNumber (release pending)");
   const [fClaim] = await claimsOf(PAID2);
   assert.equal(fClaim.status, "releasing", "left releasing for the retry");
   assert.equal(alerts.length, alertsBefore + 1, "ONE admin alert");

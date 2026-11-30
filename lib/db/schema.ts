@@ -127,6 +127,29 @@ export const users = pgTable("users", {
   uniqueIndex("users_site_email_unique").on(t.site, sql`lower(${t.email})`),
 ]);
 
+// SITE7: password-reset links. The token (32 random bytes, base64url, sent
+// once in the e-mail) is NEVER stored: only its sha256 (hex). One ACTIVE
+// (unused) token per user, enforced by the partial unique index: a new
+// request replaces the previous one (ON CONFLICT … DO UPDATE). Single use:
+// confirming sets used_at in the same transaction as the password write.
+// Expiry: expires_at (30 min, the database clock). lib/password-reset/*.
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [uniqueIndex("password_resets_one_active_per_user").on(t.userId).where(sql`${t.usedAt} IS NULL`)],
+);
+
 // 4-digit codes envoyés par email pour valider l'adresse au signup.
 // Une ligne par tentative : on garde l'historique pour audit, le code
 // "actif" est le plus récent non-consumé. Hash bcrypt du code en DB

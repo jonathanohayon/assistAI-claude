@@ -321,8 +321,9 @@ function checkEditor() {
 function checkServer() {
   const m = code("lib/connectors/mount.ts");
   assert.match(m, /import \{ loadConnectorsPage \} from "\.\/page";/, "the GET's own reader");
+  assert.match(m, /loadConnectorsPage\(userId, \{ adminViewer: opts\.adminViewer === true \}\)/, "B7: the label only for an admin viewer (default: none)");
   assert.doesNotMatch(m, /fetch\(|\/api\//, "no HTTP call to itself");
-  assert.match(read("app/api/dashboard/connectors/route.ts"), /loadConnectorsPage\(r\.userId\)/, "the same function behind the GET");
+  assert.match(read("app/api/dashboard/connectors/route.ts"), /loadConnectorsPage\(r\.userId, \{ adminViewer: await sessionIsAdmin\(\) \}\)/, "the same function behind the GET");
   // Prices: extraPrice = canAdd.price; basePrice = the catalogue's connect row in the account's currency.
   for (const cur of ["EUR", "ILS"] as const) {
     const page = { ...MOCK_PAGES.derivedPaid, canAdd: { ok: true, price: { monthly: 19, currency: cur } } } as ConnectorsPageView;
@@ -338,7 +339,7 @@ function checkServer() {
   assert.equal(connectorsMount(MOCK_PAGES.emptyTrial, DEFAULT_PRODUCT_CATALOGUE, "EUR").extraPrice, null, "no price → none");
   // The pages: only where the list shows, for the viewed account.
   assert.match(code("app/[locale]/dashboard/agent/page.tsx"), /view\.kind === "brick" \? await loadConnectorsMount\(session\.user\.id\) : null/);
-  assert.match(code("app/admin/users/[userId]/agent/page.tsx"), /view\.kind === "brick" \? await loadConnectorsMount\(userId\) : null/);
+  assert.match(code("app/admin/users/[userId]/agent/page.tsx"), /view\.kind === "brick" \? await loadConnectorsMount\(userId, \{ adminViewer: true \}\) : null/);
   console.log("ok: server side");
 }
 

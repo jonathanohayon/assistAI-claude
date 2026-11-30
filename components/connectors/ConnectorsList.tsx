@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import { FOCUS } from "@/components/bricks/controls";
+import { deleteNumberLine } from "@/lib/connectors/delete-number-line";
 import { formatPhone } from "@/lib/format-phone";
 import {
   connectorsListView,
@@ -483,15 +484,10 @@ export function EmptyConnectorsCard({ add, offer, onAdd }: { add: AddCardView; o
   );
 }
 
-/**
- * The number line of the delete dialog. Until BE step B5, deleting a
- * connector frees the number FROM THE CONNECTOR but the number stays on the
- * account: "reste sur votre compte". Only the server may say otherwise, with
- * `numberKept: false` (B5); nothing here ever guesses "libéré".
- */
-export function deleteNumberLine(numberKept: boolean | undefined): "kept" | "released" {
-  return numberKept === false ? "released" : "kept";
-}
+// The rule moved to a neutral module (lib/connectors/delete-number-line.ts)
+// so the vox customer space reads the same one; re-exported for the callers
+// and tests that import it from here.
+export { deleteNumberLine } from "@/lib/connectors/delete-number-line";
 
 export function DeleteConnectorDialog({
   name,

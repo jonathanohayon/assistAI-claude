@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
 import { loadConnectorsPage } from "@/lib/connectors/page";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { parseConnectorCreate } from "@/lib/connectors/validate";
@@ -15,11 +15,13 @@ export const dynamic = "force-dynamic";
 //   limits { max, used, inTrial }; canAdd { ok, reason? };
 //   legacyConversion { willConvert, numberE164 } (B4).
 // The secret is never returned (secretSet only). Nothing is written.
+// B7: states setup_incomplete (+ setupIssue) / unreachable, lastCallAt; the
+// admin-written numberLabel only for an admin session (own or ?asUserId).
 export async function GET(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  const page = await loadConnectorsPage(r.userId);
+  const page = await loadConnectorsPage(r.userId, { adminViewer: await sessionIsAdmin() });
   if (!page) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(page);
 }
