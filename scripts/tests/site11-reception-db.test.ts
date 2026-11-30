@@ -30,7 +30,17 @@
 //      before the live phase, except the writes the test made on purpose
 //      (R1's PATCHed connector name, the campaign status round trip, the
 //      admin's own campaign, R2's contacts tool).
-// Test data the suite PROVOKES (declared): every row is seeded by SQL (mock
+//   5. (VP) R2 switches its legacy agent OFF once vox is live → 200, only the
+//      switch written, its number then serves no clientAgent; ON again → 409;
+//   6. (VP) an order holding a Connect add-on, paid once vox is live, still
+//      activates (activation never re-asks the grant rule);
+//   7. (VP) a Google sign-up through door=connect / door=sales on reception
+//      once vox / leads is live → that site's sign-up URL, no account;
+//   also: an admin's ?asUserId on R1 is refused new connectors, new outbound
+//   agents and new campaigns like the tenant; R1's outbound agent stays
+//   editable; the admin's own account keeps creating.
+// SITE_HOSTS lists every site for the whole run (rule 9).
+// Test data the suite PROVOKES (declared): a payment_orders row inserted by SQL (section 6); every row is seeded by SQL (mock
 // accounts, numbers, a sealed mock secret, a campaign widened to 0-24 UTC);
 // campaign_contacts / campaign_calls / the tick are reset by SQL between the
 // dispatcher runs.
@@ -59,6 +69,9 @@ process.env.CLIENT_AGENT = "all"; // prod's value
 process.env.CONNECTORS_WRITE = "on";
 process.env.SECRETS_KEY = Buffer.alloc(32, 7).toString("base64"); // a mock key
 process.env.SECRETS_KEY_ID = "mock7";
+// Every site has a host (rule 9: a live site without one is not live). Mock hosts.
+const HOSTS = "reception=aitamara.example.com;leads=leads.aitamara.example.com;vox=vox.aitamara.example.com";
+process.env.SITE_HOSTS = HOSTS;
 
 type G = {
   __campgateSession?: { user: { id: string; email?: string } } | null;
@@ -71,6 +84,7 @@ const R1 = id(0x11a1);
 const R2 = id(0x11a2);
 const R3 = id(0x11a3);
 const CAMPAIGN = id(0x11c1);
+const AGENT = id(0x11e1);
 const CONTACTS = [id(0x11d1), id(0x11d2), id(0x11d3)];
 const PA = "+15550011101";
 const PB = "+15550011102";
@@ -104,6 +118,8 @@ async function main() {
   const campaignsRoute = await import("../../app/api/dashboard/campaigns/route");
   const statusRoute = await import("../../app/api/dashboard/campaigns/[id]/status/route");
   const trialRoute = await import("../../app/api/dashboard/products/trial/route");
+  const outboundAgentsRoute = await import("../../app/api/dashboard/outbound-agents/route");
+  const outboundAgentRoute = await import("../../app/api/dashboard/outbound-agents/[id]/route");
   const { loadProductPage, accountProductNav, productPageMoved } = await import("../../lib/product-gates");
   const { navBlocks } = await import("../../lib/dashboard-nav");
 
@@ -152,6 +168,7 @@ async function main() {
   const [{ id: PB_ID }] = await rows(sql`SELECT id FROM phone_numbers WHERE phone_number = ${PB}`);
   const [{ id: K }] = await rows(sql`INSERT INTO connectors (user_id, name, url, mode, secret, phone_number_id, enabled)
     VALUES (${R1}, 'Mock Bot', 'https://bot.example.com/hook', 'voice', ${sealSecret("mock-connector-secret")}, ${PB_ID}, true) RETURNING id`);
+  await db.execute(sql`INSERT INTO outbound_agents (id, user_id, name) VALUES (${AGENT}, ${R1}, 'Mock Agent')`);
   const open = JSON.stringify({ timezone: "UTC", days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24 });
   await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, from_number, concurrency, call_window)
     VALUES (${CAMPAIGN}, ${R1}, 'Mock Running Campaign', 'running', '', 3, ${open}::jsonb)`);
@@ -272,16 +289,23 @@ async function main() {
     assert.equal(p.status, 404, `live ${label}: PATCH legacy 404`);
     assert.deepEqual(await p.json(), { error: "not_found" });
     assert.equal((await connectorTest.POST(req("/api/dashboard/connectors/legacy/test", "POST", {}), ctx("legacy"))).status, 404, `live ${label}: test legacy 404`);
-    const put = await toolsRoute.PUT(req("/api/dashboard/tools", "PUT", { tools: { clientAgent: { enabled: false } } }));
-    assert.equal(put.status, 409, `live ${label}: the account-level agent's PUT → 409`);
-    assert.deepEqual(await put.json(), { error: "wrong_site", fields: ["clientAgent"] });
+    // Anything but a switch-off is refused: on, url, mode, secret, or off WITH another field.
+    for (const ca of [{ enabled: true }, { url: "https://other.example.com/hook" }, { mode: "voice" }, { secret: "mock-new" }, { enabled: false, url: "https://other.example.com/hook" }]) {
+      const put = await toolsRoute.PUT(req("/api/dashboard/tools", "PUT", { tools: { clientAgent: ca } }));
+      assert.equal(put.status, 409, `live ${label}: the account-level agent's PUT ${JSON.stringify(ca)} → 409`);
+      assert.deepEqual(await put.json(), { error: "wrong_site", fields: ["clientAgent"] });
+    }
     const tt = await toolsTest.POST(req("/api/dashboard/tools/client-agent/test", "POST", {}));
     assert.equal(tt.status, 409, `live ${label}: the account-level agent's test → 409`);
     assert.deepEqual(changed(t0, await allTables()), [], `live ${label}: every refusal wrote nothing`);
   }
   as(R2);
   const toolsLive = (await (await toolsRoute.GET(req("/api/dashboard/tools"))).json()) as Record<string, unknown>;
-  assert.deepEqual(toolsLive.clientAgentTool, { visible: false }, "live: the account-level agent row is hidden");
+  assert.deepEqual(toolsLive.clientAgentTool, { visible: true, offOnly: true }, "live: R2's agent is ON: its row shows, to switch it OFF only");
+  as(R3);
+  const toolsR3 = (await (await toolsRoute.GET(req("/api/dashboard/tools"))).json()) as Record<string, unknown>;
+  assert.deepEqual(toolsR3.clientAgentTool, { visible: false }, "live: R3's agent is OFF: no row");
+  as(R2);
   assert.deepEqual(toolsLive.capabilities, toolsBefore.capabilities, "live: the capabilities (the call's computation) are unchanged");
   assert.deepEqual(toolsLive.tools, toolsBefore.tools, "live: the stored tools read the same");
   const contactsPut = await toolsRoute.PUT(req("/api/dashboard/tools", "PUT", { tools: { contacts: { enabled: false } } }));
@@ -303,6 +327,27 @@ async function main() {
   assert.equal(productPageMoved(r1Page.menu, r1Page.moved, "connect"), false, "live: R1's /dashboard/agent still renders (owned)");
   assert.equal(productPageMoved(r1Page.menu, r1Page.moved, "sales"), true, "live: R1's /dashboard/sales → 404 (sales is not owned by a reception tenant)");
 
+  // Connectors via an admin's ?asUserId on R1: refused like the tenant.
+  as(ADMIN);
+  {
+    const a0 = await allTables();
+    const viaAdmin = await connectorsRoute.POST(req(`/api/dashboard/connectors?asUserId=${R1}`, "POST", { name: "Mock New", url: "https://new.example.com/hook", mode: "voice", phoneNumberId: null }));
+    assert.equal(viaAdmin.status, 409, "live: admin ?asUserId on R1 → a new connector refused");
+    assert.deepEqual(await viaAdmin.json(), { error: "wrong_site" });
+    assert.deepEqual(changed(a0, await allTables()), [], "nothing written");
+  }
+  // Outbound agents: no NEW one for R1; its existing one stays editable.
+  {
+    const a0 = await allTables();
+    const created = await outboundAgentsRoute.POST(req(`/api/dashboard/outbound-agents?asUserId=${R1}`, "POST", { name: "Mock New Agent" }));
+    assert.equal(created.status, 409, "live: a NEW outbound agent on R1 → 409");
+    assert.deepEqual(await created.json(), { error: "wrong_site" });
+    assert.deepEqual(changed(a0, await allTables()), [], "nothing written");
+    const edited = await outboundAgentRoute.PATCH(req(`/api/dashboard/outbound-agents/${AGENT}?asUserId=${R1}`, "PATCH", { name: "Mock Agent renamed" }), ctx(AGENT));
+    assert.equal(edited.status, 200, "live: R1's existing outbound agent stays editable");
+    const own = await outboundAgentsRoute.POST(req("/api/dashboard/outbound-agents", "POST", { name: "Mock Admin Agent" }));
+    assert.ok(own.status === 200 || own.status === 201, `live: the admin's own account still creates outbound agents (${own.status})`);
+  }
   // Campaigns: no new one for R1 (admin ?asUserId); the admin's own account still creates; R1's running campaign still pauses / starts.
   as(ADMIN);
   const c0 = await allTables();
@@ -323,7 +368,7 @@ async function main() {
   const after = await allTables();
   const diff = changed(frozen, after);
   for (const t of diff) {
-    assert.ok(["connectors", "campaigns", "agent_configs", "events", "app_settings", "campaign_contacts"].includes(t), `only the deliberate writes: ${t}`);
+    assert.ok(["connectors", "campaigns", "agent_configs", "events", "app_settings", "campaign_contacts", "outbound_agents"].includes(t), `only the deliberate writes: ${t}`);
   }
   const [conn] = await rows(sql`SELECT name, enabled, deleted_at, phone_number_id, url FROM connectors WHERE id = ${K}`);
   assert.deepEqual(conn, { name: "Mock Bot renamed", enabled: true, deleted_at: null, phone_number_id: PB_ID, url: "https://bot.example.com/hook" }, "R1's connector: only its name changed (the PATCH)");
@@ -340,6 +385,65 @@ async function main() {
   for (const i of [0, 1, 2, 5, 6]) assert.equal(final[i], base[i], `R1 / R3 payloads unchanged after the live phase: ${JSON.stringify(CASES[i])}`);
   assert.deepEqual(JSON.parse(final[3]).clientAgent, JSON.parse(base[3]).clientAgent, "R2's legacy agent still answers");
   console.log(`ok: 3-4. vox + leads live: existing rows kept and served, creates refused (409 wrong_site, nothing written), legacy card + routes gone (404 / 409), stored settings kept; changed tables: ${diff.join(", ") || "none"}`);
+
+  // ── 5. The legacy agent ON: a switch-OFF is always allowed (VP) ─────────
+  as(R2);
+  {
+    const before5 = await allTables();
+    const off = await toolsRoute.PUT(req("/api/dashboard/tools", "PUT", { tools: { clientAgent: { enabled: false } } }));
+    assert.equal(off.status, 200, "live: R2 switches its legacy agent OFF");
+    const [cfg] = await rows(sql`SELECT tools_config FROM agent_configs WHERE user_id = ${R2}`);
+    assert.deepEqual((cfg.tools_config as { clientAgent: unknown }).clientAgent, { ...tools(true, accountSecret).clientAgent, enabled: false }, "only the switch changed (url, mode, secret kept)");
+    // app_settings: every receptionist tools save re-writes the CRM tile toggles (today's PUT, unchanged).
+    assert.deepEqual(changed(before5, await allTables()).filter((t) => t !== "events" && t !== "app_settings"), ["agent_configs"], "nothing else written");
+    assert.ok(!("clientAgent" in JSON.parse(await payload({ phone: PC }))), "R2's number now serves no clientAgent");
+    const again = await toolsRoute.PUT(req("/api/dashboard/tools", "PUT", { tools: { clientAgent: { enabled: true } } }));
+    assert.equal(again.status, 409, "live: switching it back ON is refused");
+  }
+  console.log("ok: 5. live: the legacy agent switches OFF (200, only the switch written, no clientAgent served); ON again → 409");
+
+  // ── 6. An order created before launch and paid after still activates ──
+  {
+    const lines = [
+      { kind: "base", product: "reception", period: "monthly", amount: 10 },
+      { kind: "addon", product: "connect", period: "monthly", amount: 5 },
+    ];
+    const [order] = await rows(sql`INSERT INTO payment_orders (user_id, plan_key, period, currency, coin, expected_amount, status, expires_at, products)
+      VALUES (${R3}, 'global', 'monthly', 'EUR', '3', 15, 'pending', now() + interval '1 day', ${JSON.stringify(lines)}::jsonb) RETURNING id`);
+    const { activateProductsOrder } = await import("../../lib/order-activation");
+    const res = await activateProductsOrder({
+      order: { id: String(order.id), userId: R3, planKey: "global", period: "monthly", currency: "EUR", expectedAmount: 15, products: lines },
+      period: "monthly",
+      verifyRaw: { Id: "mock-hyp-1" },
+      now: new Date(),
+      locale: "en",
+    });
+    assert.equal(res, "?paid=1", "vox live: the pre-launch order is activated");
+    const [u] = await rows(sql`SELECT products FROM users WHERE id = ${R3}`);
+    assert.deepEqual(u.products, { base: "reception", addons: ["connect"] }, "its Connect add-on is granted (paid before the rule applied)");
+  }
+  console.log("ok: 6. an order created before launch and paid after activates (Connect granted)");
+
+  // ── 7. Google sign-up through a moved door: no account on reception ────
+  {
+    const { googleSignIn } = await import("../../lib/auth/google-sign-in");
+    const jar = new Map<string, string>([["signup_plan", "global"], ["signup_locale", "he"], ["signup_door", "connect"]]);
+    const store = { get: (n: string) => (jar.has(n) ? { value: jar.get(n)! } : undefined), delete: (n: string) => jar.delete(n) };
+    const u0 = await md5("users");
+    const out = await googleSignIn({ account: { provider: "google" }, profile: { email: "door-google@site11.example.com", name: "Mock" } }, store, { site: async () => "reception" });
+    assert.equal(out, "https://vox.aitamara.example.com/fr/signup?door=connect", "vox live: Google door=connect → vox's sign-up, no session");
+    assert.equal(await md5("users"), u0, "no account created on reception");
+    jar.set("signup_plan", "global");
+    jar.set("signup_locale", "en");
+    jar.set("signup_door", "sales");
+    assert.equal(
+      await googleSignIn({ account: { provider: "google" }, profile: { email: "door-google@site11.example.com", name: "Mock" } }, store, { site: async () => "reception" }),
+      "https://leads.aitamara.example.com/en/signup?door=sales",
+      "leads live: Google door=sales → leads's sign-up",
+    );
+    assert.equal(await md5("users"), u0, "still no account");
+  }
+  console.log("ok: 7. Google sign-up through door=connect / door=sales once live: sent to vox / leads, no account");
 
   console.log("ALL SITE11 DB TESTS PASSED");
   process.exit(0);

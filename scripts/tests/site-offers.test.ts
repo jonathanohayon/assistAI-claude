@@ -66,8 +66,10 @@ async function main() {
   assert.equal(siteAllows("reception", "connect"), true, "SITES_LIVE unset: reception may still be given Connect");
   assert.equal(siteAllows("reception", "sales"), true, "SITES_LIVE unset: reception may still be given sales");
   assert.equal(siteAllowsProducts("reception", ["reception", "connect", "sales"]), true);
-  assert.equal(siteAllows("reception", "connect", { SITES_LIVE: "vox" }), false, "vox live: reception is no longer given Connect");
-  assert.equal(siteAllows("reception", "sales", { SITES_LIVE: "leads" }), false, "leads live: reception is no longer given sales");
+  const H = "reception=aitamara.example.com;leads=leads.example.com;vox=vox.example.com";
+  assert.equal(siteAllows("reception", "connect", { SITES_LIVE: "vox", SITE_HOSTS: H }), false, "vox live: reception is no longer given Connect");
+  assert.equal(siteAllows("reception", "sales", { SITES_LIVE: "leads", SITE_HOSTS: H }), false, "leads live: reception is no longer given sales");
+  assert.equal(siteAllows("reception", "connect", { SITES_LIVE: "vox" }), true, "vox live without a host (rule 9): not live");
   console.log("ok: 2. reception keeps Connect + sales while SITES_LIVE is unset; each goes with its live site");
 
   // ── 3. The trial decision (tenant + admin POST, and `startable`) ─────

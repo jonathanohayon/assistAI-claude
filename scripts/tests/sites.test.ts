@@ -199,6 +199,11 @@ const SITE4_SITE_READERS = new Set([
   "app/api/dashboard/tools/route.ts", // the account-level agent is not offered on reception once vox is live
   "app/api/dashboard/tools/client-agent/test/route.ts", // likewise its test
 ]);
+// SITE_HOSTS: lib/site-resolve.ts; SITE11 (VP rule 9) adds the narrowing's
+// single reader (a site live but absent from SITE_HOSTS is not live, in a
+// pure module the client-safe grant rule imports, so not via site-resolve's
+// node:crypto) and its daily alert (names the variable in the alert text).
+const SITE_HOSTS_READERS = new Set(["lib/site-resolve.ts", "lib/sites-live.ts", "lib/sites-live-alert.ts"]);
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const offenders: string[] = [];
@@ -214,7 +219,7 @@ for (const dir of ["app", "lib", "components", "i18n", "auth.ts", "auth-handlers
     if (rel === "lib/sites.ts" || rel === "lib/db/schema.ts") continue;
     const src = strip(readFileSync(f, "utf8"));
     if (rel !== "lib/auth/account-lookup.ts" && !SITE4_SITE_READERS.has(rel) && /users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
-    if (rel !== "lib/site-resolve.ts" && /SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
+    if (!SITE_HOSTS_READERS.has(rel) && /SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
   }
 }
 assert.deepEqual(offenders, [], "users.site is read by account-lookup.ts and the SITE4 readers only; SITE_HOSTS by site-resolve.ts only");

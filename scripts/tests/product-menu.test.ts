@@ -181,7 +181,7 @@ assert.equal(
   // ONE accountProducts read gives the menu and the trials (the sidebar badge).
   assert.match(
     readFileSync("lib/product-gates.ts", "utf8"),
-    /const products = await accountProducts\(userId\);\s*return \{ menu: menuFor\(products, role, features, process\.env, site\), trials: products\.trials, moved: movedEntries\(site\) \};/,
+    /const products = await accountProducts\(userId\);\s*(?:\/\/[^\n]*\n\s*)?(?:void reportHalfConfiguredSites\(\);\s*)?return \{ menu: menuFor\(products, role, features, process\.env, site\), trials: products\.trials, moved: movedEntries\(site\) \};/,
   );
   assert.match(readFileSync("lib/product-gates.ts", "utf8"), /return \(await accountProductNav\(userId, role, features, site\)\)\.menu;/);
   assert.match(readFileSync("app/[locale]/dashboard/layout.tsx", "utf8"), /const nav = await accountProductNav\(session\.user\.id, me\?\.role, features, me\?\.site\);\s*const menuBlocks = navBlocks\(resolveDoor\(me\?\.door \?\? null\), nav\.menu, null, nav\.trials, me\?\.site, nav\.moved\);/);

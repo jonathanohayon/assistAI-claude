@@ -25,7 +25,7 @@ export async function reportHalfConfiguredSites(env: Env = process.env, alert: A
       await alert({
         key: halfConfiguredAlertKey(site),
         subject: `SITES_LIVE names "${site}" but SITE_HOSTS has no host for it`,
-        body: `SITES_LIVE lists ${site} while SITE_HOSTS does not: ${site} is treated as NOT live (aitamara.com keeps offering it, no 308). Add its host to SITE_HOSTS, or remove it from SITES_LIVE.`,
+        body: `SITES_LIVE lists ${site} while SITE_HOSTS does not: ${site} is treated as NOT live (reception keeps offering it, no 308). Add its host to SITE_HOSTS, or remove it from SITES_LIVE.`,
         dedupMs: HALF_CONFIGURED_DEDUP_MS,
       });
     } catch {
