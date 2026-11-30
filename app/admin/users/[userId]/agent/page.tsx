@@ -9,6 +9,7 @@ import { loadConnectorsMount } from "@/lib/connectors/mount";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { loadProductPage } from "@/lib/product-gates";
+import { movedOfferOrigin } from "@/lib/sites-live";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function AdminTenantConnectPage(props: { params: Promise<{ 
   const t = await getTranslations({ locale: "fr", namespace: "DashboardNav" });
   const [target] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
   if (!target) redirect("/admin");
-  const { menu, trials, trialTerms } = await loadProductPage(userId);
+  const { menu, trials, trialTerms, moved } = await loadProductPage(userId);
   const view = connectPageView({
     menu: menu.connect,
     showClientAgent: clientAgentEnabled(clientAgentMode(), target.role === "admin"),
@@ -46,6 +47,7 @@ export default async function AdminTenantConnectPage(props: { params: Promise<{ 
         asUserId={userId}
         connectors={connectors}
         showAdminLabel
+        voxOrigin={moved.includes("connect") ? movedOfferOrigin("connect") : null}
       />
     </main>
   );

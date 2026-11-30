@@ -394,7 +394,13 @@ const allowed = new Set([
   "lib/connectors/voice-engine-switch.ts",
   // A connector's voice choice (GET [id]): voice_config only.
   "lib/connectors/voice-choice.ts",
+  // ENGINE × LANGUAGE save check: the pinned engines (id + voice_config only).
+  "lib/connectors/pinned-engines.ts",
+  // The language-fallback admin alert names the connector (name only, never served).
+  "lib/connectors/alert-name.ts",
 ]);
+assert.doesNotMatch(src("lib/connectors/pinned-engines.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the pinned engines: id and voice only");
+assert.doesNotMatch(src("lib/connectors/alert-name.ts"), /connectors\.(secret|url|voiceConfig|mode|phoneNumberId)\b|\.select\(\)/, "the alert label: the name only");
 assert.doesNotMatch(src("lib/connectors/voice-choice.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.from\(connectors\)[^;]*\.select\(\)/, "the voice choice reads a connector's voice only");
 assert.doesNotMatch(src("lib/connectors/voice-engine-switch.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the engine switch reads a connector's id and voice only");
 assert.doesNotMatch(src("lib/connectors/number-claims.ts"), /connectors\.(secret|url|name|voiceConfig|mode|id)\b/, "the claims read a connector's number and deleted_at only");
@@ -405,8 +411,21 @@ assert.doesNotMatch(src("lib/connectors/call-attribution.ts"), /\.select\(\)|con
 // column, lib/connectors/claim-connector.ts), never a calls column: the bare
 // "connector_id" is allowed there, the calls table must not be imported.
 const claimsColumn = new Set(["lib/connectors/claim-connector.ts", "lib/connectors/numbers.ts"]);
+// The Calls list's agent filter (?connectorId=): lib/calls/query.ts filters
+// calls by connector_id in its WHERE scope only (never selected into a row:
+// the row shape is unchanged) and checks ownership by selecting the
+// connector's id only, soft-deleted rows included.
+{
+  const q = src("lib/calls/query.ts");
+  assert.equal(q.match(/connector_id/g)?.length, 1, "lib/calls/query.ts names calls.connector_id once");
+  assert.match(q, /AND c\.connector_id = \$\{connectorId\}::uuid/, "in the list's WHERE scope");
+  assert.equal(q.match(/FROM connectors/g)?.length, 1, "one connectors read");
+  assert.match(q, /SELECT id FROM connectors WHERE user_id = \$\{userId\} AND id::text = /, "the ownership check picks the id only");
+  assert.doesNotMatch(q, /client_agent_reached|clientAgentReached/, "never the reached flag");
+}
+const callsFilter = new Set(["lib/calls/query.ts"]);
 for (const f of files) {
-  if (allowed.has(f)) continue;
+  if (allowed.has(f) || callsFilter.has(f)) continue;
   const s = src(f);
   assert.doesNotMatch(s, /\bconnectors\b\s*[,}]\s*from\s*"@\/lib\/db\/schema"|\{[^}]*\bconnectors\b[^}]*\}\s*from\s*"@\/lib\/db\/schema"/, `${f} does not import the connectors table`);
   if (claimsColumn.has(f)) {
