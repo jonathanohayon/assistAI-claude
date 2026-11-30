@@ -11,6 +11,7 @@ import {
   datesWithFreeSlots,
 } from "@/lib/calendar-conflict";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, resolveAgentCallerGoogle } from "@/lib/google";
+import { bookingHoursGate, placeWindows, withPlaceLabel } from "@/lib/booking-hours-load";
 import { invalidDateError, isRealIsoDate, looksLikeIsoDate } from "@/lib/iso-date";
 import { jerusalemDateOffset } from "@/lib/tz";
 
@@ -45,8 +46,8 @@ export async function POST(req: NextRequest) {
   const parsed = await parseJsonBody<Record<string, unknown>>(req);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data && typeof parsed.data === "object" ? parsed.data : {};
-  const placed = resolvePlace(body);
-  noteIgnoredCenter("list-dates", placed);
+  const requested = resolvePlace(body);
+  noteIgnoredCenter("list-dates", requested);
   const { count, after, duration } = body as { count?: unknown; after?: unknown; duration?: unknown };
 
   const n = Math.max(LIST_DATES_MIN, Math.min(LIST_DATES_MAX, Number(count) || 3));
@@ -75,10 +76,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no read).
+  const hours = await bookingHoursGate(caller.userId, body);
+  if (hours.kind === "refuse") return NextResponse.json(hours.body, { status: hours.status });
+  const placed = withPlaceLabel(hours, requested);
+
   const first = afterDate ?? jerusalemDateOffset(1);
   const days = Array.from({ length: LIST_DATES_HORIZON_DAYS }, (_, i) => addDaysIso(first, i));
   try {
-    const found = await datesWithFreeSlots(caller.calendar, caller.calendarId, days, durationMin, n);
+    const found = await datesWithFreeSlots(caller.calendar, caller.calendarId, days, durationMin, n, placeWindows(hours));
     return NextResponse.json({
       location: placed.place.label,
       // Old-worker body only: the neutral label and the day names its texts

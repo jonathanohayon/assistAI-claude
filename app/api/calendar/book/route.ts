@@ -7,6 +7,7 @@ import { logEvent } from "@/lib/logger";
 import { phoneFields } from "@/lib/event-pii";
 import { callIdMeta } from "@/lib/call-id";
 import { atPlace, eventPlaceLine, eventTitle, noteIgnoredCenter, resolvePlace } from "@/lib/booking-place";
+import { bookingHoursGate, planDay, withPlaceLabel } from "@/lib/booking-hours-load";
 import { JERUSALEM_TZ, addMinutesJerusalem, jerusalemToUTCISO } from "@/lib/tz";
 
 export async function POST(req: NextRequest) {
@@ -31,10 +32,8 @@ export async function POST(req: NextRequest) {
   // Where (lib/booking-place.ts): a `location` from the tenant's own sheet,
   // or none. No weekday rule for either request shape; a legacy `center` key
   // is ignored. (The date itself is already a real date: parseBookingRequest.)
-  const placed = resolvePlace(body);
-  noteIgnoredCenter("book", placed);
-  const { place } = placed;
-  const placeField = { location: place.label };
+  const requested = resolvePlace(body);
+  noteIgnoredCenter("book", requested);
 
   // Refuse bookings in the past (with 5-min grace for clock skew). The agent
   // should never propose a passé créneau, but if it does, we block here.
@@ -80,6 +79,25 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no
+  // read). Closed day / outside the hours → 409 before any Google call.
+  const hours = await bookingHoursGate(caller.userId, body);
+  if (hours.kind === "refuse") return NextResponse.json(hours.body, { status: hours.status });
+  const day = planDay(hours, date, time, duration);
+  if (day.kind === "refuse") {
+    await logEvent({
+      source: "calendar",
+      event: "book_outside_hours",
+      message: `Réservation refusée : ${String(day.body.error)} (${date} ${time})`,
+      level: "warn",
+      metadata: { date, time, duration, code: day.body.error },
+    });
+    return NextResponse.json(day.body, { status: day.status });
+  }
+  const win = day.kind === "window" ? day.win : undefined;
+  const { place } = withPlaceLabel(hours, requested);
+  const placeField = { location: place.label };
+
   const endParts = addMinutesJerusalem(date, time, duration);
 
   // Deterministic overlap guard — THE rule that the prompt cannot enforce.
@@ -99,6 +117,7 @@ export async function POST(req: NextRequest) {
         caller.calendarId,
         date,
         duration,
+        win,
       );
       await logEvent({
         source: "calendar",

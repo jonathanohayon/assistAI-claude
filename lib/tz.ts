@@ -68,3 +68,42 @@ export function addMinutesJerusalem(
     time: dt.toISOString().slice(11, 16),
   };
 }
+
+/**
+ * Wall-clock date/time in time zone `tz` → UTC ISO string (DST-aware). Same
+ * algorithm as jerusalemToUTCISO with the zone as a parameter (G1: the
+ * booking-hours code takes the zone as an argument so G2 can pass the
+ * account's own zone). jerusalemToUTCISO itself is left untouched.
+ */
+export function zonedToUTCISO(date: string, time: string, tz: string): string {
+  const [Y, M, D] = date.split("-").map(Number);
+  const [h, m, s = 0] = time.split(":").map(Number);
+  const asIfUTC = Date.UTC(Y, M - 1, D, h, m, s);
+  const dtf = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const parts = Object.fromEntries(dtf.formatToParts(new Date(asIfUTC)).map((p) => [p.type, p.value]));
+  const reinterpreted = Date.UTC(
+    +parts.year,
+    +parts.month - 1,
+    +parts.day,
+    +parts.hour === 24 ? 0 : +parts.hour,
+    +parts.minute,
+    +parts.second,
+  );
+  return new Date(asIfUTC - (reinterpreted - asIfUTC)).toISOString();
+}
+
+/** Today's civil date (YYYY-MM-DD) in time zone `tz`, at epoch `nowMs`. */
+export function zonedToday(tz: string, nowMs: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(nowMs),
+  );
+}
