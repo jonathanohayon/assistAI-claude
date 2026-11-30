@@ -11,7 +11,9 @@
 //   6. the secret: "Défini" in set state, no value anywhere; Régénérer warns
 //      first (the sentence pinned to /aide's), the value only after the
 //      confirmation; "Générer" with no secret acts at once;
-//   7. the delete dialog's number line by numberKept;
+//   7. the delete dialog's number line by B7's deleteReleasesNumber (one
+//      function); V6: the saved address, the voice picker (voiceChoice), the
+//      OFF legacy card without switch or Tester;
 //   8. no per-agent engine, no editable holding line, no latency figure;
 //   9. the requests: what each action sends, writable=false sends nothing,
 //      refusals as kinds, the legacy card's acknowledgement and conversion.
@@ -33,7 +35,7 @@ import { voxAccess, type VoxAccountDeps } from "../../app/vox-site/[locale]/comp
 import { renderAgentPage, renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
 import { AgentEditor } from "../../components/vox/AgentEditor";
 import { AgentList } from "../../components/vox/AgentList";
-import { VOX_ADD_FLOW_READY, voxAgentOf, voxAgentsView, voxSetupLineOf } from "../../components/vox/agents";
+import { VOX_ADD_FLOW_READY, voxAgentOf, voxDeleteNumberKept, voxAgentsView, voxSetupLineOf } from "../../components/vox/agents";
 import { VOX_ENGINE_PER_AGENT } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -323,16 +325,51 @@ async function main() {
     assert.ok(on.includes(`<p data-regenerate-warning="true">${esc(A.agent.regenerateBody)}</p>`), `${l}: the warning in the dialog`);
     assert.ok(/<dialog class="vx-dialog"[^>]*>[\s\S]*data-regenerate-warning/.test(on), `${l}: the kit's Dialog`);
 
-    // ── 7. Delete dialog wording by numberKept ───────────────────────────
-    const agent = voxAgentOf(first);
-    const dialog = (numberKept?: boolean) =>
-      wrap(l, h(AgentEditor, { locale: l, agent, write: true, lastCallText: null, lastTestText: null, numberKept }));
+    // ── 7. Delete dialog wording by B7's deleteReleasesNumber ────────────
+    const editor = (over: Partial<ConnectorView>, props: Record<string, unknown> = {}) =>
+      wrap(l, h(AgentEditor, { locale: l, agent: voxAgentOf({ ...first, ...over }), write: true, lastCallText: null, lastTestText: null, savedUrl: null, voiceChoice: null, ...props }));
     const num = `⁦${formatPhone(first.numberE164!)}⁩`;
-    for (const [kept, line] of [[undefined, "kept"], [true, "kept"], [false, "released"]] as const) {
-      const d = dialog(kept);
-      assert.ok(d.includes(`data-delete-number="${line}"`) && d.includes(esc(A.agent[line].replace("{number}", num))), `${l}: numberKept=${kept} → ${line}`);
+    for (const [flag, line] of [[undefined, "kept"], [false, "kept"], [true, "released"]] as const) {
+      const d = editor({ deleteReleasesNumber: flag });
+      assert.ok(d.includes(`data-delete-number="${line}"`) && d.includes(esc(A.agent[line].replace("{number}", num))), `${l}: deleteReleasesNumber=${flag} → ${line}`);
     }
+    assert.equal(voxDeleteNumberKept({ deleteReleasesNumber: true }), false);
+    assert.equal(voxDeleteNumberKept({ deleteReleasesNumber: false }), true);
     assert.ok(A.agent.kept.includes("{number}") && A.agent.released.includes("{number}"));
+    assert.equal(A.agent.released, l === "fr" ? "Le numéro {number} sera libéré : il ne pourra pas être récupéré." : "The number {number} will be released: it can't be recovered.");
+
+    // ── 7b. V6: saved address, voice picker, OFF legacy card ─────────────
+    {
+      const URL_SAVED = "https://agent.example.test/voix";
+      const choice = { current: "voice-mock-2", options: [
+        { id: "voice-mock-1", number: 1, gender: "f" as const, recommended: true, sampleUrl: "/api/voice/samples/voice-mock-1/warm/fr?v=mock" },
+        { id: "voice-mock-2", number: 2, gender: "m" as const, recommended: true },
+      ] };
+      const page = await agentPage(l, first.id, { ...deps(pageFour, WRITE_ON), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice });
+      const on = editorHtml(page);
+      assert.ok(on.includes(`value="${URL_SAVED}"`), `${l}: the saved address in the field`);
+      assert.ok(!/laiss|left empty/i.test(on), `${l}: no "left empty" help`);
+      assert.equal((on.match(/<input type="radio"/g) ?? []).length, 2, `${l}: the voice picker`);
+      assert.ok(on.includes('checked="" value="2"'), `${l}: the agent's current voice checked`);
+      assert.equal((on.match(/data-listen=/g) ?? []).length, 1, `${l}: Écouter only where a sample exists`);
+      const offPage = editorHtml(await agentPage(l, first.id, { ...deps(pageFour, PROD), loadDetail: async () => ({ ...first, url: URL_SAVED, voiceConfig: null }), loadVoiceChoice: async () => choice }));
+      assert.ok(offPage.includes(`data-saved-url="true">${URL_SAVED}</span>`), `${l}: write off → the saved address as text`);
+      assert.ok(offPage.includes("data-voice-current") && !offPage.includes('type="radio"'), `${l}: write off → the voice as text`);
+      // PATCH the picked voice's id, only when it changed.
+      const r = recorder(() => ({ status: 200, body: { connector: first, page: null } }));
+      const ed = createConnectorEditor({ connector: voxAgentOf(first), writable: true, fetchImpl: r.fetchImpl, saved: { url: URL_SAVED, voiceId: "voice-mock-2" } });
+      ed.setVoice("voice-mock-2");
+      assert.equal(ed.get().dirty, false, "same voice → nothing to save");
+      ed.setVoice("voice-mock-1");
+      await ed.save();
+      assert.deepEqual(r.calls[0].body, { voiceConfig: { voiceId: "voice-mock-1" } }, "PATCH voiceConfig.voiceId");
+      // The OFF legacy card: no switch, no Tester (its writes 404).
+      const legacyOff = editor({ id: "legacy", derived: true, enabled: false, state: "off", deletable: false });
+      assert.doesNotMatch(legacyOff, /role="switch"/, `${l}: legacy off → no switch`);
+      assert.ok(!legacyOff.includes(`>${esc(A.agent.test)}</button>`), `${l}: legacy off → no Tester`);
+      const legacyOn = editor({ id: "legacy", derived: true, enabled: true, state: "online", deletable: false });
+      assert.match(legacyOn, /role="switch"/, `${l}: legacy on keeps its switch`);
+    }
 
     // ── 8. Claims ────────────────────────────────────────────────────────
     const values = flatValues(A);
@@ -435,7 +472,7 @@ async function main() {
     await ed.save();
     assert.deepEqual(r.calls[0].body, { url: "https://agent.example.test/voix", mode: "voice" });
     assert.deepEqual(ed.get().status, { kind: "saved" });
-    assert.equal(ed.get().draft.url, "", "the address is not kept on screen");
+    assert.equal(ed.get().draft.url, "https://agent.example.test/voix", "B7: the saved address stays shown");
     assert.equal(ed.get().dirty, false);
   }
   // Refusals → kinds (never the server's words).

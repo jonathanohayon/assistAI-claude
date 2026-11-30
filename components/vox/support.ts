@@ -1,9 +1,13 @@
-// The support conversation link of the vox pages: WhatsApp with a greeting
-// typed in. SAME logic as today's supportHref (components/marketing/SupportFab.tsx),
-// which the vox import guard forbids importing; a test pins the two equal.
-// The greeting is vox's own copy (it names Vox Tamara only).
-export function voxSupportHref(greeting: string): string {
-  const rawPhone = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "972585001007";
-  const phone = rawPhone.replace(/[^\d]/g, "");
-  return `https://wa.me/${phone}?text=${encodeURIComponent(greeting)}`;
+// The ONE support contact of the vox pages: an e-mail (VP, 01/12). No
+// messaging-app link on vox: that sender is shared by every site, so a vox
+// link would reach the reception number.
+// VOX_SUPPORT_EMAIL stays null until the mailbox exists (a launch gate):
+// with null, voxSupportHref answers null and the pages render their
+// sentence WITHOUT a link, never a placeholder address.
+export const VOX_SUPPORT_EMAIL: string | null = null;
+
+/** A mailto: link with a subject, or null while no address is set. */
+export function voxSupportHref(subject: string, email: string | null = VOX_SUPPORT_EMAIL): string | null {
+  if (!email) return null;
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
 }

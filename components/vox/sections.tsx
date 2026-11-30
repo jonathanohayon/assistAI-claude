@@ -27,6 +27,16 @@ import { SpecimenChoice, SpecimenField, SpecimenNumber, Steps } from "./Steps";
 import { voxSupportHref } from "./support";
 
 type T = ReturnType<typeof voxT>;
+
+/** The support e-mail link, or nothing while no address is set (components/vox/support.ts). */
+function supportLink(t: T) {
+  const href = voxSupportHref(t("activate.greeting"));
+  return href ? (
+    <a className="vx-lnk" href={href} data-support>
+      {t("activate.email")}
+    </a>
+  ) : null;
+}
 type Props = { locale: VoxLocale; n: number; flush?: boolean };
 
 /** Anchors, shared by the pages and the links that point at them. */
@@ -401,9 +411,7 @@ export function PricingSection({ locale, tabl, pricing, ordersOn }: { locale: Vo
           {/* Activation while online payment is closed: today's billing words (DashboardBilling.checkoutClosed). */}
           <div className="vx-activate">
             <p className="vx-note">{t("activate.text")}</p>
-            <a className="vx-lnk" href={voxSupportHref(t("activate.greeting"))} target="_blank" rel="noopener noreferrer">
-              {t("activate.whatsapp")}
-            </a>
+            {supportLink(t)}
           </div>
         </div>
       </div>

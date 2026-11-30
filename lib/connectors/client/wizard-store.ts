@@ -103,13 +103,16 @@ export type WizardInput = {
   allowedPorts: readonly number[];
   /** The voices the customer may pick (the first is the default). */
   voiceIds: readonly string[];
+  /** The voice the account's calls use now (the server's voiceChoice.current); null = none in the list. */
+  initialVoiceId?: string | null;
   fetchImpl: FetchLike;
   /** A new idempotency key (default: crypto.randomUUID). */
   newKey?: () => string;
   /** The pause before an automatic retry of a claim still in progress (default 1500 ms; tests pass 0). */
   retryDelayMs?: number;
   /** Resume an agent left before its number: straight to step 3. */
-  resume?: { id: string; name: string; mode: ConnectorMode };
+  /** `url`: B7's saved address, shown in the field (absent = kept, not read). */
+  resume?: { id: string; name: string; mode: ConnectorMode; url?: string };
 };
 
 const freshNumber = (): NumberState => ({
@@ -133,20 +136,28 @@ export function detailsProblem(d: WizardDraft, o: { allowedPorts: readonly numbe
     const u = wizardUrlProblem(d.url, o.allowedPorts);
     if (u) return { field: "url", reason: u };
   }
-  if (!o.voiceIds.includes(d.voiceId)) return { field: "voice", reason: "invalid" };
+  // "" = no pick: the agent keeps the account's voice.
+  if (d.voiceId !== "" && !o.voiceIds.includes(d.voiceId)) return { field: "voice", reason: "invalid" };
   return null;
 }
 
-const bodyOf = (d: WizardDraft): CreateBody => ({ name: d.name.trim(), url: d.url.trim(), mode: d.mode, voiceConfig: { voiceId: d.voiceId } });
+/** The create body; the voice only when it differs from the account's current one. */
+const bodyOf = (d: WizardDraft, initialVoiceId = ""): CreateBody => ({
+  name: d.name.trim(),
+  url: d.url.trim(),
+  mode: d.mode,
+  ...(d.voiceId && d.voiceId !== initialVoiceId ? { voiceConfig: { voiceId: d.voiceId } } : {}),
+});
 
 /** Only what changed since the last write; null = nothing to send. */
-export function updateBodyOf(saved: CreateBody, d: WizardDraft): UpdateBody | null {
-  const next = bodyOf(d);
+export function updateBodyOf(saved: CreateBody, d: WizardDraft, initialVoiceId = ""): UpdateBody | null {
+  const next = bodyOf(d, initialVoiceId);
   const body: UpdateBody = {};
   if (next.name !== saved.name) body.name = next.name;
   if (next.url !== "" && next.url !== saved.url) body.url = next.url;
   if (next.mode !== saved.mode) body.mode = next.mode;
-  if (next.voiceConfig.voiceId !== saved.voiceConfig.voiceId) body.voiceConfig = next.voiceConfig;
+  const savedVoice = saved.voiceConfig?.voiceId ?? initialVoiceId;
+  if (d.voiceId && d.voiceId !== savedVoice) body.voiceConfig = { voiceId: d.voiceId };
   return Object.keys(body).length ? body : null;
 }
 
@@ -160,22 +171,23 @@ const formProblem = (refused: CreateRefusal, fields: string[]): DetailsProblem =
 
 export function createWizard(input: WizardInput) {
   const { writable, numbersOpen, allowedPorts, voiceIds } = input;
+  const initialVoiceId = input.initialVoiceId && voiceIds.includes(input.initialVoiceId) ? input.initialVoiceId : "";
   const req = wizardRequests(input.fetchImpl);
   const tests = connectorRequests(input.fetchImpl);
   const newKey = input.newKey ?? (() => crypto.randomUUID());
   const retryDelayMs = input.retryDelayMs ?? 1500;
   const resume = input.resume;
-  // A resumed agent: its voice is not read back (no read route returns it);
-  // the picker starts on the default and only a CHANGE is sent.
-  let saved: CreateBody | null = resume ? { name: resume.name, url: "", mode: resume.mode, voiceConfig: { voiceId: voiceIds[0] ?? "" } } : null;
+  // A resumed agent: the server hands its own voiceChoice (initialVoiceId =
+  // its current voice); only a CHANGE is sent.
+  let saved: CreateBody | null = resume ? { name: resume.name, url: resume.url ?? "", mode: resume.mode } : null;
   let state: WizardState = {
     step: resume ? "number" : "details",
-    draft: { name: resume?.name ?? "", url: "", mode: resume?.mode ?? "lead", voiceId: voiceIds[0] ?? "" },
+    draft: { name: resume?.name ?? "", url: resume?.url ?? "", mode: resume?.mode ?? "lead", voiceId: initialVoiceId },
     problem: null,
     busy: false,
     connector: resume ? { id: resume.id } : null,
     secret: null,
-    urlKept: !!resume,
+    urlKept: !!resume && !resume.url,
     test: null,
     number: freshNumber(),
   };
@@ -253,7 +265,7 @@ export function createWizard(input: WizardInput) {
       if (problem) return set({ problem });
       if (!state.connector) {
         set({ busy: true, problem: null });
-        const body = bodyOf(state.draft);
+        const body = bodyOf(state.draft, initialVoiceId);
         const r = await req.create(body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
         if (!r.connector) return set({ busy: false, problem: { field: "form", reason: "generic" } });
@@ -263,12 +275,12 @@ export function createWizard(input: WizardInput) {
         if (!r.generatedSecret) goTo("test");
         return;
       }
-      const body = saved ? updateBodyOf(saved, state.draft) : null;
+      const body = saved ? updateBodyOf(saved, state.draft, initialVoiceId) : null;
       if (body) {
         set({ busy: true, problem: null });
         const r = await req.update(state.connector.id, body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
-        saved = { ...saved!, ...body, url: body.url ?? saved!.url, voiceConfig: body.voiceConfig ?? saved!.voiceConfig };
+        saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
         set({ busy: false });
       }
       goTo("test");

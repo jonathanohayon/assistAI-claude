@@ -9,6 +9,7 @@ import { TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { voxSupportHref } from "@/components/vox/support";
+import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
 
 import { requireVox } from "../guard";
@@ -67,7 +68,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {back}
       {head}
       <div className="vx-wrap vx-account__wrap">
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportHref={voxSupportHref(t("activate.greeting"))} availableVoiceIds={w.availableVoiceIds} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportHref={voxSupportHref(t("activate.greeting"))} voiceChoice={w.voiceChoice} />
       </div>
     </>
   );
@@ -76,9 +77,14 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
 export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, access } = await loadVoxAccount(l, deps);
+  const { view, access, userId } = await loadVoxAccount(l, deps);
   const agent = view.agents.find((a) => a.id === id);
   if (!agent) notFound();
+  // B7 + #483, read on the server: the saved address and this agent's voice choice.
+  const [detail, choice] = await Promise.all([
+    deps.loadDetail ? deps.loadDetail(userId, agent.id) : null,
+    deps.loadVoiceChoice ? deps.loadVoiceChoice(userId, agent.derived ? null : agent.id) : null,
+  ]);
   return (
     <>
       <div className="vx-wrap vx-account__back">
@@ -92,6 +98,8 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           write={access.write}
           lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l) : null}
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l) : null}
+          savedUrl={detail?.url ? detail.url : null}
+          voiceChoice={voxVoiceChoiceView(choice)}
         />
       </div>
     </>

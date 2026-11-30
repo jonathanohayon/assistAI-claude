@@ -46,6 +46,8 @@ export type VoxAgent = {
   enabled: boolean;
   secretSet: boolean;
   deletable: boolean;
+  /** B7: deleting this agent releases its number (bought through a claim). Absent = false. */
+  deleteReleasesNumber: boolean;
   lastCallAt: string | null;
   lastTestAt: string | null;
   lastTestOk: boolean | null;
@@ -76,6 +78,7 @@ export function voxAgentOf(c: ConnectorView): VoxAgent {
     secretSet: c.secretSet,
     // The server's one rule (#444); the derived card never.
     deletable: !c.derived && c.deletable === true,
+    deleteReleasesNumber: c.deleteReleasesNumber === true,
     lastCallAt: c.lastCallAt,
     lastTestAt: c.lastTestAt,
     lastTestOk: c.lastTestOk,
@@ -140,4 +143,13 @@ export function voxAgentsView(page: ConnectorsPageView, access: VoxAccess, ready
     add: addOf(page, access, ready),
     readOnly: !access.write,
   };
+}
+
+/**
+ * The delete dialog's number line, from the server's flag ONLY (B7
+ * deleteReleasesNumber; the DELETE's numberKept = !deleteReleasesNumber):
+ * released → "sera libéré", else "reste sur votre compte". Never guessed.
+ */
+export function voxDeleteNumberKept(a: Pick<VoxAgent, "deleteReleasesNumber">): boolean {
+  return !a.deleteReleasesNumber;
 }

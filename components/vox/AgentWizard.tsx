@@ -16,7 +16,7 @@
 //     store's one idempotency key per attempt), then the number big in mono
 //     and "Appelez-le" (tel:). Numbers closed → one neutral line.
 // Every refusal is one sentence from the copy, by kind: never a raw code.
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 import { useWizard } from "@/lib/connectors/client/use-wizard";
@@ -24,7 +24,6 @@ import { WIZARD_STEPS, type DetailsProblem, type WizardStep } from "@/lib/connec
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
-import { createSamplesList, type SamplesState } from "@/lib/voice/samples-client";
 
 import { Button, TextLink } from "./Button";
 import { Input, Select } from "./Field";
@@ -33,7 +32,8 @@ import { NumberCopy } from "./NumberCopy";
 import { Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
-import { VOX_VOICE_STYLE, voxPickableVoices } from "./voices";
+import { VoicePicker } from "./VoicePicker";
+import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
 export type AgentWizardProps = {
   locale: VoxLocale;
@@ -42,33 +42,27 @@ export type AgentWizardProps = {
   /** lib/net/safe-url.ts ALLOWED_PORTS (read on the server). */
   allowedPorts: readonly number[];
   /** An agent left before its number: straight to step 3. */
-  resume: { id: string; name: string; mode: ConnectorMode } | null;
-  /** The vox support conversation (components/vox/support.ts), built on the server. */
-  supportHref: string;
-  /** The voiceIds this account may use, from the server (undefined today: all six). */
-  availableVoiceIds?: readonly string[];
+  resume: { id: string; name: string; mode: ConnectorMode; url?: string } | null;
+  /** The vox support e-mail link (components/vox/support.ts), null while no address is set: no link. */
+  supportHref: string | null;
+  /** The server's voiceChoice (the account's, or the resumed agent's own); null = no picker. */
+  voiceChoice: VoxVoiceChoice | null;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
-const SAMPLES_SERVER: SamplesState = { byKey: new Map(), loaded: false };
 
 function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): string | null {
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportHref, availableVoiceIds }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportHref, voiceChoice }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
-  // The voices offered: ONE function decides (components/vox/voices.ts).
-  const [voices] = useState(() => voxPickableVoices(availableVoiceIds));
-  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds: voices.map((v) => v.id), resume: resume ?? undefined });
+  // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
+  const voiceIds = voxPickableVoices(voiceChoice).map((v) => v.id);
+  const w = useWizard({ writable: true, numbersOpen, allowedPorts, voiceIds, initialVoiceId: voiceChoice?.current ?? null, resume: resume ?? undefined });
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
-  const [samples] = useState(() => createSamplesList());
-  useSyncExternalStore(samples.subscribe, samples.get, () => SAMPLES_SERVER);
-  useEffect(() => {
-    void samples.load();
-  }, [samples]);
   // A resumed agent: the first proposal on arrival.
   const { propose } = w;
   useEffect(() => {
@@ -86,10 +80,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   const ports = t("account.wizard.details.ports", { first: String(allowedPorts[0]), second: String(allowedPorts[1] ?? allowedPorts[0]) });
   const index = WIZARD_STEPS.indexOf(w.step);
   const stepTitle = (s: WizardStep) => t(`account.wizard.steps.${s}`);
-  const voiceLabel = (id: string) => {
-    const v = voices.find((o) => o.id === id)!;
-    return t("account.wizard.details.voiceOption", { n: v.number, gender: t(`account.wizard.details.gender.${v.gender}`) });
-  };
 
   const err = (field: DetailsProblem["field"]) => {
     const k = problemKey(w.problem, field);
@@ -163,48 +153,18 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               {t("account.wizard.details.roleHelp")}
             </p>
           </PanelRow>
+          {voiceChoice && voiceIds.length ? (
           <PanelRow label={<span id={`${ids}-voice-label`}>{t("account.wizard.details.voice")}</span>}>
-            <div
-              role="radiogroup"
-              className="vx-voices"
-              aria-labelledby={`${ids}-voice-label`}
-              aria-describedby={`${ids}-voice-help ${ids}-voice-later${voiceErr ? ` ${ids}-voice-err` : ""}`}
-              aria-invalid={voiceErr ? true : undefined}
-            >
-              {voices.map((v) => {
-                const sample = samples.sampleFor(v.id, VOX_VOICE_STYLE, locale);
-                return (
-                  <div className="vx-voices__row" key={v.id} data-voice={v.number}>
-                    <label className="vx-voices__choice">
-                      <input
-                        type="radio"
-                        name={`${ids}-voice`}
-                        value={String(v.number)}
-                        checked={w.draft.voiceId === v.id}
-                        disabled={locked}
-                        onChange={() => w.setVoice(v.id)}
-                      />
-                      <span>{voiceLabel(v.id)}</span>
-                    </label>
-                    {sample ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        aria-label={t("account.wizard.details.listenLabel", { n: v.number })}
-                        onClick={() => {
-                          const audio = new Audio(sample);
-                          audio.addEventListener("error", () => samples.markMissing(sample), { once: true });
-                          void audio.play().catch(() => undefined);
-                        }}
-                        data-listen={v.number}
-                      >
-                        {t("account.wizard.details.listen")}
-                      </Button>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
+            <VoicePicker
+              idPrefix={ids}
+              choice={voiceChoice}
+              value={w.draft.voiceId}
+              onChange={w.setVoice}
+              disabled={locked}
+              labelledBy={`${ids}-voice-label`}
+              describedBy={`${ids}-voice-help ${ids}-voice-later${voiceErr ? ` ${ids}-voice-err` : ""}`}
+              invalid={!!voiceErr}
+            />
             <p className="vx-field__help" id={`${ids}-voice-help`}>
               {t("account.wizard.details.voiceHelp")}
             </p>
@@ -217,6 +177,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               </p>
             ) : null}
           </PanelRow>
+          ) : null}
           {w.secret ? (
             <PanelRow label={t("account.wizard.details.secret")}>
               <p className="vx-wizard__note" data-created>
@@ -348,11 +309,11 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               <p className={n.claimError ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-claim-error={n.claimError ?? ""}>
                 {claimLine}
               </p>
-              {n.claimError === "number_wrong_site" ? (
+              {n.claimError === "number_wrong_site" && supportHref ? (
                 // This account can't take a number here: no retry, only the way to reach us.
                 <p className="vx-editor__line" data-support>
-                  <a className="vx-lnk" href={supportHref} target="_blank" rel="noopener noreferrer">
-                    {t("activate.whatsapp")}
+                  <a className="vx-lnk" href={supportHref}>
+                    {t("activate.email")}
                   </a>
                 </p>
               ) : null}

@@ -134,7 +134,8 @@ export const CLAIM_BLOCKING: readonly ClaimRefusal[] = [
   "account_inactive",
 ];
 
-export type CreateBody = { name: string; url: string; mode: ConnectorMode; voiceConfig: { voiceId: string } };
+/** voiceConfig only when the customer picked a voice other than the account's current one (absent = the account's voice). */
+export type CreateBody = { name: string; url: string; mode: ConnectorMode; voiceConfig?: { voiceId: string } };
 export type UpdateBody = Partial<CreateBody>;
 
 export type CreateResult =

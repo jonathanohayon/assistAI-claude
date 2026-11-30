@@ -1,41 +1,39 @@
-// V6: the voices a vox customer may pick for ONE agent (the wizard's
-// "Choisissez la voix"). Pure and client-safe: built only from the
-// tenant-safe subset of the Voice brick (lib/voice/public.ts), never from
-// lib/voice/catalogue.ts (server-side, it holds the engines' real names).
-//   - the six recommended voices (RECOMMENDED_VOICE_IDS: 3 female + 3 male,
-//     interleaved), the same ones the samples exist for (GET
-//     /api/voice/samples, "warm" only for a customer);
-//   - each shown as "Voix N" (VOICE_ORDER position, the receptionist
-//     dashboard's numbering) + its gender: never a supplier voice name;
-//   - the engine is the account's (never chosen per agent), and the style
-//     stays "warm" (STYLE_SELECTOR_TENANT_VISIBLE is false): only voiceId is
-//     sent, and B4's write keeps every admin-only voice field out of a
-//     customer's reach (lib/voice/store.ts planVoiceWrite).
-import { RECOMMENDED_VOICE_IDS, VOICE_GENDER, VOICE_ORDER, type VoiceGender } from "@/lib/voice/public";
+// V6: the voices a vox customer may pick for ONE agent, ALWAYS the server's
+// voiceChoice (#483: GET …/connectors/voice-choice for the wizard, the
+// connector's own in GET …/connectors/[id]): our ids, "Voix N" numbers and
+// genders, on the engine the calls really run on, never an engine or an
+// engine voice name. Pure and client-safe (type import only).
+//   - voxVoiceChoiceView: the explicit projection the server hands the page
+//     (field by field: nothing else of the server's object travels);
+//   - voxPickableVoices: the ONE decision of what the picker lists (the
+//     recommended options, plus the current one when it isn't one of them),
+//     in the server's order, each keeping its number;
+//   - "Écouter" plays ONLY the option's own sampleUrl (a recording of that
+//     engine's voice, same-origin): never another key, never another engine.
+import type { TenantVoiceChoice } from "@/lib/voice/choice";
 
-export type VoxVoiceOption = { id: string; number: number; gender: VoiceGender };
+export type VoxVoiceOption = { id: string; number: number; gender: "f" | "m"; recommended: boolean; sampleUrl?: string };
+export type VoxVoiceChoice = { current: string | null; options: VoxVoiceOption[] };
 
-export const VOX_VOICE_OPTIONS: readonly VoxVoiceOption[] = RECOMMENDED_VOICE_IDS.map((id) => ({
-  id,
-  number: (VOICE_ORDER as readonly string[]).indexOf(id) + 1,
-  gender: VOICE_GENDER[id] ?? "f",
-}));
-
-/**
- * The voices a customer may pick, ONE decision for the whole vox tree (the
- * wizard draws exactly this list, and its checks accept exactly these ids).
- * `available`: the voiceIds the server says THIS account may use (a plain
- * list, never an engine name; the contract comes later). Given and not empty
- * → only those, in catalogue order, each keeping its "Voix N"; an id outside
- * the catalogue is ignored. Absent or empty → all six.
- */
-export function voxPickableVoices(available?: readonly string[]): readonly VoxVoiceOption[] {
-  if (!available || available.length === 0) return VOX_VOICE_OPTIONS;
-  const picked = VOX_VOICE_OPTIONS.filter((v) => available.includes(v.id));
-  return picked.length ? picked : VOX_VOICE_OPTIONS;
+/** Server side: the voiceChoice as the page may receive it. null stays null (no picker). */
+export function voxVoiceChoiceView(choice: TenantVoiceChoice | null | undefined): VoxVoiceChoice | null {
+  if (!choice) return null;
+  return {
+    current: choice.current,
+    options: choice.options.map((o) => ({
+      id: o.id,
+      number: o.number,
+      gender: o.gender === "m" ? "m" : "f",
+      recommended: o.recommended,
+      // Only a same-origin path: the vox CSP allows nothing else.
+      ...(typeof o.sampleUrl === "string" && o.sampleUrl.startsWith("/") && !o.sampleUrl.startsWith("//") ? { sampleUrl: o.sampleUrl } : {}),
+    })),
+  };
 }
 
-export const VOX_VOICE_IDS: readonly string[] = voxPickableVoices().map((v) => v.id);
-
-/** The only style a customer hears and gets (samples are listed per style). */
-export const VOX_VOICE_STYLE = "warm";
+/** The options the picker lists: recommended first-class, plus the current one; never empty when options exist. */
+export function voxPickableVoices(choice: VoxVoiceChoice | null): readonly VoxVoiceOption[] {
+  if (!choice || choice.options.length === 0) return [];
+  const listed = choice.options.filter((o) => o.recommended || o.id === choice.current);
+  return listed.length ? listed : choice.options;
+}

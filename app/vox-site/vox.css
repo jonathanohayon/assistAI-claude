@@ -2187,6 +2187,12 @@
     align-items: center;
     min-height: var(--vx-hit);
   }
+  /* The agent page's saved address, read-only: mono, never overflowing. */
+  .vx-editor__url {
+    font-family: var(--vx-font-mono);
+    overflow-wrap: anywhere;
+    unicode-bidi: isolate;
+  }
   /* The voice list: one row per voice (a radio, its "Écouter" when a sample exists). */
   .vx-voices {
     display: grid;

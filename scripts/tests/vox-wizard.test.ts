@@ -41,7 +41,8 @@ import { AgentWizard } from "../../components/vox/AgentWizard";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
-import { VOX_VOICE_IDS, VOX_VOICE_OPTIONS, voxPickableVoices } from "../../components/vox/voices";
+import { voxPickableVoices, voxVoiceChoiceView, type VoxVoiceChoice } from "../../components/vox/voices";
+import type { TenantVoiceChoice } from "../../lib/voice/choice";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import {
   claimRefusal,
@@ -97,8 +98,27 @@ const pageOf = (connectors: ConnectorView[], canAdd: ConnectorsPageView["canAdd"
   canAdd,
   legacyConversion: { willConvert: false, numberE164: null },
 });
-function deps(page: ConnectorsPageView | null, env: Record<string, string | undefined>, o: { userId?: string | null; admin?: boolean } = {}): VoxAccountDeps {
-  return { userId: async () => (o.userId === undefined ? "user-mock" : o.userId), isAdmin: async () => o.admin === true, loadPage: async () => page, env };
+const SAMPLE = "/api/voice/samples/voice-mock-1/warm/fr?v=mock";
+const TENANT_CHOICE: TenantVoiceChoice = {
+  current: "voice-mock-9",
+  options: [
+    { id: "voice-mock-1", number: 1, gender: "f", recommended: true, sampleUrl: SAMPLE },
+    { id: "voice-mock-2", number: 2, gender: "m", recommended: true },
+    { id: "voice-mock-3", number: 3, gender: "f", recommended: true, sampleUrl: "https://elsewhere.example.test/a.wav" },
+    { id: "voice-mock-8", number: 8, gender: "m", recommended: false },
+    { id: "voice-mock-9", number: 9, gender: "f", recommended: false },
+  ],
+};
+const CHOICE: VoxVoiceChoice = voxVoiceChoiceView(TENANT_CHOICE)!;
+const VOICE_IDS = voxPickableVoices(CHOICE).map((v) => v.id);
+function deps(page: ConnectorsPageView | null, env: Record<string, string | undefined>, o: { userId?: string | null; admin?: boolean; choice?: TenantVoiceChoice | null } = {}): VoxAccountDeps {
+  return {
+    userId: async () => (o.userId === undefined ? "user-mock" : o.userId),
+    isAdmin: async () => o.admin === true,
+    loadPage: async () => page,
+    loadVoiceChoice: async () => (o.choice === undefined ? TENANT_CHOICE : o.choice),
+    env,
+  };
 }
 const PROD = { CLIENT_AGENT: "all", CAMPAIGN_DISPATCH: "dry" };
 const WRITE_ON = { ...PROD, CONNECTORS_WRITE: "on" };
@@ -156,7 +176,8 @@ const input = (f: ReturnType<typeof fakeServer>, over: Partial<WizardInput> = {}
   writable: true,
   numbersOpen: true,
   allowedPorts: ALLOWED_PORTS,
-  voiceIds: VOX_VOICE_IDS,
+  voiceIds: VOICE_IDS,
+  initialVoiceId: CHOICE.current,
   fetchImpl: f.fetchImpl,
   newKey: () => `key-${++keys}`,
   retryDelayMs: 0,
@@ -205,7 +226,8 @@ async function main() {
     assert.ok(on.includes('aria-current="step"') && (on.match(/aria-current="step"/g) ?? []).length === 1, `${l}: one current step`);
     assert.equal((on.match(/<input\b(?![^>]*type="radio")/g) ?? []).length, 2, `${l}: name + address`);
     assert.equal((on.match(/<select\b/g) ?? []).length, 1, `${l}: the role`);
-    assert.equal((on.match(/<input type="radio"/g) ?? []).length, 6, `${l}: six voices`);
+    assert.equal((on.match(/<input type="radio"/g) ?? []).length, 4, `${l}: the server's recommended voices + the current one`);
+    assert.ok(on.includes('checked="" value="9"'), `${l}: the account's current voice is checked`);
     assert.ok(on.includes(esc(A.wizard.details.voiceLater)), `${l}: "you can change the voice later"`);
     assert.ok(on.includes(`data-next="details"`) && !on.includes("data-claim") && !on.includes("tel:"), `${l}: nothing to claim on step 1`);
     assert.ok(on.includes(esc(A.wizard.details.urlHelp.replace("{ports}", A.wizard.details.ports.replace("{first}", "443").replace("{second}", "8443")))), `${l}: the server's ports in the help`);
@@ -261,7 +283,7 @@ async function main() {
     "lib/connectors/client/wizard-requests.ts",
     "lib/connectors/client/wizard-url.ts",
     "lib/connectors/client/use-wizard.ts",
-    "lib/voice/samples-client.ts",
+    "components/vox/VoicePicker.tsx",
   ];
   for (const f of CLIENT_FILES) {
     assert.doesNotMatch(code(f), /CONNECTORS_WRITE|CONNECTOR_NUMBERS|CLIENT_AGENT|PRODUCT_ORDERS|process\.env|write-switch|numbers-switch|client-agent-switch|safe-url|voice\/catalogue/, `${f}: no switch read, no server module`);
@@ -289,11 +311,12 @@ async function main() {
     if (!server.ok && want) assert.equal(server.code === "invalid_url" ? "invalid" : server.code, want, `same reason for ${url}`);
   }
   assert.equal(wizardUrlProblem("  ", ALLOWED_PORTS), "empty");
-  const base = { name: "a", url: "https://agent.example.test", mode: "lead" as const, voiceId: VOX_VOICE_IDS[0] };
-  const opts = { allowedPorts: ALLOWED_PORTS, voiceIds: VOX_VOICE_IDS, urlKept: false };
+  const base = { name: "a", url: "https://agent.example.test", mode: "lead" as const, voiceId: VOICE_IDS[0] };
+  const opts = { allowedPorts: ALLOWED_PORTS, voiceIds: VOICE_IDS, urlKept: false };
+  assert.equal(detailsProblem({ ...base, voiceId: "" }, opts), null, "no pick = the account's voice");
   assert.deepEqual(detailsProblem({ ...base, name: " " }, opts), { field: "name", reason: "empty" });
   assert.deepEqual(detailsProblem({ ...base, name: "x".repeat(81) }, opts), { field: "name", reason: "too_long" });
-  assert.deepEqual(detailsProblem({ ...base, voiceId: "onyx" }, opts), { field: "voice", reason: "invalid" });
+  assert.deepEqual(detailsProblem({ ...base, voiceId: "voice-mock-8" }, opts), { field: "voice", reason: "invalid" }, "a voice the picker doesn't list");
   assert.deepEqual(detailsProblem({ ...base, url: "" }, { ...opts, urlKept: true }), null, "a resumed agent keeps its address");
 
   // 3b. Step 1: nothing sent on a bad field; the create carries NO number; the secret once.
@@ -307,11 +330,11 @@ async function main() {
     assert.equal(f.calls.length, 0, "a client-side problem sends nothing");
     w.setUrl("https://agent.example.test/tamara");
     w.setMode("voice");
-    w.setVoice("cedar");
+    w.setVoice("voice-mock-2");
     // A double click on Continuer: ONE create.
     await Promise.all([w.submitDetails(), w.submitDetails()]);
     assert.equal(f.of("create").length, 1, "double click → one create");
-    assert.deepEqual(f.of("create")[0].body, { name: "agent-commandes", url: "https://agent.example.test/tamara", mode: "voice", voiceConfig: { voiceId: "cedar" } });
+    assert.deepEqual(f.of("create")[0].body, { name: "agent-commandes", url: "https://agent.example.test/tamara", mode: "voice", voiceConfig: { voiceId: "voice-mock-2" } });
     assert.ok(!("phoneNumberId" in f.of("create")[0].body!), "the create carries no number (VP: test before the number)");
     assert.equal(w.get().step, "details", "the secret holds step 1");
     assert.equal(w.get().secret, SECRET, "the secret, once");
@@ -331,9 +354,19 @@ async function main() {
     assert.equal(f.of("create").length, 1, "never a second create");
     assert.deepEqual(f.of("update")[0], { url: "/api/dashboard/connectors/11111111-1111-4111-8111-111111111111", method: "PATCH", body: { name: "devis-atelier" } });
   }
+  // 3b'. The voice: the account's current one by default → NO voiceConfig (the agent uses the account's voice).
+  {
+    const f = fakeServer({ create: () => CREATED() });
+    const w = createWizard(input(f));
+    assert.equal(w.get().draft.voiceId, CHOICE.current, "starts on the account's current voice");
+    w.setName("a");
+    w.setUrl("https://agent.example.test");
+    await w.submitDetails();
+    assert.ok(!("voiceConfig" in f.of("create")[0].body!), "unchanged voice → no voiceConfig");
+  }
   // 3c. The secret renders as SecretField "revealed" with the kit's one-time line (rendered from the kit).
   {
-    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: "https://wa.me/0?text=mock" }));
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
     assert.ok(!html.includes("whsec") && !html.includes('data-state="revealed"'), "no secret before the create");
     assert.match(code("components/vox/AgentWizard.tsx"), /<SecretField state="revealed" label=\{[^}]+\} value=\{w\.secret\}/, "the secret goes through SecretField revealed");
   }
@@ -578,7 +611,7 @@ async function main() {
       await w.propose();
       await w.claim();
       assert.equal(f.calls.length, before, "number_wrong_site → no retry, no other proposal");
-      assert.match(code("components/vox/AgentWizard.tsx"), /n\.claimError === "number_wrong_site" \? \([\s\S]{0,200}data-support[\s\S]{0,120}href=\{supportHref\}/, "the support link after number_wrong_site");
+      assert.match(code("components/vox/AgentWizard.tsx"), /n\.claimError === "number_wrong_site" && supportHref \? \([\s\S]{0,200}data-support[\s\S]{0,120}href=\{supportHref\}/, "the support link after number_wrong_site, only with an address");
       for (const l of VOX_LOCALES) {
         const W = VOX_MESSAGES[l].Vox.account.wizard;
         assert.doesNotMatch(W.number.claim.number_wrong_site, /autre|another|réessayez|try again/i, `${l}: wrong site never invites a retry`);
@@ -645,31 +678,40 @@ async function main() {
       assert.doesNotMatch(v, /latence|latency|\bms\b|secondes?|seconds?/i, `${l}: no latency: ${v}`);
     }
     assert.ok(perAgentEngineClaim("Le moteur se choisit par agent."), "checker sanity: a per-agent engine claim is caught");
-    const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: "https://wa.me/0?text=mock" }));
+    const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
     assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);
-    for (const v of VOX_VOICE_OPTIONS) {
+    for (const v of voxPickableVoices(CHOICE)) {
       const label = W.details.voiceOption.replace("{n}", String(v.number)).replace("{gender}", W.details.gender[v.gender]);
       const row = html.split(`data-voice="${v.number}"`)[1]?.split('class="vx-voices__row"')[0] ?? "";
       assert.ok(row.includes(`<span>${esc(label)}</span>`) && row.includes(`value="${v.number}"`), `${l}: voice row ${label}`);
     }
+    assert.ok(!html.includes("voice-mock"), `${l}: the ids stay in memory (the radio's value is the number)`);
   }
-  assert.deepEqual(VOX_VOICE_OPTIONS.map((v) => v.number), [1, 2, 3, 7, 4, 11], "the six recommended voices, numbered as the receptionist's");
-  // The one seam: voxPickableVoices(available?).
-  assert.equal(voxPickableVoices().length, 6, "absent → six");
-  assert.equal(voxPickableVoices([]).length, 6, "empty → six");
-  assert.deepEqual(voxPickableVoices(["ash", "cedar"]).map((v) => [v.id, v.number]), [["cedar", 2], ["ash", 11]], "a subset → only those, catalogue order, numbers unchanged");
-  assert.deepEqual(voxPickableVoices(["cedar", "onyx", "not-a-voice"]).map((v) => v.id), ["cedar"], "unknown ids ignored");
-  assert.equal(voxPickableVoices(["not-a-voice"]).length, 6, "nothing known → six (never an empty picker)");
+  // voxVoiceChoiceView: field by field; a sample only as a same-origin path.
+  assert.deepEqual(Object.keys(CHOICE.options[0]).sort(), ["gender", "id", "number", "recommended", "sampleUrl"]);
+  assert.equal(CHOICE.options[0].sampleUrl, SAMPLE, "the call engine's own sample, as the server gave it");
+  assert.equal(CHOICE.options[2].sampleUrl, undefined, "another host's sample is dropped (the CSP allows none)");
+  assert.equal(voxVoiceChoiceView(null), null);
+  // voxPickableVoices: the server's options ALWAYS; recommended + current, server order, numbers unchanged.
+  assert.deepEqual(voxPickableVoices(CHOICE).map((v) => [v.id, v.number]), [["voice-mock-1", 1], ["voice-mock-2", 2], ["voice-mock-3", 3], ["voice-mock-9", 9]]);
+  assert.deepEqual(voxPickableVoices(null), [], "no choice → no picker");
+  assert.deepEqual(voxPickableVoices({ current: null, options: [] }), [], "no options → no picker");
+  assert.equal(voxPickableVoices({ current: null, options: [{ id: "x", number: 5, gender: "m", recommended: false }] }).length, 1, "none recommended → every option (never empty)");
   {
-    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: "https://wa.me/0?text=mock", availableVoiceIds: ["sage", "cedar"] }));
-    assert.equal((html.match(/<input type="radio"/g) ?? []).length, 2, "the wizard draws the seam's list");
-    assert.ok(html.indexOf('data-voice="2"') < html.indexOf('data-voice="4"'), "catalogue order");
-    assert.doesNotMatch(code("components/vox/AgentWizard.tsx"), /VOX_VOICE_OPTIONS|VOX_VOICE_IDS/, "the wizard reads voices only through voxPickableVoices");
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+    // Écouter ONLY where the option carries its own sampleUrl: never a lookup by id, never another engine's.
+    assert.equal((html.match(/data-listen=/g) ?? []).length, 1, "one sample → one Écouter");
+    assert.ok(html.includes('data-listen="1"'), "on the voice that has it");
+    assert.doesNotMatch(code("components/vox/VoicePicker.tsx"), /sampleFor|samples-client|\/api\/voice\/samples/, "no fallback lookup");
+    assert.match(code("components/vox/VoicePicker.tsx"), /new Audio\(v\.sampleUrl\)/, "plays the option's own sampleUrl");
+    const none = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: null }));
+    assert.ok(!none.includes('type="radio"') && !none.includes("data-voice-later"), "no voiceChoice → no picker at all");
+    for (const f of ["components/vox/AgentWizard.tsx", "components/vox/AgentEditor.tsx"]) {
+      assert.match(code(f), /voxPickableVoices\(voiceChoice\)/, `${f}: voices only through voxPickableVoices(voiceChoice)`);
+    }
   }
-  assert.deepEqual(VOX_VOICE_OPTIONS.map((v) => v.gender), ["f", "m", "f", "m", "f", "m"], "female | male interleaved");
-  assert.ok(!VOX_VOICE_IDS.some((id) => ["fable", "onyx", "nova"].includes(id)), "never a voice the calls can't use");
-  assert.doesNotMatch(code("components/vox/voices.ts"), /catalogue/, "no server catalogue import");
-  console.log("  ✓ copy: no figure, no per-agent engine, no other site, no supplier name; six voices");
+  assert.doesNotMatch(code("components/vox/voices.ts"), /voice\/catalogue|voice\/public/, "no static voice list as the source");
+  console.log("  ✓ copy: no figure, no per-agent engine, no other site, no supplier name; the server's voices");
 
   console.log("vox-wizard: all assertions passed");
 }

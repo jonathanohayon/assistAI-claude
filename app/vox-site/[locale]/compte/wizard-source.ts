@@ -24,6 +24,7 @@ import { notFound, redirect } from "next/navigation";
 import type { VoxAddView, VoxAgentsView } from "@/components/vox/agents";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxAgentHref } from "@/components/vox/routes";
+import { voxVoiceChoiceView, type VoxVoiceChoice } from "@/components/vox/voices";
 import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
@@ -37,9 +38,9 @@ export type VoxWizardView =
       kind: "wizard";
       numbersOpen: boolean;
       allowedPorts: number[];
-      resume: { id: string; name: string; mode: ConnectorMode } | null;
-      /** The voiceIds this account may use (a plain list, no engine name). Undefined until the server sends one: all six. */
-      availableVoiceIds?: string[];
+      resume: { id: string; name: string; mode: ConnectorMode; url?: string } | null;
+      /** The server's voiceChoice (#483), projected: the account's, or the resumed agent's own. null = no picker. */
+      voiceChoice: VoxVoiceChoice | null;
     };
 
 /** Pure: the wizard's view from the account's view, the switches and the session's role. */
@@ -51,7 +52,7 @@ export function voxWizardView(
   locale: VoxLocale,
 ): VoxWizardView {
   if (view.readOnly) return { kind: "read_only" };
-  let resume: { id: string; name: string; mode: ConnectorMode } | null = null;
+  let resume: { id: string; name: string; mode: ConnectorMode; url?: string } | null = null;
   if (resumeId !== null) {
     const a = view.agents.find((x) => x.id === resumeId && !x.derived);
     if (!a) notFound();
@@ -65,11 +66,21 @@ export function voxWizardView(
     numbersOpen: connectorNumbersProvider(connectorNumbersMode(env), isAdmin) !== null,
     allowedPorts: [...ALLOWED_PORTS],
     resume,
-    availableVoiceIds: undefined,
+    voiceChoice: null,
   };
 }
 
 export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, resumeId: string | null): Promise<VoxWizardView> {
-  const { view } = await loadVoxAccount(locale, deps);
-  return voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale);
+  const { view, userId } = await loadVoxAccount(locale, deps);
+  const w = voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale);
+  if (w.kind !== "wizard") return w;
+  // The voice choice is read on the server (the same reader as GET
+  // …/connectors/voice-choice, or the resumed agent's own as GET [id]).
+  const [choice, detail] = await Promise.all([
+    deps.loadVoiceChoice ? deps.loadVoiceChoice(userId, w.resume?.id ?? null) : null,
+    // B7: a resumed agent's saved address, shown in its field.
+    w.resume && deps.loadDetail ? deps.loadDetail(userId, w.resume.id) : null,
+  ]);
+  const resume = w.resume && detail?.url ? { ...w.resume, url: detail.url } : w.resume;
+  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice) };
 }

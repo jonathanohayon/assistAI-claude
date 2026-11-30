@@ -346,7 +346,7 @@
     },
     "activate": {
       "text": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
-      "whatsapp": "Nous écrire sur WhatsApp",
+      "email": "Nous écrire par e-mail",
       "greeting": "Bonjour, j'ai une question sur Vox Tamara."
     },
     "help": {
@@ -525,7 +525,6 @@
         "name": "Nom",
         "url": "Adresse de l'agent",
         "urlPlaceholder": "https://",
-        "urlHelp": "L'adresse enregistrée n'est pas affichée. Pour la changer, saisissez la nouvelle ; laissé vide, l'actuelle est gardée.",
         "urlKept": "Enregistrée",
         "secret": "Secret de signature",
         "noSecret": "Aucun secret",
@@ -539,7 +538,7 @@
         "numberNote": "dédié à cet agent",
         "mainNumber": "votre numéro principal",
         "voice": "Voix",
-        "voiceValue": "Chaque agent a sa propre voix. Son choix s'ouvrira sur cette page.",
+        "voiceAccount": "La voix de votre compte",
         "engineNote": "réglage du compte",
         "lastTest": "Dernier test",
         "lastTestOk": "réussi, {when}",
@@ -580,7 +579,7 @@
         "delete": "Supprimer cet agent",
         "deleteTitle": "Supprimer {name} ?",
         "kept": "Le numéro {number} reste sur votre compte.",
-        "released": "Le numéro {number} sera libéré et ne pourra pas être récupéré.",
+        "released": "Le numéro {number} sera libéré : il ne pourra pas être récupéré.",
         "deleteConfirm": "Supprimer"
       },
       "wizard": {
