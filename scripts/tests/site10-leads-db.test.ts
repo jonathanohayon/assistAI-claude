@@ -19,16 +19,23 @@
 //      connector number claim (409 wrong_site), the onboarding (no number):
 //      zero phone_numbers rows for the leads account;
 //   4. CAMPAIGN_DISPATCH=on: the leads sign-up trial is capped by its sales
-//      trial row (30 min used → the tick skips it); the sales base bought
+//      trial row, both orders (30 min used on day 0 → skipped; 7 days passed
+//      with 0 min used → skipped); the trial-cleanup cron never warns or
+//      pauses a leads account (no 14-day account trial), while a reception
+//      account with the same dates is warned / paused as today; the sales base bought
 //      through a mock HYP (149 € / monthly, plan key premium, paid by the
 //      callback → products { base: sales }, active; the order e-mail from the
 //      leads sender with leads links); a dispatch tick then dials via the
-//      fake (no caller id: see the PR's leads-launch prerequisites).
+//      fake with the DEFAULT caller id (#494's rule for an empty campaign
+//      caller id: lib/campaigns/from-number.ts dialCallerId → undefined); the
+//      test call has no default (#494: the campaign's owned number, else the
+//      account's oldest number; a leads account owns none → 409 no_caller_id).
 // Test data the suite PROVOKES (declared): the leads account's
 // email_verified set by SQL (the code step is the verification suite's);
 // the campaign's call_window widened to 0-24 UTC by SQL (normalizeCallWindow
 // caps endHour at 23); one campaign_calls row of 1800 s inserted by SQL to
-// exhaust the sales trial, deleted after.
+// exhaust the sales trial, deleted after; the sales trial row's dates and
+// users.trial_ends_at moved by SQL to put each clock in its window.
 // HYP is a mock (fixtures/hyp-orders/mock-hyp.ts: fetch refuses any other
 // host); the session (@/auth), the dial and the e-mail SDK (resend) are
 // module doubles (fixtures/site10-leads/hooks.mjs). Plain `npm test` skips
@@ -185,6 +192,9 @@ async function main() {
     const u = await one(sql`SELECT site, door, products, subscription_status, subscription_plan FROM users WHERE id = ${LEADS}`);
     assert.deepEqual(u, { site: "leads", door: "sales", products: { base: "sales", addons: [] }, subscription_status: "trialing", subscription_plan: "premium" });
     assert.deepEqual((await rows(sql`SELECT product, minutes_included FROM account_product_trials WHERE user_id = ${LEADS}`)).map((r) => [r.product, r.minutes_included]), [["sales", 30]]);
+    // ONE trial: users.trial_ends_at is the sales trial's end (7 d), never the 14-day account trial.
+    const t = await one(sql`SELECT extract(epoch from (u.trial_ends_at - p.started_at))::int AS s, (u.trial_ends_at = p.ends_at) AS same FROM users u JOIN account_product_trials p ON p.user_id = u.id WHERE u.id = ${LEADS}`);
+    assert.deepEqual(t, { s: 7 * 24 * 3600, same: true }, "leads: no 14-day account trial");
     const mail = sent().at(-1)!;
     assert.equal(mail.from, "Leads <leads@leads.example.com>", "the verification e-mail: leads sender");
     assert.deepEqual(mail.to, ["owner@leads.example.com"]);
@@ -222,7 +232,7 @@ async function main() {
     const before = await snapshot();
     const limits = await count(sql`SELECT count(*)::int AS n FROM app_settings WHERE key LIKE 'rate_limit:%'`);
     const r = await json(await R.testCall.POST(req(`/api/dashboard/campaigns/${campaignId}/test-call`, { body: { phoneNumber: "+15550101009" } }), ctx(campaignId)));
-    assert.deepEqual(r, { status: 409, body: { error: "no_caller_id" } }, "test call: no caller id (no inbound number for leads)");
+    assert.deepEqual(r, { status: 409, body: { error: "no_caller_id" } }, "#494: the test call falls back to the oldest number; a leads account owns none → 409 no_caller_id");
     assert.deepEqual(await snapshot(), before, "test call: nothing dialled, no contact written");
     assert.equal(await count(sql`SELECT count(*)::int AS n FROM app_settings WHERE key LIKE 'rate_limit:%'`), limits, "nothing counted against the cap");
   }
@@ -330,6 +340,47 @@ async function main() {
     assert.equal(await count(sql`SELECT count(*)::int AS n FROM events WHERE event = 'campaign_dial_skipped' AND user_id = ${LEADS}`), 1, "one skipped event");
   }
   await db.execute(sql`DELETE FROM campaign_calls WHERE user_id = ${LEADS}`);
+  // 4a'. Time first: 7 days passed, 0 minutes used → not dialled either.
+  await db.execute(sql`UPDATE account_product_trials SET started_at = now() - interval '8 days', ends_at = now() - interval '1 day' WHERE user_id = ${LEADS} AND product = 'sales'`); // declared test data
+  await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '1 day' WHERE id = ${LEADS}`); // declared test data (mirrors the row)
+  {
+    const r = await dispatchDueJobs(10, "cron");
+    assert.equal(r.dialed, 0, "the ended sales trial: not dialled");
+    assert.equal(dials().length, 0);
+    const reasons = (await rows(sql`SELECT metadata->>'reason' AS reason FROM events WHERE event = 'campaign_dial_skipped' AND user_id = ${LEADS} ORDER BY created_at`)).map((x) => x.reason);
+    assert.deepEqual(reasons, ["sales_trial_minutes_used", "sales_trial_ended"], "both orders: minutes first, then time first");
+  }
+  // 4a''. The trial-cleanup cron never touches a leads account (no account
+  // trial): neither in the warning window, nor past its end, nor for
+  // minutes. A reception account with the same dates: warned and paused.
+  {
+    const cron = await import("../../app/api/cron/trial-cleanup/route");
+    process.env.TRIAL_END_EMAIL = "on";
+    const REC_TRIAL_WARN = id(0x10b1);
+    const REC_TRIAL_END = id(0x10b2);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, site, subscription_status, subscription_plan, trial_ends_at, email_verified, locale) VALUES
+      (${REC_TRIAL_WARN}, 'rec-warn@example.com', 'x', 'user', 'reception', 'trialing', 'premium', now() + interval '1 day', true, 'fr'),
+      (${REC_TRIAL_END}, 'rec-end@example.com', 'x', 'user', 'reception', 'trialing', 'premium', now() - interval '1 day', true, 'fr')`);
+    const leadsBefore = await one(sql`SELECT subscription_status, trial_ends_at, trial_warning_sent_at FROM users WHERE id = ${LEADS}`);
+    const callCron = async () => cron.GET(new NextRequest("http://localhost/api/cron/trial-cleanup", { headers: { "x-internal-secret": process.env.INTERNAL_SECRET! } }));
+    // Past its end (the sales row's end).
+    assert.equal((await callCron()).status, 200);
+    assert.deepEqual(await one(sql`SELECT subscription_status, trial_ends_at, trial_warning_sent_at FROM users WHERE id = ${LEADS}`), leadsBefore, "leads past its end: never paused by the cron");
+    // In the warning window.
+    await db.execute(sql`UPDATE users SET trial_ends_at = now() + interval '1 day' WHERE id = ${LEADS}`); // declared test data
+    const inWindow = await one(sql`SELECT subscription_status, trial_ends_at, trial_warning_sent_at FROM users WHERE id = ${LEADS}`);
+    const mailsBefore = sent().length;
+    assert.equal((await callCron()).status, 200);
+    assert.deepEqual(await one(sql`SELECT subscription_status, trial_ends_at, trial_warning_sent_at FROM users WHERE id = ${LEADS}`), inWindow, "leads in the warning window: never warned");
+    assert.ok(!sent().slice(mailsBefore).some((m) => m.to.includes("owner@leads.example.com")), "no trial e-mail to the leads account");
+    // Reception, unchanged: warned, and paused.
+    const recWarn = await one(sql`SELECT trial_warning_sent_at FROM users WHERE id = ${REC_TRIAL_WARN}`);
+    assert.ok(recWarn.trial_warning_sent_at, "reception in the window: warned as today");
+    assert.equal((await one(sql`SELECT subscription_status FROM users WHERE id = ${REC_TRIAL_END}`)).subscription_status, "trial_paused", "reception past its end: paused as today");
+    assert.equal(await count(sql`SELECT count(*)::int AS n FROM events WHERE event = 'trial_paused' AND user_id = ${LEADS}`), 0);
+    await db.execute(sql`DELETE FROM users WHERE id IN (${REC_TRIAL_WARN}, ${REC_TRIAL_END})`);
+    delete process.env.TRIAL_END_EMAIL;
+  }
   // 4b. The sales base, bought through the mock HYP.
   const pre = await json(await order(true));
   assert.equal(pre.status, 200, JSON.stringify(pre.body));
@@ -361,11 +412,11 @@ async function main() {
     for (const d of dials()) {
       assert.equal(d.userId, LEADS);
       assert.equal(d.campaignId, campaignId);
-      assert.equal(d.fromNumber, undefined, "no caller id (leads-launch prerequisite: an outbound-only caller id)");
+      assert.equal(d.fromNumber, undefined, "#494: an empty campaign caller id dials with the DEFAULT caller id (leads-launch prerequisite: an outbound-only caller id)");
     }
   }
   assert.equal(await count(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE user_id = ${LEADS}`), 0, "still no number");
-  console.log("ok: 4. on: the trial cap holds, the sales base paid via the mock HYP (149 €, active, leads e-mail), a tick dials via the fake");
+  console.log("ok: 4. on: the sales trial ends at 30 min or 7 d (both orders), the cron never warns / pauses leads (reception as today), the sales base paid via the mock HYP (149 €, active, leads e-mail), a tick dials via the fake");
 
   assert.equal(alerts.filter((k) => k.startsWith("site4_email_sender_missing")).length, 0, "no sender alert");
   console.log("ALL SITE10 LEADS DB TESTS PASSED");

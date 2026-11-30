@@ -22,7 +22,11 @@
 //   7. the onboarding: the leads short path (no purchase), and the number
 //      rules (admin number + connector claim refused for leads);
 //   8. the leads sales trial cap: a leads account on its sign-up trial is
-//      capped by its sales trial row although its record holds sales.
+//      capped by its sales trial row although its record holds sales;
+//   9. ONE trial rule per site (lib/trial.ts SITE_TRIAL_RULES): leads = the
+//      sales trial only (7 days OR 30 outbound minutes, whichever first, both
+//      orders), never the 14-day account trial; reception and vox unchanged;
+//      every figure derived from the trial modules' constants.
 // Mock data only (example.com).
 // Run with:  npx tsx scripts/tests/site10-leads.test.ts
 
@@ -204,6 +208,46 @@ async function main() {
   assert.equal(leadsOnSignupTrial({ site: "leads", subscriptionStatus: "active" }), false, "paid: the record decides");
   for (const s of ["reception", "vox", null]) assert.equal(leadsOnSignupTrial({ site: s, subscriptionStatus: "trialing" }), false, `${String(s)}: unchanged`);
   console.log("ok: 8. a leads account on its sign-up trial is capped by its sales trial; reception / vox unchanged");
+
+  // ── 9. One trial rule per site ───────────────────────────────────────
+  {
+    const T = await import("../../lib/trial");
+    const { productTrialTerms } = await import("../../lib/product-trials");
+    const { TRIAL_COPY_VALUES } = await import("../../lib/trial-copy");
+    const { salesTrialRefusal } = await import("../../lib/campaigns/sales-trial-cap");
+    const { signupNotice } = await import("../../lib/auth/provision-tenant");
+    assert.deepEqual(T.SITE_TRIAL_RULES, { reception: { kind: "account" }, vox: { kind: "account" }, leads: { kind: "product", product: "sales" } });
+    assert.deepEqual([...T.SITES_WITHOUT_ACCOUNT_TRIAL], ["leads"]);
+    assert.equal(T.accountTrialApplies("leads"), false, "leads: no account trial");
+    for (const s of ["reception", "vox", null, undefined, "", "other"]) assert.equal(T.accountTrialApplies(s), true, `${String(s)}: the account trial as today`);
+    // The leads terms ARE the sales trial's (one source), the VP's 7 days / 30 minutes.
+    assert.deepEqual(T.siteTrialTerms("leads"), productTrialTerms("sales"));
+    assert.deepEqual(T.siteTrialTerms("leads"), { days: 7, minutes: 30 });
+    // Reception and vox: the account trial's constants, the copy's values.
+    for (const s of ["reception", "vox"]) assert.deepEqual(T.siteTrialTerms(s), TRIAL_COPY_VALUES);
+    const from = new Date("2026-11-30T10:00:00Z");
+    assert.equal(T.signupTrialEndsAt("leads", from).toISOString(), "2026-12-07T10:00:00.000Z", "leads: users.trial_ends_at = the sales trial's end (7 d)");
+    for (const s of ["reception", "vox"] as const) assert.equal(T.signupTrialEndsAt(s, from).getTime(), T.computeTrialEndsAt(from).getTime(), `${s}: the 14-day account trial, unchanged`);
+    // The sign-up trial gate (the 100-min account cap) never applies to leads.
+    assert.equal(T.signupTrialGateApplies({ subscriptionStatus: "trialing", role: "user", site: "leads" }), false);
+    for (const site of ["reception", "vox", undefined]) assert.equal(T.signupTrialGateApplies({ subscriptionStatus: "trialing", role: "user", site }), true);
+    // The founder notice: reception byte-identical to before; leads derived.
+    const n = { email: "a@example.com", displayName: "Co", plan: "premium", locale: "fr", trialEndsAt: from };
+    assert.equal(signupNotice(n), "Co <a@example.com>\nPlan: premium · language: fr\nTrial ends: 2026-11-30 (14 days / 100 min)\nCall them within 48 h.");
+    assert.equal(signupNotice({ ...n, site: "vox" }), signupNotice(n));
+    assert.match(signupNotice({ ...n, site: "leads" }), /\(7 days \/ 30 min\)/);
+    // 7 days OR 30 minutes, whichever first, both orders (the dispatcher's cap).
+    const DAY = 24 * 3600_000;
+    const trial = { startedAt: from, endsAt: T.signupTrialEndsAt("leads", from), minutesIncluded: productTrialTerms("sales").minutes };
+    const at = (d: number) => new Date(from.getTime() + d * DAY);
+    const cap = (now: Date, usedSeconds: number) => salesTrialRefusal({ salesEntitledWithoutTrial: false, trial, usedSeconds, now });
+    assert.equal(cap(at(1), 29 * 60), null, "day 1, 29 min: still on");
+    assert.equal(cap(at(1), 30 * 60), "sales_trial_minutes_used", "minutes first: ends at 30 min on day 1");
+    assert.equal(cap(at(6.9), 5 * 60), null, "day 6.9, 5 min: still on");
+    assert.equal(cap(at(7), 5 * 60), "sales_trial_ended", "time first: ends at 7 days with 5 min used");
+    assert.equal(cap(at(8), 31 * 60), "sales_trial_ended", "both up: ended");
+  }
+  console.log("ok: 9. one trial rule per site: leads = sales trial only (7 d OR 30 min, both orders), no 14-day account trial; reception / vox unchanged");
 
   console.log("ALL SITE10 LEADS TESTS PASSED");
 }

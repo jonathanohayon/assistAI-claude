@@ -17,7 +17,7 @@ import {
   getOnboardingGreetingByPlan,
   getOnboardingTemplateByPlan,
 } from "@/lib/settings";
-import { computeTrialEndsAt } from "@/lib/trial";
+import { signupTrialEndsAt, siteTrialTerms } from "@/lib/trial";
 
 interface ProvisionTenantInput {
   email: string;
@@ -97,7 +97,11 @@ export async function provisionTenant(
   const passwordHash = input.passwordHash ?? "";
 
   // Free trial demarre a la creation, duree definie dans lib/trial.ts.
-  const trialEndsAt = computeTrialEndsAt();
+  // SITE10: one trial rule per site (lib/trial.ts SITE_TRIAL_RULES): the
+  // account trial (14 d) for reception / vox, today's value; for leads, the
+  // sales trial's end from the same instant as its row below.
+  const signedUpAt = new Date();
+  const trialEndsAt = signupTrialEndsAt(input.site, signedUpAt);
 
   const [created] = await db
     .insert(users)
@@ -145,7 +149,7 @@ export async function provisionTenant(
     await alertAdmins({
       key: `trial_signup:${created.id}`,
       subject: "New trial signup",
-      body: signupNotice({ email, displayName, plan, locale, trialEndsAt }),
+      body: signupNotice({ email, displayName, plan, locale, trialEndsAt, site: input.site }),
       dedupMs: 365 * 24 * 3600_000,
     });
     return created;
@@ -155,12 +159,15 @@ export async function provisionTenant(
   // and buys nothing at sign-up: no number (a leads account never gets an
   // inbound route), no door trial / notify (the door is reception's
   // landing), no reception template: the NEUTRAL seed, because the shared
-  // call engine reads a config row. Its sales trial row is written now, so
-  // the dispatcher's sales trial cap (lib/campaigns/sales-trial-gate.ts)
-  // bounds its outbound minutes while the account is on its sign-up trial;
-  // nothing dials while CAMPAIGN_DISPATCH is not "on" anyway.
+  // call engine reads a config row. Its ONE trial is the sales trial (VP:
+  // 7 days OR 30 outbound minutes, whichever first; lib/trial.ts
+  // SITE_TRIAL_RULES): its row is written now, the dispatcher's sales trial
+  // cap (lib/campaigns/sales-trial-gate.ts) enforces both bounds, and the
+  // account trial never applies (users.trial_ends_at = the row's end; the
+  // trial-cleanup cron skips leads). Nothing dials while CAMPAIGN_DISPATCH
+  // is not "on" anyway.
   if (input.site === "leads") {
-    await insertProductTrial(created.id, "sales", new Date());
+    await insertProductTrial(created.id, "sales", signedUpAt);
     const neutral = neutralSeed(locale);
     await db.insert(agentConfigs).values({
       userId: created.id,
@@ -171,7 +178,7 @@ export async function provisionTenant(
     await alertAdmins({
       key: `trial_signup:${created.id}`,
       subject: "New trial signup",
-      body: signupNotice({ email, displayName, plan, locale, trialEndsAt }),
+      body: signupNotice({ email, displayName, plan, locale, trialEndsAt, site: input.site }),
       dedupMs: 365 * 24 * 3600_000,
     });
     return created;
@@ -225,7 +232,7 @@ export async function provisionTenant(
   await alertAdmins({
     key: `trial_signup:${created.id}`,
     subject: "New trial signup",
-    body: signupNotice({ email, displayName, plan, locale, trialEndsAt }),
+    body: signupNotice({ email, displayName, plan, locale, trialEndsAt, site: input.site }),
     dedupMs: 365 * 24 * 3600_000,
   });
 
@@ -239,11 +246,14 @@ export function signupNotice(u: {
   plan: string;
   locale?: string | null;
   trialEndsAt: Date;
+  /** SITE10: the account's site (its trial terms, lib/trial.ts siteTrialTerms); omitted = reception's. */
+  site?: Site;
 }): string {
+  const terms = siteTrialTerms(u.site);
   return [
     `${u.displayName?.trim() || "(no name)"} <${u.email}>`,
     `Plan: ${u.plan} · language: ${u.locale ?? "?"}`,
-    `Trial ends: ${u.trialEndsAt.toISOString().slice(0, 10)} (14 days / 100 min)`,
+    `Trial ends: ${u.trialEndsAt.toISOString().slice(0, 10)} (${terms.days} days / ${terms.minutes} min)`,
     "Call them within 48 h.",
   ].join("\n");
 }

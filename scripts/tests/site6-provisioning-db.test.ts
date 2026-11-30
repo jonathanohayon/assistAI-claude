@@ -150,7 +150,10 @@ async function main() {
   // SITE10: leads = the sales product only, its sales trial row, the neutral seed, no number.
   {
     const r = await userRow(leads.id);
-    trialEndsInWindow(r);
+    // SITE10: ONE trial, the sales one: users.trial_ends_at = the sales row's end (7 d), never the 14-day account trial.
+    const [salesRow] = await trials(leads.id);
+    assert.equal(new Date(r.trial_ends_at as string).getTime(), new Date(salesRow.ends_at as string).getTime(), "leads: trial_ends_at = the sales trial's end");
+    assert.equal(new Date(salesRow.ends_at as string).getTime() - new Date(salesRow.started_at as string).getTime(), 7 * DAY, "leads: 7 days");
     assert.equal(r.site, "leads");
     assert.equal(r.subscription_status, "trialing");
     assert.deepEqual(r.products, { base: "sales", addons: [] }, "leads: sales ONLY");

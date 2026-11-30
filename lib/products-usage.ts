@@ -28,7 +28,7 @@ export async function accountUsageByProduct(opts: {
    * Status / role / trialEndsAt: decide whether the sign-up trial cap shows.
    * Absent (usage warnings, paying accounts only) = no trial cap, as before.
    */
-  account?: { subscriptionStatus: string; role: string | null; trialEndsAt: Date | null };
+  account?: { subscriptionStatus: string; role: string | null; trialEndsAt: Date | null; site?: string | null };
   now?: Date;
   /**
    * The account's PAID multi-line orders: the window is measured against the

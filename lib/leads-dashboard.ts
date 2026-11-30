@@ -9,6 +9,10 @@
 //                 navBlocks with its site): the sales family only, plus
 //                 billing and settings; never a reception or Connect tile.
 //   sales         the sales entry's menu state (owned / preview + CTA).
+//   trial         the ONE leads trial (lib/trial.ts SITE_TRIAL_RULES): its
+//                 terms from the trial module's constants (siteTrialTerms,
+//                 never hard-coded: 7 days / 30 outbound minutes) and the
+//                 account's sales trial state (accountProducts().trials.sales).
 
 import { eq } from "drizzle-orm";
 
@@ -21,12 +25,15 @@ import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { accountProductNav } from "@/lib/product-gates";
 import type { ProductEntryState } from "@/lib/product-menu";
+import { siteTrialTerms } from "@/lib/trial";
+import type { TrialCtaTrial } from "@/lib/trial-cta";
 
 export type LeadsDashboardData = {
   site: "leads";
   dispatchMode: DispatchMode;
   sales: ProductEntryState;
   nav: NavBlock[];
+  trial: { terms: { days: number; minutes: number }; sales: TrialCtaTrial };
 };
 
 /** The leads dashboard data of ONE account, or null when it is not a leads account (or does not exist). */
@@ -47,5 +54,6 @@ export async function leadsDashboardData(
     dispatchMode: dispatchMode(env),
     sales: nav.menu.sales,
     nav: navBlocks(resolveDoor(u.door ?? null), nav.menu, null, nav.trials, u.site),
+    trial: { terms: siteTrialTerms(u.site), sales: nav.trials.sales },
   };
 }
