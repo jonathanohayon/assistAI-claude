@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { internalSiteParam, siteEmailMatch } from "@/lib/auth/account-lookup";
+import { adminNumberAssignRefused, WRONG_SITE } from "@/lib/admin/account-site-rules";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { sealForStorage } from "@/lib/crypto/unreadable-secret";
@@ -34,6 +35,7 @@ export async function GET(req: NextRequest) {
     .select({
       id: users.id,
       email: users.email,
+      site: users.site,
       role: users.role,
       googleRefreshToken: users.googleRefreshToken,
       googleCalendarId: users.googleCalendarId,
@@ -56,6 +58,7 @@ export async function GET(req: NextRequest) {
     user: {
       id: u.id,
       email: u.email,
+      site: u.site,
       role: u.role,
       googleConnected: Boolean(u.googleRefreshToken),
       googleCalendarId: u.googleCalendarId,
@@ -111,6 +114,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // SITE8: a phone_numbers row is reception's resource
+  // (lib/admin/account-site-rules.ts): refused for another site's account
+  // BEFORE anything is written.
+  if (body.phoneNumber) {
+    const [acct] = await db.select({ site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
+    if (acct && adminNumberAssignRefused(acct.site)) {
+      return NextResponse.json(WRONG_SITE, { status: 409 });
+    }
+  }
+
   const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
   const calendarId = process.env.GOOGLE_CALENDAR_ID;
   const sheetId = process.env.GOOGLE_SHEET_ID;
@@ -144,6 +157,7 @@ export async function POST(req: NextRequest) {
     .returning({
       id: users.id,
       email: users.email,
+      site: users.site,
       role: users.role,
       googleCalendarId: users.googleCalendarId,
       googleSheetId: users.googleSheetId,

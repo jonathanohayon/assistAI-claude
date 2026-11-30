@@ -54,6 +54,23 @@ export async function findUserBySiteEmail(site: Site, email: string): Promise<ty
   return u ?? null;
 }
 
+/** At most this many characters of an admin search are used. */
+export const ADMIN_SEARCH_MAX = 200;
+
+/**
+ * SITE8: the admin console's account search, the ONE e-mail match that is
+ * deliberately NOT scoped to a site. The same e-mail may hold one account per
+ * site, so the admin sees EVERY match, each row labelled with its site (the
+ * caller adds the optional site filter itself). A case-insensitive substring
+ * of the e-mail or of the display name; LIKE wildcards typed in `q` are
+ * literal. Never used to sign anyone in.
+ */
+export function adminAccountSearch(q: string): SQL {
+  const needle = q.trim().slice(0, ADMIN_SEARCH_MAX).replace(/[\\%_]/g, (c) => `\\${c}`);
+  const pattern = `%${needle}%`;
+  return sql`(${users.email} ilike ${pattern} or ${users.displayName} ilike ${pattern})`;
+}
+
 /**
  * The optional `site` of the INTERNAL_SECRET ops routes: absent → "reception"
  * (what they always targeted), a known site → that site, anything else → null

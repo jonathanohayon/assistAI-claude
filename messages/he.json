@@ -3083,5 +3083,10 @@
     "public": {
       "account": "יש לכם חשבון? בדקו את הכתובת שלכם באזור האישי."
     }
+  },
+  "SiteLabels": {
+    "reception": "קבלה",
+    "vox": "Vox Tamara",
+    "leads": "לידים"
   }
 }

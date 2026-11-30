@@ -4,11 +4,14 @@ import { redirect } from "next/navigation";
 import { signOut } from "@/auth";
 import { IdleWatcher } from "@/components/IdleWatcher";
 import { Logo } from "@/components/ui/Logo";
+import { adminUsersFiltered, adminUsersWhere, parseAdminUsersQuery } from "@/lib/admin/users-list";
 import { db } from "@/lib/db";
 import { phoneNumbers, users } from "@/lib/db/schema";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { productNames } from "@/lib/product-names";
+import { siteLabels } from "@/lib/site-labels";
+import { accountSite } from "@/lib/site-url";
 import {
   getConfigBlocksDirectiveByPlan,
   getGlobalInstructionsByPlan,
@@ -27,13 +30,24 @@ import {
 import { AdminShell } from "./admin-shell";
 import { requireAdminPage } from "@/lib/auth/require-admin-page";
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const me = await requireAdminPage();
 
+  // SITE8: ?site= and ?q= filter the users list on the server
+  // (lib/admin/users-list.ts); every site's accounts are listed otherwise.
+  const sp = await searchParams;
+  const listQuery = parseAdminUsersQuery(sp);
   const allUsers = await db
     .select()
     .from(users)
     .orderBy(users.createdAt);
+  const listedUsers = adminUsersFiltered(listQuery)
+    ? await db.select().from(users).where(adminUsersWhere(listQuery)).orderBy(users.createdAt)
+    : allUsers;
   const allNumbers = await db.select().from(phoneNumbers);
   const [
     globalInstructionsByPlan,
@@ -75,7 +89,7 @@ export default async function AdminPage() {
     byUser.set(n.userId, list);
   }
 
-  const rows = allUsers.map((u) => ({
+  const toRow = (u: (typeof allUsers)[number]) => ({
     id: u.id,
     email: u.email,
     displayName: u.displayName,
@@ -83,8 +97,13 @@ export default async function AdminPage() {
     subscriptionPlan: u.subscriptionPlan,
     subscriptionStatus: u.subscriptionStatus,
     createdAt: u.createdAt,
+    site: accountSite(u.site),
     numbers: byUser.get(u.id) ?? [],
-  }));
+  });
+  // `rows` = every account (tile summary, transcripts explorer); `listRows` =
+  // the users list as filtered.
+  const rows = allUsers.map(toRow);
+  const listRows = listedUsers.map(toRow);
 
   async function handleLogout() {
     "use server";
@@ -157,6 +176,10 @@ export default async function AdminPage() {
           planFeatures={planFeatures}
           planPricing={planPricing}
           rows={rows}
+          listRows={listRows}
+          listQuery={listQuery}
+          siteLabels={siteLabels("fr")}
+          initialTile={sp.tile === "users" || adminUsersFiltered(listQuery) ? "users" : null}
           currentUserId={me.id}
           productNames={await productNames("fr")}
         />

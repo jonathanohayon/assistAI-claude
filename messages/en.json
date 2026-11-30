@@ -3083,5 +3083,10 @@
     "public": {
       "account": "Have an account? Test your address in your dashboard."
     }
+  },
+  "SiteLabels": {
+    "reception": "Reception",
+    "vox": "Vox Tamara",
+    "leads": "Leads"
   }
 }

@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { SiteBadge } from "@/components/admin/SiteBadge";
+import type { AdminUsersQuery } from "@/lib/admin/users-list";
+import { SITES, type Site } from "@/lib/sites";
+
 interface AdminRow {
   id: string;
   email: string;
@@ -12,6 +16,8 @@ interface AdminRow {
   subscriptionPlan: string;
   subscriptionStatus: string;
   createdAt: Date | string;
+  /** SITE8: the account's site (users.site). */
+  site: Site;
   numbers: Array<{ id: string; phoneNumber: string; label: string }>;
 }
 
@@ -34,17 +40,72 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function AdminTable({
   rows,
+  totalCount,
+  query,
+  siteLabels,
   currentUserId,
 }: {
   rows: AdminRow[];
+  totalCount: number;
+  query: AdminUsersQuery;
+  siteLabels: Record<Site, string>;
   currentUserId: string;
 }) {
+  const filtered = query.site !== null || query.q !== "";
   return (
+    <div className="space-y-4">
+      {/* SITE8: filtered on the server (GET /admin?tile=users&site=&q=). */}
+      <form method="get" action="/admin" className="flex flex-wrap items-end gap-2 text-xs" role="search">
+        <input type="hidden" name="tile" value="users" />
+        <label className="flex flex-col gap-1">
+          <span className="text-[var(--color-muted-foreground)]">Site</span>
+          <select
+            name="site"
+            defaultValue={query.site ?? ""}
+            className="rounded-md border border-[var(--color-border)] bg-white px-2 py-1.5"
+          >
+            <option value="">Tous les sites</option>
+            {SITES.map((s) => (
+              <option key={s} value={s}>
+                {siteLabels[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[var(--color-muted-foreground)]">E-mail ou nom</span>
+          <input
+            type="search"
+            name="q"
+            defaultValue={query.q}
+            placeholder="owner@example.com"
+            className="w-64 rounded-md border border-[var(--color-border)] bg-white px-2 py-1.5"
+          />
+        </label>
+        <button
+          type="submit"
+          className="rounded-md bg-[var(--color-foreground)] px-3 py-1.5 font-medium text-white"
+        >
+          Filtrer
+        </button>
+        {filtered && (
+          <Link
+            href="/admin?tile=users"
+            className="px-2 py-1.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+          >
+            Réinitialiser
+          </Link>
+        )}
+        <span className="ml-auto py-1.5 text-[var(--color-muted-foreground)]">
+          {filtered ? `${rows.length} / ${totalCount} comptes` : `${totalCount} comptes`}
+        </span>
+      </form>
     <div className="overflow-hidden rounded-3xl border border-[var(--color-border)] bg-white shadow-sm">
       <table className="w-full text-sm">
         <thead className="bg-[var(--color-muted)]/50 text-left text-xs uppercase tracking-wider text-[var(--color-muted-foreground)]">
           <tr>
             <th className="px-6 py-3 font-medium">Tenant</th>
+            <th className="px-6 py-3 font-medium">Site</th>
             <th className="px-6 py-3 font-medium">Rôle</th>
             <th className="px-6 py-3 font-medium">Formule</th>
             <th className="px-6 py-3 font-medium">Numéros assignés</th>
@@ -56,7 +117,7 @@ export function AdminTable({
           {rows.length === 0 && (
             <tr>
               <td
-                colSpan={6}
+                colSpan={7}
                 className="px-6 py-10 text-center text-sm text-[var(--color-muted-foreground)]"
               >
                 Aucun tenant.
@@ -77,6 +138,9 @@ export function AdminTable({
                     {r.email}
                   </div>
                 </Link>
+              </td>
+              <td className="px-6 py-4 align-top">
+                <SiteBadge site={r.site} label={siteLabels[r.site]} />
               </td>
               <td className="px-6 py-4 align-top">
                 <span
@@ -106,7 +170,7 @@ export function AdminTable({
                 </div>
               </td>
               <td className="px-6 py-4 align-top">
-                <NumbersCell userId={r.id} numbers={r.numbers} />
+                <NumbersCell userId={r.id} site={r.site} numbers={r.numbers} />
               </td>
               <td className="px-6 py-4 align-top text-xs text-[var(--color-muted-foreground)]">
                 {new Date(r.createdAt).toLocaleDateString("fr-FR", {
@@ -126,6 +190,7 @@ export function AdminTable({
                   <DeleteTenantButton
                     userId={r.id}
                     email={r.email}
+                    siteLabel={siteLabels[r.site]}
                     displayName={r.displayName}
                     disabled={r.id === currentUserId}
                   />
@@ -136,17 +201,20 @@ export function AdminTable({
         </tbody>
       </table>
     </div>
+    </div>
   );
 }
 
 function DeleteTenantButton({
   userId,
   email,
+  siteLabel,
   displayName,
   disabled,
 }: {
   userId: string;
   email: string;
+  siteLabel: string;
   displayName: string;
   disabled: boolean;
 }) {
@@ -161,7 +229,7 @@ function DeleteTenantButton({
     // tenants. Cheap insurance against fat-finger deletes that cascade
     // agent_configs / calls / phone_numbers.
     const typed = window.prompt(
-      `Supprimer définitivement le tenant "${label}" ?\n\nTape l'email (${email}) pour confirmer.\nCette action supprime aussi sa config, ses appels, ses numéros — irréversible.`,
+      `Supprimer définitivement le tenant "${label}" (site ${siteLabel}) ?\n\nTape l'email (${email}) pour confirmer.\nCette action supprime aussi sa config, ses appels, ses numéros — irréversible.`,
     );
     if (typed == null) return;
     if (typed.trim().toLowerCase() !== email.toLowerCase()) {
@@ -208,9 +276,11 @@ function DeleteTenantButton({
 
 function NumbersCell({
   userId,
+  site,
   numbers: initial,
 }: {
   userId: string;
+  site: Site;
   numbers: Array<{ id: string; phoneNumber: string; label: string }>;
 }) {
   const [numbers, setNumbers] = useState(initial);
@@ -286,7 +356,14 @@ function NumbersCell({
         </ul>
       )}
 
-      {adding ? (
+      {site !== "reception" ? (
+        // SITE8: a manual number is reception's; POST /api/admin/numbers
+        // answers 409 wrong_site for any other site (vox numbers come with
+        // an agent, B5).
+        <span className="text-[10px] text-[var(--color-muted-foreground)]">
+          Numéros via les agents du compte
+        </span>
+      ) : adding ? (
         <form onSubmit={addNumber} className="flex flex-col gap-1.5">
           <div className="flex flex-wrap gap-1.5">
             <input

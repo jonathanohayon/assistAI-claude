@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
 
   // Named fields only: the refresh token is read to say "connected", never sent.
   const allUsers = await db
-    .select({ id: users.id, email: users.email, role: users.role, googleRefreshToken: users.googleRefreshToken })
+    .select({ id: users.id, email: users.email, site: users.site, role: users.role, googleRefreshToken: users.googleRefreshToken })
     .from(users);
   const allConfigs = await db
     .select({ userId: agentConfigs.userId, ownerWhatsapp: agentConfigs.ownerWhatsapp })
@@ -44,6 +44,8 @@ export async function GET(req: NextRequest) {
     return {
       userId: u.id,
       email: u.email,
+      // SITE8: the same e-mail may hold one account per site.
+      site: u.site,
       role: u.role,
       googleConnected: Boolean(u.googleRefreshToken),
       hasAgentConfig: Boolean(cfg),

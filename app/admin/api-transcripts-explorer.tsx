@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 
-type Row = { id: string; email: string; displayName: string };
+// SITE8: siteLabel tells apart the same e-mail on two sites.
+type Row = { id: string; email: string; displayName: string; siteLabel: string };
 
 type Item = {
   id: string;
@@ -83,7 +84,7 @@ export function ApiTranscriptsExplorer({ rows }: { rows: Row[] }) {
           <select value={userId} onChange={(e) => setUserId(e.target.value)} className={inputCls}>
             {rows.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.displayName || r.email}
+                {r.displayName || r.email} · {r.siteLabel}
               </option>
             ))}
           </select>

@@ -106,8 +106,9 @@ async function main() {
   assert.equal(await sessionJwt({ token: { sub: "g", email: "owner@example.com" }, account: google, trigger: "signIn" }, deps("reception")), null);
 
   // ── Source guard: every e-mail → account lookup goes through account-lookup.ts ─
-  // No admin e-mail search exists today (no ilike/like on users.email), so
-  // the allow-list is account-lookup.ts alone.
+  // The admin console's search (SITE8, adminAccountSearch: every site's
+  // matches, each labelled) lives in account-lookup.ts too, so the
+  // allow-list is account-lookup.ts alone.
   const ROOT = path.resolve(__dirname, "..", "..");
   const ALLOWED = new Set(["lib/auth/account-lookup.ts"]);
   const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
