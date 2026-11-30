@@ -10,6 +10,7 @@ import type { Door } from "@/lib/door-values";
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import type { Site } from "@/lib/sites";
+import { siteOpen } from "@/lib/sites-live";
 import {
   HOUR_MS,
   limiterKey,
@@ -20,7 +21,10 @@ import {
 } from "@/lib/verification-limits/policy";
 import type { VerificationSendResult } from "@/lib/verification-limits/resend";
 
-export type SignupError = "invalid" | "exists" | "exists_google" | "rate_limited";
+// "site_closed" (SITE10): the request's site takes no sign-up (leads until
+// SITES_LIVE names it, lib/sites-live.ts). Never reached through the page
+// (the proxy 404s a closed site's pages); nothing is looked up or written.
+export type SignupError = "invalid" | "exists" | "exists_google" | "rate_limited" | "site_closed";
 export type SignupOutcome = { ok: true; email: string; userId: string } | { ok: false; error: SignupError };
 
 export interface SignupDeps {
@@ -78,6 +82,7 @@ export async function signupWithEmail(
   }
 
   const site = await deps.site();
+  if (!siteOpen(site)) return { ok: false, error: "site_closed" };
   const existing = await deps.findUser(email, site);
   if (existing) {
     // Google account (sentinel passwordHash "") → point the user to Google sign-in.

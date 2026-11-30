@@ -192,8 +192,10 @@ async function DashboardShell({
   // preview from its entitlement and the product gates, all computed HERE
   // (lib/product-gates.ts reads the env): the browser only gets the result.
   // An admin's own dashboard: everything owned.
-  const nav = await accountProductNav(session.user.id, me?.role, features);
-  const menuBlocks = navBlocks(resolveDoor(me?.door ?? null), nav.menu, null, nav.trials);
+  // SITE10: the account's site decides the gates (a leads account holding
+  // sales has its campaigns workspace) and the entries (leads: sales only).
+  const nav = await accountProductNav(session.user.id, me?.role, features, me?.site);
+  const menuBlocks = navBlocks(resolveDoor(me?.door ?? null), nav.menu, null, nav.trials, me?.site);
 
   const t = await getTranslations({ locale, namespace: "Dashboard" });
 

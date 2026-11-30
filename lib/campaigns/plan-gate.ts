@@ -1,8 +1,10 @@
 // Server-side gate for the outbound call centre (campaigns + outbound agents).
 // SERVER-ONLY. The SAME rule as the UI (the /dashboard/campaigns page, the
-// nav tab and the config tile): an admin always; otherwise the session
-// user's plan must have `outbound_campaigns` (lib/plan-features.ts, which
-// forces it off for every plan since the 2026-11 grid). The page and the API
+// nav tab and the config tile): an admin always; SITE10: a leads account
+// holding the sales product while leads is live (leadsCampaignsAccess);
+// otherwise the session user's plan must have `outbound_campaigns`
+// (lib/plan-features.ts, which forces it off for every plan since the
+// 2026-11 grid). The page and the API
 // both call loadOutboundCampaignsAccess, so they cannot disagree.
 //
 // Whose plan: the SESSION user's. A non-admin can only act on their own
@@ -17,6 +19,8 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { canUseOutboundCampaigns, featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
+import { accountProducts } from "@/lib/products";
+import { leadsCampaignsAccess } from "@/lib/campaigns/leads-access";
 
 export const OUTBOUND_FEATURE = "outbound_campaigns" as const;
 
@@ -25,12 +29,18 @@ export async function loadOutboundCampaignsAccess(
   userId: string,
 ): Promise<{ isAdmin: boolean; enabled: boolean }> {
   const [me] = await db
-    .select({ role: users.role, subscriptionPlan: users.subscriptionPlan })
+    .select({ role: users.role, subscriptionPlan: users.subscriptionPlan, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   const isAdmin = me?.role === "admin";
   if (isAdmin) return { isAdmin, enabled: true };
+  // SITE10: a leads account holding sales (leadsCampaignsAccess). Read only
+  // for a leads row, so a reception / vox account costs no extra query.
+  if (me?.site === "leads") {
+    const { entries } = await accountProducts(userId);
+    if (leadsCampaignsAccess({ site: me.site, entries })) return { isAdmin, enabled: true };
+  }
   const features = featuresForPlan(await getPlanFeatureMatrix(), me?.subscriptionPlan);
   return { isAdmin, enabled: canUseOutboundCampaigns(isAdmin, features) };
 }

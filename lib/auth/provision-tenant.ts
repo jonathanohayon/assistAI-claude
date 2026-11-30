@@ -12,6 +12,7 @@ import { offerOfProduct, siteAllows } from "@/lib/site-offers";
 import type { AccountProductsRecord, ProductEntry } from "@/lib/product-values";
 import { publicAvailability, signupDoorNotify } from "@/lib/public-offer";
 import type { Site } from "@/lib/sites";
+import { SiteClosedError, siteOpen } from "@/lib/sites-live";
 import {
   getOnboardingGreetingByPlan,
   getOnboardingTemplateByPlan,
@@ -56,6 +57,9 @@ export const SIGNUP_PRODUCTS: AccountProductsRecord = { base: "reception_multi",
 /** SITE6: users.products of a new vox account: the connect product ONLY. */
 export const VOX_SIGNUP_PRODUCTS: AccountProductsRecord = { base: "connect", addons: [] };
 
+/** SITE10: users.products of a new leads account: the sales product (Centre d'appels) ONLY. */
+export const LEADS_SIGNUP_PRODUCTS: AccountProductsRecord = { base: "sales", addons: [] };
+
 /**
  * SITE6: the product a new account is born with, per site. With SITE_HOSTS
  * unset every sign-up is on "reception" (currentSite), so this is today's
@@ -64,7 +68,7 @@ export const VOX_SIGNUP_PRODUCTS: AccountProductsRecord = { base: "connect", add
 export function signupProductsFor(site: Site): AccountProductsRecord {
   // A fresh object each time: the insert must never share a mutable constant.
   if (site === "vox") return { base: VOX_SIGNUP_PRODUCTS.base, addons: [] };
-  // TODO("SITE10"): the leads site's own product; until then, reception's.
+  if (site === "leads") return { base: LEADS_SIGNUP_PRODUCTS.base, addons: [] };
   return { base: SIGNUP_PRODUCTS.base, addons: [] };
 }
 
@@ -78,6 +82,10 @@ export async function provisionTenant(
   } = {},
 ) {
   const { email, displayName, plan, locale, emailVerified } = input;
+  // SITE10: no account is ever created on a site that is not open (leads
+  // until SITES_LIVE names it). Asked BEFORE anything is written; every
+  // sign-up path (the e-mail sign-up action, Google) comes through here.
+  if (!siteOpen(input.site, opts.env ?? process.env)) throw new SiteClosedError(input.site);
 
   // passwordHash est notNull en DB. Pour un compte OAuth (Google) sans mot de
   // passe, on stocke la SENTINELLE "" — un marqueur explicite « aucun mot de
@@ -103,7 +111,9 @@ export async function provisionTenant(
       trialEndsAt,
       emailVerified,
       locale,
-      door: input.door ?? null,
+      // SITE10: a leads account's door is "sales" (its only product), so
+      // /dashboard lands on the campaigns dashboard (lib/dashboard-nav.ts).
+      door: input.site === "leads" ? "sales" : (input.door ?? null),
       site: input.site,
       // P3: every NEW reception account, whatever its door, starts on
       // reception_multi (what the trial rule granted before); SITE6: a vox
@@ -125,6 +135,32 @@ export async function provisionTenant(
     // answering, lib/agent/session-config/trial-gate.ts) enforces it; the
     // connect trial row records the same terms (PRODUCT_TRIAL_OVERRIDES).
     await insertProductTrial(created.id, "connect", new Date());
+    const neutral = neutralSeed(locale);
+    await db.insert(agentConfigs).values({
+      userId: created.id,
+      instructions: neutral.instructions,
+      greetingInstructions: neutral.greeting,
+      primaryLanguage: neutral.primaryLanguage,
+    });
+    await alertAdmins({
+      key: `trial_signup:${created.id}`,
+      subject: "New trial signup",
+      body: signupNotice({ email, displayName, plan, locale, trialEndsAt }),
+      dedupMs: 365 * 24 * 3600_000,
+    });
+    return created;
+  }
+
+  // SITE10: a leads account gets the sales product only (signupProductsFor)
+  // and buys nothing at sign-up: no number (a leads account never gets an
+  // inbound route), no door trial / notify (the door is reception's
+  // landing), no reception template: the NEUTRAL seed, because the shared
+  // call engine reads a config row. Its sales trial row is written now, so
+  // the dispatcher's sales trial cap (lib/campaigns/sales-trial-gate.ts)
+  // bounds its outbound minutes while the account is on its sign-up trial;
+  // nothing dials while CAMPAIGN_DISPATCH is not "on" anyway.
+  if (input.site === "leads") {
+    await insertProductTrial(created.id, "sales", new Date());
     const neutral = neutralSeed(locale);
     await db.insert(agentConfigs).values({
       userId: created.id,

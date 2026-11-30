@@ -97,6 +97,43 @@ export function planKeyForBase(base: Product): PlanKey | null {
   return BASE_PLAN_KEY[base] ?? null;
 }
 
+// ── SITE10: the leads site's own order (the sales base) ────────────────
+
+/**
+ * The plan key a leads account's SALES base order is written with: the one
+ * every leads account already holds from sign-up (TRIAL_PLAN_KEY, "premium"),
+ * so paying never changes its users.subscription_plan. What the account may
+ * use is its users.products record (sales), never this key
+ * (lib/product-entitlement.ts reads the record first; the campaigns access is
+ * by site + product, lib/campaigns/plan-gate.ts). Only ever used for a leads
+ * account (lib/order-create.ts): reception's sales stays an add-on only.
+ */
+export const LEADS_SALES_PLAN_KEY: PlanKey = "premium";
+
+/** The refusal of a leads sales order while campaigns cannot dial (CAMPAIGN_DISPATCH off / dry). */
+export const SALES_NOT_OPEN = "sales_not_open" as const;
+
+/**
+ * The selection of a LEADS account (its site sells sales only, lib/site-offers.ts;
+ * the caller has already refused any other product with 409 wrong_site):
+ * `{ base: "sales", addons: [] }`, purchasable only when campaign dispatch is
+ * on (CAMPAIGN_DISPATCH=on, the existing sales gate productPurchasable);
+ * off / dry → 409 sales_not_open. Everything else goes through
+ * parseOrderSelection first (shape, unknown product: the same 400s).
+ */
+export function parseLeadsOrderSelection(
+  raw: unknown,
+  env: Record<string, string | undefined>,
+): { ok: true; selection: OrderSelection } | SelectionError {
+  const base = (raw as { base?: unknown } | null)?.base;
+  const addons = (raw as { addons?: unknown } | null)?.addons;
+  if (base !== "sales" || !Array.isArray(addons) || addons.length !== 0) {
+    return { ok: false, status: 409, error: "product_unavailable" };
+  }
+  if (!productPurchasable("sales", env)) return { ok: false, status: 409, error: SALES_NOT_OPEN };
+  return { ok: true, selection: { base: "sales", addons: [] } };
+}
+
 const isProduct = (x: unknown): x is Product => typeof x === "string" && (PRODUCTS as readonly string[]).includes(x);
 
 export type SelectionError = { ok: false; status: 400 | 409; error: string };

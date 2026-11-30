@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "./i18n/routing";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
-import { isSite, siteOrigin, type Site } from "./lib/sites";
+import { siteOrigin, type Site } from "./lib/sites";
+import { siteOpen, sitesLive } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
 import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
 
@@ -102,15 +103,9 @@ function downstreamHeaders(request: NextRequest, resolved: ResolvedSite): Header
 // Every rule below needs a valid SITE_HOSTS and a request for an
 // allow-listed host (resolved.host); SITE_HOSTS unset → none fires (today).
 
-/** SITES_LIVE: a comma list of site ids whose own site is live (e.g. "vox"). Unset → none. */
-export function sitesLive(raw: string | undefined = process.env.SITES_LIVE): ReadonlySet<Site> {
-  const live = new Set<Site>();
-  for (const id of (raw ?? "").split(",")) {
-    const v = id.trim().toLowerCase();
-    if (isSite(v)) live.add(v);
-  }
-  return live;
-}
+// SITES_LIVE parsing and the open-site rule live in lib/sites-live.ts
+// (re-exported here for the existing callers and tests).
+export { sitesLive };
 
 // The reception pages that move to their own site once it is live.
 const MOVED_PAGES: Record<string, Site> = { connect: "vox", sales: "leads" };
@@ -204,6 +199,11 @@ function route(request: NextRequest): NextResponse {
   if (isVoxTreePath(pathname)) return notFound();
 
   const resolved = resolveSite(request.headers);
+  // SITE10: the leads site lands INERT. Until SITES_LIVE names it, every
+  // page of the leads host answers 404 (no landing, no sign-up, no sign-in,
+  // no dashboard), before any redirect or rewrite. Reception and vox never
+  // reach this line with a closed verdict (lib/sites-live.ts siteOpen).
+  if (!siteOpen(resolved.site)) return notFound();
   const moved = site5Redirect(request, resolved);
   if (moved) return moved;
   const headers = downstreamHeaders(request, resolved);

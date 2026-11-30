@@ -13,6 +13,7 @@
 import { eq } from "drizzle-orm";
 
 import { dispatchMode } from "@/lib/campaigns/dispatch-mode";
+import { leadsCampaignsAccess } from "@/lib/campaigns/leads-access";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { canUseOutboundCampaigns } from "@/lib/outbound-access";
@@ -32,9 +33,18 @@ export function productGates(
   accountIsAdmin: boolean,
   features: Partial<PlanFeatures> | null | undefined,
   env: Env = process.env,
+  /**
+   * SITE10: the account's site and entitlement. A leads account holding
+   * sales (lib/campaigns/leads-access.ts, the API gate's own rule) has the
+   * sales gate ON whatever CAMPAIGN_DISPATCH says: its campaigns workspace is
+   * real in off / dry too (nothing dials; the page reads `dispatchMode`,
+   * lib/leads-dashboard.ts, to say "aperçu"). Omitted (every other caller) or
+   * any other site: today's gate, unchanged.
+   */
+  leads?: { site: string | null | undefined; entries: readonly string[] },
 ): ProductGates {
   return {
-    sales: dispatchMode(env) === "on" && canUseOutboundCampaigns(accountIsAdmin, features),
+    sales: (leads !== undefined && leadsCampaignsAccess(leads, env)) || (dispatchMode(env) === "on" && canUseOutboundCampaigns(accountIsAdmin, features)),
     connect: clientAgentEnabled(clientAgentMode(env), accountIsAdmin),
   };
 }
@@ -45,9 +55,12 @@ export function menuFor(
   role: string | null | undefined,
   features: Partial<PlanFeatures> | null | undefined,
   env: Env = process.env,
+  /** SITE10: the account's users.site (omitted = today's gates). */
+  site?: string | null,
 ): ProductMenu {
   const isAdmin = role === "admin";
-  return productMenu({ entitlement, gates: productGates(isAdmin, features, env), isAdmin });
+  const leads = site === "leads" ? { site, entries: entitlement.entries } : undefined;
+  return productMenu({ entitlement, gates: productGates(isAdmin, features, env, leads), isAdmin });
 }
 
 /**
@@ -58,8 +71,10 @@ export async function accountProductMenu(
   userId: string,
   role: string | null | undefined,
   features: Partial<PlanFeatures> | null | undefined,
+  /** SITE10: the account's users.site (omitted = today's gates). */
+  site?: string | null,
 ): Promise<ProductMenu> {
-  return (await accountProductNav(userId, role, features)).menu;
+  return (await accountProductNav(userId, role, features, site)).menu;
 }
 
 /**
@@ -71,9 +86,11 @@ export async function accountProductNav(
   userId: string,
   role: string | null | undefined,
   features: Partial<PlanFeatures> | null | undefined,
+  /** SITE10: the account's users.site (the layouts pass the row's; omitted = today's gates). */
+  site?: string | null,
 ): Promise<{ menu: ProductMenu; trials: Record<ProductEntry, TrialCtaTrial> }> {
   const products = await accountProducts(userId);
-  return { menu: menuFor(products, role, features), trials: products.trials };
+  return { menu: menuFor(products, role, features, process.env, site), trials: products.trials };
 }
 
 /** The per-product trial terms stated under "Essayer gratuitement" (lib/product-trials.ts). */
@@ -121,10 +138,10 @@ export async function menuForAccount(
   env: Env = process.env,
 ): Promise<ProductMenu> {
   const [u] = await db
-    .select({ role: users.role, subscriptionPlan: users.subscriptionPlan })
+    .select({ role: users.role, subscriptionPlan: users.subscriptionPlan, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   const features = featuresForPlan(await getPlanFeatureMatrix(), u?.subscriptionPlan);
-  return menuFor(entitlement, u?.role, features, env);
+  return menuFor(entitlement, u?.role, features, env, u?.site);
 }
