@@ -37,6 +37,8 @@ import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { fireSafely } from "@/lib/agent/fire-safely";
 import { servedConnectorVoice } from "@/lib/connectors/route";
+import { connectorNameForAlert } from "@/lib/connectors/alert-name";
+import { voiceEngineOf } from "@/lib/voice/choice";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connectors/route-load";
 import { connectorRouteField } from "@/lib/connectors/route-token";
@@ -532,6 +534,10 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     openaiModel: tenant.config.model || "gpt-realtime-2",
     alert: fx.alertAdmins,
     deps: fx.engineDeps,
+    // The engine came from the connector's admin pin (not the account's): the alert names the connector.
+    ...(route.kind === "connector" && route.serving.voice && route.serving.voice.engine !== "auto" && voiceEngineOf(decidedVoice) === route.serving.voice.engine
+      ? { pinnedConnector: { id: route.connectorId, name: () => connectorNameForAlert(route.connectorId) } }
+      : {}),
     remap: (fb) =>
       route.kind === "connector" && route.serving.voice
         ? connectorVoiceOnFallback(route.serving.voice, fb, tenant.config.model || "gpt-realtime-2")
