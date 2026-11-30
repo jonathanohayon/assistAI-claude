@@ -491,6 +491,13 @@
       "when": 1796005408154,
       "tag": "0069_calls_turn_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796007158649,
+      "tag": "0070_claims_connector_id",
+      "breakpoints": true
     }
   ]
 }

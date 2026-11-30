@@ -35,6 +35,7 @@ import { connectorNumberClaims, connectors, phoneNumbers } from "@/lib/db/schema
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 
+import { claimConnectorId, claimUnlinkedSql } from "./claim-connector";
 import { numberProvider } from "./numbers-provider";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -158,7 +159,7 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
       message: "Libération d'un numéro de connecteur échouée (réessai par le nettoyage)",
       level: "error",
       userId: c.userId,
-      metadata: { claimId: c.id, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
+      metadata: { claimId: c.id, connectorId: claimConnectorId(c), error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
     });
     await alertReleaseFailed(c.id, "A claimed connector number could not be released at the provider or removed from the LiveKit trunk.");
     return "failed";
@@ -185,16 +186,16 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     event: "connector_number_released",
     message: "Numéro de connecteur libéré",
     userId: c.userId,
-    metadata: { claimId: c.id, provider: c.provider },
+    metadata: { claimId: c.id, connectorId: claimConnectorId(c), provider: c.provider },
   });
   return "released";
 }
 
 /**
  * Claims of this account not yet released whose number no live connector
- * holds (they use a slot). A PENDING claim linked to a connector (its key
- * "<key>:<connectorId>", lib/connectors/numbers.ts) is not counted: its
- * connector already holds the slot.
+ * holds (they use a slot). A PENDING claim linked to a connector
+ * (connector_id, or the old key form: lib/connectors/claim-connector.ts) is
+ * not counted: its connector already holds the slot.
  */
 export async function unattachedClaimCount(r: Reader, userId: string): Promise<number> {
   const [row] = await r
@@ -203,7 +204,7 @@ export async function unattachedClaimCount(r: Reader, userId: string): Promise<n
     .where(
       and(
         eq(connectorNumberClaims.userId, userId),
-        sql`((${connectorNumberClaims.status} = 'pending' AND position(':' in ${connectorNumberClaims.idempotencyKey}) = 0) OR (${connectorNumberClaims.status} = 'active' AND ${connectorNumberClaims.phoneNumberId} IS NOT NULL AND NOT EXISTS (
+        sql`((${connectorNumberClaims.status} = 'pending' AND ${claimUnlinkedSql()}) OR (${connectorNumberClaims.status} = 'active' AND ${connectorNumberClaims.phoneNumberId} IS NOT NULL AND NOT EXISTS (
           SELECT 1 FROM ${connectors} WHERE ${connectors.phoneNumberId} = ${connectorNumberClaims.phoneNumberId} AND ${connectors.deletedAt} IS NULL)))`,
       ),
     );

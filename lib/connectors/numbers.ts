@@ -42,12 +42,13 @@
 //      numberless, 502 purchase_failed;
 //   6. → 201 { phoneNumberId, e164, connectorId, connector, page }.
 //
-// The claim ↔ connector link, with no migration: the stored idempotency_key
-// is "<client key>:<connectorId>" (linkedKey). The unique (user_id,
-// idempotency_key) still holds per pair; the client key alone is matched by
-// findKey (exact, or "<key>:%"), always under the account lock before an
-// insert, so one client key never serves two connectors. A key stored
-// without ":" is a B5 claim made before the link (unattached by design).
+// The claim ↔ connector link: connector_number_claims.connector_id (migration
+// 0070), written by the claim's insert; the stored idempotency_key is the
+// client key alone. The rows made before 0070 kept the old key form
+// "<client key>:<connectorId>" with connector_id NULL: both forms are read
+// through lib/connectors/claim-connector.ts (claimKeyWhere, claimConnectorId,
+// claimForConnectorWhere), always under the account lock before an insert,
+// so one client key never serves two connectors.
 //
 // The cleanup (runConnectorNumberCleanup, cron app/api/cron/connector-numbers):
 //   - pending older than 1 h (a crashed request): its row exists → active,
@@ -57,8 +58,10 @@
 //   - active whose phone_numbers row is gone (the account deleted / its
 //     trial numbers released by lib/release-user.ts) → released;
 //   - releasing → releaseClaim again (the retry).
+// Every claim it settles, fails or queues is logged with its connector
+// (claimConnectorId: the column, or the old key form on an old row).
 
-import { and, eq, inArray, like, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
@@ -69,6 +72,7 @@ import { provisionNumber } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 
+import { claimConnectorId, claimForConnectorWhere, claimKeyWhere } from "./claim-connector";
 import { canAddConnector, connectorsInTrial } from "./entitlement";
 import { defaultConnectorLimits } from "./limits";
 import { loadConnectorsPage } from "./page";
@@ -185,14 +189,6 @@ export function parseClaim(body: unknown): { ok: true; value: ClaimInput } | { o
   };
 }
 
-/** The stored idempotency_key of a claim for this connector (see the top of this file). */
-export const linkedKey = (key: string, connectorId: string) => `${key}:${connectorId}`;
-/** The connector a stored key is linked to, or null (a B5 claim made before the link). */
-export const keyConnector = (stored: string): string | null => {
-  const i = stored.indexOf(":");
-  return i < 0 ? null : stored.slice(i + 1);
-};
-
 /**
  * Whether this connector may receive the claimed number, in order: missing,
  * another user's, or soft-deleted → 404 not_found (never an oracle on
@@ -229,26 +225,16 @@ const claimed = async (userId: string, c: { phoneNumberId: string | null; e164: 
 
 /** The result an already-used key gives back (no purchase). */
 async function replay(c: typeof connectorNumberClaims.$inferSelect, connectorId: string): Promise<NumbersOutcome> {
-  if (keyConnector(c.idempotencyKey) !== connectorId) return no(409, { error: "idempotency_conflict" });
+  if (claimConnectorId(c) !== connectorId) return no(409, { error: "idempotency_conflict" });
   if (c.status === "active" && c.phoneNumberId) return claimed(c.userId, { phoneNumberId: c.phoneNumberId, e164: c.e164, connectorId });
   if (c.status === "pending") return no(409, { error: "claim_in_progress" });
   if (c.status === "failed") return no(502, { error: "purchase_failed" });
   return no(409, { error: "claim_released" });
 }
 
-/** The claim made with this client key (linked to any connector, or unlinked). */
+/** The claim made with this client key (either stored form; linked to any connector, or unlinked). */
 const findKey = (r: Pick<typeof db, "select">, userId: string, key: string) =>
-  r
-    .select()
-    .from(connectorNumberClaims)
-    .where(
-      and(
-        eq(connectorNumberClaims.userId, userId),
-        or(eq(connectorNumberClaims.idempotencyKey, key), like(connectorNumberClaims.idempotencyKey, `${key}:%`)),
-      ),
-    )
-    .orderBy(connectorNumberClaims.createdAt)
-    .limit(1);
+  r.select().from(connectorNumberClaims).where(claimKeyWhere(userId, key)).orderBy(connectorNumberClaims.createdAt).limit(1);
 
 class Stop extends Error {
   constructor(readonly outcome: NumbersOutcome) {
@@ -287,13 +273,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       const [inFlight] = await tx
         .select({ id: connectorNumberClaims.id })
         .from(connectorNumberClaims)
-        .where(
-          and(
-            eq(connectorNumberClaims.userId, a.userId),
-            eq(connectorNumberClaims.status, "pending"),
-            like(connectorNumberClaims.idempotencyKey, `%:${input.connectorId}`),
-          ),
-        )
+        .where(and(eq(connectorNumberClaims.userId, a.userId), eq(connectorNumberClaims.status, "pending"), claimForConnectorWhere(input.connectorId)))
         .limit(1);
       if (inFlight) throw new Stop(no(409, { error: "claim_in_progress" }));
       // The target connector already holds its slot (B4's create counted it):
@@ -315,7 +295,8 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
         .values({
           userId: a.userId,
           site: account.site,
-          idempotencyKey: linkedKey(input.idempotencyKey, input.connectorId),
+          idempotencyKey: input.idempotencyKey,
+          connectorId: input.connectorId,
           e164: input.e164,
           countryCode: input.country,
           provider: kind,
@@ -397,6 +378,10 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
 
 export type CleanupSummary = { settledPending: number; failedPending: number; queued: number; goneMarked: number; released: number; releaseFailed: number };
 
+/** The cleanup's audit line for one claim: its id and its connector, nothing else. */
+const cleanupLog = (c: { id: string; userId: string; connectorId: string | null; idempotencyKey: string }, event: string, message: string) =>
+  logEvent({ source: "web", event, message, userId: c.userId, metadata: { claimId: c.id, connectorId: claimConnectorId(c) } });
+
 export async function runConnectorNumberCleanup(now: Date = new Date()): Promise<CleanupSummary> {
   const out: CleanupSummary = { settledPending: 0, failedPending: 0, queued: 0, goneMarked: 0, released: 0, releaseFailed: 0 };
   const C = connectorNumberClaims;
@@ -412,10 +397,12 @@ export async function runConnectorNumberCleanup(now: Date = new Date()): Promise
     if (num) {
       await db.update(C).set({ status: "active", phoneNumberId: num.id, twilioSid: num.sid, updatedAt: now }).where(and(eq(C.id, c.id), eq(C.status, "pending")));
       out.settledPending++;
+      await cleanupLog(c, "connector_number_pending_settled", "Prise de numéro interrompue : réglée (numéro présent)");
     } else {
       await db.update(C).set({ status: "failed", updatedAt: now }).where(and(eq(C.id, c.id), eq(C.status, "pending")));
       await alertReleaseFailed(c.id, "A connector number claim never finished (pending past 1 h, no number row): check at the provider that nothing was bought.");
       out.failedPending++;
+      await cleanupLog(c, "connector_number_pending_failed", "Prise de numéro interrompue : échouée (aucun numéro)");
     }
   }
 
@@ -429,11 +416,11 @@ export async function runConnectorNumberCleanup(now: Date = new Date()): Promise
 
   // Active, unattached past 24 h → releasing, under the account lock.
   const old = await db
-    .select({ id: C.id, userId: C.userId })
+    .select({ id: C.id, userId: C.userId, connectorId: C.connectorId, idempotencyKey: C.idempotencyKey })
     .from(C)
     .where(and(eq(C.status, "active"), lt(C.createdAt, new Date(now.getTime() - UNATTACHED_RELEASE_AFTER_MS))));
   for (const c of old) {
-    await db.transaction(async (tx) => {
+    const queued = await db.transaction(async (tx) => {
       await tx.select({ id: users.id }).from(users).where(eq(users.id, c.userId)).for("update");
       const r = await tx
         .update(C)
@@ -446,8 +433,12 @@ export async function runConnectorNumberCleanup(now: Date = new Date()): Promise
           ),
         )
         .returning({ id: C.id });
-      out.queued += r.length;
+      return r.length > 0;
     });
+    if (queued) {
+      out.queued++;
+      await cleanupLog(c, "connector_number_release_queued", "Numéro de connecteur non rattaché depuis 24 h : libération");
+    }
   }
 
   // Releasing (just queued, or a failed release on delete): release / retry.

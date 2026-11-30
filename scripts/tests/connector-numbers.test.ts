@@ -4,6 +4,8 @@
 //   - lib/phone/provision.ts: buy → trunk → persist, and the rollback (release
 //     on any failure after the purchase; the trunk entry removed on request);
 //   - the claim body parser (FR → country_unavailable);
+//   - claimConnectorId (migration 0070): the column, else the old key form,
+//     else null; and a source guard: no other module parses a stored key;
 //   - source guards: the dry provider (and the modules the dry / off modes
 //     load) never import the Twilio / LiveKit clients; the onboarding route
 //     goes through lib/phone/provision.ts with its behaviour unchanged.
@@ -11,7 +13,7 @@
 // scripts/tests/connector-numbers-db.test.ts (bash scripts/connector-numbers-db.sh).
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { connectorNumberCountry, connectorNumbersMode, connectorNumbersProvider, CONNECTOR_NUMBER_COUNTRIES } from "../../lib/connectors/numbers-switch";
@@ -147,7 +149,8 @@ async function main() {
   {
     // Imported lazily: numbers.ts loads the DB module (no connection is opened by an import).
     process.env.DATABASE_URL ??= "postgres://mock@127.0.0.1:1/none";
-    const { attachTargetRefusal, keyConnector, linkedKey, parseClaim } = await import("../../lib/connectors/numbers");
+    const { attachTargetRefusal, parseClaim } = await import("../../lib/connectors/numbers");
+    const { claimConnectorId, oldLinkedKey } = await import("../../lib/connectors/claim-connector");
     const key = "00000000-0000-4000-8000-000000000001";
     const conn = "00000000-0000-4000-8000-0000000000c1";
     const bad = (b: unknown) => {
@@ -162,10 +165,31 @@ async function main() {
     const ok = parseClaim({ e164: "+972355500001", country: "il", idempotencyKey: key.toUpperCase(), connectorId: conn.toUpperCase() });
     assert.deepEqual(ok, { ok: true, value: { e164: "+972355500001", country: "IL", idempotencyKey: key, connectorId: conn } });
 
-    // The stored key links the claim to its connector (no migration).
-    assert.equal(linkedKey(key, conn), `${key}:${conn}`);
-    assert.equal(keyConnector(linkedKey(key, conn)), conn);
-    assert.equal(keyConnector(key), null, "a key stored before the link has no connector");
+    // The claim's connector (0070): the column first, else the old key form, else none.
+    const other = "00000000-0000-4000-8000-0000000000c2";
+    assert.equal(oldLinkedKey(key, conn), `${key}:${conn}`, "the old stored form");
+    assert.equal(claimConnectorId({ connectorId: conn, idempotencyKey: key }), conn, "a new row: the column");
+    assert.equal(claimConnectorId({ connectorId: null, idempotencyKey: oldLinkedKey(key, conn) }), conn, "an old row: parsed from the old key form");
+    assert.equal(claimConnectorId({ connectorId: other, idempotencyKey: oldLinkedKey(key, conn) }), other, "the column wins over the key");
+    assert.equal(claimConnectorId({ connectorId: null, idempotencyKey: key }), null, "a claim made before the link has no connector");
+    assert.equal(claimConnectorId({ connectorId: null, idempotencyKey: `${key}:` }), null, "an empty suffix is no connector");
+
+    // Source guard: lib/connectors/claim-connector.ts is the ONLY place that
+    // parses a stored key; nothing else matches on its shape.
+    const walkTs = (dir: string): string[] =>
+      readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((d) => {
+        const rel = path.join(dir, d.name);
+        if (d.isDirectory()) return d.name === "node_modules" ? [] : walkTs(rel);
+        return /\.tsx?$/.test(d.name) ? [rel] : [];
+      });
+    const KEY_SHAPE = /idempotency_?[kK]ey[^\n]*(like\(|ilike\(|position\(|split_part|indexOf\(|split\(|slice\(|":%|%:|`\$\{[^}]*\}:)|keyConnector|linkedKey/;
+    const offenders = walkTs("lib")
+      .concat(walkTs("app"))
+      .filter((f) => f !== path.join("lib", "connectors", "claim-connector.ts"))
+      .filter((f) => KEY_SHAPE.test(strip(read(f))));
+    assert.deepEqual(offenders, [], "no module but claim-connector.ts parses a claim's stored key");
+    assert.ok(KEY_SHAPE.test(strip(read("lib/connectors/claim-connector.ts"))), "the guard sees the parsing it allows (else it passes vacuously)");
+    assert.ok(KEY_SHAPE.test("like(connectorNumberClaims.idempotencyKey, `%:${id}`)"), "the guard catches the old inline LIKE");
 
     // The attach target, in order: 404 (missing / foreign / deleted), site 409, numbered 409.
     const me = { userId: "u1", site: "vox" };
