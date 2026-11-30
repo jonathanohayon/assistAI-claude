@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/api/auth-guards";
 import { engineOptionCoverage, withOptionCosts } from "@/lib/engine-override";
 import { honouredOptions } from "@/lib/engine-resolve";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
+import { countLanguageFallbacks } from "@/lib/engine-language-fallback-count";
 import { getCostRates } from "@/lib/finance/rates-storage";
 import { logEvent } from "@/lib/logger";
 import { catalogueRowWrite } from "@/lib/product-catalogue-row";
@@ -31,6 +32,13 @@ async function engineOptions() {
   );
 }
 
+/** Does the PUT body carry `catalogue.<product>.engineOverride` (set or null)? */
+function touchesEngineOverride(body: unknown): boolean {
+  const c = body && typeof body === "object" ? (body as { catalogue?: unknown }).catalogue : undefined;
+  if (!c || typeof c !== "object") return false;
+  return Object.values(c as Record<string, unknown>).some((p) => !!p && typeof p === "object" && "engineOverride" in (p as object));
+}
+
 // GET — the catalogue in force (the stored row, else the defaults), its
 // engine overrides, and the engine options per product.
 export async function GET() {
@@ -44,6 +52,8 @@ export async function GET() {
     catalogue: row.catalogue,
     engineOverrides: row.engineOverrides,
     engineOptions: await engineOptions(),
+    // ENGINE × LANGUAGE: accounts that fall back on language with the stored overrides.
+    wouldFallBack: await countLanguageFallbacks(row.engineOverrides),
     ...(row.connectorLimits ? { connectorLimits: row.connectorLimits } : {}),
     ...(row.connectorExtraMonthly ? { connectorExtraMonthly: row.connectorExtraMonthly } : {}),
   });
@@ -80,6 +90,10 @@ export async function PUT(req: NextRequest) {
     ok: true,
     catalogue: w.value,
     engineOverrides: w.engineOverrides,
+    // ENGINE × LANGUAGE: a default engine change is NOT refused; when the body
+    // carries an engineOverride, the response says how many accounts would
+    // fall back on language with it (computed, nothing else written).
+    ...(touchesEngineOverride(body) ? { wouldFallBack: await countLanguageFallbacks(w.engineOverrides) } : {}),
     ...(w.connectorLimits ? { connectorLimits: w.connectorLimits } : {}),
     ...(w.connectorExtraMonthly ? { connectorExtraMonthly: w.connectorExtraMonthly } : {}),
   });

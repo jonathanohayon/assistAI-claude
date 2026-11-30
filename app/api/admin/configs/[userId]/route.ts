@@ -24,6 +24,7 @@ import { withoutToolsStore } from "@/lib/tools/store";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
 import { connectorVoicesAfterEngineSwitch } from "@/lib/connectors/voice-engine-switch";
 import { mergeVoiceProfile } from "@/lib/voice-profile";
+import { engineLanguageSaveRefusal, stateAfter } from "@/lib/engine-language-save";
 
 interface Ctx {
   params: Promise<{ userId: string }>;
@@ -185,6 +186,11 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   }
   if (personaWrite) Object.assign(updates, personaWrite.updates);
   else updates.personaConfig = inboundPersonaAfterLegacy(currentRow, updates);
+
+  // ENGINE × LANGUAGE (VP rule): a changed language / voice language / engine
+  // the account's effective engine can't speak → refused, nothing written.
+  const languageRefusal = await engineLanguageSaveRefusal(userId, currentRow, stateAfter(currentRow, updates), true);
+  if (languageRefusal) return NextResponse.json(languageRefusal.body, { status: languageRefusal.status });
 
   // Verified numbers (N1), same rule as the tenant route: an admin SAVING a
   // new value records it unconfirmed too (vouching is a separate action,

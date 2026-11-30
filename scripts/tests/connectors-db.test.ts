@@ -376,7 +376,7 @@ async function main() {
   as(ADMIN);
   assert.deepEqual(await getConnectorLimits(), { trial: 1, paid: 5 }, "no row → defaults");
   const g0 = (await (await adminCatalogue.GET()).json()) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(g0), ["catalogue", "engineOverrides", "engineOptions"], "nothing stored → the pre-B1 keys");
+  assert.deepEqual(Object.keys(g0), ["catalogue", "engineOverrides", "engineOptions", "wouldFallBack"], "nothing stored → the pre-B1 keys (+ wouldFallBack)");
   const p0 = await put({ catalogue: { connect: { EUR: { monthly: 49 } } } });
   assert.deepEqual(Object.keys(p0.body), ["ok", "catalogue", "engineOverrides"], "PUT without limits → the pre-B1 keys");
   const p1 = await put({ connectorLimits: { paid: 7 } });
@@ -404,7 +404,7 @@ async function main() {
   // ── 5b. C1b: the extra-connector price (admin PUT gate cases) ──────────
   const keysOf = (o: unknown) => Object.keys(o as Record<string, unknown>);
   assert.ok(!("connectorExtraMonthly" in JSON.parse((await stored())!)), "no price stored yet: the row has no key");
-  assert.deepEqual(keysOf(await (await adminCatalogue.GET()).json()), ["catalogue", "engineOverrides", "engineOptions", "connectorLimits"], "GET: no price key until stored");
+  assert.deepEqual(keysOf(await (await adminCatalogue.GET()).json()), ["catalogue", "engineOverrides", "engineOptions", "wouldFallBack", "connectorLimits"], "GET: no price key until stored");
   as(TENANT);
   assert.equal((await put({ connectorExtraMonthly: { EUR: 25 } })).status, 403, "a tenant cannot write the price");
   as(ADMIN);

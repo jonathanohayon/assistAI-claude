@@ -25,6 +25,8 @@ import { outboundCapabilities } from "@/lib/tools/store";
 import { campaignGoalFields, missionFromCampaign } from "@/lib/mission/adapters";
 import { toEngineSettings } from "@/lib/voice/engine";
 import { decideEngineSafely, decideSalesEngine, LIVE_ENGINE_ALERT, type EngineFx } from "@/lib/engine-override-load";
+import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
+import { receptionistVoiceOnFallback } from "@/lib/voice/language-fallback-voice";
 import { voiceOnEngine } from "@/lib/voice/override-voice";
 
 // GET /api/agent/campaign-config?campaignId=&contactId=  (x-internal-secret)
@@ -151,7 +153,20 @@ export async function handleCampaignConfig(req: NextRequest, engineFx: EngineFx 
     () => decideSalesEngine("campaign", campaign.userId, persona.language || "fr", salesToday, engineAlert, engineFx.deps),
     { path: "campaign", alert: engineAlert, today: salesToday },
   );
-  const voiceConfig = engineDecision.apply ? voiceOnEngine(todayVoice, engineDecision) : todayVoice;
+  const decidedVoice = engineDecision.apply ? voiceOnEngine(todayVoice, engineDecision) : todayVoice;
+  // ENGINE × LANGUAGE guard (VP rule): the same guard as inbound, on the
+  // agent's language; sales honours OpenAI only, so the fallback is an OpenAI
+  // model or none (today's engine kept + one alert). Fail-open.
+  const { voice: voiceConfig } = await guardCallLanguageSafely({
+    path: "campaign",
+    userId: campaign.userId,
+    voice: decidedVoice,
+    language: persona.language || "fr",
+    openaiModel: outboundModel(),
+    alert: engineAlert,
+    deps: engineFx.deps,
+    remap: (fb) => receptionistVoiceOnFallback(decidedVoice, fb),
+  });
 
   const engine = toEngineSettings(voiceConfig, { defaultModel: outboundModel() });
 

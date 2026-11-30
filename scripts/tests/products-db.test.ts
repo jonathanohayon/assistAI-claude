@@ -152,7 +152,7 @@ async function main() {
     // E2 added engineOverrides + engineOptions ADDITIVELY (scripts/engine-override-db.sh covers them).
     const r = await call(ADMIN, "GET");
     assert.equal(r.status, 200);
-    assert.deepEqual(Object.keys(r.body), ["catalogue", "engineOverrides", "engineOptions"]);
+    assert.deepEqual(Object.keys(r.body), ["catalogue", "engineOverrides", "engineOptions", "wouldFallBack"]);
     assert.deepEqual(r.body.catalogue, DEFAULT_PRODUCT_CATALOGUE);
     assert.deepEqual(r.body.engineOverrides, NO_OVERRIDES);
   }

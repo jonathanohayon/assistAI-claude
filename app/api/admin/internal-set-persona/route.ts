@@ -6,6 +6,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
+import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
 
 // Internal-only setter pour piloter agent_configs.instructions /
 // greetingInstructions / voice / primaryLanguage d'un tenant sans passer
@@ -87,6 +88,24 @@ export async function POST(req: NextRequest) {
   }
   if (body.inheritAdminGlobals != null) {
     updates.inheritAdminGlobals = Boolean(body.inheritAdminGlobals);
+  }
+
+  // ENGINE × LANGUAGE (VP rule): same refusal as the admin config route.
+  if (updates.primaryLanguage) {
+    const [cur] = await db
+      .select({
+        realtimeProvider: agentConfigs.realtimeProvider,
+        model: agentConfigs.model,
+        primaryLanguage: agentConfigs.primaryLanguage,
+        voiceProfile: agentConfigs.voiceProfile,
+      })
+      .from(agentConfigs)
+      .where(eq(agentConfigs.userId, userId))
+      .limit(1);
+    if (cur) {
+      const refusal = await engineLanguageSaveRefusal(userId, cur, { ...cur, primaryLanguage: updates.primaryLanguage }, true);
+      if (refusal) return NextResponse.json(refusal.body, { status: refusal.status });
+    }
   }
 
   const [updated] = await db

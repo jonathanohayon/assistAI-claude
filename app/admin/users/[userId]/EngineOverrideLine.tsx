@@ -77,10 +77,11 @@ function ProductLine({ p, receptionOptions, names }: { p: BannerProduct; recepti
       <span className="font-medium">{names[p.entry]}</span>
       {p.product === "reception_multi" ? " (multi-sites)" : ""} :{" "}
       {rows.map((row, i) => {
-        const ig = ignoredLine(row.ignored, row.language);
+        const ig = ignoredLine(row.ignored, row.language, row.languageFallback);
         // The client setting is applied as is (no language guard on that level): say so when it doesn't speak the language.
         const clientMute =
           p.entry === "reception" &&
+          !row.languageFallback &&
           row.resolved.source === "client" &&
           missingLanguages(receptionOptions, { engine: row.resolved.engine, model: row.resolved.model }, [row.language]).length > 0;
         return (
