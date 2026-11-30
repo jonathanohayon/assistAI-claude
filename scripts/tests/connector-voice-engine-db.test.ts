@@ -16,6 +16,9 @@
 //   6. voiceChoice on GET [id] and on the wizard route: for the 6 options ×
 //      3 engines × fr / he / en, each sample is a recording of the call
 //      engine's voice; Grok + Hebrew → no sampleUrl, never another engine's;
+//   7. a connector created WITHOUT a number (#482) on a Grok account: its
+//      voice resolved on the account's engine; after the claimed number is
+//      attached (attachClaimedNumber), the call speaks it;
 //   4. the admin engine switch (PUT /api/admin/configs/[userId]): the
 //      connector's own voice follows, a NULL voice stays NULL, an
 //      admin-pinned engine is kept, a soft-deleted row untouched; the call
@@ -268,6 +271,25 @@ async function main() {
   assert.equal((await wizardRoute.GET(new NextRequest(`http://localhost/api/dashboard/connectors/voice-choice?asUserId=${acc(1, 0)}`))).status, 200);
   g.__campgateSession = null;
   console.log(`ok: 6. voiceChoice (GET [id] + the wizard route): ${checked} option checks over 3 engines × fr / he / en; the sample's engine = the call's engine; Grok + he → no sampleUrl; auth 401 / 403 / admin 200`);
+
+  // ── 7. A connector created WITHOUT a number (#482), then its number claimed ──
+  // The claim's attach step (attachClaimedNumber, what claimNumber runs in its
+  // success transaction) on a mock number row; no provider involved.
+  const { attachClaimedNumber } = await import("../../lib/connectors/write");
+  const NL = id(0xc7a0);
+  await seed(NL, "user", "xai", 700);
+  const nlCreate = await createConnector({ userId: NL, sessionIsAdmin: false, viaAsUserId: false }, {
+    name: "Mock bot", url: HOOK, mode: "lead", phoneNumberId: null, enabled: true, acknowledgeLegacyConversion: false, voiceConfig: { voiceId: "ballad" },
+  }, check);
+  assert.equal(nlCreate.status, 201, `numberless create: ${JSON.stringify(nlCreate.body)}`);
+  const nlId = (nlCreate.body.connector as { id: string }).id;
+  const nlStored = JSON.parse((await voiceText(nlId))!) as { voiceId: string; engine: string; advanced: { voiceOverrides: Record<string, string> } };
+  assert.deepEqual([nlStored.voiceId, nlStored.engine, nlStored.advanced.voiceOverrides], ["ballad", "auto", { xai: "leo" }], "numberless: the voice resolved on the account's engine (xai override written)");
+  const [{ pid: nlPid }] = await rows<{ pid: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${NL}, ${e164(701)}) RETURNING id AS pid`);
+  assert.equal(await db.transaction((tx) => attachClaimedNumber(tx, { userId: NL, connectorId: nlId, phoneNumberId: nlPid })), true, "the claimed number attached");
+  const nlSpoken = await spoken(e164(701));
+  assert.deepEqual([nlSpoken.engine, nlSpoken.voice, nlSpoken.branch], ["xai", "leo", "override"], "after the claim: the call on xai speaks the pick");
+  console.log("ok: 7. numberless create on an xai account → stored xai override (ballad → leo); after the claimed number is attached, the call speaks leo (override)");
 
   // ── 4. The admin engine switch ─────────────────────────────────────────
   process.env.PRODUCT_ORDERS = "on"; // several connectors on one account (this process only)
