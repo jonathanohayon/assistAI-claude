@@ -29,6 +29,7 @@ import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
 import { sealForStorage } from "@/lib/crypto/secret-box";
 import { isTamaravoxNumber, type VoxCheck } from "@/lib/connectors/tamaravox-numbers";
 import { logEvent } from "@/lib/logger";
+import { connectorEngineLanguageRefusal } from "@/lib/engine-language-save";
 import { checkAgentUrl, SAFE_URL_MESSAGE, type CheckOptions } from "@/lib/net/safe-url";
 import { activeTrialProducts } from "@/lib/product-trials";
 import { ownsConnect } from "@/lib/connect-ownership";
@@ -229,6 +230,24 @@ function voiceToStore(current: unknown, patch: Record<string, unknown> | null, i
   return pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
 }
 
+/**
+ * ENGINE × LANGUAGE at save time (VP rule): the voice about to be stored pins
+ * an engine (admins only) that can't speak the account's language → 409
+ * engine_language_unsupported, the transaction rolled back. "auto" is never
+ * refused; an unchanged pinned engine passes (lib/engine-language-save.ts).
+ */
+async function refusePinnedEngineLanguage(tx: Tx, userId: string, stored: unknown, next: Voice | null): Promise<void> {
+  if (!next || next.engine === "auto") return;
+  const [cfg] = await tx
+    .select({ primaryLanguage: agentConfigs.primaryLanguage, model: agentConfigs.model })
+    .from(agentConfigs)
+    .where(eq(agentConfigs.userId, userId))
+    .limit(1);
+  const before = stored == null ? null : parseVoice(stored);
+  const r = await connectorEngineLanguageRefusal(before?.ok ? before.value : null, next, { primaryLanguage: cfg?.primaryLanguage, model: cfg?.model });
+  if (r) refuse(r.status, r.body);
+}
+
 async function urlRefusal(url: string | undefined, check?: CheckOptions): Promise<WriteOutcome | null> {
   if (url === undefined) return null;
   const r = await checkAgentUrl(url, check);
@@ -421,6 +440,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
       const voice = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+      await refusePinnedEngineLanguage(tx, a.userId, null, voice);
       const [ins] = await tx
         .insert(connectors)
         .values({
@@ -512,7 +532,11 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (patch.url !== undefined) set.url = patch.url;
       if (patch.mode !== undefined) set.mode = patch.mode;
       if (patch.enabled !== undefined) set.enabled = patch.enabled;
-      if (patch.voiceConfig !== undefined) set.voiceConfig = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+      if (patch.voiceConfig !== undefined) {
+        const voice = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+        await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice);
+        set.voiceConfig = voice;
+      }
       if (secret) set.secret = sealForStorage(secret);
       changed.push(...Object.keys(set).filter((k) => k !== "secret"), ...(secret ? ["secretRotated"] : []));
       if (!Object.keys(set).length) return;

@@ -3,6 +3,9 @@
 // what /api/agent/session-config serves) vs the REAL choice routes
 // (GET /api/dashboard/config, GET /api/dashboard/connectors/[id],
 // GET /api/dashboard/connectors/voice-choice) and voiceChoiceFor.
+// PROVOKED DB STATE: a connector pinned to an engine that can't speak the
+// account's language is written by SQL (connectors.voice_config.engine),
+// since the save refuses it (#491); it stands for a pin stored before that rule.
 //   1. THE EQUIVALENCE TABLE: OpenAI / Gemini / Grok accounts × fr / en / he
 //      × receptionist / connector "auto" / connector pinned (+ an OpenAI
 //      account under an admin reception override to Grok × fr / en / he),
@@ -211,7 +214,19 @@ async function main() {
         choiceEngineDeps.decide = (u, c) => decideInboundEngine(u, c, NO_ENGINE_ALERT, deps ?? {});
         let cid: string | null = null;
         if (state === "connector auto") cid = await create(uid, pid, { voiceId: "sage" });
-        if (state === "connector pinned") cid = await create(uid, pid, { engine: pinnedFor(accEngine), voiceId: "ash" }, true);
+        if (state === "connector pinned") {
+          const pin = pinnedFor(accEngine);
+          if (speaks(pin, lang)) {
+            cid = await create(uid, pid, { engine: pin, voiceId: "ash" }, true);
+          } else {
+            // A pin the account's language can't use is now refused at save
+            // (#491). The fallback case is a pin stored BEFORE that rule:
+            // PROVOKED DB STATE, created as an admin pick on "auto", then the
+            // engine pinned directly in SQL.
+            cid = await create(uid, pid, { voiceId: "ash" }, true);
+            await db.execute(sql`UPDATE connectors SET voice_config = jsonb_set(voice_config, '{engine}', to_jsonb(${pin}::text)) WHERE id = ${cid}`);
+          }
+        }
         const runsOn: Engine = engine === "openai+override" ? "xai" : state === "connector pinned" ? pinnedFor(accEngine) : accEngine;
         const rule: Engine = speaks(runsOn, lang) ? runsOn : "openai";
         // What the worker speaks (a raw-seeded Gemini / Grok account without a pick
