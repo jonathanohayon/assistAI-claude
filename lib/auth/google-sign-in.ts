@@ -13,6 +13,7 @@ import { parseDoor } from "@/lib/door";
 import { logEvent } from "@/lib/logger";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
 import type { Site } from "@/lib/sites";
+import { movedDoorSignupUrl, siteOpen } from "@/lib/sites-live";
 
 const SUPPORTED_LOCALES = ["fr", "he", "en"];
 
@@ -59,9 +60,12 @@ export async function googleSignIn(
 
   // SITE2: linking stays within the site. Another site's account with the
   // same e-mail is not found here, so it is never linked nor verified, and a
-  // new account is created on THIS site (impossible while users_email_unique
-  // exists: the insert fails, as today for a duplicate; SITE9 drops it).
+  // new account is created on THIS site (SITE9 dropped the global
+  // users_email_unique; users_site_email_unique refuses a same-site duplicate).
   const site = await (opts.site ?? currentSite)();
+  // SITE10: a closed site (leads until SITES_LIVE names it) signs nobody in
+  // and creates no account: refused before any lookup or write.
+  if (!siteOpen(site)) return false;
   const [existing] = await db
     .select({ id: users.id, emailVerified: users.emailVerified, passwordHash: users.passwordHash })
     .from(users)
@@ -112,6 +116,11 @@ export async function googleSignIn(
     });
     return true;
   }
+
+  // SITE11 (VP): a NEW account through a door whose site is live is never
+  // created on reception: no session, sent to that site's sign-up.
+  const movedDoor = site === "reception" ? movedDoorSignupUrl(doorCookie, locale, doorCookie ? `?door=${doorCookie}` : "") : null;
+  if (movedDoor) return movedDoor;
 
   // New tenant. Email already verified → no /verify-email gate; it is routed
   // to /onboarding (redirectTo) to pick its number.

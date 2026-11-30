@@ -9,6 +9,8 @@ import { logEvent } from "@/lib/logger";
 import { emailFields } from "@/lib/event-pii";
 import { isValidPlanKey } from "@/lib/plans";
 import { fullyDeleteUser } from "@/lib/release-user";
+import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
+import { accountSite } from "@/lib/site-url";
 
 // Date très lointaine = "accès illimité" : le compte reste 'active' et n'est
 // jamais expiré par le cron billing (qui ne flippe que les paidUntil < now).
@@ -30,7 +32,7 @@ export async function PATCH(
 
   const { userId } = await params;
   const [target] = await db
-    .select({ id: users.id, email: users.email })
+    .select({ id: users.id, email: users.email, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -50,6 +52,11 @@ export async function PATCH(
   if (body.plan != null) {
     if (!isValidPlanKey(body.plan))
       return NextResponse.json({ error: "plan invalide" }, { status: 400 });
+    // Every plan is a reception plan: refused for a vox / leads account
+    // (lib/site-offers.ts), nothing written. freeUnlimited is not a plan
+    // (account-wide access) and is not refused.
+    if (!siteAllows(target.site, offerOfPlan(body.plan)))
+      return NextResponse.json(WRONG_SITE, { status: 409 });
     updates.subscriptionPlan = body.plan;
     changed.push(`plan=${body.plan}`);
   }
@@ -94,7 +101,8 @@ export async function PATCH(
     metadata: { targetUserId: userId, changed },
   });
 
-  return NextResponse.json({ ok: true, user: updated });
+  // SITE8: an admin response describing an account carries its site.
+  return NextResponse.json({ ok: true, user: { ...updated, site: accountSite(target.site) } });
 }
 
 // DELETE /api/admin/users/[userId]
@@ -125,6 +133,9 @@ export async function DELETE(
     );
   }
 
+  // SITE8: the site is read before the row goes (the response carries it).
+  const [before] = await db.select({ site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
+
   // fullyDeleteUser libère les numéros Twilio AVANT de delete la row DB
   // (sinon la cascade phone_numbers efface les SID Twilio nécessaires).
   // Best-effort sur le release : on log les échecs mais on supprime quand
@@ -150,7 +161,7 @@ export async function DELETE(
 
   return NextResponse.json({
     ok: true,
-    deleted: { id: userId, email },
+    deleted: { id: userId, email, site: accountSite(before?.site) },
     twilio: release,
   });
 }

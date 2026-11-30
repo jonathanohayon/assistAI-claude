@@ -364,15 +364,20 @@ console.log("ok: voice follows the engine through the equivalence table");
 // ── 4. Source guards ───────────────────────────────────────────────────────
 {
   const inbound = code("lib/agent/session-config/inbound.ts");
-  // B2: a connector's own voice on its number, else the account's (today's call, unchanged).
-  assert.match(inbound, /const todayVoice =\s+route\.kind === "connector" && route\.serving\.voice\s+\? servedConnectorVoice\(route\.serving\.voice, tenant\.config\.model \|\| "gpt-realtime-2"\)\s+: servedInboundVoice\(tenant\.config, tenant\.config\.model \|\| "gpt-realtime-2"\);/);
-  assert.match(inbound, /const voiceConfig = engineDecision\.apply \? voiceOnEngine\(todayVoice, engineDecision\) : todayVoice;/);
+  // B2: a connector's own voice on its number (on the account's engine), else the account's (today's call, unchanged).
+  assert.match(inbound, /const connectorVoice = route\.kind === "connector" \? route\.serving\.voice : null;\s+const todayVoice = inboundTodayVoice\(tenant\.config, connectorVoice\);/);
+  // The steps (lib/voice/inbound-call-voice.ts, shared with the voice picker): today's expressions, moved.
+  const steps = code("lib/voice/inbound-call-voice.ts");
+  assert.match(steps, /return connectorVoice\s+\? servedConnectorVoice\(connectorVoice, inboundOpenaiModel\(config\), effectiveRealtimeProvider\(config\.realtimeProvider\)\)\s+: servedInboundVoice\(config, inboundOpenaiModel\(config\)\);/);
+  assert.match(steps, /return config\.model \|\| "gpt-realtime-2";/);
+  assert.match(steps, /return decision\.apply \? voiceOnEngine\(today, decision\) : today;/);
+  assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, engineDecision\);/);
   assert.match(inbound, /decideInboundEngine\(tenant\.user\.id, tenant\.config, fx\.alertAdmins, fx\.engineDeps\)/, "inbound alerts through fx (dry run silent)");
   assert.match(inbound, /\{ path: "inbound", alert: fx\.alertAdmins, today: inboundToday\(tenant\.config\) \}/, "the fail-open alert goes through fx too");
   assert.match(inbound, /const engine = toEngineSettings\(voiceConfig, \{ defaultModel: tenant\.config\.model \|\| "gpt-realtime-2" \}\);/, "today's toEngineSettings call, unchanged");
   for (const [f, path, uid] of [["lib/agent/session-config/campaign.ts", "campaign", "campaign.userId"], ["lib/agent/session-config/outbound-test.ts", "outbound_test", "agent.userId"]]) {
     const c = code(f);
-    assert.match(c, /const voiceConfig = engineDecision\.apply \? voiceOnEngine\(todayVoice, engineDecision\) : todayVoice;/, f);
+    assert.match(c, /const decidedVoice = engineDecision\.apply \? voiceOnEngine\(todayVoice, engineDecision\) : todayVoice;/, f);
     assert.match(c, /const salesToday = \{ engine: "openai" as const, model: outboundModel\(\) \};/, f);
     assert.match(c, new RegExp(`decideSalesEngine\\("${path}", ${uid.replace(".", "\\.")}, persona\\.language \\|\\| "fr", salesToday, engineAlert, engineFx\\.deps\\)`), f);
     assert.match(c, /const engine = toEngineSettings\(voiceConfig, \{ defaultModel: outboundModel\(\) \}\);/, f);

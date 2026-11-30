@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/email";
 import { logEvent } from "@/lib/logger";
-import { onboardingPurchaseRefused } from "@/lib/onboarding-site";
+import { leadsOnboardingBody, onboardingProvisionFor } from "@/lib/onboarding-site";
 import { provisionNumber } from "@/lib/phone/provision";
 import { twilioProvider } from "@/lib/phone/twilio-provider";
 import { accountSite } from "@/lib/site-url";
@@ -39,14 +39,18 @@ export async function POST(req: NextRequest) {
   }
 
   // SITE6: only a reception account buys a number at onboarding. A vox
-  // account takes its number when its first agent is added (B5), a leads
-  // account has no onboarding yet (SITE10): refused BEFORE any Twilio call.
+  // account takes its number when its first agent is added (B5): 409. A
+  // leads account (SITE10) has its short path: no number, ever (it never
+  // gets an inbound reception route), straight to the campaigns dashboard.
+  // Both answered BEFORE any Twilio / LiveKit call or write.
   const [siteRow] = await db
     .select({ site: users.site })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
-  if (onboardingPurchaseRefused(siteRow?.site)) {
+  const path = onboardingProvisionFor(siteRow?.site);
+  if (path === "leads") return NextResponse.json(leadsOnboardingBody());
+  if (path === "refused") {
     return NextResponse.json({ error: "wrong_site" }, { status: 409 });
   }
 

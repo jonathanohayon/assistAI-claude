@@ -154,7 +154,15 @@ assert.doesNotMatch(write, /\.select\(\)/, "explicit picks only");
 for (const r of ["app/api/dashboard/connectors/[id]/route.ts", "app/api/dashboard/connectors/[id]/test/route.ts"]) {
   const s = src(r);
   for (const fn of s.matchAll(/export async function (\w+)\([^)]*\) \{\n {2}const gate = await connectorsWriteGate\(req\);\n {2}if \(!gate\.ok\) return gate\.response;/g)) assert.ok(fn[1]);
-  assert.equal((s.match(/export async function/g) ?? []).length, (s.match(/const gate = await connectorsWriteGate\(req\);\n {2}if \(!gate\.ok\) return gate\.response;/g) ?? []).length, `${r}: every handler gates first`);
+  // B7: the read GET (lib/connectors/detail.ts) is not gated by the switch, like the list GET.
+  const writers = (s.match(/export async function (?!GET\b)/g) ?? []).length;
+  assert.equal(writers, (s.match(/const gate = await connectorsWriteGate\(req\);\n {2}if \(!gate\.ok\) return gate\.response;/g) ?? []).length, `${r}: every write handler gates first`);
+}
+{
+  const one = src("app/api/dashboard/connectors/[id]/route.ts");
+  const get = one.slice(one.indexOf("export async function GET"), one.indexOf("export async function PATCH"));
+  assert.match(get, /const r = await resolveTargetUserId\(req\);/, "B7 GET [id]: the session's account or an admin's asUserId");
+  assert.doesNotMatch(get, /connectorsWriteGate\(/, "B7 GET [id]: not gated by the write switch");
 }
 assert.match(src("app/api/dashboard/connectors/[id]/route.ts"), /export async function DELETE/, "the soft delete route");
 assert.doesNotMatch(write, /\.delete\(connectors\)/, "a connector row is never deleted (soft delete only)");

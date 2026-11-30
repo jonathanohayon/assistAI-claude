@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { getTableConfig } from "drizzle-orm/pg-core";
+
 import { users } from "../../lib/db/schema";
 import { isSite, parseSiteHosts, siteForHost, siteOrigin, SITES } from "../../lib/sites";
 
@@ -131,8 +133,12 @@ for (const [raw, why] of INVALID) {
 assert.equal(users.site.name, "site");
 assert.equal(users.site.notNull, true);
 assert.equal(users.site.default, "reception");
-// The global e-mail unique stays until SITE9.
-assert.equal(users.email.isUnique, true);
+// SITE9 dropped the global e-mail unique; uniqueness is per site
+// (users_site_email_unique on (site, lower(email))).
+assert.equal(users.email.isUnique, false, "no global unique on users.email (SITE9)");
+const siteEmail = getTableConfig(users).indexes.find((i) => i.config.name === "users_site_email_unique");
+assert.ok(siteEmail?.config.unique, "the per-site unique index users_site_email_unique stays");
+assert.equal(getTableConfig(users).uniqueConstraints.length, 0, "no unique constraint on users");
 
 // ── Inert: users.site has ONE reader, SITE_HOSTS none yet ─────────────────
 // SITE1 added the column and the pure helpers. SITE2 lifted the "imports
@@ -145,6 +151,10 @@ assert.equal(users.email.isUnique, true);
 // SITE6 adds the /onboarding page (a vox / leads account never sees the
 // reception wizard; the provision route was already listed for SITE4).
 // SITE7 adds GET /api/dashboard/me (the session's own account, read-only).
+// SITE8 adds the admin console: the users list (its site column + filter),
+// the per-account header, and the admin routes whose rules or payloads
+// follow the account's site. The vox-connect-only PR adds the grant paths
+// (one product family per site) and the early sender check's site read.
 const SITE4_SITE_READERS = new Set([
   "app/[locale]/onboarding/page.tsx",
   "app/api/cron/trial-cleanup/route.ts",
@@ -162,7 +172,38 @@ const SITE4_SITE_READERS = new Set([
   "lib/owner-digest-run.ts",
   "lib/renewal-reminder-deps.ts",
   "lib/usage-warnings-deps.ts",
+  "app/admin/users/[userId]/layout.tsx", // SITE8: the site badge of every per-account page
+  "app/api/admin/demo-user/route.ts", // SITE8: the home-page demo is a reception account
+  "app/api/admin/internal-restore-admin-google/route.ts", // SITE8: a manual number is reception's; payload site
+  "app/api/admin/internal-set-subscription/route.ts", // SITE8: payload site
+  "app/api/admin/internal-tenants-status/route.ts", // SITE8: payload site
+  "app/api/admin/numbers/route.ts", // SITE8: a manual number is reception's
+  "app/api/admin/users/[userId]/route.ts", // SITE8: payload site
+  "lib/admin/users-list.ts", // SITE8: the list's ?site= filter
+  "lib/finance/cost.ts", // SITE8: the finance tenants carry their site
+  // One product family per site (lib/site-offers.ts): the grant paths read
+  // the account's site to refuse what it may not be given.
+  "app/api/dashboard/subscription/schedule-change/route.ts", // a plan change is a reception plan
+  "lib/product-trials-start.ts", // the trial POST's decision (wrong_site)
+  "lib/products.ts", // the trial's `startable`, the same decision as the POST
+  "lib/account-site-load.ts", // the site-aware early sender check of the send routes
+  // SITE10: the leads site (sales only).
+  "lib/campaigns/plan-gate.ts", // the call centre opens for a leads account holding sales
+  "lib/campaigns/sales-trial-gate.ts", // a leads account on its sign-up trial is capped by its sales trial
+  "lib/product-gates.ts", // the menu's sales gate follows the same leads rule
+  "lib/leads-dashboard.ts", // the leads dashboard data (dispatchMode, the sales-only menu)
+  "app/admin/users/[userId]/sales/page.tsx", // the admin sees the tenant's menu state, leads rule included
+  "app/api/dashboard/billing-stats/route.ts", // the sign-up trial cap is shown only where the account trial applies
+  // SITE11: reception stops offering Connect / sales once vox / leads is live.
+  "lib/connectors/page.ts", // the legacy card and canAdd follow the account's site
+  "app/api/dashboard/tools/route.ts", // the account-level agent is not offered on reception once vox is live
+  "app/api/dashboard/tools/client-agent/test/route.ts", // likewise its test
 ]);
+// SITE_HOSTS: lib/site-resolve.ts; SITE11 (VP rule 9) adds the narrowing's
+// single reader (a site live but absent from SITE_HOSTS is not live, in a
+// pure module the client-safe grant rule imports, so not via site-resolve's
+// node:crypto) and its daily alert (names the variable in the alert text).
+const SITE_HOSTS_READERS = new Set(["lib/site-resolve.ts", "lib/sites-live.ts", "lib/sites-live-alert.ts"]);
 const ROOT = path.resolve(__dirname, "..", "..");
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const offenders: string[] = [];
@@ -178,7 +219,7 @@ for (const dir of ["app", "lib", "components", "i18n", "auth.ts", "auth-handlers
     if (rel === "lib/sites.ts" || rel === "lib/db/schema.ts") continue;
     const src = strip(readFileSync(f, "utf8"));
     if (rel !== "lib/auth/account-lookup.ts" && !SITE4_SITE_READERS.has(rel) && /users\.site\b/.test(src)) offenders.push(`${rel}: reads users.site`);
-    if (rel !== "lib/site-resolve.ts" && /SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
+    if (!SITE_HOSTS_READERS.has(rel) && /SITE_HOSTS/.test(src)) offenders.push(`${rel}: reads SITE_HOSTS`);
   }
 }
 assert.deepEqual(offenders, [], "users.site is read by account-lookup.ts and the SITE4 readers only; SITE_HOSTS by site-resolve.ts only");

@@ -172,18 +172,22 @@ assert.deepEqual(legacy, {
   lastTestAt: null,
   lastTestOk: null,
   secretSet: true,
+  deleteReleasesNumber: false,
 }, "zero rows + enabled legacy → one derived card on the main number");
 assert.ok(!JSON.stringify(legacy).includes("mock-secret-value"), "no secret in the card");
 assert.equal(legacyConnectorView({ connectorRowCount: 0, toolsConfig: on, mainNumber: null })?.numberE164, null, "no number yet");
 assert.equal(legacyConnectorView({ connectorRowCount: 1, toolsConfig: on, mainNumber: MAIN }), null, ">= 1 row → no derived card");
 for (const [label, cfg] of [
-  ["off", tools({ enabled: false, url: "https://agent.example.com/hook", mode: "lead", secret: null })],
+  ["off without an address", tools({ enabled: false, url: "", mode: "lead", secret: null })],
   ["enabled without a url", tools({ enabled: true, url: "  ", mode: "lead", secret: null })],
   ["never written (NULL)", null],
   ["stored before T5 (no clientAgent)", { ...tools(undefined), clientAgent: undefined }],
   ["invalid", { nope: true }],
 ] as const) assert.equal(legacyConnectorView({ connectorRowCount: 0, toolsConfig: cfg, mainNumber: MAIN }), null, `zero rows + ${label} → none`);
-console.log("ok: legacy derivation (one card / none / none with rows)");
+// B7: switched off WITH an address → an "off" card (never vanishes).
+const legacyOff = legacyConnectorView({ connectorRowCount: 0, toolsConfig: tools({ enabled: false, url: "https://agent.example.com/hook", mode: "lead", secret: null }), mainNumber: MAIN });
+assert.deepEqual([legacyOff?.state, legacyOff?.enabled, legacyOff?.derived, legacyOff && "setupIssue" in legacyOff], ["off", false, true, false], "zero rows + off with an address → an off card");
+console.log("ok: legacy derivation (one card / off card / none / none with rows)");
 
 // ── Row view + page assembly ────────────────────────────────────────────
 const row = {
@@ -196,8 +200,10 @@ const row = {
   lastTestOk: true,
   phoneNumber: "+15550000102",
   phoneLabel: "",
+  setupIssue: null,
+  deleteReleasesNumber: false,
 };
-const rv = connectorRowView(row, new Date("2026-11-21T10:00:00Z"));
+const rv = connectorRowView(row, { lastCallAt: new Date("2026-11-21T10:00:00Z"), lastOutcome: null });
 assert.deepEqual(rv, {
   id: row.id,
   name: "Sales bot",
@@ -210,6 +216,7 @@ assert.deepEqual(rv, {
   lastTestAt: "2026-11-20T10:00:00.000Z",
   lastTestOk: true,
   secretSet: false,
+  deleteReleasesNumber: false,
 });
 assert.equal(connectorRowView({ ...row, enabled: true }, null).state, "online");
 const pTrial = connectorsPageView({ connectors: [legacy!], account: TRIAL, limits: L, productActive: true, currency: "EUR", env: ON });
@@ -357,7 +364,12 @@ assert.doesNotMatch(src("lib/connectors/limits.ts"), /^\s*import\s/m, "lib/conne
 assert.doesNotMatch(src("lib/connectors/price.ts"), /^\s*import\s/m, "lib/connectors/price.ts has zero imports (client-safe)");
 const pageSrc = src("lib/connectors/page.ts");
 assert.doesNotMatch(pageSrc, /\.select\(\)/, "explicit picks only");
-assert.doesNotMatch(pageSrc.replace(/\$\{connectors\.secret\} IS NOT NULL/g, ""), /connectors\.secret/, "the secret is only ever tested for IS NOT NULL");
+// B7: the secret is read ONCE (the rows loader, for the static serving
+// checks) and destructured out before anything is handed on.
+assert.equal(pageSrc.match(/connectors\.secret/g)?.length, 1, "the secret is picked once");
+assert.match(pageSrc, /secret: connectors\.secret,/, "by the rows loader");
+assert.match(pageSrc, /rows\.map\(\(\{ url, secret, phoneNumberId, accountPhoneRowId, deleteReleasesNumber, \.\.\.r \}\) => \(\{\s*\.\.\.r,\s*secretSet: secret !== null,/, "destructured out: only secretSet + setupIssue go on");
+assert.doesNotMatch(src("lib/connectors/detail.ts"), /connectors\.secret|\.select\(\)/, "the detail reader never picks the secret");
 // Nothing outside the connectors page / schema / the B2 call-path reader
 // (lib/connectors/route-load.ts, its picks pinned in connector-route.test.ts)
 // reads the table or the new calls columns.
@@ -372,20 +384,36 @@ const files = ["app", "lib"].flatMap((d) =>
 const allowed = new Set([
   "lib/db/schema.ts",
   "lib/connectors/page.ts",
+  "lib/connectors/detail.ts",
   "lib/connectors/route-load.ts",
   "lib/connectors/call-attribution.ts",
   "lib/connectors/write.ts",
   // B5: the number claims test "is this number held by a live connector" only.
   "lib/connectors/number-claims.ts",
+  // An admin engine switch moves the connectors' own voices (id + voice_config only).
+  "lib/connectors/voice-engine-switch.ts",
+  // A connector's voice choice (GET [id]): voice_config only.
+  "lib/connectors/voice-choice.ts",
 ]);
+assert.doesNotMatch(src("lib/connectors/voice-choice.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.from\(connectors\)[^;]*\.select\(\)/, "the voice choice reads a connector's voice only");
+assert.doesNotMatch(src("lib/connectors/voice-engine-switch.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the engine switch reads a connector's id and voice only");
 assert.doesNotMatch(src("lib/connectors/number-claims.ts"), /connectors\.(secret|url|name|voiceConfig|mode|id)\b/, "the claims read a connector's number and deleted_at only");
 assert.doesNotMatch(src("lib/connectors/route-load.ts"), /\.select\(\)/, "the call-path reader: explicit picks only");
 assert.match(src("lib/connectors/call-attribution.ts"), /\.select\(\{ id: connectors\.id \}\)/, "the attribution reader picks the id only");
 assert.doesNotMatch(src("lib/connectors/call-attribution.ts"), /\.select\(\)|connectors\.(secret|url|name|voiceConfig)/, "the attribution reader: id only");
+// 0070: these two name connector_number_claims.connector_id (the claim's own
+// column, lib/connectors/claim-connector.ts), never a calls column: the bare
+// "connector_id" is allowed there, the calls table must not be imported.
+const claimsColumn = new Set(["lib/connectors/claim-connector.ts", "lib/connectors/numbers.ts"]);
 for (const f of files) {
   if (allowed.has(f)) continue;
   const s = src(f);
   assert.doesNotMatch(s, /\bconnectors\b\s*[,}]\s*from\s*"@\/lib\/db\/schema"|\{[^}]*\bconnectors\b[^}]*\}\s*from\s*"@\/lib\/db\/schema"/, `${f} does not import the connectors table`);
+  if (claimsColumn.has(f)) {
+    assert.doesNotMatch(s, /\{[^}]*\bcalls\b[^}]*\}\s*from\s*"@\/lib\/db\/schema"/, `${f} does not import the calls table`);
+    assert.doesNotMatch(s, /calls\.connectorId|calls\.clientAgentReached|calls\.connector_id|client_agent_reached/, `${f} does not read the new calls columns`);
+    continue;
+  }
   assert.doesNotMatch(s, /calls\.connectorId|calls\.clientAgentReached|connector_id|client_agent_reached/, `${f} does not read the new calls columns`);
 }
 console.log(`ok: source guards (${files.length} files scanned)`);

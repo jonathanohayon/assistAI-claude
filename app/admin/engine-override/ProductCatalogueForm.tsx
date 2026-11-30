@@ -21,6 +21,7 @@ import {
   languageWarning,
   missingLanguages,
   putJson,
+  wouldFallBackLine,
   type CatalogueEngineData,
   type EngineOverride,
 } from "./engine-ui";
@@ -66,9 +67,9 @@ export function ProductCatalogueForm({
         else setMessage(r.kind === "not_found" ? "Catalogue introuvable." : r.message);
         return;
       }
-      const j = r.json as { engineOverrides?: CatalogueEngineData["engineOverrides"] } | null;
+      const j = r.json as { engineOverrides?: CatalogueEngineData["engineOverrides"]; wouldFallBack?: number } | null;
       if (j?.engineOverrides) {
-        const next = { ...data, engineOverrides: j.engineOverrides };
+        const next = { ...data, engineOverrides: j.engineOverrides, ...(typeof j.wouldFallBack === "number" ? { wouldFallBack: j.wouldFallBack } : {}) };
         setData(next);
         setChoices(initialChoices(next));
       }
@@ -86,6 +87,9 @@ export function ProductCatalogueForm({
           À chaque appel : le moteur imposé pour le client (bandeau du tenant) passe en premier, puis celui du produit (ici), sinon le
           choix du compte. « Aucun » laisse le choix du compte. Les coûts viennent de la grille Finance.
         </p>
+        {wouldFallBackLine(data.wouldFallBack) ? (
+          <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{wouldFallBackLine(data.wouldFallBack)}</p>
+        ) : null}
         <div className="divide-y divide-[var(--color-border)]">
           {CATALOGUE_LINES.map((line) => {
             const p = line.products[0]!;

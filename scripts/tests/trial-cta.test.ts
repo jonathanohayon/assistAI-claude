@@ -320,7 +320,7 @@ async function main() {
     const read = (p: string) => readFileSync(p, "utf8");
     for (const [page, entry] of [["sales", "sales"], ["agent", "connect"], ["reception", "reception"]]) {
       const src = read(`app/[locale]/dashboard/${page}/page.tsx`);
-      assert.match(src, /const \{ menu, notifyRequested, trials, trialTerms \} = await loadProductPage\(session\.user\.id\);/, page);
+      assert.match(src, /const \{ menu, notifyRequested, trials, trialTerms(?:, moved)? \} = await loadProductPage\(session\.user\.id\);/, page);
       assert.match(src, new RegExp(`trial=\\{trials\\.${entry}\\}\\s*trialTerms=\\{trialTerms\\}`), `${page}: header gets trials.${entry}`);
       assert.match(src, new RegExp(`<ProductTrialNote trial=\\{trials\\.${entry}\\}`), `${page}: owned page shows a running trial`);
     }

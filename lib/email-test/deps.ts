@@ -2,11 +2,11 @@
 // replace only the session and the sender.
 import { eq } from "drizzle-orm";
 
+import { loadAccountSite } from "@/lib/account-site-load";
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { sendNotificationTestEmail } from "@/lib/email";
-import { emailSenderConfigured } from "@/lib/email-sender";
 import type { EmailTestDeps } from "@/lib/email-test/handler";
 import {
   EMAIL_TEST_BUCKET,
@@ -16,6 +16,7 @@ import {
 } from "@/lib/email-test/policy";
 import { emailSenderSecrets } from "@/lib/email-test/secrets";
 import { logEvent } from "@/lib/logger";
+import { siteSenderReady } from "@/lib/site-email";
 import { accountSite } from "@/lib/site-url";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 
@@ -57,5 +58,6 @@ export const emailTestDeps: EmailTestDeps = {
   send: sendNotificationTestEmail,
   log: logEvent,
   secrets: emailSenderSecrets,
-  senderConfigured: () => emailSenderConfigured(),
+  senderConfigured: (site) => siteSenderReady(site, "notification_test"),
+  siteOf: loadAccountSite,
 };

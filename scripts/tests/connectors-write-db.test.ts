@@ -330,6 +330,7 @@ async function main() {
     lastTestAt: null,
     lastTestOk: null,
     secretSet: true,
+    deleteReleasesNumber: false,
     deletable: false,
   }, "the created connector: enabled by default, the first is not deletable while active");
   const [r1] = await rowsOf(PAID);
@@ -701,6 +702,7 @@ async function main() {
   const [dRow] = await rowsOf(DRAFT);
   assert.deepEqual([dRow.phone_number_id, dRow.enabled, isSealed(dRow.secret!)], [null, true, true], "numberless, enabled as today, the secret sealed");
   assert.equal((d1.body.connector as Json).numberE164, null, "the view: no number");
+  assert.deepEqual([(d1.body.connector as Json).state, (d1.body.connector as Json).setupIssue], ["setup_incomplete", "no_number"], "B7: setup_incomplete / no_number, never online");
   assert.equal(voxSeen.length, 0, "no number → tamaravox never asked");
   const d2 = await post({ ...draftBody, name: "Draft bot 2", phoneNumberId: null });
   assert.deepEqual([d2.status, d2.body], [409, { error: "trial_limit" }], "the numberless 1st counts: a trial's 2nd create → 409 trial_limit");

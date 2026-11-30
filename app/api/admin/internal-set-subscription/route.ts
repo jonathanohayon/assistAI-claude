@@ -6,6 +6,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
 
 // Internal-only setter pour piloter l'état d'abonnement d'un user sans
 // passer par Stripe / dashboard billing. Gated INTERNAL_SECRET. Utilisé
@@ -71,6 +72,12 @@ export async function POST(req: NextRequest) {
     updates.subscriptionStatus = body.status;
   }
   if (body.plan != null) {
+    // Every plan is a reception plan: refused for a vox / leads account
+    // (lib/site-offers.ts), nothing written (status / trial dates included).
+    const [t] = await db.select({ site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
+    if (t && !siteAllows(t.site, offerOfPlan(body.plan))) {
+      return NextResponse.json(WRONG_SITE, { status: 409 });
+    }
     updates.subscriptionPlan = body.plan;
   }
   if (body.clearTrialDates === true) {
@@ -92,6 +99,7 @@ export async function POST(req: NextRequest) {
     .returning({
       id: users.id,
       email: users.email,
+      site: users.site,
       subscriptionStatus: users.subscriptionStatus,
       subscriptionPlan: users.subscriptionPlan,
       trialEndsAt: users.trialEndsAt,

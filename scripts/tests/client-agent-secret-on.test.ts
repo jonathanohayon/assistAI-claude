@@ -144,7 +144,7 @@ assert.notEqual(generateClientAgentSecret(), generateClientAgentSecret());
   assert.doesNotMatch(ev, /secret/i);
   // Serving: an enabled, secret-less client agent is not served.
   const inbound = src("lib/agent/session-config/inbound.ts");
-  assert.match(inbound, /if \("clientAgent" in clientAgentField && !opened\.tools\.clientAgent\.secret\) \{\n    clientAgentField = \{\};/);
+  assert.match(inbound, /if \("clientAgent" in clientAgentField && clientAgentSecretMissing\(opened\.tools\.clientAgent\.secret\)\) \{\n    clientAgentField = \{\};/);
 }
 
 console.log("ALL CLIENT-AGENT SECRET-ON TESTS PASSED");

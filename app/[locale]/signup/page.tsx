@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth, signIn } from "@/auth";
+import { currentSite } from "@/lib/auth/account-lookup";
 import { emailSignupAction } from "@/lib/auth/email-signup-action";
 import { parseDoor } from "@/lib/door";
 import { TRIAL_PLAN_KEY } from "@/lib/plans";
@@ -11,6 +12,7 @@ import { clientIp } from "@/lib/rate-limit";
 import { signupDoorCopy } from "@/lib/signup-door-copy";
 import { signupDeps } from "@/lib/verification-limits/deps";
 import { signupWithEmail } from "@/lib/verification-limits/signup";
+import { movedDoorSignupUrl } from "@/lib/sites-live";
 
 import { SignupContent } from "./signup-content";
 
@@ -38,6 +40,12 @@ export default async function SignupPage(props: {
   // The account's door (lib/door.ts): which landing page sent the visitor.
   // Presentation only, stored at account creation. Unknown/absent = reception.
   const door = parseDoor(doorParam);
+  // SITE11 (VP): the proxy 308s this request first; this is the page's own
+  // guard (same rule): a door whose site is live never renders here.
+  {
+    const moved = (await currentSite()) === "reception" ? movedDoorSignupUrl(door, locale, `?door=${door}`) : null;
+    if (moved) redirect(moved);
+  }
   // Title, subtitle and trial line per door. "Usable" is the public offer's
   // `available` (lib/public-offer.ts), the same function behind the pricing
   // cards' GET /api/public/plan-pricing: never a second rule.
@@ -70,6 +78,9 @@ export default async function SignupPage(props: {
     // transmis au callback signIn Google via des cookies courts (httpOnly,
     // 10 min). auth.ts → callbacks.signIn s'en sert pour distinguer signup vs
     // login. Voir auth.ts → callbacks.signIn.
+    // SITE11 (VP): a door whose site is live signs up on that site, never here.
+    const movedDoor = (await currentSite()) === "reception" ? movedDoorSignupUrl(door, locale, `?door=${door}`) : null;
+    if (movedDoor) redirect(movedDoor);
     const cookieStore = await cookies();
     const opts = {
       httpOnly: true,

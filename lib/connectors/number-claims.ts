@@ -27,7 +27,7 @@
 // ONE admin alert naming the claim id only, and the cleanup
 // (app/api/cron/connector-numbers) retries it.
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -35,6 +35,7 @@ import { connectorNumberClaims, connectors, phoneNumbers } from "@/lib/db/schema
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 
+import { claimConnectorId, claimUnlinkedSql } from "./claim-connector";
 import { numberProvider } from "./numbers-provider";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -86,6 +87,26 @@ export async function claimAttachRefusal(
 }
 
 /**
+ * THE release rule's test, ONE predicate: the claim rows that make a delete
+ * RELEASE this number = an ACTIVE claim of this account behind it. Used by
+ * the delete (markClaimReleasing) AND the card's `deleteReleasesNumber` (B7,
+ * lib/connectors/page.ts, an EXISTS over the same condition with the row's
+ * own column). `phoneNumberId` = a value or the connectors column.
+ */
+export function releasingClaimWhere(userId: string, phoneNumberId: string | AnyColumn): SQL {
+  return and(
+    eq(connectorNumberClaims.phoneNumberId, phoneNumberId as string),
+    eq(connectorNumberClaims.userId, userId),
+    eq(connectorNumberClaims.status, "active"),
+  )!;
+}
+
+/** B7: SQL true when deleting the connector on `phoneNumberId` would release its number. */
+export function deleteReleasesNumberSql(userId: string, phoneNumberId: AnyColumn): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM ${connectorNumberClaims} WHERE ${releasingClaimWhere(userId, phoneNumberId)})`;
+}
+
+/**
  * Inside the delete's transaction: the ACTIVE claim behind the deleted
  * connector's number flips to "releasing" (atomic with the soft delete).
  * Returns its id, or null (a number not bought through B5: kept).
@@ -95,13 +116,7 @@ export async function markClaimReleasing(tx: Tx, userId: string, phoneNumberId: 
   const [c] = await tx
     .update(connectorNumberClaims)
     .set({ status: "releasing", updatedAt: new Date() })
-    .where(
-      and(
-        eq(connectorNumberClaims.phoneNumberId, phoneNumberId),
-        eq(connectorNumberClaims.userId, userId),
-        eq(connectorNumberClaims.status, "active"),
-      ),
-    )
+    .where(releasingClaimWhere(userId, phoneNumberId))
     .returning({ id: connectorNumberClaims.id });
   return c?.id ?? null;
 }
@@ -144,7 +159,7 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
       message: "Libération d'un numéro de connecteur échouée (réessai par le nettoyage)",
       level: "error",
       userId: c.userId,
-      metadata: { claimId: c.id, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
+      metadata: { claimId: c.id, connectorId: claimConnectorId(c), error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
     });
     await alertReleaseFailed(c.id, "A claimed connector number could not be released at the provider or removed from the LiveKit trunk.");
     return "failed";
@@ -171,16 +186,16 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     event: "connector_number_released",
     message: "Numéro de connecteur libéré",
     userId: c.userId,
-    metadata: { claimId: c.id, provider: c.provider },
+    metadata: { claimId: c.id, connectorId: claimConnectorId(c), provider: c.provider },
   });
   return "released";
 }
 
 /**
  * Claims of this account not yet released whose number no live connector
- * holds (they use a slot). A PENDING claim linked to a connector (its key
- * "<key>:<connectorId>", lib/connectors/numbers.ts) is not counted: its
- * connector already holds the slot.
+ * holds (they use a slot). A PENDING claim linked to a connector
+ * (connector_id, or the old key form: lib/connectors/claim-connector.ts) is
+ * not counted: its connector already holds the slot.
  */
 export async function unattachedClaimCount(r: Reader, userId: string): Promise<number> {
   const [row] = await r
@@ -189,7 +204,7 @@ export async function unattachedClaimCount(r: Reader, userId: string): Promise<n
     .where(
       and(
         eq(connectorNumberClaims.userId, userId),
-        sql`((${connectorNumberClaims.status} = 'pending' AND position(':' in ${connectorNumberClaims.idempotencyKey}) = 0) OR (${connectorNumberClaims.status} = 'active' AND ${connectorNumberClaims.phoneNumberId} IS NOT NULL AND NOT EXISTS (
+        sql`((${connectorNumberClaims.status} = 'pending' AND ${claimUnlinkedSql()}) OR (${connectorNumberClaims.status} = 'active' AND ${connectorNumberClaims.phoneNumberId} IS NOT NULL AND NOT EXISTS (
           SELECT 1 FROM ${connectors} WHERE ${connectors.phoneNumberId} = ${connectorNumberClaims.phoneNumberId} AND ${connectors.deletedAt} IS NULL)))`,
       ),
     );

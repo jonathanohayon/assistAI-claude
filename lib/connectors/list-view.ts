@@ -25,8 +25,8 @@
 //               or "unknown" for a state this build does not know (a newer
 //               server): a neutral pill. unreachable adds the line "Tamara
 //               répond seule en attendant." (red); setup_incomplete adds ONE
-//               amber line picked by setupIssue (no_secret / secret_unreadable
-//               / unsafe_url), the generic "Ouvrez « Modifier »…" for any
+//               amber line picked by setupIssue (no_number / no_secret /
+//               secret_unreadable / unsafe_url), the generic "Ouvrez « Modifier »…" for any
 //               other or missing issue; "unknown" adds the generic line too;
 //   derived   = the legacy card, on OR off (B7 sends it switched off too): it
 //               is a normal card either way, never the empty state;
@@ -61,7 +61,7 @@ export type SetupLine = SetupIssue | "generic";
 // union and not here (or listed here and not in the union). The runtime
 // lookup then maps anything else (a newer server's value) to the fallback.
 const KNOWN_STATES = { online: true, off: true, unreachable: true, setup_incomplete: true } satisfies Record<ConnectorState, true>;
-const KNOWN_ISSUES = { no_secret: true, secret_unreadable: true, unsafe_url: true } satisfies Record<SetupIssue, true>;
+const KNOWN_ISSUES = { no_secret: true, secret_unreadable: true, unsafe_url: true, no_number: true } satisfies Record<SetupIssue, true>;
 
 const has = (table: object, key: unknown): boolean => typeof key === "string" && Object.prototype.hasOwnProperty.call(table, key);
 
@@ -163,7 +163,7 @@ function addCard(page: ConnectorsPageView, extraPrice: ConnectorExtraPrice | nul
   if (page.canAdd.ok) return { kind: "add", price: extraPrice };
   const reason: CanAddConnectorReason | undefined = page.canAdd.reason;
   if (reason === "trial_limit") return { kind: "trial", max: page.limits.max };
-  if (reason === "orders_closed") return { kind: "soon" };
+  if (reason === "orders_closed" || reason === "wrong_site") return { kind: "soon" };
   // max_reached, and any refusal without a reason: locked with the max (never "add").
   return { kind: "max", max: page.limits.max };
 }

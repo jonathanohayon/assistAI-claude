@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { campaignContacts, campaigns } from "@/lib/db/schema";
 import { oldestTenantNumber } from "@/lib/phone/oldest-number";
 import { dialOneNow } from "@/lib/campaigns/dispatch";
+import { dialCallerId } from "@/lib/campaigns/from-number";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
@@ -51,9 +52,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!campaign)
     return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  // Caller-id: the campaign's number, else the tenant's OLDEST number
-  // (same line as call-me, see lib/phone/oldest-number.ts).
-  let fromNumber = campaign.fromNumber?.trim() || "";
+  // Caller-id: the campaign's number if the account still owns it
+  // (lib/campaigns/from-number.ts, re-checked at dial time: a number released
+  // since the save, or a failing check → the default), else the tenant's
+  // OLDEST number (same line as call-me, see lib/phone/oldest-number.ts).
+  let fromNumber =
+    (await dialCallerId({ userId: r.userId, campaignId: id, fromNumber: campaign.fromNumber })) ?? "";
   if (!fromNumber) {
     fromNumber = (await oldestTenantNumber(r.userId)) ?? "";
   }

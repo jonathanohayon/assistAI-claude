@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { ProductPreviewHeader } from "@/components/dashboard/ProductPreviewHeader";
@@ -6,7 +6,7 @@ import { ProductTrialNote } from "@/components/dashboard/ProductTrialNote";
 import { SalesPreview } from "@/components/preview/SalesPreview";
 import { captureMode } from "@/lib/campaigns/capture-mode";
 import { loadOutboundCampaignsAccess } from "@/lib/campaigns/plan-gate";
-import { loadProductPage } from "@/lib/product-gates";
+import { loadProductPage, productPageMoved } from "@/lib/product-gates";
 
 import { CampaignsPageClient } from "../campaigns/campaigns-page-client";
 import { TenantConfigPage } from "../config/config-page";
@@ -31,7 +31,10 @@ export default async function SalesPage(props: {
 
   // Same helper as the API gate (lib/campaigns/plan-gate.ts).
   const { isAdmin, enabled } = await loadOutboundCampaignsAccess(session.user.id);
-  const { menu, notifyRequested, trials, trialTerms } = await loadProductPage(session.user.id);
+  const { menu, notifyRequested, trials, trialTerms, moved } = await loadProductPage(session.user.id);
+  // SITE11: once leads is live, a reception account that does not OWN
+  // sales has no sales page here (its tile is gone too): 404.
+  if (productPageMoved(menu, moved, "sales")) notFound();
   const state = menu.sales;
   if (state.state === "preview") {
     return (

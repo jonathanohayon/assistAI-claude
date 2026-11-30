@@ -21,12 +21,12 @@ export default async function AdminTenantSalesPage(props: { params: Promise<{ us
   const { userId } = await props.params;
   const t = await getTranslations({ locale: "fr", namespace: "DashboardNav" });
   const [target] = await db
-    .select({ role: users.role, subscriptionPlan: users.subscriptionPlan })
+    .select({ role: users.role, subscriptionPlan: users.subscriptionPlan, site: users.site })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   if (!target) redirect("/admin");
-  const menu = await accountProductMenu(userId, target.role, featuresForPlan(await getPlanFeatureMatrix(), target.subscriptionPlan));
+  const menu = await accountProductMenu(userId, target.role, featuresForPlan(await getPlanFeatureMatrix(), target.subscriptionPlan), target.site);
   const s = menu.sales;
   const state =
     s.state === "owned" ? "possédé (utilisable)" : s.cta === "soon" ? "aperçu « Bientôt »" : "aperçu « Essai gratuit »";

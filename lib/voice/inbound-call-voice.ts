@@ -1,0 +1,95 @@
+// The voice an INBOUND call is served (phone / web / call_me / connector
+// numbers), and so the ENGINE it runs on. PURE (server-side: imports the voice
+// catalogue, which names engine voices: never tenant code).
+//
+// ONE pipeline, two readers:
+//   - the call path, lib/agent/session-config/inbound.ts, runs the steps
+//     one by one around its I/O (decideEngineSafely, guardCallLanguageSafely,
+//     each with its own fail-open and alert);
+//   - the voice PICKER (lib/voice/choice-load.ts, lib/connectors/voice-choice.ts)
+//     runs the composition inboundCallVoice, so the choice lists and plays
+//     the voices of the engine the calls REALLY run on, the engine override
+//     and the ENGINE × LANGUAGE fallback (#486) included.
+// Both use these same functions (a source guard and a behavioural
+// equivalence test hold them together: scripts/tests/voice-picker-fallback*.test.ts).
+//
+// Steps, in the call's order:
+//   1. inboundTodayVoice: a connector's own voice when it has one (on the
+//      account's engine, #483's read-time mapping), else the account's;
+//   2. inboundDecidedVoice: the admin engine override when it applies (E2);
+//   3. languageGuardedVoice (lib/engine-language-voice.ts): the resolved
+//      engine does not speak the account's language → the first engine of
+//      the fixed order that does, the voice following it via
+//      inboundFallbackRemap (receptionist: the equivalence table; connector:
+//      #483's mapping onto the FALLBACK engine).
+
+import type { EngineForCall } from "@/lib/engine-override";
+import type { EngineLanguages } from "@/lib/engine-languages";
+import { languageGuardedVoice, type GuardedVoice } from "@/lib/engine-language-voice";
+import { servedConnectorVoice } from "@/lib/connectors/route";
+import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import type { InboundVoiceColumns } from "@/lib/voice/adapters";
+import { voiceEngineOf } from "@/lib/voice/choice";
+import type { Voice } from "@/lib/voice/contract";
+import { connectorVoiceOnFallback, receptionistVoiceOnFallback, type LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
+import { voiceOnEngine } from "@/lib/voice/override-voice";
+import { servedInboundVoice } from "@/lib/voice/serve";
+import type { RealtimeProvider } from "@/lib/realtime-provider";
+
+/** The account's columns an inbound call's voice is built from. */
+export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string | null };
+
+/** The OpenAI model of an inbound call (the account's model column, else OpenAI's default). */
+export function inboundOpenaiModel(config: Pick<InboundCallConfig, "model">): string {
+  return config.model || "gpt-realtime-2";
+}
+
+/** The call's language (the account's, "fr" when unset). */
+export function inboundCallLanguage(config: Pick<InboundCallConfig, "primaryLanguage">): string {
+  return config.primaryLanguage || "fr";
+}
+
+/** Step 1: today's voice. `connectorVoice` = the routed connector's STORED voice (null = none / not a connector). */
+export function inboundTodayVoice(config: InboundCallConfig, connectorVoice: Voice | null): Voice {
+  return connectorVoice
+    ? servedConnectorVoice(connectorVoice, inboundOpenaiModel(config), effectiveRealtimeProvider(config.realtimeProvider))
+    : servedInboundVoice(config, inboundOpenaiModel(config));
+}
+
+/** Step 2: the engine override, when it applies (otherwise today's voice untouched). */
+export function inboundDecidedVoice(today: Voice, decision: Pick<EngineForCall, "apply" | "engine" | "servedModel">): Voice {
+  return decision.apply ? voiceOnEngine(today, decision) : today;
+}
+
+/** Step 3's voice on the fallback engine. */
+export function inboundFallbackRemap(config: InboundCallConfig, connectorVoice: Voice | null, decided: Voice): (fb: LanguageFallbackTarget) => Voice {
+  return (fb) => (connectorVoice ? connectorVoiceOnFallback(connectorVoice, fb, inboundOpenaiModel(config)) : receptionistVoiceOnFallback(decided, fb));
+}
+
+export type InboundCallVoiceInput = {
+  config: InboundCallConfig;
+  /** The routed connector's stored voice; null = the account's voice. */
+  connectorVoice: Voice | null;
+  /** The engine override decision (decideInboundEngine). */
+  decision: Pick<EngineForCall, "apply" | "engine" | "servedModel">;
+  /** The engine × language table (getEngineLanguages). */
+  languages: EngineLanguages;
+};
+
+/** The composition: the voice the call is served (steps 1-3), and the language guard's verdict. */
+export function inboundCallVoice(input: InboundCallVoiceInput): GuardedVoice {
+  const decided = inboundDecidedVoice(inboundTodayVoice(input.config, input.connectorVoice), input.decision);
+  return languageGuardedVoice({
+    path: "inbound",
+    voice: decided,
+    language: inboundCallLanguage(input.config),
+    openaiModel: inboundOpenaiModel(input.config),
+    languages: input.languages,
+    remap: inboundFallbackRemap(input.config, input.connectorVoice, decided),
+  });
+}
+
+/** THE answer for the picker: the engine this account's / connector's calls run on. */
+export function inboundCallEngine(input: InboundCallVoiceInput): RealtimeProvider {
+  return voiceEngineOf(inboundCallVoice(input).voice);
+}

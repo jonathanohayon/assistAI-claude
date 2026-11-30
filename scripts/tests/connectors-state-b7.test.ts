@@ -112,6 +112,7 @@ const TABLE: Row[] = [
   ["setup_incomplete, no_secret", mockLegacySetup("no_secret"), "setup_incomplete", "no_secret", false],
   ["setup_incomplete, secret_unreadable", mockLegacySetup("secret_unreadable"), "setup_incomplete", "secret_unreadable", false],
   ["setup_incomplete, unsafe_url", mockLegacySetup("unsafe_url"), "setup_incomplete", "unsafe_url", false],
+  ["setup_incomplete, no_number", mockLegacySetup("no_number"), "setup_incomplete", "no_number", false],
   ["setup_incomplete, no issue", mockLegacySetup(), "setup_incomplete", "generic", false],
   ["setup_incomplete, unknown issue", withState(MOCK_LEGACY, "setup_incomplete", UNKNOWN_ISSUE), "setup_incomplete", "generic", false],
   ["setup_incomplete, empty issue", withState(MOCK_LEGACY, "setup_incomplete", ""), "setup_incomplete", "generic", false],
@@ -158,6 +159,7 @@ const ISSUES: Array<[ConnectorView["setupIssue"] | string, SetupLine]> = [
   ["no_secret", "no_secret"],
   ["secret_unreadable", "secret_unreadable"],
   ["unsafe_url", "unsafe_url"],
+  ["no_number", "no_number"],
   [undefined, "generic"],
   [UNKNOWN_ISSUE, "generic"],
 ];
@@ -194,6 +196,7 @@ assert.deepEqual(
     no_secret: "Générez un secret pour que votre agent réponde.",
     secret_unreadable: "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",
     unsafe_url: "Corrigez l'adresse de votre agent : elle ne peut pas être utilisée.",
+    no_number: "Attribuez un numéro à cet agent pour qu'il réponde.",
     generic: "Ouvrez « Modifier » pour finir le réglage.",
   },
 );
@@ -266,7 +269,7 @@ console.log("ok: inert");
 
 // ── 6. Exhaustiveness ───────────────────────────────────────────────────────
 const PILLS = ["online", "off", "unreachable", "setup_incomplete", "unknown"] as const satisfies readonly CardPill[];
-const LINES = ["no_secret", "secret_unreadable", "unsafe_url", "generic"] as const satisfies readonly SetupLine[];
+const LINES = ["no_secret", "secret_unreadable", "unsafe_url", "no_number", "generic"] as const satisfies readonly SetupLine[];
 // Compile-time: these lists cover the unions (tsc fails when one grows).
 const pillsCovered: [Exclude<CardPill, (typeof PILLS)[number]>] extends [never] ? true : false = true;
 const linesCovered: [Exclude<SetupLine, (typeof LINES)[number]>] extends [never] ? true : false = true;

@@ -13,7 +13,7 @@
 //   409 { error: "no_saved_address" }     no recap address saved
 //   409 { error: "already_confirmed" }    the saved address is confirmed already
 //   429 { error: "rate_limited", scope: "value" | "account" | "global" } + Retry-After
-//   503 { error: "not_configured" }       no email sender (nothing sent, nothing counted)
+//   503 { error: "not_configured" }       no email sender for the account's site (nothing sent, nothing counted)
 //   500 { error: "send_failed" }
 //
 // POST /api/dashboard/notifications/email/confirm[?asUserId=<uuid>]  body { code }
@@ -54,8 +54,13 @@ export interface CodeSendResult {
 export interface RecapEmailCodeDeps {
   /** Session + admin scoping (resolveTargetUserId). */
   resolveTarget(req: NextRequest): Promise<{ userId: string } | { unauthorized: true } | { forbidden: true }>;
-  /** A sender is configured (lib/email-sender.ts). false → 503, never the default sender. */
-  senderConfigured(): boolean;
+  /**
+   * A sender is configured for the account's site (lib/site-email.ts
+   * siteSenderReady). false → 503, never the default sender.
+   */
+  senderConfigured(site: Site): boolean | Promise<boolean>;
+  /** The scoped account's site (users.site). Absent = reception (today's check). */
+  siteOf?(userId: string): Promise<Site>;
   loadContact(userId: string, kind: ContactKind): Promise<ContactForCode | null>;
   /** Counts the send (account + global, then the address), BEFORE sending. */
   claim(userId: string, valueKey: string): Promise<CodeClaim>;
@@ -89,7 +94,9 @@ export async function handleSendRecapEmailCode(req: NextRequest, deps: RecapEmai
   if ("response" in t) return t.response;
   const userId = t.userId;
   // Checked before anything is counted: the attempt costs no quota.
-  if (!deps.senderConfigured()) return fail("not_configured", 503);
+  // Site-aware: a vox / leads account needs ITS site's sender.
+  const site: Site = deps.siteOf ? await deps.siteOf(userId) : "reception";
+  if (!(await deps.senderConfigured(site))) return fail("not_configured", 503);
 
   const contact = await deps.loadContact(userId, RECAP_EMAIL_KIND);
   if (!contact) return fail("no_config", 404);

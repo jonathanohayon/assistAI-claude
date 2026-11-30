@@ -12,15 +12,23 @@
 //   product (count >= 1) while multi-line orders are closed for it
 //   (PRODUCT_ORDERS, lib/product-orders-switch.ts) → "orders_closed"
 //   (the page shows "Bientôt"); a paid extra cannot be bought yet;
+//   SITE11: a reception non-admin account once vox is live → "wrong_site"
+//   (first: no new connector there whatever the count);
 //   else ok.
 // TODO(B6): extras bought → max = included + extras; the purchase path.
 
 import { HARD_MAX_CONNECTORS, clampConnectorLimit, type ConnectorLimits } from "./limits";
 import type { CanAddConnectorReason } from "./types";
 import { productOrdersAllowed, productOrdersMode } from "../product-orders-switch";
+import { newResourceRefused } from "../sites-live";
 import { signupTrialGateApplies } from "../trial";
 
-export type ConnectorAccount = { subscriptionStatus: string; role: string | null };
+export type ConnectorAccount = {
+  subscriptionStatus: string;
+  role: string | null;
+  /** SITE11: users.site (omitted = not asked: today's rule). */
+  site?: string | null;
+};
 
 export function connectorsInTrial(account: ConnectorAccount): boolean {
   return signupTrialGateApplies(account);
@@ -43,6 +51,11 @@ export function canAddConnector(
   limits: ConnectorLimits,
   env: Record<string, string | undefined> = process.env,
 ): CanAddConnector {
+  // SITE11: a reception account no longer creates connectors once vox is
+  // live (the create route's own refusal, lib/connectors/write.ts).
+  if (account.site !== undefined && newResourceRefused({ site: account.site, role: account.role }, "connect", env)) {
+    return { ok: false, reason: "wrong_site" };
+  }
   const inTrial = connectorsInTrial(account);
   if (count >= maxConnectors(account, limits)) return { ok: false, reason: inTrial ? "trial_limit" : "max_reached" };
   if (!inTrial && count >= 1 && !productOrdersAllowed(productOrdersMode(env), account.role === "admin")) {

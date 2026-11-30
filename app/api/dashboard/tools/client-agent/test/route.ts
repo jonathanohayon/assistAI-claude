@@ -11,6 +11,8 @@ import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-sw
 import { runClientAgentTest } from "@/lib/tools/client-agent-test";
 import { CLIENT_AGENT_OFF } from "@/lib/tools/contract";
 import { parseTools } from "@/lib/tools/store";
+import { legacyCardOffered } from "@/lib/connectors/legacy";
+import { WRONG_SITE } from "@/lib/site-offers";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +46,7 @@ export async function POST(req: NextRequest) {
   }
 
   const [[user], [cfg]] = await Promise.all([
-    db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1),
+    db.select({ role: users.role, site: users.site }).from(users).where(eq(users.id, userId)).limit(1),
     db
       .select({ toolsConfig: agentConfigs.toolsConfig, primaryLanguage: agentConfigs.primaryLanguage })
       .from(agentConfigs)
@@ -52,6 +54,9 @@ export async function POST(req: NextRequest) {
       .limit(1),
   ]);
   if (!user) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  // SITE11: the account-level agent is not offered on a reception account
+  // once vox is live (lib/connectors/legacy.ts legacyCardOffered): no test.
+  if (!legacyCardOffered(user)) return NextResponse.json(WRONG_SITE, { status: 409 });
   if (!clientAgentEnabled(clientAgentMode(), user.role === "admin")) {
     return NextResponse.json({ error: "client_agent_disabled" }, { status: 403 });
   }

@@ -99,24 +99,51 @@ export function entryHref(id: NavEntryId, asUserId?: string | null): string | nu
  * The two blocks of the menu for an account (its door, its product menu and
  * its per-product trials: accountProducts().trials; absent = none startable).
  */
+/**
+ * SITE10: the entries the menu of a LEADS account holds: the sales family
+ * only (no reception, no Connect tile, no reception-only shared page: no
+ * inbound agent, call log or client list, none of which a leads account
+ * has), plus its subscription and settings. Every other site: the full
+ * menu, unchanged.
+ */
+export const LEADS_NAV: { products: readonly ProductEntry[]; shared: readonly SharedEntry[] } = Object.freeze({
+  products: Object.freeze(["sales"] as const),
+  shared: Object.freeze(["billing", "settings"] as const),
+});
+
 export function navBlocks(
   door: unknown,
   menu: ProductMenu,
   asUserId?: string | null,
   trials?: Partial<Record<ProductEntry, TrialCtaTrial>>,
+  /** SITE10: the account's users.site; "leads" → LEADS_NAV only. Omitted / any other: today's menu. */
+  site?: string | null,
+  /**
+   * SITE11: the product entries that have MOVED off this account's site
+   * (lib/product-gates.ts accountProductNav `moved`: reception's connect /
+   * sales once vox / leads is in SITES_LIVE). Such a tile goes, unless the
+   * account already OWNS the entry (it keeps managing what it has).
+   * Omitted / [] = today's menu.
+   */
+  moved: readonly ProductEntry[] = [],
 ): NavBlock[] {
+  const leads = site === "leads";
   const item = (id: NavEntryId): NavItem | null => {
     const href = entryHref(id, asUserId);
     return href === null ? null : { id, href, labelKey: ENTRY_LABEL_KEY[id] };
   };
-  const products = productOrder(door).map((e) => {
+  const order = (leads ? productOrder(door).filter((e) => LEADS_NAV.products.includes(e)) : productOrder(door)).filter(
+    (e) => !moved.includes(e) || menu[e].state === "owned",
+  );
+  const products = order.map((e) => {
     const it = item(e)!;
     const s = menu[e];
     if (s.state !== "preview") return it;
     const badge = navBadge(s, trials?.[e]);
     return badge ? { ...it, preview: s.cta, badge } : { ...it, preview: s.cta };
   });
-  const shared = SHARED_ENTRIES.map(item).filter((x): x is NavItem => x !== null);
+  const sharedIds = leads ? SHARED_ENTRIES.filter((e) => LEADS_NAV.shared.includes(e)) : SHARED_ENTRIES;
+  const shared = sharedIds.map(item).filter((x): x is NavItem => x !== null);
   return [
     { id: "products", items: products },
     { id: "shared", items: shared },

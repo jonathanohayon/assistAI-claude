@@ -1,12 +1,14 @@
 // SITE6 against a THROWAWAY Postgres, through the real code:
 //   1. provisionTenant per site: reception = today's rows exactly (users,
-//      agent_configs from the per-plan template, no trial row), leads = the
-//      same, vox = connect only + the connect trial (14 d / 100 min) + the
-//      NEUTRAL seed even when an admin per-plan template is set; no number,
-//      no door trial for vox;
-//   2. POST /api/onboarding/provision: a vox or leads account gets 409
-//      wrong_site with ZERO Twilio / LiveKit calls (module doubles); a
-//      reception account still reaches the number search;
+//      agent_configs from the per-plan template, no trial row), vox = connect
+//      only + the connect trial (14 d / 100 min) + the NEUTRAL seed even when
+//      an admin per-plan template is set; no number, no door trial for vox;
+//      leads (SITE10, SITES_LIVE=leads) = sales only + the sales trial row +
+//      the NEUTRAL seed; leads with SITES_LIVE unset: refused, nothing written;
+//   2. POST /api/onboarding/provision: a vox account gets 409 wrong_site, a
+//      leads account its short path (200, no number), both with ZERO Twilio /
+//      LiveKit calls (module doubles); a reception account still reaches the
+//      number search;
 //   3. no cross-account default tenant: with two accounts in the DB, an
 //      unknown number, an unknown userId, and no identifier at all never
 //      resolve to account #1 (legacy config route, session-config, the
@@ -80,7 +82,8 @@ async function main() {
     provisionTenant(
       { email, displayName: "Mock Co", plan: TRIAL_PLAN_KEY, locale: "en", emailVerified: true, passwordHash: "mock-hash", door, site },
       // Every door product usable: a door trial WOULD start on reception; never on vox.
-      { env: { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all" }, recordNotify: async () => assert.fail("no notify record expected") },
+      // SITES_LIVE=leads: the leads site is open (SITE10); it changes nothing for reception / vox.
+      { env: { CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all", SITES_LIVE: "leads" }, recordNotify: async () => assert.fail("no notify record expected") },
     );
 
   const before = Date.now();
@@ -102,7 +105,7 @@ async function main() {
   };
 
   // Reception: today's rows exactly.
-  for (const [u, site, email] of [[rec, "reception", "rec@site6.example.com"], [leads, "leads", "leads@site6.example.com"]] as const) {
+  for (const [u, site, email] of [[rec, "reception", "rec@site6.example.com"]] as const) {
     const r = await userRow(u.id);
     trialEndsInWindow(r);
     delete r.trial_ends_at;
@@ -144,10 +147,40 @@ async function main() {
     assert.equal(new Date(t[0].ends_at as string).getTime() - new Date(t[0].started_at as string).getTime(), 14 * DAY);
     assert.equal(await count(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE user_id = ${u.id}`), 0, "vox: no number bought");
   }
+  // SITE10: leads = the sales product only, its sales trial row, the neutral seed, no number.
+  {
+    const r = await userRow(leads.id);
+    // SITE10: ONE trial, the sales one: users.trial_ends_at = the sales row's end (7 d), never the 14-day account trial.
+    const [salesRow] = await trials(leads.id);
+    assert.equal(new Date(r.trial_ends_at as string).getTime(), new Date(salesRow.ends_at as string).getTime(), "leads: trial_ends_at = the sales trial's end");
+    assert.equal(new Date(salesRow.ends_at as string).getTime() - new Date(salesRow.started_at as string).getTime(), 7 * DAY, "leads: 7 days");
+    assert.equal(r.site, "leads");
+    assert.equal(r.subscription_status, "trialing");
+    assert.deepEqual(r.products, { base: "sales", addons: [] }, "leads: sales ONLY");
+    assert.equal(r.door, "sales", "leads: the sales door (/dashboard lands on the campaigns dashboard)");
+    assert.deepEqual(await configRow(leads.id), {
+      instructions: neutral.instructions, greeting_instructions: neutral.greeting, primary_language: "en",
+    }, "leads: the NEUTRAL seed, never the per-plan reception template");
+    assert.deepEqual((await trials(leads.id)).map((t) => [t.product, t.minutes_included]), [["sales", 30]], "leads: the sales trial row (7 d / 30 min)");
+    assert.equal(await count(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE user_id = ${leads.id}`), 0, "leads: no number");
+  }
+  // SITE10: SITES_LIVE without leads → no leads account is ever created.
+  for (const live of [undefined, "", "vox", "reception,vox"]) {
+    const usersBefore = await count(sql`SELECT count(*)::int AS n FROM users`);
+    await assert.rejects(
+      provisionTenant(
+        { email: `closed-${live ?? "unset"}@site6.example.com`, displayName: "Mock Co", plan: TRIAL_PLAN_KEY, locale: "en", emailVerified: true, passwordHash: "mock-hash", door: null, site: "leads" },
+        { env: { SITES_LIVE: live } },
+      ),
+      /site leads is not open/,
+      `SITES_LIVE=${String(live)}: leads sign-up refused`,
+    );
+    assert.equal(await count(sql`SELECT count(*)::int AS n FROM users`), usersBefore, `SITES_LIVE=${String(live)}: nothing written`);
+  }
   // A reception account through a sales door still gets its door trial (unchanged).
   const recDoor = await signUp("rec-door@site6.example.com", "reception", "sales");
   assert.deepEqual((await trials(recDoor.id)).map((t) => [t.product, t.minutes_included]), [["sales", 30]], "reception door trial: 7 d / 30 min");
-  console.log("1. provisionTenant: reception + leads = today's rows; vox = connect + neutral seed + 14 d / 100 min trial");
+  console.log("1. provisionTenant: reception = today's rows; vox = connect + neutral seed + 14 d / 100 min trial; leads = sales + neutral seed + sales trial, refused while leads is not live");
 
   // ── 2. POST /api/onboarding/provision: no purchase for vox / leads ───────
   const provision = async (uid: string) => {
@@ -162,18 +195,26 @@ async function main() {
     );
     return { status: res.status, body: (await res.json()) as Record<string, unknown>, calls: [...g.__site6Twilio] };
   };
-  for (const u of [vox, leads]) {
+  for (const u of [vox]) {
     const r = await provision(u.id);
     assert.equal(r.status, 409);
     assert.deepEqual(r.body, { error: "wrong_site" });
     assert.deepEqual(r.calls, [], "ZERO Twilio / LiveKit calls");
     assert.equal(await count(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE user_id = ${u.id}`), 0);
   }
+  {
+    // SITE10: the leads short path: 200, no number, straight to the campaigns dashboard.
+    const r = await provision(leads.id);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { ok: true, site: "leads", phoneNumber: null, next: "/dashboard/sales" });
+    assert.deepEqual(r.calls, [], "leads: ZERO Twilio / LiveKit calls");
+    assert.equal(await count(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE user_id = ${leads.id}`), 0, "leads: no number, ever");
+  }
   const recRes = await provision(rec.id);
   assert.equal(recRes.status, 404, "reception: past the gate, the (mock) search finds no number");
   assert.deepEqual(recRes.calls, ["searchAvailableNumbers"], "reception still reaches the number search");
   g.__campgateSession = null;
-  console.log("2. onboarding provision: vox + leads → 409 wrong_site with zero Twilio calls; reception unchanged");
+  console.log("2. onboarding provision: vox → 409 wrong_site, leads → its short path (no number), zero Twilio calls; reception unchanged");
 
   // ── 3. No cross-account default tenant ──────────────────────────────────
   // Two accounts with configs and numbers; ACCOUNT_1 is the first row the old

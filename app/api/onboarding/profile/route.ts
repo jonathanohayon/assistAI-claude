@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
+import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
 
 interface ProfileBody {
   displayName?: string;
@@ -36,6 +37,23 @@ export async function POST(req: NextRequest) {
       body.primaryLanguage &&
       ["fr", "he", "en"].includes(body.primaryLanguage)
     ) {
+      // ENGINE × LANGUAGE (VP rule): a language the account's effective
+      // engine can't speak → 409 language_unsupported_by_engine (no engine
+      // name: a tenant route), nothing written.
+      const [cur] = await db
+        .select({
+          realtimeProvider: agentConfigs.realtimeProvider,
+          model: agentConfigs.model,
+          primaryLanguage: agentConfigs.primaryLanguage,
+          voiceProfile: agentConfigs.voiceProfile,
+        })
+        .from(agentConfigs)
+        .where(eq(agentConfigs.userId, session.user.id))
+        .limit(1);
+      if (cur) {
+        const refusal = await engineLanguageSaveRefusal(session.user.id, cur, { ...cur, primaryLanguage: body.primaryLanguage }, false);
+        if (refusal) return NextResponse.json(refusal.body, { status: refusal.status });
+      }
       await db
         .update(agentConfigs)
         .set({ primaryLanguage: body.primaryLanguage, updatedAt: new Date() })

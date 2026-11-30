@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { canPurchasePlan, DEFAULT_PLAN_KEY, isValidPlanKey, type PlanKey } from "@/lib/plans";
+import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
 import { classifyChange, effectiveDowngradeDate } from "@/lib/subscription";
 
 // POST /api/dashboard/subscription/schedule-change
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest) {
       subscriptionPlan: users.subscriptionPlan,
       subscriptionPeriod: users.subscriptionPeriod,
       paidUntil: users.paidUntil,
+      site: users.site,
     })
     .from(users)
     .where(eq(users.id, guard.userId))
@@ -58,6 +60,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, cleared: true });
   }
 
+  // Scheduling a plan is a plan grant: every plan is a reception plan, so a
+  // vox / leads account is refused before anything is written
+  // (lib/site-offers.ts). Clearing a schedule (above) stays allowed.
+  if (!siteAllows(me.site, offerOfPlan(body.plan))) {
+    return NextResponse.json(WRONG_SITE, { status: 409 });
+  }
   if (!isValidPlanKey(body.plan)) {
     return NextResponse.json({ error: "invalid_plan" }, { status: 400 });
   }

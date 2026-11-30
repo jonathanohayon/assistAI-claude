@@ -35,16 +35,22 @@ import { ACCOUNT_PRODUCTS_PICK, getCatalogueRow, loadProductTrials } from "@/lib
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 import { runClientAgentTest, type ClientAgentTestResult } from "@/lib/tools/client-agent-test";
 import { parseTools } from "@/lib/tools/store";
+import { WRONG_SITE } from "@/lib/site-offers";
+import { newResourceRefused } from "@/lib/sites-live";
 import { DEFAULT_VOICE, parseVoice, type Voice } from "@/lib/voice/contract";
+import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { planVoiceWrite } from "@/lib/voice/store";
+import type { RealtimeProvider } from "@/lib/realtime-provider";
 
 import { connectorDeletable, connectProductActive } from "./deletable";
 import { claimAttachRefusal, markClaimReleasing, releaseClaim } from "./number-claims";
 import { canAddConnector } from "./entitlement";
-import { LEGACY_CONNECTOR_ID } from "./legacy";
+import { LEGACY_CONNECTOR_ID, legacyCardOffered } from "./legacy";
 import { defaultConnectorLimits } from "./limits";
 import { legacyMaterialization, type LegacyRow } from "./materialize";
 import { numberConflict } from "./number-exclusivity";
+import { connectorEngine, pinEngineVoice } from "./voice-engine";
+import { accountEngine } from "./voice-engine-switch";
 import { loadConnectorsPage } from "./page";
 import type { ConnectorCreate, ConnectorPatch } from "./validate";
 import { isConnectorUuid } from "./validate";
@@ -201,13 +207,24 @@ function unacknowledged(numberE164: string | null): never {
   return refuse(409, { error: "legacy_conversion_unacknowledged", legacyConversion: { willConvert: true, numberE164 } });
 }
 
-/** A voice patch → the voice to store (null = the account voice), or a refusal. */
-function voiceToStore(current: unknown, patch: Record<string, unknown> | null, isAdmin: boolean): Voice | null {
+/**
+ * A voice patch → the voice to store (null = the account voice), or a refusal.
+ * The admin gate runs on the caller's RAW patch first (a tenant still can't
+ * write voiceOverrides); then a voice CHOSEN by its voiceId is resolved on the
+ * engine the connector runs on (the account's, unless an admin pinned one),
+ * exactly as the receptionist's (lib/voice/choice.ts resolveVoiceChoice), with
+ * that engine's override written explicitly (pinEngineVoice). A patch without
+ * a voiceId stores exactly what planVoiceWrite gives (byte-identical).
+ */
+function voiceToStore(current: unknown, patch: Record<string, unknown> | null, isAdmin: boolean, engineOfAccount: RealtimeProvider): Voice | null {
   if (patch === null) return null;
   const parsed = parseVoice(current);
-  const plan = planVoiceWrite(parsed.ok ? parsed.value : DEFAULT_VOICE, patch, isAdmin);
+  const base = parsed.ok ? parsed.value : DEFAULT_VOICE;
+  const plan = planVoiceWrite(base, patch, isAdmin);
   if (!plan.ok) return refuse(plan.status, { error: plan.error, fields: plan.fields });
-  return plan.voice;
+  if (typeof patch.voiceId !== "string" || !patch.voiceId.trim()) return plan.voice;
+  const engine = connectorEngine(plan.voice, engineOfAccount);
+  return pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
 }
 
 async function urlRefusal(url: string | undefined, check?: CheckOptions): Promise<WriteOutcome | null> {
@@ -333,14 +350,17 @@ async function logConverted(a: ConnectorActor, connectorId: string, phoneNumberI
   });
 }
 
-async function pageAnd(userId: string, id: string | null): Promise<{ page: ConnectorsPageView | null; connector: ConnectorView | null }> {
-  const page = await loadConnectorsPage(userId);
+async function pageAnd(a: ConnectorActor, id: string | null): Promise<{ page: ConnectorsPageView | null; connector: ConnectorView | null }> {
+  // B7: the admin-written number label only for an admin session.
+  const page = await loadConnectorsPage(a.userId, { adminViewer: a.sessionIsAdmin });
   return { page, connector: id ? (page?.connectors.find((c) => c.id === id) ?? null) : null };
 }
 
 // ── POST /api/dashboard/connectors ──────────────────────────────────────
 
 export async function createConnector(a: ConnectorActor, input: ConnectorCreate, check?: CheckOptions): Promise<WriteOutcome> {
+  const wrongSite = await siteRefusal(a.userId, null);
+  if (wrongSite) return wrongSite;
   const unsafe = await urlRefusal(input.url, check);
   if (unsafe) return unsafe;
   const catalogue = await getCatalogueRow();
@@ -364,7 +384,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
       const { legacy, num } = await planCreate(tx, { lock: true, vox: checked }, a, input, limits);
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
-      const voice = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin);
+      const voice = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
       const [ins] = await tx
         .insert(connectors)
         .values({
@@ -393,7 +413,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
     userId: a.userId,
     metadata: { connectorId: createdId, phoneNumberId: input.phoneNumberId, mode: input.mode, host: safeHost(input.url) },
   });
-  const { page, connector } = await pageAnd(a.userId, createdId);
+  const { page, connector } = await pageAnd(a, createdId);
   return {
     ok: true,
     status: 201,
@@ -401,10 +421,33 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
   };
 }
 
+// ── SITE11: Connect moved to vox ────────────────────────────────────────
+// Once vox is live (SITES_LIVE), a reception non-admin account creates no NEW
+// connector (409 wrong_site) and is no longer offered the legacy card (its
+// PATCH / test answer 404 not_found, as for an account without one). Its
+// existing rows keep every route (edit, test, delete, claim), and nothing is
+// deleted nor changed: the call path never asks this. Read FIRST, before any
+// URL check, number read or write.
+
+async function accountSiteRole(userId: string): Promise<{ site: string | null; role: string | null } | null> {
+  const [row] = await db.select({ site: users.site, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  return row ?? null;
+}
+
+async function siteRefusal(userId: string, id: string | null): Promise<WriteOutcome | null> {
+  const account = await accountSiteRole(userId);
+  if (!account) return null; // the route's own 404 follows
+  if (id === null) return newResourceRefused(account, "connect") ? { ok: false, status: 409, body: { ...WRONG_SITE } } : null;
+  if (id === LEGACY_CONNECTOR_ID && !legacyCardOffered(account)) return { ok: false, status: 404, body: { error: "not_found" } };
+  return null;
+}
+
 // ── PATCH /api/dashboard/connectors/[id] ────────────────────────────────
 
 export async function patchConnector(a: ConnectorActor, id: string, patch: ConnectorPatch, check?: CheckOptions): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
+  const legacyGone = await siteRefusal(a.userId, id);
+  if (legacyGone) return legacyGone;
   const unsafe = await urlRefusal(patch.url, check);
   if (unsafe) return unsafe;
   const secret = patch.rotateSecret ? generateConnectorSecret() : null;
@@ -433,7 +476,7 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (patch.url !== undefined) set.url = patch.url;
       if (patch.mode !== undefined) set.mode = patch.mode;
       if (patch.enabled !== undefined) set.enabled = patch.enabled;
-      if (patch.voiceConfig !== undefined) set.voiceConfig = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin);
+      if (patch.voiceConfig !== undefined) set.voiceConfig = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
       if (secret) set.secret = sealForStorage(secret);
       changed.push(...Object.keys(set).filter((k) => k !== "secret"), ...(secret ? ["secretRotated"] : []));
       if (!Object.keys(set).length) return;
@@ -452,7 +495,7 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
     // Field NAMES only: never a value (the url, the secret).
     metadata: { connectorId: targetId, fields: changed, ...(patch.url !== undefined ? { host: safeHost(patch.url) } : {}) },
   });
-  const { page, connector } = await pageAnd(a.userId, targetId);
+  const { page, connector } = await pageAnd(a, targetId);
   return {
     ok: true,
     status: 200,
@@ -515,7 +558,7 @@ export async function deleteConnector(a: ConnectorActor, id: string): Promise<Wr
     userId: a.userId,
     metadata: { connectorId: id, phoneNumberId, ...(claimId ? { claimId, numberRelease: release === "released" ? "released" : "pending" } : {}) },
   });
-  const { page } = await pageAnd(a.userId, null);
+  const { page } = await pageAnd(a, null);
   return {
     ok: true,
     status: 200,
@@ -538,6 +581,8 @@ const LANGUAGES = ["fr", "he", "en"];
  */
 export async function testConnector(a: ConnectorActor, id: string, language: string | undefined): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
+  const legacyGone = await siteRefusal(a.userId, id);
+  if (legacyGone) return legacyGone;
   const [cfg] = await db
     .select({ toolsConfig: agentConfigs.toolsConfig, primaryLanguage: agentConfigs.primaryLanguage })
     .from(agentConfigs)

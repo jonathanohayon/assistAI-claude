@@ -21,6 +21,7 @@ import { productOrdersAllowed, productOrdersMode } from "@/lib/product-orders-sw
 import { resolvePrice } from "@/lib/plan-pricing";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { canPurchasePlan, isValidPlanKey, planByKey } from "@/lib/plans";
+import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
 
 // Crée une commande HYP pour le tenant courant et renvoie l'URL de paiement
 // hébergée. On verrouille la suppression auto (deletionLockedUntil) 2h pour
@@ -95,6 +96,12 @@ export async function POST(req: NextRequest) {
       .limit(1);
     if (!user) {
       return NextResponse.json({ error: "not found" }, { status: 404 });
+    }
+    // Every plan is a reception plan: a vox (Connect only) or leads (sales
+    // only) account is refused here, before any order row, event, lock or
+    // HYP call (lib/site-offers.ts).
+    if (!siteAllows(user.site, offerOfPlan(plan))) {
+      return NextResponse.json(WRONG_SITE, { status: 409 });
     }
     // Legacy plans (Permanence) can only be renewed by their subscribers.
     if (!canPurchasePlan(plan, user.subscriptionPlan)) {

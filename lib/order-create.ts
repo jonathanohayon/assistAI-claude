@@ -44,6 +44,8 @@ import {
   overageCurrencyConflict,
   orderInfo,
   orderTotal,
+  LEADS_SALES_PLAN_KEY,
+  parseLeadsOrderSelection,
   parseOrderLines,
   parseOrderSelection,
   pendingOverage,
@@ -55,9 +57,11 @@ import {
   type PendingOverage,
 } from "@/lib/order-lines";
 import { parseProductsRecord } from "@/lib/product-entitlement";
+import type { Product } from "@/lib/product-values";
 import { productTitle } from "@/lib/product-titles";
 import type { CatalogueCurrency, ProductCatalogue } from "@/lib/product-catalogue";
 import { getProductCatalogue } from "@/lib/products";
+import { siteAllowsProducts, WRONG_SITE } from "@/lib/site-offers";
 import { linesTerms, previousPaidOrder, termsChanges, type QuotedTerms, type TermsChange } from "@/lib/order-terms";
 
 export type ProductsOrderBody = { products?: unknown; period?: unknown; locale?: unknown; preview?: unknown };
@@ -198,8 +202,11 @@ export async function createProductsOrder(
   if (period !== "monthly" && period !== "annual") return { status: 400, body: { error: "invalid period" } };
   if (body.preview !== undefined && typeof body.preview !== "boolean") return { status: 400, body: { error: "invalid_preview" } };
   const preview = body.preview === true;
-  const sel = parseOrderSelection(body.products, env);
-  if (!sel.ok) return { status: sel.status, body: { error: sel.error } };
+  const parsed = parseOrderSelection(body.products, env);
+  // The 400s (shape, unknown product) answer before anything is read. A 409
+  // (product_unavailable) waits for the account's site: a leads account's
+  // sales base is its own rule (SITE10, below).
+  if (!parsed.ok && parsed.status !== 409) return { status: parsed.status, body: { error: parsed.error } };
 
   const [user] = await db
     .select({ locale: users.locale, email: users.email, displayName: users.displayName, products: users.products, site: users.site })
@@ -207,6 +214,23 @@ export async function createProductsOrder(
     .where(eq(users.id, userId))
     .limit(1);
   if (!user) return { status: 404, body: { error: "not found" } };
+  // The shape is valid here (no 400), so base / addons are catalogue products.
+  const raw = body.products as { base: Product; addons: Product[] };
+  // One product family per site (lib/site-offers.ts): a line the account's
+  // site does not sell is refused before anything is read further, written
+  // or sent to HYP (preview included).
+  // SITE11: a product the account already holds is not a new grant (a
+  // reception account renewing its Connect / sales once vox / leads is live).
+  const held = parseProductsRecord(user.products);
+  if (!siteAllowsProducts(user.site, [raw.base, ...raw.addons], env, held ? [held.base, ...held.addons] : [])) {
+    return { status: 409, body: { ...WRONG_SITE } };
+  }
+  // SITE10: a leads account buys the sales BASE, and only while campaigns
+  // can dial (CAMPAIGN_DISPATCH=on); off / dry → 409 sales_not_open, nothing
+  // written, HYP never called. Every other site: today's selection.
+  const isLeads = accountSite(user.site) === "leads";
+  const sel = isLeads ? parseLeadsOrderSelection(body.products, env) : parsed;
+  if (!sel.ok) return { status: sel.status, body: { error: sel.error } };
 
   // Name and locale: the same rules as the legacy branch (kept in step).
   const fullName = (user.displayName ?? "").trim();
@@ -243,7 +267,7 @@ export async function createProductsOrder(
   const amount = orderTotal(lines);
   if (!(amount > 0) || amount > MAX_ORDER_AMOUNT) return { status: 409, body: { error: "amount_out_of_range" } };
   // Never null here: parseOrderSelection refuses a base without a plan key.
-  const planKey = planKeyForBase(sel.selection.base);
+  const planKey = isLeads ? LEADS_SALES_PLAN_KEY : planKeyForBase(sel.selection.base);
   if (!planKey) return { status: 409, body: { error: "product_unavailable" } };
   const quote = orderQuote({ lines, amount, currency, paid, catalogue });
   // Preview: the same computation, nothing created or sent.

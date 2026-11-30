@@ -114,7 +114,7 @@ function addOf(page: ConnectorsPageView, access: VoxAccess, ready: boolean): Vox
   if (page.canAdd.ok) return { kind: "add", price: page.canAdd.price ?? null };
   const reason: CanAddConnectorReason | undefined = page.canAdd.reason;
   if (reason === "trial_limit") return { kind: "trial", max: page.limits.max };
-  if (reason === "orders_closed") return { kind: "soon" };
+  if (reason === "orders_closed" || reason === "wrong_site") return { kind: "soon" };
   return { kind: "max", max: page.limits.max };
 }
 

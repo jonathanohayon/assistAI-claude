@@ -12,12 +12,18 @@ import { alertLegacyBrainOverlapSafely } from "@/lib/agent/legacy-brain-overlap"
 import { logEvent } from "@/lib/logger";
 import { reportTenantFallback } from "@/lib/tenant-fallback";
 import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
-import { servedInboundVoice } from "@/lib/voice/serve";
 import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { toEngineSettings } from "@/lib/voice/engine";
 import { decideEngineSafely, decideInboundEngine, inboundToday, type DecideDeps } from "@/lib/engine-override-load";
-import { voiceOnEngine } from "@/lib/voice/override-voice";
+import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
+import {
+  inboundCallLanguage,
+  inboundDecidedVoice,
+  inboundFallbackRemap,
+  inboundOpenaiModel,
+  inboundTodayVoice,
+} from "@/lib/voice/inbound-call-voice";
 import { getClientProfile } from "@/lib/loyalty-profile";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
@@ -34,9 +40,9 @@ import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { fireSafely } from "@/lib/agent/fire-safely";
-import { servedConnectorVoice } from "@/lib/connectors/route";
 import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connectors/route-load";
 import { connectorRouteField } from "@/lib/connectors/route-token";
+import { clientAgentSecretMissing } from "@/lib/connectors/serving-checks";
 import { CLIENT_AGENT_OFF } from "@/lib/tools/contract";
 import {
   getCapabilitiesDirectiveByPlan,
@@ -449,7 +455,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // client agent is NOT served (Tamara answers alone), one admin alert per
   // account per day (one key for both routes). The rest of the payload is
   // unchanged.
-  if ("clientAgent" in clientAgentField && !opened.tools.clientAgent.secret) {
+  if ("clientAgent" in clientAgentField && clientAgentSecretMissing(opened.tools.clientAgent.secret)) {
     clientAgentField = {};
     await fx.logEvent({
       source: "tenant",
@@ -505,16 +511,31 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // override (or a client setting, or an ignored one) → apply false → the
   // voice below is today's, untouched. An ignored override alerts the admins.
   // B2: a connector's own voice when it has one, else the account's (today's).
-  const todayVoice =
-    route.kind === "connector" && route.serving.voice
-      ? servedConnectorVoice(route.serving.voice, tenant.config.model || "gpt-realtime-2")
-      : servedInboundVoice(tenant.config, tenant.config.model || "gpt-realtime-2");
+  // The steps are lib/voice/inbound-call-voice.ts's, the same ones the voice
+  // picker composes (inboundCallVoice): the picker lists the engine served here.
+  const connectorVoice = route.kind === "connector" ? route.serving.voice : null;
+  const todayVoice = inboundTodayVoice(tenant.config, connectorVoice);
   // Fail-open: a throw inside the decision → apply false (today's bytes) + one alert.
   const { decision: engineDecision } = await decideEngineSafely(
     () => decideInboundEngine(tenant.user.id, tenant.config, fx.alertAdmins, fx.engineDeps),
     { path: "inbound", alert: fx.alertAdmins, today: inboundToday(tenant.config) },
   );
-  const voiceConfig = engineDecision.apply ? voiceOnEngine(todayVoice, engineDecision) : todayVoice;
+  const decidedVoice = inboundDecidedVoice(todayVoice, engineDecision);
+  // ENGINE × LANGUAGE guard (VP rule): the resolved engine does not speak the
+  // account's language → the first engine of the fixed order that does, the
+  // voice following it (receptionist: the equivalence table; connector: #483's
+  // read-time mapping onto the FALLBACK engine), + one admin alert per account
+  // per day. Speaks it → the voice untouched (today's bytes). Fail-open.
+  const { voice: voiceConfig } = await guardCallLanguageSafely({
+    path: "inbound",
+    userId: tenant.user.id,
+    voice: decidedVoice,
+    language: inboundCallLanguage(tenant.config),
+    openaiModel: inboundOpenaiModel(tenant.config),
+    alert: fx.alertAdmins,
+    deps: fx.engineDeps,
+    remap: inboundFallbackRemap(tenant.config, connectorVoice, decidedVoice),
+  });
   const engine = toEngineSettings(voiceConfig, { defaultModel: tenant.config.model || "gpt-realtime-2" });
 
   return NextResponse.json({

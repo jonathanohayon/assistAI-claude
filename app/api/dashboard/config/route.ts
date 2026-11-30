@@ -18,12 +18,14 @@ import { logEvent } from "@/lib/logger";
 import { clamp } from "@/lib/numbers";
 import { sanitizePersonality } from "@/lib/personality";
 import { voicesFor } from "@/lib/realtime";
-import { adminOnlyProviderUpdate, withoutAdminOnlyFields } from "@/lib/realtime-provider";
+import { adminOnlyProviderUpdate, effectiveRealtimeProvider, withoutAdminOnlyFields } from "@/lib/realtime-provider";
 import { parseTransferNumber } from "@/lib/transfer-number";
 import { legacyTransferWriteUpdates } from "@/lib/tools/legacy-sync";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { voiceChoiceFor } from "@/lib/voice/choice-load";
+import { connectorVoicesAfterEngineSwitch } from "@/lib/connectors/voice-engine-switch";
 import { mergeVoiceProfile } from "@/lib/voice-profile";
+import { engineLanguageSaveRefusal, stateAfter } from "@/lib/engine-language-save";
 
 export async function GET() {
   const guard = await requireSession();
@@ -52,8 +54,9 @@ export async function GET() {
     // N1: the confirmation record is never returned (N2 adds its own view).
     ...withoutContactConfirmations(withoutToolsStore(config)),
     voiceConfig: voiceForViewer(currentInboundVoice(row.config.voiceConfig, row.config), row.role === "admin"),
-    // V8b: the voice choice as OUR ids for the account's engine (no engine
-    // name, no engine voice name) — what the picker sends back as voiceId.
+    // V8b: the voice choice as OUR ids for the engine the calls run on (the
+    // account's, or the language fallback's; no engine name, no engine voice
+    // name) — what the picker sends back as voiceId.
     voiceChoice: await voiceChoiceFor(row.config, row.role === "admin"),
     personaConfig: currentInboundPersona(row.config.personaConfig, row.config),
   });
@@ -296,17 +299,30 @@ export async function PUT(req: NextRequest) {
   if (personaWrite) Object.assign(updates, personaWrite.updates);
   else updates.personaConfig = inboundPersonaAfterLegacy(current, updates);
 
+  // ENGINE × LANGUAGE (VP rule): a changed language / voice language / engine
+  // the account's effective engine can't speak → refused, nothing written.
+  const languageRefusal = await engineLanguageSaveRefusal(guard.userId, current, stateAfter(current, updates), isAdmin);
+  if (languageRefusal) return NextResponse.json(languageRefusal.body, { status: languageRefusal.status });
+
   // Verified numbers (N1): a NEW owner WhatsApp / transfer number is recorded
   // unconfirmed (same value: kept; empty: cleared; omitted: untouched).
   // Recorded only, nothing enforced; kept out of `updates` so the event below
   // is unchanged.
   const confirmations = contactConfirmationsWrite(current, updates);
 
-  const [updated] = await db
-    .update(agentConfigs)
-    .set({ ...updates, ...confirmations })
-    .where(eq(agentConfigs.userId, guard.userId))
-    .returning();
+  // An engine switch moves the account's connector voices too, in the same
+  // transaction (lib/connectors/voice-engine-switch.ts).
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(agentConfigs)
+      .set({ ...updates, ...confirmations })
+      .where(eq(agentConfigs.userId, guard.userId))
+      .returning();
+    if (row) {
+      await connectorVoicesAfterEngineSwitch(tx, guard.userId, effectiveRealtimeProvider(current.realtimeProvider), effectiveRealtimeProvider(row.realtimeProvider));
+    }
+    return row;
+  });
 
   await logEvent({
     source: "web",

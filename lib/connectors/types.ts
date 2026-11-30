@@ -10,8 +10,10 @@
 export type ConnectorMode = "lead" | "voice";
 
 /**
- * The card's state pill. "unreachable" is computed in a later step (B7);
- * until then a card is "off" when disabled, else "online".
+ * The card's state pill (B7, lib/connectors/state.ts): "off" when disabled;
+ * "setup_incomplete" (+ setupIssue) when the call path would not serve it;
+ * "unreachable" when the more recent of the last test / last call failed;
+ * else "online".
  */
 export type ConnectorState = "online" | "off" | "unreachable" | "setup_incomplete";
 
@@ -21,14 +23,17 @@ export type ConnectorView = {
   name: string;
   /** The connector's number in E.164, or null when it has none yet. */
   numberE164: string | null;
-  /** The number's label (phone_numbers.label), when it has one. */
+  /**
+   * The number's label (phone_numbers.label), when it has one. Written by
+   * admins only: sent to an ADMIN viewer only (B7), never to a tenant.
+   */
   numberLabel?: string;
   mode: ConnectorMode;
   enabled: boolean;
   /** True only for the legacy card derived from tools_config.clientAgent. */
   derived: boolean;
   state: ConnectorState;
-  setupIssue?: "no_secret" | "secret_unreadable" | "unsafe_url";
+  setupIssue?: "no_secret" | "secret_unreadable" | "unsafe_url" | "no_number";
   /** ISO timestamp of the last call on this connector, or null. */
   lastCallAt: string | null;
   /** ISO timestamp of the last "Test" run, or null. */
@@ -42,12 +47,22 @@ export type ConnectorView = {
    * product is active; the derived legacy card never is.
    */
   deletable: boolean;
+  /**
+   * B7: true when deleting this connector WOULD release its number (bought
+   * through a B5 claim: the DELETE's own test, lib/connectors/number-claims.ts
+   * releasingClaimWhere). false for a numberless connector, the derived
+   * legacy card, and a kept number (reception onboarding, admin-mapped).
+   * The DELETE's numberKept = !deleteReleasesNumber. Always sent by the
+   * server; absent (older fixtures) = false.
+   */
+  deleteReleasesNumber?: boolean;
 };
 
 /** C1b: a monthly price in the account's currency. */
 export type ConnectorPrice = { monthly: number; currency: "EUR" | "ILS" };
 
-export type CanAddConnectorReason = "trial_limit" | "max_reached" | "orders_closed";
+// SITE11: "wrong_site" = a reception account once vox is live (new connectors are made on vox).
+export type CanAddConnectorReason = "trial_limit" | "max_reached" | "orders_closed" | "wrong_site";
 
 export type ConnectorsPageView = {
   connectors: ConnectorView[];
@@ -76,4 +91,19 @@ export type ConnectorsPageView = {
    * Always sent by the GET; absent (older fixtures) = no conversion.
    */
   legacyConversion?: { willConvert: boolean; numberE164: string | null };
+};
+
+/** The voice a connector stores (connectors.voice_config), as stored. Opaque here (client-safe, zero imports). */
+export type ConnectorVoiceConfig = Record<string, unknown>;
+
+/**
+ * B7: GET /api/dashboard/connectors/[id] → one connector with the customer's
+ * own saved address (they typed it) and its voice as stored. NEVER the
+ * secret (secretSet only). For "legacy": the account-level url, and the
+ * account voice (agent_configs.voice_config) as stored.
+ */
+export type ConnectorDetail = ConnectorView & {
+  url: string;
+  /** null = no own voice (a connector uses the account's). */
+  voiceConfig: ConnectorVoiceConfig | null;
 };

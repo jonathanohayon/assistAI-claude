@@ -24,6 +24,12 @@
 //      time) → released (+ the trunk entry removed), no phone_numbers row,
 //      the claim failed, the connector live and numberless, 502; a failed
 //      purchase releases nothing;
+//   7b. (B7) the card's deleteReleasesNumber: true for a number attached
+//      through the claim { connectorId } (key "<key>:<connectorId>": the
+//      release predicate ignores the key), in the list GET AND in the
+//      claim's own card; false for a reception onboarding number and a
+//      numberless connector (whose card shows setup_incomplete / no_number);
+//      the DELETE's numberKept = !deleteReleasesNumber for the same connector;
 //   7. DELETE: a B5-claimed number released (Twilio release once, LiveKit
 //      removal once), numberKept false, its row gone; a non-claimed number
 //      kept (numberKept true, no call); a failed release → 200, numberKept
@@ -36,13 +42,25 @@
 //      → 404 number_not_found (the claim's own site refusal is defence in
 //      depth, unit-tested: a connector's site is its owner's);
 //   9. the cleanup: an unattached claim past 24 h → released; an attached
-//      one kept; a pending claim past 1 h with no row → failed + alert.
+//      one kept; a pending claim past 1 h with no row → failed + alert; BOTH
+//      stored forms (0070: connector_id, and the old key "<key>:<connectorId>"
+//      with connector_id NULL) handled alike, each logged with its connector;
+//  10. (0070) connector_id: every claim writes it (the key = the client key
+//      only, dry and on); the replay / conflict rules on an OLD-form row
+//      (the same connector → the same result, another → 409
+//      idempotency_conflict, pending → claim_in_progress, a pre-link key →
+//      conflict); an old-form pending claim blocks another key for its
+//      connector (claim_in_progress); unattachedClaimCount over both forms.
 // Provoked DB states (declared): users.subscription_status flipped to
 // 'canceled' so a FIRST connector becomes deletable (B4's rule) and back;
 // one claim's site flipped to 'reception' (the cross-site case); two
 // connectors' phone_number_id cleared (a claimed number left unattached: the
 // cross-site attach and the cleanup cases); claims' created_at moved back
 // (the cleanup delays); one pending claim inserted directly (a crash); one
+// old-form active claim + its phone_numbers row and one new-form stale
+// pending claim inserted directly (the cleanup over both forms); old-form /
+// pre-link claims (active, pending) + a phone_numbers row inserted directly
+// for OLDF / OLDP (rows only the pre-0070 code wrote); one
 // connector soft-deleted INSIDE the claim's success transaction (rolled back
 // with it: the attach-time failure).
 // Plain `npm test` skips it. Run it with:  bash scripts/connector-numbers-db.sh
@@ -101,6 +119,8 @@ const OTHER = id(0x5a); // active vox: another user's claim
 const PAUSED = id(0x5b); // trial_paused
 const CLEAN = id(0x5c); // active: cleanup
 const CLEAN2 = id(0x5d); // active: cleanup, attached (kept)
+const OLDF = id(0x5e); // active vox: replay of old-form rows (0070)
+const OLDP = id(0x5f); // active vox: old-form pending in flight, unattachedClaimCount (0070)
 
 type Json = Record<string, unknown> & { error?: string };
 
@@ -116,6 +136,16 @@ async function main() {
   const cron = await import("../../app/api/cron/connector-numbers/route");
   const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
   const { claimAttachDeps } = await import("../../lib/connectors/numbers");
+  const { unattachedClaimCount } = await import("../../lib/connectors/number-claims");
+  const { oldLinkedKey } = await import("../../lib/connectors/claim-connector");
+  /** The 0070 columns of a claim: [idempotency_key, connector_id]. */
+  const claimCols = async (claimId: string) =>
+    Object.values((await rows<{ k: string; c: string | null }>(sql`SELECT idempotency_key AS k, connector_id AS c FROM connector_number_claims WHERE id = ${claimId}`))[0]);
+  /** The connector the cleanup / release logged for a claim, per event. */
+  const loggedConnector = async (claimId: string) =>
+    Object.fromEntries(
+      (await rows<{ event: string; c: string | null }>(sql`SELECT event, metadata->>'connectorId' AS c FROM events WHERE metadata->>'claimId' = ${claimId} ORDER BY created_at`)).map((r) => [r.event, r.c]),
+    );
   const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
 
   const alerts: Array<{ key: string; subject: string; body: string }> = [];
@@ -195,6 +225,13 @@ async function main() {
   const nextSid = () => `PNfake${String(fake.sidSeq + 1).padStart(4, "0")}`;
   const del = async (cid: string) =>
     res(await item.DELETE(new NextRequest(`http://localhost/api/dashboard/connectors/${cid}`, { method: "DELETE" }), { params: Promise.resolve({ id: cid }) }));
+  // B7: the card's deleteReleasesNumber, as the list GET sends it (the session's account).
+  const releasesFlag = async (cid: string) => {
+    const page = await res(await collection.GET(new NextRequest("http://localhost/api/dashboard/connectors")));
+    const card = (page.body.connectors as Json[]).find((c) => c.id === cid);
+    assert.ok(card, `card ${cid} listed`);
+    return card!.deleteReleasesNumber;
+  };
   const runCron = async () => {
     process.env.INTERNAL_SECRET = "mock-internal-secret";
     return res(await cron.GET(new NextRequest("http://localhost/api/cron/connector-numbers", { headers: { "x-internal-secret": "mock-internal-secret" } })));
@@ -229,6 +266,8 @@ async function main() {
     [PAUSED, "user", "trial_paused", "vox"],
     [CLEAN, "user", "active", "vox"],
     [CLEAN2, "user", "active", "vox"],
+    [OLDF, "user", "active", "vox"],
+    [OLDP, "user", "active", "vox"],
   ] as const) {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale, site)
       VALUES (${uid}, ${`${uid.slice(-4)}@connector-numbers.example.test`}, 'x', ${role}, 'premium', ${status}, 'monthly', ${paidUntil}, true, 'fr', ${site})`);
@@ -283,6 +322,11 @@ async function main() {
   assert.equal(tvDraft.status, 201, "dry: a connector created without a number");
   const tvConn = draftId(tvDraft);
   assert.equal((await connOf(tvConn)).phone_number_id, null, "numberless");
+  assert.deepEqual(
+    [(tvDraft.body.connector as Json).state, (tvDraft.body.connector as Json).setupIssue, (tvDraft.body.connector as Json).deleteReleasesNumber],
+    ["setup_incomplete", "no_number", false],
+    "B7: a connector created without a number shows setup_incomplete / no_number (never online), nothing to release",
+  );
   assert.deepEqual(await createDraft(2), { status: 409, body: { error: "trial_limit" } }, "the numberless 1st counts: a trial's 2nd create → 409 trial_limit");
   agentTests().length = 0;
   const tvTest = await testConn(tvConn);
@@ -305,9 +349,13 @@ async function main() {
   assert.equal((dc.body.connector as Json).numberE164, "+15559720001", "the answer carries the numbered connector");
   assert.ok(Array.isArray((dc.body.page as Json).connectors), "…and the page");
   assert.equal((await connOf(tvConn)).phone_number_id, dryRow.id, "the number attached: the connector now has phone_number_id");
+  assert.notEqual((dc.body.connector as Json).setupIssue, "no_number", "B7: once numbered, no longer no_number");
+  assert.equal((dc.body.connector as Json).deleteReleasesNumber, true, "B7: a dry-claimed number → deleteReleasesNumber true");
+  assert.equal(await releasesFlag(tvConn), true, "…in the list GET too");
   assert.deepEqual([dryRow.phone_number, dryRow.twilio_sid, dryRow.country_code, dryRow.label], ["+15559720001", "", "IL", "Agent"], "dry: the same phone_numbers row, no Twilio SID");
   const [dryClaim] = await claimsOf(TV);
   assert.deepEqual([dryClaim.status, dryClaim.provider, dryClaim.site, dryClaim.phone_number_id], ["active", "dry", "vox", dryRow.id], "the claim: active, dry, the claimer's site");
+  assert.deepEqual(await claimCols(dryClaim.id), [key(0x11), tvConn], "0070, dry: the claim writes connector_id; its key is the client key only");
   assert.deepEqual((await proposeNum("IL")).body, { number: { e164: "+15559720002", label: "Mock" } }, "a taken mock number is never proposed again");
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${TV}`); // provoked: the first connector becomes deletable
   const dDel = await del(tvConn);
@@ -343,11 +391,12 @@ async function main() {
   assert.equal((await connOf(t2Conn)).phone_number_id, t2Num.id, "the number attached to the connector");
   assert.deepEqual([t2Num.twilio_sid.startsWith("PNfake"), t2Num.country_code], [true, "IL"]);
   assert.deepEqual(fake.calls.filter((c) => !c.startsWith("search")), [`purchase ${IL(1)}`, `trunk+ ${IL(1)}`], "ONE purchase (no explicit trunkSid), ONE LiveKit add");
+  assert.deepEqual(await claimCols((await claimsOf(T2))[0].id), [key(0x21), t2Conn], "0070, on: connector_id written by the claim, the key alone (no \":<connectorId>\")");
   const c1again = await claimFor(t2Conn, IL(1), 0x21);
-  assert.deepEqual(c1again, c1, "the same key + the same connector → the same result");
+  assert.deepEqual(c1again, c1, "new form: the same key + the same connector → the same result");
   const c1other = await claim({ e164: IL(5), country: "IL", idempotencyKey: key(0x21).toUpperCase(), connectorId: t2Conn.toUpperCase() });
   assert.deepEqual(c1other, c1, "the same key + connector (any case, any number) → the same result, never a second purchase");
-  assert.deepEqual(await claimFor(id(0xc0ffee), IL(5), 0x21), { status: 409, body: { error: "idempotency_conflict" } }, "the same key with ANOTHER connector → 409 idempotency_conflict");
+  assert.deepEqual(await claimFor(id(0xc0ffee), IL(5), 0x21), { status: 409, body: { error: "idempotency_conflict" } }, "new form: the same key with ANOTHER connector → 409 idempotency_conflict");
   assert.equal(purchases(), 1, "idempotent: still one purchase");
   assert.deepEqual(await claimFor(t2Conn, IL(2), 0x22), { status: 409, body: { error: "connector_has_number" } }, "an already numbered connector → 409 connector_has_number");
   assert.deepEqual(await claimFor(t2Conn, "+33612345678", 0x23, "FR"), { status: 400, body: { error: "country_unavailable" } }, "claim FR → 400 country_unavailable");
@@ -365,6 +414,11 @@ async function main() {
   assert.equal((await numbersOf(TC)).length, 1, "exactly one number bought");
   assert.equal(purchases(), 2);
   assert.equal((await connOf(tcConn)).phone_number_id, (await numbersOf(TC))[0].id, "the connector holds the one bought");
+  assert.deepEqual(
+    (await rows<{ c: string }>(sql`SELECT connector_id AS c FROM connector_number_claims WHERE user_id = ${TC} AND status = 'active'`)).map((r) => r.c),
+    [tcConn],
+    "0070: the one active claim records its connector",
+  );
   // The same key twice at once → one purchase.
   as(TK);
   const tkConn = draftId(await createDraft(5));
@@ -469,8 +523,12 @@ async function main() {
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${PAID}`); // provoked: first connector deletable
   fake.calls.length = 0;
   const [paidClaim] = await claimsOf(PAID);
+  const pFlag = await releasesFlag(paidConn);
+  assert.equal(pFlag, true, "B7: a number claimed through { connectorId } → deleteReleasesNumber true (list GET)");
+  assert.equal((pc.body.connector as Json).deleteReleasesNumber, true, "B7: …and in the claim response's card");
   const pDel = await del(paidConn);
   assert.deepEqual([pDel.status, pDel.body.numberKept, pDel.body.numberRelease], [200, false, "released"], "B5 number: numberKept false");
+  assert.equal(pDel.body.numberKept, !pFlag, "B7: the DELETE's numberKept = !deleteReleasesNumber");
   assert.deepEqual(fake.calls, [`release ${paidClaim.twilio_sid}`, `trunk- ${IL(7)}`], "Twilio release ONCE, LiveKit removal ONCE");
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${paidNum}`), 0, "its phone_numbers row deleted");
   const [paidAfter] = await claimsOf(PAID);
@@ -483,8 +541,17 @@ async function main() {
   assert.equal(kCreate.status, 201, "a create on an existing number: unchanged");
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${PAID3}`); // provoked
   fake.calls.length = 0;
+  const kFlag = await releasesFlag((kCreate.body.connector as Json).id as string);
+  assert.equal(kFlag, false, "B7: a reception onboarding number → deleteReleasesNumber false");
+  // B7, provoked state (declared): a numberless live connector, inserted directly (no number = nothing to release).
+  const NUMBERLESS = id(0x7b7);
+  await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, phone_number_id) VALUES (${NUMBERLESS}, ${PAID3}, 'Mock numberless', 'https://numberless.example.com/hook', 'lead', NULL)`);
+  assert.equal(await releasesFlag(NUMBERLESS), false, "B7: a numberless connector → deleteReleasesNumber false");
   const kDel = await del((kCreate.body.connector as Json).id as string);
   assert.deepEqual([kDel.status, kDel.body.numberKept, "numberRelease" in kDel.body], [200, true, false], "a non-claimed number: numberKept true");
+  assert.equal(kDel.body.numberKept, !kFlag, "B7: the DELETE's numberKept = !deleteReleasesNumber");
+  const nDel = await del(NUMBERLESS);
+  assert.deepEqual([nDel.status, nDel.body.numberKept], [200, true], "B7: the numberless connector's DELETE keeps (releases nothing)");
   assert.deepEqual(fake.calls, [], "…and no provider call");
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${RECEPTION_NUM}`), 1, "…and its row kept");
 
@@ -498,8 +565,10 @@ async function main() {
   fake.calls.length = 0;
   fake.fail.release = true;
   const alertsBefore = alerts.length;
+  const fFlag = await releasesFlag(fConn);
   const fDel = await del(fConn);
   assert.deepEqual([fDel.status, fDel.body.numberKept, fDel.body.numberRelease], [200, false, "pending"], "a failed release never fails the DELETE");
+  assert.deepEqual([fFlag, fDel.body.numberKept], [true, false], "B7: numberKept = !deleteReleasesNumber (release pending)");
   const [fClaim] = await claimsOf(PAID2);
   assert.equal(fClaim.status, "releasing", "left releasing for the retry");
   assert.equal(alerts.length, alertsBefore + 1, "ONE admin alert");
@@ -587,7 +656,72 @@ async function main() {
   assert.ok(alerts.some((a) => a.key === `connector_number_release_failed:${stuckId}`), "a crashed claim → an alert (claim id)");
   assert.equal((await runCron()).body.released, 0, "a re-run does nothing more");
   assert.equal((await res(await cron.GET(new NextRequest("http://localhost/api/cron/connector-numbers")))).status, 401, "the cron needs the internal secret");
-  console.log("ok: cleanup (unattached past 24 h released; attached kept; crashed pending → failed + alert)");
+  // 0070: the cleanup over BOTH stored forms, each logged with its connector.
+  const u1Claim = (await claimsOf(CLEAN)).find((c) => c.e164 === IL(16))!.id;
+  assert.deepEqual(await claimCols(u1Claim), [key(0x91), cleanConn], "new form (column)");
+  assert.deepEqual(await claimCols(stuckId), [oldLinkedKey(key(0x93), cleanConn), null], "old form (key, column NULL)");
+  assert.deepEqual(await loggedConnector(u1Claim), { connector_number_claimed: cleanConn, connector_number_release_queued: cleanConn, connector_number_released: cleanConn }, "new form: queued + released, logged with its connector");
+  assert.deepEqual(await loggedConnector(stuckId), { connector_number_pending_failed: cleanConn }, "old form: the crashed claim failed, its connector read from the key");
+  const OLD_NUM = id(0x9a0);
+  const oldActive = id(0x9a1);
+  const newPending = id(0x9a2);
+  await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, twilio_sid, country_code) VALUES (${OLD_NUM}, ${CLEAN}, ${IL(90)}, 'Agent', 'PNmockold90', 'IL')`);
+  await db.execute(sql`INSERT INTO connector_number_claims (id, user_id, site, idempotency_key, e164, country_code, provider, twilio_sid, phone_number_id, status, created_at)
+    VALUES (${oldActive}, ${CLEAN}, 'vox', ${oldLinkedKey(key(0x94), cleanConn)}, ${IL(90)}, 'IL', 'twilio', 'PNmockold90', ${OLD_NUM}, 'active', now() - interval '25 hours')`); // provoked: an old-form claim, unattached
+  await db.execute(sql`INSERT INTO connector_number_claims (id, user_id, site, idempotency_key, connector_id, e164, country_code, provider, status, created_at)
+    VALUES (${newPending}, ${CLEAN}, 'vox', ${key(0x95)}, ${cleanConn}, ${IL(89)}, 'IL', 'twilio', 'pending', now() - interval '2 hours')`); // provoked: a new-form crashed claim
+  fake.calls.length = 0;
+  const both = await runCron();
+  assert.deepEqual([both.status, both.body.released, both.body.failedPending, both.body.queued], [200, 1, 1, 1], "the cleanup handles the old-form active and the new-form pending");
+  assert.deepEqual(fake.calls.sort(), ["release PNmockold90", `trunk- ${IL(90)}`].sort(), "the old-form number released once");
+  assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${OLD_NUM}`), 0, "…its row gone");
+  assert.deepEqual(
+    Object.fromEntries((await claimsOf(CLEAN)).filter((c) => [oldActive, newPending].includes(c.id)).map((c) => [c.id, c.status])),
+    { [oldActive]: "released", [newPending]: "failed" },
+  );
+  assert.deepEqual(await loggedConnector(oldActive), { connector_number_release_queued: cleanConn, connector_number_released: cleanConn }, "old form: queued + released, its connector read from the key");
+  assert.deepEqual(await loggedConnector(newPending), { connector_number_pending_failed: cleanConn }, "new form: failed, its connector read from the column");
+  assert.ok(alerts.some((a) => a.key === `connector_number_release_failed:${newPending}`), "the new-form crashed claim → an alert (claim id)");
+  console.log("ok: cleanup (unattached past 24 h released; attached kept; crashed pending → failed + alert; both stored forms, logged with their connector)");
+
+  // ── 10. (0070) Old-form rows: replay / conflict, in flight, slots ──────
+  fake.calls.length = 0;
+  const buys = purchases();
+  as(OLDF);
+  const oldConn = draftId(await createDraft(20));
+  const OLDF_NUM = id(0xa01);
+  await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, twilio_sid, country_code) VALUES (${OLDF_NUM}, ${OLDF}, ${IL(91)}, 'Agent', 'PNmockold91', 'IL')`);
+  await db.execute(sql`UPDATE connectors SET phone_number_id = ${OLDF_NUM} WHERE id = ${oldConn}`); // provoked: attached as the pre-0070 claim did
+  await db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, twilio_sid, phone_number_id, status)
+    VALUES (${OLDF}, 'vox', ${oldLinkedKey(key(0xb1), oldConn)}, ${IL(91)}, 'IL', 'twilio', 'PNmockold91', ${OLDF_NUM}, 'active')`); // provoked: an old-form active claim
+  await db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, status)
+    VALUES (${OLDF}, 'vox', ${oldLinkedKey(key(0xb2), oldConn)}, ${IL(92)}, 'IL', 'twilio', 'pending')`); // provoked: an old-form pending claim
+  await db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, status)
+    VALUES (${OLDF}, 'vox', ${key(0xb3)}, ${IL(93)}, 'IL', 'twilio', 'failed')`); // provoked: a pre-link claim (no connector)
+  const oldReplay = await claimFor(oldConn, IL(94), 0xb1);
+  assert.deepEqual([oldReplay.status, oldReplay.body.phoneNumberId, oldReplay.body.e164, oldReplay.body.connectorId], [201, OLDF_NUM, IL(91), oldConn], "old form: the same key + the same connector → the same result");
+  const oldReplayUpper = await claim({ e164: IL(94), country: "IL", idempotencyKey: key(0xb1).toUpperCase(), connectorId: oldConn.toUpperCase() });
+  assert.deepEqual(oldReplayUpper, oldReplay, "old form: any case → the same result");
+  assert.deepEqual(await claimFor(id(0xbeef), IL(94), 0xb1), { status: 409, body: { error: "idempotency_conflict" } }, "old form: the same key + ANOTHER connector → 409 idempotency_conflict");
+  assert.deepEqual(await claimFor(oldConn, IL(94), 0xb2), { status: 409, body: { error: "claim_in_progress" } }, "old form, pending: the same connector → claim_in_progress");
+  assert.deepEqual(await claimFor(id(0xbeef), IL(94), 0xb2), { status: 409, body: { error: "idempotency_conflict" } }, "old form, pending: another connector → idempotency_conflict");
+  assert.deepEqual(await claimFor(oldConn, IL(94), 0xb3), { status: 409, body: { error: "idempotency_conflict" } }, "a pre-link key (no connector) → idempotency_conflict");
+  assert.equal(await n(sql`SELECT count(*) AS n FROM connector_number_claims WHERE user_id = ${OLDF}`), 3, "no new claim row: every replay read the old ones");
+
+  as(OLDP);
+  const pConn = draftId(await createDraft(21));
+  await db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, status)
+    VALUES (${OLDP}, 'vox', ${oldLinkedKey(key(0xc1), pConn)}, ${IL(95)}, 'IL', 'twilio', 'pending')`); // provoked: an old-form claim in flight for pConn
+  assert.deepEqual(await claimFor(pConn, IL(96), 0xc2), { status: 409, body: { error: "claim_in_progress" } }, "an old-form pending claim blocks another key for its connector");
+  assert.equal(await unattachedClaimCount(db, OLDP), 0, "slots: an old-form pending claim linked to a connector is not counted");
+  await db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, connector_id, e164, country_code, provider, status)
+    VALUES (${OLDP}, 'vox', ${key(0xc3)}, ${pConn}, ${IL(97)}, 'IL', 'twilio', 'pending')`); // provoked: a new-form pending claim
+  assert.equal(await unattachedClaimCount(db, OLDP), 0, "slots: a new-form pending claim (connector_id) is not counted");
+  await db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, status)
+    VALUES (${OLDP}, 'vox', ${key(0xc4)}, ${IL(98)}, 'IL', 'twilio', 'pending')`); // provoked: a pre-link pending claim
+  assert.equal(await unattachedClaimCount(db, OLDP), 1, "slots: a pre-link pending claim (no connector) is counted");
+  assert.deepEqual([purchases(), fake.calls], [buys, []], "0070 replays and refusals: never a purchase, never a provider call");
+  console.log("ok: 0070 (connector_id written; old-form replay / conflict / in flight; unattachedClaimCount over both forms)");
 
   assert.deepEqual(network, [], "no network at all");
   console.log("connector-numbers-db: ok");

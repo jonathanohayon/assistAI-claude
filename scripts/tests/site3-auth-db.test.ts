@@ -89,10 +89,9 @@ async function main() {
   // ── Setup: the same e-mail on reception and vox ─────────────────────────
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site) VALUES
     (${R_BOTH}, 'both@example.com', ${await bcrypt.hash(P, 4)}, 'user', true, 'reception')`);
-  await db.execute(sql`ALTER TABLE users DROP CONSTRAINT users_email_unique`);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site) VALUES
     (${V_BOTH}, 'both@example.com', ${await bcrypt.hash(Q, 4)}, 'user', true, 'vox')`);
-  console.log("ok: setup (users_email_unique dropped in this throwaway DB only; SITE9 drops it for real)");
+  console.log("ok: setup (the same e-mail on reception and vox, allowed since SITE9)");
 
   assert.equal(await currentSite(), "reception", "currentSite() outside a request → reception");
 

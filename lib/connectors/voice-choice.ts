@@ -1,0 +1,53 @@
+// A connector's voice CHOICE (the receptionist's shape, lib/voice/choice.ts
+// TenantVoiceChoice: our ids only, no engine, no engine voice name), on the
+// engine its calls run on, with that engine's samples. SERVER-ONLY.
+//   - a connector with its own voice: that voice as served at call time,
+//     through the call path's own pipeline (lib/voice/choice-load.ts
+//     callVoiceForChoice → lib/voice/inbound-call-voice.ts: the account's
+//     engine unless an admin pinned one, the engine override, the ENGINE ×
+//     LANGUAGE fallback, the read-time mapping), so `current`, the options
+//     and the samples are those of the engine callers hear; the decision
+//     throwing → today's (connectorVoiceForCall on the account's engine);
+//   - a connector without one (voice_config NULL), the "legacy" card, and
+//     the wizard before a connector exists: the account's own choice
+//     (voiceChoiceFor, exactly the receptionist's).
+// null = the account has no agent config.
+
+import { and, eq, isNull } from "drizzle-orm";
+
+import { db } from "@/lib/db";
+import { agentConfigs, connectors } from "@/lib/db/schema";
+import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import type { TenantVoiceChoice } from "@/lib/voice/choice";
+import { voiceEngineOf } from "@/lib/voice/choice";
+import { callVoiceForChoice, voiceChoiceFor, voiceChoiceOn } from "@/lib/voice/choice-load";
+import { parseVoice } from "@/lib/voice/contract";
+
+import { connectorVoiceForCall } from "./voice-engine";
+
+async function accountConfig(userId: string) {
+  const [cfg] = await db.select().from(agentConfigs).where(eq(agentConfigs.userId, userId)).limit(1);
+  return cfg ?? null;
+}
+
+/** The account's choice on the account's engine: what a NEW connector starts from (the wizard). */
+export async function accountVoiceChoice(userId: string, isAdmin: boolean): Promise<TenantVoiceChoice | null> {
+  const cfg = await accountConfig(userId);
+  return cfg ? voiceChoiceFor(cfg, isAdmin) : null;
+}
+
+/** One connector's choice. `connectorId` must be a LIVE row of this account (the caller checked it), or "legacy". */
+export async function connectorVoiceChoice(userId: string, connectorId: string | null, isAdmin: boolean): Promise<TenantVoiceChoice | null> {
+  const cfg = await accountConfig(userId);
+  if (!cfg) return null;
+  if (!connectorId) return voiceChoiceFor(cfg, isAdmin);
+  const [row] = await db
+    .select({ voiceConfig: connectors.voiceConfig })
+    .from(connectors)
+    .where(and(eq(connectors.id, connectorId), eq(connectors.userId, userId), isNull(connectors.deletedAt)))
+    .limit(1);
+  const own = row?.voiceConfig == null ? null : parseVoice(row.voiceConfig);
+  if (!own || !own.ok) return voiceChoiceFor(cfg, isAdmin);
+  const served = (await callVoiceForChoice(cfg, own.value)) ?? connectorVoiceForCall(own.value, effectiveRealtimeProvider(cfg.realtimeProvider));
+  return voiceChoiceOn(served, voiceEngineOf(served), cfg.primaryLanguage, isAdmin);
+}

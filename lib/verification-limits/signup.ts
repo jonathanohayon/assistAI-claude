@@ -10,6 +10,7 @@ import type { Door } from "@/lib/door-values";
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import type { Site } from "@/lib/sites";
+import { movedDoorSignupUrl, siteOpen } from "@/lib/sites-live";
 import {
   HOUR_MS,
   limiterKey,
@@ -20,8 +21,17 @@ import {
 } from "@/lib/verification-limits/policy";
 import type { VerificationSendResult } from "@/lib/verification-limits/resend";
 
-export type SignupError = "invalid" | "exists" | "exists_google" | "rate_limited";
-export type SignupOutcome = { ok: true; email: string; userId: string } | { ok: false; error: SignupError };
+// "site_closed" (SITE10): the request's site takes no sign-up (leads until
+// SITES_LIVE names it, lib/sites-live.ts). Never reached through the page
+// (the proxy 404s a closed site's pages); nothing is looked up or written.
+export type SignupError = "invalid" | "exists" | "exists_google" | "rate_limited" | "site_closed";
+// SITE11 (VP): "door_moved" = a reception sign-up through a door whose site
+// is live (door=connect once vox is, door=sales once leads is): no account,
+// the action sends the visitor to `redirect` (that site's sign-up).
+export type SignupOutcome =
+  | { ok: true; email: string; userId: string }
+  | { ok: false; error: SignupError }
+  | { ok: false; error: "door_moved"; redirect: string };
 
 export interface SignupDeps {
   consume(opts: { bucket: string; accountId: string; windowMs: number; perAccount: number; global: number }): Promise<RateLimitResult>;
@@ -78,6 +88,10 @@ export async function signupWithEmail(
   }
 
   const site = await deps.site();
+  if (!siteOpen(site)) return { ok: false, error: "site_closed" };
+  // SITE11: never an account on reception through a moved door.
+  const moved = site === "reception" ? movedDoorSignupUrl(input.door, input.locale, input.door ? `?door=${input.door}` : "") : null;
+  if (moved) return { ok: false, error: "door_moved", redirect: moved };
   const existing = await deps.findUser(email, site);
   if (existing) {
     // Google account (sentinel passwordHash "") → point the user to Google sign-in.
