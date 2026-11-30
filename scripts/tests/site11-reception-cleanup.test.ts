@@ -111,6 +111,12 @@ async function main() {
     assert.deepEqual(offers.siteOffersNow("reception", env), ["reception", ...(moved.sales ? [] : ["sales"]), ...(moved.connect ? [] : ["connect"])]);
     assert.equal(offers.siteAllowsProducts("reception", ["reception", "connect"], env), !moved.connect);
     assert.equal(offers.siteAllowsProducts("reception", ["reception_multi", "sales"], env), !moved.sales);
+    // A product the account already HOLDS is not a new grant: its re-order (renewal) passes.
+    assert.equal(offers.siteAllowsProducts("reception", ["reception", "connect"], env, ["reception", "connect"]), true, `${label}: a held Connect re-orders`);
+    assert.equal(offers.siteAllowsProducts("reception", ["reception_multi", "sales"], env, ["reception_multi", "sales"]), true, `${label}: a held sales re-orders`);
+    assert.equal(offers.siteAllowsProducts("reception", ["reception", "connect", "sales"], env, ["reception", "connect"]), !moved.sales, `${label}: held Connect + NEW sales`);
+    assert.equal(offers.siteAllowsProducts("vox", ["reception", "connect"], env, ["reception", "connect"]), false, `${label}: vox's own refusal unchanged, held or not`);
+    assert.equal(offers.siteAllowsProducts("leads", ["connect"], env, ["connect"]), false, `${label}: leads's own refusal unchanged, held or not`);
     // Leads and vox accounts never change.
     assert.deepEqual(offers.siteOffersNow("vox", env), ["connect"], `${label}: vox = Connect`);
     assert.deepEqual(offers.siteOffersNow("leads", env), ["sales"], `${label}: leads = sales`);
@@ -266,6 +272,7 @@ async function main() {
     "app/api/dashboard/tools/route.ts": /!legacyCardOffered\(account\)/,
     "app/api/dashboard/tools/client-agent/test/route.ts": /if \(!legacyCardOffered\(user\)\) return NextResponse\.json\(WRONG_SITE, \{ status: 409 \}\);/,
     "lib/campaigns/plan-gate.ts": /newResourceRefused\(account, "sales"\)/,
+    "lib/order-create.ts": /siteAllowsProducts\(user\.site, \[raw\.base, \.\.\.raw\.addons\], env, held \? \[held\.base, \.\.\.held\.addons\] : \[\]\)/,
     "app/api/dashboard/campaigns/route.ts": /const wrongSite = await newCampaignSiteRefusal\(r\.userId\);\s*if \(wrongSite\) return wrongSite;/,
   };
   for (const [f, re] of Object.entries(CONSUMERS)) assert.match(strip(read(f)), re, `${f} asks the SITE11 rule`);

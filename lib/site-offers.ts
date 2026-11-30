@@ -77,9 +77,25 @@ export function offerOfPlan(planKey: string): Offer {
   return "reception";
 }
 
-/** Whether this account may be given every one of these products. */
-export function siteAllowsProducts(rawSite: string | null | undefined, products: readonly Product[], env: Env = process.env): boolean {
-  return products.every((p) => siteAllows(rawSite, offerOfProduct(p), env));
+/**
+ * Whether this account may be given every one of these products.
+ * SITE11: `held` = the products the account ALREADY holds (its users.products
+ * record). A held product whose family moved off reception (Connect once vox
+ * is live, sales once leads is live) is not a new grant: re-ordering it (a
+ * renewal, a period change) passes. Only a reception account is concerned;
+ * every other refusal is unchanged. Omitted = [] (today's rule).
+ */
+export function siteAllowsProducts(
+  rawSite: string | null | undefined,
+  products: readonly Product[],
+  env: Env = process.env,
+  held: readonly Product[] = [],
+): boolean {
+  return products.every((p) => {
+    const offer = offerOfProduct(p);
+    if (siteAllows(rawSite, offer, env)) return true;
+    return held.includes(p) && siteOf(rawSite) === "reception" && isMovedOffer(offer) && movedOffReception(offer, env);
+  });
 }
 
 /**

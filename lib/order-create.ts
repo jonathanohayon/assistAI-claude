@@ -219,7 +219,10 @@ export async function createProductsOrder(
   // One product family per site (lib/site-offers.ts): a line the account's
   // site does not sell is refused before anything is read further, written
   // or sent to HYP (preview included).
-  if (!siteAllowsProducts(user.site, [raw.base, ...raw.addons])) {
+  // SITE11: a product the account already holds is not a new grant (a
+  // reception account renewing its Connect / sales once vox / leads is live).
+  const held = parseProductsRecord(user.products);
+  if (!siteAllowsProducts(user.site, [raw.base, ...raw.addons], env, held ? [held.base, ...held.addons] : [])) {
     return { status: 409, body: { ...WRONG_SITE } };
   }
   // SITE10: a leads account buys the sales BASE, and only while campaigns

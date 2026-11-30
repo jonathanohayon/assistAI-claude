@@ -179,7 +179,7 @@ async function main() {
     // The route token carries iat (seconds): normalised; everything else byte for byte.
     return (await res.text()).replace(/"connectorRoute":"[^"]+"/g, '"connectorRoute":"*"');
   };
-  const CASES = [{ phone: PA }, { phone: PB }, { userId: R1 }, { phone: PC }, { userId: R2 }, { phone: PD }, { userId: R3 }];
+  const CASES: Record<string, string>[] = [{ phone: PA }, { phone: PB }, { userId: R1 }, { phone: PC }, { userId: R2 }, { phone: PD }, { userId: R3 }];
   const snapshot = async () => {
     const out: string[] = [];
     for (const c of CASES) out.push(await payload(c));
