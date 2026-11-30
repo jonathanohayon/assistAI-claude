@@ -18,9 +18,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { entitledProducts } from "../../lib/product-entitlement";
+import { ownsConnect } from "../../lib/connect-ownership";
+import { connectPageView } from "../../lib/connect-page-view";
+import { connectProductActive } from "../../lib/connectors/deletable";
 import { holdsEntry, productMenu } from "../../lib/product-menu";
 import { PRODUCT_ENTRIES, type ProductEntry } from "../../lib/product-values";
 import { entitlementOf } from "../../lib/products";
+import { clientAgentEnabled, clientAgentMode } from "../../lib/tools/client-agent-switch";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const src = (f: string) => readFileSync(join(ROOT, f), "utf8");
@@ -76,6 +80,50 @@ for (const entries of subsets(PRODUCT_ENTRIES)) {
 }
 console.log(`ok: productMenu unchanged (${checked} cells against the former formula)`);
 
+// ── The same table, extended: CLIENT_AGENT (off / admin / all) as the connect
+// gate, and the THREE callers of the one "owns connect" rule
+// (lib/connect-ownership.ts): the page (connectPageView brick), the create
+// (refused iff not owned) and deletable (connectProductActive, a live
+// subscription). Every cell: the menu matches the former formula, and the
+// three callers agree.
+const recordOf = (entries: readonly ProductEntry[]) =>
+  entries.length === 0 ? null : { base: entries[0], addons: entries.slice(1) };
+let extended = 0;
+for (const entries of subsets(PRODUCT_ENTRIES)) {
+  for (const sales of [false, true]) {
+    for (const mode of ["off", "admin", "all"] as const) {
+      for (const isAdmin of [false, true]) {
+        const connect = clientAgentEnabled(clientAgentMode({ CLIENT_AGENT: mode }), isAdmin);
+        const entitlement = { entries: entries as ProductEntry[] };
+        const menu = productMenu({ entitlement, gates: { sales, connect }, isAdmin });
+        const cell = `entries=${entries} sales=${sales} CLIENT_AGENT=${mode} admin=${isAdmin}`;
+        for (const entry of PRODUCT_ENTRIES) {
+          const gate = entry === "reception" ? true : entry === "sales" ? sales : connect;
+          const former = isAdmin || (entries.includes(entry) && gate) ? { state: "owned" } : { state: "preview", cta: gate ? "try" : "soon" };
+          assert.deepEqual(menu[entry], former, `productMenu ${entry} ${cell}`);
+          extended++;
+        }
+        const owns = ownsConnect(entitlement, isAdmin, connect);
+        assert.equal(connectPageView({ menu: menu.connect, showClientAgent: connect, isAdmin }).kind === "brick", owns, `page ${cell}`);
+        assert.equal(!ownsConnect(entitlement, isAdmin, connect), !owns, `create refused iff not owned ${cell}`);
+        const record = recordOf(entries as ProductEntry[]);
+        if (record) {
+          const input = { subscriptionPlan: "premium", subscriptionStatus: "active", products: record };
+          assert.deepEqual(entitledProducts(input).entries, entries, `record reproduces the entries ${cell}`);
+          assert.equal(connectProductActive(input, isAdmin, connect), owns, `deletable ${cell}`);
+        } else {
+          // No record = grandfathered: never holds connect (refused unless admin), the three agree too.
+          const input = { subscriptionPlan: "premium", subscriptionStatus: "active", products: null };
+          const g = ownsConnect(entitledProducts(input), isAdmin, connect);
+          assert.equal(g, isAdmin && connect, `grandfathered ${cell}`);
+          assert.equal(connectProductActive(input, isAdmin, connect), g, `deletable grandfathered ${cell}`);
+        }
+      }
+    }
+  }
+}
+console.log(`ok: extended table (${extended} menu cells with CLIENT_AGENT off / admin / all; page, create and deletable agree in every cell)`);
+
 // ── Source guards ───────────────────────────────────────────────────────
 const write = src("lib/connectors/write.ts");
 const fnBody = (name: string) => {
@@ -86,8 +134,8 @@ const fnBody = (name: string) => {
 };
 // Plain includes (never assert.match on the whole file: a failure would print it).
 const has = (text: string, needle: string, msg: string) => assert.ok(text.includes(needle), msg);
-has(write, 'import { holdsEntry } from "@/lib/product-menu";', "the create reuses the page's holdsEntry");
-has(write, 'holdsEntry(entitlementOf(account, trials, new Date()), "connect", account.role === "admin")', "connect, from entitlementOf and the TARGET account's own role");
+has(write, 'import { ownsConnect } from "@/lib/connect-ownership";', "the create reuses the page's rule (lib/connect-ownership.ts)");
+has(write, "ownsConnect(entitlementOf(account, trials, new Date()), accountIsAdmin, clientAgentEnabled(clientAgentMode(), accountIsAdmin))", "connect, from entitlementOf, the TARGET account's own role and its CLIENT_AGENT result");
 assert.ok(!/entries\.includes\(\s*"connect"\s*\)/.test(write), "no copy of the entitlement rule in write.ts");
 has(src("lib/products.ts"), "...entitlementOf(u, rows, now)", "accountProducts uses entitlementOf (one composition)");
 
@@ -106,10 +154,10 @@ const p = (s: string) => {
   assert.ok(i >= 0, `planCreate has ${s}`);
   return i;
 };
-assert.ok(p(`refuse(404, { error: "not_found" })`) < p("holdsConnect(r, a.userId") && p("holdsConnect(r, a.userId") < p("rowCount(r"),
+assert.ok(p(`refuse(404, { error: "not_found" })`) < p("ownsConnectNow(r, a.userId") && p("ownsConnectNow(r, a.userId") < p("rowCount(r"),
   "planCreate: account 404 → connect_not_owned (on the locked reader) → every other check");
 assert.ok(!/\.(insert|update|delete)\(/.test(plan), "planCreate writes nothing: the check runs before any write (the inserts follow it in createConnector)");
 for (const name of ["patchConnector", "deleteConnector", "testConnector"]) {
-  assert.doesNotMatch(fnBody(name), /holdsConnect|connectRefusal|connect_not_owned|CONNECT_NOT_OWNED/, `${name} never asks for connect`);
+  assert.doesNotMatch(fnBody(name), /ownsConnectNow|connectRefusal|connect_not_owned|CONNECT_NOT_OWNED/, `${name} never asks for connect`);
 }
 console.log("ok: source guards (one rule, the order, PATCH / DELETE / test untouched)");

@@ -62,6 +62,8 @@ process.env.DATABASE_URL = url;
 // A MOCK sealing key (32 bytes of 0x07), this process only.
 process.env.SECRETS_KEY = Buffer.alloc(32, 7).toString("base64");
 process.env.SECRETS_KEY_ID = "mocktest";
+// Prod's value: a create needs connect OWNED, CLIENT_AGENT included (lib/connect-ownership.ts). Section 13 flips it.
+process.env.CLIENT_AGENT = "all";
 
 // Nothing leaves the process: fetch refused except to the local fake
 // tamaravox origins (127.0.0.1, this process); DNS answers a fixed public
@@ -816,6 +818,44 @@ async function main() {
   );
   assert.equal((await rowsOf(NOC)).length, 0, "no row for NOC");
   assert.deepEqual(await routeOf(NOC, e164(70)), { kind: "legacy" }, "its calls still reach the legacy agent");
+
+  // CLIENT_AGENT closed for the account → 409 connect_not_owned, nothing
+  // written, even though it holds connect (the page shows it no brick either).
+  for (const [mode, uid, label] of [
+    ["admin", EXTRA, "admin-only, a non-admin holding a paid connect add-on"],
+    ["off", EXTRA, "off, a non-admin holding a paid connect add-on"],
+    ["off", ADMIN2, "off, an admin-role account (holds every entry)"],
+  ] as const) {
+    process.env.CLIENT_AGENT = mode;
+    as(uid);
+    const snapGate = await snapshot();
+    const dnsGate = network.dns.length;
+    const fetchGate = network.fetch.length;
+    voxSeen.length = 0;
+    const r = await post(ncBody("Gate closed", "https://held.example.com/hook"));
+    assert.deepEqual([r.status, r.body], [409, noConnect], `CLIENT_AGENT ${label} → 409 connect_not_owned`);
+    assert.equal(await snapshot(), snapGate, `CLIENT_AGENT ${label}: nothing written`);
+    assert.equal(network.dns.length - dnsGate + network.fetch.length - fetchGate + voxSeen.length, 0, `CLIENT_AGENT ${label}: no DNS / fetch / tamaravox`);
+  }
+  process.env.CLIENT_AGENT = "admin";
+  as(ADMIN);
+  const gateAsUser = await post(ncBody("Admin for EXTRA, gate admin-only", "https://held.example.com/hook"), EXTRA);
+  assert.deepEqual([gateAsUser.status, gateAsUser.body], [409, noConnect], "admin via ?asUserId, CLIENT_AGENT=admin → the TARGET's gate (a non-admin: closed)");
+  process.env.CLIENT_AGENT = "all";
+
+  // Deletable: the first connector of a GRANDFATHERED account is deletable
+  // (it does not own connect: the page's rule); while it owns connect, it isn't.
+  as(EXTRA);
+  const [extraFirst] = await rowsOf(EXTRA);
+  assert.deepEqual((await get()).body.connectors.map((c) => c.deletable), [false], "owns connect: the first connector is kept");
+  assert.deepEqual([(await del(extraFirst.id)).status], [409], "owns connect: DELETE of the first → 409 first_connector_active");
+  process.env.CLIENT_AGENT = "admin";
+  assert.deepEqual((await get()).body.connectors.map((c) => c.deletable), [true], "CLIENT_AGENT closed for it: the first connector is deletable");
+  process.env.CLIENT_AGENT = "all";
+  await db.execute(sql`UPDATE users SET products = NULL WHERE id = ${EXTRA}`);
+  assert.deepEqual((await get()).body.connectors.map((c) => c.deletable), [true], "grandfathered: the first connector is deletable");
+  assert.equal((await del(extraFirst.id)).status, 200, "grandfathered: DELETE of the first → 200");
+  assert.deepEqual((await get()).body.connectors, [], "grandfathered: the connector is gone from the page (soft-deleted)");
 
   // Omitted (as today): an admin-role account's OWN create holds connect.
   as(ADMIN2);

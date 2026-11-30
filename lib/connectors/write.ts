@@ -31,9 +31,10 @@ import { isTamaravoxNumber, type VoxCheck } from "@/lib/connectors/tamaravox-num
 import { logEvent } from "@/lib/logger";
 import { checkAgentUrl, SAFE_URL_MESSAGE, type CheckOptions } from "@/lib/net/safe-url";
 import { activeTrialProducts } from "@/lib/product-trials";
-import { holdsEntry } from "@/lib/product-menu";
+import { ownsConnect } from "@/lib/connect-ownership";
 import { ACCOUNT_PRODUCTS_PICK, entitlementOf, getCatalogueRow, loadProductTrials } from "@/lib/products";
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
+import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 import { runClientAgentTest, type ClientAgentTestResult } from "@/lib/tools/client-agent-test";
 import { parseTools } from "@/lib/tools/store";
 import { WRONG_SITE } from "@/lib/site-offers";
@@ -240,12 +241,13 @@ const VOX_UNAVAILABLE: Extract<WriteOutcome, { ok: false }> = {
   body: { error: "vox_check_unavailable", message: "Réessayez dans un instant." },
 };
 
-// ── Connect held: a create needs the connect product ────────────────────
-// The TARGET account (an admin's ?asUserId: the tenant's own entitlement)
-// must HOLD connect: the connect page's own rule (lib/product-menu.ts
-// holdsEntry, the entitlement half of menu.connect "owned"): an admin-role
-// account holds it; otherwise its entitlement lists connect (the product
-// itself, a paid connect add-on, or an ACTIVE connect trial). Without it:
+// ── Connect owned: a create needs the connect product ───────────────────
+// The TARGET account (an admin's ?asUserId: the tenant's own entitlement and
+// role) must OWN connect: the connect page's own rule (lib/connect-ownership.ts
+// ownsConnect): it holds connect (an admin-role account; otherwise its
+// entitlement lists connect: the product itself, a paid connect add-on, or an
+// ACTIVE connect trial; a grandfathered account does not) AND CLIENT_AGENT is
+// open for it ("all", or "admin" for an admin-role account). Without it:
 // 409 connect_not_owned, nothing written, no URL / DNS / tamaravox step.
 // Only the CREATE asks: PATCH / DELETE / test on existing rows are unchanged
 // (an account that lost connect still manages / deletes what it has).
@@ -254,17 +256,18 @@ export const CONNECT_NOT_OWNED = { error: "connect_not_owned" } as const;
 
 type ConnectAccount = { subscriptionPlan: string | null; subscriptionStatus: string | null; products: unknown; role: string | null };
 
-/** Whether the account holds connect (its trial rows read on `r`: the pool, or the locked transaction). */
-async function holdsConnect(r: Reader, userId: string, account: ConnectAccount): Promise<boolean> {
+/** Whether the account owns connect (its trial rows read on `r`: the pool, or the locked transaction). */
+async function ownsConnectNow(r: Reader, userId: string, account: ConnectAccount): Promise<boolean> {
   const trials = await loadProductTrials(userId, r);
-  return holdsEntry(entitlementOf(account, trials, new Date()), "connect", account.role === "admin");
+  const accountIsAdmin = account.role === "admin";
+  return ownsConnect(entitlementOf(account, trials, new Date()), accountIsAdmin, clientAgentEnabled(clientAgentMode(), accountIsAdmin));
 }
 
 /** The early, unlocked check (before the URL check's DNS); planCreate asks again under the lock. */
 async function connectRefusal(userId: string): Promise<WriteOutcome | null> {
   const [account] = await db.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
   if (!account) return null; // planCreate's own 404 follows
-  return (await holdsConnect(db, userId, account)) ? null : { ok: false, status: 409, body: { ...CONNECT_NOT_OWNED } };
+  return (await ownsConnectNow(db, userId, account)) ? null : { ok: false, status: 409, body: { ...CONNECT_NOT_OWNED } };
 }
 
 /** What a create would write, once every refusal before the insert passed. */
@@ -305,7 +308,7 @@ async function planCreate(
   const accountQuery = r.select({ ...ACCOUNT_PRODUCTS_PICK, role: users.role, site: users.site }).from(users).where(eq(users.id, a.userId));
   const [account] = opts.lock ? await accountQuery.for("update") : await accountQuery;
   if (!account) refuse(404, { error: "not_found" });
-  if (!(await holdsConnect(r, a.userId, account!))) refuse(409, { ...CONNECT_NOT_OWNED });
+  if (!(await ownsConnectNow(r, a.userId, account!))) refuse(409, { ...CONNECT_NOT_OWNED });
   const rows = await rowCount(r, a.userId);
   // The conversion (and its acknowledgement) only when the account NEVER had a row.
   const legacy = await pendingLegacy(r, a.userId, await everCount(r, a.userId));
@@ -568,7 +571,12 @@ export async function deleteConnector(a: ConnectorActor, id: string): Promise<Wr
         .orderBy(connectors.createdAt, connectors.id);
       const index = rows.findIndex((r) => r.id === id);
       if (index < 0) refuse(404, { error: "not_found" });
-      const productActive = connectProductActive({ ...account!, activeTrials: activeTrialProducts(trials, new Date()) });
+      const accountIsAdmin = account!.role === "admin";
+      const productActive = connectProductActive(
+        { ...account!, activeTrials: activeTrialProducts(trials, new Date()) },
+        accountIsAdmin,
+        clientAgentEnabled(clientAgentMode(), accountIsAdmin),
+      );
       if (!connectorDeletable({ derived: false, index, productActive })) refuse(409, { error: "first_connector_active" });
       phoneNumberId = rows[index].phoneNumberId;
       const now = new Date();
