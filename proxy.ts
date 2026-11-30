@@ -2,6 +2,7 @@ import createMiddleware from "next-intl/middleware";
 import { NextRequest, NextResponse } from "next/server";
 
 import { routing } from "./i18n/routing";
+import { renewSession } from "./lib/auth/session-renewal";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
 import { SIGN_IN_PATH, voxSignInLocale } from "./lib/auth/sign-in-path";
 import { siteOrigin, type Site } from "./lib/sites";
@@ -203,8 +204,15 @@ function notFound() {
 // public file); the reset page's stricter set is applied after it. Reception
 // and leads keep the global headers, byte for byte. SITE_HOSTS unset → no
 // request resolves to vox, and the vox tree is unreachable (requireVox 404s).
-export default function middleware(request: NextRequest) {
-  const response = route(request);
+//
+// Sliding session (lib/auth/session-renewal.ts): a GET document request of a
+// signed-in user that the proxy serves (no redirect, no 404) gets the
+// re-issued session cookie, read with the same downstream headers the app
+// sees, so 1 h is an IDLE limit. A request without a session cookie returns
+// before any session read. The site headers below are set after it, as
+// before.
+export default async function middleware(request: NextRequest) {
+  const response = await renewSession(request, () => downstreamHeaders(request, resolveSite(request.headers)), route(request));
   if (resolveSite(request.headers).site === "vox") {
     for (const [k, v] of Object.entries(VOX_PAGE_HEADERS)) response.headers.set(k, v);
   }

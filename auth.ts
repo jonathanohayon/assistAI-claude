@@ -29,11 +29,15 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   // request's allow-listed host instead (lib/auth/site-auth.ts: the handler
   // wrapper in auth-handlers.ts, X-Forwarded-Host set by proxy.ts).
   trustHost: true,
-  // Idle timeout : 1h sans activité = logout. updateAge plus court (5min)
-  // → la session se renouvelle à chaque request si le user est actif, sans
-  // burn de DB writes. Couvre les sessions inactives côté serveur. Le
-  // composant IdleWatcher complète avec un timer côté client (pour les
-  // onglets ouverts sans interaction).
+  // Idle timeout: 1 h without activity = signed out. With the JWT strategy
+  // every session read re-issues the cookie with a fresh 1 h expiry
+  // (updateAge only throttles database sessions), but only where the
+  // Set-Cookie can reach the browser: proxy.ts renews it on full page loads
+  // of a signed-in user (lib/auth/session-renewal.ts), and IdleWatcher pings
+  // the session endpoint on user activity (client navigations, in-page work;
+  // lib/auth/session-keepalive.ts). The server-side
+  // auth() calls cannot (next-auth drops their Set-Cookie). IdleWatcher also
+  // signs an idle open tab out on the client.
   session: { strategy: "jwt", maxAge: 60 * 60, updateAge: 60 * 5 },
   // One static page (Auth.js takes one value). On the vox site, proxy.ts
   // sends /login to vox's own sign-in page (lib/auth/sign-in-path.ts).

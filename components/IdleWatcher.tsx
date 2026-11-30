@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { SESSION_PING_PATH, shouldPingSession } from "@/lib/auth/session-keepalive";
+
 // Idle-logout client-side. Surveille l'activité utilisateur (mouse, clavier,
 // scroll, touch). Au-delà de `timeoutMs` sans interaction, déclenche un
 // signOut() et redirige vers la page d'accueil. Affiche un dialog d'alerte
@@ -27,12 +29,24 @@ export function IdleWatcher() {
   // Initialisé sur le client au montage (cf. effet tick) — pas d'appel impur
   // (Date.now()) pendant le render.
   const lastActivityRef = useRef<number>(0);
+  // The last session renewal (lib/auth/session-keepalive.ts); the page load
+  // itself renewed it (proxy.ts), so it starts at mount.
+  const lastPingRef = useRef<number>(0);
   const [warningOpen, setWarningOpen] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(WARNING_BEFORE_MS / 1000);
 
   useEffect(() => {
     const reset = () => {
-      lastActivityRef.current = Date.now();
+      const now = Date.now();
+      lastActivityRef.current = now;
+      // Sliding session: user activity renews the cookie (throttled), so an
+      // active user on one page is never signed out 1 h after the last
+      // navigation. Fire and forget: a refused session is cleared by the
+      // endpoint and the next request redirects to sign-in.
+      if (shouldPingSession(now, lastPingRef.current)) {
+        lastPingRef.current = now;
+        fetch(SESSION_PING_PATH, { cache: "no-store", credentials: "same-origin" }).catch(() => {});
+      }
       if (warningOpen) setWarningOpen(false);
     };
     for (const ev of ACTIVITY_EVENTS) {
@@ -49,6 +63,7 @@ export function IdleWatcher() {
   useEffect(() => {
     // Init au montage côté client (évite Date.now() pendant le render).
     lastActivityRef.current = Date.now();
+    lastPingRef.current = lastActivityRef.current;
     const id = setInterval(() => {
       const idleMs = Date.now() - lastActivityRef.current;
       if (idleMs >= IDLE_TIMEOUT_MS) {
