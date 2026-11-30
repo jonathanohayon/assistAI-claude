@@ -72,7 +72,7 @@ const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {},
 const decode = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 const text = (html: string) => decode(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
 const C = (l: VoxLocale) => VOX_CALLS_MESSAGES[l].VoxCalls;
-const NBSP = " ";
+const NBSP = "\u00a0";
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;

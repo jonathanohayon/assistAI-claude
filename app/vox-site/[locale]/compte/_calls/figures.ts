@@ -49,7 +49,7 @@ export function formatSeconds(ms: number | null | undefined, locale: VoxLocale):
   if (cs === null) return null;
   const whole = (cs - (cs % 100)) / 100;
   const hundredths = String(cs % 100).padStart(2, "0");
-  return `${whole}${locale === "fr" ? "," : "."}${hundredths} s`;
+  return `${whole}${locale === "fr" ? "," : "."}${hundredths}\u00a0s`;
 }
 
 export type NoteKey = "failed" | "unmeasured" | "withoutAgentLead" | "withoutAgentVoice" | "discarded" | "timedOut";

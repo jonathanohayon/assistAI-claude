@@ -1943,6 +1943,9 @@
   /* ── V7: the customer space's sections + "Appels" (C2 .logs / .log /
      .turns structure, C3 tokens). Logical properties only. The figures are
      mono tabular and never break ("1,37 s"). */
+  .vx-accnav {
+    margin-block-end: 24px;
+  }
   .vx-accnav ul {
     display: flex;
     flex-wrap: wrap;
@@ -1997,7 +2000,7 @@
     color: var(--vx-white);
     font-weight: 600;
   }
-  .vx-calls__fig {
+  .vx-calls__figure {
     overflow-wrap: anywhere;
   }
   .vx-log {
