@@ -11,14 +11,13 @@
 //   2. the token stays in memory only (this module's variable: no storage,
 //      no URL, no cookie, no log), and is POSTed in the request BODY to
 //      /api/auth/password-reset/confirm;
-//   3. 200 → the vox sign-in page with a neutral notice (no automatic
+//   3. 200 → the vox sign-in page (a full load) with a neutral notice (no automatic
 //      sign-in); ONE sentence for every invalid token (a missing one too);
 //      too_short and 429 have their own sentence.
 // The page itself has no script of its own beyond this bundle, and the
 // proxy serves it with no-referrer + a CSP that allows no third party
 // (lib/password-reset/page-headers.ts).
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -46,7 +45,6 @@ function holdToken(): string | null {
 /** `path`: this page's public path (lib/password-reset/policy.ts RESET_PASSWORD_PATH.vox(locale)). */
 export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: string }) {
   const t = useTranslations("Vox");
-  const router = useRouter();
   const [linkValid, setLinkValid] = useState(true);
   const [error, setError] = useState<Exclude<ResetOutcome, "ok" | "invalid_token"> | null>(null);
   const [pending, setPending] = useState(false);
@@ -80,7 +78,10 @@ export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: s
     const outcome = await confirmReset(token, newPassword, { fetch: (u, i) => fetch(u, i) });
     if (outcome === "ok") {
       heldToken = null;
-      router.replace(`${SIGN_IN_PATH.vox(locale)}?notice=reset`);
+      // A FULL load, not a client navigation: the reset ended every older
+      // session (#461), and only a full load re-renders the layout (its header
+      // would otherwise still read "Mes agents").
+      window.location.replace(`${SIGN_IN_PATH.vox(locale)}?notice=reset`);
       return;
     }
     setPending(false);

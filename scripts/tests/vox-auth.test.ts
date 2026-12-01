@@ -231,7 +231,8 @@ async function main() {
   // The form's code: replaceState before fetch, token kept in memory only.
   const formSrc = src("components/vox/ResetPasswordForm.tsx");
   assert.doesNotMatch(formSrc, /localStorage|sessionStorage|document\.cookie|console\./, "the token is never stored or logged");
-  assert.match(formSrc, /router\.replace\(`\$\{SIGN_IN_PATH\.vox\(locale\)\}\?notice=reset`\)/, "200 → the vox sign-in page with the neutral notice");
+  assert.match(formSrc, /window\.location\.replace\(`\$\{SIGN_IN_PATH\.vox\(locale\)\}\?notice=reset`\)/, "200 → a full load of the vox sign-in page with the neutral notice (the layout re-renders signed out)");
+  assert.doesNotMatch(formSrc, /useRouter|router\.(?:push|replace)/, "no client navigation after a reset (a stale header would still say Mes agents)");
   assert.doesNotMatch(formSrc, /signIn\(/, "no automatic sign-in after a reset");
   const takeSrc = src("components/vox/auth-client.ts").slice(src("components/vox/auth-client.ts").indexOf("export function takeResetToken"));
   assert.ok(takeSrc.indexOf("replaceState") < takeSrc.indexOf("return token"), "the URL is cleaned before the token is handed out");
