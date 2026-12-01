@@ -25,6 +25,7 @@ import { PageHead } from "@/components/vox/Section";
 import { SignInForm } from "@/components/vox/SignInForm";
 import { SignUpForm } from "@/components/vox/SignUpForm";
 import { VerifyEmailForm } from "@/components/vox/VerifyEmailForm";
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 
 import { requireVox } from "./guard";
 import { voxPageMetadata } from "./page-metadata";
@@ -106,7 +107,7 @@ export async function renderSignUpPage(locale: string, deps: VoxAuthPageDeps) {
   return (
     <>
       <PageHead label={t("auth.rail")} title={t("auth.signUp.h1")} lede={t("auth.signUp.lede")} />
-      <AuthPanel aside={<Aside text={t("auth.signUp.haveAccount")} href={voxHref(l, "login")} link={t("auth.signUp.signInLink")} />}>
+      <AuthPanel aside={<Aside text={t("auth.signUp.haveAccount")} href={SIGN_IN_PATH.vox(l)} link={t("auth.signUp.signInLink")} />}>
         <GoogleButton callbackUrl={voxHref(l, "agents")} />
         <AuthOr label={t("auth.or")} />
         <SignUpForm action={deps.signUpAction(l)} />
@@ -145,9 +146,9 @@ export async function renderResetPage(locale: string, pathOf: (l: VoxLocale) => 
 export async function renderVerifyPage(locale: string, deps: Pick<VoxAuthPageDeps, "userId" | "readAccount" | "code">) {
   const l = await requireVox(locale);
   const id = await deps.userId();
-  if (!id) redirect(voxHref(l, "login"));
+  if (!id) redirect(SIGN_IN_PATH.vox(l));
   const account = await deps.readAccount(id);
-  if (!account) redirect(voxHref(l, "login"));
+  if (!account) redirect(SIGN_IN_PATH.vox(l));
   if (account.emailVerified) redirect(voxHref(l, "agents"));
   const t = voxT(l);
   return (

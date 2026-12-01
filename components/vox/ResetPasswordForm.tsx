@@ -23,6 +23,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 
 import { AuthNotice } from "./AuthPanel";
 import { confirmReset, takeResetToken, type ResetOutcome } from "./auth-client";
@@ -79,7 +80,7 @@ export function ResetPasswordForm({ locale, path }: { locale: VoxLocale; path: s
     const outcome = await confirmReset(token, newPassword, { fetch: (u, i) => fetch(u, i) });
     if (outcome === "ok") {
       heldToken = null;
-      router.replace(`${voxHref(locale, "login")}?notice=reset`);
+      router.replace(`${SIGN_IN_PATH.vox(locale)}?notice=reset`);
       return;
     }
     setPending(false);

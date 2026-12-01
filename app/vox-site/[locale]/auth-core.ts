@@ -12,6 +12,7 @@
 import { safeVoxCallback, type VoxSignInState, type VoxSignUpState } from "@/components/vox/auth-state";
 import { isVoxLocale, type VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import type { Site } from "@/lib/sites";
 import type { SignupOutcome } from "@/lib/verification-limits/signup";
 
@@ -72,11 +73,11 @@ export async function voxSignUp(rawLocale: unknown, fd: FormData, deps: VoxSignU
   }
   try {
     const r = await deps.signIn(outcome.email, String(fd.get("password") ?? ""));
-    if (isErrorUrl(r)) return deps.redirect(`${voxHref(locale, "login")}?notice=created`);
+    if (isErrorUrl(r)) return deps.redirect(`${SIGN_IN_PATH.vox(locale)}?notice=created`);
   } catch (e) {
     // The account exists now: a sign-in failure sends to the sign-in page.
     if (deps.authErrorType(e) === null) throw e;
-    return deps.redirect(`${voxHref(locale, "login")}?notice=created`);
+    return deps.redirect(`${SIGN_IN_PATH.vox(locale)}?notice=created`);
   }
   return deps.redirect(voxHref(locale, "verify"));
 }

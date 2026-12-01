@@ -3,6 +3,8 @@
 // footer mentions the other two sites (three-site plan rule).
 import Link from "next/link";
 
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+
 import { Button } from "./Button";
 import { voxT } from "./i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
@@ -59,7 +61,7 @@ export function VoxHeader({
               {t("shell.nav.agents")}
             </Link>
           ) : (
-            <Link className="vx-nav__login" href={voxHref(locale, "login")}>
+            <Link className="vx-nav__login" href={SIGN_IN_PATH.vox(locale)}>
               {t("shell.nav.login")}
             </Link>
           )}

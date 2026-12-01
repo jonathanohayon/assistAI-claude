@@ -59,10 +59,12 @@ import { VOX_PATHS, voxHref } from "../../components/vox/routes";
 import { VoxHeader } from "../../components/vox/Shell";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { MIN_PASSWORD_LENGTH } from "../../lib/auth/password-rules";
+import { SIGN_IN_PATH } from "../../lib/auth/sign-in-path";
 import { RESET_PASSWORD_PATH, RESET_PAGE_VOX_LOCALES, RESET_TOKEN_TTL_MINUTES } from "../../lib/password-reset/policy";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import type { SignupOutcome } from "../../lib/verification-limits/signup";
 import { setRequestHeaders } from "./lib/site-render-harness";
+import { voxSources } from "./lib/vox-import-guard";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -229,7 +231,7 @@ async function main() {
   // The form's code: replaceState before fetch, token kept in memory only.
   const formSrc = src("components/vox/ResetPasswordForm.tsx");
   assert.doesNotMatch(formSrc, /localStorage|sessionStorage|document\.cookie|console\./, "the token is never stored or logged");
-  assert.match(formSrc, /router\.replace\(`\$\{voxHref\(locale, "login"\)\}\?notice=reset`\)/, "200 → the vox sign-in page with the neutral notice");
+  assert.match(formSrc, /router\.replace\(`\$\{SIGN_IN_PATH\.vox\(locale\)\}\?notice=reset`\)/, "200 → the vox sign-in page with the neutral notice");
   assert.doesNotMatch(formSrc, /signIn\(/, "no automatic sign-in after a reset");
   const takeSrc = src("components/vox/auth-client.ts").slice(src("components/vox/auth-client.ts").indexOf("export function takeResetToken"));
   assert.ok(takeSrc.indexOf("replaceState") < takeSrc.indexOf("return token"), "the URL is cleaned before the token is handed out");
@@ -516,6 +518,29 @@ async function main() {
     assert.doesNotMatch(s, /wa\.me|whatsapp|voxSupportHref/i, `${f}: no WhatsApp`);
   }
   console.log("  ✓ sources: no inline / third-party script, no cross-origin request, no WhatsApp");
+
+  // ── 8b. The sign-in path is lib/auth/sign-in-path.ts SIGN_IN_PATH.vox ─────
+  {
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
+    const offenders = (files: { file: string; src: string }[]) =>
+      files.flatMap(({ file, src: s }) => {
+        const code = strip(s);
+        const out: string[] = [];
+        if (/["'`]\/connexion\b|\/connexion["'`?]/.test(code) && !file.endsWith(path.join("components", "vox", "routes.ts"))) out.push(`${file}: a /connexion literal`);
+        if (/voxHref\([^,]+,\s*["']login["']\)/.test(code)) out.push(`${file}: voxHref(…, "login") instead of SIGN_IN_PATH.vox`);
+        return out;
+      });
+    const VOX_SOURCES = voxSources(ROOT);
+    assert.deepEqual(offenders(VOX_SOURCES), [], "the vox sign-in path is SIGN_IN_PATH.vox, written once (components/vox/routes.ts VOX_PATHS.login)");
+    assert.ok(existsSync(path.join(VOX_APP, SIGN_IN_PATH.vox("fr").split("/")[2], "page.tsx")), "the sign-in route folder is SIGN_IN_PATH.vox's segment");
+    for (const l of VOX_LOCALES) assert.equal(SIGN_IN_PATH.vox(l), `/${l}${VOX_PATHS.login}`);
+    // Mutants: a literal or a voxHref(…, "login") is caught.
+    assert.equal(offenders([{ file: "components/vox/X.tsx", src: 'router.replace("/fr/connexion?notice=reset")' }]).length, 1);
+    assert.equal(offenders([{ file: "components/vox/X.tsx", src: "redirect(`/${l}/connexion`)" }]).length, 1);
+    assert.equal(offenders([{ file: "components/vox/X.tsx", src: 'href={voxHref(locale, "login")}' }]).length, 1);
+    assert.equal(offenders([{ file: "components/vox/X.tsx", src: "// see /connexion\nconst a = SIGN_IN_PATH.vox(l);" }]).length, 0, "a comment is fine");
+  }
+  console.log("  ✓ sign-in path: SIGN_IN_PATH.vox everywhere, no /connexion literal outside routes.ts");
 
   // ── 9. Mutant: the order check sees a token read without a scrub ──────────
   // (The source mutants of the other rules were run by hand on the real
