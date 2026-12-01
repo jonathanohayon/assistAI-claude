@@ -3,6 +3,7 @@ import { Archivo, IBM_Plex_Mono } from "next/font/google";
 
 import { voxMessages } from "@/components/vox/i18n";
 import { voxDir } from "@/components/vox/locales";
+import { SessionKeepAlive } from "@/components/vox/SessionKeepAlive";
 import { SkipLink, VOX_MAIN_ID, VoxFooter, VoxHeader } from "@/components/vox/Shell";
 import { ToastProvider } from "@/components/vox/Toast";
 import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
@@ -54,6 +55,8 @@ export default async function VoxRootLayout({
         <VoxIntlProvider locale={locale} messages={voxMessages(locale)}>
           <ToastProvider>
             <SkipLink locale={locale} />
+            {/* #507: the client-navigation keep-alive, for a signed-in visitor only. */}
+            {signedIn ? <SessionKeepAlive /> : null}
             <VoxHeader locale={locale} signedIn={signedIn} signOutAction={voxSignOutAction.bind(null, locale)} />
             <main id={VOX_MAIN_ID}>{children}</main>
             <VoxFooter locale={locale} year={new Date().getFullYear()} />

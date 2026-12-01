@@ -542,6 +542,44 @@ async function main() {
   }
   console.log("  ✓ sign-in path: SIGN_IN_PATH.vox everywhere, no /connexion literal outside routes.ts");
 
+  // ── 8c. #507: the vox keep-alive (signed in only, same-origin ping) ──────
+  {
+    const { attachSessionKeepAlive, pingSession, SESSION_ACTIVITY_EVENTS, SESSION_PING_EVERY_MS, SESSION_PING_PATH } = await import("../../lib/auth/session-keepalive");
+    // The ping: Auth.js's own session endpoint on this origin.
+    assert.ok(SESSION_PING_PATH.startsWith("/") && !SESSION_PING_PATH.startsWith("//") && !/^[a-z]+:/i.test(SESSION_PING_PATH), "the ping URL is same-origin");
+    assert.ok(SESSION_PING_PATH.startsWith(`${VOX_AUTH_BASE_PATH}/`), "the ping is auth.ts's basePath (no new route)");
+    const pinged: { url: string; init?: RequestInit }[] = [];
+    pingSession(async (u, i) => (pinged.push({ url: u, init: i }), new Response("{}")));
+    assert.deepEqual(pinged.map((p) => [p.url, p.init?.credentials, p.init?.cache]), [[SESSION_PING_PATH, "same-origin", "no-store"]]);
+    // The throttle over activity events; detach removes every listener.
+    const listeners = new Map<string, () => void>();
+    const target = { addEventListener: (t: string, l: () => void) => void listeners.set(t, l), removeEventListener: (t: string) => void listeners.delete(t) };
+    let clock = 1_000_000;
+    let pings = 0;
+    const detach = attachSessionKeepAlive(target, { now: () => clock, ping: () => void pings++ });
+    assert.deepEqual([...listeners.keys()].sort(), [...SESSION_ACTIVITY_EVENTS].sort(), "listens to the activity events");
+    listeners.get("keydown")!();
+    assert.equal(pings, 0, "activity right after the page load (which renewed): no ping");
+    clock += SESSION_PING_EVERY_MS;
+    listeners.get("mousedown")!();
+    listeners.get("scroll")!();
+    assert.equal(pings, 1, "one ping per interval of activity");
+    clock += SESSION_PING_EVERY_MS - 1;
+    listeners.get("touchstart")!();
+    assert.equal(pings, 1, "throttled");
+    detach();
+    assert.equal(listeners.size, 0, "detached");
+    // Mounted by the vox layout for a signed-in visitor only; same module as reception's IdleWatcher.
+    const layout = src("app/vox-site/[locale]/layout.tsx");
+    assert.match(layout, /\{signedIn \? <SessionKeepAlive \/> : null\}/, "mounted only when the server says signed in");
+    assert.equal(layout.match(/<SessionKeepAlive/g)?.length, 1, "mounted once");
+    const ka = src("components/vox/SessionKeepAlive.tsx");
+    assert.match(ka, /attachSessionKeepAlive\(window/);
+    assert.doesNotMatch(ka.replace(/^\s*\/\/.*$/gm, ""), /fetch\(|https?:/, "no request of its own: the shared ping");
+    assert.match(src("components/IdleWatcher.tsx"), /pingSession\(\)/, "reception's IdleWatcher pings through the same module");
+  }
+  console.log("  ✓ keep-alive: same-origin ping (auth.ts basePath), throttled on activity, mounted only when signed in");
+
   // ── 9. Mutant: the order check sees a token read without a scrub ──────────
   // (The source mutants of the other rules were run by hand on the real
   // files; see the V4 report.)
