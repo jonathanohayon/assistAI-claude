@@ -190,7 +190,7 @@ async function main() {
     alerts.length = 0;
     const neutral = { status: 200, body: { ok: true } };
     assert.deepEqual(await handleResendVerification({ email: "visitor@example.com" }, resendDeps("vox")), neutral);
-    assert.deepEqual(calls, [], "vox unset: no cooldown / limiter slot, no lookup, no code, nothing sent");
+    assert.equal(calls.length, 0, "vox unset: no cooldown / limiter slot, no lookup, no code, nothing sent");
     assert.equal(alerts.length, 1);
     assert.ok(alerts[0].key.startsWith("signup_sender_missing:vox:"), "the sign-up's key");
     assert.deepEqual(await handleResendVerification({ email: "visitor@example.com" }, resendDeps("reception")), neutral);
@@ -225,7 +225,8 @@ async function main() {
     alerts.length = 0;
     const neutral = { status: 200, body: { ok: true } };
     assert.deepEqual(await handleResetRequest({ email: "visitor@example.com" }, "203.0.113.8", resetDeps("vox")), neutral);
-    assert.deepEqual([calls, issued], [[], []], "vox unset: no limiter slot, no lookup, NO token, nothing sent");
+    assert.equal(calls.length, 0, "vox unset: no limiter slot, no lookup, nothing sent");
+    assert.equal(issued.length, 0, "vox unset: NO token");
     assert.equal(alerts.length, 1);
     assert.ok(alerts[0].key.startsWith("signup_sender_missing:vox:"));
     assert.ok(alerts[0].body.startsWith("vox password reset request attempted but EMAIL_FROM_VOX is unset"));
