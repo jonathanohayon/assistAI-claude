@@ -248,7 +248,7 @@ async function main() {
     const perHost = () => ({ SITE_HOSTS: HOSTS });
     const calls: unknown[][] = [];
     const spy = async (...a: unknown[]) => (calls.push(a), "called");
-    const on = (site: "reception" | "vox" | "leads", env: typeof pinned) => siteGuardedSignIn(spy, { site: async () => site, env });
+    const on = (site: "reception" | "vox" | "leads", env: () => Record<string, string>) => siteGuardedSignIn(spy, { site: async () => site, env });
     const form = new FormData();
     form.set("redirect", "false");
     for (const site of ["vox", "leads"] as const) {
