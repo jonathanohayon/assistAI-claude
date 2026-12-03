@@ -130,14 +130,17 @@ async function main() {
   assert.equal(r.status, 200);
   assert.equal((await stored()).time_zone, "Europe/Paris");
   as(TENANT);
-  const put = async (body: unknown) =>
-    account.PUT(
+  const put = async (body: unknown): Promise<Response> => {
+    const res = await account.PUT(
       new NextRequest(`http://${HOST}/api/dashboard/account`, {
         method: "PUT",
         headers: { host: HOST, "content-type": "application/json" },
         body: JSON.stringify(body),
       }),
     );
+    assert.ok(res, "the account route answered");
+    return res;
+  };
   let res = await put({ developerMode: true });
   assert.equal(res.status, 200);
   res = await put({ developerMode: false, timeZone: "Asia/Tokyo" });
