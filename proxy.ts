@@ -210,19 +210,20 @@ function notFound() {
 const LOCALE_ADMIN_PATH = /^\/(fr|en|he)\/admin(\/.*)?$/i;
 const ADMIN_PATH = /^\/admin(\/.*)?$/i;
 /**
- * The origin the visitor asked for: the resolved site's canonical origin when
- * SITE_HOSTS is set (www → the apex), else the forwarded / Host header the
- * edge passed (its proto, else the request's). null when neither is
- * usable (no redirect then).
+ * The TRUSTED public origin for a proxy-built redirect: the resolved site's
+ * canonical origin when SITE_HOSTS is set (www → the apex), else APP_URL's
+ * origin. NEVER a request header (Host / X-Forwarded-Host are client-sendable:
+ * a forged one would make an open redirect). null when neither is configured
+ * (no redirect then).
  */
-function publicOrigin(request: NextRequest, resolved: ResolvedSite): string | null {
+function publicOrigin(resolved: ResolvedSite, env: NodeJS.ProcessEnv = process.env): string | null {
   if (resolved.origin) return resolved.origin;
-  const raw = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim();
-  const host = raw.toLowerCase();
-  if (!/^[a-z0-9.-]+(:\d{1,5})?$/.test(host)) return null;
-  const fwd = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
-  const proto = fwd === "http" || fwd === "https" ? fwd : request.nextUrl.protocol.replace(":", "");
-  return `${proto}://${host}`;
+  try {
+    const u = new URL(env.APP_URL ?? "");
+    return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse | null {
@@ -237,7 +238,7 @@ function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse 
   // sent the visitor to https://localhost/admin (#513, measured in prod). A
   // relative Location is not an option here: Next's proxy adapter parses
   // Location as an absolute URL (500 on a production build).
-  const origin = publicOrigin(request, resolved);
+  const origin = publicOrigin(resolved);
   if (!origin) return null;
   return applySecurityHeaders(NextResponse.redirect(`${origin}/admin${m[2] ?? ""}${search}`, 307));
 }
