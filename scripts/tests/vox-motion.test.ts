@@ -133,6 +133,19 @@ async function main() {
   assert.equal(parseMs("560ms"), 560);
   assert.equal(parseMs("0.5s"), 500);
   assert.equal(parseMs("fast"), null);
+  // The production CSS is minified (seen in the browser): ".56s", "3.2s", ".07s" must read as the tokens.
+  assert.equal(parseMs(".56s"), 560);
+  assert.equal(parseMs("3.2s"), 3200);
+  assert.equal(parseMs(".07s"), 70);
+  assert.equal(parseMs("."), null);
+  const minified = (n: string) => {
+    const v = TOKENS[n] ?? "";
+    const ms = /^\d+ms$/.test(v) ? Number(v.slice(0, -2)) : null;
+    return ms !== null && ms % 10 === 0 && ms >= 100 ? `${String(ms / 1000).replace(/^0\./, ".")}s` : v.replace(/(^|[ (,])0\./g, "$1.");
+  };
+  const fromMin = readMotionTokens(minified);
+  assert.ok(fromMin, "the minified stylesheet still gives motion");
+  for (const k of ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type"] as const) assert.equal(fromMin![k], T[k], `${k} read the same once minified`);
   assert.equal(readMotionTokens((n) => (n === MOTION_TOKENS.sweep ? "" : (TOKENS[n] ?? ""))), null, "a missing token = no motion");
   assert.equal(readMotionTokens((n) => (n === MOTION_TOKENS.reveal ? "0ms" : (TOKENS[n] ?? ""))), null, "a zero duration = no motion");
 

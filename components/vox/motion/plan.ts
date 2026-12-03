@@ -68,9 +68,10 @@ const DURATIONS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn",
 
 /** "560ms" / "0.56s" → 560; anything else → null. */
 export function parseMs(v: string): number | null {
-  const m = v.trim().match(/^(\d+(?:\.\d+)?)(ms|s)$/);
+  // The production CSS is minified: "560ms" is served as ".56s", "3200ms" as "3.2s" (seen in the browser, J2).
+  const m = v.trim().match(/^(\d*\.?\d+)(ms|s)$/);
   if (!m) return null;
-  return m[2] === "s" ? Number(m[1]) * 1000 : Number(m[1]);
+  return Math.round(m[2] === "s" ? Number(m[1]) * 1000 : Number(m[1]));
 }
 
 /** The motion tokens, read through `get` (a custom property's computed value); null when one is missing. */
