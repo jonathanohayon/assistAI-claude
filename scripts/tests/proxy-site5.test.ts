@@ -18,6 +18,7 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const { getRewrittenUrl, getRedirectUrl, isRewrite } = await import("next/experimental/testing/server");
   const proxy = (await import("../../proxy")).default;
+  (await import("../../lib/relay-refusal")).setRelayRefusedAlertForTests(async () => undefined);
 
   const call = (path: string, host: string, extra: Record<string, string> = {}) =>
     proxy(new NextRequest(`http://localhost:8080${path}`, { headers: { host, "accept-language": "en", ...extra } }));
@@ -85,9 +86,10 @@ async function main() {
     assert.equal(res.status, 200, "relayed via www: no redirect");
     assert.equal(isRewrite(res), true, "relayed via www: the vox rewrite");
     assert.equal(new URL(getRewrittenUrl(res)!).pathname, "/vox-site/fr");
-    // A forged relay (wrong secret) resolves to reception with no allow-listed
-    // host (SITE3): no SITE5 rule fires, no rewrite.
+    // A forged relay (wrong secret) is refused 421 before any rule: no SITE5
+    // rule fires, no rewrite (scripts/tests/relay-refusal.test.ts).
     const forged = await call("/fr", "www.aitamara.example.com", { ...RELAY, "x-tamara-site-proxy-secret": "wrong" });
+    assert.equal(forged.status, 421, "a forged relay: 421");
     assert.equal(forged.headers.get("location"), null, "a forged relay: no redirect");
     assert.equal(isRewrite(forged), false, "a forged relay: not the vox tree");
   }
