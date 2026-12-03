@@ -590,6 +590,12 @@
         "settingsDescription": "Your profile, your password and the site's language."
       },
       "rail": "Your account",
+      "nav": {
+        "label": "Your space",
+        "agents": "My agents",
+        "calls": "Calls",
+        "settings": "Settings"
+      },
       "agents": {
         "h1": "My agents",
         "lede": "Each agent has its own number, role and voice. Open an agent to see its settings.",
