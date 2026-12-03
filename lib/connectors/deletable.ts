@@ -8,25 +8,38 @@
 //     is NOT deletable while the connect product is active;
 //   - every other connector is deletable.
 //
-// "The connect product is active" (connectProductActive):
+// "The first connector is locked" (firstConnectorLocked, the ONE place that
+// decides the lock; connectProductActive feeds it):
 //   subscription status is active, trialing or trial_paused (lib/trial.ts's
-//   trial statuses + a paid subscription), AND the account is entitled to the
-//   connect entry (lib/product-entitlement.ts entitledProducts, including an
-//   ACTIVE per-product trial of connect), OR its entitlement is still
-//   "grandfathered" (no valid users.products record: every such account can
-//   use its client agent today, so it counts as entitled to connect).
-// Anything else (expired, canceled, unpaid, a products record without
-// connect) → not active → the first connector is deletable too.
+//   trial statuses + a paid subscription), AND the account OWNS connect
+//   (lib/connect-ownership.ts ownsConnect: the page's and the create's own
+//   rule: it holds connect, including an ACTIVE per-product connect trial or
+//   an admin-role account, AND CLIENT_AGENT is open for it), AND the account
+//   is NOT an admin-role account (an admin owns connect, but has no plan
+//   whose included connector needs protecting). A grandfathered account does
+//   not own connect. With ?asUserId every input is the TARGET account's.
+// Anything else (expired, canceled, unpaid, connect not owned, an admin-role
+// account) → not locked → the first connector is deletable too.
 
+import { ownsConnect } from "../connect-ownership";
 import { entitledProducts, type EntitlementInput } from "../product-entitlement";
 import type { ConnectorView } from "./types";
 
 const ACTIVE_STATUSES: readonly string[] = ["active", "trialing", "trial_paused"];
 
-export function connectProductActive(input: EntitlementInput): boolean {
-  if (input.subscriptionStatus === null || !ACTIVE_STATUSES.includes(input.subscriptionStatus)) return false;
-  const e = entitledProducts(input);
-  return e.source === "grandfathered" || e.entries.includes("connect");
+/** Protects the connector included in a customer's plan. */
+export function firstConnectorLocked(status: string | null, ownsConnect: boolean, accountIsAdmin: boolean): boolean {
+  return status !== null && ACTIVE_STATUSES.includes(status) && ownsConnect && !accountIsAdmin;
+}
+
+/**
+ * Whether the account's first connector is locked (the `productActive` the
+ * page and the DELETE pass to connectorDeletable). `accountIsAdmin`: the
+ * account's OWN role is admin; `clientAgentGate`:
+ * clientAgentEnabled(clientAgentMode(env), accountIsAdmin) for that account.
+ */
+export function connectProductActive(input: EntitlementInput, accountIsAdmin: boolean, clientAgentGate: boolean): boolean {
+  return firstConnectorLocked(input.subscriptionStatus, ownsConnect(entitledProducts(input), accountIsAdmin, clientAgentGate), accountIsAdmin);
 }
 
 export function connectorDeletable(args: { derived: boolean; index: number; productActive: boolean }): boolean {

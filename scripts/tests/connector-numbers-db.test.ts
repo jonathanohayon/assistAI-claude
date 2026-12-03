@@ -86,6 +86,8 @@ if (!(globalThis as { __connectorNumbersHooks?: boolean }).__connectorNumbersHoo
 process.env.DATABASE_URL = url;
 process.env.SECRETS_KEY = Buffer.alloc(32, 7).toString("base64");
 process.env.SECRETS_KEY_ID = "mocktest";
+// Prod's value: a create needs connect OWNED, CLIENT_AGENT included (lib/connect-ownership.ts).
+process.env.CLIENT_AGENT = "all";
 
 // Nothing leaves the process.
 const network: string[] = [];
