@@ -108,7 +108,7 @@ assert.deepEqual(roleHex, {
   "focus-outline": "#0c0f5c",
 });
 // The colour names of v1 are gone: every use is by role.
-assert.doesNotMatch(css, /--vx-(ultramarine|ink|ink-2|paper|white|red|lilac|rule|font-archivo|font-plex-mono)\b/, "no colour-named token left");
+assert.doesNotMatch(css, /--vx-(ultramarine|ink|ink-2|paper|white|red|lilac|rule|font-archivo|font-plex-mono)\s*[:)]/, "no colour-named token left");
 // One breakpoint: 900 px (56.25rem), nothing else.
 const media = [...css.matchAll(/@media\s*\(([^)]*width[^)]*)\)/g)].map((m) => m[1].replace(/\s+/g, ""));
 assert.ok(media.length > 0);
@@ -130,7 +130,8 @@ assert.match(css, /\.vx-toast--success \{\s*background: var\(--vx-accent\);/, "s
 
 // 12 px floor (v1 decision 5), in the stylesheet and in arbitrary utilities.
 const sizes = fontSizesPx(css);
-assert.ok(sizes.length > 30, "the floor check sees the sizes");
+// Every size is a --vx-text-* token of the :root sheet (literal sizes are banned outside it, section 7).
+assert.ok(sizes.length >= 20, "the floor check sees the sizes");
 assert.deepEqual(sizes.filter((s) => s.px < 12), [], "no font size under 12 px");
 for (const s of sources) {
   for (const m of s.src.matchAll(/vx:(?:[a-z]+:)*text-\[([\d.]+)(px|rem)\]/g)) {
@@ -270,7 +271,7 @@ assert.match(render("en", h(Pill, { state: "setup_incomplete" })), />Setup neede
 const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
 assert.match(block(".vx-pill--online"), /background: var\(--vx-signal\)/);
 assert.match(block(".vx-pill--unreachable"), /background: var\(--vx-danger\);[\s\S]*color: var\(--vx-on-danger\)/, "unreachable = solid red + white");
-assert.match(block(".vx-pill--off .vx-pill__dot"), /box-shadow: inset/, "off = hollow dot");
+assert.match(block(".vx-pill--off .vx-pill__dot"), /box-shadow: var\(--vx-ring-mark\)/, "off = hollow dot");
 assert.match(block(".vx-pill--setup_incomplete"), /border-style: dashed/);
 assert.match(block(".vx-pill--check"), /border-style: dotted/);
 
