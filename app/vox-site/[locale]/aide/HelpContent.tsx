@@ -273,6 +273,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
             <div className="vx:mt-4" data-fact="outcomes">
               <SpecTable
                 label={t("help.test.outcomesLabel")}
+                metaProse
                 head={{ key: t("help.test.outcomesHead.key"), value: t("help.test.outcomesHead.value"), meta: t("help.test.outcomesHead.meta") }}
                 rows={TEST_OUTCOMES.map((o) => {
                   const id = testOutcomeId(o) as OutcomeKey;

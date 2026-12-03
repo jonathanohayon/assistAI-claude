@@ -116,6 +116,7 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
     );
   };
 
+  const testFailed = e.test !== null && e.test !== "running" && e.test.kind !== "ok";
   const testLine = () => {
     if (e.test === null) return null;
     if (e.test === "running") return t("account.agent.testing");
@@ -271,7 +272,8 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
               </Button>
             ) : null}
           </div>
-          <p className="vx-editor__status" role="status">
+          {/* Same tone as the wizard (#526 captures): a failed test reads in the error colour. */}
+          <p className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-test-failed={testFailed ? "true" : "false"}>
             {testLine()}
           </p>
         </PanelRow>

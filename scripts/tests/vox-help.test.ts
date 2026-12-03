@@ -477,6 +477,45 @@ async function main() {
       }
     });
   }
+  // #526 captures: the outcomes' "what to check" sentences were cut off at the
+  // right edge (a one-line 9em meta column). They now wrap: the prose class on
+  // every meta cell of that table, and a CSS rule that lets it wrap and, under
+  // 900 px, take a full row.
+  const proseCells = (html: string) => {
+    const table = html.match(/<div class="vx:mt-4" data-fact="outcomes">([\s\S]*?)<\/table>/)?.[1] ?? "";
+    const metas = [...table.matchAll(/<t[dh][^>]*class="(vx-spec__m[^"]*)"/g)].map((m) => m[1]);
+    return { metas, rows: [...table.matchAll(/data-outcome="/g)].length };
+  };
+  const css = read("app/vox-site/vox.css");
+  const proseCss = (text: string) => {
+    const desk = /\.vx-spec \.vx-spec__m--prose \{[^}]*white-space: normal;[^}]*\}/.test(text);
+    const narrow = /@media \(max-width: 56\.249rem\)[\s\S]*?\.vx-spec \.vx-spec__m--prose \{[^}]*grid-column: 1 \/ -1;[^}]*\}/.test(text);
+    return desk && narrow;
+  };
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: the outcomes' "what to check" column wraps (no cut-off sentences)`, () => {
+      const { metas, rows } = proseCells(render(l));
+      assert.ok(rows > 0, "the outcomes table renders");
+      assert.equal(metas.length, rows + 1, "a meta cell per row + the head");
+      for (const m of metas) assert.match(m, /\bvx-spec__m--prose\b/, `${l}: every meta cell of the outcomes table wraps`);
+    });
+  }
+  await test("the prose meta column wraps at every width (CSS), and its mutants fail", () => {
+    assert.ok(proseCss(css), "vox.css: .vx-spec__m--prose wraps, and takes a full row under 900 px");
+    assert.equal(proseCss(css.replace(/(\.vx-spec \.vx-spec__m--prose \{[^}]*)white-space: normal;/, "$1white-space: nowrap;")), false, "mutant: nowrap");
+    assert.equal(proseCss(css.replace(/grid-column: 1 \/ -1;(\s*margin-block-start: 6px;\s*padding-block-start: 0;)/, "grid-column: -2;$1")), false, "mutant: kept in the auto column");
+    const noProse = '<div class="vx:mt-4" data-fact="outcomes"><table><tr><th data-outcome="ok" class="vx-spec__m">x</th></tr></table>';
+    assert.ok(proseCells(noProse).metas.every((m) => !/vx-spec__m--prose/.test(m)), "mutant: a table without the prose class is seen");
+  });
+  await test("a failed test reads in the error tone on the agent page, as in the wizard (#526 captures)", () => {
+    const editor = read("components/vox/AgentEditor.tsx");
+    const wizard = read("components/vox/AgentWizard.tsx");
+    const tone = /className=\{(?:testFailed|failed) \? "vx-editor__status vx-editor__status--error" : "vx-editor__status"\}/;
+    assert.match(editor, /const testFailed = e\.test !== null && e\.test !== "running" && e\.test\.kind !== "ok";/);
+    assert.match(editor, tone, "the agent page's test line takes the error tone on failure");
+    assert.match(wizard, tone, "the wizard's test line takes the error tone on failure");
+    assert.doesNotMatch(editor.replace('className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"}', 'className="vx-editor__status"'), tone, "mutant: a plain test line is caught");
+  });
   await test("one mapping: the agent page and the wizard use testResultKey, nobody retypes it", () => {
     for (const f of ["components/vox/AgentEditor.tsx", "components/vox/AgentWizard.tsx"]) {
       const src = read(f);
