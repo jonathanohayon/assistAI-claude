@@ -228,8 +228,16 @@ async function main() {
       assert.ok(!existsSync(lockDir(base)));
 
       // Its own process group, signalled as a whole like a Ctrl-C/kill of a run.
-      const killed = spawn("bash", ["-c", script("sleep 30")], { env: envFor(e), detached: true });
-      await new Promise((r) => setTimeout(r, 500));
+      // The suite body writes a READY marker: it runs only after the helper has
+      // taken the lock AND installed its exit trap, so polling for it (not a
+      // fixed sleep, which failed under load) can never signal too early.
+      const ready = path.join(lockRoot, "suite-body-started");
+      const killed = spawn("bash", ["-c", script(`touch "${ready}"; sleep 30`)], { env: envFor(e), detached: true });
+      for (let waited = 0; !existsSync(ready) && waited < 10000; waited += 50) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.ok(existsSync(ready), "the suite body never started");
+      rmSync(ready);
       assert.ok(existsSync(lockDir(base)), "lock not held while the suite runs");
       process.kill(-(killed.pid as number), "SIGTERM");
       await new Promise((r) => killed.on("close", r));
