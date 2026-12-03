@@ -53,15 +53,20 @@ export function connectorNumberDailyCap(raw: string | undefined = process.env.CO
   return DEFAULT_DAILY_CAP;
 }
 
+/** A pause after the count, swappable by the tests to prove the lock (production never reassigns it). */
+export const capDeps = { afterCount: async (): Promise<void> => {} };
+
 /** Inside the claim's transaction: takes the cap lock, then counts the purchases of the last 24 h (all accounts). */
 export async function lockAndCountRecentPurchases(tx: Tx): Promise<number> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(${CAP_LOCK_KEY})`);
   const C = connectorNumberClaims;
   const r = (await tx.execute(sql`SELECT count(*)::int AS n FROM ${C}
-    WHERE ${C.createdAt} > now() - make_interval(hours => ${CAP_WINDOW_HOURS})
+    WHERE ${C.createdAt} > now() - make_interval(hours => ${CAP_WINDOW_HOURS}::int)
       AND (${C.status} IN ('pending', 'active', 'releasing', 'released') OR (${C.status} = 'failed' AND ${C.twilioSid} <> ''))`)) as unknown;
   const rows = (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as Array<{ n: number }>;
-  return Number(rows[0]?.n ?? 0);
+  const n = Number(rows[0]?.n ?? 0);
+  await capDeps.afterCount();
+  return n;
 }
 
 /** "+15559720001" → "+*********01": every digit but the last 2 masked. */
