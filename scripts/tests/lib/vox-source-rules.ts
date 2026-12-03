@@ -120,3 +120,148 @@ export const EDITABLE_HOLD = /modifiable|réglable|personnalis|votre texte|your 
 export function perAgentEngineClaim(v: string): boolean {
   return /(?:moteur|engine)[^.;:]{0,60}(?:par agent|per agent|au choix|agent par agent|agent by agent|chosen per|choisi)|(?:par agent|per agent|agent par agent|agent by agent|au choix)[^.;:]{0,60}(?:moteur|engine)/i.test(v);
 }
+
+// ── F: the token-driven theme ─────────────────────────────────────────────────
+// vox.css holds its visual values in TOKEN BLOCKS only: `:root {…}` (and its
+// `:root:dir(rtl)` / breakpoint `:root` variants), `:root[data-vx-theme=…]`
+// and the `@theme` mirror. Everywhere else, a declaration of a VISUAL property
+// may only use var(), calc() over var() and unitless factors, 0 and keywords.
+//   visual = font, font-size, font-weight, font-stretch, line-height,
+//            letter-spacing, border / border-* (except -radius, already
+//            token-tested, -collapse and -style), outline / outline-*,
+//            box-shadow, text-decoration-thickness, text-underline-offset,
+//            and every colour property (color, background(-color), fill,
+//            stroke, accent-color, caret-color, text-decoration-color);
+//            a custom property set outside the token blocks may only hold
+//            var() references (the grounds' role pairs).
+//   allowed literals (LAYOUT, not theme): spacing, sizes and positions
+//            (padding, margin, gap, inset*, width/height/min-/max-,
+//            inline-size/block-size, grid-*, flex), the 900 px breakpoint,
+//            transform, tab-size, z-index.
+const TOKEN_BLOCK = /^(?::root\b|@theme\b)/;
+const VISUAL_PROP =
+  /^(?:font|font-size|font-weight|font-stretch|line-height|letter-spacing|border(?:-(?:block|inline)(?:-(?:start|end))?)?(?:-width)?|border-(?:top|bottom)(?:-width)?|outline(?:-width|-offset)?|box-shadow|text-decoration-thickness|text-underline-offset)$/;
+const COLOUR_PROP = /^(?:color|background|background-color|fill|stroke|accent-color|caret-color|text-decoration-color|outline-color|border(?:-[a-z-]+)?-color)$/;
+
+/** The CSS outside the token blocks (comments stripped). */
+export function outsideTokenBlocks(css: string): string {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const open = src.indexOf("{", i);
+    if (open < 0) {
+      out += src.slice(i);
+      break;
+    }
+    const prelude = src.slice(Math.max(src.lastIndexOf("}", open), src.lastIndexOf(";", open), i - 1) + 1, open).trim();
+    if (TOKEN_BLOCK.test(prelude)) {
+      // skip the whole block (nested braces included)
+      let depth = 1;
+      let j = open + 1;
+      while (j < src.length && depth > 0) {
+        if (src[j] === "{") depth++;
+        else if (src[j] === "}") depth--;
+        j++;
+      }
+      out += src.slice(i, open - prelude.length) + "{}";
+      i = j;
+    } else {
+      out += src.slice(i, open + 1);
+      i = open + 1;
+    }
+  }
+  return out;
+}
+
+const stripVars = (v: string) => {
+  let prev;
+  do {
+    prev = v;
+    v = v.replace(/var\([^()]*(?:\([^()]*\)[^()]*)*\)/g, " ");
+  } while (v !== prev);
+  return v;
+};
+
+/** Literal visual values (type, rules, rings, focus, colours) outside the token blocks. */
+export function literalVisualOffenders(css: string): string[] {
+  const out: string[] = [];
+  for (const m of outsideTokenBlocks(css).matchAll(/(?:^|[;{\s])(--[a-z0-9-]+|[a-z-]+)\s*:\s*([^;{}]+)(?=;|})/g)) {
+    const [prop, raw] = [m[1], m[2].trim()];
+    const decl = `${prop}: ${raw}`;
+    if (prop.startsWith("--")) {
+      if (stripVars(raw).trim() !== "") out.push(decl);
+      continue;
+    }
+    if (COLOUR_PROP.test(prop)) {
+      const rest = stripVars(raw).trim().toLowerCase();
+      if (rest !== "" && !/^(?:transparent|inherit|none|currentcolor|initial|unset)$/.test(rest)) out.push(decl);
+      continue;
+    }
+    if (!VISUAL_PROP.test(prop)) continue;
+    const rest = stripVars(raw);
+    // numbers left once the var() references are gone: 0 is fine; inside a
+    // calc() a unitless factor is fine; anything else is a literal.
+    const inCalc = (at: number) => {
+      const before = rest.slice(0, at);
+      return before.lastIndexOf("calc(") > before.lastIndexOf(")");
+    };
+    for (const n of rest.matchAll(/-?(?:\d*\.)?\d+([a-z%]*)/gi)) {
+      const unit = n[1];
+      if (Number(n[0].replace(unit, "")) === 0 && unit === "") continue;
+      if (unit === "" && inCalc(n.index ?? 0)) continue;
+      out.push(decl);
+      break;
+    }
+    if (/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|color-mix)\(/i.test(rest)) out.push(decl);
+  }
+  return [...new Set(out)];
+}
+
+/** vx: utilities with an arbitrary VISUAL value ([…] or (…)), or any arbitrary px value. */
+export function arbitraryVisualOffenders(files: readonly { file: string; src: string }[]): string[] {
+  const out: string[] = [];
+  const VISUAL = /^(?:text|leading|tracking|font|border(?:-[xytblrse])?|outline|outline-offset|ring|ring-offset|shadow|inset-shadow|decoration|underline-offset|bg|fill|stroke|accent|caret|rounded(?:-[a-z]+)?)-/;
+  for (const { file, src } of files) {
+    if (!/\.tsx?$/.test(file)) continue;
+    for (const m of stripComments(src).matchAll(/\bvx:((?:[a-z0-9-]+:)*)(-?[a-z][a-z0-9-]*-)(\[[^\]]*\]|\([^)]*\))/g)) {
+      const [util, value] = [m[2], m[3]];
+      const tokenRef = /^\((?:[a-z-]+:)?--vx-[a-z0-9-]+\)$/.test(value);
+      if (/\d(?:\.\d+)?px\b/.test(value)) out.push(`${file}: ${m[0]}`);
+      else if (VISUAL.test(util) && !tokenRef) out.push(`${file}: ${m[0]}`);
+    }
+  }
+  return out;
+}
+
+/** Contrast ratio (WCAG 2) of two #rrggbb colours, or an rgba() over an opaque one. */
+export function contrast(fg: string, bg: string): number {
+  const rgb = (c: string, under?: number[]): number[] => {
+    const hex = c.match(/^#([0-9a-f]{6})$/i);
+    if (hex) return [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16));
+    const m = c.match(/^rgba?\(([^)]+)\)$/);
+    if (!m) throw new Error(`colour ${c}`);
+    const [r, g, b, a = 1] = m[1].split(",").map(Number);
+    const base = under ?? [255, 255, 255];
+    return [r, g, b].map((v, i) => v * a + base[i] * (1 - a));
+  };
+  const lum = (p: number[]) => {
+    const [r, g, b] = p.map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const B = rgb(bg);
+  const [l1, l2] = [lum(rgb(fg, B)), lum(B)];
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+/** The `--vx-*: value` declarations of the first block whose selector is exactly `sel`. */
+export function tokenBlock(css: string, sel: string): Record<string, string> {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const at = src.indexOf(`${sel} {`);
+  if (at < 0) return {};
+  const body = src.slice(at + sel.length + 2, src.indexOf("}", at));
+  return Object.fromEntries([...body.matchAll(/(--vx-[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
