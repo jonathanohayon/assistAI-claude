@@ -13,6 +13,7 @@ import type { VoxLocale } from "./locales";
 import type { VoxPricing } from "./pricing";
 import { voxHref } from "./routes";
 import { LimitRule } from "./skin";
+import { signUpPath } from "@/lib/auth/sign-in-path";
 
 type T = ReturnType<typeof voxT>;
 
@@ -37,7 +38,7 @@ export function Hero({ locale, pricing }: { locale: VoxLocale; pricing: VoxPrici
           <div className="vx-hero__txt">
             <p className="vx-hero__lede">{t("hero.lede")}</p>
             <div className="vx-acts">
-              <Button href={voxHref(locale, "signup")}>{t("hero.cta")}</Button>
+              <Button href={signUpPath("vox", locale)}>{t("hero.cta")}</Button>
               <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("hero.contract")}</TextLink>
             </div>
             {pricing ? <p className="vx-note vx-hero__trial">{t("trial.hero", { ...pricing.trial })}</p> : null}

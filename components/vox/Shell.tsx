@@ -4,7 +4,7 @@
 // footer mentions the other two sites (three-site plan rule).
 import Link from "next/link";
 
-import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
 import { Button } from "./Button";
 import { voxT } from "./i18n";
@@ -66,7 +66,7 @@ export function VoxHeader({
             </Button>
           </form>
         ) : (
-          <Button href={voxHref(locale, "signup")} size="sm" className="vx-top__cta">
+          <Button href={signUpPath("vox", locale)} size="sm" className="vx-top__cta">
             {t("shell.nav.signup")}
           </Button>
         )}

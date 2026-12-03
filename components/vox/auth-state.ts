@@ -2,10 +2,32 @@
 // forms (app/vox-site/[locale]/auth-actions.ts). Plain data: a password is
 // never sent back, only the e-mail the visitor typed.
 
-export type VoxSignInError = "credentials" | "missing" | "generic";
+export type VoxSignInError = "credentials" | "missing" | "generic" | "auth_unavailable";
 export type VoxSignInState = { error?: VoxSignInError; email?: string };
 
-export type VoxSignUpError = "invalid" | "exists" | "exists_google" | "rate_limited" | "generic";
+export type VoxSignUpError = "invalid" | "exists" | "exists_google" | "rate_limited" | "generic" | "signup_unavailable" | "auth_unavailable";
+
+/**
+ * Sign-ups are closed for now (the server refuses BEFORE creating any
+ * account while the vox sender is not configured: the e-mail action answers
+ * error "signup_unavailable", Google lands on /<l>/inscription?notice=
+ * signup_unavailable). Not an error for the visitor: a calm info line.
+ * The ONE code allow-listed for that notice.
+ */
+export const SIGNUP_UNAVAILABLE = "signup_unavailable";
+
+/**
+ * The server may refuse the vox auth server actions while per-host auth is
+ * not on ({ ok: false, error: "auth_unavailable" }): a calm info line too,
+ * on /connexion ("La connexion ouvre très bientôt.") and /inscription (the
+ * sign-up line). Never the raw code.
+ */
+export const AUTH_UNAVAILABLE = "auth_unavailable";
+
+/** /inscription?notice=…: only SIGNUP_UNAVAILABLE shows anything. */
+export function signUpUnavailableNotice(raw: unknown): boolean {
+  return raw === SIGNUP_UNAVAILABLE;
+}
 export type VoxSignUpState = { error?: VoxSignUpError; email?: string };
 
 export type VoxFormAction<S> = (state: S, formData: FormData) => Promise<S>;

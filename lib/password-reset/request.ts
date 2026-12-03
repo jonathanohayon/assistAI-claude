@@ -27,10 +27,15 @@
 // address on another site gets nothing, and the link is on the account's
 // site, from that site's sender (lib/site-email.ts: a vox reset with
 // EMAIL_FROM_VOX unset is refused, never sent from reception's sender).
+// Such a site (lib/site-email.ts siteSignupSenderReady false) is answered the
+// same 200 { ok: true } BEFORE anything else: no limiter slot, no lookup, NO
+// token written, nothing sent; one admin alert per site per day (the
+// sign-up's key).
 
 import type { LogEvent } from "@/lib/logger";
 import { hashResetToken, newResetToken, passwordResetLink, RESET_REQUEST_ADDRESS_BUCKET, RESET_REQUEST_COOLDOWN_BUCKET, RESET_REQUEST_COOLDOWN_MS, RESET_REQUEST_GLOBAL_BUCKET, RESET_REQUEST_GLOBAL_PER_HOUR, RESET_REQUEST_IP_BUCKET, RESET_REQUEST_PER_ADDRESS_PER_HOUR, RESET_REQUEST_PER_IP_PER_HOUR } from "@/lib/password-reset/policy";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import { alertSignupSenderMissing, siteSignupSenderReady } from "@/lib/site-email";
 import type { Site } from "@/lib/sites";
 import { addressLimiterKey, GLOBAL_ACCOUNT_ID, HOUR_MS, isPlausibleEmail, limiterKey, normaliseEmail } from "@/lib/verification-limits/policy";
 
@@ -59,6 +64,8 @@ export interface ResetRequestDeps {
   /** `site`: the account's site (its sender and brand). */
   send(to: string, link: string, locale: string | null, site: Site): Promise<ResetSendResult>;
   log(ev: LogEvent): Promise<void>;
+  /** Can `site` send its e-mails? Default lib/site-email.ts siteSignupSenderReady (process.env). */
+  senderReady?(site: Site): boolean;
   /** Runs `task` after the response; false when it cannot be scheduled (the handler runs it inline). */
   defer(task: () => Promise<void>): boolean;
   /** The token source (tests may pin it); default lib/password-reset/policy.ts newResetToken. */
@@ -82,6 +89,10 @@ export async function handleResetRequest(body: unknown, ip: string, deps: ResetR
   const email = normaliseEmail(body && typeof body === "object" ? (body as { email?: unknown }).email : undefined);
   if (!isPlausibleEmail(email)) return { status: 400, body: { ok: false, error: "invalid_email" } };
   const site = await deps.site();
+  if (site !== "reception" && !(deps.senderReady ?? siteSignupSenderReady)(site)) {
+    await alertSignupSenderMissing(site, "password reset request");
+    return RESET_ACCEPTED;
+  }
   const key = addressLimiterKey(site, email);
 
   try {

@@ -65,6 +65,7 @@
           "generic": "Signing in did not work. Try again in a moment."
         },
         "authError": "Signing in did not work. Try again, or use your e-mail address and your password.",
+        "unavailable": "Sign-in opens very soon.",
         "notices": {
           "reset": "Your password has been changed. Sign in with the new one.",
           "created": "Your account is ready. Sign in to continue.",
@@ -84,7 +85,8 @@
           "exists_google": "This address belongs to a Google account. Use “Continue with Google”.",
           "rate_limited": "Too many accounts created from this connection. Try again in an hour.",
           "generic": "Creating the account did not work. Try again in a moment."
-        }
+        },
+        "unavailable": "Sign-ups open very soon."
       },
       "forgot": {
         "h1": "Forgot password",
@@ -121,6 +123,7 @@
         "pending": "Verifying…",
         "resend": "Send the code again",
         "resent": "A new code has been sent to you.",
+        "unavailable": "We can't send a code right now. Please try again a little later.",
         "expires": "The code is valid for {minutes} minutes. Check your spam folder too.",
         "errors": {
           "bad_length": "The code has {digits} digits.",
