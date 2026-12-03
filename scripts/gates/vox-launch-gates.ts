@@ -4,6 +4,8 @@
 // FAILS LOUDLY while any is pending. scripts/tests/vox-legal.test.ts proves
 // each gate on mutants and prints the pending items without failing.
 import { VOX_LEGAL, VOX_LEGAL_PAGES, type VoxLegalContent } from "../../content/vox-legal";
+import en from "../../messages/vox/en.json";
+import fr from "../../messages/vox/fr.json";
 
 const LOCALES = ["fr", "en"] as const;
 
@@ -38,5 +40,5 @@ export function voxLegalGate(content: VoxLegalContent = VOX_LEGAL, placeholders:
 
 /** Every vox launch gate, by name → its pending items. */
 export function voxLaunchGates(): Record<string, string[]> {
-  return { "legal texts": voxLegalGate() };
+  return { "legal texts": voxLegalGate(VOX_LEGAL, [en.Vox.legal.placeholder, fr.Vox.legal.placeholder]) };
 }

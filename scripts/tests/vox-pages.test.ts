@@ -20,7 +20,11 @@ import path from "node:path";
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import StartPage, { generateMetadata as startMeta } from "../../app/vox-site/[locale]/aide/demarrer/page";
 import HelpPage, { generateMetadata as helpMeta } from "../../app/vox-site/[locale]/aide/page";
+import TermsPage, { generateMetadata as termsMeta } from "../../app/vox-site/[locale]/conditions/page";
+import PrivacyPage, { generateMetadata as privacyMeta } from "../../app/vox-site/[locale]/confidentialite/page";
+import LegalNoticePage, { generateMetadata as legalNoticeMeta } from "../../app/vox-site/[locale]/mentions-legales/page";
 import HowPage, { generateMetadata as howMeta } from "../../app/vox-site/[locale]/fonctionnement/page";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
@@ -85,6 +89,11 @@ const PAGES: { name: string; page: Page; meta: typeof homeMeta }[] = [
   { name: "pricing", page: PricingPage, meta: pricingMeta },
   // V3: the developer help is held to the same page rules.
   { name: "help", page: HelpPage, meta: helpMeta },
+  // V10: the non-developer start page; V11: the three legal shells.
+  { name: "start", page: StartPage, meta: startMeta },
+  { name: "legal", page: LegalNoticePage, meta: legalNoticeMeta },
+  { name: "privacy", page: PrivacyPage, meta: privacyMeta },
+  { name: "terms", page: TermsPage, meta: termsMeta },
 ];
 const renderPage = async (page: Page, locale: string) =>
   renderToStaticMarkup((await VoxRootLayout({ children: (await page({ params: params(locale) })) as ReactElement, params: params(locale) })) as ReactElement);
@@ -271,10 +280,23 @@ async function main() {
   };
   const shared = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x));
   for (const locale of VOX_LOCALES) {
-    const [hm, hw, pr, ad] = await Promise.all([renderPage(HomePage, locale), renderPage(HowPage, locale), renderPage(PricingPage, locale), renderPage(HelpPage, locale)]);
-    const [H, W, P, A] = [blocks(hm), blocks(hw), blocks(pr), blocks(ad)];
-    assert.ok(H.size > 10 && W.size > 10 && P.size >= 1 && A.size > 10, `${locale}: the duplication check sees the blocks`);
-    assert.deepEqual([...shared(H, W), ...shared(H, P), ...shared(W, P), ...shared(A, H), ...shared(A, W), ...shared(A, P)], [], `${locale}: no block on two pages`);
+    const [hm, hw, pr, ad, st] = await Promise.all([
+      renderPage(HomePage, locale),
+      renderPage(HowPage, locale),
+      renderPage(PricingPage, locale),
+      renderPage(HelpPage, locale),
+      renderPage(StartPage, locale),
+    ]);
+    const [H, W, P, A, S] = [blocks(hm), blocks(hw), blocks(pr), blocks(ad), blocks(st)];
+    assert.ok(H.size > 10 && W.size > 10 && P.size >= 1 && A.size > 10 && S.size > 5, `${locale}: the duplication check sees the blocks`);
+    assert.deepEqual(
+      [...shared(H, W), ...shared(H, P), ...shared(W, P), ...shared(A, H), ...shared(A, W), ...shared(A, P), ...[H, W, P, A].flatMap((x) => shared(S, x))],
+      [],
+      `${locale}: no block on two pages`,
+    );
+    // V10: the start page carries no code, and links to the developer help.
+    assert.doesNotMatch(st.slice(st.indexOf("<main"), st.indexOf("</main>")), /<pre|<code/, `${locale}: no code on the start page`);
+    assert.ok(st.includes(`href="/${locale}/aide"`) && ad.includes(`href="/${locale}/aide/demarrer"`), `${locale}: start ↔ help links`);
     const withPrice = (node: ReactNode) => blocks(`<main>${inIntl(locale, node)}</main>`);
     const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d })]);
     const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));

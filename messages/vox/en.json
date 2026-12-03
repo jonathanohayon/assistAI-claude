@@ -505,7 +505,7 @@
           "too_large": "An answer under {kb} KB.",
           "network": "Your server must be online and reachable from the Internet: check its domain name and its certificate.",
           "generic": "The test did not go through on our side. Run it again; if it keeps happening, write to us.",
-          "rate_limited": "At most {count} tests every {minutes} minutes: wait before running it again."
+          "rate_limited": "No more than {count} tests every {minutes} minutes: wait before running it again."
         }
       },
       "startLink": "Not a developer? Start with the Get started page."
