@@ -99,6 +99,19 @@ async function main() {
     assert.match(html, /data-vx-scene="hero"/);
     assert.match(main, /<div class="vx-phone__f" dir="ltr">/, `${l}: the photo's geometry is physical`);
 
+    // step 2's still result carries its "exemple" label, on the same line
+    const esc = (s: string) => s.replace(/'/g, "&#x27;").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    assert.match(
+      main,
+      new RegExp(`<span class="vx-specimen-result"><span>${esc(V.how.test.result)}</span><small class="vx-specimen-result__note">${esc(V.how.test.example)}</small></span>`),
+      `${l}: "${V.how.test.result}" sits with "${V.how.test.example}"`,
+    );
+    assert.equal(V.how.test.example, l === "fr" ? "exemple" : "example");
+    // the hero is one grid: h1, then the phone, then the text (the order a phone reads)
+    const heroB = main.slice(main.indexOf('class="vx-grid vx-hero__b"'), main.indexOf('class="vx-models"'));
+    const at = (s: string) => heroB.indexOf(s);
+    assert.ok(at('id="vx-hero-title"') > 0 && at('id="vx-hero-title"') < at('data-vx-scene="phone"') && at('data-vx-scene="phone"') < at('class="vx-hero__txt"'), `${l}: hero grid order h1 → phone → text`);
+
     // the meeting
     const meet = main.slice(main.indexOf('id="reunion"'), main.indexOf('id="fonctionnement"'));
     assert.ok(dec(meet).includes(`>${V.meeting.status}<`), `${l}: the meeting says "${V.meeting.status}"`);

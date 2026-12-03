@@ -58,7 +58,16 @@ export function SpecimenNumber({ children }: { children: ReactNode }) {
   );
 }
 
-/** A test's outcome line (F4 .res.ok): a drawn check mark, then the words. A picture, not a live status. */
-export function SpecimenResult({ children }: { children: ReactNode }) {
-  return <span className="vx-specimen-result">{children}</span>;
+/**
+ * A test's outcome line (F4 .res.ok): a drawn check mark, the words, then a
+ * mono "exemple" label beside them, so the still line never reads as a live
+ * result. A picture, not a status.
+ */
+export function SpecimenResult({ children, note }: { children: ReactNode; note: string }) {
+  return (
+    <span className="vx-specimen-result">
+      <span>{children}</span>
+      <small className="vx-specimen-result__note">{note}</small>
+    </span>
+  );
 }

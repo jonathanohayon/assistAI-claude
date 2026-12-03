@@ -21,7 +21,7 @@ export function PhoneScene({ locale, fig }: { locale: VoxLocale; fig: number }) 
   return (
     <figure className="vx-phone" data-vx-scene="phone">
       <div className="vx-phone__f" dir="ltr">
-        <Photo name="phone" alt={t("photos.phone")} sizes="(min-width: 30rem) 28rem, 100vw" priority />
+        <Photo name="phone" alt={t("photos.phone")} sizes="(min-width: 56.25rem) 32rem, (min-width: 30rem) 28rem, 100vw" priority />
         <div className="vx-phone__scr">
           <div className="vx-phone__in" dir={voxDir(locale)}>
             <p className="vx-phone__t">{t("phone.title")}</p>
