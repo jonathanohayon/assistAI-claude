@@ -28,7 +28,7 @@ export default async function SignupPage(props: {
   const { error, plan: planParam, billing, door: doorParam } = await props.searchParams;
 
   const session = await auth();
-  if (session?.user) {
+  if (session?.user?.id) {
     // Logged-in users hitting signup with ?plan are forwarded to the upgrade
     // page so they can change subscription instead of creating a duplicate.
     if (planParam) {

@@ -29,6 +29,13 @@ export const LOCALE_ADMIN_REDIRECTS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  // The app never uses next/image, so the Image Optimization API
+  // (/_next/image) is switched off: it carried critical advisories
+  // (GHSA-2464-fhr4-w9xw, GHSA-2xp9-vwfh-vxw4, GHSA-cjq9-62q9-8jv4). With
+  // `unoptimized`, Next answers /_next/image with a 404 before reading any
+  // parameter (measured on a built app, every host). Guarded by
+  // scripts/tests/image-optimizer-off.test.ts.
+  images: { unoptimized: true },
   async redirects() {
     return LOCALE_ADMIN_REDIRECTS.map((r) => ({ ...r }));
   },

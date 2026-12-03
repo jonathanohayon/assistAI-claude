@@ -29,7 +29,7 @@ export default async function LoginPage(props: {
 }) {
   const { locale } = await props.params;
   const session = await auth();
-  if (session?.user) redirect("/dashboard");
+  if (session?.user?.id) redirect("/dashboard");
 
   const {
     error,
