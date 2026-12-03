@@ -34,7 +34,7 @@ Génère un objet JSON :
 
 Règles :
 - Si l'appel n'a abouti à rien → for_client peut être un remerciement.
-- Si la cliente parle hébreu → for_client en hébreu.
+- Si la personne qui appelle parle hébreu → for_client en hébreu.
 - Sois sobre, pas d'emojis (sauf 1 en fin de for_client).
 - UNIQUEMENT le JSON, rien d'autre.
 

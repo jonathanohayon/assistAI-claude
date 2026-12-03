@@ -17,13 +17,13 @@ export interface CallSummary {
 // le helper /api/calls/end l'utilise en fallback si pas d'override per-plan.
 // {target_language} est substitué par lib helper avant envoi à OpenAI selon
 // la primaryLanguage du tenant — par défaut français.
-export const DEFAULT_SUMMARY_PROMPT = `Tu reçois la transcription d'un appel téléphonique entre une cliente et la secrétaire vocale d'un salon (médical, beauté ou coiffure).
+export const DEFAULT_SUMMARY_PROMPT = `Tu reçois la transcription d'un appel téléphonique entre une personne qui appelle et la secrétaire vocale d'une entreprise.
 
 Génère un objet JSON strictement de la forme :
 {
   "summary": "résumé factuel en 3-6 lignes (qui a appelé, motif, ce qui a été fait, prochaines étapes)",
-  "for_client": "message WhatsApp à envoyer à la cliente. Chaleureux, en {target_language}. Ne signe pas le message : la signature est ajoutée ensuite. Inclure le récap du RDV pris ou des actions effectuées. 4-7 lignes max. Pas de markdown.",
-  "for_owner": "message WhatsApp à envoyer au propriétaire. Factuel, en {target_language}. Liste : prénom cliente / motif / action / RDV (date+heure+prestation) / téléphone si donné. 4-8 lignes. Pas de markdown."
+  "for_client": "message WhatsApp à envoyer à la personne qui a appelé. Chaleureux, en {target_language}. Ne signe pas le message : la signature est ajoutée ensuite. Inclure le récap du RDV pris ou des actions effectuées. 4-7 lignes max. Pas de markdown.",
+  "for_owner": "message WhatsApp à envoyer au propriétaire. Factuel, en {target_language}. Liste : prénom de la personne / motif / action / RDV (date+heure+prestation) / téléphone si donné. 4-8 lignes. Pas de markdown."
 }
 
 Règles :

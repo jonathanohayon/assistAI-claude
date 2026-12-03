@@ -182,6 +182,28 @@ async function main() {
     assert.ok(mainConfigured.includes(s), `main snapshot should carry the seeded "${s}"`);
   }
 
+  // #517: the legacy realtime texts (REALTIME_INSTRUCTIONS, end_call tool)
+  // name the caller "la personne qui appelle", no longer "la cliente" /
+  // "le client": main's payloads are read with that wording, nothing else.
+  const CALLER_WORDING: Array<[string, string]> = [
+    ["chaque énoncé du client.", "chaque énoncé de la personne qui appelle."],
+    ["- Si le client parle hébreu", "- Si la personne qui appelle parle hébreu"],
+    ["tant que le client continue en hébreu.", "tant qu'elle continue en hébreu."],
+    ["tu t'adaptes à la cliente dès son premier mot.", "tu t'adaptes à la personne qui appelle dès son premier mot."],
+    ['(la cliente dit "au revoir', '(la personne qui appelle dit "au revoir'],
+    ["close), ou si la cliente demande explicitement", "close), ou si elle demande explicitement"],
+    ["politesse, ou si la cliente demande explicitement", "politesse, ou si la personne qui appelle demande explicitement"],
+    ["'user_requested' (la cliente a demandé", "'user_requested' (la personne qui appelle a demandé"],
+  ];
+  const callerWording = (v: unknown): unknown =>
+    typeof v === "string"
+      ? CALLER_WORDING.reduce((t, [from, to]) => t.split(from).join(to), v)
+      : Array.isArray(v)
+        ? v.map(callerWording)
+        : v && typeof v === "object"
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, callerWording(x)]))
+          : v;
+
   for (const key of Object.keys(main.payloads)) {
     const lang = key.split(":")[1] as (typeof LANGS)[number];
     const sent = now[key]!;
@@ -200,7 +222,7 @@ async function main() {
     assert.equal(instructions, anonymousDemoInstructions(lang), `${key}: not the code-built prompt`);
 
     // Unchanged parts: every field but the instructions is identical to main.
-    const { instructions: mainInstr, ...mainRest } = main.payloads[key]!.session;
+    const { instructions: mainInstr, ...mainRest } = callerWording(main.payloads[key]!.session) as typeof sent.session;
     const { instructions: _ignored, ...rest } = sent.session;
     void _ignored;
     assert.deepEqual(rest, mainRest, `${key}: model/voice/tools/audio differ from main`);
@@ -208,7 +230,7 @@ async function main() {
     // differs only by the persona's TON paragraph and the sheet.
     if (key.startsWith("fallback")) {
       const expected = String(mainInstr)
-        .replace(main.fallbackPersona, DEMO_PERSONA)
+        .replace(callerWording(main.fallbackPersona) as string, DEMO_PERSONA)
         .replace(`${REALTIME_INSTRUCTIONS}\n\n`, `${REALTIME_INSTRUCTIONS}\n\n${demoSheetBlock(lang)}\n\n`);
       assert.equal(instructions, expected, `${key}: instructions differ from main beyond persona + sheet`);
     }
