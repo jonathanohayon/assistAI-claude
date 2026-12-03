@@ -1,5 +1,6 @@
 // The vox shell: skip link, header (C3 .top) and footer (C3 .foot).
-// The wordmark is set in type (no logo image). Neither the header nor the
+// The wordmark is set in type (no logo image); it is a skin slot
+// (components/vox/skin). Neither the header nor the
 // footer mentions the other two sites (three-site plan rule).
 import Link from "next/link";
 
@@ -10,6 +11,7 @@ import { voxT } from "./i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
+import { Wordmark } from "./skin";
 
 export const VOX_MAIN_ID = "vx-main";
 
@@ -19,15 +21,6 @@ export function SkipLink({ locale }: { locale: VoxLocale }) {
     <a className="vx-skip" href={`#${VOX_MAIN_ID}`}>
       {t("shell.skip")}
     </a>
-  );
-}
-
-export function Wordmark({ locale }: { locale: VoxLocale }) {
-  const t = voxT(locale);
-  return (
-    <Link className="vx-mark" href={voxHref(locale, "home")} aria-label={t("shell.homeLabel")}>
-      Vox Tamara
-    </Link>
   );
 }
 

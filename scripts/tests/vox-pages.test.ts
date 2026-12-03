@@ -31,7 +31,8 @@ import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { limitPosition, LimitRule } from "../../components/vox/LimitRule";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { formatVoxMoney, voxPricing, type VoxPricingRow } from "../../components/vox/pricing";
-import { Hero, HowSection, PricingSection, PricingShortSection, SettingsSection } from "../../components/vox/sections";
+import { HowSection, PricingSection, PricingShortSection, SettingsSection } from "../../components/vox/sections";
+import { Hero } from "../../components/vox/skin";
 import { VOX_SUPPORT_EMAIL, voxSupportHref } from "../../components/vox/support";
 
 const esc2 = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
