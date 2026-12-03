@@ -510,7 +510,7 @@ async function main() {
       // useActionState starts from {}: render the form as the action's answer would leave it.
       const formHtml = wrap(l, h(SignUpForm, { action: closedAction, unavailable: true }));
       calm(`${formHtml}<a href="${SIGN_IN_PATH.vox(l)}"></a>`, "form state");
-      assert.match(src("components/vox/SignUpForm.tsx"), /const closed = unavailable \|\| state\.error === SIGNUP_UNAVAILABLE;/, "the action state opens the same calm notice");
+      calm(`${wrap(l, h(SignUpForm, { action: closedAction, initial: { error: "signup_unavailable", email: "x@example.test" } }))}<a href="${SIGN_IN_PATH.vox(l)}"></a>`, "action state signup_unavailable");
       // /connexion: ?error=signup_unavailable is NOT special: the one neutral sentence, value never rendered.
       const conn = wrap(l, (await renderSignInPage(l, { error: "signup_unavailable" }, pageDeps())) as ReactElement);
       assert.ok(conn.includes(esc(A.signIn.authError)) && !conn.includes(esc(A.signUp.unavailable)) && !conn.includes("signup_unavailable"), `${l}: /connexion?error=signup_unavailable → the neutral sentence`);
@@ -596,6 +596,41 @@ async function main() {
     assert.match(src("app/vox-site/[locale]/auth-deps.ts"), /googleOnThisSite: perHostAuth\(\),/, "computed on the server with perHostAuth()");
   }
   console.log("  ✓ google per host: hidden with AUTH_URL / NEXTAUTH_URL / no valid SITE_HOSTS (button + separator), shown when per-host; no client reads the env");
+
+  // ── 6e. "auth_unavailable" (server refuses vox auth actions while per-host auth is off) ──
+  {
+    const { SignInForm } = await import("../../components/vox/SignInForm");
+    const { SignUpForm } = await import("../../components/vox/SignUpForm");
+    const REFUSAL = { ok: false, error: "auth_unavailable" };
+    // Sign-in action: returned or thrown, the same calm state; no redirect.
+    for (const signIn of [async () => REFUSAL, async () => Promise.reject(REFUSAL)]) {
+      const a = authDeps({ signIn });
+      assert.deepEqual(await voxSignIn("fr", fd({ email: "a@example.test", password: "p" }), a.deps), { error: "auth_unavailable", email: "a@example.test" });
+      assert.equal(a.calls.redirect.length, 0);
+    }
+    // Sign-up action: the outcome's code passes through.
+    const a = authDeps();
+    const d: VoxSignUpDeps = { ...a.deps, signup: async () => REFUSAL as unknown as SignupOutcome, ip: async () => "192.0.2.1" };
+    assert.deepEqual(await voxSignUp("en", fd({ email: "x@example.test", password: "p" }), d), { error: "auth_unavailable", email: "x@example.test" });
+    assert.equal(a.calls.signIn.length + a.calls.redirect.length, 0);
+    for (const l of VOX_LOCALES) {
+      const A = VOX_MESSAGES[l].Vox.auth;
+      const noop = async <S,>(s: S) => s;
+      const signInHtml = wrap(l, h(SignInForm, { locale: l, action: noop, notice: null, callbackUrl: `/${l}/compte/agents`, initial: { error: "auth_unavailable", email: "a@example.test" } }));
+      assert.ok(signInHtml.includes(esc(A.signIn.unavailable)) && /<p role="status" class="vx-auth__notice">/.test(signInHtml), `${l}: /connexion → the calm sign-in notice`);
+      assert.ok(!signInHtml.includes("vx-auth__notice--error") && !/role="alert"/.test(signInHtml), `${l}: /connexion → no red error`);
+      assert.ok(!signInHtml.includes("auth_unavailable"), `${l}: the raw code is never rendered`);
+      assert.ok(signInHtml.includes('name="password"') && signInHtml.includes('type="submit"'), `${l}: the form stays`);
+      const signUpHtml = wrap(l, h(SignUpForm, { action: noop, initial: { error: "auth_unavailable", email: "x@example.test" } }));
+      assert.ok(signUpHtml.includes(esc(A.signUp.unavailable)) && !signUpHtml.includes("vx-auth__notice--error") && !signUpHtml.includes("auth_unavailable"), `${l}: /inscription → the calm sign-up notice`);
+      // Another error still shows its red sentence (the calm path is only these codes).
+      const other = wrap(l, h(SignInForm, { locale: l, action: noop, notice: null, callbackUrl: `/${l}/compte/agents`, initial: { error: "credentials" } }));
+      assert.ok(other.includes("vx-auth__notice--error") && !other.includes(esc(A.signIn.unavailable)), `${l}: credentials stays an error`);
+    }
+    assert.equal(VOX_MESSAGES.fr.Vox.auth.signIn.unavailable, "La connexion ouvre très bientôt.");
+    assert.equal(VOX_MESSAGES.en.Vox.auth.signIn.unavailable, "Sign-in opens very soon.");
+  }
+  console.log("  ✓ auth_unavailable: calm notices on /connexion and /inscription (returned or thrown), never the raw code");
 
   // ── 7. The header ─────────────────────────────────────────────────────────
   const signOut = async () => {};

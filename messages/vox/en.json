@@ -65,6 +65,7 @@
           "generic": "Signing in did not work. Try again in a moment."
         },
         "authError": "Signing in did not work. Try again, or use your e-mail address and your password.",
+        "unavailable": "Sign-in opens very soon.",
         "notices": {
           "reset": "Your password has been changed. Sign in with the new one.",
           "created": "Your account is ready. Sign in to continue.",

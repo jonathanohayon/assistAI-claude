@@ -65,6 +65,7 @@
           "generic": "La connexion n'a pas abouti. Réessayez dans un instant."
         },
         "authError": "La connexion n'a pas abouti. Réessayez, ou utilisez votre adresse et votre mot de passe.",
+        "unavailable": "La connexion ouvre très bientôt.",
         "notices": {
           "reset": "Votre mot de passe a été modifié. Connectez-vous avec le nouveau.",
           "created": "Votre compte est créé. Connectez-vous pour continuer.",
