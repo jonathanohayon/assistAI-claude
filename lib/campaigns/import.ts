@@ -99,9 +99,7 @@ const CSV_ONLY_MESSAGES = {
 
 /** The csv_only message in the account's language (users.locale), French by default. */
 export function csvOnlyMessage(locale: string | null | undefined): string {
-  return locale && locale in CSV_ONLY_MESSAGES
-    ? CSV_ONLY_MESSAGES[locale as keyof typeof CSV_ONLY_MESSAGES]
-    : CSV_ONLY_MESSAGES.fr;
+  return locale === "en" || locale === "he" ? CSV_ONLY_MESSAGES[locale] : CSV_ONLY_MESSAGES.fr;
 }
 
 // Import depuis le Google Sheet du tenant. Réutilise le client OAuth existant.
