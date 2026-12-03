@@ -336,9 +336,11 @@ const ent = (subscriptionStatus: string | null, products: unknown = null, active
   activeTrials,
 });
 const aTable: Array<[string, ReturnType<typeof ent>, boolean]> = [
-  ["paid, grandfathered", ent("active"), true],
-  ["trialing, grandfathered", ent("trialing"), true],
-  ["trial paused, grandfathered", ent("trial_paused"), true],
+  // A grandfathered account does not own connect (lib/connect-ownership.ts): its first connector is deletable.
+  ["paid, grandfathered", ent("active"), false],
+  ["trialing, grandfathered", ent("trialing"), false],
+  ["trial paused, grandfathered", ent("trial_paused"), false],
+  ["paid, grandfathered + active connect trial", ent("active", null, ["connect"]), true],
   ["expired", ent("expired"), false],
   ["canceled", ent("canceled"), false],
   ["no status", ent(null), false],
@@ -348,7 +350,8 @@ const aTable: Array<[string, ReturnType<typeof ent>, boolean]> = [
   ["paid, products without connect + active connect trial", ent("active", { base: "reception", addons: [] }, ["connect"]), true],
   ["expired, products with connect", ent("expired", { base: "connect", addons: [] }), false],
 ];
-for (const [label, input, want] of aTable) assert.equal(connectProductActive(input), want, label);
+// A non-admin account, CLIENT_AGENT open for it (prod's "all").
+for (const [label, input, want] of aTable) assert.equal(connectProductActive(input, false, true), want, label);
 console.log(`ok: deletable (${dTable.length} rule rows, ${aTable.length} product-active rows)`);
 
 // ── Number exclusivity (pure rule; hooked in B4/B5) ─────────────────────
