@@ -15,8 +15,11 @@
 //       entirely (as if absent).
 //   (b) otherwise the real Host header. NEVER X-Forwarded-Host: a client can
 //       set it, and the proxy (proxy.ts) overwrites it downstream.
-// An unknown host, a bad secret, a relayed host outside the allow-list, or
-// SITE_HOSTS unset / invalid → "reception" (= today).
+// An unknown host, a relayed host outside the allow-list, or SITE_HOSTS
+// unset / invalid → "reception" (= today). A bad relay claim (wrong or
+// missing secret, a secret without a host) also resolves to "reception"
+// here, but no caller serves it: relayClaimInvalid() is checked first and
+// the request is refused (proxy.ts 421, lib/relay-refusal.ts).
 
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 
@@ -64,7 +67,8 @@ const digest = (s: string) => createHash("sha256").update(s, "utf8").digest();
 /**
  * The relay pair's verdict: "absent" (no pair, or SITE_PROXY_SECRET unset:
  * the pair is ignored), "valid", or "invalid" (a pair header is present but
- * the secret does not match).
+ * the secret does not match, the secret is missing, or the relayed host is
+ * missing / empty: a broken relay, whatever the secret).
  */
 function relayState(headers: HeaderBag, env: SiteEnv): "absent" | "valid" | "invalid" {
   const expected = env.SITE_PROXY_SECRET;
@@ -72,7 +76,7 @@ function relayState(headers: HeaderBag, env: SiteEnv): "absent" | "valid" | "inv
   const given = headers.get(RELAY_SECRET);
   const host = headers.get(RELAY_HOST);
   if (given == null && host == null) return "absent";
-  if (given == null) return "invalid";
+  if (given == null || !host?.trim()) return "invalid";
   // Equal-length digests: timingSafeEqual leaks neither the value nor its length.
   return timingSafeEqual(digest(given), digest(expected)) ? "valid" : "invalid";
 }
@@ -96,6 +100,17 @@ export function resolveSite(headers: HeaderBag, env: SiteEnv = process.env): Res
   if (!site) return RECEPTION(map);
   // siteForHost matched, so the normalised host IS a SITE_HOSTS entry.
   return { site, origin: siteOrigin(site, map), host: normalizeHost(raw as string) };
+}
+
+/**
+ * True when this request CLAIMS the vox relay (either relay header present)
+ * while SITE_PROXY_SECRET is set, and the claim fails: a wrong or missing
+ * secret, or a secret without a relayed host. Such a request must be REFUSED
+ * (proxy.ts 421, lib/relay-refusal.ts), never served as reception.
+ * SITE_PROXY_SECRET unset → always false (the pair is ignored, as today).
+ */
+export function relayClaimInvalid(headers: HeaderBag, env: SiteEnv = process.env): boolean {
+  return relayState(headers, env) === "invalid";
 }
 
 /**

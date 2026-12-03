@@ -17,6 +17,7 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const { getRewrittenUrl, getRedirectUrl, isRewrite } = await import("next/experimental/testing/server");
   const proxy = (await import("../../proxy")).default;
+  (await import("../../lib/relay-refusal")).setRelayRefusedAlertForTests(async () => undefined);
 
   // Railway hands the app an internal URL; the Host header carries the public host.
   const call = (path: string, host: string, extra: Record<string, string> = {}) =>
@@ -114,10 +115,12 @@ async function main() {
     assert.equal(downstream(dash, "x-tamara-site"), "reception", "reception /dashboard → reception");
   }
   {
-    // A forged relay pair (wrong secret) cannot reach vox.
+    // A forged relay pair (wrong secret) cannot reach vox, nor reception:
+    // refused 421, nothing forwarded (scripts/tests/relay-refusal.test.ts).
     const res = await call("/fr", "aitamara.example.com", { ...RELAY, "x-tamara-site-proxy-secret": "wrong", "x-tamara-site": "vox" });
+    assert.equal(res.status, 421);
     assert.equal(isRewrite(res), false);
-    assert.equal(downstream(res, "x-tamara-site"), "reception");
+    assert.equal(downstream(res, "x-tamara-site"), undefined);
   }
   {
     // A client-set X-Forwarded-Host is overwritten with the allow-listed host.
