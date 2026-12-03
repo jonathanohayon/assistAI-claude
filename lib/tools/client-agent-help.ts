@@ -52,6 +52,18 @@ export const WORKER_HOLD_LINES = {
   he: "רגע אחד, אני בודקת.",
 } as const;
 
+/**
+ * What Tamara says in "voice" mode when the customer's agent gave no usable
+ * answer, per call language: worker src/brain-mode.ts:165 APOLOGY (apologyLine
+ * at :171; any other language falls back to "en"), read at worker main
+ * e6806c8, checked 2026-12-04. Fixed: not a setting.
+ */
+export const WORKER_APOLOGY_LINES = {
+  fr: "Désolée, je n'arrive pas à vérifier pour le moment. Pouvez-vous répéter ?",
+  en: "Sorry, I can't check that right now. Could you say it again?",
+  he: "סליחה, אני לא מצליחה לבדוק כרגע. אפשר לחזור על זה?",
+} as const;
+
 export const helpFacts = {
   header: CLIENT_AGENT_SIGNATURE_HEADER,
   userAgent: CLIENT_AGENT_USER_AGENT,

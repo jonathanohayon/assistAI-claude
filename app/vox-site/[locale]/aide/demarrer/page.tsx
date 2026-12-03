@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { TextLink } from "@/components/vox/Button";
-import { VOX_HOLD_MS } from "@/components/vox/contract-facts";
+import { VOX_APOLOGY_LINES, VOX_HOLD_LINES, VOX_HOLD_MS } from "@/components/vox/contract-facts";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead, Section } from "@/components/vox/Section";
@@ -27,6 +27,9 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
   const hold = formatSeconds(locale, VOX_HOLD_MS);
+  // The exact words callers hear, from the worker's mirror (never retyped in the copy).
+  const holdLine = VOX_HOLD_LINES[locale];
+  const apology = VOX_APOLOGY_LINES[locale];
   // No support address yet (a launch gate): the sentence without a link.
   const mail = voxSupportHref(t("start.ask.subject"));
   return (
@@ -56,8 +59,8 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
       <Section id="appelants" n={4} label={t("start.caller.label")} title={t("start.caller.title")} flush>
         <div className="vx-grid">
           <p className="vx-intro">{t("start.caller.voice")}</p>
-          <p className="vx-intro">{t("start.caller.hold", { hold })}</p>
-          <p className="vx-intro">{t("start.caller.late")}</p>
+          <p className="vx-intro">{t("start.caller.hold", { hold, holdLine })}</p>
+          <p className="vx-intro">{t("start.caller.late", { apology })}</p>
         </div>
       </Section>
       <Section id="contact" n={5} label={t("start.ask.label")} title={t("start.ask.title")} flush>

@@ -445,7 +445,7 @@
       "voice": "Limit, Tamara lends her voice",
       "voiceWhat": "With no answer from your agent, Tamara asks the caller to repeat.",
       "lead": "Limit, Tamara leads",
-      "leadWhat": "With no answer from your agent, Tamara tells the caller and takes a message.",
+      "leadWhat": "With no answer from your agent, Tamara tells the caller she can't check right now and offers to take a message (or notes the request for the team).",
       "caption": "The contract's time limits, counted from the moment the POST is sent. These are limits, not measured times.",
       "knownTitle": "a limit to know",
       "known": "2.5 s is short for an agent that chains several tool calls. Measure its response time before you give it a number. This limit cannot be changed."
@@ -576,7 +576,7 @@
       },
       "errors": {
         "body": "These count as a failure: the limit passed, a status outside {ok} (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
-        "lead": "<b>When Tamara leads</b>, she tells the caller she can't check right now and offers to take a message. She never makes the answer up.",
+        "lead": "<b>When Tamara leads</b>, she tells the caller she can't check right now and offers to take a message (or, if you don't receive a summary, notes the request for the team). She never makes the answer up.",
         "voice": "<b>When Tamara only lends her voice</b>, she apologises and asks the caller to say it again. If the greeting is what fails, she says her usual greeting."
       },
       "test": {
@@ -934,8 +934,8 @@
         "label": "On the phone",
         "title": "What your callers hear",
         "voice": "Tamara's voice, in the call's language, saying your agent's answers.",
-        "hold": "If your agent takes more than {hold} to answer, a short holding line, always the same, so the caller is never left in silence.",
-        "late": "If your agent does not answer in time: when Tamara leads the conversation, she tells the caller and takes a message; when she only lends her voice, she asks the caller to repeat."
+        "hold": "A short holding line, always the same (“{holdLine}”), if your agent takes longer than {hold}.",
+        "late": "If your agent does not answer in time: when Tamara leads the conversation, she tells the caller, in one sentence, that she can't check right now and offers to take a message (or, if you don't receive a summary, notes the request for the team); when she only lends her voice, she says: “{apology}”"
       },
       "ask": {
         "label": "A question",

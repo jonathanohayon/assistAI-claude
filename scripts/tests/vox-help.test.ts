@@ -35,7 +35,7 @@ import {
   voxVerifyPythonText,
   type VoxHelpFacts,
 } from "../../app/vox-site/[locale]/aide/help-contract";
-import { VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { VOX_APOLOGY_LINES, VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
 import { TEST_OUTCOMES, testOutcomeId, testResultKey } from "../../components/vox/test-result";
 import { TEST_REASONS, testOutcome } from "../../lib/connectors/client/connector-requests";
 import { SafeUrlError } from "../../lib/net/safe-url";
@@ -515,6 +515,31 @@ async function main() {
     assert.match(editor, tone, "the agent page's test line takes the error tone on failure");
     assert.match(wizard, tone, "the wizard's test line takes the error tone on failure");
     assert.doesNotMatch(editor.replace('className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"}', 'className="vx-editor__status"'), tone, "mutant: a plain test line is caught");
+  });
+  // VP fact-check (#526): what callers hear is told word for word, from the
+  // worker's mirrors (holding line, voice-mode apology), never retyped.
+  const callerCopy = (l: (typeof VOX_LOCALES)[number]) =>
+    (VOX_MESSAGES[l].Vox as unknown as { start: { caller: { hold: string; late: string } } }).start.caller;
+  const callerOffenders = (l: (typeof VOX_LOCALES)[number], c: { hold: string; late: string }) => {
+    const out: string[] = [];
+    if (!c.hold.includes("{holdLine}")) out.push("hold: no {holdLine}");
+    if (!c.late.includes("{apology}")) out.push("late: no {apology}");
+    for (const line of [...Object.values(VOX_HOLD_LINES), ...Object.values(VOX_APOLOGY_LINES)])
+      if (c.hold.includes(line) || c.late.includes(line)) out.push(`retyped: ${line}`);
+    if (/à chaque fois|every time/i.test(c.hold)) out.push("hold: claims every time");
+    return out;
+  };
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: /aide/demarrer tells callers' words from the worker's mirrors`, () => {
+      assert.deepEqual(callerOffenders(l, callerCopy(l)), []);
+      assert.equal(VOX_APOLOGY_LINES[l].length > 0, true);
+    });
+  }
+  await test("caller words: mutants (retyped line, lost placeholder, 'every time') are caught", () => {
+    const c = callerCopy("fr");
+    assert.ok(callerOffenders("fr", { ...c, late: c.late.replace("{apology}", VOX_APOLOGY_LINES.fr) }).length > 0);
+    assert.ok(callerOffenders("fr", { ...c, hold: c.hold.replace("{holdLine}", "") }).length > 0);
+    assert.ok(callerOffenders("fr", { ...c, hold: `${c.hold} à chaque fois` }).length > 0);
   });
   await test("one mapping: the agent page and the wizard use testResultKey, nobody retypes it", () => {
     for (const f of ["components/vox/AgentEditor.tsx", "components/vox/AgentWizard.tsx"]) {
