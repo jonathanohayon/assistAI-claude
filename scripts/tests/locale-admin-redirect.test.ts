@@ -58,6 +58,23 @@ async function main() {
         assert.equal(pathOf(res.headers.get("location")), to);
       });
     }
+    // The EXACT Location: the PUBLIC origin, never the internal origin the
+    // request carries behind Railway's edge (http://localhost:8080 here). On
+    // main 3cebb44 it was "https://localhost/admin" (measured in prod by VP).
+    // The edge sends x-forwarded-proto: https (and the Host / x-forwarded-host
+    // of the public host).
+    for (const host of ["aitamara.example.com", "www.aitamara.example.com"]) {
+      for (const fwd of [{}, { "x-forwarded-host": host }] as Record<string, string>[]) {
+        for (const [from, to] of REDIRECTED) {
+          const expected = `https://${hosts ? "aitamara.example.com" : host}${to}`;
+          await test(`${label}: ${host}${from}${"x-forwarded-host" in fwd ? " (x-forwarded-host)" : ""} → Location exactly ${expected}`, async () => {
+            const res = await call(from, host, { "x-forwarded-proto": "https", ...fwd });
+            assert.equal(res.status, 307);
+            assert.equal(res.headers.get("location"), expected);
+          });
+        }
+      }
+    }
     for (const path of NOT_REDIRECTED) {
       await test(`${label}: ${path} → not sent to /admin`, async () => {
         const res = await call(path, "aitamara.example.com");

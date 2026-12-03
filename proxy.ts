@@ -209,6 +209,22 @@ function notFound() {
 // cached forever.
 const LOCALE_ADMIN_PATH = /^\/(fr|en|he)\/admin(\/.*)?$/i;
 const ADMIN_PATH = /^\/admin(\/.*)?$/i;
+/**
+ * The origin the visitor asked for: the resolved site's canonical origin when
+ * SITE_HOSTS is set (www → the apex), else the forwarded / Host header the
+ * edge passed (its proto, else the request's). null when neither is
+ * usable (no redirect then).
+ */
+function publicOrigin(request: NextRequest, resolved: ResolvedSite): string | null {
+  if (resolved.origin) return resolved.origin;
+  const raw = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim();
+  const host = raw.toLowerCase();
+  if (!/^[a-z0-9.-]+(:\d{1,5})?$/.test(host)) return null;
+  const fwd = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
+  const proto = fwd === "http" || fwd === "https" ? fwd : request.nextUrl.protocol.replace(":", "");
+  return `${proto}://${host}`;
+}
+
 function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse | null {
   const { pathname, search } = request.nextUrl;
   if (resolved.site === "vox") {
@@ -216,8 +232,14 @@ function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse 
   }
   const m = LOCALE_ADMIN_PATH.exec(pathname);
   if (!m) return null;
-  const target = new URL(`/admin${m[2] ?? ""}${search}`, request.url);
-  return applySecurityHeaders(stripLocationPort(NextResponse.redirect(target, 307)));
+  // The PUBLIC origin, never request.url: behind Railway's edge request.url is
+  // the INTERNAL origin (http://localhost:8080), and a Location built from it
+  // sent the visitor to https://localhost/admin (#513, measured in prod). A
+  // relative Location is not an option here: Next's proxy adapter parses
+  // Location as an absolute URL (500 on a production build).
+  const origin = publicOrigin(request, resolved);
+  if (!origin) return null;
+  return applySecurityHeaders(NextResponse.redirect(`${origin}/admin${m[2] ?? ""}${search}`, 307));
 }
 
 // On the VOX site, a path that looks like a file (/fr/x.png, /fr/robots.txt,
