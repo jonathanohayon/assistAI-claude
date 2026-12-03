@@ -67,7 +67,7 @@ export function fontSizesPx(css: string): { decl: string; px: number }[] {
   const decls = [
     ...[...src.matchAll(/font-size\s*:\s*([^;}]+)/g)].map((m) => m[1]),
     ...[...src.matchAll(/\bfont\s*:\s*(?:\d{3}\s+)?([\d.]+(?:rem|px))/g)].map((m) => m[1]),
-    ...[...src.matchAll(/--text-[a-z0-9-]+(?<!--line-height)(?<!--letter-spacing)\s*:\s*([^;]+)/g)].map((m) => m[1]),
+    ...[...src.matchAll(/--(?:vx-)?text-[a-z0-9-]+(?<!--line-height)(?<!--letter-spacing)\s*:\s*([^;]+)/g)].map((m) => m[1]),
   ];
   for (const d of decls) {
     const clamp = d.match(/clamp\(\s*([^,]+),/);

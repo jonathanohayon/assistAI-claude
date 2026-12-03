@@ -19,18 +19,22 @@ import "../vox.css";
 // tokens (../vox.css, imported here only), its own fonts (loaded here only),
 // its own copy (messages/vox), its own components (components/vox).
 
-// Archivo: variable, wght 100–900 + the wdth axis (62–125; C3 uses 100 and
-// 125 through font-stretch). IBM Plex Mono: static 400/500/600.
-const archivo = Archivo({
+// The faces, by role (vox.css 2.1 builds the stacks from these variables):
+// a new pair of faces = only these calls. The body face is the display face
+// unless a third call sets --vx-font-body-src.
+// Display + body: Archivo, variable, wght 100–900 + the wdth axis (62–125; C3
+// uses 100 and 125 through font-stretch: --vx-display-stretch). Mono: IBM
+// Plex Mono, static 400/500/600.
+const displayFace = Archivo({
   subsets: ["latin"],
   axes: ["wdth"],
-  variable: "--vx-font-archivo",
+  variable: "--vx-font-display-src",
   display: "swap",
 });
-const plexMono = IBM_Plex_Mono({
+const monoFace = IBM_Plex_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  variable: "--vx-font-plex-mono",
+  variable: "--vx-font-mono-src",
   display: "swap",
 });
 
@@ -50,7 +54,7 @@ export default async function VoxRootLayout({
   // V4: the header's signed-in state, read here on the server.
   const signedIn = await voxSignedIn();
   return (
-    <html lang={locale} dir={voxDir(locale)} data-site="vox" className={`${archivo.variable} ${plexMono.variable}`}>
+    <html lang={locale} dir={voxDir(locale)} data-site="vox" className={`${displayFace.variable} ${monoFace.variable}`}>
       <body>
         <VoxIntlProvider locale={locale} messages={voxMessages(locale)}>
           <ToastProvider>

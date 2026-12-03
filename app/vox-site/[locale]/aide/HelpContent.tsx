@@ -29,11 +29,11 @@ type FieldKey = keyof VoxMessages["Vox"]["help"]["request"]["fields"];
 
 // Inline code: mono, white chip, always LTR (one unit inside an RTL line).
 const code = (c: ReactNode) => (
-  <code dir="ltr" className="vx:inline-block vx:max-w-full vx:break-all vx:bg-white vx:px-1 vx:font-mono vx:text-data vx:text-ink">
+  <code dir="ltr" className="vx:inline-block vx:max-w-full vx:break-all vx:bg-surface-raised vx:px-1 vx:font-mono vx:text-data vx:text-on-surface">
     {c}
   </code>
 );
-const bold = (c: ReactNode) => <b className="vx:font-semibold vx:text-ultramarine">{c}</b>;
+const bold = (c: ReactNode) => <b className="vx:font-semibold vx:text-brand">{c}</b>;
 
 const P = "vx:m-0 vx:mt-4 vx:max-w-[40em]";
 const H3 = "vx:text-h3 vx:mt-9 vx:mb-0";
@@ -76,21 +76,21 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
   return (
     <div className="vx-wrap vx:pt-9 vx:pb-13 vx:wide:pt-11" data-vox-help>
       <header className="vx:max-w-[48em]">
-        <p className="vx:m-0 vx:font-mono vx:text-meta vx:text-ink-2">{t("help.eyebrow")}</p>
+        <p className="vx:m-0 vx:font-mono vx:text-meta vx:text-on-surface-muted">{t("help.eyebrow")}</p>
         <h1 className="vx:text-h2 vx:mt-3 vx:mb-0">{t("help.title")}</h1>
         <p className="vx:text-lede vx:mt-6 vx:mb-0 vx:max-w-[36em]">{t("help.lede")}</p>
       </header>
 
       <div className="vx-grid vx:mt-11 vx:gap-y-9 vx:items-start">
         <nav aria-labelledby="vx-help-toc" className="vx:wide:col-start-1 vx:wide:col-end-4 vx:wide:sticky vx:wide:top-6">
-          <p id="vx-help-toc" className="vx:m-0 vx:font-mono vx:text-meta vx:text-ink-2 vx:pb-2 vx:border-b-[3px] vx:border-ultramarine vx:border-solid">
+          <p id="vx-help-toc" className="vx:m-0 vx:font-mono vx:text-meta vx:text-on-surface-muted vx:pb-2 vx:border-b-(length:--vx-border-heavy-w) vx:border-line-strong vx:border-solid">
             {t("help.tocLabel")}
           </p>
           <ol className="vx:list-none vx:m-0 vx:p-0">
             {HELP_SECTIONS.map((k, i) => (
-              <li key={k} className="vx:border-b vx:border-rule vx:border-solid">
+              <li key={k} className="vx:border-b vx:border-line vx:border-solid">
                 <a href={`#${k}`} className="vx:flex vx:items-center vx:gap-3 vx:min-h-10 vx:no-underline vx:hover:underline vx:text-body-sm">
-                  <span className="vx:font-mono vx:text-meta vx:text-ink-2" aria-hidden="true">
+                  <span className="vx:font-mono vx:text-meta vx:text-on-surface-muted" aria-hidden="true">
                     {i + 1}
                   </span>
                   {t(`help.toc.${k}`)}
@@ -108,8 +108,8 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
             <p className={P}>{t("help.address.rolesBody")}</p>
             <ul className="vx:list-none vx:m-0 vx:mt-6 vx:p-0 vx:grid vx:gap-6 vx:wide:grid-cols-2">
               {facts.modes.map((m) => (
-                <li key={m} data-mode={m} className="vx:border-t-[3px] vx:border-ultramarine vx:border-solid vx:pt-3">
-                  <p className="vx:m-0 vx:font-bold vx:text-ultramarine">{t(`help.address.modes.${m}.title`)}</p>
+                <li key={m} data-mode={m} className="vx:border-t-(length:--vx-border-heavy-w) vx:border-line-strong vx:border-solid vx:pt-3">
+                  <p className="vx:m-0 vx:font-bold vx:text-brand">{t(`help.address.modes.${m}.title`)}</p>
                   <p className="vx:m-0 vx:mt-2 vx:text-body-sm">{t.rich(`help.address.modes.${m}.body`, { c: code, greeting })}</p>
                 </li>
               ))}
@@ -225,12 +225,12 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
                 </PanelRow>
                 <PanelRow label={t("help.test.rows.secret")}>
                   <span className="vx:font-mono vx:text-data">
-                    {t("help.test.rows.secretValue")} · <span className="vx:text-ultramarine vx:font-semibold">{t("help.test.rows.secretAction")}</span>
+                    {t("help.test.rows.secretValue")} · <span className="vx:text-brand vx:font-semibold">{t("help.test.rows.secretAction")}</span>
                   </span>
                 </PanelRow>
                 <PanelRow label={t("help.test.rows.role")}>{t("help.test.rows.roleValue")}</PanelRow>
                 <PanelRow label={t("help.test.rows.test")}>
-                  <span className="vx:font-mono vx:text-data vx:text-ultramarine vx:font-semibold">{t("help.test.rows.testValue")}</span>
+                  <span className="vx:font-mono vx:text-data vx:text-brand vx:font-semibold">{t("help.test.rows.testValue")}</span>
                 </PanelRow>
               </Panel>
               <FigureCaption label={t("labels.fig", { n: 2 })}>{t("help.test.panelCaption")}</FigureCaption>
@@ -259,10 +259,10 @@ function More({ href, children }: { href: string; children: ReactNode }) {
 function Section({ id, n, title, children }: { id: HelpSection; n: string; title: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="vx:scroll-mt-6 vx:pt-11 vx:first:pt-0">
-      <p className="vx:m-0 vx:font-mono vx:text-meta vx:text-ink-2" aria-hidden="true">
+      <p className="vx:m-0 vx:font-mono vx:text-meta vx:text-on-surface-muted" aria-hidden="true">
         {n}
       </p>
-      <h2 id={`${id}-title`} className="vx:text-[1.75rem] vx:leading-[1.05] vx:mt-2 vx:mb-0">
+      <h2 id={`${id}-title`} className="vx:text-h2-compact vx:mt-2 vx:mb-0">
         {title}
       </h2>
       {children}

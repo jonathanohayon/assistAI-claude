@@ -95,7 +95,7 @@ const STAGES = ["caller", "network", "noise", "engine", "agent", "voice"] as con
 export function TechSection({ locale, n, fig }: Props & { fig: number }) {
   const t = voxT(locale);
   return (
-    <Section id={VOX_ANCHORS.tech} n={n} label={t("tech.rail")} title={t("tech.title")} ground="ultramarine">
+    <Section id={VOX_ANCHORS.tech} n={n} label={t("tech.rail")} title={t("tech.title")} ground="accent">
       <div className="vx-grid">
         <p className="vx-intro">{t("tech.intro")}</p>
       </div>
@@ -353,7 +353,7 @@ export function PricingSection({ locale, tabl, pricing, ordersOn }: { locale: Vo
   const money = (v: number) => formatVoxMoney(v, locale);
   const dash = "—";
   return (
-    <Band ground="paper" id={VOX_ANCHORS.pricing} className="vx-sec vx-sec--flush" aria-label={t("pricing.rail")}>
+    <Band ground="surface" id={VOX_ANCHORS.pricing} className="vx-sec vx-sec--flush" aria-label={t("pricing.rail")}>
       <div className="vx-wrap">
       <div className="vx-grid vx-pricing">
         <div className="vx-pricing__block">
@@ -426,7 +426,7 @@ export function PricingSection({ locale, tabl, pricing, ordersOn }: { locale: Vo
 export function EndBand({ locale }: { locale: VoxLocale }) {
   const t = voxT(locale);
   return (
-    <Band ground="ultramarine" className="vx-end" aria-labelledby="vx-end-title">
+    <Band ground="accent" className="vx-end" aria-labelledby="vx-end-title">
       <div className="vx-wrap">
         <div className="vx-grid">
           <div className="vx-end__in">
@@ -435,7 +435,7 @@ export function EndBand({ locale }: { locale: VoxLocale }) {
             </h2>
             <p>{t("end.text")}</p>
             <div className="vx-acts">
-              <Button href={voxHref(locale, "signup")} variant="signal" ground="ultramarine">
+              <Button href={voxHref(locale, "signup")} variant="signal" ground="accent">
                 {t("end.cta")}
               </Button>
               <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("end.docs")}</TextLink>

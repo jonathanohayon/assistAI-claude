@@ -11,7 +11,7 @@ export function Section({
   n,
   label,
   title,
-  ground = "paper",
+  ground = "surface",
   flush = false,
   children,
 }: {
