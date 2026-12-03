@@ -1,0 +1,83 @@
+{
+  "VoxCalls": {
+    "meta": {
+      "listTitle": "Appels · Vox Tamara",
+      "listDescription": "Les appels reçus par vos agents et le temps de réponse mesuré de chacun.",
+      "callTitle": "Un appel · Vox Tamara",
+      "callDescription": "Le détail d'un appel et ses temps de réponse, tour par tour."
+    },
+    "h1": "Appels",
+    "lede": "Les appels reçus par vos agents, du plus récent au plus ancien. Chaque temps de réponse est affiché tel que mesuré, avec sa méthode.",
+    "period": {
+      "label": "Période",
+      "days": "{n, plural, one {# dernier jour} other {# derniers jours}}"
+    },
+    "list": {
+      "label": "Journal des appels",
+      "count": "{n, plural, =0 {Aucun appel} one {# appel} other {# appels}} sur la période",
+      "when": "Appel",
+      "caller": "Appelant",
+      "agent": "Agent",
+      "duration": "Durée",
+      "reply": "Temps de réponse",
+      "hiddenCaller": "Numéro masqué",
+      "unknownAgent": "Non renseigné",
+      "older": "Appels plus anciens",
+      "newest": "Revenir aux plus récents"
+    },
+    "figures": {
+      "p50": "p50",
+      "max": "max",
+      "notMeasured": "non mesuré",
+      "over": "sur {measured, plural, one {# tour mesuré} other {# tours mesurés}} / {total}",
+      "firstSoundOver": "sur {measured, plural, one {# tour avec phrase d'attente} other {# tours avec phrase d'attente}}",
+      "noneMeasured": "aucun tour mesuré ({total, plural, one {# tour} other {# tours}})",
+      "method": "Méthode"
+    },
+    "notes": {
+      "failed": "{n, plural, one {# tour en échec, non mesuré} other {# tours en échec, non mesurés}}",
+      "unmeasured": "{n, plural, one {# tour non mesuré} other {# tours non mesurés}}",
+      "withoutAgentLead": "{n, plural, one {# tour où Tamara a répondu seule} other {# tours où Tamara a répondu seule}}",
+      "withoutAgentVoice": "{n, plural, one {# tour sans réponse de votre agent} other {# tours sans réponse de votre agent}}",
+      "discarded": "{n, plural, one {# phrase de l'appelant non transmise : vide ou remplacée par la suivante} other {# phrases de l'appelant non transmises : vides ou remplacées par la suivante}}",
+      "timedOut": "{n, plural, one {# délai dépassé, compté au temps attendu} other {# délais dépassés, comptés au temps attendu}}"
+    },
+    "empty": {
+      "title": "Aucun appel sur cette période",
+      "body": "Les appels reçus sur les numéros de vos agents s'afficheront ici.",
+      "action": "Mes agents"
+    },
+    "detail": {
+      "back": "Appels",
+      "h1": "Appel du {when}",
+      "factsLabel": "L'appel",
+      "factsHead": "Fait",
+      "factsValue": "Valeur",
+      "when": "Date",
+      "durationUnknown": "non renseignée",
+      "timesTitle": "Temps de réponse",
+      "timesLabel": "Temps de réponse de l'appel",
+      "timesHead": "Mesure",
+      "timesValue": "Tel que mesuré",
+      "reply": "Réponse de votre agent",
+      "agent": "Votre agent",
+      "firstSound": "Première parole",
+      "none": "Aucune mesure de temps de réponse n'est enregistrée pour cet appel.",
+      "turnsTitle": "Tour par tour",
+      "turnsLabel": "Temps de réponse de chaque tour",
+      "truncated": "{shown} premiers tours sur {total}",
+      "turn": "Tour",
+      "turnN": "Tour {n}",
+      "turnReply": "Réponse",
+      "turnAgent": "Votre agent",
+      "turnNotes": "Détails",
+      "timedOut": "délai dépassé",
+      "retried": "relancé",
+      "firstSoundLine": "première parole à {x}, phrase d'attente comprise",
+      "summary": "Résumé",
+      "transcript": "Transcription",
+      "roleCaller": "Appelant",
+      "roleAgent": "Tamara, à voix haute"
+    }
+  }
+}
