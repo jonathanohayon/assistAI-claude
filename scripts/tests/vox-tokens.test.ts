@@ -63,7 +63,9 @@ assert.deepEqual([...vox].filter((n) => today.has(n)), [], "no @theme colour sha
 // ── 3. Skin slots ───────────────────────────────────────────────────────────
 const SLOTS = { Hero: "Hero", SignalPath: "SignalPath", LimitRule: "LimitRule", Wordmark: "Wordmark" } as const;
 const skin = readFileSync(path.join(ROOT, "components/vox/skin/index.ts"), "utf8");
-for (const s of Object.keys(SLOTS)) assert.match(skin, new RegExp(`^export \\{ ${s} \\} from "\\.\\./${s}";$`, "m"), `slot ${s}`);
+// A slot is one export line; a re-skin points it at another file (J1: Hero → ../PromiseHero).
+for (const s of Object.keys(SLOTS)) assert.match(skin, new RegExp(`^export \\{ ${s} \\} from "\\.\\./[A-Z][A-Za-z]*";$`, "m"), `slot ${s}`);
+for (const s of Object.keys(SLOTS)) assert.equal(skin.match(new RegExp(`^export \\{ ${s} \\}`, "gm"))?.length, 1, `slot ${s} exported once`);
 /** Value imports of a slot from anywhere but the skin (types are fine). */
 function slotBypass(files: readonly { file: string; src: string }[]): string[] {
   const out: string[] = [];

@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
 
 import { voxT } from "@/components/vox/i18n";
-import { ContractShortSection, EndBand, HowSection, PricingShortSection, TechSection } from "@/components/vox/sections";
+import { ContractShortSection, EndBand, HowSection, MeetingSection, PricingShortSection, TechSection } from "@/components/vox/sections";
 import { Hero } from "@/components/vox/skin";
 
 import { requireVox } from "./guard";
 import { loadVoxPricing } from "./pricing-source";
 import { voxPageMetadata } from "./page-metadata";
 
-// V2: the vox landing, C3's sections in C3's order (mockup vox-C3.html), each
-// in a SHORT version with a link: the full contract and time limits live on
-// /fonctionnement, the full pricing on /tarifs (no section body on two pages).
-// LAUNCH GATE 5: no latency figure; the hero figure shows the contract's
-// limits only. Prices come from the catalogue in force (pricing-source.ts).
+// J1: the vox landing in the F4 look (mockup vox-F4.html). Promise first:
+// the hero (the phone scene), § La réunion (being built, said so), § the
+// three steps; then the developer material LOWER, "Pour les développeurs":
+// V2's sections, each in its SHORT version with a link (the full contract
+// and time limits live on /fonctionnement, the full pricing on /tarifs: no
+// section body on two pages). Static, server-rendered, complete without JS.
+// LAUNCH GATE 5: no latency figure, no benchmark. Prices come from the
+// catalogue in force (pricing-source.ts).
 // Metadata is guarded too: Next resolves a page's metadata even when the
 // layout answers 404, so a static `metadata` would leak the title into the
 // 404 payload of a direct /vox-site request.
@@ -26,13 +29,16 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   // The layout guards already; the page guards too so it never renders alone.
   const locale = await requireVox((await params).locale);
   const pricing = await loadVoxPricing();
+  const t = voxT(locale);
   return (
     <>
+      {/* J3 seam: the flagged hero blocks arrive through Hero's `extras` (none in J1). */}
       <Hero locale={locale} pricing={pricing} />
-      <TechSection locale={locale} n={1} fig={2} />
-      <HowSection locale={locale} n={2} fig={3} maxAgents={pricing?.maxAgents ?? null} />
-      <ContractShortSection locale={locale} n={3} />
-      <PricingShortSection locale={locale} n={4} pricing={pricing} />
+      <MeetingSection locale={locale} n={1} />
+      <HowSection locale={locale} n={2} />
+      <TechSection locale={locale} n={3} fig={2} label={t("promise.developers")} />
+      <ContractShortSection locale={locale} n={4} flush={false} />
+      <PricingShortSection locale={locale} n={5} pricing={pricing} />
       <EndBand locale={locale} />
     </>
   );

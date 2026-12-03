@@ -57,3 +57,8 @@ export function SpecimenNumber({ children }: { children: ReactNode }) {
     </span>
   );
 }
+
+/** A test's outcome line (F4 .res.ok): a drawn check mark, then the words. A picture, not a live status. */
+export function SpecimenResult({ children }: { children: ReactNode }) {
+  return <span className="vx-specimen-result">{children}</span>;
+}

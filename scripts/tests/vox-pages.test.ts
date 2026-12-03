@@ -212,9 +212,12 @@ async function main() {
     const none = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: null, ordersOn: false }));
     assert.ok(none.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `${locale}: placeholder`);
     assert.doesNotMatch(textOf(none), /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${locale}: no amount when the read failed`);
-    // fig. 3: free slots up to the source's maximum.
-    const slots = (max: number | null) => (inIntl(locale, h(HowSection, { locale, n: 1, fig: 1, maxAgents: max })).match(/vx-slots__row--free/g) ?? []).length;
-    assert.deepEqual([slots(5), slots(6), slots(4), slots(2), slots(null)], [1, 2, 0, 0, 0], `${locale}: free slots follow the maximum`);
+    // J1 (F4): the three steps (address, test, number) beside the hands-free photo; mock values only.
+    const how = inIntl(locale, h(HowSection, { locale, n: 1 }));
+    const HW = VOX_MESSAGES[locale].Vox.how;
+    assert.deepEqual([...how.matchAll(/<h3>([^<]*)<\/h3>/g)].map((x) => x[1].replace(/&#x27;/g, "'")), [HW.address.title, HW.test.title, HW.call.title], `${locale}: F4's three steps`);
+    assert.ok(how.includes("+33 1 00 00 00 01") && how.includes("https://agent.example.test/voix"), `${locale}: mock number and address`);
+    assert.match(how, /<picture class="vx-photo"><source type="image\/avif" srcSet="\/vox\/handsfree-640\.avif 640w, \/vox\/handsfree-1280\.avif 1280w"/, `${locale}: the hands-free photo`);
   }
   assert.equal(formatVoxMoney(49, "fr").replace(/\s/g, " "), "49 €");
   assert.equal(formatVoxMoney(0.39, "en"), "€0.39");
@@ -244,11 +247,17 @@ async function main() {
     }
   }
   assert.equal(titles.size, PAGES.length * VOX_LOCALES.length, "every page has its own title per locale");
-  // Landing: C3's order, each section SHORT; the full ones live on the sub-pages.
+  // Landing (J1, F4): promise first, then the meeting and the steps; the
+  // developer material lower, each section SHORT (the full ones live on the sub-pages).
   const home = await renderPage(HomePage, "fr");
   const ids = [...home.matchAll(/<section[^>]*\bid="([a-z]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(ids, ["technologie", "fonctionnement", "contrat", "tarifs"], "landing sections");
-  assert.match(home, /<h1 id="vx-hero-title" class="vx-hero__h1">Votre agent répond au téléphone\.<\/h1>/);
+  assert.deepEqual(ids, ["reunion", "fonctionnement", "technologie", "contrat", "tarifs"], "landing sections");
+  assert.match(
+    home,
+    /<h1 id="vx-hero-title" class="vx-hero__h1"><span class="vx-line" data-vx-line="0">Appelez vos agents IA\.<\/span> <span class="vx-line" data-vx-line="1">Ils vous répondent<\/span> <span class="vx-line" data-vx-line="2">de vive voix\.<\/span><\/h1>/,
+  );
+  assert.match(home, /<p class="vx-sec__n"><b>§ 3<\/b>Pour les développeurs<\/p>/, "the developer material sits under « Pour les développeurs »");
+  assert.ok(home.includes('href="#technologie"'), "the hero links down to the developer material");
   assert.ok(home.indexOf("vx-hero") < home.indexOf('id="technologie"') && home.indexOf('id="tarifs"') < home.indexOf("vx-end"), "hero first, end band last");
   assert.ok(home.includes('href="/fr/fonctionnement#contrat"') && home.includes('href="/fr/tarifs"') && home.includes('href="/fr/fonctionnement"'), "landing links to the full sections");
   assert.doesNotMatch(home, /<pre/, "the landing carries no contract sample (it is on /fonctionnement)");
