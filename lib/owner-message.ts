@@ -7,6 +7,9 @@
 //   en  Message from Dana: "…"         /  Message from a caller: "…"
 //   he  הודעה מאת Dana: "…"            /  הודעה ממתקשר: "…"
 //
+// The message comes FIRST in both recaps (an owner reads the first lines of a
+// notification): the quoted line, the caller's number, then the model's recap
+// (lib/owner-recap-whatsapp.ts, lib/owner-recap-email.ts).
 // No message (null, or a stored per-plan summary prompt without the field) =
 // the recap exactly as before.
 
@@ -104,13 +107,6 @@ export function ownerMessageLineWithin(msg: OwnerMessage, locale: RecapLocale, m
   const space = kept.lastIndexOf(" ");
   if (space > 0 && kept.length - space < 20) kept = kept.slice(0, space).trimEnd();
   return `${prefix(msg, locale)}${w.open}${kept}…${w.close}\n${w.more}`;
-}
-
-/** The owner recap with the quoted line after the model's recap (email: never cut). */
-export function withOwnerMessage(forOwner: string, msg: OwnerMessage | null, locale: RecapLocale): string {
-  if (!msg) return forOwner;
-  const line = ownerMessageLine(msg, locale);
-  return forOwner.trim() ? `${forOwner}\n\n${line}` : line;
 }
 
 /** For the WhatsApp fitting: clips the model's recap with a visible "…". */

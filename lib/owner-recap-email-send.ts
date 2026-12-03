@@ -13,6 +13,7 @@ import { events } from "@/lib/db/schema";
 import { sendOwnerRecapEmail } from "@/lib/email";
 import { accountEmailSenderConfigured } from "@/lib/email-sender";
 import { logEvent } from "@/lib/logger";
+import type { OwnerMessage } from "@/lib/owner-message";
 import type { Site } from "@/lib/sites";
 import { ownerRecapEmailTarget, redactEmailError } from "@/lib/owner-recap-email";
 import { ownerEmailRecapGate } from "@/lib/owner-recap-gates";
@@ -61,6 +62,8 @@ export interface OwnerRecapEmailInput {
   };
   forOwner: string;
   fromNumber: string;
+  /** The caller's dictated message, quoted first; absent / null = as before. */
+  ownerMessage?: OwnerMessage | null;
   /** The plan's owner recap feature (whatsapp_recap) is on. */
   recapFeatureOn: boolean;
   /** Transcript entries: ≤ 1 (greeting only) is never recapped, as WhatsApp. */
@@ -123,6 +126,7 @@ export async function sendOwnerRecapEmailBestEffort(input: OwnerRecapEmailInput)
       businessName: summarySignature(input.cfg.business),
       locale: input.cfg.primaryLanguage ?? "fr",
       site: input.site,
+      ...(input.ownerMessage ? { ownerMessage: input.ownerMessage } : {}),
     });
     if (r.ok) {
       await ownerRecapEmailDeps.log({
