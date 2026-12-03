@@ -10,7 +10,7 @@ import { useTranslations } from "next-intl";
 import { useActionState } from "react";
 
 import { AuthNotice } from "./AuthPanel";
-import type { VoxFormAction, VoxSignInNotice, VoxSignInState } from "./auth-state";
+import { AUTH_UNAVAILABLE, type VoxFormAction, type VoxSignInNotice, type VoxSignInState } from "./auth-state";
 import { Button } from "./Button";
 import { Field, Input } from "./Field";
 import type { VoxLocale } from "./locales";
@@ -22,6 +22,7 @@ export function SignInForm({
   notice,
   authError = false,
   callbackUrl,
+  initial = {},
 }: {
   locale: VoxLocale;
   action: VoxFormAction<VoxSignInState>;
@@ -30,13 +31,19 @@ export function SignInForm({
   authError?: boolean;
   /** Already checked by safeVoxCallback (and checked again by the action). */
   callbackUrl: string;
+  /** The form's starting state (the action's answers replace it; tests render a given state). */
+  initial?: VoxSignInState;
 }) {
   const t = useTranslations("Vox");
-  const [state, formAction, pending] = useActionState(action, {});
-  const error = state.error ? t(`auth.signIn.errors.${state.error}`) : authError ? t("auth.signIn.authError") : null;
+  const [state, formAction, pending] = useActionState(action, initial);
+  // Sign-in not open yet (the server's "auth_unavailable"): a calm info line.
+  const closed = state.error === AUTH_UNAVAILABLE;
+  const error =
+    state.error && !closed ? t(`auth.signIn.errors.${state.error}`) : !state.error && authError ? t("auth.signIn.authError") : null;
   return (
     <form action={formAction} className="vx-auth__form">
       {notice && !error ? <AuthNotice tone="info">{t(`auth.signIn.notices.${notice}`)}</AuthNotice> : null}
+      {closed ? <AuthNotice tone="info">{t("auth.signIn.unavailable")}</AuthNotice> : null}
       {error ? <AuthNotice tone="error">{error}</AuthNotice> : null}
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
       <Field id="vx-signin-email" label={t("auth.fields.email")}>

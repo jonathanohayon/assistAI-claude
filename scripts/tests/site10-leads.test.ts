@@ -84,6 +84,8 @@ async function main() {
     createCode: async () => ({ ok: false, reason: "mock" }),
     send: async () => ({ ok: true }),
     log: async () => {},
+    // Every site can send its e-mails here (the sender check has its own suite).
+    senderReady: () => true,
   });
   const input = { email: "owner@leads.example.com", password: "mock-password-123", locale: "fr", ip: "203.0.113.1" };
   assert.deepEqual(await signupWithEmail(input, deps("leads") as never), { ok: false, error: "site_closed" }, "leads closed: site_closed");

@@ -157,7 +157,7 @@ const fd = (o: Record<string, string>) => {
 };
 const authError = (type: string) => Object.assign(new Error(type), { type });
 
-function pageDeps(o: { userId?: string | null; account?: { email: string; emailVerified: boolean } | null } = {}): VoxAuthPageDeps {
+function pageDeps(o: { userId?: string | null; account?: { email: string; emailVerified: boolean } | null; google?: boolean } = {}): VoxAuthPageDeps {
   return {
     userId: async () => (o.userId === undefined ? null : o.userId),
     signInAction: () => async (s) => s,
@@ -165,6 +165,7 @@ function pageDeps(o: { userId?: string | null; account?: { email: string; emailV
     readAccount: async () => (o.account === undefined ? null : o.account),
     resetLinkMinutes: RESET_TOKEN_TTL_MINUTES,
     code: { digits: 4, minutes: 15 },
+    googleOnThisSite: o.google ?? true,
   };
 }
 
@@ -476,6 +477,161 @@ async function main() {
   }
   console.log("  ✓ connexion query: ?error → one sentence (code never rendered), ?notice=exists, callbackUrl relative vox path only (open-redirect attempts refused)");
 
+  // ── 6c. Sign-ups closed (server guard: "signup_unavailable") + resend not sent ──
+  {
+    const { resendMessage } = await import("../../components/vox/VerifyEmailForm");
+    const { resendCode } = await import("../../components/vox/auth-client");
+    const { SIGNUP_UNAVAILABLE, signUpUnavailableNotice } = await import("../../components/vox/auth-state");
+    const { SignUpForm } = await import("../../components/vox/SignUpForm");
+    const { AuthNotice } = await import("../../components/vox/AuthPanel");
+    const ERROR_CLASS = "vx-auth__notice--error";
+    // (1) the e-mail action: the server's outcome passes through as is, no sign-in.
+    const a = authDeps();
+    const d: VoxSignUpDeps = { ...a.deps, signup: async () => ({ ok: false, error: SIGNUP_UNAVAILABLE }) as unknown as SignupOutcome, ip: async () => "192.0.2.1" };
+    assert.deepEqual(await voxSignUp("fr", fd({ email: "x@example.test", password: "mock-password" }), d), { error: "signup_unavailable", email: "x@example.test" });
+    assert.equal(a.calls.signIn.length + a.calls.redirect.length, 0, "no sign-in, no redirect (no retry loop)");
+    // (2) Google's landing: /inscription?notice=signup_unavailable, that ONE code only.
+    assert.equal(signUpUnavailableNotice("signup_unavailable"), true);
+    for (const v of [undefined, "", "x", "SIGNUP_UNAVAILABLE", ["signup_unavailable"], "signup_unavailable "]) assert.equal(signUpUnavailableNotice(v), false, `notice ${JSON.stringify(v)}`);
+    for (const l of VOX_LOCALES) {
+      const A = VOX_MESSAGES[l].Vox.auth;
+      const calm = (html: string, what: string) => {
+        assert.ok(html.includes(esc(A.signUp.unavailable)), `${l} ${what}: the calm notice`);
+        assert.ok(/<p role="status" class="vx-auth__notice">/.test(html), `${l} ${what}: info tone (role status)`);
+        assert.ok(!html.includes(ERROR_CLASS) && !/role="alert"/.test(html), `${l} ${what}: no red error style, no alert`);
+        assert.ok(html.includes('name="email"') && html.includes('type="submit"'), `${l} ${what}: the form stays`);
+        assert.ok(html.includes(`href="${SIGN_IN_PATH.vox(l)}"`), `${l} ${what}: the sign-in link stays`);
+      };
+      calm(wrap(l, (await renderSignUpPage(l, pageDeps(), { notice: "signup_unavailable" })) as ReactElement), "?notice=signup_unavailable");
+      const plain = wrap(l, (await renderSignUpPage(l, pageDeps(), { notice: "<b>zz</b>" })) as ReactElement);
+      assert.ok(!plain.includes(esc(A.signUp.unavailable)) && !plain.includes("zz"), `${l}: any other notice shows nothing, never rendered`);
+      // The action's state reaches the form: same calm notice (mock action answering the closed state).
+      const closedAction = async () => ({ error: "signup_unavailable" as const, email: "x@example.test" });
+      // useActionState starts from {}: render the form as the action's answer would leave it.
+      const formHtml = wrap(l, h(SignUpForm, { action: closedAction, unavailable: true }));
+      calm(`${formHtml}<a href="${SIGN_IN_PATH.vox(l)}"></a>`, "form state");
+      calm(`${wrap(l, h(SignUpForm, { action: closedAction, initial: { error: "signup_unavailable", email: "x@example.test" } }))}<a href="${SIGN_IN_PATH.vox(l)}"></a>`, "action state signup_unavailable");
+      // /connexion: ?error=signup_unavailable is NOT special: the one neutral sentence, value never rendered.
+      const conn = wrap(l, (await renderSignInPage(l, { error: "signup_unavailable" }, pageDeps())) as ReactElement);
+      assert.ok(conn.includes(esc(A.signIn.authError)) && !conn.includes(esc(A.signUp.unavailable)) && !conn.includes("signup_unavailable"), `${l}: /connexion?error=signup_unavailable → the neutral sentence`);
+    }
+    // (3) /verification resend: the existing "not sent" answer → a calm info line, no retry.
+    for (const [status, body] of [[503, { ok: false, error: "signup_unavailable" }], [500, {}], [200, { ok: false }], [400, { ok: false, error: "invalid_email" }]] as const) {
+      const b = fakeBrowser("https://vox.example.test/fr/verification", () => ({ status, body }));
+      const r = await resendCode("a@example.test", { fetch: b.fetchImpl });
+      assert.deepEqual(r, { kind: "unavailable" }, `resend ${status} ${JSON.stringify(body)} → unavailable`);
+      assert.equal(b.calls.length, 1, "one request, no retry");
+      assert.deepEqual(resendMessage(r), { tone: "info", key: "unavailable" }, "info tone");
+    }
+    assert.deepEqual(await resendCode("a@example.test", { fetch: async () => Promise.reject(new Error("offline")) }), { kind: "unavailable" });
+    assert.deepEqual(resendMessage({ kind: "sent" }), { tone: "info", key: "resent" });
+    assert.deepEqual(resendMessage({ kind: "rate_limited" }), { tone: "error", key: "rate_limited" });
+    for (const l of VOX_LOCALES) {
+      const html = wrap(l, h(AuthNotice, { tone: "info" }, VOX_MESSAGES[l].Vox.auth.verify.unavailable));
+      assert.ok(!html.includes(ERROR_CLASS) && html.includes('role="status"'), `${l}: the resend notice is info, not error`);
+    }
+    assert.equal(VOX_MESSAGES.fr.Vox.auth.verify.unavailable, "Nous ne pouvons pas envoyer de code pour le moment. Réessayez un peu plus tard.");
+    assert.equal(VOX_MESSAGES.en.Vox.auth.verify.unavailable, "We can't send a code right now. Please try again a little later.");
+    assert.equal(VOX_MESSAGES.fr.Vox.auth.signUp.unavailable, "Les inscriptions ouvrent très bientôt.");
+    assert.equal(VOX_MESSAGES.en.Vox.auth.signUp.unavailable, "Sign-ups open very soon.");
+    const verifySrc = src("components/vox/VerifyEmailForm.tsx").replace(/^\s*\/\/.*$/gm, "");
+    assert.doesNotMatch(verifySrc, /setInterval|setTimeout/, "no automatic resend");
+    // (4) the reset request stays neutral with a 503.
+    assert.equal(forgotOutcome(503, { ok: false, error: "signup_unavailable" }), "sent", "reset request 503 → the same neutral sentence");
+  }
+  console.log("  ✓ sign-ups closed: calm info notice (action + Google ?notice), /connexion ?error stays neutral, resend not-sent calm, reset request 503 neutral");
+
+  // ── 6d. Google only when Auth.js runs per host (perHostAuth) ───────────────
+  {
+    const { defaultVoxAuthPageDeps } = await import("../../app/vox-site/[locale]/auth-deps");
+    const VALID = "reception=aitamara.example.com;vox=vox.aitamara.example.com";
+    const ENVS: { name: string; env: Record<string, string | undefined>; google: boolean }[] = [
+      { name: "AUTH_URL set + valid SITE_HOSTS", env: { SITE_HOSTS: VALID, AUTH_URL: "https://aitamara.example.com" }, google: false },
+      { name: "NEXTAUTH_URL alone + valid SITE_HOSTS", env: { SITE_HOSTS: VALID, NEXTAUTH_URL: "https://aitamara.example.com" }, google: false },
+      { name: "SITE_HOSTS unset", env: {}, google: false },
+      { name: "SITE_HOSTS invalid", env: { SITE_HOSTS: "garbage;;=" }, google: false },
+      { name: "SITE_HOSTS without reception", env: { SITE_HOSTS: "vox=vox.aitamara.example.com" }, google: false },
+      { name: "valid SITE_HOSTS, no AUTH_URL / NEXTAUTH_URL", env: { SITE_HOSTS: VALID }, google: true },
+    ];
+    const KEYS = ["SITE_HOSTS", "AUTH_URL", "NEXTAUTH_URL"] as const;
+    const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+    try {
+      for (const { name, env, google } of ENVS) {
+        for (const k of KEYS) {
+          if (env[k] === undefined) delete process.env[k];
+          else process.env[k] = env[k];
+        }
+        // The REAL server wiring (auth-deps.ts → perHostAuth()), then the render.
+        const real = await defaultVoxAuthPageDeps();
+        assert.equal(real.googleOnThisSite, google, `${name}: googleOnThisSite`);
+        const d = { ...pageDeps(), googleOnThisSite: real.googleOnThisSite };
+        for (const l of VOX_LOCALES) {
+          const A = VOX_MESSAGES[l].Vox.auth;
+          const pages: [string, string][] = [
+            ["sign-in", wrap(l, (await renderSignInPage(l, {}, d)) as ReactElement)],
+            ["sign-up", wrap(l, (await renderSignUpPage(l, d)) as ReactElement)],
+          ];
+          for (const [page, html] of pages) {
+            assert.equal(html.includes(esc(A.google)), google, `${name} ${l} ${page}: Google button ${google ? "shown" : "hidden"}`);
+            assert.equal(html.includes('class="vx-auth__or"'), google, `${name} ${l} ${page}: separator ${google ? "shown" : "hidden"}`);
+            assert.equal(/<div class="vx-auth__panel"><form/.test(html), !google, `${name} ${l} ${page}: ${google ? "Google first" : "the e-mail form first, no gap"}`);
+          }
+        }
+      }
+    } finally {
+      for (const k of KEYS) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+    }
+    // The client never reads these env vars: no client module names them.
+    const { readdirSync } = await import("node:fs");
+    const clientFiles = [path.join(ROOT, "components", "vox"), path.join(ROOT, "app", "vox-site")]
+      .flatMap((dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath ?? e.path, e.name)))
+      .filter((f) => /\.(tsx?|jsx?)$/.test(f) && /^["']use client["'];/.test(readFileSync(f, "utf8").trimStart()));
+    assert.ok(clientFiles.length >= 8, "the client files are seen");
+    for (const f of clientFiles) {
+      assert.doesNotMatch(readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, ""), /AUTH_URL|NEXTAUTH_URL|SITE_HOSTS|site-auth/, `${path.relative(ROOT, f)}: no auth env in a client file`);
+    }
+    assert.match(src("app/vox-site/[locale]/auth-deps.ts"), /googleOnThisSite: perHostAuth\(\),/, "computed on the server with perHostAuth()");
+  }
+  console.log("  ✓ google per host: hidden with AUTH_URL / NEXTAUTH_URL / no valid SITE_HOSTS (button + separator), shown when per-host; no client reads the env");
+
+  // ── 6e. "auth_unavailable" (server refuses vox auth actions while per-host auth is off) ──
+  {
+    const { SignInForm } = await import("../../components/vox/SignInForm");
+    const { SignUpForm } = await import("../../components/vox/SignUpForm");
+    const REFUSAL = { ok: false, error: "auth_unavailable" };
+    // Sign-in action: returned or thrown, the same calm state; no redirect.
+    for (const signIn of [async () => REFUSAL, async () => Promise.reject(REFUSAL)]) {
+      const a = authDeps({ signIn });
+      assert.deepEqual(await voxSignIn("fr", fd({ email: "a@example.test", password: "p" }), a.deps), { error: "auth_unavailable", email: "a@example.test" });
+      assert.equal(a.calls.redirect.length, 0);
+    }
+    // Sign-up action: the outcome's code passes through.
+    const a = authDeps();
+    const d: VoxSignUpDeps = { ...a.deps, signup: async () => REFUSAL as unknown as SignupOutcome, ip: async () => "192.0.2.1" };
+    assert.deepEqual(await voxSignUp("en", fd({ email: "x@example.test", password: "p" }), d), { error: "auth_unavailable", email: "x@example.test" });
+    assert.equal(a.calls.signIn.length + a.calls.redirect.length, 0);
+    for (const l of VOX_LOCALES) {
+      const A = VOX_MESSAGES[l].Vox.auth;
+      const noop = async <S,>(s: S) => s;
+      const signInHtml = wrap(l, h(SignInForm, { locale: l, action: noop, notice: null, callbackUrl: `/${l}/compte/agents`, initial: { error: "auth_unavailable", email: "a@example.test" } }));
+      assert.ok(signInHtml.includes(esc(A.signIn.unavailable)) && /<p role="status" class="vx-auth__notice">/.test(signInHtml), `${l}: /connexion → the calm sign-in notice`);
+      assert.ok(!signInHtml.includes("vx-auth__notice--error") && !/role="alert"/.test(signInHtml), `${l}: /connexion → no red error`);
+      assert.ok(!signInHtml.includes("auth_unavailable"), `${l}: the raw code is never rendered`);
+      assert.ok(signInHtml.includes('name="password"') && signInHtml.includes('type="submit"'), `${l}: the form stays`);
+      const signUpHtml = wrap(l, h(SignUpForm, { action: noop, initial: { error: "auth_unavailable", email: "x@example.test" } }));
+      assert.ok(signUpHtml.includes(esc(A.signUp.unavailable)) && !signUpHtml.includes("vx-auth__notice--error") && !signUpHtml.includes("auth_unavailable"), `${l}: /inscription → the calm sign-up notice`);
+      // Another error still shows its red sentence (the calm path is only these codes).
+      const other = wrap(l, h(SignInForm, { locale: l, action: noop, notice: null, callbackUrl: `/${l}/compte/agents`, initial: { error: "credentials" } }));
+      assert.ok(other.includes("vx-auth__notice--error") && !other.includes(esc(A.signIn.unavailable)), `${l}: credentials stays an error`);
+    }
+    assert.equal(VOX_MESSAGES.fr.Vox.auth.signIn.unavailable, "La connexion ouvre très bientôt.");
+    assert.equal(VOX_MESSAGES.en.Vox.auth.signIn.unavailable, "Sign-in opens very soon.");
+  }
+  console.log("  ✓ auth_unavailable: calm notices on /connexion and /inscription (returned or thrown), never the raw code");
+
   // ── 7. The header ─────────────────────────────────────────────────────────
   const signOut = async () => {};
   for (const l of VOX_LOCALES) {
@@ -529,10 +685,13 @@ async function main() {
         const out: string[] = [];
         if (/["'`]\/connexion\b|\/connexion["'`?]/.test(code) && !file.endsWith(path.join("components", "vox", "routes.ts"))) out.push(`${file}: a /connexion literal`);
         if (/voxHref\([^,]+,\s*["']login["']\)/.test(code)) out.push(`${file}: voxHref(…, "login") instead of SIGN_IN_PATH.vox`);
+        // #519: the vox sign-up path has ONE owner too, lib/auth/sign-in-path.ts signUpPath("vox", l).
+        if (/["'`]\/inscription\b|\/inscription["'`?]/.test(code) && !file.endsWith(path.join("components", "vox", "routes.ts"))) out.push(`${file}: an /inscription literal`);
+        if (/voxHref\([^,]+,\s*["']signup["']\)/.test(code)) out.push(`${file}: voxHref(…, "signup") instead of signUpPath("vox", …)`);
         return out;
       });
     const VOX_SOURCES = voxSources(ROOT);
-    assert.deepEqual(offenders(VOX_SOURCES), [], "the vox sign-in path is SIGN_IN_PATH.vox, written once (components/vox/routes.ts VOX_PATHS.login)");
+    assert.deepEqual(offenders(VOX_SOURCES), [], "the vox sign-in / sign-up paths are SIGN_IN_PATH.vox / signUpPath(\"vox\", …), written once (components/vox/routes.ts VOX_PATHS)");
     assert.ok(existsSync(path.join(VOX_APP, SIGN_IN_PATH.vox("fr").split("/")[2], "page.tsx")), "the sign-in route folder is SIGN_IN_PATH.vox's segment");
     for (const l of VOX_LOCALES) assert.equal(SIGN_IN_PATH.vox(l), `/${l}${VOX_PATHS.login}`);
     // Mutants: a literal or a voxHref(…, "login") is caught.
@@ -604,6 +763,61 @@ async function main() {
     const formSrc = readFileSync(path.join(ROOT, "components/vox/ResetPasswordForm.tsx"), "utf8");
     assert.ok(!/useSession|getSession|session\.user|\bemail\b/.test(formSrc.replace(/\/\/.*$/gm, "")), "reset form must not read the session or an e-mail");
     console.log("ok: reset page never assumes the link's owner");
+  }
+
+  // ── 8c. No REDIRECTING signIn / signOut anywhere in the vox tree (VP) ─────
+  // While AUTH_URL is set, a redirecting Auth.js signIn / signOut builds its
+  // Location on AUTH_URL's origin (aitamara.com): a vox visitor would land on
+  // reception. Every real call (imported from "@/auth" or "next-auth/react")
+  // must carry redirect: false and navigate to a vox path itself.
+  {
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
+    // The argument text of a call starting at index i (the "(" position), balanced.
+    const argsAt = (code: string, i: number) => {
+      let depth = 0;
+      for (let j = i; j < code.length; j++) {
+        if (code[j] === "(") depth++;
+        else if (code[j] === ")" && --depth === 0) return code.slice(i + 1, j);
+      }
+      return code.slice(i + 1);
+    };
+    const redirectingCalls = (files: { file: string; src: string }[]) =>
+      files.flatMap(({ file, src: s }) => {
+        const code = strip(s);
+        const imported = new Set<string>();
+        for (const m of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](?:@\/auth|next-auth\/react)["']/g)) {
+          for (const part of m[1].split(",")) {
+            const [name, alias] = part.trim().split(/\s+as\s+/);
+            if (name === "signIn" || name === "signOut") imported.add((alias ?? name).trim());
+          }
+        }
+        const out: string[] = [];
+        for (const fn of imported) {
+          for (const m of code.matchAll(new RegExp(`(?<![.\\w])${fn}\\(`, "g"))) {
+            const args = argsAt(code, (m.index ?? 0) + fn.length);
+            if (!/\bredirect\s*:\s*false\b/.test(args)) out.push(`${file}: ${fn}(${args.trim().slice(0, 60)}) without redirect: false`);
+          }
+        }
+        return out;
+      });
+    const VOX_TREE = voxSources(ROOT);
+    assert.deepEqual(redirectingCalls(VOX_TREE), [], "every vox signIn / signOut carries redirect: false (a redirecting one lands on AUTH_URL's origin)");
+    // The guard itself, on synthetic sources (it must catch each shape).
+    const bad = [
+      `import { signOut } from "@/auth";\nawait signOut();`,
+      `import { signOut } from "@/auth";\nawait signOut({ redirectTo: "/fr" });`,
+      `import { signIn } from "next-auth/react";\nsignIn("google", { callbackUrl: "/fr" });`,
+      `import { signIn as si } from "@/auth";\nawait si("credentials", { email, password });`,
+      `import { signIn } from "@/auth";\nawait signIn("credentials", { email, redirect: true });`,
+    ];
+    for (const src of bad) assert.equal(redirectingCalls([{ file: "x.ts", src }]).length, 1, `the guard catches: ${src.split("\n")[1]}`);
+    const ok = [
+      `import { signOut } from "@/auth";\nawait signOut({ redirect: false });`,
+      `import { signIn } from "@/auth";\nsignIn("credentials", { email, password, redirect: false });`,
+      `const deps = { signOut(): Promise<unknown> };\nawait deps.signOut();`,
+    ];
+    for (const src of ok) assert.equal(redirectingCalls([{ file: "x.ts", src }]).length, 0, `the guard allows: ${src.split("\n")[1]}`);
+    console.log("  ✓ no redirecting signIn / signOut in the vox tree (redirect: false everywhere; guard proven on 5 bad / 3 good shapes)");
   }
 
   console.log("vox-auth: all assertions passed");

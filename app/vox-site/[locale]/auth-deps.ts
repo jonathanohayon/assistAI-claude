@@ -1,5 +1,6 @@
 // V4: the real dependencies of the vox account pages (auth-render.tsx).
 // SERVER ONLY. Loaded on first use, like compte/account-source.ts.
+import { perHostAuth } from "@/lib/auth/site-auth";
 import { MINUTE_MS } from "@/lib/verification-limits/policy";
 
 import type { VoxAuthPageDeps } from "./auth-render";
@@ -30,5 +31,7 @@ export async function defaultVoxAuthPageDeps(): Promise<VoxAuthPageDeps> {
     },
     resetLinkMinutes: RESET_TOKEN_TTL_MINUTES,
     code: { digits: CODE_LENGTH, minutes: Math.round(CODE_TTL_MS / MINUTE_MS) },
+    // Google only when Auth.js runs per host (its callback on THIS vox host).
+    googleOnThisSite: perHostAuth(),
   };
 }

@@ -10,23 +10,10 @@ const NOINDEX_PATHS = [
   "/:locale(fr|en|he)/dashboard-preview/:path*",
 ];
 
-// The admin lives at /admin (no locale). A locale-prefixed /{fr,en,he}/admin
-// URL used to fall through next-intl into app/[locale] and answer 404, so it
-// is sent to the unprefixed path instead. next.config redirects run before the
-// proxy (proxy.ts) and before any render: the response is a bare 307 with a
-// Location header, and /admin's own gate (requireAdminPage) then decides
-// (signed out → /login, non-admin → /dashboard). `:path*` matches zero or more
-// whole segments, so /fr/admin and /fr/admin/a/b match but /fr/admin-foo,
-// /fr/admins, /fr/administration and /fr/dashboard/admin don't. The query
-// string is passed through by Next. Temporary (307, not 308): browsers cache a
-// 308 forever, and we may want /{locale}/admin to mean something else later.
-export const LOCALE_ADMIN_REDIRECTS = [
-  {
-    source: "/:locale(fr|en|he)/admin/:path*",
-    destination: "/admin/:path*",
-    permanent: false,
-  },
-] as const;
+// The locale-prefixed /{fr,en,he}/admin → /admin redirect lives in the proxy
+// (proxy.ts adminRoute), per site: a next.config redirect runs before the
+// proxy, on every host, and looped with the vox locale middleware
+// (/admin → /fr/admin → /admin …). Vox has no admin: it answers 404 there.
 
 const nextConfig: NextConfig = {
   // The app never uses next/image, so the Image Optimization API
@@ -36,9 +23,6 @@ const nextConfig: NextConfig = {
   // parameter (measured on a built app, every host). Guarded by
   // scripts/tests/image-optimizer-off.test.ts.
   images: { unoptimized: true },
-  async redirects() {
-    return LOCALE_ADMIN_REDIRECTS.map((r) => ({ ...r }));
-  },
   async headers() {
     return NOINDEX_PATHS.map((source) => ({
       source,

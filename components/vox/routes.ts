@@ -23,6 +23,9 @@ export const VOX_PATHS = {
   // that wins over [id]).
   agents: "/compte/agents",
   newAgent: "/compte/agents/nouveau",
+  // The account's billing page; the vox HYP payment return lands there too
+  // (lib/site-paths.ts accountBillingPath).
+  billing: "/compte/facturation",
   // V7: the call log and one call (behind the vox session).
   calls: "/compte/appels",
   // V9: the account's billing page (read-only while online payment is closed).

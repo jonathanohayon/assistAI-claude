@@ -16,17 +16,19 @@ import { Field, Input } from "./Field";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
 
-type Message =
+export type Message =
   | { tone: "error"; key: Exclude<VerifyOutcome, "ok"> | "bad_length" }
   | { tone: "error"; key: "cooldown"; seconds: number }
-  | { tone: "info"; key: "resent" };
+  | { tone: "info"; key: "resent" | "unavailable" };
 
-const resendMessage = (r: ResendOutcome): Message =>
+export const resendMessage = (r: ResendOutcome): Message =>
   r.kind === "sent"
     ? { tone: "info", key: "resent" }
-    : r.kind === "cooldown"
-      ? { tone: "error", key: "cooldown", seconds: r.seconds }
-      : { tone: "error", key: r.kind };
+    : r.kind === "unavailable"
+      ? { tone: "info", key: "unavailable" }
+      : r.kind === "cooldown"
+        ? { tone: "error", key: "cooldown", seconds: r.seconds }
+        : { tone: "error", key: r.kind };
 
 export function VerifyEmailForm({ locale, email, digits }: { locale: VoxLocale; email: string; digits: number }) {
   const t = useTranslations("Vox");
@@ -62,7 +64,7 @@ export function VerifyEmailForm({ locale, email, digits }: { locale: VoxLocale; 
     message === null
       ? null
       : message.tone === "info"
-        ? t("auth.verify.resent")
+        ? t(`auth.verify.${message.key}`)
         : message.key === "cooldown"
           ? t("auth.verify.errors.cooldown", { seconds: message.seconds })
           : t(`auth.verify.errors.${message.key}`, { digits });

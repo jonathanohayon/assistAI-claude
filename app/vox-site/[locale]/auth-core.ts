@@ -9,7 +9,7 @@
 //
 // Redirects are vox PATHS (relative), never an Auth.js URL: Auth.js is called
 // with redirect: false, so the browser lands on the page it was on's origin.
-import { safeVoxCallback, type VoxSignInState, type VoxSignUpState } from "@/components/vox/auth-state";
+import { AUTH_UNAVAILABLE, safeVoxCallback, SIGNUP_UNAVAILABLE, type VoxSignInState, type VoxSignUpState } from "@/components/vox/auth-state";
 import { isVoxLocale, type VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
@@ -37,6 +37,17 @@ export function voxLocaleOf(raw: unknown): VoxLocale {
 
 const emailOf = (fd: FormData) => String(fd.get("email") ?? "").trim().toLowerCase();
 
+/**
+ * A server refusal in the { ok: false, error: "<code>" } shape (returned or
+ * thrown), whatever wraps it; null otherwise. Read defensively: the exact
+ * carrier of "auth_unavailable" is the server's.
+ */
+function serverRefusal(x: unknown): string | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as { ok?: unknown; error?: unknown };
+  return o.ok === false && typeof o.error === "string" ? o.error : null;
+}
+
 /** Did Auth.js answer with an error URL instead of throwing (redirect: false)? */
 const isErrorUrl = (r: unknown) => typeof r === "string" && /[?&]error=/.test(r);
 
@@ -48,8 +59,10 @@ export async function voxSignIn(rawLocale: unknown, fd: FormData, deps: VoxAuthD
   if (!email || !password) return { error: "missing", email };
   try {
     const r = await deps.signIn(email, password);
+    if (serverRefusal(r) === AUTH_UNAVAILABLE) return { error: AUTH_UNAVAILABLE, email };
     if (isErrorUrl(r)) return { error: "credentials", email };
   } catch (e) {
+    if (serverRefusal(e) === AUTH_UNAVAILABLE) return { error: AUTH_UNAVAILABLE, email };
     const type = deps.authErrorType(e);
     if (type === null) throw e;
     // CredentialsSignin (and any other refusal of the credentials) is ONE
@@ -67,7 +80,10 @@ export async function voxSignUp(rawLocale: unknown, fd: FormData, deps: VoxSignU
   if ((await deps.site()) !== "vox") return { error: "generic", email };
   const outcome = await deps.signup({ email: fd.get("email"), password: fd.get("password"), locale, ip: await deps.ip() });
   if (!outcome.ok) {
-    const e = outcome.error;
+    // A string, so "signup_unavailable" type-checks whether or not
+    // SignupError already lists it (the server guard lands separately).
+    const e: string = outcome.error;
+    if (e === SIGNUP_UNAVAILABLE || e === AUTH_UNAVAILABLE) return { error: e, email };
     const known = e === "invalid" || e === "exists" || e === "exists_google" || e === "rate_limited";
     return { error: known ? e : "generic", email };
   }

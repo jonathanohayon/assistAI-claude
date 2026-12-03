@@ -6,7 +6,7 @@
 // LAUNCH GATE 5: no latency figure, no measured claim. The only durations
 // are the contract's limits (contract-facts.ts), labelled as limits.
 // Prices come from components/vox/pricing.ts only (formatted here).
-import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
 import { Band } from "./Band";
 import { Button, TextLink } from "./Button";
@@ -71,7 +71,7 @@ export function Hero({ locale, pricing }: { locale: VoxLocale; pricing: VoxPrici
           <div className="vx-hero__txt">
             <p className="vx-hero__lede">{t("hero.lede")}</p>
             <div className="vx-acts">
-              <Button href={voxHref(locale, "signup")}>{t("hero.cta")}</Button>
+              <Button href={signUpPath("vox", locale)}>{t("hero.cta")}</Button>
               <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("hero.contract")}</TextLink>
             </div>
             {pricing ? <p className="vx-note vx-hero__trial">{t("trial.hero", { ...pricing.trial })}</p> : null}
@@ -333,7 +333,7 @@ export function PricingShortSection({ locale, n, pricing, flush = true }: Props 
         <div className="vx-short">
           <p>{pricing ? t("pricingShort.text") : t("pricing.unavailable")}</p>
           <div className="vx-acts">
-            <Button href={voxHref(locale, "signup")}>{t("pricing.cta")}</Button>
+            <Button href={signUpPath("vox", locale)}>{t("pricing.cta")}</Button>
             <TextLink href={voxHref(locale, "pricing")}>{t("pricingShort.link")}</TextLink>
           </div>
         </div>
@@ -407,7 +407,7 @@ export function PricingSection({ locale, tabl, pricing, ordersOn }: { locale: Vo
             <p className="vx-note">{t("pricing.unavailable")}</p>
           )}
           <div className="vx-acts">
-            <Button href={voxHref(locale, "signup")}>{t("pricing.cta")}</Button>
+            <Button href={signUpPath("vox", locale)}>{t("pricing.cta")}</Button>
             <TextLink href={SIGN_IN_PATH.vox(locale)}>{t("pricing.login")}</TextLink>
           </div>
           {/* Activation while online payment is closed: today's billing words (DashboardBilling.checkoutClosed). */}
@@ -435,7 +435,7 @@ export function EndBand({ locale }: { locale: VoxLocale }) {
             </h2>
             <p>{t("end.text")}</p>
             <div className="vx-acts">
-              <Button href={voxHref(locale, "signup")} variant="signal" ground="ultramarine">
+              <Button href={signUpPath("vox", locale)} variant="signal" ground="ultramarine">
                 {t("end.cta")}
               </Button>
               <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("end.docs")}</TextLink>
