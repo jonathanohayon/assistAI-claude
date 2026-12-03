@@ -48,6 +48,7 @@ async function main() {
 
   for (const hosts of [undefined, HOSTS]) {
     process.env.SITE_PROXY_SECRET = SECRET;
+    process.env.APP_URL = "https://aitamara.example.com";
     if (hosts) process.env.SITE_HOSTS = hosts;
     else delete process.env.SITE_HOSTS;
     const label = hosts ? "SITE_HOSTS set, reception" : "SITE_HOSTS unset";
@@ -58,6 +59,35 @@ async function main() {
         assert.equal(pathOf(res.headers.get("location")), to);
       });
     }
+    // The EXACT Location: the PUBLIC origin, never the internal origin the
+    // request carries behind Railway's edge (http://localhost:8080 here). On
+    // main 3cebb44 it was "https://localhost/admin" (measured in prod by VP).
+    // The edge sends x-forwarded-proto: https (and the Host / x-forwarded-host
+    // of the public host).
+    for (const host of ["aitamara.example.com", "www.aitamara.example.com"]) {
+      for (const fwd of [{}, { "x-forwarded-host": host }] as Record<string, string>[]) {
+        for (const [from, to] of REDIRECTED) {
+          // SITE_HOSTS unset → APP_URL's origin (configured, trusted), never a header.
+          const expected = `https://aitamara.example.com${to}`;
+          await test(`${label}: ${host}${from}${"x-forwarded-host" in fwd ? " (x-forwarded-host)" : ""} → Location exactly ${expected}`, async () => {
+            const res = await call(from, host, { "x-forwarded-proto": "https", ...fwd });
+            assert.equal(res.status, 307);
+            assert.equal(res.headers.get("location"), expected);
+          });
+        }
+      }
+    }
+    // A FORGED Host / X-Forwarded-Host never reaches a Location (no open redirect).
+    for (const forged of [{ "x-forwarded-host": "evil.example" }, { "x-forwarded-host": "evil.example", "x-forwarded-proto": "http" }] as Record<string, string>[]) {
+      for (const host of ["aitamara.example.com", "evil.example"]) {
+        await test(`${label}: Host ${host} + forged ${JSON.stringify(forged)} → never evil.example`, async () => {
+          const res = await call("/fr/admin", host, forged);
+          const loc = res.headers.get("location") ?? "";
+          assert.doesNotMatch(loc, /evil\.example|localhost|:8080/, loc);
+          if (loc) assert.equal(loc, "https://aitamara.example.com/admin");
+        });
+      }
+    }
     for (const path of NOT_REDIRECTED) {
       await test(`${label}: ${path} → not sent to /admin`, async () => {
         const res = await call(path, "aitamara.example.com");
@@ -66,6 +96,18 @@ async function main() {
       });
     }
   }
+
+  // SITE_HOSTS and APP_URL both unset: no trusted origin → no redirect at all
+  // (never one built from a request header).
+  delete process.env.SITE_HOSTS;
+  delete process.env.APP_URL;
+  for (const extra of [{}, { "x-forwarded-host": "evil.example" }] as Record<string, string>[]) {
+    await test(`no SITE_HOSTS, no APP_URL ${JSON.stringify(extra)}: /fr/admin → no Location`, async () => {
+      const res = await call("/fr/admin", "evil.example", extra);
+      assert.equal(res.headers.get("location"), null);
+    });
+  }
+  process.env.APP_URL = "https://aitamara.example.com";
 
   // ── Vox: one 404, no redirect, no loop ─────────────────────────────────
   process.env.SITE_HOSTS = HOSTS;

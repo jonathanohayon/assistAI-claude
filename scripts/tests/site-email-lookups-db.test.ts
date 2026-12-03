@@ -31,6 +31,9 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
   throw new Error("refusing to run with provider env set");
 }
 process.env.DATABASE_URL = url;
+// Vox has its own (mock) sender: a vox sign-up / Google sign-up / reset is not
+// refused for want of one (that refusal: scripts/tests/signup-sender-db.test.ts).
+process.env.EMAIL_FROM_VOX = "Vox <noreply@vox.example.com>";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
