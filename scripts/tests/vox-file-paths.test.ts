@@ -33,7 +33,7 @@ async function main() {
   const { PUBLIC_FILES } = await import("../../lib/public-files");
   const call = (path: string, host: string, extra: Record<string, string> = {}) =>
     proxy(new NextRequest(`http://localhost:8080${path}`, { headers: { host, "accept-language": "en", ...extra } }));
-  const passesThrough = (res: Response) => res.status === 200 && !isRewrite(res) && res.headers.get("x-middleware-next") === "1";
+  const passesThrough = (res: Response) => res.status === 200 && !isRewrite(res as import("next/server").NextResponse) && res.headers.get("x-middleware-next") === "1";
 
   // The list equals public/ + the app-root metadata files.
   const appRoot = readdirSync(join(ROOT, "app")).filter((n) => /^(icon|apple-icon|favicon|robots|sitemap|manifest|opengraph-image|twitter-image)\./.test(n)).map((n) => `/${n}`);

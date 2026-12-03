@@ -20,7 +20,7 @@ async function main() {
   const req = (headers: Record<string, string>) => new NextRequest(URL_, { headers });
 
   // Vox (real Host) and vox through the relay: one bare 404, no Location.
-  for (const h of [
+  for (const h of <Record<string, string>[]>[
     { host: "vox.aitamara.example.com" },
     { host: "aitamara.example.com", "x-tamara-site-host": "vox.aitamara.example.com", "x-tamara-site-proxy-secret": SECRET },
     { host: "leads.aitamara.example.com" },

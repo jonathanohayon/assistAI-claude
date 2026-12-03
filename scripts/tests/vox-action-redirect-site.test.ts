@@ -36,7 +36,10 @@ async function main() {
     }
     return out;
   };
-  const rewriteOf = (res: Response) => (isRewrite(res) ? new URL(getRewrittenUrl(res) as string).pathname : null);
+  const rewriteOf = (res: Response) => {
+    const r = res as import("next/server").NextResponse;
+    return isRewrite(r) ? new URL(getRewrittenUrl(r) as string).pathname : null;
+  };
 
   for (const [label, first] of [
     ["vox host", { host: "vox.localhost:3970" }],
