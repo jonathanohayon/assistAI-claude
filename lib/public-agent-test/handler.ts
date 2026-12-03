@@ -8,7 +8,9 @@
 //
 // Request (JSON, at most 4 KB):  { url: string, language?: "fr" | "en" }
 // Responses (no-store):
-//   200 { ok: true, ms }                     the visitor's agent answered (ms = ITS time)
+//   200 { ok: true, ms, fitsVoice }          the visitor's agent answered (ms = ITS time) within
+//                                            the LEAD budget (2.5 s); fitsVoice = ms <= the voice
+//                                            budget (2 s, lib/tools/client-agent-budgets.ts)
 //   200 { ok: false, reason }                ClientAgentTestReason, never more
 //   400 { error: "invalid_body" }
 //   403 (empty body)                         Origin missing or not the vox site's own
@@ -42,6 +44,7 @@ import { checkAgentUrlShape, safeFetch, type Resolver, type Transport } from "@/
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import { isRelayed, relayedClientIp, resolveSite, siteHostMap, type SiteEnv } from "@/lib/site-resolve";
 import { siteOrigin } from "@/lib/sites";
+import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
 import { runPublicAgentTest, type ClientAgentTestResult, type TestFetch } from "@/lib/tools/client-agent-test";
 
 /** The switch: ONE reader. "on" (any case) turns the endpoint on; anything else = off. */
@@ -196,5 +199,7 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
     safeFetch(url, init, { ...opts, resolver: deps.resolver, transport: deps.transport });
   const result = await runPublicAgentTest({ url: body.url, language: body.language }, { fetch, now: deps.now });
   // Rebuilt field by field: nothing else from the run can reach the response.
-  return json(result.ok ? { ok: true, ms: result.ms } : { ok: false, reason: result.reason });
+  return json(
+    result.ok ? { ok: true, ms: result.ms, fitsVoice: result.ms <= CLIENT_AGENT_BUDGET_MS.voice } : { ok: false, reason: result.reason },
+  );
 }
