@@ -616,7 +616,9 @@
         "empty": {
           "title": "Aucun agent connecté",
           "body": "Connectez votre agent : il reçoit une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter.",
-          "help": "Lire l'aide"
+          "help": "Lire l'aide",
+          "bodyNoNumbers": "Connectez votre agent dès maintenant. Les numéros ouvrent bientôt : vous lui attribuerez le sien depuis Mes agents. L'aide explique ce que votre agent doit accepter.",
+          "bodyClosed": "Votre agent se connectera ici : il recevra une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter."
         },
         "deleted": "{name} est supprimé. Le numéro reste sur votre compte.",
         "deletedReleased": "{name} est supprimé. Son numéro est libéré.",
@@ -824,6 +826,26 @@
             "generic": "L'attribution du numéro a échoué. Réessayez."
           }
         }
+      }
+    },
+    "status": {
+      "notFound": {
+        "title": "Page introuvable · Vox Tamara",
+        "label": "Erreur 404",
+        "h1": "Cette page n'existe pas",
+        "lede": "L'adresse est peut-être mal tapée, ou la page n'est plus là.",
+        "home": "Retour à l'accueil",
+        "help": "Lire l'aide",
+        "signIn": "Connexion"
+      },
+      "error": {
+        "title": "Erreur · Vox Tamara",
+        "label": "Erreur",
+        "h1": "Cette page n'a pas pu s'afficher",
+        "lede": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+        "retry": "Réessayer",
+        "home": "Retour à l'accueil",
+        "help": "Lire l'aide"
       }
     }
   }

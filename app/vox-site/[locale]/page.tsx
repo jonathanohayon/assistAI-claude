@@ -12,7 +12,7 @@ import {
 
 import { requireVox } from "./guard";
 import { loadVoxPricing } from "./pricing-source";
-import { voxPageMetadata } from "./page-metadata";
+import { voxPublicPageMetadata } from "./page-metadata";
 
 // V2: the vox landing, C3's sections in C3's order (mockup vox-C3.html), each
 // in a SHORT version with a link: the full contract and time limits live on
@@ -25,7 +25,7 @@ import { voxPageMetadata } from "./page-metadata";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPageMetadata(t("meta.title"), t("meta.description"));
+  return voxPublicPageMetadata(t("meta.title"), t("meta.description"));
 }
 
 export default async function VoxHome({ params }: { params: Promise<{ locale: string }> }) {
