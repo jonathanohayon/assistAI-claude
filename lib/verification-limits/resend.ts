@@ -6,11 +6,18 @@
 // whether an account exists, so every limit runs BEFORE the account lookup and
 // all post-lookup outcomes collapse into the same 200:
 //   200 { ok: true }                                    accepted (sent, unknown address,
-//                                                       already verified, send failure)
+//                                                       already verified, send failure, and
+//                                                       a site that cannot send: see below)
 //   400 { ok: false, error: "invalid_email" }
 //   429 { ok: false, error: "cooldown", cooldownSeconds } 1 per 60 s per address
 //   429 { ok: false, error: "rate_limited" } + Retry-After  5/day/address or the hourly ceiling
 // Failures are logged server-side only.
+//
+// A site that cannot send its e-mails (vox with EMAIL_FROM_VOX unset, leads
+// with EMAIL_FROM_LEADS unset; lib/site-email.ts siteSignupSenderReady) is
+// answered the neutral 200 { ok: true } BEFORE anything else: no limiter
+// slot or cooldown consumed, no lookup, no code row, nothing sent; one admin
+// alert per site per day (the sign-up's key).
 //
 // Timing: the answer must not tell either, so the slow work for an existing
 // unverified account (code generation + bcrypt hash + the email send) runs OFF
@@ -21,6 +28,7 @@
 
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import { alertSignupSenderMissing, siteSignupSenderReady } from "@/lib/site-email";
 import type { Site } from "@/lib/sites";
 import {
   DAY_MS,
@@ -63,6 +71,8 @@ export interface ResendDeps {
   /** `site`: the account's site (SITE4: the e-mail's sender and brand). */
   send(to: string, code: string, locale: string | null, site: Site): Promise<VerificationSendResult>;
   log(ev: LogEvent): Promise<void>;
+  /** Can `site` send its e-mails? Default lib/site-email.ts siteSignupSenderReady (process.env). */
+  senderReady?(site: Site): boolean;
   /**
    * Runs `task` after the response is sent. Returns false when it could not be
    * scheduled (outside a request scope); the handler then runs it inline.
@@ -88,6 +98,10 @@ export async function handleResendVerification(body: unknown, deps: ResendDeps):
   const email = normaliseEmail(body && typeof body === "object" ? (body as { email?: unknown }).email : undefined);
   if (!isPlausibleEmail(email)) return fail("invalid_email", 400);
   const site = await deps.site();
+  if (site !== "reception" && !(deps.senderReady ?? siteSignupSenderReady)(site)) {
+    await alertSignupSenderMissing(site, "verification code resend");
+    return ACCEPTED;
+  }
   const key = addressLimiterKey(site, email);
 
   // Limits, in this order: a double tap does not burn a daily slot, and

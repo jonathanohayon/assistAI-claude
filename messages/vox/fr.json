@@ -84,7 +84,8 @@
           "exists_google": "Cette adresse est liée à un compte Google. Utilisez « Continuer avec Google ».",
           "rate_limited": "Trop de comptes créés depuis cette connexion. Réessayez dans une heure.",
           "generic": "La création du compte n'a pas abouti. Réessayez dans un instant."
-        }
+        },
+        "unavailable": "Les inscriptions ouvrent très bientôt."
       },
       "forgot": {
         "h1": "Mot de passe oublié",
@@ -121,6 +122,7 @@
         "pending": "Vérification…",
         "resend": "Renvoyer le code",
         "resent": "Un nouveau code vous a été envoyé.",
+        "unavailable": "Nous ne pouvons pas envoyer de code pour le moment. Réessayez un peu plus tard.",
         "expires": "Le code est valable {minutes} minutes. Pensez à vérifier vos indésirables.",
         "errors": {
           "bad_length": "Le code fait {digits} chiffres.",

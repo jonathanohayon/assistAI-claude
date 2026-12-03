@@ -6,9 +6,12 @@ import { renewSession } from "./lib/auth/session-renewal";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
 import { SIGN_IN_PATH, voxSignInLocale } from "./lib/auth/sign-in-path";
 import { siteOrigin, type Site } from "./lib/sites";
+import { siteAppUrl } from "./lib/site-url";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
-import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
+import { isServedFilePath } from "./lib/public-files";
+import { noteRelayRefused, relayRefusedInit } from "./lib/relay-refusal";
+import { isRelayed, relayClaimInvalid, resolveSite, siteHostMap, SITE_REQUEST_HEADER, stampInternalSite, type ResolvedSite } from "./lib/site-resolve";
 
 const intlMiddleware = createMiddleware(routing);
 // SITE3: Vox Tamara speaks French and English only (Hebrew later): its
@@ -94,11 +97,20 @@ function downstreamHeaders(request: NextRequest, resolved: ResolvedSite): Header
   const headers = new Headers(request.headers);
   headers.delete(SITE_REQUEST_HEADER);
   headers.set(SITE_REQUEST_HEADER, resolved.site);
+  carrySite(headers, resolved);
   if (resolved.host) {
     headers.set("x-forwarded-host", resolved.host);
     headers.set("x-forwarded-proto", "https");
   }
   return headers;
+}
+
+// The resolved host, sealed, rides on every forwarded request, so Next's own
+// internal fetch after a server-action redirect (to its private origin,
+// http://localhost:<port>) resolves to the SAME site, never to reception
+// (lib/site-resolve.ts stampInternalSite).
+function carrySite(headers: Headers, resolved: ResolvedSite): void {
+  stampInternalSite(headers, resolved);
 }
 
 // ─── SITE5: host routing ────────────────────────────────────────────────
@@ -188,6 +200,60 @@ function notFound() {
   return applySecurityHeaders(new NextResponse(null, { status: 404 }));
 }
 
+// The admin lives at /admin (no locale), on reception only. A locale-prefixed
+// /{fr,en,he}/admin[/…] is sent (307, query kept) to /admin[/…]; /admin's own
+// gate then decides. On the VOX site there is no admin: /admin and
+// /<locale>/admin[/…] answer ONE 404 (the vox locale middleware used to send
+// /admin → /fr/admin and the old next.config redirect /fr/admin → /admin:
+// a loop). `/fr/admin-foo`, `/fr/admins`, `/fr/dashboard/admin` never match.
+// Case-insensitive, as next.config redirects were. Temporary (307): a 308 is
+// cached forever.
+const LOCALE_ADMIN_PATH = /^\/(fr|en|he)\/admin(\/.*)?$/i;
+const ADMIN_PATH = /^\/admin(\/.*)?$/i;
+/**
+ * The TRUSTED public origin for a proxy-built redirect: the resolved site's
+ * canonical origin when SITE_HOSTS is set (www → the apex), else APP_URL's
+ * origin (siteAppUrl). NEVER a request header (Host / X-Forwarded-Host are client-sendable:
+ * a forged one would make an open redirect). null when neither is configured
+ * (no redirect then).
+ */
+function publicOrigin(resolved: ResolvedSite): string | null {
+  if (resolved.origin) return resolved.origin;
+  try {
+    // lib/site-url.ts is the one APP_URL reader (site4-links-guard).
+    const u = new URL(siteAppUrl(resolved.site) ?? "");
+    return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse | null {
+  const { pathname, search } = request.nextUrl;
+  if (resolved.site === "vox") {
+    return ADMIN_PATH.test(pathname) || LOCALE_ADMIN_PATH.test(pathname) ? notFound() : null;
+  }
+  const m = LOCALE_ADMIN_PATH.exec(pathname);
+  if (!m) return null;
+  // The PUBLIC origin, never request.url: behind Railway's edge request.url is
+  // the INTERNAL origin (http://localhost:8080), and a Location built from it
+  // sent the visitor to https://localhost/admin (#513, measured in prod). A
+  // relative Location is not an option here: Next's proxy adapter parses
+  // Location as an absolute URL (500 on a production build).
+  const origin = publicOrigin(resolved);
+  if (!origin) return null;
+  return applySecurityHeaders(NextResponse.redirect(`${origin}/admin${m[2] ?? ""}${search}`, 307));
+}
+
+// On the VOX site, a path that looks like a file (/fr/x.png, /fr/robots.txt,
+// /x.txt) but is not a real public file (lib/public-files.ts) answers a plain
+// 404: it never falls through to reception's [locale] tree (and its
+// not-found page). Real files and /_next/* are served as before.
+function voxFileRoute(pathname: string, resolved: ResolvedSite): NextResponse | null {
+  if (resolved.site !== "vox" || !FILE_PATH.test(pathname)) return null;
+  return isServedFilePath(pathname) ? null : notFound();
+}
+
 // SITE7: the password-reset page (a live token in its URL fragment) gets
 // Referrer-Policy: no-referrer and a CSP with no third-party script, on
 // every response for its PUBLIC paths (lib/password-reset/policy.ts
@@ -211,15 +277,32 @@ function notFound() {
 // sees, so 1 h is an IDLE limit. A request without a session cookie returns
 // before any session read. The site headers below are set after it, as
 // before.
+//
+// A request that claims the vox relay with a wrong or missing secret (or a
+// secret without a relayed host) while SITE_PROXY_SECRET is set is answered
+// 421 Misdirected Request, empty and no-store, FIRST: no session read, no
+// rewrite, no redirect, no page. One admin alert per day
+// (lib/relay-refusal.ts). SITE_PROXY_SECRET unset → never (today).
 export default async function middleware(request: NextRequest) {
+  if (relayClaimInvalid(request.headers)) {
+    void noteRelayRefused();
+    return applySecurityHeaders(new NextResponse(null, relayRefusedInit()));
+  }
   const response = await renewSession(request, () => downstreamHeaders(request, resolveSite(request.headers)), route(request));
   if (resolveSite(request.headers).site === "vox") {
     for (const [k, v] of Object.entries(VOX_PAGE_HEADERS)) response.headers.set(k, v);
+    dropIntlLink(response);
   }
   if (isResetPagePath(request.nextUrl.pathname)) {
     for (const [k, v] of Object.entries(RESET_PAGE_HEADERS)) response.headers.set(k, v);
   }
   return response;
+}
+
+// next-intl's `Link` header lists the hreflang alternates of the RECEPTION
+// locales: a vox response never carries it (rewrite, redirect, 404, any).
+function dropIntlLink(response: Response): void {
+  response.headers.delete("link");
 }
 
 function route(request: NextRequest): NextResponse {
@@ -232,6 +315,10 @@ function route(request: NextRequest): NextResponse {
   // no dashboard), before any redirect or rewrite. Reception and vox never
   // reach this line with a closed verdict (lib/sites-live.ts siteOpen).
   if (!siteOpen(resolved.site)) return notFound();
+  const admin = adminRoute(request, resolved);
+  if (admin) return admin;
+  const file = voxFileRoute(pathname, resolved);
+  if (file) return file;
   const moved = site5Redirect(request, resolved);
   if (moved) return moved;
   const headers = downstreamHeaders(request, resolved);

@@ -6,13 +6,14 @@
 import { and, eq } from "drizzle-orm";
 
 import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
-import { signInPath } from "@/lib/auth/sign-in-path";
+import { signInPath, signUpPath } from "@/lib/auth/sign-in-path";
 import { provisionTenant } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { parseDoor } from "@/lib/door";
 import { logEvent } from "@/lib/logger";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
+import { alertSignupSenderMissing, siteSignupSenderReady } from "@/lib/site-email";
 import type { Site } from "@/lib/sites";
 import { movedDoorSignupUrl, siteOpen } from "@/lib/sites-live";
 
@@ -30,7 +31,7 @@ export async function googleSignIn(
   { account, profile }: { account?: { provider?: string } | null; profile?: { email?: string | null; name?: string | null } | null },
   cookieStore: SignupCookieStore,
   /** Test seam: the site of this sign-in (default currentSite). */
-  opts: { site?: () => Promise<Site> } = {},
+  opts: { site?: () => Promise<Site>; senderReady?: (site: Site) => boolean } = {},
 ): Promise<boolean | string> {
   if (account?.provider !== "google") return true;
 
@@ -117,6 +118,15 @@ export async function googleSignIn(
       userId: existing.id,
     });
     return true;
+  }
+
+  // A site that cannot send its account e-mails (vox with EMAIL_FROM_VOX
+  // unset, leads with EMAIL_FROM_LEADS unset) creates no account: no session,
+  // sent back to THIS site's sign-up page with a notice (a relative path, as
+  // the "exists" notice). An existing account above still signs in.
+  if (site !== "reception" && !(opts.senderReady ?? siteSignupSenderReady)(site)) {
+    await alertSignupSenderMissing(site, "sign-up");
+    return `${signUpPath(site, locale)}?notice=signup_unavailable`;
   }
 
   // SITE11 (VP): a NEW account through a door whose site is live is never

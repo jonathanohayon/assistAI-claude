@@ -119,7 +119,9 @@ export async function requestReset(email: string, deps: { fetch: VoxFetch }): Pr
 }
 
 export function forgotOutcome(status: number, body: Record<string, unknown>): ForgotOutcome {
-  if (status === 200) return "sent";
+  // 503: the sender is not configured (the server guard). Still the neutral
+  // sentence: the page never says whether, or why, nothing was sent.
+  if (status === 200 || status === 503) return "sent";
   if (status === 429) return "rate_limited";
   if (status === 400 && body.error === "invalid_email") return "invalid_email";
   return "generic";
@@ -147,7 +149,10 @@ export async function verifyCode(email: string, code: string, deps: { fetch: Vox
   }
 }
 
-export type ResendOutcome = { kind: "sent" } | { kind: "cooldown"; seconds: number } | { kind: "rate_limited" } | { kind: "generic" };
+// "unavailable": the code was not sent (a refused / unconfigured sender, a
+// 503, any non-ok answer, the network): a calm "try a little later", never
+// an error, never an automatic retry.
+export type ResendOutcome = { kind: "sent" } | { kind: "cooldown"; seconds: number } | { kind: "rate_limited" } | { kind: "unavailable" };
 
 export async function resendCode(email: string, deps: { fetch: VoxFetch }): Promise<ResendOutcome> {
   try {
@@ -164,8 +169,8 @@ export async function resendCode(email: string, deps: { fetch: VoxFetch }): Prom
       return { kind: "cooldown", seconds: Number.isFinite(s) && s > 0 ? Math.ceil(s) : 60 };
     }
     if (res.status === 429 || body.error === "rate_limited") return { kind: "rate_limited" };
-    return { kind: "generic" };
+    return { kind: "unavailable" };
   } catch {
-    return { kind: "generic" };
+    return { kind: "unavailable" };
   }
 }
