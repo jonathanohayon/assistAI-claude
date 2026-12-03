@@ -6,6 +6,7 @@ import { renewSession } from "./lib/auth/session-renewal";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
 import { SIGN_IN_PATH, voxSignInLocale } from "./lib/auth/sign-in-path";
 import { siteOrigin, type Site } from "./lib/sites";
+import { siteAppUrl } from "./lib/site-url";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
 import { isServedFilePath } from "./lib/public-files";
@@ -209,6 +210,24 @@ function notFound() {
 // cached forever.
 const LOCALE_ADMIN_PATH = /^\/(fr|en|he)\/admin(\/.*)?$/i;
 const ADMIN_PATH = /^\/admin(\/.*)?$/i;
+/**
+ * The TRUSTED public origin for a proxy-built redirect: the resolved site's
+ * canonical origin when SITE_HOSTS is set (www → the apex), else APP_URL's
+ * origin (siteAppUrl). NEVER a request header (Host / X-Forwarded-Host are client-sendable:
+ * a forged one would make an open redirect). null when neither is configured
+ * (no redirect then).
+ */
+function publicOrigin(resolved: ResolvedSite): string | null {
+  if (resolved.origin) return resolved.origin;
+  try {
+    // lib/site-url.ts is the one APP_URL reader (site4-links-guard).
+    const u = new URL(siteAppUrl(resolved.site) ?? "");
+    return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse | null {
   const { pathname, search } = request.nextUrl;
   if (resolved.site === "vox") {
@@ -216,8 +235,14 @@ function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse 
   }
   const m = LOCALE_ADMIN_PATH.exec(pathname);
   if (!m) return null;
-  const target = new URL(`/admin${m[2] ?? ""}${search}`, request.url);
-  return applySecurityHeaders(stripLocationPort(NextResponse.redirect(target, 307)));
+  // The PUBLIC origin, never request.url: behind Railway's edge request.url is
+  // the INTERNAL origin (http://localhost:8080), and a Location built from it
+  // sent the visitor to https://localhost/admin (#513, measured in prod). A
+  // relative Location is not an option here: Next's proxy adapter parses
+  // Location as an absolute URL (500 on a production build).
+  const origin = publicOrigin(resolved);
+  if (!origin) return null;
+  return applySecurityHeaders(NextResponse.redirect(`${origin}/admin${m[2] ?? ""}${search}`, 307));
 }
 
 // On the VOX site, a path that looks like a file (/fr/x.png, /fr/robots.txt,
