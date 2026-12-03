@@ -106,7 +106,7 @@ async function main() {
 
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const ADMIN = id(900);
-  const T = { existing: id(1), addressOff: id(2), onEmpty: id(3), on: id(4), failing: id(5), noName: id(6), store: id(7) };
+  const T = { existing: id(1), addressOff: id(2), onEmpty: id(3), on: id(4), failing: id(5), noName: id(6), store: id(7), message: id(8) };
   await exec(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${ADMIN}, 'admin@example.com', 'x', 'admin')`);
   for (const [k, u] of Object.entries(T)) {
     await exec(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${u}, ${`${k}@example.com`}, 'x', 'user')`);
@@ -184,7 +184,7 @@ async function main() {
   // ── 3. /api/calls/end, this route vs main's ───────────────────────────
   await exec(sql`UPDATE agent_configs SET owner_recap_email = 'owner@example.com' WHERE user_id = ${T.addressOff}`);
   await exec(sql`UPDATE agent_configs SET owner_recap_email_enabled = true WHERE user_id = ${T.onEmpty}`);
-  for (const u of [T.on, T.failing, T.noName]) {
+  for (const u of [T.on, T.failing, T.noName, T.message]) {
     await exec(sql`UPDATE agent_configs SET owner_recap_email = 'owner@example.com', owner_recap_email_enabled = true WHERE user_id = ${u}`);
   }
   const transcript = [
@@ -261,6 +261,45 @@ async function main() {
   assert.ok(!dump.includes("owner@example.com"), "no recipient address in the failure event");
   assert.ok(!dump.includes("haircut") && !dump.includes("Dana"), "no recap body in the failure event");
 
+  // ── 3b. A dictated message: quoted word for word by the code ─────────
+  // The model output is mocked: owner_message + caller_first_name. The
+  // email carries the whole message; the WhatsApp recap (sender injected,
+  // never sent) quotes it too, the caller's number last.
+  const { ownerRecapWhatsAppDeps } = await import("../../lib/owner-recap-whatsapp");
+  const waBodies: string[] = [];
+  ownerRecapWhatsAppDeps.send = async (opts) => {
+    waBodies.push(opts.body);
+    return { ok: true, sid: `SMmock${waBodies.length}` };
+  };
+  const WORDS = "Please tell the manager the Thursday delivery moves to Friday morning, thanks.";
+  Object.assign(SUMMARY, { owner_message: WORDS, caller_first_name: "Dana" });
+  const sendsBefore = sends.length;
+  const m = await post(mine, T.message);
+  await settle();
+  assert.equal(m.status, 200);
+  assert.equal(sends.length, sendsBefore + 1, "one email");
+  // The message comes FIRST: the quote, the caller's number, the model's recap.
+  const mailOpts = sends.at(-1)![1] as { forOwner: string; fromNumber: string; businessName: string; ownerMessage?: unknown };
+  assert.equal(mailOpts.forOwner, SUMMARY.for_owner, "the model's recap is passed untouched");
+  assert.deepEqual(mailOpts.ownerMessage, { text: WORDS, firstName: "Dana" }, "the email gets the message");
+  const { renderOwnerRecapEmail } = await import("../../lib/owner-recap-email");
+  const en = (JSON.parse(readFileSync(path.join(root, "messages/en.json"), "utf8")) as { Email: { ownerRecap: Record<string, string> } }).Email.ownerRecap;
+  const tEn = (key: string, vars?: Record<string, string>) => en[key]!.replace(/\{(\w+)\}/g, (_, k: string) => vars?.[k] ?? `{${k}}`);
+  const mail = renderOwnerRecapEmail({ locale: "en", ...(mailOpts as { forOwner: string; fromNumber: string; businessName: string }), ownerMessage: mailOpts.ownerMessage as { text: string; firstName: string } }, tEn);
+  const { ltrIsolate } = await import("../../lib/phone-utils");
+  assert.equal(
+    mail.text,
+    `${tEn("heading")}\n\nMessage from Dana: "${WORDS}"\n\n${tEn("caller", { number: ltrIsolate("+15550100001") })}\n\n${SUMMARY.for_owner}\n\n— Demo Salon`,
+    "email: message → number → recap, nothing cut",
+  );
+  assert.equal(waBodies.length, 1, "one WhatsApp recap");
+  assert.equal(
+    waBodies[0],
+    `${tEn("heading")}\n\nMessage from Dana: "${WORDS}"\n\n— ${ltrIsolate("+15550100001")}\n\n${SUMMARY.for_owner}`,
+    "WhatsApp: message → number → recap",
+  );
+  Object.assign(SUMMARY, { owner_message: undefined, caller_first_name: undefined });
+
   // ── 4. Worker-facing payloads never carry the address or the switch ───
   await exec(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${T.on}, '+15550100010')`);
   const configGET = (await import("../../app/api/agent/config/route")).GET;
@@ -278,6 +317,8 @@ async function main() {
     assert.equal(res.status, 200, `${label}: served`);
     assert.ok(text.includes('"instructions"'), `${label}: a real config payload`);
     assert.ok(!text.includes("ownerRecapEmail") && !text.includes("owner@example.com"), `${label}: no owner recap email field or address`);
+    // The owner has a channel (WhatsApp number + recap email): the one flag.
+    assert.equal(text.match(/"hasOwnerChannel":true,/g)?.length, 1, `${label}: hasOwnerChannel true, once`);
   }
 
   console.log("ALL OWNER-RECAP-EMAIL DB TESTS PASSED");

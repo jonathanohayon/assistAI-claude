@@ -151,6 +151,82 @@ async function main() {
   }
   console.log("ok: a session is refused on another host (jwt callback reads (id, site) → no row)");
 
+  // ── Auth pinned to reception (AUTH_URL set: prod until ops stage 2) ────
+  // lib/auth/site-auth.ts siteAuthAvailable: on vox no sign-in route runs and
+  // no Google flow starts (it would run on reception and create a RECEPTION
+  // account); the credentials server action with redirect: false (V4) still
+  // signs the vox account in, on vox. Reception: unchanged.
+  {
+    process.env.AUTH_URL = "https://aitamara.example.com";
+    const { signIn: actionSignIn } = await import("../../auth");
+    const { googleSignIn } = await import("../../lib/auth/google-sign-in");
+    const { AUTH_UNAVAILABLE } = await import("../../lib/auth/site-auth");
+    const g2 = globalThis as { __site3Headers?: Headers; __site3CookieSets?: { name: string; value: string; options?: Record<string, unknown> }[] };
+    const rowsOf = (r: unknown) => (Array.isArray(r) ? r : (r as { rows: unknown[] }).rows) as Record<string, unknown>[];
+    const countUsers = async () => Number(rowsOf(await db.execute(sql`SELECT count(*)::int AS n FROM users`))[0].n);
+    const before = await countUsers();
+    for (const [label, host, extra] of [
+      ["vox (real Host)", "vox.aitamara.example.com", {}],
+      ["vox (relay)", "aitamara.example.com", RELAY],
+    ] as const) {
+      const csrf = await call("GET", "/csrf", host, extra);
+      const { csrfToken } = (await csrf.json()) as { csrfToken: string };
+      const cookie = pairs(csrf).join("; ");
+      for (const res of [
+        await call("POST", "/signin/google", host, { ...extra, cookie }, new URLSearchParams({ csrfToken, callbackUrl: "/compte/agents" }).toString()),
+        await call("GET", "/signin/google", host, { ...extra, cookie }),
+        await call("POST", "/callback/credentials", host, { ...extra, cookie }, new URLSearchParams({ csrfToken, email: "both@example.com", password: Q, callbackUrl: "/compte/agents" }).toString()),
+      ]) {
+        assert.equal(res.status, 404, `${label} pinned: a sign-in route → 404`);
+        assert.equal(res.headers.get("location"), null, `${label} pinned: no Location`);
+        assert.deepEqual(pairs(res), [], `${label} pinned: no cookie`);
+      }
+
+      // The server actions (auth.ts signIn), driven with this request's headers.
+      g2.__site3Headers = new Headers({ host, ...extra, "x-forwarded-proto": "https" });
+      g2.__site3CookieSets = [];
+      try {
+        assert.deepEqual(await actionSignIn("google", { redirectTo: "/compte/agents" }), AUTH_UNAVAILABLE, `${label} pinned: signIn("google") → auth_unavailable`);
+        assert.equal(g2.__site3CookieSets.length, 0, `${label} pinned: the refused Google start sets no cookie`);
+        // MEASURED (a): credentials, redirect: false. Auth.js computes its URL on
+        // AUTH_URL's origin, but nothing redirects there; the session cookie is
+        // host-only (no Domain) and belongs to the VOX account.
+        const computed = (await actionSignIn("credentials", { email: "both@example.com", password: Q, redirect: false })) as string;
+        assert.equal(new URL(computed).origin, "https://aitamara.example.com", `${label} pinned: the (unused) URL Auth.js computes is on AUTH_URL`);
+        const session = g2.__site3CookieSets.find((c) => c.name === SESSION);
+        assert.ok(session, `${label} pinned: credentials (redirect: false) sets the session`);
+        assert.equal(session.options?.domain, undefined, `${label} pinned: host-only session cookie`);
+        g2.__site3Headers = undefined;
+        assert.equal((await sessionOn(host, extra, session.value)).userId, V_BOTH, `${label} pinned: the session is the vox account's`);
+        g2.__site3Headers = new Headers({ host, ...extra, "x-forwarded-proto": "https" });
+        assert.deepEqual(
+          await actionSignIn("credentials", { email: "both@example.com", password: Q, redirectTo: "/compte/agents" }),
+          AUTH_UNAVAILABLE,
+          `${label} pinned: a REDIRECTING credentials signIn (Location on AUTH_URL) → auth_unavailable`,
+        );
+        // google-sign-in.ts, the second line (the real currentSite() = vox).
+        const store = { get: () => undefined, delete: () => undefined };
+        assert.equal(
+          await googleSignIn({ account: { provider: "google" }, profile: { email: "pinned-new@example.com", name: "N" } }, store, { senderReady: () => true }),
+          false,
+          `${label} pinned: the Google callback refuses`,
+        );
+      } finally {
+        g2.__site3Headers = undefined;
+        g2.__site3CookieSets = undefined;
+      }
+    }
+    assert.equal(await countUsers(), before, "pinned: no users row written on vox");
+    const none = rowsOf(await db.execute(sql`SELECT id FROM users WHERE lower(email) = 'pinned-new@example.com'`));
+    assert.equal(none.length, 0, "pinned: no account for the Google e-mail, on any site");
+    // Reception, pinned: as today.
+    const rPinned = await signIn("aitamara.example.com", {}, "both@example.com", P);
+    assert.equal(rPinned.location, "https://aitamara.example.com/dashboard", "reception pinned: signs in, unchanged");
+    assert.ok(rPinned.session, "reception pinned: a session cookie");
+    delete process.env.AUTH_URL;
+    console.log("ok: auth pinned to reception: no vox sign-in route / Google start / provisioning; credentials (redirect: false) stays on vox");
+  }
+
   console.log("site3-auth-db: ok");
   process.exit(0);
 }
