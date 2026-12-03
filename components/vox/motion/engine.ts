@@ -20,11 +20,14 @@ import {
   cursorFrames,
   DRAW_X,
   DRAW_Y,
+  ENGINE_CSS_TOKENS,
   FADE_IN,
   holdFrames,
   limitPlan,
   pathPlan,
+  PULSE_W,
   pulseFrames,
+  pulseShare,
   railProgress,
   readMotionTokens,
   revealPlan,
@@ -288,13 +291,16 @@ function runSession(win: MotionWindow): (() => void) | null {
   for (const path of all("[data-vx-path]")) {
     const stages = all("[data-vx-stage]", path);
     const plan = pathPlan(stages.length, t);
-    const dir: 1 | -1 = win.getComputedStyle(path).direction === "rtl" ? -1 : 1;
+    const pathStyle = win.getComputedStyle(path);
+    const dir: 1 | -1 = pathStyle.direction === "rtl" ? -1 : 1;
+    // The pulse's width (a share of its wire) is the CSS token: unusable → no pulse (numbers still tick).
+    const share = pulseShare(pathStyle.getPropertyValue(PULSE_W));
     const opts = { duration: plan.cycle, iterations: Infinity, easing: "linear" } as const;
     const anims: Animation[] = [];
     stages.forEach((s, i) => {
       const pulse = s.querySelector("[data-vx-pulse]");
       const n = s.querySelector("[data-vx-n]");
-      if (pulse) anims.push(vxAnimate(pulse, pulseFrames(plan.windows[i], dir), opts));
+      if (pulse && share !== null) anims.push(vxAnimate(pulse, pulseFrames(plan.windows[i], dir, share), opts));
       if (n) anims.push(vxAnimate(n, tickFrames(plan.windows[i].end, plan.windows[i].end - plan.windows[i].start), opts));
     });
     addPart(animParts(path, anims));
@@ -388,8 +394,8 @@ function waveDrawer(win: MotionWindow, canvas: HTMLCanvasElement, holdFrom: numb
   };
   const style = () => win.getComputedStyle(canvas);
   // Colour and bar geometry come from the role / size tokens (no literal here).
-  const ink = () => style().getPropertyValue("--vx-on-signal").trim();
-  const geometry = () => wavePitch(style().getPropertyValue("--vx-bar-w"), style().getPropertyValue("--vx-border-hair-w"));
+  const ink = () => style().getPropertyValue(ENGINE_CSS_TOKENS.ink).trim();
+  const geometry = () => wavePitch(style().getPropertyValue(ENGINE_CSS_TOKENS.barW), style().getPropertyValue(ENGINE_CSS_TOKENS.hairW));
   const draw = () => {
     if (!W || !H) return;
     ctx.clearRect(0, 0, W, H);

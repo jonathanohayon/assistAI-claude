@@ -202,7 +202,12 @@
   --vx-motion-ease-in-out: cubic-bezier(0.5, 0, 0.2, 1);
   --vx-motion-rise: 0.5em; /* how far a revealed line rises */
   --vx-progress-h: 3px; /* the scroll progress rule */
-  --vx-pulse-w: 25%; /* the signal path's pulse, of its wire (pulseFrames travels -100% → 400%) */
+  /* the signal path's pulse (J2, VP note: visible on a phone): a short bright
+     head with a soft tail, as wide as --vx-pulse-w of its wire (the engine
+     reads it to travel the whole wire), --vx-pulse-h thick, over the rule */
+  --vx-pulse-w: 40%;
+  --vx-pulse-h: 6px;
+  --vx-pulse-tail: linear-gradient(to right, transparent, var(--vx-signal) 70%);
   /* 5 notes: transform-origin has no logical keyword */
   --vx-origin-start: left;
   /* 44 px touch floor (v1 decision 12) */
@@ -210,6 +215,8 @@
 }
 :root:dir(rtl) {
   --vx-origin-start: right;
+  /* the pulse travels right to left: its bright head is on the left */
+  --vx-pulse-tail: linear-gradient(to left, transparent, var(--vx-signal) 70%);
 }
 /* 3.3: one breakpoint, 900 px */
 @media (min-width: 56.25rem) {
@@ -3509,16 +3516,17 @@
   .vx-path__wire {
     position: absolute;
     inset-inline: 0;
-    inset-block-start: calc(-1 * var(--vx-border-heavy-w));
-    height: var(--vx-border-heavy-w);
+    inset-block-start: calc(-0.5 * var(--vx-pulse-h));
+    height: var(--vx-pulse-h);
     overflow: hidden;
+    pointer-events: none;
   }
   .vx-path__pulse {
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
     width: var(--vx-pulse-w);
-    background: var(--vx-signal);
+    background: var(--vx-pulse-tail);
     opacity: 0;
   }
   /* the limits figure: the canvas and the cursor are laid OVER the track

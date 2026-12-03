@@ -48,6 +48,7 @@ import {
   parseMs,
   pathPlan,
   pulseFrames,
+  pulseShare,
   railProgress,
   readMotionTokens,
   revealPlan,
@@ -187,6 +188,18 @@ async function main() {
       assert.ok(f.some((x) => x.transform === `translateX(${dir * 400}%)`), "travels the whole wire, in the page's direction");
     }
   }
+  // The pulse's width is the CSS token: it leaves the wire fully, whatever its share (VP note: longer, thicker pulse).
+  assert.equal(pulseShare(TOKENS["--vx-pulse-w"]), 0.4, "--vx-pulse-w = 40%");
+  assert.equal(pulseShare(".4%"), 0.004);
+  for (const bad of ["", "0%", "140%", "40px", "auto"]) assert.equal(pulseShare(bad), null, `unusable pulse width: ${bad}`);
+  assert.ok(pulseFrames(p6.windows[0], 1, 0.4).some((x) => x.transform === "translateX(250%)"), "a 40% pulse travels to 250% of itself");
+  assert.ok(pulseFrames(p6.windows[0], -1, 0.4).some((x) => x.transform === "translateX(-250%)"));
+  // its look: a soft tail to a bright head, thicker than the rule, all tokens; the head follows the direction
+  assert.match(css, /\.vx-path__pulse \{[^}]*background: var\(--vx-pulse-tail\);/);
+  assert.match(css, /\.vx-path__wire \{[^}]*height: var\(--vx-pulse-h\);/);
+  assert.match(TOKENS["--vx-pulse-tail"], /^linear-gradient\(to right, transparent, var\(--vx-signal\)/);
+  assert.match(tokenBlock(css, ":root:dir(rtl)")["--vx-pulse-tail"], /^linear-gradient\(to left, transparent, var\(--vx-signal\)/);
+  assert.ok(parseFloat(TOKENS["--vx-pulse-h"]) > parseFloat(TOKENS["--vx-border-heavy-w"]), "thicker than the heavy rule");
   const tick = tickFrames(0.5, 0.1, "scaleY");
   assert.deepEqual(tick.map((x) => x.offset), [0, 0.4, 0.5, 0.6, 1]);
   assert.equal(tick[2].transform, "scaleY(1.3)");

@@ -139,15 +139,40 @@ export function pathPlan(n: number, t: Pick<MotionTokens, "step" | "rest">): { c
   return { cycle, windows: Array.from({ length: n }, (_, i) => ({ start: (i * t.step) / cycle, end: ((i + 1) * t.step) / cycle })) };
 }
 
-/** Pulse travelling along a wire during its window: a segment a quarter of the wire wide (CSS). */
-export function pulseFrames(w: Window, dir: 1 | -1): Frame[] {
-  const x = (pct: number) => `translateX(${dir * pct}%)`;
+/**
+ * The OTHER CSS tokens the engine reads (besides MOTION_TOKENS), each with the
+ * parser it goes through. scripts/tests/vox-built-css.test.ts checks every one
+ * against the SHIPPED (minified) CSS: the source form is not what the browser gets.
+ */
+export const PULSE_W = "--vx-pulse-w";
+export const ENGINE_CSS_TOKENS = {
+  pulseW: PULSE_W, // pulseShare
+  barW: "--vx-bar-w", // wavePitch
+  hairW: "--vx-border-hair-w", // wavePitch
+  ink: "--vx-on-signal", // the canvas fillStyle (a colour)
+} as const;
+
+/** The pulse's width as a share of its wire, from the --vx-pulse-w token ("40%" → 0.4); null if unusable. */
+export function pulseShare(token: string): number | null {
+  const m = token.trim().match(/^(\d*\.?\d+)%$/);
+  const share = m ? Number(m[1]) / 100 : NaN;
+  return share > 0 && share <= 1 ? share : null;
+}
+
+/**
+ * Pulse travelling along a wire during its window: a segment `share` of the
+ * wire wide (CSS --vx-pulse-w). It enters fully outside the wire's start
+ * (-100% of itself) and leaves fully past its end (1/share × 100%).
+ */
+export function pulseFrames(w: Window, dir: 1 | -1, share = 0.25): Frame[] {
+  const x = (pct: number) => `translateX(${Math.round(dir * pct * 1000) / 1000}%)`;
+  const out = 100 / share;
   const frames: Frame[] = [];
   if (w.start > 0) frames.push({ offset: 0, opacity: 0, transform: x(-100) });
   frames.push({ offset: w.start, opacity: 1, transform: x(-100) });
-  frames.push({ offset: w.end, opacity: 1, transform: x(400) });
-  frames.push({ offset: Math.min(1, w.end + 1e-6), opacity: 0, transform: x(400) });
-  if (frames[frames.length - 1].offset! < 1) frames.push({ offset: 1, opacity: 0, transform: x(400) });
+  frames.push({ offset: w.end, opacity: 1, transform: x(out) });
+  frames.push({ offset: Math.min(1, w.end + 1e-6), opacity: 0, transform: x(out) });
+  if (frames[frames.length - 1].offset! < 1) frames.push({ offset: 1, opacity: 0, transform: x(out) });
   return frames;
 }
 
