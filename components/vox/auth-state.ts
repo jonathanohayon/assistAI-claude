@@ -5,7 +5,21 @@
 export type VoxSignInError = "credentials" | "missing" | "generic";
 export type VoxSignInState = { error?: VoxSignInError; email?: string };
 
-export type VoxSignUpError = "invalid" | "exists" | "exists_google" | "rate_limited" | "generic";
+export type VoxSignUpError = "invalid" | "exists" | "exists_google" | "rate_limited" | "generic" | "signup_unavailable";
+
+/**
+ * Sign-ups are closed for now (the server refuses BEFORE creating any
+ * account while the vox sender is not configured: the e-mail action answers
+ * error "signup_unavailable", Google lands on /<l>/inscription?notice=
+ * signup_unavailable). Not an error for the visitor: a calm info line.
+ * The ONE code allow-listed for that notice.
+ */
+export const SIGNUP_UNAVAILABLE = "signup_unavailable";
+
+/** /inscription?notice=…: only SIGNUP_UNAVAILABLE shows anything. */
+export function signUpUnavailableNotice(raw: unknown): boolean {
+  return raw === SIGNUP_UNAVAILABLE;
+}
 export type VoxSignUpState = { error?: VoxSignUpError; email?: string };
 
 export type VoxFormAction<S> = (state: S, formData: FormData) => Promise<S>;

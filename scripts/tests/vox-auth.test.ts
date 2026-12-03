@@ -476,6 +476,70 @@ async function main() {
   }
   console.log("  ✓ connexion query: ?error → one sentence (code never rendered), ?notice=exists, callbackUrl relative vox path only (open-redirect attempts refused)");
 
+  // ── 6c. Sign-ups closed (server guard: "signup_unavailable") + resend not sent ──
+  {
+    const { resendMessage } = await import("../../components/vox/VerifyEmailForm");
+    const { resendCode } = await import("../../components/vox/auth-client");
+    const { SIGNUP_UNAVAILABLE, signUpUnavailableNotice } = await import("../../components/vox/auth-state");
+    const { SignUpForm } = await import("../../components/vox/SignUpForm");
+    const { AuthNotice } = await import("../../components/vox/AuthPanel");
+    const ERROR_CLASS = "vx-auth__notice--error";
+    // (1) the e-mail action: the server's outcome passes through as is, no sign-in.
+    const a = authDeps();
+    const d: VoxSignUpDeps = { ...a.deps, signup: async () => ({ ok: false, error: SIGNUP_UNAVAILABLE }) as unknown as SignupOutcome, ip: async () => "192.0.2.1" };
+    assert.deepEqual(await voxSignUp("fr", fd({ email: "x@example.test", password: "mock-password" }), d), { error: "signup_unavailable", email: "x@example.test" });
+    assert.equal(a.calls.signIn.length + a.calls.redirect.length, 0, "no sign-in, no redirect (no retry loop)");
+    // (2) Google's landing: /inscription?notice=signup_unavailable, that ONE code only.
+    assert.equal(signUpUnavailableNotice("signup_unavailable"), true);
+    for (const v of [undefined, "", "x", "SIGNUP_UNAVAILABLE", ["signup_unavailable"], "signup_unavailable "]) assert.equal(signUpUnavailableNotice(v), false, `notice ${JSON.stringify(v)}`);
+    for (const l of VOX_LOCALES) {
+      const A = VOX_MESSAGES[l].Vox.auth;
+      const calm = (html: string, what: string) => {
+        assert.ok(html.includes(esc(A.signUp.unavailable)), `${l} ${what}: the calm notice`);
+        assert.ok(/<p role="status" class="vx-auth__notice">/.test(html), `${l} ${what}: info tone (role status)`);
+        assert.ok(!html.includes(ERROR_CLASS) && !/role="alert"/.test(html), `${l} ${what}: no red error style, no alert`);
+        assert.ok(html.includes('name="email"') && html.includes('type="submit"'), `${l} ${what}: the form stays`);
+        assert.ok(html.includes(`href="${SIGN_IN_PATH.vox(l)}"`), `${l} ${what}: the sign-in link stays`);
+      };
+      calm(wrap(l, (await renderSignUpPage(l, pageDeps(), { notice: "signup_unavailable" })) as ReactElement), "?notice=signup_unavailable");
+      const plain = wrap(l, (await renderSignUpPage(l, pageDeps(), { notice: "<b>zz</b>" })) as ReactElement);
+      assert.ok(!plain.includes(esc(A.signUp.unavailable)) && !plain.includes("zz"), `${l}: any other notice shows nothing, never rendered`);
+      // The action's state reaches the form: same calm notice (mock action answering the closed state).
+      const closedAction = async () => ({ error: "signup_unavailable" as const, email: "x@example.test" });
+      // useActionState starts from {}: render the form as the action's answer would leave it.
+      const formHtml = wrap(l, h(SignUpForm, { action: closedAction, unavailable: true }));
+      calm(`${formHtml}<a href="${SIGN_IN_PATH.vox(l)}"></a>`, "form state");
+      assert.match(src("components/vox/SignUpForm.tsx"), /const closed = unavailable \|\| state\.error === SIGNUP_UNAVAILABLE;/, "the action state opens the same calm notice");
+      // /connexion: ?error=signup_unavailable is NOT special: the one neutral sentence, value never rendered.
+      const conn = wrap(l, (await renderSignInPage(l, { error: "signup_unavailable" }, pageDeps())) as ReactElement);
+      assert.ok(conn.includes(esc(A.signIn.authError)) && !conn.includes(esc(A.signUp.unavailable)) && !conn.includes("signup_unavailable"), `${l}: /connexion?error=signup_unavailable → the neutral sentence`);
+    }
+    // (3) /verification resend: the existing "not sent" answer → a calm info line, no retry.
+    for (const [status, body] of [[503, { ok: false, error: "signup_unavailable" }], [500, {}], [200, { ok: false }], [400, { ok: false, error: "invalid_email" }]] as const) {
+      const b = fakeBrowser("https://vox.example.test/fr/verification", () => ({ status, body }));
+      const r = await resendCode("a@example.test", { fetch: b.fetchImpl });
+      assert.deepEqual(r, { kind: "unavailable" }, `resend ${status} ${JSON.stringify(body)} → unavailable`);
+      assert.equal(b.calls.length, 1, "one request, no retry");
+      assert.deepEqual(resendMessage(r), { tone: "info", key: "unavailable" }, "info tone");
+    }
+    assert.deepEqual(await resendCode("a@example.test", { fetch: async () => Promise.reject(new Error("offline")) }), { kind: "unavailable" });
+    assert.deepEqual(resendMessage({ kind: "sent" }), { tone: "info", key: "resent" });
+    assert.deepEqual(resendMessage({ kind: "rate_limited" }), { tone: "error", key: "rate_limited" });
+    for (const l of VOX_LOCALES) {
+      const html = wrap(l, h(AuthNotice, { tone: "info" }, VOX_MESSAGES[l].Vox.auth.verify.unavailable));
+      assert.ok(!html.includes(ERROR_CLASS) && html.includes('role="status"'), `${l}: the resend notice is info, not error`);
+    }
+    assert.equal(VOX_MESSAGES.fr.Vox.auth.verify.unavailable, "Nous ne pouvons pas envoyer de code pour le moment. Réessayez un peu plus tard.");
+    assert.equal(VOX_MESSAGES.en.Vox.auth.verify.unavailable, "We can't send a code right now. Please try again a little later.");
+    assert.equal(VOX_MESSAGES.fr.Vox.auth.signUp.unavailable, "Les inscriptions ouvrent très bientôt.");
+    assert.equal(VOX_MESSAGES.en.Vox.auth.signUp.unavailable, "Sign-ups open very soon.");
+    const verifySrc = src("components/vox/VerifyEmailForm.tsx").replace(/^\s*\/\/.*$/gm, "");
+    assert.doesNotMatch(verifySrc, /setInterval|setTimeout/, "no automatic resend");
+    // (4) the reset request stays neutral with a 503.
+    assert.equal(forgotOutcome(503, { ok: false, error: "signup_unavailable" }), "sent", "reset request 503 → the same neutral sentence");
+  }
+  console.log("  ✓ sign-ups closed: calm info notice (action + Google ?notice), /connexion ?error stays neutral, resend not-sent calm, reset request 503 neutral");
+
   // ── 7. The header ─────────────────────────────────────────────────────────
   const signOut = async () => {};
   for (const l of VOX_LOCALES) {
