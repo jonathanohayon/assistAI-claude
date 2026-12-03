@@ -106,7 +106,7 @@ export type BusinessConfig = {
   /** Texte libre optionnel injecté dans le system prompt sous une section
    *  "Centers and Days Rules (STRICT — NON-NEGOTIABLE)". Permet au tenant
    *  d'encoder ses contraintes métier non-représentables par le grid horaires
-   *  (ex. "Natanya uniquement le mercredi", blackout dates, etc.).
+   *  (ex. "Salon Nord uniquement le mercredi", blackout dates, etc.).
    *  Vide → la section n'est pas injectée du tout. */
   centresRules?: string;
   /** Base de connaissances vente/expertise (corps de métier, descriptions

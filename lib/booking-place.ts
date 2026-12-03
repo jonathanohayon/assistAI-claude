@@ -8,10 +8,9 @@
 // A request WITHOUT a `location` key (the worker before it sends one) is
 // handled EXACTLY like `location: null` (plus the neutral `label` / `weekday`
 // fields that worker's texts read, see OLD_WORKER_LABEL). Its `center` key, if any, is ignored:
-// the weekday-to-centre rule of lib/schedule.ts belonged to the first
-// customer only (account deleted), and applying it to every account named that
-// customer's towns in calls, refusals and event titles. No route may import
-// lib/schedule.ts any more (scripts/tests/calendar-no-schedule-import.test.ts).
+// the old weekday-to-centre rule belonged to the first customer only (account
+// deleted) and has been removed from the code; opening hours are per place
+// now. scripts/tests/calendar-no-schedule-import.test.ts keeps it out.
 
 export const LOCATION_MAX = 120;
 

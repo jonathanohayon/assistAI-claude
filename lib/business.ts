@@ -51,7 +51,7 @@ export interface BusinessConfig {
    * Texte libre optionnel injecté dans le system prompt sous une section
    * "Centers and Days Rules (STRICT — NON-NEGOTIABLE)". Le tenant l'utilise
    * pour codifier les contraintes métier non capturables par le grid horaires
-   * (ex. "Natanya uniquement le mercredi", "Lundi → Ashdod en priorité",
+   * (ex. "Salon Nord uniquement le mercredi", "Lundi → Salon Sud en priorité",
    * blackout dates, etc.). Vide → la section n'est pas injectée du tout.
    */
   centresRules?: string;

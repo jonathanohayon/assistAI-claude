@@ -22,5 +22,5 @@ export function looksLikeIsoDate(s: unknown): s is string {
   return typeof s === "string" && ISO_DATE.test(s);
 }
 
-/** The error text of lib/schedule.ts for a date it cannot use (unchanged wording). */
+/** The error text for a date the calendar routes cannot use (unchanged wording). */
 export const invalidDateError = (s: unknown): string => `date invalide : ${String(s)} (YYYY-MM-DD attendu)`;

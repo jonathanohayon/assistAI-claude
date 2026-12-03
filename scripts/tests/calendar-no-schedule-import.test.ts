@@ -1,24 +1,35 @@
-// Source guard: no file under app/ imports lib/schedule.ts (the first
-// customer's weekday-to-centre rule). The calendar routes resolve the place
-// through lib/booking-place.ts only; lib/schedule.ts stays in the repo until
-// its removal step, unreachable from any route or page.
+// Source guard: the first customer's weekday-to-centre rule (lib/schedule.ts:
+// Monday one town, Wednesday another, every other day a third) is gone and
+// stays gone. Opening hours are per place now (the tenant's company sheet);
+// the calendar routes resolve the place through lib/booking-place.ts only.
+//
+//   1. lib/schedule.ts does not exist.
+//   2. No file under app/, lib/ or components/ imports "@/lib/schedule" (any
+//      spelling: alias, relative, dynamic import, require, re-export).
+//   3. No file there names the rule's functions or that customer's towns.
 //
 // Run with:  npx tsx scripts/tests/calendar-no-schedule-import.test.ts
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.join(__dirname, "..", "..");
-const APP = path.join(ROOT, "app");
+const DIRS = ["app", "lib", "components"].map((d) => path.join(ROOT, d));
 const SCHEDULE = path.join(ROOT, "lib", "schedule");
+
+// 1. The file is deleted (every extension a module could have).
+for (const ext of [".ts", ".tsx", ".js", ".mjs", ".cjs"]) {
+  assert.ok(!existsSync(SCHEDULE + ext), `lib/schedule${ext} exists again`);
+}
+assert.ok(!existsSync(path.join(SCHEDULE, "index.ts")), "lib/schedule/index.ts exists");
 
 function walk(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const p = path.join(dir, name);
     if (statSync(p).isDirectory()) out.push(...walk(p));
-    else if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(name)) out.push(p);
+    else if (/\.(ts|tsx|js|jsx|mjs|cjs|json)$/.test(name)) out.push(p);
   }
   return out;
 }
@@ -37,8 +48,11 @@ function importsSchedule(file: string, src: string): boolean {
   return false;
 }
 
-// The matcher itself: every way of writing the import is caught.
-const fake = path.join(APP, "api", "calendar", "x", "route.ts");
+// The rule's function names and the first customer's centres (fr/en/he).
+const NAMES = /centerForDate|nextDatesForCenter|ashdod|natan[iy]a|netan[iy]a|אשדוד|נתניה/i;
+
+// The matchers themselves: every way of writing the import is caught.
+const fake = path.join(ROOT, "app", "api", "calendar", "x", "route.ts");
 for (const src of [
   'import { centerForDate } from "@/lib/schedule";',
   "import type { Center } from '@/lib/schedule';",
@@ -49,10 +63,23 @@ for (const src of [
 ]) assert.ok(importsSchedule(fake, src), src);
 for (const src of ['import { x } from "@/lib/schedule-change";', 'import { x } from "@/lib/booking-place";'])
   assert.ok(!importsSchedule(fake, src), src);
+for (const s of ["centerForDate(d)", "nextDatesForCenter(c)", "Ashdod", "NATANYA", "Netanya", "netania", "אשדוד", "נתניה"])
+  assert.match(s, NAMES, s);
+for (const s of ["schedule", "lib/schedule-change", "Mock Studio", "todayJerusalem"]) assert.doesNotMatch(s, NAMES, s);
 
-const files = walk(APP);
+const files = DIRS.flatMap(walk);
 assert.ok(files.some((f) => f.endsWith(path.join("calendar", "book", "route.ts"))), "walk reached the calendar routes");
-const offenders = files.filter((f) => importsSchedule(f, readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f));
-assert.deepEqual(offenders, [], `files under app/ importing lib/schedule: ${offenders.join(", ")}`);
+assert.ok(files.some((f) => f.endsWith(path.join("lib", "booking-place.ts"))), "walk reached lib/");
+assert.ok(files.some((f) => f.includes(`${path.sep}components${path.sep}`)), "walk reached components/");
 
-console.log(`calendar-no-schedule-import: ${files.length} files under app/, none imports lib/schedule`);
+// 2. No import.
+const importers = files.filter((f) => importsSchedule(f, readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f));
+assert.deepEqual(importers, [], `files importing lib/schedule: ${importers.join(", ")}`);
+
+// 3. No name.
+const naming = files
+  .filter((f) => NAMES.test(readFileSync(f, "utf8")))
+  .map((f) => `${path.relative(ROOT, f)} (${readFileSync(f, "utf8").match(NAMES)![0]})`);
+assert.deepEqual(naming, [], `files naming the old rule or its towns: ${naming.join(", ")}`);
+
+console.log(`calendar-no-schedule-import: lib/schedule.ts gone; ${files.length} files under app/ lib/ components/, none imports or names it`);

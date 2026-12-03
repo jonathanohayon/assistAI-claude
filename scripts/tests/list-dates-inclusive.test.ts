@@ -78,9 +78,6 @@ async function main() {
   deps.resolveTenantByPhone = async (phone: string) => (phone === WORKER_PHONE ? { user: { id: WORKER_USER } } : null);
   deps.getTenantGoogleClients = async (userId: string) =>
     userId === WORKER_USER ? { calendar, sheets: {}, calendarId: "cal-mock", sheetId: "sheet-mock" } : null;
-  // lib/schedule.ts is no longer used by any route; its own helper stays
-  // exclusive until its removal step.
-  const schedule = await import("../../lib/schedule");
 
   await test("after on a free day is inclusive: Tue 24 is listed first", async () => {
     const r = await listDates({ center: "jerusalem", count: 3, after: "2026-11-24" });
@@ -145,27 +142,6 @@ async function main() {
       assert.equal(r.status, 200, r.text);
       assert.doesNotMatch(r.text, /jerusalem|j[ée]rusalem|ashdod|natanya|center invalide|valid_centers/i);
     }
-  });
-
-  await test("nextDatesForCenter default stays exclusive (the suggested_dates callers)", () => {
-    // Values the pre-fix function returned; the refused date is never suggested.
-    assert.deepEqual(
-      schedule.nextDatesForCenter("jerusalem", 3, "2026-11-24").map((d) => d.date),
-      ["2026-11-26", "2026-11-27", "2026-11-28"],
-    );
-    assert.deepEqual(
-      schedule.nextDatesForCenter("ashdod", 3, "2026-11-23").map((d) => d.date),
-      ["2026-11-30", "2026-12-07", "2026-12-14"],
-    );
-    assert.deepEqual(
-      schedule.nextDatesForCenter("natanya", 2, "2026-11-25", {}).map((d) => d.date),
-      ["2026-12-02", "2026-12-09"],
-    );
-    // inclusive has no effect without an explicit after (today never listed).
-    assert.deepEqual(
-      schedule.nextDatesForCenter("ashdod", 1, undefined, { inclusive: true }).map((d) => d.date),
-      ["2026-11-30"],
-    );
   });
 
   console.log(`\nlist-dates-inclusive: ${passed} passed`);

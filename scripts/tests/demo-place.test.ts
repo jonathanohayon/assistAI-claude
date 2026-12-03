@@ -21,7 +21,6 @@ import {
 } from "../../lib/demo-place";
 import * as tools from "../../lib/demo-tools";
 import { LOCALE_TO_CURRENCY, landingCurrencyFor } from "../../lib/landing-currency";
-import { CENTERS, labelFor } from "../../lib/schedule";
 import { SCHEDULE_PLACES } from "./fixtures/demo-sheet/real-places";
 
 async function main() {
@@ -62,8 +61,9 @@ async function main() {
   assert.match(pricing, /landingCurrencyFor\(locale\)/, "the Pricing section uses the same function");
   assert.doesNotMatch(readFileSync("components/plans/PlanCard.tsx", "utf8"), /fr: "ILS"/, "one locale table");
 
-  // The real-place list covers every lib/schedule centre label.
-  for (const c of CENTERS) assert.match(labelFor(c), SCHEDULE_PLACES, c);
+  // The real-place list covers every centre id and label of the deleted
+  // lib/schedule.ts, and the other spellings.
+  for (const town of ["jerusalem", "ashdod", "natanya", "Jérusalem", "Ashdod", "Natanya"]) assert.match(town, SCHEDULE_PLACES);
   for (const town of ["Jerusalem", "Netanya", "ירושלים", "אשדוד", "נתניה"]) assert.match(town, SCHEDULE_PLACES);
 
   // The sheet, per language: the place, the services, the right week, no real place.

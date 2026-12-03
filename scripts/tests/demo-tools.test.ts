@@ -25,7 +25,6 @@ import {
   jerusalemDateAt,
   runDemoTool,
 } from "../../lib/demo-tools";
-import { CENTERS, labelFor } from "../../lib/schedule";
 import { jerusalemToUTCISO } from "../../lib/tz";
 import { REPO_ROOT } from "./helpers/source-scan";
 
@@ -248,11 +247,12 @@ function resolveLocal(spec: string, from: string): string | null {
   assert.deepEqual(all.filter((s) => !s.startsWith("@/") && !s.startsWith(".")), []);
 }
 
-// 12. No real business in any answer: no centre id or town name from lib/schedule.
+// 12. No real business in any answer: no centre id or town name of the first
+// customer (the ids and labels of the deleted lib/schedule.ts, spelled out).
 {
   const text = JSON.stringify(answers).toLowerCase();
   assert.ok(answers.length > 30, "the scan covers the answers above");
-  const towns = [...CENTERS, ...CENTERS.map(labelFor), "jerusalem", "ירושלים", "אשדוד", "נתניה", "netanya"];
+  const towns = ["jerusalem", "ashdod", "natanya", "Jérusalem", "Ashdod", "Natanya", "ירושלים", "אשדוד", "נתניה", "netanya"];
   for (const t of towns) assert.ok(!text.includes(t.toLowerCase()), `an answer names "${t}"`);
 }
 

@@ -46,7 +46,7 @@ export const companySheetSchema = z
     identity: z.object({ name: z.string().max(120), tagline: z.string().max(200), email: z.string().max(160) }).strict(),
     locations: z.array(location).max(12),
     services: z.array(service).max(60),
-    /** Rules per location / day ("Natanya on Wednesdays only"). */
+    /** Rules per location / day ("North salon on Wednesdays only"). */
     locationRules: z.string().max(4000),
     /** Free notes: everything that doesn't fit the sheet (expertise, selling points…). */
     notes: z.string().max(12000),

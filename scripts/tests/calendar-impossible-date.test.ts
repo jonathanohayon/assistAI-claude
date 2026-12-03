@@ -1,7 +1,7 @@
 // An impossible date (2026-02-30) is a 400 on every calendar route that takes
 // a date, never silently rolled over to another day, and nothing is written.
 //
-// Part 1: the one validator (lib/iso-date.ts) and lib/schedule.ts.
+// Part 1: the one validator (lib/iso-date.ts) and its error text.
 // Part 2: the handlers run for real, outside Next, as the worker (internal
 // secret + tenant phone). The tenant's Google clients are in-memory fakes that
 // record every call; any outbound HTTP request is blocked. No DB, no network.
@@ -16,8 +16,7 @@ import https from "node:https";
 
 import { NextRequest } from "next/server";
 
-import { invalidDateError, isRealIsoDate } from "../../lib/iso-date";
-import { centerForDate, nextDatesForCenter } from "../../lib/schedule";
+import { invalidDateError, isRealIsoDate, looksLikeIsoDate } from "../../lib/iso-date";
 
 const SECRET = "test-internal-secret";
 process.env.INTERNAL_SECRET = SECRET;
@@ -72,13 +71,13 @@ const TABLE: [string, boolean][] = [
 for (const [s, ok] of TABLE) assert.equal(isRealIsoDate(s), ok, `isRealIsoDate(${JSON.stringify(s)})`);
 for (const v of [undefined, null, 20260105, {}]) assert.equal(isRealIsoDate(v), false, `isRealIsoDate(${String(v)})`);
 
-// lib/schedule.ts: an impossible date throws (it used to roll over to 03-02).
-assert.throws(() => centerForDate("2026-02-30"), { message: invalidDateError("2026-02-30") });
-assert.throws(() => nextDatesForCenter("ashdod", 3, "2026-02-30"), { message: invalidDateError("2026-02-30") });
-// Real dates: unchanged.
-assert.equal(centerForDate("2026-03-02"), "ashdod"); // Monday
-assert.equal(centerForDate("2028-02-29"), "jerusalem"); // Tuesday
-assert.deepEqual(nextDatesForCenter("natanya", 1, "2026-02-28"), [{ date: "2026-03-04", weekday: "mercredi" }]);
+// An impossible date has the right shape (so a shape check alone lets it
+// through) but is not real: Date.UTC would roll it over to 03-02.
+assert.equal(looksLikeIsoDate("2026-02-30"), true);
+assert.equal(isRealIsoDate("2026-02-30"), false);
+assert.equal(new Date(Date.UTC(2026, 1, 30)).toISOString().slice(0, 10), "2026-03-02", "the rollover the validator prevents");
+// The error text the routes answer with (unchanged wording).
+assert.equal(invalidDateError("2026-02-30"), "date invalide : 2026-02-30 (YYYY-MM-DD attendu)");
 console.log("validator table OK");
 
 // ── Part 2: the routes ──────────────────────────────────────────────────

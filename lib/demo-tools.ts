@@ -43,7 +43,6 @@ import {
   type DemoLang,
 } from "@/lib/demo-place";
 import { isRealIsoDate } from "@/lib/iso-date";
-import type { DateForCenter } from "@/lib/schedule";
 import { JERUSALEM_TZ, jerusalemToUTCISO } from "@/lib/tz";
 
 // The place, its week and its slots live in lib/demo-place.ts, shared with
@@ -245,9 +244,12 @@ export function cannedSlots(date: string, durationMin: number, nowMs: number, la
   });
 }
 
+/** A suggested date and its weekday name in the visitor's language. */
+type SuggestedDate = { date: string; weekday: string };
+
 /** The next open dates strictly after `after` that still have a slot. */
-function suggestedDates(after: string, durationMin: number, nowMs: number, lang: DemoLang): DateForCenter[] {
-  const out: DateForCenter[] = [];
+function suggestedDates(after: string, durationMin: number, nowMs: number, lang: DemoLang): SuggestedDate[] {
+  const out: SuggestedDate[] = [];
   for (let i = 1; i <= SUGGEST_HORIZON_DAYS && out.length < SUGGESTED_COUNT; i++) {
     const d = addDays(after, i);
     if (cannedSlots(d, durationMin, nowMs, lang).length > 0) out.push({ date: d, weekday: demoWeekday(d, lang) });
