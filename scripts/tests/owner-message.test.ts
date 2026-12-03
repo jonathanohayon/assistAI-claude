@@ -3,7 +3,7 @@
 // quoted by the code, never rewritten; a WhatsApp recap over the limit is cut
 // VISIBLY (never silently); no first name → "Message d'un appelant"; a stored
 // summary prompt without `owner_message` → the recap exactly as before
-// (byte-identical to main's own builders, loaded with git show). The message
+// (byte-identical to main's outputs, recorded in fixtures/owner-recap-no-message.json). The message
 // comes FIRST on both channels: the quote, the caller's number, the model's
 // recap; on WhatsApp the recap is trimmed before any of the message.
 // The model is MOCKED (fetch stub): no OpenAI, Twilio or email call leaves
@@ -12,11 +12,6 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { RecapLocale, RecapStrings } from "../../lib/owner-recap-email";
 import { ownerRecapText, renderOwnerRecapEmail } from "../../lib/owner-recap-email";
@@ -29,6 +24,7 @@ import {
 } from "../../lib/owner-recap-whatsapp";
 import { ltrIsolate } from "../../lib/phone-utils";
 import { DEFAULT_SUMMARY_PROMPT, summarizeCall } from "../../lib/summarize";
+import { emailCases, whatsappCases, type Recorded } from "./fixtures/owner-recap-no-message-cases";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 const stringsFor = (locale: RecapLocale): RecapStrings => {
@@ -41,29 +37,8 @@ const RECAP = "Prénom : Dana\nMotif : message pour le responsable\nTéléphone 
 const WORDS = "Bonjour, pouvez-vous dire à Monsieur Levi que la livraison de jeudi doit passer à vendredi matin, merci.";
 const DANA: OwnerMessage = { text: WORDS, firstName: "Dana" };
 const ANON: OwnerMessage = { text: WORDS, firstName: null };
-/**
- * main's own recap builders, before "the message comes first": git show of
- * OWNER_MESSAGE_MAIN_REF (default: 32707f1, the main this change starts from)
- * into a git-ignored scripts/tests/.owner-message-main-ref-* folder, removed
- * on exit. Their other imports resolve to this tree's lib/.
- */
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const MAIN_REF = process.env.OWNER_MESSAGE_MAIN_REF || "32707f17a86050116965bef08f015beaf2743ccd";
-const COPIED = ["owner-message", "owner-recap-email", "owner-recap-whatsapp"];
-let refDir = "";
-async function loadMainRef() {
-  refDir = mkdtempSync(path.join(ROOT, "scripts/tests/.owner-message-main-ref-"));
-  for (const f of COPIED) {
-    const src = execFileSync("git", ["show", `${MAIN_REF}:lib/${f}.ts`], { cwd: ROOT, encoding: "utf8" })
-      .replace(/from "\.\/([\w-]+)"/g, (m, name: string) => (COPIED.includes(name) ? m : `from "${ROOT}/lib/${name}"`))
-      .replaceAll('"@/', `"${ROOT}/`);
-    writeFileSync(path.join(refDir, `${f}.ts`), src);
-  }
-  return {
-    wa: (await import(path.join(refDir, "owner-recap-whatsapp.ts"))) as typeof import("../../lib/owner-recap-whatsapp"),
-    email: (await import(path.join(refDir, "owner-recap-email.ts"))) as typeof import("../../lib/owner-recap-email"),
-  };
-}
+/** main's no-message outputs, recorded once (fixtures/owner-recap-no-message-cases.ts). */
+const RECORDED = (JSON.parse(read("scripts/tests/fixtures/owner-recap-no-message.json")) as { cases: Recorded }).cases;
 
 /** The text main built (lib/owner-recap-whatsapp.ts before this change). */
 const mainBody = (forOwner: string) => `📞 Nouvel appel reçu\n\n${forOwner}\n\n— ${ltrIsolate(CALLER)}`;
@@ -128,34 +103,32 @@ async function main() {
     }
   }
 
-  // ── 4. No message → byte-identical to main's own functions ───────────
-  const ref = await loadMainRef();
-  const RECAPS = [RECAP, "", "  spaced recap  \n", "x".repeat(1500), "הודעה בעברית\nשורה שנייה", "<b>&'\"</b>"];
-  for (const locale of ["fr", "en", "he"] as const) {
-    const ts = stringsFor(locale);
-    for (const fromNumber of [CALLER, "", null, undefined]) {
-      for (const forOwner of RECAPS) {
-        for (const ownerMessage of [undefined, null]) {
-          const label = `${locale} ${JSON.stringify(fromNumber)} ${JSON.stringify(forOwner.slice(0, 12))} ${ownerMessage}`;
-          assert.equal(
-            ownerRecapWhatsAppText({ forOwner, fromNumber, ownerMessage, locale }, ts),
-            ref.wa.ownerRecapWhatsAppText({ forOwner, fromNumber, ownerMessage, locale }, ts),
-            `WhatsApp text byte-identical to main: ${label}`,
-          );
-          for (const env of [{}, { WHATSAPP_OWNER_TEMPLATE_SID: "HX_MOCK" }]) {
-            const input = { to: "+15550002222", forOwner, fromNumber, primaryLanguage: locale, ownerMessage };
-            assert.deepEqual(ownerRecapWhatsAppMessage(input, ts, env), ref.wa.ownerRecapWhatsAppMessage(input, ts, env), `WhatsApp message identical to main: ${label}`);
-          }
-          for (const businessName of ["Demo Business", ""]) {
-            // main's email had no ownerMessage field: the route passed the bare recap.
-            const mine = renderOwnerRecapEmail({ locale, forOwner, fromNumber: fromNumber ?? "", businessName, ownerMessage }, ts);
-            const theirs = ref.email.renderOwnerRecapEmail({ locale, forOwner, fromNumber: fromNumber ?? "", businessName }, ts);
-            assert.equal(mine.subject, theirs.subject, `email subject identical to main: ${label}`);
-            assert.equal(mine.text, theirs.text, `email text byte-identical to main: ${label}`);
-            assert.equal(mine.html, theirs.html, `email HTML byte-identical to main: ${label}`);
-          }
-        }
-      }
+  // ── 4. No message → byte-identical to main (recorded outputs) ───────
+  const waCases = whatsappCases();
+  const mailCases = emailCases();
+  assert.equal(Object.keys(RECORDED).length, waCases.length + mailCases.length, "every recorded case is checked");
+  for (const c of waCases) {
+    const ts = stringsFor(c.locale);
+    const want = RECORDED[c.key];
+    assert.ok(want?.text !== undefined && want.message, `${c.key}: recorded`);
+    for (const ownerMessage of [undefined, null]) {
+      const label = `${c.key} ownerMessage=${ownerMessage}`;
+      const base = { forOwner: c.forOwner, fromNumber: c.fromNumber, ownerMessage };
+      assert.equal(ownerRecapWhatsAppText({ ...base, locale: c.locale }, ts), want.text, `WhatsApp text byte-identical to main: ${label}`);
+      assert.equal(ownerRecapWhatsAppText(base, ts), want.text, `WhatsApp text (no locale) byte-identical to main: ${label}`);
+      const sent = ownerRecapWhatsAppMessage({ ...base, to: "+15550002222", primaryLanguage: c.locale }, ts, c.env);
+      assert.deepEqual(JSON.parse(JSON.stringify(sent)), want.message, `WhatsApp message identical to main: ${label}`);
+    }
+  }
+  for (const c of mailCases) {
+    const want = RECORDED[c.key]?.email;
+    assert.ok(want, `${c.key}: recorded`);
+    for (const ownerMessage of [undefined, null]) {
+      const mine = renderOwnerRecapEmail({ ...c, ownerMessage }, stringsFor(c.locale));
+      const label = `${c.key} ownerMessage=${ownerMessage}`;
+      assert.equal(mine.subject, want.subject, `email subject identical to main: ${label}`);
+      assert.equal(mine.text, want.text, `email text byte-identical to main: ${label}`);
+      assert.equal(mine.html, want.html, `email HTML byte-identical to main: ${label}`);
     }
   }
 
@@ -262,17 +235,13 @@ async function main() {
   assert.equal(ownerRecapWhatsAppText({ forOwner: s3.forOwner, fromNumber: CALLER, ownerMessage: s3.ownerMessage, locale: "fr" }, t), mainBody(RECAP));
   assert.equal(
     renderOwnerRecapEmail({ locale: "fr", forOwner: s3.forOwner, fromNumber: CALLER, businessName: "Demo Business", ownerMessage: s3.ownerMessage }, t).text,
-    ref.email.renderOwnerRecapEmail({ locale: "fr", forOwner: RECAP, fromNumber: CALLER, businessName: "Demo Business" }, t).text,
+    RECORDED[`email fr "${CALLER}" recap0 signed`]!.email!.text,
   );
 
   console.log("owner-message: all assertions passed");
 }
 
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exitCode = 1;
-  })
-  .finally(() => {
-    if (refDir) rmSync(refDir, { recursive: true, force: true });
-  });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
