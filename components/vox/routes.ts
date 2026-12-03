@@ -28,8 +28,6 @@ export const VOX_PATHS = {
   billing: "/compte/facturation",
   // V7: the call log and one call (behind the vox session).
   calls: "/compte/appels",
-  // V9: the account's billing page (read-only while online payment is closed).
-  billing: "/compte/facturation",
 } as const;
 
 export type VoxPath = keyof typeof VOX_PATHS;
