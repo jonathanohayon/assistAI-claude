@@ -25,7 +25,7 @@ import { PageHead } from "@/components/vox/Section";
 import { SignInForm } from "@/components/vox/SignInForm";
 import { SignUpForm } from "@/components/vox/SignUpForm";
 import { VerifyEmailForm } from "@/components/vox/VerifyEmailForm";
-import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
 import { requireVox } from "./guard";
 import { voxPageMetadata } from "./page-metadata";
@@ -85,7 +85,7 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
   return (
     <>
       <PageHead label={t("auth.rail")} title={t("auth.signIn.h1")} lede={t("auth.signIn.lede")} />
-      <AuthPanel aside={<Aside text={t("auth.signIn.noAccount")} href={voxHref(l, "signup")} link={t("auth.signIn.signUpLink")} />}>
+      <AuthPanel aside={<Aside text={t("auth.signIn.noAccount")} href={signUpPath("vox", l)} link={t("auth.signIn.signUpLink")} />}>
         <GoogleButton callbackUrl={callbackUrl} />
         <AuthOr label={t("auth.or")} />
         <SignInForm

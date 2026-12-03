@@ -593,10 +593,13 @@ async function main() {
         const out: string[] = [];
         if (/["'`]\/connexion\b|\/connexion["'`?]/.test(code) && !file.endsWith(path.join("components", "vox", "routes.ts"))) out.push(`${file}: a /connexion literal`);
         if (/voxHref\([^,]+,\s*["']login["']\)/.test(code)) out.push(`${file}: voxHref(…, "login") instead of SIGN_IN_PATH.vox`);
+        // #519: the vox sign-up path has ONE owner too, lib/auth/sign-in-path.ts signUpPath("vox", l).
+        if (/["'`]\/inscription\b|\/inscription["'`?]/.test(code) && !file.endsWith(path.join("components", "vox", "routes.ts"))) out.push(`${file}: an /inscription literal`);
+        if (/voxHref\([^,]+,\s*["']signup["']\)/.test(code)) out.push(`${file}: voxHref(…, "signup") instead of signUpPath("vox", …)`);
         return out;
       });
     const VOX_SOURCES = voxSources(ROOT);
-    assert.deepEqual(offenders(VOX_SOURCES), [], "the vox sign-in path is SIGN_IN_PATH.vox, written once (components/vox/routes.ts VOX_PATHS.login)");
+    assert.deepEqual(offenders(VOX_SOURCES), [], "the vox sign-in / sign-up paths are SIGN_IN_PATH.vox / signUpPath(\"vox\", …), written once (components/vox/routes.ts VOX_PATHS)");
     assert.ok(existsSync(path.join(VOX_APP, SIGN_IN_PATH.vox("fr").split("/")[2], "page.tsx")), "the sign-in route folder is SIGN_IN_PATH.vox's segment");
     for (const l of VOX_LOCALES) assert.equal(SIGN_IN_PATH.vox(l), `/${l}${VOX_PATHS.login}`);
     // Mutants: a literal or a voxHref(…, "login") is caught.
