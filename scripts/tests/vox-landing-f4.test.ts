@@ -1,0 +1,136 @@
+// J1: the vox landing in the F4 look, and its pre-generated photos.
+//   - photos: components/vox/photos.ts = the files in public/vox/ = their
+//     lib/public-files.ts entries; each variant is its declared width, < 150 KB,
+//     and the largest one has the declared size (the <img> width/height);
+//   - every <img> of the landing: same-origin /vox/ path, width + height,
+//     a meaningful alt (the copy's), lazy except the hero's one;
+//   - the phone scene: three agents, mock numbers, a DISABLED "Réunir mes
+//     agents" that says "bientôt"; the meeting says "en construction";
+//   - the engines line names the catalogue's providers, nothing else;
+//   - J3's flagged blocks render NOTHING (the seam renders them when given);
+//   - the J2 hooks are in the static markup.
+// Mock data only, no DB. Run with:  npx tsx scripts/tests/vox-landing-f4.test.ts
+import "./lib/site-render-harness";
+
+import assert from "node:assert/strict";
+import { readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import sharp from "sharp";
+
+import VoxRootLayout from "../../app/vox-site/[locale]/layout";
+import HomePage from "../../app/vox-site/[locale]/page";
+import { voxEngineList, voxEngineNames } from "../../components/vox/engines";
+import { VOX_MESSAGES } from "../../components/vox/i18n";
+import { VOX_LOCALES } from "../../components/vox/locales";
+import { MOCK_NUMBERS } from "../../components/vox/mock";
+import { PHONE_CONTACTS } from "../../components/vox/PhoneScene";
+import { VOX_PHOTOS, voxPhotoFiles, type VoxPhotoName } from "../../components/vox/photos";
+import { Hero } from "../../components/vox/PromiseHero";
+import { PUBLIC_FILES } from "../../lib/public-files";
+import { REALTIME_PROVIDERS } from "../../lib/realtime-provider";
+import { SITE_HEADER } from "../../lib/site-from-headers";
+import { setRequestHeaders } from "./lib/site-render-harness";
+
+const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
+const ROOT = path.resolve(__dirname, "..", "..");
+const params = (locale: string) => Promise.resolve({ locale });
+const dec = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+
+async function main() {
+  // ── 1. The photo files ────────────────────────────────────────────────────
+  const dir = path.join(ROOT, "public", "vox");
+  const onDisk = readdirSync(dir).map((f) => `/vox/${f}`).sort();
+  assert.deepEqual(onDisk, [...voxPhotoFiles()].sort(), "photos.ts = the files in public/vox");
+  for (const f of onDisk) assert.ok(PUBLIC_FILES.has(f), `${f} is a declared public file`);
+  for (const f of onDisk) {
+    const file = path.join(ROOT, "public", f);
+    const kb = statSync(file).size / 1024;
+    assert.ok(kb < 150, `${f}: ${kb.toFixed(1)} KB < 150 KB`);
+    const m = f.match(/^\/vox\/([a-z]+)-(\d+)\.(avif|webp|jpg)$/);
+    assert.ok(m, `${f}: a neutral name-width.format`);
+    const meta = await sharp(file).metadata();
+    assert.equal(meta.width, Number(m![2]), `${f}: its width`);
+    assert.equal(meta.format === "heif" ? "avif" : meta.format === "jpeg" ? "jpg" : meta.format, m![3], `${f}: its format`);
+    const p = VOX_PHOTOS[m![1] as VoxPhotoName];
+    if (Number(m![2]) === p.widths[p.widths.length - 1]) assert.deepEqual([meta.width, meta.height], [...p.size], `${f}: the declared size`);
+  }
+
+  // ── 2. The landing, fr and en ─────────────────────────────────────────────
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  for (const l of VOX_LOCALES) {
+    const V = VOX_MESSAGES[l].Vox;
+    const html = renderToStaticMarkup((await VoxRootLayout({ children: (await HomePage({ params: params(l) })) as ReactElement, params: params(l) })) as ReactElement);
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    const text = dec(main.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+
+    // images
+    const imgs = [...main.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+    assert.equal(imgs.length, 4, `${l}: four photos`);
+    const alts = imgs.map((i) => dec(attr(i, "alt") ?? ""));
+    assert.deepEqual(alts.sort(), Object.values(V.photos).sort(), `${l}: each photo's alt is the copy's`);
+    for (const i of imgs) {
+      assert.match(attr(i, "src") ?? "", /^\/vox\/[a-z]+-\d+\.jpg$/, `${l}: same-origin src`);
+      assert.ok(Number(attr(i, "width")) > 0 && Number(attr(i, "height")) > 0, `${l}: width + height (no layout shift)`);
+      assert.ok(attr(i, "sizes"), `${l}: sizes`);
+    }
+    const eager = imgs.filter((i) => attr(i, "loading") !== "lazy");
+    assert.equal(eager.length, 1, `${l}: only the hero's photo is not lazy`);
+    assert.match(eager[0], /src="\/vox\/phone-600\.jpg"/);
+    assert.match(eager[0], /fetchPriority="high"/);
+    const sets = [...main.matchAll(/srcSet="([^"]*)"/g)].flatMap((m) => m[1].split(", ").map((x) => x.split(" ")[0]));
+    for (const s of sets) assert.ok(voxPhotoFiles().includes(s), `${l}: ${s} exists`);
+    assert.equal((main.match(/<source type="image\/avif"/g) ?? []).length, 4, `${l}: AVIF first`);
+    assert.equal((main.match(/<source type="image\/webp"/g) ?? []).length, 4, `${l}: then WebP`);
+
+    // the phone scene
+    const phone = main.slice(main.indexOf('data-vx-scene="phone"'), main.indexOf("</figure>", main.indexOf('data-vx-scene="phone"')));
+    assert.deepEqual([...phone.matchAll(/data-vx-contact="([a-z]+)"/g)].map((m) => m[1]), [...PHONE_CONTACTS]);
+    for (const [i, c] of PHONE_CONTACTS.entries()) {
+      assert.ok(phone.includes(V.phone.agents[c]) && phone.includes(MOCK_NUMBERS[i]), `${l}: ${c} with its mock number`);
+      assert.match(MOCK_NUMBERS[i], /^\+33 1 00 00 00 0\d$/);
+    }
+    const gather = phone.match(/<button[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
+    assert.match(gather, /^<button type="button" class="vx-phone__b" disabled=""/, `${l}: "Réunir mes agents" is disabled`);
+    assert.ok(dec(gather).includes(V.phone.gather) && dec(gather).includes(V.phone.soon), `${l}: it says it is coming`);
+    assert.match(html, /data-vx-scene="hero"/);
+    assert.match(main, /<div class="vx-phone__f" dir="ltr">/, `${l}: the photo's geometry is physical`);
+
+    // the meeting
+    const meet = main.slice(main.indexOf('id="reunion"'), main.indexOf('id="fonctionnement"'));
+    assert.ok(dec(meet).includes(`>${V.meeting.status}<`), `${l}: the meeting says "${V.meeting.status}"`);
+    assert.equal((meet.match(/data-vx-speaker=/g) ?? []).length, 4, `${l}: four tiles`);
+    assert.equal((meet.match(/<li class="vx-meet__tile"[^>]*data-vx-on=""/g) ?? []).length, 1, `${l}: one speaker on`);
+    assert.ok(dec(meet).includes(`(${V.meeting.speaking})`), `${l}: the speaker is said, not only coloured`);
+
+    // the engines line: the catalogue's providers, names only
+    assert.equal(voxEngineNames().length, REALTIME_PROVIDERS.length);
+    assert.ok(text.includes(dec(V.promise.models.replace("{engines}", voxEngineList(l)))), `${l}: the engines line`);
+    for (const n of voxEngineNames()) assert.equal(text.split(n).length - 1, 1, `${l}: ${n} named once`);
+
+    // J3 renders nothing; no other channel named
+    assert.doesNotMatch(main, /<input|<audio|<canvas|vx-hero__side/, `${l}: no J3 block`);
+    assert.doesNotMatch(text, /Écouter un appel|Appelez la démonstration|Listen to a call|Call the demo/i, `${l}: no J3 copy`);
+    assert.doesNotMatch(html, /whatsapp/i, `${l}: no WhatsApp`);
+
+    // J2 hooks
+    assert.deepEqual([...new Set([...main.matchAll(/data-vx-scene="([a-z]+)"/g)].map((m) => m[1]))].sort(), ["handsfree", "hero", "meeting", "phone", "walking"]);
+    assert.equal((main.match(/data-vx-line="\d"/g) ?? []).length, 3, `${l}: the h1's three lines`);
+    assert.ok((main.match(/data-vx-bars=""/g) ?? []).length >= 6, `${l}: the voice bars`);
+  }
+
+  // ── 3. The J3 seam renders what it is given ───────────────────────────────
+  const seam = renderToStaticMarkup(h(Hero, { locale: "fr", pricing: null, extras: { tryField: h("p", { id: "try" }), listen: h("p", { id: "listen" }), demo: h("p", { id: "demo" }) } }));
+  for (const id of ["try", "listen", "demo"]) assert.ok(seam.includes(`<p id="${id}"></p>`), `seam ${id}`);
+  assert.match(seam, /vx-hero__side/);
+
+  console.log("vox-landing-f4: all assertions passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

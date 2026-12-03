@@ -14,7 +14,6 @@ export function Photo({ name, alt, sizes, priority = false }: { name: VoxPhotoNa
       {VOX_PHOTO_FORMATS.slice(0, -1).map((f) => (
         <source key={f.ext} type={f.type} srcSet={set(f.ext)} sizes={sizes} />
       ))}
-      {/* eslint-disable-next-line @next/next/no-img-element -- next/image is not used (optimizer off, #509) */}
       <img
         className="vx-photo__img"
         src={voxPhotoPath(name, p.widths[p.widths.length - 1], "jpg")}
