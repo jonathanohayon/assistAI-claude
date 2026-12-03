@@ -1,26 +1,30 @@
-// AccountNav (V9): the customer space's tabs, "Mes agents" and "Facturation".
-// Links, not buttons: each tab is its own page; the current one carries
-// aria-current="page" (the header nav's underline). Server component.
+// V7: the customer space's sections, "Mes agents" | "Appels" (+ V9
+// "Facturation"), under the
+// page head. Plain links (44 px targets); the current one carries
+// aria-current="page" and a 3 px ultramarine rule (shape + weight, never
+// colour alone). Copy: Vox.account.nav (no figure in it).
 import Link from "next/link";
 
 import { voxT } from "./i18n";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
 
-export const ACCOUNT_TABS = ["agents", "billing"] as const;
-export type AccountTab = (typeof ACCOUNT_TABS)[number];
+export const ACCOUNT_SECTIONS = ["agents", "calls", "billing"] as const;
+export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 
-export function AccountNav({ locale, current }: { locale: VoxLocale; current: AccountTab }) {
+export function AccountNav({ locale, current }: { locale: VoxLocale; current: AccountSection }) {
   const t = voxT(locale);
   return (
-    <div className="vx-wrap">
-      <nav className="vx-nav vx-accountnav" aria-label={t("account.nav.label")} data-account-nav>
-        {ACCOUNT_TABS.map((tab) => (
-          <Link key={tab} href={voxHref(locale, tab)} aria-current={tab === current ? "page" : undefined}>
-            {t(`account.nav.${tab}`)}
-          </Link>
+    <nav className="vx-wrap vx-accnav" aria-label={t("account.nav.label")}>
+      <ul>
+        {ACCOUNT_SECTIONS.map((s) => (
+          <li key={s}>
+            <Link href={voxHref(locale, s)} aria-current={s === current ? "page" : undefined} data-section={s}>
+              {t(`account.nav.${s}`)}
+            </Link>
+          </li>
         ))}
-      </nav>
-    </div>
+      </ul>
+    </nav>
   );
 }

@@ -23,6 +23,8 @@ export const VOX_PATHS = {
   // that wins over [id]).
   agents: "/compte/agents",
   newAgent: "/compte/agents/nouveau",
+  // V7: the call log and one call (behind the vox session).
+  calls: "/compte/appels",
   // V9: the account's billing page (read-only while online payment is closed).
   billing: "/compte/facturation",
 } as const;
@@ -41,6 +43,16 @@ export function voxAgentHref(locale: VoxLocale, id: string): string {
 /** V6: the wizard resumed at its number step for an agent left before its number. */
 export function voxResumeHref(locale: VoxLocale, id: string): string {
   return `${voxHref(locale, "newAgent")}?agent=${encodeURIComponent(id)}`;
+}
+
+/** V7: the call log (customer space). */
+export function voxCallsHref(locale: VoxLocale): string {
+  return voxHref(locale, "calls");
+}
+
+/** V7: one call of the log. */
+export function voxCallHref(locale: VoxLocale, id: string): string {
+  return `${voxHref(locale, "calls")}/${encodeURIComponent(id)}`;
 }
 
 /** The same path in another locale: swaps the first locale segment. */

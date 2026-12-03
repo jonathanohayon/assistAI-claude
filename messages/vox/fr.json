@@ -590,6 +590,12 @@
         "billingDescription": "Votre offre, ce qu'elle comprend et le prix de vos agents."
       },
       "rail": "Votre compte",
+      "nav": {
+        "label": "Votre espace",
+        "agents": "Mes agents",
+        "calls": "Appels",
+        "billing": "Facturation"
+      },
       "agents": {
         "h1": "Mes agents",
         "lede": "Chaque agent a son numéro, son rôle et sa voix. Ouvrez un agent pour voir ses réglages.",
@@ -826,11 +832,6 @@
             "generic": "L'attribution du numéro a échoué. Réessayez."
           }
         }
-      },
-      "nav": {
-        "label": "Votre compte",
-        "agents": "Mes agents",
-        "billing": "Facturation"
       },
       "billing": {
         "h1": "Facturation",
