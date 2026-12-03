@@ -91,7 +91,7 @@ export async function alertAdmins(args: {
   subject: string;
   body: string;
   dedupMs: number;
-  /** Default "critical" (always sent). "warning" waits outside quiet hours. */
+  /** Default "critical" (always sent). "warning" and "info" wait outside quiet hours. */
   severity?: AlertSeverity;
 }, deps: AlertDeps = defaultDeps): Promise<boolean> {
   try {
