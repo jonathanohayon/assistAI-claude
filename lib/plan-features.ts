@@ -37,7 +37,7 @@ export const FEATURE_DEFS = [
     key: "outbound_campaigns",
     label: "Centre d'appels sortant",
     description:
-      "Tuile Campagnes : appels sortants IA en parallèle (cold/sales/lead-gen), import contacts (CSV/Excel/Sheets), monitoring live + analytics animées.",
+      "Tuile Campagnes : appels sortants IA en parallèle (cold/sales/lead-gen), import contacts (CSV/Sheets), monitoring live + analytics animées.",
   },
 ] as const;
 
