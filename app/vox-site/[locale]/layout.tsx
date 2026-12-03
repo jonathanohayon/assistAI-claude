@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
 
-import { voxMessages } from "@/components/vox/i18n";
+import { voxClientMessages } from "@/components/vox/client-messages";
 import { voxDir } from "@/components/vox/locales";
 import { SessionKeepAlive } from "@/components/vox/SessionKeepAlive";
 import { SkipLink, VOX_MAIN_ID, VoxFooter, VoxHeader } from "@/components/vox/Shell";
@@ -56,7 +56,8 @@ export default async function VoxRootLayout({
   return (
     <html lang={locale} dir={voxDir(locale)} data-site="vox" className={`${displayFace.variable} ${monoFace.variable}`}>
       <body>
-        <VoxIntlProvider locale={locale} messages={voxMessages(locale)}>
+        {/* J1: the public scope (the kit) only; auth and account pages nest their own (client-messages.ts). */}
+        <VoxIntlProvider locale={locale} messages={voxClientMessages(locale, "public")}>
           <ToastProvider>
             <SkipLink locale={locale} />
             {/* #507: the client-navigation keep-alive, for a signed-in visitor only. */}

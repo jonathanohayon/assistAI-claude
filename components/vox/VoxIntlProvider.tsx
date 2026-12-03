@@ -5,7 +5,7 @@
 // (i18n/request.ts belongs to today's site).
 import { NextIntlClientProvider } from "next-intl";
 
-import type { VoxMessages } from "./i18n";
+import type { VoxClientMessages } from "./client-messages";
 import type { VoxLocale } from "./locales";
 
 export function VoxIntlProvider({
@@ -14,7 +14,8 @@ export function VoxIntlProvider({
   children,
 }: {
   locale: VoxLocale;
-  messages: VoxMessages;
+  /** One scope's namespaces (client-messages.ts); the full catalogue in tests only. */
+  messages: VoxClientMessages;
   children: React.ReactNode;
 }) {
   return (

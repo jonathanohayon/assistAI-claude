@@ -20,6 +20,7 @@ import { GoogleButton } from "@/components/vox/GoogleButton";
 import { voxT, type VoxMessages } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ResetPasswordForm } from "@/components/vox/ResetPasswordForm";
+import { VoxMessagesScope } from "@/components/vox/MessagesScope";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
 import { SignInForm } from "@/components/vox/SignInForm";
@@ -91,7 +92,7 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
   if (await deps.userId()) redirect(callbackUrl);
   const t = voxT(l);
   return (
-    <>
+    <VoxMessagesScope locale={l} scope="auth">
       <PageHead label={t("auth.rail")} title={t("auth.signIn.h1")} lede={t("auth.signIn.lede")} />
       <AuthPanel aside={<Aside text={t("auth.signIn.noAccount")} href={signUpPath("vox", l)} link={t("auth.signIn.signUpLink")} />}>
         {deps.googleOnThisSite ? (
@@ -108,7 +109,7 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
           callbackUrl={callbackUrl}
         />
       </AuthPanel>
-    </>
+    </VoxMessagesScope>
   );
 }
 
@@ -117,7 +118,7 @@ export async function renderSignUpPage(locale: string, deps: VoxAuthPageDeps, se
   await leaveIfSignedIn(l, deps);
   const t = voxT(l);
   return (
-    <>
+    <VoxMessagesScope locale={l} scope="auth">
       <PageHead label={t("auth.rail")} title={t("auth.signUp.h1")} lede={t("auth.signUp.lede")} />
       <AuthPanel aside={<Aside text={t("auth.signUp.haveAccount")} href={SIGN_IN_PATH.vox(l)} link={t("auth.signUp.signInLink")} />}>
         {deps.googleOnThisSite ? (
@@ -128,7 +129,7 @@ export async function renderSignUpPage(locale: string, deps: VoxAuthPageDeps, se
         ) : null}
         <SignUpForm action={deps.signUpAction(l)} unavailable={signUpUnavailableNotice(search.notice)} />
       </AuthPanel>
-    </>
+    </VoxMessagesScope>
   );
 }
 
@@ -136,12 +137,12 @@ export async function renderForgotPage(locale: string, deps: Pick<VoxAuthPageDep
   const l = await requireVox(locale);
   const t = voxT(l);
   return (
-    <>
+    <VoxMessagesScope locale={l} scope="auth">
       <PageHead label={t("auth.rail")} title={t("auth.forgot.h1")} lede={t("auth.forgot.lede")} />
       <AuthPanel>
         <ForgotPasswordForm locale={l} minutes={deps.resetLinkMinutes} />
       </AuthPanel>
-    </>
+    </VoxMessagesScope>
   );
 }
 
@@ -150,12 +151,12 @@ export async function renderResetPage(locale: string, pathOf: (l: VoxLocale) => 
   const l = await requireVox(locale);
   const t = voxT(l);
   return (
-    <>
+    <VoxMessagesScope locale={l} scope="auth">
       <PageHead label={t("auth.rail")} title={t("auth.reset.h1")} lede={t("auth.reset.lede")} />
       <AuthPanel>
         <ResetPasswordForm locale={l} path={pathOf(l)} />
       </AuthPanel>
-    </>
+    </VoxMessagesScope>
   );
 }
 
@@ -168,7 +169,7 @@ export async function renderVerifyPage(locale: string, deps: Pick<VoxAuthPageDep
   if (account.emailVerified) redirect(voxHref(l, "agents"));
   const t = voxT(l);
   return (
-    <>
+    <VoxMessagesScope locale={l} scope="auth">
       <PageHead
         label={t("auth.rail")}
         title={t("auth.verify.h1")}
@@ -177,6 +178,6 @@ export async function renderVerifyPage(locale: string, deps: Pick<VoxAuthPageDep
       <AuthPanel aside={<p className="vx-note">{t("auth.verify.expires", { minutes: deps.code.minutes })}</p>}>
         <VerifyEmailForm locale={l} email={account.email} digits={deps.code.digits} />
       </AuthPanel>
-    </>
+    </VoxMessagesScope>
   );
 }
