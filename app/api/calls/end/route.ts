@@ -6,6 +6,8 @@ import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTranslations } from "next-intl/server";
 import { sendOwnerRecapEmailBestEffort } from "@/lib/owner-recap-email-send";
 import { sendOwnerRecapWhatsApp, toRecapLocale } from "@/lib/owner-recap-whatsapp";
+import { withOwnerMessage } from "@/lib/owner-message";
+import { ownerWhatsAppRecapOn } from "@/lib/owner-recap-gates";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { callInsertValues, parseCallEndBody } from "@/lib/call-end-body";
@@ -357,11 +359,9 @@ export async function POST(req: NextRequest) {
       ? "transcript_too_short"
       : null;
 
-  if (
-    cfg.ownerWhatsapp &&
-    tenantFeatures.whatsapp_recap !== false &&
-    skipOwnerReason !== null
-  ) {
+  // The WhatsApp gate the payload's hasOwnerChannel uses too.
+  const ownerWhatsAppOn = ownerWhatsAppRecapOn(cfg, tenantFeatures);
+  if (ownerWhatsAppOn && skipOwnerReason !== null) {
     // Trace explicite pour qu'on sache pourquoi le proprio n'a pas reçu
     // de recap post-appel — sinon ça ressemble à un bug silencieux.
     await logEvent({
@@ -378,11 +378,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  if (
-    cfg.ownerWhatsapp &&
-    tenantFeatures.whatsapp_recap !== false &&
-    skipOwnerReason === null
-  ) {
+  if (ownerWhatsAppOn && skipOwnerReason === null) {
     // Wrapper in the tenant's language (same strings as the owner recap
     // email); template SID per language, unchanged (lib/owner-recap-whatsapp).
     const recapLocale = toRecapLocale(cfg.primaryLanguage);
@@ -393,6 +389,8 @@ export async function POST(req: NextRequest) {
         forOwner: summary.forOwner,
         fromNumber,
         primaryLanguage: cfg.primaryLanguage,
+        // The caller's dictated message, quoted word for word by the code.
+        ownerMessage: summary.ownerMessage,
       },
       (key, vars) => tRecap(key, vars),
     );
@@ -429,7 +427,8 @@ export async function POST(req: NextRequest) {
     userId: user.id,
     callId: callRow.id,
     cfg,
-    forOwner: summary.forOwner,
+    // The caller's dictated message quoted in full (an email has no limit).
+    forOwner: withOwnerMessage(summary.forOwner, summary.ownerMessage, toRecapLocale(cfg.primaryLanguage)),
     fromNumber,
     recapFeatureOn: tenantFeatures.whatsapp_recap !== false,
     transcriptEntries: transcript.length,
