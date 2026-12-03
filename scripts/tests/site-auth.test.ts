@@ -51,6 +51,9 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const { GET, POST } = await import("../../auth-handlers");
   const { siteRedirect, withSiteAuthOrigin, perHostAuth } = await import("../../lib/auth/site-auth");
+  const { setRelayRefusedAlertForTests } = await import("../../lib/relay-refusal");
+  let relayAlerts = 0;
+  setRelayRefusedAlertForTests(async () => void relayAlerts++);
 
   // Railway hands the app an internal URL; the Host header carries the public host.
   const req = (method: "GET" | "POST", path: string, host: string, extra: Record<string, string> = {}, body?: string) =>
@@ -102,7 +105,6 @@ async function main() {
     ["leads", "leads.aitamara.example.com", {}, "https://leads.aitamara.example.com"],
     ["an unknown host → reception's origin (as AUTH_URL did)", "unknown.example.org", {}, "https://aitamara.example.com"],
     ["a spoofed X-Forwarded-Host is ignored", "aitamara.example.com", { "x-forwarded-host": "vox.aitamara.example.com" }, "https://aitamara.example.com"],
-    ["a forged relay (wrong secret) → reception", "aitamara.example.com", { ...RELAY, "x-tamara-site-proxy-secret": "wrong" }, "https://aitamara.example.com"],
   ] as const) {
     const g = await googleSignIn(host, extra);
     assert.equal(g.location.origin, "https://accounts.google.com", `${label}: to Google`);
@@ -110,6 +112,41 @@ async function main() {
     assert.equal(g.callback, `${origin}/dashboard`, `${label}: the post-sign-in redirect`);
     noDomain(g.res, label);
     assert.ok(g.res.headers.getSetCookie().some((c) => c.startsWith("__Secure-authjs.pkce.code_verifier=")), `${label}: secure cookies (https origin)`);
+  }
+
+  // ── A refused relay claim: 421 before any Auth.js handler, never reception ──
+  {
+    const { "x-tamara-site-host": _rh, ...secretOnly } = RELAY;
+    void _rh;
+    const { "x-tamara-site-proxy-secret": _rs, ...hostOnly } = RELAY;
+    void _rs;
+    for (const [label, extra] of [
+      ["a wrong secret", { ...RELAY, "x-tamara-site-proxy-secret": "wrong" }],
+      ["no secret", hostOnly],
+      ["a secret without the relayed host", secretOnly],
+      ["a wrong secret without the relayed host", { "x-tamara-site-proxy-secret": "wrong" }],
+    ] as const) {
+      for (const r of [req("GET", "/csrf", "aitamara.example.com", extra), req("GET", "/session", "aitamara.example.com", extra)]) {
+        const res = await GET(r);
+        assert.equal(res.status, 421, `${label} ${r.nextUrl.pathname}: 421`);
+        assert.equal(await res.text(), "", `${label}: empty body`);
+        assert.equal(res.headers.getSetCookie().length, 0, `${label}: no cookie`);
+        assert.equal(res.headers.get("cache-control"), "no-store", `${label}: no-store`);
+      }
+      const post = await POST(req("POST", "/signin/google", "aitamara.example.com", extra, new URLSearchParams({ csrfToken: "x", callbackUrl: "/dashboard" }).toString()));
+      assert.equal(post.status, 421, `${label} POST signin: 421`);
+      assert.equal(post.headers.get("location"), null, `${label}: no redirect to Google`);
+    }
+    assert.ok(relayAlerts >= 1, "a refusal notes the alert");
+    // The handler never runs on a refusal, in every mode (AUTH_URL pinned too).
+    setEnv({ AUTH_URL: "https://aitamara.example.com" });
+    let ran = false;
+    const res = await withSiteAuthOrigin((async () => ((ran = true), new Response("x"))) as never)(
+      req("GET", "/session", "aitamara.example.com", { ...RELAY, "x-tamara-site-proxy-secret": "wrong" }),
+    );
+    assert.equal(res.status, 421);
+    assert.equal(ran, false, "the handler never runs");
+    setEnv({ AUTH_URL: undefined });
   }
 
   // ── The open-redirect guard ─────────────────────────────────────────────
