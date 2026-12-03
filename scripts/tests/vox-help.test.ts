@@ -12,7 +12,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
@@ -31,9 +31,14 @@ import {
   voxHelpFacts,
   voxRawBody,
   voxServerText,
+  voxVerifyNodeText,
+  voxVerifyPythonText,
   type VoxHelpFacts,
 } from "../../app/vox-site/[locale]/aide/help-contract";
-import { VOX_CONTRACT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { TEST_OUTCOMES, testOutcomeId, testResultKey } from "../../components/vox/test-result";
+import { TEST_REASONS, testOutcome } from "../../lib/connectors/client/connector-requests";
+import { SafeUrlError } from "../../lib/net/safe-url";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
@@ -109,6 +114,9 @@ function contractOffenders(html: string, locale: VoxLocale, f: VoxHelpFacts): st
   for (const m of f.modes) need(`mode ${m}`, html.includes(`data-mode="${m}"`));
   need("test question", t.includes(f.testQuestions[locale]));
   need("rate", t.includes(`${f.testRate.count} tests`) && t.includes(`${f.testRate.minutes} minutes`));
+  // V10: the holding line's words, one row per call language.
+  need("hold lines", JSON.stringify([...html.matchAll(/data-hold-language="([^"]+)"/g)].map((m) => m[1])) === JSON.stringify([...f.languages]));
+  for (const l of f.languages) need(`hold line ${l}`, html.includes(`data-hold-line="${l}">${f.holdLines[l]}</bdi>`));
   return out;
 }
 
@@ -373,6 +381,111 @@ async function main() {
     }
   });
 
+  // ── 4b. V10: the holding line, the verify scripts, the Test outcomes ───────
+  await test("the holding line's words are the worker's, for every call language", () => {
+    // Worker src/agent-webhook.ts:43 STALL at main 7643fb5 (not importable: pinned here).
+    assert.deepEqual({ ...VOX_HOLD_LINES }, { fr: "Un instant, je vérifie.", en: "One moment, let me check.", he: "רגע אחד, אני בודקת." });
+    assert.equal(voxHelpFacts.holdLines, VOX_HOLD_LINES);
+    assert.deepEqual(Object.keys(VOX_HOLD_LINES).sort(), [...voxHelpFacts.languages].sort(), "one line per call language");
+  });
+
+  const verifyWords = { runComment: "r", fnComment: "f", headerComment: "h", workedComment: "w" };
+  const py = spawnSync("python3", ["--version"], { encoding: "utf8" });
+  const hasPython = py.status === 0;
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: the verify scripts run: ok on the worked example, mismatch on a tampered one`, () => {
+      const dir = mkdtempSync(join(tmpdir(), "vox-help-verify-"));
+      try {
+        const hex = createHmac("sha256", EXAMPLE_SECRET).update(voxRawBody(l, words(l))).digest("hex");
+        const node = voxVerifyNodeText(l, words(l), verifyWords);
+        const python = voxVerifyPythonText(l, words(l), verifyWords);
+        for (const src of [node, python]) assert.ok(src.includes(`"${hex}"`) && src.includes(`"${EXAMPLE_SECRET}"`), "worked values");
+        assert.ok(node.includes(`req.headers["${voxHelpFacts.header.toLowerCase()}"]`) && python.includes(`request.headers["${voxHelpFacts.header}"]`), "the real header");
+        const tamper = (src: string) => src.replace(`"${hex}"`, `"${hex.slice(0, -1)}${hex.endsWith("0") ? "1" : "0"}"`);
+        const runNode = (src: string) => {
+          writeFileSync(join(dir, "verify.mjs"), src);
+          return spawnSync(process.execPath, [join(dir, "verify.mjs")], { encoding: "utf8" });
+        };
+        const ok = runNode(node);
+        assert.equal(ok.status, 0, ok.stderr);
+        assert.equal(ok.stdout.trim(), "ok");
+        const bad = runNode(tamper(node));
+        assert.equal(bad.status, 1);
+        assert.equal(bad.stdout.trim(), "mismatch");
+        if (hasPython) {
+          const runPy = (src: string) => {
+            writeFileSync(join(dir, "verify.py"), src);
+            return spawnSync("python3", ["-I", join(dir, "verify.py")], { encoding: "utf8" });
+          };
+          const pok = runPy(python);
+          assert.equal(pok.status, 0, pok.stderr);
+          assert.equal(pok.stdout.trim(), "ok");
+          const pbad = runPy(tamper(python));
+          assert.equal(pbad.status, 1);
+          assert.equal(pbad.stdout.trim(), "mismatch");
+        }
+        // Always (python3 or not): the Python literal decodes to the exact bytes
+        // signed, and its HMAC is the worked one (a pure-logic equivalence).
+        const lit = python.match(/^raw_body = ("(?:[^"\\]|\\.)*")\.encode\("utf-8"\)$/m);
+        assert.ok(lit, "raw_body literal");
+        assert.equal(createHmac("sha256", EXAMPLE_SECRET).update(Buffer.from(JSON.parse(lit![1]) as string, "utf8")).digest("hex"), hex);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+  console.log(`    (python3 ${hasPython ? "found: verify.py RUN" : "absent: verify.py checked by its literal's HMAC only"})`);
+
+  await test("Test outcomes: every reason the test route returns, provoked for real", async () => {
+    const seen = new Set<string>();
+    const run = async (url: string, f: TestFetch) => {
+      const r = await runClientAgentTest({ url, secret: EXAMPLE_SECRET, language: "fr" }, { fetch: f });
+      seen.add(r.ok ? "ok" : r.reason);
+    };
+    const reply = (status: number, body: string): TestFetch => async () => ({ status, headers: {}, body: Buffer.from(body) });
+    const thrown = (code: string): TestFetch => async () => {
+      throw new SafeUrlError(code as never);
+    };
+    await run(EXAMPLE_AGENT_URL, reply(200, JSON.stringify({ [RESPONSE_FIELD]: "x" })));
+    await run("", reply(200, "{}"));
+    await run(EXAMPLE_AGENT_URL, thrown("blocked_address"));
+    await run(EXAMPLE_AGENT_URL, thrown("timeout"));
+    await run(EXAMPLE_AGENT_URL, reply(500, ""));
+    await run(EXAMPLE_AGENT_URL, reply(200, "{}"));
+    await run(EXAMPLE_AGENT_URL, thrown("too_large"));
+    await run(EXAMPLE_AGENT_URL, async () => {
+      throw new Error("socket hang up");
+    });
+    assert.deepEqual([...seen].sort(), ["ok", ...TEST_REASONS].sort(), "the provoked set = the reasons the help lists");
+    for (const r of TEST_REASONS) assert.deepEqual(testOutcome(200, { ok: false, reason: r }), { kind: "failed", reason: r });
+    assert.deepEqual(testOutcome(429, { error: "rate_limited" }), { kind: "refused", refused: "rate_limited" });
+    assert.deepEqual(testOutcome(200, { ok: false, reason: "mutant" }), { kind: "failed", reason: "generic" });
+    assert.deepEqual(TEST_OUTCOMES.map(testOutcomeId), ["ok", ...TEST_REASONS, "generic", "rate_limited"]);
+  });
+
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: the Test outcomes table shows the button's own sentences`, () => {
+      const html = render(l);
+      const ids = [...html.matchAll(/data-outcome="([^"]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(ids, TEST_OUTCOMES.map(testOutcomeId), "one row per outcome, in order");
+      assert.deepEqual(Object.keys(help(l).test.outcomes), ids, `${l}: one "what to check" per outcome`);
+      const V = VOX_MESSAGES[l].Vox as unknown as Record<string, unknown>;
+      const at = (key: string) => key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], V) as string;
+      for (const o of TEST_OUTCOMES) {
+        const id = testOutcomeId(o);
+        assert.ok(html.includes(`data-outcome-message="${id}">${at(testResultKey(o))}</span>`), `${l}: ${id} shows ${testResultKey(o)}`);
+      }
+    });
+  }
+  await test("one mapping: the agent page and the wizard use testResultKey, nobody retypes it", () => {
+    for (const f of ["components/vox/AgentEditor.tsx", "components/vox/AgentWizard.tsx"]) {
+      const src = read(f);
+      assert.match(src, /t\(testResultKey\(/, `${f}: the shared mapping`);
+      assert.doesNotMatch(src, /account\.agent\.testResult\.|account\.agent\.refused\.\$\{/, `${f}: no retyped mapping`);
+    }
+    assert.doesNotMatch(read("app/vox-site/[locale]/aide/HelpContent.tsx"), /account\.agent\.(testResult|refused)/, "the help imports the mapping");
+  });
+
   // ── 5. Mutation proofs ─────────────────────────────────────────────────────
   await test("mutants: a changed constant breaks the page pin", () => {
     const mutants: [string, Partial<VoxHelpFacts>][] = [
@@ -390,6 +503,7 @@ async function main() {
       ["answer field", { responseField: "reply" }],
       ["languages", { languages: ["fr", "en", "de"] }],
       ["rate", { testRate: { count: 3, minutes: 10 } }],
+      ["hold line", { holdLines: { ...VOX_HOLD_LINES, fr: "Patientez." } }],
     ];
     const real = render("fr");
     const quiet = console.error;

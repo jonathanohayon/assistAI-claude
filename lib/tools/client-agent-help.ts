@@ -40,6 +40,17 @@ export const WORKER_VOICE_BUDGET_MS = 2000;
 export const WORKER_HISTORY_TURNS = 6;
 /** Mirrors the worker's src/stall-gate.ts:9 STALL_AFTER_MS = 1500 (main c69543e, checked 2026-11-29). */
 export const WORKER_STALL_MS = 1500;
+/**
+ * The holding line's TEXT, per call language: worker src/agent-webhook.ts:43
+ * STALL (spoken by stallLine at src/brain-mode.ts:260, "lead" and "voice"
+ * alike; any other language falls back to "en"), read at worker main
+ * 7643fb5, checked 2026-12-03. Fixed: not a setting.
+ */
+export const WORKER_HOLD_LINES = {
+  fr: "Un instant, je vérifie.",
+  en: "One moment, let me check.",
+  he: "רגע אחד, אני בודקת.",
+} as const;
 
 export const helpFacts = {
   header: CLIENT_AGENT_SIGNATURE_HEADER,

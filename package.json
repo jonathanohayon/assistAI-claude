@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "node scripts/run-unit-tests.mjs",
     "test:db": "bash scripts/run-db-suites.sh",
+    "gate:vox": "tsx scripts/gates/run-vox-gates.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",

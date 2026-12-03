@@ -431,7 +431,14 @@
       "limits": {
         "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente, jamais deux tours de suite ; son texte est fixe, dans la langue de l'appel. La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Chaque délai part de l'envoi de la requête, comprend le réseau et ne se règle pas.",
         "note": "Ce sont les limites du contrat, pas des temps mesurés : mesurez le temps de réponse de votre agent avant de lui donner un numéro.",
-        "link": "Le déroulé d'un tour, sur Fonctionnement"
+        "link": "Le déroulé d'un tour, sur Fonctionnement",
+        "holdTitle": "La phrase d'attente",
+        "holdBody": "Si votre agent n'a pas encore répondu après {hold}, Tamara dit cette phrase dans la langue de l'appel, puis continue d'attendre sa réponse. Les mots sont fixes : ni votre agent ni votre compte ne les changent.",
+        "holdLabel": "Phrase d'attente, par langue d'appel",
+        "holdHead": {
+          "language": "langue",
+          "line": "ce que dit Tamara"
+        }
       },
       "signature": {
         "body": "L'en-tête <c>{header}</c> porte le HMAC-SHA256 du corps brut, en hexadécimal minuscule, calculé avec le secret de signature de l'agent. Calculez-le sur les octets reçus, avant tout <c>JSON.parse</c> : un corps réencodé ne donne pas la même valeur. Comparez en temps constant et refusez la requête si la valeur diffère.",
@@ -441,7 +448,15 @@
         "headerHelp": "Les en-têtes HTTP ne tiennent pas compte de la casse : Node l'expose en minuscules.",
         "workedLabel": "vérifier votre calcul",
         "workedMeta": "HMAC-SHA256",
-        "workedCaption": "Un secret fictif et un corps de requête tel qu'il circule, sur une seule ligne. Votre code doit retrouver exactement cette valeur."
+        "workedCaption": "Un secret fictif et un corps de requête tel qu'il circule, sur une seule ligne. Votre code doit retrouver exactement cette valeur.",
+        "verifyTitle": "Vérifier une signature",
+        "verifyBody": "Deux scripts sans dépendance, l'un pour Node, l'autre pour Python. Chacun contient la fonction de vérification à reprendre dans votre serveur, puis l'applique à l'exemple ci-dessus : lancé tel quel, il affiche « ok ».",
+        "verify": {
+          "runComment": "À lancer tel quel",
+          "fnComment": "À reprendre dans votre serveur, sur le corps brut reçu",
+          "headerComment": "La signature reçue se lit dans",
+          "workedComment": "L'exemple ci-dessus : le script doit afficher ok"
+        }
       },
       "server": {
         "body": "Un serveur Node sans dépendance qui vérifie la signature et répond. Placez-le derrière HTTPS, et remplacez la réponse fixe par l'appel à votre agent.",
@@ -470,8 +485,30 @@
           "test": "Vérifier l'adresse",
           "testValue": "Tester"
         },
-        "panelCaption": "Les réglages que le test utilise. La valeur du secret n'est jamais réaffichée."
-      }
+        "panelCaption": "Les réglages que le test utilise. La valeur du secret n'est jamais réaffichée.",
+        "outcomesTitle": "Ce que le test peut afficher",
+        "outcomesBody": "Après chaque test, la fiche de l'agent affiche une seule de ces phrases. Voici, pour chacune, ce qu'il faut vérifier.",
+        "outcomesLabel": "Résultats du test, phrase affichée et vérification",
+        "outcomesHead": {
+          "key": "résultat",
+          "value": "phrase affichée",
+          "meta": "à vérifier"
+        },
+        "genericKey": "autre cas",
+        "outcomes": {
+          "ok": "Rien : votre agent répond dans le format attendu.",
+          "no_agent_url": "Enregistrez l'adresse de l'agent sur sa fiche, puis relancez le test.",
+          "blocked_address": "Une adresse publique en <c>https://</c>, sur un port accepté, sans redirection : voir l'adresse de l'agent, plus haut.",
+          "timeout": "Votre agent doit répondre en moins de {limit}, réseau compris.",
+          "http_status": "Un statut {ok}, à l'adresse finale. Un refus de votre serveur vient souvent d'une signature calculée sur un corps réencodé.",
+          "bad_shape": "Un corps JSON avec un champ <c>{field}</c> qui contient du texte.",
+          "too_large": "Une réponse de moins de {kb} Ko.",
+          "network": "Votre serveur doit être en ligne et joignable depuis Internet : vérifiez son nom de domaine et son certificat.",
+          "generic": "Le test n'a pas abouti de notre côté. Relancez-le ; si cela se répète, écrivez-nous.",
+          "rate_limited": "{count} tests au maximum toutes les {minutes} minutes : attendez avant de relancer."
+        }
+      },
+      "startLink": "Vous ne développez pas ? Commencez par la page Démarrer."
     },
     "account": {
       "meta": {
@@ -664,7 +701,7 @@
         },
         "test": {
           "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
-        "label": "Résultat du test",
+          "label": "Résultat du test",
           "run": "Tester",
           "again": "Tester à nouveau",
           "why": "Sans test réussi, vos appelants risquent de tomber sur un agent qui ne répond pas. Vous pouvez continuer et le tester plus tard dans ses réglages.",
@@ -716,6 +753,79 @@
             "network": "La connexion a été interrompue. Réessayez : le numéro ne sera pas pris deux fois.",
             "generic": "L'attribution du numéro a échoué. Réessayez."
           }
+        }
+      }
+    },
+    "start": {
+      "meta": {
+        "title": "Démarrer · Vox Tamara",
+        "description": "Vox Tamara expliqué sans code : ce que fait le service, ce qu'il vous faut, les trois étapes et ce qu'entendent vos appelants."
+      },
+      "rail": "Aide · Démarrer",
+      "h1": "Démarrer avec Vox Tamara",
+      "lede": "Cette page est pour vous si vous ne développez pas l'agent vous-même. Elle explique le service en mots simples ; la personne qui s'occupe de votre agent trouvera le détail technique dans l'aide développeur.",
+      "what": {
+        "label": "Le service",
+        "title": "Ce que fait Vox Tamara",
+        "body": "Vox Tamara donne un numéro de téléphone et une voix à l'agent IA que vous avez déjà. Quand quelqu'un appelle ce numéro, Tamara décroche, écoute, demande à votre agent quoi répondre et dit sa réponse à voix haute.",
+        "kept": "Votre agent reste chez vous, tel qu'il est. Vous n'avez rien à installer."
+      },
+      "need": {
+        "label": "Avant de commencer",
+        "title": "Ce qu'il vous faut",
+        "agent": "Un agent qui répond à une adresse web. Si vous ne savez pas si le vôtre le fait, posez la question à la personne ou au prestataire qui l'a mis en place.",
+        "account": "Un compte Vox Tamara, pour ajouter votre agent et recevoir son numéro."
+      },
+      "steps": {
+        "label": "En trois étapes",
+        "title": "De votre agent à son numéro",
+        "address": {
+          "title": "Ajoutez votre agent",
+          "text": "Collez son adresse web, choisissez le rôle de Tamara et sa voix. Tamara peut mener la conversation et interroger votre agent quand il le faut, ou seulement prêter sa voix à ses réponses."
+        },
+        "test": {
+          "title": "Testez-le",
+          "text": "Un bouton envoie une question d'essai à votre agent et vous dit, en une phrase, s'il a bien répondu."
+        },
+        "number": {
+          "title": "Recevez son numéro",
+          "text": "Une fois le test réussi, votre agent reçoit son propre numéro. Appelez-le : c'est votre agent qui vous répond."
+        }
+      },
+      "caller": {
+        "label": "Au téléphone",
+        "title": "Ce qu'entendent vos appelants",
+        "voice": "La voix de Tamara, dans la langue de l'appel, qui dit les réponses de votre agent.",
+        "hold": "Si votre agent met plus de {hold} à répondre, une courte phrase d'attente, toujours la même, pour que l'appelant ne reste pas dans le silence.",
+        "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle le dit à l'appelant et prend un message ; quand elle prête seulement sa voix, elle demande à l'appelant de répéter."
+      },
+      "ask": {
+        "label": "Une question",
+        "title": "À qui demander",
+        "dev": "Pour tout ce qui touche à votre agent lui-même, la personne qui le développe a sa page : l'aide développeur.",
+        "devLink": "Ouvrir l'aide développeur",
+        "us": "Pour votre compte et le service, écrivez-nous.",
+        "email": "Nous écrire par e-mail",
+        "subject": "Une question sur Vox Tamara"
+      }
+    },
+    "legal": {
+      "placeholder": "Texte en cours de rédaction.",
+      "pages": {
+        "legal": {
+          "title": "Mentions légales · Vox Tamara",
+          "description": "Les mentions légales de Vox Tamara : l'éditeur du service et son hébergement.",
+          "h1": "Mentions légales"
+        },
+        "privacy": {
+          "title": "Confidentialité · Vox Tamara",
+          "description": "La politique de confidentialité de Vox Tamara : les données traitées et vos droits.",
+          "h1": "Confidentialité"
+        },
+        "terms": {
+          "title": "Conditions d'utilisation · Vox Tamara",
+          "description": "Les conditions d'utilisation de Vox Tamara : les règles qui encadrent le service.",
+          "h1": "Conditions d'utilisation"
         }
       }
     }

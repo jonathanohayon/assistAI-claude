@@ -39,6 +39,7 @@ import { Pill } from "./Pill";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
+import { testResultKey } from "./test-result";
 import { ListenButton } from "./ListenButton";
 import { VoicePicker } from "./VoicePicker";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
@@ -118,9 +119,7 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
   const testLine = () => {
     if (e.test === null) return null;
     if (e.test === "running") return t("account.agent.testing");
-    if (e.test.kind === "ok") return t("account.agent.testResult.ok");
-    if (e.test.kind === "failed") return t(`account.agent.testResult.${e.test.reason}`);
-    return t(`account.agent.refused.${e.test.refused}`);
+    return t(testResultKey(e.test));
   };
 
   return (

@@ -14,6 +14,7 @@ import {
   exampleRequestText,
   exampleResponseText,
   helpFacts,
+  WORKER_HOLD_LINES,
   WORKER_STALL_MS,
   type ExampleWords,
 } from "@/lib/tools/client-agent-help";
@@ -27,6 +28,12 @@ import {
  * src/agent-webhook.ts:38): it is not a setting.
  */
 export const VOX_HOLD_MS = WORKER_STALL_MS;
+
+/**
+ * The holding line's words, per call language (V10: shown on /aide). Owned
+ * by lib/tools/client-agent-help.ts WORKER_HOLD_LINES, the worker's mirror.
+ */
+export const VOX_HOLD_LINES = WORKER_HOLD_LINES;
 
 export const VOX_LIMITS = {
   /** Tamara says the holding line when the agent has not answered yet. */

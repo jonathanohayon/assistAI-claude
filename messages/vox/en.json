@@ -431,7 +431,14 @@
       "limits": {
         "body": "With no answer after {hold}, Tamara says a short hold phrase, never on two turns in a row; its wording is fixed, in the call's language. The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. Each limit starts when the request is sent, includes the network and cannot be changed.",
         "note": "These are the contract's limits, not measured times: measure your agent's response time before giving it a number.",
-        "link": "How a turn unfolds, on How it works"
+        "link": "How a turn unfolds, on How it works",
+        "holdTitle": "The holding line",
+        "holdBody": "If your agent has not answered after {hold}, Tamara says this line in the call's language, then keeps waiting for the answer. The words are fixed: neither your agent nor your account changes them.",
+        "holdLabel": "Holding line, by call language",
+        "holdHead": {
+          "language": "language",
+          "line": "what Tamara says"
+        }
       },
       "signature": {
         "body": "The <c>{header}</c> header carries the HMAC-SHA256 of the raw body, in lowercase hexadecimal, computed with the agent's signing secret. Compute it over the bytes received, before any <c>JSON.parse</c>: a re-encoded body does not give the same value. Compare in constant time and refuse the request if the value differs.",
@@ -441,7 +448,15 @@
         "headerHelp": "HTTP header names are case-insensitive: Node exposes it in lowercase.",
         "workedLabel": "check your computation",
         "workedMeta": "HMAC-SHA256",
-        "workedCaption": "A mock secret and a request body as it travels, on a single line. Your code must find exactly this value."
+        "workedCaption": "A mock secret and a request body as it travels, on a single line. Your code must find exactly this value.",
+        "verifyTitle": "Verifying a signature",
+        "verifyBody": "Two scripts with no dependency, one for Node and one for Python. Each holds the verification function to copy into your server, then applies it to the example above: run as is, it prints \"ok\".",
+        "verify": {
+          "runComment": "Run as is",
+          "fnComment": "Copy into your server, applied to the raw body as received",
+          "headerComment": "The received signature is in",
+          "workedComment": "The example above: the script must print ok"
+        }
       },
       "server": {
         "body": "A Node server with no dependency that checks the signature and answers. Put it behind HTTPS, and replace the fixed answer with the call to your agent.",
@@ -470,8 +485,30 @@
           "test": "Check the address",
           "testValue": "Test"
         },
-        "panelCaption": "The settings the test uses. The secret's value is never shown again."
-      }
+        "panelCaption": "The settings the test uses. The secret's value is never shown again.",
+        "outcomesTitle": "What the test can show",
+        "outcomesBody": "After each test, the agent's page shows exactly one of these sentences. Here is what to check for each.",
+        "outcomesLabel": "Test results, the sentence shown and what to check",
+        "outcomesHead": {
+          "key": "result",
+          "value": "sentence shown",
+          "meta": "what to check"
+        },
+        "genericKey": "anything else",
+        "outcomes": {
+          "ok": "Nothing: your agent answers in the expected shape.",
+          "no_agent_url": "Save the agent's address on its page, then run the test again.",
+          "blocked_address": "A public <c>https://</c> address, on an accepted port, with no redirect: see the agent's address, above.",
+          "timeout": "Your agent must answer within {limit}, network included.",
+          "http_status": "A {ok} status, at the final address. A refusal from your server often comes from a signature computed over a re-encoded body.",
+          "bad_shape": "A JSON body with a <c>{field}</c> field that holds text.",
+          "too_large": "An answer under {kb} KB.",
+          "network": "Your server must be online and reachable from the Internet: check its domain name and its certificate.",
+          "generic": "The test did not go through on our side. Run it again; if it keeps happening, write to us.",
+          "rate_limited": "At most {count} tests every {minutes} minutes: wait before running it again."
+        }
+      },
+      "startLink": "Not a developer? Start with the Get started page."
     },
     "account": {
       "meta": {
@@ -664,7 +701,7 @@
         },
         "test": {
           "intro": "Tamara sends a test question to your agent and checks that it answers as expected.",
-        "label": "Test result",
+          "label": "Test result",
           "run": "Test",
           "again": "Test again",
           "why": "Without a passing test, your callers may reach an agent that does not answer. You can continue and test it later in its settings.",
@@ -716,6 +753,79 @@
             "network": "The connection dropped. Try again: the number will not be taken twice.",
             "generic": "Assigning the number failed. Try again."
           }
+        }
+      }
+    },
+    "start": {
+      "meta": {
+        "title": "Get started · Vox Tamara",
+        "description": "Vox Tamara explained without code: what the service does, what you need, the three steps and what your callers hear."
+      },
+      "rail": "Help · Get started",
+      "h1": "Get started with Vox Tamara",
+      "lede": "This page is for you if you do not build the agent yourself. It explains the service in plain words; whoever looks after your agent will find the technical detail in the developer help.",
+      "what": {
+        "label": "The service",
+        "title": "What Vox Tamara does",
+        "body": "Vox Tamara gives the AI agent you already have a phone number and a voice. When someone calls that number, Tamara picks up, listens, asks your agent what to answer and says its answer out loud.",
+        "kept": "Your agent stays where it is, as it is. There is nothing to install."
+      },
+      "need": {
+        "label": "Before you start",
+        "title": "What you need",
+        "agent": "An agent that answers at a web address. If you are not sure yours does, ask the person or the provider who set it up.",
+        "account": "A Vox Tamara account, to add your agent and get its number."
+      },
+      "steps": {
+        "label": "In three steps",
+        "title": "From your agent to its number",
+        "address": {
+          "title": "Add your agent",
+          "text": "Paste its web address, choose Tamara's role and her voice. Tamara can lead the conversation and ask your agent when needed, or only lend her voice to its answers."
+        },
+        "test": {
+          "title": "Test it",
+          "text": "A button sends your agent a trial question and tells you, in one sentence, whether it answered."
+        },
+        "number": {
+          "title": "Get its number",
+          "text": "Once the test passes, your agent gets its own number. Call it: your agent is the one who answers."
+        }
+      },
+      "caller": {
+        "label": "On the phone",
+        "title": "What your callers hear",
+        "voice": "Tamara's voice, in the call's language, saying your agent's answers.",
+        "hold": "If your agent takes more than {hold} to answer, a short holding line, always the same, so the caller is never left in silence.",
+        "late": "If your agent does not answer in time: when Tamara leads the conversation, she tells the caller and takes a message; when she only lends her voice, she asks the caller to repeat."
+      },
+      "ask": {
+        "label": "A question",
+        "title": "Who to ask",
+        "dev": "For anything about your agent itself, whoever builds it has their own page: the developer help.",
+        "devLink": "Open the developer help",
+        "us": "For your account and the service, write to us.",
+        "email": "Email us",
+        "subject": "A question about Vox Tamara"
+      }
+    },
+    "legal": {
+      "placeholder": "Text being drafted.",
+      "pages": {
+        "legal": {
+          "title": "Legal notice · Vox Tamara",
+          "description": "The legal notice of Vox Tamara: who publishes the service and where it is hosted.",
+          "h1": "Legal notice"
+        },
+        "privacy": {
+          "title": "Privacy · Vox Tamara",
+          "description": "The privacy policy of Vox Tamara: the data processed and your rights.",
+          "h1": "Privacy"
+        },
+        "terms": {
+          "title": "Terms of use · Vox Tamara",
+          "description": "The terms of use of Vox Tamara: the rules that govern the service.",
+          "h1": "Terms of use"
         }
       }
     }

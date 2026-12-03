@@ -32,6 +32,7 @@ import { NumberCopy } from "./NumberCopy";
 import { Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
+import { testResultKey } from "./test-result";
 import { VoicePicker } from "./VoicePicker";
 import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
@@ -204,9 +205,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     const r = w.test;
     if (r === null) return "";
     if (r === "running") return t("account.agent.testing");
-    if (r.kind === "ok") return t("account.agent.testResult.ok");
-    if (r.kind === "failed") return t(`account.agent.testResult.${r.reason}`);
-    return t(`account.agent.refused.${r.refused}`);
+    return t(testResultKey(r));
   };
 
   const test = () => {

@@ -70,7 +70,8 @@ export type DeleteResult = { ok: true; numberKept: boolean | undefined } | { ok:
 export type TestReason = "no_agent_url" | "blocked_address" | "timeout" | "http_status" | "bad_shape" | "too_large" | "network";
 export type TestOutcome = { kind: "ok" } | { kind: "failed"; reason: TestReason | "generic" } | { kind: "refused"; refused: ConnectorRefusal };
 
-const TEST_REASONS: readonly TestReason[] = ["no_agent_url", "blocked_address", "timeout", "http_status", "bad_shape", "too_large", "network"];
+/** Every reason the test route answers (runClientAgentTest), in one list: the V10 help renders them all. */
+export const TEST_REASONS: readonly TestReason[] = ["no_agent_url", "blocked_address", "timeout", "http_status", "bad_shape", "too_large", "network"];
 
 /** A test answer → the outcome (the `ms` field is never read). */
 export function testOutcome(status: number, body: unknown): TestOutcome {

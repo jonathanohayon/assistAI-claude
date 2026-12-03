@@ -9,6 +9,8 @@ export const VOX_PATHS = {
   how: "/fonctionnement",
   pricing: "/tarifs",
   help: "/aide",
+  // V10: the non-developer start page, under the help.
+  start: "/aide/demarrer",
   login: "/connexion",
   signup: "/inscription",
   legal: "/mentions-legales",
