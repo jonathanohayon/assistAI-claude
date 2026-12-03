@@ -6,6 +6,7 @@ import { renewSession } from "./lib/auth/session-renewal";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
 import { SIGN_IN_PATH, voxSignInLocale } from "./lib/auth/sign-in-path";
 import { siteOrigin, type Site } from "./lib/sites";
+import { siteAppUrl } from "./lib/site-url";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
 import { isServedFilePath } from "./lib/public-files";
@@ -212,14 +213,15 @@ const ADMIN_PATH = /^\/admin(\/.*)?$/i;
 /**
  * The TRUSTED public origin for a proxy-built redirect: the resolved site's
  * canonical origin when SITE_HOSTS is set (www → the apex), else APP_URL's
- * origin. NEVER a request header (Host / X-Forwarded-Host are client-sendable:
+ * origin (siteAppUrl). NEVER a request header (Host / X-Forwarded-Host are client-sendable:
  * a forged one would make an open redirect). null when neither is configured
  * (no redirect then).
  */
-function publicOrigin(resolved: ResolvedSite, env: NodeJS.ProcessEnv = process.env): string | null {
+function publicOrigin(resolved: ResolvedSite): string | null {
   if (resolved.origin) return resolved.origin;
   try {
-    const u = new URL(env.APP_URL ?? "");
+    // lib/site-url.ts is the one APP_URL reader (site4-links-guard).
+    const u = new URL(siteAppUrl(resolved.site) ?? "");
     return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
   } catch {
     return null;
