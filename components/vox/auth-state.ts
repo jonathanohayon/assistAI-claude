@@ -22,6 +22,9 @@ export const SIGNUP_UNAVAILABLE = "signup_unavailable";
  * on /connexion ("La connexion ouvre très bientôt.") and /inscription (the
  * sign-up line). Never the raw code.
  */
+// The page-state code; equal to lib/auth/site-auth.ts AUTH_UNAVAILABLE.error
+// (the server's one owner; pinned by vox-auth.test.ts, since this module
+// is imported by client components and stays env-free).
 export const AUTH_UNAVAILABLE = "auth_unavailable";
 
 /** /inscription?notice=…: only SIGNUP_UNAVAILABLE shows anything. */
