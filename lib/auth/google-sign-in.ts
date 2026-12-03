@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 
 import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { signInPath, signUpPath } from "@/lib/auth/sign-in-path";
+import { siteAuthAvailable } from "@/lib/auth/site-auth";
 import { provisionTenant } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -31,7 +32,7 @@ export async function googleSignIn(
   { account, profile }: { account?: { provider?: string } | null; profile?: { email?: string | null; name?: string | null } | null },
   cookieStore: SignupCookieStore,
   /** Test seam: the site of this sign-in (default currentSite). */
-  opts: { site?: () => Promise<Site>; senderReady?: (site: Site) => boolean } = {},
+  opts: { site?: () => Promise<Site>; senderReady?: (site: Site) => boolean; env?: Parameters<typeof siteAuthAvailable>[1] } = {},
 ): Promise<boolean | string> {
   if (account?.provider !== "google") return true;
 
@@ -68,6 +69,10 @@ export async function googleSignIn(
   // SITE10: a closed site (leads until SITES_LIVE names it) signs nobody in
   // and creates no account: refused before any lookup or write.
   if (!siteOpen(site)) return false;
+  // A second line behind the start gate (lib/auth/site-auth.ts): a site whose
+  // auth is pinned to reception (AUTH_URL set) signs nobody in with Google and
+  // creates no account, before any lookup or write.
+  if (!siteAuthAvailable(site, opts.env)) return false;
   const [existing] = await db
     .select({ id: users.id, emailVerified: users.emailVerified, passwordHash: users.passwordHash })
     .from(users)

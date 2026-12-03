@@ -41,6 +41,14 @@ export type VoxAuthPageDeps = {
   resetLinkMinutes: number;
   /** lib/verify-code.ts CODE_LENGTH and CODE_TTL_MS in minutes. */
   code: { digits: number; minutes: number };
+  /**
+   * Google is offered only when its whole round trip stays on THIS site:
+   * lib/auth/site-auth.ts perHostAuth() (SITE_HOSTS valid, no AUTH_URL, no
+   * NEXTAUTH_URL), read on the server. Otherwise Auth.js runs the callback on
+   * the pinned origin (reception), and the visitor would get a RECEPTION
+   * account. false → no button and no "ou" separator.
+   */
+  googleOnThisSite: boolean;
 };
 
 export type VoxAuthPage = "signIn" | "signUp" | "forgot" | "reset" | "verify";
@@ -86,8 +94,12 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
     <>
       <PageHead label={t("auth.rail")} title={t("auth.signIn.h1")} lede={t("auth.signIn.lede")} />
       <AuthPanel aside={<Aside text={t("auth.signIn.noAccount")} href={signUpPath("vox", l)} link={t("auth.signIn.signUpLink")} />}>
-        <GoogleButton callbackUrl={callbackUrl} />
-        <AuthOr label={t("auth.or")} />
+        {deps.googleOnThisSite ? (
+          <>
+            <GoogleButton callbackUrl={callbackUrl} />
+            <AuthOr label={t("auth.or")} />
+          </>
+        ) : null}
         <SignInForm
           locale={l}
           action={deps.signInAction(l)}
@@ -108,8 +120,12 @@ export async function renderSignUpPage(locale: string, deps: VoxAuthPageDeps, se
     <>
       <PageHead label={t("auth.rail")} title={t("auth.signUp.h1")} lede={t("auth.signUp.lede")} />
       <AuthPanel aside={<Aside text={t("auth.signUp.haveAccount")} href={SIGN_IN_PATH.vox(l)} link={t("auth.signUp.signInLink")} />}>
-        <GoogleButton callbackUrl={voxHref(l, "agents")} />
-        <AuthOr label={t("auth.or")} />
+        {deps.googleOnThisSite ? (
+          <>
+            <GoogleButton callbackUrl={voxHref(l, "agents")} />
+            <AuthOr label={t("auth.or")} />
+          </>
+        ) : null}
         <SignUpForm action={deps.signUpAction(l)} unavailable={signUpUnavailableNotice(search.notice)} />
       </AuthPanel>
     </>

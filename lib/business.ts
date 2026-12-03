@@ -313,8 +313,8 @@ export function renderBusinessPromptBlock(b: BusinessConfig): string {
   }
 
   if (hasServices) {
-    const lines = [`\n## Soins & tarifs (${b.services.length})`, ""];
-    lines.push("| Soin | Durée | Prix | Disponible à |");
+    const lines = [`\n## Prestations & tarifs (${b.services.length})`, ""];
+    lines.push("| Prestation | Durée | Prix | Disponible à |");
     lines.push("|------|-------|------|--------------|");
     for (const s of b.services) {
       const dur = `${s.durationMinutes} min`;
@@ -335,7 +335,7 @@ export function renderBusinessPromptBlock(b: BusinessConfig): string {
   }
 
   parts.push(
-    `\nUSAGE : pour toute question factuelle (horaires d'un centre, prix d'un soin, dispo par centre), **appelle le tool dédié** plutôt que de citer cette section de mémoire — les tools renvoient les valeurs à jour.`,
+    `\nUSAGE : pour toute question factuelle (horaires d'un centre, prix d'une prestation, dispo par centre), **appelle le tool dédié** plutôt que de citer cette section de mémoire — les tools renvoient les valeurs à jour.`,
   );
 
   return parts.join("\n");
