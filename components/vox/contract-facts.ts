@@ -26,7 +26,8 @@ import {
  * src/client-agent.ts:31), mirrored on the web as
  * lib/tools/client-agent-help.ts WORKER_STALL_MS. The test pins it to 1500.
  * The phrase's TEXT is fixed per call language (worker
- * src/agent-webhook.ts:38): it is not a setting.
+ * src/agent-webhook.ts:44-46 STALL, main f347e59): it is not a setting. In
+ * "lead" the line is skipped with no TTS engine (worker agent.ts:1758).
  */
 export const VOX_HOLD_MS = WORKER_STALL_MS;
 

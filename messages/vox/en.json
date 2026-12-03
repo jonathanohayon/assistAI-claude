@@ -310,7 +310,7 @@
       "rail": "The two roles",
       "title": "Tamara leads, or Tamara lends her voice",
       "leadText": "She greets, follows up and rephrases. When she needs an answer, she asks your agent in the question field.",
-      "voiceText": "Each of the caller's sentences goes to your agent in the caller_said field. Tamara says its answer word for word.",
+      "voiceText": "Each of the caller's sentences goes to your agent in the caller_said field. Tamara says its answer word for word when a voice engine is configured; without one, the model is instructed to repeat it as is.",
       "leadLimit": "response limit: 2.5 s",
       "voiceLimit": "response limit: 2 s",
       "who": {

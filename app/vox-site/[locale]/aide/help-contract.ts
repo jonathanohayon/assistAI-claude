@@ -25,14 +25,14 @@ export const RESPONSE_FIELD = "answer";
 /**
  * The previous contract's response field, still read when RESPONSE_FIELD is
  * not a string: lib/tools/client-agent-test.ts hasAnswer (pinned by the test)
- * and the worker's src/client-agent.ts:143 (e6806c8).
+ * and the worker's src/client-agent.ts:143 (f347e59).
  */
 export const LEGACY_RESPONSE_FIELD = "reply";
 
 /**
  * The language a Hebrew-speaking caller's requests carry; any other caller
  * gets the account's primary language (worker src/caller-turn.ts:44-46
- * callerLanguageOf, e6806c8). One of the request's languages (test-pinned).
+ * callerLanguageOf, f347e59). One of the request's languages (test-pinned).
  */
 export const CALLER_HEBREW_LANGUAGE = "he";
 

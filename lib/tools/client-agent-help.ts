@@ -24,7 +24,7 @@ export const EXAMPLE_CALL_ID = "3f9a1c2e7b4d8a60";
 
 /**
  * The worker's own values for a CALL (repo assistAI-claude-agent, read at
- * main c69543e, checked 2026-11-29). The worker isn't importable from web:
+ * main f347e59, checked 2026-12-04). The worker isn't importable from web:
  * these are copies, pinned by scripts/tests/agent-help-page.test.ts with the
  * same file:line.
  *   voice budget    src/brain-mode.ts:44 CLIENT_AGENT_VOICE_BUDGET_MS = TURN_BUDGET_MS
@@ -32,20 +32,26 @@ export const EXAMPLE_CALL_ID = "3f9a1c2e7b4d8a60";
  *   history cap     src/client-agent.ts:33 CLIENT_AGENT_HISTORY_TURNS = 6 (slice at :75)
  *   holding line    src/stall-gate.ts:9 STALL_AFTER_MS = 1500, re-exported as
  *                   src/client-agent.ts:31 CLIENT_AGENT_STALL_MS
- *                   (lead: tools/client-agent.ts:79; voice: src/brain-mode.ts:261)
+ *                   (lead: tools/client-agent.ts:82; voice: src/brain-mode.ts:261);
+ *                   in "lead" it is skipped with no TTS engine (agent.ts:1758)
  *   lead budget     src/client-agent.ts:25 CLIENT_AGENT_BUDGET_MS = 2500 (= the web test's)
  *   size limit      src/net/agent-post.ts:25 MAX_RESPONSE_BYTES = 64 KB (= the web test's)
+ *   retry           src/net/agent-post.ts:12-17 / :72: one retry on a fresh
+ *                   connection (a stale keep-alive socket), same deadline
+ *   lead no answer  src/client-agent.ts:178: the MODEL is told to say it notes
+ *                   the request for the team, never to offer a message (no
+ *                   owner channel); the words are the model's, not fixed
  */
 /** The voice budget: the ONE web copy, lib/tools/client-agent-budgets.ts (same worker pin as above). */
 export const WORKER_VOICE_BUDGET_MS = CLIENT_AGENT_BUDGET_MS.voice;
 export const WORKER_HISTORY_TURNS = 6;
-/** Mirrors the worker's src/stall-gate.ts:9 STALL_AFTER_MS = 1500 (main c69543e, checked 2026-11-29). */
+/** Mirrors the worker's src/stall-gate.ts:9 STALL_AFTER_MS = 1500 (main f347e59, checked 2026-12-04). */
 export const WORKER_STALL_MS = 1500;
 /**
- * The holding line's TEXT, per call language: worker src/agent-webhook.ts:43
+ * The holding line's TEXT, per call language: worker src/agent-webhook.ts:44-46
  * STALL (spoken by stallLine at src/brain-mode.ts:260, "lead" and "voice"
  * alike; any other language falls back to "en"), read at worker main
- * 7643fb5, checked 2026-12-03. Fixed: not a setting.
+ * f347e59, checked 2026-12-04. Fixed: not a setting.
  */
 export const WORKER_HOLD_LINES = {
   fr: "Un instant, je vérifie.",
@@ -55,9 +61,9 @@ export const WORKER_HOLD_LINES = {
 
 /**
  * What Tamara says in "voice" mode when the customer's agent gave no usable
- * answer, per call language: worker src/brain-mode.ts:165 APOLOGY (apologyLine
+ * answer, per call language: worker src/brain-mode.ts:165-168 APOLOGY (apologyLine
  * at :171; any other language falls back to "en"), read at worker main
- * e6806c8, checked 2026-12-04. Fixed: not a setting.
+ * f347e59, checked 2026-12-04. Fixed: not a setting.
  */
 export const WORKER_APOLOGY_LINES = {
   fr: "Désolée, je n'arrive pas à vérifier pour le moment. Pouvez-vous répéter ?",

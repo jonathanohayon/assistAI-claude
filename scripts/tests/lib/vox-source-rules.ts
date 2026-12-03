@@ -116,7 +116,7 @@ export function typedPriceOffenders(files: readonly { file: string; src: string 
 /**
  * The holding line presented as a setting (its TEXT is fixed per call
  * language). "a voice engine is configured" (V10: the lead holding line needs
- * one, worker agent.ts:1745-1753) speaks of the ENGINE, not the line.
+ * one, worker agent.ts:1758 at f347e59) speaks of the ENGINE, not the line.
  */
 export const EDITABLE_HOLD = /modifiable|réglable|personnalis|votre texte|your text|editable|adjustable|changeable|customi[sz]|(?<!moteur de voix est |voice engine is )configur/i;
 

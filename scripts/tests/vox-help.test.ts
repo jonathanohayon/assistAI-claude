@@ -401,7 +401,7 @@ async function main() {
 
   // ── 4b. V10: the holding line, the verify scripts, the Test outcomes ───────
   await test("the holding line's words are the worker's, for every call language", () => {
-    // Worker src/agent-webhook.ts:43 STALL at main 7643fb5 (not importable: pinned here).
+    // Worker src/agent-webhook.ts:44-46 STALL at main f347e59 (not importable: pinned here).
     assert.deepEqual({ ...VOX_HOLD_LINES }, { fr: "Un instant, je vérifie.", en: "One moment, let me check.", he: "רגע אחד, אני בודקת." });
     assert.equal(voxHelpFacts.holdLines, VOX_HOLD_LINES);
     assert.deepEqual(Object.keys(VOX_HOLD_LINES).sort(), [...voxHelpFacts.languages].sort(), "one line per call language");
@@ -714,6 +714,25 @@ async function main() {
       assert.ok(r.okTimed.includes("{seconds}") && r.okTimed.includes(l === "fr" ? "sur cet essai" : "on this try"), `${l}: okTimed = this try`);
     }
     assert.match("Votre agent répondra toujours en 1,8 s.", PROMISE, "mutant: a promise is caught");
+  });
+
+  // "Word for word" is only true with a voice engine (worker agent.ts:717-740 at f347e59):
+  // every vox string that says it carries the condition (/aide, /fonctionnement, all).
+  const VERBATIM = /mot pour mot|word for word|verbatim/i;
+  const ENGINE = /moteur de voix|voice engine/i;
+  const verbatimOffenders = (tree: unknown): string[] =>
+    flat(tree).filter(([, v]) => VERBATIM.test(v) && !ENGINE.test(v)).map(([k]) => k);
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: every vox "word for word" carries the voice-engine condition`, () => {
+      const said = flat(VOX_MESSAGES[l]).filter(([, v]) => VERBATIM.test(v)).map(([k]) => k);
+      assert.ok(said.includes("Vox.modes.voiceText") && said.some((k) => k.startsWith("Vox.help.")), `${l}: both pages say it`);
+      assert.deepEqual(verbatimOffenders(VOX_MESSAGES[l]), []);
+    });
+  }
+  await test("word-for-word mutant: an unconditional claim anywhere in the vox copy is caught", () => {
+    const voiceText = (VOX_MESSAGES.fr.Vox as unknown as { modes: { voiceText: string } }).modes.voiceText;
+    const mutant = { Vox: { modes: { voiceText: voiceText.replace(/ quand un moteur de voix est configuré ; sans moteur, le modèle a pour consigne de la répéter telle quelle/, "") } } };
+    assert.deepEqual(verbatimOffenders(mutant), ["Vox.modes.voiceText"]);
   });
 
   await test("the engine condition is not read as an editable holding line; an editable one still is", () => {

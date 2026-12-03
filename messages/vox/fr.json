@@ -310,7 +310,7 @@
       "rail": "Les deux rôles",
       "title": "Tamara mène, ou Tamara prête sa voix",
       "leadText": "Elle accueille, relance et reformule. Quand il lui faut une réponse, elle la demande à votre agent dans le champ question.",
-      "voiceText": "Chaque phrase de l'appelant part chez votre agent dans le champ caller_said. Tamara prononce sa réponse mot pour mot.",
+      "voiceText": "Chaque phrase de l'appelant part chez votre agent dans le champ caller_said. Tamara prononce sa réponse mot pour mot quand un moteur de voix est configuré ; sans moteur, le modèle a pour consigne de la répéter telle quelle.",
       "leadLimit": "limite de réponse : 2,5 s",
       "voiceLimit": "limite de réponse : 2 s",
       "who": {
