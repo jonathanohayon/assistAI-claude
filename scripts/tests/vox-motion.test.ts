@@ -271,6 +271,7 @@ async function main() {
     assert.ok(dom.animations.every(isLoop), "on screen at start: no entry animation (the server frame stays)");
     assert.ok(allKeyframesOk(dom.animations), "every keyframe: transform / opacity only");
     assert.ok(dom.animations.every((a) => a.playState === "paused"), "paused until the observer sees them");
+    assert.equal(FakeIO.all[2].targets.size, 0, "on screen at start: no entry is even armed (no start state can ever apply)");
     const loopIO = FakeIO.all[0];
     const meeting = dom.all('[data-vx-scene="meeting"]')[0];
     const path_ = dom.all("[data-vx-path]")[0];
