@@ -8,9 +8,9 @@
 import { VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS } from "@/components/vox/contract-facts";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
-import { EXAMPLE_AGENT_URL, WORKER_VOICE_BUDGET_MS, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
+import { EXAMPLE_AGENT_URL, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
+import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
 import {
-  CLIENT_AGENT_TEST_BUDGET_MS,
   CLIENT_AGENT_TEST_MAX_BYTES,
   CLIENT_AGENT_TEST_QUESTIONS,
   CLIENT_AGENT_USER_AGENT,
@@ -21,6 +21,20 @@ import { CLIENT_AGENT_MODES } from "@/lib/tools/contract";
 
 /** The response field the test route and the worker read (pinned against hasAnswer). */
 export const RESPONSE_FIELD = "answer";
+
+/**
+ * The previous contract's response field, still read when RESPONSE_FIELD is
+ * not a string: lib/tools/client-agent-test.ts hasAnswer (pinned by the test)
+ * and the worker's src/client-agent.ts:143 (e6806c8).
+ */
+export const LEGACY_RESPONSE_FIELD = "reply";
+
+/**
+ * The language a Hebrew-speaking caller's requests carry; any other caller
+ * gets the account's primary language (worker src/caller-turn.ts:44-46
+ * callerLanguageOf, e6806c8). One of the request's languages (test-pinned).
+ */
+export const CALLER_HEBREW_LANGUAGE = "he";
 
 /** The statuses that count as an answer (pinned against runClientAgentTest: 200..299). */
 export const OK_STATUS_CLASS = "2xx";
@@ -51,6 +65,8 @@ export const voxHelpFacts = {
   userAgent: CLIENT_AGENT_USER_AGENT,
   fields: VOX_CONTRACT.fields,
   responseField: RESPONSE_FIELD,
+  legacyResponseField: LEGACY_RESPONSE_FIELD,
+  hebrewLanguage: CALLER_HEBREW_LANGUAGE,
   okStatus: OK_STATUS_CLASS,
   greetingTurn: GREETING_TURN_ID,
   modes: CLIENT_AGENT_MODES,
@@ -59,8 +75,10 @@ export const voxHelpFacts = {
   historyTurns: VOX_CONTRACT.historyTurns,
   holdMs: VOX_HOLD_MS,
   holdLines: VOX_HOLD_LINES as Readonly<Record<string, string>>,
-  voiceBudgetMs: WORKER_VOICE_BUDGET_MS,
-  leadBudgetMs: CLIENT_AGENT_TEST_BUDGET_MS,
+  // Per mode, the ONE web copy (lib/tools/client-agent-budgets.ts, pinned to
+  // the worker): the connector test uses the agent's mode's budget (#528).
+  voiceBudgetMs: CLIENT_AGENT_BUDGET_MS.voice,
+  leadBudgetMs: CLIENT_AGENT_BUDGET_MS.lead,
   maxKb: CLIENT_AGENT_TEST_MAX_BYTES / 1024,
   ports: ALLOWED_PORTS,
   testQuestions: CLIENT_AGENT_TEST_QUESTIONS,
@@ -113,7 +131,7 @@ createServer((req, res) => {
       return res.writeHead(401).end();
     }
     const { question } = JSON.parse(raw.toString("utf8"));
-    // ${w.logicComment} ${formatSeconds(locale, f.leadBudgetMs)}
+    // ${w.logicComment}
     const ${f.responseField} = ${JSON.stringify(w.answer)};
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ ${f.responseField} }));

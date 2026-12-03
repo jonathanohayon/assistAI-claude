@@ -43,6 +43,7 @@ import { DEFAULT_CONNECTOR_LIMITS } from "../../lib/connectors/limits";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "../../lib/trial";
 import { TRIAL_COPY_VALUES } from "../../lib/trial-copy";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import { EXAMPLE_TEST_MS, formatTestSeconds } from "../../components/vox/test-result";
 import { WORKER_VOICE_BUDGET_MS } from "../../lib/tools/client-agent-help";
 import { CLIENT_AGENT_TEST_BUDGET_MS } from "../../lib/tools/client-agent-test";
 import { DEFAULT_PRODUCT_CATALOGUE, defaultProductCatalogue } from "../../lib/product-catalogue";
@@ -240,7 +241,9 @@ async function main() {
       assert.doesNotMatch(html, OTHER_SITES, `${name} ${locale}: never names the other sites`);
       assert.doesNotMatch(text, /\b(?:ms|p50|p95)\b|%/, `${name} ${locale}: no measured figure`);
       const secs = [...new Set([...text.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((x) => x[0]))].sort();
-      for (const s of secs) assert.ok((locale === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"]).includes(s), `${name} ${locale}: duration ${s} is not a limit`);
+      // V10: /aide also shows the test's EXAMPLE time ("par exemple", help.test.pass), built by the screens' formatter.
+      const example = name === "help" ? [formatTestSeconds(EXAMPLE_TEST_MS, locale)!.replace(/\s/g, " ")] : [];
+      for (const s of secs) assert.ok([...(locale === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"]), ...example].includes(s.replace(/\s/g, " ")), `${name} ${locale}: duration ${s} is not a limit`);
       // No DB in this test: the pages show the price placeholder, never a default amount.
       assert.doesNotMatch(text, /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${name} ${locale}: no amount without the source`);
       // CTAs: sign-up and sign-in paths (V4).

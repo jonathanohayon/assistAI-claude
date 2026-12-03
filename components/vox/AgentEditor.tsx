@@ -16,8 +16,9 @@
 //   fixed, shown: the holding line (no field: its text is fixed per call
 //     language), the response limit;
 //   account fact, read-only: the voice engine (never a per-agent setting).
-// No latency figure (V7 brings measured ones): a test says only whether the
-// agent answered.
+// A test says whether the agent answered and, on a pass, this try's time
+// (V10, built client-side from the route's ms: the server HTML holds none);
+// a mode saved after a test says "run it again" and drops the old time.
 import { useId } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -39,7 +40,7 @@ import { Pill } from "./Pill";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
 import { Switch } from "./Switch";
-import { testResultKey } from "./test-result";
+import { testStateMessage } from "./test-result";
 import { ListenButton } from "./ListenButton";
 import { VoicePicker } from "./VoicePicker";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
@@ -116,11 +117,10 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
     );
   };
 
-  const testFailed = e.test !== null && e.test !== "running" && e.test.kind !== "ok";
+  const testFailed = e.test !== null && typeof e.test === "object" && e.test.kind !== "ok";
   const testLine = () => {
-    if (e.test === null) return null;
-    if (e.test === "running") return t("account.agent.testing");
-    return t(testResultKey(e.test));
+    const m = testStateMessage(e.test, locale);
+    return m === null ? null : t(m.key, m.values);
   };
 
   return (
@@ -273,7 +273,7 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
             ) : null}
           </div>
           {/* Same tone as the wizard (#526 captures): a failed test reads in the error colour. */}
-          <p className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-test-failed={testFailed ? "true" : "false"}>
+          <p className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-test-failed={testFailed ? "true" : "false"} data-test={e.test === null ? "" : typeof e.test === "string" ? e.test : e.test.kind}>
             {testLine()}
           </p>
         </PanelRow>

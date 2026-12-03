@@ -490,7 +490,7 @@
           },
           "voice": {
             "title": "Tamara prête seulement sa voix",
-            "body": "Chaque phrase de l'appelant part dans <c>question</c> et <c>caller_said</c>, et Tamara dit la réponse mot pour mot. Au décroché, une requête avec <c>turn_id</c> à {greeting} et une <c>question</c> vide demande la phrase d'accueil. Une seule requête est en cours à la fois ; une phrase dite pendant l'attente part juste après."
+            "body": "Chaque phrase de l'appelant part dans <c>question</c> et <c>caller_said</c>, et Tamara dit la réponse mot pour mot quand un moteur de voix est configuré ; sans moteur, le modèle a pour consigne de la répéter telle quelle. Au décroché, une requête avec <c>turn_id</c> à {greeting} et une <c>question</c> vide demande la phrase d'accueil. Une seule requête est en cours à la fois ; une phrase dite pendant l'attente part juste après, et si plusieurs arrivent pendant la même attente, seule la dernière part (les autres restent dans <c>history</c>)."
           }
         },
         "rolesLink": "Les deux rôles expliqués, sur Fonctionnement"
@@ -516,7 +516,7 @@
           },
           "language": {
             "type": "chaîne",
-            "desc": "Langue de l'appel : <languages></languages>. Répondez dans cette langue si votre agent le peut ; sinon Tamara traduit quand elle mène."
+            "desc": "Langue de l'appel : <hebrew></hebrew> si l'appelant parle hébreu, sinon la langue principale du compte (<languages></languages>). Répondez dans cette langue si votre agent le peut ; sinon Tamara traduit quand elle mène."
           },
           "question": {
             "type": "chaîne",
@@ -532,18 +532,20 @@
           }
         },
         "speech": "La question vient de la voix : un nom peut arriver mal orthographié. Rapprochez-le d'une valeur connue plutôt que de répondre « introuvable ».",
+        "idempotent": "La même requête signée peut arriver deux fois (une nouvelle tentative si la connexion a été coupée) : traitez-la de façon idempotente sur <c>call_id</c> + <c>turn_id</c>.",
         "exampleLink": "Un exemple complet de requête et de réponse, sur Fonctionnement"
       },
       "response": {
         "body": "Un statut {ok} et un corps JSON avec un champ <c>{field}</c> : le texte que Tamara doit dire, non vide. Les autres champs sont ignorés.",
-        "size": "La réponse ne doit pas dépasser {kb} Ko."
+        "size": "La réponse ne doit pas dépasser {kb} Ko.",
+        "legacy": "Le champ historique <c>{legacy}</c> est encore accepté si <c>{field}</c> est absent."
       },
       "limits": {
-        "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente, jamais deux tours de suite ; son texte est fixe, dans la langue de l'appel. La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Chaque délai part de l'envoi de la requête, comprend le réseau et ne se règle pas.",
+        "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente : toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré). La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Les limites de {voice} et {lead} partent de l'envoi de la requête et comprennent le réseau. Quand Tamara mène, les {hold} de la phrase d'attente partent du moment où elle décide d'interroger votre agent. Aucun délai ne se règle.",
         "note": "Ce sont les limites du contrat, pas des temps mesurés : mesurez le temps de réponse de votre agent avant de lui donner un numéro.",
         "link": "Le déroulé d'un tour, sur Fonctionnement",
         "holdTitle": "La phrase d'attente",
-        "holdBody": "Si votre agent n'a pas encore répondu après {hold}, Tamara dit cette phrase dans la langue de l'appel, puis continue d'attendre sa réponse. Les mots sont fixes : ni votre agent ni votre compte ne les changent.",
+        "holdBody": "Si votre agent n'a pas encore répondu après {hold}, dans les cas ci-dessus, Tamara dit cette phrase dans la langue de l'appel, puis continue d'attendre la réponse. Les mots sont fixes : ni votre agent ni votre compte ne les changent.",
         "holdLabel": "Phrase d'attente, par langue d'appel",
         "holdHead": {
           "language": "langue",
@@ -552,6 +554,7 @@
       },
       "signature": {
         "body": "L'en-tête <c>{header}</c> porte le HMAC-SHA256 du corps brut, en hexadécimal minuscule, calculé avec le secret de signature de l'agent. Calculez-le sur les octets reçus, avant tout <c>JSON.parse</c> : un corps réencodé ne donne pas la même valeur. Comparez en temps constant et refusez la requête si la valeur diffère.",
+        "only": "La signature n'est envoyée que si un secret est défini.",
         "secretTitle": "Le secret de signature",
         "secret": "Chaque agent a son propre secret, créé avec l'agent. Sa valeur n'est affichée qu'une fois, à la création : copiez-la à ce moment-là. Ensuite, la fiche de l'agent indique seulement « Défini ». Si vous l'avez perdue, régénérez-la : un nouveau secret s'affiche une fois, et l'ancien cesse de valoir.",
         "headerLabel": "Nom de l'en-tête",
@@ -571,17 +574,17 @@
       "server": {
         "body": "Un serveur Node sans dépendance qui vérifie la signature et répond. Placez-le derrière HTTPS, et remplacez la réponse fixe par l'appel à votre agent.",
         "secretComment": "Le secret de signature de l'agent, copié à sa création",
-        "logicComment": "La logique de votre agent : répondre à `question` en moins de",
+        "logicComment": "La logique de votre agent : répondre à `question` en moins de {voice} ({lead} si Tamara mène)",
         "runComment": "À lancer derrière HTTPS"
       },
       "errors": {
         "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors {ok} (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
-        "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et qu'elle note sa demande, que vous retrouvez dans le journal d'appels. Elle n'invente jamais la réponse.",
+        "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et qu'elle note sa demande, que vous retrouvez dans le journal d'appels. Elle a pour consigne de ne jamais inventer la réponse.",
         "voice": "<b>Si Tamara prête seulement sa voix</b>, elle s'excuse et demande à l'appelant de répéter. Si c'est la phrase d'accueil qui échoue, elle dit son accueil habituel."
       },
       "test": {
-        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à {greeting}, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue du compte.",
-        "pass": "Le test réussit si une réponse {ok} arrive dans la limite de {limit}, avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement « réussi » avec le temps, ou la raison de l'échec.",
+        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à {greeting}, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue de la page d'où vous lancez le test.",
+        "pass": "Le test réussit si une réponse {ok} arrive dans la limite du rôle de l'agent ({voice} quand Tamara prête seulement sa voix, {lead} quand elle mène), avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement le temps de cet essai, par exemple « {example} », ou la raison de l'échec.",
         "rate": "{count} tests au maximum par compte toutes les {minutes} minutes.",
         "panelTitle": "fiche de l'agent",
         "panelMeta": "extrait",
@@ -606,10 +609,10 @@
         },
         "genericKey": "autre cas",
         "outcomes": {
-          "ok": "Rien : votre agent répond dans le format attendu.",
+          "ok": "Rien : votre agent répond dans le format attendu. Le temps affiché (ici un exemple) vaut pour cet essai seulement.",
           "no_agent_url": "Enregistrez l'adresse de l'agent sur sa fiche, puis relancez le test.",
           "blocked_address": "Une adresse publique en <c>https://</c>, sur un port accepté, sans redirection : voir l'adresse de l'agent, plus haut.",
-          "timeout": "Votre agent doit répondre en moins de {limit}, réseau compris.",
+          "timeout": "Votre agent doit répondre en moins de {voice} quand Tamara prête seulement sa voix, et de {lead} quand elle mène : le test applique la limite du rôle de l'agent, réseau compris.",
           "http_status": "Un statut {ok}, à l'adresse finale. Un refus de votre serveur vient souvent d'une signature calculée sur un corps réencodé.",
           "bad_shape": "Un corps JSON avec un champ <c>{field}</c> qui contient du texte.",
           "too_large": "Une réponse de moins de {kb} Ko.",
@@ -703,6 +706,7 @@
         "testing": "Test en cours…",
         "testResult": {
           "ok": "Votre agent a répondu.",
+          "okTimed": "Votre agent a répondu en {seconds} sur cet essai.",
           "no_agent_url": "Aucune adresse enregistrée pour cet agent.",
           "blocked_address": "Cette adresse ne peut pas être utilisée.",
           "timeout": "Votre agent n'a pas répondu à temps.",
@@ -710,7 +714,8 @@
           "bad_shape": "La réponse de votre agent n'a pas la forme attendue.",
           "too_large": "La réponse de votre agent est trop longue.",
           "network": "Votre agent est injoignable.",
-          "generic": "Le test n'a pas pu être lancé. Réessayez."
+          "generic": "Le test n'a pas pu être lancé. Réessayez.",
+          "modeChanged": "Le mode a changé : relancez le test."
         },
         "lastCall": "Dernier appel",
         "save": "Enregistrer",
@@ -927,14 +932,14 @@
         },
         "number": {
           "title": "Recevez son numéro",
-          "text": "Une fois le test réussi, votre agent reçoit son propre numéro. Appelez-le : c'est votre agent qui vous répond."
+          "text": "Choisissez ensuite son numéro. Un test réussi est conseillé, pas obligatoire. Appelez-le : c'est votre agent qui vous répond."
         }
       },
       "caller": {
         "label": "Au téléphone",
         "title": "Ce qu'entendent vos appelants",
         "voice": "La voix de Tamara, dans la langue de l'appel, qui dit les réponses de votre agent.",
-        "hold": "Une courte phrase d'attente, toujours la même (« {holdLine} »), si votre agent tarde plus de {hold}.",
+        "hold": "Une courte phrase d'attente (« {holdLine} ») si votre agent tarde plus de {hold} : toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré).",
         "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle dit à l'appelant, en une phrase, qu'elle ne peut pas vérifier pour l'instant et qu'elle note sa demande ; vous la retrouvez dans le journal d'appels (<calls>Appels</calls>), avec le résumé et la transcription. Quand elle prête seulement sa voix, elle dit : « {apology} »"
       },
       "ask": {

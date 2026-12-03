@@ -7,9 +7,11 @@
 //   remove → DELETE /api/dashboard/connectors/[id]   (B4's soft delete)
 //   test   → POST   /api/dashboard/connectors/[id]/test
 // Nothing the server (or the customer's agent) sent is ever turned into
-// words here: only known codes map to kinds. A test's `ms` is dropped on
-// purpose (no latency figure before V7 brings measured ones). A generated
-// secret is returned to the caller once and never stored anywhere.
+// words here: only known codes map to kinds. A PASSED test keeps its `ms`
+// (V10, VP decision: the screen says "answered in 1.8 s on this try", one
+// measurement, never a promise for calls); a failed one keeps nothing but its
+// reason. A generated secret is returned to the caller once and never stored
+// anywhere.
 
 import type { ConnectorMode, ConnectorsPageView, ConnectorView } from "../types";
 
@@ -66,18 +68,47 @@ export type PatchResult =
 
 export type DeleteResult = { ok: true; numberKept: boolean | undefined } | { ok: false; refused: ConnectorRefusal };
 
-/** The test's outcome. Never a duration, never the remote body. */
+/**
+ * The test's outcome. Never the remote body. A pass carries the route's `ms`
+ * (the agent's own time on this try; null when the answer has none), shown
+ * only client-side, after the visitor's own test.
+ */
 export type TestReason = "no_agent_url" | "blocked_address" | "timeout" | "http_status" | "bad_shape" | "too_large" | "network";
-export type TestOutcome = { kind: "ok" } | { kind: "failed"; reason: TestReason | "generic" } | { kind: "refused"; refused: ConnectorRefusal };
+export type TestOutcome =
+  | { kind: "ok"; ms: number | null }
+  | { kind: "failed"; reason: TestReason | "generic" }
+  | { kind: "refused"; refused: ConnectorRefusal };
+
+/**
+ * What a screen holds for its test: nothing yet, a test running, its outcome,
+ * or "mode_changed": the agent's mode (lead / voice) changed after a finished
+ * test, so its result no longer says anything (the test uses the MODE's
+ * budget, and the server clears last_test_at / last_test_ok on a mode
+ * change). The old time is dropped with it.
+ */
+export type TestState = TestOutcome | "running" | "mode_changed" | null;
+
+/** A saved mode change → a finished test (passed or failed) becomes "mode_changed"; anything else is kept. */
+export function testAfterModeChange(test: TestState): TestState {
+  return test !== null && typeof test === "object" && (test.kind === "ok" || test.kind === "failed") ? "mode_changed" : test;
+}
+
+/** The route's `ms`: a non-negative safe integer, else null (never a guess). */
+const msOf = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
 
 /** Every reason the test route answers (runClientAgentTest), in one list: the V10 help renders them all. */
 export const TEST_REASONS: readonly TestReason[] = ["no_agent_url", "blocked_address", "timeout", "http_status", "bad_shape", "too_large", "network"];
 
-/** A test answer → the outcome (the `ms` field is never read). */
+/**
+ * A test answer → the outcome. Read: `ok`, `reason`, and a pass's `ms`
+ * (tamaraVlad's route: { ok: true, ms, mode, budgetMs, lastTestAt } |
+ * { ok: false, reason, ms?, mode, budgetMs, lastTestAt }). A failure's `ms`
+ * is never kept.
+ */
 export function testOutcome(status: number, body: unknown): TestOutcome {
   if (status !== 200) return { kind: "refused", refused: connectorRefusal(status, body) };
-  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; reason?: unknown };
-  if (b.ok === true) return { kind: "ok" };
+  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; reason?: unknown; ms?: unknown };
+  if (b.ok === true) return { kind: "ok", ms: msOf(b.ms) };
   const reason = TEST_REASONS.find((r) => r === b.reason);
   return { kind: "failed", reason: reason ?? "generic" };
 }

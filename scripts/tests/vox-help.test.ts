@@ -36,7 +36,7 @@ import {
   type VoxHelpFacts,
 } from "../../app/vox-site/[locale]/aide/help-contract";
 import { VOX_APOLOGY_LINES, VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
-import { TEST_OUTCOMES, testOutcomeId, testResultKey } from "../../components/vox/test-result";
+import { EXAMPLE_TEST_MS, TEST_OUTCOMES, formatTestSeconds, testOutcomeId, testResultMessage } from "../../components/vox/test-result";
 import { TEST_REASONS, testOutcome } from "../../lib/connectors/client/connector-requests";
 import { SafeUrlError } from "../../lib/net/safe-url";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
@@ -57,7 +57,9 @@ import {
   runClientAgentTest,
   type TestFetch,
 } from "../../lib/tools/client-agent-test";
+import { CLIENT_AGENT_BUDGET_MS } from "../../lib/tools/client-agent-budgets";
 import { CLIENT_AGENT_MODES } from "../../lib/tools/contract";
+import { EDITABLE_HOLD } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReturnType<typeof createElement>;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -113,6 +115,9 @@ function contractOffenders(html: string, locale: VoxLocale, f: VoxHelpFacts): st
   need("links to /fonctionnement", [VOX_ANCHORS.modes, VOX_ANCHORS.contract, VOX_ANCHORS.timing].every((a) => html.includes(`href="/${locale}${VOX_PATHS.how}#${a}"`)));
   for (const m of f.modes) need(`mode ${m}`, html.includes(`data-mode="${m}"`));
   need("test question", t.includes(f.testQuestions[locale]));
+  // V10: the legacy response field, and the Hebrew caller's language.
+  need(`legacy field ${f.legacyResponseField}`, /data-fact="legacy-field"[^>]*>[\s\S]*?<\/p>/.exec(html)?.[0].includes(`>${f.legacyResponseField}</code>`) === true);
+  need(`hebrew ${f.hebrewLanguage}`, new RegExp(`>${f.hebrewLanguage}</code> ?(si l.appelant|if the caller)`).test(html) && f.languages.includes(f.hebrewLanguage));
   need("rate", t.includes(`${f.testRate.count} tests`) && t.includes(`${f.testRate.minutes} minutes`));
   // V10: the holding line's words, one row per call language.
   need("hold lines", JSON.stringify([...html.matchAll(/data-hold-language="([^"]+)"/g)].map((m) => m[1])) === JSON.stringify([...f.languages]));
@@ -167,8 +172,11 @@ async function main() {
     assert.equal(voxHelpFacts.header, CLIENT_AGENT_SIGNATURE_HEADER);
     assert.equal(voxHelpFacts.userAgent, CLIENT_AGENT_USER_AGENT);
     assert.deepEqual(voxHelpFacts.fields, CLIENT_AGENT_REQUEST_FIELDS);
-    assert.equal(voxHelpFacts.leadBudgetMs, CLIENT_AGENT_TEST_BUDGET_MS);
-    assert.equal(voxHelpFacts.voiceBudgetMs, WORKER_VOICE_BUDGET_MS);
+    // #528: the ONE per-mode budget file; the old exports are the same numbers.
+    assert.equal(voxHelpFacts.leadBudgetMs, CLIENT_AGENT_BUDGET_MS.lead);
+    assert.equal(voxHelpFacts.voiceBudgetMs, CLIENT_AGENT_BUDGET_MS.voice);
+    assert.equal(CLIENT_AGENT_TEST_BUDGET_MS, CLIENT_AGENT_BUDGET_MS.lead);
+    assert.equal(WORKER_VOICE_BUDGET_MS, CLIENT_AGENT_BUDGET_MS.voice);
     assert.equal(voxHelpFacts.historyTurns, WORKER_HISTORY_TURNS);
     assert.equal(voxHelpFacts.maxKb * 1024, CLIENT_AGENT_TEST_MAX_BYTES);
     assert.deepEqual(voxHelpFacts.ports, ALLOWED_PORTS);
@@ -211,6 +219,11 @@ async function main() {
     assert.equal(hasAnswer(Buffer.from(JSON.stringify({ [RESPONSE_FIELD]: "  " }))), false, "empty = failure");
     assert.equal(hasAnswer(Buffer.from(JSON.stringify({ text: "x" }))), false);
     assert.equal(hasAnswer(Buffer.from("not json")), false);
+    // The legacy field (help.response.legacy): read only when the answer field is absent.
+    assert.equal(voxHelpFacts.legacyResponseField, "reply");
+    assert.equal(hasAnswer(Buffer.from(JSON.stringify({ [voxHelpFacts.legacyResponseField]: "x" }))), true, "legacy accepted");
+    assert.equal(hasAnswer(Buffer.from(JSON.stringify({ [voxHelpFacts.legacyResponseField]: "  " }))), false);
+    assert.equal(hasAnswer(Buffer.from(JSON.stringify({ [RESPONSE_FIELD]: "", [voxHelpFacts.legacyResponseField]: "x" }))), false, "a string answer wins, even empty");
   });
 
   await test("history items: the keys and roles of the real request type", () => {
@@ -257,6 +270,7 @@ async function main() {
     "Content-Type: application/json",
     "{header}",
     "{field}",
+    "{legacy}",
     "User-Agent: {ua}",
   ]);
   await test("fr/en parity and shape of the help copy", () => {
@@ -309,7 +323,11 @@ async function main() {
     await test(`${l}: only the contract's limits as durations; mock values only`, () => {
       const t = text(render(l));
       const secs = new Set([...t.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((m) => m[0]));
-      assert.deepEqual([...secs].sort(), [formatSeconds(l, VOX_HOLD_MS), formatSeconds(l, WORKER_VOICE_BUDGET_MS), formatSeconds(l, CLIENT_AGENT_TEST_BUDGET_MS)].sort());
+      // + the test's EXAMPLE time (help.test.pass / the ok row), shown as an example.
+      assert.deepEqual(
+        [...secs].sort(),
+        [formatSeconds(l, VOX_HOLD_MS), formatSeconds(l, CLIENT_AGENT_BUDGET_MS.voice), formatSeconds(l, CLIENT_AGENT_BUDGET_MS.lead), formatTestSeconds(EXAMPLE_TEST_MS, l)!].sort(),
+      );
       assert.doesNotMatch(t, /\d\s?ms\b/);
       for (const u of t.match(/https?:\/\/[^\s"<]+/g) ?? []) assert.equal(u, EXAMPLE_AGENT_URL, `only the mock address: ${u}`);
       assert.ok(t.includes(EXAMPLE_SECRET) && EXAMPLE_SECRET.startsWith("mock-secret-"), "mock secret");
@@ -473,7 +491,9 @@ async function main() {
       const at = (key: string) => key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], V) as string;
       for (const o of TEST_OUTCOMES) {
         const id = testOutcomeId(o);
-        assert.ok(html.includes(`data-outcome-message="${id}">${at(testResultKey(o))}</span>`), `${l}: ${id} shows ${testResultKey(o)}`);
+        const m = testResultMessage(o, l);
+        const sentence = at(m.key).replace("{seconds}", m.values?.seconds ?? "{seconds}");
+        assert.ok(html.includes(`data-outcome-message="${id}">${sentence}</span>`), `${l}: ${id} shows ${m.key}`);
       }
     });
   }
@@ -511,7 +531,7 @@ async function main() {
     const editor = read("components/vox/AgentEditor.tsx");
     const wizard = read("components/vox/AgentWizard.tsx");
     const tone = /className=\{(?:testFailed|failed) \? "vx-editor__status vx-editor__status--error" : "vx-editor__status"\}/;
-    assert.match(editor, /const testFailed = e\.test !== null && e\.test !== "running" && e\.test\.kind !== "ok";/);
+    assert.match(editor, /const testFailed = e\.test !== null && typeof e\.test === "object" && e\.test\.kind !== "ok";/);
     assert.match(editor, tone, "the agent page's test line takes the error tone on failure");
     assert.match(wizard, tone, "the wizard's test line takes the error tone on failure");
     assert.doesNotMatch(editor.replace('className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"}', 'className="vx-editor__status"'), tone, "mutant: a plain test line is caught");
@@ -562,13 +582,143 @@ async function main() {
     assert.ok(callerOffenders("fr", { ...c, hold: c.hold.replace("{holdLine}", "") }).length > 0);
     assert.ok(callerOffenders("fr", { ...c, hold: `${c.hold} à chaque fois` }).length > 0);
   });
-  await test("one mapping: the agent page and the wizard use testResultKey, nobody retypes it", () => {
+  await test("one mapping: the agent page and the wizard use testStateMessage, nobody retypes it", () => {
     for (const f of ["components/vox/AgentEditor.tsx", "components/vox/AgentWizard.tsx"]) {
       const src = read(f);
-      assert.match(src, /t\(testResultKey\(/, `${f}: the shared mapping`);
+      assert.match(src, /testStateMessage\((?:w|e)\.test, locale\)/, `${f}: the shared mapping`);
       assert.doesNotMatch(src, /account\.agent\.testResult\.|account\.agent\.refused\.\$\{/, `${f}: no retyped mapping`);
     }
     assert.doesNotMatch(read("app/vox-site/[locale]/aide/HelpContent.tsx"), /account\.agent\.(testResult|refused)/, "the help imports the mapping");
+  });
+
+  // ── 4c. V10 fact-check (VP): every behaviour sentence is the code's ──────────
+  // Each sentence below was false; its source is named with file:line in the
+  // copy's owner modules. Rendered text, FR + EN, interpolated facts only.
+  const factText = (html: string, fact: string) => {
+    const m = new RegExp(`data-fact="${fact}"[^>]*>([\\s\\S]*?)</p>`).exec(html);
+    return m ? text(m[1]).trim() : "";
+  };
+  // Whitespace-free comparison (inline code chips add spaces around a word).
+  const squash = (x: string) => x.replace(/\s+/g, "");
+  // The waiting-phrase clause, the SAME on /aide and /aide/demarrer.
+  const HOLD_CLAUSE: Record<VoxLocale, string> = {
+    fr: "toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré)",
+    en: "always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured)",
+  };
+  const MUST: Record<VoxLocale, Record<string, string>> = {
+    fr: {
+      idempotent: "La même requête signée peut arriver deux fois (une nouvelle tentative si la connexion a été coupée) : traitez-la de façon idempotente sur call_id + turn_id.",
+      "signature-only": "La signature n'est envoyée que si un secret est défini.",
+      "legacy-field": "Le champ historique reply est encore accepté si answer est absent.",
+    },
+    en: {
+      idempotent: "The same signed request can arrive twice (a retry if the connection was cut): handle it idempotently on call_id + turn_id.",
+      "signature-only": "The signature is only sent when a secret is set.",
+      "legacy-field": "The legacy reply field is still accepted if answer is absent.",
+    },
+  };
+  /** The V10 sentences a rendered help page must carry, with these facts. */
+  const v10Offenders = (html: string, l: VoxLocale, f: VoxHelpFacts): string[] => {
+    const out: string[] = [];
+    const need = (what: string, ok: boolean) => (ok ? null : out.push(what));
+    const t = text(html);
+    const voice = formatSeconds(l, f.voiceBudgetMs);
+    const lead = formatSeconds(l, f.leadBudgetMs);
+    const hold = formatSeconds(l, f.holdMs);
+    const example = formatTestSeconds(EXAMPLE_TEST_MS, l)!;
+    // 2 + 7: the pass sentence, per mode, with the marked example time.
+    const pass = factText(html, "test-pass");
+    need("pass: both budgets", pass.includes(`(${voice} ${l === "fr" ? "quand Tamara prête seulement sa voix" : "when Tamara only lends her voice"}, ${lead}`));
+    need("pass: the example, marked", pass.includes(l === "fr" ? `par exemple « Votre agent a répondu en ${example} sur cet essai. »` : `for example "Your agent answered in ${example} on this try."`));
+    // 3: the page's language.
+    need("test body: page language", t.includes(l === "fr" ? "dans la langue de la page d'où vous lancez le test" : "in the language of the page you run the test from"));
+    // 4 + 8: the limits.
+    const limits = factText(html, "limits");
+    need("limits: from the send", limits.includes(l === "fr" ? `Les limites de ${voice} et ${lead} partent de l'envoi de la requête et comprennent le réseau.` : `The ${voice} and ${lead} limits start when the request is sent and include the network.`));
+    need("limits: lead hold start", limits.includes(l === "fr" ? `Quand Tamara mène, les ${hold} de la phrase d'attente partent du moment où elle décide d'interroger votre agent.` : `When Tamara leads, the hold phrase's ${hold} start when she decides to ask your agent.`));
+    need("limits: none settable", limits.includes(l === "fr" ? "Aucun délai ne se règle." : "No limit can be changed."));
+    need("limits: hold clause", limits.includes(HOLD_CLAUSE[l]));
+    // 5: the language field.
+    need("language: hebrew else primary", t.includes(l === "fr" ? `Langue de l'appel : ${f.hebrewLanguage} si l'appelant parle hébreu, sinon la langue principale du compte (` : `The call's language: ${f.hebrewLanguage} if the caller speaks Hebrew, otherwise the account's main language (`));
+    // 7: the server sample and the timeout row.
+    need("server comment", html.includes(l === "fr" ? `en moins de ${voice} (${lead} si Tamara mène)` : `in under ${voice} (${lead} when Tamara leads)`));
+    const timeoutRow = /data-outcome="timeout"[\s\S]*?<\/tr>/.exec(html)?.[0] ?? "";
+    need("timeout row: both budgets", text(timeoutRow).includes(voice) && text(timeoutRow).includes(lead));
+    // B: the must-have contract lines, word for word.
+    for (const [fact, line] of Object.entries(MUST[l])) need(`must-have ${fact}`, squash(factText(html, fact)) === squash(line.replace("reply", f.legacyResponseField).replace(/\banswer\b/, f.responseField)));
+    // B: verbatim only with a voice engine; several phrases → the last one.
+    const voiceRole = text(/data-mode="voice"[\s\S]*?<\/li>/.exec(html)?.[0] ?? "");
+    need("word for word: engine condition", voiceRole.includes(l === "fr" ? "mot pour mot quand un moteur de voix est configuré" : "word for word when a voice engine is configured"));
+    need("several phrases: only the last", voiceRole.includes(l === "fr" ? "seule la dernière part" : "only the last one is sent"));
+    // B: a model instruction, not a guarantee.
+    need("never invents: an instruction", t.includes(l === "fr" ? "a pour consigne de ne jamais inventer" : "is instructed never to invent the answer") && !/n'invente jamais|never makes/.test(t));
+    return out;
+  };
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: the V10 sentences render the code's facts (VP fact-check)`, () => {
+      assert.deepEqual(v10Offenders(render(l), l, voxHelpFacts), []);
+    });
+    await test(`${l}: the waiting phrase is told the same on /aide and /aide/demarrer`, () => {
+      const V = VOX_MESSAGES[l].Vox as unknown as { help: { limits: { body: string } }; start: { caller: { hold: string }; steps: { number: { text: string } } } };
+      assert.ok(V.help.limits.body.includes(HOLD_CLAUSE[l]), "/aide");
+      assert.ok(V.start.caller.hold.includes(HOLD_CLAUSE[l]), "/aide/demarrer");
+      assert.ok(V.start.caller.hold.includes("{holdLine}"), "the quoted line stays (VOX_HOLD_LINES)");
+      // 1: a passed test is advised, not required (wizard-store.ts toNumber; AgentWizard "why" + next).
+      assert.equal(
+        V.start.steps.number.text,
+        l === "fr"
+          ? "Choisissez ensuite son numéro. Un test réussi est conseillé, pas obligatoire. Appelez-le : c'est votre agent qui vous répond."
+          : "Then pick its number. A passed test is recommended, not required. Call it: your agent is the one who answers.",
+      );
+      assert.doesNotMatch(V.start.steps.number.text, /une fois le test réussi|once the test passes/i);
+    });
+  }
+  await test("V10 mutants: each false sentence is caught", () => {
+    const real = render("fr");
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      const mutants: [string, (h: string) => string][] = [
+        ["account language", (h) => h.replace("dans la langue de la page d'où vous lancez le test", "dans la langue du compte")],
+        ["lead hold start lost", (h) => h.replace("partent du moment où elle décide d'interroger votre agent", "partent de l'envoi")],
+        ["hold clause without the engine condition", (h) => h.replace(" (quand Tamara mène, seulement si un moteur de voix est configuré)", "")],
+        ["verbatim always", (h) => h.replace("mot pour mot quand un moteur de voix est configuré", "mot pour mot")],
+        ["idempotency line lost", (h) => h.replace(/data-fact="idempotent"/, 'data-fact="x"')],
+        ["signature line lost", (h) => h.replace("n'est envoyée que si un secret est défini", "est toujours envoyée")],
+        ["never invents as a fact", (h) => h.replace("a pour consigne de ne jamais inventer", "n'invente jamais")],
+        ["example unmarked", (h) => h.replace("par exemple « ", "« ")],
+        ["one budget only", (h) => h.replace(/(data-outcome="timeout"[\s\S]*?)2\u00a0s/, "$1")],
+      ];
+      for (const [name, mutate] of mutants) assert.ok(v10Offenders(mutate(real), "fr", voxHelpFacts).length > 0, `mutant "${name}" caught`);
+      // A changed budget reaches the copy: the page rendered from it fails the real facts.
+      assert.ok(v10Offenders(render("fr", { ...voxHelpFacts, voiceBudgetMs: 1700 }), "fr", voxHelpFacts).length > 0, "mutant voice budget");
+    } finally {
+      console.error = quiet;
+    }
+  });
+  await test("the test's time: rounded UP to 0.1 s, FR comma / EN dot; never a promise for calls", () => {
+    const NB = String.fromCharCode(0xa0);
+    for (const [ms, fr, en] of [[0, "0,0", "0.0"], [1, "0,1", "0.1"], [100, "0,1", "0.1"], [101, "0,2", "0.2"], [1800, "1,8", "1.8"], [1801, "1,9", "1.9"], [2500, "2,5", "2.5"], [12345, "12,4", "12.4"]] as const) {
+      assert.equal(formatTestSeconds(ms, "fr"), `${fr}${NB}s`, `fr ${ms}`);
+      assert.equal(formatTestSeconds(ms, "en"), `${en}${NB}s`, `en ${ms}`);
+    }
+    for (const bad of [-1, 1.5, NaN, null, undefined, "1800"]) assert.equal(formatTestSeconds(bad, "fr"), null, `no time for ${String(bad)}`);
+    // Mutant: a rounding to nearest (1801 → 1,8) would understate the time.
+    const nearest = (ms: number) => `${(Math.round(ms / 100) / 10).toFixed(1).replace(".", ",")}${NB}s`;
+    assert.notEqual(nearest(1801), formatTestSeconds(1801, "fr"));
+    // VP: one try is one measurement. No test-result sentence promises a time for calls.
+    const PROMISE = /toujours|always|garanti|guarantee/i;
+    for (const l of VOX_LOCALES) {
+      const r = (VOX_MESSAGES[l].Vox as unknown as { account: { agent: { testResult: Record<string, string> } } }).account.agent.testResult;
+      for (const [k, v] of Object.entries(r)) assert.doesNotMatch(v, PROMISE, `${l} ${k}`);
+      assert.ok(r.okTimed.includes("{seconds}") && r.okTimed.includes(l === "fr" ? "sur cet essai" : "on this try"), `${l}: okTimed = this try`);
+    }
+    assert.match("Votre agent répondra toujours en 1,8 s.", PROMISE, "mutant: a promise is caught");
+  });
+
+  await test("the engine condition is not read as an editable holding line; an editable one still is", () => {
+    for (const l of VOX_LOCALES) assert.doesNotMatch(HOLD_CLAUSE[l], EDITABLE_HOLD, l);
+    for (const v of ["la phrase d'attente est configurable", "a configurable hold phrase", "texte personnalisable"]) assert.match(v, EDITABLE_HOLD, v);
   });
 
   // ── 5. Mutation proofs ─────────────────────────────────────────────────────
@@ -579,7 +729,7 @@ async function main() {
       ["field renamed", { fields: CLIENT_AGENT_REQUEST_FIELDS.map((f) => (f === "call_id" ? "callid" : f)) }],
       ["field added", { fields: [...CLIENT_AGENT_REQUEST_FIELDS, "extra"] }],
       ["lead budget", { leadBudgetMs: 3000 }],
-      ["voice budget", { voiceBudgetMs: 1800 }],
+      ["voice budget", { voiceBudgetMs: 1700 }], // not 1800: "1,8 s" is the test example on the page
       ["hold", { holdMs: 700 }],
       ["size", { maxKb: 32 }],
       ["ports", { ports: [443] }],
@@ -589,6 +739,8 @@ async function main() {
       ["languages", { languages: ["fr", "en", "de"] }],
       ["rate", { testRate: { count: 3, minutes: 10 } }],
       ["hold line", { holdLines: { ...VOX_HOLD_LINES, fr: "Patientez." } }],
+      ["legacy field", { legacyResponseField: "message" }],
+      ["hebrew language", { hebrewLanguage: "iw" }],
     ];
     const real = render("fr");
     const quiet = console.error;

@@ -6,9 +6,9 @@
 // SERVER-ONLY by import (client-agent-test.ts uses node:crypto): the page
 // content is a server component; client parts receive plain strings.
 
+import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
 import {
   CLIENT_AGENT_SIGNATURE_HEADER,
-  CLIENT_AGENT_TEST_BUDGET_MS,
   CLIENT_AGENT_TEST_MAX_BYTES,
   CLIENT_AGENT_USER_AGENT,
   clientAgentTestBody,
@@ -36,7 +36,8 @@ export const EXAMPLE_CALL_ID = "3f9a1c2e7b4d8a60";
  *   lead budget     src/client-agent.ts:25 CLIENT_AGENT_BUDGET_MS = 2500 (= the web test's)
  *   size limit      src/net/agent-post.ts:25 MAX_RESPONSE_BYTES = 64 KB (= the web test's)
  */
-export const WORKER_VOICE_BUDGET_MS = 2000;
+/** The voice budget: the ONE web copy, lib/tools/client-agent-budgets.ts (same worker pin as above). */
+export const WORKER_VOICE_BUDGET_MS = CLIENT_AGENT_BUDGET_MS.voice;
 export const WORKER_HISTORY_TURNS = 6;
 /** Mirrors the worker's src/stall-gate.ts:9 STALL_AFTER_MS = 1500 (main c69543e, checked 2026-11-29). */
 export const WORKER_STALL_MS = 1500;
@@ -68,7 +69,7 @@ export const helpFacts = {
   header: CLIENT_AGENT_SIGNATURE_HEADER,
   userAgent: CLIENT_AGENT_USER_AGENT,
   /** "2.5": the lead budget in seconds, formatted by the page per locale. */
-  budgetSeconds: CLIENT_AGENT_TEST_BUDGET_MS / 1000,
+  budgetSeconds: CLIENT_AGENT_BUDGET_MS.lead / 1000,
   /** "2": voice mode's own budget. */
   voiceBudgetSeconds: WORKER_VOICE_BUDGET_MS / 1000,
   stallSeconds: WORKER_STALL_MS / 1000,
