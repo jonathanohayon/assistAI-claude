@@ -19,19 +19,6 @@ export const REALTIME_PROVIDER_MODEL: Record<RealtimeProvider, string> = {
   xai: "grok-voice-3.0",
 };
 
-/**
- * Whether an engine can serve a vox account TODAY: "served", or
- * "experimental" (admin trials only, never promised to a customer). Public
- * copy names only the served ones (components/vox/engines.ts); flip a flag
- * here and the vox landing's engine sentence follows.
- */
-export type RealtimeProviderStatus = "served" | "experimental";
-export const REALTIME_PROVIDER_STATUS: Record<RealtimeProvider, RealtimeProviderStatus> = {
-  openai: "served",
-  gemini: "experimental",
-  xai: "served",
-};
-
 export type ProviderParse =
   | { ok: true; value: RealtimeProvider | null }
   | { ok: false; error: string };
@@ -91,20 +78,32 @@ export function adminOnlyProviderUpdate(
  * (gpt-realtime-2); the newer models exist only as admin options. `model:
  * undefined` = leave the tenant's OpenAI model untouched (it is unused while
  * another engine is selected, and comes back if the admin switches back).
+ * `status`: default / available / experimental (public copy names only the
+ * first two, components/vox/engines.ts).
  */
 export const ADMIN_ENGINE_OPTIONS = [
-  { id: "openai-2", label: "OpenAI gpt-realtime-2 (default)", realtimeProvider: null, model: "gpt-realtime-2" },
-  { id: "openai-2.1", label: "OpenAI gpt-realtime-2.1", realtimeProvider: null, model: "gpt-realtime-2.1" },
-  { id: "gemini", label: "Gemini 3.8 Live (experimental)", realtimeProvider: "gemini", model: undefined },
-  { id: "xai", label: "Grok Voice 3.0 (no Hebrew)", realtimeProvider: "xai", model: undefined },
+  { id: "openai-2", label: "OpenAI gpt-realtime-2 (default)", realtimeProvider: null, model: "gpt-realtime-2", status: "default" },
+  { id: "openai-2.1", label: "OpenAI gpt-realtime-2.1", realtimeProvider: null, model: "gpt-realtime-2.1", status: "available" },
+  { id: "gemini", label: "Gemini 3.8 Live (experimental)", realtimeProvider: "gemini", model: undefined, status: "experimental" },
+  { id: "xai", label: "Grok Voice 3.0 (no Hebrew)", realtimeProvider: "xai", model: undefined, status: "available" },
 ] as const satisfies ReadonlyArray<{
   id: string;
   label: string;
   realtimeProvider: RealtimeProvider | null;
   model: string | undefined;
+  status: EngineStatus;
 }>;
 
 export type AdminEngineOptionId = (typeof ADMIN_ENGINE_OPTIONS)[number]["id"];
+
+export type EngineStatus = "default" | "available" | "experimental";
+const STATUS_RANK: Record<EngineStatus, number> = { default: 0, available: 1, experimental: 2 };
+
+/** A provider's best status among its options (null realtimeProvider = openai); undefined = no option. */
+export function providerStatus(provider: RealtimeProvider, options: ReadonlyArray<{ realtimeProvider: RealtimeProvider | null; status: EngineStatus }> = ADMIN_ENGINE_OPTIONS): EngineStatus | undefined {
+  const own = options.filter((o) => (o.realtimeProvider ?? "openai") === provider).map((o) => o.status);
+  return own.sort((a, b) => STATUS_RANK[a] - STATUS_RANK[b])[0];
+}
 
 /**
  * Which picker entry a tenant config corresponds to. "custom" = OpenAI with

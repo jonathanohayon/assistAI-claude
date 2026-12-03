@@ -6,7 +6,7 @@
 //     a meaningful alt (the copy's), lazy except the hero's one;
 //   - the phone scene: three agents, mock numbers, a DISABLED "Réunir mes
 //     agents" that says "bientôt"; the meeting says "en construction";
-//   - the engine line names only the SERVED engines (catalogue flags);
+//   - the engine line names only default / available engines (providerStatus);
 //   - J3's flagged blocks render NOTHING (the seam renders them when given);
 //   - the J2 hooks are in the static markup.
 // Mock data only, no DB. Run with:  npx tsx scripts/tests/vox-landing-f4.test.ts
@@ -30,7 +30,7 @@ import { PHONE_CONTACTS } from "../../components/vox/PhoneScene";
 import { VOX_PHOTOS, voxPhotoFiles, type VoxPhotoName } from "../../components/vox/photos";
 import { Hero } from "../../components/vox/PromiseHero";
 import { PUBLIC_FILES } from "../../lib/public-files";
-import { REALTIME_PROVIDER_STATUS, REALTIME_PROVIDERS } from "../../lib/realtime-provider";
+import { ADMIN_ENGINE_OPTIONS, providerStatus, REALTIME_PROVIDERS } from "../../lib/realtime-provider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
 
@@ -127,18 +127,35 @@ async function main() {
     assert.ok((main.match(/data-vx-bars=""/g) ?? []).length >= 6, `${l}: the voice bars`);
   }
 
-  // ── 3. The engine list follows the catalogue's flags ─────────────────────
-  assert.deepEqual(REALTIME_PROVIDERS.filter((p) => REALTIME_PROVIDER_STATUS[p] === "served"), ["openai", "xai"], "served today: OpenAI, Grok");
-  assert.equal(REALTIME_PROVIDER_STATUS.gemini, "experimental");
+  // ── 3. The engine list follows the catalogue's option statuses ───────────
+  // Every provider has at least one option, hence a status (a new engine must declare one).
+  for (const p of REALTIME_PROVIDERS) assert.ok(providerStatus(p), `${p}: has an option and a status`);
+  assert.deepEqual(
+    REALTIME_PROVIDERS.map((p) => [p, providerStatus(p)]),
+    [["openai", "default"], ["gemini", "experimental"], ["xai", "available"]],
+    "openai default, xai available, gemini experimental",
+  );
+  assert.equal(providerStatus("gemini", [{ realtimeProvider: "gemini", status: "experimental" }, { realtimeProvider: "gemini", status: "available" }]), "available", "the best status wins");
+  assert.equal(providerStatus("xai", []), undefined, "no option → no status");
   assert.deepEqual(voxEngineNames(), ["OpenAI Realtime", "Grok Voice"]);
-  // Mutation: Gemini served → named (in catalogue order, "A, B et C"); forced experimental → gone.
-  const allServed = { ...REALTIME_PROVIDER_STATUS, gemini: "served" } as const;
-  assert.equal(voxEngineList("fr", allServed), "OpenAI Realtime, Gemini Live et Grok Voice");
-  assert.equal(voxEngineList("en", allServed), "OpenAI Realtime, Gemini Live, and Grok Voice");
+  // Mutation: Gemini available → named (catalogue order, "A, B et C"); forced experimental → gone.
+  const withGemini = ADMIN_ENGINE_OPTIONS.map((o) => (o.realtimeProvider === "gemini" ? { ...o, status: "available" as const } : o));
+  assert.equal(voxEngineList("fr", withGemini), "OpenAI Realtime, Gemini Live et Grok Voice");
+  assert.equal(voxEngineList("en", withGemini), "OpenAI Realtime, Gemini Live, and Grok Voice");
+  const forced = withGemini.map((o) => (o.realtimeProvider === "gemini" ? { ...o, status: "experimental" as const } : o));
+  assert.equal(voxEngineList("fr", forced), "OpenAI Realtime et Grok Voice");
   const heroToday = renderToStaticMarkup(h(Hero, { locale: "fr", pricing: null }));
-  assert.doesNotMatch(heroToday, /Gemini/, "the real flags: Gemini absent");
-  assert.equal(voxEngineList("fr", { ...allServed, gemini: "experimental" }), "OpenAI Realtime et Grok Voice");
-  assert.equal(voxEngineList("en", { ...allServed, xai: "experimental", gemini: "experimental" }), "OpenAI Realtime");
+  assert.doesNotMatch(heroToday, /Gemini/, "the real statuses: Gemini absent");
+  // What Tamara RUNS ON, never a choice: no choice words in or around the sentence.
+  const CHOICE = /au choix|choisissez|choisir|selon votre choix|choose|your choice|of your choosing|pick/i;
+  for (const l of VOX_LOCALES) {
+    const s = VOX_MESSAGES[l].Vox.promise.models;
+    assert.doesNotMatch(s, CHOICE, `${l}: the engine sentence offers no choice`);
+    const models = renderToStaticMarkup(h(Hero, { locale: l, pricing: null })).match(/<p class="vx-models">([^<]*)<\/p>/)?.[1] ?? "";
+    assert.ok(models.length > 20, `${l}: the line is rendered`);
+    assert.doesNotMatch(dec(models), CHOICE, `${l}: rendered without a choice word`);
+  }
+  assert.match("Choisissez votre moteur : OpenAI Realtime", CHOICE, "choice-word mutant caught");
 
   // ── 4. The J3 seam renders what it is given ───────────────────────────────
   const seam = renderToStaticMarkup(h(Hero, { locale: "fr", pricing: null, extras: { tryField: h("p", { id: "try" }), listen: h("p", { id: "listen" }), demo: h("p", { id: "demo" }) } }));
