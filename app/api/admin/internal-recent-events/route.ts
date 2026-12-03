@@ -1,9 +1,7 @@
-import { and, desc, eq, gt, inArray, SQL } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
-import { db } from "@/lib/db";
-import { events } from "@/lib/db/schema";
+import { queryRecentEvents } from "@/lib/recent-events";
 
 // Internal-only read of recent app_events. Same shape as the dashboard
 // endpoint but gated by INTERNAL_SECRET so headless tooling (debug, AI
@@ -23,36 +21,19 @@ export async function GET(req: NextRequest) {
     500,
   );
 
-  const conditions: SQL[] = [];
-  if (since) {
-    const ts = new Date(since);
-    if (!Number.isNaN(ts.getTime())) {
-      conditions.push(gt(events.createdAt, ts));
-    }
-  }
   const sources = sourceCsv
     ? sourceCsv.split(",").map((s) => s.trim()).filter(Boolean)
     : null;
   const levels = levelCsv
     ? levelCsv.split(",").map((s) => s.trim()).filter(Boolean)
     : null;
-  if (sources && sources.length > 0) {
-    conditions.push(inArray(events.source, sources));
-  }
-  if (levels && levels.length > 0) {
-    conditions.push(
-      inArray(events.level, levels as ("info" | "warn" | "error")[]),
-    );
-  }
-  void eq;
 
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
-  const rows = await db
-    .select()
-    .from(events)
-    .where(where)
-    .orderBy(desc(events.createdAt))
-    .limit(limit);
+  const rows = await queryRecentEvents({
+    since: since ? new Date(since) : null,
+    sources,
+    levels,
+    limit,
+  });
 
   return NextResponse.json({
     events: rows,
