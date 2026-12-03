@@ -8,7 +8,8 @@ import { voxDate } from "@/components/vox/AgentList";
 import { voxAgentsView } from "@/components/vox/agents";
 import { TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
-import { voxCallsHref, voxHref } from "@/components/vox/routes";
+import { voxCallsHref } from "@/components/vox/routes";
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { PageHead } from "@/components/vox/Section";
 
 import { requireVox } from "../../guard";
@@ -23,7 +24,7 @@ type SP = Record<string, string | string[] | undefined>;
 async function account(l: Parameters<typeof voxT>[0], deps: VoxCallsDeps) {
   const userId = await requireVoxAccount(l, deps);
   const [page, isAdmin] = await Promise.all([deps.loadPage(userId), deps.isAdmin()]);
-  if (!page) redirect(voxHref(l, "login"));
+  if (!page) redirect(SIGN_IN_PATH.vox(l));
   const view = voxAgentsView(page, voxAccess(deps.env, isAdmin));
   return { userId, names: agentNamesByNumber(view, l) };
 }
