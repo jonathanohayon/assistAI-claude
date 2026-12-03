@@ -60,7 +60,12 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
         <div className="vx-grid">
           <p className="vx-intro">{t("start.caller.voice")}</p>
           <p className="vx-intro">{t("start.caller.hold", { hold, holdLine })}</p>
-          <p className="vx-intro">{t("start.caller.late", { apology })}</p>
+          <p className="vx-intro">{t.rich("start.caller.late", {
+              apology,
+              calls: (c) => (
+                <TextLink href={voxHref(locale, "calls")}>{c}</TextLink>
+              ),
+            })}</p>
         </div>
       </Section>
       <Section id="contact" n={5} label={t("start.ask.label")} title={t("start.ask.title")} flush>

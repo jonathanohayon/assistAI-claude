@@ -535,6 +535,27 @@ async function main() {
       assert.equal(VOX_APOLOGY_LINES[l].length > 0, true);
     });
   }
+  // VP / tamaraVlad (#526): a vox owner gets no recap (no owner channel), so a
+  // lead-mode timeout always "notes the request"; vox never offers to take a message.
+  const TAKE_MESSAGE = /prendre un message|prend un message|take a message|takes a message/i;
+  const offersMessage = (tree: unknown): string[] => {
+    const out: string[] = [];
+    const walk = (v: unknown, at: string) => {
+      if (typeof v === "string") { if (TAKE_MESSAGE.test(v)) out.push(at); }
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, at ? `${at}.${k}` : k);
+    };
+    walk(tree, "");
+    return out;
+  };
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: no vox string offers to take a message; the late case points to the call log`, () => {
+      assert.deepEqual(offersMessage(VOX_MESSAGES[l]), []);
+      assert.match(callerCopy(l).late, /<calls>[^<]+<\/calls>/, "the call log is linked");
+    });
+  }
+  await test("take-a-message mutant is caught", () => {
+    assert.deepEqual(offersMessage({ Vox: { x: "Tamara propose de prendre un message." } }), ["Vox.x"]);
+  });
   await test("caller words: mutants (retyped line, lost placeholder, 'every time') are caught", () => {
     const c = callerCopy("fr");
     assert.ok(callerOffenders("fr", { ...c, late: c.late.replace("{apology}", VOX_APOLOGY_LINES.fr) }).length > 0);

@@ -445,7 +445,7 @@
       "voice": "Limite, Tamara prête sa voix",
       "voiceWhat": "Sans réponse de votre agent, Tamara demande à l'appelant de répéter.",
       "lead": "Limite, Tamara mène",
-      "leadWhat": "Sans réponse de votre agent, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant et propose de prendre un message (ou note sa demande pour l'équipe).",
+      "leadWhat": "Sans réponse de votre agent, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant et qu'elle note sa demande ; vous la retrouvez dans le journal d'appels.",
       "caption": "Les délais du contrat, comptés depuis l'envoi du POST. Ce sont des limites, pas des temps mesurés.",
       "knownTitle": "limite à connaître",
       "known": "2,5 s, c'est court pour un agent qui enchaîne plusieurs appels d'outils. Mesurez son temps de réponse avant de lui brancher un numéro. Ce délai ne se règle pas."
@@ -576,7 +576,7 @@
       },
       "errors": {
         "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors {ok} (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
-        "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et propose de prendre un message (ou, si vous ne recevez pas de récapitulatif, note sa demande pour l'équipe). Elle n'invente jamais la réponse.",
+        "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et qu'elle note sa demande, que vous retrouvez dans le journal d'appels. Elle n'invente jamais la réponse.",
         "voice": "<b>Si Tamara prête seulement sa voix</b>, elle s'excuse et demande à l'appelant de répéter. Si c'est la phrase d'accueil qui échoue, elle dit son accueil habituel."
       },
       "test": {
@@ -935,7 +935,7 @@
         "title": "Ce qu'entendent vos appelants",
         "voice": "La voix de Tamara, dans la langue de l'appel, qui dit les réponses de votre agent.",
         "hold": "Une courte phrase d'attente, toujours la même (« {holdLine} »), si votre agent tarde plus de {hold}.",
-        "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle dit à l'appelant, en une phrase, qu'elle ne peut pas vérifier pour l'instant et propose de prendre un message (ou, si vous ne recevez pas de récapitulatif, note sa demande pour l'équipe) ; quand elle prête seulement sa voix, elle dit : « {apology} »"
+        "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle dit à l'appelant, en une phrase, qu'elle ne peut pas vérifier pour l'instant et qu'elle note sa demande ; vous la retrouvez dans le journal d'appels (<calls>Appels</calls>), avec le résumé et la transcription. Quand elle prête seulement sa voix, elle dit : « {apology} »"
       },
       "ask": {
         "label": "Une question",
