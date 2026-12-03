@@ -585,7 +585,9 @@
         "agentsTitle": "Mes agents · Vox Tamara",
         "agentsDescription": "Vos agents connectés, leur numéro et leur état.",
         "agentTitle": "{name} · Vox Tamara",
-        "agentDescription": "Les réglages d'un agent connecté."
+        "agentDescription": "Les réglages d'un agent connecté.",
+        "billingTitle": "Facturation · Vox Tamara",
+        "billingDescription": "Votre offre, ce qu'elle comprend et le prix de vos agents."
       },
       "rail": "Votre compte",
       "agents": {
@@ -823,6 +825,63 @@
             "network": "La connexion a été interrompue. Réessayez : le numéro ne sera pas pris deux fois.",
             "generic": "L'attribution du numéro a échoué. Réessayez."
           }
+        }
+      },
+      "nav": {
+        "label": "Votre compte",
+        "agents": "Mes agents",
+        "billing": "Facturation"
+      },
+      "billing": {
+        "h1": "Facturation",
+        "lede": "Votre offre, ce qu'elle comprend et le prix de vos agents.",
+        "plan": {
+          "title": "Votre offre",
+          "state": "État",
+          "trial": "Essai gratuit",
+          "trialLeft": "Il vous reste {days, plural, one {# jour} other {# jours}} et {minutes, plural, one {# minute} other {# minutes}} d'appel.",
+          "trialEnds": "Fin de l'essai",
+          "trialOver": "Essai terminé",
+          "active": "Offre active",
+          "activeUntil": "Active jusqu'au",
+          "expired": "Offre expirée",
+          "check": "À vérifier"
+        },
+        "included": {
+          "title": "Ce qui est inclus",
+          "subscription": "Abonnement",
+          "subscriptionHint": "premier agent et son numéro inclus",
+          "perMonth": "{price} par mois",
+          "extra": "Agent supplémentaire",
+          "extraHint": "numéro inclus",
+          "max": "Agents par compte",
+          "maxValue": "{max} au maximum"
+        },
+        "agents": {
+          "title": "Vos agents",
+          "label": "Le prix de vos agents",
+          "head": {
+            "key": "Agent",
+            "value": "Prix par mois"
+          },
+          "included": "Inclus dans l'abonnement",
+          "total": "Total par mois",
+          "trialCaption": "Prix par mois une fois votre offre activée.",
+          "emptyTitle": "Aucun agent connecté",
+          "emptyBody": "Le premier agent est inclus dans votre offre.",
+          "open": "Mes agents"
+        },
+        "invoices": {
+          "title": "Factures",
+          "label": "Vos factures",
+          "head": {
+            "key": "Date",
+            "value": "Montant",
+            "meta": "Période"
+          },
+          "empty": "Aucune facture pour le moment.",
+          "monthly": "mensuelle",
+          "annual": "annuelle"
         }
       }
     }

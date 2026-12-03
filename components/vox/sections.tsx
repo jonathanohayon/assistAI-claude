@@ -31,7 +31,7 @@ import { voxSupportHref } from "./support";
 type T = ReturnType<typeof voxT>;
 
 /** The support e-mail link, or nothing while no address is set (components/vox/support.ts). */
-function supportLink(t: T) {
+export function supportLink(t: T) {
   const href = voxSupportHref(t("activate.greeting"));
   return href ? (
     <a className="vx-lnk" href={href} data-support>

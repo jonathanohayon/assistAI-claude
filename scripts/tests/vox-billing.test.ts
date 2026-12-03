@@ -1,0 +1,291 @@
+// V9: the vox billing page ("/compte/facturation"), READ-ONLY while online
+// payment is closed.
+//   1. auth: no vox session → /{locale}/connexion; off the vox site → 404;
+//      a vanished account row → sign-in;
+//   2. no pay control anywhere: no button, form, input, no link to a payment
+//      or order route, no mailto (VOX_SUPPORT_EMAIL null), no WhatsApp;
+//   3. every amount comes from the catalogue row (mutation: change the row →
+//      the page changes; the defaults vanish), MONTHLY only; no figure
+//      invented: every amount on the page is a catalogue value, a sum of
+//      them, or a stored paid order;
+//   4. trial vs paid states (trial days/minutes from lib/trial.ts, trial
+//      over, paused, active until, expired, an unknown status → "À vérifier");
+//   5. zero / one / many agents: the first included, the others at the extra
+//      price, the total = base + (n − 1) × extra;
+//   6. the activation line = DashboardBilling.checkoutClosed (V2's pin);
+//   7. overage: V2's rule over V2's boolean (PRODUCT_ORDERS);
+//   8. invoices: the stored paid orders read-only, else "Aucune facture";
+//   9. the account tabs: Facturation current here, Mes agents on the list.
+// Mock data only (+33 1 00 00 00 0x), no DB, no network.
+// Run with:  npx tsx scripts/tests/vox-billing.test.ts
+import "./lib/site-render-harness";
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { renderBillingPage } from "../../app/vox-site/[locale]/compte/billing-render";
+import type { VoxBillingDeps } from "../../app/vox-site/[locale]/compte/billing-source";
+import { renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
+import { voxAgentPrices, voxPlanState, type VoxBillingAccount, type VoxInvoice } from "../../components/vox/billing";
+import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
+import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
+import { formatVoxMoney, voxPricing, type VoxPricing } from "../../components/vox/pricing";
+import { voxHref } from "../../components/vox/routes";
+import { VOX_SUPPORT_EMAIL } from "../../components/vox/support";
+import { ToastProvider } from "../../components/vox/Toast";
+import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
+import { defaultProductCatalogue, type ProductCatalogue } from "../../lib/product-catalogue";
+import { SITE_HEADER } from "../../lib/site-from-headers";
+import { TRIAL_SECONDS_LIMIT } from "../../lib/trial";
+import { setRequestHeaders } from "./lib/site-render-harness";
+
+const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
+const ROOT = path.resolve(__dirname, "..", "..");
+const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/ | /g, " ")
+    .replace(/\s+/g, " ");
+const norm = (s: string) => s.replace(/ | /g, " ");
+
+const NOW = new Date("2026-12-03T10:00:00.000Z");
+const DAY = 24 * 60 * 60 * 1000;
+let n = 0;
+const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+
+function conn(over: Partial<ConnectorView> = {}): ConnectorView {
+  return {
+    id: uuid(),
+    name: "agent-commandes",
+    numberE164: "+33100000000",
+    mode: "lead",
+    enabled: true,
+    derived: false,
+    state: "online",
+    lastCallAt: null,
+    lastTestAt: null,
+    lastTestOk: null,
+    secretSet: true,
+    deletable: true,
+    ...over,
+  };
+}
+const THREE = () => [
+  conn({ name: "agent-commandes", deletable: false }),
+  conn({ name: "devis-atelier", numberE164: "+33100000001" }),
+  conn({ name: "faq-n8n", numberE164: "+33100000002" }),
+];
+function pageOf(connectors: ConnectorView[], inTrial = false): ConnectorsPageView {
+  return { connectors, limits: { max: 5, used: connectors.length, inTrial }, canAdd: { ok: false, reason: "orders_closed" }, legacyConversion: { willConvert: false, numberE164: null } };
+}
+
+const TRIAL: VoxBillingAccount = { subscriptionStatus: "trialing", trialEndsAt: new Date(NOW.getTime() + 5 * DAY - 60 * 60 * 1000).toISOString(), paidUntil: null, role: "user" };
+const PAID: VoxBillingAccount = { subscriptionStatus: "active", trialEndsAt: null, paidUntil: "2027-01-02T10:00:00.000Z", role: "user" };
+const INVOICES: VoxInvoice[] = [
+  { id: uuid(), paidAt: "2026-12-02T10:00:00.000Z", createdAt: "2026-12-02T09:59:00.000Z", amount: 87, currency: "EUR", period: "monthly" },
+  { id: uuid(), paidAt: "2026-11-02T10:00:00.000Z", createdAt: "2026-11-02T09:59:00.000Z", amount: 68.5, currency: "EUR", period: "monthly" },
+];
+
+const pricingOf = (catalogue: ProductCatalogue = defaultProductCatalogue()) => voxPricing({ catalogue })!;
+// Prod's switches: PRODUCT_ORDERS / PLAN_CHECKOUT unset.
+const PROD = { CLIENT_AGENT: "all", CAMPAIGN_DISPATCH: "dry", CONNECTORS_WRITE: "on", CONNECTOR_NUMBERS: "admin", BOOKING_HOURS: "on" };
+
+type O = {
+  userId?: string | null;
+  account?: VoxBillingAccount | null;
+  seconds?: number;
+  connectors?: ConnectorView[];
+  pricing?: VoxPricing | null;
+  invoices?: VoxInvoice[];
+  env?: Record<string, string | undefined>;
+};
+function deps(o: O = {}): VoxBillingDeps {
+  const account = o.account === undefined ? PAID : o.account;
+  return {
+    userId: async () => (o.userId === undefined ? "user-mock" : o.userId),
+    isAdmin: async () => false,
+    loadPage: async () => pageOf(o.connectors ?? THREE(), account?.subscriptionStatus === "trialing"),
+    env: o.env ?? PROD,
+    loadAccount: async () => account,
+    trialSecondsUsed: async () => o.seconds ?? 0,
+    loadInvoices: async () => o.invoices ?? [],
+    loadPricing: async () => (o.pricing === undefined ? pricingOf() : o.pricing),
+    now: () => NOW,
+  };
+}
+
+const wrap = (locale: VoxLocale, node: ReactNode) =>
+  renderToStaticMarkup(
+    h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))),
+  );
+const page = async (locale: VoxLocale, d: VoxBillingDeps) => wrap(locale, await renderBillingPage(locale, d));
+
+async function thrown(fn: () => Promise<unknown>): Promise<string> {
+  try {
+    await fn();
+    return "";
+  } catch (e) {
+    return String((e as { digest?: string })?.digest ?? e);
+  }
+}
+
+/** An <a> to `href` marked as the current page, whatever the attribute order. */
+const current = (href: string) => new RegExp(`<a[^>]*(?:href="${href}"[^>]*aria-current="page"|aria-current="page"[^>]*href="${href}")`);
+
+/** Every money amount on the page (€ or ₪), normalised. */
+function amounts(t: string): string[] {
+  return [...t.matchAll(/(?:€\s?\d{1,3}(?:[ .,]\d{3})*(?:[.,]\d{1,2})?|\b\d{1,3}(?:[ .,]\d{3})*(?:[.,]\d{1,2})?\s?(?:€|₪|ILS))/g)].map((m) => norm(m[0]).trim());
+}
+
+async function main() {
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+
+  // ── 1. Auth ─────────────────────────────────────────────────────────────
+  for (const l of VOX_LOCALES) {
+    assert.match(await thrown(() => renderBillingPage(l, deps({ userId: null }))), new RegExp(`^NEXT_REDIRECT;[a-z]+;/${l}/connexion;30[37];`), `${l}: no session → sign-in`);
+    assert.match(await thrown(() => renderBillingPage(l, deps({ account: null }))), new RegExp(`/${l}/connexion`), `${l}: no account row → sign-in`);
+  }
+  setRequestHeaders({ [SITE_HEADER]: "reception" });
+  assert.match(await thrown(() => renderBillingPage("fr", deps())), /NEXT_HTTP_ERROR_FALLBACK;404/, "reception site → 404");
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  assert.equal(voxHref("fr", "billing"), "/fr/compte/facturation");
+  console.log("  ✓ auth: no session → /connexion, off-site → 404");
+
+  for (const l of VOX_LOCALES) {
+    const V = VOX_MESSAGES[l].Vox;
+    const B = V.account.billing;
+    const money = (v: number) => norm(formatVoxMoney(v, l));
+    const d = pricingOf();
+
+    const paid = await page(l, deps({ invoices: INVOICES }));
+    const trial = await page(l, deps({ account: TRIAL, seconds: 1800, connectors: [conn()] }));
+    const empty = await page(l, deps({ connectors: [] }));
+    const all = [paid, trial, empty];
+
+    // ── 2. No pay control anywhere ───────────────────────────────────────────
+    for (const html of all) {
+      assert.doesNotMatch(html, /<button|<form|<input|<select|<textarea/i, `${l}: no control on the billing page`);
+      assert.doesNotMatch(html, /href="[^"]*(?:\/api\/|hyp|checkout|payment|paiement|orders|commande|pay\b)[^"]*"/i, `${l}: no link to a payment route`);
+      assert.doesNotMatch(html, /mailto:|wa\.me|whatsapp/i, `${l}: no mailto (VOX_SUPPORT_EMAIL null) and no WhatsApp`);
+      assert.doesNotMatch(html, /action=/i, `${l}: no form action`);
+    }
+    assert.equal(VOX_SUPPORT_EMAIL, null, "the support address is not set yet: the sentence only");
+
+    // ── 6. The activation line: DashboardBilling.checkoutClosed ──────────────
+    const today = JSON.parse(readFileSync(path.join(ROOT, `messages/${l}.json`), "utf8")).DashboardBilling.checkoutClosed;
+    assert.equal(V.activate.text, today);
+    for (const html of all) assert.ok(text(html).includes(today), `${l}: the checkoutClosed line is on the page`);
+
+    // ── 3. Amounts from the catalogue, monthly only, none invented ───────────
+    const tp = text(paid);
+    assert.ok(tp.includes(money(d.base)) && tp.includes(money(d.extra)), `${l}: base and extra prices shown`);
+    const total3 = d.base + 2 * d.extra;
+    assert.ok(tp.includes(`${B.agents.total} ${money(total3)}`), `${l}: total for 3 agents = base + 2 × extra`);
+    const annual = defaultProductCatalogue().connect.EUR.annual;
+    if (annual != null) assert.ok(!tp.includes(money(annual)), `${l}: no yearly amount`);
+    const allowed = new Set([d.base, d.extra, total3, ...INVOICES.map((i) => i.amount)].map(money));
+    for (const a of amounts(tp)) assert.ok(allowed.has(a), `${l}: amount ${a} comes from the catalogue or a stored paid order`);
+    // Mutation: change the catalogue row → the page follows; the defaults vanish.
+    const cat = defaultProductCatalogue();
+    cat.connect.EUR.monthly = 57;
+    cat.connect.EUR.minutes = 321;
+    const mutated = pricingOf(cat);
+    const mp = text(await page(l, deps({ pricing: mutated })));
+    assert.ok(mp.includes(money(57)) && mp.includes(money(57 + 2 * mutated.extra)), `${l}: a new base price shows, and the total follows`);
+    assert.ok(mp.includes("321"), `${l}: the included minutes follow the row`);
+    assert.ok(!mp.includes(money(d.base)), `${l}: the old base price is gone`);
+    const extra23 = text(await page(l, deps({ pricing: { ...d, extra: 23 } })));
+    assert.ok(extra23.includes(money(23)) && !extra23.includes(money(d.extra)), `${l}: the extra price follows its source`);
+    // A failed catalogue read: the placeholder, no amount.
+    const none = text(await page(l, deps({ pricing: null })));
+    assert.ok(none.includes(V.pricing.unavailable), `${l}: pricing unavailable line`);
+    assert.deepEqual(amounts(none), [], `${l}: no amount when the catalogue read failed`);
+
+    // ── 4. Trial vs paid ─────────────────────────────────────────────────────
+    const tt = text(trial);
+    assert.match(trial, /data-plan="trial"/);
+    const minutesLeft = Math.floor((TRIAL_SECONDS_LIMIT - 1800) / 60);
+    const left = l === "fr" ? `Il vous reste 5 jours et ${minutesLeft} minutes d'appel.` : `You have 5 days and ${minutesLeft} call minutes left.`;
+    assert.ok(tt.includes(left), `${l}: trial days and minutes left (${left})`);
+    assert.ok(tt.includes(B.plan.trial) && tt.includes(B.agents.trialCaption), `${l}: trial words`);
+    assert.match(paid, /data-plan="active"/);
+    assert.ok(tp.includes(B.plan.active) && tp.includes(l === "fr" ? "2 janvier 2027" : "2 January 2027"), `${l}: active until paidUntil`);
+    assert.ok(!tp.includes(B.agents.trialCaption), `${l}: no trial caption when paid`);
+    const states: [VoxBillingAccount, string][] = [
+      [{ ...TRIAL, trialEndsAt: new Date(NOW.getTime() - DAY).toISOString() }, "trial_over"],
+      [{ ...TRIAL, subscriptionStatus: "trial_paused" }, "trial_over"],
+      [{ ...PAID, subscriptionStatus: "expired" }, "expired"],
+      [{ ...PAID, subscriptionStatus: "past_due_someday" }, "check"],
+      [{ ...PAID, paidUntil: null }, "active"],
+    ];
+    for (const [account, kind] of states) {
+      const html = await page(l, deps({ account }));
+      assert.match(html, new RegExp(`data-plan="${kind}"`), `${l}: ${account.subscriptionStatus} → ${kind}`);
+    }
+    assert.ok(text(await page(l, deps({ account: { ...PAID, subscriptionStatus: "weird" } }))).includes(B.plan.check), `${l}: unknown status → "${B.plan.check}"`);
+    // Minutes used up → the trial is over (lib/trial.ts trialExhaustionCause).
+    assert.match(await page(l, deps({ account: TRIAL, seconds: TRIAL_SECONDS_LIMIT })), /data-plan="trial_over"/);
+
+    // ── 5. Zero / many agents ────────────────────────────────────────────────
+    const te = text(empty);
+    assert.match(empty, /data-agent-prices="empty"/);
+    assert.ok(te.includes(B.agents.emptyTitle) && empty.includes(`href="${voxHref(l, "agents")}"`), `${l}: zero agents → empty state with a link to the agents`);
+    assert.ok(!te.includes(B.agents.total), `${l}: no total with zero agents`);
+    const rows = tp.slice(tp.indexOf(B.agents.head.value));
+    assert.ok(rows.includes(`agent-commandes ${B.agents.included}`), `${l}: first agent included`);
+    assert.ok(rows.includes(`devis-atelier ${money(d.extra)}`) && rows.includes(`faq-n8n ${money(d.extra)}`), `${l}: the others at the extra price`);
+    assert.ok(tt.includes(`agent-commandes ${B.agents.included}`) && tt.includes(`${B.agents.total} ${money(d.base)}`), `${l}: one agent → total = base`);
+
+    // ── 7. Overage per V2's rule ─────────────────────────────────────────────
+    assert.match(paid, /data-overage="contact"/);
+    assert.ok(tp.includes(V.pricing.overageClosed) && !tp.includes(money(d.overagePerMin)), `${l}: orders closed → we contact you, no per-minute amount`);
+    const on = text(await page(l, deps({ env: { ...PROD, PRODUCT_ORDERS: "on" } })));
+    assert.ok(on.includes(norm(V.pricing.overage.replace("{price}", formatVoxMoney(d.overagePerMin, l)))), `${l}: orders on → per-minute price, billed next period`);
+    const admin = text(await page(l, deps({ env: { ...PROD, PRODUCT_ORDERS: "admin" } })));
+    assert.ok(admin.includes(V.pricing.overageClosed), `${l}: PRODUCT_ORDERS=admin counts as off (V2's boolean)`);
+
+    // ── 8. Invoices ──────────────────────────────────────────────────────────
+    assert.match(paid, /data-invoices="list"/);
+    for (const i of INVOICES) assert.ok(tp.includes(money(i.amount)), `${l}: stored paid order ${i.amount} listed`);
+    for (const html of [trial, empty]) {
+      assert.match(html, /data-invoices="empty"/);
+      assert.ok(text(html).includes(B.invoices.empty), `${l}: no invoices → "${B.invoices.empty}"`);
+    }
+    const ils = text(await page(l, deps({ invoices: [{ ...INVOICES[0], amount: 199, currency: "ILS" }] })));
+    assert.ok(ils.includes("199") && /₪|ILS/.test(ils), `${l}: an order keeps its own stored currency`);
+
+    // ── 9. The account tabs ──────────────────────────────────────────────────
+    assert.match(paid, current(voxHref(l, "billing")), `${l}: Facturation is the current tab`);
+    const agents = wrap(l, await renderAgentsPage(l, deps()));
+    assert.match(agents, current(voxHref(l, "agents")), `${l}: Mes agents is the current tab on the list`);
+    assert.ok(agents.includes(`href="${voxHref(l, "billing")}"`), `${l}: the list links to Facturation`);
+  }
+  console.log("  ✓ pages: no pay control, catalogue amounts only (mutated), trial/paid states, 0/1/3 agents, checkoutClosed pin, overage rule, invoices, tabs");
+
+  // ── Pure view ─────────────────────────────────────────────────────────────
+  const d = pricingOf();
+  assert.deepEqual(voxAgentPrices([], d), { rows: [], total: null });
+  const many = voxAgentPrices(Array.from({ length: 5 }, (_, i) => ({ id: String(i), name: `a${i}` }) as never), d);
+  assert.deepEqual(many.rows.map((r) => r.monthly), [0, d.extra, d.extra, d.extra, d.extra]);
+  assert.equal(many.total, d.base + 4 * d.extra);
+  assert.deepEqual(voxPlanState(TRIAL, 0, NOW), { kind: "trial", daysLeft: 5, minutesLeft: TRIAL_SECONDS_LIMIT / 60, endsAt: TRIAL.trialEndsAt });
+  assert.equal((voxPlanState(TRIAL, TRIAL_SECONDS_LIMIT - 59, NOW) as { minutesLeft: number }).minutesLeft, 0, "less than a minute left reads 0");
+  assert.equal(voxPlanState({ ...TRIAL, role: "admin" }, TRIAL_SECONDS_LIMIT * 2, NOW).kind, "trial", "admins never run out (the gate's rule)");
+  console.log("  ✓ view: agent prices and plan state");
+  console.log("vox-billing: all passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

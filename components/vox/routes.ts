@@ -23,6 +23,8 @@ export const VOX_PATHS = {
   // that wins over [id]).
   agents: "/compte/agents",
   newAgent: "/compte/agents/nouveau",
+  // V9: the account's billing page (read-only while online payment is closed).
+  billing: "/compte/facturation",
 } as const;
 
 export type VoxPath = keyof typeof VOX_PATHS;

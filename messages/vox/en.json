@@ -585,7 +585,9 @@
         "agentsTitle": "My agents · Vox Tamara",
         "agentsDescription": "Your connected agents, their numbers and their state.",
         "agentTitle": "{name} · Vox Tamara",
-        "agentDescription": "The settings of a connected agent."
+        "agentDescription": "The settings of a connected agent.",
+        "billingTitle": "Billing · Vox Tamara",
+        "billingDescription": "Your plan, what it includes and the price of your agents."
       },
       "rail": "Your account",
       "agents": {
@@ -823,6 +825,63 @@
             "network": "The connection dropped. Try again: the number will not be taken twice.",
             "generic": "Assigning the number failed. Try again."
           }
+        }
+      },
+      "nav": {
+        "label": "Your account",
+        "agents": "My agents",
+        "billing": "Billing"
+      },
+      "billing": {
+        "h1": "Billing",
+        "lede": "Your plan, what it includes and the price of your agents.",
+        "plan": {
+          "title": "Your plan",
+          "state": "Status",
+          "trial": "Free trial",
+          "trialLeft": "You have {days, plural, one {# day} other {# days}} and {minutes, plural, one {# call minute} other {# call minutes}} left.",
+          "trialEnds": "Trial ends",
+          "trialOver": "Trial ended",
+          "active": "Plan active",
+          "activeUntil": "Active until",
+          "expired": "Plan expired",
+          "check": "To check"
+        },
+        "included": {
+          "title": "What's included",
+          "subscription": "Subscription",
+          "subscriptionHint": "first agent and its number included",
+          "perMonth": "{price} per month",
+          "extra": "Extra agent",
+          "extraHint": "number included",
+          "max": "Agents per account",
+          "maxValue": "{max} at most"
+        },
+        "agents": {
+          "title": "Your agents",
+          "label": "The price of your agents",
+          "head": {
+            "key": "Agent",
+            "value": "Price per month"
+          },
+          "included": "Included in the subscription",
+          "total": "Total per month",
+          "trialCaption": "Price per month once your plan is activated.",
+          "emptyTitle": "No agent connected",
+          "emptyBody": "The first agent is included in your plan.",
+          "open": "My agents"
+        },
+        "invoices": {
+          "title": "Invoices",
+          "label": "Your invoices",
+          "head": {
+            "key": "Date",
+            "value": "Amount",
+            "meta": "Period"
+          },
+          "empty": "No invoices yet.",
+          "monthly": "monthly",
+          "annual": "yearly"
         }
       }
     }
