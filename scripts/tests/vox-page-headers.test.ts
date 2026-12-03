@@ -36,6 +36,7 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const { getRewrittenUrl, getRedirectUrl, isRewrite } = await import("next/experimental/testing/server");
   const proxy = (await import("../../proxy")).default;
+  (await import("../../lib/relay-refusal")).setRelayRefusedAlertForTests(async () => undefined);
   const { VOX_PAGE_CSP, VOX_PAGE_HEADERS } = await import("../../lib/vox-headers");
   const { RESET_PAGE_CSP } = await import("../../lib/password-reset/page-headers");
   const { strictCsp } = await import("../../lib/csp");
@@ -171,7 +172,8 @@ async function main() {
 
   // ── 5. Never vox without proof; fail closed ──────────────────────────
   const forged = await call("/fr", "aitamara.example.com", { ...RELAY, "x-tamara-site-proxy-secret": "wrong" });
-  assert.equal(forged.headers.get("content-security-policy"), "upgrade-insecure-requests", "a bad relay secret: reception, global CSP");
+  assert.equal(forged.status, 421, "a bad relay secret: refused (scripts/tests/relay-refusal.test.ts)");
+  assert.equal(forged.headers.get("content-security-policy"), "upgrade-insecure-requests", "a bad relay secret: the global CSP only, never vox's");
   assert.ok(!isRewrite(forged) || !new URL(getRewrittenUrl(forged)!).pathname.startsWith("/vox-site"), "a bad relay secret: never the vox tree");
   delete process.env.SITE_PROXY_SECRET;
   const unverified = await call("/fr", "aitamara.example.com", RELAY);

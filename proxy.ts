@@ -8,7 +8,8 @@ import { SIGN_IN_PATH, voxSignInLocale } from "./lib/auth/sign-in-path";
 import { siteOrigin, type Site } from "./lib/sites";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
-import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
+import { noteRelayRefused, relayRefusedInit } from "./lib/relay-refusal";
+import { isRelayed, relayClaimInvalid, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
 
 const intlMiddleware = createMiddleware(routing);
 // SITE3: Vox Tamara speaks French and English only (Hebrew later): its
@@ -211,7 +212,17 @@ function notFound() {
 // sees, so 1 h is an IDLE limit. A request without a session cookie returns
 // before any session read. The site headers below are set after it, as
 // before.
+//
+// A request that claims the vox relay with a wrong or missing secret (or a
+// secret without a relayed host) while SITE_PROXY_SECRET is set is answered
+// 421 Misdirected Request, empty and no-store, FIRST: no session read, no
+// rewrite, no redirect, no page. One admin alert per day
+// (lib/relay-refusal.ts). SITE_PROXY_SECRET unset → never (today).
 export default async function middleware(request: NextRequest) {
+  if (relayClaimInvalid(request.headers)) {
+    void noteRelayRefused();
+    return applySecurityHeaders(new NextResponse(null, relayRefusedInit()));
+  }
   const response = await renewSession(request, () => downstreamHeaders(request, resolveSite(request.headers)), route(request));
   if (resolveSite(request.headers).site === "vox") {
     for (const [k, v] of Object.entries(VOX_PAGE_HEADERS)) response.headers.set(k, v);
