@@ -3,6 +3,7 @@
 // owner (factual, action-oriented).
 
 import { sanitizeBusinessConfig } from "@/lib/business";
+import { parseOwnerMessage, type OwnerMessage } from "@/lib/owner-message";
 
 const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
 const MODEL = process.env.SUMMARY_MODEL ?? "gpt-5.4-mini";
@@ -11,19 +12,27 @@ export interface CallSummary {
   raw: string;
   forClient: string;
   forOwner: string;
+  /**
+   * The message the caller dictated for the owner, word for word, or null.
+   * The CODE quotes it in the owner recap (lib/owner-message.ts). A stored
+   * per-plan prompt without `owner_message` → null → the recap as before.
+   */
+  ownerMessage: OwnerMessage | null;
 }
 
 // Default — exporté pour que /admin puisse l'afficher en placeholder et que
 // le helper /api/calls/end l'utilise en fallback si pas d'override per-plan.
 // {target_language} est substitué par lib helper avant envoi à OpenAI selon
 // la primaryLanguage du tenant — par défaut français.
-export const DEFAULT_SUMMARY_PROMPT = `Tu reçois la transcription d'un appel téléphonique entre une cliente et la secrétaire vocale d'un salon (médical, beauté ou coiffure).
+export const DEFAULT_SUMMARY_PROMPT = `Tu reçois la transcription d'un appel téléphonique entre une personne qui appelle et la secrétaire vocale d'une entreprise.
 
 Génère un objet JSON strictement de la forme :
 {
   "summary": "résumé factuel en 3-6 lignes (qui a appelé, motif, ce qui a été fait, prochaines étapes)",
-  "for_client": "message WhatsApp à envoyer à la cliente. Chaleureux, en {target_language}. Ne signe pas le message : la signature est ajoutée ensuite. Inclure le récap du RDV pris ou des actions effectuées. 4-7 lignes max. Pas de markdown.",
-  "for_owner": "message WhatsApp à envoyer au propriétaire. Factuel, en {target_language}. Liste : prénom cliente / motif / action / RDV (date+heure+prestation) / téléphone si donné. 4-8 lignes. Pas de markdown."
+  "for_client": "message WhatsApp à envoyer à la personne qui a appelé. Chaleureux, en {target_language}. Ne signe pas le message : la signature est ajoutée ensuite. Inclure le récap du RDV pris ou des actions effectuées. 4-7 lignes max. Pas de markdown.",
+  "for_owner": "message WhatsApp à envoyer au propriétaire. Factuel, en {target_language}. Liste : prénom de la personne / motif / action / RDV (date+heure+prestation) / téléphone si donné. 4-8 lignes. Pas de markdown. Ne recopie pas le message dicté pour le responsable : il est ajouté mot pour mot à partir de owner_message.",
+  "owner_message": "si la personne a dicté un message à transmettre au responsable : ses mots EXACTS, recopiés tels quels depuis la transcription, sans reformuler, sans résumer, sans raccourcir et sans traduire (plusieurs répliques : mises bout à bout). Sinon null.",
+  "caller_first_name": "le prénom que la personne a donné pendant l'appel, tel quel. Sinon null."
 }
 
 Règles :
@@ -132,6 +141,8 @@ export async function summarizeCall(
     summary?: string;
     for_client?: string;
     for_owner?: string;
+    owner_message?: unknown;
+    caller_first_name?: unknown;
   };
 
   return {
@@ -142,5 +153,7 @@ export async function summarizeCall(
       ? signClientMessage(parsed.for_client ?? "", name)
       : (parsed.for_client ?? ""),
     forOwner: parsed.for_owner ?? "",
+    // Absent (a stored prompt without the field) / null / empty → null.
+    ownerMessage: parseOwnerMessage(parsed.owner_message, parsed.caller_first_name),
   };
 }

@@ -11,10 +11,12 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events } from "@/lib/db/schema";
 import { sendOwnerRecapEmail } from "@/lib/email";
-import { emailSenderConfigured } from "@/lib/email-sender";
+import { accountEmailSenderConfigured } from "@/lib/email-sender";
 import { logEvent } from "@/lib/logger";
+import type { OwnerMessage } from "@/lib/owner-message";
 import type { Site } from "@/lib/sites";
 import { ownerRecapEmailTarget, redactEmailError } from "@/lib/owner-recap-email";
+import { ownerEmailRecapGate } from "@/lib/owner-recap-gates";
 import { summarySignature } from "@/lib/summarize";
 
 /** Same window as the owner WhatsApp recap's dedup. */
@@ -40,8 +42,11 @@ export const ownerRecapEmailDeps = {
   send: sendOwnerRecapEmail,
   log: logEvent,
   recentSent: recentOwnerRecapEmailSent,
-  /** No configured sender → the recap is refused, never sent from the default. */
-  senderConfigured: (): boolean => emailSenderConfigured(),
+  /**
+   * No configured sender for the account's site → the recap is refused,
+   * never sent from the default (the same check the payload flag uses).
+   */
+  senderConfigured: (site: Site): boolean => accountEmailSenderConfigured(site),
   now: () => Date.now(),
 };
 
@@ -57,6 +62,8 @@ export interface OwnerRecapEmailInput {
   };
   forOwner: string;
   fromNumber: string;
+  /** The caller's dictated message, quoted first; absent / null = as before. */
+  ownerMessage?: OwnerMessage | null;
   /** The plan's owner recap feature (whatsapp_recap) is on. */
   recapFeatureOn: boolean;
   /** Transcript entries: ≤ 1 (greeting only) is never recapped, as WhatsApp. */
@@ -79,16 +86,19 @@ export type OwnerRecapEmailOutcome =
  * owner WhatsApp recap's conditions. Resolves to what happened; never rejects.
  */
 export async function sendOwnerRecapEmailBestEffort(input: OwnerRecapEmailInput): Promise<OwnerRecapEmailOutcome> {
+  // The gate the payload's hasOwnerChannel uses too (lib/owner-recap-gates.ts).
   const to = ownerRecapEmailTarget(input.cfg);
   // Default OFF: no address or switch off → nothing at all, not even a query.
   if (!to) return "off";
   try {
-    if (!input.recapFeatureOn) return "feature_off";
+    const gate = ownerEmailRecapGate(input.cfg, input.recapFeatureOn, () => ownerRecapEmailDeps.senderConfigured(input.site));
+    if (gate === "off") return "off";
+    if (gate === "feature_off") return "feature_off";
     if (input.transcriptEntries <= 1) return "transcript_too_short";
     // A tenant never triggers an email from the supplier's default sender:
-    // no configured sender → nothing sent, one event (no address, no config
-    // name or value in it).
-    if (!ownerRecapEmailDeps.senderConfigured()) {
+    // no configured sender for the site → nothing sent, one event (no
+    // address, no config name or value in it).
+    if (gate === "sender_not_configured") {
       await ownerRecapEmailDeps.log({
         source: "email",
         event: "email_skipped_owner_not_configured",
@@ -116,6 +126,7 @@ export async function sendOwnerRecapEmailBestEffort(input: OwnerRecapEmailInput)
       businessName: summarySignature(input.cfg.business),
       locale: input.cfg.primaryLanguage ?? "fr",
       site: input.site,
+      ...(input.ownerMessage ? { ownerMessage: input.ownerMessage } : {}),
     });
     if (r.ok) {
       await ownerRecapEmailDeps.log({

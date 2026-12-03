@@ -141,6 +141,13 @@ export function ContactsImportStep({
         `/api/dashboard/campaigns/${campaignId}/import${qs}`,
         { method: "POST", body: fd },
       );
+      if (res.status === 400) {
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        if (err?.error === "csv_only") {
+          setParseError(t("fileCsvOnly"));
+          return;
+        }
+      }
       if (!res.ok) throw new Error("parse");
       const data = (await res.json()) as Parsed;
       if (!data.headers?.length) throw new Error("empty");
@@ -269,7 +276,7 @@ export function ContactsImportStep({
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,.xlsx,.xls,text/csv"
+            accept=".csv,text/csv"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -309,6 +316,7 @@ export function ContactsImportStep({
             <span className="text-[13px] font-semibold text-[#9a3412]">
               {parsing ? t("fileParsing") : t("fileDrop")}
             </span>
+            <span className="text-[11px] text-[#9a3412]/80">{t("fileFormat")}</span>
           </div>
         </div>
       )}

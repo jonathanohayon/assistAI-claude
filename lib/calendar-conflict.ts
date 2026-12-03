@@ -10,7 +10,7 @@
 import type { calendar_v3 } from "@googleapis/calendar";
 
 import { logEvent } from "@/lib/logger";
-import { JERUSALEM_TZ, jerusalemToUTCISO, zonedToUTCISO } from "@/lib/tz";
+import { JERUSALEM_TZ, zonedToUTCISO } from "@/lib/tz";
 
 /**
  * Mesure la durée d'un appel Google `events.list` et la logge (fire-and-forget
@@ -48,7 +48,8 @@ async function timedEventsList(
   }
 }
 
-// Business hours (wall clock, Asia/Jerusalem). Slots sit on a 30-min grid;
+// Business hours (wall clock in the account's zone: Asia/Jerusalem unless the
+// account has its own, G2 lib/account-timezone.ts). Slots sit on a 30-min grid;
 // a candidate start is only valid if the FULL service duration fits before
 // closing time. Kept here so book + availability agree on the same window.
 const OPEN_HOUR = 9;
@@ -88,15 +89,17 @@ export function intervalsOverlap(
  * starts on `date` where a `durationMin` service fits within business hours
  * without overlapping. `nowMs` drives the "too soon / past" buffer — passed
  * in (not read from the clock) so this is deterministic and testable.
+ * `tz` (G2): the account's zone; the default is today's Asia/Jerusalem.
  */
 export function freeSlotsFromBusy(
   date: string,
   durationMin: number,
   busy: BusyInterval[],
   nowMs: number,
+  tz: string = JERUSALEM_TZ,
 ): string[] {
   const closeMs = new Date(
-    jerusalemToUTCISO(date, `${String(CLOSE_HOUR).padStart(2, "0")}:00:00`),
+    zonedToUTCISO(date, `${String(CLOSE_HOUR).padStart(2, "0")}:00:00`, tz),
   ).getTime();
 
   const slots: string[] = [];
@@ -105,7 +108,7 @@ export function freeSlotsFromBusy(
       const hh = String(h).padStart(2, "0");
       const mm = String(m).padStart(2, "0");
       const startMs = new Date(
-        jerusalemToUTCISO(date, `${hh}:${mm}:00`),
+        zonedToUTCISO(date, `${hh}:${mm}:00`, tz),
       ).getTime();
       const endMs = startMs + durationMin * 60_000;
       if (endMs > closeMs) continue; // service would run past closing
@@ -179,7 +182,8 @@ function blockingIntervals(
  * Existing events overlapping [date+time, +durationMin) in `calendarId`.
  * Edge-touching is allowed: an event ending at 11:00 does NOT conflict with a
  * booking starting at 11:00. `excludeEventId` lets reschedule ignore the event
- * being moved. Empty array ⇒ the slot is free.
+ * being moved. Empty array ⇒ the slot is free. `tz` (G2): the zone of
+ * `date` + `time` (the account's; default Asia/Jerusalem).
  */
 export async function findConflicts(
   calendar: calendar_v3.Calendar,
@@ -188,8 +192,9 @@ export async function findConflicts(
   time: string,
   durationMin: number,
   excludeEventId?: string,
+  tz: string = JERUSALEM_TZ,
 ): Promise<CalendarConflict[]> {
-  const startMs = new Date(jerusalemToUTCISO(date, `${time}:00`)).getTime();
+  const startMs = new Date(zonedToUTCISO(date, `${time}:00`, tz)).getTime();
   const endMs = startMs + durationMin * 60_000;
 
   // Google's events.list timeMin is exclusive on end time and timeMax
@@ -203,7 +208,7 @@ export async function findConflicts(
       timeMax: new Date(endMs).toISOString(),
       singleEvents: true,
       orderBy: "startTime",
-      timeZone: JERUSALEM_TZ,
+      timeZone: tz,
     },
     "findConflicts",
   );
@@ -233,7 +238,8 @@ export async function findConflicts(
  * Fixes the bug where availability was computed on a fixed 30-min window:
  * a 60-min service was offered 11:00 whenever 11:00–11:30 was free, even if
  * 11:30–12:00 was already booked. Here the whole [start, start+duration)
- * window must be clear.
+ * window must be clear. `tz` (G2): the account's zone (default Asia/Jerusalem);
+ * a `win` carries its own (the same account zone).
  */
 export async function computeFreeSlots(
   calendar: calendar_v3.Calendar,
@@ -241,10 +247,11 @@ export async function computeFreeSlots(
   date: string,
   durationMin: number,
   win?: SlotWindow,
+  tz: string = JERUSALEM_TZ,
 ): Promise<string[]> {
   const { timeMin, timeMax } = win
     ? wholeDaySpan(date, date, win.tz)
-    : { timeMin: jerusalemToUTCISO(date, "08:00:00"), timeMax: jerusalemToUTCISO(date, "20:00:00") };
+    : { timeMin: zonedToUTCISO(date, "08:00:00", tz), timeMax: zonedToUTCISO(date, "20:00:00", tz) };
   const res = await timedEventsList(
     calendar,
     {
@@ -253,13 +260,13 @@ export async function computeFreeSlots(
       timeMax,
       singleEvents: true,
       orderBy: "startTime",
-      timeZone: JERUSALEM_TZ,
+      timeZone: win ? win.tz : tz,
     },
     "computeFreeSlots",
   );
 
   const busy = blockingIntervals(res.data.items || []);
-  return win ? freeSlotsInWindow(date, durationMin, busy, Date.now(), win) : freeSlotsFromBusy(date, durationMin, busy, Date.now());
+  return win ? freeSlotsInWindow(date, durationMin, busy, Date.now(), win) : freeSlotsFromBusy(date, durationMin, busy, Date.now(), tz);
 }
 
 /** How far ahead list-dates looks for a day with a free slot (one Google read). */
@@ -289,11 +296,13 @@ export async function datesWithFreeSlots(
   count: number,
   /** G1: a place's window per day (null = closed that day). Absent = today's 09:00-18:00. */
   windows?: { tz: string; of: (day: string) => SlotWindow | null },
+  /** G2: the account's zone for the 09:00-18:00 path (default Asia/Jerusalem). */
+  tz: string = JERUSALEM_TZ,
 ): Promise<string[]> {
   if (days.length === 0 || count <= 0) return [];
   const { timeMin, timeMax } = windows
     ? wholeDaySpan(days[0], days[days.length - 1], windows.tz)
-    : { timeMin: jerusalemToUTCISO(days[0], "08:00:00"), timeMax: jerusalemToUTCISO(days[days.length - 1], "20:00:00") };
+    : { timeMin: zonedToUTCISO(days[0], "08:00:00", tz), timeMax: zonedToUTCISO(days[days.length - 1], "20:00:00", tz) };
   const items: calendar_v3.Schema$Event[] = [];
   let pageToken: string | undefined;
   do {
@@ -305,7 +314,7 @@ export async function datesWithFreeSlots(
         timeMax,
         singleEvents: true,
         orderBy: "startTime",
-        timeZone: JERUSALEM_TZ,
+        timeZone: windows ? windows.tz : tz,
         maxResults: 2500,
         ...(pageToken ? { pageToken } : {}),
       },
@@ -325,7 +334,7 @@ export async function datesWithFreeSlots(
       if (win && freeSlotsInWindow(day, durationMin, busy, now, win).length > 0) out.push(day);
       continue;
     }
-    if (freeSlotsFromBusy(day, durationMin, busy, now).length > 0) out.push(day);
+    if (freeSlotsFromBusy(day, durationMin, busy, now, tz).length > 0) out.push(day);
   }
   return out;
 }

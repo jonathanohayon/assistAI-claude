@@ -1,0 +1,62 @@
+// The vox account e-mails while auth is pinned to reception (AUTH_URL set,
+// SITE_HOSTS listing vox: prod until ops stage 2), MEASURED with the REAL
+// send functions (Resend faked in-process, nothing is sent):
+//   (b) the sign-up verification e-mail carries the 4-digit code and NO link
+//       at all, so no reception URL for a vox account;
+//   (c) the password-reset link (lib/password-reset/policy.ts
+//       passwordResetLink → lib/site-url.ts siteBaseUrl) is on the vox
+//       origin: siteBaseUrl reads SITE_HOSTS, never AUTH_URL.
+// Neither needs the auth gate (lib/auth/site-auth.ts siteAuthAvailable).
+// Mock data only (example.com). Run with:
+//   npx tsx scripts/tests/vox-auth-pinned-emails.test.ts
+import { sentEmails } from "./lib/email-render-harness";
+
+import assert from "node:assert/strict";
+
+const RECEPTION = "aitamara.example.com";
+const VOX = "vox.aitamara.example.com";
+
+async function main() {
+  process.env.SITE_HOSTS = `reception=${RECEPTION};vox=${VOX}`;
+  process.env.AUTH_URL = `https://${RECEPTION}`;
+  process.env.NEXTAUTH_URL = `https://${RECEPTION}`;
+  process.env.APP_URL = `https://${RECEPTION}`;
+  process.env.EMAIL_FROM_VOX = "Vox Tamara <noreply@vox.example.com>";
+  const { perHostAuth } = await import("../../lib/auth/site-auth");
+  assert.equal(perHostAuth(), false, "auth is pinned to reception");
+  const e = await import("../../lib/email");
+  const { passwordResetLink } = await import("../../lib/password-reset/policy");
+  const { siteBaseUrl } = await import("../../lib/site-url");
+
+  // (b) the verification code e-mail: no URL at all.
+  for (const locale of ["fr", "en"]) {
+    sentEmails.length = 0;
+    await e.sendVerificationEmail("a@example.com", "1234", locale, "vox");
+    assert.equal(sentEmails.length, 1, `(b) ${locale}: sent`);
+    const m = sentEmails[0];
+    for (const [part, body] of [["text", m.text], ["html", m.html], ["subject", m.subject]] as const) {
+      assert.doesNotMatch(body, /https?:\/\//, `(b) ${locale} ${part}: no link`);
+    }
+    assert.match(m.text, /1234/, `(b) ${locale}: the code`);
+  }
+
+  // (c) the password-reset link: on vox.
+  assert.equal(siteBaseUrl("vox"), `https://${VOX}`, "(c) siteBaseUrl(vox) ignores AUTH_URL");
+  for (const locale of ["fr", "en"] as const) {
+    const link = passwordResetLink("vox", locale, "MOCKTOKEN");
+    assert.equal(new URL(link).origin, `https://${VOX}`, `(c) ${locale}: the reset link is on vox`);
+    sentEmails.length = 0;
+    await e.sendPasswordResetEmail("a@example.com", link, locale, "vox");
+    const m = sentEmails[0];
+    assert.ok(m, `(c) ${locale}: sent`);
+    const urls = [...`${m.text}\n${m.html}`.matchAll(/https?:\/\/[^\s"'<>)]+/g)].map((x) => new URL(x[0]).host);
+    assert.ok(urls.length > 0, `(c) ${locale}: the e-mail holds the link`);
+    for (const h of urls) assert.equal(h, VOX, `(c) ${locale}: every URL in the e-mail is on vox (saw ${h})`);
+  }
+  console.log("vox-auth-pinned-emails: ok");
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -128,6 +128,27 @@ async function main() {
   }
 
   async function signIn(w: Where, email: string, jar: Jar) {
+    // #521: while AUTH_URL is set (auth pinned to reception), the Auth.js
+    // credentials ROUTE is refused on a non-reception site (404, no cookie);
+    // a vox session then comes from the redirect:false server action, which
+    // this harness doesn't drive. So: prove the refusal, then mint the vox
+    // session with AUTH_URL briefly unset (the JWT does not depend on it) and
+    // run every renewal check below with AUTH_URL set, as before.
+    const pinned = process.env.AUTH_URL;
+    if (pinned && w.site !== "reception") {
+      const refused = await handler("GET", "/csrf", w);
+      const { csrfToken: t } = (await refused.json()) as { csrfToken: string };
+      const post = await handler("POST", "/callback/credentials", w, {}, new URLSearchParams({ csrfToken: t, email, password: PASSWORD, callbackUrl: "/dashboard" }).toString());
+      assert.equal(post.status, 404, `${w.label}: the credentials route is refused while AUTH_URL is set (#521)`);
+      assert.equal(post.headers.get("location"), null);
+      assert.deepEqual(post.headers.getSetCookie(), []);
+      delete process.env.AUTH_URL;
+      try {
+        return await signIn(w, email, jar);
+      } finally {
+        process.env.AUTH_URL = pinned;
+      }
+    }
     const csrf = await handler("GET", "/csrf", w);
     jar.take(csrf);
     const { csrfToken } = (await csrf.json()) as { csrfToken: string };

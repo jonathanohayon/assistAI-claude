@@ -73,6 +73,27 @@ export function clientAgentTestBody(language: string, callId = testCallId()): st
   });
 }
 
+/**
+ * The PUBLIC test (vox site, /api/public/agent-test): the same question, but
+ * LABELLED so the visitor's agent (and anyone reading its logs) can tell it
+ * apart from a real call: `"test": true` and a call id prefixed "test_".
+ * Never signed (the visitor has no Tamara secret), its own User-Agent.
+ */
+export const PUBLIC_AGENT_TEST_USER_AGENT = "Tamara-Voice/1.0 (test)";
+export const PUBLIC_AGENT_TEST_CALL_ID_PREFIX = "test_";
+
+export function publicAgentTestBody(language: string, callId = `${PUBLIC_AGENT_TEST_CALL_ID_PREFIX}${testCallId()}`): string {
+  return JSON.stringify({
+    call_id: callId,
+    turn_id: 0,
+    language,
+    question: clientAgentTestQuestion(language),
+    caller_said: "",
+    history: [],
+    test: true,
+  });
+}
+
 export function signBody(body: string, secret: string): string {
   return createHmac("sha256", secret).update(body).digest("hex");
 }
@@ -96,14 +117,37 @@ export async function runClientAgentTest(
   deps: { fetch?: TestFetch; now?: () => number } = {},
 ): Promise<ClientAgentTestResult> {
   if (!args.url) return { ok: false, reason: "no_agent_url" };
-  const now = deps.now ?? Date.now;
   const body = clientAgentTestBody(args.language);
   const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": CLIENT_AGENT_USER_AGENT };
   if (args.secret) headers[CLIENT_AGENT_SIGNATURE_HEADER] = signBody(body, args.secret);
+  return probeAgent(args.url, headers, body, deps);
+}
+
+/**
+ * The public (vox) test: the labelled body (publicAgentTestBody), unsigned,
+ * User-Agent "Tamara-Voice/1.0 (test)", no cookie. Same budget, size cap and
+ * answer check as the connector test; the same { ok, ms } | { ok, reason }.
+ */
+export async function runPublicAgentTest(
+  args: { url: string; language: string },
+  deps: { fetch?: TestFetch; now?: () => number } = {},
+): Promise<ClientAgentTestResult> {
+  if (!args.url) return { ok: false, reason: "no_agent_url" };
+  const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": PUBLIC_AGENT_TEST_USER_AGENT };
+  return probeAgent(args.url, headers, publicAgentTestBody(args.language), deps);
+}
+
+async function probeAgent(
+  url: string,
+  headers: Record<string, string>,
+  body: string,
+  deps: { fetch?: TestFetch; now?: () => number },
+): Promise<ClientAgentTestResult> {
+  const now = deps.now ?? Date.now;
   const startedAt = now();
   let res: SafeResponse;
   try {
-    res = await (deps.fetch ?? safeFetch)(args.url, { method: "POST", headers, body }, {
+    res = await (deps.fetch ?? safeFetch)(url, { method: "POST", headers, body }, {
       timeoutMs: CLIENT_AGENT_TEST_BUDGET_MS,
       maxBytes: CLIENT_AGENT_TEST_MAX_BYTES,
     });

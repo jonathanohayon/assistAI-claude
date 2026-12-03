@@ -65,6 +65,7 @@
           "generic": "Signing in did not work. Try again in a moment."
         },
         "authError": "Signing in did not work. Try again, or use your e-mail address and your password.",
+        "unavailable": "Sign-in opens very soon.",
         "notices": {
           "reset": "Your password has been changed. Sign in with the new one.",
           "created": "Your account is ready. Sign in to continue.",
@@ -626,7 +627,9 @@
         "empty": {
           "title": "No agent connected",
           "body": "Connect your agent: it gets a voice and a phone number. The help explains what your agent must accept.",
-          "help": "Read the help"
+          "help": "Read the help",
+          "bodyNoNumbers": "Connect your agent now. Numbers open soon: you will give it its number from My agents. The help explains what your agent must accept.",
+          "bodyClosed": "Your agent will connect here: it will get a voice and a phone number. The help explains what your agent must accept."
         },
         "deleted": "{name} is deleted. The number stays on your account.",
         "deletedReleased": "{name} is deleted. Its number is released.",
@@ -826,6 +829,7 @@
             "account_inactive": "Your account is not active: reactivate your plan to take a number.",
             "claim_in_progress": "Your number is being assigned. Try again in a moment.",
             "claim_released": "This number was released. See another one.",
+            "daily_purchase_cap": "New numbers are paused for today. Your agent is saved: give it its number from My agents tomorrow.",
             "purchase_failed": "The number could not be assigned. Nothing was charged. Try again.",
             "country_unavailable": "Numbers are not offered in this country yet.",
             "invalid": "This number can't be taken. See another one.",
@@ -878,6 +882,26 @@
           "row": "Deletion",
           "line": "To delete your account, write to us."
         }
+      }
+    },
+    "status": {
+      "notFound": {
+        "title": "Page not found · Vox Tamara",
+        "label": "Not found",
+        "h1": "This page does not exist",
+        "lede": "The address may be mistyped, or the page is no longer here.",
+        "home": "Back to the home page",
+        "help": "Read the help",
+        "signIn": "Sign in"
+      },
+      "error": {
+        "title": "Error · Vox Tamara",
+        "label": "Error",
+        "h1": "This page could not be shown",
+        "lede": "Something went wrong on our side. Try again in a moment.",
+        "retry": "Try again",
+        "home": "Back to the home page",
+        "help": "Read the help"
       }
     }
   }

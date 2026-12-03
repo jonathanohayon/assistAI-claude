@@ -65,6 +65,7 @@
           "generic": "La connexion n'a pas abouti. Réessayez dans un instant."
         },
         "authError": "La connexion n'a pas abouti. Réessayez, ou utilisez votre adresse et votre mot de passe.",
+        "unavailable": "La connexion ouvre très bientôt.",
         "notices": {
           "reset": "Votre mot de passe a été modifié. Connectez-vous avec le nouveau.",
           "created": "Votre compte est créé. Connectez-vous pour continuer.",
@@ -626,7 +627,9 @@
         "empty": {
           "title": "Aucun agent connecté",
           "body": "Connectez votre agent : il reçoit une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter.",
-          "help": "Lire l'aide"
+          "help": "Lire l'aide",
+          "bodyNoNumbers": "Connectez votre agent dès maintenant. Les numéros ouvrent bientôt : vous lui attribuerez le sien depuis Mes agents. L'aide explique ce que votre agent doit accepter.",
+          "bodyClosed": "Votre agent se connectera ici : il recevra une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter."
         },
         "deleted": "{name} est supprimé. Le numéro reste sur votre compte.",
         "deletedReleased": "{name} est supprimé. Son numéro est libéré.",
@@ -826,6 +829,7 @@
             "account_inactive": "Votre compte n'est pas actif : réactivez votre offre pour prendre un numéro.",
             "claim_in_progress": "Votre numéro est en cours d'attribution. Réessayez dans un instant.",
             "claim_released": "Ce numéro a été libéré. Voyez-en un autre.",
+            "daily_purchase_cap": "Les nouveaux numéros sont en pause pour aujourd'hui. Votre agent est enregistré : attribuez-lui son numéro depuis Mes agents demain.",
             "purchase_failed": "Le numéro n'a pas pu être attribué. Rien n'a été facturé. Réessayez.",
             "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
             "invalid": "Ce numéro ne peut pas être pris. Voyez-en un autre.",
@@ -878,6 +882,26 @@
           "row": "Suppression",
           "line": "Pour supprimer votre compte, écrivez-nous."
         }
+      }
+    },
+    "status": {
+      "notFound": {
+        "title": "Page introuvable · Vox Tamara",
+        "label": "Introuvable",
+        "h1": "Cette page n'existe pas",
+        "lede": "L'adresse est peut-être mal tapée, ou la page n'est plus là.",
+        "home": "Retour à l'accueil",
+        "help": "Lire l'aide",
+        "signIn": "Connexion"
+      },
+      "error": {
+        "title": "Erreur · Vox Tamara",
+        "label": "Erreur",
+        "h1": "Cette page n'a pas pu s'afficher",
+        "lede": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+        "retry": "Réessayer",
+        "home": "Retour à l'accueil",
+        "help": "Lire l'aide"
       }
     }
   }
