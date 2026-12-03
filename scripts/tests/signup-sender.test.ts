@@ -18,6 +18,7 @@ import { sentEmails } from "./lib/email-render-harness";
 import assert from "node:assert/strict";
 
 import type { Site } from "../../lib/sites";
+import { RESET_PASSWORD_PATH } from "../../lib/password-reset/policy";
 
 const VOX_FROM = "Vox Tamara <noreply@vox.example.com>";
 const LEADS_FROM = "Leads <noreply@leads.example.com>";
@@ -75,7 +76,7 @@ async function main() {
       else delete process.env.EMAIL_FROM;
       sentEmails.length = 0;
       const v = await e.sendVerificationEmail("owner@example.com", "1234", "fr", "reception");
-      const r = await e.sendPasswordResetEmail("owner@example.com", "https://app.example.com/reset-password#token=MOCK", "fr", "reception");
+      const r = await e.sendPasswordResetEmail("owner@example.com", `https://app.example.com${RESET_PASSWORD_PATH.reception}#token=MOCK`, "fr", "reception");
       assert.equal(v.ok, true, `reception verification sent (EMAIL_FROM ${from ? "set" : "unset"})`);
       assert.equal(r.ok, true, `reception reset sent (EMAIL_FROM ${from ? "set" : "unset"})`);
       assert.equal(sentEmails.length, 2);
