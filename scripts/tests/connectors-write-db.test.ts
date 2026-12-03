@@ -118,7 +118,7 @@ const setVoxEnv = (u: string | null, secret: string | null) => {
 const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
   __agentTests?: Array<{ url: string; secret: string | null; language: string }>;
-  __agentTestResult?: { ok: true; ms: number } | { ok: false; reason: string };
+  __agentTestResult?: { ok: true; ms: number } | { ok: false; reason: string; ms?: number };
 };
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const ADMIN = id(0xad);
@@ -547,8 +547,8 @@ async function main() {
   g.__agentTests = [];
   const tOk = await test(X);
   assert.equal(tOk.status, 200);
-  assert.deepEqual([tOk.body.ok, tOk.body.ms], [true, 42]);
-  assert.deepEqual(g.__agentTests, [{ url: "https://bot1.example.com/hook", secret: secret2, language: "he" }], "the connector's url, its secret opened, the account language");
+  assert.deepEqual([tOk.body.ok, tOk.body.ms, tOk.body.mode, tOk.body.budgetMs], [true, 42, "lead", 2500], "a lead connector: timed at the lead budget");
+  assert.deepEqual(g.__agentTests, [{ url: "https://bot1.example.com/hook", secret: secret2, language: "he", mode: "lead" }], "the connector's url, its secret opened, the account language, its mode");
   const [rx] = (await rowsOf(PAID)).filter((r) => r.id === X);
   assert.ok(rx.last_test_at instanceof Date || typeof rx.last_test_at === "string");
   assert.equal(rx.last_test_ok, true, "last_test_ok written");
@@ -559,6 +559,32 @@ async function main() {
   assert.equal((await rowsOf(PAID)).find((r) => r.id === X)!.last_test_ok, false, "a failed test writes false");
   assert.equal(g.__agentTests!.at(-1)!.language, "en");
   assert.ok(!tOk.text.includes(secret2));
+  // A mode change clears the stored test (a new time budget); the same mode
+  // written again, or another field, keeps it.
+  const lastOf = async () => {
+    const r = (await rowsOf(PAID)).find((row) => row.id === X)!;
+    return [r.last_test_at === null ? null : new Date(r.last_test_at).toISOString(), r.last_test_ok];
+  };
+  const testBefore = await lastOf();
+  assert.equal(testBefore[1], false);
+  assert.equal((await patch(X, { mode: "lead" })).status, 200);
+  assert.deepEqual(await lastOf(), testBefore, "the same mode written again keeps the test state");
+  assert.equal((await patch(X, { name: "Renamed again" })).status, 200);
+  assert.deepEqual(await lastOf(), testBefore, "another field keeps the test state");
+  const toVoice = await patch(X, { mode: "voice" });
+  assert.equal(toVoice.status, 200);
+  assert.deepEqual(await lastOf(), [null, null], "a mode change clears last_test_at / last_test_ok");
+  assert.deepEqual([(toVoice.body.connector as Json).lastTestAt, (toVoice.body.connector as Json).lastTestOk], [null, null], "the answer's view: no test");
+  assert.deepEqual((await eventsOf(PAID, "connector_updated")).at(-1)!.metadata.fields, ["mode", "testCleared"], "the event names the clear");
+  g.__agentTestResult = { ok: true, ms: 42 };
+  const tVoice = await test(X);
+  assert.deepEqual([tVoice.body.ok, tVoice.body.mode, tVoice.body.budgetMs], [true, "voice", 2000], "a voice connector: timed at the voice budget");
+  assert.equal(g.__agentTests!.at(-1)!.mode, "voice");
+  g.__agentTestResult = { ok: false, reason: "timeout", ms: 2000 };
+  const tVoiceKo = await test(X);
+  assert.deepEqual([tVoiceKo.body.ok, tVoiceKo.body.reason, tVoiceKo.body.ms, tVoiceKo.body.budgetMs], [false, "timeout", 2000, 2000], "a failure carries the measured ms");
+  assert.equal((await patch(X, { mode: "lead" })).status, 200);
+  assert.deepEqual(await lastOf(), [null, null], "back to lead clears again");
   assert.equal((await test(id(0xbad))).status, 404);
   as(OTHER);
   assert.equal((await test(X)).status, 404, "another account's connector → 404");
@@ -719,7 +745,8 @@ async function main() {
   g.__agentTestResult = { ok: true, ms: 42 };
   const dTest = await test(dRow.id);
   assert.deepEqual([dTest.status, dTest.body.ok], [200, true], "the test works on a numberless connector");
-  assert.deepEqual(g.__agentTests, [{ url: "https://draft.example.com/hook", secret: d1.body.generatedSecret, language: "en" }], "its url and secret, no number needed");
+  assert.deepEqual(g.__agentTests, [{ url: "https://draft.example.com/hook", secret: d1.body.generatedSecret, language: "en", mode: "voice" }], "its url and secret, no number needed");
+  assert.deepEqual([dTest.body.mode, dTest.body.budgetMs], ["voice", 2000], "a voice connector's test: the voice budget");
   assert.equal((await rowsOf(DRAFT))[0].last_test_ok, true);
   const dPatch = await patch(dRow.id, { phoneNumberId: num(40) });
   assert.deepEqual([dPatch.status, dPatch.body.error], [400, "number_not_editable"], "attach is through the claim only");
