@@ -21,7 +21,7 @@
 // here, but no caller serves it: relayClaimInvalid() is checked first and
 // the request is refused (proxy.ts 421, lib/relay-refusal.ts).
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 
 import { normalizeHost, parseSiteHosts, siteForHost, siteOrigin, type Site, type SiteHostMap } from "@/lib/sites";
 
@@ -91,6 +91,8 @@ const RECEPTION = (map: SiteHostMap | null): ResolvedSite => ({
 export function resolveSite(headers: HeaderBag, env: SiteEnv = process.env): ResolvedSite {
   const map = siteHostMap(env);
   if (!map) return { site: "reception", origin: null, host: null };
+  const carried = internalSiteHost(headers, map, env);
+  if (carried) return carried;
   const relay = relayState(headers, env);
   if (relay === "invalid") return RECEPTION(map);
   const raw = relay === "valid" ? headers.get(RELAY_HOST) : headers.get("host");
@@ -128,4 +130,68 @@ export function isRelayed(headers: HeaderBag, env: SiteEnv = process.env): boole
 export function relayedClientIp(headers: HeaderBag, env: SiteEnv = process.env): string | null {
   if (relayState(headers, env) !== "valid") return null;
   return headers.get(RELAY_CLIENT_IP)?.trim() || null;
+}
+
+// ─── The site carried on Next's INTERNAL fetches ────────────────────────
+// After a server action redirects, Next fetches the target page itself at
+// its private origin (http://localhost:<port>, __NEXT_PRIVATE_ORIGIN) with
+// the action request's headers (app-render/action-handler.js
+// createRedirectRenderResult). Its Host is then the internal one, so a vox
+// request would resolve as reception and the action would answer with
+// reception's page. The proxy therefore stamps every request it forwards
+// with the host it resolved, SEALED (HMAC-SHA256): Next forwards the stamp
+// on its internal fetch and resolveSite honours it first.
+//
+// The stamp is made by the proxy and read by the SAME request's internal
+// fetch, on the same machine, so it never crosses replicas; its key is
+// derived from AUTH_SECRET (HKDF-SHA256, info "tamara-site-stamp-v1", the
+// lib/auth/password-fingerprint.ts pattern), so it also validates in a
+// second process (a worker, a restart). AUTH_SECRET unset → nothing is
+// stamped and every stamp is ignored (fail closed: today's behaviour). The
+// stamp is a request header only (the proxy drops any incoming one before
+// stamping; it is never echoed in a response), so an outside request cannot
+// imitate it: a missing, malformed or wrongly sealed stamp is ignored and
+// the request resolves exactly as without one (relay pair, then Host).
+const INTERNAL_SITE = "x-tamara-internal-site";
+const STAMP_HKDF_INFO = "tamara-site-stamp-v1";
+
+let stampKeyCache: { secret: string; key: Buffer } | null = null;
+
+/** The stamp key (HKDF of AUTH_SECRET), or null when AUTH_SECRET is unset. */
+function stampKey(env: SiteEnv): Buffer | null {
+  const secret = env.AUTH_SECRET;
+  if (!secret) return null;
+  if (stampKeyCache?.secret !== secret) {
+    stampKeyCache = { secret, key: Buffer.from(hkdfSync("sha256", secret, Buffer.alloc(0), STAMP_HKDF_INFO, 32)) };
+  }
+  return stampKeyCache.key;
+}
+
+const seal = (key: Buffer, host: string) => createHmac("sha256", key).update(host, "utf8").digest();
+
+/** The verified carried host as a ResolvedSite, or null (absent / invalid / not allow-listed / no key). */
+function internalSiteHost(headers: HeaderBag, map: SiteHostMap, env: SiteEnv): ResolvedSite | null {
+  const raw = headers.get(INTERNAL_SITE);
+  if (!raw) return null;
+  const key = stampKey(env);
+  if (!key) return null;
+  const [host, mac, ...extra] = raw.split("~");
+  if (!host || !mac || extra.length) return null;
+  const given = Buffer.from(mac, "base64url");
+  const want = seal(key, host);
+  if (given.length !== want.length || !timingSafeEqual(given, want)) return null;
+  const site = siteForHost(host, map);
+  if (!site) return null;
+  return { site, origin: siteOrigin(site, map), host: normalizeHost(host) };
+}
+
+/**
+ * proxy.ts, on the headers it forwards: drops any incoming stamp, then
+ * stamps the host this request resolved to (none for an unknown host,
+ * SITE_HOSTS unset or AUTH_SECRET unset).
+ */
+export function stampInternalSite(headers: Headers, resolved: ResolvedSite, env: SiteEnv = process.env): void {
+  headers.delete(INTERNAL_SITE);
+  const key = stampKey(env);
+  if (resolved.host && key) headers.set(INTERNAL_SITE, `${resolved.host}~${seal(key, resolved.host).toString("base64url")}`);
 }

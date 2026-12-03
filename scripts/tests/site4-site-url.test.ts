@@ -52,9 +52,11 @@ async function main() {
   const saved = process.env.SITE_HOSTS;
   delete process.env.SITE_HOSTS;
   assert.equal(usageBillingUrl("reception"), "https://aitamara.com/dashboard/billing", "usage warning: today's URL");
-  assert.equal(usageBillingUrl("vox"), "https://aitamara.com/dashboard/billing", "unset: inert for every site");
+  assert.equal(usageBillingUrl("reception", "he"), "https://aitamara.com/dashboard/billing", "usage warning: reception's path takes no locale");
+  assert.equal(usageBillingUrl("leads", "en"), "https://aitamara.com/dashboard/billing", "unset: leads on today's base and path");
   process.env.SITE_HOSTS = HOSTS;
-  assert.equal(usageBillingUrl("vox"), "https://vox.example.com/dashboard/billing");
+  assert.equal(usageBillingUrl("vox", "en"), "https://vox.example.com/en/compte/facturation", "vox: its own billing page");
+  assert.equal(usageBillingUrl("vox", "he"), "https://vox.example.com/fr/compte/facturation", "vox: a locale vox lacks → fr");
   if (saved === undefined) delete process.env.SITE_HOSTS;
   else process.env.SITE_HOSTS = saved;
   assert.equal(publicAppOrigin("reception", {}), "https://aitamara.com", "renewal: today's fallback");
