@@ -831,7 +831,7 @@
     "status": {
       "notFound": {
         "title": "Page introuvable · Vox Tamara",
-        "label": "Erreur 404",
+        "label": "Introuvable",
         "h1": "Cette page n'existe pas",
         "lede": "L'adresse est peut-être mal tapée, ou la page n'est plus là.",
         "home": "Retour à l'accueil",

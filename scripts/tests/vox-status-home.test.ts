@@ -25,7 +25,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import CatchAll from "../../app/vox-site/[locale]/[...rest]/page";
-import HelpPage, { generateMetadata as helpMeta } from "../../app/vox-site/[locale]/aide/page";
+import { generateMetadata as helpMeta } from "../../app/vox-site/[locale]/aide/page";
 import AccountHome from "../../app/vox-site/[locale]/compte/page";
 import { generateMetadata as agentMeta } from "../../app/vox-site/[locale]/compte/agents/[id]/page";
 import { generateMetadata as agentsMeta } from "../../app/vox-site/[locale]/compte/agents/page";

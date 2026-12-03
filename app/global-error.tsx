@@ -13,6 +13,8 @@
 // site's origin). No error detail (no message, no digest). noindex.
 // The vox root layout is built not to reach it: its session read fails open
 // to "signed out" (session-source.ts).
+import Link from "next/link";
+
 export default function GlobalError({ unstable_retry }: { error: Error & { digest?: string }; unstable_retry: () => void }) {
   return (
     <html lang="fr">
@@ -28,9 +30,9 @@ export default function GlobalError({ unstable_retry }: { error: Error & { diges
             </button>
           </p>
           <p>
-            <a href="/">
+            <Link href="/">
               <span lang="fr">Accueil</span> · <span lang="en">Home</span>
-            </a>
+            </Link>
           </p>
         </main>
       </body>

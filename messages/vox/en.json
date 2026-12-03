@@ -831,7 +831,7 @@
     "status": {
       "notFound": {
         "title": "Page not found · Vox Tamara",
-        "label": "Error 404",
+        "label": "Not found",
         "h1": "This page does not exist",
         "lede": "The address may be mistyped, or the page is no longer here.",
         "home": "Back to the home page",
