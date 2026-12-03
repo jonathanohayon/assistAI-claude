@@ -8,6 +8,8 @@ import { paymentOrders, users } from "@/lib/db/schema";
 import { sendSubscriptionConfirmationEmail } from "@/lib/email";
 import { extractCardFromVerify, verifyPayment } from "@/lib/hyp";
 import { logEvent } from "@/lib/logger";
+import { accountBillingPathLocalized } from "@/lib/site-paths";
+import { resolveSite } from "@/lib/site-resolve";
 import { accountSite } from "@/lib/site-url";
 import { activateProductsOrder } from "@/lib/order-activation";
 
@@ -30,8 +32,14 @@ export async function GET(req: NextRequest) {
   // on est donc DANS l'iframe : on renvoie une mini-page qui casse vers le
   // top-level (window.top, même origine = autorisé) pour que la page parente
   // navigue. Hors iframe window.top === window → fonctionne aussi en direct.
+  // The return lands on the billing page of the site this request is for
+  // (resolveSite: real Host or the vox relay). The HYP return URL is built on
+  // the account's own site (lib/payment-base.ts), so this is the payer's
+  // site: reception → /<locale>/dashboard/billing (as before), vox → its own
+  // billing page (lib/site-paths.ts).
+  const site = resolveSite(req.headers).site;
   const billing = (q: string) => {
-    const target = "/" + locale + "/dashboard/billing" + q;
+    const target = accountBillingPathLocalized(site, locale) + q;
     const html =
       '<!doctype html><html><head><meta charset="utf-8"></head><body><script>' +
       "var t=" +

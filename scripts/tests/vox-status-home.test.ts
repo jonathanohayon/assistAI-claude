@@ -45,7 +45,7 @@ import { generateMetadata as forgotMeta } from "../../app/vox-site/[locale]/mot-
 import VoxNotFoundPage from "../../app/vox-site/[locale]/not-found";
 import { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
 import { voxPublicPageMetadata } from "../../app/vox-site/[locale]/page-metadata";
-import { generateMetadata as resetMeta } from "../../app/vox-site/[locale]/reset-password/page";
+import { RESET_PASSWORD_PATH } from "../../lib/password-reset/policy";
 import { generateMetadata as pricingMeta } from "../../app/vox-site/[locale]/tarifs/page";
 import { generateMetadata as verifyMeta } from "../../app/vox-site/[locale]/verification/page";
 import GlobalError from "../../app/global-error";
@@ -223,6 +223,10 @@ async function main() {
   assert.equal(siteIndexable("vox", { SITE_INDEXABLE: "vox" }), true);
   assert.equal(siteIndexable("vox", { SITES_LIVE: "vox", SITE_HOSTS: "reception=localhost;vox=vox.localhost" }), false, "SITES_LIVE never makes a site indexable");
   const NOINDEX = { index: false, follow: false };
+  // The reset page's folder comes from RESET_PASSWORD_PATH (SITE7: the path is written in policy.ts only).
+  const { generateMetadata: resetMeta } = (await import(
+    path.join(ROOT, "app", "vox-site", "[locale]", RESET_PASSWORD_PATH.vox("fr").split("/")[2], "page")
+  )) as { generateMetadata: (p: { params: Promise<{ locale: string }> }) => Promise<{ robots?: unknown }> };
   const PUBLIC = { home: homeMeta, how: howMeta, pricing: pricingMeta, help: helpMeta, start: startMeta };
   const PRIVATE = {
     // V11: the legal shells while their text is the placeholder (vox-legal.test.ts covers a real text).

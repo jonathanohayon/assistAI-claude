@@ -9,6 +9,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return voxAuthMetadata((await params).locale, "signUp");
 }
 
-export default async function VoxSignUpPage({ params }: { params: Promise<{ locale: string }> }) {
-  return renderSignUpPage((await params).locale, await defaultVoxAuthPageDeps());
+export default async function VoxSignUpPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ notice?: string | string[] }>;
+}) {
+  // ?notice=signup_unavailable: Google came back while sign-ups are closed.
+  return renderSignUpPage((await params).locale, await defaultVoxAuthPageDeps(), await searchParams);
 }

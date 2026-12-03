@@ -13,7 +13,7 @@ import { redirect } from "next/navigation";
 
 import { AuthOr, AuthPanel } from "@/components/vox/AuthPanel";
 import type { VoxFormAction, VoxSignInState, VoxSignUpState } from "@/components/vox/auth-state";
-import { safeVoxCallback, signInHasAuthError, signInNotice } from "@/components/vox/auth-state";
+import { safeVoxCallback, signInHasAuthError, signInNotice, signUpUnavailableNotice } from "@/components/vox/auth-state";
 import { TextLink } from "@/components/vox/Button";
 import { ForgotPasswordForm } from "@/components/vox/ForgotPasswordForm";
 import { GoogleButton } from "@/components/vox/GoogleButton";
@@ -25,7 +25,7 @@ import { PageHead } from "@/components/vox/Section";
 import { SignInForm } from "@/components/vox/SignInForm";
 import { SignUpForm } from "@/components/vox/SignUpForm";
 import { VerifyEmailForm } from "@/components/vox/VerifyEmailForm";
-import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
 import { requireVox } from "./guard";
 import { voxPageMetadata } from "./page-metadata";
@@ -85,7 +85,7 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
   return (
     <>
       <PageHead label={t("auth.rail")} title={t("auth.signIn.h1")} lede={t("auth.signIn.lede")} />
-      <AuthPanel aside={<Aside text={t("auth.signIn.noAccount")} href={voxHref(l, "signup")} link={t("auth.signIn.signUpLink")} />}>
+      <AuthPanel aside={<Aside text={t("auth.signIn.noAccount")} href={signUpPath("vox", l)} link={t("auth.signIn.signUpLink")} />}>
         <GoogleButton callbackUrl={callbackUrl} />
         <AuthOr label={t("auth.or")} />
         <SignInForm
@@ -100,7 +100,7 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
   );
 }
 
-export async function renderSignUpPage(locale: string, deps: VoxAuthPageDeps) {
+export async function renderSignUpPage(locale: string, deps: VoxAuthPageDeps, search: { notice?: string | string[] } = {}) {
   const l = await requireVox(locale);
   await leaveIfSignedIn(l, deps);
   const t = voxT(l);
@@ -110,7 +110,7 @@ export async function renderSignUpPage(locale: string, deps: VoxAuthPageDeps) {
       <AuthPanel aside={<Aside text={t("auth.signUp.haveAccount")} href={SIGN_IN_PATH.vox(l)} link={t("auth.signUp.signInLink")} />}>
         <GoogleButton callbackUrl={voxHref(l, "agents")} />
         <AuthOr label={t("auth.or")} />
-        <SignUpForm action={deps.signUpAction(l)} />
+        <SignUpForm action={deps.signUpAction(l)} unavailable={signUpUnavailableNotice(search.notice)} />
       </AuthPanel>
     </>
   );

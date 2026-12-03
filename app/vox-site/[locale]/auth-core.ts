@@ -9,7 +9,7 @@
 //
 // Redirects are vox PATHS (relative), never an Auth.js URL: Auth.js is called
 // with redirect: false, so the browser lands on the page it was on's origin.
-import { safeVoxCallback, type VoxSignInState, type VoxSignUpState } from "@/components/vox/auth-state";
+import { safeVoxCallback, SIGNUP_UNAVAILABLE, type VoxSignInState, type VoxSignUpState } from "@/components/vox/auth-state";
 import { isVoxLocale, type VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
@@ -67,7 +67,10 @@ export async function voxSignUp(rawLocale: unknown, fd: FormData, deps: VoxSignU
   if ((await deps.site()) !== "vox") return { error: "generic", email };
   const outcome = await deps.signup({ email: fd.get("email"), password: fd.get("password"), locale, ip: await deps.ip() });
   if (!outcome.ok) {
-    const e = outcome.error;
+    // A string, so "signup_unavailable" type-checks whether or not
+    // SignupError already lists it (the server guard lands separately).
+    const e: string = outcome.error;
+    if (e === SIGNUP_UNAVAILABLE) return { error: SIGNUP_UNAVAILABLE, email };
     const known = e === "invalid" || e === "exists" || e === "exists_google" || e === "rate_limited";
     return { error: known ? e : "generic", email };
   }
