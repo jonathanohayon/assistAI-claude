@@ -7,6 +7,7 @@ import { getTranslations } from "next-intl/server";
 import { sendOwnerRecapEmailBestEffort } from "@/lib/owner-recap-email-send";
 import { sendOwnerRecapWhatsApp, toRecapLocale } from "@/lib/owner-recap-whatsapp";
 import { withOwnerMessage } from "@/lib/owner-message";
+import { ownerWhatsAppRecapOn } from "@/lib/owner-recap-gates";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { callInsertValues, parseCallEndBody } from "@/lib/call-end-body";
@@ -358,11 +359,9 @@ export async function POST(req: NextRequest) {
       ? "transcript_too_short"
       : null;
 
-  if (
-    cfg.ownerWhatsapp &&
-    tenantFeatures.whatsapp_recap !== false &&
-    skipOwnerReason !== null
-  ) {
+  // The WhatsApp gate the payload's hasOwnerChannel uses too.
+  const ownerWhatsAppOn = ownerWhatsAppRecapOn(cfg, tenantFeatures);
+  if (ownerWhatsAppOn && skipOwnerReason !== null) {
     // Trace explicite pour qu'on sache pourquoi le proprio n'a pas reçu
     // de recap post-appel — sinon ça ressemble à un bug silencieux.
     await logEvent({
@@ -379,11 +378,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  if (
-    cfg.ownerWhatsapp &&
-    tenantFeatures.whatsapp_recap !== false &&
-    skipOwnerReason === null
-  ) {
+  if (ownerWhatsAppOn && skipOwnerReason === null) {
     // Wrapper in the tenant's language (same strings as the owner recap
     // email); template SID per language, unchanged (lib/owner-recap-whatsapp).
     const recapLocale = toRecapLocale(cfg.primaryLanguage);
