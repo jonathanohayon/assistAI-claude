@@ -38,15 +38,16 @@ export function classifyChange(
 }
 
 /**
- * Miroir de addPeriod() : retranche une période (mensuelle/annuelle) à une date.
- * Utilisé pour dériver le début d'une période payée à partir de sa fin.
+ * Mirror of addPeriod(): subtracts one period (monthly / annual) from a date,
+ * on the UTC calendar (see addPeriod for why not the local zone). Used to
+ * derive the start of a paid period from its end.
  */
 export function subtractPeriod(date: Date, period: Period): Date {
   const d = new Date(date.getTime());
   if (period === "annual") {
-    d.setFullYear(d.getFullYear() - 1);
+    d.setUTCFullYear(d.getUTCFullYear() - 1);
   } else {
-    d.setMonth(d.getMonth() - 1);
+    d.setUTCMonth(d.getUTCMonth() - 1);
   }
   return d;
 }

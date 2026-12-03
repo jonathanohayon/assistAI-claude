@@ -10,9 +10,10 @@
 //   4. usage warnings over the real runner with usageWindowFor: an annual
 //      account at 80 % in month 1 and again in month 2 → two warnings; the
 //      same month twice → one.
-// The month steps use local wall-clock time (addPeriod), so the whole file
-// runs once per time zone: UTC, Europe/Paris, Asia/Jerusalem (it re-spawns
-// itself with TZ set). Mock data only (example.com).
+// The month steps use the UTC calendar (addPeriod), and the whole file runs
+// once per time zone: UTC, Europe/Paris, Asia/Jerusalem (it re-spawns itself
+// with TZ set), with the SAME expected UTC dates: the server's zone must not
+// move a bound. Mock data only (example.com).
 // Run with:  npx tsx scripts/tests/monthly-periods.test.ts
 
 import assert from "node:assert/strict";
@@ -42,10 +43,9 @@ async function main() {
   const { runUsageWarnings } = await import("../../lib/usage-warnings");
   type Span = { start: Date; end: Date };
 
-  // Local wall-clock dates (month is 1-based here for readability).
-  const L = (y: number, m: number, d: number, h = 10, min = 30) => new Date(y, m - 1, d, h, min);
-  const fmt = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  // UTC calendar dates (month is 1-based here for readability).
+  const L = (y: number, m: number, d: number, h = 10, min = 30) => new Date(Date.UTC(y, m - 1, d, h, min));
+  const fmt = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ");
   const starts = (ps: Span[]) => ps.map((p) => fmt(p.start));
 
   // ── 1. monthlySubPeriods ───────────────────────────────────────────────
@@ -89,8 +89,8 @@ async function main() {
       want: ["2026-10-30", "2026-11-30", "2026-12-30", "2027-01-30", "2027-03-02", "2027-04-02", "2027-05-02", "2027-06-02", "2027-07-02", "2027-08-02", "2027-09-02", "2027-10-02"].map((d) => `${d} 10:30`),
     },
     {
-      // Across both DST changes in Paris / Jerusalem: the wall-clock time
-      // stays, whatever the zone.
+      // Across both DST changes in Paris / Jerusalem: the UTC time stays,
+      // whatever the server's zone.
       name: "midnight start, across DST",
       start: L(2026, 3, 1, 0, 0),
       want: ["03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].map((m) => `2026-${m}-01 00:00`).concat(["2027-01-01 00:00", "2027-02-01 00:00"]),
@@ -171,7 +171,7 @@ async function main() {
     const covStart = L(2028, 2, 29);
     const covEnd = addPeriod(covStart, "annual");
     const fromEnd = { start: new Date(covEnd.getTime()), end: covEnd, kind: "paid" as const };
-    fromEnd.start.setFullYear(fromEnd.start.getFullYear() - 1); // what currentPeriodWindow derives
+    fromEnd.start.setUTCFullYear(fromEnd.start.getUTCFullYear() - 1); // what currentPeriodWindow derives
     const nowLeap = L(2028, 3, 15);
     const anchored = usageWindowFor({ window: fromEnd, period: "annual", coverages: [{ start: covStart, end: covEnd, period: "annual" }], now: nowLeap });
     const billedNow = billingPeriodsOf({ start: covStart, end: covEnd, period: "annual", base: "reception", addons: [] }).find((p) => p.start <= nowLeap && nowLeap < p.end)!;
@@ -214,7 +214,7 @@ async function main() {
       listAccounts: async () => [account],
       usageFor: async (_a: unknown, now: Date) => {
         const paidWindow = { start: new Date(covEnd.getTime()), end: covEnd, kind: "paid" as const };
-        paidWindow.start.setFullYear(paidWindow.start.getFullYear() - 1);
+        paidWindow.start.setUTCFullYear(paidWindow.start.getUTCFullYear() - 1);
         const window = usageWindowFor({ window: paidWindow, period: "annual", coverages, now });
         const usage = usageByProduct({
           calls: callsLog,
