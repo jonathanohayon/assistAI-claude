@@ -6,7 +6,6 @@ import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { getTranslations } from "next-intl/server";
 import { sendOwnerRecapEmailBestEffort } from "@/lib/owner-recap-email-send";
 import { sendOwnerRecapWhatsApp, toRecapLocale } from "@/lib/owner-recap-whatsapp";
-import { withOwnerMessage } from "@/lib/owner-message";
 import { ownerWhatsAppRecapOn } from "@/lib/owner-recap-gates";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
@@ -427,9 +426,10 @@ export async function POST(req: NextRequest) {
     userId: user.id,
     callId: callRow.id,
     cfg,
-    // The caller's dictated message quoted in full (an email has no limit).
-    forOwner: withOwnerMessage(summary.forOwner, summary.ownerMessage, toRecapLocale(cfg.primaryLanguage)),
+    forOwner: summary.forOwner,
     fromNumber,
+    // The caller's dictated message, quoted in full and FIRST (an email has no limit).
+    ownerMessage: summary.ownerMessage,
     recapFeatureOn: tenantFeatures.whatsapp_recap !== false,
     transcriptEntries: transcript.length,
     site: accountSite(user.site),

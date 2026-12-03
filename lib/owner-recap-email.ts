@@ -11,6 +11,7 @@
 //
 // Nothing here names a supplier: the email reaches the tenant.
 
+import { ownerMessageLine, type OwnerMessage } from "./owner-message";
 import { ltrIsolate } from "./phone-utils";
 import { signClientMessage } from "./summarize";
 
@@ -146,6 +147,11 @@ export interface RecapInput {
   fromNumber: string;
   /** The tenant's own business name (summarySignature), '' = unsigned. */
   businessName: string;
+  /**
+   * The caller's dictated message (lib/owner-message.ts): quoted in full,
+   * FIRST, then the caller, then the owner recap. Absent / null = as before.
+   */
+  ownerMessage?: OwnerMessage | null;
 }
 
 export interface RenderedEmail {
@@ -165,12 +171,18 @@ const escapeHtml = (s: string): string =>
 /**
  * The plain-text recap: heading, the owner recap, the caller, then the
  * tenant's signature (signClientMessage, as the client recap since #274).
+ * With a dictated message: heading, the quoted message, the caller, the
+ * owner recap, the signature (nothing cut).
  */
 export function ownerRecapText(input: RecapInput, t: RecapStrings): string {
   const caller = input.fromNumber
     ? t("caller", { number: ltrIsolate(input.fromNumber) })
     : t("caller", { number: t("unknownNumber") });
-  const body = `${t("heading")}\n\n${input.forOwner.trim()}\n\n${caller}`;
+  const msg = input.ownerMessage ?? null;
+  const recap = input.forOwner.trim();
+  const body = msg
+    ? [t("heading"), ownerMessageLine(msg, input.locale), caller, ...(recap ? [recap] : [])].join("\n\n")
+    : `${t("heading")}\n\n${recap}\n\n${caller}`;
   return signClientMessage(body, input.businessName.trim());
 }
 
@@ -182,14 +194,22 @@ export function renderOwnerRecapEmail(input: RecapInput, t: RecapStrings): Rende
     ? `<span dir="ltr" style="unicode-bidi:isolate;">${escapeHtml(input.fromNumber)}</span>`
     : escapeHtml(t("unknownNumber"));
   const callerLine = escapeHtml(t("caller", { number: "\u0000" })).replace("\u0000", number);
+  const recapP = `
+    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;">${escapeHtml(input.forOwner.trim())}</p>`;
+  const callerP = `
+    <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;">${callerLine}</p>`;
+  const msg = input.ownerMessage ?? null;
+  // A dictated message comes first: the quote, the caller, then the recap.
+  const blocks = msg
+    ? `
+    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;">${escapeHtml(ownerMessageLine(msg, input.locale))}</p>${callerP}${input.forOwner.trim() ? recapP : ""}`
+    : `${recapP}${callerP}`;
   const html = `<div dir="${dir}" lang="${input.locale}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:${dir === "rtl" ? "right" : "left"};">
   <div style="background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;">
     <p style="margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;">${escapeHtml(t("eyebrow"))}</p>
     <h1 style="margin:0;font-size:22px;font-weight:700;color:#fff;">${escapeHtml(t("heading"))}</h1>
   </div>
-  <div style="padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;">
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;">${escapeHtml(input.forOwner.trim())}</p>
-    <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;">${callerLine}</p>${
+  <div style="padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;">${blocks}${
       name ? `\n    <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;">— ${escapeHtml(name)}</p>` : ""
     }
     <p style="font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;">${escapeHtml(t("footer"))}</p>
