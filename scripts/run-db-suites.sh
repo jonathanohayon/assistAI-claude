@@ -3,7 +3,8 @@
 # the other. Each script picks and locks a free port for its own throwaway
 # Postgres (scripts/lib/pg-free-port.sh), so several runs at once, from other
 # sessions or the same checkout, never collide; this runner starts nothing
-# itself. Stops on the first failure.
+# itself. Runs EVERY suite even after a failure (a suite behind a red one
+# must never go dark), prints each verdict and time, and exits 1 if any failed.
 #   npm run test:db                    run all suites
 #   npm run test:db -- --list          print the discovered suites
 #   npm run test:db -- --only <name>   run one suite (<name> = file name without -db.sh)
@@ -73,26 +74,25 @@ else
 fi
 
 declare -a status
-failed=0
+nfailed=0
+run_start=$SECONDS
 for s in "${suites[@]}"; do
   if [ -n "$only" ] && [ "$s" != "$only" ]; then
     status+=("skipped  $s")
     continue
   fi
-  if [ "$failed" -ne 0 ]; then
-    status+=("skipped  $s")
-    continue
-  fi
   echo "› scripts/${s}-db.sh"
+  t0=$SECONDS
   if bash "scripts/${s}-db.sh"; then
-    status+=("passed   $s")
+    status+=("passed   $s ($((SECONDS - t0))s)")
   else
-    status+=("FAILED   $s")
-    failed=1
+    status+=("FAILED   $s ($((SECONDS - t0))s)")
+    nfailed=$((nfailed + 1))
   fi
 done
 
 echo
 echo "DB suites${at:+ (clock at $at)}:"
 printf '  %s\n' "${status[@]}"
-exit "$failed"
+echo "DB suites: ${nfailed} failed, total $((SECONDS - run_start))s"
+[ "$nfailed" -eq 0 ]
