@@ -15,6 +15,7 @@ import { oldestTenantNumberWithLabel } from "@/lib/phone/oldest-number";
 import { currencyForLocale } from "@/lib/hyp";
 import { activeTrialProducts } from "@/lib/product-trials";
 import { ACCOUNT_PRODUCTS_PICK, getCatalogueRow, loadProductTrials } from "@/lib/products";
+import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 import { connectProductActive, withDeletable, type ConnectorCard } from "./deletable";
 import { canAddConnector, connectorsInTrial, maxConnectors, type ConnectorAccount } from "./entitlement";
@@ -159,7 +160,12 @@ export async function loadConnectorsPage(userId: string, opts: ConnectorsPageOpt
   const [rows, row, trials] = await Promise.all([loadConnectorRows(userId, env), getCatalogueRow(), loadProductTrials(userId)]);
   const limits = row.connectorLimits ?? defaultConnectorLimits();
   const prices = row.connectorExtraMonthly ?? defaultConnectorExtraMonthly();
-  const productActive = connectProductActive({ ...account, activeTrials: activeTrialProducts(trials, new Date()) });
+  const accountIsAdmin = account.role === "admin";
+  const productActive = connectProductActive(
+    { ...account, activeTrials: activeTrialProducts(trials, new Date()) },
+    accountIsAdmin,
+    clientAgentEnabled(clientAgentMode(env), accountIsAdmin),
+  );
   let views: ConnectorCard[];
   let legacyConversion: LegacyConversion = { willConvert: false, numberE164: null };
   if (rows.length) {

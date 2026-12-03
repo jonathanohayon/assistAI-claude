@@ -185,9 +185,9 @@ async function main() {
   const a = await get(`?asUserId=${ROWS}`);
   assert.equal(a.status, 200, "admin via asUserId → 200");
   assert.deepEqual(a.body!.connectors.map((c) => [c.id, c.derived, c.state, c.numberE164, c.secretSet, c.deletable]), [
-    [C1, false, "online", "+15550000503", true, false],
+    [C1, false, "online", "+15550000503", true, true],
     [C2, false, "off", "+15550000504", false, true],
-  ], ">= 1 row → rows only, oldest first; the oldest is not deletable while the product is active");
+  ], ">= 1 row → rows only, oldest first; a grandfathered account does not own connect (lib/connect-ownership.ts): the oldest is deletable too");
   assert.deepEqual(a.body!.canAdd, { ok: false, reason: "orders_closed", price: { monthly: 79, currency: "ILS" } }, "he account → 79 ILS");
   assert.deepEqual(a.body!.legacyConversion, { willConvert: false, numberE164: null }, "B4: rows exist → no conversion, even with a legacy setting");
   assert.equal(a.body!.connectors[0].numberLabel, "Bot A line", "B7: an admin viewer keeps the label");
@@ -435,8 +435,15 @@ async function main() {
   await db.execute(sql`UPDATE users SET subscription_status = 'active', products = ${JSON.stringify({ base: "reception", addons: [] })}::jsonb WHERE id = ${ROWS}`);
   assert.deepEqual((await get(`?asUserId=${ROWS}`)).body!.connectors.map((c) => c.deletable), [true, true], "paid without connect → not active");
   await db.execute(sql`UPDATE users SET products = ${JSON.stringify({ base: "reception", addons: ["connect"] })}::jsonb WHERE id = ${ROWS}`);
-  assert.deepEqual((await get(`?asUserId=${ROWS}`)).body!.connectors.map((c) => c.deletable), [false, true], "connect add-on → the first is kept");
+  // CLIENT_AGENT unset (this suite's env): connect is not owned, whatever the entitlement.
+  assert.deepEqual((await get(`?asUserId=${ROWS}`)).body!.connectors.map((c) => c.deletable), [true, true], "connect add-on, CLIENT_AGENT off → not owned → the first is deletable");
+  process.env.CLIENT_AGENT = "admin";
+  assert.deepEqual((await get(`?asUserId=${ROWS}`)).body!.connectors.map((c) => c.deletable), [true, true], "connect add-on, CLIENT_AGENT admin-only, a non-admin → the first is deletable");
+  process.env.CLIENT_AGENT = "all";
+  assert.deepEqual((await get(`?asUserId=${ROWS}`)).body!.connectors.map((c) => c.deletable), [false, true], "connect add-on, CLIENT_AGENT all → owned → the first is kept");
   await db.execute(sql`UPDATE users SET products = NULL WHERE id = ${ROWS}`);
+  assert.deepEqual((await get(`?asUserId=${ROWS}`)).body!.connectors.map((c) => c.deletable), [true, true], "grandfathered, CLIENT_AGENT all → not owned → the first is deletable");
+  delete process.env.CLIENT_AGENT;
   console.log("ok: extra-connector price (omitted = identical bytes, partial written, refused), deletable per product state");
 
   // ── 6. FK actions ──────────────────────────────────────────────────────

@@ -17,6 +17,7 @@
 // results (lib/product-menu.ts, lib/tools/client-agent-switch.ts).
 // scripts/tests/connect-page-view.test.ts pins the whole table.
 
+import { ownsConnectFromMenu } from "./connect-ownership";
 import type { ProductCta, ProductEntryState } from "./product-menu";
 
 export type ConnectPageInput = {
@@ -34,7 +35,8 @@ export type ConnectPageView =
 
 export function connectPageView(input: ConnectPageInput): ConnectPageView {
   const { menu, showClientAgent, isAdmin } = input;
-  if (menu.state === "owned" && showClientAgent) return { kind: "brick" };
+  // The one "owns connect" rule (lib/connect-ownership.ts).
+  if (ownsConnectFromMenu(menu, showClientAgent)) return { kind: "brick" };
   return {
     kind: "preview",
     cta: menu.state === "preview" ? menu.cta : "soon",
