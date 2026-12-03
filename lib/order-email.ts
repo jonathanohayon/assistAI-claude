@@ -8,6 +8,7 @@
 import type { OrderLine } from "./order-lines";
 import { entryTitle, productTitle } from "./product-titles";
 import { siteBrand } from "./site-email";
+import { accountHomePath } from "./site-paths";
 import { siteBaseUrl } from "./site-url";
 import type { Site } from "./sites";
 
@@ -65,7 +66,7 @@ export function renderOrderConfirmationEmail(input: OrderEmailInput, t: OrderEma
   const dir = locale === "he" ? "rtl" : "ltr";
   const base = input.lines[0];
   const baseTitle = base && base.kind === "base" ? productTitle(locale, base.product) : siteBrand(input.site);
-  const dashboardUrl = `${siteBaseUrl(input.site)}/dashboard`;
+  const dashboardUrl = `${siteBaseUrl(input.site)}${accountHomePath(input.site, locale)}`;
   const periodLabel = input.period === "annual" ? t("periodAnnual") : t("periodMonthly");
   const total = formatOrderAmount(input.amount, input.currency, locale);
   const rows = input.lines.map((l) => ({ label: lineLabel(l, locale, t), amount: formatOrderAmount(l.amount, input.currency, locale) }));

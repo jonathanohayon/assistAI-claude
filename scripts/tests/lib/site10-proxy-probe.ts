@@ -27,6 +27,19 @@ export const PROBE_ENVS: Record<string, string | undefined>[] = [
   { SITE_HOSTS: PROBE_HOSTS, SITE_PROXY_SECRET: PROBE_SECRET, SITES_LIVE: " Vox ,bogus" },
 ];
 
+/**
+ * The headers without the sealed internal-site stamp (lib/site-resolve.ts
+ * stampInternalSite: a timestamped HMAC, different on every request, added
+ * after this fixture was recorded) and without its name in the override list,
+ * so the rest of every response still compares byte for byte.
+ */
+export function withoutSiteStamp(entries: [string, string][]): [string, string][] {
+  const STAMP = "x-tamara-internal-site";
+  return entries
+    .filter(([k]) => k !== `x-middleware-request-${STAMP}`)
+    .map(([k, v]) => (k === "x-middleware-override-headers" ? [k, v.split(",").filter((n) => n !== STAMP).join(",")] : [k, v]));
+}
+
 /** One response: the request (env, host, relay, path), its status and the sha256 of its sorted headers. */
 export type Fingerprint = { key: string; status: number; headers: string };
 
@@ -47,7 +60,7 @@ export async function probe(
     for (const [host, extra] of HOSTS) {
       for (const path of PATHS) {
         const res = await proxy(new NextRequest(`http://localhost:8080${path}`, { headers: { host, "accept-language": "en", ...extra } }));
-        const headers = [...res.headers.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+        const headers = withoutSiteStamp([...res.headers.entries()]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
         out.push({
           key: `${JSON.stringify(env)} ${host}${Object.keys(extra).length ? " (relay)" : ""} ${path}`,
           status: res.status,
