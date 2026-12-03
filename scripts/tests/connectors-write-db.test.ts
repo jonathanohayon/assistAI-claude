@@ -576,13 +576,15 @@ async function main() {
   assert.deepEqual(await lastOf(), [null, null], "a mode change clears last_test_at / last_test_ok");
   assert.deepEqual([(toVoice.body.connector as Json).lastTestAt, (toVoice.body.connector as Json).lastTestOk], [null, null], "the answer's view: no test");
   assert.deepEqual((await eventsOf(PAID, "connector_updated")).at(-1)!.metadata.fields, ["mode", "testCleared"], "the event names the clear");
-  g.__agentTestResult = { ok: true, ms: 42 };
-  const tVoice = await test(X);
-  assert.deepEqual([tVoice.body.ok, tVoice.body.mode, tVoice.body.budgetMs], [true, "voice", 2000], "a voice connector: timed at the voice budget");
-  assert.equal(g.__agentTests!.at(-1)!.mode, "voice");
+  // (One test here: the route allows 5 per account per 10 min.)
   g.__agentTestResult = { ok: false, reason: "timeout", ms: 2000 };
   const tVoiceKo = await test(X);
-  assert.deepEqual([tVoiceKo.body.ok, tVoiceKo.body.reason, tVoiceKo.body.ms, tVoiceKo.body.budgetMs], [false, "timeout", 2000, 2000], "a failure carries the measured ms");
+  assert.deepEqual(
+    [tVoiceKo.body.ok, tVoiceKo.body.reason, tVoiceKo.body.ms, tVoiceKo.body.mode, tVoiceKo.body.budgetMs],
+    [false, "timeout", 2000, "voice", 2000],
+    "a voice connector: timed at the voice budget; a failure carries the measured ms",
+  );
+  assert.equal(g.__agentTests!.at(-1)!.mode, "voice");
   assert.equal((await patch(X, { mode: "lead" })).status, 200);
   assert.deepEqual(await lastOf(), [null, null], "back to lead clears again");
   assert.equal((await test(id(0xbad))).status, 404);
