@@ -30,17 +30,18 @@ export type VoxSettingsDeps = {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxSettingsDeps(): Promise<VoxSettingsDeps> {
-  const [{ auth }, { db }, { users }, { and, eq, sql }, { currentSite }] = await Promise.all([
+  const [{ auth }, { db }, { users }, { eq, sql }] = await Promise.all([
     import("@/auth"),
     import("@/lib/db"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
-    import("@/lib/site-from-headers"),
   ]);
   return {
     userId: async () => (await auth())?.user?.id ?? null,
     loadProfile: async (userId) => {
-      const site = await currentSite();
+      // By id only, like GET /api/dashboard/me: the session's id is already
+      // an account of THIS site (lib/auth/session-jwt.ts reads `id AND
+      // site` on every request; account-lookup.ts is the site reader).
       const [u] = await db
         .select({
           email: users.email,
@@ -48,7 +49,7 @@ export async function defaultVoxSettingsDeps(): Promise<VoxSettingsDeps> {
           hasPassword: sql<boolean>`${users.passwordHash} <> ''`,
         })
         .from(users)
-        .where(and(eq(users.id, userId), eq(users.site, site)))
+        .where(eq(users.id, userId))
         .limit(1);
       return u ? { email: u.email, displayName: u.displayName, hasPassword: u.hasPassword === true } : null;
     },

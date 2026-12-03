@@ -251,7 +251,7 @@ async function main() {
   }
   const src = code("app/vox-site/[locale]/compte/settings-source.ts");
   assert.ok(!/passwordHash\s*:/.test(src), "the hash column is never selected (a SQL boolean only)");
-  assert.match(src, /eq\(users\.site, site\)/, "the profile read is scoped to this site");
+  assert.match(src, /\.where\(eq\(users\.id, userId\)\)/, "the profile read is the session's account only (already a vox account: session-jwt reads id AND site)");
   assert.match(src, /redirect\(SIGN_IN_PATH\.vox\(locale\)\)/);
   assert.match(code("app/vox-site/[locale]/compte/parametres/page.tsx"), /voxPageMetadata\(/, "noindex (voxPageMetadata)");
   assert.equal(VOX_SUPPORT_EMAIL, null, "no support address yet: the delete line stays a sentence (update this test with the link once it exists)");
@@ -260,7 +260,7 @@ async function main() {
     assert.deepEqual(copyFigureOffenders(l, vals), [], `${l}: no figure in the copy`);
   }
   assert.deepEqual(Object.keys(settingsOf("fr")), Object.keys(settingsOf("en")), "fr and en have the same sections");
-  console.log("✓ sources: no password in state/log/storage, no env, no hash column, site-scoped, noindex, copy rules");
+  console.log("✓ sources: no password in state/log/storage, no env, no hash column, session's account only, noindex, copy rules");
 }
 
 main().catch((e) => {
