@@ -27,11 +27,49 @@
 //     replaced by the origin itself (the open-redirect guard).
 // Cookies are untouched: Auth.js sets none with a Domain attribute, so the
 // session stays host-only (a reception cookie is never sent to vox).
+//
+// While per-host mode is OFF (AUTH_URL / NEXTAUTH_URL set: prod until ops
+// stage 2), every Auth.js URL is on AUTH_URL's origin (reception): a Google
+// start on vox would send Google a reception redirect_uri, so the callback
+// runs on reception (currentSite() = reception there) and creates a RECEPTION
+// account. siteAuthAvailable(site) is the ONE predicate that refuses such a
+// flow on a non-reception site, at its START, before any redirect or write:
+//   - the Auth.js routes (withSiteAuthOrigin): signin/* and callback/* → 404,
+//     empty, no Location, no cookie;
+//   - the server actions (siteGuardedSignIn, auth.ts signIn): signIn("google")
+//     and any signIn that would redirect (its Location is on AUTH_URL's
+//     origin) → AUTH_UNAVAILABLE, nothing called;
+//   - google-sign-in.ts (the provisioning callback), a second line.
+// A credentials signIn with redirect: false stays allowed: it runs on the
+// request's site (authorize reads currentSite()), its cookie is host-only and
+// it emits no Location (measured: scripts/tests/site-auth.test.ts).
 
 import { NextRequest } from "next/server";
 
-import { resolveSite, siteHostMap, type HeaderBag, type SiteEnv } from "@/lib/site-resolve";
-import { siteForHost, siteOrigin } from "@/lib/sites";
+import { noteRelayRefused, relayRefusedInit } from "@/lib/relay-refusal";
+import { relayClaimInvalid, resolveSite, siteHostMap, type HeaderBag, type SiteEnv } from "@/lib/site-resolve";
+import { siteForHost, siteOrigin, type Site } from "@/lib/sites";
+
+/** auth.ts basePath (the Auth.js route handlers). */
+export const AUTH_BASE_PATH = "/api/admin/auth";
+
+/** An Auth.js route that starts or completes a sign-in (signin/*, callback/*). */
+function isAuthFlowPath(pathname: string): boolean {
+  if (!pathname.startsWith(`${AUTH_BASE_PATH}/`)) return false;
+  const action = pathname.slice(AUTH_BASE_PATH.length).replace(/^\/+/, "").split("/")[0];
+  return action === "signin" || action === "callback";
+}
+
+/**
+ * The neutral outcome of a server action refused by siteAuthAvailable: no
+ * redirect, nothing written. The page shows a calm "not available yet".
+ */
+export const AUTH_UNAVAILABLE = Object.freeze({ ok: false, error: "auth_unavailable" } as const);
+export type AuthUnavailable = typeof AUTH_UNAVAILABLE;
+
+export function isAuthUnavailable(v: unknown): v is AuthUnavailable {
+  return !!v && typeof v === "object" && (v as { error?: unknown }).error === AUTH_UNAVAILABLE.error && (v as { ok?: unknown }).ok === false;
+}
 
 type AuthEnv = SiteEnv & { AUTH_URL?: string; NEXTAUTH_URL?: string };
 
@@ -42,6 +80,15 @@ type AuthEnv = SiteEnv & { AUTH_URL?: string; NEXTAUTH_URL?: string };
  */
 export function perHostAuth(env: AuthEnv = process.env): boolean {
   return !!siteOrigin("reception", siteHostMap(env)) && !env.AUTH_URL && !env.NEXTAUTH_URL;
+}
+
+/**
+ * THE predicate: can a sign-in / sign-up flow run on `site`? Reception: always
+ * (unchanged in every mode). Any other site: only in per-host mode, where its
+ * URLs are on its own origin; while AUTH_URL pins them to reception, never.
+ */
+export function siteAuthAvailable(site: Site, env: AuthEnv = process.env): boolean {
+  return site === "reception" || perHostAuth(env);
 }
 
 /**
@@ -59,10 +106,25 @@ export function authOrigin(headers: HeaderBag, env: AuthEnv = process.env): stri
 
 type Handler = (req: NextRequest) => Promise<Response>;
 
-/** Wraps the Auth.js route handlers: the request URL takes the auth origin (per-host mode only). */
+/**
+ * Wraps the Auth.js route handlers: the request URL takes the auth origin
+ * (per-host mode only). A refused relay claim (lib/site-resolve.ts
+ * relayClaimInvalid: SITE_PROXY_SECRET set, wrong / missing secret) is
+ * answered 421 before any handler runs, in every mode (lib/relay-refusal.ts).
+ * A sign-in route (signin/*, callback/*) on a site where siteAuthAvailable is
+ * false is answered 404 (empty, no Location, no cookie) before any handler.
+ */
 export function withSiteAuthOrigin(handler: Handler, env: () => AuthEnv = () => process.env): Handler {
-  return (req) => {
-    const origin = authOrigin(req.headers, env());
+  return async (req) => {
+    const e = env();
+    if (relayClaimInvalid(req.headers, e)) {
+      void noteRelayRefused();
+      return new Response(null, relayRefusedInit());
+    }
+    if (isAuthFlowPath(req.nextUrl.pathname) && !siteAuthAvailable(resolveSite(req.headers, e).site, e)) {
+      return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+    }
+    const origin = authOrigin(req.headers, e);
     if (!origin) return handler(req);
     const { href, origin: reqOrigin } = req.nextUrl;
     // Same technique as next-auth's own reqWithEnvURL (lib/env.js).
@@ -105,4 +167,28 @@ export function siteRedirect(params: { url: string; baseUrl: string }, env: Auth
     return target;
   }
   return parsed.origin === target ? parsed.href : target;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySignIn = (provider?: any, options?: any, ...rest: any[]) => Promise<any>;
+
+/**
+ * auth.ts → signIn (every server action). On a site where siteAuthAvailable
+ * is false it refuses, before Auth.js runs: signIn("google") (the start of an
+ * OAuth round-trip on AUTH_URL's origin) and any signIn that redirects (its
+ * Location is on AUTH_URL's origin), returning AUTH_UNAVAILABLE. A
+ * credentials signIn with redirect: false passes (it stays on this site).
+ */
+export function siteGuardedSignIn<F extends AnySignIn>(
+  signIn: F,
+  deps: { site: () => Promise<Site>; env?: () => AuthEnv },
+): F {
+  const guarded = async (provider?: unknown, options?: unknown, ...rest: unknown[]) => {
+    const redirects = !(options && typeof options === "object" && !(options instanceof FormData) && (options as { redirect?: unknown }).redirect === false);
+    if ((provider === "google" || redirects) && !siteAuthAvailable(await deps.site(), (deps.env ?? (() => process.env))())) {
+      return AUTH_UNAVAILABLE;
+    }
+    return signIn(provider, options, ...rest);
+  };
+  return guarded as F;
 }

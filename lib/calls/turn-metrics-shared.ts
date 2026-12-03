@@ -13,6 +13,18 @@ export const REPLY_METHOD =
 export const FIRST_SOUND_METHOD =
   "end of caller speech → first audio of anything, a phrase said while waiting included, measured by Vox Tamara's server";
 
+// V7: the same three methods in French, for the French customer pages (the
+// English ones above are unchanged; the API still sends those).
+/** How an agent response time is measured, in French (shown verbatim). */
+export const AGENT_METHOD_FR =
+  "de l'envoi de la requête à la réponse de votre agent (un délai dépassé compte comme le temps attendu), mesuré par le serveur de Vox Tamara";
+/** How a reply time is measured, in French (shown verbatim). */
+export const REPLY_METHOD_FR =
+  "de la fin de la parole de l'appelant au premier son de la vraie réponse, mesuré par le serveur de Vox Tamara";
+/** How a first-sound time is measured, in French (shown verbatim). */
+export const FIRST_SOUND_METHOD_FR =
+  "de la fin de la parole de l'appelant au premier son, phrase d'attente comprise, mesuré par le serveur de Vox Tamara";
+
 export const MAX_TURNS = 50;
 export const MAX_MS = 60_000;
 /** t_ms: offset of the turn in the call, capped at 4 h. */

@@ -481,6 +481,11 @@
         "agentDescription": "Les réglages d'un agent connecté."
       },
       "rail": "Votre compte",
+      "nav": {
+        "label": "Votre espace",
+        "agents": "Mes agents",
+        "calls": "Appels"
+      },
       "agents": {
         "h1": "Mes agents",
         "lede": "Chaque agent a son numéro, son rôle et sa voix. Ouvrez un agent pour voir ses réglages.",
@@ -709,6 +714,7 @@
             "account_inactive": "Votre compte n'est pas actif : réactivez votre offre pour prendre un numéro.",
             "claim_in_progress": "Votre numéro est en cours d'attribution. Réessayez dans un instant.",
             "claim_released": "Ce numéro a été libéré. Voyez-en un autre.",
+            "daily_purchase_cap": "Les nouveaux numéros sont en pause pour aujourd'hui. Votre agent est enregistré : attribuez-lui son numéro depuis Mes agents demain.",
             "purchase_failed": "Le numéro n'a pas pu être attribué. Rien n'a été facturé. Réessayez.",
             "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
             "invalid": "Ce numéro ne peut pas être pris. Voyez-en un autre.",

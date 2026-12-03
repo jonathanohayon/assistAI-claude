@@ -5,7 +5,10 @@
 //    `select inet_server_port()` check against $PORT.
 // 2. The helper itself, in separate bash processes, with a private lock root
 //    (never the real /tmp locks) and narrow port ranges: concurrent picks get
-//    different ports, a stale lock (dead PID) is reclaimed and a live one is
+//    different ports (every picker holds its lock until ALL have picked, so
+//    the picks truly overlap whatever the machine load), also from two
+//    separate launcher processes and through a race to reclaim dead-PID
+//    locks; a stale lock (dead PID) is reclaimed and a live one is
 //    not, a port with a listener and skip-list ports are never returned, and
 //    the lock is removed on exit, after the suite's cleanup, even when that
 //    cleanup fails.
@@ -87,18 +90,6 @@ function run(e: Env, body = "") {
   return { status: r.status, port: m ? Number(m[1]) : null, stdout: r.stdout, stderr: r.stderr };
 }
 
-function runAsync(e: Env, body: string): Promise<{ status: number | null; port: number | null }> {
-  return new Promise((resolve) => {
-    const c = spawn("bash", ["-c", script(body)], { env: envFor(e) });
-    let out = "";
-    c.stdout.on("data", (d) => (out += d));
-    c.on("close", (status) => {
-      const m = /PORT=(\d+)/.exec(out);
-      resolve({ status, port: m ? Number(m[1]) : null });
-    });
-  });
-}
-
 function listen(port = 0): Promise<net.Server> {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -132,20 +123,84 @@ function deadPid(): number {
   return Number(c.stdout.trim());
 }
 
+// Pickers that hold their lock until EVERY picker has picked: `groups`
+// separate launcher processes (like separate test runs on one machine), each
+// starting `perGroup` pickers at once. Without this barrier a picker that the
+// OS starts late (a loaded machine spreads the starts over seconds) could
+// legitimately take a port an earlier picker had already released, and the
+// "distinct" check would test timing, not locking. A picker that never picks
+// gives up waiting after 60 s, so a failure cannot hang the test.
+async function pickTogether(e: Env, groups: number, perGroup: number) {
+  const go = path.join(lockRoot, `go-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const pick = script(`for _ in $(seq 1 1200); do [ -e "${go}" ] && break; sleep 0.05; done`);
+  const launcher = `for _ in $(seq 1 ${perGroup}); do ( bash -c "$PICK"; echo "EXIT=$?" ) & done; wait`;
+  const total = groups * perGroup;
+  let picked = 0;
+  const outs = await Promise.all(
+    Array.from(
+      { length: groups },
+      () =>
+        new Promise<string>((resolve) => {
+          const c = spawn("bash", ["-c", launcher], { env: { ...envFor(e), PICK: pick } });
+          let out = "";
+          c.stdout.on("data", (d) => {
+            const before = (out.match(/^PORT=\d+$/gm) ?? []).length;
+            out += d;
+            picked += (out.match(/^PORT=\d+$/gm) ?? []).length - before;
+            if (picked === total) writeFileSync(go, "");
+          });
+          c.on("close", () => resolve(out));
+        }),
+    ),
+  );
+  rmSync(go, { force: true });
+  const all = outs.join("\n");
+  const ports = [...all.matchAll(/^PORT=(\d+)$/gm)].map((m) => Number(m[1]));
+  const exits = [...all.matchAll(/^EXIT=(\d+)$/gm)].map((m) => Number(m[1]));
+  return { ports, exits, total };
+}
+
+function assertDistinctHeld(r: { ports: number[]; exits: number[]; total: number }, base: number, n: number, what: string) {
+  assert.equal(r.exits.length, r.total, `${what}: ${r.exits.length}/${r.total} pickers reported an exit`);
+  assert.ok(r.exits.every((x) => x === 0), `${what}: a picker failed (exits ${r.exits.join(",")})`);
+  assert.equal(r.ports.length, r.total, `${what}: ${r.ports.length}/${r.total} picked`);
+  assert.equal(new Set(r.ports).size, r.ports.length, `${what}: concurrent picks collided: ${r.ports.join(",")}`);
+  for (const p of r.ports) assert.ok(p >= base && p < base + n, `${what}: port ${p} outside the range`);
+  for (let p = base; p < base + n; p++) assert.ok(!existsSync(lockDir(p)), `${what}: lock for ${p} left behind`);
+}
+
 async function main() {
   try {
-    // Concurrent picks hold different ports (6 processes, 8 ports, each holds 1 s).
+    // Concurrent picks hold different ports (6 processes, 8 ports, every
+    // lock held until all 6 have picked).
     {
       const base = await freeRange(8);
-      const e = { min: base, max: base + 7 };
-      const res = await Promise.all(Array.from({ length: 6 }, () => runAsync(e, "sleep 1")));
-      for (const r of res) assert.equal(r.status, 0);
-      const ports = res.map((r) => r.port);
-      assert.equal(new Set(ports).size, ports.length, `concurrent picks collided: ${ports.join(",")}`);
-      for (const p of ports) assert.ok(p !== null && p >= base && p <= base + 7);
-      for (const p of ports) assert.ok(!existsSync(lockDir(p as number)), `lock for ${p} left behind`);
-      console.log(`ok: 6 concurrent picks got 6 different ports (${ports.join(",")}), no lock left`);
+      const r = await pickTogether({ min: base, max: base + 7 }, 1, 6);
+      assertDistinctHeld(r, base, 8, "6 concurrent picks");
+      console.log(`ok: 6 concurrent picks got 6 different ports (${r.ports.join(",")}), no lock left`);
     }
+
+    // Two separate launcher processes (two test runs on one machine) picking
+    // at once in the same lock root: 12 pickers, 14 ports, all held together.
+    for (let round = 1; round <= 5; round++) {
+      const base = await freeRange(14);
+      const r = await pickTogether({ min: base, max: base + 13 }, 2, 6);
+      assertDistinctHeld(r, base, 14, `two processes, round ${round}`);
+    }
+    console.log("ok: two processes x 6 concurrent picks, 5 rounds: always 12 different ports");
+
+    // The reclaim race: every port starts with a dead-PID lock and 8 pickers
+    // from two processes race to reclaim them; nobody shares a port.
+    for (let round = 1; round <= 5; round++) {
+      const base = await freeRange(8);
+      for (let p = base; p < base + 8; p++) {
+        mkdirSync(lockDir(p));
+        writeFileSync(path.join(lockDir(p), "pid"), `${deadPid()}\n`);
+      }
+      const r = await pickTogether({ min: base, max: base + 7 }, 2, 4);
+      assertDistinctHeld(r, base, 8, `reclaim race, round ${round}`);
+    }
+    console.log("ok: 8 pickers racing to reclaim 8 dead-PID locks, 5 rounds: always 8 different ports");
 
     // A stale lock (dead PID) is reclaimed; a live one is not.
     {
@@ -165,6 +220,7 @@ async function main() {
       assert.match(live.stderr, /no free port/);
       assert.equal(readFileSync(path.join(lockDir(base), "pid"), "utf8").trim(), String(process.pid));
       rmSync(lockDir(base), { recursive: true });
+
       console.log("ok: stale lock reclaimed, live lock kept");
     }
 

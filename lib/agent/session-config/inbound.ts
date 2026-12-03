@@ -40,6 +40,8 @@ import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { fireSafely } from "@/lib/agent/fire-safely";
+import { hasOwnerChannelSafely } from "@/lib/owner-channel";
+import { accountSite } from "@/lib/site-url";
 import { calendarPlacesField } from "@/lib/booking-hours-config";
 import { timeZoneField } from "@/lib/account-timezone";
 import { connectorAlertLabel } from "@/lib/connectors/alert-name";
@@ -566,6 +568,10 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     clientProfile: await clientProfilePromise,
     features,
     ordersEnabled,
+    // The owner gets the end-of-call recap (WhatsApp or email): the worker
+    // then lets the agent offer to take a message; false = it says the plain
+    // truth (noted in the call log). Fail-open: any error → false.
+    hasOwnerChannel: hasOwnerChannelSafely(tenant.config, planFeatures, accountSite(tenant.user.site)),
     ...clientAgentField,
     // B3: the signed route token, ONLY on a connector route whose client
     // agent is served (and only when SECRETS_KEY is set); the worker echoes

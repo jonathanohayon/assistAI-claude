@@ -1,9 +1,10 @@
-// Parsing serveur des imports de contacts (CSV / Excel / Google Sheets).
-// SERVER-ONLY (papaparse + xlsx + clients Google). Renvoie toujours la même
+// Parsing serveur des imports de contacts (CSV / Google Sheets).
+// SERVER-ONLY (papaparse + clients Google). Renvoie toujours la même
 // forme { headers, rows } — le client construit ensuite le mapping colonnes.
+// Excel files are refused (CSV only): the `xlsx` package carried a high
+// advisory with no fix on npm and was removed. See uploadKind below.
 
 import Papa from "papaparse";
-import * as XLSX from "xlsx";
 
 import { getTenantGoogleClients } from "@/lib/google";
 import { MAX_CONTACTS_PER_IMPORT } from "./constants";
@@ -57,18 +58,48 @@ export function parseCsv(text: string): ParsedSheet {
   return normalizeRows(matrix);
 }
 
-export function parseXlsx(buf: ArrayBuffer): ParsedSheet {
-  const wb = XLSX.read(buf, { type: "array" });
-  const first = wb.SheetNames[0];
-  if (!first) return { headers: [], rows: [] };
-  const ws = wb.Sheets[first];
-  const matrix = XLSX.utils.sheet_to_json<string[]>(ws, {
-    header: 1,
-    blankrows: false,
-    defval: "",
-    raw: false,
-  });
-  return normalizeRows(matrix as string[][]);
+// ── CSV only ─────────────────────────────────────────────────────────────
+// An uploaded file is accepted as CSV only when its name or type says CSV AND
+// it is not a spreadsheet by extension AND its first bytes are not a ZIP
+// (.xlsx / .ods) or OLE (.xls) container. A spreadsheet renamed to .csv is
+// therefore refused by the content sniff. Nothing is parsed when refused.
+
+const SPREADSHEET_EXT = /\.(xlsx|xlsm|xlsb|xltx|xltm|xls|xlt|ods)$/i;
+// "PK\x03\x04" (local file header), "PK\x05\x06" (empty archive), "PK\x07\x08" (spanned).
+const ZIP_MAGICS = [
+  [0x50, 0x4b, 0x03, 0x04],
+  [0x50, 0x4b, 0x05, 0x06],
+  [0x50, 0x4b, 0x07, 0x08],
+];
+// OLE2 compound file (legacy .xls).
+const OLE_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+const startsWith = (bytes: Uint8Array, magic: number[]) =>
+  bytes.length >= magic.length && magic.every((b, i) => bytes[i] === b);
+
+/** True when the bytes are a ZIP or OLE container (an Excel / ODS workbook). */
+export function isSpreadsheetBytes(bytes: Uint8Array): boolean {
+  return ZIP_MAGICS.some((m) => startsWith(bytes, m)) || startsWith(bytes, OLE_MAGIC);
+}
+
+/** "csv" when the upload may be parsed as CSV, else "refused". */
+export function uploadKind(file: { name: string; type: string; bytes: Uint8Array }): "csv" | "refused" {
+  const name = file.name.toLowerCase();
+  if (SPREADSHEET_EXT.test(name)) return "refused";
+  if (isSpreadsheetBytes(file.bytes)) return "refused";
+  if (name.endsWith(".csv") || file.type === "text/csv") return "csv";
+  return "refused";
+}
+
+const CSV_ONLY_MESSAGES = {
+  fr: "Importez un fichier CSV.",
+  en: "Upload a CSV file.",
+  he: "העלו קובץ CSV.",
+} as const;
+
+/** The csv_only message in the account's language (users.locale), French by default. */
+export function csvOnlyMessage(locale: string | null | undefined): string {
+  return locale === "en" || locale === "he" ? CSV_ONLY_MESSAGES[locale] : CSV_ONLY_MESSAGES.fr;
 }
 
 // Import depuis le Google Sheet du tenant. Réutilise le client OAuth existant.
