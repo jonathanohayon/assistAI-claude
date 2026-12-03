@@ -8,6 +8,7 @@ import { SIGN_IN_PATH, voxSignInLocale } from "./lib/auth/sign-in-path";
 import { siteOrigin, type Site } from "./lib/sites";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
+import { isServedFilePath } from "./lib/public-files";
 import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
 
 const intlMiddleware = createMiddleware(routing);
@@ -188,6 +189,36 @@ function notFound() {
   return applySecurityHeaders(new NextResponse(null, { status: 404 }));
 }
 
+// The admin lives at /admin (no locale), on reception only. A locale-prefixed
+// /{fr,en,he}/admin[/…] is sent (307, query kept) to /admin[/…]; /admin's own
+// gate then decides. On the VOX site there is no admin: /admin and
+// /<locale>/admin[/…] answer ONE 404 (the vox locale middleware used to send
+// /admin → /fr/admin and the old next.config redirect /fr/admin → /admin:
+// a loop). `/fr/admin-foo`, `/fr/admins`, `/fr/dashboard/admin` never match.
+// Case-insensitive, as next.config redirects were. Temporary (307): a 308 is
+// cached forever.
+const LOCALE_ADMIN_PATH = /^\/(fr|en|he)\/admin(\/.*)?$/i;
+const ADMIN_PATH = /^\/admin(\/.*)?$/i;
+function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse | null {
+  const { pathname, search } = request.nextUrl;
+  if (resolved.site === "vox") {
+    return ADMIN_PATH.test(pathname) || LOCALE_ADMIN_PATH.test(pathname) ? notFound() : null;
+  }
+  const m = LOCALE_ADMIN_PATH.exec(pathname);
+  if (!m) return null;
+  const target = new URL(`/admin${m[2] ?? ""}${search}`, request.url);
+  return applySecurityHeaders(stripLocationPort(NextResponse.redirect(target, 307)));
+}
+
+// On the VOX site, a path that looks like a file (/fr/x.png, /fr/robots.txt,
+// /x.txt) but is not a real public file (lib/public-files.ts) answers a plain
+// 404: it never falls through to reception's [locale] tree (and its
+// not-found page). Real files and /_next/* are served as before.
+function voxFileRoute(pathname: string, resolved: ResolvedSite): NextResponse | null {
+  if (resolved.site !== "vox" || !FILE_PATH.test(pathname)) return null;
+  return isServedFilePath(pathname) ? null : notFound();
+}
+
 // SITE7: the password-reset page (a live token in its URL fragment) gets
 // Referrer-Policy: no-referrer and a CSP with no third-party script, on
 // every response for its PUBLIC paths (lib/password-reset/policy.ts
@@ -232,6 +263,10 @@ function route(request: NextRequest): NextResponse {
   // no dashboard), before any redirect or rewrite. Reception and vox never
   // reach this line with a closed verdict (lib/sites-live.ts siteOpen).
   if (!siteOpen(resolved.site)) return notFound();
+  const admin = adminRoute(request, resolved);
+  if (admin) return admin;
+  const file = voxFileRoute(pathname, resolved);
+  if (file) return file;
   const moved = site5Redirect(request, resolved);
   if (moved) return moved;
   const headers = downstreamHeaders(request, resolved);
