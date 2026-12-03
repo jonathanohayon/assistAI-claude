@@ -765,6 +765,61 @@ async function main() {
     console.log("ok: reset page never assumes the link's owner");
   }
 
+  // ── 8c. No REDIRECTING signIn / signOut anywhere in the vox tree (VP) ─────
+  // While AUTH_URL is set, a redirecting Auth.js signIn / signOut builds its
+  // Location on AUTH_URL's origin (aitamara.com): a vox visitor would land on
+  // reception. Every real call (imported from "@/auth" or "next-auth/react")
+  // must carry redirect: false and navigate to a vox path itself.
+  {
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
+    // The argument text of a call starting at index i (the "(" position), balanced.
+    const argsAt = (code: string, i: number) => {
+      let depth = 0;
+      for (let j = i; j < code.length; j++) {
+        if (code[j] === "(") depth++;
+        else if (code[j] === ")" && --depth === 0) return code.slice(i + 1, j);
+      }
+      return code.slice(i + 1);
+    };
+    const redirectingCalls = (files: { file: string; src: string }[]) =>
+      files.flatMap(({ file, src: s }) => {
+        const code = strip(s);
+        const imported = new Set<string>();
+        for (const m of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](?:@\/auth|next-auth\/react)["']/g)) {
+          for (const part of m[1].split(",")) {
+            const [name, alias] = part.trim().split(/\s+as\s+/);
+            if (name === "signIn" || name === "signOut") imported.add((alias ?? name).trim());
+          }
+        }
+        const out: string[] = [];
+        for (const fn of imported) {
+          for (const m of code.matchAll(new RegExp(`(?<![.\\w])${fn}\\(`, "g"))) {
+            const args = argsAt(code, (m.index ?? 0) + fn.length);
+            if (!/\bredirect\s*:\s*false\b/.test(args)) out.push(`${file}: ${fn}(${args.trim().slice(0, 60)}) without redirect: false`);
+          }
+        }
+        return out;
+      });
+    const VOX_TREE = voxSources(ROOT);
+    assert.deepEqual(redirectingCalls(VOX_TREE), [], "every vox signIn / signOut carries redirect: false (a redirecting one lands on AUTH_URL's origin)");
+    // The guard itself, on synthetic sources (it must catch each shape).
+    const bad = [
+      `import { signOut } from "@/auth";\nawait signOut();`,
+      `import { signOut } from "@/auth";\nawait signOut({ redirectTo: "/fr" });`,
+      `import { signIn } from "next-auth/react";\nsignIn("google", { callbackUrl: "/fr" });`,
+      `import { signIn as si } from "@/auth";\nawait si("credentials", { email, password });`,
+      `import { signIn } from "@/auth";\nawait signIn("credentials", { email, redirect: true });`,
+    ];
+    for (const src of bad) assert.equal(redirectingCalls([{ file: "x.ts", src }]).length, 1, `the guard catches: ${src.split("\n")[1]}`);
+    const ok = [
+      `import { signOut } from "@/auth";\nawait signOut({ redirect: false });`,
+      `import { signIn } from "@/auth";\nsignIn("credentials", { email, password, redirect: false });`,
+      `const deps = { signOut(): Promise<unknown> };\nawait deps.signOut();`,
+    ];
+    for (const src of ok) assert.equal(redirectingCalls([{ file: "x.ts", src }]).length, 0, `the guard allows: ${src.split("\n")[1]}`);
+    console.log("  ✓ no redirecting signIn / signOut in the vox tree (redirect: false everywhere; guard proven on 5 bad / 3 good shapes)");
+  }
+
   console.log("vox-auth: all assertions passed");
 }
 
