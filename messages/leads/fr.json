@@ -1,0 +1,24 @@
+{
+  "Leads": {
+    "meta": {
+      "title": "Centre d'appels Tamara",
+      "description": "Le centre d'appels Tamara : vos appels sortants passés par Tamara."
+    },
+    "shell": {
+      "skip": "Aller au contenu",
+      "homeLabel": "Centre d'appels Tamara, accueil",
+      "product": "Centre d'appels",
+      "login": "Se connecter"
+    },
+    "home": {
+      "title": "Centre d'appels",
+      "lede": "Vos appels sortants, passés par Tamara. Ce site est en préparation.",
+      "login": "Se connecter"
+    },
+    "login": {
+      "title": "Connexion",
+      "soon": "La connexion arrive bientôt.",
+      "back": "Retour à l'accueil"
+    }
+  }
+}

@@ -1,0 +1,148 @@
+/*
+ * Leads site: token sheet PLACEHOLDER, until the leads design.
+ * Every value below is neutral (greys, system fonts) and is meant to be
+ * replaced wholesale by the leads design's sheet; nothing here is a decision.
+ *
+ * Imported ONLY by app/leads-site/[locale]/layout.tsx (import guard in
+ * scripts/tests/leads-shell.test.ts). Today's site and the vox site never
+ * load this file.
+ *
+ * Tailwind scoping (the vox pattern):
+ *  - prefix(ld): every leads utility is written `ld:flex`… Today's build
+ *    (app/globals.css, automatic source detection) does see components/leads,
+ *    but `ld:` is not a variant there, so no leads class adds a rule to it.
+ *  - source(none) + @source: this file only scans the leads folders.
+ *  - @theme starts with `--*: initial`: an EMPTY theme, no Tailwind default
+ *    colour, radius, font, size or breakpoint exists for leads.
+ *
+ * The only hex values of the leads tree live in this file (test-enforced).
+ * Logical properties only, no physical left/right (test-enforced).
+ */
+@import "tailwindcss" prefix(ld) source(none);
+@source "./";
+@source "../../components/leads";
+
+@theme inline {
+  --*: initial;
+}
+
+/* ── Tokens (placeholder until the leads design, prefix --ld-) ─────────── */
+:root {
+  --ld-ink: #1f1f1f;
+  --ld-ink-2: #4a4a4a;
+  --ld-paper: #fafafa;
+  --ld-white: #ffffff;
+  --ld-rule: #d4d4d4;
+  --ld-accent: #1f1f1f;
+  --ld-on-accent: #ffffff;
+  --ld-focus: #1f1f1f;
+
+  --ld-font-text: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+
+  --ld-space-2: 8px;
+  --ld-space-4: 16px;
+  --ld-space-6: 24px;
+  --ld-space-8: 32px;
+  --ld-space-12: 48px;
+
+  --ld-text: 1rem;
+  --ld-text-lede: 1.125rem;
+  --ld-text-h1: clamp(2rem, 5vw, 3rem);
+
+  --ld-radius: 4px;
+  --ld-hit: 44px;
+  --ld-wrap: 72rem;
+}
+
+/* ── Base ────────────────────────────────────────────────────────────────── */
+body {
+  margin: 0;
+  background: var(--ld-paper);
+  color: var(--ld-ink);
+  font-family: var(--ld-font-text);
+  font-size: var(--ld-text);
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ld-focus);
+  outline-offset: 3px;
+}
+
+.ld-wrap {
+  max-inline-size: var(--ld-wrap);
+  margin-inline: auto;
+  padding-inline: var(--ld-space-4);
+}
+
+.ld-skip {
+  position: absolute;
+  inset-inline-start: var(--ld-space-4);
+  inset-block-start: -100px;
+  padding: var(--ld-space-2) var(--ld-space-4);
+  background: var(--ld-white);
+  color: var(--ld-ink);
+}
+.ld-skip:focus {
+  inset-block-start: var(--ld-space-2);
+}
+
+/* ── Header ──────────────────────────────────────────────────────────────── */
+.ld-top {
+  border-block-end: 1px solid var(--ld-rule);
+  background: var(--ld-white);
+}
+.ld-top__in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ld-space-4);
+  min-block-size: 64px;
+}
+.ld-mark {
+  color: var(--ld-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.ld-mark__product {
+  color: var(--ld-ink-2);
+  font-weight: 400;
+}
+.ld-top__login,
+.ld-link {
+  color: var(--ld-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ld-top__login {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--ld-hit);
+}
+
+/* ── Landing skeleton ────────────────────────────────────────────────────── */
+.ld-hero {
+  padding-block: var(--ld-space-12);
+}
+.ld-h1 {
+  margin: 0 0 var(--ld-space-4);
+  font-size: var(--ld-text-h1);
+  line-height: 1.1;
+}
+.ld-lede {
+  max-inline-size: 40rem;
+  margin: 0 0 var(--ld-space-8);
+  color: var(--ld-ink-2);
+  font-size: var(--ld-text-lede);
+}
+.ld-btn {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--ld-hit);
+  padding-inline: var(--ld-space-6);
+  border-radius: var(--ld-radius);
+  background: var(--ld-accent);
+  color: var(--ld-on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}

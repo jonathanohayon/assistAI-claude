@@ -1,0 +1,24 @@
+{
+  "Leads": {
+    "meta": {
+      "title": "Tamara Call Center",
+      "description": "The Tamara call center: your outbound calls, made by Tamara."
+    },
+    "shell": {
+      "skip": "Skip to content",
+      "homeLabel": "Tamara Call Center, home",
+      "product": "Call Center",
+      "login": "Sign in"
+    },
+    "home": {
+      "title": "Call Center",
+      "lede": "Your outbound calls, made by Tamara. This site is being prepared.",
+      "login": "Sign in"
+    },
+    "login": {
+      "title": "Sign in",
+      "soon": "Sign-in is coming soon.",
+      "back": "Back to home"
+    }
+  }
+}
