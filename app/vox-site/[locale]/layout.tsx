@@ -3,11 +3,14 @@ import { Archivo, IBM_Plex_Mono } from "next/font/google";
 
 import { voxMessages } from "@/components/vox/i18n";
 import { voxDir } from "@/components/vox/locales";
+import { SessionKeepAlive } from "@/components/vox/SessionKeepAlive";
 import { SkipLink, VOX_MAIN_ID, VoxFooter, VoxHeader } from "@/components/vox/Shell";
 import { ToastProvider } from "@/components/vox/Toast";
 import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
 
+import { voxSignOutAction } from "./auth-actions";
 import { requireVox } from "./guard";
+import { voxSignedIn } from "./session-source";
 
 import "../vox.css";
 
@@ -44,13 +47,17 @@ export default async function VoxRootLayout({
   params: Promise<{ locale: string }>;
 }) {
   const locale = await requireVox((await params).locale);
+  // V4: the header's signed-in state, read here on the server.
+  const signedIn = await voxSignedIn();
   return (
     <html lang={locale} dir={voxDir(locale)} data-site="vox" className={`${archivo.variable} ${plexMono.variable}`}>
       <body>
         <VoxIntlProvider locale={locale} messages={voxMessages(locale)}>
           <ToastProvider>
             <SkipLink locale={locale} />
-            <VoxHeader locale={locale} />
+            {/* #507: the client-navigation keep-alive, for a signed-in visitor only. */}
+            {signedIn ? <SessionKeepAlive /> : null}
+            <VoxHeader locale={locale} signedIn={signedIn} signOutAction={voxSignOutAction.bind(null, locale)} />
             <main id={VOX_MAIN_ID}>{children}</main>
             <VoxFooter locale={locale} year={new Date().getFullYear()} />
           </ToastProvider>

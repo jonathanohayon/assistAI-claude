@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { SESSION_PING_PATH, shouldPingSession } from "@/lib/auth/session-keepalive";
+import { pingSession, SESSION_ACTIVITY_EVENTS, shouldPingSession } from "@/lib/auth/session-keepalive";
 
 // Idle-logout client-side. Surveille l'activité utilisateur (mouse, clavier,
 // scroll, touch). Au-delà de `timeoutMs` sans interaction, déclenche un
@@ -17,13 +17,9 @@ import { SESSION_PING_PATH, shouldPingSession } from "@/lib/auth/session-keepali
 
 const IDLE_TIMEOUT_MS = 60 * 60 * 1000; // 1h
 const WARNING_BEFORE_MS = 60 * 1000; // 60s avant le timeout
-const ACTIVITY_EVENTS = [
-  "mousedown",
-  "keydown",
-  "scroll",
-  "touchstart",
-  "visibilitychange",
-] as const;
+// The activity events and the ping are lib/auth/session-keepalive.ts (shared
+// with the vox site, which mounts the same keep-alive: components/vox/SessionKeepAlive.tsx).
+const ACTIVITY_EVENTS = SESSION_ACTIVITY_EVENTS;
 
 export function IdleWatcher() {
   // Initialisé sur le client au montage (cf. effet tick) — pas d'appel impur
@@ -45,7 +41,7 @@ export function IdleWatcher() {
       // endpoint and the next request redirects to sign-in.
       if (shouldPingSession(now, lastPingRef.current)) {
         lastPingRef.current = now;
-        fetch(SESSION_PING_PATH, { cache: "no-store", credentials: "same-origin" }).catch(() => {});
+        pingSession();
       }
       if (warningOpen) setWarningOpen(false);
     };
