@@ -1,14 +1,8 @@
 import type { Metadata } from "next";
 
 import { voxT } from "@/components/vox/i18n";
-import {
-  ContractShortSection,
-  EndBand,
-  Hero,
-  HowSection,
-  PricingShortSection,
-  TechSection,
-} from "@/components/vox/sections";
+import { ContractShortSection, EndBand, HowSection, PricingShortSection, TechSection } from "@/components/vox/sections";
+import { Hero } from "@/components/vox/skin";
 
 import { requireVox } from "./guard";
 import { loadVoxPricing } from "./pricing-source";

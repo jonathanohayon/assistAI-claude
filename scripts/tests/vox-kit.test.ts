@@ -84,18 +84,31 @@ assert.match(css, /@import "tailwindcss" prefix\(vx\) source\(none\);/, "prefixe
 const atSources = [...css.matchAll(/@source\s+"([^"]+)"/g)].map((m) => path.resolve(path.dirname(CSS_PATH), m[1]));
 assert.deepEqual(atSources, [at("app/vox-site"), at("components/vox")], "@source = the vox folders only");
 assert.match(css, /@theme inline \{\s*--\*: initial;/, "no Tailwind default theme value");
-// Tokens: the eight core colours of sheet v1 §1.1, exactly.
-const core = Object.fromEntries([...css.matchAll(/--vx-(ultramarine|ink|ink-2|signal|paper|white|red|lilac):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
-assert.deepEqual(core, {
-  ultramarine: "#1a1fc2",
-  ink: "#0c0f5c",
-  "ink-2": "#3a3d8a",
+// Tokens: the ROLE colours of the :root sheet, keeping the v1 hex values exactly.
+const rootSheet = css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {")));
+const ROLES = ["surface", "surface-raised", "on-surface", "on-surface-muted", "on-surface-disabled", "accent", "on-accent", "on-accent-muted", "inverse", "on-inverse", "signal", "on-signal", "danger", "on-danger", "line-strong", "focus-ring", "focus-outline"];
+const roleHex = Object.fromEntries([...rootSheet.matchAll(/--vx-([a-z-]+):\s*(#[0-9a-f]{6});/g)].filter((m) => ROLES.includes(m[1])).map((m) => [m[1], m[2]]));
+assert.deepEqual(roleHex, {
+  surface: "#f1f1ec",
+  "surface-raised": "#ffffff",
+  "on-surface": "#0c0f5c",
+  "on-surface-muted": "#3a3d8a",
+  "on-surface-disabled": "#8c8eb6",
+  accent: "#1a1fc2",
+  "on-accent": "#ffffff",
+  "on-accent-muted": "#d8daff",
+  inverse: "#0c0f5c",
+  "on-inverse": "#ffffff",
   signal: "#ffd60a",
-  paper: "#f1f1ec",
-  white: "#ffffff",
-  red: "#c92f17",
-  lilac: "#d8daff",
+  "on-signal": "#0c0f5c",
+  danger: "#c92f17",
+  "on-danger": "#ffffff",
+  "line-strong": "#1a1fc2",
+  "focus-ring": "#ffd60a",
+  "focus-outline": "#0c0f5c",
 });
+// The colour names of v1 are gone: every use is by role.
+assert.doesNotMatch(css, /--vx-(ultramarine|ink|ink-2|paper|white|red|lilac|rule|font-archivo|font-plex-mono)\s*[:)]/, "no colour-named token left");
 // One breakpoint: 900 px (56.25rem), nothing else.
 const media = [...css.matchAll(/@media\s*\(([^)]*width[^)]*)\)/g)].map((m) => m[1].replace(/\s+/g, ""));
 assert.ok(media.length > 0);
@@ -113,11 +126,12 @@ assert.match(css, /\.vx-pill \{[^}]*border-radius: var\(--vx-radius\);/, "square
 assert.match(css, /\.vx-pill__dot \{[^}]*border-radius: var\(--vx-radius-dot\);/, "round dot");
 // No green anywhere (v1 decision 7): success is ultramarine + a check glyph.
 assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /green/i);
-assert.match(css, /\.vx-toast--success \{\s*background: var\(--vx-ultramarine\);/, "success = ultramarine");
+assert.match(css, /\.vx-toast--success \{\s*background: var\(--vx-accent\);/, "success = accent (v1 ultramarine)");
 
 // 12 px floor (v1 decision 5), in the stylesheet and in arbitrary utilities.
 const sizes = fontSizesPx(css);
-assert.ok(sizes.length > 30, "the floor check sees the sizes");
+// Every size is a --vx-text-* token of the :root sheet (literal sizes are banned outside it, section 7).
+assert.ok(sizes.length >= 20, "the floor check sees the sizes");
 assert.deepEqual(sizes.filter((s) => s.px < 12), [], "no font size under 12 px");
 for (const s of sources) {
   for (const m of s.src.matchAll(/vx:(?:[a-z]+:)*text-\[([\d.]+)(px|rem)\]/g)) {
@@ -133,9 +147,11 @@ for (const sel of [".vx-input,", ".vx-switch {", ".vx-close {", ".vx-menu__item 
 }
 
 // Focus-visible (sheet 1.5): yellow ring + ink ring; yellow outline + ink on dark; ink alone on signal.
-assert.match(css, /:focus-visible \{\s*outline: 3px solid var\(--vx-ink\);\s*outline-offset: 3px;\s*box-shadow: 0 0 0 3px var\(--vx-signal\);/);
-assert.match(css, /\[data-ground="ultramarine"\] :focus-visible,\s*\[data-ground="ink"\] :focus-visible \{\s*outline-color: var\(--vx-signal\);\s*box-shadow: 0 0 0 3px var\(--vx-ink\);/);
-assert.match(css, /\[data-ground="signal"\] :focus-visible \{\s*outline-color: var\(--vx-ink\);\s*box-shadow: none;/);
+assert.match(css, /--vx-focus-w: 3px;/);
+assert.match(css, /--vx-focus-offset: 3px;/);
+assert.match(css, /:focus-visible \{\s*outline: var\(--vx-focus-w\) solid var\(--vx-focus-outline\);\s*outline-offset: var\(--vx-focus-offset\);\s*box-shadow: 0 0 0 var\(--vx-focus-w\) var\(--vx-focus-ring\);/);
+assert.match(css, /\[data-ground="accent"\] :focus-visible,\s*\[data-ground="inverse"\] :focus-visible \{\s*outline-color: var\(--vx-focus-ring\);\s*box-shadow: 0 0 0 var\(--vx-focus-w\) var\(--vx-focus-outline\);/);
+assert.match(css, /\[data-ground="signal"\] :focus-visible \{\s*outline-color: var\(--vx-focus-outline\);\s*box-shadow: none;/);
 assert.doesNotMatch(css, /outline:\s*(none|0)\b/, "no focus outline removed");
 // prefers-reduced-motion: the only motion (smooth scroll) is behind no-preference; no animation in V0.
 assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*html \{\s*scroll-behavior: smooth;/);
@@ -143,11 +159,11 @@ assert.equal(css.match(/scroll-behavior/g)?.length, 1);
 assert.doesNotMatch(css, /@keyframes|animation:|transition:/, "no animation in V0");
 // The signal button sits on a dark ground only: the type requires `ground`, and every use passes one.
 for (const s of sources) {
-  for (const m of s.src.matchAll(/<Button\b[^>]*variant="signal"[^>]*>/g)) assert.match(m[0], /ground="(ultramarine|ink)"/, `${s.file}: ${m[0]}`);
+  for (const m of s.src.matchAll(/<Button\b[^>]*variant="signal"[^>]*>/g)) assert.match(m[0], /ground="(accent|inverse)"/, `${s.file}: ${m[0]}`);
 }
 assert.match(css, /\.vx-btn--signal \{\s*background: var\(--vx-signal\);\s*color: var\(--vx-on-signal\);/);
 // V6: the danger variant = white on the red token (5.38, an allowed pair of the sheet).
-assert.match(css, /\.vx-btn--danger \{\s*background: var\(--vx-red\);\s*color: var\(--vx-white\);/);
+assert.match(css, /\.vx-btn--danger \{\s*background: var\(--vx-danger\);\s*color: var\(--vx-on-danger\);/);
 assert.equal(renderToStaticMarkup(h(Button, { variant: "danger" }, "x")), '<button type="button" class="vx-btn vx-btn--danger">x</button>');
 
 // ── 2. Messages: fr + en only, same keys ────────────────────────────────────
@@ -175,7 +191,7 @@ const kit = (): ReactNode[] => [
   h(Button, { key: 2, variant: "secondary", size: "sm" }, "b"),
   h(Button, { key: 3, variant: "ghost", href: "/fr" }, "b"),
   h(Button, { key: "danger", variant: "danger" }, "d"),
-  h(Band, { key: 4, ground: "ultramarine" }, h(Button, { variant: "signal", ground: "ultramarine" }, "y")),
+  h(Band, { key: 4, ground: "accent" }, h(Button, { variant: "signal", ground: "accent" }, "y")),
   h(TextLink, { key: 5, href: "/fr" }, "l"),
   h(Field, { key: 6, id: "f1", label: "L", help: "H", error: "E" }, h(Input, { mono: true })),
   h(Field, { key: 7, id: "f2", label: "L" }, h(Select, { options: [{ value: "a", label: "A" }] })),
@@ -254,8 +270,8 @@ assert.match(render("en", h(Pill, { state: "setup_incomplete" })), />Setup neede
 // Shapes, not colour alone: each look has its own border style or dot.
 const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
 assert.match(block(".vx-pill--online"), /background: var\(--vx-signal\)/);
-assert.match(block(".vx-pill--unreachable"), /background: var\(--vx-red\);[\s\S]*color: var\(--vx-white\)/, "unreachable = solid red + white");
-assert.match(block(".vx-pill--off .vx-pill__dot"), /box-shadow: inset/, "off = hollow dot");
+assert.match(block(".vx-pill--unreachable"), /background: var\(--vx-danger\);[\s\S]*color: var\(--vx-on-danger\)/, "unreachable = solid red + white");
+assert.match(block(".vx-pill--off .vx-pill__dot"), /box-shadow: var\(--vx-ring-mark\)/, "off = hollow dot");
 assert.match(block(".vx-pill--setup_incomplete"), /border-style: dashed/);
 assert.match(block(".vx-pill--check"), /border-style: dotted/);
 
