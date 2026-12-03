@@ -7,8 +7,8 @@
 //    (never the real /tmp locks) and narrow port ranges: concurrent picks get
 //    different ports (every picker holds its lock until ALL have picked, so
 //    the picks truly overlap whatever the machine load), also from two
-//    separate launcher processes and through a race to reclaim dead-PID locks
-//    of both formats; a stale lock (dead PID) is reclaimed and a live one is
+//    separate launcher processes and through a race to reclaim dead-PID
+//    locks; a stale lock (dead PID) is reclaimed and a live one is
 //    not, a port with a listener and skip-list ports are never returned, and
 //    the lock is removed on exit, after the suite's cleanup, even when that
 //    cleanup fails.
@@ -22,7 +22,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -167,8 +167,6 @@ function assertDistinctHeld(r: { ports: number[]; exits: number[]; total: number
   assert.equal(new Set(r.ports).size, r.ports.length, `${what}: concurrent picks collided: ${r.ports.join(",")}`);
   for (const p of r.ports) assert.ok(p >= base && p < base + n, `${what}: port ${p} outside the range`);
   for (let p = base; p < base + n; p++) assert.ok(!existsSync(lockDir(p)), `${what}: lock for ${p} left behind`);
-  const owners = readdirSync(lockRoot).filter((f) => f.startsWith("aitamara-pg-owner-"));
-  assert.deepEqual(owners, [], `${what}: owner dirs left behind`);
 }
 
 async function main() {
@@ -191,27 +189,18 @@ async function main() {
     }
     console.log("ok: two processes x 6 concurrent picks, 5 rounds: always 12 different ports");
 
-    // The reclaim race: every port starts with a dead-PID lock (half in the
-    // older mkdir format, half in the link format) and 8 pickers from two
-    // processes race to reclaim them; nobody shares a port.
+    // The reclaim race: every port starts with a dead-PID lock and 8 pickers
+    // from two processes race to reclaim them; nobody shares a port.
     for (let round = 1; round <= 5; round++) {
       const base = await freeRange(8);
       for (let p = base; p < base + 8; p++) {
-        const dead = deadPid();
-        if (p % 2 === 0) {
-          mkdirSync(lockDir(p));
-          writeFileSync(path.join(lockDir(p), "pid"), `${dead}\n`);
-        } else {
-          const own = path.join(lockRoot, `aitamara-pg-owner-${dead}-seed${p}`);
-          mkdirSync(own);
-          writeFileSync(path.join(own, "pid"), `${dead}\n`);
-          symlinkSync(own, lockDir(p));
-        }
+        mkdirSync(lockDir(p));
+        writeFileSync(path.join(lockDir(p), "pid"), `${deadPid()}\n`);
       }
       const r = await pickTogether({ min: base, max: base + 7 }, 2, 4);
       assertDistinctHeld(r, base, 8, `reclaim race, round ${round}`);
     }
-    console.log("ok: 8 pickers racing to reclaim 8 dead-PID locks (both formats), 5 rounds: always 8 different ports");
+    console.log("ok: 8 pickers racing to reclaim 8 dead-PID locks, 5 rounds: always 8 different ports");
 
     // A stale lock (dead PID) is reclaimed; a live one is not.
     {
@@ -232,35 +221,7 @@ async function main() {
       assert.equal(readFileSync(path.join(lockDir(base), "pid"), "utf8").trim(), String(process.pid));
       rmSync(lockDir(base), { recursive: true });
 
-      // Link format: a live owner's lock is kept; a dead owner's is reclaimed
-      // with its owner dir.
-      const own = (pid: number) => {
-        const d = path.join(lockRoot, `aitamara-pg-owner-${pid}-seed`);
-        mkdirSync(d);
-        writeFileSync(path.join(d, "pid"), `${pid}\n`);
-        symlinkSync(d, lockDir(base));
-        return d;
-      };
-      const liveOwn = own(process.pid);
-      const liveLink = run(e);
-      assert.notEqual(liveLink.status, 0, "a live link lock was stolen");
-      assert.equal(readFileSync(path.join(lockDir(base), "pid"), "utf8").trim(), String(process.pid));
-      rmSync(lockDir(base));
-      rmSync(liveOwn, { recursive: true });
-      const deadOwn = own(deadPid());
-      const relinked = run(e, `[ "$(cat "${lockDir(base)}/pid")" = "$$" ]`);
-      assert.equal(relinked.status, 0, relinked.stderr);
-      assert.ok(!existsSync(lockDir(base)) && !existsSync(deadOwn), "dead link lock or its owner dir left");
-
-      // A PID that cannot be read is NOT stale, however old the lock is.
-      mkdirSync(lockDir(base));
-      writeFileSync(path.join(lockDir(base), "pid"), "", { mode: 0o000 });
-      spawnSync("touch", ["-t", "200001010000", lockDir(base)]);
-      const unreadable = run(e);
-      assert.notEqual(unreadable.status, 0, "a lock with an unreadable PID was treated as stale");
-      assert.ok(existsSync(path.join(lockDir(base), "pid")));
-      rmSync(lockDir(base), { recursive: true });
-      console.log("ok: stale lock reclaimed, live lock kept (both lock formats); an unreadable PID is not stale");
+      console.log("ok: stale lock reclaimed, live lock kept");
     }
 
     // A port with a listener is never returned (checked before and after the lock).

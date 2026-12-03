@@ -28,20 +28,11 @@
 #   1. skip it if it is on the skip list (ports other tools hold on purpose
 #      and may only start listening AFTER our probe) or already has a
 #      listener (lsof);
-#   2. take the lock, atomically WITH its owner: our PID is first written to
-#      an owner dir <root>/aitamara-pg-owner-<pid>-<rand>/pid, then
-#      `ln -sn <owner dir> <root>/aitamara-pg-port-<p>.lock` creates the lock
-#      (atomic, fails if anything is there). So `<lock>/pid` is readable from
-#      the instant the lock exists: no reader ever sees an ownerless lock.
-#      If the lock exists and its PID is KNOWN dead, it is stale: reclaim it
-#      (under a second mkdir mutex, re-checked there: same dead PID still on
-#      it) and retry the same port. A lock whose PID cannot be read, or whose
-#      liveness cannot be checked (a failed fork under load), is NOT stale;
+#   2. take the lock: `mkdir <root>/aitamara-pg-port-<p>.lock` (atomic) and
+#      write our PID into it. If the dir exists and its PID is dead, the lock
+#      is stale: reclaim it (under a second mkdir mutex, so two reclaimers
+#      never remove each other's fresh lock) and retry the same port;
 #   3. re-check the listener after the lock; if busy, release and move on.
-#
-# Older checkouts lock with a plain `mkdir <lock>` + `<lock>/pid`; both kinds
-# are honoured (`<lock>/pid` reads the same through the link), and a mkdir
-# lock without a PID file is stale only once over a minute old.
 #
 # The lock root is /tmp (not $TMPDIR): $TMPDIR may differ between sessions or
 # sandboxes, and the locks only work if every session sees the same ones.
@@ -58,7 +49,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/test-clock.sh"
 PG_FREE_PORT_BUILTIN_SKIP="55477 56817 56931 3981"
 PG_FREE_PORT_CLEANUP=""
 PG_FREE_PORT_LOCK=""
-PG_FREE_PORT_OWNER_DIR=""
 
 _pg_free_port_root() { echo "${PG_FREE_PORT_LOCK_ROOT:-/tmp}"; }
 
@@ -74,126 +64,62 @@ _pg_free_port_skipped() {
   return 1
 }
 
-# Reads a lock's owner PID into _PG_FP_PID with builtins only (no fork that
-# could fail under load). Returns 1 when there is no readable PID.
-_pg_free_port_read_pid() {
-  _PG_FP_PID=""
-  [ -f "$1/pid" ] || return 1
-  IFS= read -r _PG_FP_PID <"$1/pid" 2>/dev/null || true
-  case "$_PG_FP_PID" in
-    "" | *[!0-9]*) _PG_FP_PID="" && return 1 ;;
-  esac
-  return 0
+_pg_free_port_alive() {
+  [ -n "$1" ] || return 1
+  kill -0 "$1" 2>/dev/null && return 0
+  # kill -0 fails with EPERM for another user's live process: ask ps too.
+  ps -p "$1" >/dev/null 2>&1
 }
 
-# 0 only when the PID is KNOWN dead. kill -0 is a builtin; when it fails (dead,
-# or EPERM for another user's live process) ps decides, and only its exact
-# "not found" answer (status 1, no output) counts: a ps that could not run (a
-# failed fork, no ps) means unknown, so alive.
-_pg_free_port_dead() {
-  local out
-  kill -0 "$1" 2>/dev/null && return 1
-  out="$(ps -p "$1" -o pid= 2>/dev/null; echo "rc=$?")"
-  [ "$out" = "rc=1" ]
-}
-
-_pg_free_port_old() {
-  [ -n "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]
-}
-
-# A lock is stale when its owner PID is known dead. Without a readable PID:
-# our link lock is stale only if it dangles (its owner dir is gone) and is
-# over a minute old; an older checkout's mkdir lock only if it has no PID
-# file at all and is over a minute old (its owner died between mkdir and
-# writing the PID). Any other failed read is NOT stale.
-# Leaves the PID it judged in _PG_FP_PID (empty when there was none).
+# A lock is stale when its owner PID is dead, or when it has no PID file and
+# is over a minute old (its owner died between mkdir and writing the PID).
 _pg_free_port_stale() {
-  local lock="$1"
-  if _pg_free_port_read_pid "$lock"; then
-    _pg_free_port_dead "$_PG_FP_PID"
-    return
-  fi
-  if [ -L "$lock" ]; then
-    [ ! -e "$lock" ] && _pg_free_port_old "$lock"
-    return
-  fi
-  [ -d "$lock" ] && [ ! -e "$lock/pid" ] && _pg_free_port_old "$lock"
-}
-
-# Removes a lock: the link and the owner dir it points to, or a mkdir lock.
-_pg_free_port_remove() {
-  local lock="$1" target
-  if [ -L "$lock" ]; then
-    target="$(readlink "$lock" 2>/dev/null || true)"
-    rm -f "$lock"
-    case "$target" in */aitamara-pg-owner-*) rm -rf "$target" ;; esac
+  local lock="$1" pid
+  pid="$(cat "$lock/pid" 2>/dev/null || true)"
+  if [ -n "$pid" ]; then
+    ! _pg_free_port_alive "$pid"
   else
-    rm -rf "$lock"
+    [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]
   fi
 }
 
 # Removes a stale lock under a mutex; returns 0 if it removed it.
 _pg_free_port_reclaim() {
-  local lock="$1" mutex="$1.reclaim" removed=1 seen
+  local lock="$1" mutex="$1.reclaim" removed=1
   if ! mkdir "$mutex" 2>/dev/null; then
     # A reclaimer that died mid-way leaves its mutex: drop it once old.
-    _pg_free_port_old "$mutex" && rmdir "$mutex" 2>/dev/null
+    [ -n "$(find "$mutex" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$mutex" 2>/dev/null
     return 1
   fi
-  # Re-check under the mutex, then make sure the lock still names the SAME
-  # dead owner: an owner releases its lock before it exits, so a lock that
-  # still names a PID after that PID is known dead was never released, and
-  # only a reclaimer (we hold the mutex) may remove it. A lock that changed
-  # hands meanwhile (a live owner released it, a new one took it) is kept.
-  if { [ -e "$lock" ] || [ -L "$lock" ]; } && _pg_free_port_stale "$lock"; then
-    seen="$_PG_FP_PID"
-    _pg_free_port_read_pid "$lock" || true
-    if [ "$_PG_FP_PID" = "$seen" ] && { [ -n "$seen" ] || _pg_free_port_stale "$lock"; }; then
-      _pg_free_port_remove "$lock" && removed=0
-    fi
+  # Re-check under the mutex: another session may have reclaimed and re-taken it.
+  if [ -d "$lock" ] && _pg_free_port_stale "$lock"; then
+    rm -rf "$lock" && removed=0
   fi
   rmdir "$mutex" 2>/dev/null
   return "$removed"
 }
 
-# Creates the lock as a link to our owner dir; 0 only if it is ours.
-_pg_free_port_take() {
-  local lock="$1" own="$2"
-  ln -sn "$own" "$lock" 2>/dev/null || return 1
-  [ -L "$lock" ] && [ "$lock" -ef "$own" ] && return 0
-  # $lock was an older checkout's mkdir lock: ln put the link INSIDE it.
-  rm -f "$lock/${own##*/}"
-  return 1
-}
-
 pick_free_port() {
   local min="${PG_FREE_PORT_MIN:-55500}" max="${PG_FREE_PORT_MAX:-55799}"
-  local root span offset i p lock own owner="${PG_FREE_PORT_OWNER_PID:-$$}"
+  local root span offset i p lock owner="${PG_FREE_PORT_OWNER_PID:-$$}"
   root="$(_pg_free_port_root)"
   span=$((max - min + 1))
   offset=$((RANDOM % span))
-  # The owner dir holds our PID BEFORE any lock points at it.
-  own="$root/aitamara-pg-owner-${owner}-${RANDOM}${RANDOM}"
-  if ! { mkdir "$own" && echo "$owner" >"$own/pid.tmp" && mv "$own/pid.tmp" "$own/pid"; }; then
-    rm -rf "$own"
-    echo "pick_free_port: cannot create the owner dir ${own}" >&2
-    return 1
-  fi
   for ((i = 0; i < span; i++)); do
     p=$((min + (offset + i) % span))
     _pg_free_port_skipped "$p" && continue
     _pg_free_port_listening "$p" && continue
     lock="$root/aitamara-pg-port-$p.lock"
-    if ! _pg_free_port_take "$lock" "$own"; then
+    if ! mkdir "$lock" 2>/dev/null; then
       _pg_free_port_stale "$lock" && _pg_free_port_reclaim "$lock" || continue
-      _pg_free_port_take "$lock" "$own" || continue
+      mkdir "$lock" 2>/dev/null || continue
     fi
+    echo "$owner" >"$lock/pid"
     if _pg_free_port_listening "$p"; then
-      rm -f "$lock"
+      rm -rf "$lock"
       continue
     fi
     PG_FREE_PORT_LOCK="$lock"
-    PG_FREE_PORT_OWNER_DIR="$own"
     PORT="$p"
     export PORT
     echo "pick_free_port: 127.0.0.1:${PORT} (lock ${lock})" >&2
@@ -203,7 +129,6 @@ pick_free_port() {
     trap 'exit 143' TERM
     return 0
   done
-  rm -rf "$own"
   echo "pick_free_port: no free port in ${min}-${max}" >&2
   return 1
 }
@@ -211,17 +136,14 @@ pick_free_port() {
 # Registers the suite's cleanup (a string, eval'd at exit like a trap body).
 pg_on_exit() { PG_FREE_PORT_CLEANUP="$1"; }
 
-# Removes our lock (only if it is still ours: the link to OUR owner dir),
-# then our owner dir. The link goes first, so no lock ever dangles.
+# Removes our lock (only if it is still ours).
 release_free_port() {
-  local lock="$PG_FREE_PORT_LOCK" own="$PG_FREE_PORT_OWNER_DIR"
+  local lock="$PG_FREE_PORT_LOCK"
   [ -n "$lock" ] || return 0
-  if [ -n "$own" ] && [ -L "$lock" ] && [ "$lock" -ef "$own" ]; then
-    rm -f "$lock"
+  if [ "$(cat "$lock/pid" 2>/dev/null || true)" = "${PG_FREE_PORT_OWNER_PID:-$$}" ]; then
+    rm -rf "$lock"
   fi
-  [ -n "$own" ] && rm -rf "$own"
   PG_FREE_PORT_LOCK=""
-  PG_FREE_PORT_OWNER_DIR=""
 }
 
 _pg_free_port_exit() {
