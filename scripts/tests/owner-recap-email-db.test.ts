@@ -278,9 +278,26 @@ async function main() {
   await settle();
   assert.equal(m.status, 200);
   assert.equal(sends.length, sendsBefore + 1, "one email");
-  assert.equal(sends.at(-1)![1].forOwner, `${SUMMARY.for_owner}\n\nMessage from Dana: "${WORDS}"`, "the email quotes the message in full");
+  // The message comes FIRST: the quote, the caller's number, the model's recap.
+  const mailOpts = sends.at(-1)![1] as { forOwner: string; fromNumber: string; businessName: string; ownerMessage?: unknown };
+  assert.equal(mailOpts.forOwner, SUMMARY.for_owner, "the model's recap is passed untouched");
+  assert.deepEqual(mailOpts.ownerMessage, { text: WORDS, firstName: "Dana" }, "the email gets the message");
+  const { renderOwnerRecapEmail } = await import("../../lib/owner-recap-email");
+  const en = (JSON.parse(readFileSync(path.join(root, "messages/en.json"), "utf8")) as { Email: { ownerRecap: Record<string, string> } }).Email.ownerRecap;
+  const tEn = (key: string, vars?: Record<string, string>) => en[key]!.replace(/\{(\w+)\}/g, (_, k: string) => vars?.[k] ?? `{${k}}`);
+  const mail = renderOwnerRecapEmail({ locale: "en", ...(mailOpts as { forOwner: string; fromNumber: string; businessName: string }), ownerMessage: mailOpts.ownerMessage as { text: string; firstName: string } }, tEn);
+  const { ltrIsolate } = await import("../../lib/phone-utils");
+  assert.equal(
+    mail.text,
+    `${tEn("heading")}\n\nMessage from Dana: "${WORDS}"\n\n${tEn("caller", { number: ltrIsolate("+15550100001") })}\n\n${SUMMARY.for_owner}\n\n— Demo Salon`,
+    "email: message → number → recap, nothing cut",
+  );
   assert.equal(waBodies.length, 1, "one WhatsApp recap");
-  assert.ok(waBodies[0]!.includes(`\n\nMessage from Dana: "${WORDS}"\n\n— `), "the WhatsApp recap quotes it, the number follows");
+  assert.equal(
+    waBodies[0],
+    `${tEn("heading")}\n\nMessage from Dana: "${WORDS}"\n\n— ${ltrIsolate("+15550100001")}\n\n${SUMMARY.for_owner}`,
+    "WhatsApp: message → number → recap",
+  );
   Object.assign(SUMMARY, { owner_message: undefined, caller_first_name: undefined });
 
   // ── 4. Worker-facing payloads never carry the address or the switch ───
