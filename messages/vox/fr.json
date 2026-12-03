@@ -191,8 +191,7 @@
       "lede": "Vous avez déjà vos agents IA. Vox Tamara donne à chacun une voix et son propre numéro de téléphone : vous appelez, il répond. Et bientôt, vous les réunirez tous dans un même appel.",
       "cta": "Créer un compte",
       "developers": "Pour les développeurs",
-      "modelsLabel": "Moteurs vocaux",
-      "models": "Modèles temps réel, de voix à voix, au catalogue : {engines}. Noms cités sans classement."
+      "models": "Tamara s'appuie sur des modèles vocaux temps réel de dernière génération : {engines}."
     },
     "phone": {
       "title": "Contacts",

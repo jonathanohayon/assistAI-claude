@@ -191,8 +191,7 @@
       "lede": "You already have your AI agents. Vox Tamara gives each one a voice and its own phone number: you call, it answers. And soon, you will bring them all together in a single call.",
       "cta": "Create an account",
       "developers": "For developers",
-      "modelsLabel": "Voice engines",
-      "models": "Realtime, voice-to-voice models in the catalogue: {engines}. Names listed in no particular order."
+      "models": "Tamara runs on the latest generation of real-time voice models: {engines}."
     },
     "phone": {
       "title": "Contacts",

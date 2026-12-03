@@ -2879,11 +2879,6 @@
     color: var(--vx-on-surface);
     max-width: 62rem;
   }
-  .vx-models b {
-    font-weight: var(--vx-weight-semibold);
-    color: var(--vx-accent);
-    margin-inline-end: 0.9em;
-  }
 
   /* photos: square corners, no shadow; the <img> fills its frame */
   .vx-photo {

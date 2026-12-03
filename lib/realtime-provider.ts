@@ -19,6 +19,19 @@ export const REALTIME_PROVIDER_MODEL: Record<RealtimeProvider, string> = {
   xai: "grok-voice-3.0",
 };
 
+/**
+ * Whether an engine can serve a vox account TODAY: "served", or
+ * "experimental" (admin trials only, never promised to a customer). Public
+ * copy names only the served ones (components/vox/engines.ts); flip a flag
+ * here and the vox landing's engine sentence follows.
+ */
+export type RealtimeProviderStatus = "served" | "experimental";
+export const REALTIME_PROVIDER_STATUS: Record<RealtimeProvider, RealtimeProviderStatus> = {
+  openai: "served",
+  gemini: "experimental",
+  xai: "served",
+};
+
 export type ProviderParse =
   | { ok: true; value: RealtimeProvider | null }
   | { ok: false; error: string };

@@ -6,7 +6,7 @@
 //     a meaningful alt (the copy's), lazy except the hero's one;
 //   - the phone scene: three agents, mock numbers, a DISABLED "Réunir mes
 //     agents" that says "bientôt"; the meeting says "en construction";
-//   - the engines line names the catalogue's providers, nothing else;
+//   - the engine line names only the SERVED engines (catalogue flags);
 //   - J3's flagged blocks render NOTHING (the seam renders them when given);
 //   - the J2 hooks are in the static markup.
 // Mock data only, no DB. Run with:  npx tsx scripts/tests/vox-landing-f4.test.ts
@@ -30,7 +30,7 @@ import { PHONE_CONTACTS } from "../../components/vox/PhoneScene";
 import { VOX_PHOTOS, voxPhotoFiles, type VoxPhotoName } from "../../components/vox/photos";
 import { Hero } from "../../components/vox/PromiseHero";
 import { PUBLIC_FILES } from "../../lib/public-files";
-import { REALTIME_PROVIDERS } from "../../lib/realtime-provider";
+import { REALTIME_PROVIDER_STATUS, REALTIME_PROVIDERS } from "../../lib/realtime-provider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
 
@@ -106,10 +106,15 @@ async function main() {
     assert.equal((meet.match(/<li class="vx-meet__tile"[^>]*data-vx-on=""/g) ?? []).length, 1, `${l}: one speaker on`);
     assert.ok(dec(meet).includes(`(${V.meeting.speaking})`), `${l}: the speaker is said, not only coloured`);
 
-    // the engines line: the catalogue's providers, names only
-    assert.equal(voxEngineNames().length, REALTIME_PROVIDERS.length);
-    assert.ok(text.includes(dec(V.promise.models.replace("{engines}", voxEngineList(l)))), `${l}: the engines line`);
+    // the engines line: what Tamara runs on = the SERVED engines only (VP's sentence)
+    const sentence = l === "fr"
+      ? "Tamara s'appuie sur des modèles vocaux temps réel de dernière génération : OpenAI Realtime et Grok Voice."
+      : "Tamara runs on the latest generation of real-time voice models: OpenAI Realtime and Grok Voice.";
+    assert.ok(text.includes(sentence), `${l}: the VP's engine sentence`);
+    assert.ok(text.includes(dec(V.promise.models.replace("{engines}", voxEngineList(l)))), `${l}: built from voxEngineList`);
+    assert.doesNotMatch(text, /Gemini/, `${l}: an experimental engine is never named`);
     for (const n of voxEngineNames()) assert.equal(text.split(n).length - 1, 1, `${l}: ${n} named once`);
+    assert.doesNotMatch(V.promise.models.replace("{engines}", ""), /\d/, `${l}: no version number in the sentence`);
 
     // J3 renders nothing; no other channel named
     assert.doesNotMatch(main, /<input|<audio|<canvas|vx-hero__side/, `${l}: no J3 block`);
@@ -122,7 +127,20 @@ async function main() {
     assert.ok((main.match(/data-vx-bars=""/g) ?? []).length >= 6, `${l}: the voice bars`);
   }
 
-  // ── 3. The J3 seam renders what it is given ───────────────────────────────
+  // ── 3. The engine list follows the catalogue's flags ─────────────────────
+  assert.deepEqual(REALTIME_PROVIDERS.filter((p) => REALTIME_PROVIDER_STATUS[p] === "served"), ["openai", "xai"], "served today: OpenAI, Grok");
+  assert.equal(REALTIME_PROVIDER_STATUS.gemini, "experimental");
+  assert.deepEqual(voxEngineNames(), ["OpenAI Realtime", "Grok Voice"]);
+  // Mutation: Gemini served → named (in catalogue order, "A, B et C"); forced experimental → gone.
+  const allServed = { ...REALTIME_PROVIDER_STATUS, gemini: "served" } as const;
+  assert.equal(voxEngineList("fr", allServed), "OpenAI Realtime, Gemini Live et Grok Voice");
+  assert.equal(voxEngineList("en", allServed), "OpenAI Realtime, Gemini Live, and Grok Voice");
+  const heroToday = renderToStaticMarkup(h(Hero, { locale: "fr", pricing: null }));
+  assert.doesNotMatch(heroToday, /Gemini/, "the real flags: Gemini absent");
+  assert.equal(voxEngineList("fr", { ...allServed, gemini: "experimental" }), "OpenAI Realtime et Grok Voice");
+  assert.equal(voxEngineList("en", { ...allServed, xai: "experimental", gemini: "experimental" }), "OpenAI Realtime");
+
+  // ── 4. The J3 seam renders what it is given ───────────────────────────────
   const seam = renderToStaticMarkup(h(Hero, { locale: "fr", pricing: null, extras: { tryField: h("p", { id: "try" }), listen: h("p", { id: "listen" }), demo: h("p", { id: "demo" }) } }));
   for (const id of ["try", "listen", "demo"]) assert.ok(seam.includes(`<p id="${id}"></p>`), `seam ${id}`);
   assert.match(seam, /vx-hero__side/);

@@ -1,8 +1,9 @@
 // The landing's PROMISE-FIRST hero (J1, mockup F4), behind the Hero skin
 // slot (components/vox/skin): the h1 in Jonathan's words, the lede, the
 // sign-up action and the way down to the developer material, the phone
-// scene (fig. 1), then one sober line naming the realtime voice engines
-// (engines.ts: names only, no logo, no ranking). Server component, complete
+// scene (fig. 1), then one sober line saying which realtime voice engines
+// Tamara runs on (engines.ts: the served ones only; names only, no logo,
+// no ranking, no version). Server component, complete
 // without JS; J2 animates the hooks (data-vx-scene, data-vx-line).
 // Same props and accessible content as the V2 hero (Hero.tsx): one h1
 // #vx-hero-title, the sign-up CTA, the trial line when the price source is read.
@@ -59,10 +60,8 @@ export function Hero({ locale, pricing, extras = {} }: { locale: VoxLocale; pric
             </div>
           ) : null}
         </div>
-        <p className="vx-models">
-          <b>{t("promise.modelsLabel")}</b>
-          {t("promise.models", { engines: voxEngineList(locale) })}
-        </p>
+        {/* What Tamara RUNS ON (the served engines only, engines.ts), never a choice. */}
+        <p className="vx-models">{t("promise.models", { engines: voxEngineList(locale) })}</p>
       </div>
     </section>
   );
