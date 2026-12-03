@@ -3060,6 +3060,25 @@
       padding-inline-end: 0;
     }
   }
+  /* the smallest screens (a phone-width page): the floored type is taller
+     than the screen's cqw spacing allows, so the spacing tightens and the
+     action stays inside the screen */
+  @container (max-width: 10rem) {
+    .vx-phone__in {
+      padding-block-start: 15cqw;
+    }
+    .vx-phone__list {
+      gap: 2cqw;
+      margin-block-start: 3cqw;
+    }
+    .vx-phone__c {
+      padding-block: 2.6cqw 3cqw;
+    }
+    .vx-phone__b {
+      margin-block-start: 3cqw;
+      padding-block: 2.6cqw;
+    }
+  }
   .vx-phone__n {
     margin: 2.4cqw 4cqw 0;
     font-family: var(--vx-font-mono);

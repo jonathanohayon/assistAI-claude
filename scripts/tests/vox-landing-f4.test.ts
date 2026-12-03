@@ -13,7 +13,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { createElement, type ReactElement, type ReactNode } from "react";
@@ -156,6 +156,17 @@ async function main() {
     assert.doesNotMatch(dec(models), CHOICE, `${l}: rendered without a choice word`);
   }
   assert.match("Choisissez votre moteur : OpenAI Realtime", CHOICE, "choice-word mutant caught");
+
+  // ── 3b. The phone screen at phone-width pages (captured 390: the action was clipped) ──
+  {
+    const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
+    const base = Number(css.match(/\.vx-phone__in \{[^}]*padding: ([\d.]+)cqw/)?.[1]);
+    const block = css.match(/@container \(max-width: 10rem\) \{([\s\S]*?)\n  \}/)?.[1] ?? "";
+    const tight = Number(block.match(/\.vx-phone__in \{\s*padding-block-start: ([\d.]+)cqw;/)?.[1]);
+    assert.ok(base > 0 && tight > 0 && tight < base, `small screen: top padding ${tight}cqw < ${base}cqw`);
+    for (const sel of [".vx-phone__list", ".vx-phone__c", ".vx-phone__b"]) assert.ok(block.includes(`${sel} {`), `small screen tightens ${sel}`);
+    assert.doesNotMatch(block, /font-size/, "the 12 px floor is untouched (no type change)");
+  }
 
   // ── 4. The J3 seam renders what it is given ───────────────────────────────
   const seam = renderToStaticMarkup(h(Hero, { locale: "fr", pricing: null, extras: { tryField: h("p", { id: "try" }), listen: h("p", { id: "listen" }), demo: h("p", { id: "demo" }) } }));
