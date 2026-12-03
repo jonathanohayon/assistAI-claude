@@ -53,8 +53,18 @@ export function connectorNumberDailyCap(raw: string | undefined = process.env.CO
   return DEFAULT_DAILY_CAP;
 }
 
-/** A pause after the count, swappable by the tests to prove the lock (production never reassigns it). */
-export const capDeps = { afterCount: async (): Promise<void> => {} };
+const noPause = async (): Promise<void> => {};
+let afterCount: () => Promise<void> = noPause;
+
+/**
+ * TESTS ONLY: a pause after the count (the race test forces two claims to
+ * overlap with it, to prove the lock). Throws in production; `null` resets
+ * the no-op default. A source guard keeps every caller under scripts/tests.
+ */
+export function setCapAfterCountForTests(fn: (() => Promise<void>) | null): void {
+  if (process.env.NODE_ENV === "production") throw new Error("setCapAfterCountForTests: test-only, refused in production");
+  afterCount = fn ?? noPause;
+}
 
 /** Inside the claim's transaction: takes the cap lock, then counts the purchases of the last 24 h (all accounts). */
 export async function lockAndCountRecentPurchases(tx: Tx): Promise<number> {
@@ -65,7 +75,7 @@ export async function lockAndCountRecentPurchases(tx: Tx): Promise<number> {
       AND (${C.status} IN ('pending', 'active', 'releasing', 'released') OR (${C.status} = 'failed' AND ${C.twilioSid} <> ''))`)) as unknown;
   const rows = (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as Array<{ n: number }>;
   const n = Number(rows[0]?.n ?? 0);
-  await capDeps.afterCount();
+  await afterCount();
   return n;
 }
 

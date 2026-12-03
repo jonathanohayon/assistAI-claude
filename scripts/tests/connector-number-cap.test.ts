@@ -3,8 +3,10 @@
 // The DB behaviour (the window, the 409, the race, the alerts) is
 // scripts/tests/connector-number-cap-db.test.ts.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
-import { capHitAlert, connectorNumberDailyCap, DEFAULT_DAILY_CAP, israelDay, maskE164, purchaseAlert } from "../../lib/connectors/number-cap";
+import { capHitAlert, connectorNumberDailyCap, setCapAfterCountForTests, DEFAULT_DAILY_CAP, israelDay, maskE164, purchaseAlert } from "../../lib/connectors/number-cap";
 import { shouldDeliver } from "../../lib/monitoring-rules";
 
 // ── CONNECTOR_NUMBER_DAILY_CAP ──────────────────────────────────────────
@@ -61,4 +63,28 @@ const il = (h: number) => new Date(Date.UTC(2026, 11, 3, h - 2));
 assert.equal(shouldDeliver("info", il(12)), true, "info: delivered in the day");
 assert.equal(shouldDeliver("info", il(3)), false, "info: waits outside quiet hours, as warning");
 console.log("ok: the cap-hit day key (Israel) + 'info' severity");
+
+// ── The test-only seam can't be flipped in production ───────────────────
+{
+  const env = process.env as Record<string, string | undefined>;
+  const prev = env.NODE_ENV;
+  try {
+    env.NODE_ENV = "production";
+    assert.throws(() => setCapAfterCountForTests(async () => {}), /production/, "production: the setter throws");
+    assert.throws(() => setCapAfterCountForTests(null), /production/, "production: even the reset throws");
+    env.NODE_ENV = "test";
+    assert.doesNotThrow(() => setCapAfterCountForTests(async () => {}));
+    assert.doesNotThrow(() => setCapAfterCountForTests(null), "the reset");
+  } finally {
+    if (prev === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = prev;
+  }
+  // Source guard: only files under scripts/tests name the setter (besides its own module).
+  const hits = execFileSync("git", ["grep", "-l", "setCapAfterCountForTests", "--", "."], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+  const outside = hits.filter((f) => f !== "lib/connectors/number-cap.ts" && !f.startsWith("scripts/tests/"));
+  assert.deepEqual(outside, [], `the setter is named only under scripts/tests (${hits.join(", ")})`);
+  assert.ok(hits.includes("scripts/tests/connector-number-cap-db.test.ts"), "the guard sees the race test (git grep works)");
+  assert.ok(!/export const capDeps/.test(readFileSync("lib/connectors/number-cap.ts", "utf8")), "no mutable seam export left");
+}
+console.log("ok: the test-only seam (throws in production, resettable, called only from scripts/tests)");
 console.log("connector-number-cap: ok");

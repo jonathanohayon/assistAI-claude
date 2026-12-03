@@ -82,7 +82,7 @@ async function main() {
   const collection = await import("../../app/api/dashboard/connectors/route");
   const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
   const { claimNumber } = await import("../../lib/connectors/numbers");
-  const { capDeps } = await import("../../lib/connectors/number-cap");
+  const { setCapAfterCountForTests } = await import("../../lib/connectors/number-cap");
   const { dryProvider } = await import("../../lib/phone/dry-provider");
 
   // Purchases, recorded on top of the dry provider (never a real one).
@@ -233,10 +233,10 @@ async function main() {
   let arrived = 0;
   let wake: () => void = () => undefined;
   const bothCounted = new Promise<void>((r) => (wake = r));
-  capDeps.afterCount = async () => {
+  setCapAfterCountForTests(async () => {
     if (++arrived >= 2) return wake();
     await Promise.race([bothCounted, new Promise((r) => setTimeout(r, 1500))]);
-  };
+  });
   // claimNumber itself (the route's gate reads ONE global mock session): two actors at once.
   const race = await Promise.all([
     claimNumber({ userId: A[3] } as never, "dry", { e164: MOCK(6), country: "IL", idempotencyKey: key(6), connectorId: c3 }),
@@ -247,7 +247,7 @@ async function main() {
   assert.equal(race.find((r) => r.status === 409)!.body.error, "daily_purchase_cap");
   assert.equal(bought.length - before, 1, "exactly one purchase");
   assert.equal(arrived, 2, "both counted (the second AFTER the first committed)");
-  capDeps.afterCount = async () => {};
+  setCapAfterCountForTests(null);
   console.log("ok: the race (two claims at cap-1 at once → one 201, one 409, one purchase)");
 
   // ── 5. A failing alert never fails the claim ───────────────────────────
