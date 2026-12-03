@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { invalidDateError, isRealIsoDate } from "@/lib/iso-date";
-import { jerusalemToUTCISO } from "@/lib/tz";
+import { callerTimeZone } from "@/lib/booking-hours-load";
+import { zonedToUTCISO } from "@/lib/tz";
 
 const normalize = (s: string) => s.replace(/[^\d]/g, "");
 
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Téléphone requis" }, { status: 400 });
   }
   // A date that does not exist (2026-02-30) would be rolled over to another
-  // day by jerusalemToUTCISO: refuse it before any tenant or Google lookup.
+  // day by zonedToUTCISO: refuse it before any tenant or Google lookup.
   if (date && !isRealIsoDate(date)) {
     return NextResponse.json({ error: invalidDateError(date) }, { status: 400 });
   }
@@ -38,12 +39,15 @@ export async function POST(req: NextRequest) {
     );
   }
   const phoneDigits = normalize(phone);
+  // G2: the account's zone (NULL = Asia/Jerusalem): the day's bounds and the
+  // offsets Google writes in the returned start / end.
+  const tz = callerTimeZone(caller);
 
   let timeMin: string;
   let timeMax: string;
   if (date) {
-    timeMin = jerusalemToUTCISO(date, "00:00:00");
-    timeMax = jerusalemToUTCISO(date, "23:59:59");
+    timeMin = zonedToUTCISO(date, "00:00:00", tz);
+    timeMax = zonedToUTCISO(date, "23:59:59", tz);
   } else {
     const now = new Date();
     timeMin = now.toISOString();
@@ -59,7 +63,7 @@ export async function POST(req: NextRequest) {
       singleEvents: true,
       orderBy: "startTime",
       maxResults: 50,
-      timeZone: "Asia/Jerusalem",
+      timeZone: tz,
     });
 
     const events = (res.data.items || [])

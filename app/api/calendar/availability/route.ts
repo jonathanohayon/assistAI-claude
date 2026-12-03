@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { computeFreeSlots } from "@/lib/calendar-conflict";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { noteIgnoredCenter, oldWorkerLabel, resolvePlace } from "@/lib/booking-place";
-import { bookingHoursGate, planDay, withPlaceLabel } from "@/lib/booking-hours-load";
+import { bookingHoursGate, callerTimeZone, planDay, withPlaceLabel } from "@/lib/booking-hours-load";
 import { invalidDateError, isRealIsoDate } from "@/lib/iso-date";
 
 export async function POST(req: NextRequest) {
@@ -49,8 +49,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // G2: the account's zone (NULL = Asia/Jerusalem, today's slots).
+  const tz = callerTimeZone(caller);
   // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no read).
-  const hours = await bookingHoursGate(caller.userId, body);
+  const hours = await bookingHoursGate(caller.userId, body, undefined, tz);
   if (hours.kind === "refuse") return NextResponse.json(hours.body, { status: hours.status });
   const day = planDay(hours, date, null, durationMin);
   if (day.kind === "refuse") return NextResponse.json(day.body, { status: day.status });
@@ -66,6 +68,7 @@ export async function POST(req: NextRequest) {
       date,
       durationMin,
       day.kind === "window" ? day.win : undefined,
+      tz,
     );
 
     return NextResponse.json({
