@@ -10,9 +10,10 @@
 //      never an e-mail);
 //   2. at the cap → 409 daily_purchase_cap, NO purchase call, no claim row,
 //      the connector numberless; two refusals → ONE cap-hit alert delivered
-//      (number_cap_hit:<day>, the real alertAdmins ledger dedups the second);
+//      (number_cap_hit:<day>, the real alertAdmins ledger dedups the second),
+//      delivered at 03:00 Israel (critical: any hour);
 //   3. an ADMIN account at the cap → 201 (counted, never blocked), its alert
-//      says "4 / 3", admin;
+//      says "4 / 3", admin; raised at 03:00 it waits (info: not delivered);
 //   4. the race: two claims from two accounts at cap-1, at once → exactly one
 //      201, one 409 daily_purchase_cap, ONE purchase (the advisory lock);
 //   5. a failing alert never fails the claim (fail-open) → 201.
@@ -97,6 +98,8 @@ async function main() {
   const delivered: Sent[] = [];
   let alertThrows = false;
   const DAYTIME = Date.parse("2026-12-03T10:00:00Z"); // 12:00 in Israel
+  const NIGHT = Date.parse("2026-12-04T01:00:00Z"); // 03:00 in Israel: quiet hours
+  let clock = DAYTIME;
   numberClaimDeps.alert = async (a) => {
     attempted.push({ key: a.key, subject: a.subject, body: a.body, severity: a.severity });
     if (alertThrows) throw new Error("test: the alert channel is down");
@@ -105,7 +108,7 @@ async function main() {
       whatsappRecipients: async () => [],
       sendEmail: async (_to, msg) => (delivered.push({ key: a.key, subject: msg.subject, body: msg.body }), { ok: true }),
       sendWhatsApp: async () => true,
-      now: () => DAYTIME,
+      now: () => clock,
     });
   };
 
@@ -192,6 +195,7 @@ async function main() {
   const c1 = await draft(2);
   as(A[2]);
   const c2 = await draft(3);
+  clock = NIGHT; // the cap is hit inside quiet hours
   as(A[1]);
   assert.deepEqual(await claimFor(c1, MOCK(2), 2), { status: 409, body: { error: "daily_purchase_cap" } }, "at the cap → 409 daily_purchase_cap");
   as(A[2]);
@@ -199,10 +203,10 @@ async function main() {
   assert.deepEqual(bought, [MOCK(1)], "no purchase call on a refusal");
   assert.deepEqual([await claimsOf(A[1]), await claimsOf(A[2]), await phoneOf(c1), await phoneOf(c2)], [0, 0, null, null], "no claim row, the connectors numberless");
   assert.equal(capAlerts(attempted).length, 2, "each refusal raises the cap-hit alert…");
-  assert.equal(capAlerts(delivered).length, 1, "…delivered ONCE a day (number_cap_hit:<day>, deduped by the ledger)");
+  assert.equal(capAlerts(delivered).length, 1, "…delivered ONCE a day (number_cap_hit:<day>, deduped by the ledger), INSIDE quiet hours (critical)");
   const ch = capAlerts(delivered)[0];
   assert.match(ch.key, /^number_cap_hit:\d{4}-\d{2}-\d{2}$/);
-  assert.equal(capAlerts(attempted)[0].severity, "warning");
+  assert.equal(capAlerts(attempted)[0].severity, "critical");
   assert.ok(ch.body.includes("3 / 3") && !/@/.test(ch.body), "the count / cap, no e-mail");
   console.log("ok: at the cap → 409 daily_purchase_cap, nothing bought, one cap-hit alert for two refusals");
 
@@ -214,6 +218,8 @@ async function main() {
   assert.deepEqual(bought, [MOCK(1), MOCK(4)]);
   const paA = purchaseAlerts().at(-1)!;
   assert.ok(paA.body.includes("Plan: admin") && paA.body.includes("Purchases in the last 24 h: 4 / 3"), `the admin purchase is counted (${paA.body})`);
+  assert.ok(!delivered.some((d) => d.key === paA.key), "a purchase alert inside quiet hours waits (info): not delivered");
+  clock = DAYTIME;
   as(A[1]);
   assert.equal((await claimFor(c1, MOCK(5), 5)).body.error, "daily_purchase_cap", "the admin's purchase counts against the others");
   console.log("ok: an admin at the cap buys (counted), the others stay refused");

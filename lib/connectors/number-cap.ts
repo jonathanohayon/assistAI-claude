@@ -21,8 +21,9 @@
 // two claims racing at cap-1 never both buy.
 //
 // The alerts: one per purchase (key number_purchased:<claimId>, never deduped
-// away), one per day when the cap is hit (key number_cap_hit:<YYYY-MM-DD>,
-// the Israel calendar day). Never the full number (last 2 digits only), no
+// away; "info": waits for the morning outside quiet hours), one per day when
+// the cap is hit (key number_cap_hit:<YYYY-MM-DD>, the Israel calendar day;
+// "critical": sent at any hour). Never the full number (last 2 digits only), no
 // e-mail, no secret.
 
 import { sql } from "drizzle-orm";
@@ -126,7 +127,8 @@ export function capHitAlert(p: { day: string; count: number; cap: number; accoun
   return {
     key: `number_cap_hit:${p.day}`,
     subject: "Connector number daily cap reached",
-    severity: "warning" as const,
+    // VP 03/12: critical = sent at any hour (a cap hit at night must wake someone).
+    severity: "critical" as const,
     dedupMs: CAP_WINDOW_HOURS * 3600_000,
     body: [
       `The global cap on connector-number purchases was reached: ${p.count} / ${p.cap} in the last 24 h.`,

@@ -52,7 +52,7 @@ assert.deepEqual(p.body.split("\n"), [
 assert.ok(!p.body.includes(full) && !p.body.includes(full.slice(1, 10)), "never the full number");
 assert.ok(!p.body.includes("@"), "no e-mail");
 const c = capHitAlert({ day: "2026-12-03", count: 5, cap: 5, accountId: "acct-2", site: "reception" });
-assert.deepEqual([c.key, c.severity], ["number_cap_hit:2026-12-03", "warning"]);
+assert.deepEqual([c.key, c.severity], ["number_cap_hit:2026-12-03", "critical"]);
 assert.ok(c.body.includes("5 / 5") && !c.body.includes("@"));
 console.log("ok: the alert bodies (account, site, plan, country, masked number, count / cap; no number, no e-mail)");
 
@@ -62,6 +62,8 @@ assert.equal(israelDay(new Date("2026-12-03T22:30:00Z")), "2026-12-04", "00:30 i
 const il = (h: number) => new Date(Date.UTC(2026, 11, 3, h - 2));
 assert.equal(shouldDeliver("info", il(12)), true, "info: delivered in the day");
 assert.equal(shouldDeliver("info", il(3)), false, "info: waits outside quiet hours, as warning");
+assert.equal(shouldDeliver(p.severity, il(3)), false, "a purchase alert at 03:00 waits");
+assert.equal(shouldDeliver(c.severity, il(3)), true, "a cap-hit alert at 03:00 is sent (critical)");
 console.log("ok: the cap-hit day key (Israel) + 'info' severity");
 
 // ── The test-only seam can't be flipped in production ───────────────────
