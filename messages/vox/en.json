@@ -36,7 +36,7 @@
         "forgotTitle": "Forgot password · Vox Tamara",
         "forgotDescription": "Get a link to choose a new password.",
         "resetTitle": "New password · Vox Tamara",
-        "resetDescription": "Choose a new password for your account.",
+        "resetDescription": "Choose a new password.",
         "verifyTitle": "Verify your address · Vox Tamara",
         "verifyDescription": "Enter the code we e-mailed you."
       },
@@ -102,7 +102,7 @@
       },
       "reset": {
         "h1": "New password",
-        "lede": "Choose the new password for your account.",
+        "lede": "Choose the new password for the account this link belongs to.",
         "submit": "Save the password",
         "pending": "Saving…",
         "newLink": "Ask for a new link",

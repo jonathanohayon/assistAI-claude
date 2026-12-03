@@ -36,7 +36,7 @@
         "forgotTitle": "Mot de passe oublié · Vox Tamara",
         "forgotDescription": "Recevez un lien pour choisir un nouveau mot de passe.",
         "resetTitle": "Nouveau mot de passe · Vox Tamara",
-        "resetDescription": "Choisissez un nouveau mot de passe pour votre compte.",
+        "resetDescription": "Choisissez un nouveau mot de passe.",
         "verifyTitle": "Vérifier votre adresse · Vox Tamara",
         "verifyDescription": "Saisissez le code reçu par e-mail."
       },
@@ -102,7 +102,7 @@
       },
       "reset": {
         "h1": "Nouveau mot de passe",
-        "lede": "Choisissez le nouveau mot de passe de votre compte.",
+        "lede": "Choisissez le nouveau mot de passe du compte lié à ce lien.",
         "submit": "Enregistrer le mot de passe",
         "pending": "Enregistrement…",
         "newLink": "Demander un nouveau lien",

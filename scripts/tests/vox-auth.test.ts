@@ -592,6 +592,20 @@ async function main() {
   }
   console.log("  ✓ mutant: a token read without the scrub is caught by the order check");
 
+  // ── 9. The reset page never assumes the signed-in visitor owns the link (VP, 01/12) ──
+  // A reset link may be another person's on a shared machine: no "your account"
+  // wording on the reset page, and the form never reads the session's e-mail.
+  {
+    for (const l of ["fr", "en"] as const) {
+      const A = VOX_MESSAGES[l].Vox.auth;
+      const resetCopy = JSON.stringify({ reset: A.reset, title: A.meta.resetTitle, description: A.meta.resetDescription });
+      assert.ok(!/votre compte|your account/i.test(resetCopy), `${l}: reset copy assumes the visitor owns the account`);
+    }
+    const formSrc = readFileSync(path.join(ROOT, "components/vox/ResetPasswordForm.tsx"), "utf8");
+    assert.ok(!/useSession|getSession|session\.user|\bemail\b/.test(formSrc.replace(/\/\/.*$/gm, "")), "reset form must not read the session or an e-mail");
+    console.log("ok: reset page never assumes the link's owner");
+  }
+
   console.log("vox-auth: all assertions passed");
 }
 
@@ -599,3 +613,4 @@ main().catch((e) => {
   console.error(e);
   process.exit(1);
 });
+
