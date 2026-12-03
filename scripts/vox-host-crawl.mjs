@@ -47,6 +47,16 @@
 // ("accounts.google.com") · CRAWL_STATE_DIR (required) · MAX_PAGES (400) ·
 // CRAWL_JSON (optional path: the full result as JSON).
 //
+// RELAY MODE (opt-in): CRAWL_RELAY_SECRET set →
+// every request reaches the server as production's Cloudflare relay sends it:
+// Host = CRAWL_RELAY_HOST:PORT (default "localhost", the "Railway" host, which
+// is reception's host in SITE_HOSTS), plus x-tamara-site-host: <VOX_HOST> and
+// x-tamara-site-proxy-secret: <CRAWL_RELAY_SECRET> (the server's
+// SITE_PROXY_SECRET, a mock value). The browser still addresses VOX_HOST; the
+// route rewrites the headers. Also asserts the LANDING of the failed sign-in
+// and of the sign-out (vox host, expected path, a vox page), and that every
+// server-action redirect's payload is the vox tree.
+//
 // EXTENDING: append to ENTRY_POINTS (plain URLs) or FLOWS (browser steps).
 // A flow gets `t` (see makeSessionTools): t.visit(path) crawls one URL with the
 // redirect chain checked; t.page is a Playwright page whose every response
@@ -75,6 +85,8 @@ const THIRD_PARTY_HOSTS = (process.env.THIRD_PARTY_HOSTS ?? "accounts.google.com
 const MAX_PAGES = Number(process.env.MAX_PAGES ?? 400);
 const STATE_DIR = process.env.CRAWL_STATE_DIR;
 const BASE = `http://${VOX_HOST}:${PORT}`;
+const RELAY_SECRET = process.env.CRAWL_RELAY_SECRET ?? "";
+const RELAY_HOST = (process.env.CRAWL_RELAY_HOST ?? "localhost").toLowerCase();
 
 if (PORT >= 55500 && PORT <= 55799) throw new Error("PORT in 55500–55799 is reserved");
 
@@ -143,6 +155,7 @@ export const FLOWS = [
       await t.page.fill('input[name="email"]', t.state.email);
       await t.page.fill('input[name="password"]', "wrong-password-mock");
       await t.submit('form:has(input[name="password"]) button[type="submit"]');
+      await t.expectLanding("failed sign-in", /^\/fr\/connexion\/?$/);
     },
   },
   {
@@ -197,6 +210,7 @@ export const FLOWS = [
       const btn = t.page.locator("form.vx-top__cta button, header form button").first();
       if ((await btn.count()) === 0) return t.note("no sign-out button");
       await t.submit(btn);
+      await t.expectLanding("sign-out", /^\/(fr|en)(\/connexion)?\/?$/);
       await t.signInFresh(); // later flows / crawls need the session back
     },
   },
@@ -207,6 +221,8 @@ const offences = []; // { from, status, kind, value, verdict }
 const thirdParty = [];
 const visited = new Map(); // label → { status, hops }
 const notes = [];
+const landings = [];
+const actionRedirects = [];
 
 /** "relative" | "vox" | "reception" | "third-party" | "foreign" | "non-http" */
 function classify(raw, base = BASE) {
@@ -313,6 +329,11 @@ function checkHeaders(from, status, headers) {
 async function edgeHeaders(context, extra = {}) {
   const cookies = (await context.cookies()).filter((c) => c.domain.replace(/^\./, "") === VOX_HOST);
   const h = { "x-forwarded-proto": "https", ...extra };
+  if (RELAY_SECRET) {
+    h.host = `${RELAY_HOST}:${PORT}`;
+    h["x-tamara-site-host"] = VOX_HOST;
+    h["x-tamara-site-proxy-secret"] = RELAY_SECRET;
+  }
   if (cookies.length) h.cookie = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
   return h;
 }
@@ -449,7 +470,17 @@ async function routeVox(context, session) {
       return route.abort();
     }
     const headers = { ...res.headers() };
-    checkHeaders(`[${session}] browser ${req.method()} ${new URL(req.url()).pathname}`, res.status(), headers);
+    const what = `[${session}] browser ${req.method()} ${new URL(req.url()).pathname}`;
+    checkHeaders(what, res.status(), headers);
+    if (headers["x-action-redirect"]) {
+      // The server-action redirect's payload (the redirect target, rendered by
+      // Next's internal fetch): it must be the VOX tree, never reception's.
+      const body = await res.text().catch(() => "");
+      checkBody(`${what} (action payload)`, res.status(), body);
+      const vox = body.includes("vox-site");
+      if (!vox) offences.push({ key: `action|${what}`, from: what, status: res.status(), kind: "action payload", value: `→ ${headers["x-action-redirect"]}: not the vox tree`, verdict: "reception" });
+      actionRedirects.push(`${what} ${res.status()} → ${headers["x-action-redirect"]} | link: ${headers.link ?? "none"} | payload: ${vox ? "vox tree" : "NOT VOX"}`);
+    }
     delete headers["strict-transport-security"];
     if (headers.location && classify(headers.location, req.url()).verdict === "vox") headers.location = toLocal(new URL(headers.location, req.url()).toString()).toString();
     try {
@@ -545,6 +576,24 @@ function makeSessionTools(context, page, state, session) {
     await scanDom(`after submit → ${new URL(page.url()).pathname}`);
   }
 
+  // Where a flow landed: the vox host, the expected path, and a VOX page
+  // (the vox kit's "vx-" classes in the rendered DOM, no reception origin).
+  async function expectLanding(what, pathRe) {
+    const at = new URL(page.url());
+    const from = `[${session}] LANDING ${what}`;
+    const html = await page.content().catch(() => "");
+    checkBody(from, 200, html);
+    const isVoxPage = await page.evaluate(() => !!document.querySelector('[class*="vx-"]')).catch(() => false);
+    const problems = [];
+    if (at.hostname.toLowerCase() !== VOX_HOST) problems.push(`host ${at.hostname}`);
+    if (!pathRe.test(at.pathname)) problems.push(`path ${at.pathname}`);
+    if (!isVoxPage) problems.push("not a vox page (no vx- element)");
+    if (problems.length) {
+      offences.push({ key: `landing|${what}`, from, status: "-", kind: "landing", value: `${at.pathname}: ${problems.join(", ")}`, verdict: "reception" });
+    }
+    landings.push(`${from} → ${at.host}${at.pathname} ${problems.length ? "FAIL " + problems.join(", ") : "ok (vox page)"}`);
+  }
+
   async function signInHere() {
     await page.fill('input[name="email"]', state.email);
     await page.fill('input[name="password"]', state.password);
@@ -564,6 +613,7 @@ function makeSessionTools(context, page, state, session) {
     submit,
     signInHere,
     signInFresh,
+    expectLanding,
     enqueue,
     queue,
     note: (s) => notes.push(`[${session}] ${s}`),
@@ -653,11 +703,17 @@ async function crawl() {
     console.log(`\n== THIRD-PARTY, NOT RECEPTION (${thirdParty.length}; reported, not allow-listed) ==`);
     for (const o of thirdParty) console.log(`${o.from} | ${o.status} | ${o.kind} | ${o.value}`);
   }
+  console.log(`\n== MODE: ${RELAY_SECRET ? `RELAY (Host ${RELAY_HOST}:${PORT} + x-tamara-site-host ${VOX_HOST})` : `per-host (Host ${VOX_HOST})`} ==`);
+  console.log(`\n== SERVER-ACTION REDIRECTS (${actionRedirects.length}) ==`);
+  for (const r of actionRedirects) console.log(r);
+  console.log(`\n== LANDINGS (${landings.length}) ==`);
+  for (const l of landings) console.log(l);
+  if (landings.length < 2) offences.push({ key: "landings", from: "flows", status: "-", kind: "landing", value: `only ${landings.length} of 2 landings checked`, verdict: "reception" });
   console.log(`\n== OFFENCES (${offences.length}) ==`);
   console.log("url | status | kind | offending value | verdict");
   for (const o of offences) console.log(`${o.from} | ${o.status} | ${o.kind} | ${o.value} | ${o.verdict}`);
   if (process.env.CRAWL_JSON) {
-    writeFileSync(process.env.CRAWL_JSON, JSON.stringify({ visited: Object.fromEntries(visited), offences, thirdParty, notes }, null, 2));
+    writeFileSync(process.env.CRAWL_JSON, JSON.stringify({ visited: Object.fromEntries(visited), offences, thirdParty, notes, landings, actionRedirects }, null, 2));
   }
   if (offences.length || notes.some((n) => /FAILED/.test(n))) process.exitCode = 1;
 }
