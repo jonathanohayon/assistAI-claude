@@ -1,7 +1,8 @@
 // V11: the three legal pages (footer). Each renders its text from the ONE
 // content file (content/vox-legal.ts) and is EMPTY-STATE SAFE: a text not
 // supplied yet (null, or nothing but blank paragraphs) shows only the
-// placeholder sentence. Plain text only; noindex like the whole vox tree.
+// placeholder sentence. Plain text only. The placeholder is noindex always;
+// a real text follows SITE_INDEXABLE (voxLegalMetadata).
 import type { Metadata } from "next";
 
 import { voxT } from "@/components/vox/i18n";
@@ -10,7 +11,7 @@ import { PageHead } from "@/components/vox/Section";
 import { VOX_LEGAL, type VoxLegalContent, type VoxLegalPage, type VoxLegalText } from "@/content/vox-legal";
 
 import { requireVox } from "./guard";
-import { voxPageMetadata } from "./page-metadata";
+import { voxPageMetadata, voxPublicPageMetadata } from "./page-metadata";
 
 /** The text to show, or null when the page must show the placeholder. */
 export function voxLegalText(content: VoxLegalContent, page: VoxLegalPage, locale: VoxLocale): VoxLegalText | null {
@@ -52,11 +53,24 @@ export function LegalContent({ locale, page, content = VOX_LEGAL }: { locale: Vo
   );
 }
 
+type Env = Record<string, string | undefined>;
+
+/**
+ * A legal page's metadata. The placeholder (no real text in this locale) is
+ * noindex ALWAYS; a real text is a PUBLIC page: indexable only when
+ * SITE_INDEXABLE names vox (Task G, voxPublicPageMetadata).
+ */
+export function voxLegalMetadata(page: VoxLegalPage, locale: VoxLocale, content: VoxLegalContent = VOX_LEGAL, env: Env = process.env): Metadata {
+  const t = voxT(locale);
+  const title = t(`legal.pages.${page}.title`);
+  const description = t(`legal.pages.${page}.description`);
+  return voxLegalText(content, page, locale) ? voxPublicPageMetadata(title, description, env) : voxPageMetadata(title, description);
+}
+
 export function legalMetadata(page: VoxLegalPage) {
   return async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
     const locale = await requireVox((await params).locale);
-    const t = voxT(locale);
-    return voxPageMetadata(t(`legal.pages.${page}.title`), t(`legal.pages.${page}.description`));
+    return voxLegalMetadata(page, locale);
   };
 }
 

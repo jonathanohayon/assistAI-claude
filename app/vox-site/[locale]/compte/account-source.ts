@@ -17,7 +17,7 @@ import { redirect } from "next/navigation";
 
 import { voxAgentsView, type VoxAccess, type VoxAgentsView } from "@/components/vox/agents";
 import type { VoxLocale } from "@/components/vox/locales";
-import { voxHref } from "@/components/vox/routes";
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { connectorsWriteAllowed, connectorsWriteMode } from "@/lib/connectors/write-switch";
 import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
@@ -71,17 +71,17 @@ export function voxAccess(env: Env, isAdmin: boolean): VoxAccess {
 /** The signed-in vox user's id, or a redirect to the vox sign-in page. */
 export async function requireVoxAccount(locale: VoxLocale, deps: Pick<VoxAccountDeps, "userId">): Promise<string> {
   const id = await deps.userId();
-  if (!id) redirect(voxHref(locale, "login"));
+  if (!id) redirect(SIGN_IN_PATH.vox(locale));
   return id;
 }
 
-export type VoxAccountData = { userId: string; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
+export type VoxAccountData = { userId: string; isAdmin: boolean; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
   const [page, isAdmin] = await Promise.all([deps.loadPage(userId), deps.isAdmin()]);
-  if (!page) redirect(voxHref(locale, "login"));
+  if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
-  return { userId, access, page, view: voxAgentsView(page, access) };
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access) };
 }

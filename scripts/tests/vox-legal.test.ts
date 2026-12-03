@@ -17,13 +17,14 @@ import path from "node:path";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { LegalContent } from "../../app/vox-site/[locale]/legal-page";
+import { LegalContent, voxLegalMetadata } from "../../app/vox-site/[locale]/legal-page";
+import { VOX_SUPPORT_EMAIL } from "../../components/vox/support";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { VOX_LEGAL, VOX_LEGAL_PAGES, type VoxLegalContent } from "../../content/vox-legal";
-import { voxLegalGate } from "../gates/vox-launch-gates";
+import { voxLaunchGates, voxLegalGate, voxSupportGate } from "../gates/vox-launch-gates";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReturnType<typeof createElement>;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -100,12 +101,57 @@ for (const [name, mutate] of mutants) {
 }
 console.log("  ✓ launch gate: pending on every placeholder / draft marker, passes on a complete text");
 
+// ── The support e-mail gate (VOX_SUPPORT_EMAIL) ─────────────────────────────
+assert.equal(voxSupportGate(null).length, 1, "null → pending");
+assert.match(voxSupportGate(null)[0], /VOX_SUPPORT_EMAIL is null/);
+for (const bad of ["", "support", "support@", "@vox.example", "help@example.com", "help@example.test", "help@vox.test", "help@vox.invalid", "help@localhost", "a b@vox.fr"]) {
+  assert.equal(voxSupportGate(bad).length, 1, `support mutant caught: "${bad}"`);
+}
+assert.deepEqual(voxSupportGate("support@vox-mock.fr"), [], "a plausible address passes");
+assert.deepEqual(voxSupportGate(VOX_SUPPORT_EMAIL), voxLaunchGates()["support e-mail"], "the CLI reads the real constant");
+console.log("  ✓ support gate: null / malformed / placeholder domain pending, a real address passes");
+
+// ── Indexing: placeholder noindex always; a real text follows SITE_INDEXABLE ──
+const NOINDEX = { index: false, follow: false };
+const INDEX = { index: true, follow: true };
+for (const p of VOX_LEGAL_PAGES) {
+  for (const l of VOX_LOCALES) {
+    const one = empty();
+    one[p][l] = mockText("i");
+    const blank = empty();
+    blank[p][l] = { sections: [{ paragraphs: [" "] }] };
+    const cases: [string, VoxLegalContent, Record<string, string | undefined>, typeof NOINDEX | typeof INDEX][] = [
+      ["null, unset", empty(), {}, NOINDEX],
+      ["null, SITE_INDEXABLE=vox", empty(), { SITE_INDEXABLE: "vox" }, NOINDEX],
+      ["blank text, SITE_INDEXABLE=vox", blank, { SITE_INDEXABLE: "vox" }, NOINDEX],
+      ["text, unset", one, {}, NOINDEX],
+      ["text, SITE_INDEXABLE=leads", one, { SITE_INDEXABLE: "leads" }, NOINDEX],
+      ["text, SITE_INDEXABLE=vox", one, { SITE_INDEXABLE: "vox" }, INDEX],
+    ];
+    for (const [name, content, env, robots] of cases) {
+      const m = voxLegalMetadata(p, l, content, env);
+      assert.deepEqual(m.robots, robots, `${p} ${l}: ${name}`);
+      assert.equal(m.title, VOX_MESSAGES[l].Vox.legal.pages[p].title);
+    }
+    // The other locale of a half-supplied page stays noindex even when vox is indexable.
+    const other = VOX_LOCALES.find((x) => x !== l)!;
+    assert.deepEqual(voxLegalMetadata(p, other, one, { SITE_INDEXABLE: "vox" }).robots, NOINDEX, `${p} ${other}: placeholder locale`);
+  }
+}
+console.log("  ✓ indexing: null / blank → noindex always; text → noindex unless SITE_INDEXABLE=vox");
+
 // The real content, today: reported, NOT failed (`npm run gate:vox` fails).
-const pending = voxLegalGate(VOX_LEGAL, PLACEHOLDERS);
-if (pending.length) console.log(`  … PENDING LAUNCH GATE (legal texts): ${pending.length} item(s); \`npm run gate:vox\` fails until Jonathan supplies them`);
-// The CLI agrees with the gate: exit 1 while pending, 0 once complete.
+const gates = voxLaunchGates();
+const pending = Object.values(gates).flat();
+assert.deepEqual(gates["legal texts"], voxLegalGate(VOX_LEGAL, PLACEHOLDERS));
+for (const [name, items] of Object.entries(gates)) if (items.length) console.log(`  … PENDING LAUNCH GATE (${name}): ${items.length} item(s); \`npm run gate:vox\` fails until resolved`);
+// The CLI agrees with the gates: exit 1 while pending (one FAIL line per gate), 0 once complete.
 const cli = spawnSync(path.join(ROOT, "node_modules", ".bin", "tsx"), [path.join(ROOT, "scripts", "gates", "run-vox-gates.ts")], { encoding: "utf8", cwd: ROOT });
 assert.equal(cli.status, pending.length ? 1 : 0, `gate:vox exit code: ${cli.stderr}`);
 if (pending.length) assert.match(cli.stderr, /VOX LAUNCH GATE FAILED/, "fails loudly");
-console.log("  ✓ gate:vox exits 1 while pending");
+for (const [name, items] of Object.entries(gates)) {
+  if (items.length) assert.ok(cli.stderr.includes(`FAIL  ${name}`), `own FAIL line: ${name}`);
+  else assert.ok(cli.stdout.includes(`PASS  ${name}`), `own PASS line: ${name}`);
+}
+console.log("  ✓ gate:vox exits 1 while pending, one line per gate");
 console.log("vox-legal: all assertions passed");

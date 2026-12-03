@@ -9,7 +9,7 @@ import { Steps } from "@/components/vox/Steps";
 import { voxSupportHref } from "@/components/vox/support";
 
 import { requireVox } from "../../guard";
-import { voxPageMetadata } from "../../page-metadata";
+import { voxPublicPageMetadata } from "../../page-metadata";
 import { formatSeconds } from "../help-contract";
 
 // V10: the NON-developer start page (/<locale>/aide/demarrer). Plain words:
@@ -19,7 +19,8 @@ import { formatSeconds } from "../help-contract";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPageMetadata(t("start.meta.title"), t("start.meta.description"));
+  // A PUBLIC page (Task G): SITE_INDEXABLE decides.
+  return voxPublicPageMetadata(t("start.meta.title"), t("start.meta.description"));
 }
 
 export default async function VoxStartPage({ params }: { params: Promise<{ locale: string }> }) {

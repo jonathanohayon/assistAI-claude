@@ -14,8 +14,9 @@ import { and, desc, eq, isNull, sql as drizzleSql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { emailVerifications, users } from "@/lib/db/schema";
 
-const CODE_LENGTH = 4;
-const CODE_TTL_MS = 15 * 60 * 1000; // 15min
+// Exported for the vox verification page (V4): its field and its copy read them.
+export const CODE_LENGTH = 4;
+export const CODE_TTL_MS = 15 * 60 * 1000; // 15min
 const MAX_ATTEMPTS = 5;
 const MIN_RESEND_INTERVAL_MS = 60 * 1000; // 60s
 const CODE_HASH_COST = 10;

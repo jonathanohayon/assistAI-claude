@@ -13,6 +13,10 @@ export const VOX_PATHS = {
   start: "/aide/demarrer",
   login: "/connexion",
   signup: "/inscription",
+  // V4: the account pages around sign-in. The reset page's path is NOT here:
+  // it is lib/password-reset/policy.ts RESET_PASSWORD_PATH (the e-mail link).
+  forgot: "/mot-de-passe-oublie",
+  verify: "/verification",
   legal: "/mentions-legales",
   privacy: "/confidentialite",
   terms: "/conditions",

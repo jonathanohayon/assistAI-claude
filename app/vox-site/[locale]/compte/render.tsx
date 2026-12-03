@@ -11,6 +11,7 @@ import { voxHref } from "@/components/vox/routes";
 import { voxSupportHref } from "@/components/vox/support";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
+import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
 
 import { requireVox } from "../guard";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
@@ -19,12 +20,15 @@ import { loadVoxWizard } from "./wizard-source";
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view } = await loadVoxAccount(l, deps);
+  const { view, isAdmin } = await loadVoxAccount(l, deps);
+  // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
+  // (wizard-source.ts); the empty state gets the boolean only.
+  const numbersOpen = connectorNumbersProvider(connectorNumbersMode(deps.env), isAdmin) !== null;
   return (
     <>
       <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
       <div className="vx-wrap vx-account__wrap">
-        <AgentList view={view} locale={l} />
+        <AgentList view={view} locale={l} numbersOpen={numbersOpen} />
       </div>
     </>
   );

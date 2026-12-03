@@ -166,7 +166,7 @@ async function main() {
   assert.match(await thrown(() => renderAgentsPage("he", deps(pageOf(FOUR()), PROD))), /NEXT_HTTP_ERROR_FALLBACK;404/, "no Hebrew on vox → 404");
   // The page files hand the real dependencies over; the session is Auth.js's, read on the vox site.
   assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /import\("@\/auth"\)/);
-  assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /redirect\(voxHref\(locale, "login"\)\)/);
+  assert.match(code("app/vox-site/[locale]/compte/account-source.ts"), /redirect\(SIGN_IN_PATH\.vox\(locale\)\)/);
   assert.equal(VOX_MESSAGES.fr.Vox.shell.nav.login, "Connexion");
   console.log("  ✓ auth: no session → /connexion, off-site → 404, unknown id → 404");
 

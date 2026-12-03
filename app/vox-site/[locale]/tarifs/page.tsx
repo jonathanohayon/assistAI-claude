@@ -5,7 +5,7 @@ import { PageHead } from "@/components/vox/Section";
 import { PricingSection } from "@/components/vox/sections";
 
 import { requireVox } from "../guard";
-import { voxPageMetadata } from "../page-metadata";
+import { voxPublicPageMetadata } from "../page-metadata";
 import { loadVoxPricing, voxOrdersOn } from "../pricing-source";
 
 // V2: "/tarifs", C3's § 6 in FULL: the yellow price block, the arithmetic by
@@ -15,7 +15,7 @@ import { loadVoxPricing, voxOrdersOn } from "../pricing-source";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPageMetadata(t("pages.pricing.title"), t("pages.pricing.description"));
+  return voxPublicPageMetadata(t("pages.pricing.title"), t("pages.pricing.description"));
 }
 
 export default async function VoxPricingPage({ params }: { params: Promise<{ locale: string }> }) {

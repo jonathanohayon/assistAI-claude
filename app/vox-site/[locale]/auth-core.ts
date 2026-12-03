@@ -1,0 +1,89 @@
+// V4: the vox sign-in / sign-up / sign-out actions, over injected I/O so the
+// unit suite drives every branch (auth-actions.ts wires the real ones).
+// SERVER ONLY.
+//
+// Per-site accounts: every step runs within the request's site, and these
+// actions refuse to run anywhere but on the vox site, so a vox form never
+// signs anyone in on another site's account (lib/auth/credentials-authorize.ts
+// looks the address up on currentSite() only).
+//
+// Redirects are vox PATHS (relative), never an Auth.js URL: Auth.js is called
+// with redirect: false, so the browser lands on the page it was on's origin.
+import { safeVoxCallback, type VoxSignInState, type VoxSignUpState } from "@/components/vox/auth-state";
+import { isVoxLocale, type VoxLocale } from "@/components/vox/locales";
+import { voxHref } from "@/components/vox/routes";
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import type { Site } from "@/lib/sites";
+import type { SignupOutcome } from "@/lib/verification-limits/signup";
+
+export type VoxAuthDeps = {
+  site(): Promise<Site>;
+  /** Auth.js credentials sign-in, redirect: false. Throws an AuthError on a refusal. */
+  signIn(email: string, password: string): Promise<unknown>;
+  /** The error's Auth.js type when it is an AuthError, else null (rethrown). */
+  authErrorType(e: unknown): string | null;
+  redirect(path: string): never;
+};
+
+export type VoxSignUpDeps = VoxAuthDeps & {
+  signup(input: { email: unknown; password: unknown; locale: string; ip: string }): Promise<SignupOutcome>;
+  ip(): Promise<string>;
+};
+
+/** A bound locale comes back from the browser: anything but fr / en is fr. */
+export function voxLocaleOf(raw: unknown): VoxLocale {
+  return typeof raw === "string" && isVoxLocale(raw) ? raw : "fr";
+}
+
+const emailOf = (fd: FormData) => String(fd.get("email") ?? "").trim().toLowerCase();
+
+/** Did Auth.js answer with an error URL instead of throwing (redirect: false)? */
+const isErrorUrl = (r: unknown) => typeof r === "string" && /[?&]error=/.test(r);
+
+export async function voxSignIn(rawLocale: unknown, fd: FormData, deps: VoxAuthDeps): Promise<VoxSignInState> {
+  const locale = voxLocaleOf(rawLocale);
+  const email = emailOf(fd);
+  const password = String(fd.get("password") ?? "");
+  if ((await deps.site()) !== "vox") return { error: "generic", email };
+  if (!email || !password) return { error: "missing", email };
+  try {
+    const r = await deps.signIn(email, password);
+    if (isErrorUrl(r)) return { error: "credentials", email };
+  } catch (e) {
+    const type = deps.authErrorType(e);
+    if (type === null) throw e;
+    // CredentialsSignin (and any other refusal of the credentials) is ONE
+    // sentence: the same for an unknown address, a wrong password, a
+    // Google-only account or another site's account.
+    return { error: type === "CredentialsSignin" ? "credentials" : "generic", email };
+  }
+  // The page's callbackUrl, re-checked here (it came back from the browser).
+  return deps.redirect(safeVoxCallback(fd.get("callbackUrl"), voxHref(locale, "agents")));
+}
+
+export async function voxSignUp(rawLocale: unknown, fd: FormData, deps: VoxSignUpDeps): Promise<VoxSignUpState> {
+  const locale = voxLocaleOf(rawLocale);
+  const email = emailOf(fd);
+  if ((await deps.site()) !== "vox") return { error: "generic", email };
+  const outcome = await deps.signup({ email: fd.get("email"), password: fd.get("password"), locale, ip: await deps.ip() });
+  if (!outcome.ok) {
+    const e = outcome.error;
+    const known = e === "invalid" || e === "exists" || e === "exists_google" || e === "rate_limited";
+    return { error: known ? e : "generic", email };
+  }
+  try {
+    const r = await deps.signIn(outcome.email, String(fd.get("password") ?? ""));
+    if (isErrorUrl(r)) return deps.redirect(`${SIGN_IN_PATH.vox(locale)}?notice=created`);
+  } catch (e) {
+    // The account exists now: a sign-in failure sends to the sign-in page.
+    if (deps.authErrorType(e) === null) throw e;
+    return deps.redirect(`${SIGN_IN_PATH.vox(locale)}?notice=created`);
+  }
+  return deps.redirect(voxHref(locale, "verify"));
+}
+
+export async function voxSignOut(rawLocale: unknown, deps: { signOut(): Promise<unknown>; redirect(path: string): never }): Promise<never> {
+  const locale = voxLocaleOf(rawLocale);
+  await deps.signOut();
+  return deps.redirect(voxHref(locale, "home"));
+}

@@ -13,7 +13,9 @@
         "pricing": "Pricing",
         "help": "Help",
         "login": "Sign in",
-        "signup": "Create an account"
+        "signup": "Create an account",
+        "agents": "My agents",
+        "signOut": "Sign out"
       },
       "footer": {
         "legalLabel": "Legal information",
@@ -22,6 +24,111 @@
         "terms": "Terms of use",
         "langLabel": "Language",
         "copyright": "© {year} Vox Tamara"
+      }
+    },
+    "auth": {
+      "rail": "Your account",
+      "meta": {
+        "signInTitle": "Sign in · Vox Tamara",
+        "signInDescription": "Sign in to your Vox Tamara account.",
+        "signUpTitle": "Create an account · Vox Tamara",
+        "signUpDescription": "Create your Vox Tamara account.",
+        "forgotTitle": "Forgot password · Vox Tamara",
+        "forgotDescription": "Get a link to choose a new password.",
+        "resetTitle": "New password · Vox Tamara",
+        "resetDescription": "Choose a new password.",
+        "verifyTitle": "Verify your address · Vox Tamara",
+        "verifyDescription": "Enter the code we e-mailed you."
+      },
+      "fields": {
+        "email": "E-mail address",
+        "password": "Password",
+        "newPassword": "New password",
+        "passwordHelp": "At least {min} characters.",
+        "code": "Code from the e-mail",
+        "codeHelp": "{digits} digits."
+      },
+      "or": "or",
+      "google": "Continue with Google",
+      "googleFailed": "Signing in with Google did not work. Try again, or use your e-mail address.",
+      "signIn": {
+        "h1": "Sign in",
+        "lede": "Get back to your agents, their numbers and their settings.",
+        "submit": "Sign in",
+        "pending": "Signing in…",
+        "forgot": "Forgot your password?",
+        "noAccount": "No account yet?",
+        "signUpLink": "Create an account",
+        "errors": {
+          "credentials": "Wrong e-mail address or password. If you created your account with Google, use “Continue with Google”.",
+          "missing": "Enter your e-mail address and your password.",
+          "generic": "Signing in did not work. Try again in a moment."
+        },
+        "authError": "Signing in did not work. Try again, or use your e-mail address and your password.",
+        "notices": {
+          "reset": "Your password has been changed. Sign in with the new one.",
+          "created": "Your account is ready. Sign in to continue.",
+          "exists": "An account already exists for this address: sign in."
+        }
+      },
+      "signUp": {
+        "h1": "Create an account",
+        "lede": "Give the agent you already have a voice and a phone number.",
+        "submit": "Create my account",
+        "pending": "Creating…",
+        "haveAccount": "Already have an account?",
+        "signInLink": "Sign in",
+        "errors": {
+          "invalid": "Enter a valid e-mail address and a password of at least {min} characters.",
+          "exists": "An account already exists for this address. Sign in, or ask for a new password if you have forgotten it.",
+          "exists_google": "This address belongs to a Google account. Use “Continue with Google”.",
+          "rate_limited": "Too many accounts created from this connection. Try again in an hour.",
+          "generic": "Creating the account did not work. Try again in a moment."
+        }
+      },
+      "forgot": {
+        "h1": "Forgot password",
+        "lede": "Enter your account's address: we will send you a link to choose a new password.",
+        "submit": "Send me the link",
+        "pending": "Sending…",
+        "sent": "If an account exists for this address, a link has been sent to it.",
+        "sentHelp": "The link is valid for {minutes} minutes and works once. Check your spam folder too.",
+        "back": "Back to sign in",
+        "errors": {
+          "invalid_email": "Enter a valid e-mail address.",
+          "rate_limited": "Too many requests. Try again later.",
+          "generic": "The request did not go through. Try again in a moment."
+        }
+      },
+      "reset": {
+        "h1": "New password",
+        "lede": "Choose the new password for the account this link belongs to.",
+        "submit": "Save the password",
+        "pending": "Saving…",
+        "newLink": "Ask for a new link",
+        "errors": {
+          "invalid_token": "This link is no longer valid. Ask for a new one.",
+          "too_short": "The password must be at least {min} characters long.",
+          "rate_limited": "Too many attempts. Try again later.",
+          "generic": "Saving did not work. Try again in a moment."
+        }
+      },
+      "verify": {
+        "h1": "Verify your address",
+        "lede": "We sent a code to {email}.",
+        "ledeNoEmail": "We sent a code to your account's address.",
+        "submit": "Verify",
+        "pending": "Verifying…",
+        "resend": "Send the code again",
+        "resent": "A new code has been sent to you.",
+        "expires": "The code is valid for {minutes} minutes. Check your spam folder too.",
+        "errors": {
+          "bad_length": "The code has {digits} digits.",
+          "invalid_code": "This code is not valid. Check it, or ask for a new one.",
+          "rate_limited": "Too many attempts. Try again later.",
+          "cooldown": "You can ask for a new code in {seconds, plural, one {# second} other {# seconds}}.",
+          "generic": "Verification did not work. Try again in a moment."
+        }
       }
     },
     "kit": {
@@ -546,7 +653,9 @@
         "empty": {
           "title": "No agent connected",
           "body": "Connect your agent: it gets a voice and a phone number. The help explains what your agent must accept.",
-          "help": "Read the help"
+          "help": "Read the help",
+          "bodyNoNumbers": "Connect your agent now. Numbers open soon: you will give it its number from My agents. The help explains what your agent must accept.",
+          "bodyClosed": "Your agent will connect here: it will get a voice and a phone number. The help explains what your agent must accept."
         },
         "deleted": "{name} is deleted. The number stays on your account.",
         "deletedReleased": "{name} is deleted. Its number is released.",
@@ -754,6 +863,26 @@
             "generic": "Assigning the number failed. Try again."
           }
         }
+      }
+    },
+    "status": {
+      "notFound": {
+        "title": "Page not found · Vox Tamara",
+        "label": "Not found",
+        "h1": "This page does not exist",
+        "lede": "The address may be mistyped, or the page is no longer here.",
+        "home": "Back to the home page",
+        "help": "Read the help",
+        "signIn": "Sign in"
+      },
+      "error": {
+        "title": "Error · Vox Tamara",
+        "label": "Error",
+        "h1": "This page could not be shown",
+        "lede": "Something went wrong on our side. Try again in a moment.",
+        "retry": "Try again",
+        "home": "Back to the home page",
+        "help": "Read the help"
       }
     },
     "start": {

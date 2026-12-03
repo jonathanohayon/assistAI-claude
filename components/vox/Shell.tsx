@@ -3,6 +3,8 @@
 // footer mentions the other two sites (three-site plan rule).
 import Link from "next/link";
 
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+
 import { Button } from "./Button";
 import { voxT } from "./i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
@@ -29,8 +31,23 @@ export function Wordmark({ locale }: { locale: VoxLocale }) {
   );
 }
 
-export function VoxHeader({ locale }: { locale: VoxLocale }) {
+/**
+ * V4: `signedIn` is the layout's server read of the vox session (no request
+ * from the browser). Signed in: "Mes agents" + "Se déconnecter" (a form
+ * posting `signOutAction`, a server action on this origin: the vox CSP's
+ * form-action 'self' allows it). Signed out: "Connexion" + "Créer un compte".
+ */
+export function VoxHeader({
+  locale,
+  signedIn = false,
+  signOutAction,
+}: {
+  locale: VoxLocale;
+  signedIn?: boolean;
+  signOutAction?: () => Promise<void>;
+}) {
   const t = voxT(locale);
+  const account = signedIn && signOutAction;
   return (
     <header className="vx-top">
       <div className="vx-wrap vx-top__in">
@@ -39,13 +56,27 @@ export function VoxHeader({ locale }: { locale: VoxLocale }) {
           <Link href={voxHref(locale, "how")}>{t("shell.nav.how")}</Link>
           <Link href={voxHref(locale, "pricing")}>{t("shell.nav.pricing")}</Link>
           <Link href={voxHref(locale, "help")}>{t("shell.nav.help")}</Link>
-          <Link className="vx-nav__login" href={voxHref(locale, "login")}>
-            {t("shell.nav.login")}
-          </Link>
+          {account ? (
+            <Link className="vx-nav__login" href={voxHref(locale, "agents")}>
+              {t("shell.nav.agents")}
+            </Link>
+          ) : (
+            <Link className="vx-nav__login" href={SIGN_IN_PATH.vox(locale)}>
+              {t("shell.nav.login")}
+            </Link>
+          )}
         </nav>
-        <Button href={voxHref(locale, "signup")} size="sm" className="vx-top__cta">
-          {t("shell.nav.signup")}
-        </Button>
+        {account ? (
+          <form action={signOutAction} className="vx-top__cta">
+            <Button type="submit" size="sm" variant="secondary">
+              {t("shell.nav.signOut")}
+            </Button>
+          </form>
+        ) : (
+          <Button href={voxHref(locale, "signup")} size="sm" className="vx-top__cta">
+            {t("shell.nav.signup")}
+          </Button>
+        )}
       </div>
     </header>
   );
