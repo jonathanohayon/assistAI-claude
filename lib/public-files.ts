@@ -7,10 +7,6 @@
 //
 // Pure: no fs read (the proxy runs on every request).
 export const PUBLIC_FILES: ReadonlySet<string> = new Set([
-  "/file.svg",
-  "/globe.svg",
-  "/next.svg",
-  "/window.svg",
   "/videos/hero-bg-960.mp4",
   "/videos/hero-bg-poster.jpg",
   "/icon.svg",
