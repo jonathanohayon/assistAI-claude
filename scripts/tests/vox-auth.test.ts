@@ -157,7 +157,7 @@ const fd = (o: Record<string, string>) => {
 };
 const authError = (type: string) => Object.assign(new Error(type), { type });
 
-function pageDeps(o: { userId?: string | null; account?: { email: string; emailVerified: boolean } | null } = {}): VoxAuthPageDeps {
+function pageDeps(o: { userId?: string | null; account?: { email: string; emailVerified: boolean } | null; google?: boolean } = {}): VoxAuthPageDeps {
   return {
     userId: async () => (o.userId === undefined ? null : o.userId),
     signInAction: () => async (s) => s,
@@ -165,6 +165,7 @@ function pageDeps(o: { userId?: string | null; account?: { email: string; emailV
     readAccount: async () => (o.account === undefined ? null : o.account),
     resetLinkMinutes: RESET_TOKEN_TTL_MINUTES,
     code: { digits: 4, minutes: 15 },
+    googleOnThisSite: o.google ?? true,
   };
 }
 
@@ -539,6 +540,62 @@ async function main() {
     assert.equal(forgotOutcome(503, { ok: false, error: "signup_unavailable" }), "sent", "reset request 503 → the same neutral sentence");
   }
   console.log("  ✓ sign-ups closed: calm info notice (action + Google ?notice), /connexion ?error stays neutral, resend not-sent calm, reset request 503 neutral");
+
+  // ── 6d. Google only when Auth.js runs per host (perHostAuth) ───────────────
+  {
+    const { defaultVoxAuthPageDeps } = await import("../../app/vox-site/[locale]/auth-deps");
+    const VALID = "reception=aitamara.example.com;vox=vox.aitamara.example.com";
+    const ENVS: { name: string; env: Record<string, string | undefined>; google: boolean }[] = [
+      { name: "AUTH_URL set + valid SITE_HOSTS", env: { SITE_HOSTS: VALID, AUTH_URL: "https://aitamara.example.com" }, google: false },
+      { name: "NEXTAUTH_URL alone + valid SITE_HOSTS", env: { SITE_HOSTS: VALID, NEXTAUTH_URL: "https://aitamara.example.com" }, google: false },
+      { name: "SITE_HOSTS unset", env: {}, google: false },
+      { name: "SITE_HOSTS invalid", env: { SITE_HOSTS: "garbage;;=" }, google: false },
+      { name: "SITE_HOSTS without reception", env: { SITE_HOSTS: "vox=vox.aitamara.example.com" }, google: false },
+      { name: "valid SITE_HOSTS, no AUTH_URL / NEXTAUTH_URL", env: { SITE_HOSTS: VALID }, google: true },
+    ];
+    const KEYS = ["SITE_HOSTS", "AUTH_URL", "NEXTAUTH_URL"] as const;
+    const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+    try {
+      for (const { name, env, google } of ENVS) {
+        for (const k of KEYS) {
+          if (env[k] === undefined) delete process.env[k];
+          else process.env[k] = env[k];
+        }
+        // The REAL server wiring (auth-deps.ts → perHostAuth()), then the render.
+        const real = await defaultVoxAuthPageDeps();
+        assert.equal(real.googleOnThisSite, google, `${name}: googleOnThisSite`);
+        const d = { ...pageDeps(), googleOnThisSite: real.googleOnThisSite };
+        for (const l of VOX_LOCALES) {
+          const A = VOX_MESSAGES[l].Vox.auth;
+          const pages: [string, string][] = [
+            ["sign-in", wrap(l, (await renderSignInPage(l, {}, d)) as ReactElement)],
+            ["sign-up", wrap(l, (await renderSignUpPage(l, d)) as ReactElement)],
+          ];
+          for (const [page, html] of pages) {
+            assert.equal(html.includes(esc(A.google)), google, `${name} ${l} ${page}: Google button ${google ? "shown" : "hidden"}`);
+            assert.equal(html.includes('class="vx-auth__or"'), google, `${name} ${l} ${page}: separator ${google ? "shown" : "hidden"}`);
+            assert.equal(/<div class="vx-auth__panel"><form/.test(html), !google, `${name} ${l} ${page}: ${google ? "Google first" : "the e-mail form first, no gap"}`);
+          }
+        }
+      }
+    } finally {
+      for (const k of KEYS) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+    }
+    // The client never reads these env vars: no client module names them.
+    const { readdirSync } = await import("node:fs");
+    const clientFiles = [path.join(ROOT, "components", "vox"), path.join(ROOT, "app", "vox-site")]
+      .flatMap((dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath ?? e.path, e.name)))
+      .filter((f) => /\.(tsx?|jsx?)$/.test(f) && /^["']use client["'];/.test(readFileSync(f, "utf8").trimStart()));
+    assert.ok(clientFiles.length >= 8, "the client files are seen");
+    for (const f of clientFiles) {
+      assert.doesNotMatch(readFileSync(f, "utf8").replace(/^\s*\/\/.*$/gm, ""), /AUTH_URL|NEXTAUTH_URL|SITE_HOSTS|site-auth/, `${path.relative(ROOT, f)}: no auth env in a client file`);
+    }
+    assert.match(src("app/vox-site/[locale]/auth-deps.ts"), /googleOnThisSite: perHostAuth\(\),/, "computed on the server with perHostAuth()");
+  }
+  console.log("  ✓ google per host: hidden with AUTH_URL / NEXTAUTH_URL / no valid SITE_HOSTS (button + separator), shown when per-host; no client reads the env");
 
   // ── 7. The header ─────────────────────────────────────────────────────────
   const signOut = async () => {};
