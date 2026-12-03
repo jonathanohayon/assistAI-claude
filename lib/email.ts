@@ -32,6 +32,7 @@ import type { OrderLine } from "@/lib/order-lines";
 import { renderOrderConfirmationEmail, type OrderEmailKey } from "@/lib/order-email";
 import { renderRenewalReminderEmail, type ReminderInput, type ReminderKey } from "@/lib/renewal-reminder";
 import { brandValues, senderForSite, siteBrand } from "@/lib/site-email";
+import { accountBillingPath, accountHomePath } from "@/lib/site-paths";
 import { siteBaseUrl } from "@/lib/site-url";
 import type { Site } from "@/lib/sites";
 
@@ -255,7 +256,7 @@ export async function sendTrialWarningEmail(
   const t = await emailT(locale, "Email.trialWarning", opts.site);
   const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "trial_warning");
   if (!from) return SITE_SENDER_REFUSED;
-  const base = siteBaseUrl(opts.site);
+  const billingUrl = `${siteBaseUrl(opts.site)}${accountBillingPath(opts.site, locale)}`;
   const client = getResend();
   const minutes = Math.max(1, opts.minutesLeft);
   const copy = { ...TRIAL_END_COPY_VALUES, warningDays: opts.warningDays ?? TRIAL_END_COPY_VALUES.warningDays };
@@ -293,7 +294,7 @@ export async function sendTrialWarningEmail(
     `${t("textBullet", copy)}\n` +
     `  • ${t("actionLineText")}\n` +
     `  • ${phoneLineText}\n\n` +
-    `${base}/dashboard/billing\n\n` +
+    `${billingUrl}\n\n` +
     `${t("footerText")}\n\n` +
     t("signature");
 
@@ -310,7 +311,7 @@ export async function sendTrialWarningEmail(
         ${t("actionLineHtml")}
       </p>
       <p style="margin:0 0 24px;">
-        <a href="${base}/dashboard/billing" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
+        <a href="${billingUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
         </a>
       </p>
@@ -348,7 +349,7 @@ export async function sendTrialDeletedEmail(
   const t = await emailT(locale, "Email.trialDeleted", opts.site);
   const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "trial_paused");
   if (!from) return SITE_SENDER_REFUSED;
-  const base = siteBaseUrl(opts.site);
+  const billingUrl = `${siteBaseUrl(opts.site)}${accountBillingPath(opts.site, locale)}`;
   const client = getResend();
   const subject = t("subject");
   const phoneLine = opts.phoneNumber
@@ -369,7 +370,7 @@ export async function sendTrialDeletedEmail(
     `${t("introText")}\n\n` +
     `${phoneLine}\n\n` +
     `${t("actionLine")}\n` +
-    `${base}/dashboard/billing\n\n` +
+    `${billingUrl}\n\n` +
     `${t("footer")}\n\n` +
     t("signature");
   const html = `
@@ -385,7 +386,7 @@ export async function sendTrialDeletedEmail(
         ${t("actionLine")}
       </p>
       <p style="margin:0 0 24px;">
-        <a href="${base}/dashboard/billing" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
+        <a href="${billingUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
         </a>
       </p>
@@ -428,7 +429,7 @@ export async function sendWelcomeEmail(
   const t = await emailT(locale, "Email.welcome", opts.site);
   const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "welcome");
   if (!from) return SITE_SENDER_REFUSED;
-  const dashboardUrl = `${siteBaseUrl(opts.site)}/dashboard`;
+  const dashboardUrl = `${siteBaseUrl(opts.site)}${accountHomePath(opts.site, locale)}`;
   const client = getResend();
 
   const plan = getLocalizedPlan(locale, opts.planKey);
@@ -590,7 +591,7 @@ export async function sendSubscriptionConfirmationEmail(
   const t = await emailT(locale, "Email.subscriptionConfirmation", opts.site);
   const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "subscription_confirmation");
   if (!from) return SITE_SENDER_REFUSED;
-  const base = siteBaseUrl(opts.site);
+  const homeUrl = `${siteBaseUrl(opts.site)}${accountHomePath(opts.site, locale)}`;
   const client = getResend();
 
   const plan = getLocalizedPlan(locale, opts.planKey);
@@ -634,7 +635,7 @@ export async function sendSubscriptionConfirmationEmail(
         features.map((f) => `  • ${f}`).join("\n") +
         `\n\n`
       : "") +
-    `${base}/dashboard\n\n` +
+    `${homeUrl}\n\n` +
     `${t("footer")}\n\n` +
     t("signature");
 
@@ -681,7 +682,7 @@ export async function sendSubscriptionConfirmationEmail(
             : ""
         }
         <p style="margin:24px 0 0;">
-          <a href="${base}/dashboard" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
+          <a href="${homeUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
             ${t("ctaButton")}
           </a>
         </p>

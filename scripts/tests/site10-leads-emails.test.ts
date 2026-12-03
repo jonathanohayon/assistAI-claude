@@ -67,7 +67,7 @@ async function renderAll(e: Email, site: Site): Promise<void> {
       locale,
       site,
     });
-    await e.sendRenewalReminderEmail("a@example.com", { locale: wl, paidUntil: new Date("2026-12-01T10:00:00Z"), link: reminderBillingUrl(wl, publicAppOrigin(site)), site });
+    await e.sendRenewalReminderEmail("a@example.com", { locale: wl, paidUntil: new Date("2026-12-01T10:00:00Z"), link: reminderBillingUrl(site, wl, publicAppOrigin(site)), site });
   }
 }
 

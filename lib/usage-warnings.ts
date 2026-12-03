@@ -25,6 +25,7 @@ import type { LogEvent } from "./logger";
 import { entitledProducts, type EntitlementInput } from "./product-entitlement";
 import type { ProductEntry } from "./product-values";
 import type { UsageByProduct } from "./usage-by-product";
+import { accountBillingPath } from "./site-paths";
 import { accountSite, siteBaseUrl } from "./site-url";
 import type { Site } from "./sites";
 
@@ -91,9 +92,9 @@ export type NavProductNames = Record<NavNamedEntry, string>;
 const escapeHtml = (s: string): string =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
-/** The billing page on the account's site (SITE4; "https://aitamara.com/dashboard/billing" with SITE_HOSTS unset). */
-export function usageBillingUrl(site: Site): string {
-  return `${siteBaseUrl(site)}/dashboard/billing`;
+/** The billing page on the account's site (SITE4; "https://aitamara.com/dashboard/billing" for reception with SITE_HOSTS unset; vox: its own billing page). */
+export function usageBillingUrl(site: Site, locale: string | null = null): string {
+  return `${siteBaseUrl(site)}${accountBillingPath(site, locale)}`;
 }
 
 /**
@@ -113,7 +114,7 @@ export function renderUsageWarningEmail(
   const heading = t(input.threshold === 100 ? "heading100" : "heading80", vars);
   const body = t("body", vars);
   const overage = t("overage", vars);
-  const billingUrl = usageBillingUrl(input.site);
+  const billingUrl = usageBillingUrl(input.site, input.locale);
   const text = `${heading}\n\n${body}\n${overage}\n\n${t("cta")}: ${billingUrl}\n\n${t("footer")}`;
   const dir = input.locale === "he" ? "rtl" : "ltr";
   const html = `<div dir="${dir}" lang="${input.locale}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#1a1a1a;text-align:${dir === "rtl" ? "right" : "left"};">

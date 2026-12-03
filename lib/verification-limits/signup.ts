@@ -9,6 +9,7 @@
 import type { Door } from "@/lib/door-values";
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import { alertSignupSenderMissing, siteSignupSenderReady } from "@/lib/site-email";
 import type { Site } from "@/lib/sites";
 import { movedDoorSignupUrl, siteOpen } from "@/lib/sites-live";
 import {
@@ -24,7 +25,12 @@ import type { VerificationSendResult } from "@/lib/verification-limits/resend";
 // "site_closed" (SITE10): the request's site takes no sign-up (leads until
 // SITES_LIVE names it, lib/sites-live.ts). Never reached through the page
 // (the proxy 404s a closed site's pages); nothing is looked up or written.
-export type SignupError = "invalid" | "exists" | "exists_google" | "rate_limited" | "site_closed";
+// "signup_unavailable": the site cannot send its verification e-mail (vox with
+// EMAIL_FROM_VOX unset, leads with EMAIL_FROM_LEADS unset): NO account is
+// created (no users row, trial, agent_configs, product rows, "New trial
+// signup" alert), one admin alert per site per day. Checked AFTER the
+// existing-account lookup, so an existing account still answers "exists".
+export type SignupError = "invalid" | "exists" | "exists_google" | "rate_limited" | "site_closed" | "signup_unavailable";
 // SITE11 (VP): "door_moved" = a reception sign-up through a door whose site
 // is live (door=connect once vox is, door=sales once leads is): no account,
 // the action sends the visitor to `redirect` (that site's sign-up).
@@ -47,6 +53,8 @@ export interface SignupDeps {
   /** `site`: the new account's site (SITE4: the e-mail's sender and brand). */
   send(to: string, code: string, locale: string, site: Site): Promise<VerificationSendResult>;
   log(ev: LogEvent): Promise<void>;
+  /** Can `site` send its verification e-mail? Default lib/site-email.ts siteSignupSenderReady (process.env). */
+  senderReady?(site: Site): boolean;
 }
 
 export async function signupWithEmail(
@@ -96,6 +104,20 @@ export async function signupWithEmail(
   if (existing) {
     // Google account (sentinel passwordHash "") → point the user to Google sign-in.
     return { ok: false, error: existing.passwordHash === "" ? "exists_google" : "exists" };
+  }
+
+  // Before ANY write: a site that cannot send the code creates no account
+  // (else a ghost trial the visitor can neither verify nor sign up again).
+  if (site !== "reception" && !(deps.senderReady ?? siteSignupSenderReady)(site)) {
+    await alertSignupSenderMissing(site, "sign-up");
+    await deps.log({
+      source: "auth",
+      level: "error",
+      event: "signup_sender_missing",
+      message: `Signup refused: no e-mail sender configured for site ${site}`,
+      metadata: { site },
+    });
+    return { ok: false, error: "signup_unavailable" };
   }
 
   const passwordHash = await deps.hashPassword(password);

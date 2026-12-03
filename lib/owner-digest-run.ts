@@ -15,6 +15,7 @@ import {
   yesterdayWindow,
   type DigestStats,
 } from "@/lib/owner-digest";
+import { accountHomePath } from "@/lib/site-paths";
 import { accountSite, siteAppUrl } from "@/lib/site-url";
 import { sendWhatsApp } from "@/lib/whatsapp";
 
@@ -117,10 +118,11 @@ export async function runOwnerDigests(now = new Date()): Promise<OwnerDigestRunR
       }
       const language = t.language ?? "fr";
       // SITE4: the link points at the tenant's own site (APP_URL, unchanged, with SITE_HOSTS unset).
-      const appUrl = siteAppUrl(accountSite(t.site))?.replace(/\/$/, "");
+      const site = accountSite(t.site);
+      const appUrl = siteAppUrl(site)?.replace(/\/$/, "");
       const body = formatOwnerDigest(language, day, stats, {
         businessName: t.businessName ?? "",
-        dashboardUrl: appUrl ? `${appUrl}/dashboard` : undefined,
+        dashboardUrl: appUrl ? `${appUrl}${accountHomePath(site, language)}` : undefined,
       });
       // Same delivery as the per-call owner recap: per-language owner
       // template (bypasses the 24 h window), free-form otherwise.
