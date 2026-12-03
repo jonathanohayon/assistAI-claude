@@ -8,7 +8,8 @@ import { credentialsDeps } from "@/lib/auth/credentials-deps";
 import { googleSignIn } from "@/lib/auth/google-sign-in";
 import { sessionJwt } from "@/lib/auth/session-jwt";
 import { sessionJwtDeps } from "@/lib/auth/session-jwt-deps";
-import { siteRedirect } from "@/lib/auth/site-auth";
+import { currentSite } from "@/lib/auth/account-lookup";
+import { AUTH_BASE_PATH, siteGuardedSignIn, siteRedirect } from "@/lib/auth/site-auth";
 
 declare module "next-auth" {
   interface Session {
@@ -18,11 +19,17 @@ declare module "next-auth" {
   }
 }
 
-export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
+const {
+  handlers,
+  auth,
+  signIn: authJsSignIn,
+  signOut,
+  unstable_update,
+} = NextAuth({
   // Mounted under /api/admin/auth/* to avoid colliding with the existing
   // /api/auth/login + /api/auth/callback Google OAuth flow used by
   // Calendar/Sheets refresh-token auth (/api/auth/callback: local dev only).
-  basePath: "/api/admin/auth",
+  basePath: AUTH_BASE_PATH,
   // Trust the proxy's host header (Railway). Combined with AUTH_URL
   // env var (canonical public origin), Auth.js generates correct redirects.
   // SITE3: with SITE_HOSTS set and AUTH_URL unset, the origin is the
@@ -81,3 +88,11 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
     },
   },
 });
+
+export { handlers, auth, signOut, unstable_update };
+
+// Every server action signs in through this one: on a site whose auth is
+// pinned to reception (AUTH_URL set, a non-reception site) a Google start or
+// a redirecting signIn returns AUTH_UNAVAILABLE before Auth.js runs
+// (lib/auth/site-auth.ts siteGuardedSignIn / siteAuthAvailable).
+export const signIn = siteGuardedSignIn(authJsSignIn, { site: currentSite });
