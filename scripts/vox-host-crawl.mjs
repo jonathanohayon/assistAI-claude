@@ -452,7 +452,11 @@ async function routeVox(context, session) {
     checkHeaders(`[${session}] browser ${req.method()} ${new URL(req.url()).pathname}`, res.status(), headers);
     delete headers["strict-transport-security"];
     if (headers.location && classify(headers.location, req.url()).verdict === "vox") headers.location = toLocal(new URL(headers.location, req.url()).toString()).toString();
-    await route.fulfill({ response: res, headers });
+    try {
+      await route.fulfill({ response: res, headers });
+    } catch {
+      /* the page navigated away (or closed) before this response landed */
+    }
   });
 }
 
