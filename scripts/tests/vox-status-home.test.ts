@@ -167,6 +167,14 @@ async function main() {
   assert.deepEqual([...ge.matchAll(/href="([^"]*)"/g)].map((m) => m[1]), ["/"], "global error: one link, to the current host's home");
   assert.match(ge, /<meta name="robots" content="noindex, nofollow"\/>/);
   assert.match(ge, /<button type="button">/);
+  // VP 03/12: Hebrew too (reception has Hebrew users), every Hebrew element right-to-left.
+  for (const he of ["לא ניתן היה להציג את הדף.", "נסו שוב", "דף הבית"]) {
+    assert.ok(ge.includes(he), `global error: Hebrew "${he}"`);
+  }
+  const heEls = [...ge.matchAll(/<[a-z0-9]+ lang="he"([^>]*)>/g)];
+  assert.equal(heEls.length, 3, "global error: three Hebrew elements");
+  for (const m of heEls) assert.match(m[1], /dir="rtl"/, "global error: every Hebrew element is dir=rtl");
+  assert.doesNotMatch(ge, /תמרה/, "global error: never the Hebrew spelling of the brand");
   console.log("  ✓ global error: site-neutral, own html, no detail, noindex");
 
   // ── 4. The empty home ─────────────────────────────────────────────────────
