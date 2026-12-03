@@ -151,9 +151,9 @@ export function pulseFrames(w: Window, dir: 1 | -1): Frame[] {
 }
 
 /** A stage number ticks when its pulse arrives (end of its window). */
-export function tickFrames(at: number, width: number, fn: "scale" | "scaleY" = "scale"): Frame[] {
-  const a = Math.max(0, at - width);
-  const b = Math.min(1, at + width);
+export function tickFrames(at: number, span: number, fn: "scale" | "scaleY" = "scale"): Frame[] {
+  const a = Math.max(0, at - span);
+  const b = Math.min(1, at + span);
   const s = (k: number) => `${fn}(${k})`;
   const frames: Frame[] = [];
   if (a > 0) frames.push({ offset: 0, transform: s(1) });
@@ -267,8 +267,8 @@ export function scrollProgress(scrollY: number, scrollHeight: number, viewport: 
 }
 
 /** The steps' drawn line: how far the reading line (2/3 down the viewport) has gone through the list. */
-export function railProgress(top: number, height: number, viewport: number): number {
-  return height > 0 ? clamp01((viewport * (2 / 3) - top) / height) : 1;
+export function railProgress(start: number, size: number, viewport: number): number {
+  return size > 0 ? clamp01((viewport * (2 / 3) - start) / size) : 1;
 }
 
 export function clamp01(x: number): number {

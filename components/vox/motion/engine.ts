@@ -145,7 +145,7 @@ function runSession(win: MotionWindow): (() => void) | null {
       }
       syncEntries();
     },
-    { rootMargin: "0px 0px -8% 0px" },
+    { rootMargin: "0% 0% -8% 0%" },
   );
   const entryNear = new win.IntersectionObserver(
     (es) => {
@@ -167,7 +167,7 @@ function runSession(win: MotionWindow): (() => void) | null {
         entryIn.observe(e.target);
       }
     },
-    { rootMargin: "0px 0px 25% 0px" },
+    { rootMargin: "0% 0% 25% 0%" },
   );
   doc.addEventListener("visibilitychange", syncEntries);
   cleanups.push(() => {
