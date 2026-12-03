@@ -320,7 +320,8 @@
       "test": {
         "title": "Test it",
         "text": "A button sends your agent a test request. The result is shown in plain words, with no code to decipher.",
-        "result": "Your agent answered."
+        "result": "Your agent answered.",
+        "example": "example"
       },
       "handsfree": {
         "label": "Hands-free",

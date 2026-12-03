@@ -320,7 +320,8 @@
       "test": {
         "title": "Testez-le",
         "text": "Un bouton envoie une requête d'essai à votre agent. Le résultat s'affiche en clair, sans code à déchiffrer.",
-        "result": "Votre agent a répondu."
+        "result": "Votre agent a répondu.",
+        "example": "exemple"
       },
       "handsfree": {
         "label": "Mains libres",

@@ -2887,6 +2887,9 @@
   .vx-line {
     display: block;
   }
+  .vx-hero--promise .vx-hero__b {
+    margin-block-start: 0;
+  }
   .vx-hero--promise .vx-hero__h1 {
     font-size: var(--vx-text-h1);
     line-height: var(--vx-lh-h1);
@@ -2923,7 +2926,6 @@
      percentages of the frame; its type is in cqw (tokens 4.2) */
   .vx-phone {
     margin: 0;
-    order: -1;
     max-width: 28rem;
   }
   .vx-phone__f {
@@ -3087,6 +3089,25 @@
     }
     .vx-phone__nm {
       padding-inline-end: 0;
+    }
+  }
+  /* the smallest screens (a phone-width page): the floored type is taller
+     than the screen's cqw spacing allows, so the spacing tightens and the
+     action stays inside the screen */
+  @container (max-width: 10rem) {
+    .vx-phone__in {
+      padding-block-start: 15cqw;
+    }
+    .vx-phone__list {
+      gap: 2cqw;
+      margin-block-start: 3cqw;
+    }
+    .vx-phone__c {
+      padding-block: 2.6cqw 3cqw;
+    }
+    .vx-phone__b {
+      margin-block-start: 3cqw;
+      padding-block: 2.6cqw;
     }
   }
   .vx-phone__n {
@@ -3350,6 +3371,14 @@
     border-inline-end-width: var(--vx-check-w);
     transform: rotate(40deg);
   }
+  /* "exemple": the kit's mono label (as .vx-specimen-field small), beside the line */
+  .vx-specimen-result__note {
+    margin-inline-start: 0.9em;
+    padding: 1px 6px;
+    border: var(--vx-border-hair);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
+  }
   .vx-specimen-result:dir(rtl)::before {
     transform: scaleX(-1) rotate(40deg);
   }
@@ -3363,17 +3392,33 @@
   }
 
   @media (min-width: 56.25rem) {
+    /* one composition: h1 over the text in columns 1–7, the phone in 8–12
+       spanning both rows, centred on them */
+    .vx-hero--promise .vx-hero__b {
+      row-gap: 28px;
+      align-items: center;
+    }
+    .vx-hero--promise .vx-hero__h1 {
+      grid-column: 1 / 8;
+      grid-row: 1;
+      align-self: end;
+    }
     .vx-hero--promise .vx-hero__txt {
-      grid-column: 1 / 7;
+      grid-column: 1 / 8;
+      grid-row: 2;
+      align-self: start;
     }
     .vx-phone {
-      order: 0;
-      grid-column: 7 / 13;
+      grid-column: 8 / 13;
+      grid-row: 1 / 3;
+      align-self: center;
       justify-self: end;
       width: 100%;
+      max-width: none;
     }
     .vx-hero__side {
       grid-column: 1 / -1;
+      grid-row: 3;
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .vx-meet__b {

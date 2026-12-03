@@ -148,7 +148,7 @@ export function HowSection({ locale, n, flush }: Props) {
             rail
             items={[
               { title: t("how.address.title"), text: t("how.address.text"), specimen: <SpecimenField label={t("how.address.field")} value={MOCK_AGENT_URL} /> },
-              { title: t("how.test.title"), text: t("how.test.text"), specimen: <SpecimenResult>{t("how.test.result")}</SpecimenResult> },
+              { title: t("how.test.title"), text: t("how.test.text"), specimen: <SpecimenResult note={t("how.test.example")}>{t("how.test.result")}</SpecimenResult> },
               { title: t("how.call.title"), text: t("how.call.text"), specimen: <SpecimenNumber>{MOCK_NUMBERS[0]}</SpecimenNumber> },
             ]}
           />

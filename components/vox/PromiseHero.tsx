@@ -31,18 +31,22 @@ export function Hero({ locale, pricing, extras = {} }: { locale: VoxLocale; pric
   return (
     <section className="vx-hero vx-hero--promise" aria-labelledby="vx-hero-title" data-vx-scene="hero">
       <div className="vx-wrap">
-        <h1 id="vx-hero-title" className="vx-hero__h1">
-          <span className="vx-line" data-vx-line="0">
-            {t("promise.l1")}
-          </span>{" "}
-          <span className="vx-line" data-vx-line="1">
-            {t("promise.l2")}
-          </span>{" "}
-          <span className="vx-line" data-vx-line="2">
-            {t("promise.l3")}
-          </span>
-        </h1>
+        {/* One composition: the h1 and the text in one column, the phone
+            beside them, centred on both (vox.css grid areas, from 900 px).
+            Under 900 the source order reads h1, phone, text. */}
         <div className="vx-grid vx-hero__b">
+          <h1 id="vx-hero-title" className="vx-hero__h1">
+            <span className="vx-line" data-vx-line="0">
+              {t("promise.l1")}
+            </span>{" "}
+            <span className="vx-line" data-vx-line="1">
+              {t("promise.l2")}
+            </span>{" "}
+            <span className="vx-line" data-vx-line="2">
+              {t("promise.l3")}
+            </span>
+          </h1>
+          <PhoneScene locale={locale} fig={1} />
           <div className="vx-hero__txt">
             <p className="vx-hero__lede">{t("promise.lede")}</p>
             {extras.tryField ?? null}
@@ -52,7 +56,6 @@ export function Hero({ locale, pricing, extras = {} }: { locale: VoxLocale; pric
             </div>
             {pricing ? <p className="vx-note vx-hero__trial">{t("trial.hero", { ...pricing.trial })}</p> : null}
           </div>
-          <PhoneScene locale={locale} fig={1} />
           {side ? (
             <div className="vx-hero__side">
               {extras.listen ?? null}
