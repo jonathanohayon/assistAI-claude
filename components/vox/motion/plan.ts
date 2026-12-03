@@ -1,0 +1,276 @@
+// The vox motion layer (J2), PURE part: every timeline is built here from
+// data (the page's hooks, the contract's limits, the motion tokens), never
+// from wall time, so the tests can pin each one. The DOM side is engine.ts.
+//
+// Rules (test-enforced in scripts/tests/vox-motion.test.ts):
+//   - keyframes animate transform / opacity / stroke-dashoffset ONLY
+//     (no layout property, so no layout shift): vxAnimate refuses the rest;
+//   - durations, easings and distances come from the --vx-motion-* tokens
+//     (app/vox-site/vox.css :root); a missing token = no motion at all;
+//   - the only figures the motion places are the three contract limits
+//     (LimitRule's marks): nothing here invents a time.
+
+/** The keyframe properties the vox motion may animate (plus WAAPI's own keys). */
+export const MOTION_PROPS = ["transform", "opacity", "strokeDashoffset"] as const;
+const WAAPI_KEYS = new Set(["offset", "easing", "composite"]);
+
+export type Frame = Partial<Record<(typeof MOTION_PROPS)[number], string | number>> & { offset?: number; easing?: string };
+
+/** The keyframe properties a list names that are not allowed (empty = fine). */
+export function frameOffenders(frames: readonly Record<string, unknown>[]): string[] {
+  const allowed = new Set<string>(MOTION_PROPS);
+  const out = new Set<string>();
+  for (const f of frames) for (const k of Object.keys(f)) if (!allowed.has(k) && !WAAPI_KEYS.has(k)) out.add(k);
+  return [...out];
+}
+
+type Animatable = { animate(frames: Keyframe[], options?: KeyframeAnimationOptions): Animation };
+
+/** The ONE way the vox motion calls element.animate: refuses any layout property. */
+export function vxAnimate(el: Animatable, frames: readonly Frame[], options: KeyframeAnimationOptions): Animation {
+  const bad = frameOffenders(frames as readonly Record<string, unknown>[]);
+  if (bad.length) throw new Error(`vox motion: not a transform/opacity keyframe: ${bad.join(", ")}`);
+  return el.animate(frames as Keyframe[], options);
+}
+
+// ── Tokens ──────────────────────────────────────────────────────────────────
+export const MOTION_TOKENS = {
+  reveal: "--vx-motion-reveal",
+  stagger: "--vx-motion-stagger",
+  draw: "--vx-motion-draw",
+  step: "--vx-motion-step",
+  rest: "--vx-motion-rest",
+  sweep: "--vx-motion-sweep",
+  turn: "--vx-motion-turn",
+  bar: "--vx-motion-bar",
+  type: "--vx-motion-type",
+  ease: "--vx-motion-ease",
+  easeInOut: "--vx-motion-ease-in-out",
+  rise: "--vx-motion-rise",
+} as const;
+
+export type MotionTokens = {
+  reveal: number;
+  stagger: number;
+  draw: number;
+  step: number;
+  rest: number;
+  sweep: number;
+  turn: number;
+  bar: number;
+  type: number;
+  ease: string;
+  easeInOut: string;
+  rise: string;
+};
+
+const DURATIONS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type"] as const;
+
+/** "560ms" / "0.56s" → 560; anything else → null. */
+export function parseMs(v: string): number | null {
+  const m = v.trim().match(/^(\d+(?:\.\d+)?)(ms|s)$/);
+  if (!m) return null;
+  return m[2] === "s" ? Number(m[1]) * 1000 : Number(m[1]);
+}
+
+/** The motion tokens, read through `get` (a custom property's computed value); null when one is missing. */
+export function readMotionTokens(get: (name: string) => string): MotionTokens | null {
+  const out: Record<string, number | string> = {};
+  for (const k of DURATIONS) {
+    const ms = parseMs(get(MOTION_TOKENS[k]) ?? "");
+    if (ms === null || !(ms > 0)) return null;
+    out[k] = ms;
+  }
+  for (const k of ["ease", "easeInOut", "rise"] as const) {
+    const v = (get(MOTION_TOKENS[k]) ?? "").trim();
+    if (!v) return null;
+    out[k] = v;
+  }
+  return out as MotionTokens;
+}
+
+// ── Entry reveals (headings line by line, blocks, hairlines, code lines) ────
+export type RevealStep = { index: number; delay: number; duration: number };
+
+/** Items revealed in `order` (default: document order), one stagger apart. */
+export function revealPlan(count: number, t: Pick<MotionTokens, "reveal" | "stagger">, order?: readonly number[]): RevealStep[] {
+  const seq = order ?? Array.from({ length: count }, (_, i) => i);
+  return seq.map((index, k) => ({ index, delay: k * t.stagger, duration: t.reveal }));
+}
+
+export function riseFrames(rise: string): Frame[] {
+  return [
+    { opacity: 0, transform: `translateY(${rise})` },
+    { opacity: 1, transform: "translateY(0)" },
+  ];
+}
+
+/** A hairline drawing itself from the inline start (transform-origin is the CSS's). */
+export const DRAW_X: Frame[] = [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }];
+export const DRAW_Y: Frame[] = [{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }];
+export const FADE_IN: Frame[] = [{ opacity: 0 }, { opacity: 1 }];
+
+/**
+ * The contract request "typing itself": its lines appear top to bottom, the
+ * signature header LAST, once the body is written (it is computed over the
+ * raw body), after one more beat. No value is invented: the line shows what
+ * the server rendered.
+ */
+export function typingPlan(lines: readonly string[], header: string, t: Pick<MotionTokens, "type" | "reveal" | "step">): RevealStep[] {
+  const sig = lines.findIndex((l) => l.toLowerCase().startsWith(`${header.toLowerCase()}:`));
+  const order = lines.map((_, i) => i).filter((i) => i !== sig);
+  const steps = order.map((index, k) => ({ index, delay: k * t.type, duration: t.reveal }));
+  if (sig >= 0) steps.push({ index: sig, delay: order.length * t.type + t.step, duration: t.reveal });
+  return steps;
+}
+
+// ── Looping figures: one shared cycle, windows as keyframe offsets ──────────
+/** One stage's window inside the cycle, as offsets (0…1). */
+export type Window = { start: number; end: number };
+
+/**
+ * The signal path as a sequence: stage i's pulse travels during its window,
+ * one `step` each, then the whole path rests. All stages share ONE cycle (one
+ * duration, infinite iterations), so they stay in step when paused/resumed.
+ */
+export function pathPlan(n: number, t: Pick<MotionTokens, "step" | "rest">): { cycle: number; windows: Window[] } {
+  const cycle = n * t.step + t.rest;
+  return { cycle, windows: Array.from({ length: n }, (_, i) => ({ start: (i * t.step) / cycle, end: ((i + 1) * t.step) / cycle })) };
+}
+
+/** Pulse travelling along a wire during its window: a segment a quarter of the wire wide (CSS). */
+export function pulseFrames(w: Window, dir: 1 | -1): Frame[] {
+  const x = (pct: number) => `translateX(${dir * pct}%)`;
+  const frames: Frame[] = [];
+  if (w.start > 0) frames.push({ offset: 0, opacity: 0, transform: x(-100) });
+  frames.push({ offset: w.start, opacity: 1, transform: x(-100) });
+  frames.push({ offset: w.end, opacity: 1, transform: x(400) });
+  frames.push({ offset: Math.min(1, w.end + 1e-6), opacity: 0, transform: x(400) });
+  if (frames[frames.length - 1].offset! < 1) frames.push({ offset: 1, opacity: 0, transform: x(400) });
+  return frames;
+}
+
+/** A stage number ticks when its pulse arrives (end of its window). */
+export function tickFrames(at: number, width: number, fn: "scale" | "scaleY" = "scale"): Frame[] {
+  const a = Math.max(0, at - width);
+  const b = Math.min(1, at + width);
+  const s = (k: number) => `${fn}(${k})`;
+  const frames: Frame[] = [];
+  if (a > 0) frames.push({ offset: 0, transform: s(1) });
+  frames.push({ offset: a, transform: s(1) });
+  frames.push({ offset: at, transform: s(1.3) });
+  frames.push({ offset: b, transform: s(1) });
+  if (b < 1) frames.push({ offset: 1, transform: s(1) });
+  return frames;
+}
+
+export type LimitPoint = { kind: string; at: number };
+
+/**
+ * LimitRule's live timing diagram: a cursor sweeps the axis from the POST (0)
+ * to the last limit, then rests. The marks tick as it passes them; their
+ * offsets are the marks' OWN positions (the contract's limits), scaled into
+ * the sweep. The sweep's duration is a neutral token, not a latency.
+ */
+export function limitPlan(marks: readonly LimitPoint[], t: Pick<MotionTokens, "sweep" | "rest">): { cycle: number; sweepEnd: number; hits: { kind: string; offset: number }[] } {
+  const max = Math.max(0, ...marks.map((m) => m.at));
+  const cycle = t.sweep + t.rest;
+  const sweepEnd = t.sweep / cycle;
+  // One hit per mark, in the marks' order (a mark at the POST is hit at 0).
+  const hits = marks.map((m) => ({ kind: m.kind, offset: max > 0 ? (Math.min(Math.max(0, m.at), max) / max) * sweepEnd : 0 }));
+  return { cycle, sweepEnd, hits };
+}
+
+/** The cursor: appears at the POST, sweeps to the last limit, fades during the rest. */
+export function cursorFrames(sweepEnd: number): Frame[] {
+  return [
+    { offset: 0, opacity: 1, transform: "translateX(0%)" },
+    { offset: sweepEnd, opacity: 1, transform: "translateX(100%)" },
+    { offset: Math.min(1, sweepEnd + (1 - sweepEnd) / 2), opacity: 0, transform: "translateX(100%)" },
+    { offset: 1, opacity: 0, transform: "translateX(0%)" },
+  ];
+}
+
+/** The hold zone lights when the cursor reaches the hold limit, until the cycle ends. */
+export function holdFrames(at: number, dim: number): Frame[] {
+  return [
+    { offset: 0, opacity: dim },
+    { offset: at, opacity: dim },
+    { offset: Math.min(1, at + 0.02), opacity: 1 },
+    { offset: 1, opacity: 1 },
+  ];
+}
+
+/** Cursor position (0…1 of the axis) at a time inside the cycle (ms). */
+export function cursorAt(time: number, cycle: number, sweepEnd: number): number {
+  const u = (((time % cycle) + cycle) % cycle) / cycle;
+  return u >= sweepEnd ? 1 : u / sweepEnd;
+}
+
+// ── The meeting: turn taking ────────────────────────────────────────────────
+/** The speakers' order from the one currently on: the next one first, round the table. */
+export function turnOrder<T>(speakers: readonly T[], on: T): T[] {
+  const i = Math.max(0, speakers.indexOf(on));
+  return Array.from({ length: speakers.length }, (_, k) => speakers[(i + 1 + k) % speakers.length]);
+}
+
+// ── Deterministic patterns (no Math.random: tests and captures are stable) ──
+/** A seeded hash in [0, 1). */
+export function hash01(seed: number, i: number): number {
+  const x = Math.sin((i + 1) * 127.1 + seed * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** A voice bar's two levels (scaleY) and its phase (fraction of a period). */
+export function barMotion(seed: number, i: number): { low: number; high: number; phase: number } {
+  const low = 0.15 + 0.3 * hash01(seed, i * 3);
+  const high = 0.6 + 0.4 * hash01(seed, i * 3 + 1);
+  return { low: round(low), high: round(high), phase: round(hash01(seed, i * 3 + 2)) };
+}
+
+const round = (x: number) => Math.round(x * 1000) / 1000;
+
+/**
+ * The canvas waveform: bar k's amplitude (0…1) at frame f, for a voice
+ * (syllables, a word envelope, a seeded grain). Same inputs, same picture.
+ */
+export function waveAmp(seed: number, k: number, f: number): number {
+  const syl = Math.abs(Math.sin((k + f) * 0.55 + seed));
+  const word = 0.6 + 0.4 * Math.sin((k + f) * 0.13 + seed * 2);
+  return round(Math.max(0.08, Math.pow(syl, 0.65) * word * (0.55 + 0.45 * hash01(seed, k + f))));
+}
+
+/** Bar geometry of the canvas for a width (CSS px) and a pitch: x of each bar start. */
+export function waveColumns(fromX: number, toX: number, pitch: number): number[] {
+  const out: number[] = [];
+  for (let x = fromX; x + pitch <= toX + 1e-9; x += pitch) out.push(round(x));
+  return out;
+}
+
+/** The waveform's frame index at a clock time (it changes every `cadence` ms). */
+export function waveFrame(time: number, cadence: number): number {
+  return cadence > 0 ? Math.floor(time / cadence) : 0;
+}
+
+/** Bar width and pitch from the size tokens ("3px" bar, "1px" gap). */
+export function wavePitch(barW: string, gapW: string): { bar: number; pitch: number } {
+  const bar = parseFloat(barW);
+  const gap = parseFloat(gapW);
+  return bar > 0 && gap >= 0 ? { bar, pitch: bar + gap } : { bar: 0, pitch: 0 };
+}
+
+// ── Scroll-linked rules ─────────────────────────────────────────────────────
+/** The page's scroll progress (0…1). */
+export function scrollProgress(scrollY: number, scrollHeight: number, viewport: number): number {
+  const h = scrollHeight - viewport;
+  return h > 0 ? clamp01(scrollY / h) : 0;
+}
+
+/** The steps' drawn line: how far the reading line (2/3 down the viewport) has gone through the list. */
+export function railProgress(top: number, height: number, viewport: number): number {
+  return height > 0 ? clamp01((viewport * (2 / 3) - top) / height) : 1;
+}
+
+export function clamp01(x: number): number {
+  return x < 0 ? 0 : x > 1 ? 1 : x;
+}

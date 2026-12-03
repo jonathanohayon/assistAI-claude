@@ -81,7 +81,8 @@ function slotBypass(files: readonly { file: string; src: string }[]): string[] {
 }
 assert.deepEqual(slotBypass(sources), [], "slots are imported from components/vox/skin only");
 for (const [file, name] of [["app/vox-site/[locale]/page.tsx", "Hero"], ["components/vox/Shell.tsx", "Wordmark"], ["components/vox/sections.tsx", "SignalPath"], ["components/vox/Hero.tsx", "LimitRule"]]) {
-  assert.match(readFileSync(path.join(ROOT, file), "utf8"), new RegExp(`import \\{ ${name} \\} from "(?:\\./|@/components/vox/)skin";`), `${file} reads ${name} from the skin`);
+  // J2: sections.tsx reads two slots in one import ({ LimitRule, SignalPath }).
+  assert.match(readFileSync(path.join(ROOT, file), "utf8"), new RegExp(`import \\{ (?:[A-Za-z]+, )*${name}(?:, [A-Za-z]+)* \\} from "(?:\\./|@/components/vox/)skin";`), `${file} reads ${name} from the skin`);
 }
 
 // ── 4. Dark-theme proof ─────────────────────────────────────────────────────

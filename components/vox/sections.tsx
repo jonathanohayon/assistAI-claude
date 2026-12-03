@@ -14,7 +14,7 @@ import { VOX_ANCHORS } from "./anchors";
 import { Band } from "./Band";
 import { Button, TextLink } from "./Button";
 import { CodeBlock } from "./CodeBlock";
-import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
+import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, VOX_LIMITS, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
 import { FigureCaption } from "./FigureCaption";
 import { VOX_MESSAGES, voxT } from "./i18n";
 import { LimitNote } from "./LimitNote";
@@ -25,7 +25,8 @@ import { formatVoxAmount, formatVoxMoney, type VoxPricing } from "./pricing";
 import { voxHref } from "./routes";
 import { Script } from "./Script";
 import { Section } from "./Section";
-import { SignalPath } from "./skin";
+import type { LimitMark } from "./LimitRule";
+import { LimitRule, SignalPath } from "./skin";
 import { Photo } from "./Photo";
 import { SpecTable } from "./SpecTable";
 import { SpecimenField, SpecimenNumber, SpecimenResult, Steps } from "./Steps";
@@ -124,7 +125,7 @@ export function TechSection({ locale, n, fig, label }: Props & { fig: number; la
       <div className="vx-grid">
         <p className="vx-intro">{t("tech.intro")}</p>
       </div>
-      <figure className="vx-fig">
+      <figure className="vx-fig" data-vx-hair="">
         <SignalPath
           label={t("tech.pathLabel")}
           stages={STAGES.map((s) => ({ name: t(`tech.stages.${s}.name`), sub: t(`tech.stages.${s}.sub`), text: t(`tech.stages.${s}.text`) }))}
@@ -144,6 +145,7 @@ export function HowSection({ locale, n, flush }: Props) {
       <div className="vx-grid vx-how">
         <div className="vx-how__steps">
           <Steps
+            rail
             items={[
               { title: t("how.address.title"), text: t("how.address.text"), specimen: <SpecimenField label={t("how.address.field")} value={MOCK_AGENT_URL} /> },
               { title: t("how.test.title"), text: t("how.test.text"), specimen: <SpecimenResult>{t("how.test.result")}</SpecimenResult> },
@@ -151,7 +153,7 @@ export function HowSection({ locale, n, flush }: Props) {
             ]}
           />
         </div>
-        <figure className="vx-fig vx-how__fig vx-shot" data-vx-scene="handsfree">
+        <figure className="vx-fig vx-how__fig vx-shot" data-vx-scene="handsfree" data-vx-hair="">
           <div className="vx-shot__f" dir="ltr">
             <Photo name="handsfree" alt={t("photos.handsfree")} sizes="(min-width: 56.25rem) 32rem, 100vw" />
             {/* The voices on the photo: decorative (the alt text and the caption say it). */}
@@ -274,7 +276,8 @@ export function ContractSection({ locale, n, tabl, flush = true }: Props & { tab
       <div className="vx-grid vx-contract">
         <div className="vx-contract__l">
           <div className="vx-blk">
-            <CodeBlock label={t("contract.request")} meta={t("contract.requestMeta")}>
+            {/* J2: the request types itself, the signature header last (computed over the body). */}
+            <CodeBlock label={t("contract.request")} meta={t("contract.requestMeta")} typed={VOX_CONTRACT.header}>
               {voxRequestExample(locale, words)}
             </CodeBlock>
           </div>
@@ -320,6 +323,16 @@ export function ContractShortSection({ locale, n, flush = true }: Props) {
 }
 
 // ── § Les délais (/fonctionnement): the timing rules in full ────────────────
+/** The contract's three limits (+ the POST) as LimitRule marks: the ONLY figures it places. */
+function limitMarks(t: T): LimitMark[] {
+  return [
+    { kind: "start", at: 0, value: t("limits.zero"), label: t("limits.start") },
+    { kind: "hold", at: VOX_LIMITS.holdSeconds, value: t("limits.holdValue"), label: t("limits.hold") },
+    { kind: "voice", at: VOX_LIMITS.voiceSeconds, value: t("limits.voiceValue"), label: t("limits.voice") },
+    { kind: "lead", at: VOX_LIMITS.leadSeconds, value: t("limits.leadValue"), label: t("limits.lead") },
+  ];
+}
+
 export function TimingSection({ locale, n, tabl, flush = true }: Props & { tabl: number }) {
   const t = voxT(locale);
   const v = (s: string) => (
@@ -345,6 +358,11 @@ export function TimingSection({ locale, n, tabl, flush = true }: Props & { tabl:
           </FigureCaption>
         </div>
         <div className="vx-timing__note">
+          {/* J2: the limits as a live timing diagram (the page's one canvas); limits only, never a measure. */}
+          <figure className="vx-fig vx-timing__fig" data-vx-hair="">
+            <LimitRule marks={limitMarks(t)} />
+            <FigureCaption label={t("labels.fig", { n: 1 })}>{t("hero.figCaption")}</FigureCaption>
+          </figure>
           <LimitNote title={t("timing.knownTitle")}>{t("timing.known")}</LimitNote>
         </div>
       </div>
