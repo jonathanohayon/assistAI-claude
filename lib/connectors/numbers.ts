@@ -31,7 +31,12 @@
 //      canAddConnector's codes (max_reached / orders_closed), and with orders
 //      open 409 extra_number_unavailable (paid extras are B6), except on an
 //      ADMIN account (internal tests). The number not already in phone_numbers
-//      (409 number_taken). Then the claim row "pending" is committed (linked
+//      (409 number_taken). Then THE GLOBAL DAILY CAP (lib/connectors/
+//      number-cap.ts): under a fixed advisory lock, the purchases of the last
+//      24 h across ALL accounts; at CONNECTOR_NUMBER_DAILY_CAP (default 5) →
+//      409 daily_purchase_cap + one admin alert per day, nothing bought (an
+//      ADMIN account is counted, never blocked). Then the claim row "pending"
+//      is committed (linked
 //      to the connector): a concurrent claim for the same connector now gets
 //      409 claim_in_progress (one wins);
 //   5. the purchase via lib/phone/provision.ts (buy → LiveKit → the
@@ -40,7 +45,9 @@
 //      deleted or numbered meanwhile included) releases the number (and its
 //      trunk entry): no row, the claim "failed", the connector stays
 //      numberless, 502 purchase_failed;
-//   6. → 201 { phoneNumberId, e164, connectorId, connector, page }.
+//   6. → 201 { phoneNumberId, e164, connectorId, connector, page } + one
+//      admin alert per purchase (number_purchased:<claimId>; the number
+//      masked; fail-open: a failing alert never fails the claim).
 //
 // The claim ↔ connector link: connector_number_claims.connector_id (migration
 // 0070), written by the claim's insert; the stored idempotency_key is the
@@ -75,6 +82,7 @@ import { consumeRateLimit } from "@/lib/rate-limit-db";
 
 import { claimConnectorId, claimForConnectorWhere, claimKeyWhere } from "./claim-connector";
 import { canAddConnector, connectorsInTrial } from "./entitlement";
+import { capHitAlert, connectorNumberDailyCap, israelDay, lockAndCountRecentPurchases, purchaseAlert } from "./number-cap";
 import { defaultConnectorLimits } from "./limits";
 import { loadConnectorsPage } from "./page";
 import {
@@ -243,6 +251,15 @@ class Stop extends Error {
   }
 }
 
+/** An admin alert that never fails the claim (fail-open, awaited). */
+async function safeAlert(args: Parameters<typeof numberClaimDeps.alert>[0]): Promise<void> {
+  try {
+    await numberClaimDeps.alert(args);
+  } catch {
+    // alertAdmins never throws; a swapped dep might. Never fail the claim.
+  }
+}
+
 export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: ClaimInput): Promise<NumbersOutcome> {
   if (!sellable(kind, input.country, input.e164)) return no(400, { error: "invalid_body", fields: ["e164"] });
   const [prior] = await findKey(db, a.userId, input.idempotencyKey);
@@ -255,6 +272,10 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   // 4. Under the account lock: the key, the account, the connector, the slots, the number; then "pending".
   let claimId = "";
   let again: typeof connectorNumberClaims.$inferSelect | null = null;
+  const cap = connectorNumberDailyCap();
+  // Set inside the transaction's callback (`as`: TS does not track closure writes).
+  let capHit = null as { count: number; site: string } | null;
+  let watched = null as { count: number; site: string; plan: "trial" | "paid" | "admin" } | null;
   try {
     await db.transaction(async (tx) => {
       const [account] = await tx
@@ -293,6 +314,15 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       }
       const [taken] = await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.phoneNumber, input.e164)).limit(1);
       if (taken) throw new Stop(no(409, { error: "number_taken" }));
+      // The global daily cap, LAST before the pending row (every other refusal
+      // keeps its own reason). The advisory lock is held until this
+      // transaction commits the pending row: a racing claim counts it.
+      const recent = await lockAndCountRecentPurchases(tx);
+      if (recent >= cap && account.role !== "admin") {
+        capHit = { count: recent, site: account.site };
+        throw new Stop(no(409, { error: "daily_purchase_cap" }));
+      }
+      watched = { count: recent + 1, site: account.site, plan: account.role === "admin" ? "admin" : connectorsInTrial(account) ? "trial" : "paid" };
       const [row] = await tx
         .insert(connectorNumberClaims)
         .values({
@@ -309,7 +339,10 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       claimId = row.id;
     });
   } catch (e) {
-    if (e instanceof Stop) return e.outcome;
+    if (e instanceof Stop) {
+      if (capHit) await safeAlert(capHitAlert({ day: israelDay(), count: capHit.count, cap, accountId: a.userId, site: capHit.site }));
+      return e.outcome;
+    }
     throw e;
   }
   if (again) return replay(again, input.connectorId);
@@ -374,6 +407,11 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     userId: a.userId,
     metadata: { claimId, connectorId: input.connectorId, phoneNumberId: result.value, provider: kind, country: input.country },
   });
+  if (watched) {
+    await safeAlert(
+      purchaseAlert({ claimId, accountId: a.userId, site: watched.site, plan: watched.plan, country: input.country, e164: result.purchased.phoneNumber, count: watched.count, cap }),
+    );
+  }
   return claimed(a.userId, { phoneNumberId: result.value, e164: result.purchased.phoneNumber, connectorId: input.connectorId });
 }
 
