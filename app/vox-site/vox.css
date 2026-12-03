@@ -3053,6 +3053,18 @@
     font-weight: var(--vx-weight-semibold);
     font-size: var(--vx-phone-note);
   }
+  /* a small screen (the 12 px floor then outgrows the cqw sizes): the
+     list keeps the names, numbers and states; the call dots and the note
+     under the action give way (the action itself still says "bientôt") */
+  @container (max-width: 11.5rem) {
+    .vx-phone__cb,
+    .vx-phone__n {
+      display: none;
+    }
+    .vx-phone__nm {
+      padding-inline-end: 0;
+    }
+  }
   .vx-phone__n {
     margin: 2.4cqw 4cqw 0;
     font-family: var(--vx-font-mono);
@@ -3332,7 +3344,9 @@
     }
     .vx-phone {
       order: 0;
-      grid-column: 8 / 13;
+      grid-column: 7 / 13;
+      justify-self: end;
+      width: 100%;
     }
     .vx-hero__side {
       grid-column: 1 / -1;
