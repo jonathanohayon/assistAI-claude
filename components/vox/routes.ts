@@ -23,6 +23,8 @@ export const VOX_PATHS = {
   // that wins over [id]).
   agents: "/compte/agents",
   newAgent: "/compte/agents/nouveau",
+  // V8: the account's own settings (profile, password, language, deletion).
+  settings: "/compte/parametres",
 } as const;
 
 export type VoxPath = keyof typeof VOX_PATHS;

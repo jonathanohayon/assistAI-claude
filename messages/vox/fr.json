@@ -585,7 +585,9 @@
         "agentsTitle": "Mes agents · Vox Tamara",
         "agentsDescription": "Vos agents connectés, leur numéro et leur état.",
         "agentTitle": "{name} · Vox Tamara",
-        "agentDescription": "Les réglages d'un agent connecté."
+        "agentDescription": "Les réglages d'un agent connecté.",
+        "settingsTitle": "Paramètres · Vox Tamara",
+        "settingsDescription": "Votre profil, votre mot de passe et la langue du site."
       },
       "rail": "Votre compte",
       "agents": {
@@ -823,6 +825,50 @@
             "network": "La connexion a été interrompue. Réessayez : le numéro ne sera pas pris deux fois.",
             "generic": "L'attribution du numéro a échoué. Réessayez."
           }
+        }
+      },
+      "settings": {
+        "h1": "Paramètres",
+        "lede": "Votre profil, votre mot de passe et la langue du site.",
+        "profile": {
+          "title": "Profil",
+          "name": "Nom",
+          "email": "Adresse e-mail",
+          "emailHint": "Elle ne se modifie pas ici.",
+          "method": "Connexion",
+          "methodPassword": "Adresse e-mail et mot de passe",
+          "methodGoogle": "Google"
+        },
+        "password": {
+          "title": "Mot de passe",
+          "row": "Changer le mot de passe",
+          "otherSessions": "Vos autres appareils connectés à ce compte seront déconnectés.",
+          "googleOnly": "Votre compte se connecte avec Google : il n'a pas de mot de passe à changer.",
+          "current": "Mot de passe actuel",
+          "new": "Nouveau mot de passe",
+          "confirm": "Confirmer le nouveau mot de passe",
+          "help": "{min} caractères au minimum.",
+          "submit": "Changer le mot de passe",
+          "pending": "Enregistrement…",
+          "saved": "Votre mot de passe est changé. Vos autres appareils sont déconnectés.",
+          "errors": {
+            "current_missing": "Saisissez votre mot de passe actuel.",
+            "current_invalid": "Le mot de passe actuel est incorrect.",
+            "too_short": "Le nouveau mot de passe doit faire au moins {min} caractères.",
+            "mismatch": "Les deux nouveaux mots de passe ne sont pas identiques.",
+            "rate_limited": "Trop d'essais. Réessayez dans un quart d'heure.",
+            "conflict": "Votre mot de passe vient d'être changé ailleurs. Rechargez la page, puis réessayez.",
+            "generic": "Le changement n'a pas abouti. Réessayez dans un instant."
+          }
+        },
+        "language": {
+          "title": "Langue",
+          "row": "Langue du site"
+        },
+        "delete": {
+          "title": "Supprimer le compte",
+          "row": "Suppression",
+          "line": "Pour supprimer votre compte, écrivez-nous."
         }
       }
     }

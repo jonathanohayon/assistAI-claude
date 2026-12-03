@@ -1,0 +1,88 @@
+// V8: "/compte/parametres", the account's own settings (VP's list):
+//   Profil      the e-mail (read-only: no e-mail-change flow exists on the
+//               server), the name only when the account has one, and how the
+//               account signs in;
+//   Mot de passe  the change form (current password required) for an account
+//               that has a password; a Google-only account gets one sentence
+//               and NO form;
+//   Langue      the site's fr / en: the locale lives in the URL (next-intl
+//               keeps the visitor's last one), so the two choices are the
+//               same page in each locale, the current one aria-current;
+//   Supprimer le compte  one sentence, NO link and NO button, until a support
+//               address exists (components/vox/support.ts) and the server
+//               has a deletion for vox accounts.
+// No "sign out everywhere": the server has no mechanism for it beyond a
+// password change (which already ends the other sessions, and the page says
+// so). Server component; only the form is a client island.
+import { voxT } from "./i18n";
+import { VOX_LOCALES, type VoxLocale } from "./locales";
+import { Panel, PanelRow } from "./Panel";
+import { PasswordChangeForm } from "./PasswordChangeForm";
+import { voxHref } from "./routes";
+
+const LANGUAGE_NAMES: Record<VoxLocale, string> = { fr: "Français", en: "English" };
+
+export function AccountSettings({
+  locale,
+  profile,
+}: {
+  locale: VoxLocale;
+  profile: { email: string; displayName: string; hasPassword: boolean };
+}) {
+  const t = voxT(locale);
+  const name = profile.displayName.trim();
+  return (
+    <div className="vx-settings">
+      <Panel title={t("account.settings.profile.title")}>
+        {name ? <PanelRow label={t("account.settings.profile.name")}>{name}</PanelRow> : null}
+        <PanelRow label={t("account.settings.profile.email")} hint={t("account.settings.profile.emailHint")}>
+          <span className="vx-settings__value" dir="ltr" data-email>
+            {profile.email}
+          </span>
+        </PanelRow>
+        <PanelRow label={t("account.settings.profile.method")}>
+          {profile.hasPassword ? t("account.settings.profile.methodPassword") : t("account.settings.profile.methodGoogle")}
+        </PanelRow>
+      </Panel>
+
+      <Panel title={t("account.settings.password.title")}>
+        <PanelRow label={t("account.settings.password.row")}>
+          {profile.hasPassword ? (
+            <div className="vx-settings__stack">
+              <p className="vx-note" data-other-sessions>
+                {t("account.settings.password.otherSessions")}
+              </p>
+              <PasswordChangeForm locale={locale} />
+            </div>
+          ) : (
+            <p className="vx-note" data-google-only>
+              {t("account.settings.password.googleOnly")}
+            </p>
+          )}
+        </PanelRow>
+      </Panel>
+
+      <Panel title={t("account.settings.language.title")}>
+        <PanelRow label={t("account.settings.language.row")}>
+          <ul className="vx-settings__langs" aria-label={t("account.settings.language.row")}>
+            {VOX_LOCALES.map((l) => (
+              <li key={l}>
+                <a className="vx-lnk" href={voxHref(l, "settings")} lang={l} hrefLang={l} aria-current={l === locale ? "true" : undefined}>
+                  {LANGUAGE_NAMES[l]}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </PanelRow>
+      </Panel>
+
+      <Panel title={t("account.settings.delete.title")}>
+        <PanelRow label={t("account.settings.delete.row")}>
+          <p className="vx-note" data-delete-line>
+            {t("account.settings.delete.line")}
+          </p>
+        </PanelRow>
+      </Panel>
+    </div>
+  );
+}
