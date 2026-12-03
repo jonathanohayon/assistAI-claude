@@ -18,10 +18,10 @@ export const dynamic = "force-dynamic";
 
 // "Ask your agent" (T5) — test the customer's agent with one mock question.
 // Session scope; ?asUserId= for admins (like /api/dashboard/tools).
-//   POST { url?, secret?, language?, mode? } — url/secret/mode: the
-//     not-yet-saved values (default: the stored ones; the stored secret signs
-//     only the stored url). Timed out at the MODE's budget (voice 2000, lead
-//     2500 ms: the worker's, lib/tools/client-agent-budgets.ts).
+//   POST { url?, secret?, language? } — url/secret: the not-yet-saved values
+//     (default: the stored ones; the stored secret signs only the stored
+//     url). Timed out at the STORED mode's budget (voice 2000, lead 2500 ms:
+//     the worker's, lib/tools/client-agent-budgets.ts).
 //     → 200 { ok: true, ms, mode, budgetMs } | { ok: false, reason, ms?, mode, budgetMs }
 //     (ms absent when nothing was measured) — NEVER the remote body, headers
 //     or resolved address (lib/tools/client-agent-test.ts).
@@ -43,8 +43,7 @@ export async function POST(req: NextRequest) {
     !b ||
     (b.url !== undefined && typeof b.url !== "string") ||
     (b.secret !== undefined && b.secret !== null && typeof b.secret !== "string") ||
-    (b.language !== undefined && typeof b.language !== "string") ||
-    (b.mode !== undefined && b.mode !== "lead" && b.mode !== "voice")
+    (b.language !== undefined && typeof b.language !== "string")
   ) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
@@ -81,8 +80,7 @@ export async function POST(req: NextRequest) {
         ? cfg!.primaryLanguage
         : "fr";
 
-  const mode = typeof b.mode === "string" ? b.mode : stored.mode;
-  const result = await runClientAgentTest({ url, secret, language, mode });
+  const result = await runClientAgentTest({ url, secret, language, mode: stored.mode });
   await logEvent({
     source: "tenant",
     event: "client_agent_test",
