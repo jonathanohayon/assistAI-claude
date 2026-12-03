@@ -714,6 +714,7 @@
             "account_inactive": "Your account is not active: reactivate your plan to take a number.",
             "claim_in_progress": "Your number is being assigned. Try again in a moment.",
             "claim_released": "This number was released. See another one.",
+            "daily_purchase_cap": "New numbers are paused for today. Your agent is saved: give it its number from My agents tomorrow.",
             "purchase_failed": "The number could not be assigned. Nothing was charged. Try again.",
             "country_unavailable": "Numbers are not offered in this country yet.",
             "invalid": "This number can't be taken. See another one.",
