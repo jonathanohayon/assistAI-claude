@@ -30,7 +30,8 @@
 
 import { NextRequest } from "next/server";
 
-import { resolveSite, siteHostMap, type HeaderBag, type SiteEnv } from "@/lib/site-resolve";
+import { noteRelayRefused, relayRefusedInit } from "@/lib/relay-refusal";
+import { relayClaimInvalid, resolveSite, siteHostMap, type HeaderBag, type SiteEnv } from "@/lib/site-resolve";
 import { siteForHost, siteOrigin } from "@/lib/sites";
 
 type AuthEnv = SiteEnv & { AUTH_URL?: string; NEXTAUTH_URL?: string };
@@ -59,10 +60,20 @@ export function authOrigin(headers: HeaderBag, env: AuthEnv = process.env): stri
 
 type Handler = (req: NextRequest) => Promise<Response>;
 
-/** Wraps the Auth.js route handlers: the request URL takes the auth origin (per-host mode only). */
+/**
+ * Wraps the Auth.js route handlers: the request URL takes the auth origin
+ * (per-host mode only). A refused relay claim (lib/site-resolve.ts
+ * relayClaimInvalid: SITE_PROXY_SECRET set, wrong / missing secret) is
+ * answered 421 before any handler runs, in every mode (lib/relay-refusal.ts).
+ */
 export function withSiteAuthOrigin(handler: Handler, env: () => AuthEnv = () => process.env): Handler {
-  return (req) => {
-    const origin = authOrigin(req.headers, env());
+  return async (req) => {
+    const e = env();
+    if (relayClaimInvalid(req.headers, e)) {
+      void noteRelayRefused();
+      return new Response(null, relayRefusedInit());
+    }
+    const origin = authOrigin(req.headers, e);
     if (!origin) return handler(req);
     const { href, origin: reqOrigin } = req.nextUrl;
     // Same technique as next-auth's own reqWithEnvURL (lib/env.js).

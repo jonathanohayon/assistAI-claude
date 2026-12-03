@@ -25,6 +25,9 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/site7-password-reset-db.sh");
 process.env.DATABASE_URL = url;
+// Vox has its own (mock) sender: a vox sign-up / Google sign-up / reset is not
+// refused for want of one (that refusal: scripts/tests/signup-sender-db.test.ts).
+process.env.EMAIL_FROM_VOX = "Vox <noreply@vox.example.com>";
 process.env.AUTH_SECRET = "db-test-secret-not-a-real-one";
 process.env.SITE_HOSTS = "reception=app.example.com;leads=leads.example.com;vox=vox.example.com";
 

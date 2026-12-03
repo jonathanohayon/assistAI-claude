@@ -43,7 +43,7 @@ export function brandValues(site: Site): { brand: string } {
 
 /** The outside effects of a refusal, injectable so tests never alert for real. */
 export const siteEmailDeps = {
-  alert: async (args: { key: string; subject: string; body: string; dedupMs: number }): Promise<unknown> => {
+  alert: async (args: { key: string; subject: string; body: string; dedupMs: number; severity?: "critical" | "warning" }): Promise<unknown> => {
     // Dynamic: lib/alerts.ts imports lib/email.ts, which imports this module.
     const { alertAdmins } = await import("@/lib/alerts");
     return alertAdmins(args);
@@ -106,4 +106,50 @@ export async function siteSenderReady(
 ): Promise<boolean> {
   if (site === "reception") return emailSenderConfigured(env);
   return (await senderForSite(site, () => null, kind, env)) !== null;
+}
+
+/**
+ * Can an account e-mail owed to a visitor of `site` (the sign-up code, a
+ * resent code, a password-reset link) be sent at all? PURE (no log, no alert):
+ * the very test senderForSite refuses on, asked BEFORE any work is done.
+ *   - reception → always true: its sender is EMAIL_FROM, else FROM_DEFAULT
+ *     (lib/email.ts `process.env.EMAIL_FROM ?? FROM_DEFAULT`), never refused;
+ *   - vox / leads → its own sender is set (siteEmailSender, the same function
+ *     senderForSite reads): EMAIL_FROM_VOX / EMAIL_FROM_LEADS.
+ */
+export function siteSignupSenderReady(site: Site, env: Record<string, string | undefined> = process.env): boolean {
+  return site === "reception" || siteEmailSender(site, env) !== null;
+}
+
+/** What the visitor tried when a site without a sender refused it (alert wording only). */
+export type SenderMissingAction = "sign-up" | "verification code resend" | "password reset request";
+
+/**
+ * The admin alert of a refusal by siteSignupSenderReady: ONE per site per
+ * (UTC) day, the same key for a sign-up, a resend and a reset request
+ * (`signup_sender_missing:<site>:<YYYY-MM-DD>`, alertAdmins' ledger dedup),
+ * severity warning. Names the env var to set; never the visitor's address or
+ * IP. Never throws.
+ */
+export async function alertSignupSenderMissing(
+  site: Exclude<Site, "reception">,
+  action: SenderMissingAction,
+  now: Date = new Date(),
+): Promise<void> {
+  const day = now.toISOString().slice(0, 10);
+  siteEmailDeps.log(`[email] ${site} ${action} refused before any write: ${SENDER_VAR[site]} is not set`);
+  try {
+    await siteEmailDeps.alert({
+      key: `signup_sender_missing:${site}:${day}`,
+      subject: `${siteBrand(site)} sign-ups refused: no sender configured`,
+      body:
+        `${site} ${action} attempted but ${SENDER_VAR[site]} is unset. ` +
+        `No ${site} account is created and no code or reset link is sent until it is set ` +
+        `(to a sender on a domain verified in Resend).`,
+      dedupMs: DAY_MS,
+      severity: "warning",
+    });
+  } catch {
+    // Alerting never breaks the caller; the console line above is the trace.
+  }
 }

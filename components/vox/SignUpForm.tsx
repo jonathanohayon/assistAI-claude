@@ -10,16 +10,22 @@ import { useActionState } from "react";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
 
 import { AuthNotice } from "./AuthPanel";
-import type { VoxFormAction, VoxSignUpState } from "./auth-state";
+import { SIGNUP_UNAVAILABLE, type VoxFormAction, type VoxSignUpState } from "./auth-state";
 import { Button } from "./Button";
 import { Field, Input } from "./Field";
 
-export function SignUpForm({ action }: { action: VoxFormAction<VoxSignUpState> }) {
+/** `unavailable`: the page came back from Google with ?notice=signup_unavailable. */
+export function SignUpForm({ action, unavailable = false }: { action: VoxFormAction<VoxSignUpState>; unavailable?: boolean }) {
   const t = useTranslations("Vox");
   const [state, formAction, pending] = useActionState(action, {});
-  const error = state.error ? t(`auth.signUp.errors.${state.error}`, { min: MIN_PASSWORD_LENGTH }) : null;
+  // Sign-ups closed: a calm info line above the form (never the red error
+  // style); the form stays, nothing resubmits on its own.
+  const closed = unavailable || state.error === SIGNUP_UNAVAILABLE;
+  const error =
+    state.error && state.error !== SIGNUP_UNAVAILABLE ? t(`auth.signUp.errors.${state.error}`, { min: MIN_PASSWORD_LENGTH }) : null;
   return (
     <form action={formAction} className="vx-auth__form">
+      {closed ? <AuthNotice tone="info">{t("auth.signUp.unavailable")}</AuthNotice> : null}
       {error ? <AuthNotice tone="error">{error}</AuthNotice> : null}
       <Field id="vx-signup-email" label={t("auth.fields.email")}>
         <Input name="email" type="email" autoComplete="email" required defaultValue={state.email ?? ""} />

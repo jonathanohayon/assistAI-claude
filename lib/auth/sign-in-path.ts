@@ -26,3 +26,12 @@ export function signInPath(site: Site, locale: string): string {
   if (site === "vox") return SIGN_IN_PATH.vox(voxSignInLocale(locale));
   return SIGN_IN_PATH.reception(locale);
 }
+
+/**
+ * The sign-up page path for `site` in `locale`: vox /<fr|en>/inscription,
+ * reception (and leads, no pages of its own yet) /<locale>/signup.
+ */
+export function signUpPath(site: Site, locale: string): string {
+  if (site === "vox") return `/${voxSignInLocale(locale)}${VOX_PATHS.signup}`;
+  return `/${locale}/signup`;
+}
