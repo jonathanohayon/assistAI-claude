@@ -64,6 +64,8 @@ function requestDeps(accounts: Record<string, { id: string; locale: string | nul
       logs.push(ev);
     },
     defer: () => false,
+    // Every site can send its e-mails here (the sender check has its own suite).
+    senderReady: () => true,
     ...over,
   };
   return { deps, sent, issued, logs, lookups, lim };
