@@ -37,6 +37,9 @@ assert.deepEqual(
   [],
   "no /api route reads x-tamara-site",
 );
+// The sealed internal-site stamp (server-action redirects' internal fetch):
+// named, sealed and verified in lib/site-resolve.ts only.
+assert.deepEqual(offenders(/x-tamara-internal-site|internal-site-key/i, ["lib/site-resolve.ts"]), [], "only lib/site-resolve.ts names the internal-site stamp");
 // Nothing in lib/site-resolve.ts logs.
 assert.doesNotMatch(src.get("lib/site-resolve.ts")!, /console\.|logEvent|logger/, "lib/site-resolve.ts never logs");
 // resolveSite never reads X-Forwarded-Host.

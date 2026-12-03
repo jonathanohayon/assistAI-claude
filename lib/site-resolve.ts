@@ -18,7 +18,7 @@
 // An unknown host, a bad secret, a relayed host outside the allow-list, or
 // SITE_HOSTS unset / invalid → "reception" (= today).
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { normalizeHost, parseSiteHosts, siteForHost, siteOrigin, type Site, type SiteHostMap } from "@/lib/sites";
 
@@ -87,6 +87,8 @@ const RECEPTION = (map: SiteHostMap | null): ResolvedSite => ({
 export function resolveSite(headers: HeaderBag, env: SiteEnv = process.env): ResolvedSite {
   const map = siteHostMap(env);
   if (!map) return { site: "reception", origin: null, host: null };
+  const carried = internalSiteHost(headers, map);
+  if (carried) return carried;
   const relay = relayState(headers, env);
   if (relay === "invalid") return RECEPTION(map);
   const raw = relay === "valid" ? headers.get(RELAY_HOST) : headers.get("host");
@@ -113,4 +115,52 @@ export function isRelayed(headers: HeaderBag, env: SiteEnv = process.env): boole
 export function relayedClientIp(headers: HeaderBag, env: SiteEnv = process.env): string | null {
   if (relayState(headers, env) !== "valid") return null;
   return headers.get(RELAY_CLIENT_IP)?.trim() || null;
+}
+
+// ─── The site carried on Next's INTERNAL fetches ────────────────────────
+// After a server action redirects, Next fetches the target page itself at
+// its private origin (http://localhost:<port>, __NEXT_PRIVATE_ORIGIN) with
+// the action request's headers (app-render/action-handler.js
+// createRedirectRenderResult). Its Host is then the internal one, so a vox
+// request would resolve as reception and the action would answer with
+// reception's page. The proxy therefore stamps every request it forwards
+// with the host it resolved, SEALED (HMAC-SHA256 under a random key born in
+// this process): Next forwards the stamp on its internal fetch and
+// resolveSite honours it first. The key never leaves the process and the
+// stamp is a request header only (the proxy drops any incoming one before
+// stamping; it is never echoed in a response), so an outside request cannot
+// imitate it: a missing, malformed or wrongly sealed stamp is ignored.
+const INTERNAL_SITE = "x-tamara-internal-site";
+const KEY_SLOT = Symbol.for("tamara.internal-site-key");
+
+/** One key per process, shared by every bundle that loads this module. */
+function internalKey(): Buffer {
+  const g = globalThis as unknown as Record<symbol, Buffer | undefined>;
+  return (g[KEY_SLOT] ??= randomBytes(32));
+}
+
+const seal = (host: string) => createHmac("sha256", internalKey()).update(host, "utf8").digest();
+
+/** The verified carried host as a ResolvedSite, or null (absent / invalid / not allow-listed). */
+function internalSiteHost(headers: HeaderBag, map: SiteHostMap): ResolvedSite | null {
+  const raw = headers.get(INTERNAL_SITE);
+  if (!raw) return null;
+  const [host, mac, ...extra] = raw.split("~");
+  if (!host || !mac || extra.length) return null;
+  const given = Buffer.from(mac, "base64url");
+  const want = seal(host);
+  if (given.length !== want.length || !timingSafeEqual(given, want)) return null;
+  const site = siteForHost(host, map);
+  if (!site) return null;
+  return { site, origin: siteOrigin(site, map), host: normalizeHost(host) };
+}
+
+/**
+ * proxy.ts, on the headers it forwards: drops any incoming stamp, then
+ * stamps the host this request resolved to (none for an unknown host or
+ * SITE_HOSTS unset).
+ */
+export function stampInternalSite(headers: Headers, resolved: ResolvedSite): void {
+  headers.delete(INTERNAL_SITE);
+  if (resolved.host) headers.set(INTERNAL_SITE, `${resolved.host}~${seal(resolved.host).toString("base64url")}`);
 }

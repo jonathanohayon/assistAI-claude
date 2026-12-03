@@ -9,7 +9,7 @@ import { siteOrigin, type Site } from "./lib/sites";
 import { MOVED_OFFERS, movedDoorSignupUrl, movedOffReception, siteOpen, sitesLive, type MovedOffer } from "./lib/sites-live";
 import { VOX_PAGE_HEADERS } from "./lib/vox-headers";
 import { isServedFilePath } from "./lib/public-files";
-import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, type ResolvedSite } from "./lib/site-resolve";
+import { isRelayed, resolveSite, siteHostMap, SITE_REQUEST_HEADER, stampInternalSite, type ResolvedSite } from "./lib/site-resolve";
 
 const intlMiddleware = createMiddleware(routing);
 // SITE3: Vox Tamara speaks French and English only (Hebrew later): its
@@ -95,11 +95,20 @@ function downstreamHeaders(request: NextRequest, resolved: ResolvedSite): Header
   const headers = new Headers(request.headers);
   headers.delete(SITE_REQUEST_HEADER);
   headers.set(SITE_REQUEST_HEADER, resolved.site);
+  carrySite(headers, resolved);
   if (resolved.host) {
     headers.set("x-forwarded-host", resolved.host);
     headers.set("x-forwarded-proto", "https");
   }
   return headers;
+}
+
+// The resolved host, sealed, rides on every forwarded request, so Next's own
+// internal fetch after a server-action redirect (to its private origin,
+// http://localhost:<port>) resolves to the SAME site, never to reception
+// (lib/site-resolve.ts stampInternalSite).
+function carrySite(headers: Headers, resolved: ResolvedSite): void {
+  stampInternalSite(headers, resolved);
 }
 
 // ─── SITE5: host routing ────────────────────────────────────────────────
@@ -246,11 +255,18 @@ export default async function middleware(request: NextRequest) {
   const response = await renewSession(request, () => downstreamHeaders(request, resolveSite(request.headers)), route(request));
   if (resolveSite(request.headers).site === "vox") {
     for (const [k, v] of Object.entries(VOX_PAGE_HEADERS)) response.headers.set(k, v);
+    dropIntlLink(response);
   }
   if (isResetPagePath(request.nextUrl.pathname)) {
     for (const [k, v] of Object.entries(RESET_PAGE_HEADERS)) response.headers.set(k, v);
   }
   return response;
+}
+
+// next-intl's `Link` header lists the hreflang alternates of the RECEPTION
+// locales: a vox response never carries it (rewrite, redirect, 404, any).
+function dropIntlLink(response: Response): void {
+  response.headers.delete("link");
 }
 
 function route(request: NextRequest): NextResponse {
