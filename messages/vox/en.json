@@ -624,7 +624,9 @@
         "empty": {
           "title": "No agent connected",
           "body": "Connect your agent: it gets a voice and a phone number. The help explains what your agent must accept.",
-          "help": "Read the help"
+          "help": "Read the help",
+          "bodyNoNumbers": "Connect your agent now. Numbers open soon: you will give it its number from My agents. The help explains what your agent must accept.",
+          "bodyClosed": "Your agent will connect here: it will get a voice and a phone number. The help explains what your agent must accept."
         },
         "deleted": "{name} is deleted. The number stays on your account.",
         "deletedReleased": "{name} is deleted. Its number is released.",
@@ -833,6 +835,26 @@
             "generic": "Assigning the number failed. Try again."
           }
         }
+      }
+    },
+    "status": {
+      "notFound": {
+        "title": "Page not found · Vox Tamara",
+        "label": "Not found",
+        "h1": "This page does not exist",
+        "lede": "The address may be mistyped, or the page is no longer here.",
+        "home": "Back to the home page",
+        "help": "Read the help",
+        "signIn": "Sign in"
+      },
+      "error": {
+        "title": "Error · Vox Tamara",
+        "label": "Error",
+        "h1": "This page could not be shown",
+        "lede": "Something went wrong on our side. Try again in a moment.",
+        "retry": "Try again",
+        "home": "Back to the home page",
+        "help": "Read the help"
       }
     }
   }
