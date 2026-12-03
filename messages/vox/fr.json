@@ -872,15 +872,15 @@
           "emptyBody": "Le premier agent est inclus dans votre offre.",
           "open": "Mes agents"
         },
-        "invoices": {
-          "title": "Factures",
-          "label": "Vos factures",
+        "payments": {
+          "title": "Paiements",
+          "label": "Vos paiements",
           "head": {
             "key": "Date",
             "value": "Montant",
             "meta": "Période"
           },
-          "empty": "Aucune facture pour le moment.",
+          "empty": "Aucun paiement pour le moment.",
           "monthly": "mensuelle",
           "annual": "annuelle"
         }

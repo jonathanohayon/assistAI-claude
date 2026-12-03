@@ -14,7 +14,12 @@
 //      price, the total = base + (n − 1) × extra;
 //   6. the activation line = DashboardBilling.checkoutClosed (V2's pin);
 //   7. overage: V2's rule over V2's boolean (PRODUCT_ORDERS);
-//   8. invoices: the stored paid orders read-only, else "Aucune facture";
+//   8. payments: the stored paid orders read-only, else "Aucun paiement";
+//  10. the activation line only for a trial (running or over) or an expired
+//      plan, never for an active one;
+//  11. the included agent = the server's first connector (lib/connectors/
+//      first-connector.ts), the same pick as the delete lock, on shuffled
+//      rows with a created_at tie and an older soft-deleted row.
 //   9. the account tabs: Facturation current here, Mes agents on the list.
 // Mock data only (+33 1 00 00 00 0x), no DB, no network.
 // Run with:  npx tsx scripts/tests/vox-billing.test.ts
@@ -31,7 +36,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { renderBillingPage } from "../../app/vox-site/[locale]/compte/billing-render";
 import type { VoxBillingDeps } from "../../app/vox-site/[locale]/compte/billing-source";
 import { renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
-import { voxAgentPrices, voxPlanState, type VoxBillingAccount, type VoxInvoice } from "../../components/vox/billing";
+import { firstConnectorId, type FirstConnectorRow } from "../../lib/connectors/first-connector";
+import { voxAgentPrices, voxPlanState, type VoxBillingAccount, type VoxPayment } from "../../components/vox/billing";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { formatVoxMoney, voxPricing, type VoxPricing } from "../../components/vox/pricing";
@@ -91,7 +97,7 @@ function pageOf(connectors: ConnectorView[], inTrial = false): ConnectorsPageVie
 
 const TRIAL: VoxBillingAccount = { subscriptionStatus: "trialing", trialEndsAt: new Date(NOW.getTime() + 5 * DAY - 60 * 60 * 1000).toISOString(), paidUntil: null, role: "user" };
 const PAID: VoxBillingAccount = { subscriptionStatus: "active", trialEndsAt: null, paidUntil: "2027-01-02T10:00:00.000Z", role: "user" };
-const INVOICES: VoxInvoice[] = [
+const PAYMENTS: VoxPayment[] = [
   { id: uuid(), paidAt: "2026-12-02T10:00:00.000Z", createdAt: "2026-12-02T09:59:00.000Z", amount: 87, currency: "EUR", period: "monthly" },
   { id: uuid(), paidAt: "2026-11-02T10:00:00.000Z", createdAt: "2026-11-02T09:59:00.000Z", amount: 68.5, currency: "EUR", period: "monthly" },
 ];
@@ -106,19 +112,24 @@ type O = {
   seconds?: number;
   connectors?: ConnectorView[];
   pricing?: VoxPricing | null;
-  invoices?: VoxInvoice[];
+  payments?: VoxPayment[];
+  rows?: FirstConnectorRow[];
   env?: Record<string, string | undefined>;
 };
 function deps(o: O = {}): VoxBillingDeps {
   const account = o.account === undefined ? PAID : o.account;
+  const list = o.connectors ?? THREE();
+  o = { ...o, connectors: list };
   return {
     userId: async () => (o.userId === undefined ? "user-mock" : o.userId),
     isAdmin: async () => false,
-    loadPage: async () => pageOf(o.connectors ?? THREE(), account?.subscriptionStatus === "trialing"),
+    loadPage: async () => pageOf(list, account?.subscriptionStatus === "trialing"),
     env: o.env ?? PROD,
     loadAccount: async () => account,
     trialSecondsUsed: async () => o.seconds ?? 0,
-    loadInvoices: async () => o.invoices ?? [],
+    loadPayments: async () => o.payments ?? [],
+    // Default: the list's order is the rows' age (oldest first), as the server lists them.
+    loadConnectorRows: async () => o.rows ?? (o.connectors ?? []).map((c, i) => ({ id: c.id, createdAt: new Date(NOW.getTime() - (100 - i) * DAY) })),
     loadPricing: async () => (o.pricing === undefined ? pricingOf() : o.pricing),
     now: () => NOW,
   };
@@ -167,7 +178,7 @@ async function main() {
     const money = (v: number) => norm(formatVoxMoney(v, l));
     const d = pricingOf();
 
-    const paid = await page(l, deps({ invoices: INVOICES }));
+    const paid = await page(l, deps({ payments: PAYMENTS }));
     const trial = await page(l, deps({ account: TRIAL, seconds: 1800, connectors: [conn()] }));
     const empty = await page(l, deps({ connectors: [] }));
     const all = [paid, trial, empty];
@@ -184,7 +195,21 @@ async function main() {
     // ── 6. The activation line: DashboardBilling.checkoutClosed ──────────────
     const today = JSON.parse(readFileSync(path.join(ROOT, `messages/${l}.json`), "utf8")).DashboardBilling.checkoutClosed;
     assert.equal(V.activate.text, today);
-    for (const html of all) assert.ok(text(html).includes(today), `${l}: the checkoutClosed line is on the page`);
+    for (const html of [trial]) assert.ok(text(html).includes(today), `${l}: the checkoutClosed line is on the trial page`);
+    for (const html of [paid, empty]) assert.ok(!text(html).includes(today) && !html.includes("data-activate"), `${l}: an ACTIVE account sees no activation line`);
+    const activation: [VoxBillingAccount, boolean][] = [
+      [TRIAL, true],
+      [{ ...TRIAL, trialEndsAt: new Date(NOW.getTime() - DAY).toISOString() }, true],
+      [{ ...TRIAL, subscriptionStatus: "trial_paused" }, true],
+      [{ ...PAID, subscriptionStatus: "expired" }, true],
+      [PAID, false],
+      [{ ...PAID, paidUntil: null }, false],
+      [{ ...PAID, subscriptionStatus: "weird" }, false],
+    ];
+    for (const [account, shows] of activation) {
+      const tx = text(await page(l, deps({ account })));
+      assert.equal(tx.includes(today), shows, `${l}: ${account.subscriptionStatus}${account.trialEndsAt && account.trialEndsAt < NOW.toISOString() ? " (ended)" : ""} → activation line ${shows ? "shown" : "hidden"}`);
+    }
 
     // ── 3. Amounts from the catalogue, monthly only, none invented ───────────
     const tp = text(paid);
@@ -193,7 +218,7 @@ async function main() {
     assert.ok(tp.includes(`${B.agents.total} ${money(total3)}`), `${l}: total for 3 agents = base + 2 × extra`);
     const annual = defaultProductCatalogue().connect.EUR.annual;
     if (annual != null) assert.ok(!tp.includes(money(annual)), `${l}: no yearly amount`);
-    const allowed = new Set([d.base, d.extra, total3, ...INVOICES.map((i) => i.amount)].map(money));
+    const allowed = new Set([d.base, d.extra, total3, ...PAYMENTS.map((i) => i.amount)].map(money));
     for (const a of amounts(tp)) assert.ok(allowed.has(a), `${l}: amount ${a} comes from the catalogue or a stored paid order`);
     // Mutation: change the catalogue row → the page follows; the defaults vanish.
     const cat = defaultProductCatalogue();
@@ -254,14 +279,15 @@ async function main() {
     const admin = text(await page(l, deps({ env: { ...PROD, PRODUCT_ORDERS: "admin" } })));
     assert.ok(admin.includes(V.pricing.overageClosed), `${l}: PRODUCT_ORDERS=admin counts as off (V2's boolean)`);
 
-    // ── 8. Invoices ──────────────────────────────────────────────────────────
-    assert.match(paid, /data-invoices="list"/);
-    for (const i of INVOICES) assert.ok(tp.includes(money(i.amount)), `${l}: stored paid order ${i.amount} listed`);
+    // ── 8. Payments ──────────────────────────────────────────────────────────
+    assert.match(paid, /data-payments="list"/);
+    for (const i of PAYMENTS) assert.ok(tp.includes(money(i.amount)), `${l}: stored paid order ${i.amount} listed`);
     for (const html of [trial, empty]) {
-      assert.match(html, /data-invoices="empty"/);
-      assert.ok(text(html).includes(B.invoices.empty), `${l}: no invoices → "${B.invoices.empty}"`);
+      assert.match(html, /data-payments="empty"/);
+      assert.ok(text(html).includes(B.payments.empty), `${l}: no payments → "${B.payments.empty}"`);
+      assert.ok(text(html).includes(B.payments.title) && !/factur|invoice/i.test(text(html.slice(html.indexOf("data-payments=")))), `${l}: "${B.payments.title}", never "invoice" (no invoice document exists)`);
     }
-    const ils = text(await page(l, deps({ invoices: [{ ...INVOICES[0], amount: 199, currency: "ILS" }] })));
+    const ils = text(await page(l, deps({ payments: [{ ...PAYMENTS[0], amount: 199, currency: "ILS" }] })));
     assert.ok(ils.includes("199") && /₪|ILS/.test(ils), `${l}: an order keeps its own stored currency`);
 
     // ── 9. The account tabs ──────────────────────────────────────────────────
@@ -270,13 +296,65 @@ async function main() {
     assert.match(agents, current(voxHref(l, "agents")), `${l}: Mes agents is the current tab on the list`);
     assert.ok(agents.includes(`href="${voxHref(l, "billing")}"`), `${l}: the list links to Facturation`);
   }
-  console.log("  ✓ pages: no pay control, catalogue amounts only (mutated), trial/paid states, 0/1/3 agents, checkoutClosed pin, overage rule, invoices, tabs");
+  console.log("  ✓ pages: no pay control, catalogue amounts only (mutated), trial/paid states, 0/1/3 agents, checkoutClosed pin, overage rule, payments, tabs");
+
+  // ── 11. The included agent = the delete lock's first connector ───────────
+  // ids differ in an EARLY hex digit (tie on created_at), plus an older
+  // soft-deleted row, and created_at as Date AND as ISO strings with offsets
+  // whose string order is NOT their time order.
+  const T0 = new Date("2026-11-02T10:00:00.000Z");
+  const ROWS: FirstConnectorRow[] = [
+    { id: "0aaaaaaa-0000-4000-8000-000000000001", createdAt: new Date(T0.getTime() - 30 * DAY), deletedAt: new Date(T0.getTime() - DAY) }, // oldest, deleted
+    { id: "b1000000-0000-4000-8000-000000000002", createdAt: T0 }, // tie, later id
+    { id: "a9000000-0000-4000-8000-000000000003", createdAt: T0 }, // tie, earlier id → FIRST
+    { id: "c0000000-0000-4000-8000-000000000004", createdAt: "2026-11-02T11:30:00+02:00" }, // 09:30Z: older than T0 by time, later by string
+    { id: "d0000000-0000-4000-8000-000000000005", createdAt: "2026-12-01T09:00:00.000Z" },
+  ];
+  // The reference: the lock's SQL (WHERE deleted_at IS NULL ORDER BY created_at, id), done by hand.
+  const sqlFirst = (rows: FirstConnectorRow[]) =>
+    rows
+      .filter((r) => r.deletedAt == null)
+      .map((r) => ({ id: r.id, t: new Date(r.createdAt).getTime() }))
+      .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]?.id ?? null;
+  assert.equal(sqlFirst(ROWS), "c0000000-0000-4000-8000-000000000004", "reference: the +02:00 row is the oldest live one");
+  const TIE: FirstConnectorRow[] = ROWS.filter((r) => !String(r.id).startsWith("c"));
+  assert.equal(sqlFirst(TIE), "a9000000-0000-4000-8000-000000000003", "reference: on a created_at tie, the smaller id");
+  let seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const shuffle = <X,>(xs: X[]) => xs.map((x) => [rand(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+  for (let k = 0; k < 40; k++) {
+    for (const set of [ROWS, TIE]) {
+      const rows = shuffle(set);
+      const lockPick = firstConnectorId(rows);
+      assert.equal(lockPick, sqlFirst(rows), `shuffle ${k}: the helper = the lock's SQL order`);
+      // The billing page, fed the SAME rows and a shuffled list of the live agents.
+      const cards = shuffle(rows.filter((r) => r.deletedAt == null).map((r) => conn({ id: r.id, name: `agent-${r.id.slice(0, 2)}` })));
+      const html = text(await page("fr", deps({ connectors: cards, rows })));
+      const included = VOX_MESSAGES.fr.Vox.account.billing.agents.included;
+      assert.ok(html.includes(`agent-${lockPick!.slice(0, 2)} ${included}`), `shuffle ${k}: the page's included agent is the lock's first (${lockPick})`);
+      assert.equal(html.split(included).length - 1, 1, `shuffle ${k}: exactly one included agent`);
+    }
+  }
+  assert.equal(firstConnectorId([]), null);
+  assert.equal(firstConnectorId([ROWS[0]]), null, "only a deleted row → none");
+  // The lock and the page call the ONE helper; no localeCompare in it.
+  const src = (p: string) => readFileSync(path.join(ROOT, p), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  assert.match(src("lib/connectors/write.ts"), /firstConnectorId\(rows\) === id/, "the delete lock picks with firstConnectorId");
+  assert.match(src("lib/connectors/write.ts"), /connectorDeletable\(\{ derived: false, index: first \? 0 : /, "the 409 first_connector_active decision reads that pick");
+  assert.match(src("app/vox-site/[locale]/compte/billing-source.ts"), /firstConnectorId\(rows\)/, "the billing page picks with firstConnectorId");
+  assert.doesNotMatch(src("lib/connectors/first-connector.ts"), /localeCompare|toISOString|String\(/, "plain code-unit id compare and time values only");
+  // No connector row (the derived legacy card only) → the first card is the included one.
+  const legacy = text(await page("fr", deps({ connectors: [conn({ id: "legacy", derived: true, name: "" })], rows: [] })));
+  assert.ok(legacy.includes(`${VOX_MESSAGES.fr.Vox.account.agents.defaultName} ${VOX_MESSAGES.fr.Vox.account.billing.agents.included}`), "legacy card only → included");
+  console.log("  ✓ included agent = the lock's first connector (40 shuffles, tie, soft-deleted, offsets)");
 
   // ── Pure view ─────────────────────────────────────────────────────────────
   const d = pricingOf();
-  assert.deepEqual(voxAgentPrices([], d), { rows: [], total: null });
-  const many = voxAgentPrices(Array.from({ length: 5 }, (_, i) => ({ id: String(i), name: `a${i}` }) as never), d);
+  assert.deepEqual(voxAgentPrices([], d, null), { rows: [], total: null });
+  const five = Array.from({ length: 5 }, (_, i) => ({ id: String(i), name: `a${i}` }) as never);
+  const many = voxAgentPrices(five, d, null);
   assert.deepEqual(many.rows.map((r) => r.monthly), [0, d.extra, d.extra, d.extra, d.extra]);
+  assert.deepEqual(voxAgentPrices(five, d, "3").rows.map((r) => r.included), [false, false, false, true, false], "the included one is the server's first, wherever it sits");
   assert.equal(many.total, d.base + 4 * d.extra);
   assert.deepEqual(voxPlanState(TRIAL, 0, NOW), { kind: "trial", daysLeft: 5, minutesLeft: TRIAL_SECONDS_LIMIT / 60, endsAt: TRIAL.trialEndsAt });
   assert.equal((voxPlanState(TRIAL, TRIAL_SECONDS_LIMIT - 59, NOW) as { minutesLeft: number }).minutesLeft, 0, "less than a minute left reads 0");

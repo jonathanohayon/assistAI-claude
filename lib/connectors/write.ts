@@ -27,6 +27,7 @@ import { db } from "@/lib/db";
 import { agentConfigs, connectors, phoneNumbers, users } from "@/lib/db/schema";
 import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
 import { sealForStorage } from "@/lib/crypto/secret-box";
+import { firstConnectorId } from "@/lib/connectors/first-connector";
 import { isTamaravoxNumber, type VoxCheck } from "@/lib/connectors/tamaravox-numbers";
 import { logEvent } from "@/lib/logger";
 import { connectorEngineLanguageRefusal } from "@/lib/engine-language-save";
@@ -589,7 +590,7 @@ export async function deleteConnector(a: ConnectorActor, id: string): Promise<Wr
       const account = await lockAccount(tx, a.userId);
       if (!account) refuse(404, { error: "not_found" });
       const rows = await tx
-        .select({ id: connectors.id, phoneNumberId: connectors.phoneNumberId })
+        .select({ id: connectors.id, phoneNumberId: connectors.phoneNumberId, createdAt: connectors.createdAt })
         .from(connectors)
         .where(live(a.userId))
         .orderBy(connectors.createdAt, connectors.id);
@@ -601,7 +602,9 @@ export async function deleteConnector(a: ConnectorActor, id: string): Promise<Wr
         accountIsAdmin,
         clientAgentEnabled(clientAgentMode(), accountIsAdmin),
       );
-      if (!connectorDeletable({ derived: false, index, productActive })) refuse(409, { error: "first_connector_active" });
+      // The first connector: the ONE pick (lib/connectors/first-connector.ts), the same as the vox billing page's included agent.
+      const first = firstConnectorId(rows) === id;
+      if (!connectorDeletable({ derived: false, index: first ? 0 : Math.max(1, index), productActive })) refuse(409, { error: "first_connector_active" });
       phoneNumberId = rows[index].phoneNumberId;
       const now = new Date();
       await tx

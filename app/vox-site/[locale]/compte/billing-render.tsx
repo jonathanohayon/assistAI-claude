@@ -10,7 +10,7 @@
 // orders when the server has any.
 import { AccountNav } from "@/components/vox/AccountNav";
 import { agentName } from "@/components/vox/AgentList";
-import { formatInvoiceAmount, voxAgentPrices, voxDay, type VoxPlanState } from "@/components/vox/billing";
+import { formatPaymentAmount, voxAgentPrices, voxDay, voxShowsActivation, type VoxPlanState } from "@/components/vox/billing";
 import { TextLink } from "@/components/vox/Button";
 import { EmptyState } from "@/components/vox/EmptyState";
 import { voxT } from "@/components/vox/i18n";
@@ -106,7 +106,7 @@ function AgentPrices({ data, locale, t }: { data: VoxBillingData; locale: VoxLoc
     );
   }
   const money = (v: number) => formatVoxMoney(v, locale);
-  const prices = voxAgentPrices(agents, p);
+  const prices = voxAgentPrices(agents, p, data.firstConnectorId);
   const rows = prices.rows.map((r) => ({
     key: agentName(r.agent, t),
     value: r.included ? t(`${B}.included`) : money(r.monthly),
@@ -121,21 +121,21 @@ function AgentPrices({ data, locale, t }: { data: VoxBillingData; locale: VoxLoc
   );
 }
 
-function Invoices({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
-  const B = "account.billing.invoices";
+function Payments({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
+  const B = "account.billing.payments";
   const period = (v: string) => (v === "monthly" || v === "annual" ? t(`${B}.${v}`) : v);
   return (
-    <div className="vx-account" data-invoices={data.invoices.length ? "list" : "empty"}>
+    <div className="vx-account" data-payments={data.payments.length ? "list" : "empty"}>
       <div className="vx-account__bar">
         <h2 className="vx-account__title">{t(`${B}.title`)}</h2>
       </div>
-      {data.invoices.length ? (
+      {data.payments.length ? (
         <SpecTable
           label={t(`${B}.label`)}
           head={{ key: t(`${B}.head.key`), value: t(`${B}.head.value`), meta: t(`${B}.head.meta`) }}
-          rows={data.invoices.map((i) => ({
+          rows={data.payments.map((i) => ({
             key: voxDay(i.paidAt ?? i.createdAt, locale),
-            value: <span dir="ltr">{formatInvoiceAmount(i.amount, i.currency, locale)}</span>,
+            value: <span dir="ltr">{formatPaymentAmount(i.amount, i.currency, locale)}</span>,
             meta: period(i.period),
           }))}
         />
@@ -159,12 +159,15 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
           <PlanPanel plan={data.plan} locale={l} t={t} />
           <IncludedPanel data={data} locale={l} t={t} />
           <AgentPrices data={data} locale={l} t={t} />
-          {/* Online payment is closed: today's billing words (DashboardBilling.checkoutClosed, pinned by V2). */}
-          <div className="vx-activate vx-billing__activate" data-activate>
-            <p className="vx-note">{t("activate.text")}</p>
-            {supportLink(t)}
-          </div>
-          <Invoices data={data} locale={l} t={t} />
+          {/* Online payment is closed: today's billing words (DashboardBilling.checkoutClosed, pinned by V2),
+              only for an account that has a plan to activate (VP: trial or expired; an active one sees its dates). */}
+          {voxShowsActivation(data.plan) ? (
+            <div className="vx-activate vx-billing__activate" data-activate>
+              <p className="vx-note">{t("activate.text")}</p>
+              {supportLink(t)}
+            </div>
+          ) : null}
+          <Payments data={data} locale={l} t={t} />
         </div>
       </div>
     </>

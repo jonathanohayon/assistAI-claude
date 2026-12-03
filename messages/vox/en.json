@@ -872,15 +872,15 @@
           "emptyBody": "The first agent is included in your plan.",
           "open": "My agents"
         },
-        "invoices": {
-          "title": "Invoices",
-          "label": "Your invoices",
+        "payments": {
+          "title": "Payments",
+          "label": "Your payments",
           "head": {
             "key": "Date",
             "value": "Amount",
             "meta": "Period"
           },
-          "empty": "No invoices yet.",
+          "empty": "No payments yet.",
           "monthly": "monthly",
           "annual": "yearly"
         }

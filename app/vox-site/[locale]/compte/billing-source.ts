@@ -11,10 +11,11 @@
 //   - the connectors page (./account-source) and the catalogue row
 //     (../pricing-source).
 // PRODUCT_ORDERS reaches the page only as V2's boolean (voxOrdersOn).
-import { voxPlanState, type VoxBillingAccount, type VoxInvoice, type VoxPlanState } from "@/components/vox/billing";
+import { voxPlanState, type VoxBillingAccount, type VoxPayment, type VoxPlanState } from "@/components/vox/billing";
 import type { VoxLocale } from "@/components/vox/locales";
 import type { VoxPricing } from "@/components/vox/pricing";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { firstConnectorId, type FirstConnectorRow } from "@/lib/connectors/first-connector";
 import { redirect } from "next/navigation";
 
 import { loadVoxPricing, voxOrdersOn } from "../pricing-source";
@@ -23,14 +24,16 @@ import { defaultVoxAccountDeps, loadVoxAccount, type VoxAccountData, type VoxAcc
 export type VoxBillingDeps = VoxAccountDeps & {
   loadAccount: (userId: string) => Promise<VoxBillingAccount | null>;
   trialSecondsUsed: (userId: string) => Promise<number>;
-  loadInvoices: (userId: string) => Promise<VoxInvoice[]>;
+  loadPayments: (userId: string) => Promise<VoxPayment[]>;
+  /** The account's connector rows (id, created_at, deleted_at): the input of firstConnectorId. */
+  loadConnectorRows: (userId: string) => Promise<FirstConnectorRow[]>;
   loadPricing: () => Promise<VoxPricing | null>;
   now: () => Date;
 };
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
-  const [account, { db }, { users, paymentOrders }, { and, desc, eq }, { signupTrialSecondsUsed }] = await Promise.all([
+  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsed }] = await Promise.all([
     defaultVoxAccountDeps(),
     import("@/lib/db"),
     import("@/lib/db/schema"),
@@ -54,7 +57,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
       };
     },
     trialSecondsUsed: signupTrialSecondsUsed,
-    loadInvoices: async (userId) => {
+    loadPayments: async (userId) => {
       const rows = await db
         .select({
           id: paymentOrders.id,
@@ -70,6 +73,9 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         .limit(50);
       return rows.map((r) => ({ ...r, paidAt: r.paidAt ? r.paidAt.toISOString() : null, createdAt: r.createdAt.toISOString() }));
     },
+    // The rows the delete lock reads (soft-deleted included: firstConnectorId skips them itself).
+    loadConnectorRows: (userId) =>
+      db.select({ id: connectors.id, createdAt: connectors.createdAt, deletedAt: connectors.deletedAt }).from(connectors).where(eq(connectors.userId, userId)),
     loadPricing: () => loadVoxPricing(),
     now: () => new Date(),
   };
@@ -80,7 +86,9 @@ export type VoxBillingData = {
   plan: VoxPlanState;
   pricing: VoxPricing | null;
   ordersOn: boolean;
-  invoices: VoxInvoice[];
+  payments: VoxPayment[];
+  /** The included agent: the server's first connector (firstConnectorId), null with no connector row. */
+  firstConnectorId: string | null;
 };
 
 /** Session → account row, trial count, connectors, catalogue, paid orders. A vanished account: back to sign-in. */
@@ -90,10 +98,11 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
   if (!row) redirect(SIGN_IN_PATH.vox(locale));
   // The trial count is read only while the trial gate could apply (as the gate does).
   const inTrial = row.subscriptionStatus === "trialing" || row.subscriptionStatus === "trial_paused";
-  const [seconds, pricing, invoices] = await Promise.all([
+  const [seconds, pricing, payments, rows] = await Promise.all([
     inTrial ? deps.trialSecondsUsed(account.userId) : 0,
     deps.loadPricing(),
-    deps.loadInvoices(account.userId),
+    deps.loadPayments(account.userId),
+    deps.loadConnectorRows(account.userId),
   ]);
-  return { account, plan: voxPlanState(row, seconds, deps.now()), pricing, ordersOn: voxOrdersOn(deps.env), invoices };
+  return { account, plan: voxPlanState(row, seconds, deps.now()), pricing, ordersOn: voxOrdersOn(deps.env), payments, firstConnectorId: firstConnectorId(rows) };
 }

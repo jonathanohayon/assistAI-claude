@@ -2,7 +2,7 @@
 // from what the server read (the account row, the trial gate's own count, the
 // connectors page, the catalogue row, the paid orders). It holds no amount of
 // its own: every price comes from components/vox/pricing.ts (the catalogue
-// row in force), every invoice amount from a paid order the server stored.
+// row in force), every payment amount from a paid order the server stored.
 //
 // Read-only while online payment is closed: nothing here leads to a payment.
 import { TRIAL_SECONDS_LIMIT, siteTrialTerms, trialExhaustionCause } from "@/lib/trial";
@@ -20,7 +20,7 @@ export type VoxBillingAccount = {
 };
 
 /** A paid order the server stored (payment_orders, status "paid"). */
-export type VoxInvoice = {
+export type VoxPayment = {
   id: string;
   paidAt: string | null;
   createdAt: string;
@@ -62,6 +62,11 @@ export function voxPlanState(account: VoxBillingAccount, trialSecondsUsed: numbe
   return { kind: "check" };
 }
 
+/** The activation line shows for a trial (running or over) and an expired plan; never for an active one (VP). */
+export function voxShowsActivation(plan: VoxPlanState): boolean {
+  return plan.kind === "trial" || plan.kind === "trial_over" || plan.kind === "expired";
+}
+
 export type VoxAgentPriceRow = { id: string; agent: VoxAgent; included: boolean; monthly: number };
 
 export type VoxAgentPrices = {
@@ -70,10 +75,18 @@ export type VoxAgentPrices = {
   total: number | null;
 };
 
-/** Each agent's monthly price: the first included, the others at the extra price. */
-export function voxAgentPrices(agents: readonly VoxAgent[], pricing: VoxPricing): VoxAgentPrices {
+/**
+ * Each agent's monthly price: the included one, the others at the extra price.
+ * The included agent is the server's FIRST connector (lib/connectors/
+ * first-connector.ts firstConnectorId: the oldest live row, the one the delete
+ * lock protects), passed as `firstId`. null (no connector row: the derived
+ * legacy card only) → the first card of the list.
+ */
+export function voxAgentPrices(agents: readonly VoxAgent[], pricing: VoxPricing, firstId: string | null): VoxAgentPrices {
+  const firstAt = firstId === null ? -1 : agents.findIndex((a) => a.id === firstId);
+  const includedAt = firstAt >= 0 ? firstAt : 0;
   const rows = agents.map((agent, i) => {
-    const included = i < pricing.included;
+    const included = pricing.included > 0 && i === includedAt;
     return { id: agent.id, agent, included, monthly: included ? 0 : pricing.extra };
   });
   const extras = Math.max(0, agents.length - pricing.included);
@@ -84,8 +97,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const NUMBER_LOCALE: Record<VoxLocale, string> = { fr: "fr-FR", en: "en-IE" };
 
-/** An invoice amount in its own stored currency (an order may be in ILS). */
-export function formatInvoiceAmount(amount: number, currency: string, locale: VoxLocale): string {
+/** An payment amount in its own stored currency (an order may be in ILS). */
+export function formatPaymentAmount(amount: number, currency: string, locale: VoxLocale): string {
   const whole = Number.isInteger(amount);
   try {
     return new Intl.NumberFormat(NUMBER_LOCALE[locale], {
