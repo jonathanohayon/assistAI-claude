@@ -36,6 +36,9 @@ export const ADMIN_USER_FIELDS = [
   // Returned resolved ("reception" for NULL), read-only here: writes go
   // through PUT /api/dashboard/account?asUserId=.
   "door",
+  // G2: the stored IANA zone, raw (null = Asia/Jerusalem). Writes: PATCH
+  // /api/admin/users/[userId] { timeZone } (admin only).
+  "timeZone",
   "createdAt",
 ] as const satisfies readonly (keyof UserRow)[];
 

@@ -30,7 +30,8 @@ import { bookingHoursApplies, bookingHoursMode, type BookingHoursMode } from "@/
 import { LIST_DATES_HORIZON_DAYS, type SlotWindow } from "@/lib/calendar-conflict";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
-import { JERUSALEM_TZ, zonedToday } from "@/lib/tz";
+import { accountTimeZone } from "@/lib/account-timezone";
+import { JERUSALEM_TZ, zonedToUTCISO, zonedToday } from "@/lib/tz";
 
 export interface BookingAccount {
   role: string;
@@ -56,9 +57,26 @@ export const bookingHoursDeps = {
   loadAccount: (userId: string) => loadAccount(userId),
   alert: (args: Parameters<typeof alertAdmins>[0]) => alertAdmins(args),
   now: () => Date.now(),
-  /** The account's zone. G2 replaces this with the account's own setting. */
-  timeZone: (): string => JERUSALEM_TZ,
 };
+
+/**
+ * G2: the zone of a resolved calendar caller (its stored users.time_zone, read
+ * with its Google clients). NULL / absent = Asia/Jerusalem; an invalid stored
+ * value = Asia/Jerusalem + one admin alert per account per day. Never throws.
+ */
+export function callerTimeZone(caller: { userId: string; timeZone?: string | null }): string {
+  return accountTimeZone({ id: caller.userId, timeZone: caller.timeZone }, bookingHoursDeps.alert);
+}
+
+/**
+ * Is the wall-clock slot `date` `time` in `tz` more than 5 minutes in the
+ * past (the book / reschedule grace for clock skew)? Throws on an unparsable
+ * date or time (the routes answer 400).
+ */
+export function slotIsPast(date: string, time: string, tz: string): boolean {
+  const slotMs = new Date(zonedToUTCISO(date, `${time}:00`, tz)).getTime();
+  return slotMs < Date.now() - 5 * 60_000;
+}
 
 export type HoursGate =
   /** Today's behaviour: no hours check, the 09:00-18:00 slots. */
@@ -68,11 +86,16 @@ export type HoursGate =
   /** A valid place: its hours are enforced. */
   | { kind: "place"; userId: string; place: CalendarPlace; lang: BookingLang; tz: string };
 
-/** The gate of one request: the switch, the account, the place. Never throws. */
+/**
+ * The gate of one request: the switch, the account, the place. Never throws.
+ * `tz` (G2): the account's zone, resolved by the route (lib/account-timezone.ts
+ * accountTimeZone); Asia/Jerusalem when the account has none.
+ */
 export async function bookingHoursGate(
   userId: string,
   body: Record<string, unknown>,
   mode: BookingHoursMode = bookingHoursMode(),
+  tz: string = JERUSALEM_TZ,
 ): Promise<HoursGate> {
   if (mode === "off") return { kind: "today" };
   try {
@@ -93,7 +116,7 @@ export async function bookingHoursGate(
       case "location_required":
         return { kind: "refuse", ...refusalResponse({ code: "location_required", names: places.map((p) => p.name) }, lang) };
       case "place":
-        return { kind: "place", userId, place: choice.place, lang, tz: bookingHoursDeps.timeZone() };
+        return { kind: "place", userId, place: choice.place, lang, tz };
     }
   } catch {
     alertHoursFailed(bookingHoursDeps.alert, userId, "account / place");

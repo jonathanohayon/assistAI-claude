@@ -2,13 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { parseBookingRequest } from "@/lib/booking-request";
 import { computeFreeSlots, findConflicts } from "@/lib/calendar-conflict";
-import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
+import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle, type AgentCallerGoogle } from "@/lib/google";
 import { logEvent } from "@/lib/logger";
 import { phoneFields } from "@/lib/event-pii";
 import { callIdMeta } from "@/lib/call-id";
 import { atPlace, eventPlaceLine, eventTitle, noteIgnoredCenter, resolvePlace } from "@/lib/booking-place";
-import { bookingHoursGate, planDay, withPlaceLabel } from "@/lib/booking-hours-load";
-import { JERUSALEM_TZ, addMinutesJerusalem, jerusalemToUTCISO } from "@/lib/tz";
+import { bookingHoursGate, callerTimeZone, planDay, slotIsPast, withPlaceLabel } from "@/lib/booking-hours-load";
+import { JERUSALEM_TZ, addMinutesJerusalem } from "@/lib/tz";
 
 export async function POST(req: NextRequest) {
   // No internal secret and no session → 401 before anything else.
@@ -37,31 +37,43 @@ export async function POST(req: NextRequest) {
 
   // Refuse bookings in the past (with 5-min grace for clock skew). The agent
   // should never propose a passé créneau, but if it does, we block here.
+  // G2: "past" is judged in the account's zone, known once the caller is
+  // resolved. The Asia/Jerusalem verdict is computed here (an unparsable slot
+  // → 400 here, as before) and, for a caller that is not a resolved account,
+  // answered BEFORE its routing error, as before G2.
+  let pastInDefaultZone: boolean;
   try {
-    const slotMs = new Date(jerusalemToUTCISO(date, `${time}:00`)).getTime();
-    if (slotMs < Date.now() - 5 * 60_000) {
-      await logEvent({
-        source: "calendar",
-        event: "book_past",
-        message: `Réservation refusée : créneau dans le passé (${date} ${time})`,
-        level: "warn",
-        metadata: { name, ...phoneFields("phone", phone), date, time },
-      });
-      return NextResponse.json(
-        {
-          error: `Le créneau ${date} ${time} est déjà passé. Propose un horaire futur.`,
-        },
-        { status: 400 },
-      );
-    }
+    pastInDefaultZone = slotIsPast(date, time, JERUSALEM_TZ);
   } catch {
     return NextResponse.json(
       { error: `Date/heure invalide : ${date} ${time}` },
       { status: 400 },
     );
   }
+  const pastResponse = async () => {
+    await logEvent({
+      source: "calendar",
+      event: "book_past",
+      message: `Réservation refusée : créneau dans le passé (${date} ${time})`,
+      level: "warn",
+      metadata: { name, ...phoneFields("phone", phone), date, time },
+    });
+    return NextResponse.json(
+      {
+        error: `Le créneau ${date} ${time} est déjà passé. Propose un horaire futur.`,
+      },
+      { status: 400 },
+    );
+  };
 
-  const caller = await resolveAgentCallerGoogle(req);
+  let caller: AgentCallerGoogle;
+  try {
+    caller = await resolveAgentCallerGoogle(req);
+  } catch (err) {
+    if (pastInDefaultZone) return pastResponse();
+    throw err;
+  }
+  if (pastInDefaultZone && caller.mode !== "tenant") return pastResponse();
   if (caller.mode === "anonymous") {
     // Unreachable behind the gate above; kept so no path can use a client.
     return NextResponse.json(AGENT_CALLER_UNAUTHORIZED_BODY, { status: 401 });
@@ -79,9 +91,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // G2: the account's zone (NULL = Asia/Jerusalem: the verdict above).
+  const tz = callerTimeZone(caller);
+  if (tz === JERUSALEM_TZ ? pastInDefaultZone : slotIsPast(date, time, tz)) return pastResponse();
+
   // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no
   // read). Closed day / outside the hours → 409 before any Google call.
-  const hours = await bookingHoursGate(caller.userId, body);
+  const hours = await bookingHoursGate(caller.userId, body, undefined, tz);
   if (hours.kind === "refuse") return NextResponse.json(hours.body, { status: hours.status });
   const day = planDay(hours, date, time, duration);
   if (day.kind === "refuse") {
@@ -110,6 +126,8 @@ export async function POST(req: NextRequest) {
       date,
       time,
       duration,
+      undefined,
+      tz,
     );
     if (conflicts.length > 0) {
       const slots = await computeFreeSlots(
@@ -118,6 +136,7 @@ export async function POST(req: NextRequest) {
         date,
         duration,
         win,
+        tz,
       );
       await logEvent({
         source: "calendar",
@@ -167,10 +186,10 @@ export async function POST(req: NextRequest) {
         ]
           .filter(Boolean)
           .join("\n"),
-        start: { dateTime: `${date}T${time}:00`, timeZone: JERUSALEM_TZ },
+        start: { dateTime: `${date}T${time}:00`, timeZone: tz },
         end: {
           dateTime: `${endParts.date}T${endParts.time}:00`,
-          timeZone: JERUSALEM_TZ,
+          timeZone: tz,
         },
       },
     });
