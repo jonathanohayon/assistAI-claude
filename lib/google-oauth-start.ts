@@ -9,11 +9,24 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { resolveSite, type HeaderBag, type SiteEnv } from "@/lib/site-resolve";
 import type { Site } from "@/lib/sites";
 
 /** The sites whose accounts may connect a Google Calendar. */
 export function calendarAvailableForSite(site: Site): boolean {
   return site === "reception";
+}
+
+/**
+ * GET /api/onboarding/google/callback on a site without a calendar (vox,
+ * leads): the request's site (resolveSite: the real Host or the vox relay)
+ * is checked FIRST, before the session, any token exchange and any redirect
+ * (the callback's redirects are built from the request host, which would
+ * land a vox visitor on a reception page). → a bare 404; null on reception.
+ */
+export function calendarCallbackRefusal(headers: HeaderBag, env: SiteEnv = process.env): NextResponse | null {
+  if (calendarAvailableForSite(resolveSite(headers, env).site)) return null;
+  return NextResponse.json({ error: "not_found" }, { status: 404 });
 }
 
 export const GOOGLE_OAUTH_SCOPES = [

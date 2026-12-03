@@ -22,6 +22,7 @@
 
 import type { LogEvent } from "./logger";
 import type { OrderLine } from "./order-lines";
+import { accountBillingPathLocalized } from "./site-paths";
 import { accountSite, siteAppUrl, siteBaseUrl } from "./site-url";
 import type { Site } from "./sites";
 import { JERUSALEM_TZ } from "./tz";
@@ -115,9 +116,9 @@ export function publicAppOrigin(site: Site, env: Record<string, string | undefin
   return v || siteBaseUrl(site, env);
 }
 
-/** The billing page in the account's locale, on the app's public URL. */
-export function reminderBillingUrl(locale: ReminderLocale, origin: string): string {
-  return `${origin}/${locale}/dashboard/billing`;
+/** The billing page of the account's site in its locale, on the app's public URL (reception: /<locale>/dashboard/billing). */
+export function reminderBillingUrl(site: Site, locale: ReminderLocale, origin: string): string {
+  return `${origin}${accountBillingPathLocalized(site, locale)}`;
 }
 
 /** The date the service stops, in the account's language, Israel time (as the other crons). */
@@ -227,7 +228,7 @@ async function remindOne(deps: RenewalReminderDeps, a: ReminderAccount, now: Dat
   let r: { ok: boolean; error?: string };
   try {
     const site = accountSite(fresh.site);
-    r = await deps.send(fresh.email as string, { locale, paidUntil: periodEnd, link: reminderBillingUrl(locale, deps.origin(site)), site });
+    r = await deps.send(fresh.email as string, { locale, paidUntil: periodEnd, link: reminderBillingUrl(site, locale, deps.origin(site)), site });
   } catch (err) {
     r = { ok: false, error: `${errorClass(err)}:` };
   }

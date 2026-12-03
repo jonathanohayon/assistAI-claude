@@ -19,10 +19,18 @@ import { headers } from "next/headers";
 
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { resolveSite } from "@/lib/site-resolve";
+import { noteRelayRefused, RelayClaimRefusedError } from "@/lib/relay-refusal";
+import { relayClaimInvalid, resolveSite, type HeaderBag } from "@/lib/site-resolve";
 import { isSite, type Site } from "@/lib/sites";
 
-/** The site of the current request (lib/site-resolve.ts resolveSite). */
+/**
+ * The site of the current request (lib/site-resolve.ts resolveSite).
+ * Throws RelayClaimRefusedError on a refused relay claim (SITE_PROXY_SECRET
+ * set, wrong / missing relay secret): such a request has NO site, never
+ * "reception". Page routes never get here (proxy.ts answers 421 first); API
+ * routes are outside the proxy, so every e-mail lookup, session read,
+ * sign-in, sign-up and reset fails closed here (lib/relay-refusal.ts).
+ */
 export async function currentSite(): Promise<Site> {
   let h: Awaited<ReturnType<typeof headers>>;
   try {
@@ -31,6 +39,15 @@ export async function currentSite(): Promise<Site> {
     // Outside a request (a script, a cron run in-process): there is no host,
     // so it is reception, what every such caller got before SITE3.
     return "reception";
+  }
+  return siteOfHeaders(h);
+}
+
+/** currentSite() over given headers: the resolved site, or RelayClaimRefusedError. */
+export function siteOfHeaders(h: HeaderBag): Site {
+  if (relayClaimInvalid(h)) {
+    void noteRelayRefused();
+    throw new RelayClaimRefusedError();
   }
   return resolveSite(h).site;
 }

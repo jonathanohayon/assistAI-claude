@@ -115,9 +115,22 @@ async function main() {
     assert.match(wrong.location ?? "", /^https:\/\/vox\.aitamara\.example\.com\/login\?error=CredentialsSignin/, `${label}: the error page on vox`);
   }
   {
-    // A forged relay (wrong secret) on the reception host stays reception.
-    const forged = await signIn("aitamara.example.com", { ...RELAY, "x-tamara-site-proxy-secret": "wrong" }, "both@example.com", Q);
-    assert.equal(forged.session, undefined, "a forged relay cannot sign in the vox account");
+    // A forged relay (wrong secret) is refused before any handler runs (#512:
+    // 421, empty body, no cookie): it never signs in, on any site.
+    const FORGED = { ...RELAY, "x-tamara-site-proxy-secret": "wrong" };
+    const csrf = await call("GET", "/csrf", "aitamara.example.com", FORGED);
+    assert.equal(csrf.status, 421, "a forged relay: /csrf is refused (421)");
+    assert.equal(await csrf.text(), "", "a forged relay: an empty body");
+    assert.deepEqual(pairs(csrf), [], "a forged relay: no cookie");
+    const post = await call(
+      "POST",
+      "/callback/credentials",
+      "aitamara.example.com",
+      FORGED,
+      new URLSearchParams({ email: "both@example.com", password: Q, csrfToken: "x" }).toString(),
+    );
+    assert.equal(post.status, 421, "a forged relay cannot sign in the vox account (421)");
+    assert.equal(cookieOf(post, SESSION), undefined, "a forged relay: no session cookie");
   }
   console.log("ok: each host signs in its own account (credentials, real handlers)");
 
