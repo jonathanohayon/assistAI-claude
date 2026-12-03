@@ -710,14 +710,8 @@ export async function testConnector(a: ConnectorActor, id: string, language: str
     event: "connector_tested",
     message: result.ok ? `Test connecteur OK (${result.ms} ms)` : `Test connecteur échoué (${result.reason})`,
     userId: a.userId,
-    metadata: {
-      connectorId: id,
-      mode: result.mode,
-      budgetMs: result.budgetMs,
-      ...(result.ok
-        ? { ok: true, ms: result.ms }
-        : { ok: false, reason: result.reason, ...(result.ms !== undefined ? { ms: result.ms } : {}) }),
-    },
+    // One line: scripts/tests/connectors-write.test.ts checks every event's metadata (no secret, no url).
+    metadata: { connectorId: id, mode: result.mode, budgetMs: result.budgetMs, ...(result.ok ? { ok: true, ms: result.ms } : { ok: false, reason: result.reason, ...(result.ms !== undefined ? { ms: result.ms } : {}) }) },
   });
   return { ok: true, status: 200, body: { ...result, lastTestAt } };
 }
