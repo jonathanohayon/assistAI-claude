@@ -89,7 +89,7 @@ const want = {
 assert.match(want.he.date, /26/);
 assert.match(want.he.date, /2026/);
 for (const locale of ["fr", "he", "en"] as const) {
-  const link = reminderBillingUrl(locale, "https://aitamara.com");
+  const link = reminderBillingUrl("reception", locale, "https://aitamara.com");
   assert.equal(link, `https://aitamara.com/${locale}/dashboard/billing`);
   assert.equal(formatStopDate(STOP, locale), want[locale].date, `${locale} date`);
   const m = renderRenewalReminderEmail({ locale, paidUntil: STOP, link, site: "reception" }, tFor(locale));
