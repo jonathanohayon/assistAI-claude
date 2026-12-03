@@ -66,7 +66,7 @@ async function renderAll(e: Email, site: Site): Promise<void> {
       locale,
       site,
     });
-    await e.sendRenewalReminderEmail("a@example.com", { locale: wl, paidUntil: new Date("2026-12-01T10:00:00Z"), link: reminderBillingUrl(wl, publicAppOrigin(site)), site });
+    await e.sendRenewalReminderEmail("a@example.com", { locale: wl, paidUntil: new Date("2026-12-01T10:00:00Z"), link: reminderBillingUrl(site, wl, publicAppOrigin(site)), site });
   }
 }
 
@@ -141,16 +141,24 @@ async function main() {
   for (let i = 0; i < 33; i++) {
     const got = JSON.stringify({ ...sentEmails[i], from: "-" });
     slots += got.split("\u27e6BRAND\u27e7").length - 1;
+    // The vox account paths (lib/site-paths.ts) map back to reception's:
+    // the vox locale is the account's when vox speaks it (fr, en), else fr.
+    const locale = (["fr", "he", "en"] as const)[Math.floor(i / 11)];
     const back = got
       .replaceAll("\u27e6BRAND\u27e7", "Tamara")
-      .replace(/vox\.example\.com\/((fr|he|en)\/)?dashboard/g, "aitamara.com/$1dashboard");
+      .replace(/vox\.example\.com\/(fr|en)\/compte\/facturation/g, (_m, l: string) => (i % 11 === 10 ? `aitamara.com/${locale}/dashboard/billing` : (void l, "aitamara.com/dashboard/billing")))
+      .replace(/vox\.example\.com\/(fr|en)\/compte\/agents/g, "aitamara.com/dashboard");
     assert.ok(back === JSON.stringify({ ...(golden[i] as object), from: "-" }), `vox #${i}: only the brand slots, the links and the sender differ from reception`);
   }
   assert.ok(slots >= 33, `the brand slots are used (${slots})`);
   sentEmails.length = 0;
   sentEmails.push(...voxPayloads);
-  assert.ok(vox.includes('href=\\"https://vox.example.com/dashboard/billing\\"'), "vox billing button");
-  assert.ok(vox.includes('href=\\"https://vox.example.com/dashboard\\"'), "vox dashboard button");
+  assert.ok(vox.includes('href=\\"https://vox.example.com/fr/compte/facturation\\"'), "vox billing button (fr)");
+  assert.ok(vox.includes('href=\\"https://vox.example.com/en/compte/facturation\\"'), "vox billing button (en)");
+  assert.ok(vox.includes('href=\\"https://vox.example.com/fr/compte/agents\\"'), "vox account home button (fr)");
+  assert.ok(vox.includes('href=\\"https://vox.example.com/en/compte/agents\\"'), "vox account home button (en)");
+  assert.ok(!/\/(fr|he|en)?\/?dashboard/.test(vox.replace(/https:\/\/[a-z.]+\/api\/dashboard/g, "")), "vox: no /dashboard link at all");
+  assert.ok(!vox.includes("vox.example.com/he/"), "vox: never a /he path (vox has no Hebrew)");
   assert.ok(vox.includes(">Vox Tamara</h1>"), "vox header brand");
   // Subjects carry the brand.
   const fr = sentEmails.slice(0, 11);
@@ -170,7 +178,9 @@ async function main() {
   assert.ok(recap.text.includes("Tamara Cohen") && recap.text.includes("Reason: Tamara"), "the caller's words untouched");
   assert.ok(!recap.text.includes("Vox Tamara Cohen") && !recap.text.includes("Vox Tamara Salon"), "values never rebranded");
   // The renewal link: built by the runner's own helpers from the account's site.
-  assert.ok(fr[10].text.includes("https://vox.example.com/fr/dashboard/billing"), "vox renewal link");
+  assert.ok(fr[10].text.includes("https://vox.example.com/fr/compte/facturation"), "vox renewal link");
+  assert.ok(sentEmails[32].text.includes("https://vox.example.com/en/compte/facturation"), "vox renewal link (en)");
+  assert.ok(sentEmails[21].text.includes("https://vox.example.com/fr/compte/facturation"), "vox renewal link (he account → fr)");
   assert.equal(alerts.length, 0, "vox with its sender: no alert");
   console.log("ok: vox account: vox links, \"Vox Tamara\", EMAIL_FROM_VOX; customer words untouched");
 

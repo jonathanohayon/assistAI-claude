@@ -7,6 +7,7 @@ import { sealForStorage } from "@/lib/crypto/unreadable-secret";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { getOAuthClient } from "@/lib/google";
+import { calendarCallbackRefusal } from "@/lib/google-oauth-start";
 import { logEvent } from "@/lib/logger";
 
 // Google OAuth callback. Verifies the state matches the logged-in user,
@@ -16,7 +17,13 @@ import { logEvent } from "@/lib/logger";
 // Important : derrière le reverse-proxy Railway, `req.url` rend l'URL interne
 // (localhost:8080), donc on dérive l'origine publique via getAppOrigin()
 // (x-forwarded-host / AUTH_URL) avant de construire les redirects.
+//
+// The Calendar is reception-only (lib/google-oauth-start.ts): on any other
+// site (vox, leads) the callback answers 404 before anything else, so no
+// redirect is ever built from the request host for a non-reception site.
 export async function GET(req: NextRequest) {
+  const refused = calendarCallbackRefusal(req.headers);
+  if (refused) return refused;
   const origin = await getAppOrigin();
   const redirectTo = (path: string) => NextResponse.redirect(new URL(path, origin));
 
