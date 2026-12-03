@@ -6,6 +6,8 @@
 // LAUNCH GATE 5: no latency figure, no measured claim. The only durations
 // are the contract's limits (contract-facts.ts), labelled as limits.
 // Prices come from components/vox/pricing.ts only (formatted here).
+import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+
 import { Band } from "./Band";
 import { Button, TextLink } from "./Button";
 import { CodeBlock } from "./CodeBlock";
@@ -406,7 +408,7 @@ export function PricingSection({ locale, tabl, pricing, ordersOn }: { locale: Vo
           )}
           <div className="vx-acts">
             <Button href={voxHref(locale, "signup")}>{t("pricing.cta")}</Button>
-            <TextLink href={voxHref(locale, "login")}>{t("pricing.login")}</TextLink>
+            <TextLink href={SIGN_IN_PATH.vox(locale)}>{t("pricing.login")}</TextLink>
           </div>
           {/* Activation while online payment is closed: today's billing words (DashboardBilling.checkoutClosed). */}
           <div className="vx-activate">

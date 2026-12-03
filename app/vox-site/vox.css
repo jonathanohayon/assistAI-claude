@@ -618,6 +618,86 @@
     pointer-events: none;
   }
 
+  /* ── V4: the account pages (sign-in, sign-up, forgotten password, reset,
+     verification). A white panel on paper with the panel's 3 px ultramarine
+     top rule (C2 .panel), the kit's fields and buttons, one notice line.
+     Logical properties only. */
+  .vx-auth {
+    display: grid;
+    gap: 20px;
+    padding-block-end: 72px;
+  }
+  /* under 900 px the panel runs edge to edge (the gutter is inside it) */
+  .vx-auth__panel {
+    display: grid;
+    gap: 20px;
+    padding: 20px var(--vx-gutter) 24px;
+    margin-inline: calc(-1 * var(--vx-gutter));
+    background: var(--vx-white);
+    border-block-start: var(--vx-border-heavy);
+  }
+  .vx-auth__form {
+    display: grid;
+    gap: 18px;
+  }
+  .vx-auth__wide {
+    width: 100%;
+    white-space: normal;
+  }
+  .vx-auth__google {
+    display: grid;
+    gap: 12px;
+  }
+  .vx-auth__line {
+    margin: 0;
+  }
+  .vx-auth__line .vx-lnk,
+  .vx-auth__aside .vx-lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
+  .vx-auth__or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    font-family: var(--vx-font-mono);
+    font-size: 0.8125rem;
+    color: var(--vx-ink-2);
+  }
+  .vx-auth__or::before,
+  .vx-auth__or::after {
+    content: "";
+    flex: 1;
+    border-block-start: var(--vx-border-hair);
+  }
+  /* one sentence: ultramarine rule (info) or red rule + red text (error);
+     red on white 5.38, ink on white 16.96 (sheet 1.4) */
+  .vx-auth__notice {
+    margin: 0;
+    padding-block: 2px;
+    padding-inline: 14px 0;
+    border-inline-start: var(--vx-border-heavy);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    color: var(--vx-ink);
+  }
+  .vx-auth__notice--error {
+    border-inline-start: var(--vx-border-alert);
+    color: var(--vx-red);
+    font-weight: 600;
+  }
+  @media (min-width: 56.25rem) {
+    .vx-auth__panel {
+      max-width: 30rem;
+      margin-inline: 0;
+      padding: 28px 32px 32px;
+      border: var(--vx-border-field);
+      border-block-start: var(--vx-border-heavy);
+    }
+  }
+
   /* switch (C2 .switch: square track, round knob) */
   .vx-switch {
     display: inline-flex;
