@@ -928,6 +928,7 @@
           "claimedNote": "Dial it from your phone: your agent answers out loud.",
           "toAgent": "See its settings",
           "toList": "My agents",
+          "seePlan": "See your plan",
           "propose": {
             "numbers_off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
             "write_off": "Changes are not open on your account yet.",

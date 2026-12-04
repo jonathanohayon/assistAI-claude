@@ -39,6 +39,8 @@ import { renderAgentsPage, renderWizardPage } from "../../app/vox-site/[locale]/
 import { voxWizardView } from "../../app/vox-site/[locale]/compte/wizard-source";
 import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
 import { AgentWizard } from "../../components/vox/AgentWizard";
+import { ClaimNotice } from "../../components/vox/ClaimNotice";
+import { CLAIM_SEE_PLAN } from "../../lib/connectors/client/claim-see-plan";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -281,6 +283,8 @@ async function main() {
   }
   const CLIENT_FILES = [
     "components/vox/AgentWizard.tsx",
+    "components/vox/ClaimNotice.tsx",
+    "lib/connectors/client/claim-see-plan.ts",
     "components/vox/voices.ts",
     "components/vox/agents.ts",
     "components/vox/AgentList.tsx",
@@ -632,11 +636,41 @@ async function main() {
       await w.propose();
       await w.claim();
       assert.equal(f.calls.length, before, "number_wrong_site → no retry, no other proposal");
-      assert.match(code("components/vox/AgentWizard.tsx"), /n\.claimError === "number_wrong_site" && supportHref \? \([\s\S]{0,200}data-support[\s\S]{0,120}href=\{supportHref\}/, "the support link after number_wrong_site, only with an address");
+      const notice = (claimError: ClaimRefusal, supportHref: string | null) => wrap("fr", h(ClaimNotice, { locale: "fr", claiming: false, claimError, supportHref }));
+      assert.match(notice("number_wrong_site", "mailto:support@example.test"), /data-support[^>]*><a class="vx-lnk" href="mailto:support@example.test"/, "the support link after number_wrong_site");
+      assert.doesNotMatch(notice("number_wrong_site", null), /data-support/, "no support link without an address");
+      assert.doesNotMatch(notice("trial_limit", "mailto:support@example.test"), /data-support/, "the support link only after number_wrong_site");
       for (const l of VOX_LOCALES) {
         const W = VOX_MESSAGES[l].Vox.account.wizard;
         assert.doesNotMatch(W.number.claim.number_wrong_site, /autre|another|réessayez|try again/i, `${l}: wrong site never invites a retry`);
       }
+    }
+  }
+  {
+    // #554's number entitlement: each code renders its own calm sentence
+    // (FR + EN, never the raw code) and « Voir votre offre » → billing; the
+    // wizard draws the claim line through ClaimNotice.
+    assert.match(code("components/vox/AgentWizard.tsx"), /<ClaimNotice locale=\{locale\} claiming=\{n\.claiming\} claimError=\{n\.claimError\} supportHref=\{supportHref\} \/>/, "the wizard's claim line is ClaimNotice");
+    assert.deepEqual([...CLAIM_SEE_PLAN], ["number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none"]);
+    for (const l of VOX_LOCALES) {
+      const W = VOX_MESSAGES[l].Vox.account.wizard;
+      const sentences = new Set<string>();
+      for (const code of CLAIM_SEE_PLAN) {
+        const html = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: code, supportHref: "mailto:support@example.test" }));
+        const sentence = (W.number.claim as Record<string, string>)[code];
+        assert.ok(html.includes(`data-claim-error="${code}">${esc(sentence)}</p>`), `${l} ${code}: its own sentence`);
+        assert.ok(!html.replace(`data-claim-error="${code}"`, "").includes(code), `${l} ${code}: no raw code in the text`);
+        assert.ok(html.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${esc(W.number.seePlan)}</a>`), `${l} ${code}: the way out to the offer`);
+        assert.doesNotMatch(html, /data-support/, `${l} ${code}: no support link`);
+        sentences.add(sentence);
+      }
+      assert.equal(sentences.size, CLAIM_SEE_PLAN.length, `${l}: three different sentences`);
+      assert.equal(W.number.seePlan, l === "fr" ? "Voir votre offre" : "See your plan");
+      // Other refusals keep their own way out only.
+      for (const other of ["trial_limit", "daily_purchase_cap", "purchase_failed"] as const) {
+        assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: other, supportHref: null })), /data-see-plan/, `${l} ${other}: no offer link`);
+      }
+      assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: null, supportHref: null })), /data-see-plan/, `${l}: nothing before a refusal`);
     }
   }
   console.log("  ✓ refusals: every code → its own sentence (FR + EN), blocking ones end the claim");

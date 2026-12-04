@@ -28,6 +28,7 @@ import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
 
 import { Button, TextLink } from "./Button";
+import { ClaimNotice } from "./ClaimNotice";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { NumberCopy } from "./NumberCopy";
@@ -270,7 +271,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
       );
     }
     const proposeLine = n.offerState === "loading" ? t("account.wizard.number.loading") : n.offerState === "none" ? t("account.wizard.number.none") : n.proposeError ? t(`account.wizard.number.propose.${n.proposeError}`) : "";
-    const claimLine = n.claiming ? t("account.wizard.number.taking") : n.claimError ? t(`account.wizard.number.claim.${n.claimError}`) : "";
     const canClaim = numbersOpen && !n.blocked && n.offerState === "ready" && !!n.offer;
     const canPropose = numbersOpen && !n.blocked && n.proposeError !== "numbers_off" && n.proposeError !== "write_off";
     return (
@@ -306,17 +306,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
                   ) : null}
                 </div>
               ) : null}
-              <p className={n.claimError ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-claim-error={n.claimError ?? ""}>
-                {claimLine}
-              </p>
-              {n.claimError === "number_wrong_site" && supportHref ? (
-                // This account can't take a number here: no retry, only the way to reach us.
-                <p className="vx-editor__line" data-support>
-                  <a className="vx-lnk" href={supportHref}>
-                    {t("activate.email")}
-                  </a>
-                </p>
-              ) : null}
+              <ClaimNotice locale={locale} claiming={n.claiming} claimError={n.claimError} supportHref={supportHref} />
             </PanelRow>
           </Panel>
         )}

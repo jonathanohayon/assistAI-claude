@@ -928,6 +928,7 @@
           "claimedNote": "Composez-le depuis votre téléphone : votre agent répond à voix haute.",
           "toAgent": "Voir ses réglages",
           "toList": "Mes agents",
+          "seePlan": "Voir votre offre",
           "propose": {
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
