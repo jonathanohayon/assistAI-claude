@@ -151,10 +151,10 @@ async function main() {
     for (const l of RECEPTION_LOCALES) {
       const L = msgs[l].Login as unknown as Login;
       assert.ok(L.errRetrySoon, `${l}: errRetrySoon exists`);
-      for (const search of [{ error: "RateLimited" }, { error: "CredentialsSignin", code: "rate_limited" }]) {
+      for (const search of [{ error: "RateLimited" }, { error: "CredentialsSignin", code: "rate_limited" }] as Record<string, string>[]) {
         assertNoticeStyle(await renderLogin(l, search), L, true, `/${l}/login?${new URLSearchParams(search)}`);
       }
-      for (const search of [{ error: "CredentialsSignin", code: "credentials" }, { error: "Configuration" }]) {
+      for (const search of [{ error: "CredentialsSignin", code: "credentials" }, { error: "Configuration" }] as Record<string, string>[]) {
         assertNoticeStyle(await renderLogin(l, search), L, false, `/${l}/login?${new URLSearchParams(search)}`);
       }
     }
