@@ -112,7 +112,30 @@ export function classifyFiles(overrides: Overrides = new Map()): Map<string, Spa
   }
   const out = new Map<string, Space>();
   for (const [f, s] of reach) out.set(f, s.size === 2 ? "kit" : [...s][0]);
+  for (const f of UNROUTED_KIT) if (!out.has(f)) out.set(f, "kit");
   return out;
+}
+
+/** Kit components no route renders yet (reviewed list). They count as kit;
+ *  the test fails once a route reaches one (the list must then shrink). */
+export const UNROUTED_KIT: readonly string[] = ["components/vox/Menu.tsx"];
+
+/** Whether any vox route file reaches `file` through runtime imports. */
+export function reachedByRoutes(file: string, overrides: Overrides = new Map()): boolean {
+  const files = voxSourceFiles();
+  const seen = new Set<string>();
+  const stack = [...entrySpaces(files).keys()];
+  while (stack.length) {
+    const f = stack.pop()!;
+    if (f === file) return true;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const spec of importsOf(readSource(f, overrides))) {
+      const to = resolveImport(f, spec);
+      if (to && isVox(to) && !seen.has(to)) stack.push(to);
+    }
+  }
+  return false;
 }
 
 /** The vx-* classes a source file names (vx:* Tailwind utilities are not
