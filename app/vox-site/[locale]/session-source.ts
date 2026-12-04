@@ -9,7 +9,7 @@
 // Fail-open to "signed out": a failed read shows the public header, never an
 // error page.
 
-type SessionRead = () => Promise<{ user?: { id?: string | null } | null } | null>;
+type SessionRead = () => Promise<{ user?: { id?: string | null; email?: string | null } | null } | null>;
 
 const realRead: SessionRead = async () => (await import("@/auth")).auth();
 
@@ -26,4 +26,14 @@ export async function voxSessionUserId(read: SessionRead = realRead): Promise<st
 /** The header's one fact: is a vox account signed in? */
 export async function voxSignedIn(read: SessionRead = realRead): Promise<boolean> {
   return (await voxSessionUserId(read)) !== null;
+}
+
+/** The signed-in vox account's e-mail, or null (the verification link's prefill). */
+export async function voxSessionEmail(read: SessionRead = realRead): Promise<string | null> {
+  try {
+    const email = (await read())?.user?.email;
+    return typeof email === "string" && email ? email : null;
+  } catch {
+    return null;
+  }
 }

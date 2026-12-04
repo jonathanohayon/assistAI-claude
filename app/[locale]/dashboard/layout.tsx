@@ -6,6 +6,7 @@ import NextLink from "next/link";
 
 import { auth, signOut } from "@/auth";
 import { AuroraBackground } from "@/components/AuroraBackground";
+import { EmailUnverifiedGuard } from "@/components/EmailUnverifiedGuard";
 import { IdleWatcher } from "@/components/IdleWatcher";
 import { LocaleSwitcher } from "@/components/marketing/LocaleSwitcher";
 import { Logo } from "@/components/ui/Logo";
@@ -220,6 +221,8 @@ async function DashboardShell({
     <div className="relative min-h-screen">
       <AuroraBackground />
       <IdleWatcher />
+      {/* #537's client backstop: an API 403 email_unverified → verification. */}
+      <EmailUnverifiedGuard site="reception" locale={locale} email={me?.email ?? session.user.email} />
       {trialOver && gatePricing && (
         <TrialExpiredGate
           plans={billingPlanCards(gatePlanKey)}
