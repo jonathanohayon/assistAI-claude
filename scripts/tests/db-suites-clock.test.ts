@@ -123,10 +123,21 @@ const bash = (body: string, env: Record<string, string> = {}) =>
   }
   const real = bash('echo "[$DB_TEST_CLOCK_OFFSET_MS|${NODE_OPTIONS:-}|${DB_CLOCK_ENV[*]}]"; pg_test_clock_install && echo noop');
   assert.equal(real.stdout.trim(), "[||DB_TEST_CLOCK_OFFSET_MS=]\nnoop", "unset = real time, no hook, install is a no-op");
+  // The zone travels through `env -i` too: a `TZ=UTC npm run test:db` must
+  // really run the suites' Node processes in UTC (period math once differed
+  // by zone, and the machine's own zone is Asia/Jerusalem).
+  const probeTz = `env -i "\${DB_CLOCK_ENV[@]}" PATH="$PATH" node -e 'console.log(new Date(Date.UTC(2026, 6, 1)).getTimezoneOffset())'`;
+  for (const [tz, offset] of [["UTC", "0"], ["Asia/Jerusalem", "-180"]] as const) {
+    for (const at of [{}, { DB_TEST_AT: AT }] as Array<Record<string, string>>) {
+      const z = bash(probeTz, { TZ: tz, ...at });
+      assert.equal(z.status, 0, z.stderr);
+      assert.equal(z.stdout.trim(), offset, `TZ=${tz}${"DB_TEST_AT" in at ? " + DB_TEST_AT" : ""}: an env -i process runs in ${tz}`);
+    }
+  }
   const runner = spawnSync("bash", [path.join(ROOT, "scripts/run-db-suites.sh"), "--at", "2026-11-28T03:00:00"], { encoding: "utf8" });
   assert.notEqual(runner.status, 0, "the runner rejects an --at without an offset");
 }
-console.log("ok: test-clock.sh computes the offset once, rejects a bad DB_TEST_AT, real time when unset; runner rejects a bad --at");
+console.log("ok: test-clock.sh computes the offset once, rejects a bad DB_TEST_AT, real time when unset, carries TZ through env -i; runner rejects a bad --at");
 
 // ── 5. A real throwaway Postgres under the clock ───────────────────────
 const has = (b: string) => spawnSync("bash", ["-c", `command -v ${b}`]).status === 0;

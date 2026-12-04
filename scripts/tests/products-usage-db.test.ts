@@ -305,8 +305,42 @@ async function main() {
     }
     await db.execute(sql`DELETE FROM payment_orders WHERE user_id IN (${ANN}, ${GFA})`);
     await db.execute(sql`DELETE FROM users WHERE id IN (${ANN}, ${GFA})`);
+
+    // A paid year starting on either side of a DST change keeps its exact
+    // bounds (paidUntil - 1 year = the start, to the second), whatever the
+    // process zone. NOW is the suite clock (`npm run test:db -- --at <ISO>`
+    // pins it; real time otherwise), and the DST changes are found in the
+    // year before NOW, so EVERY run crosses both changes of both zones
+    // instead of depending on today's date (the suite once went red only
+    // when NOW - 40 days hit 2026-10-24T23:11Z under Asia/Jerusalem).
+    const offsetOf = (zone: string, t: number) =>
+      new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(new Date(t)).find((p) => p.type === "timeZoneName")!.value;
+    // Every change in (NOW - 365 days, NOW - 1 hour): each start below is
+    // inside the paid year containing NOW.
+    const edges: Array<{ zone: string; at: number }> = [];
+    for (const zone of ["Asia/Jerusalem", "Europe/Paris"]) {
+      const from = Math.ceil((NOW - 365 * 86400_000) / 3600_000) * 3600_000;
+      for (let t = from; t + 3600_000 < NOW - 3600_000; t += 3600_000) {
+        if (offsetOf(zone, t) !== offsetOf(zone, t + 3600_000)) edges.push({ zone, at: t + 3600_000 });
+      }
+      const kinds = new Set(edges.filter((e) => e.zone === zone).map((e) => new Date(e.at).getUTCMonth() < 6));
+      assert.equal(kinds.size, 2, `${zone}: a spring AND an autumn DST change in the year before NOW: ${edges.map((e) => new Date(e.at).toISOString()).join(", ")}`);
+    }
+    const DST = id(0x08); // record: reception, annual
+    for (const { zone, at } of edges) {
+      for (const shift of [-49 * 60_000 + 39_000, 11 * 60_000 + 39_000]) {
+        const start = new Date(at + shift);
+        const end = addPeriod(start, "annual");
+        await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, locale, products)
+          VALUES (${DST}, ${`${DST.slice(-4)}@usage.example.test`}, 'x', 'user', 'global', 'active', 'annual', ${end.toISOString()}, 'en',
+                  ${JSON.stringify({ base: "reception", addons: [] })}::jsonb)`);
+        const body = JSON.parse(await stats(DST)) as { window: { start: string; end: string; kind: string } };
+        assert.deepEqual(body.window, { start: start.toISOString(), end: end.toISOString(), kind: "paid" }, `${zone} DST change ${new Date(at).toISOString()}, start ${start.toISOString()} (process TZ=${process.env.TZ ?? "machine"}): the paid year`);
+        await db.execute(sql`DELETE FROM users WHERE id = ${DST}`);
+      }
+    }
   }
-  console.log("ok: annual record-holder: this monthly sub-period vs monthly minutes (window + coverage anchor, warnings period); grandfathered annual unchanged");
+  console.log("ok: annual record-holder: this monthly sub-period vs monthly minutes (window + coverage anchor, warnings period); grandfathered annual unchanged; a paid year on either side of every DST change (Jerusalem, Paris) keeps its bounds");
 
   // ── 3. Dashboard calls / logs: byte-identical, calls.product NULL vs set ─
   {
