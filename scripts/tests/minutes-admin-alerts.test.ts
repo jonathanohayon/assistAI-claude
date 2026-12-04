@@ -1,8 +1,9 @@
 // The minutes admin alert (lib/minutes-admin-alerts.ts) with every effect
 // INJECTED (an in-memory claim table, a recording alert): the thresholds
 // (99 / 100 / 199 / 200 %), crossing 100 then 200 = exactly 2 alerts, a
-// re-run = none, a new period = alerts again, both at once = ONE alert (200),
-// quiet hours claim nothing and the morning alerts, the severities, one
+// re-run = none, a new period = alerts again, both at once = ONE alert (200)
+// whose text names both, at 03:00 Israel a 200 % (critical) goes at once
+// while a 100 % (info) waits for the morning, the severities, one
 // account throwing never stops the others, and no address / number / name in
 // the alert or the event. Mock data only.
 // Run with:  npx tsx scripts/tests/minutes-admin-alerts.test.ts
@@ -26,12 +27,12 @@ assert.deepEqual(adminThresholdsCrossed(199 * 60 + 59, 100), [100]);
 assert.deepEqual(adminThresholdsCrossed(200 * 60, 100), [100, 200]);
 assert.deepEqual(adminThresholdsCrossed(10_000, 0), [], "0 included = never");
 assert.equal(minutesOverSeverity(100), "info");
-assert.equal(minutesOverSeverity(200), "warning");
+assert.equal(minutesOverSeverity(200), "critical");
 assert.equal(
   minutesOverKey("u1", "connect", new Date("2026-12-01T00:00:00.000Z"), 200),
   "minutes_over:u1:connect:2026-12-01T00:00:00.000Z:200",
 );
-console.log("ok: thresholds 100 / 200 on the exact seconds, severities info / warning, the key");
+console.log("ok: thresholds 100 / 200 on the exact seconds, severities info / critical, the key");
 
 async function main() {
   // ── Runner ──────────────────────────────────────────────────────────────
@@ -89,8 +90,9 @@ async function main() {
   state.used = { "acct-a": 200 * 60 };
   await run();
   assert.equal(sent.length, 2, "crossing 100 then 200 = exactly 2 alerts");
-  assert.equal(sent[1].severity, "warning");
-  assert.match(sent[1].subject, /200%/);
+  assert.equal(sent[1].severity, "critical");
+  assert.match(sent[1].subject, /over 200%/);
+  assert.doesNotMatch(sent[1].subject + sent[1].body, /100%/, "200 alone: it names 200 only");
   await run();
   await run();
   assert.equal(sent.length, 2, "re-runs in the same period = none");
@@ -100,23 +102,42 @@ async function main() {
   assert.equal(sent.length, 3, "a new period alerts again (one alert for both thresholds)");
   assert.equal(sent[2].key, minutesOverKey("acct-a", "connect", P2, 200), "both crossed in one run: ONE alert, for 200");
   assert.ok(claims.has(minutesOverKey("acct-a", "connect", P2, 100)), "...and 100 is claimed too");
+  assert.equal(sent[2].severity, "critical");
+  assert.match(sent[2].subject, /crossed 100% and 200% of its included minutes/, "its text says both were crossed");
+  assert.match(sent[2].body, /crossed 100% and 200% since the last check/);
   await run();
   assert.equal(sent.length, 3);
   console.log("ok: 100 then 200 = 2 alerts; re-run none; new period alerts again; both at once = ONE (200)");
 
-  // Quiet hours: nothing claimed, the morning tick alerts.
+  // 03:00 Israel: a 100 % (info) waits for the morning, nothing claimed.
   state.now = NIGHT;
   state.used = { "acct-a": 200 * 60, "acct-b": 150 * 60 };
   const night = await run();
-  assert.equal(sent.length, 3, "nothing at night");
+  assert.equal(sent.length, 3, "the 100 % waits at night");
   assert.ok(![...claims].some((k) => k.startsWith("minutes_over:acct-b:")), "nothing claimed at night");
-  assert.equal(night.deferred, 3, "every crossed threshold waits (acct-a 100 + 200, acct-b 100)");
+  assert.equal(night.deferred, 1, "acct-b's 100 waits");
+  // ...while a 200 % crossing at 03:00 is sent at once (critical).
+  state.used = { "acct-a": 200 * 60, "acct-b": 200 * 60 };
+  await run();
+  assert.equal(sent.length, 4, "200 % at 03:00 is sent at once");
+  assert.equal(sent[3].severity, "critical");
+  assert.match(sent[3].subject, /trial account crossed 100% and 200%/, "it reports both");
+  assert.ok(claims.has(minutesOverKey("acct-b", "connect", P2, 100)), "the 200 % at night claims 100 too");
   state.now = NOON;
   await run();
-  assert.equal(sent.length, 4, "the morning tick alerts the trial account");
-  assert.match(sent[3].subject, /trial/i);
-  assert.match(sent[3].body, /acct-b/);
-  console.log("ok: quiet hours claim nothing; the morning alerts");
+  assert.equal(sent.length, 4, "the morning sends no stale 100 % alert");
+  // A fresh 100 % at night then the morning.
+  state.period = new Date("2027-02-20T00:00:00.000Z");
+  state.used = { "acct-b": 120 * 60 };
+  state.now = NIGHT;
+  await run();
+  assert.equal(sent.length, 4, "100 % at 03:00 waits");
+  state.now = NOON;
+  await run();
+  assert.equal(sent.length, 5, "the morning tick sends it");
+  assert.equal(sent[4].severity, "info");
+  assert.match(sent[4].body, /acct-b/);
+  console.log("ok: 03:00 Israel: 200 % (critical) sent at once with both named; 100 % (info) waits for the morning; no stale 100 after a 200");
 
   // One account throwing never stops the others.
   sent = [];

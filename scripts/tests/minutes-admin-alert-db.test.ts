@@ -3,10 +3,13 @@
 // alertAdmins (its ledger included), with only the senders and the clock
 // injected: nothing is ever sent.
 //   1. a paid vox account: 99 % = nothing; 100 % = ONE alert (info); a re-run
-//      = none; 200 % = ONE more (warning): exactly 2; re-runs = none; two
+//      = none; 200 % = ONE more (critical): exactly 2; re-runs = none; two
 //      concurrent runs = none more;
-//   2. a new period (the next paid month, 200 % at once) = ONE alert again;
+//   2. a new period (the next paid month, 200 % at once) = ONE alert again,
+//      whose text says both 100 % and 200 % were crossed;
 //   3. a vox trial account past TRIAL_MINUTES_INCLUDED (100) = ONE alert;
+//      at 03:00 Israel a 200 % crossing (critical) is sent at once, a 100 %
+//      one (info) waits for the morning;
 //   4. a reception account at 300 % is never covered (no alert, no claim);
 //   5. USAGE_WARNINGS_ENABLED unset: the admin alerts fire, no customer
 //      e-mail (no usage_warnings row, no usage_warning_* event, no
@@ -15,7 +18,11 @@
 //   7. fail-open: the candidate query throwing → the cron still answers 200;
 //   8. the trial gate: a vox connect TRIAL account past 100 min is refused
 //      (inbound session config 403 trial_exhausted, cause "minutes"); under
-//      100 min it is not.
+//      100 min it is not;
+//   9. deleting an account with claim rows through the app's deletion path
+//      (lib/release-user.ts fullyDeleteUser: self-service, admin and trial
+//      cleanup) succeeds; its claim rows remain (app_settings, the uuid only)
+//      and a later cron run neither errors nor sends anything for it.
 // Mock data only (example.com). Run with:  bash scripts/minutes-admin-alert-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; DATABASE_URL is never read from
 // the shell.
@@ -48,6 +55,7 @@ async function main() {
   const { GET } = await import("../../app/api/cron/billing/route");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { inboundTrialRefusal } = await import("../../lib/agent/session-config/trial-gate");
+  const { fullyDeleteUser } = await import("../../lib/release-user");
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown;
@@ -56,7 +64,7 @@ async function main() {
   const count = async (q: ReturnType<typeof sql>) => Number((await rows<{ n: number }>(q))[0].n);
 
   // The suite clock, moved to the next hour outside quiet hours (23:00-07:00
-  // Israel): the alerts are info / warning and wait at night.
+  // Israel): the 100 % alert is info and waits at night.
   let T0 = Date.now();
   while (isQuietHours(new Date(T0))) T0 += H;
   let clock = T0;
@@ -88,13 +96,15 @@ async function main() {
   const VOX_TRIAL = idOf(2);
   const REC_PAID = idOf(3);
   const VOX_TRIAL_UNDER = idOf(4);
+  const VOX_NIGHT = idOf(5);
   await db.execute(sql`DELETE FROM events`);
   await db.execute(sql`DELETE FROM users WHERE id::text LIKE '00000000-0000-4000-8000-%'`);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, site, display_name, subscription_status, subscription_plan, subscription_period, paid_until, trial_ends_at, products, locale, created_at) VALUES
     (${VOX_PAID}, 'vox-paid@example.com', 'x', 'user', 'vox', 'Owner vox paid', 'active', 'premium', 'monthly', ${iso(10 * DAY)}, NULL, '{"base":"connect","addons":[]}', 'he', ${iso(-60 * DAY)}),
     (${VOX_TRIAL}, 'vox-trial@example.com', 'x', 'user', 'vox', 'Owner vox trial', 'trialing', 'premium', 'monthly', NULL, ${iso(10 * DAY)}, '{"base":"connect","addons":[]}', 'fr', ${iso(-4 * DAY)}),
     (${REC_PAID}, 'reception@example.com', 'x', 'user', 'reception', 'Owner reception', 'active', 'premium', 'monthly', ${iso(10 * DAY)}, NULL, '{"base":"reception","addons":[]}', 'fr', ${iso(-60 * DAY)}),
-    (${VOX_TRIAL_UNDER}, 'vox-trial-2@example.com', 'x', 'user', 'vox', 'Owner vox trial 2', 'trialing', 'premium', 'monthly', NULL, ${iso(10 * DAY)}, '{"base":"connect","addons":[]}', 'fr', ${iso(-4 * DAY)})`);
+    (${VOX_TRIAL_UNDER}, 'vox-trial-2@example.com', 'x', 'user', 'vox', 'Owner vox trial 2', 'trialing', 'premium', 'monthly', NULL, ${iso(10 * DAY)}, '{"base":"connect","addons":[]}', 'fr', ${iso(-4 * DAY)}),
+    (${VOX_NIGHT}, 'vox-trial-3@example.com', 'x', 'user', 'vox', 'Owner vox trial 3', 'trialing', 'premium', 'monthly', NULL, ${iso(10 * DAY)}, '{"base":"connect","addons":[]}', 'fr', ${iso(-4 * DAY)})`);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions) VALUES (${VOX_TRIAL}, 'x', 'x'), (${VOX_TRIAL_UNDER}, 'x', 'x')`);
   const addCall = (uid: string, seconds: number, product: string | null, at: string) =>
     db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, product, created_at) VALUES (${uid}, '+15550000103', '+15550000104', ${seconds}, ${product}, ${at})`);
@@ -135,8 +145,8 @@ async function main() {
   assert.equal(paidSent().length, 2, "re-runs (later in the period, concurrent) = none");
   assert.equal(await claimsFor(VOX_PAID), 2);
   const sev = await rows<{ s: string }>(sql`SELECT metadata->>'severity' AS s FROM events WHERE event = 'admin_alert_sent' AND metadata->>'key' LIKE ${`minutes_over:${VOX_PAID}:%`} ORDER BY created_at`);
-  assert.deepEqual(sev.map((x) => x.s), ["info", "warning"], "100 % = info, 200 % = warning");
-  console.log("ok: paid vox 99 % none; 100 % one (info); 200 % one (warning) = exactly 2; re-runs and concurrent runs none");
+  assert.deepEqual(sev.map((x) => x.s), ["info", "critical"], "100 % = info, 200 % = critical");
+  console.log("ok: paid vox 99 % none; 100 % one (info); 200 % one (critical) = exactly 2; re-runs and concurrent runs none");
 
   // ─── 2. A new period ───────────────────────────────────────────────────
   await db.execute(sql`UPDATE users SET paid_until = ${iso(40 * DAY)} WHERE id = ${VOX_PAID}`);
@@ -144,11 +154,12 @@ async function main() {
   await addCall(VOX_PAID, 200 * 60, "connect", iso(33 * DAY));
   await call();
   assert.equal(paidSent().length, 3, "a new period alerts again");
-  assert.match(paidSent()[2].subject, /200%/, "both crossed at once: ONE alert, for 200");
+  assert.match(paidSent()[2].subject, /^Vox account crossed 100% and 200% of its included minutes \(connect\)$/, "both crossed at once: ONE alert, naming both");
+  assert.match(paidSent()[2].body, /crossed 100% and 200% since the last check/);
   await call();
   assert.equal(paidSent().length, 3);
   assert.equal(await claimsFor(VOX_PAID), 4, "both thresholds claimed in the new period");
-  console.log("ok: a new period alerts again (one alert, 200)");
+  console.log("ok: a new period alerts again (one alert, 200, naming 100 and 200)");
 
   // ─── 3. Trial vox ──────────────────────────────────────────────────────
   await addCall(VOX_TRIAL, 101 * 60, "connect", iso(-1 * DAY));
@@ -161,6 +172,32 @@ async function main() {
   assert.match(trialSent[0].body, /used 101 of its 100 included minutes/);
   assert.equal(sent.filter((s) => s.body.includes(VOX_TRIAL_UNDER)).length, 0);
   console.log("ok: trial vox past TRIAL_MINUTES_INCLUDED = one alert; under = none");
+
+  // ─── 3b. 03:00 Israel: 200 % at once, 100 % waits for the morning ─────
+  const israelHour = (ms: number) =>
+    Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)));
+  let night = T0 + 65 * DAY;
+  while (israelHour(night) !== 3) night += H;
+  assert.ok(isQuietHours(new Date(night)));
+  await db.execute(sql`UPDATE users SET paid_until = ${new Date(night + 5 * DAY).toISOString()} WHERE id = ${VOX_PAID}`);
+  await addCall(VOX_PAID, 200 * 60, "connect", new Date(night - 2 * DAY).toISOString());
+  await addCall(VOX_NIGHT, 110 * 60, "connect", iso(-1 * DAY));
+  clock = night;
+  await call();
+  assert.equal(paidSent().length, 4, "200 % at 03:00 is sent at once");
+  assert.match(paidSent()[3].subject, /crossed 100% and 200%/);
+  assert.equal(sent.filter((s) => s.body.includes(VOX_NIGHT)).length, 0, "100 % at 03:00 waits");
+  assert.equal(await claimsFor(VOX_NIGHT), 0, "nothing claimed for it at night");
+  clock = night + 7 * H; // 10:00
+  assert.ok(!isQuietHours(new Date(clock)));
+  await call();
+  const nightTrial = sent.filter((s) => s.body.includes(VOX_NIGHT));
+  assert.equal(nightTrial.length, 1, "the morning tick sends the 100 % one");
+  assert.match(nightTrial[0].subject, /over 100%/);
+  assert.equal(paidSent().length, 4, "and no stale 100 % after the night's 200 %");
+  const nightSev = await rows<{ k: string; s: string }>(sql`SELECT metadata->>'key' AS k, metadata->>'severity' AS s FROM events WHERE event = 'admin_alert_sent' AND metadata->>'key' LIKE 'minutes_over:%' ORDER BY created_at DESC LIMIT 2`);
+  assert.deepEqual(nightSev.map((x) => x.s), ["info", "critical"], "the night one critical, the morning one info");
+  console.log("ok: 03:00 Israel: 200 % (critical) sent at once naming both; 100 % (info) waits, sent at 10:00");
 
   // ─── 4. Reception never ────────────────────────────────────────────────
   assert.equal(sent.filter((s) => s.body.includes(REC_PAID)).length, 0, "reception is not covered");
@@ -210,7 +247,42 @@ async function main() {
   // The seam resets to the real deps.
   setMinutesAlertDepsForTests(null);
   assert.equal(minutesAdminAlertDeps(), realMinutesAdminAlertDeps, "reset = the real deps");
+  setMinutesAlertDepsForTests(testDeps);
   console.log(`ok: trial gate: vox connect trial past 100 min → 403 trial_exhausted (cause minutes); under → ${under.status}`);
+
+  // ─── 9. Deleting an account that has claim rows ───────────────────────
+  const claimsBefore = await claimsFor(VOX_PAID);
+  assert.ok(claimsBefore >= 6, "the account has claim rows");
+  const del = await fullyDeleteUser(VOX_PAID);
+  assert.equal(del.email, "vox-paid@example.com", "the app's deletion path ran");
+  assert.equal(del.release.failedCount, 0);
+  assert.equal(await count(sql`SELECT count(*)::int AS n FROM users WHERE id = ${VOX_PAID}`), 0, "the account is gone");
+  assert.equal(await count(sql`SELECT count(*)::int AS n FROM calls WHERE user_id = ${VOX_PAID}`), 0, "its calls cascaded");
+  // What remains: the claim rows, holding only the uuid in the key and an ISO date as the value.
+  const left = await rows<{ key: string; value: string }>(sql`SELECT key, value FROM app_settings WHERE key LIKE ${`minutes_over:${VOX_PAID}:%`}`);
+  assert.equal(left.length, claimsBefore, "the claim rows remain (no FK: they are not the account)");
+  for (const l of left) {
+    assert.match(l.key, /^minutes_over:[0-9a-f-]{36}:connect:\d{4}-\d\d-\d\dT[\d:.]+Z:(100|200)$/);
+    assert.ok(!Number.isNaN(Date.parse(l.value)) && !l.value.includes("@"), "the value is a date only");
+  }
+  const errors: string[] = [];
+  const realError = console.error;
+  console.error = (...a: unknown[]) => {
+    errors.push(a.map(String).join(" "));
+  };
+  const sentBefore = sent.length;
+  try {
+    r = await call();
+    await call();
+  } finally {
+    console.error = realError;
+  }
+  assert.equal(r.status, 200);
+  assert.deepEqual(errors.filter((e) => /minutes-admin-alerts|cron\/billing/.test(e)), [], "the cron does not error on the orphan claims");
+  assert.equal(sent.slice(sentBefore).filter((s) => s.body.includes(VOX_PAID)).length, 0, "nothing for the deleted account");
+  assert.equal(await count(sql`SELECT count(*)::int AS n FROM events WHERE event = 'minutes_over_alert_failed'`), 0);
+  setMinutesAlertDepsForTests(null);
+  console.log(`ok: deletion (fullyDeleteUser) with ${claimsBefore} claim rows succeeds; they remain (uuid + date only); later cron runs: 200, no error, nothing sent for it`);
 }
 
 main()

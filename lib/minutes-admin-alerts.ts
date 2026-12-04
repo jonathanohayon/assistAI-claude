@@ -18,10 +18,12 @@
 //   - once per account × entry × period × threshold: a claim row keyed
 //     `minutes_over:<account>:<entry>:<periodStart>:<100|200>`, inserted
 //     BEFORE alerting (a lost claim = another run alerts). One run crossing
-//     both claims both and sends ONE alert, for 200;
-//   - severity: 100 % = "info", 200 % = "warning": both wait outside quiet
-//     hours (23:00-07:00 Israel). During quiet hours NOTHING is claimed, so
-//     the morning tick alerts;
+//     both claims both and sends ONE alert, for 200, whose text says both
+//     were crossed;
+//   - severity (VP): 100 % = "info", waits outside quiet hours (23:00-07:00
+//     Israel: nothing claimed at night, the morning tick alerts); 200 % =
+//     "critical", sent at any hour. A 200 % alert sent at night also claims
+//     100, so the morning never sends a stale 100 % one;
 //   - the alert names the account id, the entry, the used / included
 //     minutes: no address, no phone number, no name.
 
@@ -47,7 +49,7 @@ export function minutesOverKey(userId: string, entry: ProductEntry, periodStart:
 }
 
 export function minutesOverSeverity(threshold: AdminMinutesThreshold): AlertSeverity {
-  return threshold === 200 ? "warning" : "info";
+  return threshold === 200 ? "critical" : "info";
 }
 
 export type MinutesOverInput = {
@@ -55,6 +57,8 @@ export type MinutesOverInput = {
   kind: "paid" | "trial";
   entry: ProductEntry;
   threshold: AdminMinutesThreshold;
+  /** Every threshold this alert reports (claimed in the same run), ascending; default [threshold]. */
+  crossed?: AdminMinutesThreshold[];
   usedMinutes: number;
   includedMinutes: number;
   periodStart: Date;
@@ -63,11 +67,16 @@ export type MinutesOverInput = {
 /** The alert: account id, entry, used / included minutes. Never an address, a number or a name. */
 export function minutesOverAlert(i: MinutesOverInput): { subject: string; body: string } {
   const who = i.kind === "trial" ? "Vox trial account" : "Vox account";
+  const crossed = i.crossed && i.crossed.length > 0 ? i.crossed : [i.threshold];
+  const both = crossed.length > 1;
+  const pct = crossed.map((t) => `${t}%`).join(" and ");
   return {
-    subject: `${who} over ${i.threshold}% of its included minutes (${i.entry})`,
+    subject: both
+      ? `${who} crossed ${pct} of its included minutes (${i.entry})`
+      : `${who} over ${i.threshold}% of its included minutes (${i.entry})`,
     body:
       `Account ${i.userId} (${i.kind}) has used ${i.usedMinutes} of its ${i.includedMinutes} included minutes ` +
-      `on ${i.entry} (≥ ${i.threshold}%), period from ${i.periodStart.toISOString()}.\n` +
+      `on ${i.entry} (crossed ${pct}${both ? " since the last check" : ""}), period from ${i.periodStart.toISOString()}.\n` +
       (i.kind === "trial"
         ? "The trial gate refuses calls past the included minutes."
         : "Paid accounts keep being answered past their included minutes (billed as overage)."),
@@ -104,11 +113,15 @@ export async function runMinutesAdminAlerts(deps: MinutesAdminAlertDeps): Promis
       const { periodStart, entries } = await deps.usageFor(a, now);
       for (const e of entries) {
         const crossed = adminThresholdsCrossed(e.usedSeconds, e.includedMinutes);
-        // Quiet hours: claim nothing, the first tick after 07:00 alerts.
+        // Quiet hours: an info threshold waits (nothing claimed, the first
+        // tick after 07:00 alerts). A deliverable higher threshold (200 %,
+        // critical) takes every lower one with it, so none is sent later.
         const deliverable = crossed.filter((t) => shouldDeliver(minutesOverSeverity(t), now));
-        out.deferred += crossed.length - deliverable.length;
+        const top = deliverable.at(-1);
+        const toClaim = top === undefined ? [] : crossed.filter((t) => t <= top);
+        out.deferred += crossed.length - toClaim.length;
         const won: AdminMinutesThreshold[] = [];
-        for (const t of deliverable) {
+        for (const t of toClaim) {
           if (await deps.claim(minutesOverKey(a.id, e.entry, periodStart, t), now)) won.push(t);
         }
         out.claimed += won.length;
@@ -120,6 +133,7 @@ export async function runMinutesAdminAlerts(deps: MinutesAdminAlertDeps): Promis
           kind: a.kind,
           entry: e.entry,
           threshold,
+          crossed: won,
           usedMinutes: e.usedMinutes,
           includedMinutes: e.includedMinutes,
           periodStart,
