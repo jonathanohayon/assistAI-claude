@@ -1,5 +1,5 @@
 {
-  "id": "f82115d4-9d61-4570-9466-d0776663c8c4",
+  "id": "4e791c5e-7493-475d-a674-0fd6d949964f",
   "prevId": "98693d7c-8cf2-44d6-ae39-953a01c6a1eb",
   "version": "7",
   "dialect": "postgresql",
@@ -2936,6 +2936,18 @@
         },
         "trial_warning_sent_at": {
           "name": "trial_warning_sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trial_restarted_at": {
+          "name": "trial_restarted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trial_reused_at": {
+          "name": "trial_reused_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

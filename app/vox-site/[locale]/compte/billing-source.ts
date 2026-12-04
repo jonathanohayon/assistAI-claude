@@ -77,7 +77,7 @@ export function voxTrialTerms(): VoxTrialTerms {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
-  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsed }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
+  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsedById }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
     defaultVoxAccountDeps(),
     import("@/lib/db"),
     import("@/lib/db/schema"),
@@ -109,7 +109,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         site: "vox",
       };
     },
-    trialSecondsUsed: signupTrialSecondsUsed,
+    trialSecondsUsed: signupTrialSecondsUsedById,
     loadPayments: async (userId) => {
       const rows = await db
         .select({

@@ -34,18 +34,17 @@
 
 import { createHmac } from "node:crypto";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
 import { trialLifetimeSql } from "@/lib/connectors/number-entitlement";
 import { db } from "@/lib/db";
-import { connectorNumberClaims } from "@/lib/db/schema";
+import { connectorNumberClaims, users } from "@/lib/db/schema";
 import { isSite, type Site } from "@/lib/sites";
 import { productTrialWindow } from "@/lib/product-trials";
 import type { Product } from "@/lib/product-values";
 import { accountTrialApplies, TRIAL_PAUSED_STATUS } from "@/lib/trial";
 import { normaliseTrialEmail } from "@/lib/trial-email";
-import { TRIAL_OVERRIDE_EVENT } from "@/lib/trial-override-event";
 
 type Env = Record<string, string | undefined>;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -170,8 +169,8 @@ export async function isReturningTrialEmail(runner: Runner, email: string, site:
  * entitlement then refuses a number as for any paused trial (409
  * account_inactive), the billing / compte pages show the paused trial.
  */
-export function endedTrialFields(now: Date): { subscriptionStatus: string; trialEndsAt: Date } {
-  return { subscriptionStatus: TRIAL_PAUSED_STATUS, trialEndsAt: now };
+export function endedTrialFields(now: Date): { subscriptionStatus: string; trialEndsAt: Date; trialReusedAt: Date } {
+  return { subscriptionStatus: TRIAL_PAUSED_STATUS, trialEndsAt: now, trialReusedAt: now };
 }
 
 /** A returning account's per-product trial row: started and ended now ("used", never startable again). */
@@ -180,9 +179,10 @@ export function endedProductTrialWindow(now: Date, product: Product): { startedA
 }
 
 /**
- * THE MARKER of a returning e-mail's account (VP 05/12): ONE event
- * `trial_reused` { site }, written with the account's creation / verification
- * when isReturningTrialEmail matched. No address in it.
+ * THE MARKER of a returning e-mail's account (VP 05/12): users.trial_reused_at
+ * (read by trialReused) + ONE audit event `trial_reused` { site } (no address,
+ * never read back), both written with the account's creation / verification
+ * when isReturningTrialEmail matched.
  */
 export const TRIAL_REUSED_EVENT = "trial_reused";
 
@@ -197,23 +197,31 @@ export function trialReusedEvent(userId: string, site: Site) {
   };
 }
 
+/** The users fields trialReused reads. */
+export type TrialReusedRow = { subscriptionStatus: string; trialReusedAt: Date | null; trialRestartedAt: Date | null };
+
 /**
- * The vox pages' flag (« Votre essai a déjà été utilisé. »): the account is
- * paused AND carries the trial_reused marker AND no admin fresh trial came
- * after it (a granted trial is a real trial again). Fail-open: false on any
- * read error, like numberReleasedAtPause.
+ * The vox pages' flag (« Votre essai a déjà été utilisé. »), pure, on the
+ * users row: paused AND created with its trial ended (trial_reused_at) AND no
+ * admin fresh trial since (a granted trial is a real trial again).
  */
+export function trialReusedFrom(u: TrialReusedRow): boolean {
+  return (
+    u.subscriptionStatus === TRIAL_PAUSED_STATUS &&
+    u.trialReusedAt !== null &&
+    (u.trialRestartedAt === null || u.trialRestartedAt.getTime() < u.trialReusedAt.getTime())
+  );
+}
+
+/** trialReusedFrom on the account's row: ONE primary-key read, no events scan. Fail-open: false on any read error. */
 export async function trialReused(userId: string): Promise<boolean> {
   try {
-    const [r] = rowsOf(
-      (await db.execute(sql`
-        SELECT 1 FROM users u
-         WHERE u.id = ${userId} AND u.subscription_status = ${TRIAL_PAUSED_STATUS}
-           AND EXISTS (SELECT 1 FROM events e WHERE e.user_id = u.id AND e.event = ${TRIAL_REUSED_EVENT}
-                        AND e.created_at > coalesce((SELECT max(o.created_at) FROM events o WHERE o.user_id = u.id AND o.event = ${TRIAL_OVERRIDE_EVENT}), '-infinity'::timestamptz))
-      `)) as Rows,
-    );
-    return !!r;
+    const [u] = await db
+      .select({ subscriptionStatus: users.subscriptionStatus, trialReusedAt: users.trialReusedAt, trialRestartedAt: users.trialRestartedAt })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    return u ? trialReusedFrom(u) : false;
   } catch {
     return false;
   }

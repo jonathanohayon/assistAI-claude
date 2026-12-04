@@ -138,6 +138,8 @@ export async function verifyAccountInTx(
       displayName: "",
       role: "user",
       subscriptionStatus: trial.subscriptionStatus,
+      // The returning account's flag (trialReused); absent otherwise (as before).
+      ...(returningEmail ? { trialReusedAt: now } : {}),
       subscriptionPlan: TRIAL_PLAN_KEY,
       trialEndsAt,
       products: signupProductsFor(site),

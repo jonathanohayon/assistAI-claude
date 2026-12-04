@@ -84,6 +84,7 @@ export async function GET(req: NextRequest) {
       locale: users.locale,
       role: users.role,
       site: users.site,
+      trialRestartedAt: users.trialRestartedAt,
     })
     .from(users)
     .where(
@@ -104,7 +105,7 @@ export async function GET(req: NextRequest) {
     if (warningDays === null) continue; // ended meanwhile: the paused e-mail covers it
     // With the switch on, minutes used up = the trial ends now: Phase 2
     // pauses it and sends the paused e-mail instead.
-    if (trialEndEmail === "on" && (await signupTrialSecondsUsed(u.id)) >= TRIAL_SECONDS_LIMIT) continue;
+    if (trialEndEmail === "on" && (await signupTrialSecondsUsed(u)) >= TRIAL_SECONDS_LIMIT) continue;
     if (!trialCleanupDeps.mayEmail({ hasPaidOrder: await hasPaidOrder(u.id), role: u.role })) continue;
     // Récupère un numéro associé pour le mettre dans l'email (best-effort).
     const [pn] = await db
@@ -223,7 +224,7 @@ export async function GET(req: NextRequest) {
   // (signupTrialSecondsUsed + trialExhaustionCause = "minutes").
   if (trialEndEmail === "on") {
     const toPauseForMinutes = await db
-      .select({ id: users.id, email: users.email, role: users.role, trialEndsAt: users.trialEndsAt, subscriptionStatus: users.subscriptionStatus })
+      .select({ id: users.id, email: users.email, role: users.role, trialEndsAt: users.trialEndsAt, subscriptionStatus: users.subscriptionStatus, trialRestartedAt: users.trialRestartedAt })
       .from(users)
       .where(
         and(
@@ -239,7 +240,7 @@ export async function GET(req: NextRequest) {
         ),
       );
     for (const u of toPauseForMinutes) {
-      const trialSecondsUsed = await signupTrialSecondsUsed(u.id);
+      const trialSecondsUsed = await signupTrialSecondsUsed(u);
       const cause = trialExhaustionCause({ ...u, trialSecondsUsed, now });
       if (cause !== "minutes") continue;
       // trial_ends_at moves to the pause: the trial ended now, the billing

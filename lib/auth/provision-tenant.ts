@@ -160,6 +160,8 @@ export async function provisionTenant(
       displayName,
       role: "user",
       subscriptionStatus: trial.subscriptionStatus,
+      // The returning account's flag (trialReused); absent otherwise (as before).
+      ...(returningEmail ? { trialReusedAt: signedUpAt } : {}),
       subscriptionPlan: plan,
       trialEndsAt,
       emailVerified,

@@ -153,7 +153,7 @@ async function DashboardShell({
   let trialSecondsUsed = 0;
   if (me?.subscriptionStatus === "trialing") {
     // The gate's ONE count (since the latest admin fresh trial, else all time).
-    trialSecondsUsed = await signupTrialSecondsUsed(me.id);
+    trialSecondsUsed = await signupTrialSecondsUsed(me);
   }
   // SITE10: the account trial's banner and gate are for the sites it applies
   // to (lib/trial.ts accountTrialApplies): a leads account's one trial is its

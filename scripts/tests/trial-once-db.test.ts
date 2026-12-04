@@ -31,8 +31,12 @@
 //      an admin / paid account 409.
 // The table's dump (no readable address) is checked by scripts/trial-once-db.sh
 // after this file: its rows are left in place.
-//  10. the override restarts the trial MINUTES: an account paused for its
-//      minutes, overridden → not re-paused until it uses them again;
+//  10. the override restarts the trial MINUTES (users.trial_restarted_at),
+//      through the real call gate on the loaded users row: NULL → the
+//      all-time count as before; an account paused for its minutes,
+//      overridden → allowed, not re-paused until it uses them again;
+//  11. neither trial_restarted_at nor trial_reused_at reaches a worker
+//      payload (the real config + session-config routes);
 //  2b. the vox pages' trialReused (account + billing loaders) true for a
 //      returning account, false for a normal ended trial and after an
 //      override; NO paused e-mail ever for a returning account (the cron
@@ -111,7 +115,11 @@ async function main() {
   const monitorCron = await import("../../app/api/cron/monitor/route");
   const freshTrial = await import("../../app/api/admin/users/[userId]/fresh-trial/route");
   const { trialCleanupDeps } = await import("../../lib/trial-cleanup-deps");
-  const { signupTrialSecondsUsed } = await import("../../lib/agent/session-config/trial-gate");
+  const { signupTrialSecondsUsed, inboundTrialRefusal } = await import("../../lib/agent/session-config/trial-gate");
+  const { users } = await import("../../lib/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const agentConfigRoute = await import("../../app/api/agent/config/route");
+  const sessionConfigRoute = await import("../../app/api/agent/session-config/route");
   const { TRIAL_SECONDS_LIMIT } = await import("../../lib/trial");
 
   trialCleanupDeps.sendWarning = async () => ({ ok: true, id: "mock" });
@@ -313,6 +321,7 @@ async function main() {
   assert.equal(reusedEv?.n, 1, "the trial_reused marker, once");
   assert.deepEqual(reusedEv.metadata, { site: "vox" });
   assert.ok(!reusedEv.message.includes("@") && !reusedEv.message.includes("returner"), "no address in the marker");
+  assert.ok((await rows<{ t: Date | null }>(sql`SELECT trial_reused_at AS t FROM users WHERE id = ${again.id}`))[0].t, "users.trial_reused_at set with the marker");
   assert.equal(await reusedFlag(again.id), true, "trialReused: true (account + billing loaders)");
   assert.equal(await numberReleasedAtPause(again.id), false, "numberReleasedAtPause: false (nothing released at a pause that never happened)");
   await cleanupWithEmail();
@@ -462,7 +471,16 @@ async function main() {
   assert.equal(await reusedFlag(again.id), false, "after a fresh trial: no longer 'already used'");
   console.log("ok: admin override → a fresh 14-day trial + one number (then trial_used); tenant 403; admin / paid account 409");
 
-  // ── 10. The override restarts the trial MINUTES (VP point 4) ──────────────
+  // ── 10. The override restarts the trial MINUTES (VP point 4), through the
+  // CALL GATE on the loaded users row (inboundTrialRefusal, inbound.ts) ──────
+  const userRowOf = async (uid: string) => (await db.select().from(users).where(eq(users.id, uid)).limit(1))[0];
+  const gate = async (uid: string) => inboundTrialRefusal(await userRowOf(uid));
+  // trial_restarted_at NULL (no fresh trial): the all-time count, as before.
+  const plain = await signupPassword("plaincount@example.com", "vox");
+  await db.execute(sql`INSERT INTO calls (user_id, duration_seconds) VALUES (${plain.id}, ${TRIAL_SECONDS_LIMIT + 60})`); // provoked: minutes used
+  assert.equal((await userRowOf(plain.id)).trialRestartedAt, null);
+  assert.deepEqual(await gate(plain.id), { trialSecondsUsed: TRIAL_SECONDS_LIMIT + 60, cause: "minutes" }, "NULL: every call counts (as before)");
+
   const mins = await signupPassword("minutes@example.com", "vox");
   // Provoked: the trial's 100 minutes used up (one calls row, before the override).
   await db.execute(sql`INSERT INTO calls (user_id, duration_seconds) VALUES (${mins.id}, ${TRIAL_SECONDS_LIMIT})`);
@@ -470,15 +488,44 @@ async function main() {
   assert.equal((await userBy("minutes@example.com", "vox")).subscription_status, "trial_paused", "minutes used → the minutes pause");
   as(ADMIN);
   assert.equal((await res(await post(mins.id))).status, 200);
-  assert.equal(await signupTrialSecondsUsed(mins.id), 0, "the gate's count restarts at the override");
+  const restarted = await userRowOf(mins.id);
+  assert.ok(restarted.trialRestartedAt, "the override sets users.trial_restarted_at");
+  assert.equal(await gate(mins.id), null, "the call gate lets it call: its count restarts at the override");
+  assert.equal(await signupTrialSecondsUsed(restarted), 0);
   await cleanupWithEmail();
   assert.equal((await userBy("minutes@example.com", "vox")).subscription_status, "trialing", "NOT re-paused by the minutes rule");
   // Provoked: the minutes used up AGAIN after the override.
   await db.execute(sql`INSERT INTO calls (user_id, duration_seconds) VALUES (${mins.id}, ${TRIAL_SECONDS_LIMIT})`);
-  assert.equal(await signupTrialSecondsUsed(mins.id), TRIAL_SECONDS_LIMIT);
+  assert.deepEqual(await gate(mins.id), { trialSecondsUsed: TRIAL_SECONDS_LIMIT, cause: "minutes" }, "the windowed count: only the calls after the override");
   await cleanupWithEmail();
   assert.equal((await userBy("minutes@example.com", "vox")).subscription_status, "trial_paused", "used again → paused again");
-  console.log("ok: the override restarts the trial minutes: not re-paused until the minutes are used again after it");
+  console.log("ok: the call gate on the loaded row: NULL = all-time count; after an override only the calls since it; not re-paused until the minutes are used again");
+
+  // ── 11. Neither new column reaches a worker payload ──────────────────────
+  // Both columns set on `again` (reused at creation, restarted by the override);
+  // `mins` restarted. The real config routes, every web origin.
+  const leakWords = ["trialRestartedAt", "trial_restarted_at", "trialReusedAt", "trial_reused_at"];
+  const bothRow = await userRowOf(again.id);
+  assert.ok(bothRow.trialReusedAt && bothRow.trialRestartedAt, "precondition: both columns set");
+  // trial_reused_at equals trial_ends_at by construction (both = the creation instant), so only the
+  // restart instants (the database clock, unlike any other field) are looked for as values.
+  const stamps = [bothRow.trialRestartedAt!, restarted.trialRestartedAt!].map((d) => d.toISOString());
+  const H = { "x-internal-secret": "mock-internal-secret" };
+  const statuses: string[] = [];
+  for (const uid of [again.id, mins.id]) {
+    for (const [route, q] of [
+      [agentConfigRoute, `userId=${uid}`],
+      [sessionConfigRoute, `origin=web&userId=${uid}`],
+      [sessionConfigRoute, `origin=call_me&userId=${uid}`],
+    ] as const) {
+      const r = await route.GET(new NextRequest(`http://localhost/x?${q}`, { headers: H }));
+      const text = await r.text();
+      statuses.push(`${r.status}`);
+      for (const w of [...leakWords, ...stamps]) assert.ok(!text.includes(w), `a worker payload carries ${w} (${q})`);
+    }
+  }
+  assert.ok(statuses.includes("200"), `at least one payload actually built (${statuses.join(",")})`);
+  console.log(`ok: no worker payload carries trial_restarted_at / trial_reused_at (config + session-config web / call_me: ${statuses.join(",")})`);
 
   assert.ok(await historyCount() >= 3, "rows left for the dump check");
 }

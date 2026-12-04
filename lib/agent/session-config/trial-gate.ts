@@ -2,12 +2,11 @@
 // worker's inbound call and the dashboard's agentState share ONE definition of
 // "this account's trial refuses calls now". SERVER-ONLY.
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { calls } from "@/lib/db/schema";
+import { calls, users } from "@/lib/db/schema";
 import { signupTrialGateApplies, trialExhaustionCause, type TrialExhaustionCause } from "@/lib/trial";
-import { afterLatestTrialOverrideSql } from "@/lib/trial-override-event";
 
 export { signupTrialGateApplies };
 
@@ -16,23 +15,43 @@ export interface TrialGateUser {
   subscriptionStatus: string;
   trialEndsAt: Date | null;
   role: string | null;
+  /** users.trial_restarted_at: the latest admin fresh trial (NULL = never). */
+  trialRestartedAt: Date | null;
 }
 
+/** The account fields the trial count needs (the caller's already-loaded users row). */
+export type TrialCountUser = { id: string; trialRestartedAt: Date | null };
+
 /**
- * The seconds the sign-up trial gate counts: every calls row of the account,
- * all time (no billing period), or, after an admin's FRESH TRIAL, the calls
- * since the latest one (lib/trial-override-event.ts; no override = all time,
- * exactly as before). The ONE count, shared by the gate, the trial-cleanup
- * minutes pause and the billing display, so they can never disagree.
+ * The query of the sign-up trial count. trial_restarted_at NULL (every
+ * account but an admin fresh trial's) → exactly the query from before this
+ * feature (no extra clause, no extra read); set → only the calls after it.
  */
-export async function signupTrialSecondsUsed(userId: string): Promise<number> {
-  const [usage] = await db
+export function signupTrialSecondsQuery(user: TrialCountUser) {
+  return db
     .select({
       seconds: sql<number>`coalesce(sum(${calls.durationSeconds}), 0)::int`,
     })
     .from(calls)
-    .where(and(eq(calls.userId, userId), afterLatestTrialOverrideSql(calls.createdAt, userId)));
+    .where(user.trialRestartedAt ? and(eq(calls.userId, user.id), gt(calls.createdAt, user.trialRestartedAt)) : eq(calls.userId, user.id));
+}
+
+/**
+ * The seconds the sign-up trial gate counts: every calls row of the account,
+ * all time (no billing period), or, after an admin's FRESH TRIAL
+ * (users.trial_restarted_at), the calls since it. The ONE count, shared by
+ * the gate, the trial-cleanup minutes pause and the billing display, so they
+ * can never disagree. Takes the caller's users row: no extra read.
+ */
+export async function signupTrialSecondsUsed(user: TrialCountUser): Promise<number> {
+  const [usage] = await signupTrialSecondsQuery(user);
   return usage?.seconds ?? 0;
+}
+
+/** The same count for a caller without the row (display pages, never the call path): one PK read first. */
+export async function signupTrialSecondsUsedById(userId: string): Promise<number> {
+  const [u] = await db.select({ trialRestartedAt: users.trialRestartedAt }).from(users).where(eq(users.id, userId)).limit(1);
+  return signupTrialSecondsUsed({ id: userId, trialRestartedAt: u?.trialRestartedAt ?? null });
 }
 
 /**
@@ -48,7 +67,7 @@ export async function inboundTrialRefusal(
   user: TrialGateUser,
 ): Promise<{ trialSecondsUsed: number; cause: TrialExhaustionCause } | null> {
   if (!signupTrialGateApplies(user)) return null;
-  const trialSecondsUsed = await signupTrialSecondsUsed(user.id);
+  const trialSecondsUsed = await signupTrialSecondsUsed(user);
   const cause = trialExhaustionCause({
     subscriptionStatus: user.subscriptionStatus,
     trialEndsAt: user.trialEndsAt,

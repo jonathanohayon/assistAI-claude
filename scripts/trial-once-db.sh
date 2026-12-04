@@ -29,10 +29,11 @@ CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 
 q() { psql -X -q -At -v ON_ERROR_STOP=1 "$1" "${@:2}"; }
 
-# ── 0. Migration 0074 (ADD-only: a NEW table, no data step, no backfill): on
-# main's schema (up to 0073) with a verified account, every row of every
-# existing table is byte-identical afterwards; trial_history exists and is
-# EMPTY (nothing backfilled); a re-run of the SQL is a no-op.
+# ── 0. Migration 0074 (ADD-only: a NEW table + two NULL users columns, no
+# data step, no backfill): on main's schema (up to 0073) with a verified
+# account, every row of every existing table is byte-identical on its
+# existing columns afterwards; trial_history exists and is EMPTY; the new
+# users columns are NULL everywhere; a re-run of the SQL is a no-op.
 source scripts/lib/migrate-upto.sh
 migration_sorts_after_all_before 0074_trial_history
 M="$BASE/m74"
@@ -40,9 +41,13 @@ psql -X -q -v ON_ERROR_STOP=1 "$URL" -c "CREATE DATABASE m74"
 migrate_upto 0073_claims_unknown_release_attempts "$M" "$TMP/work/m73"
 q "$M" -c "INSERT INTO users (id, email, password_hash, role, subscription_status, email_verified, site) VALUES ('00000000-0000-4000-8000-000000000a74', 'm74@example.com', 'x', 'user', 'trial_paused', true, 'vox')"
 TABLES="$(q "$M" -c "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1")"
+# Each table's EXISTING columns (before 0074): the new users columns are compared apart.
+for t in $TABLES; do
+  q "$M" -c "SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '$t'" > "$TMP/work/cols-$t"
+done
 snap() {
   for t in $TABLES; do
-    q "$M" -c "SELECT '$t', count(*), md5(coalesce(string_agg(x::text, E'\n' ORDER BY x::text), '')) FROM \"$t\" x"
+    q "$M" -c "SELECT '$t', count(*), md5(coalesce(string_agg(x::text, E'\n' ORDER BY x::text), '')) FROM (SELECT $(cat "$TMP/work/cols-$t") FROM \"$t\") x"
   done
 }
 snap > "$TMP/work/md5-before"
@@ -50,10 +55,11 @@ migrate_upto 0074_trial_history "$M" "$TMP/work/m74"
 snap > "$TMP/work/md5-after"
 diff -u "$TMP/work/md5-before" "$TMP/work/md5-after" || { echo "migration 0074 changed existing data" >&2; exit 1; }
 [ "$(q "$M" -c "SELECT count(*) FROM trial_history")" = "0" ]
+[ "$(q "$M" -c "SELECT count(*) FROM users WHERE trial_restarted_at IS NOT NULL OR trial_reused_at IS NOT NULL")" = "0" ]
 q "$M" -f drizzle/0074_trial_history.sql
 snap > "$TMP/work/md5-rerun"
 diff -u "$TMP/work/md5-before" "$TMP/work/md5-rerun" || { echo "a re-run of 0074 changed data" >&2; exit 1; }
-echo "ok: migration 0074 on main's schema: existing tables byte-identical, trial_history empty (no backfill), re-run no-op"
+echo "ok: migration 0074 on main's schema: existing columns byte-identical, trial_history empty, new users columns NULL (no backfill), re-run no-op"
 
 # ── The fresh database: every migration, then the test ─────────────────
 "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs >/dev/null

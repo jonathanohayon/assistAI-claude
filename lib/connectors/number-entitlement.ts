@@ -38,18 +38,17 @@
 // WITH a SID whose release is CONFIRMED (released_at set: our own rollback,
 // the customer may try again). The daily cap still counts the latter
 // (purchaseReachedSql). A delete + recreate never grants a second trial
-// number: the released claim still counts. An ADMIN'S FRESH TRIAL (event
-// trial_override_granted, POST /api/admin/users/[userId]/fresh-trial) counts
-// the lifetime from its time only (sinceTrialOverrideSql): ONE more number.
+// number: the released claim still counts. An ADMIN'S FRESH TRIAL
+// (users.trial_restarted_at, POST /api/admin/users/[userId]/fresh-trial)
+// counts the lifetime from its time only (entitlementCounts): ONE more number.
 // The rows are never deleted (user_id is not a
 // foreign key: they even outlive the account).
 
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, sql, type SQL } from "drizzle-orm";
 
 import type { db } from "@/lib/db";
 import { connectorNumberClaims } from "@/lib/db/schema";
 import { parseProductsRecord } from "@/lib/product-entitlement";
-import { afterLatestTrialOverrideSql, TRIAL_OVERRIDE_EVENT } from "@/lib/trial-override-event";
 
 /** The numbers an active paid connect plan includes. */
 export const CONNECT_PLAN_INCLUDED_NUMBERS = 1;
@@ -119,24 +118,23 @@ export function numberEntitlementRefusal(
   return "number_entitlement_none";
 }
 
-export { TRIAL_OVERRIDE_EVENT };
-
 /**
- * SQL: this claim row counts for the trial's lifetime AFTER an admin's fresh
- * trial: only claims created after the account's LATEST trial_override_granted
- * event (none = every claim, as before). So a fresh trial accepts ONE more
- * number, and only one.
+ * The account's lifetime purchases and the numbers it holds now (read inside
+ * the claim's transaction). `trialRestartedAt` = users.trial_restarted_at
+ * (the latest admin fresh trial, the claim's locked row): when set, the
+ * lifetime counts only claims created after it (ONE more number); NULL = the
+ * query is exactly the one before (no extra clause).
  */
-export function sinceTrialOverrideSql(userId: string): SQL {
-  return afterLatestTrialOverrideSql(connectorNumberClaims.createdAt, userId);
-}
-
-/** The account's lifetime purchases (since its latest fresh trial, if any) and the numbers it holds now (read inside the claim's transaction). */
-export async function entitlementCounts(r: Pick<typeof db, "select">, userId: string): Promise<{ lifetime: number; held: number }> {
+export async function entitlementCounts(
+  r: Pick<typeof db, "select">,
+  userId: string,
+  trialRestartedAt: Date | null = null,
+): Promise<{ lifetime: number; held: number }> {
   const C = connectorNumberClaims;
+  const lifetimeWhere = trialRestartedAt ? sql`${trialLifetimeSql()} AND ${gt(C.createdAt, trialRestartedAt)}` : trialLifetimeSql();
   const [row] = await r
     .select({
-      lifetime: sql<number>`count(*) FILTER (WHERE ${trialLifetimeSql()} AND ${sinceTrialOverrideSql(userId)})`,
+      lifetime: sql<number>`count(*) FILTER (WHERE ${lifetimeWhere})`,
       held: sql<number>`count(*) FILTER (WHERE ${heldNumberSql()})`,
     })
     .from(C)

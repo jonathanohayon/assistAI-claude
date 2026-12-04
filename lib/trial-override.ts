@@ -6,16 +6,17 @@
 //     trial_paused): a paid / canceled one is never flipped back to a trial;
 //   - its trial restarts with TODAY's length (signupTrialEndsAt of its site),
 //     the trial warning re-armed, the per-product trials restarted from now;
-//   - the event trial_override_granted is written (target = the account),
-//     IN the transaction: #554's number entitlement counts the trial's
-//     lifetime from it (lib/connectors/number-entitlement.ts
-//     sinceTrialOverrideSql), so the fresh trial accepts ONE more number.
+//   - users.trial_restarted_at = now: #554's number entitlement counts the
+//     trial's lifetime from it (lib/connectors/number-entitlement.ts
+//     entitlementCounts: ONE more number) and so does the trial MINUTES
+//     count (lib/agent/session-config/trial-gate.ts signupTrialSecondsUsed);
+//   - the event trial_override_granted is written IN the transaction (the
+//     audit trail; nothing reads it back).
 // trial_history is untouched: the e-mail stays remembered.
 
 import { sql } from "drizzle-orm";
 
 import { signupTrialProducts } from "@/lib/auth/provision-tenant";
-import { TRIAL_OVERRIDE_EVENT } from "@/lib/trial-override-event";
 import { db } from "@/lib/db";
 import { accountProductTrials, events, users } from "@/lib/db/schema";
 import type { Door } from "@/lib/door-values";
@@ -30,6 +31,9 @@ export type FreshTrialResult =
   | { status: 200; body: { ok: true; trialEndsAt: string } }
   | { status: 404; body: { error: "user_not_found" } }
   | { status: 409; body: { error: "not_a_trial_account" } };
+
+/** The audit event of a fresh trial (target = the account). */
+export const TRIAL_OVERRIDE_EVENT = "trial_override_granted";
 
 const TRIAL_STATUSES: readonly string[] = ["trialing", TRIAL_PAUSED_STATUS];
 
@@ -46,7 +50,9 @@ export async function grantFreshTrial(userId: string, adminId: string, env: Reco
     const trialEndsAt = signupTrialEndsAt(u.site, now);
     await tx
       .update(users)
-      .set({ subscriptionStatus: "trialing", trialEndsAt, trialWarningSentAt: null })
+      // trial_restarted_at on the DATABASE clock (as calls / claims created_at):
+      // the trial minutes and the number lifetime count from it.
+      .set({ subscriptionStatus: "trialing", trialEndsAt, trialWarningSentAt: null, trialRestartedAt: sql`now()` })
       .where(sql`${users.id} = ${u.id}`);
     const door: Door | null = u.door === "reception" || u.door === "sales" || u.door === "connect" ? u.door : null;
     await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${u.id}`);

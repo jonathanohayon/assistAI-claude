@@ -118,7 +118,39 @@ async function failMode() {
   console.log("ok: fail mode = fresh_trial; missing / short key and a lookup or write error → today's trial + a daily critical alert");
 }
 
-failMode().catch((e) => {
+// ── The call gate's count: with trial_restarted_at NULL, the SQL is main's ──
+async function callGateSql() {
+  // No connection is made: only the query text is built (postgres-js is lazy).
+  process.env.DATABASE_URL = "postgres://mock@127.0.0.1:1/mock";
+  const { db } = await import("../../lib/db");
+  const { calls } = await import("../../lib/db/schema");
+  const { eq, sql } = await import("drizzle-orm");
+  const { signupTrialSecondsQuery } = await import("../../lib/agent/session-config/trial-gate");
+  const { trialReusedFrom } = await import("../../lib/trial-history");
+  const id = "00000000-0000-4000-8000-000000000001";
+  // main's query, verbatim (trial-gate.ts before this change).
+  const mainQuery = db
+    .select({ seconds: sql<number>`coalesce(sum(${calls.durationSeconds}), 0)::int` })
+    .from(calls)
+    .where(eq(calls.userId, id));
+  assert.deepEqual(signupTrialSecondsQuery({ id, trialRestartedAt: null }).toSQL(), mainQuery.toSQL(), "NULL: byte-identical SQL and params");
+  const at = new Date("2026-12-01T10:00:00Z");
+  const windowed = signupTrialSecondsQuery({ id, trialRestartedAt: at }).toSQL();
+  assert.match(windowed.sql, /"calls"\."user_id" = \$1 and "calls"\."created_at" > \$2/, "set: the calls after it");
+  assert.equal(windowed.params.length, 2);
+  // trialReused, pure (the users row; no events read).
+  const P = "trial_paused";
+  const t1 = new Date("2026-12-01T10:00:00Z");
+  const t2 = new Date("2026-12-02T10:00:00Z");
+  assert.equal(trialReusedFrom({ subscriptionStatus: P, trialReusedAt: t1, trialRestartedAt: null }), true);
+  assert.equal(trialReusedFrom({ subscriptionStatus: P, trialReusedAt: null, trialRestartedAt: null }), false, "a normal ended trial");
+  assert.equal(trialReusedFrom({ subscriptionStatus: P, trialReusedAt: t1, trialRestartedAt: t2 }), false, "a fresh trial since");
+  assert.equal(trialReusedFrom({ subscriptionStatus: "trialing", trialReusedAt: t1, trialRestartedAt: t2 }), false);
+  assert.equal(trialReusedFrom({ subscriptionStatus: P, trialReusedAt: t2, trialRestartedAt: t1 }), true, "an older restart does not clear it");
+  console.log("ok: the call gate's count SQL is main's when trial_restarted_at is NULL, windowed when set; trialReusedFrom");
+}
+
+failMode().then(callGateSql).catch((e) => {
   console.error(e);
   process.exit(1);
 });

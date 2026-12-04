@@ -41,6 +41,7 @@ export async function computeAgentState(userId: string): Promise<AgentState> {
         subscriptionStatus: users.subscriptionStatus,
         trialEndsAt: users.trialEndsAt,
         role: users.role,
+        trialRestartedAt: users.trialRestartedAt,
       })
       .from(users)
       .where(eq(users.id, userId))
