@@ -108,7 +108,8 @@ async function main() {
   assert.deepEqual(await credentialsAuthorize({ email: "both@example.com", password: P }, { ...credentialsDeps, log: async () => {} }), { id: R_BOTH, email: "both@example.com" }, "production deps sign in the reception account");
   assert.deepEqual(await login("reception", "both@example.com", P), { id: R_BOTH, email: "both@example.com" });
   assert.equal(await login("reception", "both@example.com", Q), null, "the vox password does not open the reception account");
-  assert.deepEqual(await login("vox", "both@example.com", Q), { id: V_BOTH, email: "both@example.com" });
+  // #536: the vox both@ account is UNVERIFIED: no password sign-in, even with its own password.
+  assert.equal(await login("vox", "both@example.com", Q), null, "unverified: refused like a wrong password");
   assert.equal(await login("vox", "both@example.com", P), null, "the reception password does not open the vox account");
   // A vox-only e-mail on reception: refused exactly as an unknown e-mail.
   logs.length = 0;
@@ -258,15 +259,19 @@ async function main() {
   assert.deepEqual(cdKeys, [signupAddressKey("vox", "pending@example.com")]);
   assert.notEqual(signupAddressKey("vox", "pending@example.com"), signupAddressKey("reception", "pending@example.com"));
 
-  const verifyD = (site: Site) => ({ ...verifyDeps, site: at(site), startSession: async () => true, log: async () => {} });
+  const verifyD = (site: Site) => ({ ...verifyDeps, site: at(site), log: async () => {} });
   const verify = (site: Site, email: string, code: string, xip: string) =>
     handleVerifyCode({ body: { email, code }, headers: new Headers({ "x-real-ip": xip }) }, verifyD(site));
   const code = sent[0].code;
   assert.equal(await verifyDeps.site(), "reception");
   assert.deepEqual((await verify("reception", "pending@example.com", code, "203.0.113.1")).body, { ok: false, error: "invalid_code" }, "the vox code does not verify on reception");
   assert.equal((await byId(V_PENDING)).email_verified, false);
-  assert.deepEqual((await verify("vox", "pending@example.com", code, "203.0.113.2")).body, { ok: true });
-  assert.equal((await byId(V_PENDING)).email_verified, true, "verified on vox");
+  const okVox = (await verify("vox", "pending@example.com", code, "203.0.113.2")).body as { ok: boolean; setup?: string };
+  assert.equal(okVox.ok, true, "the vox code opens the vox password step");
+  assert.match(String(okVox.setup), /^[A-Za-z0-9_-]{43}$/);
+  const { setupRowKey } = await import("../../lib/auth/signup-setup");
+  const [st] = await rows(sql`SELECT value FROM app_settings WHERE key = ${setupRowKey(okVox.setup!)}`);
+  assert.deepEqual(JSON.parse(String(st.value)), { u: V_PENDING, s: "vox" }, "the setup is bound to the vox account and site");
   const vaKeys = await ledger(VERIFY_ADDRESS_BUCKET);
   assert.deepEqual(vaKeys.sort(), [sha("pending@example.com"), sha("vox\npending@example.com")].sort(), "verify per-address keys per site");
   // Per-site caps: 10/h per address; exhaust reception, vox still answers.
