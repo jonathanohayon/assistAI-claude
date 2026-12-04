@@ -11,9 +11,9 @@ import {
   datesWithFreeSlots,
 } from "@/lib/calendar-conflict";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, resolveAgentCallerGoogle } from "@/lib/google";
-import { bookingHoursGate, placeWindows, withPlaceLabel } from "@/lib/booking-hours-load";
+import { bookingHoursGate, callerTimeZone, placeWindows, withPlaceLabel } from "@/lib/booking-hours-load";
 import { invalidDateError, isRealIsoDate, looksLikeIsoDate } from "@/lib/iso-date";
-import { jerusalemDateOffset } from "@/lib/tz";
+import { zonedToday } from "@/lib/tz";
 
 // The next `count` dates (1–10, default 3) that have at least one free slot
 // for a `duration`-minute service (default 30) in the TENANT's calendar: the
@@ -76,15 +76,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // G2: the account's zone (NULL = Asia/Jerusalem): "tomorrow" and the slots.
+  const tz = callerTimeZone(caller);
   // G1: the place's opening hours (BOOKING_HOURS; off = today's path, no read).
-  const hours = await bookingHoursGate(caller.userId, body);
+  const hours = await bookingHoursGate(caller.userId, body, undefined, tz);
   if (hours.kind === "refuse") return NextResponse.json(hours.body, { status: hours.status });
   const placed = withPlaceLabel(hours, requested);
 
-  const first = afterDate ?? jerusalemDateOffset(1);
+  // Tomorrow in the account's zone (= jerusalemDateOffset(1) for Asia/Jerusalem).
+  const first = afterDate ?? addDaysIso(zonedToday(tz, Date.now()), 1);
   const days = Array.from({ length: LIST_DATES_HORIZON_DAYS }, (_, i) => addDaysIso(first, i));
   try {
-    const found = await datesWithFreeSlots(caller.calendar, caller.calendarId, days, durationMin, n, placeWindows(hours));
+    const found = await datesWithFreeSlots(caller.calendar, caller.calendarId, days, durationMin, n, placeWindows(hours), tz);
     return NextResponse.json({
       location: placed.place.label,
       // Old-worker body only: the neutral label and the day names its texts

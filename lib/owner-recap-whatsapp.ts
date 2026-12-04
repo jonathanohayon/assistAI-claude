@@ -17,6 +17,7 @@
 
 import { ltrIsolate } from "./phone-utils";
 import type { RecapLocale, RecapStrings } from "./owner-recap-email";
+import { clipRecap, ownerMessageLine, ownerMessageLineWithin, type OwnerMessage } from "./owner-message";
 import { sendWhatsApp, type WhatsAppOptions, type WhatsAppResult } from "./whatsapp";
 
 const RECAP_LOCALES: readonly RecapLocale[] = ["fr", "he", "en"];
@@ -27,14 +28,60 @@ export function toRecapLocale(raw: string | null | undefined): RecapLocale {
   return (RECAP_LOCALES as readonly string[]).includes(short) ? (short as RecapLocale) : "fr";
 }
 
-/** The owner WhatsApp recap text: heading, recap, "— <caller>". */
+/**
+ * The longest owner recap sent by WhatsApp, in characters. The tightest
+ * limit on the paths it may take: the template variable value (cut at 1000
+ * below, as before), Meta's template body parameter (1024), a Twilio message
+ * body (1600), a Meta text body (4096).
+ */
+export const OWNER_WHATSAPP_MAX = 1000;
+
+/**
+ * The least of the caller's words a cut WhatsApp recap keeps. With the message
+ * first, a cut message keeps everything the heading, the number and the "call
+ * log" line leave (≈ 850 characters at OWNER_WHATSAPP_MAX), far above this.
+ */
+export const MIN_QUOTE_ROOM = 300;
+
+/** Below this many characters, the model's recap is left out, not shown as "…". */
+const MIN_RECAP_ROOM = 2;
+
+/**
+ * The owner WhatsApp recap text. Without a message: heading, recap,
+ * "— <caller>", byte-identical to before. With a dictated message, the
+ * message comes FIRST (an owner reads the first lines of a notification):
+ * heading, the caller's quoted message, "— <caller>", then the model's recap.
+ * At most OWNER_WHATSAPP_MAX characters: the model's recap is trimmed first
+ * (visible "…"); only when the message alone is too long is the message cut,
+ * never silently — the quote ends with "…" and a line pointing to the call log.
+ */
 export function ownerRecapWhatsAppText(
-  input: { forOwner: string; fromNumber: string | null | undefined },
+  input: {
+    forOwner: string;
+    fromNumber: string | null | undefined;
+    ownerMessage?: OwnerMessage | null;
+    locale?: RecapLocale;
+  },
   t: RecapStrings,
+  max: number = OWNER_WHATSAPP_MAX,
 ): string {
   // ltrIsolate: the recap may be Hebrew (RTL); keep the "+" in front.
   const caller = input.fromNumber ? ltrIsolate(input.fromNumber) : t("unknownNumber");
-  return `${t("heading")}\n\n${input.forOwner}\n\n— ${caller}`;
+  const head = `${t("heading")}\n\n`;
+  const tail = `\n\n— ${caller}`;
+  const msg = input.ownerMessage ?? null;
+  if (!msg) return `${head}${input.forOwner}${tail}`;
+  const locale = input.locale ?? "fr";
+  const lead = `${head}${ownerMessageLine(msg, locale)}${tail}`;
+  const recap = input.forOwner.trim();
+  const full = recap ? `${lead}\n\n${recap}` : lead;
+  if (full.length <= max) return full;
+  // Too long: the model's recap gives way first, trimmed with a visible "…".
+  const recapRoom = max - lead.length - 2;
+  if (recap && recapRoom >= MIN_RECAP_ROOM) return `${lead}\n\n${clipRecap(recap, recapRoom)}`;
+  if (lead.length <= max) return lead;
+  // The message alone does not fit: it is cut visibly; the recap is in the call log.
+  return `${head}${ownerMessageLineWithin(msg, locale, max - head.length - tail.length)}${tail}`;
 }
 
 /**
@@ -57,11 +104,13 @@ export function ownerRecapWhatsAppMessage(
     forOwner: string;
     fromNumber: string | null | undefined;
     primaryLanguage: string | null | undefined;
+    /** The caller's dictated message (lib/owner-message.ts); absent = as before. */
+    ownerMessage?: OwnerMessage | null;
   },
   t: RecapStrings,
   env: Record<string, string | undefined>,
 ): WhatsAppOptions {
-  const body = ownerRecapWhatsAppText(input, t);
+  const body = ownerRecapWhatsAppText({ ...input, locale: toRecapLocale(input.primaryLanguage) }, t);
   const templateSid = ownerRecapTemplateSid(input.primaryLanguage, env);
   return {
     to: input.to,

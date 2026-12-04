@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
+import { parseTimeZoneWrite } from "@/lib/account-timezone";
 import { requireAdmin } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
@@ -17,11 +18,15 @@ import { accountSite } from "@/lib/site-url";
 const UNLIMITED_PAID_UNTIL = new Date("2099-12-31T00:00:00.000Z");
 
 // PATCH /api/admin/users/[userId]
-// Body { plan?, freeUnlimited?: boolean }
+// Body { plan?, freeUnlimited?: boolean, timeZone?: string | null }
 //   - plan : assigne un plan au tenant (whatsapp | global | premium).
 //   - freeUnlimited true  : accès illimité GRATUIT (active, paidUntil=2099,
 //       trial nettoyé, pas de renouvellement auto/facturation).
 //   - freeUnlimited false : révoque → repasse 'expired' (paidUntil=now).
+//   - timeZone (G2) : the account's IANA zone ("Europe/Paris", stored in its
+//       canonical spelling); "" / null clears it (= Asia/Jerusalem); absent =
+//       unchanged; anything else → 400 naming the field, nothing written.
+//       Admin-only: tenants cannot edit it yet (a later product decision).
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ userId: string }> },
@@ -42,6 +47,7 @@ export async function PATCH(
   const parsed = await parseJsonBody<{
     plan?: string;
     freeUnlimited?: boolean;
+    timeZone?: string | null;
   }>(req);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
@@ -79,6 +85,14 @@ export async function PATCH(
     changed.push("free_unlimited=off");
   }
 
+  // G2: from the RAW body (absent ≠ empty): absent keeps the stored zone.
+  const tzWrite = parseTimeZoneWrite(body);
+  if (tzWrite.kind === "invalid") return NextResponse.json({ error: tzWrite.error }, { status: 400 });
+  if (tzWrite.kind === "set") {
+    updates.timeZone = tzWrite.value;
+    changed.push(`time_zone=${tzWrite.value ?? "(default)"}`);
+  }
+
   if (changed.length === 0) {
     return NextResponse.json({ error: "rien à modifier" }, { status: 400 });
   }
@@ -91,6 +105,7 @@ export async function PATCH(
       subscriptionPlan: users.subscriptionPlan,
       subscriptionStatus: users.subscriptionStatus,
       paidUntil: users.paidUntil,
+      timeZone: users.timeZone,
     });
 
   await logEvent({

@@ -8,7 +8,8 @@
 //   3. the flow, headless (the store): step 1's checks (mirroring the
 //      server's shape rules), the create WITHOUT a number, the secret ONCE
 //      then gone, back = the same agent (a PATCH, never a second create),
-//      a double click = one create; step 2's outcomes in words (no duration),
+//      a double click = one create; step 2's outcomes in words (a pass with
+//      this try's time, V10), a mode saved after a test → "run it again",
 //      continuing without a pass; step 3's propose / see another / claim;
 //   4. the idempotency key: one per (attempt, connector, number), reused on
 //      a retry and a double click (ONE claim request), new after a success or
@@ -53,6 +54,9 @@ import {
   type ProposeRefusal,
 } from "../../lib/connectors/client/wizard-requests";
 import { CLAIM_IN_PROGRESS_TRIES, createWizard, detailsProblem, type WizardInput } from "../../lib/connectors/client/wizard-store";
+import { testAfterModeChange, testOutcome } from "../../lib/connectors/client/connector-requests";
+import { testStateMessage } from "../../components/vox/test-result";
+import { voxT } from "../../components/vox/i18n";
 import { wizardUrlProblem } from "../../lib/connectors/client/wizard-url";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { ALLOWED_PORTS, checkAgentUrlShape } from "../../lib/net/safe-url";
@@ -403,7 +407,8 @@ async function main() {
     assert.equal(w.get().step, "details");
   }
 
-  // 3e. Step 2: outcomes in words, never a duration; continuing without a pass.
+  // 3e. Step 2: outcomes in words (a pass keeps this try's ms, a failure
+  // none); continuing without a pass.
   for (const [answer, kind] of [
     [{ status: 200, body: { ok: true, ms: 812, lastTestAt: "x" } }, "ok"],
     [{ status: 200, body: { ok: false, reason: "timeout", lastTestAt: "x" } }, "failed"],
@@ -417,8 +422,9 @@ async function main() {
     await w.submitDetails();
     await w.runTest("fr");
     const t = w.get().test;
-    assert.ok(t !== null && t !== "running" && t.kind === kind, `test → ${kind}`);
-    assert.ok(!JSON.stringify(t).includes("812") && !JSON.stringify(t).includes("ms"), "no duration kept");
+    assert.ok(t !== null && typeof t === "object" && t.kind === kind, `test → ${kind}`);
+    if (t.kind === "ok") assert.equal(t.ms, 812, "a pass keeps the route's ms");
+    else assert.ok(!JSON.stringify(t).includes("ms"), "a failure keeps no duration");
     assert.deepEqual(f.of("test")[0].body, { language: "fr" });
     await w.toNumber();
     assert.equal(w.get().step, "number", `continue after a test ${kind}`);
@@ -564,6 +570,7 @@ async function main() {
     [409, "account_inactive", "account_inactive"],
     [409, "claim_in_progress", "claim_in_progress"],
     [409, "claim_released", "claim_released"],
+    [409, "daily_purchase_cap", "daily_purchase_cap"],
     [409, "idempotency_conflict", "key_conflict"],
     [409, "something_new", "generic"],
     [502, "purchase_failed", "purchase_failed"],
@@ -576,7 +583,7 @@ async function main() {
   const ALL_CLAIM: Record<ClaimRefusal, true> = {
     numbers_off: true, write_off: true, not_found: true, number_wrong_site: true, connector_has_number: true, key_conflict: true, trial_limit: true,
     orders_closed: true, max_reached: true, extra_number_unavailable: true, number_taken: true, account_inactive: true, claim_in_progress: true,
-    claim_released: true, purchase_failed: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
+    claim_released: true, daily_purchase_cap: true, purchase_failed: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
   };
   const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, search_failed: true, generic: true };
   const ALL_CREATE: Record<CreateRefusal, true> = {
@@ -603,7 +610,7 @@ async function main() {
   }
   {
     // Blocking refusals: no claim button any more (the line says why), no further request.
-    for (const kind of ["trial_limit", "number_wrong_site", "account_inactive", "connector_has_number", "numbers_off"] as const) {
+    for (const kind of ["trial_limit", "number_wrong_site", "account_inactive", "connector_has_number", "numbers_off", "daily_purchase_cap"] as const) {
       const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => ({ status: kind === "numbers_off" ? 404 : 409, body: { error: kind === "numbers_off" ? "connector_numbers_off" : kind } }) });
       const w = await toStep3(f);
       await w.claim();
@@ -746,6 +753,63 @@ async function main() {
   }
   assert.doesNotMatch(code("components/vox/voices.ts"), /voice\/catalogue|voice\/public/, "no static voice list as the source");
   console.log("  ✓ copy: no figure, no per-agent engine, no other site, no supplier name; the server's voices");
+
+  // V10 (VP): after a pass, "Votre agent a répondu en 1,8 s sur cet essai."
+  // (the route's ms, rounded UP to 0.1 s, client-side only); a mode saved
+  // after a finished test → "Le mode a changé : relancez le test." and the
+  // old time is gone. Store logic, then the sentence the screen draws.
+  {
+    const PASS = { status: 200, body: { ok: true, ms: 1801, mode: "lead", budgetMs: 2500, lastTestAt: "2026-12-04T10:00:00.000Z" } };
+    const line = (l: VoxLocale, st: Parameters<typeof testStateMessage>[0]) => {
+      const m = testStateMessage(st, l);
+      return m === null ? null : voxT(l)(m.key, m.values);
+    };
+    const run = async (changeMode: boolean) => {
+      const f = fakeServer({ create: () => CREATED(), test: () => PASS, update: () => ({ status: 200, body: { connector: {} } }) });
+      const w = createWizard(input(f));
+      w.setName("a");
+      w.setUrl("https://agent.example.test");
+      await w.submitDetails();
+      await w.submitDetails();
+      await w.runTest("fr");
+      assert.equal(line("fr", w.get().test), "Votre agent a répondu en 1,9\u00a0s sur cet essai.");
+      assert.equal(line("en", w.get().test), "Your agent answered in 1.9\u00a0s on this try.");
+      w.back();
+      if (changeMode) w.setMode("voice");
+      else w.setName("b");
+      await w.submitDetails();
+      return { w, f };
+    };
+    {
+      const { w, f } = await run(true);
+      assert.deepEqual(f.of("update")[0].body, { mode: "voice" }, "the mode change is saved");
+      assert.equal(w.get().test, "mode_changed");
+      assert.equal(line("fr", w.get().test), "Le mode a changé : relancez le test.");
+      assert.equal(line("en", w.get().test), "The mode changed: run the test again.");
+      assert.ok(!JSON.stringify(w.get()).includes("1801"), "the old time is dropped");
+    }
+    {
+      const { w } = await run(false);
+      assert.ok(typeof w.get().test === "object" && w.get().test !== null, "a name change keeps the test");
+    }
+    // The pure rule, and its mutant (identity) is caught.
+    assert.equal(testAfterModeChange({ kind: "ok", ms: 1 }), "mode_changed");
+    assert.equal(testAfterModeChange({ kind: "failed", reason: "timeout" }), "mode_changed");
+    assert.equal(testAfterModeChange(null), null);
+    assert.equal(testAfterModeChange("running"), "running");
+    assert.deepEqual(testAfterModeChange({ kind: "refused", refused: "rate_limited" }), { kind: "refused", refused: "rate_limited" });
+    const identity = (t: Parameters<typeof testAfterModeChange>[0]) => t;
+    assert.notEqual(identity({ kind: "ok", ms: 1 }), "mode_changed", "mutant: keeping the old result is seen");
+    // The route's ms is read only when it is a measured integer.
+    for (const bad of [-1, 1.5, "1800", null, undefined]) assert.deepEqual(testOutcome(200, { ok: true, ms: bad }), { kind: "ok", ms: null });
+    assert.equal(line("fr", { kind: "ok", ms: null }), VOX_MESSAGES.fr.Vox.account.agent.testResult.ok, "no ms → no time, never a guess");
+    // The server HTML holds NO figure: the time only exists after the visitor's own test.
+    for (const l of VOX_LOCALES) {
+      const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+      assert.doesNotMatch(html, /\d[.,]\d\s?s\b|sur cet essai|on this try/, `${l}: no time in the server render`);
+    }
+    console.log("  ✓ V10: a pass shows this try's time; a mode change says run it again (store + sentence + server render)");
+  }
 
   console.log("vox-wizard: all assertions passed");
 }

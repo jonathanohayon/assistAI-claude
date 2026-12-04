@@ -929,6 +929,14 @@
   .vx-spec td.vx-spec__m {
     padding-inline-end: 0;
   }
+  /* a meta column of sentences (the help page's test outcomes): wraps, in the text face */
+  .vx-spec .vx-spec__m--prose {
+    white-space: normal;
+    width: 38%;
+    font-family: var(--vx-font-text);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
   .vx-spec__fixed {
     color: var(--vx-red);
     font-weight: 600;
@@ -976,6 +984,12 @@
       grid-column: -2;
       padding-block-start: 3px;
       width: auto;
+    }
+    .vx-spec .vx-spec__m--prose {
+      grid-row: auto;
+      grid-column: 1 / -1;
+      margin-block-start: 6px;
+      padding-block-start: 0;
     }
   }
 
@@ -2705,5 +2719,46 @@
   .vx-textaction:disabled {
     cursor: default;
     color: var(--vx-ink-disabled);
+  }
+
+  /* ── V8: "/compte/parametres", the account's settings ───────────────────
+     Tokens only (no literal size, weight, line-height or border): white
+     panels, the kit's fields at the editor's width, 44 px language links.
+     56rem / 34rem are layout max-widths (the V5 editor's), not type values. */
+  .vx-settings {
+    display: grid;
+    gap: var(--vx-space-4);
+    max-width: 56rem;
+  }
+  .vx-settings .vx-panel {
+    background: var(--vx-white);
+  }
+  .vx-settings__stack {
+    display: grid;
+    gap: var(--vx-space-4);
+  }
+  .vx-settings .vx-input {
+    width: 100%;
+    max-width: 34rem;
+  }
+  .vx-settings__value {
+    overflow-wrap: anywhere;
+  }
+  .vx-settings__langs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--vx-space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-settings__langs .vx-lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
+  .vx-settings__langs .vx-lnk[aria-current] {
+    text-decoration: none;
+    color: var(--vx-ink);
   }
 }

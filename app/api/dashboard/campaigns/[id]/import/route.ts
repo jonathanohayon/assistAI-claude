@@ -2,25 +2,27 @@ import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
-import { campaigns } from "@/lib/db/schema";
+import { campaigns, users } from "@/lib/db/schema";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import {
+  csvOnlyMessage,
   extractSpreadsheetId,
   fetchSheet,
   parseCsv,
-  parseXlsx,
+  uploadKind,
 } from "@/lib/campaigns/import";
 
-// Node runtime requis (xlsx + buffers).
+// Node runtime requis (buffers).
 export const dynamic = "force-dynamic";
 
 interface Ctx {
   params: Promise<{ id: string }>;
 }
 
-// POST — parse un fichier (multipart CSV/XLSX) OU un Google Sheet
+// POST — parse un fichier (multipart, CSV only: Excel is refused with 400
+// csv_only, by extension and by content sniff) OU un Google Sheet
 // ({source:"sheets", spreadsheetId?, range?}) et renvoie { headers, rows }.
 // N'INSÈRE RIEN : le client mappe les colonnes puis POST sur .../contacts.
 export async function POST(req: NextRequest, ctx: Ctx) {
@@ -51,13 +53,21 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       const file = form.get("file");
       if (!(file instanceof File))
         return NextResponse.json({ error: "no_file" }, { status: 400 });
-      const name = file.name.toLowerCase();
       const buf = await file.arrayBuffer();
-      const parsed =
-        name.endsWith(".csv") || file.type === "text/csv"
-          ? parseCsv(new TextDecoder().decode(buf))
-          : parseXlsx(buf);
-      return NextResponse.json(parsed);
+      const kind = uploadKind({ name: file.name, type: file.type, bytes: new Uint8Array(buf) });
+      if (kind !== "csv") {
+        // The account's language (the target account when an admin acts for one).
+        const [acct] = await db
+          .select({ locale: users.locale })
+          .from(users)
+          .where(eq(users.id, r.userId))
+          .limit(1);
+        return NextResponse.json(
+          { error: "csv_only", message: csvOnlyMessage(acct?.locale) },
+          { status: 400 },
+        );
+      }
+      return NextResponse.json(parseCsv(new TextDecoder().decode(buf)));
     }
 
     // ── Google Sheets (JSON) ────────────────────────────────────────────

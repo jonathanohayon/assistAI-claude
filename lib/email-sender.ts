@@ -28,3 +28,12 @@ export function siteEmailSender(site: "vox" | "leads", env: Env = process.env): 
   const v = site === "vox" ? env.EMAIL_FROM_VOX : env.EMAIL_FROM_LEADS;
   return typeof v === "string" && v.trim() ? v.trim() : null;
 }
+
+/**
+ * Is the sender of an ACCOUNT e-mail of `site` configured? The same rule as
+ * lib/site-email.ts senderForSite: reception → EMAIL_FROM; vox / leads →
+ * their own sender (never reception's). Boolean only.
+ */
+export function accountEmailSenderConfigured(site: "reception" | "vox" | "leads", env: Env = process.env): boolean {
+  return site === "reception" ? emailSenderConfigured(env) : siteEmailSender(site, env) !== null;
+}

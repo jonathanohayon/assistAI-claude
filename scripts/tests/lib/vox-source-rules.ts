@@ -113,8 +113,12 @@ export function typedPriceOffenders(files: readonly { file: string; src: string 
 }
 
 // ── V2 checkers, shared with V5 (the customer space) ─────────────────────────
-/** The holding line presented as a setting (its TEXT is fixed per call language). */
-export const EDITABLE_HOLD = /modifiable|réglable|personnalis|votre texte|your text|editable|adjustable|changeable|customi[sz]|configur/i;
+/**
+ * The holding line presented as a setting (its TEXT is fixed per call
+ * language). "a voice engine is configured" (V10: the lead holding line needs
+ * one, worker agent.ts:1758 at f347e59) speaks of the ENGINE, not the line.
+ */
+export const EDITABLE_HOLD = /modifiable|réglable|personnalis|votre texte|your text|editable|adjustable|changeable|customi[sz]|(?<!moteur de voix est |voice engine is )configur/i;
 
 /** A claim that the voice ENGINE is chosen per agent (VOX_ENGINE_PER_AGENT is false). */
 export function perAgentEngineClaim(v: string): boolean {

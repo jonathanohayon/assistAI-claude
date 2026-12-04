@@ -1,7 +1,8 @@
 // Pure production-monitoring rules (no DB, no network). Unit-tested in
 // scripts/tests/monitoring-rules.test.ts.
 
-export type AlertSeverity = "critical" | "warning";
+/** "info" (an event to know about, e.g. a number purchased) waits outside quiet hours, as "warning". */
+export type AlertSeverity = "critical" | "warning" | "info";
 
 /**
  * Quiet hours: 23:00–07:00 Israel time. Warnings wait; critical alerts
