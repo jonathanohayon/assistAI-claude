@@ -1036,7 +1036,14 @@
           "max": "Agents par compte",
           "maxValue": "{max} au maximum",
           "minutesPlan": "Minutes incluses avec l'offre",
-          "afterTrial": "Après l'essai"
+          "afterTrial": "Après l'essai",
+          "trialTitle": "Pendant l'essai",
+          "trialLength": "Durée",
+          "trialDays": "{days, plural, one {# jour} other {# jours}}",
+          "trialMinutes": "Minutes d'appel",
+          "card": "Carte bancaire",
+          "cardValue": "Sans carte",
+          "totalToday": "Total aujourd'hui"
         },
         "usage": {
           "title": "Consommation de la période",

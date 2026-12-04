@@ -1036,7 +1036,14 @@
           "max": "Agents per account",
           "maxValue": "{max} at most",
           "minutesPlan": "Minutes included with the plan",
-          "afterTrial": "After the trial"
+          "afterTrial": "After the trial",
+          "trialTitle": "During the trial",
+          "trialLength": "Length",
+          "trialDays": "{days, plural, one {# day} other {# days}}",
+          "trialMinutes": "Call minutes",
+          "card": "Bank card",
+          "cardValue": "No card",
+          "totalToday": "Total today"
         },
         "usage": {
           "title": "This period's usage",

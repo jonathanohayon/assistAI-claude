@@ -6,8 +6,9 @@
 //   F2 the trial-limit page is never a dead end: « Reprendre votre agent »
 //      (its page, or the wizard's resume link when it has no number) and
 //      « Voir votre offre » (billing); the paid maximum gets « Voir votre offre »;
-//   F3 the trial billing shows what applies to the trial: the extra agent's
-//      price only under « Après l'essai », with the paid limit (catalogue);
+//   F3 the trial billing's main table holds the trial's facts only (length,
+//      minutes, agent cap, no card, « Total aujourd'hui : 0 € »); the plan,
+//      its minutes, the extra agent and the paid limit sit under « Après l'essai »;
 //   F5 « Dernier test » follows a test run on the page (no reload);
 //   F6 the number step says the country BEFORE the purchase, from the
 //      configured countries (never typed in the component).
@@ -48,6 +49,7 @@ import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/typ
 import { ALLOWED_PORTS } from "../../lib/net/safe-url";
 import { defaultProductCatalogue } from "../../lib/product-catalogue";
 import { SITE_HEADER } from "../../lib/site-from-headers";
+import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "../../lib/trial";
 import { setRequestHeaders } from "./lib/site-render-harness";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
@@ -232,7 +234,7 @@ async function main() {
     const NOW = new Date("2026-12-03T10:00:00.000Z");
     const pricing = voxPricing({ catalogue: defaultProductCatalogue() })!;
     const limits = defaultConnectorLimits();
-    const billingDeps = (status: "trialing" | "active"): VoxBillingDeps => {
+    const billingDeps = (status: "trialing" | "active", trialTerms?: { minutes: number; days: number }): VoxBillingDeps => {
       const agents = [conn()];
       return {
         ...accountDeps(pageOf(agents, { ok: false, reason: status === "trialing" ? "trial_limit" : "orders_closed" }, status === "trialing")),
@@ -244,34 +246,72 @@ async function main() {
         loadConnectorLimits: async () => limits,
         loadUsage: async () => null,
         supportEmail: null,
+        ...(trialTerms ? { trialTerms } : {}),
         now: () => NOW,
       };
     };
     const trialMax = maxConnectors({ subscriptionStatus: "trialing", role: "user", site: "vox" }, limits);
     const paidMax = maxConnectors({ subscriptionStatus: "active", role: "user", site: "vox" }, limits);
     assert.ok(trialMax !== paidMax, "the fixture tells the two limits apart");
+    const DAYS = Math.round(TRIAL_DURATION_MS / 86_400_000);
     for (const l of VOX_LOCALES) {
       const I = VOX_MESSAGES[l].Vox.account.billing.included;
       const t = voxT(l);
+      const money = (v: number) => norm(formatVoxMoney(v, l));
       const extraLine = norm(`${I.extra} ${I.extraHint} ${t("account.billing.included.perMonth", { price: formatVoxMoney(pricing.extra, l) })}`);
+      const planLine = norm(`${I.subscription} ${I.subscriptionHint} ${t("account.billing.included.perMonth", { price: formatVoxMoney(pricing.base, l) })}`);
+      const planMinutes = norm(`${I.minutesPlan} ${t("pricing.minutesValue", { minutes: pricing.minutes })}`);
       const trialHtml = wrap(l, await renderBillingPage(l, billingDeps("trialing")));
-      const [main, after] = trialHtml.split("data-after-trial");
-      assert.ok(after !== undefined, `${l}: trial → an « ${I.afterTrial} » block`);
-      const included = text(main.slice(main.indexOf('data-pricing="catalogue"')));
-      assert.ok(!included.includes(I.extra), `${l}: trial → no « ${I.extra} » row in the trial's table`);
-      assert.ok(included.includes(`${I.max} ${t("account.billing.included.maxValue", { max: trialMax })}`), `${l}: trial → the trial's limit`);
-      const afterText = norm(text(after.slice(0, after.indexOf("</section>"))));
-      assert.ok(afterText.includes(I.afterTrial), `${l}: the « ${I.afterTrial} » title`);
-      assert.ok(afterText.includes(extraLine), `${l}: « ${extraLine} » under « ${I.afterTrial} »`);
-      assert.ok(afterText.includes(`${I.max} ${t("account.billing.included.maxValue", { max: paidMax })}`), `${l}: the paid limit under « ${I.afterTrial} » (catalogue)`);
-      // A paid account: one table, the extra row in it, no « Après l'essai ».
+      assert.ok(trialHtml.includes("data-trial-facts") && trialHtml.includes("data-after-trial"), `${l}: trial → the trial's table, then « ${I.afterTrial} »`);
+      const section = (html: string, from: string) => {
+        const s = html.slice(html.indexOf(from));
+        return norm(text(s.slice(0, s.indexOf("</section>"))));
+      };
+      // The main part: the trial's facts ONLY, and « Total aujourd'hui : 0 € ».
+      const main = section(trialHtml, "data-trial-facts");
+      for (const [want, why] of [
+        [I.trialTitle, "the trial's title"],
+        [`${I.trialLength} ${t("account.billing.included.trialDays", { days: DAYS })}`, "its length (lib/trial)"],
+        [norm(`${I.trialMinutes} ${t("account.billing.usage.minutes", { n: TRIAL_MINUTES_INCLUDED })}`), "its minutes (lib/trial)"],
+        [`${I.max} ${t("account.billing.included.maxValue", { max: trialMax })}`, "the trial's agent cap (maxConnectors)"],
+        [`${I.card} ${I.cardValue}`, "no card"],
+        [`${I.totalToday} ${money(0)}`, "the 0 total"],
+      ] as const)
+        assert.ok(main.includes(want), `${l}: trial table → ${why}: « ${want} » in « ${main} »`);
+      for (const [banned, why] of [
+        [money(pricing.base), "the plan's price"],
+        [I.subscription, "the subscription row"],
+        [I.extra, "the extra agent"],
+        [I.minutesPlan, "the plan's minutes"],
+      ] as const)
+        assert.ok(!main.includes(banned), `${l}: trial table → never ${why} (« ${banned} »)`);
+      // « Après l'essai »: the plan, its catalogue minutes, the extra agent, the paid limit.
+      const after = section(trialHtml, "data-after-trial");
+      for (const want of [I.afterTrial, planLine, planMinutes, extraLine, `${I.max} ${t("account.billing.included.maxValue", { max: paidMax })}`])
+        assert.ok(after.includes(want), `${l}: « ${want} » under « ${I.afterTrial} »`);
+      assert.ok(!after.includes(I.totalToday), `${l}: the 0 total is the trial's, not the plan's`);
+      // The trial's facts follow their source (other injected terms).
+      const other = section(wrap(l, await renderBillingPage(l, billingDeps("trialing", { minutes: 37, days: 9 }))), "data-trial-facts");
+      assert.ok(
+        other.includes(`${I.trialLength} ${t("account.billing.included.trialDays", { days: 9 })}`) && other.includes(norm(t("account.billing.usage.minutes", { n: 37 }))),
+        `${l}: the trial's facts follow lib/trial's terms`,
+      );
+      // A paid account: unchanged, one table with the plan, no trial part.
       const paidHtml = wrap(l, await renderBillingPage(l, billingDeps("active")));
-      assert.ok(!paidHtml.includes("data-after-trial") && !text(paidHtml).includes(I.afterTrial), `${l}: paid → no « ${I.afterTrial} »`);
-      assert.ok(norm(text(paidHtml)).includes(extraLine), `${l}: paid → the extra row stays`);
+      const paid = norm(text(paidHtml));
+      assert.ok(!paidHtml.includes("data-after-trial") && !paidHtml.includes("data-trial-facts") && !paid.includes(I.afterTrial) && !paid.includes(I.totalToday), `${l}: paid → no trial part`);
+      assert.ok(paid.includes(extraLine) && paid.includes(planLine), `${l}: paid → the plan and the extra row stay`);
     }
-    assert.equal(VOX_MESSAGES.fr.Vox.account.billing.included.afterTrial, "Après l'essai");
-    assert.equal(VOX_MESSAGES.en.Vox.account.billing.included.afterTrial, "After the trial");
-    console.log("  ✓ F3: trial billing → the extra agent only under « Après l'essai », with the paid limit");
+    assert.deepEqual(
+      ["afterTrial", "trialTitle", "trialLength", "trialMinutes", "card", "cardValue", "totalToday"].map((k) => (VOX_MESSAGES.fr.Vox.account.billing.included as Record<string, string>)[k]),
+      ["Après l'essai", "Pendant l'essai", "Durée", "Minutes d'appel", "Carte bancaire", "Sans carte", "Total aujourd'hui"],
+    );
+    assert.deepEqual(
+      ["afterTrial", "trialTitle", "totalToday", "cardValue"].map((k) => (VOX_MESSAGES.en.Vox.account.billing.included as Record<string, string>)[k]),
+      ["After the trial", "During the trial", "Total today", "No card"],
+    );
+    assert.equal(norm(formatVoxMoney(0, "en")), "€0", "EN: the house format (Total today €0)");
+    console.log("  ✓ F3: trial billing → the trial's facts + « Total aujourd'hui : 0 € »; the plan under « Après l'essai »");
   }
 
   // ── F5: « Dernier test » follows a test run on the page ──────────────────
