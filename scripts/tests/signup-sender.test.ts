@@ -218,7 +218,7 @@ async function main() {
     assert.equal(alerts.length, 1);
     assert.ok(alerts[0].key.startsWith("signup_sender_missing:vox:"), "the sign-up's key");
     assert.deepEqual(await handleResendCode({ body: { email: "visitor@example.com" }, headers }, resendDeps("reception")), neutral);
-    assert.deepEqual(calls, ["consume", "findUser", "consume", "consume", "createCode", "send"], "reception: per-IP, lookup, then (deferred) the ceiling, the daily cap, the code, the send");
+    assert.deepEqual(calls, ["consume", "findUser", "consume", "consume", "consume", "createCode", "send"], "reception: per-IP, lookup, then (deferred) the cooldown, the ceiling, the daily cap, the code, the send");
     calls.length = 0;
     assert.deepEqual((await handleResendCode({ body: { email: "nope" }, headers }, resendDeps("vox"))).body, { ok: true }, "always 200");
     console.log("ok: 3b. resend, vox unset → the neutral 200 { ok: true }, nothing counted / looked up / created / sent; reception as today");

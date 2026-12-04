@@ -17,10 +17,14 @@ export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
 
 // Resend: ALWAYS answered 200 { ok: true }, except a per-IP flood (429).
-// Behind it, silently: the route-wide hourly ceiling, the per-address daily
+// Behind it, silently: a 60 s per-address cooldown, the route-wide hourly ceiling, the per-address daily
 // cap on codes ISSUED (CODES_ISSUED_*, shared with the sign-up) and the 60 s
 // DB cooldown of lib/verify-code.ts. Over any of them: 200, nothing sent.
 export const RESEND_IP_BUCKET = "verif_resend_ip";
+// 1 per 60 s per address (atomic: a burst of parallel resends issues one code),
+// keyed by signupAddressKey. Silent too.
+export const RESEND_COOLDOWN_BUCKET = "verif_resend_cooldown";
+export const RESEND_COOLDOWN_MS = MINUTE_MS;
 export const RESEND_PER_IP_PER_HOUR = 20;
 export const RESEND_GLOBAL_BUCKET = "verif_resend_global";
 export const RESEND_GLOBAL_PER_HOUR = 200;

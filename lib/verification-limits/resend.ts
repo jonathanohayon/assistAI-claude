@@ -10,8 +10,8 @@
 //                                                        (RESEND_PER_IP_PER_HOUR),
 //                                                        or the limiter is down
 // Behind the 200, a code is issued ONLY for an existing UNVERIFIED account of
-// this site, and only within: the route-wide hourly ceiling, the 60 s DB
-// cooldown and the per-address daily cap on codes ISSUED (5, shared with the
+// this site, and only within: a 60 s per-address cooldown (atomic), the
+// route-wide hourly ceiling, the 60 s DB cooldown and the per-address daily cap on codes ISSUED (5, shared with the
 // sign-up; lib/verification-limits/issue.ts). Over any of them: nothing sent.
 // A site that cannot send its e-mails (vox / leads without their sender) →
 // 200 before anything else, one admin alert per site per day.
@@ -31,10 +31,13 @@ import {
   isPlausibleEmail,
   limiterKey,
   normaliseEmail,
+  RESEND_COOLDOWN_BUCKET,
+  RESEND_COOLDOWN_MS,
   RESEND_GLOBAL_BUCKET,
   RESEND_GLOBAL_PER_HOUR,
   RESEND_IP_BUCKET,
   RESEND_PER_IP_PER_HOUR,
+  signupAddressKey,
   type VerificationError,
 } from "@/lib/verification-limits/policy";
 
@@ -106,6 +109,18 @@ export async function handleResendCode(input: { body: unknown; headers: Headers 
   const locale = user.locale;
   const task = async () => {
     try {
+      // 1 per 60 s per address, atomically (no key → issueSignupCode refuses below).
+      const key = signupAddressKey(site, email, deps.env ?? process.env);
+      if (key) {
+        const cd = await deps.consume({
+          bucket: RESEND_COOLDOWN_BUCKET,
+          accountId: key,
+          windowMs: RESEND_COOLDOWN_MS,
+          perAccount: 1,
+          global: RESEND_GLOBAL_PER_HOUR,
+        });
+        if (!cd.ok) return;
+      }
       const all = await deps.consume({
         bucket: RESEND_GLOBAL_BUCKET,
         accountId: GLOBAL_ACCOUNT_ID,
