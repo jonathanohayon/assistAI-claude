@@ -94,9 +94,16 @@ function MainHeader(p: { email: string; trialLabel: string }) {
     ),
   );
 }
+// The one intended delta since: the email line wraps instead of widening the
+// page (fix/onboarding-email-wrap, see email-wrap.test.ts). Everything else stays
+// byte-identical to main.
+const withEmailWrap = (html: string) =>
+  html
+    .replace('class="flex items-center gap-2 text-xs', 'class="flex min-w-0 items-center gap-2 text-xs')
+    .replace('<span class="truncate">', '<span class="min-w-0 [overflow-wrap:anywhere]">');
 for (const l of LOCALES) {
   const hp = { email: "reception@example.test", trialLabel: "Essai gratuit — mock" };
-  assert.equal(render(l, createElement(OnboardingHeader, hp)), render(l, createElement(MainHeader, hp)), `${l}: the reception header (with its trial pill) is byte-identical to main`);
+  assert.equal(render(l, createElement(OnboardingHeader, hp)), withEmailWrap(render(l, createElement(MainHeader, hp))), `${l}: the reception header (with its trial pill) is main's, plus the email wrap`);
 }
 console.log("ok: reception header + card identical to main (fr/en/he)");
 
