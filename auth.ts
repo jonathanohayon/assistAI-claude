@@ -50,8 +50,9 @@ const { handlers, auth, signIn: authJsSignIn, signOut, unstable_update } = NextA
         password: { label: "Password", type: "password" },
       },
       // lib/auth/credentials-authorize.ts: an account with no usable password
-      // (the "" sentinel) is always refused.
-      authorize: (creds) => credentialsAuthorize(creds, credentialsDeps),
+      // (the "" sentinel) is always refused; guess limits per client IP and
+      // per account × IP (the request carries the IP headers).
+      authorize: (creds, request) => credentialsAuthorize(creds, credentialsDeps, request),
     }),
     // Sign-in / sign-up via Google. Reutilise le meme OAuth client que le flux
     // Calendar/Sheets (GOOGLE_CLIENT_ID/SECRET) mais sur un redirect URI propre
