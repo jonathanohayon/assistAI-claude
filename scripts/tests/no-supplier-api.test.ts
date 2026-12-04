@@ -52,11 +52,12 @@ for (const f of ["app/api/dashboard/notifications/email/route.ts", "lib/owner-re
 // no env var in code; the route answers only through fail() / ACCEPTED with a
 // neutral code (provider errors stay in the server log).
 for (const f of [
-  "app/api/auth/resend-verification/route.ts",
+  "app/api/auth/resend-code/route.ts",
   "lib/verification-limits/resend.ts",
+  "lib/verification-limits/issue.ts",
   "lib/verification-limits/signup.ts",
   "lib/verification-limits/verify.ts",
-  "app/api/auth/verify-email/route.ts",
+  "app/api/auth/verify-code/route.ts",
   "lib/verification-limits/policy.ts",
   "app/[locale]/signup/page.tsx",
 ]) {

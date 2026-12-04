@@ -110,7 +110,7 @@ export async function handleResendCode(input: { body: unknown; headers: Headers 
   const task = async () => {
     try {
       // 1 per 60 s per address, atomically (no key → issueSignupCode refuses below).
-      const key = signupAddressKey(site, email, deps.env ?? process.env);
+      const key = signupAddressKey(site, email, deps.env);
       if (key) {
         const cd = await deps.consume({
           bucket: RESEND_COOLDOWN_BUCKET,

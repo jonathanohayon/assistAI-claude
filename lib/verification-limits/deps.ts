@@ -77,8 +77,8 @@ export const signupDeps: SignupDeps = {
     const [u] = await db
       .select({
         id: users.id,
-        passwordHash: users.passwordHash,
         emailVerified: users.emailVerified,
+        passwordHash: users.passwordHash, // read only: "" = a Google-only account (the owner notice's wording)
         locale: users.locale,
         // Database clock, so the age does not depend on the process zone.
         olderThanCodeTtl: sql<boolean>`${users.createdAt} < now() - make_interval(mins => ${CODE_TTL_MINUTES})`,

@@ -84,6 +84,7 @@ async function main() {
     createCode: async () => ({ ok: false, reason: "mock" }),
     send: async () => ({ ok: true }),
     log: async () => {},
+    defer: () => true,
     // Every site can send its e-mails here (the sender check has its own suite).
     senderReady: () => true,
   });
@@ -94,12 +95,12 @@ async function main() {
     calls.length = 0;
     const r = await signupWithEmail(input, deps(site) as never);
     assert.equal(r.ok, true, `${site}: sign-up as today`);
-    assert.deepEqual(calls, ["findUser", "hash", "provision"]);
+    assert.deepEqual(calls, ["hash", "findUser", "provision"]);
   }
   process.env.SITES_LIVE = "leads";
   calls.length = 0;
   assert.equal((await signupWithEmail(input, deps("leads") as never)).ok, true, "leads live: the sign-up goes through");
-  assert.deepEqual(calls, ["findUser", "hash", "provision"]);
+  assert.deepEqual(calls, ["hash", "findUser", "provision"]);
   delete process.env.SITES_LIVE;
   // Google: refused before any lookup (no DATABASE_URL here: a lookup would throw).
   const jar = { get: () => undefined, delete: () => undefined };

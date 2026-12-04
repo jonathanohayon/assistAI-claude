@@ -101,7 +101,7 @@ export interface SignupDeps extends Pick<IssueCodeDeps, "createCode" | "send"> {
    * The task never throws.
    */
   defer(task: () => Promise<void>): boolean;
-  /** Default process.env (AUTH_SECRET, for signupAddressKey). */
+  /** The environment of signupAddressKey (default: the process's). */
   env?: Record<string, string | undefined>;
 }
 
@@ -251,13 +251,13 @@ async function sendOwnerNotice(
 ): Promise<void> {
   const { email, userId, locale, site, googleOnly } = input;
   try {
-    const key = signupAddressKey(site, email, deps.env ?? process.env);
+    const key = signupAddressKey(site, email, deps.env);
     if (!key) {
       await deps.log({
         source: "auth",
         level: "error",
         event: "signup_owner_notice_no_key",
-        message: "Owner notice not sent: AUTH_SECRET is unset (no address key)",
+        message: "Owner notice not sent: the auth secret is unset (no address key)",
         userId,
       });
       return;

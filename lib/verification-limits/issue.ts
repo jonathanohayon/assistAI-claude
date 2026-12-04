@@ -40,7 +40,7 @@ export interface IssueCodeDeps {
   /** sendVerificationEmail; `site`: the account's site (sender + brand). */
   send(to: string, code: string, locale: string | null, site: Site): Promise<VerificationSendResult>;
   log(ev: LogEvent): Promise<void>;
-  /** Default process.env (AUTH_SECRET for signupAddressKey). */
+  /** The environment of signupAddressKey (default: the process's). */
   env?: Record<string, string | undefined>;
 }
 
@@ -52,13 +52,13 @@ export async function issueSignupCode(
 ): Promise<IssueOutcome> {
   const { email, userId, locale, site, kind } = input;
   try {
-    const key = signupAddressKey(site, email, deps.env ?? process.env);
+    const key = signupAddressKey(site, email, deps.env);
     if (!key) {
       await deps.log({
         source: "auth",
         level: "error",
         event: "verification_code_no_key",
-        message: "Verification code not issued: AUTH_SECRET is unset (no address key)",
+        message: "Verification code not issued: the auth secret is unset (no address key)",
         userId,
       });
       return "no_key";

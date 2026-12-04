@@ -333,9 +333,11 @@ async function main() {
             provisioned++;
             return { id: "00000000-0000-4000-8000-0000000b1199" };
           },
-          createCode: async () => ({ ok: true, code: "1234" }),
+          createCode: async () => ({ ok: true, code: "123456" }),
           send: async () => ({ ok: true }),
           log: async () => {},
+          defer: () => true,
+          senderReady: () => true,
         } as never;
         const out = await signupMod.signupWithEmail({ email: "door@example.com", password: "mock-password-1", locale: "en", ip: "203.0.113.9", door }, deps);
         if (isMoved) {
