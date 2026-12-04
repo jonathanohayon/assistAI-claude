@@ -411,7 +411,7 @@
       "overage": "Beyond them, {price} per minute, billed on the next period.",
       "cta": "Create an account",
       "login": "I already have an account",
-      "overageClosed": "Beyond the included minutes, your agents stay reachable; we contact you to adapt your plan.",
+      "overageClosed": "Beyond the included minutes, your agents stay reachable; the extra minutes are counted and shown in your account.",
       "tableCaption": "{base} for the first agent, {extra} for each next one"
     },
     "end": {
@@ -456,7 +456,9 @@
       "link": "See the pricing in detail"
     },
     "activate": {
-      "text": "Online payment opens soon. Write to us to activate your plan.",
+      "text": "Online payment opens soon.",
+      "ask": "A question?",
+      "write": "Write to us.",
       "email": "Email us",
       "greeting": "Hi, I have a question about Vox Tamara."
     },
@@ -631,14 +633,17 @@
         "agentTitle": "{name} · Vox Tamara",
         "agentDescription": "The settings of a connected agent.",
         "settingsTitle": "Settings · Vox Tamara",
-        "settingsDescription": "Your profile, your password and the site's language."
+        "settingsDescription": "Your profile, your password and the site's language.",
+        "billingTitle": "Billing · Vox Tamara",
+        "billingDescription": "Your plan, what it includes and the price of your agents."
       },
       "rail": "Your account",
       "nav": {
         "label": "Your space",
         "agents": "My agents",
         "calls": "Calls",
-        "settings": "Settings"
+        "settings": "Settings",
+        "billing": "Billing"
       },
       "agents": {
         "h1": "My agents",
@@ -897,6 +902,7 @@
         "password": {
           "title": "Password",
           "row": "Change the password",
+          "rowNone": "Password",
           "otherSessions": "Your other devices signed in to this account will be signed out.",
           "googleOnly": "Your account signs in with Google: it has no password to change.",
           "current": "Current password",
@@ -924,6 +930,70 @@
           "title": "Delete the account",
           "row": "Deletion",
           "line": "To delete your account, write to us."
+        }
+      },
+      "billing": {
+        "h1": "Billing",
+        "lede": "Your plan, what it includes and the price of your agents.",
+        "plan": {
+          "title": "Your plan",
+          "state": "Status",
+          "trial": "Free trial",
+          "trialLeft": "You have {days, plural, one {# day} other {# days}} and {minutes, plural, one {# call minute} other {# call minutes}} left.",
+          "trialEnds": "Trial ends",
+          "trialOver": "Trial ended",
+          "active": "Plan active",
+          "activeUntil": "Active until",
+          "expired": "Plan expired",
+          "check": "To check"
+        },
+        "included": {
+          "title": "What's included",
+          "subscription": "Subscription",
+          "subscriptionHint": "first agent and its number included",
+          "perMonth": "{price} per month",
+          "extra": "Extra agent",
+          "extraHint": "number included",
+          "max": "Agents per account",
+          "maxValue": "{max} at most",
+          "minutesPlan": "Minutes included with the plan"
+        },
+        "usage": {
+          "title": "This period's usage",
+          "used": "Used",
+          "included": "Included",
+          "overage": "Extra",
+          "minutes": "{n, plural, one {# minute} other {# minutes}}",
+          "overageValue": "{n, plural, one {# extra minute} other {# extra minutes}}",
+          "unavailable": "This period's usage is not available right now.",
+          "counted": "Beyond the included minutes, your agents stay reachable; the extra minutes are counted and shown here.",
+          "trialStops": "The trial stops at {n, plural, one {# minute} other {# minutes}} or after {d, plural, one {# day} other {# days}}."
+        },
+        "agents": {
+          "title": "Your agents",
+          "label": "The price of your agents",
+          "head": {
+            "key": "Agent",
+            "value": "Price per month"
+          },
+          "included": "Included in the subscription",
+          "total": "Total per month",
+          "trialCaption": "Price per month once your plan is activated.",
+          "emptyTitle": "No agent connected",
+          "emptyBody": "The first agent is included in your plan.",
+          "open": "My agents"
+        },
+        "payments": {
+          "title": "Payments",
+          "label": "Your payments",
+          "head": {
+            "key": "Date",
+            "value": "Amount",
+            "meta": "Period"
+          },
+          "empty": "No payments yet.",
+          "monthly": "monthly",
+          "annual": "yearly"
         }
       }
     },

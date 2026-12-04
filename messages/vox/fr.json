@@ -411,7 +411,7 @@
       "overage": "Au-delà, {price} la minute, facturés sur la période suivante.",
       "cta": "Créer un compte",
       "login": "J'ai déjà un compte",
-      "overageClosed": "Au-delà des minutes incluses, vos agents restent joignables ; nous vous contactons pour adapter votre offre.",
+      "overageClosed": "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées dans votre espace.",
       "tableCaption": "{base} le premier agent, {extra} les suivants"
     },
     "end": {
@@ -456,7 +456,9 @@
       "link": "Voir le détail des tarifs"
     },
     "activate": {
-      "text": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
+      "text": "Le paiement en ligne ouvre bientôt.",
+      "ask": "Une question ?",
+      "write": "Écrivez-nous.",
       "email": "Nous écrire par e-mail",
       "greeting": "Bonjour, j'ai une question sur Vox Tamara."
     },
@@ -631,14 +633,17 @@
         "agentTitle": "{name} · Vox Tamara",
         "agentDescription": "Les réglages d'un agent connecté.",
         "settingsTitle": "Paramètres · Vox Tamara",
-        "settingsDescription": "Votre profil, votre mot de passe et la langue du site."
+        "settingsDescription": "Votre profil, votre mot de passe et la langue du site.",
+        "billingTitle": "Facturation · Vox Tamara",
+        "billingDescription": "Votre offre, ce qu'elle comprend et le prix de vos agents."
       },
       "rail": "Votre compte",
       "nav": {
         "label": "Votre espace",
         "agents": "Mes agents",
         "calls": "Appels",
-        "settings": "Paramètres"
+        "settings": "Paramètres",
+        "billing": "Facturation"
       },
       "agents": {
         "h1": "Mes agents",
@@ -897,6 +902,7 @@
         "password": {
           "title": "Mot de passe",
           "row": "Changer le mot de passe",
+          "rowNone": "Mot de passe",
           "otherSessions": "Vos autres appareils connectés à ce compte seront déconnectés.",
           "googleOnly": "Votre compte se connecte avec Google : il n'a pas de mot de passe à changer.",
           "current": "Mot de passe actuel",
@@ -924,6 +930,70 @@
           "title": "Supprimer le compte",
           "row": "Suppression",
           "line": "Pour supprimer votre compte, écrivez-nous."
+        }
+      },
+      "billing": {
+        "h1": "Facturation",
+        "lede": "Votre offre, ce qu'elle comprend et le prix de vos agents.",
+        "plan": {
+          "title": "Votre offre",
+          "state": "État",
+          "trial": "Essai gratuit",
+          "trialLeft": "Il vous reste {days, plural, one {# jour} other {# jours}} et {minutes, plural, one {# minute} other {# minutes}} d'appel.",
+          "trialEnds": "Fin de l'essai",
+          "trialOver": "Essai terminé",
+          "active": "Offre active",
+          "activeUntil": "Active jusqu'au",
+          "expired": "Offre expirée",
+          "check": "À vérifier"
+        },
+        "included": {
+          "title": "Ce qui est inclus",
+          "subscription": "Abonnement",
+          "subscriptionHint": "premier agent et son numéro inclus",
+          "perMonth": "{price} par mois",
+          "extra": "Agent supplémentaire",
+          "extraHint": "numéro inclus",
+          "max": "Agents par compte",
+          "maxValue": "{max} au maximum",
+          "minutesPlan": "Minutes incluses avec l'offre"
+        },
+        "usage": {
+          "title": "Consommation de la période",
+          "used": "Utilisées",
+          "included": "Incluses",
+          "overage": "Supplémentaires",
+          "minutes": "{n, plural, one {# minute} other {# minutes}}",
+          "overageValue": "{n, plural, one {# minute supplémentaire} other {# minutes supplémentaires}}",
+          "unavailable": "La consommation de la période n'est pas disponible pour le moment.",
+          "counted": "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées ici.",
+          "trialStops": "L'essai s'arrête à {n, plural, one {# minute} other {# minutes}} ou au bout de {d, plural, one {# jour} other {# jours}}."
+        },
+        "agents": {
+          "title": "Vos agents",
+          "label": "Le prix de vos agents",
+          "head": {
+            "key": "Agent",
+            "value": "Prix par mois"
+          },
+          "included": "Inclus dans l'abonnement",
+          "total": "Total par mois",
+          "trialCaption": "Prix par mois une fois votre offre activée.",
+          "emptyTitle": "Aucun agent connecté",
+          "emptyBody": "Le premier agent est inclus dans votre offre.",
+          "open": "Mes agents"
+        },
+        "payments": {
+          "title": "Paiements",
+          "label": "Vos paiements",
+          "head": {
+            "key": "Date",
+            "value": "Montant",
+            "meta": "Période"
+          },
+          "empty": "Aucun paiement pour le moment.",
+          "monthly": "mensuelle",
+          "annual": "annuelle"
         }
       }
     },
