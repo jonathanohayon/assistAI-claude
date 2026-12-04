@@ -68,7 +68,7 @@ export const resetConfirmDeps: ResetConfirmDeps = {
              AND pr.user_id IN (SELECT u.id FROM users u WHERE u.site = ${site})
           RETURNING pr.user_id
         )
-        UPDATE users SET password_hash = ${passwordHash}
+        UPDATE users SET password_hash = ${passwordHash}, email_verified = true
           FROM claimed WHERE users.id = claimed.user_id
         RETURNING users.id
       `)) as Rows,

@@ -2002,12 +2002,12 @@
     "verification": {
       "subject": "Your verification code: {code}",
       "heading": "Your {brand} code",
-      "intro": "Here's your 4-digit code to verify your email address.",
-      "expiresLine": "This code expires in 15 minutes.",
+      "intro": "Here's your {digits}-digit code to verify your email address.",
+      "expiresLine": "This code expires in {minutes} minutes.",
       "ignoreLine": "If you didn't create a {brand} account, please ignore this message.",
       "signature": "— The {brand} team",
       "textIntro": "Hi,",
-      "textCodeBlock": "Here's your 4-digit code to verify your email address on {brand}:"
+      "textCodeBlock": "Here's your {digits}-digit code to verify your email address on {brand}:"
     },
     "passwordReset": {
       "subject": "Reset your {brand} password",
@@ -2091,6 +2091,17 @@
     "renewalReminder": {
       "subject": "Your service stops on {date}",
       "body": "Your {brand} service stops on {date}. Renew here: {link}"
+    },
+    "signupAttempt": {
+      "subject": "A sign-up attempt on {brand} with your address",
+      "heading": "You already have a {brand} account",
+      "body": "Someone tried to create an account with your address: sign in, or reset your password.",
+      "bodyGoogle": "Someone tried to create an account with your address: sign in with Google.",
+      "signInLabel": "Sign in",
+      "forgotLabel": "Reset your password",
+      "ignoreLine": "If it was you, just use your existing account. Otherwise you can ignore this message: no account was created and nothing changed.",
+      "signature": "— The {brand} team",
+      "textIntro": "Hi,"
     }
   },
   "LiveTest": {

@@ -2002,12 +2002,12 @@
     "verification": {
       "subject": "קוד האימות שלכם: {code}",
       "heading": "הקוד שלכם ב-{brand}",
-      "intro": "הנה הקוד בן 4 הספרות שלכם לאימות כתובת האימייל.",
-      "expiresLine": "הקוד תקף ל-15 דקות.",
+      "intro": "הנה הקוד בן {digits} הספרות שלכם לאימות כתובת האימייל.",
+      "expiresLine": "הקוד תקף ל-{minutes} דקות.",
       "ignoreLine": "אם לא יצרתם חשבון ב-{brand}, התעלמו מההודעה הזו.",
       "signature": "— צוות {brand}",
       "textIntro": "שלום,",
-      "textCodeBlock": "הנה הקוד בן 4 הספרות שלכם לאימות כתובת האימייל ב-{brand}:"
+      "textCodeBlock": "הנה הקוד בן {digits} הספרות שלכם לאימות כתובת האימייל ב-{brand}:"
     },
     "passwordReset": {
       "subject": "איפוס הסיסמה שלכם ב-{brand}",
@@ -2091,6 +2091,17 @@
     "renewalReminder": {
       "subject": "השירות שלכם יופסק ב-{date}",
       "body": "שירות {brand} שלכם יופסק ב-{date}. לחידוש: {link}"
+    },
+    "signupAttempt": {
+      "subject": "ניסיון הרשמה ל-{brand} עם הכתובת שלכם",
+      "heading": "כבר יש לכם חשבון ב-{brand}",
+      "body": "מישהו ניסה ליצור חשבון עם הכתובת שלכם: התחברו, או אפסו את הסיסמה.",
+      "bodyGoogle": "מישהו ניסה ליצור חשבון עם הכתובת שלכם: התחברו עם Google.",
+      "signInLabel": "התחברות",
+      "forgotLabel": "איפוס סיסמה",
+      "ignoreLine": "אם זה הייתם אתם, פשוט השתמשו בחשבון הקיים. אחרת אפשר להתעלם מההודעה: לא נוצר חשבון ושום דבר לא השתנה.",
+      "signature": "— צוות {brand}",
+      "textIntro": "שלום,"
     }
   },
   "LiveTest": {

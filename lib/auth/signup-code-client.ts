@@ -8,9 +8,8 @@
 //
 // Client-safe: imports nothing.
 
-// TODO(tamaraVlad, neutral sign-up BE PR): these two routes land with that PR
-// (POST, no session). Until then they 404 and the page shows its neutral
-// sentences, which is the intended degraded state.
+// The two routes: app/api/auth/verify-code and app/api/auth/resend-code
+// (POST, no session; lib/verification-limits/{verify,resend}.ts).
 export const VERIFY_CODE_PATH = "/api/auth/verify-code";
 export const RESEND_CODE_PATH = "/api/auth/resend-code";
 

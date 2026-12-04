@@ -1,20 +1,57 @@
-// Production wiring of the resend-verification and verify-email handlers and
-// the signup action. Tests reuse it and replace only the sender (and the logger).
+// Production wiring of the neutral sign-up: the sign-up action, POST
+// /api/auth/verify-code and POST /api/auth/resend-code. Tests reuse it and
+// replace only the senders, the session start, the alert and the logger.
 import bcrypt from "bcryptjs";
+import { sql } from "drizzle-orm";
 import { after } from "next/server";
 
 import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { provisionTenant } from "@/lib/auth/provision-tenant";
+import { startSignupSession } from "@/lib/auth/signup-session";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { sendVerificationEmail } from "@/lib/email";
+import { sendSignupAttemptEmail, sendVerificationEmail } from "@/lib/email";
 import { logEvent } from "@/lib/logger";
 import { TRIAL_PLAN_KEY } from "@/lib/plans";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
+import { fullyDeleteUser } from "@/lib/release-user";
 import type { ResendDeps } from "@/lib/verification-limits/resend";
 import type { SignupDeps } from "@/lib/verification-limits/signup";
 import type { VerifyDeps } from "@/lib/verification-limits/verify";
-import { burnCodeCompare, createEmailVerification, matchesLatestCode, verifyEmailCode } from "@/lib/verify-code";
+import { burnCodeCompare, CODE_TTL_MINUTES, createEmailVerification, verifyEmailCode } from "@/lib/verify-code";
+
+type Rows = unknown[] | { rows: unknown[] };
+const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
+
+// after() throws outside a request scope (scripts, the DB suites): report
+// false and the handler runs the work inline.
+const defer = (task: () => Promise<void>): boolean => {
+  try {
+    after(task);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Does the account own anything that costs or matters? A phone number, a
+ * connector, a PAID order, a call. Such an unverified account is never
+ * deleted by a sign-up (lib/verification-limits/signup.ts).
+ */
+export async function accountOwnsSomething(userId: string): Promise<boolean> {
+  const [row] = rowsOf(
+    (await db.execute(sql`
+      SELECT (
+        EXISTS (SELECT 1 FROM phone_numbers WHERE user_id = ${userId})
+        OR EXISTS (SELECT 1 FROM connectors WHERE user_id = ${userId})
+        OR EXISTS (SELECT 1 FROM payment_orders WHERE user_id = ${userId} AND status = 'paid')
+        OR EXISTS (SELECT 1 FROM calls WHERE user_id = ${userId})
+      ) AS owns
+    `)) as Rows,
+  ) as { owns: boolean }[];
+  return row?.owns === true;
+}
 
 export const resendDeps: ResendDeps = {
   consume: consumeRateLimit,
@@ -27,19 +64,10 @@ export const resendDeps: ResendDeps = {
       .limit(1);
     return u ?? null;
   },
-  createCode: (userId) => createEmailVerification(userId),
+  createCode: (userId, options) => createEmailVerification(userId, options),
   send: sendVerificationEmail,
   log: logEvent,
-  // after() throws outside a request scope (scripts, the DB suite): report
-  // false and the handler runs the delivery inline.
-  defer: (task) => {
-    try {
-      after(task);
-      return true;
-    } catch {
-      return false;
-    }
-  },
+  defer,
 };
 
 export const signupDeps: SignupDeps = {
@@ -47,20 +75,38 @@ export const signupDeps: SignupDeps = {
   site: currentSite,
   findUser: async (email, site) => {
     const [u] = await db
-      .select({ passwordHash: users.passwordHash })
+      .select({
+        id: users.id,
+        passwordHash: users.passwordHash,
+        emailVerified: users.emailVerified,
+        locale: users.locale,
+        // Database clock, so the age does not depend on the process zone.
+        olderThanCodeTtl: sql<boolean>`${users.createdAt} < now() - make_interval(mins => ${CODE_TTL_MINUTES})`,
+      })
       .from(users)
       .where(siteEmailMatch(site, email))
       .limit(1);
-    return u ?? null;
+    return u ? { ...u, olderThanCodeTtl: u.olderThanCodeTtl === true } : null;
   },
   hashPassword: (password) => bcrypt.hash(password, 12),
-  // emailVerified=false → the /verify-email gate. The trial gets every feature
-  // (TRIAL_PLAN_KEY); the display name is collected at onboarding.
+  // emailVerified=false: the code page verifies it. The trial gets every
+  // feature (TRIAL_PLAN_KEY); the display name is collected at onboarding.
   provision: ({ email, locale, passwordHash, door, site }) =>
     provisionTenant({ email, displayName: "", plan: TRIAL_PLAN_KEY, locale, emailVerified: false, passwordHash, door, site }),
-  createCode: (userId) => createEmailVerification(userId, { skipCooldown: true }),
+  ownsSomething: accountOwnsSomething,
+  deleteUser: async (userId) => {
+    await fullyDeleteUser(userId);
+  },
+  createCode: (userId, options) => createEmailVerification(userId, options),
   send: sendVerificationEmail,
+  sendOwnerNotice: sendSignupAttemptEmail,
+  alert: async (args) => {
+    // Lazy: lib/alerts.ts loads the senders only when an alert fires.
+    const { alertAdmins } = await import("@/lib/alerts");
+    return alertAdmins(args);
+  },
   log: logEvent,
+  defer,
 };
 
 export const verifyDeps: VerifyDeps = {
@@ -75,7 +121,11 @@ export const verifyDeps: VerifyDeps = {
     return u ?? null;
   },
   verifyCode: verifyEmailCode,
-  matchesLatestCode,
   burnCompare: burnCodeCompare,
+  startSession: async (userId, site) => {
+    // Lazy: auth.ts (Auth.js) loads only when a code is right.
+    const { signIn } = await import("@/auth");
+    return startSignupSession(userId, site, (provider, options) => signIn(provider, options));
+  },
   log: logEvent,
 };

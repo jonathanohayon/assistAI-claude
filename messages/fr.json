@@ -1954,12 +1954,12 @@
     "verification": {
       "subject": "Votre code de vérification : {code}",
       "heading": "Votre code {brand}",
-      "intro": "Voici votre code à 4 chiffres pour valider votre adresse email.",
-      "expiresLine": "Ce code expire dans 15 minutes.",
+      "intro": "Voici votre code à {digits} chiffres pour valider votre adresse email.",
+      "expiresLine": "Ce code expire dans {minutes} minutes.",
       "ignoreLine": "Si vous n'avez pas créé de compte sur {brand}, ignorez ce message.",
       "signature": "— L'équipe {brand}",
       "textIntro": "Bonjour,",
-      "textCodeBlock": "Voici votre code à 4 chiffres pour valider votre adresse email sur {brand} :"
+      "textCodeBlock": "Voici votre code à {digits} chiffres pour valider votre adresse email sur {brand} :"
     },
     "passwordReset": {
       "subject": "Réinitialiser votre mot de passe {brand}",
@@ -2091,6 +2091,17 @@
     "renewalReminder": {
       "subject": "Votre service s'arrête le {date}",
       "body": "Votre service {brand} s'arrête le {date}. Renouvelez ici : {link}"
+    },
+    "signupAttempt": {
+      "subject": "Tentative d'inscription sur {brand} avec votre adresse",
+      "heading": "Vous avez déjà un compte {brand}",
+      "body": "Quelqu'un a essayé de créer un compte avec votre adresse : connectez-vous, ou réinitialisez votre mot de passe.",
+      "bodyGoogle": "Quelqu'un a essayé de créer un compte avec votre adresse : connectez-vous avec Google.",
+      "signInLabel": "Se connecter",
+      "forgotLabel": "Réinitialiser le mot de passe",
+      "ignoreLine": "Si c'était vous, utilisez simplement votre compte existant. Sinon, vous pouvez ignorer ce message : aucun compte n'a été créé et rien n'a changé.",
+      "signature": "— L'équipe {brand}",
+      "textIntro": "Bonjour,"
     }
   },
   "LiveTest": {

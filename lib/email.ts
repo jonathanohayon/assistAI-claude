@@ -35,6 +35,8 @@ import { renderRenewalReminderEmail, type ReminderInput, type ReminderKey } from
 import { brandValues, senderForSite, siteBrand } from "@/lib/site-email";
 import { accountBillingPath, accountHomePath } from "@/lib/site-paths";
 import { siteBaseUrl } from "@/lib/site-url";
+import { checkInboxLinks } from "@/lib/auth/check-inbox";
+import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";
 import type { Site } from "@/lib/sites";
 
 const FROM_DEFAULT = "Tamara <onboarding@resend.dev>";
@@ -107,7 +109,7 @@ export interface SendResult {
 }
 
 // ──────────────────────────────────────────────────────────────────────
-//   Verification code (4 digits)
+//   Verification code (CODE_LENGTH digits, valid CODE_TTL_MINUTES)
 // ──────────────────────────────────────────────────────────────────────
 export async function sendVerificationEmail(
   to: string,
@@ -117,7 +119,10 @@ export async function sendVerificationEmail(
   site: Site,
 ): Promise<SendResult> {
   const locale = normalizeLocale(rawLocale);
-  const t = await emailT(locale, "Email.verification", site);
+  const t0 = await emailT(locale, "Email.verification", site);
+  // The code's length and its validity are stated from lib/verify-code.ts.
+  const codeVars = { digits: CODE_LENGTH, minutes: CODE_TTL_MINUTES };
+  const t = (key: string, vars?: Record<string, unknown>) => t0(key, { ...codeVars, ...vars });
   const from = await senderForSite(site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "verification");
   if (!from) return SITE_SENDER_REFUSED;
   const client = getResend();
@@ -166,6 +171,73 @@ export async function sendVerificationEmail(
       text,
       html,
     });
+    if (res.error) {
+      return { ok: false, error: `${res.error.name}: ${res.error.message}` };
+    }
+    return { ok: true, id: res.data?.id };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Resend error" };
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────────
+//   Neutral sign-up: someone tried to sign up with an address that already
+//   has a VERIFIED account (lib/verification-limits/signup.ts). No code, no
+//   account: the owner is told to sign in, or reset the password (a
+//   Google-only account: sign in with Google). At most one per address per
+//   day (the caller's cap). The site's own sender and brand (SITE4).
+// ──────────────────────────────────────────────────────────────────────
+export async function sendSignupAttemptEmail(
+  to: string,
+  rawLocale: string | null | undefined,
+  /** The account's site (users.site): its sender, brand and links. */
+  site: Site,
+  /** A Google-only account (no password): "sign in with Google". */
+  googleOnly: boolean,
+): Promise<SendResult> {
+  const locale = normalizeLocale(rawLocale);
+  const t = await emailT(locale, "Email.signupAttempt", site);
+  const from = await senderForSite(site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "signup_attempt");
+  if (!from) return SITE_SENDER_REFUSED;
+  const client = getResend();
+  const subject = t("subject");
+  const base = siteBaseUrl(site);
+  const links = checkInboxLinks(site, locale);
+  const signInUrl = `${base}${links.signIn}`;
+  const forgotUrl = `${base}${links.forgot}`;
+  const body = googleOnly ? t("bodyGoogle") : t("body");
+
+  if (!client) {
+    console.warn(
+      `\n=================== EMAIL FALLBACK (no RESEND_API_KEY) ===================` +
+        `\nTo:   ${to}` +
+        `\nFrom: ${from}` +
+        `\nSubject: ${subject}` +
+        `\n==========================================================================\n`,
+    );
+    return { ok: true, fallback: "console_log" };
+  }
+
+  const text =
+    `${t("textIntro")}\n\n` +
+    `${body}\n\n` +
+    `${t("signInLabel")} : ${signInUrl}\n` +
+    (googleOnly ? "" : `${t("forgotLabel")} : ${forgotUrl}\n`) +
+    `\n${t("ignoreLine")}\n\n` +
+    t("signature");
+  const html = `
+    <div dir="${dirFor(locale)}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1a1a1a;">
+      <h1 style="font-size:22px;margin:0 0 16px;">${t("heading")}</h1>
+      <p style="font-size:14px;line-height:1.6;margin:0 0 24px;color:#555;">${body}</p>
+      <p style="margin:0 0 12px;"><a href="${signInUrl}" style="display:inline-block;background:#1a1a1a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-size:14px;font-weight:600;">${t("signInLabel")}</a></p>
+      ${googleOnly ? "" : `<p style="font-size:13px;margin:0 0 24px;"><a href="${forgotUrl}" style="color:#1a1a1a;">${t("forgotLabel")}</a></p>`}
+      <p style="font-size:12px;line-height:1.6;margin:0;color:#888;">${t("ignoreLine")}</p>
+      <p style="font-size:12px;line-height:1.6;margin:16px 0 0;color:#888;">${t("signature")}</p>
+    </div>
+  `;
+
+  try {
+    const res = await client.emails.send({ from, to: [to], subject, text, html });
     if (res.error) {
       return { ok: false, error: `${res.error.name}: ${res.error.message}` };
     }

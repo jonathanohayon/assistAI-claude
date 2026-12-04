@@ -13,13 +13,10 @@ import { voxHref } from "@/components/vox/routes";
 import { SIGN_IN_PATH, voxSignInLocale } from "@/lib/auth/sign-in-path";
 import { RESET_PASSWORD_PATH } from "@/lib/password-reset/policy";
 import type { Site } from "@/lib/sites";
-import { CODE_LENGTH, CODE_TTL_MS } from "@/lib/verify-code";
+import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";
 
-// TODO(tamaraVlad, neutral sign-up BE PR): that PR makes CODE_LENGTH 6 and
-// exports CODE_TTL_MINUTES from lib/verify-code.ts; read it here instead of
-// deriving it from CODE_TTL_MS. Nothing else in the front end changes.
-/** The sign-up code as the pages show it: its digits and its validity. */
-export const SIGNUP_CODE = { digits: CODE_LENGTH, minutes: Math.round(CODE_TTL_MS / 60_000) } as const;
+/** The sign-up code as the pages show it: its digits and its validity (lib/verify-code.ts). */
+export const SIGNUP_CODE = { digits: CODE_LENGTH, minutes: CODE_TTL_MINUTES } as const;
 
 /** The longest address the page accepts from the query (RFC 5321 path limit). */
 const MAX_EMAIL = 254;
@@ -62,10 +59,9 @@ export function checkInboxLinks(site: Site, locale: string): { signIn: string; f
  * up (invalid input, the per-IP cap, a closed site, an unconfigured sender)
  * bounce back to the form.
  *
- * TODO(tamaraVlad, neutral sign-up BE PR): signupWithEmail then answers
- * { next: "check_inbox", email } for every address, and "exists" /
- * "exists_google" leave SignupError. The comparison is on a plain string so
- * this keeps compiling when they do.
+ * signupWithEmail answers { ok: true, next: "check_inbox", email } for every
+ * address it looked up; "exists" / "exists_google" are no longer returned
+ * (still read here as strings, harmlessly, for an outcome of an older shape).
  */
 export function signupLandsOnInbox(outcome: { ok: boolean; error?: string; next?: string }): boolean {
   if (outcome.ok || outcome.next === "check_inbox") return true;
