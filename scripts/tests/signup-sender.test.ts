@@ -244,8 +244,6 @@ async function main() {
     let to = "";
     await emailSignupAction(new FormData(), { locale: "fr", ip: "203.0.113.9" }, {
       signup: async () => ({ ok: false, error: "signup_unavailable" }),
-      signIn: async () => assert.fail("no sign-in"),
-      authErrorType: () => null,
       redirect: ((u: string) => {
         to = u;
         throw new Error("redirected");

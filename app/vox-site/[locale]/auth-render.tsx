@@ -5,7 +5,7 @@
 //   /<locale>/inscription          sign-up (e-mail + password, Google)
 //   /<locale>/mot-de-passe-oublie  ask for a reset link
 //   /<locale>/<RESET_PASSWORD_PATH> choose a new password (the e-mail link)
-//   /<locale>/verification         the sign-up's e-mail code
+//   /<locale>/verification         the sign-up's check-inbox page (e-mail + code, no session)
 // noindex like every vox page (page-metadata.ts); 404 off the vox site and
 // in a locale vox does not have (requireVox).
 import type { Metadata } from "next";
@@ -25,6 +25,7 @@ import { PageHead } from "@/components/vox/Section";
 import { SignInForm } from "@/components/vox/SignInForm";
 import { SignUpForm } from "@/components/vox/SignUpForm";
 import { VerifyEmailForm } from "@/components/vox/VerifyEmailForm";
+import { checkInboxPageProps } from "@/lib/auth/check-inbox";
 import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
 import { requireVox } from "./guard";
@@ -35,12 +36,8 @@ export type VoxAuthPageDeps = {
   userId(): Promise<string | null>;
   signInAction(locale: VoxLocale): VoxFormAction<VoxSignInState>;
   signUpAction(locale: VoxLocale): VoxFormAction<VoxSignUpState>;
-  /** The vox account behind a session (its e-mail and whether it is verified), or null. */
-  readAccount(userId: string): Promise<{ email: string; emailVerified: boolean } | null>;
   /** lib/password-reset/policy.ts RESET_TOKEN_TTL_MINUTES. */
   resetLinkMinutes: number;
-  /** lib/verify-code.ts CODE_LENGTH and CODE_TTL_MS in minutes. */
-  code: { digits: number; minutes: number };
   /**
    * Google is offered only when its whole round trip stays on THIS site:
    * lib/auth/site-auth.ts perHostAuth() (SITE_HOSTS valid, no AUTH_URL, no
@@ -159,23 +156,34 @@ export async function renderResetPage(locale: string, pathOf: (l: VoxLocale) => 
   );
 }
 
-export async function renderVerifyPage(locale: string, deps: Pick<VoxAuthPageDeps, "userId" | "readAccount" | "code">) {
+export type VoxVerifySearch = { email?: string | string[] };
+
+/**
+ * Neutral sign-up (VP): THE check-inbox page of vox. Every e-mail sign-up
+ * lands here whatever the address, signed out: no session is read, no
+ * account looked up. The address comes from ?email= (editable), the code's
+ * shape from lib/verify-code.ts (lib/auth/check-inbox.ts SIGNUP_CODE). It
+ * always offers « Se connecter » and « Mot de passe oublié ? ».
+ */
+export async function renderVerifyPage(locale: string, search: VoxVerifySearch = {}) {
   const l = await requireVox(locale);
-  const id = await deps.userId();
-  if (!id) redirect(SIGN_IN_PATH.vox(l));
-  const account = await deps.readAccount(id);
-  if (!account) redirect(SIGN_IN_PATH.vox(l));
-  if (account.emailVerified) redirect(voxHref(l, "agents"));
   const t = voxT(l);
+  const p = checkInboxPageProps("vox", l, search.email);
   return (
     <>
-      <PageHead
-        label={t("auth.rail")}
-        title={t("auth.verify.h1")}
-        lede={account.email ? t("auth.verify.lede", { email: account.email }) : t("auth.verify.ledeNoEmail")}
-      />
-      <AuthPanel aside={<p className="vx-note">{t("auth.verify.expires", { minutes: deps.code.minutes })}</p>}>
-        <VerifyEmailForm locale={l} email={account.email} digits={deps.code.digits} />
+      <PageHead label={t("auth.rail")} title={t("auth.verify.h1")} lede={t("auth.verify.lede", { digits: p.digits })} />
+      <AuthPanel
+        aside={
+          <>
+            <p className="vx-note">{t("auth.verify.expires", { minutes: p.minutes })}</p>
+            <Aside text={t("auth.verify.haveAccount")} href={p.signInHref} link={t("auth.verify.signInLink")} />
+            <p className="vx-note">
+              <TextLink href={p.forgotHref}>{t("auth.verify.forgot")}</TextLink>
+            </p>
+          </>
+        }
+      >
+        <VerifyEmailForm locale={l} email={p.email} digits={p.digits} />
       </AuthPanel>
     </>
   );

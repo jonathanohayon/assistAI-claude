@@ -14,7 +14,7 @@ import { isAuthUnavailable } from "@/lib/auth/site-auth";
 import { isSignInRateLimited, SIGN_IN_RATE_LIMITED_CODE } from "@/lib/auth/sign-in-limit";
 import { isVoxLocale, type VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
-import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { checkInboxPath, signupLandsOnInbox } from "@/lib/auth/check-inbox";
 import type { Site } from "@/lib/sites";
 import type { SignupOutcome } from "@/lib/verification-limits/signup";
 
@@ -27,7 +27,8 @@ export type VoxAuthDeps = {
   redirect(path: string): never;
 };
 
-export type VoxSignUpDeps = VoxAuthDeps & {
+// Neutral sign-up (VP): the sign-up signs NOBODY in, so it needs no Auth.js.
+export type VoxSignUpDeps = Pick<VoxAuthDeps, "site" | "redirect"> & {
   signup(input: { email: unknown; password: unknown; locale: string; ip: string }): Promise<SignupOutcome>;
   ip(): Promise<string>;
 };
@@ -76,28 +77,23 @@ export async function voxSignIn(rawLocale: unknown, fd: FormData, deps: VoxAuthD
   return deps.redirect(safeVoxCallback(fd.get("callbackUrl"), voxHref(locale, "agents")));
 }
 
+/**
+ * Neutral sign-up (VP): a new address and one that already has an account
+ * (password or Google) get the SAME answer, a redirect to the check-inbox
+ * page with the address the visitor TYPED, and no session. Only errors that
+ * never looked the address up stay on the form (invalid input, the per-IP
+ * cap, sign-ups closed: signup_unavailable / auth_unavailable).
+ */
 export async function voxSignUp(rawLocale: unknown, fd: FormData, deps: VoxSignUpDeps): Promise<VoxSignUpState> {
   const locale = voxLocaleOf(rawLocale);
   const email = emailOf(fd);
   if ((await deps.site()) !== "vox") return { error: "generic", email };
   const outcome = await deps.signup({ email: fd.get("email"), password: fd.get("password"), locale, ip: await deps.ip() });
-  if (!outcome.ok) {
-    // A string, so "signup_unavailable" type-checks whether or not
-    // SignupError already lists it (the server guard lands separately).
-    const e: string = outcome.error;
-    if (e === SIGNUP_UNAVAILABLE || e === AUTH_UNAVAILABLE) return { error: e, email };
-    const known = e === "invalid" || e === "exists" || e === "exists_google" || e === "rate_limited";
-    return { error: known ? e : "generic", email };
-  }
-  try {
-    const r = await deps.signIn(outcome.email, String(fd.get("password") ?? ""));
-    if (isErrorUrl(r)) return deps.redirect(`${SIGN_IN_PATH.vox(locale)}?notice=created`);
-  } catch (e) {
-    // The account exists now: a sign-in failure sends to the sign-in page.
-    if (deps.authErrorType(e) === null) throw e;
-    return deps.redirect(`${SIGN_IN_PATH.vox(locale)}?notice=created`);
-  }
-  return deps.redirect(voxHref(locale, "verify"));
+  if (signupLandsOnInbox(outcome)) return deps.redirect(checkInboxPath("vox", locale, email));
+  // A string, so the codes type-check whatever SignupError lists.
+  const e: string = outcome.ok ? "generic" : outcome.error;
+  if (e === SIGNUP_UNAVAILABLE || e === AUTH_UNAVAILABLE) return { error: e, email };
+  return { error: e === "invalid" || e === "rate_limited" ? e : "generic", email };
 }
 
 export async function voxSignOut(rawLocale: unknown, deps: { signOut(): Promise<unknown>; redirect(path: string): never }): Promise<never> {

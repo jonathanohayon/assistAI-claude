@@ -29,7 +29,8 @@ export async function voxSignInAction(locale: string, _state: VoxSignInState, fo
 
 export async function voxSignUpAction(locale: string, _state: VoxSignUpState, formData: FormData): Promise<VoxSignUpState> {
   return voxSignUp(locale, formData, {
-    ...authDeps,
+    site: currentSite,
+    redirect,
     // No door on vox: the account's site is its product (lib/auth/provision-tenant.ts).
     signup: (input) => signupWithEmail(input, signupDeps),
     // lib/rate-limit.ts clientIp, the reception sign-up's per-IP cap key.

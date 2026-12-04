@@ -1,4 +1,3 @@
-import { AuthError } from "next-auth";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -63,10 +62,10 @@ export default async function SignupPage(props: {
     // The door arrives in the form's hidden "door" field and is re-parsed
     // server-side; every bounce back to /signup keeps it
     // (lib/auth/email-signup-action.ts).
+    // Neutral sign-up (VP): nobody is signed in here. Every address lands
+    // on the same check-inbox page (lib/auth/check-inbox.ts), no cookie set.
     await emailSignupAction(formData, { locale, ip }, {
       signup: (input) => signupWithEmail(input, signupDeps),
-      signIn: (email, password) => signIn("credentials", { email, password, redirectTo: "/verify-email" }),
-      authErrorType: (e) => (e instanceof AuthError ? e.type : null),
       redirect,
     });
   }

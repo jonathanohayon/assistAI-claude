@@ -394,7 +394,7 @@ function wiring() {
   for (const l of ["fr", "en", "he"]) {
     const m = JSON.parse(readFileSync(`messages/${l}.json`, "utf8"));
     assert.ok(m.Signup.errRateLimited, `${l} Signup.errRateLimited`);
-    assert.ok(m.VerifyEmail.errResendRateLimited, `${l} VerifyEmail.errResendRateLimited`);
+    assert.ok(m.VerifyEmail.resendRateLimited, `${l} VerifyEmail.resendRateLimited`);
   }
   assert.match(readFileSync("app/[locale]/signup/signup-content.tsx", "utf8"), /rate_limited: t\("errRateLimited"\)/);
   console.log("wiring passed");

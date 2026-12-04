@@ -1,38 +1,30 @@
 "use client";
 
-// V4: the code check after a vox sign-up (the 4-digit code the sign-up
-// e-mails, lib/verification-limits/signup.ts). POST /api/auth/verify-email
-// and /api/auth/resend-verification are site-scoped (the account of this
-// address on the vox site only) and neutral (they never say whether an
-// address has an account). Verified → "Mes agents".
-import { useRouter } from "next/navigation";
+// V4 + neutral sign-up (VP): the vox check-inbox form. No session: the
+// visitor keeps (or corrects) the address from ?email= and types the code
+// the sign-up e-mailed. Every refused code reads ONE sentence; the resend
+// always reads ONE neutral sentence (a per-IP flood: a calm "try later").
+// The calls: lib/auth/signup-code-client.ts (relative URLs, the vox CSP's
+// connect-src 'self'). A correct code sets the session cookie → "Mes agents",
+// by a full navigation so the header reads the new session.
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 
+import { resendSignupCode, verifySignupCode, type ResendCodeOutcome } from "@/lib/auth/signup-code-client";
+
 import { AuthNotice } from "./AuthPanel";
-import { resendCode, verifyCode, type ResendOutcome, type VerifyOutcome } from "./auth-client";
 import { Button } from "./Button";
 import { Field, Input } from "./Field";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
 
-export type Message =
-  | { tone: "error"; key: Exclude<VerifyOutcome, "ok"> | "bad_length" }
-  | { tone: "error"; key: "cooldown"; seconds: number }
-  | { tone: "info"; key: "resent" | "unavailable" };
+export type Message = { tone: "error"; key: "invalid" } | { tone: "info"; key: "resent" | "rateLimited" };
 
-export const resendMessage = (r: ResendOutcome): Message =>
-  r.kind === "sent"
-    ? { tone: "info", key: "resent" }
-    : r.kind === "unavailable"
-      ? { tone: "info", key: "unavailable" }
-      : r.kind === "cooldown"
-        ? { tone: "error", key: "cooldown", seconds: r.seconds }
-        : { tone: "error", key: r.kind };
+export const resendMessage = (r: ResendCodeOutcome): Message => ({ tone: "info", key: r === "rate_limited" ? "rateLimited" : "resent" });
 
-export function VerifyEmailForm({ locale, email, digits }: { locale: VoxLocale; email: string; digits: number }) {
+export function VerifyEmailForm({ locale, email: initialEmail, digits }: { locale: VoxLocale; email: string; digits: number }) {
   const t = useTranslations("Vox");
-  const router = useRouter();
+  const [email, setEmail] = useState(initialEmail);
   const [message, setMessage] = useState<Message | null>(null);
   const [pending, setPending] = useState(false);
   const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) };
@@ -40,40 +32,49 @@ export function VerifyEmailForm({ locale, email, digits }: { locale: VoxLocale; 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const code = String(new FormData(e.currentTarget).get("code") ?? "").replace(/\D/g, "");
-    if (code.length !== digits) {
-      setMessage({ tone: "error", key: "bad_length" });
-      return;
-    }
     setPending(true);
     setMessage(null);
-    const r = await verifyCode(email, code, deps);
-    if (r === "ok") {
-      router.replace(voxHref(locale, "agents"));
+    if ((await verifySignupCode(email.trim(), code, deps)) === "ok") {
+      window.location.assign(voxHref(locale, "agents"));
       return;
     }
     setPending(false);
-    setMessage({ tone: "error", key: r });
+    setMessage({ tone: "error", key: "invalid" });
   };
   const onResend = async () => {
+    // The address is needed to send anything: the browser says so on the field.
+    const field = document.getElementById("vx-verify-email");
+    if (field instanceof HTMLInputElement && !field.reportValidity()) return;
     setPending(true);
-    setMessage(resendMessage(await resendCode(email, deps)));
+    setMessage(null);
+    setMessage(resendMessage(await resendSignupCode(email.trim(), deps)));
     setPending(false);
   };
-
-  const text =
-    message === null
-      ? null
-      : message.tone === "info"
-        ? t(`auth.verify.${message.key}`)
-        : message.key === "cooldown"
-          ? t("auth.verify.errors.cooldown", { seconds: message.seconds })
-          : t(`auth.verify.errors.${message.key}`, { digits });
 
   return (
     <form onSubmit={onSubmit} className="vx-auth__form">
-      {message && text ? <AuthNotice tone={message.tone}>{text}</AuthNotice> : null}
+      {message ? <AuthNotice tone={message.tone}>{t(`auth.verify.${message.key}`)}</AuthNotice> : null}
+      <Field id="vx-verify-email" label={t("auth.fields.email")}>
+        <Input
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </Field>
       <Field id="vx-verify-code" label={t("auth.fields.code")} help={t("auth.fields.codeHelp", { digits })}>
-        <Input name="code" mono inputMode="numeric" autoComplete="one-time-code" pattern={`[0-9]{${digits}}`} maxLength={digits} required />
+        <Input
+          name="code"
+          mono
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern={`[0-9]{${digits}}`}
+          minLength={digits}
+          maxLength={digits}
+          required
+        />
       </Field>
       <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
         {pending ? t("auth.verify.pending") : t("auth.verify.submit")}

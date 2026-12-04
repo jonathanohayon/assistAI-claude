@@ -59,10 +59,11 @@ export function SignupContent({
 }: SignupContentProps) {
   const t = useTranslations("Signup");
 
+  // Neutral sign-up (VP): no sentence ever says an address has an account
+  // (an existing address lands on the check-inbox page like a new one), so
+  // ?error=exists / exists_google render nothing.
   const errorMessages: Record<string, string> = {
     invalid: t("errInvalid"),
-    exists: t("errExists"),
-    exists_google: t("errExistsGoogle"),
     rate_limited: t("errRateLimited"),
   };
 
