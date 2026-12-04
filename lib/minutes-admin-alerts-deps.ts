@@ -102,6 +102,10 @@ const REAL_DEPS: Readonly<MinutesAdminAlertDeps> = Object.freeze({
       .returning({ key: appSettings.key });
     return rows.length === 1;
   },
+  release: async (keys) => {
+    if (keys.length === 0) return;
+    await db.delete(appSettings).where(inArray(appSettings.key, keys));
+  },
   alert: (args) => alertAdmins(args),
   logEvent,
 } satisfies MinutesAdminAlertDeps);

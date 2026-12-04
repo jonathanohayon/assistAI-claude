@@ -17,7 +17,17 @@
 //     what the trial gate counts (all-time calls seconds);
 //   - once per account × entry × period × threshold: a claim row keyed
 //     `minutes_over:<account>:<entry>:<periodStart>:<100|200>`, inserted
-//     BEFORE alerting (a lost claim = another run alerts). One run crossing
+//     BEFORE alerting (a lost claim = another run alerts);
+//   - AT-LEAST-ONCE (VP): when the send FAILS (alertAdmins throws or returns
+//     false = nothing delivered), every claim this run took for that
+//     account / entry / period is RELEASED, so the next run retries; the
+//     minutes_over_alert_failed event stays. A delivered alert keeps its
+//     claims (no repeat). A quiet-hours deferral is never a failure: the
+//     runner decides it BEFORE claiming (severity + quiet hours at `now`)
+//     and never calls alertAdmins for it. alertAdmins' own quiet-hours
+//     false can then only come from the seconds between the two clocks at
+//     23:00; it is handled as a failure (claims released, retried next
+//     tick: nothing sent, nothing lost). One run crossing
 //     both claims both and sends ONE alert, for 200, whose text says both
 //     were crossed;
 //   - severity (VP): 100 % = "info", waits outside quiet hours (23:00-07:00
@@ -34,8 +44,13 @@ import type { ProductEntry } from "./product-values";
 export const ADMIN_MINUTES_THRESHOLDS = [100, 200] as const;
 export type AdminMinutesThreshold = (typeof ADMIN_MINUTES_THRESHOLDS)[number];
 
-/** The ledger window of alertAdmins (a second guard: the claim row is the dedupe). */
-export const MINUTES_OVER_DEDUP_MS = 24 * 60 * 60 * 1000;
+/**
+ * The ledger window of alertAdmins. The claim row is the dedupe; the ledger
+ * only absorbs a burst. It MUST stay shorter than the cron interval (hourly):
+ * alertAdmins records its ledger slot before sending, so a longer window
+ * would block the retry of a failed send.
+ */
+export const MINUTES_OVER_DEDUP_MS = 5 * 60 * 1000;
 
 /** The thresholds crossed by `usedSeconds` out of `includedMinutes` (none when 0 included). */
 export function adminThresholdsCrossed(usedSeconds: number, includedMinutes: number): AdminMinutesThreshold[] {
@@ -98,14 +113,17 @@ export type MinutesAdminAlertDeps = {
   usageFor: (a: MinutesAccount, now: Date) => Promise<{ periodStart: Date; entries: MinutesEntryUsage[] }>;
   /** true = this run owns the claim (row inserted); false = already claimed. */
   claim: (key: string, now: Date) => Promise<boolean>;
+  /** Deletes these claim rows (a failed send: the next run retries). */
+  release: (keys: string[]) => Promise<void>;
+  /** true = delivered (alertAdmins' return); false or a throw = failed. */
   alert: (args: { key: string; subject: string; body: string; dedupMs: number; severity: AlertSeverity }) => Promise<boolean>;
   logEvent: (e: LogEvent) => Promise<unknown>;
 };
 
-export type MinutesAdminAlertsResult = { accounts: number; claimed: number; alerted: number; deferred: number; failed: number };
+export type MinutesAdminAlertsResult = { accounts: number; claimed: number; alerted: number; deferred: number; failed: number; released: number };
 
 export async function runMinutesAdminAlerts(deps: MinutesAdminAlertDeps): Promise<MinutesAdminAlertsResult> {
-  const out: MinutesAdminAlertsResult = { accounts: 0, claimed: 0, alerted: 0, deferred: 0, failed: 0 };
+  const out: MinutesAdminAlertsResult = { accounts: 0, claimed: 0, alerted: 0, deferred: 0, failed: 0, released: 0 };
   const now = deps.now();
   for (const a of await deps.listAccounts()) {
     out.accounts++;
@@ -138,9 +156,24 @@ export async function runMinutesAdminAlerts(deps: MinutesAdminAlertDeps): Promis
           includedMinutes: e.includedMinutes,
           periodStart,
         });
-        const ok = await deps.alert({ key, ...msg, dedupMs: MINUTES_OVER_DEDUP_MS, severity: minutesOverSeverity(threshold) });
+        let ok = false;
+        try {
+          ok = (await deps.alert({ key, ...msg, dedupMs: MINUTES_OVER_DEDUP_MS, severity: minutesOverSeverity(threshold) })) === true;
+        } catch {
+          ok = false;
+        }
         if (ok) out.alerted++;
-        else out.failed++;
+        else {
+          out.failed++;
+          // At-least-once: give back every claim this run took here.
+          const keys = won.map((t) => minutesOverKey(a.id, e.entry, periodStart, t));
+          try {
+            await deps.release(keys);
+            out.released += keys.length;
+          } catch (err) {
+            console.error("[minutes-admin-alerts] release failed:", (err as Error)?.name ?? "Error");
+          }
+        }
         await deps.logEvent({
           source: "admin",
           event: ok ? "minutes_over_alert_sent" : "minutes_over_alert_failed",

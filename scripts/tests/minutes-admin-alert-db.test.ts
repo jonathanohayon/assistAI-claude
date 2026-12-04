@@ -9,7 +9,10 @@
 //      whose text says both 100 % and 200 % were crossed;
 //   3. a vox trial account past TRIAL_MINUTES_INCLUDED (100) = ONE alert;
 //      at 03:00 Israel a 200 % crossing (critical) is sent at once, a 100 %
-//      one (info) waits for the morning;
+//      one (info) waits for the morning; AT-LEAST-ONCE: a send that delivers
+//      nothing (alertAdmins false) or throws releases the run's claims, keeps
+//      the failed event, and the next run alerts exactly once; a delivered
+//      alert is never repeated;
 //   4. a reception account at 300 % is never covered (no alert, no claim);
 //   5. USAGE_WARNINGS_ENABLED unset: the admin alerts fire, no customer
 //      e-mail (no usage_warnings row, no usage_warning_* event, no
@@ -73,6 +76,7 @@ async function main() {
   // ─── Injected: the clock and the senders (the real alertAdmins + ledger) ─
   type Sent = { to: string; subject: string; body: string };
   const sent: Sent[] = [];
+  let emailFails = false;
   const testDeps = {
     now: () => new Date(clock),
     alert: (args: Parameters<typeof realMinutesAdminAlertDeps.alert>[0]) =>
@@ -80,6 +84,7 @@ async function main() {
       emailRecipients: async () => ["admin@example.com"],
       whatsappRecipients: async () => [],
       sendEmail: async (to, msg) => {
+        if (emailFails) return { ok: false };
         sent.push({ to, ...msg });
         await new Promise((r) => setTimeout(r, 5)); // widen the race window
         return { ok: true };
@@ -97,6 +102,7 @@ async function main() {
   const REC_PAID = idOf(3);
   const VOX_TRIAL_UNDER = idOf(4);
   const VOX_NIGHT = idOf(5);
+  const VOX_RETRY = idOf(6);
   await db.execute(sql`DELETE FROM events`);
   await db.execute(sql`DELETE FROM users WHERE id::text LIKE '00000000-0000-4000-8000-%'`);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, site, display_name, subscription_status, subscription_plan, subscription_period, paid_until, trial_ends_at, products, locale, created_at) VALUES
@@ -104,7 +110,8 @@ async function main() {
     (${VOX_TRIAL}, 'vox-trial@example.com', 'x', 'user', 'vox', 'Owner vox trial', 'trialing', 'premium', 'monthly', NULL, ${iso(10 * DAY)}, '{"base":"connect","addons":[]}', 'fr', ${iso(-4 * DAY)}),
     (${REC_PAID}, 'reception@example.com', 'x', 'user', 'reception', 'Owner reception', 'active', 'premium', 'monthly', ${iso(10 * DAY)}, NULL, '{"base":"reception","addons":[]}', 'fr', ${iso(-60 * DAY)}),
     (${VOX_TRIAL_UNDER}, 'vox-trial-2@example.com', 'x', 'user', 'vox', 'Owner vox trial 2', 'trialing', 'premium', 'monthly', NULL, ${iso(10 * DAY)}, '{"base":"connect","addons":[]}', 'fr', ${iso(-4 * DAY)}),
-    (${VOX_NIGHT}, 'vox-trial-3@example.com', 'x', 'user', 'vox', 'Owner vox trial 3', 'trialing', 'premium', 'monthly', NULL, ${iso(10 * DAY)}, '{"base":"connect","addons":[]}', 'fr', ${iso(-4 * DAY)})`);
+    (${VOX_NIGHT}, 'vox-trial-3@example.com', 'x', 'user', 'vox', 'Owner vox trial 3', 'trialing', 'premium', 'monthly', NULL, ${iso(10 * DAY)}, '{"base":"connect","addons":[]}', 'fr', ${iso(-4 * DAY)}),
+    (${VOX_RETRY}, 'vox-retry@example.com', 'x', 'user', 'vox', 'Owner vox retry', 'active', 'premium', 'monthly', ${iso(80 * DAY)}, NULL, '{"base":"connect","addons":[]}', 'fr', ${iso(-60 * DAY)})`);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions) VALUES (${VOX_TRIAL}, 'x', 'x'), (${VOX_TRIAL_UNDER}, 'x', 'x')`);
   const addCall = (uid: string, seconds: number, product: string | null, at: string) =>
     db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, product, created_at) VALUES (${uid}, '+15550000103', '+15550000104', ${seconds}, ${product}, ${at})`);
@@ -139,7 +146,7 @@ async function main() {
   assert.equal(paidSent().length, 2, "100 then 200 = exactly 2 alerts");
   assert.match(paidSent()[1].subject, /^Vox account over 200% /);
   await call();
-  clock += 2 * DAY; // past the alertAdmins ledger window: the claim row alone dedupes
+  clock += 2 * DAY; // far past the alertAdmins ledger window: the claim row alone dedupes
   await call();
   await Promise.all([call(), call(), call()]);
   assert.equal(paidSent().length, 2, "re-runs (later in the period, concurrent) = none");
@@ -198,6 +205,49 @@ async function main() {
   const nightSev = await rows<{ k: string; s: string }>(sql`SELECT metadata->>'key' AS k, metadata->>'severity' AS s FROM events WHERE event = 'admin_alert_sent' AND metadata->>'key' LIKE 'minutes_over:%' ORDER BY created_at DESC LIMIT 2`);
   assert.deepEqual(nightSev.map((x) => x.s), ["info", "critical"], "the night one critical, the morning one info");
   console.log("ok: 03:00 Israel: 200 % (critical) sent at once naming both; 100 % (info) waits, sent at 10:00");
+
+  // ─── 3c. At-least-once: a failed send releases the claims ─────────────
+  const retrySent = () => sent.filter((s) => s.body.includes(VOX_RETRY));
+  const failedEvents = () => count(sql`SELECT count(*)::int AS n FROM events WHERE event = 'minutes_over_alert_failed' AND user_id = ${VOX_RETRY}`);
+  await addCall(VOX_RETRY, 200 * 60, "connect", iso(60 * DAY));
+  // (a) alertAdmins delivers nothing (the e-mail provider fails): it returns false.
+  emailFails = true;
+  await call();
+  emailFails = false;
+  assert.equal(retrySent().length, 0);
+  assert.equal(await claimsFor(VOX_RETRY), 0, "both claims (100 + 200) released");
+  assert.equal(await failedEvents(), 1, "the failed event stays");
+  clock += H; // the next hourly tick
+  await call();
+  assert.equal(retrySent().length, 1, "the next run alerts exactly once");
+  assert.match(retrySent()[0].subject, /crossed 100% and 200%/);
+  assert.equal(await claimsFor(VOX_RETRY), 2, "the delivered alert keeps its claims");
+  clock += H;
+  await call();
+  await Promise.all([call(), call()]);
+  assert.equal(retrySent().length, 1, "a delivered alert is never repeated");
+  // (b) the alert throws: same, in the next period.
+  await db.execute(sql`UPDATE users SET paid_until = ${iso(110 * DAY)} WHERE id = ${VOX_RETRY}`);
+  await addCall(VOX_RETRY, 120 * 60, "connect", iso(90 * DAY));
+  clock = T0 + 95 * DAY;
+  while (isQuietHours(new Date(clock))) clock += H;
+  setMinutesAlertDepsForTests({
+    ...testDeps,
+    alert: async () => {
+      throw new Error("mock send failure");
+    },
+  });
+  await call();
+  setMinutesAlertDepsForTests(testDeps);
+  assert.equal(await claimsFor(VOX_RETRY), 2, "the throw released the new period's claim (the old period's 2 stay)");
+  assert.equal(await failedEvents(), 2);
+  clock += H;
+  await call();
+  await call();
+  assert.equal(retrySent().length, 2, "the next run alerts exactly once");
+  assert.match(retrySent()[1].subject, /over 100%/);
+  assert.equal(await claimsFor(VOX_RETRY), 3);
+  console.log("ok: at-least-once: send not delivered / throwing → claims released, failed event kept; next run alerts exactly once; delivered = no repeat");
 
   // ─── 4. Reception never ────────────────────────────────────────────────
   assert.equal(sent.filter((s) => s.body.includes(REC_PAID)).length, 0, "reception is not covered");
@@ -271,6 +321,7 @@ async function main() {
     errors.push(a.map(String).join(" "));
   };
   const sentBefore = sent.length;
+  const failedBefore = await count(sql`SELECT count(*)::int AS n FROM events WHERE event = 'minutes_over_alert_failed'`);
   try {
     r = await call();
     await call();
@@ -280,7 +331,7 @@ async function main() {
   assert.equal(r.status, 200);
   assert.deepEqual(errors.filter((e) => /minutes-admin-alerts|cron\/billing/.test(e)), [], "the cron does not error on the orphan claims");
   assert.equal(sent.slice(sentBefore).filter((s) => s.body.includes(VOX_PAID)).length, 0, "nothing for the deleted account");
-  assert.equal(await count(sql`SELECT count(*)::int AS n FROM events WHERE event = 'minutes_over_alert_failed'`), 0);
+  assert.equal(await count(sql`SELECT count(*)::int AS n FROM events WHERE event = 'minutes_over_alert_failed'`), failedBefore, "no new failure");
   setMinutesAlertDepsForTests(null);
   console.log(`ok: deletion (fullyDeleteUser) with ${claimsBefore} claim rows succeeds; they remain (uuid + date only); later cron runs: 200, no error, nothing sent for it`);
 }

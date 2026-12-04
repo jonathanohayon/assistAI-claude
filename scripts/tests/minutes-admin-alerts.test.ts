@@ -45,7 +45,7 @@ async function main() {
   type Sent = Parameters<MinutesAdminAlertDeps["alert"]>[0];
   let sent: Sent[] = [];
   let events: unknown[] = [];
-  const state: { now: Date; period: Date; used: Record<string, number>; throwFor?: string } = { now: NOON, period: P1, used: {} };
+  const state: { now: Date; period: Date; used: Record<string, number>; throwFor?: string; send?: "false" | "throw" } = { now: NOON, period: P1, used: {} };
   const usage = (id: string): MinutesEntryUsage[] => [
     { entry: "connect", usedSeconds: state.used[id] ?? 0, usedMinutes: Math.round((state.used[id] ?? 0) / 60), includedMinutes: 100 },
   ];
@@ -64,7 +64,12 @@ async function main() {
       claims.add(key);
       return true;
     },
+    release: async (keys) => {
+      for (const k of keys) claims.delete(k);
+    },
     alert: async (args) => {
+      if (state.send === "throw") throw new Error("mock send failure");
+      if (state.send === "false") return false;
       sent.push(args);
       return true;
     },
@@ -139,10 +144,47 @@ async function main() {
   assert.match(sent[4].body, /acct-b/);
   console.log("ok: 03:00 Israel: 200 % (critical) sent at once with both named; 100 % (info) waits for the morning; no stale 100 after a 200");
 
+  // At-least-once: a failed send releases every claim of that run; the next
+  // run alerts exactly once; a delivered alert is never repeated.
+  for (const mode of ["false", "throw"] as const) {
+    sent = [];
+    events = [];
+    state.period = new Date(mode === "false" ? "2027-03-20T00:00:00.000Z" : "2027-04-20T00:00:00.000Z");
+    state.used = { "acct-a": 200 * 60 };
+    state.send = mode;
+    const failed = await run();
+    assert.equal(sent.length, 0);
+    assert.equal(failed.failed, 1, `send ${mode}: one failure`);
+    assert.equal(failed.released, 2, `send ${mode}: both claims (100 + 200) released`);
+    assert.ok(![...claims].some((k) => k.includes(state.period.toISOString())), `send ${mode}: no claim left for the period`);
+    assert.equal((events as { event: string }[]).filter((e) => e.event === "minutes_over_alert_failed").length, 1, "the failed event stays");
+    state.send = undefined;
+    const retry = await run();
+    assert.equal(retry.alerted, 1);
+    assert.equal(sent.length, 1, `send ${mode}: the next run alerts exactly once`);
+    assert.match(sent[0].subject, /crossed 100% and 200%/);
+    await run();
+    await run();
+    assert.equal(sent.length, 1, "a delivered alert is never repeated");
+  }
+  // A deferred night alert is not a failure: nothing claimed, nothing released, no failed event.
+  sent = [];
+  events = [];
+  state.period = new Date("2027-05-20T00:00:00.000Z");
+  state.used = { "acct-a": 120 * 60 };
+  state.now = NIGHT;
+  const deferred = await run();
+  assert.deepEqual([deferred.deferred, deferred.failed, deferred.released, sent.length, events.length], [1, 0, 0, 0, 0]);
+  state.now = NOON;
+  await run();
+  assert.equal(sent.length, 1, "the morning sends it");
+  console.log("ok: at-least-once: a failed send (false / throw) releases both claims, the next run alerts once; delivered = no repeat; a night deferral is not a failure");
+
   // One account throwing never stops the others.
   sent = [];
   events = [];
   state.period = new Date("2027-01-20T00:00:00.000Z");
+  state.used = { "acct-a": 200 * 60, "acct-b": 200 * 60 };
   state.throwFor = "acct-a";
   const r = await run();
   assert.equal(r.failed, 1);
