@@ -113,7 +113,7 @@ export function VerifyEmailForm({
   if (step === "password") {
     return (
       <form onSubmit={onSubmitPassword} className="vx-auth__form" noValidate>
-        <h2 className="vx-account__title">{t("auth.verify.passwordH2")}</h2>
+        <h2 className="vx-auth__h2">{t("auth.verify.passwordH2")}</h2>
         <p className="vx-note">{t("auth.verify.passwordLede", { minutes: setupMinutes })}</p>
         {notice}
         {/* The address, for the password manager (it saves the pair). */}
