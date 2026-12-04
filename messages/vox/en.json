@@ -899,6 +899,7 @@
         "password": {
           "title": "Password",
           "row": "Change the password",
+          "rowNone": "Password",
           "otherSessions": "Your other devices signed in to this account will be signed out.",
           "googleOnly": "Your account signs in with Google: it has no password to change.",
           "current": "Current password",

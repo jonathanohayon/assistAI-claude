@@ -899,6 +899,7 @@
         "password": {
           "title": "Mot de passe",
           "row": "Changer le mot de passe",
+          "rowNone": "Mot de passe",
           "otherSessions": "Vos autres appareils connectés à ce compte seront déconnectés.",
           "googleOnly": "Votre compte se connecte avec Google : il n'a pas de mot de passe à changer.",
           "current": "Mot de passe actuel",

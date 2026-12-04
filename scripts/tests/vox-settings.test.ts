@@ -156,6 +156,8 @@ async function main() {
     const gPw = panel(gHtml, s.password.title);
     assert.ok(!gPw.includes("<form") && !gPw.includes('type="password"') && !gPw.includes("<button"), `${l}: Google-only → no form, no field, no button`);
     assert.ok(text(gPw).includes(s.password.googleOnly), `${l}: Google-only → the plain sentence`);
+    assert.ok(text(gPw).includes(s.password.rowNone) && !text(gPw).includes(s.password.row), `${l}: Google-only → the row reads « ${s.password.rowNone} », never "change the password"`);
+    assert.ok(text(html).includes(s.password.row), `${l}: with a password → the row offers the change`);
     assert.ok(!gHtml.includes('type="password"'), `${l}: Google-only page has no password field anywhere`);
 
     // ── 5. sign out everywhere: no button, one honest sentence ────────────
