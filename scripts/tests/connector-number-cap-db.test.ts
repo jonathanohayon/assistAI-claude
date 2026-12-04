@@ -100,6 +100,8 @@ async function main() {
   const DAYTIME = Date.parse("2026-12-03T10:00:00Z"); // 12:00 in Israel
   const NIGHT = Date.parse("2026-12-04T01:00:00Z"); // 03:00 in Israel: quiet hours
   let clock = DAYTIME;
+  // The cap-hit key's hour at a FIXED instant (never the wall clock: two refusals never straddle an hour).
+  numberClaimDeps.now = () => new Date(DAYTIME);
   numberClaimDeps.alert = async (a) => {
     attempted.push({ key: a.key, subject: a.subject, body: a.body, severity: a.severity });
     if (alertThrows) throw new Error("test: the alert channel is down");

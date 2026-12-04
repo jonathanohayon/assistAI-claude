@@ -119,6 +119,9 @@ const CAPA = id(0x78); // 7
 const CAPB = id(0x79); // 7
 const DEAD = id(0x7a); // 8: a trial ending unpaid
 const DEADF = id(0x7b); // 9: the same, the release failing
+const NONUM = id(0x80); // 8: a trial ending unpaid with no connector number
+const TB = id(0x81); // 15: a trial whose rollback was released
+const TC = id(0x82); // 15: lifetime counts (rows only)
 const ROLLT = id(0x7c); // 10: a rollback whose release fails (an admin: no entitlement in the way)
 const RECNUM = id(0x7d); // 11: a reception account with a plain number
 const GONE = id(0x7e); // 12: an active claim whose row vanished
@@ -145,7 +148,8 @@ async function main() {
   const { trialCleanupDeps } = await import("../../lib/trial-cleanup-deps");
 
   trialCleanupDeps.sendWarning = async () => ({ ok: true, id: "mock" });
-  trialCleanupDeps.sendPaused = async () => ({ ok: true, id: "mock" });
+  const pausedMails: Array<{ to: string; numberReleasedAtPause?: boolean }> = [];
+  trialCleanupDeps.sendPaused = async (to, opts) => (pausedMails.push({ to, numberReleasedAtPause: opts.numberReleasedAtPause }), { ok: true, id: "mock" });
   trialCleanupDeps.releaseNumbers = async () => {
     throw new Error("test: phase 3 is never due in this suite");
   };
@@ -154,6 +158,7 @@ async function main() {
   const attempted: Sent[] = [];
   const delivered: Sent[] = [];
   const DAYTIME = Date.parse("2026-12-03T10:00:00Z");
+  numberClaimDeps.now = () => new Date(DAYTIME); // the cap-hit key's hour: a fixed instant
   numberClaimDeps.alert = async (a) => {
     attempted.push({ key: a.key, subject: a.subject, body: a.body, severity: a.severity });
     return alertAdmins(a, {
@@ -229,6 +234,9 @@ async function main() {
     [CAPB, "user", "trialing"],
     [DEAD, "user", "trialing"],
     [DEADF, "user", "trialing"],
+    [NONUM, "user", "trialing"],
+    [TB, "user", "trialing"],
+    [TC, "user", "trialing"],
     [ROLLT, "admin", "active"],
     [RECNUM, "user", "active"],
     [GONE, "admin", "active"],
@@ -350,9 +358,11 @@ async function main() {
   const d1 = await draft(13);
   assert.equal((await claim(d1, IL(13), 13)).status, 201);
   const [deadClaim] = await claimsOf(DEAD);
-  await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '1 minute' WHERE id = ${DEAD}`); // provoked: the trial ended
+  await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '1 minute' WHERE id IN (${DEAD}, ${NONUM})`); // provoked: the trials ended
   const callsBefore = fake.calls.length;
+  process.env.TRIAL_END_EMAIL = "on"; // the paused e-mail goes out (to the mock)
   const tc = await cron(trialCron, "/api/cron/trial-cleanup");
+  delete process.env.TRIAL_END_EMAIL;
   assert.equal(tc.status, 200);
   assert.equal((await rows<{ s: string }>(sql`SELECT subscription_status AS s FROM users WHERE id = ${DEAD}`))[0].s, "trial_paused");
   const deadCalls = fake.calls.slice(callsBefore);
@@ -363,6 +373,31 @@ async function main() {
   assert.deepEqual(await phoneOf(d1), { p: null, d: null }, "the connector kept, numberless");
   assert.equal(tc.body.connectorNumbersReleased, 1);
   console.log("ok: a trial ending unpaid → its number released through the provider + off the trunk, claim released, connector kept");
+
+  // The customer is told (VP 04/12): ONE helper, two callers (the paused e-mail, the vox billing page).
+  const { numberReleasedAtPause, TRIAL_END_RELEASE_EVENT } = await import("../../lib/connectors/trial-end-number");
+  const { trialPausedEmailContent } = await import("../../lib/email");
+  const { loadVoxBilling, defaultVoxBillingDeps } = await import("../../app/vox-site/[locale]/compte/billing-source");
+  const evs = await rows<{ m: Record<string, unknown> }>(sql`SELECT metadata AS m FROM events WHERE user_id = ${DEAD} AND event = ${TRIAL_END_RELEASE_EVENT}`);
+  assert.deepEqual(evs.map((e) => e.m), [{ claimId: deadClaim.id }], "ONE event, number-free ({ claimId })");
+  const mailOf = (uid: string) => pausedMails.find((m) => m.to === `${uid.slice(-4)}@number-entitlement.example.test`);
+  assert.equal(mailOf(DEAD)?.numberReleasedAtPause, true, "the paused e-mail: with a number released → told");
+  assert.equal(mailOf(NONUM)?.numberReleasedAtPause, false, "without a number → not told");
+  assert.deepEqual([await numberReleasedAtPause(DEAD), await numberReleasedAtPause(NONUM), await numberReleasedAtPause(PAID)], [true, false, false], "the predicate: paused + released only");
+  const FR = "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.";
+  for (const [locale, line] of [["fr", FR], ["en", "Your agent's number was released at the end of the trial. A new number will be assigned to you when you activate your plan."]] as const) {
+    const withNum = await trialPausedEmailContent({ locale, site: "vox", numberReleasedAtPause: true });
+    const without = await trialPausedEmailContent({ locale, site: "vox", numberReleasedAtPause: false });
+    assert.ok(withNum.text.includes(line) && withNum.html.includes(line), `${locale}: the sentence, with a number released`);
+    assert.ok(!without.text.includes(line) && !without.html.includes(line), `${locale}: absent without one`);
+  }
+  // The vox billing page's field, through its real reader (the session = the account).
+  const billingFor = async (uid: string) => {
+    as(uid);
+    return (await loadVoxBilling("fr", { ...(await defaultVoxBillingDeps()), loadUsage: async () => null })).numberReleasedAtPause;
+  };
+  assert.deepEqual([await billingFor(DEAD), await billingFor(NONUM), await billingFor(PAID)], [true, false, false], "numberReleasedAtPause: paused + released → true; paused without → false; active → false");
+  console.log("ok: the customer is told: one event, the paused e-mail's sentence (fr/en) and the billing field, only when a number was released");
 
   // ── 9. The release failing → alert + retried by the cleanup ────────────
   as(DEADF);
@@ -384,6 +419,8 @@ async function main() {
   await cron(numbersCron, "/api/cron/connector-numbers");
   assert.deepEqual((await claimsOf(DEADF)).map((c) => c.status), ["released"], "the cleanup retried it: released");
   assert.equal(await numbersOf(DEADF), 0);
+  const { numberReleasedAtPause: told } = await import("../../lib/connectors/trial-end-number");
+  assert.equal(await told(DEADF), false, "released later by the cleanup, not at the pause: the customer is not told");
   console.log("ok: a failed release → admin alert + 'releasing', released by the next cleanup run");
 
   // ── 10. failed WITH a SID → retried until released; CRITICAL past N ───
@@ -529,18 +566,29 @@ async function main() {
   fake.owned!.push({ sid: releasedOne.twilio_sid, phoneNumber: releasedOne.e164, friendlyName: `connector claim ${releasedOne.id}` });
   process.env.PROVIDER_NUMBERS_RECONCILE_IGNORE = `${IL(991)}`;
   const before14 = fake.calls.length;
-  const unknownAlerts = (l: Sent[]) => l.filter((a) => a.key.startsWith("provider_number_unknown:"));
-  const r14 = await runProviderReconcileSafe();
+  const unknownAlerts = (l: Sent[]) => l.filter((a) => a.key.startsWith("provider_numbers_unknown:"));
+  const FIXED = new Date(DAYTIME); // a fixed instant: the key's Israel day, never the wall clock
+  const r14 = await runProviderReconcileSafe(FIXED);
   assert.deepEqual(fake.calls.slice(before14), ["list"], "READ-ONLY: one list, no buy, no release, no trunk call");
   assert.equal((r14 as { unknown: number }).unknown, 2, `two unknown numbers (${JSON.stringify(r14)})`);
-  const keys14 = unknownAlerts(attempted).map((a) => a.key.split(":")[1]).sort();
-  assert.deepEqual(keys14, ["PNfakeorphan", releasedOne.twilio_sid].sort(), "one alert per unknown number (the ignored one and every known one: none)");
-  assert.ok(unknownAlerts(attempted).every((a) => !a.body.includes(IL(990)) && !a.body.includes(releasedOne.e164)), "the number masked");
+  assert.equal(unknownAlerts(attempted).length, 1, "ONE alert listing them");
+  const a14 = unknownAlerts(attempted)[0];
+  assert.equal(a14.key, "provider_numbers_unknown:2026-12-03");
+  // The exact format (VP 04/12): the FULL E.164, its SID and its friendly name, one line each.
+  const listed14 = a14.body.split("\n").filter((l) => l.startsWith("- ")).sort();
+  assert.deepEqual(
+    listed14,
+    [`- ${IL(990)} | SID PNfakeorphan | friendly name: bought by hand`, `- ${releasedOne.e164} | SID ${releasedOne.twilio_sid} | friendly name: connector claim ${releasedOne.id}`].sort(),
+    `the alert lists both in full (${a14.body})`,
+  );
+  assert.ok(!a14.body.includes(IL(991)) && !a14.body.includes("PNfakeignored"), "the ignored number is not listed");
+  assert.equal(a14.subject, "Provider numbers unknown to the app: 2");
   const delivered14 = unknownAlerts(delivered).length;
-  await runProviderReconcileSafe();
+  assert.equal(delivered14, 1);
+  await runProviderReconcileSafe(FIXED);
   assert.equal(unknownAlerts(delivered).length, delivered14, "a re-run the same day delivers nothing more (deduped per day)");
   fake.fail.list = true;
-  const failed14 = await runProviderReconcileSafe();
+  const failed14 = await runProviderReconcileSafe(FIXED);
   fake.fail.list = false;
   assert.ok("error" in failed14, "a failing list → { error }, never a throw");
   assert.equal(attempted.filter((a) => a.key.startsWith("provider_numbers_reconcile_failed:")).length, 1, "…and one alert");
@@ -550,7 +598,34 @@ async function main() {
   assert.equal(d14.status, 200);
   assert.deepEqual(d14.body.providerNumbers, { listed: fake.owned!.length, unknown: 2 }, "the daily-digest cron runs the reconciliation");
   delete process.env.PROVIDER_NUMBERS_RECONCILE_IGNORE;
-  console.log("ok: the daily reconciliation (read-only list, one alert per unknown number per day, fail-open, wired into the daily digest)");
+  console.log("ok: the daily reconciliation (read-only list, ONE alert a day listing each unknown number in full with its SID and friendly name, fail-open, wired into the daily digest)");
+
+  // ── 15. The trial lifetime vs a CONFIRMED rollback release (VP 04/12) ──
+  const { entitlementCounts } = await import("../../lib/connectors/number-entitlement");
+  // Behavioural: a trial's purchase rolled back AND released → it may try again (201); the cap still counted it.
+  as(TB);
+  const tb = await draft(23);
+  const capB = await capCount();
+  fake.fail.addToTrunk = true;
+  assert.deepEqual(await claim(tb, IL(23), 23), { status: 502, body: { error: "purchase_failed" } });
+  fake.fail.addToTrunk = false;
+  const [tbFailed] = await rows<{ status: string; sid: string; rel: Date | null }>(sql`SELECT status, twilio_sid AS sid, released_at AS rel FROM connector_number_claims WHERE user_id = ${TB}`);
+  assert.deepEqual([tbFailed.status, tbFailed.sid !== "", tbFailed.rel !== null], ["failed", true, true], "a rollback whose release is CONFIRMED: failed, its SID, released_at set");
+  assert.equal(await capCount(), capB + 1, "the daily cap still counts it");
+  assert.equal((await claim(tb, IL(24), 24)).status, 201, "…but the trial may buy its number again");
+  // The three cases on rows (provoked): confirmed → not counted; unknown → counted; failed with a SID, not released → counted.
+  const ins = (k: number, status: string, sid: string, released: boolean) =>
+    db.execute(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, twilio_sid, status, released_at)
+      VALUES (${TC}, 'vox', ${key(0xc00 + k)}, ${IL(700 + k)}, 'IL', 'twilio', ${sid}, ${status}, ${released ? sql`now()` : null})`);
+  await ins(1, "failed", "PNmockconfirmed", true);
+  assert.equal((await entitlementCounts(db, TC)).lifetime, 0, "failed + SID + released_at → NOT counted for the trial");
+  await ins(2, "unknown", "", false);
+  assert.equal((await entitlementCounts(db, TC)).lifetime, 1, "unknown → counted");
+  await ins(3, "failed", "PNmockheld", false);
+  assert.equal((await entitlementCounts(db, TC)).lifetime, 2, "failed + SID, not released → counted");
+  await ins(4, "failed", "", false);
+  assert.equal((await entitlementCounts(db, TC)).lifetime, 2, "failed without a SID → never counted");
+  console.log("ok: the trial lifetime: a confirmed rollback release does not count (the cap does); unknown and unreleased failed do");
 
   assert.deepEqual(network, [], "no network");
   console.log("number-entitlement-db: ok");

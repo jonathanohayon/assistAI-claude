@@ -4,7 +4,7 @@
 // number deleted from our DB without a provider call, a number bought by
 // hand in the console…): it LISTS the numbers the Twilio account holds
 // (READ-ONLY: never a buy, never a release in this job) and raises ONE admin
-// alert per number we don't know (deduped per Israel day).
+// alert a day LISTING every number we don't know in full (unknownNumbersAlert).
 //
 // "Known" = its SID or its E.164 is on:
 //   - a phone_numbers row (reception onboarding numbers, admin-mapped ones,
@@ -30,7 +30,7 @@ import { connectorNumberClaims, phoneNumbers } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 
 import { failedUnreleasedSql } from "./number-claims";
-import { israelDay, maskE164 } from "./number-cap";
+import { israelDay } from "./number-cap";
 import { numberProvider } from "./numbers-provider";
 
 /** Side effects, swappable by the tests (production never reassigns them). */
@@ -66,6 +66,26 @@ async function knownNumbers(): Promise<Set<string>> {
   return known;
 }
 
+/**
+ * VP 04/12: ONE admin-only alert a day listing EVERY unknown number in full
+ * (E.164, not masked), each with its SID and its provider friendly name, so
+ * the first run is the inventory (PROVIDER_NUMBERS_RECONCILE_IGNORE ships
+ * unset). Key provider_numbers_unknown:<Israel day>, deduped 24 h.
+ */
+export function unknownNumbersAlert(numbers: Array<{ sid: string; phoneNumber: string; friendlyName: string }>, day: string) {
+  return {
+    key: `provider_numbers_unknown:${day}`,
+    subject: `Provider numbers unknown to the app: ${numbers.length}`,
+    body: [
+      `The provider account holds ${numbers.length} number(s) the app does not know (no phone_numbers row, no open connector claim). They may be billed for nothing:`,
+      ...numbers.map((n) => `- ${n.phoneNumber} | SID ${n.sid} | friendly name: ${n.friendlyName.slice(0, 80) || "(none)"}`),
+      "Release the ones not needed in the provider console, or list the ones kept on purpose in PROVIDER_NUMBERS_RECONCILE_IGNORE (E.164 or SID, comma-separated).",
+    ].join("\n"),
+    dedupMs: 24 * 3600_000,
+    severity: "warning" as const,
+  };
+}
+
 /** Lists the provider's numbers (read-only) and alerts once a day per number we don't know. Throws if the list fails. */
 export async function reconcileProviderNumbers(now: Date = new Date()): Promise<ReconcileSummary> {
   const provider = await reconcileDeps.provider();
@@ -73,26 +93,13 @@ export async function reconcileProviderNumbers(now: Date = new Date()): Promise<
   const known = await knownNumbers();
   const ignore = reconcileIgnoreList();
   const day = israelDay(now);
-  let unknown = 0;
-  for (const n of listed) {
-    if (known.has(n.sid) || known.has(n.phoneNumber) || ignore.has(n.sid) || ignore.has(n.phoneNumber)) continue;
-    unknown++;
+  const unknownNumbers = listed.filter((n) => !(known.has(n.sid) || known.has(n.phoneNumber) || ignore.has(n.sid) || ignore.has(n.phoneNumber)));
+  const unknown = unknownNumbers.length;
+  if (unknown) {
     try {
-      await reconcileDeps.alert({
-        key: `provider_number_unknown:${n.sid}:${day}`,
-        subject: "Provider number unknown to the app",
-        body: [
-          "The provider account holds a number the app does not know (no phone_numbers row, no open connector claim). It may be billed for nothing.",
-          `Number: ${maskE164(n.phoneNumber)}`,
-          `SID: ${n.sid}`,
-          `Friendly name: ${n.friendlyName.slice(0, 80)}`,
-          "Release it in the provider console if it is not needed, or add it to PROVIDER_NUMBERS_RECONCILE_IGNORE.",
-        ].join("\n"),
-        dedupMs: 24 * 3600_000,
-        severity: "warning",
-      });
+      await reconcileDeps.alert(unknownNumbersAlert(unknownNumbers, day));
     } catch {
-      // alertAdmins never throws; a swapped dep might. Keep going.
+      // alertAdmins never throws; a swapped dep might. Never fail the cron.
     }
   }
   await logEvent({

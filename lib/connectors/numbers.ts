@@ -357,7 +357,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     });
   } catch (e) {
     if (e instanceof Stop) {
-      if (capHit) await safeAlert(capHitAlert({ hour: israelHour(), count: capHit.count, cap, accountId: a.userId, site: capHit.site }));
+      if (capHit) await safeAlert(capHitAlert({ hour: israelHour(numberClaimDeps.now()), count: capHit.count, cap, accountId: a.userId, site: capHit.site }));
       return e.outcome;
     }
     throw e;

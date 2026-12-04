@@ -57,6 +57,8 @@ export const PENDING_STALE_AFTER_MS = HOUR_MS;
 export const numberClaimDeps = {
   alert: alertAdmins,
   provider: numberProvider,
+  /** The clock of the alert keys (the cap-hit hour); tests pin it. */
+  now: (): Date => new Date(),
 };
 
 export type ClaimRow = typeof connectorNumberClaims.$inferSelect;
@@ -337,7 +339,7 @@ export async function releaseAccountClaims(
   userId: string,
   why: "trial_ended" | "account_deleted",
   stillDue: (tx: Tx) => Promise<boolean> = async () => true,
-): Promise<{ released: number; failed: number }> {
+): Promise<{ released: number; failed: number; releasedIds: string[] }> {
   const ids = await db.transaction(async (tx) => {
     await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
     if (!(await stillDue(tx))) return [] as Array<{ id: string; phoneNumberId: string | null }>;
@@ -357,6 +359,7 @@ export async function releaseAccountClaims(
   });
   let released = 0;
   let failed = 0;
+  const releasedIds: string[] = [];
   for (const c of ids) {
     await logEvent({
       source: "web",
@@ -365,8 +368,10 @@ export async function releaseAccountClaims(
       userId,
       metadata: { claimId: c.id, reason: why },
     });
-    if ((await releaseClaim(c.id)) === "released") released++;
-    else failed++;
+    if ((await releaseClaim(c.id)) === "released") {
+      released++;
+      releasedIds.push(c.id);
+    } else failed++;
   }
-  return { released, failed };
+  return { released, failed, releasedIds };
 }

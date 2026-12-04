@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
-import { releaseAccountClaims } from "@/lib/connectors/number-claims";
+import { numberReleasedAtPause, releaseTrialEndedNumbers } from "@/lib/connectors/trial-end-number";
 import { calls, connectorNumberClaims, paymentOrders, phoneNumbers, users } from "@/lib/db/schema";
 import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
 import { logEvent } from "@/lib/logger";
@@ -168,6 +168,17 @@ export async function GET(req: NextRequest) {
     );
   const paused: string[] = [];
   const pausedEmailed: string[] = [];
+  // Phase 2b's counters: an account paused by THIS run (switch on) has its
+  // connector number released right after the flip, BEFORE its paused e-mail
+  // (which then says so: numberReleasedAtPause); the others in Phase 2b.
+  let connectorNumbersReleased = 0;
+  let connectorNumbersReleaseFailed = 0;
+  const releaseBeforeEmail = async (acc: FlippedAccount) => {
+    if (acc.hasPaidOrder) return; // as Phase 2b: an account with a paid order keeps it
+    const r = await releaseTrialEndedNumbers(acc.id);
+    connectorNumbersReleased += r.released;
+    connectorNumbersReleaseFailed += r.failed;
+  };
   let pausedForMinutesCount = 0;
   for (const u of toPause) {
     if (!isTrialPauseDue({ ...u, now })) continue; // admins, re-checked in code
@@ -197,6 +208,7 @@ export async function GET(req: NextRequest) {
       userId: u.id,
       metadata: { trialEndsAt: u.trialEndsAt, cause: "time" },
     });
+    await releaseBeforeEmail(flipped);
     if (await sendPausedEmailOnce(flipped)) pausedEmailed.push(u.email);
   }
 
@@ -237,7 +249,8 @@ export async function GET(req: NextRequest) {
         userId: u.id,
         metadata: { trialEndsAt: now, previousTrialEndsAt: u.trialEndsAt, cause: "minutes", trialSecondsUsed },
       });
-      if (await sendPausedEmailOnce(flipped)) pausedEmailed.push(u.email);
+      await releaseBeforeEmail(flipped);
+    if (await sendPausedEmailOnce(flipped)) pausedEmailed.push(u.email);
     }
   }
 
@@ -266,13 +279,8 @@ export async function GET(req: NextRequest) {
         sql`exists (select 1 from ${connectorNumberClaims} where ${connectorNumberClaims.userId} = ${users.id} and ${connectorNumberClaims.status} = 'active')`,
       ),
     );
-  let connectorNumbersReleased = 0;
-  let connectorNumbersReleaseFailed = 0;
   for (const u of pausedWithClaims) {
-    const r = await releaseAccountClaims(u.id, "trial_ended", async (tx) => {
-      const [row] = await tx.select({ s: users.subscriptionStatus }).from(users).where(eq(users.id, u.id)).limit(1);
-      return row?.s === TRIAL_PAUSED_STATUS;
-    });
+    const r = await releaseTrialEndedNumbers(u.id);
     connectorNumbersReleased += r.released;
     connectorNumbersReleaseFailed += r.failed;
   }
@@ -422,6 +430,8 @@ async function sendPausedEmailOnce(acc: FlippedAccount): Promise<boolean> {
       phoneNumber: pn?.phoneNumber ?? null,
       locale: acc.locale,
       site: accountSite(acc.site),
+      // The SAME predicate as the vox billing page (lib/connectors/trial-end-number.ts).
+      numberReleasedAtPause: await numberReleasedAtPause(acc.id),
     });
     ok = res.ok;
     if (!res.ok) errorClass = sendErrorClass(res.error);

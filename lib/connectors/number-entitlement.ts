@@ -27,15 +27,18 @@
 // Inactive accounts (trial_paused, canceled, …) are refused before this gate
 // (409 account_inactive), unchanged.
 //
-// LIFETIME = every connector_number_claims row of the account that REACHED A
-// PURCHASE (purchaseReachedSql, the SAME predicate the daily cap counts):
+// LIFETIME (trialLifetimeSql) = every connector_number_claims row of the
+// account that REACHED A PURCHASE:
 //   pending   → a purchase in flight;
 //   unknown   → the purchase's answer was lost (it may have been bought);
 //   active / releasing / released → bought (released: bought then given back);
-//   failed WITH a provider SID → bought, then rolled back.
-// Not counted: failed WITHOUT a SID (the purchase itself was refused: nothing
-// bought). So a delete + recreate never grants a second trial number: the
-// released claim still counts. The rows are never deleted (user_id is not a
+//   failed WITH a provider SID whose release is NOT confirmed (released_at
+//               NULL) → bought, rolled back, maybe still billed.
+// Not counted (VP 04/12): failed WITHOUT a SID (nothing bought), and failed
+// WITH a SID whose release is CONFIRMED (released_at set: our own rollback,
+// the customer may try again). The daily cap still counts the latter
+// (purchaseReachedSql). A delete + recreate never grants a second trial
+// number: the released claim still counts. The rows are never deleted (user_id is not a
 // foreign key: they even outlive the account).
 
 import { and, eq, sql, type SQL } from "drizzle-orm";
@@ -60,10 +63,23 @@ export type NumberEntitlementAccount = {
   products: unknown;
 };
 
-/** SQL: this claim row reached a purchase (the lifetime count AND the daily cap). */
+/** SQL: this claim row reached a purchase (the daily cap; the trial lifetime is trialLifetimeSql). */
 export function purchaseReachedSql(): SQL {
   const C = connectorNumberClaims;
   return sql`(${C.status} IN ('pending', 'unknown', 'active', 'releasing', 'released') OR (${C.status} = 'failed' AND ${C.twilioSid} <> ''))`;
+}
+
+/**
+ * SQL: this claim row uses up a TRIAL's one number (VP 04/12): every row that
+ * reached a purchase, EXCEPT a failed one whose release is CONFIRMED (a
+ * rollback / reconciliation released it at the provider: recorded as
+ * released_at set on the failed row). It still counts for the daily cap
+ * (purchaseReachedSql). An unknown one, or a failed-with-SID not yet
+ * released (released_at NULL), DOES count.
+ */
+export function trialLifetimeSql(): SQL {
+  const C = connectorNumberClaims;
+  return sql`(${C.status} IN ('pending', 'unknown', 'active', 'releasing', 'released') OR (${C.status} = 'failed' AND ${C.twilioSid} <> '' AND ${C.releasedAt} IS NULL))`;
 }
 
 /** SQL: this claim row is a number the account HOLDS now (a paid plan's included count). */
@@ -104,7 +120,7 @@ export async function entitlementCounts(r: Pick<typeof db, "select">, userId: st
   const C = connectorNumberClaims;
   const [row] = await r
     .select({
-      lifetime: sql<number>`count(*) FILTER (WHERE ${purchaseReachedSql()})`,
+      lifetime: sql<number>`count(*) FILTER (WHERE ${trialLifetimeSql()})`,
       held: sql<number>`count(*) FILTER (WHERE ${heldNumberSql()})`,
     })
     .from(C)

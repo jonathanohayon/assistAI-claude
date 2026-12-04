@@ -2096,6 +2096,7 @@
       "footer": "Thanks for trying Tamara. You can reactivate her anytime.",
       "phoneLineWithPhone": "Your settings and data stay. Your number {phone} is kept for {retentionDays, plural, one {# day} other {# days}}: after that, it is released, but your account stays.",
       "phoneLineGeneric": "Your settings and data stay. Your number is kept for {retentionDays, plural, one {# day} other {# days}}: after that, it is released, but your account stays.",
+      "numberReleasedLine": "Your agent's number was released at the end of the trial. A new number will be assigned to you when you activate your plan.",
       "signature": "— The {brand} team"
     },
     "welcome": {

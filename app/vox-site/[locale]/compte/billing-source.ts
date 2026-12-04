@@ -55,6 +55,12 @@ export type VoxBillingDeps = VoxAccountDeps & {
   supportEmail?: string | null;
   /** Where the sign-up trial stops. Omitted = lib/trial.ts (voxTrialTerms); tests inject other values. */
   trialTerms?: VoxTrialTerms;
+  /**
+   * VP 04/12: paused AND its agent number released at the pause
+   * (lib/connectors/trial-end-number.ts numberReleasedAtPause, the paused
+   * e-mail's own predicate). Omitted = false.
+   */
+  loadNumberReleasedAtPause?: (userId: string) => Promise<boolean>;
   now: () => Date;
 };
 
@@ -71,13 +77,14 @@ export function voxTrialTerms(): VoxTrialTerms {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
-  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsed }, { getCatalogueRow }] = await Promise.all([
+  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsed }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
     defaultVoxAccountDeps(),
     import("@/lib/db"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("@/lib/agent/session-config/trial-gate"),
     import("@/lib/products"),
+    import("@/lib/connectors/trial-end-number"),
   ]);
   // One catalogue read per request, shared by the prices and the limits.
   let rowP: Promise<CatalogueRow> | null = null;
@@ -144,6 +151,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
       }
     },
     loadUsage: (userId) => loadUsageLikeBillingStats(userId).catch(() => null),
+    loadNumberReleasedAtPause: numberReleasedAtPause,
     supportEmail: VOX_SUPPORT_EMAIL,
     now: () => new Date(),
   };
@@ -247,6 +255,12 @@ export type VoxBillingData = {
   supportEmail: string | null;
   /** Where the sign-up trial stops (lib/trial.ts), shown during the trial instead of the usage. */
   trialTerms: VoxTrialTerms;
+  /**
+   * VP 04/12: the account is paused (trial_paused) AND its agent number was
+   * released at the pause: the page says « Le numéro de votre agent a été
+   * libéré à la fin de l'essai… ». false otherwise, and on a read error.
+   */
+  numberReleasedAtPause: boolean;
 };
 
 /** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
@@ -256,13 +270,16 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
   if (!row) redirect(SIGN_IN_PATH.vox(locale));
   // The trial count is read only while the trial gate could apply (as the gate does).
   const inTrial = row.subscriptionStatus === "trialing" || row.subscriptionStatus === "trial_paused";
-  const [seconds, pricing, payments, rows, limits, usage] = await Promise.all([
+  const paused = row.subscriptionStatus === "trial_paused";
+  const [seconds, pricing, payments, rows, limits, usage, numberReleasedAtPause] = await Promise.all([
     inTrial ? deps.trialSecondsUsed(account.userId) : 0,
     deps.loadPricing(),
     deps.loadPayments(account.userId),
     deps.loadConnectorRows(account.userId),
     deps.loadConnectorLimits(),
     deps.loadUsage(account.userId),
+    // Fail-open: a read error never breaks the page (false).
+    paused && deps.loadNumberReleasedAtPause ? deps.loadNumberReleasedAtPause(account.userId).catch(() => false) : false,
   ]);
   // The server's connector decision for THIS account (status, role AND site).
   const who = { subscriptionStatus: row.subscriptionStatus, role: row.role, site: row.site };
@@ -278,5 +295,6 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     usage: voxUsage(usage),
     supportEmail: deps.supportEmail === undefined ? VOX_SUPPORT_EMAIL : deps.supportEmail,
     trialTerms: deps.trialTerms ?? voxTrialTerms(),
+    numberReleasedAtPause,
   };
 }

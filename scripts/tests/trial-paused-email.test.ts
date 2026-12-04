@@ -43,9 +43,11 @@ for (const ns of ["trialDeleted", "trialWarning"])
 
 // The sender: the button and the text link lead to the billing page.
 const email = readFileSync(join(ROOT, "lib/email.ts"), "utf8");
-const start = email.indexOf("export async function sendTrialDeletedEmail(");
-const end = email.indexOf("export async function", start + 10);
-assert.ok(start >= 0 && end > start, "sendTrialDeletedEmail found");
+// The content (trialPausedEmailContent) and the sender (sendTrialDeletedEmail), read together.
+const start = email.indexOf("export async function trialPausedEmailContent(");
+const sender = email.indexOf("export async function sendTrialDeletedEmail(");
+const end = email.indexOf("export async function", sender + 10);
+assert.ok(start >= 0 && sender > start && end > sender, "trialPausedEmailContent + sendTrialDeletedEmail found");
 const body = email.slice(start, end);
 assert.doesNotMatch(body, /\/signup/, "the paused e-mail never sends the customer to a new sign-up");
 // SITE4: the link is on the account's site (lib/site-url.ts siteBaseUrl) and
