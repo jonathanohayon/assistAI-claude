@@ -60,9 +60,9 @@ async function main() {
   const sessions: string[] = [];
   const deps = {
     ...verifyDeps,
-    startSession: async (userId: string) => {
+    issueSetup: async (userId: string) => {
       sessions.push(userId);
-      return true;
+      return `mock-setup-${userId}`;
     },
     log: async (ev: LogEvent) => void logs.push(ev),
   };
@@ -93,8 +93,10 @@ async function main() {
   }
   assert.equal(CODE_TTL_MINUTES, 15);
   await resetLimits();
-  assert.equal(bytes(await verify("verified@example.com", codes.get("verified@example.com")!)), JSON.stringify([200, { ok: true }, null]));
-  assert.ok(await isVerified("verified@example.com"));
+  const vid = await idOf("verified@example.com");
+  assert.equal(bytes(await verify("verified@example.com", codes.get("verified@example.com")!)), JSON.stringify([200, { ok: true, setup: `mock-setup-${vid}` }, null]));
+  assert.equal(await isVerified("verified@example.com"), false, "the code does not verify (the password step does)");
+  await db.execute(sql`UPDATE users SET email_verified = true WHERE email = 'verified@example.com'`);
   assert.deepEqual(sessions, [await idOf("verified@example.com")]);
   sessions.length = 0;
   await db.execute(sql`UPDATE email_verifications SET expires_at = now() - interval '1 minute'
@@ -131,14 +133,15 @@ async function main() {
   assert.equal(bytes(await verify("unverified@example.com", codes.get("timing@example.com")!)), invalid);
   compares = 0;
   const ok = await verify("unverified@example.com", codes.get("unverified@example.com")!);
-  assert.equal(bytes(ok), JSON.stringify([200, { ok: true }, null]));
+  const uid = await idOf("unverified@example.com");
+  assert.equal(bytes(ok), JSON.stringify([200, { ok: true, setup: `mock-setup-${uid}` }, null]));
   assert.equal(compares, 1);
-  assert.ok(await isVerified("unverified@example.com"));
-  assert.deepEqual(sessions, [await idOf("unverified@example.com")], "a session for that account only");
-  // Resubmitting the same code: the account is verified now → invalid_code, no new session.
+  assert.equal(await isVerified("unverified@example.com"), false, "still unverified: the password step verifies");
+  assert.deepEqual(sessions, [uid], "a setup for that account only");
+  // Resubmitting the same code: consumed → invalid_code, no second setup.
   assert.equal(bytes(await verify("unverified@example.com", codes.get("unverified@example.com")!)), invalid);
   assert.equal(sessions.length, 1);
-  console.log("success: the right code verifies and signs in its own unverified account only; an already verified account → invalid_code");
+  console.log("success: the right code → a setup for its own unverified account only (no verification, no session); an already verified account → invalid_code");
 
   // ── 5 wrong tries VOID the code ───────────────────────────────────────────
   await resetLimits();
