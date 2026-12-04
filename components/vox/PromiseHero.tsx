@@ -9,7 +9,8 @@
 // #vx-hero-title, the sign-up CTA, the trial line when the price source is read.
 //
 // J3 SEAM: `extras` takes the flagged blocks (the "Collez l'adresse + Tester"
-// field, "Écouter un appel", "Appelez la démonstration"). J1 passes none,
+// field, "Écouter un appel", "Appelez la démonstration"). The landing passes
+// each one only when its server flag is on (app/vox-site/[locale]/hero-flags.ts),
 // and an absent extra renders NOTHING (no wrapper, no placeholder).
 import type { ReactNode } from "react";
 

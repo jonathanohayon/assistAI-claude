@@ -1,6 +1,9 @@
 // The "Test" button's outcome → its message key under Vox: the ONE mapping
-// the agent page (V5), the wizard (V6) and the developer help (V10) use, so
-// the help shows exactly the sentences the button shows. Client-safe.
+// the agent page (V5), the wizard (V6), the developer help (V10) and the
+// landing's public tester (J3) use, so every screen shows the same sentence
+// for the same reason. Client-safe. The sentences live in the shared
+// top-level "testResult" namespace (J3 moved them out of "account": the
+// landing ships them, and it ships no account string).
 //
 // V10 (VP decision): a pass shows THIS try's time, "Votre agent a répondu en
 // 1,8 s sur cet essai." One test is one measurement, never a promise for
@@ -14,14 +17,14 @@ import type { VoxLocale } from "./locales";
 type FailedReason = Extract<TestOutcome, { kind: "failed" }>["reason"];
 
 export type TestResultKey =
-  | "account.agent.testResult.ok"
-  | "account.agent.testResult.okTimed"
-  | `account.agent.testResult.${FailedReason}`
+  | "testResult.ok"
+  | "testResult.okTimed"
+  | `testResult.${FailedReason}`
   | `account.agent.refused.${ConnectorRefusal}`;
 
 export function testResultKey(o: TestOutcome): TestResultKey {
-  if (o.kind === "ok") return o.ms === null ? "account.agent.testResult.ok" : "account.agent.testResult.okTimed";
-  if (o.kind === "failed") return `account.agent.testResult.${o.reason}`;
+  if (o.kind === "ok") return o.ms === null ? "testResult.ok" : "testResult.okTimed";
+  if (o.kind === "failed") return `testResult.${o.reason}`;
   return `account.agent.refused.${o.refused}`;
 }
 
@@ -39,20 +42,23 @@ export function formatTestSeconds(ms: unknown, locale: VoxLocale): string | null
 }
 
 /** A message key and its values (only a timed pass has one: `seconds`). */
-export type TestMessage = { key: TestResultKey | "account.agent.testing" | "account.agent.testResult.modeChanged"; values?: { seconds: string } };
+export type TestMessage = {
+  key: TestResultKey | "testResult.testing" | "testResult.modeChanged" | PublicTestKey;
+  values?: { seconds: string };
+};
 
 export function testResultMessage(o: TestOutcome, locale: VoxLocale): TestMessage {
   const seconds = o.kind === "ok" ? formatTestSeconds(o.ms, locale) : null;
-  if (o.kind === "ok" && seconds !== null) return { key: "account.agent.testResult.okTimed", values: { seconds } };
-  if (o.kind === "ok") return { key: "account.agent.testResult.ok" };
+  if (o.kind === "ok" && seconds !== null) return { key: "testResult.okTimed", values: { seconds } };
+  if (o.kind === "ok") return { key: "testResult.ok" };
   return { key: testResultKey(o) };
 }
 
 /** What a screen's test line says for its state; null = nothing yet. */
 export function testStateMessage(state: TestState, locale: VoxLocale): TestMessage | null {
   if (state === null) return null;
-  if (state === "running") return { key: "account.agent.testing" };
-  if (state === "mode_changed") return { key: "account.agent.testResult.modeChanged" };
+  if (state === "running") return { key: "testResult.testing" };
+  if (state === "mode_changed") return { key: "testResult.modeChanged" };
   return testResultMessage(state, locale);
 }
 
@@ -76,4 +82,63 @@ export const TEST_OUTCOMES: readonly TestOutcome[] = [
 /** A stable id per outcome: the help's row id and its "what to check" copy key. */
 export function testOutcomeId(o: TestOutcome): string {
   return o.kind === "ok" ? "ok" : o.kind === "failed" ? o.reason : o.refused;
+}
+
+// ── J3: the landing's PUBLIC test (POST /api/public/agent-test, #525) ───────
+// Its answers (lib/public-agent-test/handler.ts):
+//   200 { ok: true, ms, fitsVoice } | 200 { ok: false, reason }
+//   400 invalid_body · 403 (empty) · 404 (empty: the test is off) · 429 · 503
+// A failed reason goes through testResultKey above (one mapping); a refusal
+// is a calm sentence, never its code; a 404 hides the block.
+
+/** The reasons the public route can answer (no stored agent there: no no_agent_url). */
+export const PUBLIC_TEST_REASONS = ["blocked_address", "timeout", "http_status", "bad_shape", "too_large", "network"] as const satisfies readonly FailedReason[];
+export type PublicTestReason = (typeof PUBLIC_TEST_REASONS)[number];
+export const PUBLIC_TEST_REFUSALS = ["invalid_body", "forbidden", "rate_limited", "unavailable"] as const;
+export type PublicTestRefusal = (typeof PUBLIC_TEST_REFUSALS)[number];
+
+export type PublicTestOutcome =
+  | { kind: "ok"; ms: number | null; fitsVoice: boolean }
+  | { kind: "failed"; reason: PublicTestReason | "generic" }
+  | { kind: "refused"; refused: PublicTestRefusal }
+  /** 404: the switch is off (or the request did not come through the vox site): hide the block. */
+  | { kind: "off" };
+
+export type PublicTestKey = "testResult.fitsBoth" | "testResult.fitsLead" | "tryAgent.empty" | `tryAgent.refused.${PublicTestRefusal}`;
+
+const PUBLIC_STATUS: Readonly<Record<number, PublicTestRefusal>> = { 400: "invalid_body", 403: "forbidden", 429: "rate_limited", 503: "unavailable" };
+
+/** The route's status + JSON body → the outcome. Nothing it sent becomes words. */
+export function publicTestOutcome(status: number, body: unknown): PublicTestOutcome {
+  if (status === 404) return { kind: "off" };
+  if (status !== 200) return Object.hasOwn(PUBLIC_STATUS, status) ? { kind: "refused", refused: PUBLIC_STATUS[status] } : { kind: "failed", reason: "generic" };
+  const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; ms?: unknown; fitsVoice?: unknown; reason?: unknown };
+  if (b.ok === true) return { kind: "ok", ms: typeof b.ms === "number" ? b.ms : null, fitsVoice: b.fitsVoice === true };
+  const reason = PUBLIC_TEST_REASONS.find((r) => r === b.reason);
+  return { kind: "failed", reason: reason ?? "generic" };
+}
+
+/**
+ * The sentence for a public outcome; null for "off" (the block hides). A pass
+ * says THIS try's time and which modes it suits (VP wording), never Tamara's
+ * speed; a pass without a readable time says only that the agent answered.
+ */
+export function publicTestMessage(o: PublicTestOutcome, locale: VoxLocale): TestMessage | null {
+  if (o.kind === "off") return null;
+  if (o.kind === "refused") return { key: `tryAgent.refused.${o.refused}` };
+  if (o.kind === "failed") return { key: testResultKey(o) };
+  const seconds = formatTestSeconds(o.ms, locale);
+  if (seconds === null) return { key: "testResult.ok" };
+  return { key: o.fitsVoice ? "testResult.fitsBoth" : "testResult.fitsLead", values: { seconds } };
+}
+
+/** What the landing tester holds: nothing yet, no address typed, a test running, or the outcome. */
+export type PublicTesterState = null | "empty" | "running" | PublicTestOutcome;
+
+/** The tester's result line for its state; null = an empty live region (or "off": the block hides). */
+export function publicTesterMessage(state: PublicTesterState, locale: VoxLocale): TestMessage | null {
+  if (state === null) return null;
+  if (state === "empty") return { key: "tryAgent.empty" };
+  if (state === "running") return { key: "testResult.testing" };
+  return publicTestMessage(state, locale);
 }

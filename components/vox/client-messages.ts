@@ -6,9 +6,12 @@
 //   public   the landing, /fonctionnement, /tarifs, /aide (the layout's scope):
 //            the kit (Toast, Pill, CopyField, Switch, Dialog) + status (the
 //            404 / error pages, StatusPage.tsx; every scope repeats it, as a
-//            boundary may render under any of them)
+//            boundary may render under any of them) + the landing's flagged
+//            hero blocks (J3): testResult (the test sentences, shared with
+//            the account), tryAgent (the tester), listen (the player)
 //   auth     the sign-in / sign-up / reset / verify pages (auth-render.tsx)
-//   account  /compte/** (compte/layout.tsx)
+//   account  /compte/** (compte/layout.tsx); testResult = the test
+//            sentences the agent page and the wizard show
 // A nested provider REPLACES the outer messages (use-intl), so each scope
 // repeats the kit. scripts/tests/vox-messages-scope.test.ts checks every
 // client component's namespaces against the scope that renders it.
@@ -18,9 +21,9 @@ import type { VoxLocale } from "./locales";
 type Ns = keyof VoxMessages["Vox"];
 
 export const VOX_CLIENT_SCOPES = {
-  public: ["kit", "status"],
+  public: ["kit", "status", "testResult", "tryAgent", "listen"],
   auth: ["kit", "status", "auth"],
-  account: ["kit", "status", "account", "activate", "roles", "limits", "settings"],
+  account: ["kit", "status", "account", "testResult", "activate", "roles", "limits", "settings"],
 } as const satisfies Record<string, readonly Ns[]>;
 
 export type VoxClientScope = keyof typeof VOX_CLIENT_SCOPES;

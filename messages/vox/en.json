@@ -201,6 +201,29 @@
       "developers": "For developers",
       "models": "Tamara runs on the latest generation of real-time voice models: {engines}."
     },
+    "tryAgent": {
+      "label": "Paste your agent's address",
+      "placeholder": "https://agent.example.com/voice",
+      "submit": "Test",
+      "note": "Tamara will send a test request to this address.",
+      "empty": "Paste your agent's address first.",
+      "refused": {
+        "invalid_body": "This address could not be read. Check it and try again.",
+        "forbidden": "The test could not start from this page. Reload it and try again.",
+        "rate_limited": "Many tests in a short time. Try again in a few minutes.",
+        "unavailable": "Testing is unavailable right now. Try again later."
+      }
+    },
+    "listen": {
+      "title": "Listen to a call",
+      "sub": "An excerpt of a recorded call.",
+      "play": "Play a call excerpt"
+    },
+    "demo": {
+      "title": "Call the demo",
+      "text": "Dial this number: an example agent picks up.",
+      "callLabel": "Call the demo at {number}"
+    },
     "phone": {
       "title": "Contacts",
       "subtitle": "my agents",
@@ -777,20 +800,6 @@
         "lastTestFailed": "failed, {when}",
         "noTest": "Not tested yet",
         "test": "Test",
-        "testing": "Testing…",
-        "testResult": {
-          "ok": "Your agent answered.",
-          "okTimed": "Your agent answered in {seconds} on this try.",
-          "no_agent_url": "No address saved for this agent.",
-          "blocked_address": "This address can't be used.",
-          "timeout": "Your agent did not answer in time.",
-          "http_status": "Your agent answered with an error.",
-          "bad_shape": "Your agent's answer is not in the expected shape.",
-          "too_large": "Your agent's answer is too long.",
-          "network": "Your agent can't be reached.",
-          "generic": "The test could not run. Try again.",
-          "modeChanged": "The mode changed: run the test again."
-        },
         "lastCall": "Last call",
         "save": "Save",
         "saving": "Saving…",
@@ -1061,6 +1070,22 @@
           "annual": "yearly"
         }
       }
+    },
+    "testResult": {
+      "testing": "Testing…",
+      "ok": "Your agent answered.",
+      "okTimed": "Your agent answered in {seconds} on this try.",
+      "no_agent_url": "No address saved for this agent.",
+      "blocked_address": "This address can't be used.",
+      "timeout": "Your agent did not answer in time.",
+      "http_status": "Your agent answered with an error.",
+      "bad_shape": "Your agent's answer is not in the expected shape.",
+      "too_large": "Your agent's answer is too long.",
+      "network": "Your agent can't be reached.",
+      "generic": "The test could not run. Try again.",
+      "modeChanged": "The mode changed: run the test again.",
+      "fitsBoth": "Your agent answered in {seconds} on this try: it suits both modes.",
+      "fitsLead": "Your agent answered in {seconds} on this try: it suits only the mode where Tamara leads the conversation."
     },
     "status": {
       "notFound": {

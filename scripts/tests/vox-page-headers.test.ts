@@ -58,6 +58,7 @@ async function main() {
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
     "frame-ancestors": ["'none'"],
+    "media-src": ["'self'"],
     "upgrade-insecure-requests": [],
   });
   for (const [k, v] of Object.entries(d)) {
@@ -67,7 +68,24 @@ async function main() {
     }
   }
   assert.ok(!/unsafe-eval/.test(VOX_PAGE_CSP), "no 'unsafe-eval'");
-  assert.equal(VOX_PAGE_CSP, strictCsp(), "vox = the strict base as is");
+  assert.equal(VOX_PAGE_CSP, strictCsp({ "media-src": ["'self'"] }), "vox = the strict base + media-src 'self' (J3's listen sample)");
+  // Pinned byte for byte: the vox policy.
+  const VOX_CSP_PINNED =
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; media-src 'self'; upgrade-insecure-requests";
+  assert.equal(VOX_PAGE_CSP, VOX_CSP_PINNED, "the vox CSP string");
+  // The media rule: present, own origin ONLY. Mutants: removed, or widened.
+  const mediaOk = (csp: string) => {
+    const m = parse(csp)["media-src"];
+    return Array.isArray(m) && m.length === 1 && m[0] === "'self'";
+  };
+  assert.ok(mediaOk(VOX_PAGE_CSP), "vox: media-src 'self' only");
+  assert.ok(!mediaOk(strictCsp()), "mutant: media-src removed is caught");
+  for (const wide of [["'self'", "https:"], ["*"], ["'self'", "blob:"], ["'self'", "https://cdn.example.test"]])
+    assert.ok(!mediaOk(strictCsp({ "media-src": wide })), `mutant: media-src widened (${wide.join(" ")}) is caught`);
+  assert.notEqual(strictCsp(), VOX_CSP_PINNED, "mutant: the base alone fails the pin");
+  // The shared builder's base is unchanged: no media-src outside vox.
+  assert.ok(!/media-src/.test(strictCsp()), "the strict base has no media-src");
+  assert.ok(!/media-src/.test(RESET_PAGE_CSP), "the reset page has no media-src");
   assert.equal(RESET_PAGE_CSP, strictCsp({ "base-uri": ["'none'"] }), "the reset page = the same builder, base-uri 'none'");
   assert.equal(
     RESET_PAGE_CSP,
@@ -83,7 +101,7 @@ async function main() {
     "Content-Security-Policy": VOX_PAGE_CSP,
     "Referrer-Policy": "strict-origin-when-cross-origin",
   });
-  console.log("ok: the vox CSP: own origin only, no wildcard, no third party, one builder shared with the reset page");
+  console.log("ok: the vox CSP: own origin only, no wildcard, no third party, media-src 'self' (pinned, mutants: removed / widened), one builder shared with the reset page");
 
   // ── 2. Every vox response ────────────────────────────────────────────
   const call = (path: string, host: string, extra: Record<string, string> = {}) =>

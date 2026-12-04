@@ -201,6 +201,29 @@
       "developers": "Pour les développeurs",
       "models": "Tamara s'appuie sur des modèles vocaux temps réel de dernière génération : {engines}."
     },
+    "tryAgent": {
+      "label": "Collez l'adresse de votre agent",
+      "placeholder": "https://agent.exemple.fr/voix",
+      "submit": "Tester",
+      "note": "Tamara enverra une requête d'essai à cette adresse.",
+      "empty": "Collez d'abord l'adresse de votre agent.",
+      "refused": {
+        "invalid_body": "Cette adresse n'a pas pu être lue. Vérifiez-la et réessayez.",
+        "forbidden": "L'essai n'a pas pu partir de cette page. Rechargez-la et réessayez.",
+        "rate_limited": "Beaucoup d'essais en peu de temps. Réessayez dans quelques minutes.",
+        "unavailable": "L'essai est momentanément indisponible. Réessayez plus tard."
+      }
+    },
+    "listen": {
+      "title": "Écouter un appel",
+      "sub": "Un extrait d'appel enregistré.",
+      "play": "Écouter un extrait d'appel"
+    },
+    "demo": {
+      "title": "Appelez la démonstration",
+      "text": "Composez ce numéro : un agent d'exemple décroche.",
+      "callLabel": "Appeler la démonstration au {number}"
+    },
     "phone": {
       "title": "Contacts",
       "subtitle": "mes agents",
@@ -777,20 +800,6 @@
         "lastTestFailed": "échoué, {when}",
         "noTest": "Pas encore testé",
         "test": "Tester",
-        "testing": "Test en cours…",
-        "testResult": {
-          "ok": "Votre agent a répondu.",
-          "okTimed": "Votre agent a répondu en {seconds} sur cet essai.",
-          "no_agent_url": "Aucune adresse enregistrée pour cet agent.",
-          "blocked_address": "Cette adresse ne peut pas être utilisée.",
-          "timeout": "Votre agent n'a pas répondu à temps.",
-          "http_status": "Votre agent a répondu par une erreur.",
-          "bad_shape": "La réponse de votre agent n'a pas la forme attendue.",
-          "too_large": "La réponse de votre agent est trop longue.",
-          "network": "Votre agent est injoignable.",
-          "generic": "Le test n'a pas pu être lancé. Réessayez.",
-          "modeChanged": "Le mode a changé : relancez le test."
-        },
         "lastCall": "Dernier appel",
         "save": "Enregistrer",
         "saving": "Enregistrement…",
@@ -1061,6 +1070,22 @@
           "annual": "annuelle"
         }
       }
+    },
+    "testResult": {
+      "testing": "Test en cours…",
+      "ok": "Votre agent a répondu.",
+      "okTimed": "Votre agent a répondu en {seconds} sur cet essai.",
+      "no_agent_url": "Aucune adresse enregistrée pour cet agent.",
+      "blocked_address": "Cette adresse ne peut pas être utilisée.",
+      "timeout": "Votre agent n'a pas répondu à temps.",
+      "http_status": "Votre agent a répondu par une erreur.",
+      "bad_shape": "La réponse de votre agent n'a pas la forme attendue.",
+      "too_large": "La réponse de votre agent est trop longue.",
+      "network": "Votre agent est injoignable.",
+      "generic": "Le test n'a pas pu être lancé. Réessayez.",
+      "modeChanged": "Le mode a changé : relancez le test.",
+      "fitsBoth": "Votre agent a répondu en {seconds} sur cet essai : il convient aux deux modes.",
+      "fitsLead": "Votre agent a répondu en {seconds} sur cet essai : il convient seulement quand Tamara mène la conversation."
     },
     "status": {
       "notFound": {
