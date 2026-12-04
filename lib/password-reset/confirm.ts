@@ -18,7 +18,10 @@
 // session's fingerprint with the current hash). The reset does NOT sign the
 // caller in: the page sends the user to sign-in with the new password.
 // A Google-only account (hash "") may set its first password this way: the
-// link proves the inbox.
+// link proves the inbox. For the same reason a completed reset marks the
+// account VERIFIED (neutral sign-up, VP 04/12): an unverified account whose
+// code was lost gets in through "forgot password". On an already verified
+// account it changes nothing but the password.
 
 import { checkNewPassword } from "@/lib/auth/password-rules";
 import type { LogEvent } from "@/lib/logger";
