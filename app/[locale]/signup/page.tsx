@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
 import { currentSite } from "@/lib/auth/account-lookup";
 import { emailSignupAction } from "@/lib/auth/email-signup-action";
+import { siteAuthAvailable } from "@/lib/auth/site-auth";
 import { parseDoor } from "@/lib/door";
 import { TRIAL_PLAN_KEY } from "@/lib/plans";
 import { publicOffer } from "@/lib/public-offer";
@@ -49,6 +50,10 @@ export default async function SignupPage(props: {
   // `available` (lib/public-offer.ts), the same function behind the pricing
   // cards' GET /api/public/plan-pricing: never a second rule.
   const copy = signupDoorCopy(door, publicOffer().available);
+  // Google only where its round trip can run for THIS request's site (the
+  // /login rule, lib/auth/site-auth.ts siteAuthAvailable: reception always,
+  // leads only per host). Computed on the server.
+  const googleOnThisSite = siteAuthAvailable(await currentSite());
 
   async function handleSignup(formData: FormData) {
     "use server";
@@ -106,6 +111,7 @@ export default async function SignupPage(props: {
         error={error}
         door={door}
         copy={copy}
+        googleOnThisSite={googleOnThisSite}
         handleSignup={handleSignup}
         startGoogleSignup={startGoogleSignup}
       />

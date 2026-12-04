@@ -35,6 +35,9 @@
 // The "import contacts" step's upsell (23/11, VP): DashboardSetup.contactsLockedDesc
 // ("Inclus dans le plan {plan}") and contactsLockedCta ("Voir l'offre"). The
 // step follows the menu now; a "try" preview uses DashboardNav.previewOffer.
+// Neutral sign-up (04/12, VP): the password is chosen AFTER the code, on the
+// code page (VerifyEmail.passwordLabel …); the sign-up form asks the e-mail
+// only, so Signup.passwordLabel / Signup.passwordHint are gone.
 // Run with:  npx tsx scripts/tests/removed-copy-keys.test.ts
 
 import assert from "node:assert/strict";
@@ -66,6 +69,8 @@ const REMOVED: Array<[namespace: string, key: string]> = [
   ["DashboardSetup", "agentUrlCta"],
   ["DashboardSetup", "contactsLockedDesc"],
   ["DashboardSetup", "contactsLockedCta"],
+  ["Signup", "passwordLabel"],
+  ["Signup", "passwordHint"],
 ];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];

@@ -45,6 +45,7 @@
         "password": "Mot de passe",
         "newPassword": "Nouveau mot de passe",
         "passwordHelp": "{min} caractères au minimum.",
+        "passwordConfirmation": "Confirmez le mot de passe",
         "code": "Code reçu par e-mail",
         "codeHelp": "{digits} chiffres."
       },
@@ -80,8 +81,9 @@
         "pending": "Création…",
         "haveAccount": "Déjà un compte ?",
         "signInLink": "Se connecter",
+        "googleHint": "Avec Google, ni code ni mot de passe à choisir.",
         "errors": {
-          "invalid": "Saisissez une adresse e-mail valide et un mot de passe d'au moins {min} caractères.",
+          "invalid": "Saisissez une adresse e-mail valide.",
           "rate_limited": "Trop de comptes créés depuis cette connexion. Réessayez dans une heure.",
           "generic": "La création du compte n'a pas abouti. Réessayez dans un instant."
         },
@@ -124,6 +126,16 @@
         "rateLimited": "Trop de demandes depuis cette connexion. Réessayez plus tard.",
         "expires": "Le code est valable {minutes} minutes. Pensez à vérifier vos indésirables.",
         "invalid": "Ce code n'est pas valide ou a expiré. Vérifiez l'adresse et le code, ou demandez un nouveau code.",
+        "passwordH2": "Choisissez votre mot de passe",
+        "passwordLede": "Vous avez {minutes} minutes pour choisir votre mot de passe.",
+        "passwordSubmit": "Créer mon compte",
+        "passwordPending": "Création…",
+        "tooShort": "Le mot de passe doit faire au moins {min} caractères.",
+        "mismatch": "Les deux mots de passe ne sont pas identiques.",
+        "setupExpired": "Le délai est dépassé. Demandez un nouveau code.",
+        "retryLater": "Réessayez plus tard.",
+        "retrySoon": "Réessayez dans quelques minutes.",
+        "redirecting": "Mot de passe enregistré. Redirection…",
         "haveAccount": "Vous avez déjà un compte ?",
         "signInLink": "Se connecter",
         "forgot": "Mot de passe oublié ?"

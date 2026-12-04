@@ -4,56 +4,141 @@
 // visitor keeps (or corrects) the address from ?email= and types the code
 // the sign-up e-mailed. Every refused code reads ONE sentence; the resend
 // always reads ONE neutral sentence (a per-IP flood: a calm "try later").
-// The calls: lib/auth/signup-code-client.ts (relative URLs, the vox CSP's
-// connect-src 'self'). A correct code sets the session cookie → "Mes agents",
-// by a full navigation so the header reads the new session.
+// A right code opens step 2 here, « Choisissez votre mot de passe »: the
+// password is chosen AFTER the code (VP). The step-2 token lives in
+// lib/auth/signup-flow.ts's memory only; the server's answer to the password
+// signs in and names where to go (`next`), by a full navigation so the
+// header reads the new session. Calls: lib/auth/signup-code-client.ts
+// (relative URLs, the vox CSP's connect-src 'self').
 import { useTranslations } from "next-intl";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
-import { resendSignupCode, verifySignupCode, type ResendCodeOutcome } from "@/lib/auth/signup-code-client";
+import { resendSignupCode, type ResendCodeOutcome } from "@/lib/auth/signup-code-client";
+import { createSignupFlow } from "@/lib/auth/signup-flow";
 
 import { AuthNotice } from "./AuthPanel";
 import { Button } from "./Button";
 import { Field, Input } from "./Field";
-import type { VoxLocale } from "./locales";
-import { voxHref } from "./routes";
 
-export type Message = { tone: "error"; key: "invalid" } | { tone: "info"; key: "resent" | "rateLimited" };
+export type Message =
+  | { tone: "error"; key: "invalid" | "setupExpired" }
+  | { tone: "info"; key: "resent" | "rateLimited" | "retryLater" | "retrySoon" | "redirecting" };
 
 export const resendMessage = (r: ResendCodeOutcome): Message => ({ tone: "info", key: r === "rate_limited" ? "rateLimited" : "resent" });
 
-export function VerifyEmailForm({ locale, email: initialEmail, digits }: { locale: VoxLocale; email: string; digits: number }) {
+type FieldError = { field: "password" | "confirmation"; key: "tooShort" | "mismatch" };
+
+/**
+ * `initialStep`: where the form starts (tests render step 2 this way). The
+ * page always starts on "code"; a "password" start holds no token, so its
+ * submit goes back to the code step.
+ */
+export function VerifyEmailForm({
+  email: initialEmail,
+  digits,
+  minPassword,
+  setupMinutes,
+  initialStep = "code",
+}: {
+  email: string;
+  digits: number;
+  minPassword: number;
+  setupMinutes: number;
+  initialStep?: "code" | "password";
+}) {
   const t = useTranslations("Vox");
   const [email, setEmail] = useState(initialEmail);
+  const [step, setStep] = useState<"code" | "password">(initialStep);
   const [message, setMessage] = useState<Message | null>(null);
+  const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [pending, setPending] = useState(false);
-  const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) };
+  // One flow per page view: the token never outlives it.
+  const [flow] = useState(() =>
+    createSignupFlow({ fetch: (u, i) => fetch(u, i), navigate: (u) => window.location.assign(u) }),
+  );
 
-  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (step === "password") document.getElementById("vx-verify-password")?.focus();
+  }, [step]);
+
+  const onSubmitCode = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const code = String(new FormData(e.currentTarget).get("code") ?? "").replace(/\D/g, "");
     setPending(true);
     setMessage(null);
-    if ((await verifySignupCode(email.trim(), code, deps)) === "ok") {
-      window.location.assign(voxHref(locale, "agents"));
+    const r = await flow.submitCode(email.trim(), code);
+    setPending(false);
+    if (r === "password") {
+      setFieldError(null);
+      setStep("password");
+      return;
+    }
+    setMessage({ tone: "error", key: "invalid" });
+  };
+
+  const onSubmitPassword = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    setPending(true);
+    setMessage(null);
+    setFieldError(null);
+    const r = await flow.submitPassword(String(fd.get("password") ?? ""), String(fd.get("confirmation") ?? ""));
+    if (r === "navigating") {
+      setMessage({ tone: "info", key: "redirecting" });
       return;
     }
     setPending(false);
-    setMessage({ tone: "error", key: "invalid" });
+    if (r === "too_short") setFieldError({ field: "password", key: "tooShort" });
+    else if (r === "mismatch") setFieldError({ field: "confirmation", key: "mismatch" });
+    else if (r === "setup_expired") {
+      setStep("code");
+      setMessage({ tone: "error", key: "setupExpired" });
+    } else setMessage({ tone: "info", key: r === "rate_limited" ? "retrySoon" : "retryLater" });
   };
+
   const onResend = async () => {
     // The address is needed to send anything: the browser says so on the field.
     const field = document.getElementById("vx-verify-email");
     if (field instanceof HTMLInputElement && !field.reportValidity()) return;
     setPending(true);
     setMessage(null);
-    setMessage(resendMessage(await resendSignupCode(email.trim(), deps)));
+    setMessage(resendMessage(await resendSignupCode(email.trim(), { fetch: (u, i) => fetch(u, i) })));
     setPending(false);
   };
 
+  const notice = message ? <AuthNotice tone={message.tone}>{t(`auth.verify.${message.key}`)}</AuthNotice> : null;
+  const errorOf = (field: FieldError["field"]) =>
+    fieldError?.field === field ? t(`auth.verify.${fieldError.key}`, { min: minPassword }) : undefined;
+
+  if (step === "password") {
+    return (
+      <form onSubmit={onSubmitPassword} className="vx-auth__form" noValidate>
+        <h2 className="vx-account__title">{t("auth.verify.passwordH2")}</h2>
+        <p className="vx-note">{t("auth.verify.passwordLede", { minutes: setupMinutes })}</p>
+        {notice}
+        {/* The address, for the password manager (it saves the pair). */}
+        <input type="email" name="username" autoComplete="username" value={email.trim()} readOnly hidden />
+        <Field
+          id="vx-verify-password"
+          label={t("auth.fields.password")}
+          help={t("auth.fields.passwordHelp", { min: minPassword })}
+          error={errorOf("password")}
+        >
+          <Input name="password" type="password" autoComplete="new-password" required minLength={minPassword} />
+        </Field>
+        <Field id="vx-verify-confirmation" label={t("auth.fields.passwordConfirmation")} error={errorOf("confirmation")}>
+          <Input name="confirmation" type="password" autoComplete="new-password" required />
+        </Field>
+        <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
+          {pending ? t("auth.verify.passwordPending") : t("auth.verify.passwordSubmit")}
+        </Button>
+      </form>
+    );
+  }
+
   return (
-    <form onSubmit={onSubmit} className="vx-auth__form">
-      {message ? <AuthNotice tone={message.tone}>{t(`auth.verify.${message.key}`)}</AuthNotice> : null}
+    <form onSubmit={onSubmitCode} className="vx-auth__form">
+      {notice}
       <Field id="vx-verify-email" label={t("auth.fields.email")}>
         <Input
           name="email"
