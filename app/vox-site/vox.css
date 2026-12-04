@@ -20,32 +20,117 @@
 @source "../../components/vox";
 
 /* ── 1. Tokens (sheet v1, prefix --vx-) ──────────────────────────────────── */
+/* Every visual value of the vox site lives in this :root sheet, named by
+   ROLE, not by colour: a re-skin is a new sheet (and, at most, the slots of
+   components/vox/skin). Outside the token blocks (:root, the @theme mirror,
+   [data-vx-theme]) vox.css holds no literal colour, type, rule, ring or
+   focus value (test-enforced, scripts/tests/lib/vox-source-rules.ts). The
+   v1 hex values are kept, so this sheet renders exactly as v1. */
 :root {
-  /* 1.1 core */
-  --vx-ultramarine: #1a1fc2;
-  --vx-ink: #0c0f5c;
-  --vx-ink-2: #3a3d8a;
+  /* 1.1 surfaces and the text set on them */
+  --vx-surface: #f1f1ec; /* v1 paper: the page */
+  --vx-surface-raised: #ffffff; /* v1 white: fields, cards, dialogs, menus */
+  --vx-on-surface: #0c0f5c; /* v1 ink: text on surface and raised */
+  --vx-on-surface-muted: #3a3d8a; /* v1 ink-2 */
+  --vx-on-surface-disabled: #8c8eb6;
+  /* 1.2 accent (headings, links, primary action, rules) */
+  --vx-accent: #1a1fc2; /* v1 ultramarine */
+  --vx-on-accent: #ffffff;
+  --vx-on-accent-muted: #d8daff; /* v1 lilac */
+  /* 1.3 inverse ground (dark band, hover of a filled button, switch on) */
+  --vx-inverse: #0c0f5c;
+  --vx-on-inverse: #ffffff;
+  /* 1.4 signal (yellow) */
   --vx-signal: #ffd60a;
-  --vx-paper: #f1f1ec;
-  --vx-white: #ffffff;
-  --vx-red: #c92f17;
-  --vx-lilac: #d8daff;
-  /* 1.2 lines and tints */
-  --vx-rule: rgba(26, 31, 194, 0.24);
-  --vx-rule-strong: var(--vx-ultramarine);
-  --vx-rule-grid: rgba(26, 31, 194, 0.07);
-  --vx-rule-on-signal: rgba(12, 15, 92, 0.35);
-  --vx-rule-on-ultramarine: rgba(255, 255, 255, 0.2);
-  --vx-red-tint: #f9e6e3;
-  --vx-ink-disabled: #8c8eb6;
-  --vx-on-signal: var(--vx-ink);
-  /* not in the sheet: Dialog backdrop (ink at 60 %). See the PR report. */
+  --vx-on-signal: #0c0f5c;
+  /* 1.5 danger */
+  --vx-danger: #c92f17;
+  --vx-on-danger: #ffffff;
+  --vx-danger-tint: #f9e6e3;
+  /* 1.6 lines */
+  --vx-line: rgba(26, 31, 194, 0.24);
+  --vx-line-strong: #1a1fc2;
+  --vx-line-grid: rgba(26, 31, 194, 0.07);
+  --vx-line-on-signal: rgba(12, 15, 92, 0.35);
+  --vx-line-on-accent: rgba(255, 255, 255, 0.2);
+  /* not in the sheet: Dialog backdrop (ink at 60 %). */
   --vx-backdrop: rgba(12, 15, 92, 0.6);
+  /* 1.7 the current ground (Band sets both; the page is a surface) */
+  --vx-ground: var(--vx-surface);
+  --vx-on-ground: var(--vx-on-surface);
+  /* 1.8 focus (sheet 1.5): ring touching the element, then the outline */
+  --vx-focus-w: 3px;
+  --vx-focus-offset: 3px;
+  --vx-focus-ring: #ffd60a;
+  --vx-focus-outline: #0c0f5c;
 
-  /* 2.1 families (next/font sets --vx-font-archivo / --vx-font-plex-mono) */
-  --vx-font-display: var(--vx-font-archivo), "Arial Black", system-ui, sans-serif;
-  --vx-font-text: var(--vx-font-archivo), system-ui, -apple-system, "Segoe UI", sans-serif;
-  --vx-font-mono: var(--vx-font-plex-mono), ui-monospace, Menlo, Consolas, monospace;
+  /* 2.1 families. next/font sets the *-src variables (layout.tsx): a new
+     pair of faces = only the next/font calls. The body face falls back to
+     the display face unless a third next/font call sets --vx-font-body-src. */
+  --vx-font-display: var(--vx-font-display-src), "Arial Black", system-ui, sans-serif;
+  --vx-font-text: var(--vx-font-body-src, var(--vx-font-display-src)), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --vx-font-mono: var(--vx-font-mono-src), ui-monospace, Menlo, Consolas, monospace;
+  /* 2.2 display setting (Archivo: wdth axis 125 through font-stretch) */
+  --vx-display-stretch: 125%;
+  --vx-display-weight: 800;
+  --vx-display-lh: 1;
+  --vx-display-track: -0.025em;
+  /* 2.3 sizes (12 px floor: nothing below .75rem) */
+  --vx-text-display-price: clamp(5rem, 13vw, 10.5rem);
+  --vx-text-display-xl: clamp(2.45rem, 7.6vw, 6.1rem);
+  --vx-text-h1: clamp(2.1rem, 6vw, 5rem);
+  --vx-text-h2: clamp(1.9rem, 4.3vw, 3.5rem);
+  --vx-text-display-number: clamp(1.75rem, 6vw, 2.75rem);
+  --vx-text-h2-compact: 1.75rem;
+  --vx-text-numeral-wide: 4.2rem;
+  --vx-text-numeral: 2.6rem;
+  --vx-text-data-lg: 1.35rem;
+  --vx-text-h3: 1.25rem;
+  --vx-text-mark-wide: 1.2rem;
+  --vx-text-lede: 1.125rem;
+  --vx-text-body: 1.0625rem;
+  --vx-text-mark: 1.05rem;
+  --vx-text-ui: 1rem;
+  --vx-text-body-sm: 0.9375rem;
+  --vx-text-label: 0.875rem;
+  --vx-text-data: 0.8125rem;
+  --vx-text-caption: 0.78rem;
+  --vx-text-meta: 0.75rem;
+  --vx-text-price-unit: 0.15em;
+  /* 2.4 line heights */
+  --vx-lh-price: 0.82;
+  --vx-lh-numeral: 0.9;
+  --vx-lh-display: 0.94;
+  --vx-lh-h1: 0.95;
+  --vx-lh-tight: 1;
+  --vx-lh-h2-compact: 1.05;
+  --vx-lh-number: 1.1;
+  --vx-lh-h3: 1.15;
+  --vx-lh-ui: 1.2;
+  --vx-lh-control: 1.3;
+  --vx-lh-snug: 1.4;
+  --vx-lh-body-sm: 1.45;
+  --vx-lh-body: 1.5;
+  --vx-lh-data: 1.55;
+  --vx-lh-io: 1.6;
+  --vx-lh-code: 1.62;
+  /* 2.5 tracking */
+  --vx-track-price: -0.05em;
+  --vx-track-numeral: -0.04em;
+  --vx-track-display: -0.035em;
+  --vx-track-mark: -0.03em;
+  --vx-track-h2: -0.025em;
+  --vx-track-h3: -0.015em;
+  --vx-track-data: -0.01em;
+  /* 2.6 weights */
+  --vx-weight-regular: 400;
+  --vx-weight-medium: 500;
+  --vx-weight-semibold: 600;
+  --vx-weight-bold: 700;
+  /* 2.7 link underline */
+  --vx-underline-w: 2px;
+  --vx-underline-w-hover: 3px;
+  --vx-underline-offset: 5px;
 
   /* 3.1 spacing */
   --vx-space-1: 4px;
@@ -66,15 +151,25 @@
   --vx-gutter: 16px;
   --vx-gap: 16px;
   --vx-content-max: 1232px;
-  /* 4 radii, borders, shadows */
+  /* 4 radii, rules, rings, shadows */
   --vx-radius: 0;
   --vx-radius-dot: 50%;
-  --vx-border-hair: 1px solid var(--vx-rule);
-  --vx-border-field: 1px solid var(--vx-ultramarine);
+  --vx-border-hair-w: 1px;
   --vx-border-mark: 1.5px;
-  --vx-border-heavy: 3px solid var(--vx-ultramarine);
-  --vx-border-alert: 3px solid var(--vx-red);
+  --vx-border-heavy-w: 3px;
+  --vx-border-hair: var(--vx-border-hair-w) solid var(--vx-line);
+  --vx-border-field: var(--vx-border-hair-w) solid var(--vx-line-strong);
+  --vx-border-heavy: var(--vx-border-heavy-w) solid var(--vx-line-strong);
+  --vx-border-alert: var(--vx-border-heavy-w) solid var(--vx-danger);
+  /* box-shadow prefixes, completed by a colour: `var(--vx-ring-mark) var(--vx-accent)` */
+  --vx-ring-mark: inset 0 0 0 var(--vx-border-mark);
+  --vx-ring-hair: inset 0 0 0 var(--vx-border-hair-w);
+  --vx-ring-dot-gap: inset 0 0 0 2.5px; /* the radio specimen's dot inside its ring */
+  --vx-halo-hair: 0 0 0 var(--vx-border-hair-w);
+  --vx-caret: 5px; /* the select caret (a border triangle) */
   --vx-shadow: none;
+  /* 4.1 component-owned: LimitRule (components/vox/LimitRule.tsx) */
+  --vx-rule-mark-w: 2px;
   /* 5 motion (v1 launch gate: neutral durations only; no animation in V0) */
   --vx-ease-time: linear;
   --vx-dur-instant: 0ms;
@@ -96,60 +191,103 @@
   }
 }
 
-/* ── 2. Tailwind theme: the v1 tokens and nothing else ───────────────────── */
+/* 1.9 Dark-theme PROOF (not shipped: nothing sets data-vx-theme). It only
+   redefines role tokens, to show one override re-skins every page; contrast
+   is checked by scripts/tests/vox-tokens.test.ts. */
+:root[data-vx-theme="dark"] {
+  --vx-surface: #0b0d24;
+  --vx-surface-raised: #15183a;
+  --vx-on-surface: #e9eaf7;
+  --vx-on-surface-muted: #a9acd6;
+  --vx-on-surface-disabled: #7c80ad;
+  --vx-accent: #9ea3ff;
+  --vx-on-accent: #0b0d24;
+  --vx-on-accent-muted: #1f2370;
+  --vx-inverse: #e9eaf7;
+  --vx-on-inverse: #0b0d24;
+  --vx-signal: #ffd60a;
+  --vx-on-signal: #0b0d24;
+  --vx-danger: #ff8a75;
+  --vx-on-danger: #0b0d24;
+  --vx-danger-tint: #3a1712;
+  --vx-line: rgba(158, 163, 255, 0.3);
+  --vx-line-strong: #9ea3ff;
+  --vx-line-grid: rgba(158, 163, 255, 0.08);
+  --vx-line-on-signal: rgba(11, 13, 36, 0.35);
+  --vx-line-on-accent: rgba(11, 13, 36, 0.25);
+  --vx-backdrop: rgba(0, 0, 0, 0.7);
+  --vx-focus-ring: #ffd60a;
+  --vx-focus-outline: #e9eaf7;
+}
+
+/* ── 2. Tailwind theme: the role tokens and nothing else ─────────────────── */
+/* Utility colour names are the roles, except two that today's theme
+   (app/globals.css) already names (accent, surface): today's Tailwind scans
+   this repo for theme variable names, so a shared name could add a variable
+   to today's CSS. Hence brand = --vx-accent and page = --vx-surface. */
 @theme inline {
   --*: initial;
 
-  --color-ultramarine: var(--vx-ultramarine);
-  --color-ink: var(--vx-ink);
-  --color-ink-2: var(--vx-ink-2);
+  --color-page: var(--vx-surface);
+  --color-surface-raised: var(--vx-surface-raised);
+  --color-on-surface: var(--vx-on-surface);
+  --color-on-surface-muted: var(--vx-on-surface-muted);
+  --color-on-surface-disabled: var(--vx-on-surface-disabled);
+  --color-brand: var(--vx-accent);
+  --color-on-accent: var(--vx-on-accent);
+  --color-on-accent-muted: var(--vx-on-accent-muted);
+  --color-inverse: var(--vx-inverse);
+  --color-on-inverse: var(--vx-on-inverse);
   --color-signal: var(--vx-signal);
-  --color-paper: var(--vx-paper);
-  --color-white: var(--vx-white);
-  --color-red: var(--vx-red);
-  --color-lilac: var(--vx-lilac);
-  --color-rule: var(--vx-rule);
-  --color-red-tint: var(--vx-red-tint);
-  --color-ink-disabled: var(--vx-ink-disabled);
   --color-on-signal: var(--vx-on-signal);
+  --color-danger: var(--vx-danger);
+  --color-on-danger: var(--vx-on-danger);
+  --color-danger-tint: var(--vx-danger-tint);
+  --color-line: var(--vx-line);
+  --color-line-strong: var(--vx-line-strong);
 
   --font-display: var(--vx-font-display);
   --font-text: var(--vx-font-text);
   --font-mono: var(--vx-font-mono);
 
-  --font-weight-normal: 400;
-  --font-weight-medium: 500;
-  --font-weight-semibold: 600;
-  --font-weight-bold: 700;
-  --font-weight-extrabold: 800;
+  --font-weight-normal: var(--vx-weight-regular);
+  --font-weight-medium: var(--vx-weight-medium);
+  --font-weight-semibold: var(--vx-weight-semibold);
+  --font-weight-bold: var(--vx-weight-bold);
+  --font-weight-extrabold: var(--vx-display-weight);
 
-  /* 2.2 roles (12 px floor: nothing below .75rem) */
-  --text-display-xl: clamp(2.45rem, 7.6vw, 6.1rem);
-  --text-display-xl--line-height: 0.94;
-  --text-display-xl--letter-spacing: -0.035em;
-  --text-h2: clamp(1.9rem, 4.3vw, 3.5rem);
-  --text-h2--line-height: 1;
-  --text-h2--letter-spacing: -0.025em;
-  --text-h3: 1.25rem;
-  --text-h3--line-height: 1.15;
-  --text-h3--letter-spacing: -0.015em;
-  --text-lede: 1.125rem;
-  --text-lede--line-height: 1.5;
-  --text-body: 1.0625rem;
-  --text-body--line-height: 1.5;
-  --text-body-sm: 0.9375rem;
-  --text-body-sm--line-height: 1.45;
-  --text-ui: 1rem;
-  --text-ui--line-height: 1.2;
-  --text-data-lg: 1.35rem;
-  --text-data-lg--line-height: 1.2;
-  --text-data-lg--letter-spacing: -0.01em;
-  --text-data: 0.8125rem;
-  --text-data--line-height: 1.55;
-  --text-caption: 0.78rem;
-  --text-caption--line-height: 1.45;
-  --text-meta: 0.75rem;
-  --text-meta--line-height: 1.4;
+  /* type roles (sizes, line heights, tracking: section 2 of the sheet) */
+  --text-display-xl: var(--vx-text-display-xl);
+  --text-display-xl--line-height: var(--vx-lh-display);
+  --text-display-xl--letter-spacing: var(--vx-track-display);
+  --text-h1: var(--vx-text-h1);
+  --text-h1--line-height: var(--vx-lh-h1);
+  --text-h1--letter-spacing: var(--vx-track-h2);
+  --text-h2: var(--vx-text-h2);
+  --text-h2--line-height: var(--vx-lh-tight);
+  --text-h2--letter-spacing: var(--vx-track-h2);
+  --text-h2-compact: var(--vx-text-h2-compact);
+  --text-h2-compact--line-height: var(--vx-lh-h2-compact);
+  --text-h3: var(--vx-text-h3);
+  --text-h3--line-height: var(--vx-lh-h3);
+  --text-h3--letter-spacing: var(--vx-track-h3);
+  --text-lede: var(--vx-text-lede);
+  --text-lede--line-height: var(--vx-lh-body);
+  --text-body: var(--vx-text-body);
+  --text-body--line-height: var(--vx-lh-body);
+  --text-body-sm: var(--vx-text-body-sm);
+  --text-body-sm--line-height: var(--vx-lh-body-sm);
+  --text-ui: var(--vx-text-ui);
+  --text-ui--line-height: var(--vx-lh-ui);
+  --text-data-lg: var(--vx-text-data-lg);
+  --text-data-lg--line-height: var(--vx-lh-ui);
+  --text-data-lg--letter-spacing: var(--vx-track-data);
+  --text-data: var(--vx-text-data);
+  --text-data--line-height: var(--vx-lh-data);
+  --text-caption: var(--vx-text-caption);
+  --text-caption--line-height: var(--vx-lh-body-sm);
+  --text-meta: var(--vx-text-meta);
+  --text-meta--line-height: var(--vx-lh-snug);
 
   --spacing-0: 0;
   --spacing-1: var(--vx-space-1);
@@ -186,11 +324,11 @@
   }
   body {
     margin: 0;
-    background: var(--vx-paper);
-    color: var(--vx-ink);
+    background: var(--vx-surface);
+    color: var(--vx-on-surface);
     font-family: var(--vx-font-text);
-    font-size: 1.0625rem;
-    line-height: 1.5;
+    font-size: var(--vx-text-body);
+    line-height: var(--vx-lh-body);
     overflow-x: clip;
     min-height: 100vh;
     display: flex;
@@ -200,11 +338,11 @@
   h2,
   h3 {
     font-family: var(--vx-font-display);
-    font-stretch: 125%;
-    font-weight: 800;
-    line-height: 1;
-    letter-spacing: -0.025em;
-    color: var(--vx-ultramarine);
+    font-stretch: var(--vx-display-stretch);
+    font-weight: var(--vx-display-weight);
+    line-height: var(--vx-display-lh);
+    letter-spacing: var(--vx-display-track);
+    color: var(--vx-accent);
   }
   a {
     color: inherit;
@@ -216,24 +354,26 @@
     font-family: var(--vx-font-mono);
     font-variant-numeric: tabular-nums;
   }
-  /* Focus (sheet 1.5): yellow 3 px ring touching the element, then ink 3 px. */
+  /* Focus (sheet 1.5): a --vx-focus-ring ring touching the element, then a
+     --vx-focus-outline outline (v1: yellow ring, ink outline). On the accent
+     and inverse grounds the pair swaps; on signal, the outline alone. */
   :focus-visible {
-    outline: 3px solid var(--vx-ink);
-    outline-offset: 3px;
-    box-shadow: 0 0 0 3px var(--vx-signal);
+    outline: var(--vx-focus-w) solid var(--vx-focus-outline);
+    outline-offset: var(--vx-focus-offset);
+    box-shadow: 0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
   }
-  [data-ground="ultramarine"] :focus-visible,
-  [data-ground="ink"] :focus-visible {
-    outline-color: var(--vx-signal);
-    box-shadow: 0 0 0 3px var(--vx-ink);
+  [data-ground="accent"] :focus-visible,
+  [data-ground="inverse"] :focus-visible {
+    outline-color: var(--vx-focus-ring);
+    box-shadow: 0 0 0 var(--vx-focus-w) var(--vx-focus-outline);
   }
   [data-ground="signal"] :focus-visible {
-    outline-color: var(--vx-ink);
+    outline-color: var(--vx-focus-outline);
     box-shadow: none;
   }
   ::selection {
     background: var(--vx-signal);
-    color: var(--vx-ink);
+    color: var(--vx-on-signal);
   }
 }
 
@@ -263,33 +403,38 @@
     white-space: nowrap;
   }
 
-  /* grounds */
-  [data-ground="paper"] {
-    background: var(--vx-paper);
-    color: var(--vx-ink);
+  /* grounds (Band): each ground is a role pair, --vx-ground under
+     --vx-on-ground; the rules inside a ground read --vx-on-ground. v1:
+     surface = paper/ink, raised = white/ink, accent = ultramarine/white,
+     inverse = ink/white, signal = yellow/ink. */
+  [data-ground="surface"] {
+    --vx-ground: var(--vx-surface);
+    --vx-on-ground: var(--vx-on-surface);
   }
-  [data-ground="white"] {
-    background: var(--vx-white);
-    color: var(--vx-ink);
+  [data-ground="raised"] {
+    --vx-ground: var(--vx-surface-raised);
+    --vx-on-ground: var(--vx-on-surface);
   }
-  [data-ground="ultramarine"] {
-    background: var(--vx-ultramarine);
-    color: var(--vx-white);
+  [data-ground="accent"] {
+    --vx-ground: var(--vx-accent);
+    --vx-on-ground: var(--vx-on-accent);
   }
-  [data-ground="ink"] {
-    background: var(--vx-ink);
-    color: var(--vx-white);
+  [data-ground="inverse"] {
+    --vx-ground: var(--vx-inverse);
+    --vx-on-ground: var(--vx-on-inverse);
   }
   [data-ground="signal"] {
-    background: var(--vx-signal);
-    color: var(--vx-on-signal);
+    --vx-ground: var(--vx-signal);
+    --vx-on-ground: var(--vx-on-signal);
   }
-  [data-ground="ultramarine"] :is(h1, h2, h3),
-  [data-ground="ink"] :is(h1, h2, h3) {
-    color: var(--vx-white);
+  [data-ground] {
+    background: var(--vx-ground);
+    color: var(--vx-on-ground);
   }
+  [data-ground="accent"] :is(h1, h2, h3),
+  [data-ground="inverse"] :is(h1, h2, h3),
   [data-ground="signal"] :is(h1, h2, h3) {
-    color: var(--vx-ink);
+    color: var(--vx-on-ground);
   }
 
   /* skip link */
@@ -299,12 +444,12 @@
     inset-block-start: 8px;
     z-index: 100;
     padding: 12px 22px;
-    background: var(--vx-white);
-    color: var(--vx-ink);
-    font-weight: 600;
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+    font-weight: var(--vx-weight-semibold);
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
     transform: translateY(-200%);
   }
   .vx-skip:focus-visible {
@@ -324,12 +469,12 @@
   }
   .vx-mark {
     font-family: var(--vx-font-display);
-    font-stretch: 125%;
-    font-weight: 800;
-    font-size: 1.05rem;
-    line-height: 1;
-    letter-spacing: -0.03em;
-    color: var(--vx-ultramarine);
+    font-stretch: var(--vx-display-stretch);
+    font-weight: var(--vx-display-weight);
+    font-size: var(--vx-text-mark);
+    line-height: var(--vx-lh-tight);
+    letter-spacing: var(--vx-track-mark);
+    color: var(--vx-accent);
     text-decoration: none;
     white-space: nowrap;
     padding-block: 12px;
@@ -340,25 +485,25 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 18px;
-    font-size: 0.9375rem;
+    font-size: var(--vx-text-body-sm);
   }
   .vx-nav a {
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
     text-decoration: none;
-    font-weight: 500;
+    font-weight: var(--vx-weight-medium);
   }
   .vx-nav a:hover,
   .vx-foot a:hover {
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
   }
   .vx-nav a[aria-current="page"] {
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
   }
   .vx-top__cta {
     order: 2;
@@ -369,7 +514,7 @@
       gap: 6px 28px;
     }
     .vx-mark {
-      font-size: 1.2rem;
+      font-size: var(--vx-text-mark-wide);
     }
     .vx-nav {
       order: 0;
@@ -398,17 +543,17 @@
     gap: 0 28px;
     align-items: center;
     padding-block: 18px 26px;
-    font-size: 0.9375rem;
+    font-size: var(--vx-text-body-sm);
   }
   .vx-foot a {
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
     text-decoration: none;
-    font-weight: 500;
+    font-weight: var(--vx-weight-medium);
   }
   .vx-foot .vx-mark {
-    font-size: 1rem;
+    font-size: var(--vx-text-ui);
   }
   .vx-foot__legal {
     display: flex;
@@ -420,22 +565,22 @@
     margin: 0;
     padding-block-start: 6px;
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
   }
   .vx-foot__lang {
     margin-inline-start: auto;
     display: flex;
     gap: 0 18px;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--vx-text-data);
   }
   .vx-foot__lang a[aria-current="true"] {
-    color: var(--vx-ultramarine);
-    font-weight: 600;
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
   }
 
   /* button (C3 .btn, .btn.sm raised to 44, .btn.y) */
@@ -448,7 +593,7 @@
     padding: 12px 22px;
     border: 0;
     border-radius: var(--vx-radius);
-    font: 600 1rem/1.2 var(--vx-font-text);
+    font: var(--vx-weight-semibold) var(--vx-text-ui)/var(--vx-lh-ui) var(--vx-font-text);
     text-decoration: none;
     cursor: pointer;
     white-space: nowrap;
@@ -456,50 +601,50 @@
   .vx-btn--sm {
     min-height: var(--vx-hit);
     padding: 9px 16px;
-    font-size: 0.9375rem;
+    font-size: var(--vx-text-body-sm);
   }
   .vx-btn--primary {
-    background: var(--vx-ultramarine);
-    color: var(--vx-white);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
   }
   .vx-btn--primary:hover {
-    background: var(--vx-ink);
+    background: var(--vx-inverse);
   }
   /* V6: destructive confirm only (white on red 5.38, sheet 1.4). */
   .vx-btn--danger {
-    background: var(--vx-red);
-    color: var(--vx-white);
+    background: var(--vx-danger);
+    color: var(--vx-on-danger);
   }
   .vx-btn--danger:hover {
-    background: var(--vx-ink);
+    background: var(--vx-inverse);
   }
   .vx-btn--secondary {
     background: transparent;
-    color: var(--vx-ultramarine);
-    box-shadow: inset 0 0 0 1.5px var(--vx-ultramarine);
+    color: var(--vx-accent);
+    box-shadow: var(--vx-ring-mark) var(--vx-accent);
   }
   .vx-btn--secondary:hover {
-    background: var(--vx-white);
-    color: var(--vx-ink);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
   }
   .vx-btn--secondary:focus-visible {
     box-shadow:
-      inset 0 0 0 1.5px var(--vx-ultramarine),
-      0 0 0 3px var(--vx-signal);
+      var(--vx-ring-mark) var(--vx-accent),
+      0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
   }
   .vx-btn--ghost {
     background: transparent;
     color: inherit;
     padding-inline: 0;
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
   }
   .vx-btn--ghost:hover {
-    text-decoration-thickness: 3px;
+    text-decoration-thickness: var(--vx-underline-w-hover);
   }
-  [data-ground="ultramarine"] .vx-btn--ghost:hover,
-  [data-ground="ink"] .vx-btn--ghost:hover {
+  [data-ground="accent"] .vx-btn--ghost:hover,
+  [data-ground="inverse"] .vx-btn--ghost:hover {
     text-decoration-color: var(--vx-signal);
   }
   .vx-btn--signal {
@@ -507,36 +652,36 @@
     color: var(--vx-on-signal);
   }
   .vx-btn--signal:hover {
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
   }
-  [data-ground="ultramarine"] .vx-btn--secondary,
-  [data-ground="ink"] .vx-btn--secondary {
-    color: var(--vx-white);
-    box-shadow: inset 0 0 0 1.5px var(--vx-white);
+  [data-ground="accent"] .vx-btn--secondary,
+  [data-ground="inverse"] .vx-btn--secondary {
+    color: var(--vx-on-ground);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-ground);
   }
-  [data-ground="ultramarine"] .vx-btn--secondary:hover,
-  [data-ground="ink"] .vx-btn--secondary:hover {
-    background: var(--vx-white);
-    color: var(--vx-ink);
+  [data-ground="accent"] .vx-btn--secondary:hover,
+  [data-ground="inverse"] .vx-btn--secondary:hover {
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
   }
   .vx-btn:disabled,
   .vx-btn[aria-disabled="true"] {
     background: transparent;
-    color: var(--vx-ink-disabled);
-    box-shadow: inset 0 0 0 1.5px var(--vx-ink-disabled);
+    color: var(--vx-on-surface-disabled);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-surface-disabled);
     text-decoration: none;
     cursor: not-allowed;
   }
 
   /* text link (C3 .lnk) */
   .vx-lnk {
-    font-weight: 600;
+    font-weight: var(--vx-weight-semibold);
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
   }
   .vx-lnk:hover {
-    text-decoration-thickness: 3px;
+    text-decoration-thickness: var(--vx-underline-w-hover);
   }
 
   /* field (C3 .field: white field, 1 px ultramarine) */
@@ -551,53 +696,53 @@
   }
   .vx-field__label {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    line-height: 1.4;
-    color: var(--vx-ink);
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-medium);
+    line-height: var(--vx-lh-snug);
+    color: var(--vx-on-surface);
   }
   .vx-field__help {
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    line-height: 1.4;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    line-height: var(--vx-lh-snug);
+    color: var(--vx-on-surface-muted);
   }
   .vx-field__error {
-    font-size: 0.9375rem;
-    line-height: 1.4;
-    font-weight: 600;
-    color: var(--vx-red);
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-snug);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-danger);
   }
   .vx-input,
   .vx-select select {
     width: 100%;
     min-height: var(--vx-hit);
     padding: 9px 12px;
-    background: var(--vx-white);
-    color: var(--vx-ink);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
     border: var(--vx-border-field);
     border-radius: var(--vx-radius);
-    font: 400 1.0625rem/1.4 var(--vx-font-text);
+    font: var(--vx-weight-regular) var(--vx-text-body)/var(--vx-lh-snug) var(--vx-font-text);
   }
   .vx-input--mono {
     font-family: var(--vx-font-mono);
-    font-size: 1rem;
+    font-size: var(--vx-text-ui);
     font-variant-numeric: tabular-nums;
   }
   .vx-input[aria-invalid="true"],
   .vx-select select[aria-invalid="true"] {
-    border-color: var(--vx-red);
-    box-shadow: inset 0 0 0 1px var(--vx-red);
+    border-color: var(--vx-danger);
+    box-shadow: var(--vx-ring-hair) var(--vx-danger);
   }
   .vx-input:disabled,
   .vx-select select:disabled {
     background: transparent;
-    color: var(--vx-ink-disabled);
-    border-color: var(--vx-ink-disabled);
+    color: var(--vx-on-surface-disabled);
+    border-color: var(--vx-on-surface-disabled);
     cursor: not-allowed;
   }
   .vx-input::placeholder {
-    color: var(--vx-ink-2);
+    color: var(--vx-on-surface-muted);
   }
   /* select (C2 .ctl.sel: caret at inline-end) */
   .vx-select {
@@ -615,8 +760,8 @@
     inset-inline-end: 14px;
     inset-block-start: 50%;
     margin-block-start: -2px;
-    border: 5px solid transparent;
-    border-block-start-color: var(--vx-ink);
+    border: var(--vx-caret) solid transparent;
+    border-block-start-color: var(--vx-on-surface);
     border-block-end-width: 0;
     pointer-events: none;
   }
@@ -637,7 +782,7 @@
     gap: 20px;
     padding: 20px var(--vx-gutter) 24px;
     margin-inline: calc(-1 * var(--vx-gutter));
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     border-block-start: var(--vx-border-heavy);
   }
   .vx-auth__form {
@@ -654,24 +799,24 @@
     border: 0;
     background: none;
     font: inherit;
-    font-weight: 600;
+    font-weight: var(--vx-weight-semibold);
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
     cursor: pointer;
   }
   .vx-textaction:disabled {
     cursor: default;
-    color: var(--vx-ink-disabled);
+    color: var(--vx-on-surface-disabled);
   }
   /* The verification page's step heading (« Choisissez votre mot de passe »): the public auth
      space's own class, with the account title's declarations (the space guard forbids sharing
      .vx-account__title with a public page). */
   .vx-auth__h2 {
     margin: 0;
-    font-size: 1.25rem;
-    letter-spacing: -0.015em;
-    line-height: 1.15;
+    font-size: var(--vx-text-h3);
+    letter-spacing: var(--vx-track-h3);
+    line-height: var(--vx-lh-h3);
   }
   .vx-auth__wide {
     width: 100%;
@@ -696,8 +841,8 @@
     gap: 12px;
     margin: 0;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface-muted);
   }
   .vx-auth__or::before,
   .vx-auth__or::after {
@@ -712,14 +857,14 @@
     padding-block: 2px;
     padding-inline: 14px 0;
     border-inline-start: var(--vx-border-heavy);
-    font-size: 0.9375rem;
-    line-height: 1.45;
-    color: var(--vx-ink);
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface);
   }
   .vx-auth__notice--error {
     border-inline-start: var(--vx-border-alert);
-    color: var(--vx-red);
-    font-weight: 600;
+    color: var(--vx-danger);
+    font-weight: var(--vx-weight-semibold);
   }
   @media (min-width: 56.25rem) {
     .vx-auth__panel {
@@ -742,7 +887,7 @@
     background: none;
     border: 0;
     color: inherit;
-    font: 500 0.9375rem/1.3 var(--vx-font-text);
+    font: var(--vx-weight-medium) var(--vx-text-body-sm)/var(--vx-lh-control) var(--vx-font-text);
     cursor: pointer;
     text-align: start;
   }
@@ -753,7 +898,7 @@
     height: 22px;
     border-radius: var(--vx-radius);
     background: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--vx-ink-2);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-surface-muted);
   }
   .vx-switch__track::after {
     content: "";
@@ -763,10 +908,10 @@
     width: 16px;
     height: 16px;
     border-radius: var(--vx-radius-dot);
-    background: var(--vx-ink-2);
+    background: var(--vx-on-surface-muted);
   }
   .vx-switch[aria-checked="true"] .vx-switch__track {
-    background: var(--vx-ink);
+    background: var(--vx-inverse);
     box-shadow: none;
   }
   .vx-switch[aria-checked="true"] .vx-switch__track::after {
@@ -776,20 +921,20 @@
   }
   .vx-switch__state {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 400;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-regular);
+    color: var(--vx-on-surface-muted);
   }
   .vx-switch:disabled {
     cursor: not-allowed;
-    color: var(--vx-ink-disabled);
+    color: var(--vx-on-surface-disabled);
   }
   .vx-switch:disabled .vx-switch__track {
     background: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--vx-ink-disabled);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-surface-disabled);
   }
   .vx-switch:disabled .vx-switch__track::after {
-    background: var(--vx-ink-disabled);
+    background: var(--vx-on-surface-disabled);
   }
 
   /* pill (sheet 1.6; square, round dot, shape per state) */
@@ -799,11 +944,11 @@
     gap: 6px;
     height: 24px;
     padding: 0 9px;
-    border: var(--vx-border-mark) solid var(--vx-ink);
+    border: var(--vx-border-mark) solid var(--vx-on-surface);
     border-radius: var(--vx-radius);
-    font: 500 0.75rem/1 var(--vx-font-mono);
+    font: var(--vx-weight-medium) var(--vx-text-meta)/var(--vx-lh-tight) var(--vx-font-mono);
     white-space: nowrap;
-    color: var(--vx-ink);
+    color: var(--vx-on-surface);
     background: transparent;
   }
   .vx-pill__dot {
@@ -817,35 +962,35 @@
     color: var(--vx-on-signal);
   }
   .vx-pill--online .vx-pill__dot {
-    background: var(--vx-ink);
+    background: var(--vx-on-signal);
   }
   .vx-pill--off {
-    border-color: var(--vx-ink-2);
-    color: var(--vx-ink-2);
+    border-color: var(--vx-on-surface-muted);
+    color: var(--vx-on-surface-muted);
   }
   .vx-pill--off .vx-pill__dot {
-    box-shadow: inset 0 0 0 1.5px var(--vx-ink-2);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-surface-muted);
   }
   .vx-pill--unreachable {
-    background: var(--vx-red);
-    border-color: var(--vx-red);
-    color: var(--vx-white);
+    background: var(--vx-danger);
+    border-color: var(--vx-danger);
+    color: var(--vx-on-danger);
   }
   .vx-pill--unreachable .vx-pill__dot {
-    background: var(--vx-white);
+    background: var(--vx-on-danger);
   }
   .vx-pill--setup_incomplete {
     border-style: dashed;
   }
   .vx-pill--check {
     border-style: dotted;
-    border-color: var(--vx-ink-2);
-    color: var(--vx-ink-2);
+    border-color: var(--vx-on-surface-muted);
+    color: var(--vx-on-surface-muted);
   }
 
   /* panel (v1 decision 11: paper panel, white fields) */
   .vx-panel {
-    background: var(--vx-paper);
+    background: var(--vx-surface);
     border-block-start: var(--vx-border-heavy);
     border-inline: var(--vx-border-field);
     border-block-end: var(--vx-border-field);
@@ -858,12 +1003,12 @@
     padding: 11px 14px;
     border-block-end: var(--vx-border-field);
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface-muted);
   }
   .vx-panel__title {
-    font-weight: 600;
-    color: var(--vx-ink);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-on-surface);
   }
   .vx-panel__actions {
     margin-inline-start: auto;
@@ -884,15 +1029,15 @@
   }
   .vx-panel__row dt {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    line-height: 1.4;
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-medium);
+    line-height: var(--vx-lh-snug);
   }
   .vx-panel__row dt small {
     display: block;
-    font-weight: 400;
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-weight: var(--vx-weight-regular);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
   }
   .vx-panel__row dd {
     margin: 0;
@@ -920,40 +1065,40 @@
     padding-block: 13px;
     padding-inline: 0 16px;
     border-block-end: var(--vx-border-hair);
-    font-weight: 400;
+    font-weight: var(--vx-weight-regular);
   }
   .vx-spec thead th {
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
     padding-block: 8px;
     border-block-end: var(--vx-border-field);
   }
   .vx-spec__ref {
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
     width: 3.2em;
   }
   .vx-spec tbody th {
-    font-weight: 700;
-    color: var(--vx-ultramarine);
+    font-weight: var(--vx-weight-bold);
+    color: var(--vx-accent);
     width: 22%;
   }
   .vx-spec__v {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    line-height: 1.55;
+    font-size: var(--vx-text-data);
+    line-height: var(--vx-lh-data);
   }
   .vx-spec__v em {
     font-style: normal;
     font-family: var(--vx-font-text);
-    font-size: 0.9375rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-body-sm);
+    color: var(--vx-on-surface-muted);
   }
   .vx-spec__m {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--vx-text-data);
     white-space: nowrap;
     width: 9em;
   }
@@ -966,12 +1111,12 @@
     white-space: normal;
     width: 38%;
     font-family: var(--vx-font-text);
-    font-size: 0.875rem;
-    line-height: 1.5;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body);
   }
   .vx-spec__fixed {
-    color: var(--vx-red);
-    font-weight: 600;
+    color: var(--vx-danger);
+    font-weight: var(--vx-weight-semibold);
   }
   @media (max-width: 56.249rem) {
     .vx-spec thead {
@@ -1028,26 +1173,26 @@
   /* caption (C3 .cap) */
   .vx-cap {
     font-family: var(--vx-font-mono);
-    font-size: 0.78rem;
-    line-height: 1.45;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-caption);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
     margin-block-start: 12px;
     max-width: 62ch;
   }
   .vx-cap b {
-    font-weight: 600;
-    color: var(--vx-ultramarine);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-accent);
     margin-inline-end: 0.9em;
   }
-  [data-ground="ultramarine"] .vx-cap {
-    color: var(--vx-lilac);
+  [data-ground="accent"] .vx-cap {
+    color: var(--vx-on-accent-muted);
   }
-  [data-ground="ultramarine"] .vx-cap b {
+  [data-ground="accent"] .vx-cap b {
     color: var(--vx-signal);
   }
   [data-ground="signal"] .vx-cap,
   [data-ground="signal"] .vx-cap b {
-    color: var(--vx-ink);
+    color: var(--vx-on-signal);
   }
 
   /* code (C3 .code-h + .code); scrolls inside its box */
@@ -1056,18 +1201,18 @@
     justify-content: space-between;
     gap: 12px;
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
     padding-block: 8px;
     border-block-start: var(--vx-border-heavy);
   }
   .vx-code {
     margin: 0;
-    background: var(--vx-ultramarine);
-    color: var(--vx-white);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
     padding: 14px 14px 16px;
-    font-size: 0.75rem;
-    line-height: 1.62;
+    font-size: var(--vx-text-meta);
+    line-height: var(--vx-lh-code);
     white-space: pre;
     overflow-x: auto;
     tab-size: 2;
@@ -1077,14 +1222,14 @@
     min-width: 100%;
   }
   .vx-code__c {
-    color: var(--vx-lilac);
+    color: var(--vx-on-accent-muted);
   }
   .vx-code__s {
     color: var(--vx-signal);
   }
   @media (min-width: 56.25rem) {
     .vx-code {
-      font-size: 0.8125rem;
+      font-size: var(--vx-text-data);
       padding: 22px 24px 24px;
     }
   }
@@ -1102,17 +1247,17 @@
     align-items: center;
     min-height: var(--vx-hit);
     padding: 9px 12px;
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     border: var(--vx-border-field);
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--vx-text-data);
     white-space: nowrap;
     overflow-x: auto;
   }
   .vx-copy__status {
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ultramarine);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-accent);
     min-height: 1.4em;
   }
 
@@ -1125,8 +1270,8 @@
     border: var(--vx-border-field);
     border-block-start: var(--vx-border-heavy);
     border-radius: var(--vx-radius);
-    background: var(--vx-white);
-    color: var(--vx-ink);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
   }
   .vx-dialog::backdrop {
     background: var(--vx-backdrop);
@@ -1138,9 +1283,9 @@
     padding: 18px 18px 0;
   }
   .vx-dialog__head h2 {
-    font-size: 1.25rem;
-    letter-spacing: -0.015em;
-    line-height: 1.15;
+    font-size: var(--vx-text-h3);
+    letter-spacing: var(--vx-track-h3);
+    line-height: var(--vx-lh-h3);
     flex: 1;
     padding-block-start: 10px;
   }
@@ -1168,7 +1313,7 @@
     cursor: pointer;
   }
   .vx-close:hover {
-    background: var(--vx-paper);
+    background: var(--vx-surface);
   }
 
   /* menu */
@@ -1185,7 +1330,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     border: var(--vx-border-field);
     border-block-start: var(--vx-border-heavy);
   }
@@ -1201,8 +1346,8 @@
     padding: 9px 14px;
     background: transparent;
     border: 0;
-    color: var(--vx-ink);
-    font: 500 0.9375rem/1.3 var(--vx-font-text);
+    color: var(--vx-on-surface);
+    font: var(--vx-weight-medium) var(--vx-text-body-sm)/var(--vx-lh-control) var(--vx-font-text);
     text-align: start;
     cursor: pointer;
   }
@@ -1211,15 +1356,15 @@
   }
   .vx-menu__item:hover,
   .vx-menu__item:focus-visible {
-    background: var(--vx-paper);
+    background: var(--vx-surface);
   }
   .vx-menu__item:focus-visible {
-    outline-offset: -3px;
+    outline-offset: calc(-1 * var(--vx-focus-offset));
     box-shadow: none;
   }
   .vx-menu__item--danger {
-    color: var(--vx-red);
-    font-weight: 600;
+    color: var(--vx-danger);
+    font-weight: var(--vx-weight-semibold);
   }
 
   /* toast (success = ultramarine + check, no green; error = C3 .known) */
@@ -1241,11 +1386,11 @@
     gap: 10px;
     padding-block: 6px;
     padding-inline: 14px 0;
-    background: var(--vx-white);
-    color: var(--vx-ink);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
     border: var(--vx-border-field);
-    font-size: 0.9375rem;
-    line-height: 1.45;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
   }
   .vx-toast__text {
     flex: 1;
@@ -1254,16 +1399,16 @@
   .vx-toast__glyph {
     flex: none;
     font-family: var(--vx-font-mono);
-    font-weight: 600;
+    font-weight: var(--vx-weight-semibold);
     padding-block: 6px;
   }
   .vx-toast--success {
-    background: var(--vx-ultramarine);
-    color: var(--vx-white);
-    border-color: var(--vx-ultramarine);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    border-color: var(--vx-accent);
   }
   .vx-toast--success .vx-close:hover {
-    background: var(--vx-ink);
+    background: var(--vx-inverse);
   }
   .vx-toast--error {
     border-inline-start: var(--vx-border-alert);
@@ -1271,9 +1416,9 @@
   .vx-toast--error .vx-toast__title {
     display: block;
     font-family: var(--vx-font-mono);
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--vx-red);
+    font-size: var(--vx-text-caption);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-danger);
   }
 
   /* empty state (C2 draft card: dashed ultramarine, transparent) */
@@ -1282,17 +1427,17 @@
     justify-items: start;
     gap: 10px;
     padding: 28px 24px;
-    border: var(--vx-border-mark) dashed var(--vx-ultramarine);
+    border: var(--vx-border-mark) dashed var(--vx-accent);
     max-width: 40rem;
   }
   .vx-empty h3 {
-    font-size: 1.25rem;
-    letter-spacing: -0.015em;
-    line-height: 1.15;
+    font-size: var(--vx-text-h3);
+    letter-spacing: var(--vx-track-h3);
+    line-height: var(--vx-lh-h3);
   }
   .vx-empty p {
     margin: 0;
-    color: var(--vx-ink-2);
+    color: var(--vx-on-surface-muted);
     max-width: 34em;
   }
   .vx-empty__action {
@@ -1316,21 +1461,21 @@
   }
   .vx-note {
     margin: 0;
-    font-size: 0.9375rem;
-    line-height: 1.45;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
   }
   .vx-note b {
-    color: var(--vx-ink);
-    font-weight: 600;
+    color: var(--vx-on-surface);
+    font-weight: var(--vx-weight-semibold);
   }
   .vx-fig {
     margin: 0;
     border-block-start: var(--vx-border-heavy);
     padding-block-start: 14px;
   }
-  [data-ground="ultramarine"] .vx-fig {
-    border-block-start-color: var(--vx-white);
+  [data-ground="accent"] .vx-fig {
+    border-block-start-color: var(--vx-on-accent);
   }
 
   /* section (C3 .sec / .sec-h / .sec-n) */
@@ -1347,31 +1492,31 @@
   }
   .vx-sec__h h2 {
     margin: 0;
-    font-size: clamp(1.9rem, 4.3vw, 3.5rem);
+    font-size: var(--vx-text-h2);
   }
   .vx-sec__n {
     margin: 0;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface-muted);
     padding-block-start: 6px;
     border-block-start: var(--vx-border-hair);
   }
   .vx-sec__n b {
-    color: var(--vx-ultramarine);
-    font-weight: 600;
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
     margin-inline-end: 0.6em;
   }
-  [data-ground="ultramarine"] .vx-sec__n {
-    color: var(--vx-lilac);
-    border-block-start-color: var(--vx-rule-on-ultramarine);
+  [data-ground="accent"] .vx-sec__n {
+    color: var(--vx-on-accent-muted);
+    border-block-start-color: var(--vx-line-on-accent);
   }
-  [data-ground="ultramarine"] .vx-sec__n b {
+  [data-ground="accent"] .vx-sec__n b {
     color: var(--vx-signal);
   }
   .vx-intro {
     margin: 0 0 36px;
-    font-size: 1.125rem;
+    font-size: var(--vx-text-lede);
     max-width: 36em;
   }
   .vx-pagehead {
@@ -1382,13 +1527,13 @@
   }
   .vx-pagehead__h1 {
     margin: 0;
-    font-size: clamp(2.1rem, 6vw, 5rem);
-    line-height: 0.95;
+    font-size: var(--vx-text-h1);
+    line-height: var(--vx-lh-h1);
     max-width: 14em;
   }
   .vx-pagehead__lede {
     margin: 14px 0 0;
-    font-size: 1.125rem;
+    font-size: var(--vx-text-lede);
     max-width: 34em;
   }
   @media (min-width: 56.25rem) {
@@ -1422,9 +1567,9 @@
   }
   .vx-hero__h1 {
     margin: 0;
-    font-size: clamp(2.45rem, 7.6vw, 6.1rem);
-    line-height: 0.94;
-    letter-spacing: -0.035em;
+    font-size: var(--vx-text-display-xl);
+    line-height: var(--vx-lh-display);
+    letter-spacing: var(--vx-track-display);
     max-width: 13.2em;
   }
   .vx-hero__b {
@@ -1434,7 +1579,7 @@
   }
   .vx-hero__lede {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: var(--vx-text-lede);
     max-width: 34em;
   }
   .vx-hero__limit {
@@ -1460,8 +1605,8 @@
     position: relative;
     height: 30px;
     margin-block: 10px 18px;
-    border: var(--vx-border-mark) solid var(--vx-ultramarine);
-    background: var(--vx-white);
+    border: var(--vx-border-mark) solid var(--vx-accent);
+    background: var(--vx-surface-raised);
   }
   .vx-rule__hold {
     position: absolute;
@@ -1473,15 +1618,15 @@
     position: absolute;
     inset-block: -7px;
     margin-inline-start: -1px;
-    border-inline-start: 2px solid var(--vx-ultramarine);
+    border-inline-start: var(--vx-rule-mark-w) solid var(--vx-accent);
   }
   .vx-rule__mark--voice {
     border-inline-start-style: dotted;
-    border-inline-start-color: var(--vx-ink);
+    border-inline-start-color: var(--vx-on-surface);
   }
   .vx-rule__mark--lead {
     margin-inline-start: -3px;
-    border-inline-start: 3px solid var(--vx-red);
+    border-inline-start: var(--vx-border-alert);
   }
   .vx-rule__key {
     margin: 0;
@@ -1501,41 +1646,41 @@
     align-items: center;
     gap: 8px;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--vx-ultramarine);
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-accent);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .vx-rule__item dd {
     margin: 0;
-    font-size: 0.9375rem;
-    line-height: 1.4;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-snug);
   }
   .vx-rule__sw {
     display: inline-block;
     width: 0;
     height: 16px;
-    border-inline-start: 2px solid var(--vx-ultramarine);
+    border-inline-start: var(--vx-rule-mark-w) solid var(--vx-accent);
   }
   .vx-rule__sw--start {
-    border-inline-start-color: var(--vx-ink);
+    border-inline-start-color: var(--vx-on-surface);
   }
   .vx-rule__sw--hold {
     width: 12px;
     height: 12px;
-    border: var(--vx-border-mark) solid var(--vx-ultramarine);
+    border: var(--vx-border-mark) solid var(--vx-accent);
     background: var(--vx-signal);
   }
   .vx-rule__sw--voice {
     border-inline-start-style: dotted;
-    border-inline-start-color: var(--vx-ink);
+    border-inline-start-color: var(--vx-on-surface);
   }
   .vx-rule__sw--lead {
-    border-inline-start: 3px solid var(--vx-red);
+    border-inline-start: var(--vx-border-alert);
   }
   .vx-rule__item:has(.vx-rule__sw--lead) dt {
-    color: var(--vx-red);
+    color: var(--vx-danger);
   }
 
   /* signal path (C3 fig. 3, in HTML) */
@@ -1544,36 +1689,36 @@
     padding: 0;
     list-style: none;
     display: grid;
-    border-block-start: 1px solid var(--vx-rule-on-ultramarine);
+    border-block-start: var(--vx-border-hair-w) solid var(--vx-line-on-accent);
   }
   .vx-path__stage {
     display: grid;
     grid-template-columns: 2.2em minmax(0, 1fr);
     padding-block: 14px;
-    border-block-end: 1px solid var(--vx-rule-on-ultramarine);
+    border-block-end: var(--vx-border-hair-w) solid var(--vx-line-on-accent);
   }
   .vx-path__n {
     font-family: var(--vx-font-mono);
-    font-weight: 600;
+    font-weight: var(--vx-weight-semibold);
     color: var(--vx-signal);
   }
   .vx-path__stage p {
     margin: 0;
   }
   .vx-path__name {
-    font-weight: 600;
-    color: var(--vx-white);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-on-accent);
   }
   .vx-path__sub {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-lilac);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-accent-muted);
   }
   .vx-path__text {
     margin-block-start: 6px;
-    font-size: 0.9375rem;
-    line-height: 1.4;
-    color: var(--vx-lilac);
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-snug);
+    color: var(--vx-on-accent-muted);
   }
   @media (min-width: 56.25rem) {
     .vx-path {
@@ -1604,43 +1749,43 @@
   }
   .vx-steps__k {
     font-family: var(--vx-font-display);
-    font-stretch: 125%;
-    font-weight: 800;
-    font-size: 2.6rem;
-    line-height: 0.9;
-    letter-spacing: -0.04em;
-    color: var(--vx-ultramarine);
+    font-stretch: var(--vx-display-stretch);
+    font-weight: var(--vx-display-weight);
+    font-size: var(--vx-text-numeral);
+    line-height: var(--vx-lh-numeral);
+    letter-spacing: var(--vx-track-numeral);
+    color: var(--vx-accent);
   }
   .vx-steps h3 {
     margin: 0;
-    font-size: 1.25rem;
-    letter-spacing: -0.015em;
-    line-height: 1.15;
+    font-size: var(--vx-text-h3);
+    letter-spacing: var(--vx-track-h3);
+    line-height: var(--vx-lh-h3);
   }
   .vx-steps p {
     margin: 8px 0 0;
-    color: var(--vx-ink-2);
+    color: var(--vx-on-surface-muted);
     max-width: 34em;
   }
   .vx-steps__in {
     grid-column: 2;
     margin-block-start: 14px;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--vx-text-data);
   }
   .vx-specimen-field {
     display: block;
     max-width: 26rem;
     padding: 9px 12px;
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     border: var(--vx-border-field);
-    color: var(--vx-ink);
+    color: var(--vx-on-surface);
     overflow-wrap: anywhere;
   }
   .vx-specimen-field small {
     display: block;
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
     margin-block-end: 2px;
   }
   .vx-specimen-choice {
@@ -1663,25 +1808,25 @@
     flex: none;
     width: 12px;
     height: 12px;
-    border: var(--vx-border-mark) solid var(--vx-ultramarine);
+    border: var(--vx-border-mark) solid var(--vx-accent);
     border-radius: var(--vx-radius-dot);
   }
   .vx-specimen-choice__on {
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
   }
   .vx-specimen-choice li.vx-specimen-choice__on {
-    border-color: var(--vx-ultramarine);
+    border-color: var(--vx-accent);
   }
   .vx-specimen-choice__on::before {
-    background: var(--vx-ultramarine);
-    box-shadow: inset 0 0 0 2.5px var(--vx-white);
+    background: var(--vx-accent);
+    box-shadow: var(--vx-ring-dot-gap) var(--vx-surface-raised);
   }
   .vx-specimen-number {
     font-family: var(--vx-font-mono);
-    font-weight: 500;
-    font-size: 1.35rem;
-    letter-spacing: -0.01em;
-    color: var(--vx-ultramarine);
+    font-weight: var(--vx-weight-medium);
+    font-size: var(--vx-text-data-lg);
+    letter-spacing: var(--vx-track-data);
+    color: var(--vx-accent);
     white-space: nowrap;
   }
 
@@ -1699,29 +1844,29 @@
     gap: 2px 12px;
     align-items: center;
     padding: 10px 12px;
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     border: var(--vx-border-field);
   }
   .vx-slots__num {
     grid-column: 1 / -1;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface-muted);
     white-space: nowrap;
   }
   .vx-slots__name {
     font-family: var(--vx-font-mono);
-    font-weight: 600;
-    font-size: 0.875rem;
+    font-weight: var(--vx-weight-semibold);
+    font-size: var(--vx-text-label);
     overflow-wrap: anywhere;
   }
   .vx-slots__row--free {
     display: block;
     background: transparent;
-    border: var(--vx-border-mark) dashed var(--vx-ultramarine);
+    border: var(--vx-border-mark) dashed var(--vx-accent);
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface-muted);
     min-height: var(--vx-hit);
   }
   @media (min-width: 56.25rem) {
@@ -1736,13 +1881,13 @@
       grid-template-columns: 5rem minmax(0, 1fr);
     }
     .vx-steps__k {
-      font-size: 4.2rem;
+      font-size: var(--vx-text-numeral-wide);
     }
   }
 
   /* settings (C3 .sheet + side note) */
   .vx-or {
-    color: var(--vx-ink-2);
+    color: var(--vx-on-surface-muted);
     padding-inline: 0.5em;
   }
   .vx-settings__side {
@@ -1768,9 +1913,9 @@
   }
   .vx-mode h3 {
     margin: 0;
-    font-size: 1.25rem;
-    letter-spacing: -0.015em;
-    line-height: 1.15;
+    font-size: var(--vx-text-h3);
+    letter-spacing: var(--vx-track-h3);
+    line-height: var(--vx-lh-h3);
   }
   .vx-mode p {
     margin: 10px 0 0;
@@ -1779,7 +1924,7 @@
   .vx-mode .vx-mode__lim {
     margin-block-start: 8px;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
+    font-size: var(--vx-text-data);
   }
   .vx-mode--voice {
     margin-block-start: 40px;
@@ -1803,32 +1948,32 @@
     align-items: center;
     gap: 8px;
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
   }
   .vx-script dd {
     margin: 0;
   }
   .vx-script__io dd {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    line-height: 1.6;
+    font-size: var(--vx-text-data);
+    line-height: var(--vx-lh-io);
     overflow-wrap: anywhere;
   }
   .vx-script__io b {
-    font-weight: 600;
-    color: var(--vx-ultramarine);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-accent);
   }
   .vx-script__t dd {
-    font-weight: 600;
+    font-weight: var(--vx-weight-semibold);
   }
   [data-ground="signal"] .vx-script,
   [data-ground="signal"] .vx-script > div {
-    border-color: var(--vx-rule-on-signal);
+    border-color: var(--vx-line-on-signal);
   }
   [data-ground="signal"] .vx-script dt,
   [data-ground="signal"] .vx-script__io b {
-    color: var(--vx-ink);
+    color: var(--vx-on-signal);
   }
   .vx-who {
     flex: none;
@@ -1837,15 +1982,15 @@
     height: 8px;
   }
   .vx-who--caller {
-    border: var(--vx-border-mark) solid var(--vx-ink);
+    border: var(--vx-border-mark) solid var(--vx-on-ground);
     border-radius: var(--vx-radius-dot);
   }
   .vx-who--agent {
-    background: var(--vx-ultramarine);
+    background: var(--vx-accent);
   }
   .vx-who--tamara {
     background: var(--vx-signal);
-    border: var(--vx-border-mark) solid var(--vx-ink);
+    border: var(--vx-border-mark) solid var(--vx-on-signal);
     border-radius: var(--vx-radius-dot);
   }
   @media (min-width: 56.25rem) {
@@ -1867,8 +2012,8 @@
     margin-block-start: 36px;
   }
   .vx-contract code {
-    font-size: 0.8125rem;
-    font-weight: 600;
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-semibold);
   }
   .vx-contract .vx-fig {
     margin-block-end: 28px;
@@ -1881,15 +2026,15 @@
   }
   .vx-limit-note p {
     margin: 0;
-    font-size: 0.9375rem;
-    line-height: 1.45;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
   }
   .vx-limit-note .vx-limit-note__title {
     margin-block-end: 4px;
     font-family: var(--vx-font-mono);
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--vx-red);
+    font-size: var(--vx-text-caption);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-danger);
   }
   @media (min-width: 56.25rem) {
     .vx-contract__l {
@@ -1912,26 +2057,26 @@
   .vx-price__big {
     margin: 0;
     font-family: var(--vx-font-display);
-    font-stretch: 125%;
-    font-weight: 800;
-    font-size: clamp(5rem, 13vw, 10.5rem);
-    line-height: 0.82;
-    letter-spacing: -0.05em;
-    color: var(--vx-ultramarine);
+    font-stretch: var(--vx-display-stretch);
+    font-weight: var(--vx-display-weight);
+    font-size: var(--vx-text-display-price);
+    line-height: var(--vx-lh-price);
+    letter-spacing: var(--vx-track-price);
+    color: var(--vx-accent);
     white-space: nowrap;
   }
   .vx-price__big small {
     display: block;
     margin-block-start: 1.1em;
-    font-size: 0.15em;
-    line-height: 1;
-    letter-spacing: -0.01em;
-    font-weight: 700;
-    color: var(--vx-ink);
+    font-size: var(--vx-text-price-unit);
+    line-height: var(--vx-lh-tight);
+    letter-spacing: var(--vx-track-data);
+    font-weight: var(--vx-weight-bold);
+    color: var(--vx-on-signal);
     white-space: normal;
   }
   .vx-price__big--none small {
-    font-size: 1.125rem;
+    font-size: var(--vx-text-lede);
     margin-block-start: 18px;
     letter-spacing: 0;
   }
@@ -1939,20 +2084,20 @@
     margin: 26px 0 0;
     padding: 0;
     list-style: none;
-    border-block-start: 1px solid var(--vx-rule-on-signal);
+    border-block-start: var(--vx-border-hair-w) solid var(--vx-line-on-signal);
   }
   .vx-price__list li {
     display: flex;
     justify-content: space-between;
     gap: 12px;
     padding-block: 9px;
-    border-block-end: 1px solid var(--vx-rule-on-signal);
-    font-weight: 600;
+    border-block-end: var(--vx-border-hair-w) solid var(--vx-line-on-signal);
+    font-weight: var(--vx-weight-semibold);
   }
   .vx-price__list li > span {
     font-family: var(--vx-font-mono);
-    font-weight: 500;
-    font-size: 0.875rem;
+    font-weight: var(--vx-weight-medium);
+    font-size: var(--vx-text-label);
   }
   .vx-pricing__r {
     margin-block-start: 36px;
@@ -1960,14 +2105,14 @@
   .vx-pricing__max {
     display: block;
     font-family: var(--vx-font-mono);
-    font-weight: 400;
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-weight: var(--vx-weight-regular);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
   }
   .vx-pricing__total {
-    font-weight: 600;
-    font-size: 1rem;
-    color: var(--vx-ultramarine);
+    font-weight: var(--vx-weight-semibold);
+    font-size: var(--vx-text-ui);
+    color: var(--vx-accent);
   }
   .vx-pricing__overage {
     margin-block-start: 18px;
@@ -1990,7 +2135,7 @@
   /* short sections (landing) and the extra lines of V2 round 3 */
   .vx-short p {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: var(--vx-text-lede);
     max-width: 36em;
   }
   .vx-hero__trial {
@@ -1998,8 +2143,8 @@
   }
   .vx-hosting {
     margin: 28px 0 0;
-    font-size: 0.9375rem;
-    color: var(--vx-lilac);
+    font-size: var(--vx-text-body-sm);
+    color: var(--vx-on-accent-muted);
     max-width: 40em;
   }
   .vx-nowrap {
@@ -2008,7 +2153,7 @@
   .vx-timing .vx-spec__m {
     white-space: normal;
     font-family: var(--vx-font-text);
-    font-size: 0.9375rem;
+    font-size: var(--vx-text-body-sm);
   }
   /* under 900 the outcome sentence takes the full row, under the mark */
   @media (max-width: 56.249rem) {
@@ -2054,9 +2199,9 @@
   }
   .vx-end h2 {
     margin: 0;
-    font-size: clamp(2.1rem, 6vw, 5rem);
-    line-height: 0.95;
-    letter-spacing: -0.025em;
+    font-size: var(--vx-text-h1);
+    line-height: var(--vx-lh-h1);
+    letter-spacing: var(--vx-track-h2);
     max-width: 12em;
   }
   .vx-end h2 span {
@@ -2065,8 +2210,8 @@
   .vx-end p {
     margin: 22px 0 0;
     max-width: 34em;
-    color: var(--vx-lilac);
-    font-size: 1.125rem;
+    color: var(--vx-on-accent-muted);
+    font-size: var(--vx-text-lede);
   }
   @media (min-width: 56.25rem) {
     .vx-end {
@@ -2089,8 +2234,8 @@
     border-block-start: var(--vx-border-heavy);
     padding-block-start: 14px;
   }
-  [data-ground="ultramarine"] .vx-acct-fig {
-    border-block-start-color: var(--vx-white);
+  [data-ground="accent"] .vx-acct-fig {
+    border-block-start-color: var(--vx-on-accent);
   }
   .vx-acct-form {
     display: grid;
@@ -2112,20 +2257,20 @@
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
-    font-weight: 600;
-    color: var(--vx-ink-2);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-on-surface-muted);
     text-decoration: none;
-    border-block-end: 3px solid transparent;
+    border-block-end: var(--vx-border-heavy-w) solid transparent;
   }
   .vx-accnav a:hover {
-    color: var(--vx-ink);
+    color: var(--vx-on-surface);
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
   }
   .vx-accnav a[aria-current="page"] {
-    color: var(--vx-ink);
-    border-block-end-color: var(--vx-ultramarine);
+    color: var(--vx-on-surface);
+    border-block-end-color: var(--vx-accent);
   }
   /* V9: four tabs on a phone (390 px wrapped « Paramètres » to a 2nd line):
      a 2×2 grid under 28rem, every tab a full 44 px target, the rule kept. */
@@ -2150,17 +2295,17 @@
     min-height: var(--vx-hit);
     padding-inline: 14px;
     border: var(--vx-border-field);
-    background: var(--vx-white);
-    color: var(--vx-ultramarine);
+    background: var(--vx-surface-raised);
+    color: var(--vx-accent);
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 500;
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-medium);
     text-decoration: none;
   }
   .vx-calls__period a[aria-current="page"] {
-    background: var(--vx-ultramarine);
-    color: var(--vx-white);
-    font-weight: 600;
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    font-weight: var(--vx-weight-semibold);
   }
   .vx-calls__figure {
     overflow-wrap: anywhere;
@@ -2169,8 +2314,8 @@
     width: 100%;
     border-collapse: collapse;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    line-height: 1.5;
+    font-size: var(--vx-text-data);
+    line-height: var(--vx-lh-body);
     font-variant-numeric: tabular-nums;
   }
   .vx-log th,
@@ -2186,16 +2331,16 @@
     padding-inline-end: 0;
   }
   .vx-log thead th {
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    font-weight: var(--vx-weight-medium);
+    color: var(--vx-on-surface-muted);
     padding-block: 8px;
     border-block-end: var(--vx-border-field);
     white-space: nowrap;
   }
   .vx-log tbody th {
-    font-weight: 600;
-    color: var(--vx-ink);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-on-surface);
   }
   .vx-log__notes .vx-pill {
     margin-block-end: 6px;
@@ -2205,7 +2350,7 @@
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
-    color: var(--vx-ultramarine);
+    color: var(--vx-accent);
   }
   .vx-calls__mono {
     font-family: var(--vx-font-mono);
@@ -2217,8 +2362,8 @@
     display: block;
     margin-block-start: 2px;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface-muted);
     font-variant-numeric: tabular-nums;
   }
   .vx-calls__pair {
@@ -2245,28 +2390,28 @@
   }
   .vx-calls__k {
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
   }
   .vx-calls__v {
     font-family: var(--vx-font-mono);
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--vx-ink);
+    font-size: var(--vx-text-ui);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-on-surface);
     font-variant-numeric: tabular-nums;
   }
   .vx-calls__none {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-medium);
+    color: var(--vx-on-surface-muted);
     white-space: nowrap;
   }
   .vx-calls__count {
     margin: 0;
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
     font-variant-numeric: tabular-nums;
   }
   .vx-calls__notes {
@@ -2278,31 +2423,31 @@
   }
   .vx-calls__notes li {
     padding-inline-start: 8px;
-    border-inline-start: 3px solid var(--vx-rule);
+    border-inline-start: var(--vx-border-heavy-w) solid var(--vx-line);
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    line-height: 1.45;
-    color: var(--vx-ink);
+    font-size: var(--vx-text-data);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface);
   }
   /* red on white 5.38 / on paper 4.75, weight 600 (sheet 1.4) */
   .vx-calls__notes li[data-tone="red"] {
     border-inline-start: var(--vx-border-alert);
-    color: var(--vx-red);
-    font-weight: 600;
+    color: var(--vx-danger);
+    font-weight: var(--vx-weight-semibold);
   }
   .vx-calls__method {
     display: block;
     margin-block-start: 4px;
     max-width: 62ch;
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    line-height: 1.45;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
   }
   .vx-calls__method > span:first-child,
   .vx-calls__mk {
-    font-weight: 600;
-    color: var(--vx-ultramarine);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-accent);
     margin-inline-end: 0.5em;
   }
   .vx-calls__methods {
@@ -2321,7 +2466,7 @@
     display: grid;
     gap: 6px;
     padding: 14px;
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     border-inline-start: var(--vx-border-heavy);
   }
   .vx-calls__text {
@@ -2349,8 +2494,8 @@
     align-items: center;
     gap: 7px;
     font-family: var(--vx-font-mono);
-    font-size: 0.75rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
   }
   /* speakers by shape (v1 decision 8): caller hollow circle, Tamara yellow disc */
   .vx-calls__who i {
@@ -2358,11 +2503,11 @@
     block-size: 8px;
     flex: none;
     border-radius: var(--vx-radius-dot);
-    box-shadow: inset 0 0 0 1.5px var(--vx-ink);
+    box-shadow: var(--vx-ring-mark) var(--vx-on-surface);
   }
   .vx-calls__transcript li[data-role="agent"] .vx-calls__who i {
     background: var(--vx-signal);
-    box-shadow: 0 0 0 1px var(--vx-ink);
+    box-shadow: var(--vx-halo-hair) var(--vx-on-signal);
   }
   @media (max-width: 56.249rem) {
     .vx-log thead {
@@ -2391,8 +2536,8 @@
     .vx-log td::before {
       content: attr(data-label);
       display: block;
-      font-size: 0.75rem;
-      color: var(--vx-ink-2);
+      font-size: var(--vx-text-meta);
+      color: var(--vx-on-surface-muted);
     }
     .vx-log--turns tr {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2449,20 +2594,20 @@
   }
   .vx-account__title {
     margin: 0;
-    font-size: 1.25rem;
-    letter-spacing: -0.015em;
-    line-height: 1.15;
+    font-size: var(--vx-text-h3);
+    letter-spacing: var(--vx-track-h3);
+    line-height: var(--vx-lh-h3);
   }
   .vx-account__count {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface-muted);
     font-variant-numeric: tabular-nums;
   }
   .vx-account__readonly {
     padding: 10px 14px;
     border-inline-start: var(--vx-border-heavy);
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     max-width: 40rem;
   }
   .vx-account__add {
@@ -2483,7 +2628,7 @@
     align-content: start;
     gap: 6px;
     padding: 14px;
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     border: var(--vx-border-field);
     border-block-start: var(--vx-border-heavy);
   }
@@ -2500,8 +2645,8 @@
   }
   .vx-agent__head h3 {
     margin: 0;
-    font-size: 1.125rem;
-    line-height: 1.2;
+    font-size: var(--vx-text-lede);
+    line-height: var(--vx-lh-ui);
     overflow-wrap: anywhere;
   }
   .vx-agent__link {
@@ -2513,33 +2658,33 @@
   }
   .vx-agent__link:hover {
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
   }
   .vx-agent__num {
     font-family: var(--vx-font-mono);
-    font-size: 1rem;
-    font-weight: 600;
+    font-size: var(--vx-text-ui);
+    font-weight: var(--vx-weight-semibold);
     font-variant-numeric: tabular-nums;
     unicode-bidi: isolate;
   }
   .vx-agent__num--big {
-    font-size: 1.35rem;
-    letter-spacing: -0.01em;
+    font-size: var(--vx-text-data-lg);
+    letter-spacing: var(--vx-track-data);
   }
   .vx-agent__sub {
     margin: 0;
-    font-size: 0.9375rem;
-    line-height: 1.45;
-    color: var(--vx-ink-2);
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
   }
   .vx-agent__warn {
     margin: 0;
     padding-inline-start: 10px;
     border-inline-start: var(--vx-border-alert);
-    font-size: 0.9375rem;
-    line-height: 1.45;
-    color: var(--vx-ink);
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface);
   }
   .vx-agent__open {
     margin: 0;
@@ -2550,7 +2695,7 @@
     max-width: 56rem;
   }
   .vx-editor .vx-panel {
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
   }
   .vx-editor .vx-panel__row dt label {
     cursor: pointer;
@@ -2573,26 +2718,26 @@
     gap: 4px 8px;
     min-height: var(--vx-hit);
     align-content: center;
-    line-height: 1.45;
+    line-height: var(--vx-lh-body-sm);
   }
   .vx-editor__fixed {
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    color: var(--vx-red);
-    font-weight: 600;
+    font-size: var(--vx-text-data);
+    color: var(--vx-danger);
+    font-weight: var(--vx-weight-semibold);
   }
   .vx-editor__status {
     margin: 0;
     min-height: 1.45em;
-    font-size: 0.9375rem;
-    line-height: 1.45;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-body-sm);
   }
   .vx-editor__status:empty {
     min-height: 0;
   }
   .vx-editor__status--error {
-    color: var(--vx-red);
-    font-weight: 600;
+    color: var(--vx-danger);
+    font-weight: var(--vx-weight-semibold);
   }
   .vx-editor__actions {
     display: flex;
@@ -2627,12 +2772,12 @@
     min-height: var(--vx-hit);
     padding-block: 6px;
     border-block-end: var(--vx-border-hair);
-    color: var(--vx-ink-2);
-    font-size: 0.9375rem;
+    color: var(--vx-on-surface-muted);
+    font-size: var(--vx-text-body-sm);
   }
   .vx-wizard__steps li[aria-current="step"] {
-    color: var(--vx-ink);
-    font-weight: 700;
+    color: var(--vx-on-surface);
+    font-weight: var(--vx-weight-bold);
   }
   .vx-wizard__k {
     display: inline-grid;
@@ -2642,23 +2787,23 @@
     flex: none;
     border: var(--vx-border-field);
     font-family: var(--vx-font-mono);
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--vx-ultramarine);
-    background: var(--vx-white);
+    font-size: var(--vx-text-label);
+    font-weight: var(--vx-weight-semibold);
+    color: var(--vx-accent);
+    background: var(--vx-surface-raised);
   }
   .vx-wizard__steps li[aria-current="step"] .vx-wizard__k {
-    background: var(--vx-ultramarine);
-    color: var(--vx-white);
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
   }
   .vx-wizard__of {
     display: block;
     margin-block-end: 4px;
     font-family: var(--vx-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 500;
+    font-size: var(--vx-text-data);
+    font-weight: var(--vx-weight-medium);
     letter-spacing: 0;
-    color: var(--vx-ink-2);
+    color: var(--vx-on-surface-muted);
   }
   .vx-wizard .vx-editor__actions {
     align-items: center;
@@ -2679,7 +2824,7 @@
     display: grid;
     max-width: 34rem;
     border: var(--vx-border-field);
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
   }
   .vx-voices__row {
     display: flex;
@@ -2704,7 +2849,7 @@
     inline-size: 20px;
     block-size: 20px;
     margin: 0;
-    accent-color: var(--vx-ultramarine);
+    accent-color: var(--vx-accent);
   }
   .vx-voices__row .vx-btn {
     margin-block: 4px;
@@ -2712,13 +2857,13 @@
   .vx-wizard__intro {
     margin: 0;
     max-width: 40rem;
-    line-height: 1.5;
-    color: var(--vx-ink-2);
+    line-height: var(--vx-lh-body);
+    color: var(--vx-on-surface-muted);
   }
   .vx-wizard__note {
     margin: 0 0 8px;
     max-width: 34rem;
-    line-height: 1.45;
+    line-height: var(--vx-lh-body-sm);
   }
   .vx-wizard__why {
     max-width: 40rem;
@@ -2727,15 +2872,15 @@
     display: grid;
     gap: 12px;
     padding: 18px;
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
     border: var(--vx-border-field);
     border-block-start: var(--vx-border-heavy);
   }
   /* The claimed number: V5's NumberCopy, its number set larger. */
   .vx-wizard__num .vx-agent__num--big {
-    font-size: clamp(1.75rem, 6vw, 2.75rem);
-    line-height: 1.1;
-    color: var(--vx-ultramarine);
+    font-size: var(--vx-text-display-number);
+    line-height: var(--vx-lh-number);
+    color: var(--vx-accent);
     overflow-wrap: anywhere;
   }
   @media (min-width: 56.25rem) {
@@ -2766,19 +2911,19 @@
     border: 0;
     background: none;
     font: inherit;
-    font-weight: 600;
+    font-weight: var(--vx-weight-semibold);
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 5px;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
     cursor: pointer;
   }
   /* red on paper 4.75 / on white 5.38 (sheet 1.4), weight 600 */
-  .vx-acct-textaction--danger {
-    color: var(--vx-red);
+.vx-acct-textaction--danger {
+    color: var(--vx-danger);
   }
   .vx-acct-textaction:disabled {
     cursor: default;
-    color: var(--vx-ink-disabled);
+    color: var(--vx-on-surface-disabled);
   }
 
   /* [space: account] */
@@ -2791,8 +2936,8 @@
     gap: var(--vx-space-4);
     max-width: 56rem;
   }
-  .vx-acct-settings .vx-panel {
-    background: var(--vx-white);
+.vx-acct-settings .vx-panel {
+    background: var(--vx-surface-raised);
   }
   .vx-acct-settings__stack {
     display: grid;
@@ -2820,6 +2965,6 @@
   }
   .vx-acct-settings__langs .vx-lnk[aria-current] {
     text-decoration: none;
-    color: var(--vx-ink);
+    color: var(--vx-on-surface);
   }
 }

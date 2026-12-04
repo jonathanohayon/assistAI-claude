@@ -1,10 +1,13 @@
 // Band: a full-width ground (C3's .tech / .end / .pct grounds). It sets
-// data-ground, which vox.css uses for the colours, the headings and the
-// focus ring of that ground (sheet 1.5: yellow outline + ink ring on
-// ultramarine/ink, ink outline alone on signal).
+// data-ground, which vox.css maps to a ROLE pair of tokens (--vx-ground under
+// --vx-on-ground) for the colours, the headings and the focus ring of that
+// ground: a theme re-skins every ground by redefining the role tokens only.
+// v1: surface = paper, raised = white, accent = ultramarine, inverse = ink,
+// signal = yellow (sheet 1.5: on accent/inverse the focus pair swaps, on
+// signal the outline alone).
 import type { ReactNode } from "react";
 
-export type Ground = "paper" | "white" | "ultramarine" | "ink" | "signal";
+export type Ground = "surface" | "raised" | "accent" | "inverse" | "signal";
 
 export function Band({
   ground,
