@@ -168,7 +168,11 @@ async function main() {
       ],
     }),
   );
-  assert.match(rule, /<div class="vx-rule__track" dir="ltr" aria-hidden="true"><span class="vx-rule__hold" style="inset-inline-start:60%"><\/span><span class="vx-rule__mark vx-rule__mark--hold" style="inset-inline-start:60%"><\/span><span class="vx-rule__mark vx-rule__mark--voice" style="inset-inline-start:80%"><\/span><span class="vx-rule__mark vx-rule__mark--lead" style="inset-inline-start:100%"><\/span><\/div><dl class="vx-rule__key">/);
+  // J2: the motion hooks (data-vx-*), the canvas and the cursor laid over the track (invisible at rest).
+  assert.match(
+    rule,
+    /<div class="vx-rule" data-vx-limits=""><div class="vx-rule__track" dir="ltr" aria-hidden="true"><span class="vx-rule__hold" style="inset-inline-start:60%" data-vx-hold="" data-vx-at="1.5"><\/span><span class="vx-rule__mark vx-rule__mark--hold" style="inset-inline-start:60%" data-vx-mark="hold" data-vx-at="1.5"><\/span><span class="vx-rule__mark vx-rule__mark--voice" style="inset-inline-start:80%" data-vx-mark="voice" data-vx-at="2"><\/span><span class="vx-rule__mark vx-rule__mark--lead" style="inset-inline-start:100%" data-vx-mark="lead" data-vx-at="2.5"><\/span><canvas class="vx-rule__wave" data-vx-wave=""><\/canvas><span class="vx-rule__cur" data-vx-cursor=""><\/span><\/div><dl class="vx-rule__key">/,
+  );
 
   // ── 3. The price source ──────────────────────────────────────────────────
   const row = (over: Partial<VoxPricingRow> = {}): VoxPricingRow => ({ catalogue: defaultProductCatalogue(), ...over });

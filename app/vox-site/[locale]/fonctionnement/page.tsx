@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { voxT } from "@/components/vox/i18n";
+import { VoxMotion } from "@/components/vox/motion/VoxMotion";
 import { PageHead } from "@/components/vox/Section";
 import { ContractSection, ModesSection, SettingsSection, TimingSection } from "@/components/vox/sections";
 
@@ -26,6 +27,8 @@ export default async function VoxHowItWorks({ params }: { params: Promise<{ loca
       <ModesSection locale={locale} n={2} />
       <ContractSection locale={locale} n={3} tabl={2} />
       <TimingSection locale={locale} n={4} tabl={3} />
+      {/* J2: the motion layer (renders nothing on the server; reduced motion = this static page). */}
+      <VoxMotion />
     </>
   );
 }

@@ -5,15 +5,30 @@
 // ultramarine: 7.62 and 7.37).
 import type { ReactNode } from "react";
 
-export function CodeBlock({ label, meta, children }: { label: string; meta?: ReactNode; children: ReactNode }) {
+/**
+ * `typed` (J2): the block "types itself" (components/vox/motion): a string
+ * child is rendered one span per line (same text, same newlines), and the
+ * line starting with the `typed` header (the signature) comes last. The
+ * server render shows every line: it is the final frame.
+ */
+export function CodeBlock({ label, meta, typed, children }: { label: string; meta?: ReactNode; typed?: string; children: ReactNode }) {
+  const lines = typed !== undefined && typeof children === "string" ? children.split("\n") : null;
   return (
     <div>
       <div className="vx-code-h">
         <span>{label}</span>
         {meta ? <span>{meta}</span> : null}
       </div>
-      <pre className="vx-code" dir="ltr" tabIndex={0} role="region" aria-label={label}>
-        <code>{children}</code>
+      <pre className="vx-code" dir="ltr" tabIndex={0} role="region" aria-label={label} data-vx-code={lines ? typed : undefined}>
+        <code>
+          {lines
+            ? lines.map((l, i) => (
+                <span key={i} data-vx-code-line="">
+                  {i < lines.length - 1 ? `${l}\n` : l}
+                </span>
+              ))
+            : children}
+        </code>
       </pre>
     </div>
   );
