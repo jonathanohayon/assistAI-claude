@@ -36,18 +36,26 @@ export type VoxAccountDeps = {
   loadDetail?: (userId: string, id: string) => Promise<ConnectorDetail | null>;
   /** V6: the voice choice (#483): a connector's own (id), or the account's (null, the wizard). Absent → null. */
   loadVoiceChoice?: (userId: string, connectorId: string | null) => Promise<TenantVoiceChoice | null>;
+  /**
+   * VP 04/12: paused (trial_paused) AND its agent number released at the pause
+   * (lib/connectors/trial-end-number.ts numberReleasedAtPause, the paused
+   * e-mail's and the billing page's own predicate). Absent → false.
+   */
+  loadNumberReleasedAtPause?: (userId: string) => Promise<boolean>;
   env: Env;
 };
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
-  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }] = await Promise.all([
-    import("@/auth"),
-    import("@/lib/api/auth-guards"),
-    import("@/lib/connectors/page"),
-    import("@/lib/connectors/detail"),
-    import("@/lib/connectors/voice-choice"),
-  ]);
+  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { numberReleasedAtPause }] =
+    await Promise.all([
+      import("@/auth"),
+      import("@/lib/api/auth-guards"),
+      import("@/lib/connectors/page"),
+      import("@/lib/connectors/detail"),
+      import("@/lib/connectors/voice-choice"),
+      import("@/lib/connectors/trial-end-number"),
+    ]);
   return {
     userId: async () => (await auth())?.user?.id ?? null,
     isAdmin: sessionIsAdmin,
@@ -57,6 +65,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       const admin = await sessionIsAdmin();
       return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
     },
+    loadNumberReleasedAtPause: numberReleasedAtPause,
     env: process.env,
   };
 }
@@ -75,7 +84,36 @@ export async function requireVoxAccount(locale: VoxLocale, deps: Pick<VoxAccount
   return id;
 }
 
-export type VoxAccountData = { userId: string; isAdmin: boolean; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
+export type VoxAccountData = {
+  userId: string;
+  isAdmin: boolean;
+  access: VoxAccess;
+  page: ConnectorsPageView;
+  view: VoxAgentsView;
+  /**
+   * VP 04/12: the account is paused (trial_paused) AND its agent number was
+   * released at the pause (a paused vox account lands on /compte/agents).
+   * false otherwise, and on a read error (the page never breaks). The card
+   * itself already shows no number: the release detaches it
+   * (connectors.phone_number_id NULL) at its start, under the account lock.
+   */
+  numberReleasedAtPause: boolean;
+};
+
+/**
+ * Asked only while the sign-up trial gate applies (page.limits.inTrial:
+ * trialing / trial_paused, lib/connectors/entitlement.ts connectorsInTrial):
+ * an active account never reads it. The helper itself checks trial_paused.
+ * Fail-open: a rejection or a throw → false.
+ */
+async function releasedAtPause(userId: string, page: ConnectorsPageView, deps: VoxAccountDeps): Promise<boolean> {
+  if (!page.limits.inTrial || !deps.loadNumberReleasedAtPause) return false;
+  try {
+    return (await deps.loadNumberReleasedAtPause(userId)) === true;
+  } catch {
+    return false;
+  }
+}
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
@@ -83,5 +121,6 @@ export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): P
   const [page, isAdmin] = await Promise.all([deps.loadPage(userId), deps.isAdmin()]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access) };
+  const numberReleasedAtPause = await releasedAtPause(userId, page, deps);
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), numberReleasedAtPause };
 }

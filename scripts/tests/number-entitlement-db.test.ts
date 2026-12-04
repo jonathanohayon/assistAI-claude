@@ -399,6 +399,16 @@ async function main() {
     return (await loadVoxBilling("fr", { ...(await defaultVoxBillingDeps()), loadUsage: async () => null })).numberReleasedAtPause;
   };
   assert.deepEqual([await billingFor(DEAD), await billingFor(NONUM), await billingFor(PAID)], [true, false, false], "numberReleasedAtPause: paused + released → true; paused without → false; active → false");
+  // …and the agents page (a paused vox account lands on /compte/agents), through its real reader:
+  // the same flag, and the released connector's card carries NO number.
+  const { loadVoxAccount, defaultVoxAccountDeps } = await import("../../app/vox-site/[locale]/compte/account-source");
+  const accountFor = async (uid: string) => {
+    as(uid);
+    return loadVoxAccount("fr", await defaultVoxAccountDeps());
+  };
+  const deadAcc = await accountFor(DEAD);
+  assert.deepEqual([deadAcc.numberReleasedAtPause, (await accountFor(NONUM)).numberReleasedAtPause, (await accountFor(PAID)).numberReleasedAtPause], [true, false, false], "the agents page: the same flag");
+  assert.deepEqual(deadAcc.page.connectors.filter((c) => c.id === d1).map((c) => c.numberE164), [null], "the released connector's card: no number");
   console.log("ok: the customer is told: one event, the paused e-mail's sentence (fr/en) and the billing field, only when a number was released");
 
   // ── 9. The release failing → alert + retried by the cleanup ────────────
@@ -424,6 +434,12 @@ async function main() {
   assert.equal(mailF?.numberReleasedAtPause, false, "the release failed at the pause: the e-mail carries no sentence");
   assert.deepEqual([await told(DEADF), await eventsOf(DEADF)], [false, 0], "…and the flag is false");
   assert.deepEqual((await claimsOf(DEADF)).map((c) => c.status), ["releasing"], "a failed release: the claim stays releasing (retriable)");
+  // The card while the release is still pending: already numberless (detached at the release's start).
+  const { loadVoxAccount: accF, defaultVoxAccountDeps: accDepsF } = await import("../../app/vox-site/[locale]/compte/account-source");
+  as(DEADF);
+  const fAcc = await accF("fr", await accDepsF());
+  assert.deepEqual(fAcc.page.connectors.filter((c) => c.id === f1).map((c) => c.numberE164), [null], "releasing: the card shows no number");
+  assert.equal(fAcc.numberReleasedAtPause, false, "releasing: the flag is still false");
   assert.deepEqual(
     attempted.slice(alertsBefore).map((a) => a.key).sort(),
     [`connector_number_release_failed:${fClaim.id}`, `connector_number_release_failed:${pClaim.id}`].sort(),
