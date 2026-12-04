@@ -1,20 +1,17 @@
 // Tenant Calls page against a real Postgres (lib/calls/query.ts): the join
 // trap, outbound exclusion, scope, figures and keyset pagination. Mock data
 // only (+1555 numbers, example.com).
-// Run with:  npx tsx scripts/tests/calls-routes-db.test.ts
-// The outcome filter part also loads lib/calls/{query,core}.ts as they are on
-// CALLS_ROUTES_MAIN_REF (default origin/main, via git show) to prove the
-// unfiltered response is byte-identical to the code before the filter (the
-// copies live in a git-ignored scripts/tests/.calls-main-ref-* folder, removed
-// on exit).
+// Run with:  bash scripts/calls-routes-db.sh
+// The unfiltered response is pinned by SAME-TREE invariants only (never a
+// read of origin/main, which goes red the day after a merge): the exact
+// top-level and row keys in order, an explicit expected body for tenants A
+// and B, and every paged walk = the one-page list byte for byte, with the
+// same figures / period / language on every page.
 // Runs only when CALLS_ROUTES_TEST_DB_URL points at a THROWAWAY, migrated
 // database (it inserts rows and truncates the tables it uses); otherwise it is
 // skipped, so plain `npm test` never touches a database.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
 
 const url = process.env.CALLS_ROUTES_TEST_DB_URL;
 if (!url) {
@@ -30,41 +27,40 @@ async function main() {
   const { getCallDetail, listCalls } = await import("../../lib/calls/query");
   const { decodeCursor, hashCallId, parsePeriod } = await import("../../lib/calls/core");
 
-  // The reference listCalls: main's query.ts + core.ts, same DB module.
-  const root = path.resolve(new URL("../..", import.meta.url).pathname);
-  const ref = process.env.CALLS_ROUTES_MAIN_REF || "origin/main";
-  // Inside the repo (git-ignored) so the copies resolve the same node_modules.
-  const refDir = mkdtempSync(path.join(root, "scripts/tests/.calls-main-ref-"));
-  process.on("exit", () => rmSync(refDir, { recursive: true, force: true }));
-  const fromRef = (f: string) =>
-    execFileSync("git", ["show", `${ref}:${f}`], { cwd: root, encoding: "utf8" })
-      .replaceAll('"@/lib/calls/core"', '"./core"')
-      .replaceAll('"@/', `"${root}/`);
-  writeFileSync(path.join(refDir, "core.ts"), fromRef("lib/calls/core.ts"));
-  writeFileSync(path.join(refDir, "query.ts"), fromRef("lib/calls/query.ts"));
-  const mainQuery = (await import(path.join(refDir, "query.ts"))) as typeof import("../../lib/calls/query");
-  const mainCore = (await import(path.join(refDir, "core.ts"))) as typeof import("../../lib/calls/core");
-  /** Walks every unfiltered page with this code and with main's; each response must be byte-identical. */
-  const assertSameAsMain = async (userId: string, p: ReturnType<typeof parsePeriod> & object, limit: number, label: string) => {
+  // The unfiltered response's exact shape (no `outcome` / `connectorId` key
+  // without a filter; rows = the line + responseSummary, in this key order).
+  const LIST_KEYS = ["items", "nextCursor", "period", "figures", "accountLanguage"];
+  const ITEM_KEYS = [
+    "id", "createdAt", "fromNumber", "toNumber", "contactName", "outcome",
+    "durationSeconds", "hasTranscript", "hasSummary", "direction", "responseSummary",
+  ];
+  /**
+   * Walks every unfiltered page at `limit`: each page has exactly the
+   * unfiltered keys, the same period-wide figures / period / language as the
+   * one-page list, and the pages concatenated are the one-page items byte for
+   * byte (no duplicate, no gap, same order). Returns the page count.
+   */
+  const assertUnfilteredWalk = async (userId: string, p: ReturnType<typeof parsePeriod> & object, limit: number, label: string) => {
+    const whole = await listCalls({ userId, period: p, limit: 1000, cursor: null });
+    assert.equal(whole.nextCursor, null, `${label}: one page holds the whole period`);
+    const items: unknown[] = [];
     let rawCursor: string | null = null;
     let pages = 0;
     for (;;) {
-      const mine = await listCalls({ userId, period: p, limit, cursor: rawCursor ? decodeCursor(rawCursor) : null });
-      const theirs = await mainQuery.listCalls({ userId, period: p, limit, cursor: rawCursor ? mainCore.decodeCursor(rawCursor) : null });
-      // responseSummary (per-turn response times, lib/calls/turn-metrics.ts) is
-      // the one key added to each row; everything else is byte-identical.
-      const stripped = { ...mine, items: mine.items.map(({ responseSummary: _rs, ...rest }) => (void _rs, rest)) };
-      const theirsComparable = JSON.stringify(theirs).includes('"responseSummary"') ? JSON.stringify(theirs) : null;
-      assert.equal(
-        theirsComparable ? JSON.stringify(mine) : JSON.stringify(stripped),
-        JSON.stringify(theirs),
-        `${label}: page ${pages + 1} byte-identical to ${ref} (minus responseSummary)`,
-      );
-      assert.ok(!("outcome" in mine), `${label}: no outcome key without a filter`);
+      const page = await listCalls({ userId, period: p, limit, cursor: rawCursor ? decodeCursor(rawCursor) : null });
       pages++;
-      if (!mine.nextCursor) return pages;
-      rawCursor = mine.nextCursor;
+      assert.deepEqual(Object.keys(page), LIST_KEYS, `${label}: page ${pages} keys (no outcome / connectorId without a filter)`);
+      for (const it of page.items) assert.deepEqual(Object.keys(it), ITEM_KEYS, `${label}: page ${pages} row keys`);
+      assert.deepEqual(page.figures, whole.figures, `${label}: page ${pages} figures = the period's`);
+      assert.deepEqual(page.period, whole.period, `${label}: page ${pages} period`);
+      assert.equal(page.accountLanguage, whole.accountLanguage, `${label}: page ${pages} language`);
+      items.push(...page.items);
+      if (!page.nextCursor) break;
+      assert.equal(page.items.length, limit, `${label}: page ${pages} is full before the last`);
+      rawCursor = page.nextCursor;
     }
+    assert.equal(JSON.stringify(items), JSON.stringify(whole.items), `${label}: pages = the one-page list, byte for byte`);
+    return pages;
   };
 
   const exec = (q: ReturnType<typeof sql>) => db.execute(q);
@@ -267,11 +263,46 @@ async function main() {
     "same timestamp: id desc",
   );
 
-  // ── Unfiltered = main, on everything above ──
-  assert.equal(await assertSameAsMain(A, period, 50, "tenant A"), 1);
-  assert.ok((await assertSameAsMain(A, period, 1, "tenant A, limit 1")) > 1);
-  assert.equal(await assertSameAsMain(B, period, 50, "tenant B"), 1);
-  assert.ok((await assertSameAsMain(C, cPeriod, 3, "tenant C, keyset")) > 1);
+  // ── Unfiltered response, pinned on this tree ──
+  const row = (
+    n: number, createdAt: string, fromNumber: string, toNumber: string, contactName: string | null,
+    outcome: string, durationSeconds: number | null, hasSummary: boolean,
+  ) => ({
+    id: id(n), createdAt, fromNumber, toNumber, contactName, outcome, durationSeconds,
+    hasTranscript: true, hasSummary, direction: "ltr", responseSummary: null,
+  });
+  const periodJson = { since: "2026-11-01T09:00:00.000Z", until: "2026-11-02T10:00:00.000Z" };
+  assert.equal(
+    JSON.stringify(res),
+    JSON.stringify({
+      items: [
+        row(4, "2026-11-01T10:30:00.000Z", "+15550000004", "", null, "conversation", null, true),
+        row(3, "2026-11-01T10:20:00.000Z", "+15550000001", "", null, "cancelled", 120, false),
+        row(2, "2026-11-01T10:10:00.000Z", "+15550000002", "+15550009999", "Mock Client", "transferred", 60, false),
+        row(1, "2026-11-01T10:00:00.000Z", "+15550000001", "", null, "booked", 60, true),
+      ],
+      nextCursor: null,
+      period: periodJson,
+      figures: { callsReceived: 4, booked: 1, transferred: 1 },
+      accountLanguage: "he",
+    }),
+    "tenant A: the unfiltered body, byte for byte",
+  );
+  assert.equal(
+    JSON.stringify(resB),
+    JSON.stringify({
+      items: [row(20, "2026-11-01T10:20:00.000Z", "+15550000001", "", null, "booked", 120, false)],
+      nextCursor: null,
+      period: periodJson,
+      figures: { callsReceived: 1, booked: 1, transferred: 0 },
+      accountLanguage: "fr",
+    }),
+    "tenant B: the unfiltered body, byte for byte",
+  );
+  assert.equal(await assertUnfilteredWalk(A, period, 50, "tenant A"), 1);
+  assert.equal(await assertUnfilteredWalk(A, period, 1, "tenant A, limit 1"), 4);
+  assert.equal(await assertUnfilteredWalk(B, period, 50, "tenant B"), 1);
+  assert.ok((await assertUnfilteredWalk(C, cPeriod, 3, "tenant C, keyset")) > 1);
 
   // ── Outcome filter: 7 calls of D with mixed outcomes, limit 2 ──
   const D = "00000000-0000-4000-8000-00000000000d";
@@ -335,9 +366,8 @@ async function main() {
   assert.equal(line.hasTranscript, true);
   // The tenant scope holds under the filter.
   assert.deepEqual((await listCalls({ userId: A, period: dPeriod, limit: 50, cursor: null, outcome: "booked" })).items, []);
-  assert.ok((await assertSameAsMain(D, dPeriod, 2, "tenant D, limit 2")) > 1);
+  assert.equal(await assertUnfilteredWalk(D, dPeriod, 2, "tenant D, limit 2"), 4);
 
-  rmSync(refDir, { recursive: true, force: true });
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM users`); // cascades to calls, client_visits, agent_configs
   console.log("ALL CALLS-ROUTES DB TESTS PASSED");
