@@ -113,12 +113,47 @@ export function testOutcome(status: number, body: unknown): TestOutcome {
   return { kind: "failed", reason: reason ?? "generic" };
 }
 
+/**
+ * The test as the server STORED it (the route's lastTestAt + ok): what the
+ * agent's "Dernier test" row and the wizard's "Testez" step read. Only a 200
+ * with a non-empty string lastTestAt and a boolean ok; anything else (a
+ * refusal, a legacy card's null lastTestAt) → null: nothing was stored.
+ */
+export type StoredTest = { lastTestAt: string; lastTestOk: boolean };
+
+export function storedTestOf(status: number, body: unknown): StoredTest | null {
+  if (status !== 200 || !body || typeof body !== "object") return null;
+  const b = body as { ok?: unknown; lastTestAt?: unknown };
+  if (typeof b.lastTestAt !== "string" || !b.lastTestAt || typeof b.ok !== "boolean") return null;
+  return { lastTestAt: b.lastTestAt, lastTestOk: b.ok };
+}
+
+/** A passing test the server STORED: lastTestOk true WITH its time. Never navigation or session state. */
+export function storedTestPassed(t: { lastTestAt: string | null; lastTestOk: boolean | null } | null | undefined): boolean {
+  return !!t && t.lastTestOk === true && typeof t.lastTestAt === "string" && t.lastTestAt !== "";
+}
+
 const url = (id: string) => `/api/dashboard/connectors/${encodeURIComponent(id)}`;
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const read = async (res: Response): Promise<unknown> => res.json().catch(() => null);
 
 export function connectorRequests(fetchImpl: FetchLike) {
+  /** The test's outcome AND what the server stored (null = nothing stored). */
+  const testRecorded = async (id: string, language?: string): Promise<{ outcome: TestOutcome; stored: StoredTest | null }> => {
+    try {
+      const res = await fetchImpl(`${url(id)}/test`, {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify(language ? { language } : {}),
+      });
+      const body = await read(res);
+      return { outcome: testOutcome(res.status, body), stored: storedTestOf(res.status, body) };
+    } catch {
+      return { outcome: { kind: "failed", reason: "generic" }, stored: null };
+    }
+  };
   return {
+    testRecorded,
     async patch(id: string, body: ConnectorPatchBody): Promise<PatchResult> {
       try {
         const res = await fetchImpl(url(id), { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify(body) });
@@ -148,16 +183,7 @@ export function connectorRequests(fetchImpl: FetchLike) {
       }
     },
     async test(id: string, language?: string): Promise<TestOutcome> {
-      try {
-        const res = await fetchImpl(`${url(id)}/test`, {
-          method: "POST",
-          headers: JSON_HEADERS,
-          body: JSON.stringify(language ? { language } : {}),
-        });
-        return testOutcome(res.status, await read(res));
-      } catch {
-        return { kind: "failed", reason: "generic" };
-      }
+      return (await testRecorded(id, language)).outcome;
     },
   };
 }

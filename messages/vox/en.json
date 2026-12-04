@@ -755,6 +755,8 @@
         "addPrice": "Extra agent: {price} per month, number included.",
         "addIncluded": "Number included.",
         "trial": "{max, plural, one {# agent} other {# agents}} during the trial. Activate your plan to add more.",
+        "resumeYours": "Resume your agent",
+        "seePlan": "See your plan",
         "max": "Up to {max, plural, one {# agent} other {# agents}} on your account.",
         "soon": "Adding agents opens soon.",
         "readOnly": "Your agents are read-only for now: their settings will open here.",
@@ -837,6 +839,7 @@
         "stepOf": "Step {n} of {total}",
         "stepCurrent": "current step",
         "stepDone": "done",
+        "stepNotDone": "not done yet",
         "steps": {
           "details": "Give the address",
           "test": "Test it",
@@ -914,6 +917,8 @@
         },
         "number": {
           "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
+          "country": "{phrase} ({prefix}) will be assigned to you.",
+          "countries": "{count, plural, one {Your number will be taken in this country: {list}.} other {Your number will be taken in one of these countries: {list}.}}",
           "offer": "Number offered",
           "another": "See another one",
           "take": "Take this number",
@@ -1030,7 +1035,8 @@
           "extraHint": "number included",
           "max": "Agents per account",
           "maxValue": "{max} at most",
-          "minutesPlan": "Minutes included with the plan"
+          "minutesPlan": "Minutes included with the plan",
+          "afterTrial": "After the trial"
         },
         "usage": {
           "title": "This period's usage",

@@ -25,16 +25,12 @@ import { NumberCopy } from "./NumberCopy";
 import { Pill } from "./Pill";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 
+import { voxDate } from "./vox-date";
+
 type T = ReturnType<typeof voxT>;
 
-/** A date as the account pages write it (the server's locale and the site's zone). */
-export function voxDate(iso: string, locale: VoxLocale): string {
-  return new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Europe/Paris",
-  }).format(new Date(iso));
-}
+/** A date as the account pages write it (./vox-date.ts: the locale and the site's zone). */
+export { voxDate };
 
 export function agentName(a: Pick<VoxAgent, "name">, t: T): string {
   return a.name.trim() === "" ? t("account.agents.defaultName") : a.name;

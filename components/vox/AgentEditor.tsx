@@ -45,6 +45,7 @@ import { ListenButton } from "./ListenButton";
 import { VoicePicker } from "./VoicePicker";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
+import { voxDate } from "./vox-date";
 
 export type AgentEditorProps = {
   locale: VoxLocale;
@@ -61,6 +62,16 @@ export type AgentEditorProps = {
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
+
+/**
+ * The "Dernier test" date: the server's text while the stored test is the one
+ * the page was rendered with; a test run here (or a mode change that cleared
+ * it) → the editor's stored lastTestAt, formatted the same way (no reload).
+ */
+export function lastTestRowText(renderedAt: string | null, renderedText: string | null, currentAt: string | null, locale: VoxLocale): string | null {
+  if (currentAt === renderedAt) return renderedText;
+  return currentAt ? voxDate(currentAt, locale) : null;
+}
 
 function statusKey(s: EditorStatus): string | null {
   if (!s) return null;
@@ -93,6 +104,7 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
   });
   const c = e.connector;
   const st = statusKey(e.status);
+  const lastTestShown = lastTestRowText(agent.lastTestAt, lastTestText, c.lastTestAt, locale);
   const number = agent.number ?? agent.mainNumber;
   const isolated = (n: string) => `⁦${formatPhone(n)}⁩`;
 
@@ -262,8 +274,8 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
         <PanelRow label={t("account.agent.lastTest")}>
           <div className="vx-editor__line">
             <span className="vx-editor__value">
-              {lastTestText && c.lastTestOk !== null
-                ? t(c.lastTestOk ? "account.agent.lastTestOk" : "account.agent.lastTestFailed", { when: lastTestText })
+              {lastTestShown && c.lastTestOk !== null
+                ? t(c.lastTestOk ? "account.agent.lastTestOk" : "account.agent.lastTestFailed", { when: lastTestShown })
                 : t("account.agent.noTest")}
             </span>
             {canWrite ? (
