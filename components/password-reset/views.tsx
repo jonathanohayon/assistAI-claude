@@ -36,9 +36,14 @@ export function ForgotPasswordView({ locale, minutes }: { locale: string; minute
   );
 }
 
-/** `path`: lib/password-reset/policy.ts RESET_PASSWORD_PATH.reception (the page's own public path). */
-export function ResetPasswordView({ locale, path }: { locale: string; path: string }) {
-  const t = useTranslations("PasswordReset.reset");
+/**
+ * `path`: lib/password-reset/policy.ts RESET_PASSWORD_PATH.reception (the page's own public path).
+ * `messages`: the locale's catalogue, read by the route. This route has NO locale segment, so a
+ * server-side useTranslations() would read next-intl's request config and fall back to fr (a he
+ * visitor got a French heading over a Hebrew form): the view translates with the locale it is given.
+ */
+export function ResetPasswordView({ locale, path, messages }: { locale: string; path: string; messages: Record<string, unknown> }) {
+  const t = createTranslator({ locale, messages, namespace: "PasswordReset.reset" } as Parameters<typeof createTranslator>[0]) as (key: string) => string;
   return (
     <AuthCard homeHref={`/${locale}`} title={t("title")} lede={t("lede")}>
       <ResetPasswordForm

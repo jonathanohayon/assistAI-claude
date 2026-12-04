@@ -1,3 +1,5 @@
+import { getMessages } from "next-intl/server";
+
 import { ResetPasswordView } from "@/components/password-reset/views";
 import { RESET_PASSWORD_PATH } from "@/lib/password-reset/policy";
 import { resolveRequestLocale } from "@/lib/request-locale";
@@ -11,5 +13,6 @@ import { resolveRequestLocale } from "@/lib/request-locale";
 // The token is in the URL fragment, read in the browser only
 // (components/password-reset/ResetPasswordForm.tsx).
 export default async function ReceptionResetPasswordPage() {
-  return <ResetPasswordView locale={await resolveRequestLocale()} path={RESET_PASSWORD_PATH.reception} />;
+  const locale = await resolveRequestLocale();
+  return <ResetPasswordView locale={locale} path={RESET_PASSWORD_PATH.reception} messages={await getMessages({ locale })} />;
 }
