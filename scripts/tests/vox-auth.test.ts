@@ -328,10 +328,11 @@ async function main() {
     // or Google) take the SAME redirect (the typed address, lower-cased), and
     // nobody is signed in.
     for (const outcome of [
+      { ok: true, next: "check_inbox", email: "new@example.test" },
       { ok: true, email: "new@example.test", userId: "u1" },
       { ok: false, error: "exists" },
       { ok: false, error: "exists_google" },
-    ] as SignupOutcome[]) {
+    ] as unknown as SignupOutcome[]) {
       const d = signupDeps(outcome);
       assert.equal(
         redirectTarget(await thrown(() => voxSignUp("en", fd({ email: "New@example.test", password: "mock-password" }), d.deps))),
@@ -349,7 +350,7 @@ async function main() {
     for (const outcome of [{ ok: false, error: "site_closed" }, { ok: false, error: "door_moved", redirect: "https://x.example.test" }] as SignupOutcome[]) {
       assert.equal((await voxSignUp("fr", fd({ email: "x@example.test", password: "p" }), signupDeps(outcome).deps)).error, "generic");
     }
-    const recep = signupDeps({ ok: true, email: "n@example.test", userId: "u" }, { site: "reception" });
+    const recep = signupDeps({ ok: true, next: "check_inbox", email: "n@example.test" }, { site: "reception" });
     assert.equal((await voxSignUp("fr", fd({ email: "n@example.test", password: "p" }), recep.deps)).error, "generic");
     assert.equal(recep.seen.length, 0, "no account created off the vox site");
   }

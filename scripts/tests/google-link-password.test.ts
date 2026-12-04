@@ -93,17 +93,17 @@ async function main() {
     assert.ok(!JSON.stringify(t.logs).includes("@"), "no email in clear in the events");
   }
 
-  // ── 3. Password sign-up on an existing account: refused, nothing written ─
-  for (const [label, existingHash, expected] of [
-    ["password account", hashP, "exists"],
-    ["Google-created / Google-linked account", "", "exists_google"],
+  // ── 3. Password sign-up on an existing account: the neutral answer, nothing written ─
+  for (const [label, existingHash] of [
+    ["password account", hashP],
+    ["Google-created / Google-linked account", ""],
   ] as const) {
     let hashed = 0;
     let provisioned = 0;
     const deps: SignupDeps = {
       consume: async () => ({ ok: true }) as never,
       site: async () => "reception",
-      findUser: async () => ({ passwordHash: existingHash }),
+      findUser: async () => ({ id: "u-existing", passwordHash: existingHash, emailVerified: true, locale: "en", olderThanCodeTtl: true }),
       hashPassword: async () => {
         hashed++;
         return "h";
@@ -112,13 +112,18 @@ async function main() {
         provisioned++;
         return { id: "new" };
       },
-      createCode: async () => ({ ok: true, code: "0000" }),
+      createCode: async () => ({ ok: true, code: "000000" }),
       send: async () => ({ ok: true }) as never,
+      ownsSomething: async () => false,
+      deleteUser: async () => assert.fail("never deleted"),
+      sendOwnerNotice: async () => ({ ok: true }),
+      alert: async () => {},
       log: async () => {},
+      defer: () => true,
     };
     const out = await signupWithEmail({ email: EMAIL, password: "another-pass-9", locale: "en", ip: "192.0.2.1" }, deps);
-    assert.deepEqual(out, { ok: false, error: expected }, `${label}: refused with today's code`);
-    assert.equal(hashed, 0, `${label}: no password hashed`);
+    assert.deepEqual(out, { ok: true, next: "check_inbox", email: EMAIL }, `${label}: the neutral answer`);
+    assert.equal(hashed, 1, `${label}: hashed once (same timing class as a new address)`);
     assert.equal(provisioned, 0, `${label}: no account created / overwritten`);
   }
 

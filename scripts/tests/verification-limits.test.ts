@@ -1,34 +1,54 @@
-// Caps on verification emails (resend route) and signups (server action):
-// lib/verification-limits/{policy,resend,signup}.ts. In-memory limiter built
-// on the real decision (decideRateLimit) with a fake clock; fake sender, so no
-// email is ever sent. The real-Postgres part is
-// scripts/tests/verification-limits-db.test.ts.
+// The neutral sign-up's caps and answers (lib/verification-limits/{policy,
+// issue,resend,signup}.ts): POST /api/auth/resend-code and the sign-up server
+// action. In-memory limiter built on the real decision (decideRateLimit) with
+// a fake clock; fake senders, so no e-mail is ever sent. Mock data only
+// (example.com). The real-Postgres part is scripts/tests/verification-limits-db.test.ts
+// and scripts/tests/neutral-signup-db.test.ts.
 // Run with:  npx tsx scripts/tests/verification-limits.test.ts
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+import type { LogEvent } from "../../lib/logger";
 import { decideRateLimit, type RateLimitLedger } from "../../lib/rate-limit-db-core";
+import { siteEmailDeps } from "../../lib/site-email";
 import {
+  CODES_ISSUED_BUCKET,
+  CODES_ISSUED_PER_ADDRESS_PER_DAY,
   limiterKey,
+  OWNER_NOTICE_BUCKET,
   RESEND_GLOBAL_PER_HOUR,
-  RESEND_PER_ADDRESS_PER_DAY,
+  RESEND_IP_BUCKET,
+  RESEND_PER_IP_PER_HOUR,
   SIGNUP_GLOBAL_PER_HOUR,
   SIGNUP_PER_IP_PER_HOUR,
+  signupAddressKey,
   VERIFICATION_ERRORS,
 } from "../../lib/verification-limits/policy";
-import { handleResendVerification, type ResendDeps } from "../../lib/verification-limits/resend";
-import { signupWithEmail, type SignupDeps } from "../../lib/verification-limits/signup";
+import { handleResendCode, type ResendDeps } from "../../lib/verification-limits/resend";
+import { signupWithEmail, unverifiedOwnerAlert, type SignupDeps, type SignupExisting } from "../../lib/verification-limits/signup";
 import { PATTERN } from "../tenant-bundle-match.mjs";
 
+// Never a real admin alert from this suite.
+const siteAlerts: string[] = [];
+siteEmailDeps.alert = async (a) => {
+  siteAlerts.push(a.key);
+  return true;
+};
+siteEmailDeps.log = () => {};
+
+const ENV = { AUTH_SECRET: "test-secret-for-the-neutral-signup-suite" };
 const SUPPLIER = new RegExp((PATTERN as RegExp).source, "i");
 const neutral = (body: unknown) => {
   const s = JSON.stringify(body);
   assert.doesNotMatch(s, SUPPLIER, s);
   assert.doesNotMatch(s, /resend|_API_KEY|process\.env|exception|provider/i, s);
 };
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
 
-function fakeLimiter() {
+/** One fake world shared by the sign-up and resend: limiter, code store (cooldown + gate), senders. */
+function world() {
   const ledgers = new Map<string, RateLimitLedger>();
   const clock = { now: 1_000_000_000 };
   const consume: ResendDeps["consume"] = async ({ bucket, accountId, windowMs, perAccount, global }) => {
@@ -36,346 +56,397 @@ function fakeLimiter() {
     ledgers.set(bucket, next);
     return result;
   };
-  return { ledgers, clock, consume };
+  const lastCodeAt = new Map<string, number>();
+  const codesSent: Array<{ to: string; code: string }> = [];
+  const notices: Array<{ to: string; googleOnly: boolean; locale: string | null }> = [];
+  const logs: LogEvent[] = [];
+  const queued: Array<() => Promise<void>> = [];
+  const state = { sendFails: false };
+  const createCode: ResendDeps["createCode"] = async (userId, options) => {
+    const last = lastCodeAt.get(userId);
+    if (!options.skipCooldown && last !== undefined && clock.now - last < MIN) return { ok: false, reason: "cooldown" };
+    if (options.gate && !(await options.gate())) return { ok: false, reason: "capped" };
+    lastCodeAt.set(userId, clock.now);
+    return { ok: true, code: "123456" };
+  };
+  const send: ResendDeps["send"] = async (to, code) => {
+    if (state.sendFails) return { ok: false, error: "provider said RESEND_API_KEY invalid" };
+    codesSent.push({ to, code });
+    return { ok: true };
+  };
+  const defer = (task: () => Promise<void>) => {
+    queued.push(task);
+    return true;
+  };
+  const flush = async () => {
+    while (queued.length) await queued.shift()!();
+  };
+  const log = async (ev: LogEvent) => {
+    logs.push(ev);
+  };
+  return { ledgers, clock, consume, createCode, send, codesSent, notices, logs, queued, flush, defer, log, state };
 }
-
-const MIN = 60_000;
-
-// Deferred work (deps.defer) is queued here and run by handle() after the
-// handler has answered, like after() does in production.
-const queued: Array<() => Promise<void>> = [];
-const queueDefer: ResendDeps["defer"] = (task) => {
-  queued.push(task);
-  return true;
-};
-async function flushDeferred() {
-  while (queued.length) await queued.shift()!();
-}
-async function handle(body: unknown, deps: ResendDeps) {
-  const r = await handleResendVerification(body, deps);
-  await flushDeferred();
-  return r;
-}
+type World = ReturnType<typeof world>;
 
 // ── Resend ────────────────────────────────────────────────────────────────
-function resendWorld(users: Record<string, { id: string; emailVerified: boolean }> = {}) {
-  const lim = fakeLimiter();
-  const sent: string[] = [];
-  const state = { sendFails: false, dbCooldown: false };
-  const deps: ResendDeps = {
-    consume: lim.consume,
-    site: async () => "reception",
-    findUser: async (email) => (users[email] ? { ...users[email], locale: "en" } : null),
-    createCode: async () => (state.dbCooldown ? { ok: false, reason: "cooldown", cooldownSeconds: 30 } : { ok: true, code: "1234" }),
-    send: async (to) => {
-      if (state.sendFails) return { ok: false, error: "provider said RESEND_API_KEY invalid" };
-      sent.push(to);
-      return { ok: true };
+function resendDeps(w: World, users: Record<string, { id: string; emailVerified: boolean }>): ResendDeps & { lookups: number } {
+  const d = {
+    lookups: 0,
+    consume: w.consume,
+    site: async () => "reception" as const,
+    findUser: async (email: string) => {
+      d.lookups++;
+      return users[email] ? { ...users[email], locale: "en" } : null;
     },
-    log: async () => {},
-    defer: queueDefer,
+    createCode: w.createCode,
+    send: w.send,
+    log: w.log,
+    defer: w.defer,
+    env: ENV,
   };
-  return { ...lim, sent, state, deps };
+  return d;
 }
-
-async function resendCases() {
-  const known = "known@example.com";
-  const w = resendWorld({ [known]: { id: "u1", emailVerified: false } });
-
-  // A normal resend: 200 { ok: true }, one email.
-  let r = await handle({ email: " Known@Example.com " }, w.deps);
-  assert.deepEqual([r.status, r.body], [200, { ok: true }]);
-  assert.deepEqual(w.sent, [known]);
-
-  // Cooldown still applies (60 s per address): 429 cooldown, nothing sent.
-  r = await handle({ email: known }, w.deps);
-  assert.equal(r.status, 429);
-  assert.equal(r.body.error, "cooldown");
-  assert.ok((r.body.cooldownSeconds as number) >= 1 && (r.body.cooldownSeconds as number) <= 60);
-  assert.equal(w.sent.length, 1);
-  // The DB cooldown (code < 60 s old, e.g. from signup) → uniform 200, nothing sent.
-  w.clock.now += MIN;
-  w.state.dbCooldown = true;
-  r = await handle({ email: known }, w.deps);
-  assert.deepEqual([r.status, r.body], [200, { ok: true }]);
-  assert.equal(w.sent.length, 1);
-  w.state.dbCooldown = false;
-
-  // 5 per day per address: sends 3, 4, 5 go through, the 6th is 429 rate_limited.
-  for (let i = 3; i <= RESEND_PER_ADDRESS_PER_DAY; i++) {
-    w.clock.now += MIN;
-    r = await handle({ email: known }, w.deps);
-    assert.equal(r.status, 200, `send #${i}`);
-  }
-  assert.equal(w.sent.length, RESEND_PER_ADDRESS_PER_DAY - 1);
-  w.clock.now += MIN;
-  r = await handle({ email: known }, w.deps);
-  assert.deepEqual([r.status, r.body], [429, { ok: false, error: "rate_limited" }]);
-  assert.ok(r.retryAfterSec && r.retryAfterSec > 3600, "frees up after a day, not an hour");
-  assert.equal(w.sent.length, RESEND_PER_ADDRESS_PER_DAY - 1, "nothing sent once over the limit");
-  // A day later the address frees up.
-  w.clock.now += 24 * 60 * MIN;
-  assert.equal((await handle({ email: known }, w.deps)).status, 200);
-
-  // No address in the limiter's stored rows: keys are sha256 hex.
-  for (const [bucket, ledger] of w.ledgers) {
-    for (const k of Object.keys(ledger)) {
-      assert.ok(k === "all" || /^[0-9a-f]{64}$/.test(k), `${bucket}: key ${k}`);
-      assert.ok(!k.includes("@") && !k.includes("known"));
-    }
-  }
-  assert.ok(w.ledgers.get("verif_resend_address")![limiterKey(known)]);
-  console.log("resend: per-address day cap, cooldown, stored keys passed");
+const IP = (ip = "203.0.113.7") => new Headers({ "x-real-ip": ip });
+async function resend(w: World, deps: ResendDeps, email: unknown, ip?: string) {
+  const r = await handleResendCode({ body: { email }, headers: IP(ip) }, deps);
+  await w.flush();
+  return r;
 }
+const OK200 = JSON.stringify([200, { ok: true }, null]);
+const bytes = (r: { status: number; body: unknown; retryAfterSec?: number }) => JSON.stringify([r.status, r.body, r.retryAfterSec ?? null]);
 
-async function resendGlobal() {
-  const w = resendWorld();
-  for (let i = 0; i < RESEND_GLOBAL_PER_HOUR; i++) {
-    const r = await handle({ email: `user${i}@example.com` }, w.deps);
-    assert.equal(r.status, 200, `address ${i}`);
-  }
-  const r = await handle({ email: "one-more@example.com" }, w.deps);
-  assert.deepEqual([r.status, r.body], [429, { ok: false, error: "rate_limited" }]);
-  assert.ok(r.retryAfterSec && r.retryAfterSec <= 3600);
-  // An hour later the ceiling frees up.
-  w.clock.now += 60 * MIN;
-  assert.equal((await handle({ email: "later@example.com" }, w.deps)).status, 200);
-  console.log("resend: global hourly ceiling passed");
-}
-
-async function resendNoExistenceLeak() {
-  // Same status + body for: unknown, unverified (sent), already verified, send failure.
+async function resendAlways200() {
   const users = {
     "unverified@example.com": { id: "u1", emailVerified: false },
     "verified@example.com": { id: "u2", emailVerified: true },
     "failing@example.com": { id: "u3", emailVerified: false },
   };
-  const w = resendWorld(users);
+  const w = world();
+  const d = resendDeps(w, users);
   const answers = [];
-  for (const email of ["nobody@example.com", "unverified@example.com", "verified@example.com"]) {
-    answers.push(await handle({ email }, w.deps));
+  for (const email of ["nobody@example.com", "unverified@example.com", "verified@example.com", "unverified@example.com" /* cooldown */]) {
+    answers.push(await resend(w, d, email));
   }
   w.state.sendFails = true;
-  answers.push(await handle({ email: "failing@example.com" }, w.deps));
-  for (const a of answers) {
-    assert.deepEqual([a.status, a.body, a.retryAfterSec], [200, { ok: true }, undefined]);
-  }
-  // Cooldown and day cap: same answer for an unknown and a known address.
-  w.state.sendFails = false;
-  const cdUnknown = await handle({ email: "nobody@example.com" }, w.deps);
-  const cdKnown = await handle({ email: "unverified@example.com" }, w.deps);
-  assert.equal(cdUnknown.status, 429);
-  assert.deepEqual(Object.keys(cdUnknown.body).sort(), Object.keys(cdKnown.body).sort());
-  assert.equal(cdUnknown.body.error, cdKnown.body.error);
-  for (let i = 0; i < RESEND_PER_ADDRESS_PER_DAY; i++) {
-    w.clock.now += MIN;
-    await handle({ email: "nobody@example.com" }, w.deps);
-    await handle({ email: "unverified@example.com" }, w.deps);
-  }
-  w.clock.now += MIN;
-  const capUnknown = await handle({ email: "nobody@example.com" }, w.deps);
-  const capKnown = await handle({ email: "unverified@example.com" }, w.deps);
-  assert.deepEqual([capUnknown.status, capUnknown.body], [429, { ok: false, error: "rate_limited" }]);
-  assert.deepEqual([capKnown.status, capKnown.body], [429, { ok: false, error: "rate_limited" }]);
-
-  // Invalid address → 400 invalid_email, and it counts nothing.
+  answers.push(await resend(w, d, "failing@example.com"));
+  // Malformed bodies: the same 200 (FE reads every non-429 as "sent").
   for (const body of [{}, { email: "" }, { email: "no-at-sign" }, { email: 42 }, null, "x"]) {
-    const r = await handle(body, w.deps);
-    assert.deepEqual([r.status, r.body], [400, { ok: false, error: "invalid_email" }]);
+    answers.push(await handleResendCode({ body, headers: IP() }, d));
   }
-  // Limiter down → fail closed, neutral.
-  const down = { ...w.deps, consume: async () => { throw new Error("connection refused DATABASE_URL"); } };
-  const r = await handle({ email: "x@example.com" }, down);
-  assert.deepEqual([r.status, r.body], [429, { ok: false, error: "rate_limited" }]);
-
-  for (const a of [...answers, cdUnknown, cdKnown, capUnknown, capKnown, r]) {
-    neutral(a.body);
-    if (a.body.error) assert.ok((VERIFICATION_ERRORS as readonly string[]).includes(a.body.error as string));
-  }
-  console.log("resend: no existence leak, neutral answers passed");
+  for (const a of answers) assert.equal(bytes(a), OK200);
+  assert.deepEqual(w.codesSent.map((c) => c.to), ["unverified@example.com"], "a code goes only to the unverified account, once (cooldown)");
+  console.log("ok resend: unknown / unverified / verified / cooldown / send failure / malformed → byte-identical 200");
 }
 
-async function resendConstantTime() {
+async function resendDailyCapSharedWithSignup() {
+  // The cap counts codes ISSUED on the address, whether by sign-up or resend.
+  const w = world();
+  const sd = signupDepsFor(w, {});
+  const out = await signupWithEmail({ email: "cap@example.com", password: "longenough", locale: "fr", ip: "198.51.100.1" }, sd);
+  await w.flush();
+  assert.equal(out.ok, true);
+  assert.equal(w.codesSent.length, 1, "the sign-up code counts as one");
+  const rd = resendDeps(w, { "cap@example.com": { id: sd.createdIds[0], emailVerified: false } });
+  for (let i = 2; i <= CODES_ISSUED_PER_ADDRESS_PER_DAY; i++) {
+    w.clock.now += MIN;
+    assert.equal(bytes(await resend(w, rd, "cap@example.com", `192.0.2.${i}`)), OK200);
+  }
+  assert.equal(w.codesSent.length, CODES_ISSUED_PER_ADDRESS_PER_DAY);
+  w.clock.now += MIN;
+  const over = await resend(w, rd, "cap@example.com", "192.0.2.77");
+  assert.equal(bytes(over), OK200, "cap hit → still 200");
+  assert.equal(w.codesSent.length, CODES_ISSUED_PER_ADDRESS_PER_DAY, "cap hit → nothing sent");
+  assert.ok(w.logs.some((l) => l.event === "verification_code_capped"));
+  // A day later it frees up.
+  w.clock.now += DAY;
+  await resend(w, rd, "cap@example.com", "192.0.2.78");
+  assert.equal(w.codesSent.length, CODES_ISSUED_PER_ADDRESS_PER_DAY + 1);
+  // The cap's key is an HMAC (base64url), never the address.
+  const keys = Object.keys(w.ledgers.get(CODES_ISSUED_BUCKET)!);
+  assert.deepEqual(keys, [signupAddressKey("reception", "cap@example.com", ENV)]);
+  for (const k of keys) assert.match(k, /^[A-Za-z0-9_-]{43}$/);
+  console.log("ok resend: ≤ 5 codes issued per address per day, counted on sign-up AND resend; 200 when capped");
+}
+
+async function resendPerIpFloodIsTheOnly429() {
+  const w = world();
+  const d = resendDeps(w, {});
+  for (let i = 0; i < RESEND_PER_IP_PER_HOUR; i++) assert.equal((await resend(w, d, `a${i}@example.com`, "198.51.100.5")).status, 200);
+  const r = await resend(w, d, "one-more@example.com", "198.51.100.5");
+  assert.deepEqual([r.status, r.body], [429, { ok: false, error: "rate_limited" }]);
+  assert.ok(r.retryAfterSec && r.retryAfterSec <= 3600);
+  assert.equal((await resend(w, d, "one-more@example.com", "198.51.100.6")).status, 200, "another IP is fine");
+  for (const k of Object.keys(w.ledgers.get(RESEND_IP_BUCKET)!)) assert.match(k, /^[0-9a-f]{64}$/);
+  assert.ok(w.ledgers.get(RESEND_IP_BUCKET)![limiterKey("198.51.100.5")]);
+  // Limiter down → fail closed (429), neutral.
+  const down = { ...d, consume: async () => { throw new Error("connection refused DATABASE_URL"); } };
+  const r2 = await handleResendCode({ body: { email: "x@example.com" }, headers: IP() }, down);
+  assert.deepEqual([r2.status, r2.body], [429, { ok: false, error: "rate_limited" }]);
+  for (const a of [r, r2]) {
+    neutral(a.body);
+    assert.ok((VERIFICATION_ERRORS as readonly string[]).includes(a.body.error as string));
+  }
+  console.log("ok resend: 429 only on a per-IP flood (or the limiter down)");
+}
+
+async function resendGlobalCeilingIsSilent() {
+  const w = world();
+  const users: Record<string, { id: string; emailVerified: boolean }> = {};
+  for (let i = 0; i <= RESEND_GLOBAL_PER_HOUR; i++) users[`g${i}@example.com`] = { id: `g${i}`, emailVerified: false };
+  const d = resendDeps(w, users);
+  for (let i = 0; i <= RESEND_GLOBAL_PER_HOUR; i++) {
+    assert.equal(bytes(await resend(w, d, `g${i}@example.com`, `10.0.${Math.floor(i / 200)}.${i % 200}`)), OK200);
+  }
+  assert.equal(w.codesSent.length, RESEND_GLOBAL_PER_HOUR, "over the hourly ceiling: 200, nothing sent");
+  console.log("ok resend: the route-wide ceiling answers 200 and sends nothing");
+}
+
+async function resendTiming() {
   const users = {
     "unverified@example.com": { id: "u1", emailVerified: false },
     "verified@example.com": { id: "u2", emailVerified: true },
   };
-
-  // The handler answers before a slow send completes (200 ms sender).
-  {
-    const w = resendWorld(users);
-    const pending: Promise<void>[] = [];
-    let sendsDone = 0;
-    w.deps.defer = (task) => {
-      pending.push(task());
-      return true;
-    };
-    w.deps.send = async () => {
-      await new Promise((res) => setTimeout(res, 200));
-      sendsDone++;
-      return { ok: true };
-    };
-    const t0 = performance.now();
-    const r = await handleResendVerification({ email: "unverified@example.com" }, w.deps);
-    const elapsed = performance.now() - t0;
-    assert.deepEqual([r.status, r.body], [200, { ok: true }]);
-    assert.equal(sendsDone, 0, "answered before the send finished");
-    assert.ok(elapsed < 50, `answered in ${elapsed.toFixed(1)} ms`);
-    await Promise.all(pending);
-    assert.equal(sendsDone, 1, "the deferred send still ran, once");
-  }
-
-  // Deterministic: a virtual clock charges each I/O its cost when called; the
-  // time on the clock when the handler answers is the same for every state.
   const COST = { consume: 1, findUser: 5, createCode: 100, send: 300, log: 1 };
   const answerTimes: Record<string, number> = {};
-  for (const state of ["unknown", "verified", "unverified", "db-cooldown", "send-error"] as const) {
-    const w = resendWorld(users);
-    const vclock = { t: 0 };
-    const charge = <A extends unknown[], R>(cost: number, f: (...a: A) => Promise<R>) =>
-      async (...a: A) => {
-        vclock.t += cost;
-        return f(...a);
-      };
-    w.state.dbCooldown = state === "db-cooldown";
-    w.state.sendFails = state === "send-error";
-    w.deps.consume = charge(COST.consume, w.deps.consume);
-    w.deps.findUser = charge(COST.findUser, w.deps.findUser);
-    w.deps.createCode = charge(COST.createCode, w.deps.createCode);
-    w.deps.send = charge(COST.send, w.deps.send);
-    w.deps.log = charge(COST.log, w.deps.log);
-    const email = state === "unknown" ? "nobody@example.com" : state === "verified" ? "verified@example.com" : "unverified@example.com";
-    const r = await handleResendVerification({ email }, w.deps);
-    assert.deepEqual([r.status, r.body], [200, { ok: true }], state);
-    answerTimes[state] = vclock.t;
-    await flushDeferred();
-    assert.equal(w.sent.length, state === "unverified" ? 1 : 0, `${state}: emails sent`);
+  for (const state of ["unknown", "verified", "unverified"] as const) {
+    const w = world();
+    const d = resendDeps(w, users);
+    const v = { t: 0 };
+    const charge = <A extends unknown[], R>(cost: number, f: (...a: A) => Promise<R>) => async (...a: A) => {
+      v.t += cost;
+      return f(...a);
+    };
+    d.consume = charge(COST.consume, d.consume);
+    d.findUser = charge(COST.findUser, d.findUser);
+    d.createCode = charge(COST.createCode, d.createCode);
+    d.send = charge(COST.send, d.send);
+    d.log = charge(COST.log, d.log);
+    const email = state === "unknown" ? "nobody@example.com" : `${state}@example.com`;
+    const r = await handleResendCode({ body: { email }, headers: IP() }, d);
+    assert.equal(bytes(r), OK200);
+    answerTimes[state] = v.t;
+    await w.flush();
+    assert.equal(w.codesSent.length, state === "unverified" ? 1 : 0);
   }
-  const distinct = new Set(Object.values(answerTimes));
-  assert.equal(distinct.size, 1, `same work before the answer: ${JSON.stringify(answerTimes)}`);
-  assert.equal([...distinct][0], 3 * COST.consume + COST.findUser, "limits + one lookup, nothing else");
-
-  // defer cannot schedule (outside a request) → the delivery runs inline, once.
-  {
-    const w = resendWorld(users);
-    w.deps.defer = () => false;
-    const r = await handleResendVerification({ email: "unverified@example.com" }, w.deps);
-    assert.deepEqual([r.status, r.body], [200, { ok: true }]);
-    assert.deepEqual(w.sent, ["unverified@example.com"]);
-  }
-
-  // A throwing deferred delivery never escapes, and its log carries no address.
-  {
-    const w = resendWorld(users);
-    const logs: string[] = [];
-    w.deps.log = async (ev) => {
-      logs.push(JSON.stringify(ev));
-    };
-    w.deps.createCode = async () => {
-      throw new Error("db down");
-    };
-    w.deps.send = async () => {
-      throw new Error("never reached");
-    };
-    const r = await handle({ email: "unverified@example.com" }, w.deps);
-    assert.deepEqual([r.status, r.body], [200, { ok: true }]);
-    assert.equal(logs.length, 1);
-    assert.doesNotMatch(logs[0], /@|unverified@/);
-    // A failing send: the error log has no address either.
-    const w2 = resendWorld(users);
-    const logs2: string[] = [];
-    w2.deps.log = async (ev) => {
-      logs2.push(JSON.stringify(ev));
-    };
-    w2.state.sendFails = true;
-    await handle({ email: "unverified@example.com" }, w2.deps);
-    assert.equal(logs2.length, 1);
-    assert.doesNotMatch(logs2[0], /@/);
-  }
-  console.log("resend: constant-time answer, deferred send passed");
+  assert.equal(new Set(Object.values(answerTimes)).size, 1, JSON.stringify(answerTimes));
+  assert.equal(Object.values(answerTimes)[0], COST.consume + COST.findUser, "the per-IP limit + one lookup, nothing else");
+  // No AUTH_SECRET → no address key → nothing sent, still 200.
+  const w = world();
+  const d = { ...resendDeps(w, users), env: {} };
+  assert.equal(bytes(await resend(w, d, "unverified@example.com")), OK200);
+  assert.equal(w.codesSent.length, 0);
+  assert.ok(w.logs.some((l) => l.event === "verification_code_no_key"));
+  console.log("ok resend: same work before the answer for every address; no key → nothing sent");
 }
 
-// ── Signup ────────────────────────────────────────────────────────────────
-function signupWorld(existing: Record<string, { passwordHash: string }> = {}) {
-  const lim = fakeLimiter();
-  const created: { email: string; locale: string }[] = [];
-  const sent: string[] = [];
-  const deps: SignupDeps = {
-    consume: lim.consume,
-    site: async () => "reception",
-    findUser: async (email) => existing[email] ?? (created.some((c) => c.email === email) ? { passwordHash: "h" } : null),
-    hashPassword: async (p) => `hash:${p.length}`,
-    provision: async ({ email, locale }) => {
-      created.push({ email, locale });
-      return { id: `u${created.length}` };
+// ── Sign-up ───────────────────────────────────────────────────────────────
+type Existing = Omit<SignupExisting, "id"> & { owns?: boolean };
+function signupDepsFor(w: World, existing: Record<string, Existing>) {
+  const accounts = new Map<string, SignupExisting & { owns: boolean }>();
+  let n = 0;
+  for (const [email, e] of Object.entries(existing)) accounts.set(email, { id: `old-${++n}`, owns: false, ...e });
+  const created: Array<{ email: string; id: string }> = [];
+  const deleted: string[] = [];
+  const alerts: string[] = [];
+  const counts = { hash: 0, lookups: 0 };
+  const d: SignupDeps & { created: typeof created; createdIds: string[]; deleted: string[]; alerts: string[]; counts: typeof counts } = {
+    created,
+    get createdIds() {
+      return created.map((c) => c.id);
     },
-    createCode: async () => ({ ok: true, code: "1234" }),
-    send: async (to) => {
-      sent.push(to);
+    deleted,
+    alerts,
+    counts,
+    consume: w.consume,
+    site: async () => "reception",
+    findUser: async (email) => {
+      counts.lookups++;
+      const a = accounts.get(email);
+      return a ? { id: a.id, passwordHash: a.passwordHash, emailVerified: a.emailVerified, locale: a.locale, olderThanCodeTtl: a.olderThanCodeTtl } : null;
+    },
+    hashPassword: async (p) => {
+      counts.hash++;
+      return `hash:${p.length}`;
+    },
+    provision: async ({ email, passwordHash }) => {
+      if (accounts.has(email)) throw Object.assign(new Error("duplicate"), { cause: { code: "23505" } });
+      const id = `new-${created.length + 1}`;
+      created.push({ email, id });
+      accounts.set(email, { id, passwordHash, emailVerified: false, locale: "fr", olderThanCodeTtl: false, owns: false });
+      return { id };
+    },
+    ownsSomething: async (id) => [...accounts.values()].some((a) => a.id === id && a.owns),
+    deleteUser: async (id) => {
+      deleted.push(id);
+      for (const [k, a] of accounts) if (a.id === id) accounts.delete(k);
+    },
+    createCode: w.createCode,
+    send: w.send,
+    sendOwnerNotice: async (to, locale, _site, googleOnly) => {
+      w.notices.push({ to, googleOnly, locale });
       return { ok: true };
     },
-    log: async () => {},
+    alert: async (a) => {
+      alerts.push(a.key);
+    },
+    log: w.log,
+    defer: w.defer,
+    env: ENV,
   };
-  return { ...lim, created, sent, deps };
+  return d;
 }
-const signup = (deps: SignupDeps, email: string, ip: string, password = "longenough") =>
-  signupWithEmail({ email, password, locale: "fr", ip }, deps);
+const doSignup = (d: SignupDeps, email: string, ip = "203.0.113.7", password = "longenough") =>
+  signupWithEmail({ email, password, locale: "fr", ip }, d);
 
-async function signupCases() {
-  // A normal signup is unchanged: one tenant, one email, ok.
-  const w = signupWorld({ "taken@example.com": { passwordHash: "x" }, "google@example.com": { passwordHash: "" } });
-  const ok = await signup(w.deps, " New@Example.com ", "203.0.113.7");
-  assert.deepEqual(ok, { ok: true, email: "new@example.com", userId: "u1" });
-  assert.deepEqual(w.created, [{ email: "new@example.com", locale: "fr" }]);
-  assert.deepEqual(w.sent, ["new@example.com"]);
-  // Existing outcomes unchanged.
-  assert.deepEqual(await signup(w.deps, "taken@example.com", "203.0.113.8"), { ok: false, error: "exists" });
-  assert.deepEqual(await signup(w.deps, "google@example.com", "203.0.113.8"), { ok: false, error: "exists_google" });
-  assert.deepEqual(await signup(w.deps, "bad", "203.0.113.8"), { ok: false, error: "invalid" });
-  assert.deepEqual(await signup(w.deps, "short@example.com", "203.0.113.8", "short"), { ok: false, error: "invalid" });
-  assert.equal(w.created.length, 1);
+const LAYOUTS: Record<string, Existing | null> = {
+  "new@example.com": null,
+  "verified@example.com": { passwordHash: "$2b$12$x", emailVerified: true, locale: "he", olderThanCodeTtl: true },
+  "google@example.com": { passwordHash: "", emailVerified: true, locale: "en", olderThanCodeTtl: true },
+  "young@example.com": { passwordHash: "$2b$12$y", emailVerified: false, locale: "fr", olderThanCodeTtl: false },
+  "old@example.com": { passwordHash: "$2b$12$z", emailVerified: false, locale: "fr", olderThanCodeTtl: true },
+  "owner@example.com": { passwordHash: "$2b$12$w", emailVerified: false, locale: "fr", olderThanCodeTtl: true, owns: true },
+};
+
+async function signupNeutral() {
+  const seen = new Map<string, string>();
+  for (const [email, layout] of Object.entries(LAYOUTS)) {
+    const w = world();
+    const d = signupDepsFor(w, layout ? { [email]: layout } : {});
+    const out = await doSignup(d, email);
+    // Nothing slow before the answer: the code / notice is still queued.
+    assert.equal(w.codesSent.length + w.notices.length, 0, `${email}: no mail before the answer`);
+    await w.flush();
+    seen.set(email, JSON.stringify(out));
+    assert.deepEqual(out, { ok: true, next: "check_inbox", email }, email);
+    assert.equal(d.counts.hash, 1, `${email}: exactly one password hash`);
+    switch (email) {
+      case "new@example.com":
+        assert.deepEqual(d.created.map((c) => c.email), [email]);
+        assert.deepEqual(w.codesSent.map((c) => c.to), [email]);
+        assert.equal(w.codesSent[0].code.length, 6);
+        break;
+      case "verified@example.com":
+      case "google@example.com":
+        assert.equal(d.created.length, 0, `${email}: no row`);
+        assert.equal(w.codesSent.length, 0, `${email}: no code`);
+        assert.deepEqual(w.notices, [{ to: email, googleOnly: email === "google@example.com", locale: layout!.locale }]);
+        break;
+      case "young@example.com":
+        assert.equal(d.created.length + d.deleted.length + w.codesSent.length + w.notices.length, 0, "left alone");
+        break;
+      case "old@example.com":
+        assert.deepEqual(d.deleted, ["old-1"], "the old unverified row is deleted");
+        assert.deepEqual(d.created.map((c) => c.email), [email], "and replaced");
+        assert.deepEqual(w.codesSent.map((c) => c.to), [email]);
+        break;
+      case "owner@example.com":
+        assert.equal(d.deleted.length + d.created.length + w.codesSent.length, 0, "an owner is never deleted");
+        assert.deepEqual(d.alerts, [unverifiedOwnerAlert("old-1").key], "one admin alert");
+        break;
+    }
+  }
+  assert.equal(new Set(seen.values()).size, new Set(Object.keys(LAYOUTS)).size, "one outcome per address (the address is in it)");
+  const shapes = new Set([...seen.entries()].map(([email, s]) => s.replace(email, "<email>")));
+  assert.equal(shapes.size, 1, `byte-identical but for the typed address: ${[...shapes].join(" | ")}`);
+  // Case / spaces: the outcome carries the normalised address.
+  const w = world();
+  assert.deepEqual(await doSignup(signupDepsFor(w, {}), "  New@Example.COM "), { ok: true, next: "check_inbox", email: "new@example.com" });
+  console.log("ok sign-up: new / verified / Google / unverified young / old / old-owner → the same outcome, one hash each");
+}
+
+async function signupOwnerNoticeOncePerDay() {
+  const w = world();
+  const d = signupDepsFor(w, { "verified@example.com": LAYOUTS["verified@example.com"]! });
+  for (let i = 0; i < 4; i++) {
+    await doSignup(d, "verified@example.com", `192.0.2.${i + 1}`);
+    await w.flush();
+  }
+  assert.equal(w.notices.length, 1, "at most one owner notice per address per day");
+  assert.ok(w.logs.some((l) => l.event === "signup_owner_notice_capped"));
+  w.clock.now += DAY;
+  await doSignup(d, "verified@example.com", "192.0.2.50");
+  await w.flush();
+  assert.equal(w.notices.length, 2, "the next day, one more");
+  for (const k of Object.keys(w.ledgers.get(OWNER_NOTICE_BUCKET)!)) {
+    assert.equal(k, signupAddressKey("reception", "verified@example.com", ENV));
+    assert.ok(!k.includes("@"));
+  }
+  // No AUTH_SECRET: no key, no notice (fail closed), same outcome.
+  const w2 = world();
+  const d2 = { ...signupDepsFor(w2, { "verified@example.com": LAYOUTS["verified@example.com"]! }), env: {} };
+  assert.deepEqual(await doSignup(d2, "verified@example.com"), { ok: true, next: "check_inbox", email: "verified@example.com" });
+  await w2.flush();
+  assert.equal(w2.notices.length, 0);
+  console.log("ok sign-up: the owner notice at most once per address per day (HMAC key)");
+}
+
+async function signupSenderCheckBeforeLookup() {
+  // Vox with no sender: a new and an existing address get the same answer,
+  // and the address is never looked up (no row, no notice).
+  for (const email of ["new@example.com", "verified@example.com"]) {
+    const w = world();
+    const d = signupDepsFor(w, { "verified@example.com": LAYOUTS["verified@example.com"]! });
+    d.site = async () => "vox";
+    d.senderReady = () => false;
+    const out = await doSignup(d, email);
+    await w.flush();
+    assert.deepEqual(out, { ok: false, error: "signup_unavailable" }, email);
+    assert.equal(d.counts.lookups, 0, `${email}: no lookup`);
+    assert.equal(d.counts.hash, 0);
+    assert.equal(d.created.length + w.notices.length + w.codesSent.length, 0);
+  }
+  assert.ok(siteAlerts.every((k) => k.startsWith("signup_sender_missing:vox:")) && siteAlerts.length === 2);
+  console.log("ok sign-up: the site-sender check runs before the account lookup (vox closed)");
+}
+
+async function signupCaps() {
+  assert.deepEqual(await doSignup(signupDepsFor(world(), {}), "bad"), { ok: false, error: "invalid" });
+  assert.deepEqual(await doSignup(signupDepsFor(world(), {}), "short@example.com", "1.2.3.4", "short"), { ok: false, error: "invalid" });
 
   // The 6th from one IP in an hour → refused: no tenant, no email.
-  const v = signupWorld();
-  for (let i = 0; i < SIGNUP_PER_IP_PER_HOUR; i++) {
-    assert.equal((await signup(v.deps, `ip${i}@example.com`, "198.51.100.1")).ok, true, `signup #${i + 1}`);
-  }
-  assert.deepEqual(await signup(v.deps, "sixth@example.com", "198.51.100.1"), { ok: false, error: "rate_limited" });
-  assert.equal(v.created.length, SIGNUP_PER_IP_PER_HOUR);
-  assert.equal(v.sent.length, SIGNUP_PER_IP_PER_HOUR);
-  assert.ok(!v.created.some((c) => c.email === "sixth@example.com"));
-  // Another IP is not affected; an hour later the first IP frees up.
-  assert.equal((await signup(v.deps, "other@example.com", "198.51.100.2")).ok, true);
+  const v = world();
+  const vd = signupDepsFor(v, {});
+  for (let i = 0; i < SIGNUP_PER_IP_PER_HOUR; i++) assert.equal((await doSignup(vd, `ip${i}@example.com`, "198.51.100.1")).ok, true);
+  assert.deepEqual(await doSignup(vd, "sixth@example.com", "198.51.100.1"), { ok: false, error: "rate_limited" });
+  await v.flush();
+  assert.equal(vd.created.length, SIGNUP_PER_IP_PER_HOUR);
+  assert.equal(v.codesSent.length, SIGNUP_PER_IP_PER_HOUR);
+  assert.equal((await doSignup(vd, "other@example.com", "198.51.100.2")).ok, true);
   v.clock.now += 60 * MIN;
-  assert.equal((await signup(v.deps, "sixth@example.com", "198.51.100.1")).ok, true);
-  // Stored keys: sha256 of the IP, never the IP.
-  for (const k of Object.keys(v.ledgers.get("signup")!)) {
-    assert.match(k, /^[0-9a-f]{64}$/);
-  }
-  assert.ok(v.ledgers.get("signup")![limiterKey("198.51.100.1")]);
+  assert.equal((await doSignup(vd, "sixth@example.com", "198.51.100.1")).ok, true);
+  for (const k of Object.keys(v.ledgers.get("signup")!)) assert.match(k, /^[0-9a-f]{64}$/);
 
-  // Global hourly ceiling → refused from a fresh IP.
-  const g = signupWorld();
-  for (let i = 0; i < SIGNUP_GLOBAL_PER_HOUR; i++) {
-    assert.equal((await signup(g.deps, `g${i}@example.com`, `192.0.2.${i}`)).ok, true);
-  }
-  assert.deepEqual(await signup(g.deps, "late@example.com", "192.0.2.250"), { ok: false, error: "rate_limited" });
-  assert.equal(g.created.length, SIGNUP_GLOBAL_PER_HOUR);
-  assert.equal(g.sent.length, SIGNUP_GLOBAL_PER_HOUR);
-
-  // Concurrency on one IP: 20 parallel → exactly 5 tenants (atomicity proven
-  // on real Postgres in verification-limits-db.test.ts).
-  const c = signupWorld();
-  const many = await Promise.all(Array.from({ length: 20 }, (_, i) => signup(c.deps, `p${i}@example.com`, "198.51.100.9")));
-  assert.equal(many.filter((o) => o.ok).length, SIGNUP_PER_IP_PER_HOUR);
-  assert.equal(c.created.length, SIGNUP_PER_IP_PER_HOUR);
+  // Global hourly ceiling.
+  const g = world();
+  const gd = signupDepsFor(g, {});
+  for (let i = 0; i < SIGNUP_GLOBAL_PER_HOUR; i++) assert.equal((await doSignup(gd, `g${i}@example.com`, `192.0.2.${i}`)).ok, true);
+  assert.deepEqual(await doSignup(gd, "late@example.com", "192.0.2.250"), { ok: false, error: "rate_limited" });
 
   // Limiter down → fail closed, nothing created.
-  const down = signupWorld();
-  down.deps.consume = async () => { throw new Error("db down"); };
-  assert.deepEqual(await signup(down.deps, "x@example.com", "198.51.100.3"), { ok: false, error: "rate_limited" });
+  const down = signupDepsFor(world(), {});
+  down.consume = async () => {
+    throw new Error("db down");
+  };
+  assert.deepEqual(await doSignup(down, "x@example.com", "198.51.100.3"), { ok: false, error: "rate_limited" });
   assert.equal(down.created.length, 0);
-  console.log("signup: per-IP cap, global ceiling, unchanged normal path passed");
+
+  // A concurrent sign-up of the same new address (unique violation) → the same neutral outcome.
+  const c = world();
+  const cd = signupDepsFor(c, {});
+  const realFind = cd.findUser;
+  let first = true;
+  cd.findUser = async (e, s) => {
+    if (first) {
+      first = false;
+      return null;
+    }
+    return realFind(e, s);
+  };
+  await doSignup(cd, "race@example.com", "198.51.100.10");
+  cd.findUser = async () => null; // the second request also saw no row
+  assert.deepEqual(await doSignup(cd, "race@example.com", "198.51.100.11"), { ok: true, next: "check_inbox", email: "race@example.com" });
+  assert.equal(cd.created.length, 1);
+  console.log("ok sign-up: invalid / per-IP / global / limiter down / concurrent same address");
 }
 
 // ── Static guards on the wiring ───────────────────────────────────────────
@@ -385,8 +456,8 @@ function wiring() {
   assert.match(page, /clientIp\(await headers\(\)\)/, "signup reads the client IP like the repo's other caps");
   assert.match(page, /signupWithEmail\(/);
   assert.doesNotMatch(page, /provisionTenant|sendVerificationEmail/, "signup only creates accounts through the capped path");
-  const route = code("app/api/auth/resend-verification/route.ts");
-  assert.match(route, /handleResendVerification\(body, resendDeps\)/);
+  const route = code("app/api/auth/resend-code/route.ts");
+  assert.match(route, /handleResendCode\(\{ body, headers: req\.headers \}, resendDeps\)/);
   assert.doesNotMatch(route, /sendVerificationEmail|createEmailVerification/);
   const deps = code("lib/verification-limits/deps.ts");
   assert.match(deps, /import \{ after \} from "next\/server"/);
@@ -397,15 +468,19 @@ function wiring() {
     assert.ok(m.VerifyEmail.resendRateLimited, `${l} VerifyEmail.resendRateLimited`);
   }
   assert.match(readFileSync("app/[locale]/signup/signup-content.tsx", "utf8"), /rate_limited: t\("errRateLimited"\)/);
-  console.log("wiring passed");
+  console.log("ok wiring");
 }
 
 async function main() {
-  await resendCases();
-  await resendGlobal();
-  await resendNoExistenceLeak();
-  await resendConstantTime();
-  await signupCases();
+  await resendAlways200();
+  await resendDailyCapSharedWithSignup();
+  await resendPerIpFloodIsTheOnly429();
+  await resendGlobalCeilingIsSilent();
+  await resendTiming();
+  await signupNeutral();
+  await signupOwnerNoticeOncePerDay();
+  await signupSenderCheckBeforeLookup();
+  await signupCaps();
   wiring();
   console.log("ALL VERIFICATION-LIMITS TESTS PASSED");
 }

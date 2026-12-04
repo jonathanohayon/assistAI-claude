@@ -44,7 +44,7 @@ assert.equal(withDoor("/fr/signup", "sales"), "/fr/signup?door=sales");
 console.log("door values: parseDoor, resolveDoor, URL helpers passed");
 
 // ── Sign-up redirects keep the door ───────────────────────────────────────
-const ERRORS: SignupError[] = ["invalid", "exists", "exists_google", "rate_limited"];
+const ERRORS: SignupError[] = ["invalid", "rate_limited", "site_closed", "signup_unavailable"];
 for (const locale of ["fr", "he", "en"]) {
   for (const error of ERRORS) {
     assert.equal(signupErrorPath(locale, error, "reception"), `/${locale}/signup?error=${error}`);
@@ -113,7 +113,13 @@ async function actionCases() {
   }
   // Neutral sign-up: a created account and an existing one (password or
   // Google) take the same check-inbox redirect; the door is stored, not shown.
-  for (const outcome of [{ ok: true, email: "new@example.com", userId: "u1" }, { ok: false, error: "exists" }, { ok: false, error: "exists_google" }] as SignupOutcome[]) {
+  // (Older shapes kept as strings: they must land on the same page too.)
+  for (const outcome of [
+    { ok: true, next: "check_inbox", email: "new@example.com" },
+    { ok: true, email: "new@example.com", userId: "u1" },
+    { ok: false, error: "exists" },
+    { ok: false, error: "exists_google" },
+  ] as unknown as SignupOutcome[]) {
     const w = world(outcome);
     assert.equal(await redirectOf(emailSignupAction(form("connect"), { locale: "fr", ip: "203.0.113.4" }, w.deps)), "/fr/verify-email?email=new%40example.com");
     assert.equal(w.seen[0].door, "connect");

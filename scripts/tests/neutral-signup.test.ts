@@ -82,10 +82,10 @@ async function settle(p: Promise<unknown>): Promise<string> {
 
 // What the BE answers for each kind of address (today's SignupOutcome, and
 // the confirmed post-BE shape). All of them must look the same.
-const NEW: SignupOutcome = { ok: true, email: "new@example.test", userId: "u-new" };
-const EXISTING: SignupOutcome = { ok: false, error: "exists" };
-const GOOGLE: SignupOutcome = { ok: false, error: "exists_google" };
-const AFTER_BE = { ok: true, next: "check_inbox", email: "new@example.test" } as unknown as SignupOutcome;
+const NEW = { ok: true, email: "new@example.test", userId: "u-new" } as unknown as SignupOutcome;
+const EXISTING = { ok: false, error: "exists" } as unknown as SignupOutcome;
+const GOOGLE = { ok: false, error: "exists_google" } as unknown as SignupOutcome;
+const AFTER_BE: SignupOutcome = { ok: true, next: "check_inbox", email: "new@example.test" };
 const CASES: [string, SignupOutcome][] = [
   ["new", NEW],
   ["existing", EXISTING],
@@ -345,7 +345,12 @@ async function main() {
         provision: async () => (provisioned++, { id: "u" }),
         createCode: async () => ({ ok: false }),
         send: async () => ({ ok: true }),
+        ownsSomething: async () => false,
+        deleteUser: async () => {},
+        sendOwnerNotice: async () => ({ ok: true }),
+        alert: async () => {},
         log: async () => {},
+        defer: () => false,
       },
     );
     assert.deepEqual(outcome, { ok: false, error: "signup_unavailable" }, "vox without its sender: refused");
@@ -404,7 +409,11 @@ async function main() {
   };
   assert.notDeepEqual(await resendNeutral(leakyResend), [], "mutant: a 'not sent' resend answer is caught");
   // (f) a hard-coded code length / links on the wrong site.
-  assert.throws(() => codeField('<input name="code" maxLength="4" minLength="4" pattern="[0-9]{4}" inputMode="numeric" autoComplete="one-time-code" dir="ltr">', CODE_LENGTH === 4 ? 6 : 4), "mutant: a code length that is not CODE_LENGTH is caught");
+  {
+    const wrong = (CODE_LENGTH as number) === 4 ? 6 : 4;
+    const field = `<input name="code" maxLength="${wrong}" minLength="${wrong}" pattern="[0-9]{${wrong}}" inputMode="numeric" autoComplete="one-time-code" dir="ltr">`;
+    assert.throws(() => codeField(field, CODE_LENGTH), "mutant: a code length that is not CODE_LENGTH is caught");
+  }
   assert.notEqual(checkInboxLinks("vox", "fr").signIn, SIGN_IN_PATH.reception("fr"), "mutant guard: vox never links reception's sign-in");
   assert.equal(emailFromQuery(["a@example.test"]), "", "an array is never a pre-fill");
   console.log("  ✓ 8. mutants: old action, leaky vox action, per-reason verify, site in body, leaky resend, hard-coded length — each caught");
