@@ -554,7 +554,7 @@
       },
       "signature": {
         "body": "The <c>{header}</c> header carries the HMAC-SHA256 of the raw body, in lowercase hexadecimal, computed with the agent's signing secret. Compute it over the bytes received, before any <c>JSON.parse</c>: a re-encoded body does not give the same value. Compare in constant time and refuse the request if the value differs.",
-        "only": "The signature is only sent when a secret is set.",
+        "only": "The signature is only sent when a secret is set (always the case for an agent created on Vox Tamara).",
         "secretTitle": "The signing secret",
         "secret": "Each agent has its own secret, created with the agent. Its value is shown once, at creation: copy it then. After that, the agent's page only says \"Set\". If you lost it, regenerate it: a new secret is shown once, and the old one stops working.",
         "headerLabel": "Header name",

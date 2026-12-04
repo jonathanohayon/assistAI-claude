@@ -608,12 +608,12 @@ async function main() {
   const MUST: Record<VoxLocale, Record<string, string>> = {
     fr: {
       idempotent: "La même requête signée peut arriver deux fois (une nouvelle tentative si la connexion a été coupée) : traitez-la de façon idempotente sur call_id + turn_id.",
-      "signature-only": "La signature n'est envoyée que si un secret est défini.",
+      "signature-only": "La signature n'est envoyée que si un secret est défini (c'est toujours le cas pour un agent créé sur Vox Tamara).",
       "legacy-field": "Le champ historique reply est encore accepté si answer est absent.",
     },
     en: {
       idempotent: "The same signed request can arrive twice (a retry if the connection was cut): handle it idempotently on call_id + turn_id.",
-      "signature-only": "The signature is only sent when a secret is set.",
+      "signature-only": "The signature is only sent when a secret is set (always the case for an agent created on Vox Tamara).",
       "legacy-field": "The legacy reply field is still accepted if answer is absent.",
     },
   };

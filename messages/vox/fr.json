@@ -554,7 +554,7 @@
       },
       "signature": {
         "body": "L'en-tête <c>{header}</c> porte le HMAC-SHA256 du corps brut, en hexadécimal minuscule, calculé avec le secret de signature de l'agent. Calculez-le sur les octets reçus, avant tout <c>JSON.parse</c> : un corps réencodé ne donne pas la même valeur. Comparez en temps constant et refusez la requête si la valeur diffère.",
-        "only": "La signature n'est envoyée que si un secret est défini.",
+        "only": "La signature n'est envoyée que si un secret est défini (c'est toujours le cas pour un agent créé sur Vox Tamara).",
         "secretTitle": "Le secret de signature",
         "secret": "Chaque agent a son propre secret, créé avec l'agent. Sa valeur n'est affichée qu'une fois, à la création : copiez-la à ce moment-là. Ensuite, la fiche de l'agent indique seulement « Défini ». Si vous l'avez perdue, régénérez-la : un nouveau secret s'affiche une fois, et l'ancien cesse de valoir.",
         "headerLabel": "Nom de l'en-tête",
