@@ -74,6 +74,8 @@ const CASES = {
   noConversation: withReason("no_conversation"),
   /** No server reason (an older server, or a refused call before the field): the transcript decides. */
   emptyTranscript: detail({ ...empty }),
+  /** The server's reason alone decides (call_skipped_empty), whatever turns were stored. */
+  skippedWithTurns: detail({ summary: "", hasSummary: false, emptyReason: "no_conversation" }),
   missing: detail({ summary: "", hasSummary: false }),
   pending: detail({ summary: "", hasSummary: false }),
   summary: detail(),
@@ -88,6 +90,7 @@ test("the rule: the five cases, in order, with the 2-minute boundary", () => {
   assert.equal(summarySlot(CASES.noConversation, OLD), "no_conversation");
   assert.equal(summarySlot(CASES.emptyTranscript, NOW_RECENT), "no_conversation");
   assert.equal(summarySlot(CASES.emptyTranscript, OLD), "no_conversation");
+  assert.equal(summarySlot(CASES.skippedWithTurns, NOW_RECENT), "no_conversation");
   // An unreadable stored transcript is still a conversation.
   assert.equal(summarySlot(detail({ ...empty, transcriptRaw: '{"x":1}' }), NOW_RECENT), "pending");
   assert.equal(summarySlot(CASES.pending, at(0)), "pending");
@@ -146,6 +149,7 @@ for (const l of RECEPTION) {
       assert.ok(!text(html).includes(R(l).noTranscript), "no conversation said twice");
       assert.ok(!text(html).includes(R(l).conversationTitle), "no empty conversation block");
     }
+    assert.ok(text(receptionDetail(l, CASES.skippedWithTurns, NOW_RECENT)).includes(R(l).summaryNoConversation));
     // The unavailable call keeps "no conversation saved": a different fact from the assistant's.
     assert.ok(u.includes(R(l).noTranscript));
     const missing = receptionDetail(l, CASES.missing, OLD);
@@ -198,8 +202,8 @@ for (const l of VOX) {
     const u = slot(CASES.unavailable);
     assert.match(u, /<p class="vx-note" data-summary-slot="unavailable">/);
     assert.ok(text(u).includes(V(l).unavailable));
-    for (const d of [CASES.noConversation, CASES.emptyTranscript]) {
-      const s = slot(d, OLD);
+    for (const d of [CASES.noConversation, CASES.emptyTranscript, CASES.skippedWithTurns]) {
+      const s = slot(d, NOW_RECENT);
       assert.match(s, /data-summary-slot="no_conversation"/);
       assert.ok(text(s).includes(V(l).noConversation));
     }
@@ -213,7 +217,7 @@ for (const l of VOX) {
 // ── Across surfaces ──────────────────────────────────────────────────────
 function everyRender(): string[] {
   const out: string[] = [];
-  const reasons: CallDetailResponse[] = [CASES.unavailable, CASES.noConversation, CASES.emptyTranscript];
+  const reasons: CallDetailResponse[] = [CASES.unavailable, CASES.noConversation, CASES.emptyTranscript, CASES.skippedWithTurns];
   for (const l of RECEPTION)
     for (const d of reasons)
       for (const now of [NOW_RECENT, OLD]) out.push(receptionDetail(l, d, now), receptionRow(l, d, now));
