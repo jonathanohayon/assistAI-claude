@@ -142,11 +142,12 @@ async function main() {
   assert.match(auth, /authorize: \(creds, request\) => credentialsAuthorize\(creds, credentialsDeps, request\)/, "auth.ts delegates to credentialsAuthorize");
   assert.doesNotMatch(auth, /bcrypt\.compare\(password, user\.passwordHash\)/, "no second inline compare left in auth.ts");
   const g = readFileSync("lib/auth/google-sign-in.ts", "utf8");
-  assert.match(
-    g,
-    /\.set\(\{ emailVerified: true, passwordHash: "" \}\)\s*\.where\(and\(eq\(users\.id, existing\.id\), eq\(users\.emailVerified, false\)\)\)/,
-    "the link verifies and clears the hash in one update, only while unverified",
-  );
+  // #536: the link goes through THE verification (lib/auth/signup-setup.ts
+  // verifyAccount: one transaction, the hash cleared, only while unverified,
+  // the seed reset); its behaviour is proven in neutral-signup-db / google-link-password-db.
+  assert.match(g, /if \(!existing\.emailVerified\) \{[\s\S]*?await verifyAccount\(existing\.id, site, ""\);/, "an unverified row is verified through verifyAccount, password cleared");
+  const setupSrc = readFileSync("lib/auth/signup-setup.ts", "utf8");
+  assert.match(setupSrc, /WHERE id = \$\{userId\} AND site = \$\{site\} AND email_verified = false\s*FOR UPDATE/, "only while unverified, row locked");
   const ev = g.slice(g.indexOf('event: "google_link_cleared_password"'));
   const call = ev.slice(0, ev.indexOf("});"));
   assert.ok(call.length > 0, "the event exists");

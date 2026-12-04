@@ -182,7 +182,7 @@ async function main() {
     // (it does automatically: the check is at read time) and add it here.
     const ROLES: Record<string, "writer" | "reader"> = {
       "app/api/dashboard/set-password/route.ts": "writer", // set / change (current password asked)
-      "lib/auth/google-sign-in.ts": "writer", // #457: Google link clears it on an unverified account
+      "lib/auth/google-sign-in.ts": "reader", // #457 / #536: the link clears it through signup-setup.ts verifyAccount (unverified only)
       "lib/auth/provision-tenant.ts": "writer", // INSERT of a new account (no older session)
       "lib/db/seed.ts": "writer", // dev seed: admin password reset
       "scripts/migrate.mjs": "writer", // startup: ADMIN_PASSWORD rotation of the admin

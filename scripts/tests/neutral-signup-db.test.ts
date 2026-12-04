@@ -380,6 +380,43 @@ async function main() {
     assert.equal(Number((await rows(sql`SELECT count(*)::int AS n FROM email_verifications WHERE user_id = ${g.id}`))[0].n), 0, "no code");
     assert.equal(await signupAlerts(g.id), 1, "its alert at birth (it is verified)");
     console.log("ok 8. Google sign-up: verified, no code, no password step");
+
+    // 8b. A Google LINK on an old UNVERIFIED row IS a verification: the same reset.
+    const old = await insertUser("g-link-old@example.com", { verified: false, hash: strangerHash, daysOld: 9 });
+    await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '2 days', display_name = 'Mock Co', developer_mode = true,
+      subscription_status = 'trial_paused' WHERE id = ${old}`);
+    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions) VALUES (${old}, 'tampered', 'tampered')`);
+    await db.execute(sql`INSERT INTO account_product_trials (user_id, product, started_at, ends_at, minutes_included)
+      VALUES (${old}, 'sales', now() - interval '9 days', now() - interval '2 days', 30)`);
+    assert.equal(await signupAlerts(old), 0);
+    const login = { get: () => undefined, delete: () => {} };
+    assert.equal(await googleSignIn({ account: { provider: "google" }, profile: { email: "g-link-old@example.com", name: "G" } }, login, { site: async () => "reception" }), true);
+    const l = await userOf("g-link-old@example.com");
+    const [lt] = await rows(sql`SELECT round(extract(epoch from (trial_ends_at - now())) / 86400)::int AS days FROM users WHERE id = ${old}`);
+    assert.equal(Number(lt.days), 14, "a FULL trial from today");
+    assert.deepEqual([l.email_verified, l.password_hash, l.display_name, l.developer_mode, l.subscription_status], [true, "", "", false, "trialing"], "verified, no password, the seed row");
+    const [lc] = await rows(sql`SELECT instructions, greeting_instructions FROM agent_configs WHERE user_id = ${old}`);
+    const lseed = await agentConfigSeed("reception", TRIAL_PLAN_KEY, String(l.locale));
+    assert.deepEqual([lc.instructions, lc.greeting_instructions], [lseed.instructions, lseed.greetingInstructions], "the seed config");
+    assert.equal(Number((await rows(sql`SELECT count(*)::int AS n FROM account_product_trials WHERE user_id = ${old} AND ends_at < now()`))[0].n), 0, "no stale per-product trial");
+    assert.equal(await signupAlerts(old), 1, "exactly one alert, now");
+    // A second Google login: nothing reset again, no second alert.
+    const afterFirst = JSON.stringify(await userOf("g-link-old@example.com"));
+    await googleSignIn({ account: { provider: "google" }, profile: { email: "g-link-old@example.com", name: "G" } }, login, { site: async () => "reception" });
+    assert.equal(JSON.stringify(await userOf("g-link-old@example.com")), afterFirst);
+    assert.equal(await signupAlerts(old), 1);
+
+    // 8c. An already VERIFIED row linking Google: nothing reset, no alert.
+    const vrow = await insertUser("g-link-verified@example.com", { verified: true, hash: strangerHash, daysOld: 9 });
+    await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '2 days', display_name = 'Kept Co' WHERE id = ${vrow}`);
+    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions) VALUES (${vrow}, 'kept', 'kept')`);
+    const vBefore = JSON.stringify(await userOf("g-link-verified@example.com"));
+    const cBefore = JSON.stringify(await rows(sql`SELECT * FROM agent_configs WHERE user_id = ${vrow}`));
+    assert.equal(await googleSignIn({ account: { provider: "google" }, profile: { email: "g-link-verified@example.com", name: "G" } }, login, { site: async () => "reception" }), true);
+    assert.equal(JSON.stringify(await userOf("g-link-verified@example.com")), vBefore, "byte-identical row");
+    assert.equal(JSON.stringify(await rows(sql`SELECT * FROM agent_configs WHERE user_id = ${vrow}`)), cBefore, "config untouched");
+    assert.equal(await signupAlerts(vrow), 0, "no alert");
+    console.log("ok 8b. a Google link on a 9-day-old unverified row: full trial from today, seed, one alert; a verified row: byte-identical, no alert");
   }
 
   // ── 9. The one-time session token ───────────────────────────────────────

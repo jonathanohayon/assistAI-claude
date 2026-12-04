@@ -77,8 +77,11 @@ async function main() {
   const after = await userRow("victim@example.com");
   assert.equal(after.email_verified, true, "verified");
   assert.equal(after.password_hash, "", "password hash cleared (no-password sentinel)");
-  const rest = (r: Row) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "password_hash" && k !== "email_verified"));
-  assert.deepEqual(rest(after), rest(before), "nothing else in the row changed");
+  // #536: the link IS the verification: the row is reset to its sign-up seed
+  // (proven in neutral-signup-db); its identity is untouched.
+  const ident = (r: Row) => [r.id, r.email, r.site, r.locale, r.door, String(r.created_at)];
+  assert.deepEqual(ident(after), ident(before), "id / email / site / locale / door / created_at unchanged");
+  assert.equal(after.subscription_status, "trialing");
   assert.equal(await login("victim@example.com", P), null, "credentials sign-in with P refused");
   const [ev] = await rows(sql`SELECT * FROM events WHERE event = 'google_link_cleared_password'`);
   assert.ok(ev, "event logged");

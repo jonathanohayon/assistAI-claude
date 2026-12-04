@@ -88,6 +88,81 @@ export interface Activated {
  * generic refusal: malformed, unknown, used, expired, another site's, or an
  * account no longer unverified on this site. Nothing is written then.
  */
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * THE verification of an account (one code path for every way in: the
+ * password step, a Google link). Inside the caller's transaction: locks the
+ * account, which must be UNVERIFIED on `site`, sets `passwordHash` and
+ * email_verified = true, resets the users row to its sign-up seed (trial clock
+ * from now), agent_configs to the seed and the per-product trials from now.
+ * null = no such unverified account (nothing written). The "New trial
+ * signup" alert is the caller's, AFTER its commit (alertActivated).
+ */
+export async function verifyAccountInTx(
+  tx: Tx,
+  userId: string,
+  site: Site,
+  passwordHash: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Activated | null> {
+  const [row] = rowsOf(
+    (await tx.execute(sql`
+      SELECT id, email, locale, door FROM users
+       WHERE id = ${userId} AND site = ${site} AND email_verified = false
+       FOR UPDATE
+    `)) as Rows,
+  ) as { id: string; email: string; locale: string | null; door: string | null }[];
+  if (!row) return null;
+
+  const now = new Date();
+  const trialEndsAt = signupTrialEndsAt(site, now);
+  const locale = row.locale ?? "fr";
+  const door: Door | null = row.door === "reception" || row.door === "sales" || row.door === "connect" ? row.door : null;
+  await tx
+    .update(users)
+    .set({
+      ...seedReset(),
+      passwordHash,
+      emailVerified: true,
+      displayName: "",
+      role: "user",
+      subscriptionStatus: "trialing",
+      subscriptionPlan: TRIAL_PLAN_KEY,
+      trialEndsAt,
+      products: signupProductsFor(site),
+      ...(site === "leads" ? { door: "sales" as const } : {}),
+    })
+    .where(sql`${users.id} = ${row.id}`);
+
+  // agent_configs back to the seed, the per-product trials from now.
+  await tx.delete(agentConfigs).where(sql`${agentConfigs.userId} = ${row.id}`);
+  await tx.insert(agentConfigs).values({ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale)) });
+  await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${row.id}`);
+  for (const product of signupTrialProducts(site, door, env)) {
+    const w = productTrialWindow(now, product);
+    await tx.insert(accountProductTrials).values({ userId: row.id, product, startedAt: w.startedAt, endsAt: w.endsAt, minutesIncluded: w.minutesIncluded });
+  }
+  return { id: row.id, email: row.email, site, locale, trialEndsAt };
+}
+
+/** The "New trial signup" alert of a just-verified account (after the commit). */
+export async function alertActivated(a: Activated): Promise<void> {
+  await alertNewTrialSignup({ id: a.id, email: a.email, plan: TRIAL_PLAN_KEY, locale: a.locale, trialEndsAt: a.trialEndsAt, site: a.site });
+}
+
+/** verifyAccountInTx in its own transaction, then its alert. A Google link's path (passwordHash ""). */
+export async function verifyAccount(
+  userId: string,
+  site: Site,
+  passwordHash: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Activated | null> {
+  const a = await db.transaction((tx) => verifyAccountInTx(tx, userId, site, passwordHash, env));
+  if (a) await alertActivated(a);
+  return a;
+}
+
 export async function activateWithSetup(
   setup: unknown,
   site: Site,
@@ -111,51 +186,15 @@ export async function activateWithSetup(
       if (!claimed) throw REFUSED;
       const v = JSON.parse(claimed.value) as { u?: unknown; s?: unknown };
       if (typeof v.u !== "string" || !isSite(v.s) || v.s !== site) throw REFUSED;
-      const [row] = rowsOf(
-        (await tx.execute(sql`
-          SELECT id, email, locale, door FROM users
-           WHERE id = ${v.u} AND site = ${site} AND email_verified = false
-           FOR UPDATE
-        `)) as Rows,
-      ) as { id: string; email: string; locale: string | null; door: string | null }[];
-      if (!row) throw REFUSED;
-
-      const now = new Date();
-      const trialEndsAt = signupTrialEndsAt(site, now);
-      const locale = row.locale ?? "fr";
-      const door: Door | null = row.door === "reception" || row.door === "sales" || row.door === "connect" ? row.door : null;
-      await tx
-        .update(users)
-        .set({
-          ...seedReset(),
-          passwordHash,
-          emailVerified: true,
-          displayName: "",
-          role: "user",
-          subscriptionStatus: "trialing",
-          subscriptionPlan: TRIAL_PLAN_KEY,
-          trialEndsAt,
-          products: signupProductsFor(site),
-          ...(site === "leads" ? { door: "sales" as const } : {}),
-        })
-        .where(sql`${users.id} = ${row.id}`);
-
-      // agent_configs back to the seed, the per-product trials from now.
-      await tx.delete(agentConfigs).where(sql`${agentConfigs.userId} = ${row.id}`);
-      await tx.insert(agentConfigs).values({ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale)) });
-      await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${row.id}`);
-      for (const product of signupTrialProducts(site, door, env)) {
-        const w = productTrialWindow(now, product);
-        await tx.insert(accountProductTrials).values({ userId: row.id, product, startedAt: w.startedAt, endsAt: w.endsAt, minutesIncluded: w.minutesIncluded });
-      }
-      activated = { id: row.id, email: row.email, site, locale, trialEndsAt };
+      activated = await verifyAccountInTx(tx, v.u, site, passwordHash, env);
+      if (!activated) throw REFUSED;
     });
   } catch (e) {
     if (e === REFUSED) return null;
     throw e;
   }
   const a = activated as Activated | null;
-  if (a) await alertNewTrialSignup({ id: a.id, email: a.email, plan: TRIAL_PLAN_KEY, locale: a.locale, trialEndsAt: a.trialEndsAt, site: a.site });
+  if (a) await alertActivated(a);
   return a;
 }
 

@@ -3,10 +3,10 @@
 // is by VERIFIED email (Google's email_verified). The cookie store is injected
 // so the DB suite drives it without a request scope (Google is never called).
 
-import { and, eq } from "drizzle-orm";
 
 import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { signInPath, signUpPath } from "@/lib/auth/sign-in-path";
+import { verifyAccount } from "@/lib/auth/signup-setup";
 import { siteAuthAvailable } from "@/lib/auth/site-auth";
 import { provisionTenant } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
@@ -102,11 +102,14 @@ export async function googleSignIn(
       // password, refused by credentials sign-in). The owner can set a new one
       // from settings (/api/dashboard/set-password). A VERIFIED account keeps
       // its password: it was set by the party who proved the inbox.
+      // #536 (VP): a Google link IS a verification, and the account's real
+      // life starts there: the SAME code path as the password step
+      // (lib/auth/signup-setup.ts verifyAccount), in one transaction: verified,
+      // the password cleared, the row / agent_configs / per-product trials
+      // back to the sign-up seed with the trial clock from now; then the one
+      // "New trial signup" alert. A VERIFIED account is never reset.
       const hadPassword = existing.passwordHash !== "";
-      await db
-        .update(users)
-        .set({ emailVerified: true, passwordHash: "" })
-        .where(and(eq(users.id, existing.id), eq(users.emailVerified, false)));
+      await verifyAccount(existing.id, site, "");
       if (hadPassword) {
         await logEvent({
           source: "auth",
