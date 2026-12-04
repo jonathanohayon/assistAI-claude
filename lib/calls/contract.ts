@@ -43,7 +43,18 @@ export interface CallLine {
   /** A non-empty summary exists. */
   hasSummary: boolean;
   direction: TextDirection;
+  /**
+   * Why the call has no conversation to show. ABSENT for a normal call (the
+   * payload of a normal call is unchanged):
+   * - "unavailable": the call ended on the refusal message (the voice
+   *   assistant was momentarily unavailable). Never names a supplier.
+   * - "no_conversation": nothing was said (the web skipped the recap for an
+   *   empty transcript, or no transcript and no summary were stored).
+   */
+  emptyReason?: CallEmptyReason;
 }
+
+export type CallEmptyReason = "unavailable" | "no_conversation";
 
 /** The three figures of the period (inbound listed calls only). */
 export interface CallFigures {

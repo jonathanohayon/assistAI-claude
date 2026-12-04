@@ -28,6 +28,7 @@ import { createHash } from "node:crypto";
 import { callTypeFromEvents, type CallType } from "@/lib/call-type";
 import type {
   CallAction,
+  CallEmptyReason,
   CallFigures,
   CallLine,
   CallOutcome,
@@ -44,8 +45,13 @@ export const RECAP_EVENTS = [
   "whatsapp_failed_client",
   "whatsapp_failed_owner",
 ] as const;
-/** Every event name the Calls page reads (actions + outcome). */
-export const CALL_PAGE_EVENTS: readonly string[] = [...TOOL_EVENTS, ...RECAP_EVENTS];
+/** Events that only tell WHY a call is empty (lib emptyReasonOf). Their
+ *  metadata is never read: the refusal one names the supplier. */
+export const REFUSAL_PLAYED_EVENT = "provider_refusal_message_played";
+export const SKIPPED_EMPTY_EVENT = "call_skipped_empty";
+export const EMPTY_REASON_EVENTS = [REFUSAL_PLAYED_EVENT, SKIPPED_EMPTY_EVENT] as const;
+/** Every event name the Calls page reads (actions + outcome + empty reason). */
+export const CALL_PAGE_EVENTS: readonly string[] = [...TOOL_EVENTS, ...RECAP_EVENTS, ...EMPTY_REASON_EVENTS];
 
 const WINDOW_BEFORE_MS = 30_000;
 const WINDOW_AFTER_MS = 5_000;
@@ -234,7 +240,29 @@ export function toLine(row: CallRow, events: JoinEvent[], contactName: string | 
     hasTranscript: texts.length > 0,
     hasSummary: summary !== "",
     direction: textDirection(summary ? [summary, ...texts] : texts),
+    ...emptyReasonField(events, texts.length > 0, summary !== ""),
   };
+}
+
+/**
+ * Why a call is empty, from event NAMES only (no metadata) and the stored
+ * row; null for a normal call. The refusal message wins over everything.
+ */
+export function emptyReasonOf(
+  events: Array<Pick<JoinEvent, "event">>,
+  hasTranscript: boolean,
+  hasSummary: boolean,
+): CallEmptyReason | null {
+  if (events.some((e) => e.event === REFUSAL_PLAYED_EVENT)) return "unavailable";
+  if (events.some((e) => e.event === SKIPPED_EMPTY_EVENT)) return "no_conversation";
+  if (!hasTranscript && !hasSummary) return "no_conversation";
+  return null;
+}
+
+/** `{ emptyReason }`, or {} for a normal call (the key is then absent). */
+function emptyReasonField(events: JoinEvent[], hasTranscript: boolean, hasSummary: boolean): { emptyReason?: CallEmptyReason } {
+  const reason = emptyReasonOf(events, hasTranscript, hasSummary);
+  return reason ? { emptyReason: reason } : {};
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
