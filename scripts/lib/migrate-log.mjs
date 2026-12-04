@@ -14,10 +14,15 @@
 
 import { readFileSync } from "node:fs";
 
+import { notAppliedMigrations } from "../../lib/migration-drift.mjs";
+
 export const MIGRATIONS_TABLE = "drizzle.__drizzle_migrations";
 
 // Test seam (scripts/tests/migrate-log-db.test.ts): makes the log fail at the
-// named phase ("before" or "after"). Ignored when NODE_ENV=production.
+// named phase ("before" or "after"). Ignored when NODE_ENV=production (a
+// no-op, not a throw): a startup script must never crash a deploy on a stray
+// test env var, and no real fault breaks only the logging (the migrator reads
+// the same journal and the same table), so the suite needs this seam.
 function testFault(phase) {
   if (process.env.NODE_ENV === "production") return;
   if (process.env.MIGRATE_LOG_TEST_FAULT === phase) {
@@ -63,4 +68,11 @@ export function migrationLogLines(journal, before, after) {
     lines.push(`[migrate] up to date (last: ${last ? last.tag : "none"})`);
   }
   return lines;
+}
+
+/** One WARNING line per journal entry drizzle has not applied (its silent skip), after migrate(). */
+export function notAppliedLines(journal, after) {
+  return notAppliedMigrations(journal, after).map(
+    (e) => `[migrate] WARNING not applied: ${e.tag} (when ${new Date(e.when).toISOString()})`,
+  );
 }

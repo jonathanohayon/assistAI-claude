@@ -2,7 +2,8 @@
 // "[migrate] applied <tag> (when <ISO>)" line per newly applied migration, in
 // journal order, or "[migrate] up to date (last: <tag>)", then "[migrate] ok".
 // The log is fail-open: an error in it prints one "[migrate] log unavailable"
-// line and the migration still succeeds with exit 0.
+// line and the migration still succeeds with exit 0. A journal entry drizzle
+// did not apply (its silent skip) prints "[migrate] WARNING not applied".
 //
 // The pure checks always run. The DB checks need a THROWAWAY Postgres, so in
 // a plain `npm test` they skip. Run them with:
@@ -16,7 +17,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 
 import { clockEnv } from "../lib/test-clock-env.mjs";
-import { migrationLogLines } from "../lib/migrate-log.mjs";
+import { migrationLogLines, notAppliedLines } from "../lib/migrate-log.mjs";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 type Entry = { tag: string; when: number };
@@ -45,6 +46,10 @@ const appliedLine = (e: Entry) => `[migrate] applied ${e.tag} (when ${new Date(e
   assert.deepEqual(migrationLogLines(j, new Set(), new Set(["9999"])), [
     "[migrate] log unavailable: 1 new bookkeeping row(s) match no journal entry",
   ]);
+  assert.deepEqual(notAppliedLines(j, new Set(["1000", "3000"])), [
+    "[migrate] WARNING not applied: 0001_b (when 1970-01-01T00:00:02.000Z)",
+  ]);
+  assert.deepEqual(notAppliedLines(j, all), []);
   const script = readFileSync(join(ROOT, "scripts/migrate.mjs"), "utf8");
   assert.match(script, /console\.log\("\[migrate\] ok"\)/, "the « [migrate] ok » line is kept");
   console.log("migrate-log: pure checks passed");
@@ -160,6 +165,33 @@ async function main() {
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(migrateLines(r.lines), [`[migrate] up to date (last: ${LAST.tag})`, "[migrate] ok"]);
     console.log("  4b the seam is ignored under NODE_ENV=production");
+  }
+
+  // 6. drizzle's silent skip: a temp copy of drizzle/ with one more entry whose
+  //    `when` is OLDER than the last applied. drizzle skips it without an
+  //    error; the log names it in a WARNING line, exit 0.
+  {
+    const stale: Entry = { tag: "9999_mock_stale_probe", when: JOURNAL[0].when - 1000 };
+    const m = join(WORK, "stale");
+    rmSync(m, { recursive: true, force: true });
+    mkdirSync(join(m, "drizzle/meta"), { recursive: true });
+    for (const e of JOURNAL) copyFileSync(join(ROOT, `drizzle/${e.tag}.sql`), join(m, `drizzle/${e.tag}.sql`));
+    writeFileSync(join(m, `drizzle/${stale.tag}.sql`), "CREATE TABLE mock_stale_probe (x int);");
+    writeFileSync(join(m, "drizzle/meta/_journal.json"), JSON.stringify({ ...JOURNAL_RAW, entries: [...JOURNAL, stale] }, null, 2));
+    const r = runMigrate("fresh", {}, m);
+    assert.equal(r.status, 0, r.stderr);
+    const lines = migrateLines(r.lines);
+    assert.deepEqual(lines, [
+      `[migrate] up to date (last: ${stale.tag})`,
+      `[migrate] WARNING not applied: ${stale.tag} (when ${new Date(stale.when).toISOString()})`,
+      "[migrate] ok",
+    ]);
+    const sql = postgres(dbUrl("fresh"), { max: 1 });
+    const [{ t }] = await sql<{ t: string | null }[]>`select to_regclass('public.mock_stale_probe')::text as t`;
+    await sql.end();
+    assert.equal(t, null, "drizzle really skipped it");
+    assert.deepEqual(await bookkeeping("fresh"), whens(JOURNAL));
+    print("6 stale-when entry", lines);
   }
 
   // The migration's own failure path is unchanged: exit 1, « failed », no « ok ».

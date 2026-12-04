@@ -16,7 +16,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 
-import { migrationLogLines, readAppliedMillis, readJournal } from "./lib/migrate-log.mjs";
+import { migrationLogLines, notAppliedLines, readAppliedMillis, readJournal } from "./lib/migrate-log.mjs";
 import { NEUTRAL_FR_GREETING, NEUTRAL_FR_INSTRUCTIONS } from "./neutral-persona-fr.mjs";
 
 const url = process.env.DATABASE_URL;
@@ -39,13 +39,15 @@ try {
 }
 try {
   await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
-  if (appliedBefore) {
-    try {
-      const after = await readAppliedMillis(client, "after");
-      for (const line of migrationLogLines(readJournal(MIGRATIONS_FOLDER), appliedBefore, after)) console.log(line);
-    } catch (e) {
-      logUnavailable(e);
-    }
+  try {
+    const after = await readAppliedMillis(client, "after");
+    const journal = readJournal(MIGRATIONS_FOLDER);
+    if (appliedBefore) for (const line of migrationLogLines(journal, appliedBefore, after)) console.log(line);
+    // drizzle's silent skip (lib/migration-drift.mjs); the monitor cron
+    // raises the critical alert (lib/migration-monitor.ts).
+    for (const line of notAppliedLines(journal, after)) console.log(line);
+  } catch (e) {
+    logUnavailable(e);
   }
   console.log("[migrate] ok");
 } catch (e) {
