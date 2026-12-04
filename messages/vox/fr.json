@@ -1018,6 +1018,7 @@
           "state": "État",
           "trial": "Essai gratuit",
           "trialLeft": "Il vous reste {days, plural, one {# jour} other {# jours}} et {minutes, plural, one {# minute} other {# minutes}} d'appel.",
+          "numberReleased": "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
           "trialEnds": "Fin de l'essai",
           "trialOver": "Essai terminé",
           "active": "Offre active",

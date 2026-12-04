@@ -28,7 +28,7 @@ import { loadVoxBilling, type VoxBillingData, type VoxBillingDeps } from "./bill
 
 type T = ReturnType<typeof voxT>;
 
-function PlanPanel({ plan, locale, t }: { plan: VoxPlanState; locale: VoxLocale; t: T }) {
+function PlanPanel({ plan, numberReleased, locale, t }: { plan: VoxPlanState; numberReleased: boolean; locale: VoxLocale; t: T }) {
   const B = "account.billing.plan";
   const state = {
     trial: t(`${B}.trial`),
@@ -49,6 +49,13 @@ function PlanPanel({ plan, locale, t }: { plan: VoxPlanState; locale: VoxLocale;
       {plan.kind === "trial" ? (
         <p className="vx-note vx-billing__trial" data-trial-left>
           {t(`${B}.trialLeft`, { days: plan.daysLeft, minutes: plan.minutesLeft })}
+        </p>
+      ) : null}
+      {/* VP 04/12: the paused trial's agent number was released at the pause
+          (billing-source numberReleasedAtPause, true only then). */}
+      {numberReleased === true ? (
+        <p className="vx-note" data-number-released>
+          {t(`${B}.numberReleased`)}
         </p>
       ) : null}
     </div>
@@ -200,7 +207,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
       <AccountNav locale={l} current="billing" />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          <PlanPanel plan={data.plan} locale={l} t={t} />
+          <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} t={t} />
           <IncludedPanel data={data} locale={l} t={t} />
           <UsagePanel data={data} locale={l} t={t} />
           <AgentPrices data={data} locale={l} t={t} />
