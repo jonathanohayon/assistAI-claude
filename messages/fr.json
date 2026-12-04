@@ -571,8 +571,7 @@
     "alreadyRegisteredTitle": "Vous avez déjà un compte",
     "alreadyRegisteredBody": "Un compte existe déjà avec cet email Google. Connectez-vous pour continuer.",
     "alreadyRegisteredOk": "Compris",
-    "backHome": "← Retour",
-    "useGoogleNotice": "Ce compte utilise la connexion Google. Cliquez sur « Continuer avec Google » ci-dessous."
+    "backHome": "← Retour"
   },
   "VerifyEmail": {
     "title": "Vérifiez votre email",

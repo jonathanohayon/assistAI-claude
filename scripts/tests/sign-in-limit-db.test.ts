@@ -199,6 +199,13 @@ async function pure() {
     const unknown = await post(fake({ user: null }).deps, "nobody@example.com", P);
     assert.equal(wrong, "302 http://localhost/login?error=CredentialsSignin&code=credentials");
     assert.equal(unknown, wrong, "unknown address = wrong password, byte for byte");
+    // A Google-only address (no password): exactly what a wrong password gets.
+    const g = fake({ user: { id: "g1", email: "google@example.com", passwordHash: "" } });
+    const w = fake({});
+    const googleOnly = await post(g.deps, "google@example.com", P);
+    assert.equal(googleOnly, await post(w.deps, OWNER_EMAIL, "wrong"), "Google-only address = wrong password, byte for byte");
+    assert.equal(g.calls.filter((c) => c === "compare").length, 1, "Google-only: one compare");
+    assert.equal(w.calls.filter((c) => c === "compare").length, 1, "wrong password: one compare");
     const limitedKnown = await post(fake({ reserve: "limited" }).deps, OWNER_EMAIL, P);
     const limitedUnknown = await post(fake({ user: null, reserve: "limited" }).deps, "nobody@example.com", P);
     const down = await post(fake({ reserve: "throw" }).deps, OWNER_EMAIL, P);
