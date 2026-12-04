@@ -202,10 +202,10 @@ async function main() {
     });
   }
 
-  // The worker's CALL values (repo assistAI-claude-agent, main c69543e,
-  // checked 2026-11-29). Not importable from web: pinned here by value, each
+  // The worker's CALL values (repo assistAI-claude-agent, main f347e59,
+  // checked 2026-12-04). Not importable from web: pinned here by value, each
   // with its worker file:line.
-  await test("worker values the page shows (main c69543e)", () => {
+  await test("worker values the page shows (main f347e59)", () => {
     // src/brain-mode.ts:44 CLIENT_AGENT_VOICE_BUDGET_MS = TURN_BUDGET_MS; src/agent-webhook.ts:29 TURN_BUDGET_MS = 2000
     assert.equal(WORKER_VOICE_BUDGET_MS, 2000);
     // src/client-agent.ts:33 CLIENT_AGENT_HISTORY_TURNS = 6 (history.slice(-6) at :75)

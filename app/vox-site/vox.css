@@ -190,6 +190,8 @@
   --vx-origin-start: left;
   /* 44 px touch floor (v1 decision 12) */
   --vx-hit: 44px;
+  /* V9: the billing page's column (panels and tables read as one sheet). [proposed] */
+  --vx-measure-billing: 48rem;
 }
 :root:dir(rtl) {
   --vx-origin-start: right;
@@ -1085,6 +1087,14 @@
   .vx-spec td.vx-spec__m {
     padding-inline-end: 0;
   }
+  /* a meta column of sentences (the help page's test outcomes): wraps, in the text face */
+  .vx-spec .vx-spec__m--prose {
+    white-space: normal;
+    width: 38%;
+    font-family: var(--vx-font-text);
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body);
+  }
   .vx-spec__fixed {
     color: var(--vx-danger);
     font-weight: var(--vx-weight-semibold);
@@ -1132,6 +1142,12 @@
       grid-column: -2;
       padding-block-start: 3px;
       width: auto;
+    }
+    .vx-spec .vx-spec__m--prose {
+      grid-row: auto;
+      grid-column: 1 / -1;
+      margin-block-start: 6px;
+      padding-block-start: 0;
     }
   }
 
@@ -2220,6 +2236,15 @@
     color: var(--vx-on-surface);
     border-block-end-color: var(--vx-accent);
   }
+  /* V9: four tabs on a phone (390 px wrapped « Paramètres » to a 2nd line):
+     a 2×2 grid under 28rem, every tab a full 44 px target, the rule kept. */
+  @media (max-width: 27.999rem) {
+    .vx-accnav ul {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 16px;
+    }
+  }
   .vx-calls__period ul {
     display: flex;
     flex-wrap: wrap;
@@ -2492,6 +2517,19 @@
 
   /* ── V5: the customer space, "Mes agents" + one agent's settings ─────────
      C2 .app .agents / .agent / .panel, in C3 tokens. Logical properties only. */
+  /* V9: the billing page, a column of the kit's panels, tables and notes. */
+  .vx-billing {
+    display: grid;
+    gap: var(--vx-space-8);
+    max-width: var(--vx-measure-billing);
+  }
+  .vx-billing__trial,
+  .vx-billing__overage {
+    margin-block-start: var(--vx-space-3);
+  }
+  .vx-billing__activate {
+    margin-block-start: 0;
+  }
   .vx-account__wrap {
     padding-block-end: 72px;
   }
@@ -3424,5 +3462,46 @@
       grid-column: 9 / 13;
       margin-block-start: 0;
     }
+  }
+
+  /* ── V8: "/compte/parametres", the account's settings ───────────────────
+     Tokens only (no literal size, weight, line-height or border): white
+     panels, the kit's fields at the editor's width, 44 px language links.
+     56rem / 34rem are layout max-widths (the V5 editor's), not type values. */
+  .vx-settings {
+    display: grid;
+    gap: var(--vx-space-4);
+    max-width: 56rem;
+  }
+  .vx-settings .vx-panel {
+    background: var(--vx-surface-raised);
+  }
+  .vx-settings__stack {
+    display: grid;
+    gap: var(--vx-space-4);
+  }
+  .vx-settings .vx-input {
+    width: 100%;
+    max-width: 34rem;
+  }
+  .vx-settings__value {
+    overflow-wrap: anywhere;
+  }
+  .vx-settings__langs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--vx-space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-settings__langs .vx-lnk {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
+  .vx-settings__langs .vx-lnk[aria-current] {
+    text-decoration: none;
+    color: var(--vx-on-surface);
   }
 }

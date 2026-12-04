@@ -43,6 +43,7 @@ import { fireSafely } from "@/lib/agent/fire-safely";
 import { hasOwnerChannelSafely } from "@/lib/owner-channel";
 import { accountSite } from "@/lib/site-url";
 import { calendarPlacesField } from "@/lib/booking-hours-config";
+import { timeZoneField } from "@/lib/account-timezone";
 import { connectorAlertLabel } from "@/lib/connectors/alert-name";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connectors/route-load";
@@ -586,6 +587,11 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
       business: tenant.config.business,
       alert: fx.alertAdmins,
     }),
+    // G2: the account's time zone (IANA) for the worker's per-call context,
+    // ONLY when the account has one stored; absent when NULL (= Asia/Jerusalem,
+    // the payload byte-identical). An invalid stored value → Asia/Jerusalem +
+    // one admin alert per account per day.
+    ...timeZoneField(tenant.user, fx.alertAdmins),
     updatedAt,
     // Template per-call avec placeholders {date_fr}, {iso_date}, {time},
     // {caller_hint_block} substitués côté worker à chaque appel.

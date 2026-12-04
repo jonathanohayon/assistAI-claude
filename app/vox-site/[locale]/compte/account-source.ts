@@ -75,7 +75,7 @@ export async function requireVoxAccount(locale: VoxLocale, deps: Pick<VoxAccount
   return id;
 }
 
-export type VoxAccountData = { userId: string; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
+export type VoxAccountData = { userId: string; isAdmin: boolean; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
@@ -83,5 +83,5 @@ export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): P
   const [page, isAdmin] = await Promise.all([deps.loadPage(userId), deps.isAdmin()]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
-  return { userId, access, page, view: voxAgentsView(page, access) };
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access) };
 }

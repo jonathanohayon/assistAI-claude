@@ -6,7 +6,7 @@ import { Hero } from "@/components/vox/skin";
 
 import { requireVox } from "./guard";
 import { loadVoxPricing } from "./pricing-source";
-import { voxPageMetadata } from "./page-metadata";
+import { voxPublicPageMetadata } from "./page-metadata";
 
 // J1: the vox landing in the F4 look (mockup vox-F4.html). Promise first:
 // the hero (the phone scene), § La réunion (being built, said so), § the
@@ -22,7 +22,7 @@ import { voxPageMetadata } from "./page-metadata";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPageMetadata(t("meta.title"), t("meta.description"));
+  return voxPublicPageMetadata(t("meta.title"), t("meta.description"));
 }
 
 export default async function VoxHome({ params }: { params: Promise<{ locale: string }> }) {

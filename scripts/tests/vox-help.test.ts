@@ -12,7 +12,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
@@ -31,9 +31,14 @@ import {
   voxHelpFacts,
   voxRawBody,
   voxServerText,
+  voxVerifyNodeText,
+  voxVerifyPythonText,
   type VoxHelpFacts,
 } from "../../app/vox-site/[locale]/aide/help-contract";
-import { VOX_CONTRACT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { VOX_APOLOGY_LINES, VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { EXAMPLE_TEST_MS, TEST_OUTCOMES, formatTestSeconds, testOutcomeId, testResultMessage } from "../../components/vox/test-result";
+import { TEST_REASONS, testOutcome } from "../../lib/connectors/client/connector-requests";
+import { SafeUrlError } from "../../lib/net/safe-url";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
@@ -52,7 +57,9 @@ import {
   runClientAgentTest,
   type TestFetch,
 } from "../../lib/tools/client-agent-test";
+import { CLIENT_AGENT_BUDGET_MS } from "../../lib/tools/client-agent-budgets";
 import { CLIENT_AGENT_MODES } from "../../lib/tools/contract";
+import { EDITABLE_HOLD } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReturnType<typeof createElement>;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -108,7 +115,13 @@ function contractOffenders(html: string, locale: VoxLocale, f: VoxHelpFacts): st
   need("links to /fonctionnement", [VOX_ANCHORS.modes, VOX_ANCHORS.contract, VOX_ANCHORS.timing].every((a) => html.includes(`href="/${locale}${VOX_PATHS.how}#${a}"`)));
   for (const m of f.modes) need(`mode ${m}`, html.includes(`data-mode="${m}"`));
   need("test question", t.includes(f.testQuestions[locale]));
+  // V10: the legacy response field, and the Hebrew caller's language.
+  need(`legacy field ${f.legacyResponseField}`, /data-fact="legacy-field"[^>]*>[\s\S]*?<\/p>/.exec(html)?.[0].includes(`>${f.legacyResponseField}</code>`) === true);
+  need(`hebrew ${f.hebrewLanguage}`, new RegExp(`>${f.hebrewLanguage}</code> ?(si l.appelant|if the caller)`).test(html) && f.languages.includes(f.hebrewLanguage));
   need("rate", t.includes(`${f.testRate.count} tests`) && t.includes(`${f.testRate.minutes} minutes`));
+  // V10: the holding line's words, one row per call language.
+  need("hold lines", JSON.stringify([...html.matchAll(/data-hold-language="([^"]+)"/g)].map((m) => m[1])) === JSON.stringify([...f.languages]));
+  for (const l of f.languages) need(`hold line ${l}`, html.includes(`data-hold-line="${l}">${f.holdLines[l]}</bdi>`));
   return out;
 }
 
@@ -159,8 +172,11 @@ async function main() {
     assert.equal(voxHelpFacts.header, CLIENT_AGENT_SIGNATURE_HEADER);
     assert.equal(voxHelpFacts.userAgent, CLIENT_AGENT_USER_AGENT);
     assert.deepEqual(voxHelpFacts.fields, CLIENT_AGENT_REQUEST_FIELDS);
-    assert.equal(voxHelpFacts.leadBudgetMs, CLIENT_AGENT_TEST_BUDGET_MS);
-    assert.equal(voxHelpFacts.voiceBudgetMs, WORKER_VOICE_BUDGET_MS);
+    // #528: the ONE per-mode budget file; the old exports are the same numbers.
+    assert.equal(voxHelpFacts.leadBudgetMs, CLIENT_AGENT_BUDGET_MS.lead);
+    assert.equal(voxHelpFacts.voiceBudgetMs, CLIENT_AGENT_BUDGET_MS.voice);
+    assert.equal(CLIENT_AGENT_TEST_BUDGET_MS, CLIENT_AGENT_BUDGET_MS.lead);
+    assert.equal(WORKER_VOICE_BUDGET_MS, CLIENT_AGENT_BUDGET_MS.voice);
     assert.equal(voxHelpFacts.historyTurns, WORKER_HISTORY_TURNS);
     assert.equal(voxHelpFacts.maxKb * 1024, CLIENT_AGENT_TEST_MAX_BYTES);
     assert.deepEqual(voxHelpFacts.ports, ALLOWED_PORTS);
@@ -203,6 +219,11 @@ async function main() {
     assert.equal(hasAnswer(Buffer.from(JSON.stringify({ [RESPONSE_FIELD]: "  " }))), false, "empty = failure");
     assert.equal(hasAnswer(Buffer.from(JSON.stringify({ text: "x" }))), false);
     assert.equal(hasAnswer(Buffer.from("not json")), false);
+    // The legacy field (help.response.legacy): read only when the answer field is absent.
+    assert.equal(voxHelpFacts.legacyResponseField, "reply");
+    assert.equal(hasAnswer(Buffer.from(JSON.stringify({ [voxHelpFacts.legacyResponseField]: "x" }))), true, "legacy accepted");
+    assert.equal(hasAnswer(Buffer.from(JSON.stringify({ [voxHelpFacts.legacyResponseField]: "  " }))), false);
+    assert.equal(hasAnswer(Buffer.from(JSON.stringify({ [RESPONSE_FIELD]: "", [voxHelpFacts.legacyResponseField]: "x" }))), false, "a string answer wins, even empty");
   });
 
   await test("history items: the keys and roles of the real request type", () => {
@@ -232,7 +253,7 @@ async function main() {
     assert.ok(m, "the route's limiter line");
     assert.deepEqual({ count: Number(m![1]), minutes: Number(m![2]) }, TEST_RATE_LIMIT);
     // The test signs with the agent's secret (lib/connectors/write.ts testConnector).
-    assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang \}\)/);
+    assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang, mode \}\)/);
   });
 
   // ── 2. Copy: parity, no retyped constant, real names only ──────────────────
@@ -249,6 +270,7 @@ async function main() {
     "Content-Type: application/json",
     "{header}",
     "{field}",
+    "{legacy}",
     "User-Agent: {ua}",
   ]);
   await test("fr/en parity and shape of the help copy", () => {
@@ -301,7 +323,11 @@ async function main() {
     await test(`${l}: only the contract's limits as durations; mock values only`, () => {
       const t = text(render(l));
       const secs = new Set([...t.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((m) => m[0]));
-      assert.deepEqual([...secs].sort(), [formatSeconds(l, VOX_HOLD_MS), formatSeconds(l, WORKER_VOICE_BUDGET_MS), formatSeconds(l, CLIENT_AGENT_TEST_BUDGET_MS)].sort());
+      // + the test's EXAMPLE time (help.test.pass / the ok row), shown as an example.
+      assert.deepEqual(
+        [...secs].sort(),
+        [formatSeconds(l, VOX_HOLD_MS), formatSeconds(l, CLIENT_AGENT_BUDGET_MS.voice), formatSeconds(l, CLIENT_AGENT_BUDGET_MS.lead), formatTestSeconds(EXAMPLE_TEST_MS, l)!].sort(),
+      );
       assert.doesNotMatch(t, /\d\s?ms\b/);
       for (const u of t.match(/https?:\/\/[^\s"<]+/g) ?? []) assert.equal(u, EXAMPLE_AGENT_URL, `only the mock address: ${u}`);
       assert.ok(t.includes(EXAMPLE_SECRET) && EXAMPLE_SECRET.startsWith("mock-secret-"), "mock secret");
@@ -373,6 +399,347 @@ async function main() {
     }
   });
 
+  // ── 4b. V10: the holding line, the verify scripts, the Test outcomes ───────
+  await test("the holding line's words are the worker's, for every call language", () => {
+    // Worker src/agent-webhook.ts:44-46 STALL at main f347e59 (not importable: pinned here).
+    assert.deepEqual({ ...VOX_HOLD_LINES }, { fr: "Un instant, je vérifie.", en: "One moment, let me check.", he: "רגע אחד, אני בודקת." });
+    assert.equal(voxHelpFacts.holdLines, VOX_HOLD_LINES);
+    assert.deepEqual(Object.keys(VOX_HOLD_LINES).sort(), [...voxHelpFacts.languages].sort(), "one line per call language");
+  });
+
+  const verifyWords = { runComment: "r", fnComment: "f", headerComment: "h", workedComment: "w" };
+  const py = spawnSync("python3", ["--version"], { encoding: "utf8" });
+  const hasPython = py.status === 0;
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: the verify scripts run: ok on the worked example, mismatch on a tampered one`, () => {
+      const dir = mkdtempSync(join(tmpdir(), "vox-help-verify-"));
+      try {
+        const hex = createHmac("sha256", EXAMPLE_SECRET).update(voxRawBody(l, words(l))).digest("hex");
+        const node = voxVerifyNodeText(l, words(l), verifyWords);
+        const python = voxVerifyPythonText(l, words(l), verifyWords);
+        for (const src of [node, python]) assert.ok(src.includes(`"${hex}"`) && src.includes(`"${EXAMPLE_SECRET}"`), "worked values");
+        assert.ok(node.includes(`req.headers["${voxHelpFacts.header.toLowerCase()}"]`) && python.includes(`request.headers["${voxHelpFacts.header}"]`), "the real header");
+        const tamper = (src: string) => src.replace(`"${hex}"`, `"${hex.slice(0, -1)}${hex.endsWith("0") ? "1" : "0"}"`);
+        const runNode = (src: string) => {
+          writeFileSync(join(dir, "verify.mjs"), src);
+          return spawnSync(process.execPath, [join(dir, "verify.mjs")], { encoding: "utf8" });
+        };
+        const ok = runNode(node);
+        assert.equal(ok.status, 0, ok.stderr);
+        assert.equal(ok.stdout.trim(), "ok");
+        const bad = runNode(tamper(node));
+        assert.equal(bad.status, 1);
+        assert.equal(bad.stdout.trim(), "mismatch");
+        if (hasPython) {
+          const runPy = (src: string) => {
+            writeFileSync(join(dir, "verify.py"), src);
+            return spawnSync("python3", ["-I", join(dir, "verify.py")], { encoding: "utf8" });
+          };
+          const pok = runPy(python);
+          assert.equal(pok.status, 0, pok.stderr);
+          assert.equal(pok.stdout.trim(), "ok");
+          const pbad = runPy(tamper(python));
+          assert.equal(pbad.status, 1);
+          assert.equal(pbad.stdout.trim(), "mismatch");
+        }
+        // Always (python3 or not): the Python literal decodes to the exact bytes
+        // signed, and its HMAC is the worked one (a pure-logic equivalence).
+        const lit = python.match(/^raw_body = ("(?:[^"\\]|\\.)*")\.encode\("utf-8"\)$/m);
+        assert.ok(lit, "raw_body literal");
+        assert.equal(createHmac("sha256", EXAMPLE_SECRET).update(Buffer.from(JSON.parse(lit![1]) as string, "utf8")).digest("hex"), hex);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+  console.log(`    (python3 ${hasPython ? "found: verify.py RUN" : "absent: verify.py checked by its literal's HMAC only"})`);
+
+  await test("Test outcomes: every reason the test route returns, provoked for real", async () => {
+    const seen = new Set<string>();
+    const run = async (url: string, f: TestFetch) => {
+      const r = await runClientAgentTest({ url, secret: EXAMPLE_SECRET, language: "fr" }, { fetch: f });
+      seen.add(r.ok ? "ok" : r.reason);
+    };
+    const reply = (status: number, body: string): TestFetch => async () => ({ status, headers: {}, body: Buffer.from(body) });
+    const thrown = (code: string): TestFetch => async () => {
+      throw new SafeUrlError(code as never);
+    };
+    await run(EXAMPLE_AGENT_URL, reply(200, JSON.stringify({ [RESPONSE_FIELD]: "x" })));
+    await run("", reply(200, "{}"));
+    await run(EXAMPLE_AGENT_URL, thrown("blocked_address"));
+    await run(EXAMPLE_AGENT_URL, thrown("timeout"));
+    await run(EXAMPLE_AGENT_URL, reply(500, ""));
+    await run(EXAMPLE_AGENT_URL, reply(200, "{}"));
+    await run(EXAMPLE_AGENT_URL, thrown("too_large"));
+    await run(EXAMPLE_AGENT_URL, async () => {
+      throw new Error("socket hang up");
+    });
+    assert.deepEqual([...seen].sort(), ["ok", ...TEST_REASONS].sort(), "the provoked set = the reasons the help lists");
+    for (const r of TEST_REASONS) assert.deepEqual(testOutcome(200, { ok: false, reason: r }), { kind: "failed", reason: r });
+    assert.deepEqual(testOutcome(429, { error: "rate_limited" }), { kind: "refused", refused: "rate_limited" });
+    assert.deepEqual(testOutcome(200, { ok: false, reason: "mutant" }), { kind: "failed", reason: "generic" });
+    assert.deepEqual(TEST_OUTCOMES.map(testOutcomeId), ["ok", ...TEST_REASONS, "generic", "rate_limited"]);
+  });
+
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: the Test outcomes table shows the button's own sentences`, () => {
+      const html = render(l);
+      const ids = [...html.matchAll(/data-outcome="([^"]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(ids, TEST_OUTCOMES.map(testOutcomeId), "one row per outcome, in order");
+      assert.deepEqual(Object.keys(help(l).test.outcomes), ids, `${l}: one "what to check" per outcome`);
+      const V = VOX_MESSAGES[l].Vox as unknown as Record<string, unknown>;
+      const at = (key: string) => key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], V) as string;
+      for (const o of TEST_OUTCOMES) {
+        const id = testOutcomeId(o);
+        const m = testResultMessage(o, l);
+        const sentence = at(m.key).replace("{seconds}", m.values?.seconds ?? "{seconds}");
+        assert.ok(html.includes(`data-outcome-message="${id}">${sentence}</span>`), `${l}: ${id} shows ${m.key}`);
+      }
+    });
+  }
+  // #526 captures: the outcomes' "what to check" sentences were cut off at the
+  // right edge (a one-line 9em meta column). They now wrap: the prose class on
+  // every meta cell of that table, and a CSS rule that lets it wrap and, under
+  // 900 px, take a full row.
+  const proseCells = (html: string) => {
+    const table = html.match(/<div class="vx:mt-4" data-fact="outcomes">([\s\S]*?)<\/table>/)?.[1] ?? "";
+    const metas = [...table.matchAll(/<t[dh][^>]*class="(vx-spec__m[^"]*)"/g)].map((m) => m[1]);
+    return { metas, rows: [...table.matchAll(/data-outcome="/g)].length };
+  };
+  const css = read("app/vox-site/vox.css");
+  const proseCss = (text: string) => {
+    const desk = /\.vx-spec \.vx-spec__m--prose \{[^}]*white-space: normal;[^}]*\}/.test(text);
+    const narrow = /@media \(max-width: 56\.249rem\)[\s\S]*?\.vx-spec \.vx-spec__m--prose \{[^}]*grid-column: 1 \/ -1;[^}]*\}/.test(text);
+    return desk && narrow;
+  };
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: the outcomes' "what to check" column wraps (no cut-off sentences)`, () => {
+      const { metas, rows } = proseCells(render(l));
+      assert.ok(rows > 0, "the outcomes table renders");
+      assert.equal(metas.length, rows + 1, "a meta cell per row + the head");
+      for (const m of metas) assert.match(m, /\bvx-spec__m--prose\b/, `${l}: every meta cell of the outcomes table wraps`);
+    });
+  }
+  await test("the prose meta column wraps at every width (CSS), and its mutants fail", () => {
+    assert.ok(proseCss(css), "vox.css: .vx-spec__m--prose wraps, and takes a full row under 900 px");
+    assert.equal(proseCss(css.replace(/(\.vx-spec \.vx-spec__m--prose \{[^}]*)white-space: normal;/, "$1white-space: nowrap;")), false, "mutant: nowrap");
+    assert.equal(proseCss(css.replace(/grid-column: 1 \/ -1;(\s*margin-block-start: 6px;\s*padding-block-start: 0;)/, "grid-column: -2;$1")), false, "mutant: kept in the auto column");
+    const noProse = '<div class="vx:mt-4" data-fact="outcomes"><table><tr><th data-outcome="ok" class="vx-spec__m">x</th></tr></table>';
+    assert.ok(proseCells(noProse).metas.every((m) => !/vx-spec__m--prose/.test(m)), "mutant: a table without the prose class is seen");
+  });
+  await test("a failed test reads in the error tone on the agent page, as in the wizard (#526 captures)", () => {
+    const editor = read("components/vox/AgentEditor.tsx");
+    const wizard = read("components/vox/AgentWizard.tsx");
+    const tone = /className=\{(?:testFailed|failed) \? "vx-editor__status vx-editor__status--error" : "vx-editor__status"\}/;
+    assert.match(editor, /const testFailed = e\.test !== null && typeof e\.test === "object" && e\.test\.kind !== "ok";/);
+    assert.match(editor, tone, "the agent page's test line takes the error tone on failure");
+    assert.match(wizard, tone, "the wizard's test line takes the error tone on failure");
+    assert.doesNotMatch(editor.replace('className={testFailed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"}', 'className="vx-editor__status"'), tone, "mutant: a plain test line is caught");
+  });
+  // VP fact-check (#526): what callers hear is told word for word, from the
+  // worker's mirrors (holding line, voice-mode apology), never retyped.
+  const callerCopy = (l: (typeof VOX_LOCALES)[number]) =>
+    (VOX_MESSAGES[l].Vox as unknown as { start: { caller: { hold: string; late: string } } }).start.caller;
+  const callerOffenders = (l: (typeof VOX_LOCALES)[number], c: { hold: string; late: string }) => {
+    const out: string[] = [];
+    if (!c.hold.includes("{holdLine}")) out.push("hold: no {holdLine}");
+    if (!c.late.includes("{apology}")) out.push("late: no {apology}");
+    for (const line of [...Object.values(VOX_HOLD_LINES), ...Object.values(VOX_APOLOGY_LINES)])
+      if (c.hold.includes(line) || c.late.includes(line)) out.push(`retyped: ${line}`);
+    if (/à chaque fois|every time/i.test(c.hold)) out.push("hold: claims every time");
+    return out;
+  };
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: /aide/demarrer tells callers' words from the worker's mirrors`, () => {
+      assert.deepEqual(callerOffenders(l, callerCopy(l)), []);
+      assert.equal(VOX_APOLOGY_LINES[l].length > 0, true);
+    });
+  }
+  // VP / tamaraVlad (#526): a vox owner gets no recap (no owner channel), so a
+  // lead-mode timeout always "notes the request"; vox never offers to take a message.
+  const TAKE_MESSAGE = /prendre un message|prend un message|take a message|takes a message/i;
+  const offersMessage = (tree: unknown): string[] => {
+    const out: string[] = [];
+    const walk = (v: unknown, at: string) => {
+      if (typeof v === "string") { if (TAKE_MESSAGE.test(v)) out.push(at); }
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, at ? `${at}.${k}` : k);
+    };
+    walk(tree, "");
+    return out;
+  };
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: no vox string offers to take a message; the late case points to the call log`, () => {
+      assert.deepEqual(offersMessage(VOX_MESSAGES[l]), []);
+      assert.match(callerCopy(l).late, /<calls>[^<]+<\/calls>/, "the call log is linked");
+    });
+  }
+  await test("take-a-message mutant is caught", () => {
+    assert.deepEqual(offersMessage({ Vox: { x: "Tamara propose de prendre un message." } }), ["Vox.x"]);
+  });
+  await test("caller words: mutants (retyped line, lost placeholder, 'every time') are caught", () => {
+    const c = callerCopy("fr");
+    assert.ok(callerOffenders("fr", { ...c, late: c.late.replace("{apology}", VOX_APOLOGY_LINES.fr) }).length > 0);
+    assert.ok(callerOffenders("fr", { ...c, hold: c.hold.replace("{holdLine}", "") }).length > 0);
+    assert.ok(callerOffenders("fr", { ...c, hold: `${c.hold} à chaque fois` }).length > 0);
+  });
+  await test("one mapping: the agent page and the wizard use testStateMessage, nobody retypes it", () => {
+    for (const f of ["components/vox/AgentEditor.tsx", "components/vox/AgentWizard.tsx"]) {
+      const src = read(f);
+      assert.match(src, /testStateMessage\((?:w|e)\.test, locale\)/, `${f}: the shared mapping`);
+      assert.doesNotMatch(src, /account\.agent\.testResult\.|account\.agent\.refused\.\$\{/, `${f}: no retyped mapping`);
+    }
+    assert.doesNotMatch(read("app/vox-site/[locale]/aide/HelpContent.tsx"), /account\.agent\.(testResult|refused)/, "the help imports the mapping");
+  });
+
+  // ── 4c. V10 fact-check (VP): every behaviour sentence is the code's ──────────
+  // Each sentence below was false; its source is named with file:line in the
+  // copy's owner modules. Rendered text, FR + EN, interpolated facts only.
+  const factText = (html: string, fact: string) => {
+    const m = new RegExp(`data-fact="${fact}"[^>]*>([\\s\\S]*?)</p>`).exec(html);
+    return m ? text(m[1]).trim() : "";
+  };
+  // Whitespace-free comparison (inline code chips add spaces around a word).
+  const squash = (x: string) => x.replace(/\s+/g, "");
+  // The waiting-phrase clause, the SAME on /aide and /aide/demarrer.
+  const HOLD_CLAUSE: Record<VoxLocale, string> = {
+    fr: "toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré)",
+    en: "always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured)",
+  };
+  const MUST: Record<VoxLocale, Record<string, string>> = {
+    fr: {
+      idempotent: "La même requête signée peut arriver deux fois (une nouvelle tentative si la connexion a été coupée) : traitez-la de façon idempotente sur call_id + turn_id.",
+      "signature-only": "La signature n'est envoyée que si un secret est défini (c'est toujours le cas pour un agent créé sur Vox Tamara).",
+      "legacy-field": "Le champ historique reply est encore accepté si answer est absent.",
+    },
+    en: {
+      idempotent: "The same signed request can arrive twice (a retry if the connection was cut): handle it idempotently on call_id + turn_id.",
+      "signature-only": "The signature is only sent when a secret is set (always the case for an agent created on Vox Tamara).",
+      "legacy-field": "The legacy reply field is still accepted if answer is absent.",
+    },
+  };
+  /** The V10 sentences a rendered help page must carry, with these facts. */
+  const v10Offenders = (html: string, l: VoxLocale, f: VoxHelpFacts): string[] => {
+    const out: string[] = [];
+    const need = (what: string, ok: boolean) => (ok ? null : out.push(what));
+    const t = text(html);
+    const voice = formatSeconds(l, f.voiceBudgetMs);
+    const lead = formatSeconds(l, f.leadBudgetMs);
+    const hold = formatSeconds(l, f.holdMs);
+    const example = formatTestSeconds(EXAMPLE_TEST_MS, l)!;
+    // 2 + 7: the pass sentence, per mode, with the marked example time.
+    const pass = factText(html, "test-pass");
+    need("pass: both budgets", pass.includes(`(${voice} ${l === "fr" ? "quand Tamara prête seulement sa voix" : "when Tamara only lends her voice"}, ${lead}`));
+    need("pass: the example, marked", pass.includes(l === "fr" ? `par exemple « Votre agent a répondu en ${example} sur cet essai. »` : `for example "Your agent answered in ${example} on this try."`));
+    // 3: the page's language.
+    need("test body: page language", t.includes(l === "fr" ? "dans la langue de la page d'où vous lancez le test" : "in the language of the page you run the test from"));
+    // 4 + 8: the limits.
+    const limits = factText(html, "limits");
+    need("limits: from the send", limits.includes(l === "fr" ? `Les limites de ${voice} et ${lead} partent de l'envoi de la requête et comprennent le réseau.` : `The ${voice} and ${lead} limits start when the request is sent and include the network.`));
+    need("limits: lead hold start", limits.includes(l === "fr" ? `Quand Tamara mène, les ${hold} de la phrase d'attente partent du moment où elle décide d'interroger votre agent.` : `When Tamara leads, the hold phrase's ${hold} start when she decides to ask your agent.`));
+    need("limits: none settable", limits.includes(l === "fr" ? "Aucun délai ne se règle." : "No limit can be changed."));
+    need("limits: hold clause", limits.includes(HOLD_CLAUSE[l]));
+    // 5: the language field.
+    need("language: hebrew else primary", t.includes(l === "fr" ? `Langue de l'appel : ${f.hebrewLanguage} si l'appelant parle hébreu, sinon la langue principale du compte (` : `The call's language: ${f.hebrewLanguage} if the caller speaks Hebrew, otherwise the account's main language (`));
+    // 7: the server sample and the timeout row.
+    need("server comment", html.includes(l === "fr" ? `en moins de ${voice} (${lead} si Tamara mène)` : `in under ${voice} (${lead} when Tamara leads)`));
+    const timeoutRow = /data-outcome="timeout"[\s\S]*?<\/tr>/.exec(html)?.[0] ?? "";
+    need("timeout row: both budgets", text(timeoutRow).includes(voice) && text(timeoutRow).includes(lead));
+    // B: the must-have contract lines, word for word.
+    for (const [fact, line] of Object.entries(MUST[l])) need(`must-have ${fact}`, squash(factText(html, fact)) === squash(line.replace("reply", f.legacyResponseField).replace(/\banswer\b/, f.responseField)));
+    // B: verbatim only with a voice engine; several phrases → the last one.
+    const voiceRole = text(/data-mode="voice"[\s\S]*?<\/li>/.exec(html)?.[0] ?? "");
+    need("word for word: engine condition", voiceRole.includes(l === "fr" ? "mot pour mot quand un moteur de voix est configuré" : "word for word when a voice engine is configured"));
+    need("several phrases: only the last", voiceRole.includes(l === "fr" ? "seule la dernière part" : "only the last one is sent"));
+    // B: a model instruction, not a guarantee.
+    need("never invents: an instruction", t.includes(l === "fr" ? "a pour consigne de ne jamais inventer" : "is instructed never to invent the answer") && !/n'invente jamais|never makes/.test(t));
+    return out;
+  };
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: the V10 sentences render the code's facts (VP fact-check)`, () => {
+      assert.deepEqual(v10Offenders(render(l), l, voxHelpFacts), []);
+    });
+    await test(`${l}: the waiting phrase is told the same on /aide and /aide/demarrer`, () => {
+      const V = VOX_MESSAGES[l].Vox as unknown as { help: { limits: { body: string } }; start: { caller: { hold: string }; steps: { number: { text: string } } } };
+      assert.ok(V.help.limits.body.includes(HOLD_CLAUSE[l]), "/aide");
+      assert.ok(V.start.caller.hold.includes(HOLD_CLAUSE[l]), "/aide/demarrer");
+      assert.ok(V.start.caller.hold.includes("{holdLine}"), "the quoted line stays (VOX_HOLD_LINES)");
+      // 1: a passed test is advised, not required (wizard-store.ts toNumber; AgentWizard "why" + next).
+      assert.equal(
+        V.start.steps.number.text,
+        l === "fr"
+          ? "Choisissez ensuite son numéro. Un test réussi est conseillé, pas obligatoire. Appelez-le : c'est votre agent qui vous répond."
+          : "Then pick its number. A passed test is recommended, not required. Call it: your agent is the one who answers.",
+      );
+      assert.doesNotMatch(V.start.steps.number.text, /une fois le test réussi|once the test passes/i);
+    });
+  }
+  await test("V10 mutants: each false sentence is caught", () => {
+    const real = render("fr");
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      const mutants: [string, (h: string) => string][] = [
+        ["account language", (h) => h.replace("dans la langue de la page d'où vous lancez le test", "dans la langue du compte")],
+        ["lead hold start lost", (h) => h.replace("partent du moment où elle décide d'interroger votre agent", "partent de l'envoi")],
+        ["hold clause without the engine condition", (h) => h.replace(" (quand Tamara mène, seulement si un moteur de voix est configuré)", "")],
+        ["verbatim always", (h) => h.replace("mot pour mot quand un moteur de voix est configuré", "mot pour mot")],
+        ["idempotency line lost", (h) => h.replace(/data-fact="idempotent"/, 'data-fact="x"')],
+        ["signature line lost", (h) => h.replace("n'est envoyée que si un secret est défini", "est toujours envoyée")],
+        ["never invents as a fact", (h) => h.replace("a pour consigne de ne jamais inventer", "n'invente jamais")],
+        ["example unmarked", (h) => h.replace("par exemple « ", "« ")],
+        ["one budget only", (h) => h.replace(/(data-outcome="timeout"[\s\S]*?)2\u00a0s/, "$1")],
+      ];
+      for (const [name, mutate] of mutants) assert.ok(v10Offenders(mutate(real), "fr", voxHelpFacts).length > 0, `mutant "${name}" caught`);
+      // A changed budget reaches the copy: the page rendered from it fails the real facts.
+      assert.ok(v10Offenders(render("fr", { ...voxHelpFacts, voiceBudgetMs: 1700 }), "fr", voxHelpFacts).length > 0, "mutant voice budget");
+    } finally {
+      console.error = quiet;
+    }
+  });
+  await test("the test's time: rounded UP to 0.1 s, FR comma / EN dot; never a promise for calls", () => {
+    const NB = String.fromCharCode(0xa0);
+    for (const [ms, fr, en] of [[0, "0,0", "0.0"], [1, "0,1", "0.1"], [100, "0,1", "0.1"], [101, "0,2", "0.2"], [1800, "1,8", "1.8"], [1801, "1,9", "1.9"], [2500, "2,5", "2.5"], [12345, "12,4", "12.4"]] as const) {
+      assert.equal(formatTestSeconds(ms, "fr"), `${fr}${NB}s`, `fr ${ms}`);
+      assert.equal(formatTestSeconds(ms, "en"), `${en}${NB}s`, `en ${ms}`);
+    }
+    for (const bad of [-1, 1.5, NaN, null, undefined, "1800"]) assert.equal(formatTestSeconds(bad, "fr"), null, `no time for ${String(bad)}`);
+    // Mutant: a rounding to nearest (1801 → 1,8) would understate the time.
+    const nearest = (ms: number) => `${(Math.round(ms / 100) / 10).toFixed(1).replace(".", ",")}${NB}s`;
+    assert.notEqual(nearest(1801), formatTestSeconds(1801, "fr"));
+    // VP: one try is one measurement. No test-result sentence promises a time for calls.
+    const PROMISE = /toujours|always|garanti|guarantee/i;
+    for (const l of VOX_LOCALES) {
+      const r = (VOX_MESSAGES[l].Vox as unknown as { account: { agent: { testResult: Record<string, string> } } }).account.agent.testResult;
+      for (const [k, v] of Object.entries(r)) assert.doesNotMatch(v, PROMISE, `${l} ${k}`);
+      assert.ok(r.okTimed.includes("{seconds}") && r.okTimed.includes(l === "fr" ? "sur cet essai" : "on this try"), `${l}: okTimed = this try`);
+    }
+    assert.match("Votre agent répondra toujours en 1,8 s.", PROMISE, "mutant: a promise is caught");
+  });
+
+  // "Word for word" is only true with a voice engine (worker agent.ts:717-740 at f347e59):
+  // every vox string that says it carries the condition (/aide, /fonctionnement, all).
+  const VERBATIM = /mot pour mot|word for word|verbatim/i;
+  const ENGINE = /moteur de voix|voice engine/i;
+  const verbatimOffenders = (tree: unknown): string[] =>
+    flat(tree).filter(([, v]) => VERBATIM.test(v) && !ENGINE.test(v)).map(([k]) => k);
+  for (const l of VOX_LOCALES) {
+    await test(`${l}: every vox "word for word" carries the voice-engine condition`, () => {
+      const said = flat(VOX_MESSAGES[l]).filter(([, v]) => VERBATIM.test(v)).map(([k]) => k);
+      assert.ok(said.includes("Vox.modes.voiceText") && said.some((k) => k.startsWith("Vox.help.")), `${l}: both pages say it`);
+      assert.deepEqual(verbatimOffenders(VOX_MESSAGES[l]), []);
+    });
+  }
+  await test("word-for-word mutant: an unconditional claim anywhere in the vox copy is caught", () => {
+    const voiceText = (VOX_MESSAGES.fr.Vox as unknown as { modes: { voiceText: string } }).modes.voiceText;
+    const mutant = { Vox: { modes: { voiceText: voiceText.replace(/ quand un moteur de voix est configuré ; sans moteur, le modèle a pour consigne de la répéter telle quelle/, "") } } };
+    assert.deepEqual(verbatimOffenders(mutant), ["Vox.modes.voiceText"]);
+  });
+
+  await test("the engine condition is not read as an editable holding line; an editable one still is", () => {
+    for (const l of VOX_LOCALES) assert.doesNotMatch(HOLD_CLAUSE[l], EDITABLE_HOLD, l);
+    for (const v of ["la phrase d'attente est configurable", "a configurable hold phrase", "texte personnalisable"]) assert.match(v, EDITABLE_HOLD, v);
+  });
+
   // ── 5. Mutation proofs ─────────────────────────────────────────────────────
   await test("mutants: a changed constant breaks the page pin", () => {
     const mutants: [string, Partial<VoxHelpFacts>][] = [
@@ -381,7 +748,7 @@ async function main() {
       ["field renamed", { fields: CLIENT_AGENT_REQUEST_FIELDS.map((f) => (f === "call_id" ? "callid" : f)) }],
       ["field added", { fields: [...CLIENT_AGENT_REQUEST_FIELDS, "extra"] }],
       ["lead budget", { leadBudgetMs: 3000 }],
-      ["voice budget", { voiceBudgetMs: 1800 }],
+      ["voice budget", { voiceBudgetMs: 1700 }], // not 1800: "1,8 s" is the test example on the page
       ["hold", { holdMs: 700 }],
       ["size", { maxKb: 32 }],
       ["ports", { ports: [443] }],
@@ -390,6 +757,9 @@ async function main() {
       ["answer field", { responseField: "reply" }],
       ["languages", { languages: ["fr", "en", "de"] }],
       ["rate", { testRate: { count: 3, minutes: 10 } }],
+      ["hold line", { holdLines: { ...VOX_HOLD_LINES, fr: "Patientez." } }],
+      ["legacy field", { legacyResponseField: "message" }],
+      ["hebrew language", { hebrewLanguage: "iw" }],
     ];
     const real = render("fr");
     const quiet = console.error;

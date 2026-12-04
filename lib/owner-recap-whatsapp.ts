@@ -36,14 +36,24 @@ export function toRecapLocale(raw: string | null | undefined): RecapLocale {
  */
 export const OWNER_WHATSAPP_MAX = 1000;
 
-/** The room kept for the caller's quoted words when the model's recap is long. */
-const MIN_QUOTE_ROOM = 300;
+/**
+ * The least of the caller's words a cut WhatsApp recap keeps. With the message
+ * first, a cut message keeps everything the heading, the number and the "call
+ * log" line leave (≈ 850 characters at OWNER_WHATSAPP_MAX), far above this.
+ */
+export const MIN_QUOTE_ROOM = 300;
+
+/** Below this many characters, the model's recap is left out, not shown as "…". */
+const MIN_RECAP_ROOM = 2;
 
 /**
- * The owner WhatsApp recap text: heading, recap, the caller's quoted message
- * (when one was dictated), "— <caller>". Without a message: byte-identical to
- * before. With one: at most OWNER_WHATSAPP_MAX characters, and a cut is never
- * silent — the quote ends with "…" and a line pointing to the call log.
+ * The owner WhatsApp recap text. Without a message: heading, recap,
+ * "— <caller>", byte-identical to before. With a dictated message, the
+ * message comes FIRST (an owner reads the first lines of a notification):
+ * heading, the caller's quoted message, "— <caller>", then the model's recap.
+ * At most OWNER_WHATSAPP_MAX characters: the model's recap is trimmed first
+ * (visible "…"); only when the message alone is too long is the message cut,
+ * never silently — the quote ends with "…" and a line pointing to the call log.
  */
 export function ownerRecapWhatsAppText(
   input: {
@@ -62,17 +72,16 @@ export function ownerRecapWhatsAppText(
   const msg = input.ownerMessage ?? null;
   if (!msg) return `${head}${input.forOwner}${tail}`;
   const locale = input.locale ?? "fr";
-  const recap = input.forOwner.trim() ? `${input.forOwner}\n\n` : "";
-  const full = `${head}${recap}${ownerMessageLine(msg, locale)}${tail}`;
+  const lead = `${head}${ownerMessageLine(msg, locale)}${tail}`;
+  const recap = input.forOwner.trim();
+  const full = recap ? `${lead}\n\n${recap}` : lead;
   if (full.length <= max) return full;
-  // Too long: the caller's words keep at least MIN_QUOTE_ROOM characters;
-  // the model's recap is clipped (visibly) only when it leaves less.
-  let owner = recap;
-  const quoteRoom = () => max - head.length - owner.length - tail.length;
-  if (quoteRoom() < MIN_QUOTE_ROOM && owner) {
-    owner = `${clipRecap(input.forOwner.trim(), Math.max(1, max - head.length - tail.length - MIN_QUOTE_ROOM - 2))}\n\n`;
-  }
-  return `${head}${owner}${ownerMessageLineWithin(msg, locale, quoteRoom())}${tail}`;
+  // Too long: the model's recap gives way first, trimmed with a visible "…".
+  const recapRoom = max - lead.length - 2;
+  if (recap && recapRoom >= MIN_RECAP_ROOM) return `${lead}\n\n${clipRecap(recap, recapRoom)}`;
+  if (lead.length <= max) return lead;
+  // The message alone does not fit: it is cut visibly; the recap is in the call log.
+  return `${head}${ownerMessageLineWithin(msg, locale, max - head.length - tail.length)}${tail}`;
 }
 
 /**

@@ -109,10 +109,21 @@ assert.deepEqual(roleHex, {
 });
 // The colour names of v1 are gone: every use is by role.
 assert.doesNotMatch(css, /--vx-(ultramarine|ink|ink-2|paper|white|red|lilac|rule|font-archivo|font-plex-mono)\s*[:)]/, "no colour-named token left");
-// One breakpoint: 900 px (56.25rem), nothing else.
+// One breakpoint: 900 px (56.25rem), nothing else. ONE exception (V9): the
+// 4-tab account menu becomes a 2×2 grid under 28rem (a 390 px phone wrapped a
+// tab); that query may hold the .vx-accnav rule and nothing else.
 const media = [...css.matchAll(/@media\s*\(([^)]*width[^)]*)\)/g)].map((m) => m[1].replace(/\s+/g, ""));
 assert.ok(media.length > 0);
-for (const m of media) assert.match(m, /^(min-width:56\.25rem|max-width:56\.249rem)$/, `breakpoint ${m}`);
+for (const m of media) assert.match(m, /^(min-width:56\.25rem|max-width:56\.249rem|max-width:27\.999rem)$/, `breakpoint ${m}`);
+/** The selectors inside every "max-width: 27.999rem" query. */
+const narrowSelectors = (s: string) =>
+  [...s.matchAll(/@media\s*\(max-width:\s*27\.999rem\)\s*\{([\s\S]*?)\n  \}/g)].flatMap((m) => [...m[1].matchAll(/([^{}]+)\{/g)].map((x) => x[1].trim()));
+assert.deepEqual(narrowSelectors(css), [".vx-accnav ul"], "the 28rem query holds the account menu only");
+assert.notDeepEqual(
+  narrowSelectors(css.replace(".vx-accnav ul {\n      display: grid;", ".vx-accnav ul {\n      display: grid;\n    }\n    .vx-card {\n      padding: 0;")),
+  [".vx-accnav ul"],
+  "mutant: another rule under 28rem is caught",
+);
 assert.match(css, /--breakpoint-wide: 56\.25rem;/);
 // Not a Tailwind default name (sm/md/lg/xl/2xl): today's build scans this repo and
 // would emit its own value for a default breakpoint named in vox files.

@@ -5,18 +5,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { unstable_update } from "@/auth";
 import { requireSession } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
+import { checkCurrentPassword } from "@/lib/auth/current-password-guard";
+import { currentPasswordGuardDeps } from "@/lib/auth/current-password-guard-deps";
 import { passwordFingerprint, rotationProof } from "@/lib/auth/password-fingerprint";
 import { checkNewPassword } from "@/lib/auth/password-rules";
 import { ROTATION_FIELD } from "@/lib/auth/session-jwt";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
-import { createRateLimiter } from "@/lib/rate-limit";
-
-// Failed-guess guard on the current password, per account. In memory, per
-// process (lib/rate-limit.ts): it bounds guessing from one stolen session;
-// bcrypt's cost bounds the rest.
-const currentPasswordLimiter = createRateLimiter({ limit: 10, windowMs: 15 * 60_000 });
 
 // POST /api/dashboard/set-password  body { password, currentPassword? }
 // Sets or changes the signed-in account's own password (the session's user,
@@ -31,8 +27,13 @@ const currentPasswordLimiter = createRateLimiter({ limit: 10, windowMs: 15 * 60_
 // fingerprint through Auth.js's server-side update().
 //
 // Errors: 401 unauthorized · 400 too_short · 403 current_password_required /
-// current_password_invalid · 429 too_many_attempts · 409 conflict (the
-// password changed during the request).
+// current_password_invalid · 429 too_many_attempts · 503 unavailable (the
+// guess limiter could not answer: no compare, nothing written) · 409 conflict
+// (the password changed during the request).
+//
+// Guesses at the current password: 10 per 15 min per account, counted in the
+// database (lib/auth/current-password-guard.ts), so the limit holds across
+// replicas and deploys. Over the limit → 429 without a bcrypt compare.
 export async function POST(req: NextRequest) {
   const guard = await requireSession();
   if (!guard.ok) return guard.response;
@@ -56,16 +57,17 @@ export async function POST(req: NextRequest) {
     if (!current) {
       return NextResponse.json({ error: "current_password_required" }, { status: 403 });
     }
-    if (!currentPasswordLimiter.hit(guard.userId)) {
-      return NextResponse.json({ error: "too_many_attempts" }, { status: 429 });
+    const verdict = await checkCurrentPassword(guard.userId, current, oldHash, currentPasswordGuardDeps);
+    if (!verdict.ok && verdict.reason === "unavailable") {
+      return NextResponse.json({ error: "unavailable" }, { status: 503 });
     }
-    let ok = false;
-    try {
-      ok = await bcrypt.compare(current, oldHash);
-    } catch {
-      ok = false;
+    if (!verdict.ok && verdict.reason === "limited") {
+      return NextResponse.json(
+        { error: "too_many_attempts" },
+        { status: 429, headers: { "Retry-After": String(verdict.retryAfterSec) } },
+      );
     }
-    if (!ok) {
+    if (!verdict.ok) {
       await logEvent({
         source: "auth",
         event: "password_set_refused",

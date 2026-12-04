@@ -62,6 +62,7 @@
         "errors": {
           "credentials": "Adresse e-mail ou mot de passe incorrect. Si vous avez créé votre compte avec Google, utilisez « Continuer avec Google ».",
           "missing": "Saisissez votre adresse e-mail et votre mot de passe.",
+          "rate_limited": "Réessayez dans quelques minutes.",
           "generic": "La connexion n'a pas abouti. Réessayez dans un instant."
         },
         "authError": "La connexion n'a pas abouti. Réessayez, ou utilisez votre adresse et votre mot de passe.",
@@ -376,7 +377,7 @@
       "rail": "Les deux rôles",
       "title": "Tamara mène, ou Tamara prête sa voix",
       "leadText": "Elle accueille, relance et reformule. Quand il lui faut une réponse, elle la demande à votre agent dans le champ question.",
-      "voiceText": "Chaque phrase de l'appelant part chez votre agent dans le champ caller_said. Tamara prononce sa réponse mot pour mot.",
+      "voiceText": "Chaque phrase de l'appelant part chez votre agent dans le champ caller_said. Tamara prononce sa réponse mot pour mot quand un moteur de voix est configuré ; sans moteur, le modèle a pour consigne de la répéter telle quelle.",
       "leadLimit": "limite de réponse : 2,5 s",
       "voiceLimit": "limite de réponse : 2 s",
       "who": {
@@ -476,7 +477,7 @@
       "overage": "Au-delà, {price} la minute, facturés sur la période suivante.",
       "cta": "Créer un compte",
       "login": "J'ai déjà un compte",
-      "overageClosed": "Au-delà des minutes incluses, vos agents restent joignables ; nous vous contactons pour adapter votre offre.",
+      "overageClosed": "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées dans votre espace.",
       "tableCaption": "{base} le premier agent, {extra} les suivants"
     },
     "end": {
@@ -513,7 +514,7 @@
       "voice": "Limite, Tamara prête sa voix",
       "voiceWhat": "Sans réponse de votre agent, Tamara demande à l'appelant de répéter.",
       "lead": "Limite, Tamara mène",
-      "leadWhat": "Sans réponse de votre agent, Tamara le dit à l'appelant et prend un message.",
+      "leadWhat": "Sans réponse de votre agent, Tamara dit à l'appelant qu'elle ne peut pas vérifier pour l'instant et qu'elle note sa demande ; vous la retrouvez dans le journal d'appels.",
       "caption": "Les délais du contrat, comptés depuis l'envoi du POST. Ce sont des limites, pas des temps mesurés.",
       "knownTitle": "limite à connaître",
       "known": "2,5 s, c'est court pour un agent qui enchaîne plusieurs appels d'outils. Mesurez son temps de réponse avant de lui brancher un numéro. Ce délai ne se règle pas."
@@ -523,7 +524,9 @@
       "link": "Voir le détail des tarifs"
     },
     "activate": {
-      "text": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
+      "text": "Le paiement en ligne ouvre bientôt.",
+      "ask": "Une question ?",
+      "write": "Écrivez-nous.",
       "email": "Nous écrire par e-mail",
       "greeting": "Bonjour, j'ai une question sur Vox Tamara."
     },
@@ -558,7 +561,7 @@
           },
           "voice": {
             "title": "Tamara prête seulement sa voix",
-            "body": "Chaque phrase de l'appelant part dans <c>question</c> et <c>caller_said</c>, et Tamara dit la réponse mot pour mot. Au décroché, une requête avec <c>turn_id</c> à {greeting} et une <c>question</c> vide demande la phrase d'accueil. Une seule requête est en cours à la fois ; une phrase dite pendant l'attente part juste après."
+            "body": "Chaque phrase de l'appelant part dans <c>question</c> et <c>caller_said</c>, et Tamara dit la réponse mot pour mot quand un moteur de voix est configuré ; sans moteur, le modèle a pour consigne de la répéter telle quelle. Au décroché, une requête avec <c>turn_id</c> à {greeting} et une <c>question</c> vide demande la phrase d'accueil. Une seule requête est en cours à la fois ; une phrase dite pendant l'attente part juste après, et si plusieurs arrivent pendant la même attente, seule la dernière part (les autres restent dans <c>history</c>)."
           }
         },
         "rolesLink": "Les deux rôles expliqués, sur Fonctionnement"
@@ -584,7 +587,7 @@
           },
           "language": {
             "type": "chaîne",
-            "desc": "Langue de l'appel : <languages></languages>. Répondez dans cette langue si votre agent le peut ; sinon Tamara traduit quand elle mène."
+            "desc": "Langue de l'appel : <hebrew></hebrew> si l'appelant parle hébreu, sinon la langue principale du compte (<languages></languages>). Répondez dans cette langue si votre agent le peut ; sinon Tamara traduit quand elle mène."
           },
           "question": {
             "type": "chaîne",
@@ -600,41 +603,59 @@
           }
         },
         "speech": "La question vient de la voix : un nom peut arriver mal orthographié. Rapprochez-le d'une valeur connue plutôt que de répondre « introuvable ».",
+        "idempotent": "La même requête signée peut arriver deux fois (une nouvelle tentative si la connexion a été coupée) : traitez-la de façon idempotente sur <c>call_id</c> + <c>turn_id</c>.",
         "exampleLink": "Un exemple complet de requête et de réponse, sur Fonctionnement"
       },
       "response": {
         "body": "Un statut {ok} et un corps JSON avec un champ <c>{field}</c> : le texte que Tamara doit dire, non vide. Les autres champs sont ignorés.",
-        "size": "La réponse ne doit pas dépasser {kb} Ko."
+        "size": "La réponse ne doit pas dépasser {kb} Ko.",
+        "legacy": "Le champ historique <c>{legacy}</c> est encore accepté si <c>{field}</c> est absent."
       },
       "limits": {
-        "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente, jamais deux tours de suite ; son texte est fixe, dans la langue de l'appel. La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Chaque délai part de l'envoi de la requête, comprend le réseau et ne se règle pas.",
+        "body": "Sans réponse après {hold}, Tamara dit une courte phrase d'attente : toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré). La requête est abandonnée après {voice} quand Tamara prête seulement sa voix, et après {lead} quand elle mène. Les limites de {voice} et {lead} partent de l'envoi de la requête et comprennent le réseau. Quand Tamara mène, les {hold} de la phrase d'attente partent du moment où elle décide d'interroger votre agent. Aucun délai ne se règle.",
         "note": "Ce sont les limites du contrat, pas des temps mesurés : mesurez le temps de réponse de votre agent avant de lui donner un numéro.",
-        "link": "Le déroulé d'un tour, sur Fonctionnement"
+        "link": "Le déroulé d'un tour, sur Fonctionnement",
+        "holdTitle": "La phrase d'attente",
+        "holdBody": "Si votre agent n'a pas encore répondu après {hold}, dans les cas ci-dessus, Tamara dit cette phrase dans la langue de l'appel, puis continue d'attendre la réponse. Les mots sont fixes : ni votre agent ni votre compte ne les changent.",
+        "holdLabel": "Phrase d'attente, par langue d'appel",
+        "holdHead": {
+          "language": "langue",
+          "line": "ce que dit Tamara"
+        }
       },
       "signature": {
         "body": "L'en-tête <c>{header}</c> porte le HMAC-SHA256 du corps brut, en hexadécimal minuscule, calculé avec le secret de signature de l'agent. Calculez-le sur les octets reçus, avant tout <c>JSON.parse</c> : un corps réencodé ne donne pas la même valeur. Comparez en temps constant et refusez la requête si la valeur diffère.",
+        "only": "La signature n'est envoyée que si un secret est défini (c'est toujours le cas pour un agent créé sur Vox Tamara).",
         "secretTitle": "Le secret de signature",
         "secret": "Chaque agent a son propre secret, créé avec l'agent. Sa valeur n'est affichée qu'une fois, à la création : copiez-la à ce moment-là. Ensuite, la fiche de l'agent indique seulement « Défini ». Si vous l'avez perdue, régénérez-la : un nouveau secret s'affiche une fois, et l'ancien cesse de valoir.",
         "headerLabel": "Nom de l'en-tête",
         "headerHelp": "Les en-têtes HTTP ne tiennent pas compte de la casse : Node l'expose en minuscules.",
         "workedLabel": "vérifier votre calcul",
         "workedMeta": "HMAC-SHA256",
-        "workedCaption": "Un secret fictif et un corps de requête tel qu'il circule, sur une seule ligne. Votre code doit retrouver exactement cette valeur."
+        "workedCaption": "Un secret fictif et un corps de requête tel qu'il circule, sur une seule ligne. Votre code doit retrouver exactement cette valeur.",
+        "verifyTitle": "Vérifier une signature",
+        "verifyBody": "Deux scripts sans dépendance, l'un pour Node, l'autre pour Python. Chacun contient la fonction de vérification à reprendre dans votre serveur, puis l'applique à l'exemple ci-dessus : lancé tel quel, il affiche « ok ».",
+        "verify": {
+          "runComment": "À lancer tel quel",
+          "fnComment": "À reprendre dans votre serveur, sur le corps brut reçu",
+          "headerComment": "La signature reçue se lit dans",
+          "workedComment": "L'exemple ci-dessus : le script doit afficher ok"
+        }
       },
       "server": {
         "body": "Un serveur Node sans dépendance qui vérifie la signature et répond. Placez-le derrière HTTPS, et remplacez la réponse fixe par l'appel à votre agent.",
         "secretComment": "Le secret de signature de l'agent, copié à sa création",
-        "logicComment": "La logique de votre agent : répondre à `question` en moins de",
+        "logicComment": "La logique de votre agent : répondre à `question` en moins de {voice} ({lead} si Tamara mène)",
         "runComment": "À lancer derrière HTTPS"
       },
       "errors": {
         "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors {ok} (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
-        "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et propose de prendre un message. Elle n'invente jamais la réponse.",
+        "lead": "<b>Si Tamara mène</b>, elle dit à l'appelant qu'elle ne peut pas vérifier pour le moment et qu'elle note sa demande, que vous retrouvez dans le journal d'appels. Elle a pour consigne de ne jamais inventer la réponse.",
         "voice": "<b>Si Tamara prête seulement sa voix</b>, elle s'excuse et demande à l'appelant de répéter. Si c'est la phrase d'accueil qui échoue, elle dit son accueil habituel."
       },
       "test": {
-        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à {greeting}, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue du compte.",
-        "pass": "Le test réussit si une réponse {ok} arrive dans la limite de {limit}, avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement « réussi » avec le temps, ou la raison de l'échec.",
+        "body": "Dans la fiche de l'agent, « Tester » envoie une requête d'essai à l'adresse enregistrée, signée avec le secret de l'agent, dans le format ci-dessus : <c>turn_id</c> à {greeting}, <c>caller_said</c> et <c>history</c> vides, et la question « <q>{question}</q> » dans la langue de la page d'où vous lancez le test.",
+        "pass": "Le test réussit si une réponse {ok} arrive dans la limite du rôle de l'agent ({voice} quand Tamara prête seulement sa voix, {lead} quand elle mène), avec un champ <c>{field}</c> non vide, en moins de {kb} Ko. Il n'affiche jamais le corps renvoyé par votre agent : seulement le temps de cet essai, par exemple « {example} », ou la raison de l'échec.",
         "rate": "{count} tests au maximum par compte toutes les {minutes} minutes.",
         "panelTitle": "fiche de l'agent",
         "panelMeta": "extrait",
@@ -648,21 +669,49 @@
           "test": "Vérifier l'adresse",
           "testValue": "Tester"
         },
-        "panelCaption": "Les réglages que le test utilise. La valeur du secret n'est jamais réaffichée."
-      }
+        "panelCaption": "Les réglages que le test utilise. La valeur du secret n'est jamais réaffichée.",
+        "outcomesTitle": "Ce que le test peut afficher",
+        "outcomesBody": "Après chaque test, la fiche de l'agent affiche une seule de ces phrases. Voici, pour chacune, ce qu'il faut vérifier.",
+        "outcomesLabel": "Résultats du test, phrase affichée et vérification",
+        "outcomesHead": {
+          "key": "résultat",
+          "value": "phrase affichée",
+          "meta": "à vérifier"
+        },
+        "genericKey": "autre cas",
+        "outcomes": {
+          "ok": "Rien : votre agent répond dans le format attendu. Le temps affiché (ici un exemple) vaut pour cet essai seulement.",
+          "no_agent_url": "Enregistrez l'adresse de l'agent sur sa fiche, puis relancez le test.",
+          "blocked_address": "Une adresse publique en <c>https://</c>, sur un port accepté, sans redirection : voir l'adresse de l'agent, plus haut.",
+          "timeout": "Votre agent doit répondre en moins de {voice} quand Tamara prête seulement sa voix, et de {lead} quand elle mène : le test applique la limite du rôle de l'agent, réseau compris.",
+          "http_status": "Un statut {ok}, à l'adresse finale. Un refus de votre serveur vient souvent d'une signature calculée sur un corps réencodé.",
+          "bad_shape": "Un corps JSON avec un champ <c>{field}</c> qui contient du texte.",
+          "too_large": "Une réponse de moins de {kb} Ko.",
+          "network": "Votre serveur doit être en ligne et joignable depuis Internet : vérifiez son nom de domaine et son certificat.",
+          "generic": "Le test n'a pas abouti de notre côté. Relancez-le ; si cela se répète, écrivez-nous.",
+          "rate_limited": "{count} tests au maximum toutes les {minutes} minutes : attendez avant de relancer."
+        }
+      },
+      "startLink": "Vous ne développez pas ? Commencez par la page Démarrer."
     },
     "account": {
       "meta": {
         "agentsTitle": "Mes agents · Vox Tamara",
         "agentsDescription": "Vos agents connectés, leur numéro et leur état.",
         "agentTitle": "{name} · Vox Tamara",
-        "agentDescription": "Les réglages d'un agent connecté."
+        "agentDescription": "Les réglages d'un agent connecté.",
+        "settingsTitle": "Paramètres · Vox Tamara",
+        "settingsDescription": "Votre profil, votre mot de passe et la langue du site.",
+        "billingTitle": "Facturation · Vox Tamara",
+        "billingDescription": "Votre offre, ce qu'elle comprend et le prix de vos agents."
       },
       "rail": "Votre compte",
       "nav": {
         "label": "Votre espace",
         "agents": "Mes agents",
-        "calls": "Appels"
+        "calls": "Appels",
+        "settings": "Paramètres",
+        "billing": "Facturation"
       },
       "agents": {
         "h1": "Mes agents",
@@ -692,7 +741,9 @@
         "empty": {
           "title": "Aucun agent connecté",
           "body": "Connectez votre agent : il reçoit une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter.",
-          "help": "Lire l'aide"
+          "help": "Lire l'aide",
+          "bodyNoNumbers": "Connectez votre agent dès maintenant. Les numéros ouvrent bientôt : vous lui attribuerez le sien depuis Mes agents. L'aide explique ce que votre agent doit accepter.",
+          "bodyClosed": "Votre agent se connectera ici : il recevra une voix et un numéro de téléphone. L'aide explique ce que votre agent doit accepter."
         },
         "deleted": "{name} est supprimé. Le numéro reste sur votre compte.",
         "deletedReleased": "{name} est supprimé. Son numéro est libéré.",
@@ -732,6 +783,7 @@
         "testing": "Test en cours…",
         "testResult": {
           "ok": "Votre agent a répondu.",
+          "okTimed": "Votre agent a répondu en {seconds} sur cet essai.",
           "no_agent_url": "Aucune adresse enregistrée pour cet agent.",
           "blocked_address": "Cette adresse ne peut pas être utilisée.",
           "timeout": "Votre agent n'a pas répondu à temps.",
@@ -739,7 +791,8 @@
           "bad_shape": "La réponse de votre agent n'a pas la forme attendue.",
           "too_large": "La réponse de votre agent est trop longue.",
           "network": "Votre agent est injoignable.",
-          "generic": "Le test n'a pas pu être lancé. Réessayez."
+          "generic": "Le test n'a pas pu être lancé. Réessayez.",
+          "modeChanged": "Le mode a changé : relancez le test."
         },
         "lastCall": "Dernier appel",
         "save": "Enregistrer",
@@ -900,6 +953,208 @@
             "network": "La connexion a été interrompue. Réessayez : le numéro ne sera pas pris deux fois.",
             "generic": "L'attribution du numéro a échoué. Réessayez."
           }
+        }
+      },
+      "settings": {
+        "h1": "Paramètres",
+        "lede": "Votre profil, votre mot de passe et la langue du site.",
+        "profile": {
+          "title": "Profil",
+          "name": "Nom",
+          "email": "Adresse e-mail",
+          "emailHint": "Elle ne se modifie pas ici.",
+          "method": "Connexion",
+          "methodPassword": "Adresse e-mail et mot de passe",
+          "methodGoogle": "Google"
+        },
+        "password": {
+          "title": "Mot de passe",
+          "row": "Changer le mot de passe",
+          "rowNone": "Mot de passe",
+          "otherSessions": "Vos autres appareils connectés à ce compte seront déconnectés.",
+          "googleOnly": "Votre compte se connecte avec Google : il n'a pas de mot de passe à changer.",
+          "current": "Mot de passe actuel",
+          "new": "Nouveau mot de passe",
+          "confirm": "Confirmer le nouveau mot de passe",
+          "help": "{min} caractères au minimum.",
+          "submit": "Changer le mot de passe",
+          "pending": "Enregistrement…",
+          "saved": "Votre mot de passe est changé. Vos autres appareils sont déconnectés.",
+          "errors": {
+            "current_missing": "Saisissez votre mot de passe actuel.",
+            "current_invalid": "Le mot de passe actuel est incorrect.",
+            "too_short": "Le nouveau mot de passe doit faire au moins {min} caractères.",
+            "mismatch": "Les deux nouveaux mots de passe ne sont pas identiques.",
+            "rate_limited": "Trop d'essais. Réessayez dans un quart d'heure.",
+            "conflict": "Votre mot de passe vient d'être changé ailleurs. Rechargez la page, puis réessayez.",
+            "generic": "Le changement n'a pas abouti. Réessayez dans un instant."
+          }
+        },
+        "language": {
+          "title": "Langue",
+          "row": "Langue du site"
+        },
+        "delete": {
+          "title": "Supprimer le compte",
+          "row": "Suppression",
+          "line": "Pour supprimer votre compte, écrivez-nous."
+        }
+      },
+      "billing": {
+        "h1": "Facturation",
+        "lede": "Votre offre, ce qu'elle comprend et le prix de vos agents.",
+        "plan": {
+          "title": "Votre offre",
+          "state": "État",
+          "trial": "Essai gratuit",
+          "trialLeft": "Il vous reste {days, plural, one {# jour} other {# jours}} et {minutes, plural, one {# minute} other {# minutes}} d'appel.",
+          "trialEnds": "Fin de l'essai",
+          "trialOver": "Essai terminé",
+          "active": "Offre active",
+          "activeUntil": "Active jusqu'au",
+          "expired": "Offre expirée",
+          "check": "À vérifier"
+        },
+        "included": {
+          "title": "Ce qui est inclus",
+          "subscription": "Abonnement",
+          "subscriptionHint": "premier agent et son numéro inclus",
+          "perMonth": "{price} par mois",
+          "extra": "Agent supplémentaire",
+          "extraHint": "numéro inclus",
+          "max": "Agents par compte",
+          "maxValue": "{max} au maximum",
+          "minutesPlan": "Minutes incluses avec l'offre"
+        },
+        "usage": {
+          "title": "Consommation de la période",
+          "used": "Utilisées",
+          "included": "Incluses",
+          "overage": "Supplémentaires",
+          "minutes": "{n, plural, one {# minute} other {# minutes}}",
+          "overageValue": "{n, plural, one {# minute supplémentaire} other {# minutes supplémentaires}}",
+          "unavailable": "La consommation de la période n'est pas disponible pour le moment.",
+          "counted": "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées ici.",
+          "trialStops": "L'essai s'arrête à {n, plural, one {# minute} other {# minutes}} ou au bout de {d, plural, one {# jour} other {# jours}}."
+        },
+        "agents": {
+          "title": "Vos agents",
+          "label": "Le prix de vos agents",
+          "head": {
+            "key": "Agent",
+            "value": "Prix par mois"
+          },
+          "included": "Inclus dans l'abonnement",
+          "total": "Total par mois",
+          "trialCaption": "Prix par mois une fois votre offre activée.",
+          "emptyTitle": "Aucun agent connecté",
+          "emptyBody": "Le premier agent est inclus dans votre offre.",
+          "open": "Mes agents"
+        },
+        "payments": {
+          "title": "Paiements",
+          "label": "Vos paiements",
+          "head": {
+            "key": "Date",
+            "value": "Montant",
+            "meta": "Période"
+          },
+          "empty": "Aucun paiement pour le moment.",
+          "monthly": "mensuelle",
+          "annual": "annuelle"
+        }
+      }
+    },
+    "status": {
+      "notFound": {
+        "title": "Page introuvable · Vox Tamara",
+        "label": "Introuvable",
+        "h1": "Cette page n'existe pas",
+        "lede": "L'adresse est peut-être mal tapée, ou la page n'est plus là.",
+        "home": "Retour à l'accueil",
+        "help": "Lire l'aide",
+        "signIn": "Connexion"
+      },
+      "error": {
+        "title": "Erreur · Vox Tamara",
+        "label": "Erreur",
+        "h1": "Cette page n'a pas pu s'afficher",
+        "lede": "Un problème est survenu de notre côté. Réessayez dans un instant.",
+        "retry": "Réessayer",
+        "home": "Retour à l'accueil",
+        "help": "Lire l'aide"
+      }
+    },
+    "start": {
+      "meta": {
+        "title": "Démarrer · Vox Tamara",
+        "description": "Vox Tamara expliqué sans code : ce que fait le service, ce qu'il vous faut, les trois étapes et ce qu'entendent vos appelants."
+      },
+      "rail": "Aide · Démarrer",
+      "h1": "Démarrer avec Vox Tamara",
+      "lede": "Cette page est pour vous si vous ne développez pas l'agent vous-même. Elle explique le service en mots simples ; la personne qui s'occupe de votre agent trouvera le détail technique dans l'aide développeur.",
+      "what": {
+        "label": "Le service",
+        "title": "Ce que fait Vox Tamara",
+        "body": "Vox Tamara donne un numéro de téléphone et une voix à l'agent IA que vous avez déjà. Quand quelqu'un appelle ce numéro, Tamara décroche, écoute, demande à votre agent quoi répondre et dit sa réponse à voix haute.",
+        "kept": "Votre agent reste chez vous, tel qu'il est. Vous n'avez rien à installer."
+      },
+      "need": {
+        "label": "Avant de commencer",
+        "title": "Ce qu'il vous faut",
+        "agent": "Un agent qui répond à une adresse web. Si vous ne savez pas si le vôtre le fait, posez la question à la personne ou au prestataire qui l'a mis en place.",
+        "account": "Un compte Vox Tamara, pour ajouter votre agent et recevoir son numéro."
+      },
+      "steps": {
+        "label": "En trois étapes",
+        "title": "De votre agent à son numéro",
+        "address": {
+          "title": "Ajoutez votre agent",
+          "text": "Collez son adresse web, choisissez le rôle de Tamara et sa voix. Tamara peut mener la conversation et interroger votre agent quand il le faut, ou seulement prêter sa voix à ses réponses."
+        },
+        "test": {
+          "title": "Testez-le",
+          "text": "Un bouton envoie une question d'essai à votre agent et vous dit, en une phrase, s'il a bien répondu."
+        },
+        "number": {
+          "title": "Recevez son numéro",
+          "text": "Choisissez ensuite son numéro. Un test réussi est conseillé, pas obligatoire. Appelez-le : c'est votre agent qui vous répond."
+        }
+      },
+      "caller": {
+        "label": "Au téléphone",
+        "title": "Ce qu'entendent vos appelants",
+        "voice": "La voix de Tamara, dans la langue de l'appel, qui dit les réponses de votre agent.",
+        "hold": "Une courte phrase d'attente (« {holdLine} ») si votre agent tarde plus de {hold} : toujours la même dans une langue donnée, jamais deux tours de suite (quand Tamara mène, seulement si un moteur de voix est configuré).",
+        "late": "Si votre agent ne répond pas à temps : quand Tamara mène la conversation, elle dit à l'appelant, en une phrase, qu'elle ne peut pas vérifier pour l'instant et qu'elle note sa demande ; vous la retrouvez dans le journal d'appels (<calls>Appels</calls>), avec le résumé et la transcription. Quand elle prête seulement sa voix, elle dit : « {apology} »"
+      },
+      "ask": {
+        "label": "Une question",
+        "title": "À qui demander",
+        "dev": "Pour tout ce qui touche à votre agent lui-même, la personne qui le développe a sa page : l'aide développeur.",
+        "devLink": "Ouvrir l'aide développeur",
+        "us": "Pour votre compte et le service, écrivez-nous.",
+        "email": "Nous écrire par e-mail",
+        "subject": "Une question sur Vox Tamara"
+      }
+    },
+    "legal": {
+      "placeholder": "Texte en cours de rédaction.",
+      "pages": {
+        "legal": {
+          "title": "Mentions légales · Vox Tamara",
+          "description": "Les mentions légales de Vox Tamara : l'éditeur du service et son hébergement.",
+          "h1": "Mentions légales"
+        },
+        "privacy": {
+          "title": "Confidentialité · Vox Tamara",
+          "description": "La politique de confidentialité de Vox Tamara : les données traitées et vos droits.",
+          "h1": "Confidentialité"
+        },
+        "terms": {
+          "title": "Conditions d'utilisation · Vox Tamara",
+          "description": "Les conditions d'utilisation de Vox Tamara : les règles qui encadrent le service.",
+          "h1": "Conditions d'utilisation"
         }
       }
     }

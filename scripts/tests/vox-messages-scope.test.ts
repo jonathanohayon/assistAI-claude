@@ -114,7 +114,9 @@ async function main() {
       for (const ns of VOX_CLIENT_SCOPES[s]) assert.equal(m.Vox[ns], VOX_MESSAGES[l].Vox[ns]);
     }
   }
-  assert.deepEqual([...VOX_CLIENT_SCOPES.public], ["kit"], "public pages: the kit only");
+  assert.deepEqual([...VOX_CLIENT_SCOPES.public], ["kit", "status"], "public pages: the kit + the 404/error copy only");
+  // The 404 / error boundaries (StatusPage) may render under any scope.
+  for (const s of Object.keys(VOX_CLIENT_SCOPES) as VoxClientScope[]) assert.ok((VOX_CLIENT_SCOPES[s] as readonly string[]).includes("status"), `${s}: carries status`);
 
   // ── 2. Who provides which scope ───────────────────────────────────────────
   const layout = (await VoxRootLayout({ children: h("p", null, "x"), params: params("fr") })) as ReactElement;
@@ -154,7 +156,13 @@ async function main() {
   );
 
   // ── 3. Client components ⊆ the scope of every page kind that reaches them ──
-  const PUBLIC = ["layout.tsx", "page.tsx", "tarifs/page.tsx", "fonctionnement/page.tsx", "aide/page.tsx"].map((f) => path.join(SITE, f));
+  // Public = every route file of the vox tree (page, layout, not-found, error)
+  // outside /compte and the auth pages: a new public page is checked on arrival.
+  const ROUTE_FILE = /(?:^|\/)(?:page|layout|not-found|error)\.tsx$/;
+  const PUBLIC = files.filter(
+    (f) => f.startsWith(SITE + path.sep) && ROUTE_FILE.test(path.relative(SITE, f)) && !path.relative(SITE, f).startsWith("compte/") && !authPages.some((d) => path.relative(SITE, f).startsWith(`${d}/`)),
+  );
+  assert.ok(PUBLIC.some((f) => f.endsWith("not-found.tsx")) && PUBLIC.some((f) => f.endsWith("error.tsx")), "the 404 and error pages are public route files");
   const AUTH = [path.join(SITE, "auth-render.tsx")];
   const ACCOUNT = files.filter((f) => f.startsWith(path.join(SITE, "compte") + path.sep));
   const reached = { public: reach(PUBLIC), auth: reach(AUTH), account: reach(ACCOUNT) };

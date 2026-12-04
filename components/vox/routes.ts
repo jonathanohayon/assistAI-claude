@@ -9,6 +9,8 @@ export const VOX_PATHS = {
   how: "/fonctionnement",
   pricing: "/tarifs",
   help: "/aide",
+  // V10: the non-developer start page, under the help.
+  start: "/aide/demarrer",
   login: "/connexion",
   signup: "/inscription",
   // V4: the account pages around sign-in. The reset page's path is NOT here:
@@ -28,6 +30,8 @@ export const VOX_PATHS = {
   billing: "/compte/facturation",
   // V7: the call log and one call (behind the vox session).
   calls: "/compte/appels",
+  // V8: the account's own settings (profile, password, language, deletion).
+  settings: "/compte/parametres",
 } as const;
 
 export type VoxPath = keyof typeof VOX_PATHS;
