@@ -1,6 +1,6 @@
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
-import { accountProductTrials, agentConfigs, users } from "@/lib/db/schema";
+import { accountProductTrials, agentConfigs, events, users } from "@/lib/db/schema";
 import type { Door } from "@/lib/door-values";
 import { neutralSeed, seedForNewAccount } from "@/lib/neutral-seed";
 import { recordNotifyRequest } from "@/lib/product-notify";
@@ -18,7 +18,7 @@ import {
   getOnboardingTemplateByPlan,
 } from "@/lib/settings";
 import { signupTrialEndsAt, siteTrialTerms } from "@/lib/trial";
-import { endedProductTrialWindow, endedTrialFields, isReturningTrialEmail } from "@/lib/trial-history";
+import { endedProductTrialWindow, endedTrialFields, isReturningTrialEmail, trialReusedEvent } from "@/lib/trial-history";
 
 interface ProvisionTenantInput {
   email: string;
@@ -183,6 +183,9 @@ export async function provisionTenant(
       await insertProductTrial(created.id, product, signedUpAt);
     }
   }
+
+  // The returning account's marker (the vox pages' trialReused), once.
+  if (returningEmail) await db.insert(events).values(trialReusedEvent(created.id, input.site));
 
   // Reception only: the door's product is NOT usable yet → its
   // "prévenez-moi" row now. FAIL-OPEN, idempotent (ON CONFLICT).

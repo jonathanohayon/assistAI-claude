@@ -29,13 +29,13 @@ import { getTableColumns, sql, type SQL } from "drizzle-orm";
 
 import { agentConfigSeed, alertNewTrialSignup, signupProductsFor, signupTrialProducts } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
-import { accountProductTrials, agentConfigs, users } from "@/lib/db/schema";
+import { accountProductTrials, agentConfigs, events, users } from "@/lib/db/schema";
 import type { Door } from "@/lib/door-values";
 import { TRIAL_PLAN_KEY } from "@/lib/plans";
 import { productTrialWindow } from "@/lib/product-trials";
 import { isSite, type Site } from "@/lib/sites";
 import { signupTrialEndsAt } from "@/lib/trial";
-import { endedProductTrialWindow, endedTrialFields, isReturningTrialEmail } from "@/lib/trial-history";
+import { endedProductTrialWindow, endedTrialFields, isReturningTrialEmail, trialReusedEvent } from "@/lib/trial-history";
 
 import { SETUP_TTL_MINUTES } from "@/lib/auth/signup-setup-policy";
 
@@ -153,6 +153,8 @@ export async function verifyAccountInTx(
     const w = returningEmail ? endedProductTrialWindow(now, product) : productTrialWindow(now, product);
     await tx.insert(accountProductTrials).values({ userId: row.id, product, startedAt: w.startedAt, endsAt: w.endsAt, minutesIncluded: w.minutesIncluded });
   }
+  // The returning account's marker (the vox pages' trialReused), once, in this transaction.
+  if (returningEmail) await tx.insert(events).values(trialReusedEvent(row.id, site));
   return { id: row.id, email: row.email, site, locale, trialEndsAt, returningEmail };
 }
 

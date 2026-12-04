@@ -2,11 +2,12 @@
 // worker's inbound call and the dashboard's agentState share ONE definition of
 // "this account's trial refuses calls now". SERVER-ONLY.
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { calls } from "@/lib/db/schema";
 import { signupTrialGateApplies, trialExhaustionCause, type TrialExhaustionCause } from "@/lib/trial";
+import { afterLatestTrialOverrideSql } from "@/lib/trial-override-event";
 
 export { signupTrialGateApplies };
 
@@ -19,8 +20,10 @@ export interface TrialGateUser {
 
 /**
  * The seconds the sign-up trial gate counts: every calls row of the account,
- * all time (no billing period). The ONE count, shared by the gate and the
- * billing display, so they can never disagree.
+ * all time (no billing period), or, after an admin's FRESH TRIAL, the calls
+ * since the latest one (lib/trial-override-event.ts; no override = all time,
+ * exactly as before). The ONE count, shared by the gate, the trial-cleanup
+ * minutes pause and the billing display, so they can never disagree.
  */
 export async function signupTrialSecondsUsed(userId: string): Promise<number> {
   const [usage] = await db
@@ -28,7 +31,7 @@ export async function signupTrialSecondsUsed(userId: string): Promise<number> {
       seconds: sql<number>`coalesce(sum(${calls.durationSeconds}), 0)::int`,
     })
     .from(calls)
-    .where(eq(calls.userId, userId));
+    .where(and(eq(calls.userId, userId), afterLatestTrialOverrideSql(calls.createdAt, userId)));
   return usage?.seconds ?? 0;
 }
 

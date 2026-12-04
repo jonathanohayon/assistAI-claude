@@ -261,6 +261,13 @@ export type VoxBillingData = {
    * libéré à la fin de l'essai… ». false otherwise, and on a read error.
    */
   numberReleasedAtPause: boolean;
+  /**
+   * ONE TRIAL PER VERIFIED E-MAIL: a returning e-mail's account (its trial
+   * was already used): « Votre essai a déjà été utilisé. » instead of the
+   * ended-trial screens. The account loader's flag (loadTrialReused);
+   * false otherwise, and on a read error.
+   */
+  trialReused: boolean;
 };
 
 /** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
@@ -296,5 +303,6 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     supportEmail: deps.supportEmail === undefined ? VOX_SUPPORT_EMAIL : deps.supportEmail,
     trialTerms: deps.trialTerms ?? voxTrialTerms(),
     numberReleasedAtPause,
+    trialReused: account.trialReused,
   };
 }

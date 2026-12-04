@@ -47,8 +47,9 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 
 import type { db } from "@/lib/db";
-import { connectorNumberClaims, events } from "@/lib/db/schema";
+import { connectorNumberClaims } from "@/lib/db/schema";
 import { parseProductsRecord } from "@/lib/product-entitlement";
+import { afterLatestTrialOverrideSql, TRIAL_OVERRIDE_EVENT } from "@/lib/trial-override-event";
 
 /** The numbers an active paid connect plan includes. */
 export const CONNECT_PLAN_INCLUDED_NUMBERS = 1;
@@ -118,8 +119,7 @@ export function numberEntitlementRefusal(
   return "number_entitlement_none";
 }
 
-/** The event of an admin's fresh trial (POST /api/admin/users/[userId]/fresh-trial). */
-export const TRIAL_OVERRIDE_EVENT = "trial_override_granted";
+export { TRIAL_OVERRIDE_EVENT };
 
 /**
  * SQL: this claim row counts for the trial's lifetime AFTER an admin's fresh
@@ -128,8 +128,7 @@ export const TRIAL_OVERRIDE_EVENT = "trial_override_granted";
  * number, and only one.
  */
 export function sinceTrialOverrideSql(userId: string): SQL {
-  const C = connectorNumberClaims;
-  return sql`${C.createdAt} > coalesce((SELECT max(${events.createdAt}) FROM ${events} WHERE ${events.userId} = ${userId} AND ${events.event} = ${TRIAL_OVERRIDE_EVENT}), '-infinity'::timestamptz)`;
+  return afterLatestTrialOverrideSql(connectorNumberClaims.createdAt, userId);
 }
 
 /** The account's lifetime purchases (since its latest fresh trial, if any) and the numbers it holds now (read inside the claim's transaction). */

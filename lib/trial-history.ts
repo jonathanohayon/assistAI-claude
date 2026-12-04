@@ -45,6 +45,7 @@ import { productTrialWindow } from "@/lib/product-trials";
 import type { Product } from "@/lib/product-values";
 import { accountTrialApplies, TRIAL_PAUSED_STATUS } from "@/lib/trial";
 import { normaliseTrialEmail } from "@/lib/trial-email";
+import { TRIAL_OVERRIDE_EVENT } from "@/lib/trial-override-event";
 
 type Env = Record<string, string | undefined>;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -176,6 +177,46 @@ export function endedTrialFields(now: Date): { subscriptionStatus: string; trial
 /** A returning account's per-product trial row: started and ended now ("used", never startable again). */
 export function endedProductTrialWindow(now: Date, product: Product): { startedAt: Date; endsAt: Date; minutesIncluded: number } {
   return { ...productTrialWindow(now, product), endsAt: now };
+}
+
+/**
+ * THE MARKER of a returning e-mail's account (VP 05/12): ONE event
+ * `trial_reused` { site }, written with the account's creation / verification
+ * when isReturningTrialEmail matched. No address in it.
+ */
+export const TRIAL_REUSED_EVENT = "trial_reused";
+
+export function trialReusedEvent(userId: string, site: Site) {
+  return {
+    level: "info",
+    source: "auth",
+    event: TRIAL_REUSED_EVENT,
+    message: `Account ${userId} started with its trial ended: this e-mail already had a trial on ${site}`,
+    userId,
+    metadata: { site },
+  };
+}
+
+/**
+ * The vox pages' flag (« Votre essai a déjà été utilisé. »): the account is
+ * paused AND carries the trial_reused marker AND no admin fresh trial came
+ * after it (a granted trial is a real trial again). Fail-open: false on any
+ * read error, like numberReleasedAtPause.
+ */
+export async function trialReused(userId: string): Promise<boolean> {
+  try {
+    const [r] = rowsOf(
+      (await db.execute(sql`
+        SELECT 1 FROM users u
+         WHERE u.id = ${userId} AND u.subscription_status = ${TRIAL_PAUSED_STATUS}
+           AND EXISTS (SELECT 1 FROM events e WHERE e.user_id = u.id AND e.event = ${TRIAL_REUSED_EVENT}
+                        AND e.created_at > coalesce((SELECT max(o.created_at) FROM events o WHERE o.user_id = u.id AND o.event = ${TRIAL_OVERRIDE_EVENT}), '-infinity'::timestamptz))
+      `)) as Rows,
+    );
+    return !!r;
+  } catch {
+    return false;
+  }
 }
 
 export type TrialHistoryCause = "deletion" | "trial_end";

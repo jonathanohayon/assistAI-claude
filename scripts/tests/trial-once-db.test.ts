@@ -31,8 +31,15 @@
 //      an admin / paid account 409.
 // The table's dump (no readable address) is checked by scripts/trial-once-db.sh
 // after this file: its rows are left in place.
+//  10. the override restarts the trial MINUTES: an account paused for its
+//      minutes, overridden → not re-paused until it uses them again;
+//  2b. the vox pages' trialReused (account + billing loaders) true for a
+//      returning account, false for a normal ended trial and after an
+//      override; NO paused e-mail ever for a returning account (the cron
+//      right after its creation and 31 days later), never deleted.
 // Provoked DB states (declared): trial_ends_at moved into the past for the
-// trial-end account (the cron's input); a `role = 'admin'` row inserted
+// trial-end account (the cron's input) and 31 days back for the returning
+// account (Phase 3's input); calls rows inserted (the minutes used); a `role = 'admin'` row inserted
 // directly (the override's caller); one account set to 'active' (the paid
 // refusal); claims' rows never edited.
 // Plain `npm test` skips it. Run it with:  bash scripts/trial-once-db.sh
@@ -104,10 +111,37 @@ async function main() {
   const monitorCron = await import("../../app/api/cron/monitor/route");
   const freshTrial = await import("../../app/api/admin/users/[userId]/fresh-trial/route");
   const { trialCleanupDeps } = await import("../../lib/trial-cleanup-deps");
+  const { signupTrialSecondsUsed } = await import("../../lib/agent/session-config/trial-gate");
+  const { TRIAL_SECONDS_LIMIT } = await import("../../lib/trial");
 
   trialCleanupDeps.sendWarning = async () => ({ ok: true, id: "mock" });
-  trialCleanupDeps.sendPaused = async () => ({ ok: true, id: "mock" });
-  trialCleanupDeps.releaseNumbers = async () => ({ releasedCount: 0, failedCount: 0, errors: [] });
+  const pausedMailTo: string[] = [];
+  trialCleanupDeps.sendPaused = async (to) => (pausedMailTo.push(to), { ok: true, id: "mock" });
+  const releasedFor: string[] = [];
+  trialCleanupDeps.releaseNumbers = async (uid) => (releasedFor.push(uid), { releasedCount: 0, failedCount: 0, errors: [] });
+  const { defaultVoxAccountDeps } = await import("../../app/vox-site/[locale]/compte/account-source");
+  const { defaultVoxBillingDeps } = await import("../../app/vox-site/[locale]/compte/billing-source");
+  const { numberReleasedAtPause } = await import("../../lib/connectors/trial-end-number");
+  const accountDeps = await defaultVoxAccountDeps();
+  const billingDeps = await defaultVoxBillingDeps();
+  /** The vox pages' flag, through BOTH real loaders (account + billing). */
+  const reusedFlag = async (uid: string) => {
+    const a = await accountDeps.loadTrialReused!(uid);
+    const b = await billingDeps.loadTrialReused!(uid);
+    assert.equal(a, b, "account and billing read the same flag");
+    return a;
+  };
+  /** The trial-cleanup cron with the paused e-mail switch ON (its claim + e-mail path). */
+  const cleanupWithEmail = async () => {
+    process.env.TRIAL_END_EMAIL = "on";
+    try {
+      const r = await cron(trialCron, "/api/cron/trial-cleanup");
+      assert.equal(r.status, 200);
+      return r;
+    } finally {
+      delete process.env.TRIAL_END_EMAIL;
+    }
+  };
 
   // Every alert this feature raises: attempted, and what the REAL alertAdmins
   // ledger delivers at a FIXED instant (dedup per key).
@@ -272,6 +306,26 @@ async function main() {
   assert.equal(purchases().length, 1, "no second purchase");
   console.log("ok: delete → the same address signs up again (password path) → trial ENDED, 'returning e-mail' alert, number refused 409 account_inactive, no purchase");
 
+  // ── 2b. The vox pages' flag + no paused e-mail, ever, for a returning account ─
+  const [reusedEv] = await rows<{ n: number; metadata: Record<string, unknown>; message: string }>(
+    sql`SELECT count(*) OVER ()::int AS n, metadata, message FROM events WHERE event = 'trial_reused' AND user_id = ${again.id}`,
+  );
+  assert.equal(reusedEv?.n, 1, "the trial_reused marker, once");
+  assert.deepEqual(reusedEv.metadata, { site: "vox" });
+  assert.ok(!reusedEv.message.includes("@") && !reusedEv.message.includes("returner"), "no address in the marker");
+  assert.equal(await reusedFlag(again.id), true, "trialReused: true (account + billing loaders)");
+  assert.equal(await numberReleasedAtPause(again.id), false, "numberReleasedAtPause: false (nothing released at a pause that never happened)");
+  await cleanupWithEmail();
+  assert.ok(!pausedMailTo.includes("returner@example.com"), "the cron right after its creation: no paused e-mail (it never flips trialing → paused)");
+  // Provoked: its trial_ends_at 31 days back, the cron's input for Phase 3 (a paused trial past 30 days).
+  await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '31 days' WHERE id = ${again.id}`);
+  await cleanupWithEmail();
+  assert.ok(!pausedMailTo.includes("returner@example.com"), "31 days later: still no paused e-mail");
+  assert.ok(!releasedFor.includes(again.id), "Phase 3: no number to release (it never had one)");
+  assert.ok(await userBy("returner@example.com", "vox"), "Phase 3 never deletes the account");
+  assert.equal(await reusedFlag(again.id), true);
+  console.log("ok: a returning account → trialReused true (account + billing), numberReleasedAtPause false, no paused e-mail (cron now and 31 days later), never deleted");
+
   // ── 3. A +tag variant through a NEW Google account → matched ─────────────
   const before3 = Date.now();
   const plus = await googleNew("Returner+Promo@Example.com", "vox");
@@ -317,6 +371,8 @@ async function main() {
   const h6 = await historyOf("returner@example.com", "vox");
   assert.equal(h6.number_used, true, "number_used stays true");
   assert.equal(new Date(h6.trial_used_at).getTime(), new Date(h1.trial_used_at).getTime(), "trial_used_at kept from the first write");
+  assert.equal(await reusedFlag(ender.id), false, "a normal ended trial → trialReused false");
+  assert.equal(await numberReleasedAtPause(ender.id), false, "and numberReleasedAtPause false, as before (no number)");
   console.log("ok: trial end writes the row (reception); reception / vox independent; unverified → nothing; number_used only false → true");
 
   // ── 7. The monitor's key check ─────────────────────────────────────────
@@ -403,7 +459,26 @@ async function main() {
   await db.execute(sql`UPDATE users SET subscription_status = 'active' WHERE id = ${fresh.id}`); // provoked: a paid account
   assert.deepEqual(await res(await post(fresh.id)), { status: 409, body: { error: "not_a_trial_account" } }, "a paid account is never flipped back");
   assert.equal((await res(await post("00000000-0000-4000-8000-00000000ffff"))).status, 404);
+  assert.equal(await reusedFlag(again.id), false, "after a fresh trial: no longer 'already used'");
   console.log("ok: admin override → a fresh 14-day trial + one number (then trial_used); tenant 403; admin / paid account 409");
+
+  // ── 10. The override restarts the trial MINUTES (VP point 4) ──────────────
+  const mins = await signupPassword("minutes@example.com", "vox");
+  // Provoked: the trial's 100 minutes used up (one calls row, before the override).
+  await db.execute(sql`INSERT INTO calls (user_id, duration_seconds) VALUES (${mins.id}, ${TRIAL_SECONDS_LIMIT})`);
+  await cleanupWithEmail();
+  assert.equal((await userBy("minutes@example.com", "vox")).subscription_status, "trial_paused", "minutes used → the minutes pause");
+  as(ADMIN);
+  assert.equal((await res(await post(mins.id))).status, 200);
+  assert.equal(await signupTrialSecondsUsed(mins.id), 0, "the gate's count restarts at the override");
+  await cleanupWithEmail();
+  assert.equal((await userBy("minutes@example.com", "vox")).subscription_status, "trialing", "NOT re-paused by the minutes rule");
+  // Provoked: the minutes used up AGAIN after the override.
+  await db.execute(sql`INSERT INTO calls (user_id, duration_seconds) VALUES (${mins.id}, ${TRIAL_SECONDS_LIMIT})`);
+  assert.equal(await signupTrialSecondsUsed(mins.id), TRIAL_SECONDS_LIMIT);
+  await cleanupWithEmail();
+  assert.equal((await userBy("minutes@example.com", "vox")).subscription_status, "trial_paused", "used again → paused again");
+  console.log("ok: the override restarts the trial minutes: not re-paused until the minutes are used again after it");
 
   assert.ok(await historyCount() >= 3, "rows left for the dump check");
 }

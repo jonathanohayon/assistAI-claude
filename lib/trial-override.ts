@@ -15,7 +15,7 @@
 import { sql } from "drizzle-orm";
 
 import { signupTrialProducts } from "@/lib/auth/provision-tenant";
-import { TRIAL_OVERRIDE_EVENT } from "@/lib/connectors/number-entitlement";
+import { TRIAL_OVERRIDE_EVENT } from "@/lib/trial-override-event";
 import { db } from "@/lib/db";
 import { accountProductTrials, events, users } from "@/lib/db/schema";
 import type { Door } from "@/lib/door-values";

@@ -36,17 +36,25 @@ export type VoxAccountDeps = {
   loadDetail?: (userId: string, id: string) => Promise<ConnectorDetail | null>;
   /** V6: the voice choice (#483): a connector's own (id), or the account's (null, the wizard). Absent → null. */
   loadVoiceChoice?: (userId: string, connectorId: string | null) => Promise<TenantVoiceChoice | null>;
+  /**
+   * ONE TRIAL PER VERIFIED E-MAIL (VP 05/12): the account was created with
+   * its trial ALREADY ENDED (a returning e-mail, lib/trial-history.ts
+   * trialReused): the pages say « Votre essai a déjà été utilisé. ».
+   * Omitted = false.
+   */
+  loadTrialReused?: (userId: string) => Promise<boolean>;
   env: Env;
 };
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
-  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }] = await Promise.all([
+  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { trialReused }] = await Promise.all([
     import("@/auth"),
     import("@/lib/api/auth-guards"),
     import("@/lib/connectors/page"),
     import("@/lib/connectors/detail"),
     import("@/lib/connectors/voice-choice"),
+    import("@/lib/trial-history"),
   ]);
   return {
     userId: async () => (await auth())?.user?.id ?? null,
@@ -57,6 +65,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       const admin = await sessionIsAdmin();
       return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
     },
+    loadTrialReused: trialReused,
     env: process.env,
   };
 }
@@ -75,13 +84,26 @@ export async function requireVoxAccount(locale: VoxLocale, deps: Pick<VoxAccount
   return id;
 }
 
-export type VoxAccountData = { userId: string; isAdmin: boolean; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
+export type VoxAccountData = {
+  userId: string;
+  isAdmin: boolean;
+  access: VoxAccess;
+  page: ConnectorsPageView;
+  view: VoxAgentsView;
+  /** A returning e-mail's account (its trial was already used). false otherwise, and on a read error. */
+  trialReused: boolean;
+};
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin] = await Promise.all([deps.loadPage(userId), deps.isAdmin()]);
+  const [page, isAdmin, trialReused] = await Promise.all([
+    deps.loadPage(userId),
+    deps.isAdmin(),
+    // Fail-open: a read error never breaks the page (false).
+    deps.loadTrialReused ? deps.loadTrialReused(userId).catch(() => false) : false,
+  ]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access) };
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused };
 }
