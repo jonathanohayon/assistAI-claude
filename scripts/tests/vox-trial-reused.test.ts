@@ -251,17 +251,17 @@ async function main() {
     // ── 4. Mutants ───────────────────────────────────────────────────────────
     // (a) the trial-ended wording shown for a reused account.
     const mA = billingReused.replace(SENTENCE, `${SENTENCE} ${A.billing.plan.trialOver}`);
-    assert.throws(() => checkReusedBilling(mA), undefined, `${l}: mutant "trial ended shown when reused" is caught`);
+    assert.throws(() => checkReusedBilling(mA), assert.AssertionError, `${l}: mutant "trial ended shown when reused" is caught`);
     const mA2 = agentsOne.replace("</ul>", `</ul><p class="vx-note vx-account__add" data-add="trial">${TRIAL_LINE}</p>`);
-    assert.throws(() => checkReusedWithLink(mA2, "agents"), undefined, `${l}: mutant "trial line shown when reused" is caught`);
+    assert.throws(() => checkReusedWithLink(mA2, "agents"), assert.AssertionError, `${l}: mutant "trial line shown when reused" is caught`);
     // (b) the sentence shown when false.
     const mB = agentsFalse.replace("</ul>", `</ul>${reusedEl(agentsOne)}`);
-    assert.throws(() => checkNoSentence(mB, "agents"), undefined, `${l}: mutant "sentence shown when false" is caught`);
+    assert.throws(() => checkNoSentence(mB, "agents"), assert.AssertionError, `${l}: mutant "sentence shown when false" is caught`);
     // (c) the trial part kept in billing.
     const mC = billingReused.replace("<div data-pricing=", `<p class="vx-note" data-trial-stops>${STOPS}</p><div data-pricing=`);
     assert.notEqual(mC, billingReused, "the mutant applies");
-    assert.throws(() => checkReusedBilling(mC), undefined, `${l}: mutant "trial part kept in billing" is caught`);
-    assert.throws(() => checkReusedBilling(billingFalse), undefined, `${l}: the unchanged (trial) billing page fails the reused check`);
+    assert.throws(() => checkReusedBilling(mC), assert.AssertionError, `${l}: mutant "trial part kept in billing" is caught`);
+    assert.throws(() => checkReusedBilling(billingFalse), assert.AssertionError, `${l}: the unchanged (trial) billing page fails the reused check`);
     console.log(`  ✓ ${l}: mutants caught (trial wording when reused, sentence when false, trial part kept)`);
   }
   console.log("vox-trial-reused: all passed");
