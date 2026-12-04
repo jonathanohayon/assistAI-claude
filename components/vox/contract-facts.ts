@@ -14,6 +14,8 @@ import {
   exampleRequestText,
   exampleResponseText,
   helpFacts,
+  WORKER_APOLOGY_LINES,
+  WORKER_HOLD_LINES,
   WORKER_STALL_MS,
   type ExampleWords,
 } from "@/lib/tools/client-agent-help";
@@ -24,9 +26,23 @@ import {
  * src/client-agent.ts:31), mirrored on the web as
  * lib/tools/client-agent-help.ts WORKER_STALL_MS. The test pins it to 1500.
  * The phrase's TEXT is fixed per call language (worker
- * src/agent-webhook.ts:38): it is not a setting.
+ * src/agent-webhook.ts:44-46 STALL, main f347e59): it is not a setting. In
+ * "lead" the line is skipped with no TTS engine (worker agent.ts:1758).
  */
 export const VOX_HOLD_MS = WORKER_STALL_MS;
+
+/**
+ * The holding line's words, per call language (V10: shown on /aide). Owned
+ * by lib/tools/client-agent-help.ts WORKER_HOLD_LINES, the worker's mirror.
+ */
+export const VOX_HOLD_LINES = WORKER_HOLD_LINES;
+
+/**
+ * The words Tamara says in "voice" mode when the agent did not answer in time,
+ * per call language (shown on /aide/demarrer). Owned by
+ * lib/tools/client-agent-help.ts WORKER_APOLOGY_LINES, the worker's mirror.
+ */
+export const VOX_APOLOGY_LINES = WORKER_APOLOGY_LINES;
 
 export const VOX_LIMITS = {
   /** Tamara says the holding line when the agent has not answered yet. */

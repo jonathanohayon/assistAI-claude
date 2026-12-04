@@ -310,7 +310,7 @@
       "rail": "The two roles",
       "title": "Tamara leads, or Tamara lends her voice",
       "leadText": "She greets, follows up and rephrases. When she needs an answer, she asks your agent in the question field.",
-      "voiceText": "Each of the caller's sentences goes to your agent in the caller_said field. Tamara says its answer word for word.",
+      "voiceText": "Each of the caller's sentences goes to your agent in the caller_said field. Tamara says its answer word for word when a voice engine is configured; without one, the model is instructed to repeat it as is.",
       "leadLimit": "response limit: 2.5 s",
       "voiceLimit": "response limit: 2 s",
       "who": {
@@ -445,7 +445,7 @@
       "voice": "Limit, Tamara lends her voice",
       "voiceWhat": "With no answer from your agent, Tamara asks the caller to repeat.",
       "lead": "Limit, Tamara leads",
-      "leadWhat": "With no answer from your agent, Tamara tells the caller and takes a message.",
+      "leadWhat": "With no answer from your agent, Tamara tells the caller she can't check right now and that she is noting the request; you find it in the call log.",
       "caption": "The contract's time limits, counted from the moment the POST is sent. These are limits, not measured times.",
       "knownTitle": "a limit to know",
       "known": "2.5 s is short for an agent that chains several tool calls. Measure its response time before you give it a number. This limit cannot be changed."
@@ -490,7 +490,7 @@
           },
           "voice": {
             "title": "Tamara only lends her voice",
-            "body": "Every caller sentence goes out in <c>question</c> and <c>caller_said</c>, and Tamara says the answer word for word. When the call is picked up, a request with <c>turn_id</c> {greeting} and an empty <c>question</c> asks for the greeting. One request is in flight at a time; a sentence said while waiting is sent right after."
+            "body": "Every caller sentence goes out in <c>question</c> and <c>caller_said</c>, and Tamara says the answer word for word when a voice engine is configured; without one, the model is instructed to repeat it as is. When the call is picked up, a request with <c>turn_id</c> {greeting} and an empty <c>question</c> asks for the greeting. One request is in flight at a time; a sentence said while waiting is sent right after, and if several arrive during the same wait, only the last one is sent (the others stay in <c>history</c>)."
           }
         },
         "rolesLink": "The two roles explained, on How it works"
@@ -516,7 +516,7 @@
           },
           "language": {
             "type": "string",
-            "desc": "The call's language: <languages></languages>. Answer in it if your agent can; otherwise Tamara translates when she leads the conversation."
+            "desc": "The call's language: <hebrew></hebrew> if the caller speaks Hebrew, otherwise the account's main language (<languages></languages>). Answer in it if your agent can; otherwise Tamara translates when she leads the conversation."
           },
           "question": {
             "type": "string",
@@ -532,41 +532,59 @@
           }
         },
         "speech": "The question comes from speech: a name can arrive misspelled. Match it to a known value rather than answering \"not found\".",
+        "idempotent": "The same signed request can arrive twice (a retry if the connection was cut): handle it idempotently on <c>call_id</c> + <c>turn_id</c>.",
         "exampleLink": "A complete request and response example, on How it works"
       },
       "response": {
         "body": "A {ok} status and a JSON body with a <c>{field}</c> field: the text Tamara must say, not empty. Other fields are ignored.",
-        "size": "The response must not exceed {kb} KB."
+        "size": "The response must not exceed {kb} KB.",
+        "legacy": "The legacy <c>{legacy}</c> field is still accepted if <c>{field}</c> is absent."
       },
       "limits": {
-        "body": "With no answer after {hold}, Tamara says a short hold phrase, never on two turns in a row; its wording is fixed, in the call's language. The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. Each limit starts when the request is sent, includes the network and cannot be changed.",
+        "body": "With no answer after {hold}, Tamara says a short hold phrase: always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured). The request is dropped after {voice} when Tamara only lends her voice, and after {lead} when she leads the conversation. The {voice} and {lead} limits start when the request is sent and include the network. When Tamara leads, the hold phrase's {hold} start when she decides to ask your agent. No limit can be changed.",
         "note": "These are the contract's limits, not measured times: measure your agent's response time before giving it a number.",
-        "link": "How a turn unfolds, on How it works"
+        "link": "How a turn unfolds, on How it works",
+        "holdTitle": "The holding line",
+        "holdBody": "If your agent has not answered after {hold}, in the cases above, Tamara says this line in the call's language, then keeps waiting for the answer. The words are fixed: neither your agent nor your account changes them.",
+        "holdLabel": "Holding line, by call language",
+        "holdHead": {
+          "language": "language",
+          "line": "what Tamara says"
+        }
       },
       "signature": {
         "body": "The <c>{header}</c> header carries the HMAC-SHA256 of the raw body, in lowercase hexadecimal, computed with the agent's signing secret. Compute it over the bytes received, before any <c>JSON.parse</c>: a re-encoded body does not give the same value. Compare in constant time and refuse the request if the value differs.",
+        "only": "The signature is only sent when a secret is set.",
         "secretTitle": "The signing secret",
         "secret": "Each agent has its own secret, created with the agent. Its value is shown once, at creation: copy it then. After that, the agent's page only says \"Set\". If you lost it, regenerate it: a new secret is shown once, and the old one stops working.",
         "headerLabel": "Header name",
         "headerHelp": "HTTP header names are case-insensitive: Node exposes it in lowercase.",
         "workedLabel": "check your computation",
         "workedMeta": "HMAC-SHA256",
-        "workedCaption": "A mock secret and a request body as it travels, on a single line. Your code must find exactly this value."
+        "workedCaption": "A mock secret and a request body as it travels, on a single line. Your code must find exactly this value.",
+        "verifyTitle": "Verifying a signature",
+        "verifyBody": "Two scripts with no dependency, one for Node and one for Python. Each holds the verification function to copy into your server, then applies it to the example above: run as is, it prints \"ok\".",
+        "verify": {
+          "runComment": "Run as is",
+          "fnComment": "Copy into your server, applied to the raw body as received",
+          "headerComment": "The received signature is in",
+          "workedComment": "The example above: the script must print ok"
+        }
       },
       "server": {
         "body": "A Node server with no dependency that checks the signature and answers. Put it behind HTTPS, and replace the fixed answer with the call to your agent.",
         "secretComment": "The agent's signing secret, copied when the agent was created",
-        "logicComment": "Your agent's logic goes here: answer `question` in under",
+        "logicComment": "Your agent's logic goes here: answer `question` in under {voice} ({lead} when Tamara leads)",
         "runComment": "Run behind HTTPS"
       },
       "errors": {
         "body": "These count as a failure: the limit passed, a status outside {ok} (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
-        "lead": "<b>When Tamara leads</b>, she tells the caller she can't check right now and offers to take a message. She never makes the answer up.",
+        "lead": "<b>When Tamara leads</b>, she tells the caller she can't check right now and that she is noting the request, which you find in the call log. She is instructed never to invent the answer.",
         "voice": "<b>When Tamara only lends her voice</b>, she apologises and asks the caller to say it again. If the greeting is what fails, she says her usual greeting."
       },
       "test": {
-        "body": "On the agent's page, \"Test\" sends a trial request to the saved address, signed with the agent's secret, in the format above: <c>turn_id</c> {greeting}, empty <c>caller_said</c> and <c>history</c>, and the question \"<q>{question}</q>\" in the account's language.",
-        "pass": "The test passes if a {ok} response arrives within {limit}, with a non-empty <c>{field}</c> field, under {kb} KB. It never shows the body your agent returned: only \"passed\" with the time, or the reason it failed.",
+        "body": "On the agent's page, \"Test\" sends a trial request to the saved address, signed with the agent's secret, in the format above: <c>turn_id</c> {greeting}, empty <c>caller_said</c> and <c>history</c>, and the question \"<q>{question}</q>\" in the language of the page you run the test from.",
+        "pass": "The test passes if a {ok} response arrives within the agent's role limit ({voice} when Tamara only lends her voice, {lead} when she leads), with a non-empty <c>{field}</c> field, under {kb} KB. It never shows the body your agent returned: only this try's time, for example \"{example}\", or the reason it failed.",
         "rate": "Up to {count} tests per account every {minutes} minutes.",
         "panelTitle": "agent page",
         "panelMeta": "excerpt",
@@ -580,8 +598,30 @@
           "test": "Check the address",
           "testValue": "Test"
         },
-        "panelCaption": "The settings the test uses. The secret's value is never shown again."
-      }
+        "panelCaption": "The settings the test uses. The secret's value is never shown again.",
+        "outcomesTitle": "What the test can show",
+        "outcomesBody": "After each test, the agent's page shows exactly one of these sentences. Here is what to check for each.",
+        "outcomesLabel": "Test results, the sentence shown and what to check",
+        "outcomesHead": {
+          "key": "result",
+          "value": "sentence shown",
+          "meta": "what to check"
+        },
+        "genericKey": "anything else",
+        "outcomes": {
+          "ok": "Nothing: your agent answers in the expected shape. The time shown (here an example) holds for this try only.",
+          "no_agent_url": "Save the agent's address on its page, then run the test again.",
+          "blocked_address": "A public <c>https://</c> address, on an accepted port, with no redirect: see the agent's address, above.",
+          "timeout": "Your agent must answer within {voice} when Tamara only lends her voice, and {lead} when she leads: the test applies the agent's role limit, network included.",
+          "http_status": "A {ok} status, at the final address. A refusal from your server often comes from a signature computed over a re-encoded body.",
+          "bad_shape": "A JSON body with a <c>{field}</c> field that holds text.",
+          "too_large": "An answer under {kb} KB.",
+          "network": "Your server must be online and reachable from the Internet: check its domain name and its certificate.",
+          "generic": "The test did not go through on our side. Run it again; if it keeps happening, write to us.",
+          "rate_limited": "No more than {count} tests every {minutes} minutes: wait before running it again."
+        }
+      },
+      "startLink": "Not a developer? Start with the Get started page."
     },
     "account": {
       "meta": {
@@ -669,6 +709,7 @@
         "testing": "Testing…",
         "testResult": {
           "ok": "Your agent answered.",
+          "okTimed": "Your agent answered in {seconds} on this try.",
           "no_agent_url": "No address saved for this agent.",
           "blocked_address": "This address can't be used.",
           "timeout": "Your agent did not answer in time.",
@@ -676,7 +717,8 @@
           "bad_shape": "Your agent's answer is not in the expected shape.",
           "too_large": "Your agent's answer is too long.",
           "network": "Your agent can't be reached.",
-          "generic": "The test could not run. Try again."
+          "generic": "The test could not run. Try again.",
+          "modeChanged": "The mode changed: run the test again."
         },
         "lastCall": "Last call",
         "save": "Save",
@@ -902,6 +944,79 @@
         "retry": "Try again",
         "home": "Back to the home page",
         "help": "Read the help"
+      }
+    },
+    "start": {
+      "meta": {
+        "title": "Get started · Vox Tamara",
+        "description": "Vox Tamara explained without code: what the service does, what you need, the three steps and what your callers hear."
+      },
+      "rail": "Help · Get started",
+      "h1": "Get started with Vox Tamara",
+      "lede": "This page is for you if you do not build the agent yourself. It explains the service in plain words; whoever looks after your agent will find the technical detail in the developer help.",
+      "what": {
+        "label": "The service",
+        "title": "What Vox Tamara does",
+        "body": "Vox Tamara gives the AI agent you already have a phone number and a voice. When someone calls that number, Tamara picks up, listens, asks your agent what to answer and says its answer out loud.",
+        "kept": "Your agent stays where it is, as it is. There is nothing to install."
+      },
+      "need": {
+        "label": "Before you start",
+        "title": "What you need",
+        "agent": "An agent that answers at a web address. If you are not sure yours does, ask the person or the provider who set it up.",
+        "account": "A Vox Tamara account, to add your agent and get its number."
+      },
+      "steps": {
+        "label": "In three steps",
+        "title": "From your agent to its number",
+        "address": {
+          "title": "Add your agent",
+          "text": "Paste its web address, choose Tamara's role and her voice. Tamara can lead the conversation and ask your agent when needed, or only lend her voice to its answers."
+        },
+        "test": {
+          "title": "Test it",
+          "text": "A button sends your agent a trial question and tells you, in one sentence, whether it answered."
+        },
+        "number": {
+          "title": "Get its number",
+          "text": "Then pick its number. A passed test is recommended, not required. Call it: your agent is the one who answers."
+        }
+      },
+      "caller": {
+        "label": "On the phone",
+        "title": "What your callers hear",
+        "voice": "Tamara's voice, in the call's language, saying your agent's answers.",
+        "hold": "A short holding line (“{holdLine}”) if your agent takes longer than {hold}: always the same in a given language, never on two turns in a row (when Tamara leads, only if a voice engine is configured).",
+        "late": "If your agent does not answer in time: when Tamara leads the conversation, she tells the caller, in one sentence, that she can't check right now and that she is noting the request; you find it in the call log (<calls>Calls</calls>), with the summary and the transcript. When she only lends her voice, she says: “{apology}”"
+      },
+      "ask": {
+        "label": "A question",
+        "title": "Who to ask",
+        "dev": "For anything about your agent itself, whoever builds it has their own page: the developer help.",
+        "devLink": "Open the developer help",
+        "us": "For your account and the service, write to us.",
+        "email": "Email us",
+        "subject": "A question about Vox Tamara"
+      }
+    },
+    "legal": {
+      "placeholder": "Text being drafted.",
+      "pages": {
+        "legal": {
+          "title": "Legal notice · Vox Tamara",
+          "description": "The legal notice of Vox Tamara: who publishes the service and where it is hosted.",
+          "h1": "Legal notice"
+        },
+        "privacy": {
+          "title": "Privacy · Vox Tamara",
+          "description": "The privacy policy of Vox Tamara: the data processed and your rights.",
+          "h1": "Privacy"
+        },
+        "terms": {
+          "title": "Terms of use · Vox Tamara",
+          "description": "The terms of use of Vox Tamara: the rules that govern the service.",
+          "h1": "Terms of use"
+        }
       }
     }
   }

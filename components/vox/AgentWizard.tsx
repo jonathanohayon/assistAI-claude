@@ -10,8 +10,10 @@
 //     over), Tamara's role, the agent's voice ("Voix N", never a supplier
 //     name; the engine stays the account's). Continuer creates the agent
 //     WITHOUT a number and shows its secret ONCE (SecretField "revealed").
-//   2 Testez: the result in words, never a duration; continuing without a
-//     pass shows why it matters.
+//   2 Testez: the result in words; a pass says this try's time (V10, built
+//     client-side from the route's ms, never in the server HTML); a mode
+//     saved after a test says "run it again". Continuing without a pass
+//     shows why it matters.
 //   3 Son numéro: the number the API offers, "Prendre ce numéro" (the
 //     store's one idempotency key per attempt), then the number big in mono
 //     and "Appelez-le" (tel:). Numbers closed → one neutral line.
@@ -32,6 +34,7 @@ import { NumberCopy } from "./NumberCopy";
 import { Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
 import { SecretField } from "./SecretField";
+import { testStateMessage } from "./test-result";
 import { VoicePicker } from "./VoicePicker";
 import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
@@ -201,17 +204,14 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
   };
 
   const testLine = () => {
-    const r = w.test;
-    if (r === null) return "";
-    if (r === "running") return t("account.agent.testing");
-    if (r.kind === "ok") return t("account.agent.testResult.ok");
-    if (r.kind === "failed") return t(`account.agent.testResult.${r.reason}`);
-    return t(`account.agent.refused.${r.refused}`);
+    const m = testStateMessage(w.test, locale);
+    return m === null ? "" : t(m.key, m.values);
   };
 
   const test = () => {
-    const passed = w.test !== null && w.test !== "running" && w.test.kind === "ok";
-    const failed = w.test !== null && w.test !== "running" && w.test.kind !== "ok";
+    const done = w.test !== null && typeof w.test === "object" ? w.test : null;
+    const passed = done?.kind === "ok";
+    const failed = done !== null && done.kind !== "ok";
     return (
       <>
         <p className="vx-wizard__intro">{t("account.wizard.test.intro")}</p>
@@ -225,7 +225,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
             <p
               className={failed ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"}
               role="status"
-              data-test={w.test === null ? "" : w.test === "running" ? "running" : w.test.kind}
+              data-test={w.test === null ? "" : typeof w.test === "string" ? w.test : w.test.kind}
             >
               {testLine()}
             </p>

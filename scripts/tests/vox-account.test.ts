@@ -43,6 +43,8 @@ import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { createConnectorEditor } from "../../lib/connectors/client/connector-editor-store";
 import { connectorRefusal, connectorRequests, testOutcome } from "../../lib/connectors/client/connector-requests";
+import { testStateMessage } from "../../components/vox/test-result";
+import { voxT } from "../../components/vox/i18n";
 import { formatConnectorPrice } from "../../lib/connectors/list-view";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { formatPhone } from "../../lib/format-phone";
@@ -549,14 +551,15 @@ async function main() {
     assert.equal(r.calls[1].url, `/api/dashboard/connectors/${newId}`, "the next write targets the new row");
     assert.deepEqual(r.calls[1].body, { enabled: true });
   }
-  // The test: never a duration.
-  assert.deepEqual(testOutcome(200, { ok: true, ms: 812, lastTestAt: "x" }), { kind: "ok" });
+  // The test: a pass keeps the route's ms (V10: this try's time), a failure none.
+  assert.deepEqual(testOutcome(200, { ok: true, ms: 812, lastTestAt: "x" }), { kind: "ok", ms: 812 });
+  assert.deepEqual(testOutcome(200, { ok: false, reason: "timeout", ms: 2501, mode: "lead", budgetMs: 2500 }), { kind: "failed", reason: "timeout" });
   assert.deepEqual(testOutcome(200, { ok: false, reason: "timeout" }), { kind: "failed", reason: "timeout" });
   assert.deepEqual(testOutcome(200, { ok: false, reason: "new_reason" }), { kind: "failed", reason: "generic" });
   assert.deepEqual(testOutcome(429, { error: "rate_limited" }), { kind: "refused", refused: "rate_limited" });
   {
     const r = recorder(() => ({ status: 200, body: { ok: true, ms: 812 } }));
-    assert.deepEqual(await connectorRequests(r.fetchImpl).test(row.id, "fr"), { kind: "ok" });
+    assert.deepEqual(await connectorRequests(r.fetchImpl).test(row.id, "fr"), { kind: "ok", ms: 812 });
     assert.deepEqual(r.calls[0], { url: `/api/dashboard/connectors/${row.id}/test`, method: "POST", body: { language: "fr" } });
   }
   // A secret is only taken from a rotate's answer.
@@ -566,6 +569,41 @@ async function main() {
     assert.ok(p.ok && p.generatedSecret === null, "no rotate → no secret kept");
   }
   console.log("  ✓ store + requests: write off sends nothing, confirm-first, once, kinds, legacy");
+
+  // V10 (VP): the agent page after a pass says this try's time; a SAVED mode
+  // change drops it for "Le mode a changé : relancez le test."; a save
+  // without a mode change keeps it. The server render holds no time.
+  {
+    const line = (l: VoxLocale, st: Parameters<typeof testStateMessage>[0]) => {
+      const m = testStateMessage(st, l);
+      return m === null ? null : voxT(l)(m.key, m.values);
+    };
+    const r = recorder((c) =>
+      c.url.endsWith("/test")
+        ? { status: 200, body: { ok: true, ms: 1800, mode: "lead", budgetMs: 2500, lastTestAt: "2026-12-04T10:00:00.000Z" } }
+        : { status: 200, body: { connector: { ...row, ...(c.body as object), ...((c.body as { mode?: string }).mode ? { lastTestAt: null, lastTestOk: null } : {}) } } },
+    );
+    const ed = createConnectorEditor({ connector: row, writable: true, fetchImpl: r.fetchImpl });
+    await ed.runTest("fr");
+    assert.equal(line("fr", ed.get().test), "Votre agent a répondu en 1,8\u00a0s sur cet essai.");
+    assert.equal(line("en", ed.get().test), "Your agent answered in 1.8\u00a0s on this try.");
+    ed.setName("autre-nom");
+    await ed.save();
+    assert.ok(typeof ed.get().test === "object" && ed.get().test !== null, "a save without a mode change keeps the test");
+    ed.setMode("voice");
+    await ed.save();
+    assert.equal(r.calls.at(-1)!.body && (r.calls.at(-1)!.body as { mode?: string }).mode, "voice", "the mode change is saved");
+    assert.equal(ed.get().test, "mode_changed");
+    assert.equal(line("fr", ed.get().test), "Le mode a changé : relancez le test.");
+    assert.equal(line("en", ed.get().test), "The mode changed: run the test again.");
+    assert.ok(!JSON.stringify(ed.get().test).includes("1800"), "the old time is dropped");
+    for (const l of VOX_LOCALES) {
+      const html = wrap(l, h(AgentEditor, { locale: l, agent: voxAgentOf(row), write: true, lastCallText: null, lastTestText: null, savedUrl: null, voiceChoice: null }));
+      assert.doesNotMatch(html, /sur cet essai|on this try|répondu en|answered in/, `${l}: no time in the server render of the agent page`);
+      assert.ok(html.includes(`data-test=""`), `${l}: the test line is empty on the server`);
+    }
+    console.log("  ✓ V10: the agent page's test time and the mode-change line (store + sentence + server render)");
+  }
 
   console.log("vox-account: all assertions passed");
 }
