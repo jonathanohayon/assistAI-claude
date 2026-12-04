@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { verifiedWriteGate } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
@@ -21,6 +22,9 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Verified e-mail before any write (lib/api/verified-gate.ts).
+  const unverified = await verifiedWriteGate();
+  if (unverified) return unverified;
 
   const body = (await req.json().catch(() => ({}))) as ProfileBody;
 

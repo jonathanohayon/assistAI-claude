@@ -29,6 +29,8 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
+
 import { contactState, type ContactKind } from "@/lib/contact-confirmation";
 import { CODE_TTL_MS, parseCodeInput, valueKey } from "@/lib/contact-code";
 import type { ConfirmCodeResult, ContactForCode } from "@/lib/contact-code-store";
@@ -53,7 +55,7 @@ export interface CodeSendResult {
 
 export interface RecapEmailCodeDeps {
   /** Session + admin scoping (resolveTargetUserId). */
-  resolveTarget(req: NextRequest): Promise<{ userId: string } | { unauthorized: true } | { forbidden: true }>;
+  resolveTarget(req: NextRequest): Promise<{ userId: string } | { unauthorized: true } | { unverified: true } | { forbidden: true }>;
   /**
    * A sender is configured for the account's site (lib/site-email.ts
    * siteSenderReady). false → 503, never the default sender.
@@ -85,6 +87,7 @@ type Target = { userId: string } | { response: NextResponse };
 async function target(req: NextRequest, deps: RecapEmailCodeDeps): Promise<Target> {
   const t = await deps.resolveTarget(req);
   if ("unauthorized" in t) return { response: fail("unauthorized", 401) };
+  if ("unverified" in t) return { response: unverifiedRefusal() };
   if ("forbidden" in t) return { response: fail("forbidden", 403) };
   return { userId: t.userId };
 }

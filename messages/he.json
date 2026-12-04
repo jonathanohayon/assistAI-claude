@@ -206,7 +206,7 @@
     "steps": {
       "signup": {
         "title": "הרשמה",
-        "sub": "אימייל, סיסמה, תוכנית. זהו."
+        "sub": "כתובת אימייל, קוד אימות, סיסמה. זהו."
       },
       "number": {
         "title": "מספר הוקצה",
@@ -539,20 +539,17 @@
     "salesSubtitleUsable": "הסוכן שלכם מתקשר לאנשי הקשר שלכם ורושם את התוצאה של כל שיחה. ללא כרטיס אשראי.",
     "salesSubtitleSoon": "מוקד השיחות ייפתח בקרוב. צרו חשבון: אתם תהיו הראשונים לדעת, וכבר עכשיו אפשר לנסות את הקבלה.",
     "freeTrialNoticeReceptionStart": "ניסיון חינם בקבלה: {days, plural, one {יום אחד} two {יומיים} other {# ימים}} או {minutes, plural, one {דקת שיחה אחת} other {# דקות שיחה}}, המוקדם מביניהם.",
-    "errInvalid": "אימייל לא תקין או סיסמה קצרה מדי (לפחות 8 תווים).",
-    "errExists": "כבר קיים חשבון עם האימייל הזה.",
+    "errInvalid": "כתובת אימייל לא תקינה.",
     "planLabel": "תוכנית",
     "displayNameLabel": "שם העסק / המכון",
     "emailLabel": "אימייל",
-    "passwordLabel": "סיסמה",
-    "passwordHint": "מינימום 8 תווים.",
     "submitButton": "פתיחת חשבון",
     "alreadyAccount": "כבר יש לך חשבון?",
     "loginLink": "התחברות",
     "orDivider": "או עם אימייל",
     "continueWithGoogle": "המשך עם Google",
+    "googleHint": "עם Google אין צורך בקוד או בסיסמה.",
     "backHome": "→ חזרה",
-    "errExistsGoogle": "האימייל כבר רשום דרך Google. התחברו עם «המשך עם Google».",
     "errRateLimited": "יותר מדי ניסיונות. נסו שוב מאוחר יותר."
   },
   "Login": {
@@ -568,35 +565,75 @@
     "signupLink": "פתיחת חשבון",
     "orDivider": "או",
     "continueWithGoogle": "המשך עם Google",
+    "googleHint": "נרשמתם עם Google? השתמשו בכפתור Google.",
     "alreadyRegisteredTitle": "כבר יש לך חשבון",
     "alreadyRegisteredBody": "כבר קיים חשבון עם כתובת ה-Google הזו. התחבר/י כדי להמשיך.",
     "alreadyRegisteredOk": "הבנתי",
-    "backHome": "→ חזרה"
+    "backHome": "→ חזרה",
+    "forgotLink": "שכחתם את הסיסמה?",
+    "resetNotice": "הסיסמה שונתה. אפשר להתחבר."
+  },
+  "PasswordReset": {
+    "forgot": {
+      "metaTitle": "שכחתם את הסיסמה? · Tamara",
+      "title": "שכחתם את הסיסמה?",
+      "lede": "הזינו את כתובת האימייל של החשבון. נשלח קישור לבחירת סיסמה חדשה; הקישור תקף ל-{minutes} דקות ופועל פעם אחת בלבד. כדאי לבדוק גם בתיקיית הספאם.",
+      "emailLabel": "אימייל",
+      "submit": "שליחת הקישור",
+      "pending": "שולחים…",
+      "sent": "אם קיים חשבון עם הכתובת הזו, יישלח אליה אימייל עם קישור. הקישור תקף ל-{minutes} דקות.",
+      "invalidEmail": "כתובת האימייל אינה תקינה.",
+      "rateLimited": "יותר מדי בקשות כרגע. נסו שוב מאוחר יותר.",
+      "generic": "משהו השתבש. נסו שוב בעוד רגע.",
+      "back": "→ חזרה להתחברות"
+    },
+    "reset": {
+      "metaTitle": "סיסמה חדשה · Tamara",
+      "title": "סיסמה חדשה",
+      "lede": "בחרו סיסמה חדשה.",
+      "newPasswordLabel": "סיסמה חדשה",
+      "confirmLabel": "אימות הסיסמה",
+      "help": "לפחות {min} תווים.",
+      "submit": "שינוי הסיסמה",
+      "pending": "שומרים…",
+      "invalidLink": "הקישור אינו תקף או שפג תוקפו.",
+      "newLink": "בקשת קישור חדש",
+      "tooShort": "הסיסמה צריכה להכיל לפחות {min} תווים.",
+      "mismatch": "שתי הסיסמאות אינן זהות.",
+      "rateLimited": "יותר מדי ניסיונות כרגע. נסו שוב מאוחר יותר.",
+      "generic": "משהו השתבש. נסו שוב בעוד רגע.",
+      "back": "→ חזרה להתחברות"
+    }
   },
   "VerifyEmail": {
-    "title": "אימות האימייל",
-    "subtitlePrefix": "הזינו את הקוד בן 4 הספרות שנשלח אל",
-    "yourEmail": "האימייל שלך",
-    "codeExpires": "הקוד תקף ל-15 דקות.",
-    "errBadLength": "יש להזין את כל 4 הספרות.",
-    "errFallback": "קוד שגוי.",
-    "successRedirect": "האימייל אומת! מעביר אותך...",
-    "errResendFallback": "שגיאה בשליחה.",
-    "resendSuccess": "קוד חדש נשלח. בדקי בתיבת הדואר.",
-    "digitAriaLabel": "ספרה {n}",
-    "verifying": "מאמת...",
+    "title": "בדקו את תיבת הדואר",
+    "lede": "אם הכתובת הזו ממתינה לאימות, נשלח אליה עכשיו קוד בן {digits} ספרות. הזינו אותו כאן.",
+    "emailLabel": "כתובת אימייל",
+    "codeLabel": "הקוד שהתקבל באימייל",
+    "codeHelp": "{digits} ספרות, בתוקף ל-{minutes} דקות. כדאי לבדוק גם בדואר הזבל.",
     "submitButton": "אישור",
-    "notReceived": "לא קיבלת?",
-    "resendIn": "שליחה חוזרת בעוד {seconds} שניות",
-    "resendButton": "שלחו לי שוב",
-    "cancelTitle": "ביטול",
-    "cancelAriaLabel": "ביטול ההרשמה וחזרה לעמוד הבית",
-    "restartConfirm": "למחוק את ההרשמה הזו ולהתחיל מחדש?\n\nהחשבון שנוצר יימחק לצמיתות. תוכלי להירשם שוב עם אותו אימייל או אחר.",
-    "restartButton": "להתחיל מחדש עם אימייל אחר",
-    "errNetwork": "שגיאת רשת",
-    "errResendRateLimited": "יותר מדי בקשות לקוד. נסו שוב מאוחר יותר.",
-    "errInvalidCode": "הקוד שגוי או שפג תוקפו. בדקו אותו או לחצו על „שלחו לי שוב”.",
-    "errVerifyRateLimited": "יותר מדי ניסיונות. נסו שוב מאוחר יותר."
+    "verifying": "מאמתים…",
+    "successRedirect": "הסיסמה נשמרה. מעבירים אתכם…",
+    "errInvalidCode": "הקוד אינו תקין או שפג תוקפו. בדקו את הכתובת ואת הקוד, או בקשו קוד חדש.",
+    "notReceived": "לא הגיע?",
+    "resendButton": "קבלת קוד חדש",
+    "resendNeutral": "אם חשבון ממתין לאימות, נשלח קוד חדש. אחרת, נסו שוב מאוחר יותר.",
+    "resendRateLimited": "יותר מדי בקשות מהחיבור הזה. נסו שוב מאוחר יותר.",
+    "passwordTitle": "בחרו סיסמה",
+    "passwordLede": "יש לכם {minutes} דקות לבחור סיסמה.",
+    "passwordLabel": "סיסמה",
+    "passwordHelp": "לפחות {min} תווים.",
+    "confirmationLabel": "אימות הסיסמה",
+    "passwordSubmit": "פתיחת חשבון",
+    "passwordPending": "פותחים את החשבון…",
+    "errTooShort": "הסיסמה צריכה להכיל לפחות {min} תווים.",
+    "errMismatch": "שתי הסיסמאות אינן זהות.",
+    "setupExpired": "פג הזמן. בקשו קוד חדש.",
+    "retryLater": "נסו שוב מאוחר יותר.",
+    "retrySoon": "נסו שוב בעוד כמה דקות.",
+    "haveAccount": "כבר יש לך חשבון?",
+    "signInLink": "התחברות",
+    "forgotLink": "שכחת את הסיסמה?"
   },
   "Onboarding": {
     "trialLabel": "ניסיון חינם — {minutes, plural, one {דקת שיחה אחת} other {# דקות שיחה}} או {days, plural, one {יום אחד} two {יומיים} other {# ימים}}",
@@ -1865,6 +1902,8 @@
     "groupDuration": "משך ~{seconds} שניות",
     "groupTokens": "{tokens} טוקנים",
     "engineAria": "המודל ששימש בשיחה",
+    "engineFallback": "{from} → {to} (מעבר לגיבוי)",
+    "assistantUnavailable": "השירות הקולי לא היה זמין באופן זמני.",
     "pricingPerMinute": "(≈ לפי דקה)",
     "latency": {
       "eyebrow": "זמן תגובה · {metric}",
@@ -2011,12 +2050,12 @@
     "verification": {
       "subject": "קוד האימות שלכם: {code}",
       "heading": "הקוד שלכם ב-{brand}",
-      "intro": "הנה הקוד בן 4 הספרות שלכם לאימות כתובת האימייל.",
-      "expiresLine": "הקוד תקף ל-15 דקות.",
+      "intro": "הנה הקוד בן {digits} הספרות שלכם לאימות כתובת האימייל.",
+      "expiresLine": "הקוד תקף ל-{minutes} דקות.",
       "ignoreLine": "אם לא יצרתם חשבון ב-{brand}, התעלמו מההודעה הזו.",
       "signature": "— צוות {brand}",
       "textIntro": "שלום,",
-      "textCodeBlock": "הנה הקוד בן 4 הספרות שלכם לאימות כתובת האימייל ב-{brand}:"
+      "textCodeBlock": "הנה הקוד בן {digits} הספרות שלכם לאימות כתובת האימייל ב-{brand}:"
     },
     "passwordReset": {
       "subject": "איפוס הסיסמה שלכם ב-{brand}",
@@ -2100,6 +2139,17 @@
     "renewalReminder": {
       "subject": "השירות שלכם יופסק ב-{date}",
       "body": "שירות {brand} שלכם יופסק ב-{date}. לחידוש: {link}"
+    },
+    "signupAttempt": {
+      "subject": "ניסיון הרשמה ל-{brand} עם הכתובת שלכם",
+      "heading": "כבר יש לכם חשבון ב-{brand}",
+      "body": "מישהו ניסה ליצור חשבון עם הכתובת שלכם: התחברו, או אפסו את הסיסמה.",
+      "bodyGoogle": "מישהו ניסה ליצור חשבון עם הכתובת שלכם: התחברו עם Google.",
+      "signInLabel": "התחברות",
+      "forgotLabel": "איפוס סיסמה",
+      "ignoreLine": "אם זה הייתם אתם, פשוט השתמשו בחשבון הקיים. אחרת אפשר להתעלם מההודעה: לא נוצר חשבון ושום דבר לא השתנה.",
+      "signature": "— צוות {brand}",
+      "textIntro": "שלום,"
     }
   },
   "LiveTest": {

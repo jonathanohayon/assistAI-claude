@@ -16,7 +16,7 @@ export const credentialsDeps: CredentialsAuthorizeDeps = {
   // account is not found, so it is refused exactly like an unknown e-mail.
   findUser: async (email, site) => {
     const [user] = await db
-      .select({ id: users.id, email: users.email, passwordHash: users.passwordHash })
+      .select({ id: users.id, email: users.email, passwordHash: users.passwordHash, emailVerified: users.emailVerified })
       .from(users)
       .where(siteEmailMatch(site, email))
       .limit(1);

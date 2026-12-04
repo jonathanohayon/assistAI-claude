@@ -117,7 +117,7 @@ export const PLANS: readonly Plan[] = [
     features: [
       "{minutes} minutes incluses",
       "Prise d'appels automatisée 24/7",
-      "Messages vocaux transcrits et résumés par l'IA, envoyés sur WhatsApp ou email",
+      "Messages vocaux transcrits et résumés par l'IA, envoyés sur WhatsApp ou par e-mail",
       "Message d'accueil personnalisé",
       "Filtrage intelligent des appels spam",
       "Rapports d'activité hebdomadaires",

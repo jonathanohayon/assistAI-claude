@@ -11,8 +11,8 @@ import { logEvent } from "@/lib/logger";
 // Réactive le renouvellement auto d'un abonnement annulé, tant que la période
 // payée n'est pas expirée (paidUntil > now). Au-delà, le tenant doit repayer
 // (le compte est 'expired'), donc on refuse.
-export async function POST() {
-  const guard = await requireSession();
+export async function POST(req: Request) {
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   const [me] = await db

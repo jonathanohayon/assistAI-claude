@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 //   200 LeadsDashboardData
 //   401 { error: "Unauthorized" }  no session
 //   404 { error: "not_found" }     not a leads account (reception / vox: this route does not exist for them)
-export async function GET() {
-  const guard = await requireSession();
+export async function GET(req: Request) {
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
   const data = await leadsDashboardData(guard.userId);
   if (!data) return NextResponse.json({ error: "not_found" }, { status: 404 });

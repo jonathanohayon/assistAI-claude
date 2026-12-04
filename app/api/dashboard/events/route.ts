@@ -1,10 +1,13 @@
 import { and, desc, eq, gt, SQL } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
+import { getTranslations } from "next-intl/server";
 
 import { requireAdmin, resolveTargetUserId } from "@/lib/api/auth-guards";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { eventRowsForBrowser } from "@/lib/event-display";
-import { eventsForViewer } from "@/lib/engine-visibility";
+import { eventsForViewer, REFUSAL_PLAYED_EVENT } from "@/lib/engine-visibility";
 import { db } from "@/lib/db";
+import { resolveRequestLocale } from "@/lib/request-locale";
 import { events } from "@/lib/db/schema";
 
 // GET /api/dashboard/events?since=<iso>&source=<csv>&level=<csv>&limit=200&asUserId=<uuid>
@@ -18,6 +21,9 @@ export async function GET(req: NextRequest) {
   const scope = await resolveTargetUserId(req);
   if ("unauthorized" in scope) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if ("unverified" in scope) {
+    return unverifiedRefusal();
   }
   if ("forbidden" in scope) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -56,12 +62,25 @@ export async function GET(req: NextRequest) {
 
   // The engine / AI supplier of a call is admin-only (lib/engine-visibility).
   const viewerIsAdmin = (await requireAdmin()).ok;
+  // A call that ended on the refusal message shows one neutral line to a
+  // tenant, in the viewer's language (NEXT_LOCALE cookie, Accept-Language).
+  // Looked up only when such a row is present, and fail-open: on any error
+  // eventsForViewer uses its own (fr) neutral line; the read never fails.
+  let unavailableMessage: string | undefined;
+  if (!viewerIsAdmin && filtered.some((r) => r.event === REFUSAL_PLAYED_EVENT)) {
+    try {
+      const t = await getTranslations({ locale: await resolveRequestLocale(), namespace: "DashboardLogs" });
+      unavailableMessage = t("assistantUnavailable");
+    } catch {
+      unavailableMessage = undefined;
+    }
+  }
 
   return NextResponse.json({
     // Server-side PII mask on every row, old and new, before the JSON leaves
     // (lib/event-display.ts): no caller number, email or `*Hash` reaches the
     // browser, even in devtools. Read-time only: stored rows are unchanged.
-    events: eventRowsForBrowser(eventsForViewer(filtered, viewerIsAdmin)),
+    events: eventRowsForBrowser(eventsForViewer(filtered, viewerIsAdmin, { unavailableMessage })),
     serverTime: new Date().toISOString(),
   });
 }

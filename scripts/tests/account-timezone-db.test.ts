@@ -50,9 +50,9 @@ async function main() {
 
   const exec = (q: ReturnType<typeof sql>) => db.execute(q);
   await exec(sql`DELETE FROM users WHERE id IN (${ADMIN}, ${TENANT})`);
-  await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name, subscription_status, subscription_plan) VALUES
-    (${ADMIN}, 'tz-admin@example.com', 'x', 'admin', 'reception', 'Admin', 'active', 'premium'),
-    (${TENANT}, 'tz-tenant@example.com', 'x', 'user', 'reception', 'Owner', 'active', 'premium')`);
+  await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name, subscription_status, subscription_plan, email_verified) VALUES
+    (${ADMIN}, 'tz-admin@example.com', 'x', 'admin', 'reception', 'Admin', 'active', 'premium', true),
+    (${TENANT}, 'tz-tenant@example.com', 'x', 'user', 'reception', 'Owner', 'active', 'premium', true)`);
   await exec(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions) VALUES (${TENANT}, 'x', 'x')`);
 
   const as = (userId: string | null) => {

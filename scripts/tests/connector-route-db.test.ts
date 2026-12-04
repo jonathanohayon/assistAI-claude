@@ -74,8 +74,8 @@ async function main() {
 
   // ── Fixture: one account, two numbers, the account-level agent ON ──────
   await db.execute(sql`DELETE FROM users WHERE id = ${ACC}`);
-  await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, subscription_plan, subscription_status)
-    VALUES (${ACC}, 'b2@connector-route.example.com', 'x', 'Route Mock', 'premium', 'active')`);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, subscription_plan, subscription_status, email_verified)
+    VALUES (${ACC}, 'b2@connector-route.example.com', 'x', 'Route Mock', 'premium', 'active', true)`);
   const tools = {
     version: 1,
     booking: { enabled: true, defaultDurationMinutes: null, minNoticeMinutes: null },

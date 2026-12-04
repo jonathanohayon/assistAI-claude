@@ -206,7 +206,7 @@
     "steps": {
       "signup": {
         "title": "Sign-up",
-        "sub": "Email, password, plan. That's it."
+        "sub": "Your email address, a verification code, your password. That's it."
       },
       "number": {
         "title": "Number assigned",
@@ -539,20 +539,17 @@
     "salesSubtitleUsable": "Your agent calls your contacts and records the outcome of every call. No credit card.",
     "salesSubtitleSoon": "The call center opens soon. Create your account: you'll be the first to know, and you can already try Reception.",
     "freeTrialNoticeReceptionStart": "Free Reception trial: {days, plural, one {# day} other {# days}} or {minutes, plural, one {# call minute} other {# call minutes}}, whichever comes first.",
-    "errInvalid": "Invalid email or password too short (8 characters min).",
-    "errExists": "An account already exists with this email.",
+    "errInvalid": "Invalid email address.",
     "planLabel": "Plan",
     "displayNameLabel": "Business name",
     "emailLabel": "Email",
-    "passwordLabel": "Password",
-    "passwordHint": "8 characters minimum.",
     "submitButton": "Create my account",
     "alreadyAccount": "Already have an account?",
     "loginLink": "Sign in",
     "orDivider": "or with an email",
     "continueWithGoogle": "Continue with Google",
+    "googleHint": "With Google, no code and no password to choose.",
     "backHome": "← Back",
-    "errExistsGoogle": "This email is already registered via Google. Use “Continue with Google”.",
     "errRateLimited": "Too many attempts. Please try again later."
   },
   "Login": {
@@ -568,35 +565,75 @@
     "signupLink": "Create an account",
     "orDivider": "or",
     "continueWithGoogle": "Continue with Google",
+    "googleHint": "Signed up with Google? Use the Google button.",
     "alreadyRegisteredTitle": "You already have an account",
     "alreadyRegisteredBody": "An account already exists with this Google email. Sign in to continue.",
     "alreadyRegisteredOk": "Got it",
-    "backHome": "← Back"
+    "backHome": "← Back",
+    "forgotLink": "Forgot your password?",
+    "resetNotice": "Your password has been changed. Sign in."
+  },
+  "PasswordReset": {
+    "forgot": {
+      "metaTitle": "Forgot your password? · Tamara",
+      "title": "Forgot your password?",
+      "lede": "Enter your account's email address. We'll send you a link to choose a new password; it is valid for {minutes} minutes and works once. Check your spam folder too.",
+      "emailLabel": "Email",
+      "submit": "Send the link",
+      "pending": "Sending…",
+      "sent": "If an account exists for this address, you will receive an email with a link. The link is valid for {minutes} minutes.",
+      "invalidEmail": "This email address is not valid.",
+      "rateLimited": "Too many requests right now. Please try again later.",
+      "generic": "Something went wrong. Please try again in a moment.",
+      "back": "← Back to sign in"
+    },
+    "reset": {
+      "metaTitle": "New password · Tamara",
+      "title": "New password",
+      "lede": "Choose your new password.",
+      "newPasswordLabel": "New password",
+      "confirmLabel": "Confirm the password",
+      "help": "At least {min} characters.",
+      "submit": "Change password",
+      "pending": "Saving…",
+      "invalidLink": "This link is not valid or has expired.",
+      "newLink": "Request a new link",
+      "tooShort": "The password must be at least {min} characters.",
+      "mismatch": "The two passwords do not match.",
+      "rateLimited": "Too many attempts right now. Please try again later.",
+      "generic": "Something went wrong. Please try again in a moment.",
+      "back": "← Back to sign in"
+    }
   },
   "VerifyEmail": {
-    "title": "Verify your email",
-    "subtitlePrefix": "Enter the 4-digit code sent to",
-    "yourEmail": "your email",
-    "codeExpires": "The code expires in 15 minutes.",
-    "errBadLength": "Enter all 4 digits.",
-    "errFallback": "Invalid code.",
-    "successRedirect": "Email verified! Redirecting…",
-    "errResendFallback": "Error sending.",
-    "resendSuccess": "New code sent. Check your inbox.",
-    "digitAriaLabel": "Digit {n}",
-    "verifying": "Verifying…",
+    "title": "Check your inbox",
+    "lede": "If this address is waiting for verification, a {digits}-digit code has just been sent to it. Enter it below.",
+    "emailLabel": "Email address",
+    "codeLabel": "Code from the email",
+    "codeHelp": "{digits} digits, valid for {minutes} minutes. Check your spam folder too.",
     "submitButton": "Submit",
+    "verifying": "Verifying…",
+    "successRedirect": "Password saved. Redirecting…",
+    "errInvalidCode": "This code is not valid or has expired. Check the address and the code, or ask for a new code.",
     "notReceived": "Didn't receive it?",
-    "resendIn": "Resend in {seconds}s",
-    "resendButton": "Resend code",
-    "cancelTitle": "Cancel",
-    "cancelAriaLabel": "Cancel signup and return home",
-    "restartConfirm": "Delete this signup and start over?\n\nThe account will be permanently deleted. You can re-register with the same or another email.",
-    "restartButton": "Start over with another email",
-    "errNetwork": "Network error",
-    "errResendRateLimited": "Too many code requests. Please try again later.",
-    "errInvalidCode": "Invalid or expired code. Check it or click “Resend code”.",
-    "errVerifyRateLimited": "Too many attempts. Please try again later."
+    "resendButton": "Get a new code",
+    "resendNeutral": "If an account is waiting for verification, a new code has been sent. Otherwise, try again later.",
+    "resendRateLimited": "Too many requests from this connection. Please try again later.",
+    "passwordTitle": "Choose your password",
+    "passwordLede": "You have {minutes} minutes to choose your password.",
+    "passwordLabel": "Password",
+    "passwordHelp": "At least {min} characters.",
+    "confirmationLabel": "Confirm the password",
+    "passwordSubmit": "Create my account",
+    "passwordPending": "Creating…",
+    "errTooShort": "The password must be at least {min} characters long.",
+    "errMismatch": "The two passwords are not the same.",
+    "setupExpired": "The time is up. Ask for a new code.",
+    "retryLater": "Please try again later.",
+    "retrySoon": "Try again in a few minutes.",
+    "haveAccount": "Already have an account?",
+    "signInLink": "Sign in",
+    "forgotLink": "Forgot your password?"
   },
   "Onboarding": {
     "trialLabel": "Free trial — {minutes, plural, one {# call minute} other {# call minutes}} or {days, plural, one {# day} other {# days}}",
@@ -1865,6 +1902,8 @@
     "groupDuration": "~{seconds} s long",
     "groupTokens": "{tokens} tokens",
     "engineAria": "Model used for the call",
+    "engineFallback": "{from} → {to} (fallback)",
+    "assistantUnavailable": "The voice assistant was temporarily unavailable.",
     "pricingPerMinute": "(≈ per minute)",
     "latency": {
       "eyebrow": "Latency · {metric}",
@@ -2011,12 +2050,12 @@
     "verification": {
       "subject": "Your verification code: {code}",
       "heading": "Your {brand} code",
-      "intro": "Here's your 4-digit code to verify your email address.",
-      "expiresLine": "This code expires in 15 minutes.",
+      "intro": "Here's your {digits}-digit code to verify your email address.",
+      "expiresLine": "This code expires in {minutes} minutes.",
       "ignoreLine": "If you didn't create a {brand} account, please ignore this message.",
       "signature": "— The {brand} team",
       "textIntro": "Hi,",
-      "textCodeBlock": "Here's your 4-digit code to verify your email address on {brand}:"
+      "textCodeBlock": "Here's your {digits}-digit code to verify your email address on {brand}:"
     },
     "passwordReset": {
       "subject": "Reset your {brand} password",
@@ -2100,6 +2139,17 @@
     "renewalReminder": {
       "subject": "Your service stops on {date}",
       "body": "Your {brand} service stops on {date}. Renew here: {link}"
+    },
+    "signupAttempt": {
+      "subject": "A sign-up attempt on {brand} with your address",
+      "heading": "You already have a {brand} account",
+      "body": "Someone tried to create an account with your address: sign in, or reset your password.",
+      "bodyGoogle": "Someone tried to create an account with your address: sign in with Google.",
+      "signInLabel": "Sign in",
+      "forgotLabel": "Reset your password",
+      "ignoreLine": "If it was you, just use your existing account. Otherwise you can ignore this message: no account was created and nothing changed.",
+      "signature": "— The {brand} team",
+      "textIntro": "Hi,"
     }
   },
   "LiveTest": {

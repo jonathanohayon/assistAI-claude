@@ -93,12 +93,12 @@ async function main() {
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM users`);
   const paid = new Date(Date.now() + 20 * 24 * 3600_000).toISOString();
-  await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name, subscription_status, subscription_plan, subscription_period, paid_until, products) VALUES
-    (${ADMIN}, 'admin@example.com', 'x', 'admin', 'reception', 'Admin', 'active', 'premium', 'monthly', ${paid}, NULL),
-    (${RECEPTION}, 'reception@example.com', 'x', 'user', 'reception', 'Owner reception', 'active', 'premium', 'monthly', ${paid}, '{"base":"reception_multi","addons":[]}'),
-    (${VOX}, 'vox@example.com', 'x', 'user', 'vox', 'Owner vox', 'active', 'premium', 'monthly', ${paid}, '{"base":"connect","addons":[]}'),
-    (${LEADS}, 'leads@example.com', 'x', 'user', 'leads', 'Owner leads', 'active', 'premium', 'monthly', ${paid}, '{"base":"reception","addons":[]}'),
-    (${VOX_LEGACY}, 'vox-legacy@example.com', 'x', 'user', 'vox', 'Legacy vox', 'active', 'global', 'monthly', ${paid}, '{"base":"reception","addons":[]}')`);
+  await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name, subscription_status, subscription_plan, subscription_period, paid_until, products, email_verified) VALUES
+    (${ADMIN}, 'admin@example.com', 'x', 'admin', 'reception', 'Admin', 'active', 'premium', 'monthly', ${paid}, NULL, true),
+    (${RECEPTION}, 'reception@example.com', 'x', 'user', 'reception', 'Owner reception', 'active', 'premium', 'monthly', ${paid}, '{"base":"reception_multi","addons":[]}', true),
+    (${VOX}, 'vox@example.com', 'x', 'user', 'vox', 'Owner vox', 'active', 'premium', 'monthly', ${paid}, '{"base":"connect","addons":[]}', true),
+    (${LEADS}, 'leads@example.com', 'x', 'user', 'leads', 'Owner leads', 'active', 'premium', 'monthly', ${paid}, '{"base":"reception","addons":[]}', true),
+    (${VOX_LEGACY}, 'vox-legacy@example.com', 'x', 'user', 'vox', 'Legacy vox', 'active', 'global', 'monthly', ${paid}, '{"base":"reception","addons":[]}', true)`);
   await exec(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, owner_recap_email) VALUES
     (${RECEPTION}, 'x', 'x', 'recap-reception@example.com'),
     (${VOX}, 'x', 'x', 'recap-vox@example.com'),

@@ -36,7 +36,7 @@ import { RECAP_EMAIL_KIND, recapEmailConfirmationView } from "@/lib/recap-email-
 //   409 { error: "sender_not_configured", field: "ownerRecapEmailEnabled" }  (nothing written)
 //   401 not signed in · 403 asUserId by a non-admin · 404 no agent config
 async function scope(req: NextRequest) {
-  const guard = await requireSession();
+  const guard = await requireSession(req);
   if (!guard.ok) return { response: guard.response };
   const s = await resolveScopeUserId({
     sessionUserId: guard.userId,

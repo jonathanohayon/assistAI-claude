@@ -83,7 +83,7 @@ export function DeleteAccountSection({ email }: DeleteAccountSectionProps) {
     >
       <p className="text-sm text-red-900">
         {t("confirmRetypeEmailPre")}{" "}
-        <code className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-xs">
+        <code className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-xs [overflow-wrap:anywhere]">
           {email}
         </code>
         .

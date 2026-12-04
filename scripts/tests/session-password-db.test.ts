@@ -108,8 +108,15 @@ async function main() {
 
   // ── 1. The #457 hole: attacker's session dies when the owner links Google
   {
-    const attacker = await credentialsSession("victim@example.com", P);
-    assert.ok(await valid(attacker), "attacker signed in at once (precondition)");
+    // #536: credentials sign-in now refuses an unverified account, so the
+    // attacker's session is the one the OLD flow minted (auto sign-in after
+    // sign-up): built directly from the row, exactly as Auth.js would.
+    assert.equal(await credentialsAuthorize({ email: "victim@example.com", password: P }, credentialsDeps), null, "#536: no password sign-in while unverified");
+    const attacker = (await sessionJwt(
+      { token: { email: "victim@example.com" }, user: { id: VICTIM }, account: { provider: "credentials" }, trigger: "signIn" },
+      sessionJwtDeps,
+    ))!;
+    assert.ok(await valid(attacker), "a legacy attacker session (precondition)");
     const owner = await googleSession("victim@example.com");
     assert.equal(await hashOf(VICTIM), "", "#457: the Google link cleared the password");
     assert.equal(await valid(attacker), false, "the attacker's older session is refused on its next request");

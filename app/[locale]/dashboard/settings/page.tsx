@@ -68,7 +68,7 @@ export default async function SettingsPage(props: {
           <dl className="mt-4 space-y-3 text-sm">
             <div className="flex justify-between gap-4">
               <dt className="text-[var(--color-muted-foreground)]">{t("profileEmail")}</dt>
-              <dd className="text-right font-medium text-[var(--color-foreground)]">
+              <dd className="min-w-0 text-right font-medium text-[var(--color-foreground)] [overflow-wrap:anywhere]">
                 {me.email}
               </dd>
             </div>

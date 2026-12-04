@@ -20,6 +20,7 @@ export const PUBLIC_NAMESPACES = [
   "Nav",
   "Onboarding",
   "OutboundCalling",
+  "PasswordReset",
   "Performance",
   "Plans",
   "Pricing",

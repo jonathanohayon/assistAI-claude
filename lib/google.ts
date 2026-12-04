@@ -5,6 +5,8 @@ import { OAuth2Client } from "google-auth-library";
 import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { loadEmailVerified } from "@/lib/api/verified-lookup";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { outboundCallerUserId } from "@/lib/call-direction";
@@ -114,6 +116,8 @@ export async function getTenantGoogleClients(
  */
 export const agentCallerDeps = {
   auth: () => auth(),
+  /** users.email_verified of the session user (lib/api/verified-gate.ts). */
+  emailVerified: (userId: string) => loadEmailVerified(userId),
   getTenantGoogleClients: (userId: string) => getTenantGoogleClients(userId),
   resolveTenantByPhone: (phone: string) => resolveTenantByPhone(phone),
 };
@@ -225,7 +229,13 @@ export async function requireAgentCaller(
   const expected = process.env.INTERNAL_SECRET;
   if (expected && req.headers.get("x-internal-secret") === expected) return { ok: true };
   const session = await agentCallerDeps.auth();
-  if (session?.user?.id) return { ok: true };
+  if (session?.user?.id) {
+    // A session caller writes on its own account (a booking, a contact):
+    // verified e-mail first (lib/api/verified-gate.ts). The worker's
+    // internal-secret path above is unchanged.
+    if (!(await agentCallerDeps.emailVerified(session.user.id))) return { ok: false, response: unverifiedRefusal() };
+    return { ok: true };
+  }
   return {
     ok: false,
     response: NextResponse.json(AGENT_CALLER_UNAUTHORIZED_BODY, { status: 401 }),

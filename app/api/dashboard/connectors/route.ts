@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { loadConnectorsPage } from "@/lib/connectors/page";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { parseConnectorCreate } from "@/lib/connectors/validate";
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const page = await loadConnectorsPage(r.userId, { adminViewer: await sessionIsAdmin() });
   if (!page) return NextResponse.json({ error: "Not found" }, { status: 404 });

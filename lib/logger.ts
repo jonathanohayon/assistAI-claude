@@ -48,7 +48,14 @@ export interface LogEvent {
   metadata?: Record<string, unknown>;
 }
 
-export async function logEvent(ev: LogEvent): Promise<void> {
+/**
+ * The account an event belongs to: `userId` if given, else metadata.origin.userId,
+ * else the dialed number (toNumber / origin.calledNumber) → phone_numbers.
+ * Best-effort: null when unknown, never throws on a lookup failure.
+ */
+export async function resolveEventUserId(
+  ev: Pick<LogEvent, "userId" | "metadata">,
+): Promise<string | null> {
   // Si pas d'userId fourni, on tente de le déduire de la metadata pour
   // éviter les events "orphelins" qui n'apparaissent dans aucun dashboard
   // tenant (cf. /api/dashboard/call-metrics qui filtre par user_id).
@@ -92,6 +99,12 @@ export async function logEvent(ev: LogEvent): Promise<void> {
       }
     }
   }
+
+  return resolvedUserId;
+}
+
+export async function logEvent(ev: LogEvent): Promise<void> {
+  const resolvedUserId = await resolveEventUserId(ev);
 
   // No caller number or email address in clear (lib/event-pii.ts): the
   // tenant was resolved above from the raw values; what is stored and

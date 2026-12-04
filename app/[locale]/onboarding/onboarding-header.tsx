@@ -14,8 +14,10 @@ export function OnboardingHeader({ email, trialLabel }: { email: string | null |
       <Link href="/">
         <Logo />
       </Link>
-      <div className="flex items-center gap-2 text-xs text-[var(--color-muted-foreground)]">
-        <span className="truncate">{email}</span>
+      {/* min-w-0 + overflow-wrap:anywhere: a long address wraps inside the
+          row instead of widening the page (390 px scrolled sideways). */}
+      <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--color-muted-foreground)]">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{email}</span>
         {trialLabel !== null && (
           <>
             <span

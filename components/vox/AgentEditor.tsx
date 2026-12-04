@@ -296,7 +296,7 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
       {/* Deleting sits apart, at the bottom, as a red text action (VP, V5 review); it opens the same Dialog. */}
       {canWrite && agent.deletable ? (
         <div className="vx-editor__danger">
-          <button type="button" className="vx-textaction vx-textaction--danger" onClick={e.askDelete} disabled={e.busy} data-delete>
+          <button type="button" className="vx-acct-textaction vx-acct-textaction--danger" onClick={e.askDelete} disabled={e.busy} data-delete>
             {t("account.agent.delete")}
           </button>
         </div>

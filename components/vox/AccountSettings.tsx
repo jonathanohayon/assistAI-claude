@@ -32,11 +32,11 @@ export function AccountSettings({
   const t = voxT(locale);
   const name = profile.displayName.trim();
   return (
-    <div className="vx-settings">
+    <div className="vx-acct-settings">
       <Panel title={t("account.settings.profile.title")}>
         {name ? <PanelRow label={t("account.settings.profile.name")}>{name}</PanelRow> : null}
         <PanelRow label={t("account.settings.profile.email")} hint={t("account.settings.profile.emailHint")}>
-          <span className="vx-settings__value" dir="ltr" data-email>
+          <span className="vx-acct-settings__value" dir="ltr" data-email>
             {profile.email}
           </span>
         </PanelRow>
@@ -49,7 +49,7 @@ export function AccountSettings({
         {/* A Google-only account has no password to change: the row is just « Mot de passe » (VP, #529). */}
         <PanelRow label={t(profile.hasPassword ? "account.settings.password.row" : "account.settings.password.rowNone")}>
           {profile.hasPassword ? (
-            <div className="vx-settings__stack">
+            <div className="vx-acct-settings__stack">
               <p className="vx-note" data-other-sessions>
                 {t("account.settings.password.otherSessions")}
               </p>
@@ -65,7 +65,7 @@ export function AccountSettings({
 
       <Panel title={t("account.settings.language.title")}>
         <PanelRow label={t("account.settings.language.row")}>
-          <ul className="vx-settings__langs" aria-label={t("account.settings.language.row")}>
+          <ul className="vx-acct-settings__langs" aria-label={t("account.settings.language.row")}>
             {VOX_LOCALES.map((l) => (
               <li key={l}>
                 <a className="vx-lnk" href={voxHref(l, "settings")} lang={l} hrefLang={l} aria-current={l === locale ? "true" : undefined}>

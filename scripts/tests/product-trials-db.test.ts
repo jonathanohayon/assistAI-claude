@@ -40,6 +40,8 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/product-trials-db.sh");
 process.env.DATABASE_URL = url;
+// The sign-up code is keyed per address under AUTH_SECRET (lib/verification-limits/policy.ts).
+process.env.AUTH_SECRET ??= "mock-auth-secret-product-trials-db";
 
 const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
@@ -301,6 +303,8 @@ async function main() {
         super(`redirect ${url}`);
       }
     }
+    // Neutral sign-up: every e-mail sign-up lands on the check-inbox page (no sign-in).
+    const inbox = (e: string) => `/en/verify-email?email=${encodeURIComponent(e)}`;
     const sent: string[] = [];
     const signupD = { ...signupDeps, send: async (to: string) => (sent.push(to), { ok: true }), log: async () => {} };
     let ipN = 40;
@@ -311,10 +315,6 @@ async function main() {
       f.set("door", door);
       return emailSignupAction(f, { locale: "en", ip: `203.0.113.${ipN++}` }, {
         signup: (input) => signupWithEmail(input, signupD),
-        signIn: async () => {
-          throw new Redirected("/verify-email");
-        },
-        authErrorType: () => null,
         redirect: (u) => {
           throw new Redirected(u);
         },
@@ -338,7 +338,7 @@ async function main() {
     // Gate off (no product flag in the env): sales / connect → one row each; reception → none.
     for (const [door, want] of [["sales", ["sales"]], ["connect", ["connect"]], ["reception", []]] as const) {
       const e = `n-email-${door}@trials.example.test`;
-      assert.equal(await emailSignup(e, door), "/verify-email", `email sign-up via ${door}`);
+      assert.equal(await emailSignup(e, door), inbox(e), `email sign-up via ${door}`);
       assert.deepEqual(await notifyOf(e), want, `email sign-up via ${door}, gate off`);
       const gm = `n-google-${door}@trials.example.test`;
       assert.equal(await googleSignup(gm, door), true, `Google sign-up via ${door}`);
@@ -348,7 +348,7 @@ async function main() {
     await withEnv({ CAMPAIGN_DISPATCH: "on", CLIENT_AGENT: "all" }, async () => {
       for (const door of ["sales", "connect"]) {
         const e = `n-on-email-${door}@trials.example.test`;
-        assert.equal(await emailSignup(e, door), "/verify-email");
+        assert.equal(await emailSignup(e, door), inbox(e));
         assert.deepEqual(await notifyOf(e), [], `email sign-up via ${door}, gate on`);
         const gm = `n-on-google-${door}@trials.example.test`;
         assert.equal(await googleSignup(gm, door), true);
@@ -372,7 +372,8 @@ async function main() {
     for (const door of ["sales", "connect"]) {
       assert.equal(await googleSignIn({ account: { provider: "google" }, profile: { email: "old-n@trials.example.test" } }, jar({ signup_door: door })), true, "login");
       assert.match(String(await googleSignup("old-n@trials.example.test", door)), /notice=exists/);
-      assert.match(await emailSignup("old-n@trials.example.test", door), /error=exists/);
+      // Neutral sign-up: the existing address lands on the same check-inbox page.
+      assert.equal(await emailSignup("old-n@trials.example.test", door), inbox("old-n@trials.example.test"));
     }
     assert.equal(JSON.stringify(await snap()), before, "the existing account's row is untouched");
     assert.deepEqual(await notifyOf("old-n@trials.example.test"), [], "the existing account gets no notify row");
@@ -384,7 +385,7 @@ async function main() {
     console.error = (...a: unknown[]) => void errs.push(a.map(String).join(" "));
     try {
       assert.equal(await googleSignup("n-fail-google@trials.example.test", "sales"), true, "Google sign-up succeeds");
-      assert.equal(await emailSignup("n-fail-email@trials.example.test", "connect"), "/verify-email", "email sign-up succeeds");
+      assert.equal(await emailSignup("n-fail-email@trials.example.test", "connect"), inbox("n-fail-email@trials.example.test"), "email sign-up succeeds");
     } finally {
       console.error = origErr;
       await db.execute(sql`ALTER TABLE product_notify_requests_off RENAME TO product_notify_requests`);
