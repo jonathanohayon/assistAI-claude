@@ -221,8 +221,8 @@ export async function sendSignupAttemptEmail(
   const text =
     `${t("textIntro")}\n\n` +
     `${body}\n\n` +
-    `${t("signInLabel")} : ${signInUrl}\n` +
-    (googleOnly ? "" : `${t("forgotLabel")} : ${forgotUrl}\n`) +
+    `${t("signInLabel")}\n${signInUrl}\n` +
+    (googleOnly ? "" : `\n${t("forgotLabel")}\n${forgotUrl}\n`) +
     `\n${t("ignoreLine")}\n\n` +
     t("signature");
   const html = `
