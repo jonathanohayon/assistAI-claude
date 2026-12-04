@@ -231,9 +231,7 @@ async function main() {
     userId: async () => null,
     signInAction: () => async (s) => s,
     signUpAction: () => async (s) => s,
-    readAccount: async () => null,
     resetLinkMinutes: 60,
-    code: { digits: 6, minutes: 10 },
     googleOnThisSite: google,
   });
   setRequestHeaders({ [SITE_HEADER]: "vox" });

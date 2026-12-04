@@ -7,7 +7,9 @@
 export type VoxSignInError = "credentials" | "missing" | "generic" | "auth_unavailable" | "rate_limited";
 export type VoxSignInState = { error?: VoxSignInError; email?: string };
 
-export type VoxSignUpError = "invalid" | "exists" | "exists_google" | "rate_limited" | "generic" | "signup_unavailable" | "auth_unavailable";
+// Neutral sign-up (VP): no code says an address has an account (an existing
+// address lands on the check-inbox page like a new one).
+export type VoxSignUpError = "invalid" | "rate_limited" | "generic" | "signup_unavailable" | "auth_unavailable";
 
 /**
  * Sign-ups are closed for now (the server refuses BEFORE creating any

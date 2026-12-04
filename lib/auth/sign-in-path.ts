@@ -26,6 +26,17 @@ export const FORGOT_PASSWORD_PATH = {
   reception: (locale: string) => `/${locale}/forgot-password`,
 } as const;
 
+/**
+ * THE "forgot password" REQUEST page of `site` in `locale` (needs no token):
+ * reception and leads FORGOT_PASSWORD_PATH.reception, vox VOX_PATHS.forgot.
+ * Never RESET_PASSWORD_PATH: that is the e-mailed link's token page, a dead
+ * end without its #token. Read by the check-inbox page and the owner notice.
+ */
+export function forgotPasswordPath(site: Site, locale: string | null | undefined): string {
+  if (site === "vox") return `/${voxSignInLocale(locale)}${VOX_PATHS.forgot}`;
+  return FORGOT_PASSWORD_PATH.reception(locale ?? "fr");
+}
+
 /** A vox locale from any locale: en stays en, anything else (he, none) → fr. */
 export function voxSignInLocale(locale: string | null | undefined): "fr" | "en" {
   return locale === "en" ? "en" : "fr";

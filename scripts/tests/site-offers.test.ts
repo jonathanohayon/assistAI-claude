@@ -259,7 +259,10 @@ async function main() {
     assert.ok(start.indexOf("trialStartDecision(") < start.indexOf("await insertProductTrial("), "decided before the insert");
     assert.match(strip(read("lib/products.ts")), /\{ \.\.\.u, site, trialledProducts/, "`startable` gets the site too");
   }
-  assert.match(strip(read("lib/auth/provision-tenant.ts")), /if \(doorTrial && siteAllows\(input\.site, offerOfProduct\(doorTrial\)\)\) await insertProductTrial/);
+  // #536: the sign-up trials are decided in ONE function (signupTrialProducts),
+  // used by provisioning AND re-applied at verification: the door trial still
+  // needs the site's permission.
+  assert.match(strip(read("lib/auth/provision-tenant.ts")), /return doorTrial && siteAllows\(site, offerOfProduct\(doorTrial\)\) \? \[doorTrial\] : \[\];/);
   // The trial route keeps mapping every refusal (wrong_site included) to 409 { error: code }.
   assert.match(strip(read("app/api/dashboard/products/trial/route.ts")), /return NextResponse\.json\(\{ error: res\.code \}, \{ status: 409 \}\);/);
 
@@ -268,6 +271,9 @@ async function main() {
   // of account_product_trials is either a listed grant path or allow-listed
   // here with its reason.
   const NOT_A_NEW_GRANT: Readonly<Record<string, string>> = {
+    // #536: verification restarts the SAME sign-up trials, decided by
+    // provision-tenant's signupTrialProducts (which asks siteAllows): no new offer.
+    "lib/auth/signup-setup.ts": "re-applies the sign-up trials at verification (signupTrialProducts → siteAllows)",
     "lib/product-trials-start.ts": "the insert itself; startProductTrial asks trialStartDecision (listed)",
     "lib/order-activation.ts": "activates an order already paid (created through the listed create paths)",
     "app/api/dashboard/hyp/callback/route.ts": "activates an order already paid (never strand a paying customer)",

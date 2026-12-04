@@ -59,9 +59,9 @@ async function main() {
   const { googleSignIn } = await import("../../lib/auth/google-sign-in");
   const { resendDeps, signupDeps, verifyDeps } = await import("../../lib/verification-limits/deps");
   const { signupWithEmail } = await import("../../lib/verification-limits/signup");
-  const { handleResendVerification } = await import("../../lib/verification-limits/resend");
-  const { handleVerifyEmail } = await import("../../lib/verification-limits/verify");
-  const { RESEND_COOLDOWN_BUCKET, VERIFY_ADDRESS_BUCKET } = await import("../../lib/verification-limits/policy");
+  const { handleResendCode } = await import("../../lib/verification-limits/resend");
+  const { handleVerifyCode } = await import("../../lib/verification-limits/verify");
+  const { RESEND_COOLDOWN_BUCKET, VERIFY_ADDRESS_BUCKET, signupAddressKey } = await import("../../lib/verification-limits/policy");
   type LogEvent = import("../../lib/logger").LogEvent;
   type Site = import("../../lib/sites").Site;
 
@@ -108,7 +108,8 @@ async function main() {
   assert.deepEqual(await credentialsAuthorize({ email: "both@example.com", password: P }, { ...credentialsDeps, log: async () => {} }), { id: R_BOTH, email: "both@example.com" }, "production deps sign in the reception account");
   assert.deepEqual(await login("reception", "both@example.com", P), { id: R_BOTH, email: "both@example.com" });
   assert.equal(await login("reception", "both@example.com", Q), null, "the vox password does not open the reception account");
-  assert.deepEqual(await login("vox", "both@example.com", Q), { id: V_BOTH, email: "both@example.com" });
+  // #536: the vox both@ account is UNVERIFIED: no password sign-in, even with its own password.
+  assert.equal(await login("vox", "both@example.com", Q), null, "unverified: refused like a wrong password");
   assert.equal(await login("vox", "both@example.com", P), null, "the reception password does not open the vox account");
   // A vox-only e-mail on reception: refused exactly as an unknown e-mail.
   logs.length = 0;
@@ -180,31 +181,46 @@ async function main() {
   console.log("ok: Google links only within the site; new accounts carry the site");
 
   // ── 5. E-mail sign-up ─────────────────────────────────────────────────
-  const signupD = (site: Site) => ({ ...signupDeps, site: at(site), send: async () => ({ ok: true as const }), log: async () => {} });
+  const notices: string[] = [];
+  const signupD = (site: Site) => ({
+    ...signupDeps,
+    site: at(site),
+    send: async () => ({ ok: true as const }),
+    sendOwnerNotice: async (to: string) => (notices.push(`${site}:${to}`), { ok: true as const }),
+    alert: async () => {},
+    log: async () => {},
+  });
+  const NEUTRAL = (email: string) => ({ ok: true, next: "check_inbox", email });
+  const count = async (email: string) => Number((await rows(sql`SELECT count(*)::int AS n FROM users WHERE lower(email) = ${email}`))[0].n);
   let ip = 10;
   const signup = (site: Site, email: string) =>
-    signupWithEmail({ email, password: "mock-signup-pass-3", locale: "en", ip: `198.51.100.${ip++}` }, signupD(site));
+    signupWithEmail({ email, locale: "en", ip: `198.51.100.${ip++}` }, signupD(site));
   assert.equal(await signupDeps.site(), "reception");
-  assert.deepEqual(await signup("reception", "reception-only@example.com"), { ok: false, error: "exists" });
-  assert.deepEqual(await signup("vox", "vox-only@example.com"), { ok: false, error: "exists" });
-  assert.deepEqual(await signup("vox", "both@example.com"), { ok: false, error: "exists_google" }, "vox both@ was Google-linked above");
-  const sv = await signup("vox", "reception-only@example.com");
-  assert.equal(sv.ok, true, "a reception-only e-mail signs up on vox");
-  assert.equal((await bySite("vox", "reception-only@example.com"))?.id, sv.ok ? sv.userId : null, "created with site = vox");
-  const sr = await signup("reception", "fresh@example.com");
-  assert.equal(sr.ok, true);
-  assert.equal((await byId(sr.ok ? sr.userId : ""))?.site, "reception", "production sign-up writes site = reception");
+  // Neutral sign-up: an existing account on THIS site → the same outcome, no new row.
+  for (const [site, email] of [["reception", "reception-only@example.com"], ["vox", "vox-only@example.com"], ["vox", "both@example.com"]] as const) {
+    const n = await count(email);
+    assert.deepEqual(await signup(site, email), NEUTRAL(email), `${site} ${email}`);
+    assert.equal(await count(email), n, `${site} ${email}: no new row`);
+  }
+  const before = await count("reception-only@example.com");
+  assert.deepEqual(await signup("vox", "reception-only@example.com"), NEUTRAL("reception-only@example.com"));
+  assert.equal(await count("reception-only@example.com"), before + 1, "a reception-only e-mail signs up on vox");
+  assert.ok(await bySite("vox", "reception-only@example.com"), "created with site = vox");
+  assert.deepEqual(await signup("reception", "fresh@example.com"), NEUTRAL("fresh@example.com"));
+  assert.ok(await bySite("reception", "fresh@example.com"), "production sign-up writes site = reception");
   // SITE9: the same e-mail (a case variant) signs up on vox too: two rows, one per site.
-  assert.deepEqual(await signup("reception", "FRESH@Example.com"), { ok: false, error: "exists" }, "a case variant on the same site = exists");
+  assert.deepEqual(await signup("reception", "FRESH@Example.com"), NEUTRAL("fresh@example.com"), "a case variant on the same site: the same outcome");
+  assert.equal(await count("fresh@example.com"), 1, "and no second row");
   const sv2 = await signup("vox", "Fresh@Example.COM");
   assert.equal(sv2.ok, true, "the same e-mail (case variant) signs up on vox");
   const freshRows = await rows(sql`SELECT id, site FROM users WHERE lower(email) = 'fresh@example.com' ORDER BY site`);
   assert.deepEqual(freshRows.map((r) => r.site), ["reception", "vox"], "two rows, one per site");
   assert.notEqual(freshRows[0].id, freshRows[1].id);
-  assert.deepEqual(await signup("vox", "fresh@example.com"), { ok: false, error: "exists" }, "twice on vox = exists");
+  assert.deepEqual(await signup("vox", "fresh@example.com"), NEUTRAL("fresh@example.com"), "twice on vox: the same outcome");
+  assert.equal(await count("fresh@example.com"), 2, "still two rows");
   // The database refuses a same-site duplicate even past the app's lookup (a race): users_site_email_unique.
   await assert.rejects(
-    signupD("vox").provision({ email: "FRESH@example.com", locale: "en", passwordHash: "x", door: "reception", site: "vox" }),
+    signupD("vox").provision({ email: "FRESH@example.com", locale: "en", door: "reception", site: "vox" }),
     (e: unknown) => {
       for (let x = e as { cause?: unknown; constraint_name?: string; message?: string } | undefined; x; x = x.cause as typeof x) {
         if (x.constraint_name === "users_site_email_unique" || /users_site_email_unique/.test(x.message ?? "")) return true;
@@ -225,39 +241,44 @@ async function main() {
     log: async () => {},
     defer: () => false,
   });
-  const resend = (site: Site, email: string) => handleResendVerification({ email }, resendD(site));
+  const resend = (site: Site, email: string) =>
+    handleResendCode({ body: { email }, headers: new Headers({ "x-real-ip": "192.0.2.90" }) }, resendD(site));
   assert.equal(await resendDeps.site(), "reception");
-  assert.equal((await resend("reception", "pending@example.com")).status, 200);
+  assert.deepEqual((await resend("reception", "pending@example.com")).body, { ok: true });
   assert.equal(sent.length, 0, "reception: no account for a vox-only e-mail, nothing sent");
-  assert.equal((await resend("reception", "pending@example.com")).body.error, "cooldown", "reception counter");
-  assert.equal((await resend("vox", "pending@example.com")).status, 200, "vox has its own counter (not in cooldown)");
+  assert.deepEqual((await resend("vox", "pending@example.com")).body, { ok: true });
   assert.equal(sent.length, 1, "vox: the vox account gets a code");
-  assert.equal((await resend("vox", "pending@example.com")).body.error, "cooldown");
+  assert.deepEqual((await resend("vox", "pending@example.com")).body, { ok: true });
+  assert.equal(sent.length, 1, "vox: the 60 s cooldown, silently");
   const ledger = async (bucket: string) => {
     const [r] = await rows(sql`SELECT value FROM app_settings WHERE key = ${`rate_limit:${bucket}`}`);
     return Object.keys(JSON.parse(String(r?.value ?? "{}")));
   };
   const cdKeys = await ledger(RESEND_COOLDOWN_BUCKET);
-  assert.ok(cdKeys.includes(sha("pending@example.com")), "reception key = sha256(email), byte-identical to before SITE2");
-  assert.ok(cdKeys.includes(sha("vox\npending@example.com")), "vox key = sha256(\"vox\\n\" + email)");
-  assert.equal(cdKeys.length, 2);
+  // The resend cooldown is keyed per site (HMAC of "<site>\n<email>"): only vox's slot.
+  assert.deepEqual(cdKeys, [signupAddressKey("vox", "pending@example.com")]);
+  assert.notEqual(signupAddressKey("vox", "pending@example.com"), signupAddressKey("reception", "pending@example.com"));
 
   const verifyD = (site: Site) => ({ ...verifyDeps, site: at(site), log: async () => {} });
   const verify = (site: Site, email: string, code: string, xip: string) =>
-    handleVerifyEmail({ body: { email, code }, headers: new Headers({ "x-real-ip": xip }) }, verifyD(site));
+    handleVerifyCode({ body: { email, code }, headers: new Headers({ "x-real-ip": xip }) }, verifyD(site));
   const code = sent[0].code;
   assert.equal(await verifyDeps.site(), "reception");
   assert.deepEqual((await verify("reception", "pending@example.com", code, "203.0.113.1")).body, { ok: false, error: "invalid_code" }, "the vox code does not verify on reception");
   assert.equal((await byId(V_PENDING)).email_verified, false);
-  assert.deepEqual((await verify("vox", "pending@example.com", code, "203.0.113.2")).body, { ok: true });
-  assert.equal((await byId(V_PENDING)).email_verified, true, "verified on vox");
+  const okVox = (await verify("vox", "pending@example.com", code, "203.0.113.2")).body as { ok: boolean; setup?: string };
+  assert.equal(okVox.ok, true, "the vox code opens the vox password step");
+  assert.match(String(okVox.setup), /^[A-Za-z0-9_-]{43}$/);
+  const { setupRowKey } = await import("../../lib/auth/signup-setup");
+  const [st] = await rows(sql`SELECT value FROM app_settings WHERE key = ${setupRowKey(okVox.setup!)}`);
+  assert.deepEqual(JSON.parse(String(st.value)), { u: V_PENDING, s: "vox" }, "the setup is bound to the vox account and site");
   const vaKeys = await ledger(VERIFY_ADDRESS_BUCKET);
   assert.deepEqual(vaKeys.sort(), [sha("pending@example.com"), sha("vox\npending@example.com")].sort(), "verify per-address keys per site");
   // Per-site caps: 10/h per address; exhaust reception, vox still answers.
-  for (let i = 0; i < 9; i++) await verify("reception", "pending@example.com", "0000", `203.0.113.${10 + i}`);
-  assert.equal((await verify("reception", "pending@example.com", "0000", "203.0.113.30")).body.error, "rate_limited", "reception address capped");
-  assert.equal((await verify("vox", "pending@example.com", "0000", "203.0.113.31")).body.error, "invalid_code", "vox address not capped by reception");
-  console.log("ok: resend/verify per site; reception limiter keys byte-identical, vox separate");
+  for (let i = 0; i < 9; i++) await verify("reception", "pending@example.com", "000000", `203.0.113.${10 + i}`);
+  assert.equal((await verify("reception", "pending@example.com", "000000", "203.0.113.30")).body.error, "rate_limited", "reception address capped");
+  assert.equal((await verify("vox", "pending@example.com", "000000", "203.0.113.31")).body.error, "invalid_code", "vox address not capped by reception");
+  console.log("ok: resend/verify per site; verify limiter keys byte-identical, resend cooldown keyed per site");
 
   // ── 7. The 5 INTERNAL_SECRET ops routes ───────────────────────────────
   const SECRET = process.env.INTERNAL_SECRET!;

@@ -45,6 +45,7 @@
         "password": "Password",
         "newPassword": "New password",
         "passwordHelp": "At least {min} characters.",
+        "passwordConfirmation": "Confirm the password",
         "code": "Code from the e-mail",
         "codeHelp": "{digits} digits."
       },
@@ -81,10 +82,9 @@
         "pending": "Creating…",
         "haveAccount": "Already have an account?",
         "signInLink": "Sign in",
+        "googleHint": "With Google, no code and no password to choose.",
         "errors": {
-          "invalid": "Enter a valid e-mail address and a password of at least {min} characters.",
-          "exists": "An account already exists for this address. Sign in, or ask for a new password if you have forgotten it.",
-          "exists_google": "This address belongs to a Google account. Use “Continue with Google”.",
+          "invalid": "Enter a valid e-mail address.",
           "rate_limited": "Too many accounts created from this connection. Try again in an hour.",
           "generic": "Creating the account did not work. Try again in a moment."
         },
@@ -118,22 +118,28 @@
         }
       },
       "verify": {
-        "h1": "Verify your address",
-        "lede": "We sent a code to {email}.",
-        "ledeNoEmail": "We sent a code to your account's address.",
+        "h1": "Check your inbox",
+        "lede": "If this address is waiting for verification, a {digits}-digit code has just been sent to it. Enter it below.",
         "submit": "Verify",
         "pending": "Verifying…",
-        "resend": "Send the code again",
-        "resent": "A new code has been sent to you.",
-        "unavailable": "We can't send a code right now. Please try again a little later.",
+        "resend": "Get a new code",
+        "resent": "If an account is waiting for verification, a new code has been sent. Otherwise, try again later.",
+        "rateLimited": "Too many requests from this connection. Please try again later.",
         "expires": "The code is valid for {minutes} minutes. Check your spam folder too.",
-        "errors": {
-          "bad_length": "The code has {digits} digits.",
-          "invalid_code": "This code is not valid. Check it, or ask for a new one.",
-          "rate_limited": "Too many attempts. Try again later.",
-          "cooldown": "You can ask for a new code in {seconds, plural, one {# second} other {# seconds}}.",
-          "generic": "Verification did not work. Try again in a moment."
-        }
+        "invalid": "This code is not valid or has expired. Check the address and the code, or ask for a new code.",
+        "passwordH2": "Choose your password",
+        "passwordLede": "You have {minutes} minutes to choose your password.",
+        "passwordSubmit": "Create my account",
+        "passwordPending": "Creating…",
+        "tooShort": "The password must be at least {min} characters long.",
+        "mismatch": "The two passwords are not the same.",
+        "setupExpired": "The time is up. Ask for a new code.",
+        "retryLater": "Please try again later.",
+        "retrySoon": "Try again in a few minutes.",
+        "redirecting": "Password saved. Redirecting…",
+        "haveAccount": "Already have an account?",
+        "signInLink": "Sign in",
+        "forgot": "Forgot your password?"
       }
     },
     "kit": {
