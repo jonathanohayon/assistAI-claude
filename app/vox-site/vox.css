@@ -1843,45 +1843,6 @@
     white-space: nowrap;
   }
 
-  /* agent slots (C3 fig. 4, in HTML) */
-  .vx-slots {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    gap: 8px;
-  }
-  .vx-slots__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 12px;
-    align-items: center;
-    padding: 10px 12px;
-    background: var(--vx-surface-raised);
-    border: var(--vx-border-field);
-  }
-  .vx-slots__num {
-    grid-column: 1 / -1;
-    font-family: var(--vx-font-mono);
-    font-size: var(--vx-text-data);
-    color: var(--vx-on-surface-muted);
-    white-space: nowrap;
-  }
-  .vx-slots__name {
-    font-family: var(--vx-font-mono);
-    font-weight: var(--vx-weight-semibold);
-    font-size: var(--vx-text-label);
-    overflow-wrap: anywhere;
-  }
-  .vx-slots__row--free {
-    display: block;
-    background: transparent;
-    border: var(--vx-border-mark) dashed var(--vx-accent);
-    font-family: var(--vx-font-mono);
-    font-size: var(--vx-text-data);
-    color: var(--vx-on-surface-muted);
-    min-height: var(--vx-hit);
-  }
   @media (min-width: 56.25rem) {
     .vx-how__steps {
       grid-column: 1 / 8;

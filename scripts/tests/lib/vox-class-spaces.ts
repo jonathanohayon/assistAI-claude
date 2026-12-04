@@ -121,9 +121,8 @@ export function classifyFiles(overrides: Overrides = new Map()): Map<string, Spa
 export const UNROUTED_KIT: readonly string[] = [
   "components/vox/Menu.tsx",
   // J1: the V2 hero stays behind the Hero skin slot (swap back = one line in
-  // components/vox/skin/index.ts), and the agent slot list it no longer shows.
+  // components/vox/skin/index.ts).
   "components/vox/Hero.tsx",
-  "components/vox/SlotList.tsx",
 ];
 
 /** Whether any vox route file reaches `file` through runtime imports. */

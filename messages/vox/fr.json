@@ -314,16 +314,6 @@
         "title": "Recevez son numéro",
         "text": "Chaque agent a son propre numéro. Composez-le : votre agent répond à voix haute."
       },
-      "slotsLabel": "Les agents d'un compte",
-      "slotsCaption": "Un agent, un numéro. Jusqu'à {max} agents par compte, chacun avec son adresse, son numéro et son état.",
-      "slotsCaptionNone": "Un agent, un numéro. Chaque agent a son adresse, son numéro et son état.",
-      "free": "emplacement libre",
-      "agents": {
-        "orders": "agent-commandes",
-        "quotes": "agent-devis",
-        "support": "agent-support",
-        "trial": "agent-essai"
-      },
       "more": "Les réglages, les deux rôles, le contrat et les délais en détail",
       "test": {
         "title": "Testez-le",

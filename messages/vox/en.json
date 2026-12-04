@@ -314,16 +314,6 @@
         "title": "Get its number",
         "text": "Each agent has its own number. Dial it: your agent answers out loud."
       },
-      "slotsLabel": "The agents of one account",
-      "slotsCaption": "One agent, one number. Up to {max} agents per account, each with its own address, number and state.",
-      "slotsCaptionNone": "One agent, one number. Each agent has its own address, number and state.",
-      "free": "free slot",
-      "agents": {
-        "orders": "orders-agent",
-        "quotes": "quotes-agent",
-        "support": "support-agent",
-        "trial": "test-agent"
-      },
       "more": "The settings, the two roles, the contract and the time limits in detail",
       "test": {
         "title": "Test it",
