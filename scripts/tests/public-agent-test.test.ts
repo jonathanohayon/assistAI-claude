@@ -397,8 +397,22 @@ async function main() {
     });
     const r = await call(relayed({ url: AGENT }), d);
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { ok: true, ms: 420 });
+    assert.deepEqual(r.json, { ok: true, ms: 420, fitsVoice: true });
     assert.equal(r.headers.get("cache-control"), "no-store");
+  });
+  await run("fitsVoice: within the voice budget (2 s) or only the lead one (2.5 s)", async () => {
+    for (const [agentMs, fitsVoice] of [[1800, true], [2000, true], [2200, false]] as const) {
+      let t = 5_000;
+      const { d } = deps({
+        now: () => t,
+        transport: async (args) => {
+          t += agentMs; // the agent's own time (the mocked clock)
+          return transportOf(200, ['{"answer":"ok"}'])(args);
+        },
+      });
+      const r = await call(relayed({ url: AGENT }), d);
+      assert.deepEqual(r.json, { ok: true, ms: agentMs, fitsVoice }, `${agentMs} ms`);
+    }
   });
   await run("never returns remote bytes", async () => {
     const marker = "REMOTE-MARKER-7f3a";
@@ -414,7 +428,7 @@ async function main() {
       assert.ok(!r.text.includes(marker), `status ${status}: body`);
       for (const [, value] of r.headers) assert.ok(!value.includes(marker), `status ${status}: header`);
       assert.ok(!r.text.includes(PUBLIC4), "never the resolved address");
-      assert.deepEqual(Object.keys(r.json ?? {}).sort(), r.json?.ok ? ["ms", "ok"] : ["ok", "reason"]);
+      assert.deepEqual(Object.keys(r.json ?? {}).sort(), r.json?.ok ? ["fitsVoice", "ms", "ok"] : ["ok", "reason"]);
     }
   });
   await run("answers only the existing reasons", async () => {

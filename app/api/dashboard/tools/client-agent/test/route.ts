@@ -20,8 +20,11 @@ export const dynamic = "force-dynamic";
 // Session scope; ?asUserId= for admins (like /api/dashboard/tools).
 //   POST { url?, secret?, language? } — url/secret: the not-yet-saved values
 //     (default: the stored ones; the stored secret signs only the stored
-//     url). → 200 { ok: true, ms } | { ok: false, reason } — NEVER the remote
-//     body, headers or resolved address (lib/tools/client-agent-test.ts).
+//     url). Timed out at the STORED mode's budget (voice 2000, lead 2500 ms:
+//     the worker's, lib/tools/client-agent-budgets.ts).
+//     → 200 { ok: true, ms, mode, budgetMs } | { ok: false, reason, ms?, mode, budgetMs }
+//     (ms absent when nothing was measured) — NEVER the remote body, headers
+//     or resolved address (lib/tools/client-agent-test.ts).
 //   403 client_agent_disabled (CLIENT_AGENT off for this account),
 //   429 rate_limited (5 tests per account per 10 min), 400 invalid_body.
 
@@ -77,14 +80,18 @@ export async function POST(req: NextRequest) {
         ? cfg!.primaryLanguage
         : "fr";
 
-  const result = await runClientAgentTest({ url, secret, language });
+  const result = await runClientAgentTest({ url, secret, language, mode: stored.mode });
   await logEvent({
     source: "tenant",
     event: "client_agent_test",
     // The outcome only: never the url, the answer or an address.
     message: result.ok ? `Test agent du client OK (${result.ms} ms)` : `Test agent du client échoué (${result.reason})`,
     userId,
-    metadata: result.ok ? { ok: true, ms: result.ms } : { ok: false, reason: result.reason },
+    metadata: {
+      mode: result.mode,
+      budgetMs: result.budgetMs,
+      ...(result.ok ? { ok: true, ms: result.ms } : { ok: false, reason: result.reason, ...(result.ms !== undefined ? { ms: result.ms } : {}) }),
+    },
   });
   return NextResponse.json(result);
 }

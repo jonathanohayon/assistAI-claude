@@ -15,6 +15,16 @@
 #                                      advances from there; combinable with
 #                                      --only. Default: real time.
 #                                      Mechanism: scripts/lib/test-clock.sh.
+# The process zone: TZ=<zone> npm run test:db runs every suite in <zone>
+# (test-clock.sh carries TZ through each `env -i`); unset = the machine's.
+# Calendar sweep (billing / periods / trial / renewal suites), one at a time,
+# at both 2026 Israel DST edges, under TZ=Asia/Jerusalem AND TZ=UTC:
+#   for s in hyp-orders product-trials products products-usage renewal-reminder \
+#            site10-leads trial-cleanup product-notify; do
+#     for at in 2026-10-24T23:30:00Z 2027-03-26T00:30:00Z; do
+#       for tz in Asia/Jerusalem UTC; do TZ=$tz npm run test:db -- --only $s --at $at; done
+#     done
+#   done
 set -uo pipefail
 cd "$(dirname "$0")/.."
 

@@ -232,7 +232,7 @@ async function main() {
     assert.ok(m, "the route's limiter line");
     assert.deepEqual({ count: Number(m![1]), minutes: Number(m![2]) }, TEST_RATE_LIMIT);
     // The test signs with the agent's secret (lib/connectors/write.ts testConnector).
-    assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang \}\)/);
+    assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang, mode \}\)/);
   });
 
   // ── 2. Copy: parity, no retyped constant, real names only ──────────────────

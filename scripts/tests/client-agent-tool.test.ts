@@ -248,36 +248,42 @@ async function main() {
     await runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async (_u, i) => ((headers = i.headers!), reply(200, '{"answer":"ok"}')) });
     assert.equal("X-Tamara-Signature" in headers, false);
   });
-  await run("test: answers only { ok, ms } or { ok, reason } — never the remote body/headers", async () => {
+  // A clock that moves 120 ms between the start and the end of one request.
+  const ticks = () => {
     let t = 1000;
-    const now = () => (t += 120);
-    const ok = await runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => reply(200, '{"answer":"SECRET-BODY"}'), now });
-    assert.deepEqual(ok, { ok: true, ms: 120 });
+    return () => (t += 120);
+  };
+  const LEAD = { mode: "lead", budgetMs: 2500 } as const;
+  await run("test: answers only { ok, ms, mode, budgetMs } or { ok, reason, ms?, mode, budgetMs } — never the remote body/headers", async () => {
+    const ok = await runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => reply(200, '{"answer":"SECRET-BODY"}'), now: ticks() });
+    assert.deepEqual(ok, { ok: true, ms: 120, ...LEAD });
     assert.ok(!JSON.stringify(ok).includes("SECRET-BODY"));
-    const bad = await runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => reply(500, "SECRET-BODY 10.0.0.1") });
-    assert.deepEqual(bad, { ok: false, reason: "http_status" });
+    const bad = await runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => reply(500, "SECRET-BODY 10.0.0.1"), now: ticks() });
+    assert.deepEqual(bad, { ok: false, reason: "http_status", ms: 120, ...LEAD }, "a failure carries the measured time");
+    assert.ok(!JSON.stringify(bad).includes("SECRET-BODY"));
   });
   await run("test: `reply` accepted for one release; bad shapes refused", async () => {
-    const go = (status: number, body: string) => runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => reply(status, body) });
+    const go = (status: number, body: string) => runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => reply(status, body), now: ticks() });
     assert.equal((await go(200, '{"reply":"old contract"}')).ok, true);
-    for (const b of ["not json", "{}", '{"answer":""}', '{"answer":5}', "[]", '{"answer":"  "}']) assert.deepEqual(await go(200, b), { ok: false, reason: "bad_shape" }, b);
-    assert.deepEqual(await go(404, '{"answer":"x"}'), { ok: false, reason: "http_status" });
+    for (const b of ["not json", "{}", '{"answer":""}', '{"answer":5}', "[]", '{"answer":"  "}']) assert.deepEqual(await go(200, b), { ok: false, reason: "bad_shape", ms: 120, ...LEAD }, b);
+    assert.deepEqual(await go(404, '{"answer":"x"}'), { ok: false, reason: "http_status", ms: 120, ...LEAD });
   });
-  await run("test: guard failures map to stable reasons", async () => {
+  await run("test: guard failures map to stable reasons (a refused address: nothing measured)", async () => {
     const go = (code: string) =>
-      runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => { throw new SafeUrlError(code as never); } });
-    for (const c of ["blocked_address", "blocked_host", "not_https", "port", "userinfo", "invalid_url", "dns_failed"]) assert.deepEqual(await go(c), { ok: false, reason: "blocked_address" }, c);
-    assert.deepEqual(await go("timeout"), { ok: false, reason: "timeout" });
-    assert.deepEqual(await go("too_large"), { ok: false, reason: "too_large" });
-    assert.deepEqual(await go("network"), { ok: false, reason: "network" });
-    assert.deepEqual(await go("redirect"), { ok: false, reason: "http_status" });
-    const other = await runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => { throw new Error("ECONNREFUSED 10.0.0.1"); } });
-    assert.deepEqual(other, { ok: false, reason: "network" });
-    assert.deepEqual(await runClientAgentTest({ url: "", secret: null, language: "fr" }), { ok: false, reason: "no_agent_url" });
+      runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => { throw new SafeUrlError(code as never); }, now: ticks() });
+    for (const c of ["blocked_address", "blocked_host", "not_https", "port", "userinfo", "invalid_url", "dns_failed"]) assert.deepEqual(await go(c), { ok: false, reason: "blocked_address", ...LEAD }, c);
+    assert.deepEqual(await go("timeout"), { ok: false, reason: "timeout", ms: 120, ...LEAD });
+    assert.deepEqual(await go("too_large"), { ok: false, reason: "too_large", ms: 120, ...LEAD });
+    assert.deepEqual(await go("network"), { ok: false, reason: "network", ms: 120, ...LEAD });
+    assert.deepEqual(await go("redirect"), { ok: false, reason: "http_status", ms: 120, ...LEAD });
+    const other = await runClientAgentTest({ url: SAFE, secret: null, language: "fr" }, { fetch: async () => { throw new Error("ECONNREFUSED 10.0.0.1"); }, now: ticks() });
+    assert.deepEqual(other, { ok: false, reason: "network", ms: 120, ...LEAD });
+    assert.deepEqual(await runClientAgentTest({ url: "", secret: null, language: "fr" }), { ok: false, reason: "no_agent_url", ...LEAD });
+    assert.deepEqual(await runClientAgentTest({ url: "", secret: null, language: "fr", mode: "voice" }), { ok: false, reason: "no_agent_url", mode: "voice", budgetMs: 2000 });
   });
   await run("test: the real guard refuses a blocked url before any request (default fetch)", async () => {
-    assert.deepEqual(await runClientAgentTest({ url: "https://169.254.169.254/latest", secret: null, language: "fr" }), { ok: false, reason: "blocked_address" });
-    assert.deepEqual(await runClientAgentTest({ url: "http://agent.example.com/", secret: null, language: "fr" }), { ok: false, reason: "blocked_address" });
+    assert.deepEqual(await runClientAgentTest({ url: "https://169.254.169.254/latest", secret: null, language: "fr" }), { ok: false, reason: "blocked_address", ...LEAD });
+    assert.deepEqual(await runClientAgentTest({ url: "http://agent.example.com/", secret: null, language: "fr" }), { ok: false, reason: "blocked_address", ...LEAD });
   });
 
   console.log("client-agent-tool: all passed");

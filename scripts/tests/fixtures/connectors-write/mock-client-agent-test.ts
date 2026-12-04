@@ -1,10 +1,14 @@
 // Test double for @/lib/tools/client-agent-test: records each test (url,
 // whether a secret was passed, its value for the test to compare, the
-// language) and answers globalThis.__agentTestResult. Never reaches a URL.
-type Result = { ok: true; ms: number } | { ok: false; reason: string };
-type Call = { url: string; secret: string | null; language: string };
+// language, the connector mode) and answers globalThis.__agentTestResult with
+// the mode and its budget added, like the real one. Never reaches a URL.
+import { clientAgentBudgetMode, clientAgentBudgetMs } from "../../../../lib/tools/client-agent-budgets";
+
+type Result = { ok: true; ms: number } | { ok: false; reason: string; ms?: number };
+type Call = { url: string; secret: string | null; language: string; mode?: string | null };
 const g = globalThis as { __agentTests?: Call[]; __agentTestResult?: Result };
-export async function runClientAgentTest(args: Call): Promise<Result> {
+export async function runClientAgentTest(args: Call) {
   (g.__agentTests ??= []).push({ ...args });
-  return g.__agentTestResult ?? { ok: true, ms: 42 };
+  const mode = clientAgentBudgetMode(args.mode);
+  return { ...(g.__agentTestResult ?? { ok: true, ms: 42 }), mode, budgetMs: clientAgentBudgetMs(mode) };
 }
