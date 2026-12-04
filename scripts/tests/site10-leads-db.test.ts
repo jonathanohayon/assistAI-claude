@@ -211,14 +211,14 @@ async function main() {
     assert.deepEqual(await snapshot(), before, "onboarding: nothing bought, nothing written");
   }
   {
-    const r = await json(await R.leads.GET());
+    const r = await json(await R.leads.GET(new Request("http://test.local/api/dashboard/leads")));
     assert.equal(r.status, 200);
     assert.equal(r.body.dispatchMode, "dry");
     assert.deepEqual(r.body.sales, { state: "owned" }, "dry: the workspace is real (the page says aperçu from dispatchMode)");
     const nav = r.body.nav as { id: string; items: { id: string; href: string }[] }[];
     assert.deepEqual(nav.map((b) => [b.id, b.items.map((i) => i.id)]), [["products", ["sales"]], ["shared", ["billing", "settings"]]], "sales family only");
     as(RECEPTION_PREMIUM);
-    assert.deepEqual(await json(await R.leads.GET()), { status: 404, body: { error: "not_found" } }, "reception: no leads data");
+    assert.deepEqual(await json(await R.leads.GET(new Request("http://test.local/api/dashboard/leads"))), { status: 404, body: { error: "not_found" } }, "reception: no leads data");
     as(LEADS);
   }
   const agent = await json(await R.agents.POST(req("/api/dashboard/outbound-agents", { body: { name: "Leads agent" } })));

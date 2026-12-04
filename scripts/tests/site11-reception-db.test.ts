@@ -149,11 +149,11 @@ async function main() {
 
   // ── Seed ────────────────────────────────────────────────────────────────
   await db.execute(sql`DELETE FROM users WHERE id IN (${ADMIN}, ${R1}, ${R2}, ${R3})`);
-  await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, role, subscription_plan, subscription_status, products) VALUES
-    (${ADMIN}, 'admin@site11.example.com', 'x', 'Mock Admin', 'admin', 'premium', 'active', NULL),
-    (${R1}, 'r1@site11.example.com', 'x', 'Mock R1', 'user', 'premium', 'active', ${JSON.stringify({ base: "reception", addons: ["connect"] })}::jsonb),
-    (${R2}, 'r2@site11.example.com', 'x', 'Mock R2', 'user', 'global', 'active', NULL),
-    (${R3}, 'r3@site11.example.com', 'x', 'Mock R3', 'user', 'global', 'active', NULL)`);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, role, subscription_plan, subscription_status, products, email_verified) VALUES
+    (${ADMIN}, 'admin@site11.example.com', 'x', 'Mock Admin', 'admin', 'premium', 'active', NULL, true),
+    (${R1}, 'r1@site11.example.com', 'x', 'Mock R1', 'user', 'premium', 'active', ${JSON.stringify({ base: "reception", addons: ["connect"] })}::jsonb, true),
+    (${R2}, 'r2@site11.example.com', 'x', 'Mock R2', 'user', 'global', 'active', NULL, true),
+    (${R3}, 'r3@site11.example.com', 'x', 'Mock R3', 'user', 'global', 'active', NULL, true)`);
   const accountSecret = sealSecret("mock-account-secret");
   for (const [u, t] of [
     [R1, tools(true, accountSecret)],

@@ -94,6 +94,8 @@ export async function renderSignInPage(locale: string, search: VoxSignInSearch, 
         {deps.googleOnThisSite ? (
           <>
             <GoogleButton callbackUrl={callbackUrl} />
+            {/* The static line goes with the button: same condition, never alone. */}
+            <p className="vx-note">{t("auth.signIn.googleHint")}</p>
             <AuthOr label={t("auth.or")} />
           </>
         ) : null}

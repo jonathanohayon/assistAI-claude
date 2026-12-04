@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { isUuid } from "@/lib/calls/core";
 import { getCallDetail } from "@/lib/calls/query";
 
@@ -17,6 +18,7 @@ interface Ctx {
 export async function GET(req: NextRequest, ctx: Ctx) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { id } = await ctx.params;

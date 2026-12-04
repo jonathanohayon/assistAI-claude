@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
-import { sessionIsAdmin } from "@/lib/api/auth-guards";
+import { sessionIsAdmin, verifiedWriteGate } from "@/lib/api/auth-guards";
 import { AgentBrainAddressRequiredError, getAgentBrain, setAgentBrain } from "@/lib/agent-brain";
 import { sealedSecretRefusal } from "@/lib/crypto/secret-box";
 import { agentBrainSaveDecision, brainView, enabledToSave, urlToSave } from "@/lib/agent-brain-guard";
@@ -39,6 +39,9 @@ export async function PUT(request: Request) {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Verified e-mail before any write (lib/api/verified-gate.ts).
+  const unverified = await verifiedWriteGate();
+  if (unverified) return unverified;
 
   let body: { enabled?: unknown; url?: unknown; secret?: unknown };
   try {

@@ -62,10 +62,10 @@ async function main() {
   const reset = async () => {
     await db.execute(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:%'`);
     await db.execute(sql`DELETE FROM users WHERE email LIKE '%@door.example.test'`);
-    await db.execute(sql`INSERT INTO users (id, email, password_hash, role) VALUES
-      (${ADMIN}, 'admin@door.example.test', 'x', 'admin'),
-      (${T1}, 't1@door.example.test', 'x', 'user'),
-      (${T2}, 't2@door.example.test', 'x', 'user')`);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES
+      (${ADMIN}, 'admin@door.example.test', 'x', 'admin', true),
+      (${T1}, 't1@door.example.test', 'x', 'user', true),
+      (${T2}, 't2@door.example.test', 'x', 'user', true)`);
   };
   await reset();
 

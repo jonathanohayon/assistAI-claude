@@ -69,9 +69,9 @@ async function main() {
     await db.execute(sql`DELETE FROM events`);
     await db.execute(sql`DELETE FROM app_settings`);
     await db.execute(sql`DELETE FROM users`); // cascades to campaigns, contacts, numbers
-    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan) VALUES
-      (${ADMIN}, 'admin@example.test', 'x', 'admin', 'essential'),
-      (${TENANT}, 'tenant@example.test', 'x', 'user', 'global')`);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, email_verified) VALUES
+      (${ADMIN}, 'admin@example.test', 'x', 'admin', 'essential', true),
+      (${TENANT}, 'tenant@example.test', 'x', 'user', 'global', true)`);
     const open = JSON.stringify({ timezone: "UTC", days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24 });
     const closed = JSON.stringify({ timezone: "UTC", days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 0 });
     await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, from_number, concurrency, call_window) VALUES
@@ -224,8 +224,8 @@ async function main() {
   //    A second tenant's running campaign is in the same global tick.
   const TENANT_B = id(0xb2);
   const B_OPEN = id(0xc3); // tenant B: running, 24/7, concurrency 5, 4 due
-  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan) VALUES
-    (${TENANT_B}, 'tenant-b@example.test', 'x', 'user', 'global')`);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, email_verified) VALUES
+    (${TENANT_B}, 'tenant-b@example.test', 'x', 'user', 'global', true)`);
   await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, from_number, concurrency, call_window) VALUES
     (${B_OPEN}, ${TENANT_B}, 'Mock B Campaign', 'running', '+15550100002', 5,
      ${JSON.stringify({ timezone: "UTC", days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24 })}::jsonb)`);
@@ -290,8 +290,8 @@ async function main() {
   //    runningCampaigns stay the cron's. Atomic vs a concurrent cron tick.
   const seedTwoTenants = async () => {
     await seed();
-    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan) VALUES
-      (${TENANT_B}, 'tenant-b@example.test', 'x', 'user', 'global')`);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, email_verified) VALUES
+      (${TENANT_B}, 'tenant-b@example.test', 'x', 'user', 'global', true)`);
     await db.execute(sql`INSERT INTO campaigns (id, user_id, name, status, from_number, concurrency, call_window) VALUES
       (${B_OPEN}, ${TENANT_B}, 'Mock B Campaign', 'running', '+15550100002', 5,
        ${JSON.stringify({ timezone: "UTC", days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24 })}::jsonb)`);

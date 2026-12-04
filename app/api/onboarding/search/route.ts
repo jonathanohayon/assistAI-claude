@@ -6,7 +6,7 @@ import { searchAvailableNumbers } from "@/lib/twilio-numbers";
 // GET /api/onboarding/search?country=US&area=212&limit=5
 // Returns a list of available numbers the user can pick from.
 export async function GET(req: NextRequest) {
-  const guard = await requireSession();
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   const country = (req.nextUrl.searchParams.get("country") ?? "US").toUpperCase();

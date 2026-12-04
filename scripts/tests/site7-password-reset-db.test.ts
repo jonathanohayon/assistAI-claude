@@ -292,9 +292,9 @@ async function main() {
   // ── 8. GET /api/dashboard/me: the session's own account ───────────────
   {
     g.__campgateSession = null;
-    assert.equal((await me())!.status, 401, "signed out");
+    assert.equal((await me(new Request("http://test.local/api/dashboard/me")))!.status, 401, "signed out");
     g.__campgateSession = { user: { id: VOX } };
-    const res = (await me())!;
+    const res = (await me(new Request("http://test.local/api/dashboard/me")))!;
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("cache-control"), "no-store");
     const body = (await res.json()) as Record<string, unknown>;
@@ -315,10 +315,10 @@ async function main() {
     // A Google-only account reads hasPassword false.
     await db.execute(sql`UPDATE users SET password_hash = '' WHERE id = ${OTHER}`);
     g.__campgateSession = { user: { id: OTHER } };
-    assert.equal(((await (await me())!.json()) as { hasPassword: boolean }).hasPassword, false);
+    assert.equal(((await (await me(new Request("http://test.local/api/dashboard/me")))!.json()) as { hasPassword: boolean }).hasPassword, false);
     // An account that no longer exists.
     g.__campgateSession = { user: { id: id(0x7ff) } };
-    assert.equal((await me())!.status, 404);
+    assert.equal((await me(new Request("http://test.local/api/dashboard/me")))!.status, 404);
     g.__campgateSession = null;
     console.log("ok: GET /api/dashboard/me: own account only, documented keys, never the hash; 401 / 404");
   }

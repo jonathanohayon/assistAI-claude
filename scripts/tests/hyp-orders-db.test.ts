@@ -148,8 +148,8 @@ async function main() {
     [LEG, REC, "active", "premium"],
     [ADM, null, "trialing", "essential"],
   ] as const) {
-    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products)
-      VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', ${status}, ${plan}, now() + interval '1 day', ${products}::jsonb)`);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
+      VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', ${status}, ${plan}, now() + interval '1 day', ${products}::jsonb, true)`);
   }
   const as = (uid: string | null) => {
     g.__campgateSession = uid ? { user: { id: uid } } : null;
@@ -493,8 +493,8 @@ async function main() {
     const { runUsageWarnings } = await import("../../lib/usage-warnings");
     const { usageWarningDeps, listWarnableAccounts } = await import("../../lib/usage-warnings-deps");
     for (const uid of [TRM, TRM2]) {
-      await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products)
-        VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', ${JSON.stringify({ base: "reception", addons: [] })}::jsonb)`);
+      await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
+        VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', 'trialing', 'essential', now() + interval '1 day', ${JSON.stringify({ base: "reception", addons: [] })}::jsonb, true)`);
     }
     // Preview: the same body, nothing created, HYP never called.
     as(TRM);
@@ -614,8 +614,8 @@ async function main() {
     const { setProductCatalogue } = await import("../../lib/products");
     const { defaultProductCatalogue } = await import("../../lib/product-catalogue");
     for (const uid of [FX, FX2]) {
-      await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products)
-        VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', 'active', 'global', now() + interval '1 day', ${JSON.stringify({ base: "reception", addons: [] })}::jsonb)`);
+      await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, products, email_verified)
+        VALUES (${uid}, ${`${uid.slice(-4)}@example.test`}, 'x', 'Exemple Test', 'fr', 'active', 'global', now() + interval '1 day', ${JSON.stringify({ base: "reception", addons: [] })}::jsonb, true)`);
       // A FINISHED period paid in EUR at the default terms (200 min, 0.39).
       await db.execute(sql`INSERT INTO payment_orders (user_id, plan_key, period, currency, coin, expected_amount, status, expires_at, paid_at, products)
         VALUES (${uid}, 'global', 'monthly', 'EUR', '3', 89, 'paid', ${T0.toISOString()}, ${T0.toISOString()},

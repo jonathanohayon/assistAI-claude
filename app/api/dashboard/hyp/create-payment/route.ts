@@ -27,7 +27,7 @@ import { offerOfPlan, siteAllows, WRONG_SITE } from "@/lib/site-offers";
 // hébergée. On verrouille la suppression auto (deletionLockedUntil) 2h pour
 // éviter une race avec le cron trial-cleanup pendant que l'utilisateur paie.
 export async function POST(req: NextRequest) {
-  const guard = await requireSession();
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   try {

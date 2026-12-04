@@ -95,7 +95,7 @@ async function main() {
   };
   type Status = { keySet: boolean; env: string; ready: number; total: number; orphaned: number; unrenderable: string[] };
   const listed = async () => {
-    const res = await list.GET();
+    const res = await list.GET(new Request("http://test.local/api/voice/samples"));
     assert.equal(res.status, 200);
     return (await res.json()) as { samples: Array<Key & { url: string }>; admin?: { engines: Record<string, Status> } };
   };
