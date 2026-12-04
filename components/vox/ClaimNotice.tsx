@@ -2,7 +2,7 @@
 
 // The wizard's step-3 claim line (AgentWizard): the claim's state or its
 // refusal as one sentence from the copy (never a raw code), then the way
-// out a refusal calls for: the support address after number_wrong_site,
+// out a refusal calls for: « Écrivez-nous à <address> » after number_wrong_site (only with an address),
 // the account's offer after a number-entitlement refusal.
 import { useTranslations } from "next-intl";
 
@@ -12,17 +12,19 @@ import type { ClaimRefusal } from "@/lib/connectors/client/wizard-requests";
 import { TextLink } from "./Button";
 import type { VoxLocale } from "./locales";
 import { voxHref } from "./routes";
+import { voxSupportSentence } from "./SupportSentence";
 
 export function ClaimNotice({
   locale,
   claiming,
   claimError,
-  supportHref,
+  supportEmail,
 }: {
   locale: VoxLocale;
   claiming: boolean;
   claimError: ClaimRefusal | null;
-  supportHref: string | null;
+  /** The vox support address (VOX_SUPPORT_EMAIL, handed by the server); null = none yet. */
+  supportEmail: string | null;
 }) {
   const t = useTranslations("Vox");
   const claimLine = claiming ? t("account.wizard.number.taking") : claimError ? t(`account.wizard.number.claim.${claimError}`) : "";
@@ -31,13 +33,9 @@ export function ClaimNotice({
       <p className={claimError ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-claim-error={claimError ?? ""}>
         {claimLine}
       </p>
-      {claimError === "number_wrong_site" && supportHref ? (
-        // This account can't take a number here: no retry, only the way to reach us.
-        <p className="vx-editor__line" data-support>
-          <a className="vx-lnk" href={supportHref}>
-            {t("activate.email")}
-          </a>
-        </p>
+      {claimError === "number_wrong_site" ? (
+        // VP 05/12: « Écrivez-nous à <address>. » only WITH an address; else the refusal sentence alone.
+        <WrongSiteWrite t={t} email={supportEmail} />
       ) : null}
       {claimSeesPlan(claimError) ? (
         // No number on this plan / trial: the agent stays saved, the offer is the way on.
@@ -46,5 +44,14 @@ export function ClaimNotice({
         </p>
       ) : null}
     </>
+  );
+}
+
+function WrongSiteWrite({ t, email }: { t: ReturnType<typeof useTranslations<"Vox">>; email: string | null }) {
+  const sentence = voxSupportSentence(t, "account.wizard.number.wrongSiteWrite", t("activate.greeting"), email);
+  return sentence === null ? null : (
+    <p className="vx-editor__line" data-support-line>
+      {sentence}
+    </p>
   );
 }

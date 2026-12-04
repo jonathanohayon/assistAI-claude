@@ -9,7 +9,7 @@ import { AgentWizard } from "@/components/vox/AgentWizard";
 import { TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
-import { voxSupportHref } from "@/components/vox/support";
+import { VOX_SUPPORT_EMAIL } from "@/components/vox/support";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
 import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
@@ -75,7 +75,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {back}
       {head}
       <div className="vx-wrap vx-account__wrap">
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportHref={voxSupportHref(t("activate.greeting"))} voiceChoice={w.voiceChoice} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={VOX_SUPPORT_EMAIL} voiceChoice={w.voiceChoice} />
       </div>
     </>
   );

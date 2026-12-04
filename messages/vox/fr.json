@@ -932,6 +932,7 @@
           "toAgent": "Voir ses réglages",
           "toList": "Mes agents",
           "seePlan": "Voir votre offre",
+          "wrongSiteWrite": "Écrivez-nous à <mail>{email}</mail>.",
           "propose": {
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
@@ -944,7 +945,7 @@
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
             "not_found": "Cet agent n'existe plus. Revenez à vos agents.",
-            "number_wrong_site": "Ce compte ne peut pas prendre de numéro ici. Écrivez-nous : nous regardons avec vous.",
+            "number_wrong_site": "Ce compte ne peut pas prendre de numéro sur ce site.",
             "connector_has_number": "Cet agent a déjà son numéro. Retrouvez-le dans vos agents.",
             "key_conflict": "Cette demande a déjà servi pour un autre agent. Réessayez.",
             "trial_limit": "Votre essai inclut déjà son numéro. Activez votre offre pour en ajouter un autre.",

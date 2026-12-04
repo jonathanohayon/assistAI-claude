@@ -827,7 +827,7 @@ async function main() {
     // of ActivationLine (rendered only inside its mailto).
     // PENDING: two existing lines still say it without an address; this list
     // may only shrink.
-    const PENDING = ["account.settings.delete.line", "account.wizard.number.claim.number_wrong_site"];
+    const PENDING = ["account.settings.delete.line"];
     const found = new Set<string>();
     for (const l of VOX_LOCALES) for (const [k, v] of flat(VOX_MESSAGES[l].Vox)) if (WRITE.test(v)) found.add(k);
     const allowed = new Set<string>([...VOX_WRITE_TO_US_KEYS, "activate.write", ...PENDING]);

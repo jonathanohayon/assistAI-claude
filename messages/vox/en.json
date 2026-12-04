@@ -932,6 +932,7 @@
           "toAgent": "See its settings",
           "toList": "My agents",
           "seePlan": "See your plan",
+          "wrongSiteWrite": "Write to us at <mail>{email}</mail>.",
           "propose": {
             "numbers_off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
             "write_off": "Changes are not open on your account yet.",
@@ -944,7 +945,7 @@
             "numbers_off": "Numbers open soon. Your agent is saved: you will give it its number from My agents.",
             "write_off": "Changes are not open on your account yet.",
             "not_found": "This agent no longer exists. Go back to your agents.",
-            "number_wrong_site": "This account can't take a number here. Write to us: we'll look into it with you.",
+            "number_wrong_site": "This account can't take a number on this site.",
             "connector_has_number": "This agent already has its number. Find it in your agents.",
             "key_conflict": "This request was already used for another agent. Try again.",
             "trial_limit": "Your trial already includes its number. Activate your plan to add another one.",

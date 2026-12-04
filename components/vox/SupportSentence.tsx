@@ -9,9 +9,11 @@ import type { voxT } from "./i18n";
 import { VOX_SUPPORT_EMAIL, voxSupportHref } from "./support";
 
 type T = ReturnType<typeof voxT>;
+/** What voxSupportSentence needs: voxT (server) or useTranslations("Vox") (client). */
+type RichT = { rich: (key: VoxWriteToUsKey, values: { email: string; mail: (c: ReactNode) => ReactNode }) => ReactNode };
 
 /** The keys that say « écrivez-nous à {email} »: each carries <mail>{email}</mail>. */
-export const VOX_WRITE_TO_US_KEYS = ["help.test.genericRepeat", "start.ask.us"] as const;
+export const VOX_WRITE_TO_US_KEYS = ["help.test.genericRepeat", "start.ask.us", "account.wizard.number.wrongSiteWrite"] as const;
 export type VoxWriteToUsKey = (typeof VOX_WRITE_TO_US_KEYS)[number];
 
 /**
@@ -30,7 +32,7 @@ export function StartAskUs({ t, email = VOX_SUPPORT_EMAIL }: { t: T; email?: str
 }
 
 /** The sentence with its mailto, or null while no support address is set. */
-export function voxSupportSentence(t: T, key: VoxWriteToUsKey, subject: string, email: string | null = VOX_SUPPORT_EMAIL): ReactNode | null {
+export function voxSupportSentence(t: RichT, key: VoxWriteToUsKey, subject: string, email: string | null = VOX_SUPPORT_EMAIL): ReactNode | null {
   const href = voxSupportHref(subject, email);
   if (!href || !email) return null;
   return t.rich(key, {
