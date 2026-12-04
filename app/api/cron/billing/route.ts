@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { runHealthChecks } from "@/lib/health-checks";
 import { logEvent } from "@/lib/logger";
+import { runMinutesAdminAlerts } from "@/lib/minutes-admin-alerts";
+import { minutesAdminAlertDeps } from "@/lib/minutes-admin-alerts-deps";
 import { isValidPlanKey } from "@/lib/plans";
 import { runRenewalReminders } from "@/lib/renewal-reminder";
 import { renewalReminderDeps } from "@/lib/renewal-reminder-deps";
@@ -40,6 +42,15 @@ import { usageWarningDeps } from "@/lib/usage-warnings-deps";
 //      RENEWAL_REMINDER_EMAIL = on, OFF by default: off, nothing is read and
 //      the response is unchanged. FAIL-OPEN: it runs after 1-3 and never
 //      throws, so it never changes their work or the cron's status.
+//
+//   5) Minutes admin alert (lib/minutes-admin-alerts.ts): an alert to US
+//      (alertAdmins) when a vox account, paid or trial, crosses 100 % / 200 %
+//      of its included minutes, once per account × entry × period ×
+//      threshold. ALWAYS on (USAGE_WARNINGS_ENABLED governs the customer's
+//      e-mails only). Here, not on the call path: the same hourly pass and the
+//      same period / usage as the customer warnings, and nothing a call waits
+//      on. FAIL-OPEN: wrapped, it never changes 1-4 or the cron's status; the
+//      response is unchanged (nothing added).
 
 export async function GET(req: NextRequest) {
   const auth = requireInternalSecret(req);
@@ -134,6 +145,13 @@ export async function GET(req: NextRequest) {
 
   // ─── Phase 4 : renewal reminder (fail-open, never throws) ───────────────
   const renewal = await runRenewalReminders(renewalReminderDeps);
+
+  // ─── Phase 5 : minutes admin alert (always on, fail-open) ───────────────
+  try {
+    await runMinutesAdminAlerts(minutesAdminAlertDeps);
+  } catch (e) {
+    console.error("[cron/billing] minutes admin alerts failed:", (e as Error)?.name ?? "Error");
+  }
 
   return NextResponse.json({
     ok: true,
