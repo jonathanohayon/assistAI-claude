@@ -64,8 +64,9 @@ export const bookingHoursDeps = {
  * with its Google clients). NULL / absent = Asia/Jerusalem; an invalid stored
  * value = Asia/Jerusalem + one admin alert per account per day. Never throws.
  */
-export function callerTimeZone(caller: { userId: string; timeZone?: string | null }): string {
-  return accountTimeZone({ id: caller.userId, timeZone: caller.timeZone }, bookingHoursDeps.alert);
+export function callerTimeZone(caller: { userId: string; timeZone?: string | null; site?: string | null }): string {
+  // F4: `site` carries the vox display-only rule (lib/account-timezone.ts).
+  return accountTimeZone({ id: caller.userId, timeZone: caller.timeZone, site: caller.site }, bookingHoursDeps.alert);
 }
 
 /**

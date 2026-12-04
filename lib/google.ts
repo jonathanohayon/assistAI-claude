@@ -75,6 +75,12 @@ export interface TenantGoogleClients {
    * Optional so a client built without it (the route tests' fakes) means NULL.
    */
   timeZone?: string | null;
+  /**
+   * F4: the account's users.site, read with timeZone so the resolver can
+   * apply the vox display-only rule (lib/account-timezone.ts
+   * callPathStoredTimeZone). Optional like timeZone (absent = not vox).
+   */
+  site?: string | null;
 }
 
 /**
@@ -92,6 +98,7 @@ export async function getTenantGoogleClients(
       calendarId: users.googleCalendarId,
       sheetId: users.googleSheetId,
       timeZone: users.timeZone,
+      site: users.site,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -105,6 +112,7 @@ export async function getTenantGoogleClients(
     calendarId: me.calendarId || "primary",
     sheetId: me.sheetId || null,
     timeZone: me.timeZone,
+    site: me.site,
   };
 }
 
@@ -133,6 +141,8 @@ export type AgentCallerGoogle =
       sheetId: string | null;
       /** G2: the stored users.time_zone (see TenantGoogleClients). */
       timeZone?: string | null;
+      /** F4: users.site (see TenantGoogleClients). */
+      site?: string | null;
     }
   | { mode: "user_no_google" }
   | { mode: "unknown_tenant"; dialedPhone: string }

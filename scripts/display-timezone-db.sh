@@ -9,11 +9,12 @@
 #      moves; another account untouched); the fourth case (a save omitting it
 #      keeps it);
 #   2. worker payloads, scripts/config-bytes-snapshot.ts on ONE seeded
-#      database: account a made a VOX account, then its zone set to
-#      America/New_York → ONLY account a's inbound cases change, on ONE leaf:
-#      timeZone added ("America/New_York"). A vox account's users.time_zone
-#      DOES reach the inbound session config (G2's timeZoneField); back to
-#      NULL → byte-identical.
+#      database (F4, VP: a vox account's zone is DISPLAY-ONLY for now):
+#      (vox) account a made a VOX account, NULL vs America/New_York → ZERO
+#            leaves changed, every response byte-identical, no timeZone key;
+#      (reception) the same account on reception with America/New_York →
+#            ONLY its inbound cases change, on ONE leaf: timeZone (G2, as on
+#            main); back to NULL → byte-identical.
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,7 +42,7 @@ q() { psql -X -q -At -v ON_ERROR_STOP=1 "$1" "${@:2}"; }
 "${CLEAN[@]}" DISPLAY_TZ_DB_TEST_URL="$URL" \
   npx tsx --import "./scripts/tests/fixtures/display-timezone/hooks.mjs" scripts/tests/display-timezone-db.test.ts
 
-# ── 2. Worker payloads: a VOX account's zone ────────────────────────────
+# ── 2. Worker payloads: a VOX account's zone has NO effect (F4) ─────────
 SNAP="$BASE/snap"
 psql -X -q -At "$URL" -c "CREATE DATABASE snap"
 "${CLEAN[@]}" DATABASE_URL="$SNAP" node scripts/migrate.mjs >/dev/null
@@ -50,26 +51,42 @@ A="00000000-0000-0000-0000-00000000000a"
 snapshot() {
   "${CLEAN[@]}" SNAP_OUT="$PWD/$TMP/$1" DATABASE_URL="$SNAP" INTERNAL_SECRET=mock npx tsx scripts/config-bytes-snapshot.ts >/dev/null
 }
-q "$SNAP" -c "UPDATE users SET site = 'vox', time_zone = NULL WHERE id = '$A'"
 [ "$(q "$SNAP" -c 'SELECT count(*) FROM users WHERE time_zone IS NOT NULL')" = "0" ]
-snapshot vox-null.json
-N="$(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))).length)' "$TMP/vox-null.json")"
+[ "$(q "$SNAP" -c "SELECT site FROM users WHERE id = '$A'")" = "reception" ]
+snapshot rec-null.json
+N="$(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))).length)' "$TMP/rec-null.json")"
 [ "$N" -gt 0 ] || { echo "empty payload snapshot" >&2; exit 1; }
-grep -q '"timeZone' "$TMP/vox-null.json" && { echo "timeZone served while every account is NULL" >&2; exit 1; }
+grep -q '"timeZone' "$TMP/rec-null.json" && { echo "timeZone served while every account is NULL" >&2; exit 1; }
 
+# (vox) account a made a VOX account: NULL vs America/New_York → ZERO leaves.
+q "$SNAP" -c "UPDATE users SET site = 'vox', time_zone = NULL WHERE id = '$A'"
+snapshot vox-null.json
+q "$SNAP" -c "UPDATE users SET time_zone = 'America/New_York' WHERE id = '$A'"
+snapshot vox-ny.json
+node "$DIFF" "$TMP/vox-null.json" "$TMP/vox-ny.json" > "$TMP/vox-ny.diff"
+if [ -n "$(cat "$TMP/vox-ny.diff")" ] || ! cmp -s "$TMP/vox-null.json" "$TMP/vox-ny.json"; then
+  echo "(vox) a vox account's zone changed a worker payload:" >&2
+  cat "$TMP/vox-ny.diff" >&2
+  diff <(tr ',' '\n' < "$TMP/vox-null.json") <(tr ',' '\n' < "$TMP/vox-ny.json") | head -20 >&2 || true
+  exit 1
+fi
+grep -q '"timeZone' "$TMP/vox-ny.json" && { echo "(vox) timeZone served for a vox account" >&2; exit 1; }
+echo "(vox) account a (site vox) NULL vs America/New_York: 0 changed leaves, ${N} responses byte-identical, no 'timeZone' key anywhere"
+
+# (reception) G2 unchanged: account a back on reception, the same zone → ONLY
+# account a's inbound cases change, on ONE leaf: timeZone ("America/New_York").
 T=$'\t'
 WANT=""
 for c in "config phone a" "config web a" "session call_me a" "session phone a" "session web a"; do
   WANT+="${c}${T}timeZone"$'\n'
 done
 WANT="$(printf '%s' "$WANT" | LC_ALL=C sort)"
-
-q "$SNAP" -c "UPDATE users SET time_zone = 'America/New_York' WHERE id = '$A'"
-snapshot vox-ny.json
-node "$DIFF" "$TMP/vox-null.json" "$TMP/vox-ny.json" > "$TMP/vox-ny.diff"
-if [ "$(cat "$TMP/vox-ny.diff")" != "$WANT" ]; then
-  echo "unexpected payload diff (expected vs got):" >&2
-  diff -u <(printf '%s\n' "$WANT") "$TMP/vox-ny.diff" >&2 || true
+q "$SNAP" -c "UPDATE users SET site = 'reception', time_zone = 'America/New_York' WHERE id = '$A'"
+snapshot rec-ny.json
+node "$DIFF" "$TMP/rec-null.json" "$TMP/rec-ny.json" > "$TMP/rec-ny.diff"
+if [ "$(cat "$TMP/rec-ny.diff")" != "$WANT" ]; then
+  echo "(reception) unexpected payload diff (expected vs got):" >&2
+  diff -u <(printf '%s\n' "$WANT") "$TMP/rec-ny.diff" >&2 || true
   exit 1
 fi
 node -e '
@@ -78,11 +95,10 @@ node -e '
     const v = JSON.parse(s[k].text).timeZone;
     if (v !== "America/New_York") { console.error(k, "served", v); process.exit(1); }
   }
-  console.log("vox account a, session phone a: \"timeZone\": " + JSON.stringify(JSON.parse(s["session phone a"].text).timeZone));
-' "$TMP/vox-ny.json"
-echo "(vox) account a (site vox) = America/New_York: $(grep -c . "$TMP/vox-ny.diff") changed leaves, all 'timeZone' added on account a's inbound cases (config phone/web, session phone/web/call_me); every other case unchanged (${N} responses)"
+' "$TMP/rec-ny.json"
+echo "(reception) account a (site reception) = America/New_York: $(grep -c . "$TMP/rec-ny.diff") changed leaves, all 'timeZone' (\"America/New_York\") on account a's inbound cases, as on main (G2)"
 
 q "$SNAP" -c "UPDATE users SET time_zone = NULL WHERE id = '$A'"
-snapshot vox-null-again.json
-cmp -s "$TMP/vox-null.json" "$TMP/vox-null-again.json" || { echo "NULL again differs:" >&2; node "$DIFF" "$TMP/vox-null.json" "$TMP/vox-null-again.json" >&2; exit 1; }
-echo "(vox) back to NULL: ${N} responses byte-identical to before"
+snapshot rec-null-again.json
+cmp -s "$TMP/rec-null.json" "$TMP/rec-null-again.json" || { echo "NULL again differs:" >&2; node "$DIFF" "$TMP/rec-null.json" "$TMP/rec-null-again.json" >&2; exit 1; }
+echo "(reception) back to NULL: ${N} responses byte-identical to before"

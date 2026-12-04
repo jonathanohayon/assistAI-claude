@@ -8,6 +8,9 @@
 //   - anything else stored           → "Asia/Jerusalem" + ONE admin alert per
 //                                      account per day (never a failed call).
 //
+// F4: on a VOX account the stored zone is display-only for now: the
+// resolvers below see NULL there (callPathStoredTimeZone).
+//
 // Who uses it: the calendar routes (slots, the past check, the Google reads
 // and writes, the closed_day / outside_hours dates) and the inbound session
 // config (a `timeZone` key, ABSENT when the stored value is NULL so the
@@ -42,6 +45,21 @@ export function isValidTimeZone(name: unknown): name is string {
   return canonicalTimeZone(name) !== null;
 }
 
+/**
+ * F4 (VP decision, 04/12): on a VOX account users.time_zone is DISPLAY-ONLY
+ * for now (lib/display-timezone.ts). The call path (the calendar tools and
+ * the worker session config) behaves as if the stored value were NULL,
+ * exactly today's behaviour; one later worker release makes the call path
+ * consistent. THE one place this rule lives: accountTimeZone and
+ * timeZoneField read the stored zone only through here, and their loaders
+ * hand them the account's `site` (lib/tenant.ts: the whole users row;
+ * lib/google.ts getTenantGoogleClients: site read with time_zone).
+ * Reception / leads (or no site given): the stored value, unchanged (G2).
+ */
+export function callPathStoredTimeZone(user: { timeZone?: string | null; site?: string | null }): string | null | undefined {
+  return user.site === "vox" ? null : user.timeZone;
+}
+
 /** Dedup key: one "unreadable time zone" alert per account per day. */
 export const timeZoneInvalidAlertKey = (userId: string) => `time_zone_invalid:${userId}`;
 
@@ -60,10 +78,10 @@ export type TimeZoneAlert = (args: {
  * Never throws.
  */
 export function accountTimeZone(
-  user: { id: string; timeZone?: string | null },
+  user: { id: string; timeZone?: string | null; site?: string | null },
   alert?: TimeZoneAlert,
 ): string {
-  const stored = user.timeZone;
+  const stored = callPathStoredTimeZone(user);
   if (stored === null || stored === undefined || stored === "") return DEFAULT_TIME_ZONE;
   if (isValidTimeZone(stored)) return stored;
   if (alert) {
@@ -87,10 +105,10 @@ export function accountTimeZone(
  * byte-identical. Never throws.
  */
 export function timeZoneField(
-  user: { id: string; timeZone?: string | null },
+  user: { id: string; timeZone?: string | null; site?: string | null },
   alert?: TimeZoneAlert,
 ): { timeZone?: string } {
-  const stored = user.timeZone;
+  const stored = callPathStoredTimeZone(user);
   if (stored === null || stored === undefined || stored === "") return {};
   return { timeZone: accountTimeZone(user, alert) };
 }

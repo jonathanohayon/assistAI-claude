@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
+import { accountTimeZone, callPathStoredTimeZone, timeZoneField } from "../../lib/account-timezone";
 import {
   displayTimeZone,
   parseTimeZoneSettingsBody,
@@ -33,6 +34,27 @@ assert.equal(displayTimeZone({ timeZone: 42 as unknown as string, site: "vox" })
 assert.equal(displayTimeZone({ timeZone: null, site: "mars" as unknown as "vox" }), "Asia/Jerusalem");
 assert.equal(displayTimeZone(null as unknown as { timeZone: null; site: "vox" }), "Asia/Jerusalem");
 console.log("ok displayTimeZone: a valid stored zone (canonical), else the site default (vox Paris, reception / leads Jerusalem); offsets refused; never throws");
+
+// ── F4: the call path ignores a VOX account's zone (display-only for now) ─
+{
+  const alerts: string[] = [];
+  const alert = async (a: { key: string }) => void alerts.push(a.key);
+  for (const tz of ["America/New_York", "Asia/Tokyo", "Mars/Base", null, undefined]) {
+    assert.equal(callPathStoredTimeZone({ timeZone: tz, site: "vox" }), null);
+    assert.equal(accountTimeZone({ id: "u-vox", timeZone: tz, site: "vox" }, alert), "Asia/Jerusalem", `vox ${tz}`);
+    assert.deepEqual(timeZoneField({ id: "u-vox", timeZone: tz, site: "vox" }, alert), {}, `vox ${tz}: no key`);
+    // ...while the display reader still uses it.
+    assert.equal(displayTimeZone({ timeZone: tz, site: "vox" }), tz === "America/New_York" || tz === "Asia/Tokyo" ? tz : "Europe/Paris");
+  }
+  setTimeout(() => assert.deepEqual(alerts, [], "an invalid vox zone is never read on the call path: no alert"), 0);
+  // Reception / leads / no site: G2 unchanged.
+  for (const site of ["reception", "leads", undefined]) {
+    assert.equal(accountTimeZone({ id: "u", timeZone: "Europe/Paris", site }), "Europe/Paris", String(site));
+    assert.deepEqual(timeZoneField({ id: "u", timeZone: "Europe/Paris", site }), { timeZone: "Europe/Paris" }, String(site));
+    assert.deepEqual(timeZoneField({ id: "u", timeZone: null, site }), {}, String(site));
+  }
+  console.log("ok call path: a vox zone → as NULL (Asia/Jerusalem, no session key, no alert); reception / leads unchanged; display still uses it");
+}
 
 // ── signupTimeZoneValue: vox stores (canonical | NULL), others store nothing ─
 assert.equal(signupTimeZoneValue("vox", "America/New_York"), "America/New_York");
