@@ -409,39 +409,35 @@ export async function sendTrialWarningEmail(
 //   Trial ended: the account is PAUSED, not deleted (the template key and
 //   the function name are historical)
 // ──────────────────────────────────────────────────────────────────────
-export async function sendTrialDeletedEmail(
-  to: string,
-  opts: {
-    phoneNumber?: string | null;
-    locale?: string | null;
-    /** SITE4: the account's site (users.site). */
-    site: Site;
-  },
-): Promise<SendResult> {
+type TrialPausedOpts = {
+  phoneNumber?: string | null;
+  locale?: string | null;
+  /** SITE4: the account's site (users.site). */
+  site: Site;
+  /** VP 04/12: its connector number was released at the pause (lib/connectors/trial-end-number.ts numberReleasedAtPause). */
+  numberReleasedAtPause?: boolean;
+};
+
+/**
+ * The paused e-mail's subject, text and html. VP 04/12: when the account's
+ * agent number WAS released at the pause, the line "numberReleasedLine"
+ * (absent otherwise); with no other number left it replaces the generic
+ * "your number is kept N days" (which would no longer be true).
+ */
+export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ subject: string; text: string; html: string }> {
   const locale = normalizeLocale(opts.locale);
   const t = await emailT(locale, "Email.trialDeleted", opts.site);
-  const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "trial_paused");
-  if (!from) return SITE_SENDER_REFUSED;
+  const numberLine = opts.numberReleasedAtPause === true ? t("numberReleasedLine") : null;
   const billingUrl = `${siteBaseUrl(opts.site)}${accountBillingPath(opts.site, locale)}`;
-  const client = getResend();
   const subject = t("subject");
   const phoneLine = opts.phoneNumber
     ? t("phoneLineWithPhone", { ...TRIAL_END_COPY_VALUES, phone: ltrIsolate(opts.phoneNumber) })
-    : t("phoneLineGeneric", TRIAL_END_COPY_VALUES);
-
-  if (!client) {
-    console.warn(
-      `\n=================== TRIAL DELETED EMAIL FALLBACK (no RESEND_API_KEY) ===================` +
-        `\nTo:   ${to}` +
-        `\nFrom: ${from}` +
-        `\n========================================================================================\n`,
-    );
-    return { ok: true, fallback: "console_log" };
-  }
-
+    : (numberLine ?? t("phoneLineGeneric", TRIAL_END_COPY_VALUES));
+  const extraLine = opts.phoneNumber ? numberLine : null;
   const text =
     `${t("introText")}\n\n` +
     `${phoneLine}\n\n` +
+    (extraLine ? `${extraLine}\n\n` : "") +
     `${t("actionLine")}\n` +
     `${billingUrl}\n\n` +
     `${t("footer")}\n\n` +
@@ -454,7 +450,10 @@ export async function sendTrialDeletedEmail(
       </p>
       <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;padding:14px 18px;font-size:13px;line-height:1.6;color:#4b5563;margin:0 0 20px;">
         ${phoneLine}
-      </div>
+      </div>${extraLine ? `
+      <p style="font-size:14px;line-height:1.6;margin:0 0 16px;color:#555;">
+        ${extraLine}
+      </p>` : ""}
       <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#555;">
         ${t("actionLine")}
       </p>
@@ -468,7 +467,23 @@ export async function sendTrialDeletedEmail(
       </p>
     </div>
   `;
+  return { subject, text, html };
+}
 
+export async function sendTrialDeletedEmail(to: string, opts: TrialPausedOpts): Promise<SendResult> {
+  const from = await senderForSite(opts.site, () => process.env.EMAIL_FROM ?? FROM_DEFAULT, "trial_paused");
+  if (!from) return SITE_SENDER_REFUSED;
+  const client = getResend();
+  if (!client) {
+    console.warn(
+      `\n=================== TRIAL DELETED EMAIL FALLBACK (no RESEND_API_KEY) ===================` +
+        `\nTo:   ${to}` +
+        `\nFrom: ${from}` +
+        `\n========================================================================================\n`,
+    );
+    return { ok: true, fallback: "console_log" };
+  }
+  const { subject, text, html } = await trialPausedEmailContent(opts);
   try {
     const res = await client.emails.send({ from, to: [to], subject, text, html });
     if (res.error) {

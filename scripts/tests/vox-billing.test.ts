@@ -42,7 +42,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { renderBillingPage } from "../../app/vox-site/[locale]/compte/billing-render";
-import { voxTrialTerms, type VoxBillingDeps, type VoxTrialTerms } from "../../app/vox-site/[locale]/compte/billing-source";
+import { loadVoxBilling, voxTrialTerms, type VoxBillingDeps, type VoxTrialTerms } from "../../app/vox-site/[locale]/compte/billing-source";
 import { renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
 import { maxConnectors } from "../../lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "../../lib/connectors/first-connector";
@@ -515,6 +515,22 @@ async function main() {
   assert.equal((voxPlanState(TRIAL, TRIAL_SECONDS_LIMIT - 59, NOW) as { minutesLeft: number }).minutesLeft, 0, "less than a minute left reads 0");
   assert.equal(voxPlanState({ ...TRIAL, role: "admin" }, TRIAL_SECONDS_LIMIT * 2, NOW).kind, "trial", "admins never run out (the gate's rule)");
   console.log("  ✓ view: agent prices and plan state");
+
+  // ── numberReleasedAtPause (VP 04/12): paused AND the loader says so; else false; fail-open ──
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  const PAUSED: VoxBillingAccount = { ...TRIAL, subscriptionStatus: "trial_paused", trialEndsAt: new Date(NOW.getTime() - DAY).toISOString() };
+  const released = (account: VoxBillingAccount, loader?: VoxBillingDeps["loadNumberReleasedAtPause"]) =>
+    loadVoxBilling("fr", { ...deps({ account }), ...(loader ? { loadNumberReleasedAtPause: loader } : {}) }).then((d) => d.numberReleasedAtPause);
+  let asked = 0;
+  const yes = async () => (asked++, true);
+  assert.equal(await released(PAUSED, yes), true, "paused + released → true");
+  assert.equal(await released(PAUSED, async () => false), false, "paused, no number released → false");
+  assert.equal(await released(PAID, yes), false, "an active account → false");
+  assert.equal(await released(TRIAL, yes), false, "a running trial → false");
+  assert.equal(asked, 1, "the loader is asked only for a paused account");
+  assert.equal(await released(PAUSED, async () => Promise.reject(new Error("mock read error"))), false, "a read error → false (fail-open)");
+  assert.equal(await released(PAUSED), false, "no loader → false");
+  console.log("  ✓ numberReleasedAtPause: paused + released only; fail-open");
   console.log("vox-billing: all passed");
 }
 

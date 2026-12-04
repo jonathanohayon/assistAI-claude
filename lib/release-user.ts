@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 
+import { releaseAccountClaims } from "@/lib/connectors/number-claims";
 import { db } from "@/lib/db";
 import { phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
@@ -111,6 +112,12 @@ export async function fullyDeleteUser(userId: string): Promise<{
   if (!target) {
     return { release: { releasedCount: 0, failedCount: 0, errors: [] }, email: null };
   }
+  // 0. The connector-claim numbers first, through the claim's own release
+  // path (lib/connectors/number-claims.ts releaseAccountClaims: provider +
+  // LiveKit, claim "released"; a failure stays "releasing" + an admin alert,
+  // retried by the connector-numbers cleanup: the claim rows outlive the
+  // account). Their phone_numbers rows are gone after it, so step 1 skips them.
+  await releaseAccountClaims(userId, "account_deleted");
   // 1. Libère Twilio AVANT le DB delete (sinon les rows phone_numbers
   // disparaissent en cascade et on perd les SID).
   const release = await releaseAllTwilioNumbersFor(userId);

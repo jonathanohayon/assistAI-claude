@@ -77,6 +77,9 @@ export type ClaimRefusal =
   | "claim_in_progress"
   | "claim_released"
   | "daily_purchase_cap"
+  | "number_entitlement_plan_full"
+  | "number_entitlement_trial_used"
+  | "number_entitlement_none"
   | "purchase_failed"
   | "country_unavailable"
   | "invalid"
@@ -96,6 +99,9 @@ const CLAIM_409: readonly ClaimRefusal[] = [
   "claim_in_progress",
   "claim_released",
   "daily_purchase_cap",
+  "number_entitlement_plan_full",
+  "number_entitlement_trial_used",
+  "number_entitlement_none",
 ];
 
 export function claimRefusal(status: number, body: unknown): ClaimRefusal {
@@ -136,6 +142,10 @@ export const CLAIM_BLOCKING: readonly ClaimRefusal[] = [
   "account_inactive",
   // The global daily cap: no number today, the agent stays saved.
   "daily_purchase_cap",
+  // The number entitlement (lib/connectors/number-entitlement.ts): no number on this plan / trial.
+  "number_entitlement_plan_full",
+  "number_entitlement_trial_used",
+  "number_entitlement_none",
 ];
 
 /** voiceConfig only when the customer picked a voice other than the account's current one (absent = the account's voice). */
