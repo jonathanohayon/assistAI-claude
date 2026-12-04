@@ -14,6 +14,7 @@ import {
   heartbeatProblem,
 } from "@/lib/monitoring-rules";
 import { getSetting, setSetting } from "@/lib/settings";
+import { checkTrialEmailKey } from "@/lib/trial-history";
 
 const HEARTBEAT_SETTING = "worker_heartbeat";
 const HOUR = 3600_000;
@@ -56,7 +57,11 @@ export async function runMonitorTick(now = Date.now()) {
       severity: "critical",
     });
   }
-  return { heartbeat: hb, problem, deadKeys: dead };
+  // ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): a missing key, or
+  // a key that is not the one the history was written with → ONE critical
+  // alert a day each (deduped). Never throws.
+  const trialKey = await checkTrialEmailKey();
+  return { heartbeat: hb, problem, deadKeys: dead, trialKey };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {

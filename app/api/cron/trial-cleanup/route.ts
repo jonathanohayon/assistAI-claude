@@ -19,6 +19,7 @@ import {
   trialExhaustionCause,
 } from "@/lib/trial";
 import { trialCleanupDeps } from "@/lib/trial-cleanup-deps";
+import { recordTrialHistory } from "@/lib/trial-history";
 import {
   parseTrialEndEmailSwitch,
   sendErrorClass,
@@ -45,6 +46,9 @@ import {
 //          (error class only), never retried, never reverts the pause.
 //      With it off: exactly the previous behaviour (no minutes pause, no
 //      e-mail).
+//      ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): every pause
+//      (each path below) remembers the account's e-mail (keyed hash, per
+//      site) right after the flip. Never throws: a failure alerts.
 //   2b) Connector numbers (VP 04/12): a paused trial's connector-claim
 //      number(s) are released at once (Phase 2b below), the connector kept.
 //   3) Number release: 30 days after trial_ends_at (= the pause: the end of
@@ -196,6 +200,7 @@ export async function GET(req: NextRequest) {
         userId: u.id,
         metadata: { trialEndsAt: u.trialEndsAt },
       });
+      await recordTrialHistory(u.id, "trial_end");
       continue;
     }
     const flipped = await claimTrialPause(u.id, {});
@@ -208,6 +213,7 @@ export async function GET(req: NextRequest) {
       userId: u.id,
       metadata: { trialEndsAt: u.trialEndsAt, cause: "time" },
     });
+    await recordTrialHistory(u.id, "trial_end");
     await releaseBeforeEmail(flipped);
     if (await sendPausedEmailOnce(flipped)) pausedEmailed.push(u.email);
   }
@@ -249,6 +255,7 @@ export async function GET(req: NextRequest) {
         userId: u.id,
         metadata: { trialEndsAt: now, previousTrialEndsAt: u.trialEndsAt, cause: "minutes", trialSecondsUsed },
       });
+      await recordTrialHistory(u.id, "trial_end");
       await releaseBeforeEmail(flipped);
     if (await sendPausedEmailOnce(flipped)) pausedEmailed.push(u.email);
     }

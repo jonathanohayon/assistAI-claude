@@ -4,6 +4,7 @@ import { releaseAccountClaims } from "@/lib/connectors/number-claims";
 import { db } from "@/lib/db";
 import { phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
+import { recordTrialHistory } from "@/lib/trial-history";
 import { removeNumberFromTrunk } from "@/lib/livekit-sip";
 import { releaseNumber } from "@/lib/twilio-numbers";
 
@@ -112,6 +113,11 @@ export async function fullyDeleteUser(userId: string): Promise<{
   if (!target) {
     return { release: { releasedCount: 0, failedCount: 0, errors: [] }, email: null };
   }
+  // -1. ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): the account's
+  // e-mail is remembered (keyed hash, per site) BEFORE anything is released
+  // or deleted, while the users row is still there to read. Never throws:
+  // a failure (no key, a DB error) alerts and the deletion goes on.
+  await recordTrialHistory(userId, "deletion");
   // 0. The connector-claim numbers first, through the claim's own release
   // path (lib/connectors/number-claims.ts releaseAccountClaims: provider +
   // LiveKit, claim "released"; a failure stays "releasing" + an admin alert,

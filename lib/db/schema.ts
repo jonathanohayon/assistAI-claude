@@ -1092,6 +1092,25 @@ export const appSettings = pgTable("app_settings", {
     .default(sql`now()`),
 });
 
+// ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): which e-mails already
+// had a trial, per site, so a deleted (or ended) account's address never gets
+// a second one. NO address in clear: email_hash = HMAC-SHA256(TRIAL_EMAIL_KEY,
+// the normalised address, lib/trial-email.ts) as hex. No user id, no other
+// personal data: the row outlives the account on purpose. Written (upsert) at
+// account deletion and at trial end; number_used only goes false → true.
+export const trialHistory = pgTable(
+  "trial_history",
+  {
+    emailHash: text("email_hash").notNull(),
+    site: text("site").notNull(),
+    trialUsedAt: timestamp("trial_used_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+    numberUsed: boolean("number_used").notNull().default(false),
+  },
+  (t) => [unique("trial_history_email_site").on(t.emailHash, t.site)],
+);
+
 // Verified contacts (N2): the ONE live confirmation code per account and
 // contact kind (lib/contact-code.ts). A new send replaces the row; a
 // confirm deletes it. The code is never stored: code_hash is a salted

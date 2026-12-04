@@ -1,0 +1,124 @@
+// ONE TRIAL PER VERIFIED E-MAIL, the pure parts (no database):
+//   1. the normalisation (lib/trial-email.ts);
+//   2. the keyed hash + the key's fingerprint (lib/trial-history.ts);
+//   3. the fail mode: a missing / short key → the lookup answers "no history"
+//      (fail OPEN: today's trial), never touches the database, and raises the
+//      missing-key alert (one key, a day's dedup).
+// The DB behaviour is scripts/tests/trial-once-db.test.ts. The key is random,
+// generated at run time; mock addresses only (example.com).
+// Run with:  npx tsx scripts/tests/trial-once.test.ts
+
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+
+import { normaliseTrialEmail } from "../../lib/trial-email";
+import {
+  hadTrial,
+  isReturningTrialEmail,
+  recordTrialHistory,
+  TRIAL_EMAIL_KEY_ENV,
+  TRIAL_EMAIL_KEY_MIN_BYTES,
+  TRIAL_ONCE_ALERT_KEYS,
+  TRIAL_ONCE_ON_FAILURE,
+  trialEmailHash,
+  trialEmailKey,
+  trialEmailKeyFingerprint,
+  trialHistoryDeps,
+  trialOnceSite,
+} from "../../lib/trial-history";
+
+// ── 1. Normalisation ──────────────────────────────────────────────────────
+const n = normaliseTrialEmail;
+assert.equal(n("  Ana.Lee@Example.COM "), "ana.lee@example.com", "trim + lower-case; a non-Gmail dot is kept");
+assert.equal(n("ana+trial@example.com"), "ana@example.com", "a +tag is dropped on any domain");
+assert.equal(n("ana+a+b@example.org"), "ana@example.org", "everything from the first + is dropped");
+assert.equal(n("a.n.a@gmail.com"), "ana@gmail.com", "Gmail: dots removed");
+assert.equal(n("A.N.A+x@GoogleMail.com"), "ana@gmail.com", "googlemail.com → gmail.com, dots and tag removed");
+assert.equal(n("a.n.a@mail.gmail.com.example.com"), "a.n.a@mail.gmail.com.example.com", "only the exact Gmail domains lose their dots");
+assert.equal(n("ana@sub.example.com"), "ana@sub.example.com");
+assert.equal(n("no-at-sign"), "no-at-sign", "no @: trimmed + lower-cased only");
+assert.equal(n("+tag@example.com"), "+tag@example.com", "a tag-only local part is kept as typed");
+assert.equal(n("weird@"), "weird@");
+console.log("ok: normalisation (trim, lower-case, +tag on every domain, Gmail dots + googlemail)");
+
+// ── 2. Key, hash, fingerprint ─────────────────────────────────────────────
+const K = randomBytes(32).toString("hex"); // 64 bytes of utf8: a run-time key
+const K2 = randomBytes(32).toString("hex");
+const env = { [TRIAL_EMAIL_KEY_ENV]: K };
+const key = trialEmailKey(env)!;
+assert.ok(key, "a 64-char key is accepted");
+assert.equal(trialEmailKey({}), null, "unset → null");
+assert.equal(trialEmailKey({ [TRIAL_EMAIL_KEY_ENV]: "" }), null, "empty → null");
+assert.equal(trialEmailKey({ [TRIAL_EMAIL_KEY_ENV]: "x".repeat(TRIAL_EMAIL_KEY_MIN_BYTES - 1) }), null, "31 bytes → null (too short)");
+assert.ok(trialEmailKey({ [TRIAL_EMAIL_KEY_ENV]: "x".repeat(TRIAL_EMAIL_KEY_MIN_BYTES) }), "32 bytes → accepted");
+
+const h = trialEmailHash(key, "ana@example.com");
+assert.match(h, /^[0-9a-f]{64}$/, "hex SHA-256");
+assert.equal(trialEmailHash(key, " ANA+promo@Example.com"), h, "variants of one inbox → one hash");
+assert.equal(trialEmailHash(key, "a.n.a@googlemail.com"), trialEmailHash(key, "ana@gmail.com"), "Gmail variants → one hash");
+assert.notEqual(trialEmailHash(key, "bob@example.com"), h, "another address → another hash");
+assert.notEqual(trialEmailHash(trialEmailKey({ [TRIAL_EMAIL_KEY_ENV]: K2 })!, "ana@example.com"), h, "another key → another hash");
+assert.ok(!h.includes("ana") && !h.includes("example"), "the hash carries no readable part of the address");
+
+const fp = trialEmailKeyFingerprint(key);
+assert.match(fp, /^[0-9a-f]{8}$/, "8 hex chars");
+assert.equal(trialEmailKeyFingerprint(trialEmailKey(env)!), fp, "stable for one key");
+assert.notEqual(trialEmailKeyFingerprint(trialEmailKey({ [TRIAL_EMAIL_KEY_ENV]: K2 })!), fp, "differs for another key");
+assert.ok(!K.includes(fp), "the fingerprint is not a slice of the key");
+console.log("ok: key (≥ 32 bytes), keyed hash (variants match, other address / key differ), fingerprint (8 hex)");
+
+// ── Sites and "had a trial" ───────────────────────────────────────────────
+assert.equal(trialOnceSite("reception"), true);
+assert.equal(trialOnceSite("vox"), true);
+assert.equal(trialOnceSite("leads"), false, "leads' one trial is its sales trial: not remembered here");
+assert.equal(trialOnceSite("nope"), false);
+assert.equal(hadTrial({ emailVerified: true, role: "user", site: "vox" }), true);
+assert.equal(hadTrial({ emailVerified: false, role: "user", site: "vox" }), false, "unverified: its life never started");
+assert.equal(hadTrial({ emailVerified: true, role: "admin", site: "reception" }), false, "admin: internal");
+assert.equal(hadTrial({ emailVerified: true, role: null, site: "leads" }), false);
+console.log("ok: trial-once sites (reception, vox) and hadTrial");
+
+// ── 3. The fail mode ──────────────────────────────────────────────────────
+async function failMode() {
+  assert.equal(TRIAL_ONCE_ON_FAILURE, "fresh_trial", "VP: fail OPEN for the customer");
+  const alerts: Array<{ key: string; dedupMs: number; severity: string; subject: string; body: string }> = [];
+  trialHistoryDeps.alert = async (a) => {
+    alerts.push(a);
+    return true;
+  };
+  const runner = {
+    transaction: async () => {
+      throw new Error("the database must not be asked without a key");
+    },
+  } as unknown as Parameters<typeof isReturningTrialEmail>[0];
+  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "vox", {}), false, "no key → no history: today's trial");
+  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "reception", { [TRIAL_EMAIL_KEY_ENV]: "short" }), false, "short key → today's trial");
+  assert.equal(alerts.length, 2, "each attempt asks for the alert (the ledger dedups to one a day)");
+  for (const a of alerts) {
+    assert.equal(a.key, TRIAL_ONCE_ALERT_KEYS.missingKey, "one dedup key");
+    assert.equal(a.dedupMs, 24 * 3600_000, "a day");
+    assert.equal(a.severity, "critical");
+    assert.ok(!`${a.subject}${a.body}`.includes("example.com"), "no address in the alert");
+  }
+  // A lookup error → today's trial + the "unavailable" alert.
+  alerts.length = 0;
+  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "vox", env), false, "a DB error → today's trial");
+  assert.deepEqual(alerts.map((a) => a.key), [TRIAL_ONCE_ALERT_KEYS.unavailable]);
+  assert.ok(!`${alerts[0].subject}${alerts[0].body}`.includes(K), "the key never appears in an alert");
+  // leads is never asked.
+  alerts.length = 0;
+  assert.equal(await isReturningTrialEmail(runner, "ana@example.com", "leads", env), false);
+  assert.equal(alerts.length, 0);
+  // A write whose users read fails (no DATABASE_URL here) → never throws, alerts.
+  const saved = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  assert.equal(await recordTrialHistory("00000000-0000-4000-8000-000000000001", "deletion", env), "failed", "a failing write never throws");
+  if (saved !== undefined) process.env.DATABASE_URL = saved;
+  assert.deepEqual(alerts.map((a) => a.key), [TRIAL_ONCE_ALERT_KEYS.unavailable]);
+  console.log("ok: fail mode = fresh_trial; missing / short key and a lookup or write error → today's trial + a daily critical alert");
+}
+
+failMode().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

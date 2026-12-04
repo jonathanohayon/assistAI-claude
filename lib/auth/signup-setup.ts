@@ -35,6 +35,7 @@ import { TRIAL_PLAN_KEY } from "@/lib/plans";
 import { productTrialWindow } from "@/lib/product-trials";
 import { isSite, type Site } from "@/lib/sites";
 import { signupTrialEndsAt } from "@/lib/trial";
+import { endedProductTrialWindow, endedTrialFields, isReturningTrialEmail } from "@/lib/trial-history";
 
 import { SETUP_TTL_MINUTES } from "@/lib/auth/signup-setup-policy";
 
@@ -82,6 +83,8 @@ export interface Activated {
   site: Site;
   locale: string;
   trialEndsAt: Date;
+  /** ONE TRIAL PER VERIFIED E-MAIL: this e-mail already had a trial on this site → started ENDED. */
+  returningEmail: boolean;
 }
 
 /**
@@ -99,6 +102,10 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * from now), agent_configs to the seed and the per-product trials from now.
  * null = no such unverified account (nothing written). The "New trial
  * signup" alert is the caller's, AFTER its commit (alertActivated).
+ * ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): the verified address
+ * already had a trial on this site → the same seed, but the trial ALREADY
+ * ENDED (paused, trial_ends_at = now, the per-product trials started and
+ * ended now). The lookup fails open (TRIAL_ONCE_ON_FAILURE).
  */
 export async function verifyAccountInTx(
   tx: Tx,
@@ -117,7 +124,9 @@ export async function verifyAccountInTx(
   if (!row) return null;
 
   const now = new Date();
-  const trialEndsAt = signupTrialEndsAt(site, now);
+  const returningEmail = await isReturningTrialEmail(tx, row.email, site, env);
+  const trial = returningEmail ? endedTrialFields(now) : { subscriptionStatus: "trialing", trialEndsAt: signupTrialEndsAt(site, now) };
+  const trialEndsAt = trial.trialEndsAt;
   const locale = row.locale ?? "fr";
   const door: Door | null = row.door === "reception" || row.door === "sales" || row.door === "connect" ? row.door : null;
   await tx
@@ -128,7 +137,7 @@ export async function verifyAccountInTx(
       emailVerified: true,
       displayName: "",
       role: "user",
-      subscriptionStatus: "trialing",
+      subscriptionStatus: trial.subscriptionStatus,
       subscriptionPlan: TRIAL_PLAN_KEY,
       trialEndsAt,
       products: signupProductsFor(site),
@@ -141,15 +150,15 @@ export async function verifyAccountInTx(
   await tx.insert(agentConfigs).values({ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale)) });
   await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${row.id}`);
   for (const product of signupTrialProducts(site, door, env)) {
-    const w = productTrialWindow(now, product);
+    const w = returningEmail ? endedProductTrialWindow(now, product) : productTrialWindow(now, product);
     await tx.insert(accountProductTrials).values({ userId: row.id, product, startedAt: w.startedAt, endsAt: w.endsAt, minutesIncluded: w.minutesIncluded });
   }
-  return { id: row.id, email: row.email, site, locale, trialEndsAt };
+  return { id: row.id, email: row.email, site, locale, trialEndsAt, returningEmail };
 }
 
 /** The "New trial signup" alert of a just-verified account (after the commit). */
 export async function alertActivated(a: Activated): Promise<void> {
-  await alertNewTrialSignup({ id: a.id, email: a.email, plan: TRIAL_PLAN_KEY, locale: a.locale, trialEndsAt: a.trialEndsAt, site: a.site });
+  await alertNewTrialSignup({ id: a.id, email: a.email, plan: TRIAL_PLAN_KEY, locale: a.locale, trialEndsAt: a.trialEndsAt, site: a.site, returningEmail: a.returningEmail });
 }
 
 /** verifyAccountInTx in its own transaction, then its alert. A Google link's path (passwordHash ""). */

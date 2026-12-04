@@ -1,0 +1,66 @@
+// THE ADMIN'S FRESH TRIAL (ONE TRIAL PER VERIFIED E-MAIL, VP 05/12), SERVER-ONLY.
+// POST /api/admin/users/[userId]/fresh-trial: the escape hatch for a
+// returning e-mail the founder wants to let in again. ONE transaction, under
+// the account lock:
+//   - the account must be a non-admin TRIAL account (trialing or
+//     trial_paused): a paid / canceled one is never flipped back to a trial;
+//   - its trial restarts with TODAY's length (signupTrialEndsAt of its site),
+//     the trial warning re-armed, the per-product trials restarted from now;
+//   - the event trial_override_granted is written (target = the account),
+//     IN the transaction: #554's number entitlement counts the trial's
+//     lifetime from it (lib/connectors/number-entitlement.ts
+//     sinceTrialOverrideSql), so the fresh trial accepts ONE more number.
+// trial_history is untouched: the e-mail stays remembered.
+
+import { sql } from "drizzle-orm";
+
+import { signupTrialProducts } from "@/lib/auth/provision-tenant";
+import { TRIAL_OVERRIDE_EVENT } from "@/lib/connectors/number-entitlement";
+import { db } from "@/lib/db";
+import { accountProductTrials, events, users } from "@/lib/db/schema";
+import type { Door } from "@/lib/door-values";
+import { productTrialWindow } from "@/lib/product-trials";
+import { isSite } from "@/lib/sites";
+import { signupTrialEndsAt, TRIAL_PAUSED_STATUS } from "@/lib/trial";
+
+type Rows = unknown[] | { rows: unknown[] };
+const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
+
+export type FreshTrialResult =
+  | { status: 200; body: { ok: true; trialEndsAt: string } }
+  | { status: 404; body: { error: "user_not_found" } }
+  | { status: 409; body: { error: "not_a_trial_account" } };
+
+const TRIAL_STATUSES: readonly string[] = ["trialing", TRIAL_PAUSED_STATUS];
+
+export async function grantFreshTrial(userId: string, adminId: string, env: Record<string, string | undefined> = process.env): Promise<FreshTrialResult> {
+  return db.transaction(async (tx) => {
+    const [u] = rowsOf(
+      (await tx.execute(sql`SELECT id, site, door, role, subscription_status FROM users WHERE id = ${userId} FOR UPDATE`)) as Rows,
+    ) as { id: string; site: string; door: string | null; role: string | null; subscription_status: string }[];
+    if (!u) return { status: 404, body: { error: "user_not_found" } } as const;
+    if (u.role === "admin" || !TRIAL_STATUSES.includes(u.subscription_status) || !isSite(u.site)) {
+      return { status: 409, body: { error: "not_a_trial_account" } } as const;
+    }
+    const now = new Date();
+    const trialEndsAt = signupTrialEndsAt(u.site, now);
+    await tx
+      .update(users)
+      .set({ subscriptionStatus: "trialing", trialEndsAt, trialWarningSentAt: null })
+      .where(sql`${users.id} = ${u.id}`);
+    const door: Door | null = u.door === "reception" || u.door === "sales" || u.door === "connect" ? u.door : null;
+    await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${u.id}`);
+    for (const product of signupTrialProducts(u.site, door, env)) {
+      await tx.insert(accountProductTrials).values({ userId: u.id, product, ...productTrialWindow(now, product) });
+    }
+    await tx.insert(events).values({
+      level: "info",
+      source: "admin",
+      event: TRIAL_OVERRIDE_EVENT,
+      message: `Admin ${adminId} granted a fresh trial to ${u.id}`,
+      userId: u.id,
+      metadata: { by: adminId, trialEndsAt: trialEndsAt.toISOString() },
+    });
+    return { status: 200, body: { ok: true, trialEndsAt: trialEndsAt.toISOString() } } as const;
+  });
+}
