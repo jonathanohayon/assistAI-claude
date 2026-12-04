@@ -3468,6 +3468,195 @@
     }
   }
 
+  /* [space: public] */
+  /* ── J3: the landing's three FLAGGED hero blocks (mockup F4 .try / .pl /
+     .demo), each rendered only when its server flag is on
+     (app/vox-site/[locale]/hero-flags.ts). New here: .vx-try*, .vx-listen*,
+     .vx-demo*. Tokens only; 44 px targets; logical properties. ─────────── */
+  .vx-try {
+    margin-block-start: 26px;
+    max-width: 30rem;
+    padding: 14px 14px 12px;
+    border: var(--vx-border-mark) solid var(--vx-line-strong);
+    border-block-start-width: var(--vx-border-heavy-w);
+  }
+  .vx-try__label {
+    display: block;
+    margin-block-end: 10px;
+    font-size: var(--vx-text-ui);
+    font-weight: var(--vx-weight-bold);
+    line-height: var(--vx-lh-ui);
+    color: var(--vx-accent);
+  }
+  .vx-try__row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+  .vx-try__row .vx-input {
+    flex: 1;
+    min-width: 0;
+  }
+  .vx-try__row .vx-btn {
+    flex: none;
+  }
+  .vx-try__note {
+    margin: 10px 0 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  /* the live region keeps its line, so a result never shifts the layout */
+  .vx-try__res {
+    min-height: 2.9em;
+    margin: 6px 0 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface);
+  }
+  .vx-try__res--ok {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+  }
+
+  /* "Écouter un appel": play button, title, position, drawn waveform */
+  .vx-listen {
+    border: var(--vx-border-mark) solid var(--vx-line-strong);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+  }
+  .vx-listen__h {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 10px;
+    padding-inline: 10px 12px;
+    border-block-end: var(--vx-border-mark) solid var(--vx-line-strong);
+  }
+  .vx-listen__b {
+    display: grid;
+    grid-auto-flow: column;
+    place-content: center;
+    gap: 6px;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: var(--vx-accent);
+    cursor: pointer;
+  }
+  .vx-listen__b:hover {
+    background: var(--vx-inverse);
+  }
+  /* play: a triangle (drawn, not mirrored in RTL: a media glyph) */
+  .vx-listen__b::before {
+    content: "";
+    width: 14px;
+    height: 18px;
+    background: var(--vx-on-accent);
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+  .vx-listen__b:hover::before,
+  .vx-listen__b:hover::after {
+    background: var(--vx-on-inverse);
+  }
+  /* pause: two bars */
+  .vx-listen__b[aria-pressed="true"]::before,
+  .vx-listen__b[aria-pressed="true"]::after {
+    content: "";
+    width: 5px;
+    height: 18px;
+    background: var(--vx-on-accent);
+    clip-path: none;
+  }
+  .vx-listen__b[aria-pressed="true"]:hover::before,
+  .vx-listen__b[aria-pressed="true"]:hover::after {
+    background: var(--vx-on-inverse);
+  }
+  .vx-listen__t {
+    display: block;
+    font-weight: var(--vx-weight-bold);
+    line-height: var(--vx-lh-ui);
+    color: var(--vx-accent);
+  }
+  .vx-listen__sub {
+    display: block;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-meta);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-listen__time {
+    margin-inline-start: auto;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .vx-listen__wave {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+    height: 72px;
+    padding: 12px;
+  }
+  .vx-listen__bar {
+    flex: none;
+    width: var(--vx-bar-w);
+    background: var(--vx-line);
+  }
+  .vx-listen__bar--on {
+    background: var(--vx-accent);
+  }
+  .vx-listen__bar--1 { height: 11%; }
+  .vx-listen__bar--2 { height: 22%; }
+  .vx-listen__bar--3 { height: 33%; }
+  .vx-listen__bar--4 { height: 44%; }
+  .vx-listen__bar--5 { height: 56%; }
+  .vx-listen__bar--6 { height: 67%; }
+  .vx-listen__bar--7 { height: 78%; }
+  .vx-listen__bar--8 { height: 89%; }
+  .vx-listen__bar--9 { height: 100%; }
+
+  /* "Appelez la démonstration": the yellow block, the number is the link */
+  .vx-demo {
+    padding: 16px 16px 14px;
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+  }
+  .vx-demo__t {
+    margin: 0;
+    font-size: var(--vx-text-h3);
+    line-height: var(--vx-lh-h3);
+    letter-spacing: var(--vx-track-h3);
+    color: var(--vx-on-signal);
+  }
+  .vx-demo__num {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+    margin-block-start: 6px;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data-lg);
+    font-weight: var(--vx-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    color: var(--vx-on-signal);
+    text-decoration: underline;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
+  }
+  .vx-demo__num:hover {
+    text-decoration-thickness: var(--vx-underline-w-hover);
+  }
+  .vx-demo__p {
+    margin: 4px 0 0;
+    font-size: var(--vx-text-body-sm);
+    line-height: var(--vx-lh-snug);
+    color: var(--vx-on-signal);
+  }
+
   /* [space: account] */
   /* ── V8: "/compte/parametres", the account's settings ───────────────────
      Tokens only (no literal size, weight, line-height or border): white

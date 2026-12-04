@@ -586,9 +586,13 @@ async function main() {
     for (const f of ["components/vox/AgentEditor.tsx", "components/vox/AgentWizard.tsx"]) {
       const src = read(f);
       assert.match(src, /testStateMessage\((?:w|e)\.test, locale\)/, `${f}: the shared mapping`);
-      assert.doesNotMatch(src, /account\.agent\.testResult\.|account\.agent\.refused\.\$\{/, `${f}: no retyped mapping`);
+      assert.doesNotMatch(src, /\btestResult\.[a-zA-Z_]|account\.agent\.refused\.\$\{/, `${f}: no retyped mapping`);
     }
-    assert.doesNotMatch(read("app/vox-site/[locale]/aide/HelpContent.tsx"), /account\.agent\.(testResult|refused)/, "the help imports the mapping");
+    assert.doesNotMatch(read("app/vox-site/[locale]/aide/HelpContent.tsx"), /\btestResult\.[a-zA-Z_]|account\.agent\.refused/, "the help imports the mapping");
+    // J3: the landing's public tester goes through the same file (publicTesterMessage).
+    const tester = read("components/vox/AgentTester.tsx");
+    assert.match(tester, /publicTesterMessage\(state, locale\)/, "the tester: the shared mapping");
+    assert.doesNotMatch(tester, /\btestResult\.[a-zA-Z_]|tryAgent\.refused\./, "the tester: no retyped mapping");
   });
 
   // ── 4c. V10 fact-check (VP): every behaviour sentence is the code's ──────────
@@ -709,7 +713,7 @@ async function main() {
     // VP: one try is one measurement. No test-result sentence promises a time for calls.
     const PROMISE = /toujours|always|garanti|guarantee/i;
     for (const l of VOX_LOCALES) {
-      const r = (VOX_MESSAGES[l].Vox as unknown as { account: { agent: { testResult: Record<string, string> } } }).account.agent.testResult;
+      const r: Record<string, string> = VOX_MESSAGES[l].Vox.testResult;
       for (const [k, v] of Object.entries(r)) assert.doesNotMatch(v, PROMISE, `${l} ${k}`);
       assert.ok(r.okTimed.includes("{seconds}") && r.okTimed.includes(l === "fr" ? "sur cet essai" : "on this try"), `${l}: okTimed = this try`);
     }

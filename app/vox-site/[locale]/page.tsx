@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 
+import { AgentTester } from "@/components/vox/AgentTester";
+import { DemoCall } from "@/components/vox/DemoCall";
 import { voxT } from "@/components/vox/i18n";
+import { ListenPlayer } from "@/components/vox/ListenPlayer";
 import { ContractShortSection, EndBand, HowSection, MeetingSection, PricingShortSection, TechSection } from "@/components/vox/sections";
 import { Hero } from "@/components/vox/skin";
 
 import { requireVox } from "./guard";
+import { voxHeroFlags } from "./hero-flags";
 import { loadVoxPricing } from "./pricing-source";
 import { voxPublicPageMetadata } from "./page-metadata";
 
@@ -30,10 +34,18 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
   const locale = await requireVox((await params).locale);
   const pricing = await loadVoxPricing();
   const t = voxT(locale);
+  // J3: the three flagged hero blocks, each read on the SERVER (hero-flags.ts)
+  // and passed through Hero's `extras`; a flag off = the extra is absent =
+  // nothing rendered (PromiseHero renders no wrapper for an absent extra).
+  const flags = voxHeroFlags();
+  const extras = {
+    tryField: flags.tester ? <AgentTester locale={locale} /> : undefined,
+    listen: flags.listen ? <ListenPlayer src={flags.listen} /> : undefined,
+    demo: flags.demo ? <DemoCall locale={locale} e164={flags.demo} /> : undefined,
+  };
   return (
     <>
-      {/* J3 seam: the flagged hero blocks arrive through Hero's `extras` (none in J1). */}
-      <Hero locale={locale} pricing={pricing} />
+      <Hero locale={locale} pricing={pricing} extras={extras} />
       <MeetingSection locale={locale} n={1} />
       <HowSection locale={locale} n={2} />
       <TechSection locale={locale} n={3} fig={2} label={t("promise.developers")} />

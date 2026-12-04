@@ -802,7 +802,7 @@ async function main() {
     assert.notEqual(identity({ kind: "ok", ms: 1 }), "mode_changed", "mutant: keeping the old result is seen");
     // The route's ms is read only when it is a measured integer.
     for (const bad of [-1, 1.5, "1800", null, undefined]) assert.deepEqual(testOutcome(200, { ok: true, ms: bad }), { kind: "ok", ms: null });
-    assert.equal(line("fr", { kind: "ok", ms: null }), VOX_MESSAGES.fr.Vox.account.agent.testResult.ok, "no ms → no time, never a guess");
+    assert.equal(line("fr", { kind: "ok", ms: null }), VOX_MESSAGES.fr.Vox.testResult.ok, "no ms → no time, never a guess");
     // The server HTML holds NO figure: the time only exists after the visitor's own test.
     for (const l of VOX_LOCALES) {
       const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));

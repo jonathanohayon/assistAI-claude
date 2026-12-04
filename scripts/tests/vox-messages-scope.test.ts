@@ -8,7 +8,7 @@
 //   - every client component's namespaces ⊆ the scope of every page kind
 //     that reaches it through imports (so a missing namespace cannot ship);
 //   - the landing's and /tarifs' messages and HTML hold no auth.* / account.*
-//     string;
+//     string (J3's flagged blocks ON: scripts/tests/vox-landing-j3.test.ts);
 //   - each rule is shown to fail on a mutant.
 // Mock data only, no DB. Run with:  npx tsx scripts/tests/vox-messages-scope.test.ts
 import "./lib/site-render-harness";
@@ -114,7 +114,13 @@ async function main() {
       for (const ns of VOX_CLIENT_SCOPES[s]) assert.equal(m.Vox[ns], VOX_MESSAGES[l].Vox[ns]);
     }
   }
-  assert.deepEqual([...VOX_CLIENT_SCOPES.public], ["kit", "status"], "public pages: the kit + the 404/error copy only");
+  assert.deepEqual(
+    [...VOX_CLIENT_SCOPES.public],
+    ["kit", "status", "testResult", "tryAgent", "listen"],
+    "public pages: the kit + the 404/error copy + the landing's flagged blocks (J3: the test sentences, the tester, the player) only",
+  );
+  // J3: the test sentences are shared with the account (one mapping), the rest of the account copy is not.
+  assert.ok((VOX_CLIENT_SCOPES.account as readonly string[]).includes("testResult"), "the account reads the shared test sentences");
   // The 404 / error boundaries (StatusPage) may render under any scope.
   for (const s of Object.keys(VOX_CLIENT_SCOPES) as VoxClientScope[]) assert.ok((VOX_CLIENT_SCOPES[s] as readonly string[]).includes("status"), `${s}: carries status`);
 
