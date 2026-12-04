@@ -160,6 +160,13 @@ async function main() {
   for (const f of ["app/[locale]/dashboard/layout.tsx", "app/[locale]/onboarding/page.tsx"]) {
     assert.match(src(f), /import \{ EmailUnverifiedGuard \} from "@\/components\/EmailUnverifiedGuard";/, f);
   }
+  // 7. The raw install is not idempotent: only the counted mount (and the
+  //    helper's own file) may name it in app/, components/, lib/.
+  const rawUsers = [...walk("app"), ...walk("components"), ...walk("lib")]
+    .filter((f) => /\binstallEmailUnverifiedRedirect\b/.test(src(f)))
+    .sort();
+  assert.deepEqual(rawUsers, ["lib/email-unverified-client.ts", "lib/email-unverified-guard.ts"], "raw install users");
+
   for (const f of ["app/[locale]/layout.tsx", "app/vox-site/[locale]/layout.tsx", "app/_root/root-html.tsx"]) {
     assert.doesNotMatch(src(f), /EmailUnverifiedGuard/, `${f}: a public layout never mounts it`);
   }
