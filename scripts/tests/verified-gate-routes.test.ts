@@ -224,7 +224,8 @@ async function main() {
   }
 
   // ── 6. Never a silent lock: verification is outside the gate ───────────
-  for (const path of ["/api/auth/verify-email", "/api/auth/resend-verification", "/api/auth/cancel-signup"]) {
+  // #536: the verification flow (no session needed at all); the old routes are gone.
+  for (const path of ["/api/auth/verify-code", "/api/auth/resend-code", "/api/auth/set-password"]) {
     assert.ok(ALLOW_LISTED.some((r) => r.path === path), `${path} is allow-listed`);
     assert.ok(!GATED.some((r) => r.path === path), `${path} is not gated`);
     setSession(UNVERIFIED);

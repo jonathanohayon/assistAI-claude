@@ -78,7 +78,7 @@ export const GATED: readonly GatedRoute[] = [
   // ── Account ──
   { path: "/api/dashboard/account", methods: ["PUT"], gate: "resolveTargetUserId", writes: "saves account settings" },
   { path: "/api/dashboard/set-password", methods: ["POST"], gate: "requireSession", writes: "sets the account password" },
-  { path: "/api/dashboard/delete-account", methods: ["POST"], gate: "requireSession", writes: "deletes the account (an unverified sign-up cancels with /api/auth/cancel-signup)" },
+  { path: "/api/dashboard/delete-account", methods: ["POST"], gate: "requireSession", writes: "deletes the account (an unverified row is reused by a new sign-up; an account can't be deleted before verification, by design)" },
   { path: "/api/dashboard/sync-now", methods: ["POST"], gate: "requireSession", writes: "re-syncs the account's agent to the worker" },
   // ── Calendar, contacts, sheets ──
   { path: "/api/dashboard/calendar", methods: ["PUT", "DELETE"], gate: "resolveTargetUserId", writes: "edits / deletes a calendar event" },
@@ -107,9 +107,9 @@ const INTERNAL = "machine to machine (x-internal-secret): the worker / internal 
 
 export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   // ── Sign-in, sign-up, verification: must work for an unverified account ──
-  { path: "/api/auth/verify-email", methods: ["POST"], reason: "the verification itself (public, code-based): gating it would lock the account out" },
-  { path: "/api/auth/resend-verification", methods: ["POST"], reason: "sends a new verification code (public, rate-limited): part of verifying" },
-  { path: "/api/auth/cancel-signup", methods: ["POST"], reason: "the unverified account deletes its own unfinished sign-up (only a row with email_verified = false)" },
+  { path: "/api/auth/verify-code", methods: ["POST"], reason: "public, no session: the verification flow itself (the e-mailed code → a one-time setup); gating it would lock the account out" },
+  { path: "/api/auth/resend-code", methods: ["POST"], reason: "public, no session: the verification flow itself (a fresh code, ≤ 5 a day per address, rate-limited per IP)" },
+  { path: "/api/auth/set-password", methods: ["POST"], reason: "public, no session: the verification flow's last step, consumed by a one-time setup token (single use, account + site, 10 min), not a session" },
   { path: "/api/auth/password-reset/request", methods: ["POST"], reason: "public, no session: sends a reset link to an address" },
   { path: "/api/auth/password-reset/confirm", methods: ["POST"], reason: "public, no session: the reset token is the credential" },
   { path: "/api/admin/auth/[...nextauth]", methods: ["POST"], reason: "Auth.js sign-in / sign-out / session handlers" },
