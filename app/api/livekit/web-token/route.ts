@@ -7,9 +7,13 @@
 // lib/live-test/policy.ts. Signing: lib/live-test/mint.ts.
 import { NextRequest } from "next/server";
 
+import { verifiedWriteGate } from "@/lib/api/auth-guards";
 import { liveTestDeps } from "@/lib/live-test/deps";
 import { handleLiveTestToken } from "@/lib/live-test/handler";
 
 export async function POST(req: NextRequest) {
+  // A live test bills a call: verified e-mail first (lib/api/verified-gate.ts).
+  const unverified = await verifiedWriteGate();
+  if (unverified) return unverified;
   return handleLiveTestToken(req, liveTestDeps);
 }

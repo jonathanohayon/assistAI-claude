@@ -6,6 +6,7 @@ import { campaignContacts, campaigns } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { MAX_CONTACTS_PER_IMPORT } from "@/lib/campaigns/constants";
 import { validateContacts, type RawContact } from "@/lib/campaigns/validate";
@@ -21,6 +22,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if ("unverified" in r)
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.

@@ -12,8 +12,8 @@ interface Ctx {
 }
 
 // GET /api/voice/samples/:voiceId/:style/:language → audio/wav (404 if not rendered).
-export async function GET(_req: NextRequest, ctx: Ctx) {
-  const guard = await requireSession();
+export async function GET(req: NextRequest, ctx: Ctx) {
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
   const { voiceId, style, language } = await ctx.params;
   // OpenAI voices by name (V7), Gemini / Grok voices by our id (V8c). A pair

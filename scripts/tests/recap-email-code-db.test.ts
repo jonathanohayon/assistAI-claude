@@ -66,11 +66,11 @@ async function main() {
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:%'`);
   await exec(sql`DELETE FROM users`); // cascades to agent_configs, contact_confirmation_codes
-  await exec(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${ADMIN}, 'admin@example.com', 'x', 'admin')`);
+  await exec(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'admin@example.com', 'x', 'admin', true)`);
   await exec(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, owner_recap_email) VALUES (${ADMIN}, 'x', 'x', 'admin-recap@example.com')`);
   for (let n = 1; n <= 40; n++) {
     const locale = n === 13 ? "he" : n === 14 ? "en" : "fr";
-    await exec(sql`INSERT INTO users (id, email, password_hash, role, locale) VALUES (${id(n)}, ${`login-${n}@example.com`}, 'x', 'user', ${locale})`);
+    await exec(sql`INSERT INTO users (id, email, password_hash, role, locale, email_verified) VALUES (${id(n)}, ${`login-${n}@example.com`}, 'x', 'user', ${locale}, true)`);
     // Existing accounts: no record (grandfathered), a saved address.
     await exec(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, owner_recap_email) VALUES (${id(n)}, 'x', 'x', ${addr(n)})`);
   }

@@ -73,11 +73,11 @@ async function main() {
     await exec(sql`DELETE FROM events`);
     await exec(sql`DELETE FROM app_settings`);
     await exec(sql`DELETE FROM users`); // cascades to campaigns, contacts, agents, numbers
-    await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan) VALUES
-      (${ADMIN}, 'admin@example.test', 'x', 'admin', 'essential'),
-      (${ENTITLED}, 'entitled@example.test', 'x', 'user', 'premium'),
-      (${PLAIN}, 'plain@example.test', 'x', 'user', 'global'),
-      (${PLAIN_AS}, 'plain-as@example.test', 'x', 'user', 'global')`);
+    await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, email_verified) VALUES
+      (${ADMIN}, 'admin@example.test', 'x', 'admin', 'essential', true),
+      (${ENTITLED}, 'entitled@example.test', 'x', 'user', 'premium', true),
+      (${PLAIN}, 'plain@example.test', 'x', 'user', 'global', true),
+      (${PLAIN_AS}, 'plain-as@example.test', 'x', 'user', 'global', true)`);
     await exec(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES
       (${ADMIN}, '+15550100001'), (${ENTITLED}, '+15550100002'),
       (${PLAIN}, '+15550100003'), (${PLAIN_AS}, '+15550100004')`);
@@ -254,7 +254,7 @@ async function main() {
     const t = id(0x1000 + i);
     tenants.push(t);
     campaignOf.set(t, id(0x2000 + i));
-    await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan) VALUES (${t}, ${`t${i}@example.test`}, 'x', 'user', 'premium')`);
+    await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, email_verified) VALUES (${t}, ${`t${i}@example.test`}, 'x', 'user', 'premium', true)`);
     // The campaign's caller id is one of the tenant's own numbers (a caller id
     // the account doesn't own is re-checked at dial time: lib/campaigns/from-number.ts).
     await exec(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${t}, ${`+1555020${String(i).padStart(4, "0")}`})`);

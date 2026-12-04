@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 
-import { requireSession } from "@/lib/api/auth-guards";
+import { requireSession, verifiedWriteGate } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { getOAuthClient } from "@/lib/google";
@@ -19,7 +19,14 @@ import { accountSite } from "@/lib/site-url";
 // account gets 403 calendar_not_available before any redirect to Google.
 export async function GET(req: NextRequest) {
   return handleGoogleOAuthStart(req.nextUrl.searchParams.get("returnTo"), {
-    session: requireSession,
+    // A GET that ends in a write (the account's Google token): verified
+    // e-mail first, like every write route (lib/api/verified-gate.ts).
+    session: async () => {
+      const guard = await requireSession(req);
+      if (!guard.ok) return guard;
+      const unverified = await verifiedWriteGate();
+      return unverified ? { ok: false as const, response: unverified } : guard;
+    },
     siteOf: async (userId) => {
       const [u] = await db.select({ site: users.site }).from(users).where(eq(users.id, userId)).limit(1);
       return u ? accountSite(u.site) : null;
