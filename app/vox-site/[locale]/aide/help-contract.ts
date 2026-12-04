@@ -5,12 +5,12 @@
 // adds only what the developer reference needs on top (User-Agent, size limit,
 // ports, the test's shape and rate limit) and the code samples.
 // SERVER-ONLY by import (lib/tools/client-agent-test.ts uses node:crypto).
-import { VOX_CONTRACT, VOX_HOLD_MS } from "@/components/vox/contract-facts";
+import { VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS } from "@/components/vox/contract-facts";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
-import { EXAMPLE_AGENT_URL, WORKER_VOICE_BUDGET_MS, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
+import { EXAMPLE_AGENT_URL, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
+import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
 import {
-  CLIENT_AGENT_TEST_BUDGET_MS,
   CLIENT_AGENT_TEST_MAX_BYTES,
   CLIENT_AGENT_TEST_QUESTIONS,
   CLIENT_AGENT_USER_AGENT,
@@ -21,6 +21,20 @@ import { CLIENT_AGENT_MODES } from "@/lib/tools/contract";
 
 /** The response field the test route and the worker read (pinned against hasAnswer). */
 export const RESPONSE_FIELD = "answer";
+
+/**
+ * The previous contract's response field, still read when RESPONSE_FIELD is
+ * not a string: lib/tools/client-agent-test.ts hasAnswer (pinned by the test)
+ * and the worker's src/client-agent.ts:143 (f347e59).
+ */
+export const LEGACY_RESPONSE_FIELD = "reply";
+
+/**
+ * The language a Hebrew-speaking caller's requests carry; any other caller
+ * gets the account's primary language (worker src/caller-turn.ts:44-46
+ * callerLanguageOf, f347e59). One of the request's languages (test-pinned).
+ */
+export const CALLER_HEBREW_LANGUAGE = "he";
 
 /** The statuses that count as an answer (pinned against runClientAgentTest: 200..299). */
 export const OK_STATUS_CLASS = "2xx";
@@ -43,12 +57,16 @@ export const EXAMPLE_SECRET = "mock-secret-5f1d0c";
 
 /** The Node sample's runtime (node:http + node:crypto only). */
 export const SAMPLE_RUNTIME = "Node 18+";
+/** The Python sample's runtime (hmac + hashlib only). */
+export const PYTHON_RUNTIME = "Python 3";
 
 export const voxHelpFacts = {
   header: VOX_CONTRACT.header,
   userAgent: CLIENT_AGENT_USER_AGENT,
   fields: VOX_CONTRACT.fields,
   responseField: RESPONSE_FIELD,
+  legacyResponseField: LEGACY_RESPONSE_FIELD,
+  hebrewLanguage: CALLER_HEBREW_LANGUAGE,
   okStatus: OK_STATUS_CLASS,
   greetingTurn: GREETING_TURN_ID,
   modes: CLIENT_AGENT_MODES,
@@ -56,8 +74,11 @@ export const voxHelpFacts = {
   callIdLength: VOX_CONTRACT.callIdHex,
   historyTurns: VOX_CONTRACT.historyTurns,
   holdMs: VOX_HOLD_MS,
-  voiceBudgetMs: WORKER_VOICE_BUDGET_MS,
-  leadBudgetMs: CLIENT_AGENT_TEST_BUDGET_MS,
+  holdLines: VOX_HOLD_LINES as Readonly<Record<string, string>>,
+  // Per mode, the ONE web copy (lib/tools/client-agent-budgets.ts, pinned to
+  // the worker): the connector test uses the agent's mode's budget (#528).
+  voiceBudgetMs: CLIENT_AGENT_BUDGET_MS.voice,
+  leadBudgetMs: CLIENT_AGENT_BUDGET_MS.lead,
   maxKb: CLIENT_AGENT_TEST_MAX_BYTES / 1024,
   ports: ALLOWED_PORTS,
   testQuestions: CLIENT_AGENT_TEST_QUESTIONS,
@@ -110,10 +131,75 @@ createServer((req, res) => {
       return res.writeHead(401).end();
     }
     const { question } = JSON.parse(raw.toString("utf8"));
-    // ${w.logicComment} ${formatSeconds(locale, f.leadBudgetMs)}
+    // ${w.logicComment}
     const ${f.responseField} = ${JSON.stringify(w.answer)};
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ ${f.responseField} }));
   });
 }).listen(Number(process.env.PORT ?? 3000));`;
+}
+
+export type VoxVerifyWords = { runComment: string; fnComment: string; headerComment: string; workedComment: string };
+
+/** The worked example's three values (mock secret, the body as sent, its signature). */
+function worked(language: string, w: ExampleWords) {
+  const raw = voxRawBody(language, w);
+  return { raw, signature: signBody(raw, EXAMPLE_SECRET) };
+}
+
+/**
+ * V10: a runnable Node check of the worked example: the verify function a
+ * server uses, then the worked values. Exits 0 and prints "ok" when the
+ * signature matches, 1 and "mismatch" otherwise (the test runs it).
+ */
+export function voxVerifyNodeText(language: string, w: ExampleWords, v: VoxVerifyWords, f: VoxHelpFacts = voxHelpFacts): string {
+  const { raw, signature } = worked(language, w);
+  return `// verify.mjs (${SAMPLE_RUNTIME}, no dependency)
+// ${v.runComment}: node verify.mjs
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+// ${v.fnComment}
+// ${v.headerComment}: req.headers["${f.header.toLowerCase()}"]
+export function verifySignature(rawBody, received, secret) {
+  const expected = Buffer.from(createHmac("sha256", secret).update(rawBody).digest("hex"));
+  const got = Buffer.from(String(received ?? ""));
+  return got.length === expected.length && timingSafeEqual(got, expected);
+}
+
+// ${v.workedComment}
+const secret = ${JSON.stringify(EXAMPLE_SECRET)};
+const rawBody = Buffer.from(${JSON.stringify(raw)}, "utf8");
+const received = ${JSON.stringify(signature)};
+
+const ok = verifySignature(rawBody, received, secret);
+console.log(ok ? "ok" : "mismatch");
+process.exit(ok ? 0 : 1);`;
+}
+
+/** V10: the same check in Python 3 (standard library only), same output and exit codes. */
+export function voxVerifyPythonText(language: string, w: ExampleWords, v: VoxVerifyWords, f: VoxHelpFacts = voxHelpFacts): string {
+  const { raw, signature } = worked(language, w);
+  // A JSON string literal is a valid Python 3 string literal (same escapes, UTF-8 source).
+  return `# verify.py (${PYTHON_RUNTIME}, standard library only)
+# ${v.runComment}: python3 verify.py
+import hashlib
+import hmac
+import sys
+
+
+# ${v.fnComment}
+# ${v.headerComment}: request.headers["${f.header}"]
+def verify_signature(raw_body: bytes, received: str, secret: str) -> bool:
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected.encode("ascii"), (received or "").encode("utf-8"))
+
+
+# ${v.workedComment}
+secret = ${JSON.stringify(EXAMPLE_SECRET)}
+raw_body = ${JSON.stringify(raw)}.encode("utf-8")
+received = ${JSON.stringify(signature)}
+
+ok = verify_signature(raw_body, received, secret)
+print("ok" if ok else "mismatch")
+sys.exit(0 if ok else 1)`;
 }

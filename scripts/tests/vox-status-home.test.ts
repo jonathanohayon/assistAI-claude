@@ -25,7 +25,11 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import CatchAll from "../../app/vox-site/[locale]/[...rest]/page";
+import { generateMetadata as startMeta } from "../../app/vox-site/[locale]/aide/demarrer/page";
 import { generateMetadata as helpMeta } from "../../app/vox-site/[locale]/aide/page";
+import { generateMetadata as termsMeta } from "../../app/vox-site/[locale]/conditions/page";
+import { generateMetadata as privacyMeta } from "../../app/vox-site/[locale]/confidentialite/page";
+import { generateMetadata as legalNoticeMeta } from "../../app/vox-site/[locale]/mentions-legales/page";
 import AccountHome from "../../app/vox-site/[locale]/compte/page";
 import { generateMetadata as agentMeta } from "../../app/vox-site/[locale]/compte/agents/[id]/page";
 import { generateMetadata as agentsMeta } from "../../app/vox-site/[locale]/compte/agents/page";
@@ -223,8 +227,12 @@ async function main() {
   const { generateMetadata: resetMeta } = (await import(
     path.join(ROOT, "app", "vox-site", "[locale]", RESET_PASSWORD_PATH.vox("fr").split("/")[2], "page")
   )) as { generateMetadata: (p: { params: Promise<{ locale: string }> }) => Promise<{ robots?: unknown }> };
-  const PUBLIC = { home: homeMeta, how: howMeta, pricing: pricingMeta, help: helpMeta };
+  const PUBLIC = { home: homeMeta, how: howMeta, pricing: pricingMeta, help: helpMeta, start: startMeta };
   const PRIVATE = {
+    // V11: the legal shells while their text is the placeholder (vox-legal.test.ts covers a real text).
+    legal: legalNoticeMeta,
+    privacy: privacyMeta,
+    terms: termsMeta,
     agents: agentsMeta,
     wizard: wizardMeta,
     agent: (p: { params: Promise<{ locale: string }> }) => agentMeta({ params: p.params.then((x) => ({ ...x, id: "x" })) }),

@@ -927,6 +927,14 @@
   .vx-spec td.vx-spec__m {
     padding-inline-end: 0;
   }
+  /* a meta column of sentences (the help page's test outcomes): wraps, in the text face */
+  .vx-spec .vx-spec__m--prose {
+    white-space: normal;
+    width: 38%;
+    font-family: var(--vx-font-text);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
   .vx-spec__fixed {
     color: var(--vx-red);
     font-weight: 600;
@@ -974,6 +982,12 @@
       grid-column: -2;
       padding-block-start: 3px;
       width: auto;
+    }
+    .vx-spec .vx-spec__m--prose {
+      grid-row: auto;
+      grid-column: 1 / -1;
+      margin-block-start: 6px;
+      padding-block-start: 0;
     }
   }
 

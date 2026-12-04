@@ -23,7 +23,8 @@ import {
   type ConnectorRefusal,
   type FetchLike,
   type PatchResult,
-  type TestOutcome,
+  type TestState,
+  testAfterModeChange,
 } from "./connector-requests";
 
 /** What the editor needs of a connector (never its secret, never the admin's number label). */
@@ -81,7 +82,8 @@ export type ConnectorEditorState = {
   confirmingDelete: boolean;
   /** The new secret, shown ONCE (the caller's SecretField "revealed"). Memory only. */
   revealed: string | null;
-  test: TestOutcome | "running" | null;
+  /** "mode_changed": the mode was saved after a finished test (its time is dropped). */
+  test: TestState;
   /** Set after a successful soft delete. */
   deleted: boolean;
 };
@@ -176,7 +178,9 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
       if (!r.ok) return set({ busy: false, status: { kind: "refused", refused: r.refused } });
       // What was just saved becomes the base (the address stays shown).
       const next: ConnectorDraft = { ...state.draft, url: state.draft.url.trim(), name: r.connector?.name ?? state.draft.name, mode: r.connector?.mode ?? state.draft.mode };
-      set({ busy: false, base: next, draft: next, status: { kind: "saved" } });
+      // A saved mode change voids the last test (its budget was the old mode's).
+      const test = body.mode !== undefined ? testAfterModeChange(state.test) : state.test;
+      set({ busy: false, base: next, draft: next, status: { kind: "saved" }, test });
     },
     async setEnabled(enabled: boolean) {
       if (!writable || state.busy) return;
