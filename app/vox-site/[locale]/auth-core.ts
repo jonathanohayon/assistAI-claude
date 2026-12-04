@@ -11,6 +11,7 @@
 // with redirect: false, so the browser lands on the page it was on's origin.
 import { AUTH_UNAVAILABLE, safeVoxCallback, SIGNUP_UNAVAILABLE, type VoxSignInState, type VoxSignUpState } from "@/components/vox/auth-state";
 import { isAuthUnavailable } from "@/lib/auth/site-auth";
+import { isSignInRateLimited, SIGN_IN_RATE_LIMITED_CODE } from "@/lib/auth/sign-in-limit";
 import { isVoxLocale, type VoxLocale } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
@@ -46,6 +47,8 @@ const emailOf = (fd: FormData) => String(fd.get("email") ?? "").trim().toLowerCa
 
 /** Did Auth.js answer with an error URL instead of throwing (redirect: false)? */
 const isErrorUrl = (r: unknown) => typeof r === "string" && /[?&]error=/.test(r);
+const isRateLimitedUrl = (r: unknown) =>
+  typeof r === "string" && new URLSearchParams(r.split("?")[1] ?? "").get("code") === SIGN_IN_RATE_LIMITED_CODE;
 
 export async function voxSignIn(rawLocale: unknown, fd: FormData, deps: VoxAuthDeps): Promise<VoxSignInState> {
   const locale = voxLocaleOf(rawLocale);
@@ -56,9 +59,12 @@ export async function voxSignIn(rawLocale: unknown, fd: FormData, deps: VoxAuthD
   try {
     const r = await deps.signIn(email, password);
     if (isAuthUnavailable(r)) return { error: AUTH_UNAVAILABLE, email };
-    if (isErrorUrl(r)) return { error: "credentials", email };
+    if (isErrorUrl(r)) return { error: isRateLimitedUrl(r) ? "rate_limited" : "credentials", email };
   } catch (e) {
     if (isAuthUnavailable(e)) return { error: AUTH_UNAVAILABLE, email };
+    // Guess limit reached or limiter unavailable (lib/auth/sign-in-limit.ts):
+    // one neutral "try again in a few minutes", the same for every address.
+    if (isSignInRateLimited(e)) return { error: "rate_limited", email };
     const type = deps.authErrorType(e);
     if (type === null) throw e;
     // CredentialsSignin (and any other refusal of the credentials) is ONE

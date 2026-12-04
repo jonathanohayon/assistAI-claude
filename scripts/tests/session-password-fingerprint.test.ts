@@ -198,7 +198,6 @@ async function main() {
       "lib/auth/session-jwt.ts": "reader",
       "lib/auth/password-fingerprint.ts": "reader",
       "lib/db/schema.ts": "reader",
-      "app/[locale]/login/page.tsx": "reader",
       "app/[locale]/dashboard/settings/page.tsx": "reader",
     };
     const found: string[] = [];

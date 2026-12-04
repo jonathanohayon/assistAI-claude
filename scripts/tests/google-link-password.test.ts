@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import bcrypt from "bcryptjs";
 
 import { credentialsAuthorize, type CredentialsAuthorizeDeps } from "../../lib/auth/credentials-authorize";
+import { SIGN_IN_DUMMY_HASH } from "../../lib/auth/sign-in-limit";
 import type { LogEvent } from "../../lib/logger";
 import { signupWithEmail, type SignupDeps } from "../../lib/verification-limits/signup";
 
@@ -24,30 +25,40 @@ const P = "attacker-pass-123";
 
 function authDeps(passwordHash: string | null, compare?: CredentialsAuthorizeDeps["compare"]) {
   const logs: LogEvent[] = [];
-  let compares = 0;
+  const hashes: string[] = [];
   const deps: CredentialsAuthorizeDeps = {
     site: async () => "reception",
     findUser: async () => ({ id: "u1", email: EMAIL, passwordHash }),
     compare: async (p, h) => {
-      compares++;
+      hashes.push(h);
       return (compare ?? ((a, b) => bcrypt.compare(a, b)))(p, h);
     },
     log: async (e) => {
       logs.push(e);
     },
+    // The guess limiter never refuses here (scripts/tests/sign-in-limit*.test.ts covers it).
+    limit: {
+      hashKey: () => Buffer.alloc(32, 1),
+      reserve: async () => ({ ok: true, at: 1 }),
+      refund: async () => {},
+      countAccountFailure: async () => ({ day: "2026-01-01", count: 1 }),
+      alert: async () => {},
+    },
   };
-  return { deps, logs, compares: () => compares };
+  return { deps, logs, hashes };
 }
 
 async function main() {
   const hashP = await bcrypt.hash(P, 4);
 
-  // ── 1. No usable password → refused, never compared, never throws ────────
+  // ── 1. No usable password → refused, never compared against, never throws
   for (const [label, hash] of [["empty sentinel", ""], ["NULL", null]] as const) {
     const t = authDeps(hash);
     assert.equal(await credentialsAuthorize({ email: EMAIL, password: P }, t.deps), null, `${label}: refused`);
     assert.equal(await credentialsAuthorize({ email: EMAIL, password: "" }, t.deps), null, `${label}: empty password refused`);
-    assert.equal(t.compares(), 0, `${label}: no hash compare against a missing hash`);
+    // One compare per attempt (the timing class of a wrong password), always
+    // against the dummy hash: never against the missing one.
+    assert.deepEqual(t.hashes, [SIGN_IN_DUMMY_HASH], `${label}: only the dummy hash is compared, never a missing hash`);
     assert.equal(t.logs[0]?.event, "login_no_password", `${label}: dedicated event`);
   }
   {
@@ -113,7 +124,7 @@ async function main() {
 
   // ── 4. Source guards ────────────────────────────────────────────────────
   const auth = readFileSync("auth.ts", "utf8");
-  assert.match(auth, /authorize: \(creds\) => credentialsAuthorize\(creds, credentialsDeps\)/, "auth.ts delegates to credentialsAuthorize");
+  assert.match(auth, /authorize: \(creds, request\) => credentialsAuthorize\(creds, credentialsDeps, request\)/, "auth.ts delegates to credentialsAuthorize");
   assert.doesNotMatch(auth, /bcrypt\.compare\(password, user\.passwordHash\)/, "no second inline compare left in auth.ts");
   const g = readFileSync("lib/auth/google-sign-in.ts", "utf8");
   assert.match(
