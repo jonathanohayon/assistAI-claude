@@ -919,6 +919,69 @@ async function main() {
   assert.equal((await del(ownRow.id)).status, 200, "lost connect: DELETE still works (the product no longer active)");
   console.log("ok: a create needs connect (own / trial / add-on 201; without 409 connect_not_owned, nothing written, no DNS / fetch / tamaravox; asUserId → the target's; legacy card kept; admin own 201; PATCH / DELETE / test unchanged)");
 
+  // ── 14. connector_tested metadata: no secret, no url (behavioural) ────
+  // The REAL test route on a connector with a known mock secret and a url
+  // with a distinctive host / path / query; the mocked agent passes, times
+  // out, then is refused. The stored events' metadata is walked value by
+  // value (recursively): never a substring check on the whole JSON string.
+  // The source guard in connectors-write.test.ts stays as a second line.
+  const LEAK = id(0x5e); // unused by every other section
+  const LEAK_URL = "https://agent-zz91.example.com/hook/p9q8?token=tok-77aa";
+  const LEAK_SECRET = "mock-leak-secret-zz91-4f6b2c";
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
+    VALUES (${LEAK}, 'leak@connectors-write.example.test', 'x', 'user', 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language) VALUES (${LEAK}, 'mock', '', ${tools(false, "lead", null)}::jsonb, 'fr')`);
+  const [{ id: leakId }] = await rows<{ id: string }>(
+    sql`INSERT INTO connectors (user_id, name, url, mode, secret, enabled) VALUES (${LEAK}, 'Leak bot', ${LEAK_URL}, 'voice', ${sealSecret(LEAK_SECRET)}, true) RETURNING id`,
+  );
+  as(LEAK);
+  g.__agentTests = [];
+  const outcomes: Array<{ ok: true; ms: number } | { ok: false; reason: string; ms?: number }> = [
+    { ok: true, ms: 1234 },
+    { ok: false, reason: "timeout", ms: 2000 },
+    { ok: false, reason: "blocked_address" },
+  ];
+  for (const o of outcomes) {
+    g.__agentTestResult = o;
+    assert.equal((await test(leakId)).status, 200);
+  }
+  assert.deepEqual(
+    g.__agentTests.map((c) => [c.url, c.secret, (c as { mode?: string }).mode]),
+    outcomes.map(() => [LEAK_URL, LEAK_SECRET, "voice"]),
+    "the agent got the url and the opened secret (so both were in hand)",
+  );
+  const tested = await eventsOf(LEAK, "connector_tested");
+  assert.equal(tested.length, 3, "one connector_tested event per test");
+  const leakUrl = new URL(LEAK_URL);
+  const forbidden = [LEAK_URL, leakUrl.host, leakUrl.pathname, "p9q8", leakUrl.search, "tok-77aa", LEAK_SECRET];
+  const walk = (v: unknown, at: string): void => {
+    if (v === null || v === undefined || typeof v === "number" || typeof v === "boolean") return;
+    if (typeof v === "string") {
+      for (const f of forbidden) assert.ok(!v.includes(f), `connector_tested metadata ${at} carries ${JSON.stringify(f)}`);
+      return;
+    }
+    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${at}[${i}]`));
+    if (typeof v === "object") {
+      for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        for (const f of forbidden) assert.ok(!k.includes(f), `connector_tested metadata key ${at}.${k} carries ${JSON.stringify(f)}`);
+        walk(x, `${at}.${k}`);
+      }
+      return;
+    }
+    assert.fail(`unexpected metadata value type at ${at}: ${typeof v}`);
+  };
+  tested.forEach((e, i) => walk(e.metadata, `#${i}`));
+  assert.deepEqual(
+    tested.map((e) => e.metadata),
+    [
+      { connectorId: leakId, mode: "voice", budgetMs: 2000, ok: true, ms: 1234 },
+      { connectorId: leakId, mode: "voice", budgetMs: 2000, ok: false, reason: "timeout", ms: 2000 },
+      { connectorId: leakId, mode: "voice", budgetMs: 2000, ok: false, reason: "blocked_address" },
+    ],
+    "exactly the expected keys (ms only when measured)",
+  );
+  console.log("ok: connector_tested metadata (pass / timeout / blocked_address: exact keys, no secret, url, host, path or query in any value)");
+
   const allEvents = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
   assert.ok(!allEvents.includes(VOX_SECRET) && !allEvents.includes("mock-vox-webhook-secret") && !allEvents.includes("numbers/exists"), "events carry no vox secret, body or URL");
   fakeVox.close();
