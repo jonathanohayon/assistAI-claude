@@ -1,4 +1,5 @@
-// Production monitoring (SERVER-ONLY): worker heartbeat, key status, daily
+// Production monitoring (SERVER-ONLY): worker heartbeat (its key states are
+// stored; a refused key is alerted by /api/events), daily
 // synthetic check + digest. Pure rules in lib/monitoring-rules.ts.
 
 import { and, eq, gte, sql } from "drizzle-orm";
@@ -9,7 +10,6 @@ import { db } from "@/lib/db";
 import { calls, events } from "@/lib/db/schema";
 import {
   type WorkerHeartbeat,
-  deadKeys,
   formatDigest,
   heartbeatProblem,
 } from "@/lib/monitoring-rules";
@@ -31,12 +31,25 @@ export async function readHeartbeat(): Promise<WorkerHeartbeat | null> {
   }
 }
 
-/** Every 5 min: worker alive + model keys valid. */
-export async function runMonitorTick(now = Date.now()) {
-  const hb = await readHeartbeat();
+export type MonitorTickDeps = {
+  readHeartbeat: () => Promise<WorkerHeartbeat | null>;
+  alert: typeof alertAdmins;
+};
+
+const defaultTickDeps: MonitorTickDeps = { readHeartbeat, alert: alertAdmins };
+
+/**
+ * Every 5 min: worker alive. A rejected provider key is NOT alerted here: the
+ * worker's heartbeat probe sends a `realtime_provider_refused` event and
+ * /api/events raises the one « provider refused » alert for that incident
+ * (lib/provider-refused-alert.ts). The heartbeat's `keys` state is still stored.
+ */
+export async function runMonitorTick(now = Date.now(), deps: Partial<MonitorTickDeps> = {}) {
+  const d = { ...defaultTickDeps, ...deps };
+  const hb = await d.readHeartbeat();
   const problem = heartbeatProblem(hb, now);
   if (problem) {
-    await alertAdmins({
+    await d.alert({
       key: "worker_heartbeat_stale",
       subject: "Voice agent DOWN: no worker heartbeat",
       body: problem,
@@ -44,19 +57,7 @@ export async function runMonitorTick(now = Date.now()) {
       severity: "critical",
     });
   }
-  const dead = deadKeys(hb);
-  for (const k of dead) {
-    await alertAdmins({
-      key: `model_key_invalid:${k}`,
-      subject: `Model API key rejected: ${k}`,
-      body:
-        `The worker's read-only check of the ${k} key was rejected (401/403).\n` +
-        "Calls on this engine fail until the key is rotated on the worker (Railway).",
-      dedupMs: 24 * HOUR,
-      severity: "critical",
-    });
-  }
-  return { heartbeat: hb, problem, deadKeys: dead };
+  return { heartbeat: hb, problem };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {
