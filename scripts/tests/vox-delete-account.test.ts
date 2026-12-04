@@ -113,8 +113,10 @@ async function answersAreRight(client: Client, l: VoxLocale): Promise<boolean> {
     [403, { error: "admin" }, "forbidden"],
     [401, { error: "unauthorized" }, "session"],
     [404, { error: "user not found" }, "generic"],
-    [500, "nope", "generic"],
-    [200, { ok: false }, "generic"],
+    [429, { error: "too many" }, "generic"],
+    [500, "nope", "unconfirmed"],
+    [502, {}, "unconfirmed"],
+    [200, { ok: false }, "unconfirmed"],
   ];
   for (const [status, body, want] of cases) {
     const went: string[] = [];
@@ -129,7 +131,43 @@ async function answersAreRight(client: Client, l: VoxLocale): Promise<boolean> {
     },
     navigate: (u) => offline.push(u),
   });
-  return net === "generic" && offline.length === 0;
+  const aborted = await client.runDeleteAccount("owner@example.test", l, {
+    fetch: async () => {
+      throw new DOMException("timeout", "AbortError");
+    },
+    navigate: (u) => offline.push(u),
+  });
+  return net === "unconfirmed" && aborted === "unconfirmed" && offline.length === 0;
+}
+
+/** The sentence an answer (or a rejected fetch) shows. */
+async function sentenceFor(client: Client, l: VoxLocale, fetchImpl: realClient.DeleteAccountFetch): Promise<string> {
+  const outcome = await client.runDeleteAccount("owner@example.test", l, { fetch: fetchImpl, navigate: () => {} });
+  if (outcome === "ok") return "";
+  const alert = /<p[^>]*role="alert"[^>]*>([\s\S]*?)<\/p>/.exec(confirmHtml(l, { typed: "owner@example.test", error: outcome }));
+  return alert ? text(alert[1]).trim() : "";
+}
+
+/** 404 / 429 → « Rien n'a été supprimé »; 500 / a rejected fetch → the unconfirmed sentence, NEVER « Rien ». */
+async function nothingClaimOnlyOn4xx(client: Client, l: VoxLocale): Promise<boolean> {
+  const nothing = l === "fr" ? "Rien n'a été supprimé" : "Nothing was deleted";
+  const e = del(l).errors as Record<string, string>;
+  for (const status of [404, 429]) if ((await sentenceFor(client, l, recorder(status, {}).fetchImpl)) !== e.generic) return false;
+  const lost: realClient.DeleteAccountFetch[] = [
+    recorder(500, { error: "boom" }).fetchImpl,
+    recorder(503, "down").fetchImpl,
+    async () => {
+      throw new TypeError("Failed to fetch");
+    },
+    async () => {
+      throw new DOMException("timeout", "AbortError");
+    },
+  ];
+  for (const f of lost) {
+    const said = await sentenceFor(client, l, f);
+    if (said !== e.unconfirmed || said.includes(nothing)) return false;
+  }
+  return true;
 }
 
 /** Load a mutated copy of the (import-free) client module. */
@@ -192,15 +230,17 @@ async function main() {
             forbidden: "Ce compte ne peut pas être supprimé ici.",
             session: "Votre session a expiré. Reconnectez-vous.",
             generic: "La suppression n'a pas abouti. Rien n'a été supprimé. Réessayez.",
+            unconfirmed: "La suppression n'a pas pu être confirmée. Rechargez la page : si vous êtes déconnecté, votre compte a été supprimé.",
           }
         : {
             mismatch: "The address doesn't match the account's.",
             forbidden: "This account can't be deleted here.",
             session: "Your session has expired. Sign in again.",
             generic: "The deletion didn't go through. Nothing was deleted. Try again.",
+            unconfirmed: "The deletion couldn't be confirmed. Reload the page: if you're signed out, your account was deleted.",
           };
     assert.deepEqual(s.errors, SENTENCES, `${l}: one sentence per answer`);
-    const STATUS: Record<Errors, number> = { mismatch: 400, forbidden: 403, session: 401, generic: 500 };
+    const STATUS: Record<Errors, number> = { mismatch: 400, forbidden: 403, session: 401, generic: 404, unconfirmed: 500 };
     for (const e of Object.keys(SENTENCES) as Errors[]) {
       const outcome = await realClient.runDeleteAccount("owner@example.test", l, { fetch: recorder(STATUS[e], { error: "x" }).fetchImpl, navigate: () => assert.fail("a refusal never navigates") });
       assert.equal(outcome, e, `${l}: ${STATUS[e]} → ${e}`);
@@ -210,6 +250,8 @@ async function main() {
       assert.ok(html.includes("data-delete-confirm") && html.includes(`id="${DELETE_FIELD_ID}"`), `${l}: ${e} keeps the confirm and its field`);
     }
     assert.ok(await answersAreRight(realClient, l), `${l}: every answer → its outcome; 200 → /${l}`);
+    // « Rien n'a été supprimé » only after a 4xx: a 429 says it, a 500 / a rejected fetch never does.
+    assert.ok(await nothingClaimOnlyOn4xx(realClient, l), `${l}: « ${s.errors.generic} » only after a 4xx`);
   }
   console.log("✓ page: « écrivez-nous » gone, one red « Supprimer le compte »; confirm: trial sentence, labelled field, disabled while empty, alerts (fr + en)");
 
@@ -244,13 +286,19 @@ async function main() {
   assert.equal(await answersAreRight(okOn400, "fr"), false, "mutant (400 treated as success) is caught");
   const okWhenever = mutatedClient("if (status === 200 && body.ok === true)", "if (status < 500)");
   assert.equal(await answersAreRight(okWhenever, "fr"), false, "mutant (any 4xx treated as success) is caught");
+  for (const l of VOX_LOCALES) {
+    const netAsNothing = mutatedClient('  } catch {\n    return "unconfirmed";', '  } catch {\n    return "generic";');
+    assert.equal(await nothingClaimOnlyOn4xx(netAsNothing, l), false, `${l}: mutant (network error → « Rien n'a été supprimé ») is caught`);
+    const fiveAsNothing = mutatedClient('if (status >= 400 && status < 500) return "generic";', 'if (status >= 400) return "generic";');
+    assert.equal(await nothingClaimOnlyOn4xx(fiveAsNothing, l), false, `${l}: mutant (500 → « Rien n'a été supprimé ») is caught`);
+  }
   const wrongKey = mutatedClient("return { confirmEmail: typed.trim() };", "return { email: typed.trim() } as unknown as { confirmEmail: string };");
   assert.equal(await bodyIsExact(wrongKey), false, "mutant (wrong body key) is caught");
   const untrimmed = mutatedClient("return { confirmEmail: typed.trim() };", "return { confirmEmail: typed };");
   assert.equal(await bodyIsExact(untrimmed), false, "mutant (untrimmed address) is caught");
   // The unmutated module passes the same rules.
   assert.ok(await bodyIsExact(mutatedClient("export const", "export const")));
-  console.log("✓ mutants: trial sentence missing, 400 as success, any 4xx as success, wrong body key, untrimmed body: all caught");
+  console.log("✓ mutants: trial sentence missing, 400 as success, any 4xx as success, wrong body key, untrimmed body, network error or 500 as « Rien n'a été supprimé »: all caught");
 }
 
 main().catch((e) => {

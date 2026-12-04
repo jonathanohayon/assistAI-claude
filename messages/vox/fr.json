@@ -1017,7 +1017,8 @@
             "mismatch": "L'adresse ne correspond pas à celle du compte.",
             "forbidden": "Ce compte ne peut pas être supprimé ici.",
             "session": "Votre session a expiré. Reconnectez-vous.",
-            "generic": "La suppression n'a pas abouti. Rien n'a été supprimé. Réessayez."
+            "generic": "La suppression n'a pas abouti. Rien n'a été supprimé. Réessayez.",
+            "unconfirmed": "La suppression n'a pas pu être confirmée. Rechargez la page : si vous êtes déconnecté, votre compte a été supprimé."
           }
         }
       },

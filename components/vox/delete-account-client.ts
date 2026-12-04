@@ -13,8 +13,11 @@ export const DELETE_ACCOUNT_PATH = "/api/dashboard/delete-account";
 
 export type DeleteAccountFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** What the server answered. Every outcome but "ok" keeps the confirm open with its sentence. */
-export type DeleteAccountOutcome = "ok" | "mismatch" | "forbidden" | "session" | "generic";
+/** What the server answered. Every outcome but "ok" keeps the confirm open with its sentence.
+ *  "generic": another 4xx, so the server refused and NOTHING was deleted;
+ *  "unconfirmed": a 5xx, a non-4xx oddity, a network error or a timeout: the
+ *  server may have deleted the account and the answer was lost. */
+export type DeleteAccountOutcome = "ok" | "mismatch" | "forbidden" | "session" | "generic" | "unconfirmed";
 
 /** The sentences the confirm can show, one key each (Vox.account.settings.delete.errors.*). */
 export type DeleteAccountError = Exclude<DeleteAccountOutcome, "ok">;
@@ -40,7 +43,9 @@ export function deleteAccountOutcome(status: number, body: Record<string, unknow
   if (status === 400) return "mismatch";
   if (status === 403) return "forbidden";
   if (status === 401) return "session";
-  return "generic";
+  // Only a 4xx PROVES nothing was deleted; anything else may hide a deletion.
+  if (status >= 400 && status < 500) return "generic";
+  return "unconfirmed";
 }
 
 const readJson = async (res: Response): Promise<Record<string, unknown>> => {
@@ -52,7 +57,7 @@ const readJson = async (res: Response): Promise<Record<string, unknown>> => {
   }
 };
 
-/** POST the deletion. A network failure is "generic": nothing was deleted. */
+/** POST the deletion. A network failure or an abort is "unconfirmed": the deletion may have happened. */
 export async function deleteAccount(typed: string, deps: { fetch: DeleteAccountFetch }): Promise<DeleteAccountOutcome> {
   try {
     const res = await deps.fetch(DELETE_ACCOUNT_PATH, {
@@ -63,7 +68,7 @@ export async function deleteAccount(typed: string, deps: { fetch: DeleteAccountF
     });
     return deleteAccountOutcome(res.status, await readJson(res));
   } catch {
-    return "generic";
+    return "unconfirmed";
   }
 }
 

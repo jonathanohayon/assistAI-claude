@@ -8,7 +8,8 @@
 // « Supprimer définitivement » (the kit's red confirm, disabled while the
 // field is empty) or « Annuler ». The request and every answer live in
 // delete-account-client.ts; a refusal keeps the confirm open, its sentence
-// in an alert and the focus back on the field. On success: a FULL
+// in an alert and the focus back on the field (a 5xx / network error says
+// the deletion could not be confirmed, never that nothing was deleted). On success: a FULL
 // navigation to the vox home (the session is gone).
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type FormEvent } from "react";

@@ -1017,7 +1017,8 @@
             "mismatch": "The address doesn't match the account's.",
             "forbidden": "This account can't be deleted here.",
             "session": "Your session has expired. Sign in again.",
-            "generic": "The deletion didn't go through. Nothing was deleted. Try again."
+            "generic": "The deletion didn't go through. Nothing was deleted. Try again.",
+            "unconfirmed": "The deletion couldn't be confirmed. Reload the page: if you're signed out, your account was deleted."
           }
         }
       },
