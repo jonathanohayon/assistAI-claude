@@ -47,7 +47,7 @@ function render(locale: Locale, door: Door, copy?: SignupDoorCopy): string {
     createElement(
       Intl,
       { locale, messages: messages(locale), timeZone: "UTC" },
-      createElement(SignupContent, { error: undefined, door, copy, handleSignup: noop, startGoogleSignup: noop }),
+      createElement(SignupContent, { error: undefined, door, copy, googleOnThisSite: true, handleSignup: noop, startGoogleSignup: noop }),
     ),
   );
 }

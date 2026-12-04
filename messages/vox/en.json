@@ -45,6 +45,7 @@
         "password": "Password",
         "newPassword": "New password",
         "passwordHelp": "At least {min} characters.",
+        "passwordConfirmation": "Confirm the password",
         "code": "Code from the e-mail",
         "codeHelp": "{digits} digits."
       },
@@ -80,8 +81,9 @@
         "pending": "Creating…",
         "haveAccount": "Already have an account?",
         "signInLink": "Sign in",
+        "googleHint": "With Google, no code and no password to choose.",
         "errors": {
-          "invalid": "Enter a valid e-mail address and a password of at least {min} characters.",
+          "invalid": "Enter a valid e-mail address.",
           "rate_limited": "Too many accounts created from this connection. Try again in an hour.",
           "generic": "Creating the account did not work. Try again in a moment."
         },
@@ -124,6 +126,15 @@
         "rateLimited": "Too many requests from this connection. Please try again later.",
         "expires": "The code is valid for {minutes} minutes. Check your spam folder too.",
         "invalid": "This code is not valid or has expired. Check the address and the code, or ask for a new code.",
+        "passwordH2": "Choose your password",
+        "passwordLede": "You have {minutes} minutes to choose your password.",
+        "passwordSubmit": "Create my account",
+        "passwordPending": "Creating…",
+        "tooShort": "The password must be at least {min} characters long.",
+        "mismatch": "The two passwords are not the same.",
+        "setupExpired": "The time is up. Ask for a new code.",
+        "retryLater": "Please try again later.",
+        "redirecting": "Password saved. Redirecting…",
         "haveAccount": "Already have an account?",
         "signInLink": "Sign in",
         "forgot": "Forgot your password?"

@@ -29,7 +29,8 @@ export type VoxAuthDeps = {
 
 // Neutral sign-up (VP): the sign-up signs NOBODY in, so it needs no Auth.js.
 export type VoxSignUpDeps = Pick<VoxAuthDeps, "site" | "redirect"> & {
-  signup(input: { email: unknown; password: unknown; locale: string; ip: string }): Promise<SignupOutcome>;
+  /** Neutral sign-up (VP): the e-mail only; the password is chosen after the code. */
+  signup(input: { email: unknown; locale: string; ip: string }): Promise<SignupOutcome>;
   ip(): Promise<string>;
 };
 
@@ -88,7 +89,7 @@ export async function voxSignUp(rawLocale: unknown, fd: FormData, deps: VoxSignU
   const locale = voxLocaleOf(rawLocale);
   const email = emailOf(fd);
   if ((await deps.site()) !== "vox") return { error: "generic", email };
-  const outcome = await deps.signup({ email: fd.get("email"), password: fd.get("password"), locale, ip: await deps.ip() });
+  const outcome = await deps.signup({ email: fd.get("email"), locale, ip: await deps.ip() });
   if (signupLandsOnInbox(outcome)) return deps.redirect(checkInboxPath("vox", locale, email));
   // A string, so the codes type-check whatever SignupError lists.
   const e: string = outcome.ok ? "generic" : outcome.error;

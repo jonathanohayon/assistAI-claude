@@ -2,10 +2,10 @@
 // the real ones; scripts/tests/vox-auth.test.ts passes mocks). SERVER ONLY.
 //
 //   /<locale>/connexion            sign-in (e-mail + password, Google)
-//   /<locale>/inscription          sign-up (e-mail + password, Google)
+//   /<locale>/inscription          sign-up (e-mail only, Google; the password comes after the code)
 //   /<locale>/mot-de-passe-oublie  ask for a reset link
 //   /<locale>/<RESET_PASSWORD_PATH> choose a new password (the e-mail link)
-//   /<locale>/verification         the sign-up's check-inbox page (e-mail + code, no session)
+//   /<locale>/verification         the sign-up's check-inbox page (e-mail + code, then the password; no session until then)
 // noindex like every vox page (page-metadata.ts); 404 off the vox site and
 // in a locale vox does not have (requireVox).
 import type { Metadata } from "next";
@@ -120,6 +120,8 @@ export async function renderSignUpPage(locale: string, deps: VoxAuthPageDeps, se
         {deps.googleOnThisSite ? (
           <>
             <GoogleButton callbackUrl={voxHref(l, "agents")} />
+            {/* The static line goes with the button: same condition, never alone. */}
+            <p className="vx-note">{t("auth.signUp.googleHint")}</p>
             <AuthOr label={t("auth.or")} />
           </>
         ) : null}
@@ -183,7 +185,7 @@ export async function renderVerifyPage(locale: string, search: VoxVerifySearch =
           </>
         }
       >
-        <VerifyEmailForm locale={l} email={p.email} digits={p.digits} />
+        <VerifyEmailForm email={p.email} digits={p.digits} minPassword={p.minPassword} setupMinutes={p.setupMinutes} />
       </AuthPanel>
     </>
   );
