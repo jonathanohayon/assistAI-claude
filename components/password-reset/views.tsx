@@ -30,7 +30,7 @@ export function passwordResetMetadata(
 export function ForgotPasswordView({ locale, minutes }: { locale: string; minutes: number }) {
   const t = useTranslations("PasswordReset.forgot");
   return (
-    <AuthCard homeHref={`/${locale}`} title={t("title")} lede={t("lede")}>
+    <AuthCard homeHref={`/${locale}`} title={t("title")} lede={t("lede", { minutes })}>
       <ForgotPasswordForm minutes={minutes} signInHref={SIGN_IN_PATH.reception(locale)} />
     </AuthCard>
   );

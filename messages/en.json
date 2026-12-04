@@ -580,7 +580,7 @@
     "forgot": {
       "metaTitle": "Forgot your password? · Tamara",
       "title": "Forgot your password?",
-      "lede": "Enter your account's email address. We'll send you a link to choose a new password.",
+      "lede": "Enter your account's email address. We'll send you a link to choose a new password; it is valid for {minutes} minutes and works once. Check your spam folder too.",
       "emailLabel": "Email",
       "submit": "Send the link",
       "pending": "Sending…",

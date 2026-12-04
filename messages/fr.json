@@ -580,7 +580,7 @@
     "forgot": {
       "metaTitle": "Mot de passe oublié ? · Tamara",
       "title": "Mot de passe oublié ?",
-      "lede": "Indiquez l'adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe.",
+      "lede": "Indiquez l'adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe ; il est valable {minutes} minutes et ne sert qu'une fois. Pensez à vérifier vos indésirables.",
       "emailLabel": "Email",
       "submit": "Envoyer le lien",
       "pending": "Envoi…",

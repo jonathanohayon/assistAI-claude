@@ -240,6 +240,9 @@ async function main() {
     const out = await renderForgotPage(l);
     assert.ok(out.includes(esc(PR(l).forgot.title)) && /<input[^>]*name="email"/.test(out), `${l}: the request form`);
     assert.ok(out.includes(`href="${SIGN_IN_PATH.reception(l)}"`), `${l}: back to the sign-in page`);
+    // The lede states the link's life from the constant (and is long enough to read as a page).
+    assert.ok(PR(l).forgot.lede.includes("{minutes}"), `${l}: the lede interpolates {minutes}`);
+    assert.ok(out.includes(`${RESET_TOKEN_TTL_MINUTES}`), `${l}: the TTL from RESET_TOKEN_TTL_MINUTES is on the page`);
   }
   console.log("  ✓ request: an account or none → the same 'sent' state; invalid_email / 429 / other mapped; 1 mutant caught");
 
