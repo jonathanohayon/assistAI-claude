@@ -299,42 +299,34 @@ async function main() {
   console.log("  ✓ pages: no pay control, catalogue amounts only (mutated), trial/paid states, 0/1/3 agents, checkoutClosed pin, overage rule, payments, tabs");
 
   // ── 11. The included agent = the delete lock's first connector ───────────
-  // ids differ in an EARLY hex digit (tie on created_at), plus an older
-  // soft-deleted row, and created_at as Date AND as ISO strings with offsets
-  // whose string order is NOT their time order.
-  const T0 = new Date("2026-11-02T10:00:00.000Z");
+  // The ORDER is the database's (ORDER BY created_at, id, microsecond
+  // timestamps): firstConnectorId takes rows in that order and returns the
+  // first LIVE one. It never re-sorts (a JS Date keeps milliseconds: two rows
+  // in the same millisecond tie in JS but not in Postgres; that drift made the
+  // connectors-write DB test flaky). Rows below are in SQL order.
   const ROWS: FirstConnectorRow[] = [
-    { id: "0aaaaaaa-0000-4000-8000-000000000001", createdAt: new Date(T0.getTime() - 30 * DAY), deletedAt: new Date(T0.getTime() - DAY) }, // oldest, deleted
-    { id: "b1000000-0000-4000-8000-000000000002", createdAt: T0 }, // tie, later id
-    { id: "a9000000-0000-4000-8000-000000000003", createdAt: T0 }, // tie, earlier id → FIRST
-    { id: "c0000000-0000-4000-8000-000000000004", createdAt: "2026-11-02T11:30:00+02:00" }, // 09:30Z: older than T0 by time, later by string
-    { id: "d0000000-0000-4000-8000-000000000005", createdAt: "2026-12-01T09:00:00.000Z" },
+    { id: "0aaaaaaa-0000-4000-8000-000000000001", deletedAt: new Date("2026-11-01T00:00:00.000Z") }, // oldest, deleted
+    { id: "f0000000-0000-4000-8000-000000000002" }, // first LIVE row in SQL order (a later id: order is not re-derived)
+    { id: "a0000000-0000-4000-8000-000000000003" },
+    { id: "b0000000-0000-4000-8000-000000000004" },
   ];
-  // The reference: the lock's SQL (WHERE deleted_at IS NULL ORDER BY created_at, id), done by hand.
-  const sqlFirst = (rows: FirstConnectorRow[]) =>
-    rows
-      .filter((r) => r.deletedAt == null)
-      .map((r) => ({ id: r.id, t: new Date(r.createdAt).getTime() }))
-      .sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]?.id ?? null;
-  assert.equal(sqlFirst(ROWS), "c0000000-0000-4000-8000-000000000004", "reference: the +02:00 row is the oldest live one");
-  const TIE: FirstConnectorRow[] = ROWS.filter((r) => !String(r.id).startsWith("c"));
-  assert.equal(sqlFirst(TIE), "a9000000-0000-4000-8000-000000000003", "reference: on a created_at tie, the smaller id");
+  assert.equal(firstConnectorId(ROWS), "f0000000-0000-4000-8000-000000000002", "the first live row in the given (SQL) order");
+  assert.equal(firstConnectorId(ROWS.slice(2)), "a0000000-0000-4000-8000-000000000003");
+  // The billing page, fed the SAME rows and a shuffled list of the live agents: its included agent is that row.
   let seed = 7;
   const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   const shuffle = <X,>(xs: X[]) => xs.map((x) => [rand(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
-  for (let k = 0; k < 40; k++) {
-    for (const set of [ROWS, TIE]) {
-      const rows = shuffle(set);
-      const lockPick = firstConnectorId(rows);
-      assert.equal(lockPick, sqlFirst(rows), `shuffle ${k}: the helper = the lock's SQL order`);
-      // The billing page, fed the SAME rows and a shuffled list of the live agents.
-      const cards = shuffle(rows.filter((r) => r.deletedAt == null).map((r) => conn({ id: r.id, name: `agent-${r.id.slice(0, 2)}` })));
-      const html = text(await page("fr", deps({ connectors: cards, rows })));
-      const included = VOX_MESSAGES.fr.Vox.account.billing.agents.included;
-      assert.ok(html.includes(`agent-${lockPick!.slice(0, 2)} ${included}`), `shuffle ${k}: the page's included agent is the lock's first (${lockPick})`);
-      assert.equal(html.split(included).length - 1, 1, `shuffle ${k}: exactly one included agent`);
-    }
+  for (let k = 0; k < 20; k++) {
+    const lockPick = firstConnectorId(ROWS)!;
+    const cards = shuffle(ROWS.filter((r) => r.deletedAt == null).map((r) => conn({ id: r.id, name: `agent-${r.id.slice(0, 2)}` })));
+    const html = text(await page("fr", deps({ connectors: cards, rows: ROWS })));
+    const included = VOX_MESSAGES.fr.Vox.account.billing.agents.included;
+    assert.ok(html.includes(`agent-${lockPick.slice(0, 2)} ${included}`), `shuffle ${k}: the page's included agent is the lock's first (${lockPick})`);
+    assert.equal(html.split(included).length - 1, 1, `shuffle ${k}: exactly one included agent`);
   }
+  // Mutant: a helper that re-sorts by id would pick a0… here, not f0…
+  const resorting = (rows: readonly FirstConnectorRow[]) => [...rows].filter((r) => r.deletedAt == null).sort((a, b) => (a.id < b.id ? -1 : 1))[0]?.id ?? null;
+  assert.notEqual(resorting(ROWS), firstConnectorId(ROWS), "mutant: re-sorting in JS disagrees with the SQL order");
   assert.equal(firstConnectorId([]), null);
   assert.equal(firstConnectorId([ROWS[0]]), null, "only a deleted row → none");
   // The lock and the page call the ONE helper; no localeCompare in it.
@@ -342,11 +334,14 @@ async function main() {
   assert.match(src("lib/connectors/write.ts"), /firstConnectorId\(rows\) === id/, "the delete lock picks with firstConnectorId");
   assert.match(src("lib/connectors/write.ts"), /connectorDeletable\(\{ derived: false, index: first \? 0 : /, "the 409 first_connector_active decision reads that pick");
   assert.match(src("app/vox-site/[locale]/compte/billing-source.ts"), /firstConnectorId\(rows\)/, "the billing page picks with firstConnectorId");
-  assert.doesNotMatch(src("lib/connectors/first-connector.ts"), /localeCompare|toISOString|String\(/, "plain code-unit id compare and time values only");
+  assert.doesNotMatch(src("lib/connectors/first-connector.ts"), /\.sort\(|getTime|localeCompare/, "the helper never re-orders: the database's order is the truth");
+  // Both callers read in the lock's SQL order.
+  assert.match(src("lib/connectors/write.ts"), /\.where\(live\(a\.userId\)\)\s*\.orderBy\(connectors\.createdAt, connectors\.id\);\s*const index = rows\.findIndex/, "the lock reads ORDER BY created_at, id");
+  assert.match(src("app/vox-site/[locale]/compte/billing-source.ts"), /loadConnectorRows:[\s\S]*?\.orderBy\(connectors\.createdAt, connectors\.id\)/, "the billing page reads ORDER BY created_at, id");
   // No connector row (the derived legacy card only) → the first card is the included one.
   const legacy = text(await page("fr", deps({ connectors: [conn({ id: "legacy", derived: true, name: "" })], rows: [] })));
   assert.ok(legacy.includes(`${VOX_MESSAGES.fr.Vox.account.agents.defaultName} ${VOX_MESSAGES.fr.Vox.account.billing.agents.included}`), "legacy card only → included");
-  console.log("  ✓ included agent = the lock's first connector (40 shuffles, tie, soft-deleted, offsets)");
+  console.log("  ✓ included agent = the lock's first connector (the SQL order, soft-deleted skipped, never re-sorted)");
 
   // ── Pure view ─────────────────────────────────────────────────────────────
   const d = pricingOf();

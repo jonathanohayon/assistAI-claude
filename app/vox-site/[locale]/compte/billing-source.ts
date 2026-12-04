@@ -73,9 +73,14 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         .limit(50);
       return rows.map((r) => ({ ...r, paidAt: r.paidAt ? r.paidAt.toISOString() : null, createdAt: r.createdAt.toISOString() }));
     },
-    // The rows the delete lock reads (soft-deleted included: firstConnectorId skips them itself).
+    // The rows the delete lock reads, in ITS order (ORDER BY created_at, id: the database
+    // decides, at microsecond precision); soft-deleted included, firstConnectorId skips them.
     loadConnectorRows: (userId) =>
-      db.select({ id: connectors.id, createdAt: connectors.createdAt, deletedAt: connectors.deletedAt }).from(connectors).where(eq(connectors.userId, userId)),
+      db
+        .select({ id: connectors.id, deletedAt: connectors.deletedAt })
+        .from(connectors)
+        .where(eq(connectors.userId, userId))
+        .orderBy(connectors.createdAt, connectors.id),
     loadPricing: () => loadVoxPricing(),
     now: () => new Date(),
   };
