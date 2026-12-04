@@ -471,7 +471,7 @@ async function comeBackAfterClosingTheTab(make: (deps: SignupFlowDeps) => Signup
   const r = await tab2.submitPassword("mock-password-1", "mock-password-1");
   if (r !== "navigating" || JSON.stringify(navigations) !== JSON.stringify([NEXT])) problems.push(`tab 2: set-password → ${r} ${JSON.stringify(navigations)}`);
   const sets = f.calls.filter((c) => c.url === SET_PASSWORD_PATH);
-  if (sets.length !== 1 || JSON.stringify(sets[0].body) !== JSON.stringify({ setup: NEW_SETUP, password: "mock-password-1" })) {
+  if (sets.length !== 1 || JSON.stringify(sets[0].body) !== JSON.stringify({ setup: NEW_SETUP, password: "mock-password-1", timeZone: browserTimeZone() })) {
     problems.push(`set-password bodies ${JSON.stringify(sets.map((c) => c.body))}: want the NEW setup only`);
   }
   if (f.calls.some((c) => JSON.stringify(c.body).includes(OLD) && c.url !== VERIFY_CODE_PATH)) problems.push("the old setup was reused");
