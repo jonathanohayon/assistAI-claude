@@ -123,8 +123,9 @@ async function main() {
     "/en/verify-email?email=sales%40door.example.test",
   );
   assert.equal(await doorOf(sql`email = 'sales@door.example.test'`), "sales", "an existing account's door is unchanged");
-  assert.equal(await action({ email: "short@door.example.test", password: "short", door: "sales" }, "203.0.113.36"), "/en/signup?error=invalid&door=sales");
-  assert.equal(await doorOf(sql`email = 'short@door.example.test'`), "<no row>");
+  // #536: the password is no longer part of the sign-up; an implausible ADDRESS is the "invalid" bounce.
+  assert.equal(await action({ email: "not-an-address", door: "sales" }, "203.0.113.36"), "/en/signup?error=invalid&door=sales");
+  assert.equal(await doorOf(sql`email = 'not-an-address'`), "<no row>");
   assert.equal(sent.length, 4, "one verification email per created account");
   console.log("ok: email sign-up stores the door; errors keep it in the redirect");
 
