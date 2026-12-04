@@ -69,7 +69,9 @@ async function main() {
     (${VERIFIED}, 'owner@example.com', ${hashP}, 'user', true)`);
 
   // ── 1. Unverified account with password P + Google login ───────────────
-  assert.ok(await login("victim@example.com", P), "before the link, P works (precondition)");
+  // #536: an UNVERIFIED account never signs in with a password, P included.
+  assert.equal(await login("victim@example.com", P), null, "before the link, P is refused (unverified)");
+  assert.ok(await bcrypt.compare(P, String((await userRow("victim@example.com")).password_hash)), "precondition: the row holds P");
   const before = await userRow("victim@example.com");
   assert.equal(await googleSignIn({ account: google, profile: profile("victim@example.com") }, store()), true, "Google login signs in");
   const after = await userRow("victim@example.com");
