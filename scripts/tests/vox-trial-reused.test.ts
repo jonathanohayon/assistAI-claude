@@ -238,7 +238,22 @@ async function main() {
     const billingReused = await billing(true, ONE());
     checkReusedBilling(billingReused);
     checkReusedBilling(await billing(true, []));
-    console.log(`  ✓ ${l}: reused → billing: the sentence, the plan, no trial part, no released notice`);
+    // The offer's minutes are the CATALOGUE's (pricing.minutes), never the trial's (lib/trial, trialTerms).
+    const P250 = { ...voxPricing({ catalogue: defaultProductCatalogue() })!, minutes: 250 };
+    const html250 = wrap(l, await renderBillingPage(l, { ...billingDeps(true, ONE()), loadPricing: async () => P250, trialTerms: { minutes: 100, days: 14 } }));
+    const offerPanel = (html: string) => html.slice(html.indexOf('<div data-pricing="offer"'), html.indexOf("data-activate"));
+    const checkOfferMinutes = (html: string) => {
+      const panel = text(offerPanel(html));
+      assert.ok(panel.length > 0, `${l}: the offer panel is found`);
+      assert.ok(panel.includes(voxT(l)("pricing.minutesValue", { minutes: 250 })), `${l}: the offer's minutes = the catalogue's (250)`);
+      assert.ok(!/(^|\D)100(\D|$)/.test(panel), `${l}: the trial's 100 minutes nowhere in the offer panel`);
+    };
+    checkOfferMinutes(html250);
+    // Mutant: the panel reading TRIAL_MINUTES_INCLUDED / the trial terms (100) instead of the catalogue.
+    const mT = html250.replace(offerPanel(html250), offerPanel(html250).replace(/250/g, "100"));
+    assert.notEqual(mT, html250, "the minutes mutant applies");
+    assert.throws(() => checkOfferMinutes(mT), assert.AssertionError, `${l}: mutant "offer minutes from the trial terms" is caught`);
+    console.log(`  ✓ ${l}: reused → billing: the sentence, the plan, no trial part, no released notice, catalogue minutes`);
 
     // ── 3. false / absent / a read error → unchanged ──────────────────────────
     for (const [what, render] of [
