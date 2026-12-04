@@ -388,6 +388,16 @@ async function main() {
   // mutant: a player that ignores the error would still render
   assert.notEqual(renderPublic("fr", h(ListenPlayer, { src: SAMPLE })), "", "mutant baseline: a healthy player renders");
   console.log("  ✓ fr/en: labelled toggle, title, drawn waveform, no time before metadata; a load error renders nothing");
+  // The vox CSP allows media from 'self' ONLY (lib/vox-headers.ts): the player
+  // plays the same-origin path directly, never through a blob: / object URL /
+  // data: URI (those would need media-src blob: / data:).
+  const indirectAudio = (src: string) => /createObjectURL|\bBlob\b|blob:|data:audio|data:|FileReader|fetch\(/.test(src.replace(/^\s*\/\/.*$/gm, ""));
+  const playerSrc = readFileSync(join(__dirname, "..", "..", "components/vox/ListenPlayer.tsx"), "utf8");
+  assert.ok(!indirectAudio(playerSrc), "the player never builds an object URL / data: URI");
+  assert.match(playerSrc, /<audio\s[^>]*src=\{src\}/, "the <audio> plays the server's path as is");
+  assert.ok(indirectAudio(`${playerSrc}\nconst u = URL.createObjectURL(new Blob([]));`), "mutant: an object URL is caught");
+  assert.ok(indirectAudio(`${playerSrc}\nconst u = "data:audio/mp3;base64,AAAA";`), "mutant: a data: URI is caught");
+  console.log("  ✓ the player plays the same-origin path directly (no object URL, no data:), so media-src 'self' suffices");
 
   // ── 5. Demo ───────────────────────────────────────────────────────────────
   console.log("5. demo");

@@ -221,7 +221,7 @@
     },
     "demo": {
       "title": "Call the demo",
-      "text": "Dial this number: a sample agent picks up.",
+      "text": "Dial this number: an example agent picks up.",
       "callLabel": "Call the demo at {number}"
     },
     "phone": {
