@@ -631,15 +631,32 @@ async function main() {
       assert.ok(!relCard.includes(esc(A.agents.noNumber)), `${l}: not the usual no-number text`);
       assert.doesNotMatch(relCard, E164ISH, `${l}: a released card never shows a number`);
       assert.doesNotMatch(relCard, /vx-numcopy/, `${l}: no copy control on a released card`);
+      // The released card: « En pause », no « À terminer », no setup line, no
+      // « Reprendre »; ONE action, « Voir votre offre » → facturation.
+      const K = VOX_MESSAGES[l].Vox.kit;
+      const PAUSED = { fr: "En pause", en: "Paused" } as const;
+      const SEE_PLAN = { fr: "Voir votre offre", en: "See your plan" } as const;
+      assert.ok(relCard.includes(`data-pill="paused"`), `${l}: the card's pill is paused`);
+      assert.match(relCard, new RegExp(`<span class="vx-pill vx-pill--[a-z_]+" data-state="[a-z_]+">(?:<span class="vx-pill__dot" aria-hidden="true"></span>)?${PAUSED[l]}</span>`), `${l}: « ${PAUSED[l]} »`);
+      assert.ok(!relCard.includes(K.pill.setup_incomplete) && !relCard.includes('data-state="setup_incomplete"'), `${l}: no « À terminer »`);
+      assert.ok(!relCard.includes(esc(A.agents.setup.no_number)), `${l}: no "assign a number" line`);
+      assert.ok(!relCard.includes("data-resume") && !relCard.includes("/compte/agents/nouveau") && !relCard.includes(esc(A.agents.resume)), `${l}: no Reprendre to the wizard`);
+      assert.ok(relCard.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${SEE_PLAN[l]}</a>`), `${l}: « ${SEE_PLAN[l]} » → facturation`);
+      assert.doesNotMatch(relCard, /Activer votre offre|Activate your plan/, `${l}: never « Activer votre offre »`);
       // A card that still has its own number keeps it.
       const liveCard = cardOf(on, "agent-vivant");
       assert.ok(liveCard.includes(formatPhone("+33100000009")) && !liveCard.includes(RELEASED[l]), `${l}: a live number stays`);
+      assert.ok(!liveCard.includes(PAUSED[l]) && !liveCard.includes("data-see-plan"), `${l}: a live card keeps its own pill, no offer link`);
       // Not released (false / absent): unchanged.
       for (const [why, props] of [["false", { numberReleased: false }], ["absent", {}]] as const) {
         const off = wrap(l, h(AgentList, { view, locale: l, ...props }));
         assert.ok(!off.includes("data-number-released") && !off.includes(esc(SENTENCE[l])), `${l} ${why}: no notice`);
         assert.ok(!off.includes(RELEASED[l]), `${l} ${why}: no « Numéro libéré »`);
-        assert.ok(cardOf(off, "agent-libere").includes(esc(A.agents.noNumber)), `${l} ${why}: the usual no-number text`);
+        const offCard = cardOf(off, "agent-libere");
+        assert.ok(offCard.includes(esc(A.agents.noNumber)), `${l} ${why}: the usual no-number text`);
+        assert.ok(offCard.includes(`data-state="setup_incomplete">${esc(VOX_MESSAGES[l].Vox.kit.pill.setup_incomplete)}</span>`), `${l} ${why}: « À terminer » unchanged`);
+        assert.ok(offCard.includes(`href="/${l}/compte/agents/nouveau?agent=${released.id}"`) && offCard.includes(`>${esc(A.agents.resume)}</a>`), `${l} ${why}: Reprendre unchanged`);
+        assert.ok(!offCard.includes("data-see-plan") && !offCard.includes(`data-pill="paused"`), `${l} ${why}: no paused card`);
         assert.ok(cardOf(off, "agent-vivant").includes(formatPhone("+33100000009")), `${l} ${why}: the number when present`);
       }
       // The page itself: the source gives no flag (the seam) or false on a

@@ -43,30 +43,39 @@ export function agentName(a: Pick<VoxAgent, "name">, t: T): string {
 
 function AgentCard({ agent, locale, t, numberReleased }: { agent: VoxAgent; locale: VoxLocale; t: T; numberReleased: boolean }) {
   const name = agentName(agent, t);
+  // VP 04/12: the paused trial released this card's number (detached first, so
+  // numberLine "none"). « En pause », « Numéro libéré », one way on: the offer.
+  // No « À terminer », no setup line, no « Reprendre » (the wizard's number
+  // step would only refuse: the trial's one number is used).
+  const released = numberReleased && agent.numberLine === "none";
   return (
-    <li className="vx-agent" data-agent={agent.id} data-pill={agent.pill}>
+    <li className="vx-agent" data-agent={agent.id} data-pill={released ? "paused" : agent.pill}>
       <div className="vx-agent__head">
         <h3>
           <Link href={voxAgentHref(locale, agent.id)} className="vx-agent__link">
             {name}
           </Link>
         </h3>
-        <Pill state={agent.state} />
+        {released ? <Pill state="off" label={t("account.agents.paused")} /> : <Pill state={agent.state} />}
       </div>
       {agent.unreachable ? <p className="vx-agent__warn">{t("account.agents.unreachable")}</p> : null}
-      {agent.setupLine ? <p className="vx-agent__warn">{t(`account.agents.setup.${agent.setupLine}`)}</p> : null}
+      {agent.setupLine && !released ? <p className="vx-agent__warn">{t(`account.agents.setup.${agent.setupLine}`)}</p> : null}
       {agent.numberLine === "own" && agent.number ? (
         <NumberCopy e164={agent.number} />
       ) : (
         <p className="vx-agent__sub" data-number-line={agent.numberLine}>
-          {agent.numberLine === "main" ? t("account.agents.mainNumber") : numberReleased ? t("account.agents.numberReleased") : t("account.agents.noNumber")}
+          {agent.numberLine === "main" ? t("account.agents.mainNumber") : released ? t("account.agents.numberReleased") : t("account.agents.noNumber")}
         </p>
       )}
       <p className="vx-agent__sub">{t(`roles.${agent.mode}`)}</p>
       <p className="vx-agent__sub">
         {agent.lastCallAt ? t("account.agents.lastCall", { when: voxDate(agent.lastCallAt, locale) }) : t("account.agents.noCall")}
       </p>
-      {agent.resume ? (
+      {released ? (
+        <p className="vx-agent__open" data-see-plan>
+          <TextLink href={voxHref(locale, "billing")}>{t("account.wizard.number.seePlan")}</TextLink>
+        </p>
+      ) : agent.resume ? (
         <p className="vx-agent__open" data-resume>
           <TextLink href={voxResumeHref(locale, agent.id)}>{t("account.agents.resume")}</TextLink>
         </p>
