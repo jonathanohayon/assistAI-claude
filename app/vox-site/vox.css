@@ -809,15 +809,6 @@
     cursor: default;
     color: var(--vx-on-surface-disabled);
   }
-  /* The verification page's step heading (« Choisissez votre mot de passe »): the public auth
-     space's own class, with the account title's declarations (the space guard forbids sharing
-     .vx-account__title with a public page). */
-  .vx-auth__h2 {
-    margin: 0;
-    font-size: var(--vx-text-h3);
-    letter-spacing: var(--vx-track-h3);
-    line-height: var(--vx-lh-h3);
-  }
   .vx-auth__wide {
     width: 100%;
     white-space: normal;

@@ -5,20 +5,28 @@
 // the sign-up e-mailed. Every refused code reads ONE sentence; the resend
 // always reads ONE neutral sentence (a per-IP flood: a calm "try later").
 // A right code opens step 2 here, « Choisissez votre mot de passe »: the
-// password is chosen AFTER the code (VP). The step-2 token lives in
+// password is chosen AFTER the code (VP). This component renders the whole
+// page body (PageHead, panel, aside) so the page header follows the step:
+// the code step reads « Vérifiez votre boîte mail » + the code lede + the
+// code's validity hint (in the server HTML too, no JS needed); the password
+// step reads « Choisissez votre mot de passe » (its ONE heading, the h1) +
+// the SETUP_TTL_MINUTES sentence, and the code hint is gone. The step-2 token lives in
 // lib/auth/signup-flow.ts's memory only; the server's answer to the password
 // signs in and names where to go (`next`), by a full navigation so the
 // header reads the new session. Calls: lib/auth/signup-code-client.ts
 // (relative URLs, the vox CSP's connect-src 'self').
 import { useTranslations } from "next-intl";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { resendSignupCode, type ResendCodeOutcome } from "@/lib/auth/signup-code-client";
 import { createSignupFlow } from "@/lib/auth/signup-flow";
 
-import { AuthNotice } from "./AuthPanel";
-import { Button } from "./Button";
+import type { CheckInboxProps } from "@/lib/auth/check-inbox";
+
+import { AuthNotice, AuthPanel } from "./AuthPanel";
+import { Button, TextLink } from "./Button";
 import { Field, Input } from "./Field";
+import { PageHead } from "./Section";
 
 export type Message =
   | { tone: "error"; key: "invalid" | "setupExpired" }
@@ -29,23 +37,21 @@ export const resendMessage = (r: ResendCodeOutcome): Message => ({ tone: "info",
 type FieldError = { field: "password" | "confirmation"; key: "tooShort" | "mismatch" };
 
 /**
- * `initialStep`: where the form starts (tests render step 2 this way). The
- * page always starts on "code"; a "password" start holds no token, so its
- * submit goes back to the code step.
+ * The props: lib/auth/check-inbox.ts checkInboxPageProps, as the server page
+ * gets them. `initialStep`: where the form starts (tests render step 2 this
+ * way). The page always starts on "code"; a "password" start holds no token,
+ * so its submit goes back to the code step.
  */
 export function VerifyEmailForm({
   email: initialEmail,
   digits,
+  minutes,
+  signInHref,
+  forgotHref,
   minPassword,
   setupMinutes,
   initialStep = "code",
-}: {
-  email: string;
-  digits: number;
-  minPassword: number;
-  setupMinutes: number;
-  initialStep?: "code" | "password";
-}) {
+}: CheckInboxProps & { initialStep?: "code" | "password" }) {
   const t = useTranslations("Vox");
   const [email, setEmail] = useState(initialEmail);
   const [step, setStep] = useState<"code" | "password">(initialStep);
@@ -110,11 +116,35 @@ export function VerifyEmailForm({
   const errorOf = (field: FieldError["field"]) =>
     fieldError?.field === field ? t(`auth.verify.${fieldError.key}`, { min: minPassword }) : undefined;
 
-  if (step === "password") {
-    return (
+  const passwordStep = step === "password";
+
+  const page = (head: ReactNode, form: ReactNode) => (
+    <>
+      {head}
+      <AuthPanel
+        aside={
+          <>
+            {/* The code's validity: the code step only. */}
+            {passwordStep ? null : <p className="vx-note">{t("auth.verify.expires", { minutes })}</p>}
+            <p className="vx-note">
+              {t("auth.verify.haveAccount")} <TextLink href={signInHref}>{t("auth.verify.signInLink")}</TextLink>
+            </p>
+            <p className="vx-note">
+              <TextLink href={forgotHref}>{t("auth.verify.forgot")}</TextLink>
+            </p>
+          </>
+        }
+      >
+        {form}
+      </AuthPanel>
+    </>
+  );
+
+  if (passwordStep) {
+    return page(
+      // The step's one heading (the page's h1) and its lede; the kicker stays.
+      <PageHead label={t("auth.rail")} title={t("auth.verify.passwordH2")} lede={t("auth.verify.passwordLede", { minutes: setupMinutes })} />,
       <form onSubmit={onSubmitPassword} className="vx-auth__form" noValidate>
-        <h2 className="vx-auth__h2">{t("auth.verify.passwordH2")}</h2>
-        <p className="vx-note">{t("auth.verify.passwordLede", { minutes: setupMinutes })}</p>
         {notice}
         {/* The address, for the password manager (it saves the pair). */}
         <input type="email" name="username" autoComplete="username" value={email.trim()} readOnly hidden />
@@ -132,11 +162,12 @@ export function VerifyEmailForm({
         <Button type="submit" className="vx-auth__wide" disabled={pending} aria-busy={pending || undefined}>
           {pending ? t("auth.verify.passwordPending") : t("auth.verify.passwordSubmit")}
         </Button>
-      </form>
+      </form>,
     );
   }
 
-  return (
+  return page(
+    <PageHead label={t("auth.rail")} title={t("auth.verify.h1")} lede={t("auth.verify.lede", { digits })} />,
     <form onSubmit={onSubmitCode} className="vx-auth__form">
       {notice}
       <Field id="vx-verify-email" label={t("auth.fields.email")}>
@@ -169,6 +200,6 @@ export function VerifyEmailForm({
           {t("auth.verify.resend")}
         </button>
       </p>
-    </form>
+    </form>,
   );
 }

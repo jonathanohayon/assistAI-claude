@@ -661,7 +661,7 @@ async function main() {
   assert.equal(messages("fr").VerifyEmail.retryLater, "Réessayez plus tard.");
   for (const l of VOX_LOCALES) {
     const A = VOX_MESSAGES[l].Vox.auth;
-    const html = renderVox(l, h(VerifyEmailForm, { email: "a@example.test", digits: CODE_LENGTH, minPassword: MIN_PASSWORD_LENGTH, setupMinutes: 15, initialStep: "password" }));
+    const html = renderVox(l, h(VerifyEmailForm, { ...checkInboxPageProps("vox", l, "a@example.test"), digits: CODE_LENGTH, minPassword: MIN_PASSWORD_LENGTH, setupMinutes: 15, initialStep: "password" }));
     assert.ok(html.includes(esc(A.verify.passwordH2)) && html.includes(esc(fill(A.verify.passwordLede, { minutes: 15 }))), `vox ${l}: step 2's heading + validity`);
     assert.ok(html.includes(esc(fill(A.fields.passwordHelp, { min: MIN_PASSWORD_LENGTH }))), `vox ${l}: the minimum`);
     assert.equal(passwordInputs(html).length, 2, `vox ${l}: the password and its confirmation`);
@@ -802,7 +802,7 @@ async function main() {
     for (const l of VOX_LOCALES) {
       const A = VOX_MESSAGES[l].Vox.auth;
       const form = (initialStep: "code" | "password") =>
-        renderVox(l, h(VerifyEmailForm, { email: "back@example.test", digits: CODE_LENGTH, minPassword: MIN_PASSWORD_LENGTH, setupMinutes: 15, initialStep }));
+        renderVox(l, h(VerifyEmailForm, { ...checkInboxPageProps("vox", l, "back@example.test"), digits: CODE_LENGTH, minPassword: MIN_PASSWORD_LENGTH, setupMinutes: 15, initialStep }));
       for (const html of [form("code"), form("password"), JSON.stringify([A.signUp, A.verify])]) assert.doesNotMatch(html, EXISTS, `vox ${l}: no "account exists"`);
     }
     assert.equal(messages("he").VerifyEmail.retrySoon, "נסו שוב בעוד כמה דקות.");
