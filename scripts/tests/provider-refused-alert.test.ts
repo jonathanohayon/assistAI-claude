@@ -44,7 +44,7 @@ async function main() {
   assert.equal(a.severity, "critical");
   assert.equal(a.key, "provider_refused:xai:2026-12-04T09");
   assert.equal(a.subject, "provider refused: xai permission-denied");
-  for (const line of ["provider: xai", "status: 403", "code: permission-denied", "reason: team_blocked", "account: acct-1"]) {
+  for (const line of ["provider: xai", "status: 403", "code: permission-denied", "reason: team_blocked", "account: acct-1", "Check the provider's credits and key."]) {
     assert.ok(a.body.split("\n").includes(line), line);
   }
 

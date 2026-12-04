@@ -80,6 +80,8 @@ export async function alertProviderRefused(
           `account: ${input.accountId ?? "unknown"}`,
           "",
           "The realtime engine refuses the worker's key: every call on this engine answers and stays silent until it is fixed (credits / spending limit, key, rate limit).",
+          // A handshake refusal carries no body (code=none): the cause can't be read here.
+          "Check the provider's credits and key.",
         ].join("\n"),
         // The hour is in the key; the window only stops a repeat inside it.
         dedupMs: HOUR_MS,
