@@ -568,10 +568,45 @@
     "signupLink": "Créer un compte",
     "orDivider": "ou",
     "continueWithGoogle": "Continuer avec Google",
+    "googleHint": "Vous vous êtes inscrit avec Google ? Utilisez le bouton Google.",
     "alreadyRegisteredTitle": "Vous avez déjà un compte",
     "alreadyRegisteredBody": "Un compte existe déjà avec cet email Google. Connectez-vous pour continuer.",
     "alreadyRegisteredOk": "Compris",
-    "backHome": "← Retour"
+    "backHome": "← Retour",
+    "forgotLink": "Mot de passe oublié ?",
+    "resetNotice": "Votre mot de passe est changé. Connectez-vous."
+  },
+  "PasswordReset": {
+    "forgot": {
+      "metaTitle": "Mot de passe oublié ? · Tamara",
+      "title": "Mot de passe oublié ?",
+      "lede": "Indiquez l'adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe ; il est valable {minutes} minutes et ne sert qu'une fois. Pensez à vérifier vos indésirables.",
+      "emailLabel": "Email",
+      "submit": "Envoyer le lien",
+      "pending": "Envoi…",
+      "sent": "Si un compte existe pour cette adresse, vous allez recevoir un e-mail avec un lien. Le lien est valable {minutes} minutes.",
+      "invalidEmail": "Cette adresse e-mail n'est pas valide.",
+      "rateLimited": "Trop de demandes pour le moment. Réessayez plus tard.",
+      "generic": "Un problème est survenu. Réessayez dans un instant.",
+      "back": "← Retour à la connexion"
+    },
+    "reset": {
+      "metaTitle": "Nouveau mot de passe · Tamara",
+      "title": "Nouveau mot de passe",
+      "lede": "Choisissez votre nouveau mot de passe.",
+      "newPasswordLabel": "Nouveau mot de passe",
+      "confirmLabel": "Confirmez le mot de passe",
+      "help": "Au moins {min} caractères.",
+      "submit": "Changer le mot de passe",
+      "pending": "Enregistrement…",
+      "invalidLink": "Ce lien n'est pas valide ou a expiré.",
+      "newLink": "Demander un nouveau lien",
+      "tooShort": "Le mot de passe doit contenir au moins {min} caractères.",
+      "mismatch": "Les deux mots de passe ne sont pas identiques.",
+      "rateLimited": "Trop de tentatives pour le moment. Réessayez plus tard.",
+      "generic": "Un problème est survenu. Réessayez dans un instant.",
+      "back": "← Retour à la connexion"
+    }
   },
   "VerifyEmail": {
     "title": "Vérifiez votre email",
