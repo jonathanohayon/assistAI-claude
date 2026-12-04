@@ -1,6 +1,8 @@
 // The real effects of the minutes admin alert runner
-// (lib/minutes-admin-alerts.ts) — SERVER-ONLY (lib/db, lib/alerts). A mutable
-// object: the DB suite swaps only `alert` (scripts/tests/minutes-admin-alert-db.test.ts).
+// (lib/minutes-admin-alerts.ts) — SERVER-ONLY (lib/db, lib/alerts). The real
+// deps are frozen; the ONLY seam is setMinutesAlertDepsForTests, which throws
+// in production (NODE_ENV=production) and is called from scripts/tests only
+// (a source guard in scripts/tests/minutes-admin-alerts.test.ts).
 
 import { and, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 
@@ -65,7 +67,7 @@ export async function listMinutesAccounts(): Promise<Account[]> {
   return out;
 }
 
-export const minutesAdminAlertDeps: MinutesAdminAlertDeps = {
+const REAL_DEPS: Readonly<MinutesAdminAlertDeps> = Object.freeze({
   now: () => new Date(),
   listAccounts: listMinutesAccounts,
   usageFor: async (a, now) => {
@@ -102,4 +104,25 @@ export const minutesAdminAlertDeps: MinutesAdminAlertDeps = {
   },
   alert: (args) => alertAdmins(args),
   logEvent,
-};
+} satisfies MinutesAdminAlertDeps);
+
+let overrides: Partial<MinutesAdminAlertDeps> | null = null;
+
+/** The deps the cron runs with: the real ones unless a test overrode some. */
+export function minutesAdminAlertDeps(): MinutesAdminAlertDeps {
+  return overrides ? { ...REAL_DEPS, ...overrides } : REAL_DEPS;
+}
+
+/** The real deps, for a test that wraps one of them. */
+export const realMinutesAdminAlertDeps: Readonly<MinutesAdminAlertDeps> = REAL_DEPS;
+
+/**
+ * Test seam: override some deps (null = reset to the real ones). Throws in
+ * production, so it can never be flipped there.
+ */
+export function setMinutesAlertDepsForTests(partial: Partial<MinutesAdminAlertDeps> | null): void {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("setMinutesAlertDepsForTests is a test seam: refused in production");
+  }
+  overrides = partial ? { ...partial } : null;
+}

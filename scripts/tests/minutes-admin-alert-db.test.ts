@@ -44,7 +44,7 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { alertAdmins } = await import("../../lib/alerts");
   const { isQuietHours } = await import("../../lib/monitoring-rules");
-  const { minutesAdminAlertDeps } = await import("../../lib/minutes-admin-alerts-deps");
+  const { minutesAdminAlertDeps, realMinutesAdminAlertDeps, setMinutesAlertDepsForTests } = await import("../../lib/minutes-admin-alerts-deps");
   const { GET } = await import("../../app/api/cron/billing/route");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { inboundTrialRefusal } = await import("../../lib/agent/session-config/trial-gate");
@@ -65,8 +65,9 @@ async function main() {
   // ─── Injected: the clock and the senders (the real alertAdmins + ledger) ─
   type Sent = { to: string; subject: string; body: string };
   const sent: Sent[] = [];
-  minutesAdminAlertDeps.now = () => new Date(clock);
-  minutesAdminAlertDeps.alert = (args) =>
+  const testDeps = {
+    now: () => new Date(clock),
+    alert: (args: Parameters<typeof realMinutesAdminAlertDeps.alert>[0]) =>
     alertAdmins(args, {
       emailRecipients: async () => ["admin@example.com"],
       whatsappRecipients: async () => [],
@@ -77,8 +78,9 @@ async function main() {
       },
       sendWhatsApp: async () => true,
       now: () => clock,
-    });
-  const realList = minutesAdminAlertDeps.listAccounts;
+    }),
+  };
+  setMinutesAlertDepsForTests(testDeps);
 
   // ─── Fixtures ───────────────────────────────────────────────────────────
   const idOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -182,13 +184,16 @@ async function main() {
   console.log("ok: no address / number / name in any alert or event");
 
   // ─── 7. Fail-open ──────────────────────────────────────────────────────
-  minutesAdminAlertDeps.listAccounts = async () => {
-    throw new TypeError("mock failure");
-  };
+  setMinutesAlertDepsForTests({
+    ...testDeps,
+    listAccounts: async () => {
+      throw new TypeError("mock failure");
+    },
+  });
   r = await call();
   assert.equal(r.status, 200);
   assert.equal(r.body.ok, true);
-  minutesAdminAlertDeps.listAccounts = realList;
+  setMinutesAlertDepsForTests(testDeps);
   console.log("ok: fail-open: the candidate query throwing, the cron answers 200 ok");
 
   // ─── 8. The trial gate applies to a vox connect trial account ─────────
@@ -202,6 +207,9 @@ async function main() {
   assert.deepEqual(refusal, { trialSecondsUsed: 101 * 60, cause: "minutes" });
   const under = await cfg(VOX_TRIAL_UNDER);
   assert.notEqual(under.status, 403, "under 100 min the vox trial is served");
+  // The seam resets to the real deps.
+  setMinutesAlertDepsForTests(null);
+  assert.equal(minutesAdminAlertDeps(), realMinutesAdminAlertDeps, "reset = the real deps");
   console.log(`ok: trial gate: vox connect trial past 100 min → 403 trial_exhausted (cause minutes); under → ${under.status}`);
 }
 

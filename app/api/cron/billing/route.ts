@@ -148,7 +148,7 @@ export async function GET(req: NextRequest) {
 
   // ─── Phase 5 : minutes admin alert (always on, fail-open) ───────────────
   try {
-    await runMinutesAdminAlerts(minutesAdminAlertDeps);
+    await runMinutesAdminAlerts(minutesAdminAlertDeps());
   } catch (e) {
     console.error("[cron/billing] minutes admin alerts failed:", (e as Error)?.name ?? "Error");
   }
