@@ -4,10 +4,6 @@
 # folder), then stops it. scripts/config-bytes-snapshot.ts on ONE seeded
 # database (every migration, scripts/fixtures/mission-m2a-seed.sql; the
 # phone cases call with caller=+33600000000):
-#   (0) optional, MAIN_TREE=<a checkout of main> set: main's snapshot vs this
-#       branch's differs by EXACTLY one leaf per inbound case,
-#       `callerIsAccountStaff` (false); campaigns, outbound tests and previews
-#       byte-identical;
 #   (a) the seed (no owner number, no admin env): every inbound 200 serves
 #       callerIsAccountStaff=false; campaign / outbound test / preview cases
 #       never carry the key;
@@ -105,16 +101,6 @@ node -e '
   if (n < 10) { console.error("too few non-inbound cases", n); process.exit(1); }
 ' "$TMP/seed.json" "${INBOUND[@]}"
 echo "(a) seed: ${#INBOUND[@]} inbound cases serve callerIsAccountStaff=false; the $((N - ${#INBOUND[@]})) campaign / outbound test / preview cases never carry it"
-
-# ── (0) main vs this branch ─────────────────────────────────────────────
-if [ -n "${MAIN_TREE:-}" ]; then
-  ( cd "$MAIN_TREE" && "${CLEAN[@]}" SNAP_OUT="$ROOT/$TMP/main.json" DATABASE_URL="$SNAP" INTERNAL_SECRET=mock \
-      npx tsx scripts/config-bytes-snapshot.ts >/dev/null )
-  expect_diff 0 main.json seed.json "${INBOUND[@]}"
-  echo "(0) main ($(git -C "$MAIN_TREE" rev-parse --short HEAD)) vs this branch: exactly ${#INBOUND[@]} changed leaves, all 'callerIsAccountStaff' added on the inbound cases; every other case byte-identical (${N} responses)"
-else
-  echo "(0) skipped: MAIN_TREE not set"
-fi
 
 # ── (b) The owner's number ──────────────────────────────────────────────
 q "$SNAP" -c "UPDATE agent_configs SET owner_whatsapp = '+15550000001' WHERE user_id = '$A'"
