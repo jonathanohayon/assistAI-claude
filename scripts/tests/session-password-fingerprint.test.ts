@@ -189,6 +189,7 @@ async function main() {
       "lib/password-reset/deps.ts": "writer", // SITE7: reset link (single-use token, the account's own site)
       "lib/password-reset/confirm.ts": "reader", // SITE7: hashes the new password for deps.ts
       "app/api/dashboard/me/route.ts": "reader", // SITE7: hasPassword boolean computed in SQL
+      "app/vox-site/[locale]/compte/settings-source.ts": "reader", // V8: the same hasPassword boolean computed in SQL (the hash is never selected)
       "lib/verification-limits/signup.ts": "reader", // hashes for provisionTenant (insert)
       "lib/verification-limits/deps.ts": "reader",
       "lib/auth/credentials-authorize.ts": "reader",

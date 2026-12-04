@@ -555,7 +555,7 @@
       },
       "signature": {
         "body": "The <c>{header}</c> header carries the HMAC-SHA256 of the raw body, in lowercase hexadecimal, computed with the agent's signing secret. Compute it over the bytes received, before any <c>JSON.parse</c>: a re-encoded body does not give the same value. Compare in constant time and refuse the request if the value differs.",
-        "only": "The signature is only sent when a secret is set.",
+        "only": "The signature is only sent when a secret is set (always the case for an agent created on Vox Tamara).",
         "secretTitle": "The signing secret",
         "secret": "Each agent has its own secret, created with the agent. Its value is shown once, at creation: copy it then. After that, the agent's page only says \"Set\". If you lost it, regenerate it: a new secret is shown once, and the old one stops working.",
         "headerLabel": "Header name",
@@ -629,13 +629,16 @@
         "agentsTitle": "My agents · Vox Tamara",
         "agentsDescription": "Your connected agents, their numbers and their state.",
         "agentTitle": "{name} · Vox Tamara",
-        "agentDescription": "The settings of a connected agent."
+        "agentDescription": "The settings of a connected agent.",
+        "settingsTitle": "Settings · Vox Tamara",
+        "settingsDescription": "Your profile, your password and the site's language."
       },
       "rail": "Your account",
       "nav": {
         "label": "Your space",
         "agents": "My agents",
-        "calls": "Calls"
+        "calls": "Calls",
+        "settings": "Settings"
       },
       "agents": {
         "h1": "My agents",
@@ -877,6 +880,50 @@
             "network": "The connection dropped. Try again: the number will not be taken twice.",
             "generic": "Assigning the number failed. Try again."
           }
+        }
+      },
+      "settings": {
+        "h1": "Settings",
+        "lede": "Your profile, your password and the site's language.",
+        "profile": {
+          "title": "Profile",
+          "name": "Name",
+          "email": "E-mail address",
+          "emailHint": "It can't be changed here.",
+          "method": "Sign-in",
+          "methodPassword": "E-mail address and password",
+          "methodGoogle": "Google"
+        },
+        "password": {
+          "title": "Password",
+          "row": "Change the password",
+          "otherSessions": "Your other devices signed in to this account will be signed out.",
+          "googleOnly": "Your account signs in with Google: it has no password to change.",
+          "current": "Current password",
+          "new": "New password",
+          "confirm": "Confirm the new password",
+          "help": "At least {min} characters.",
+          "submit": "Change the password",
+          "pending": "Saving…",
+          "saved": "Your password is changed. Your other devices are signed out.",
+          "errors": {
+            "current_missing": "Enter your current password.",
+            "current_invalid": "The current password is incorrect.",
+            "too_short": "The new password must be at least {min} characters long.",
+            "mismatch": "The two new passwords are not the same.",
+            "rate_limited": "Too many attempts. Try again in a quarter of an hour.",
+            "conflict": "Your password was just changed elsewhere. Reload the page, then try again.",
+            "generic": "The change didn't go through. Try again in a moment."
+          }
+        },
+        "language": {
+          "title": "Language",
+          "row": "Site language"
+        },
+        "delete": {
+          "title": "Delete the account",
+          "row": "Deletion",
+          "line": "To delete your account, write to us."
         }
       }
     },
