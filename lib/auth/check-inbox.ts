@@ -12,10 +12,9 @@
 // SERVER side (the reset path's module reads node:crypto). The pages pass the
 // links and the code shape to their client forms as props.
 import { voxHref } from "@/components/vox/routes";
-import { SIGN_IN_PATH, voxSignInLocale } from "@/lib/auth/sign-in-path";
+import { forgotPasswordPath, SIGN_IN_PATH, voxSignInLocale } from "@/lib/auth/sign-in-path";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
 import { SETUP_TTL_MINUTES } from "@/lib/auth/signup-setup-policy";
-import { RESET_PASSWORD_PATH } from "@/lib/password-reset/policy";
 import type { Site } from "@/lib/sites";
 import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";
 
@@ -44,19 +43,14 @@ export function checkInboxPath(site: Site, locale: string, email: string): strin
 /**
  * The two links the check-inbox page always shows: « Vous avez déjà un
  * compte ? Se connecter » and « Mot de passe oublié ? », on the site's own
- * paths. Sign-in: SIGN_IN_PATH. Forgotten password: vox's request page (the
- * one its sign-in page links; RESET_PASSWORD_PATH.vox is the e-mail link's
- * token page, a dead end without #token); reception and leads:
- * RESET_PASSWORD_PATH.reception.
+ * paths. Sign-in: SIGN_IN_PATH. Forgotten password: THE request page,
+ * lib/auth/sign-in-path.ts forgotPasswordPath (reception / leads
+ * /<locale>/forgot-password, vox VOX_PATHS.forgot), never the token page.
  */
 export function checkInboxLinks(site: Site, locale: string): { signIn: string; forgot: string } {
-  if (site === "vox") {
-    const l = voxSignInLocale(locale);
-    return { signIn: SIGN_IN_PATH.vox(l), forgot: voxHref(l, "forgot") };
-  }
-  // TODO(reception forgot-password page): RESET_PASSWORD_PATH.reception has
-  // no page on reception yet; this link lands there once it exists.
-  return { signIn: SIGN_IN_PATH.reception(locale), forgot: RESET_PASSWORD_PATH.reception };
+  const forgot = forgotPasswordPath(site, locale);
+  if (site === "vox") return { signIn: SIGN_IN_PATH.vox(voxSignInLocale(locale)), forgot };
+  return { signIn: SIGN_IN_PATH.reception(locale), forgot };
 }
 
 /**

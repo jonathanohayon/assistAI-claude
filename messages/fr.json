@@ -2000,12 +2000,12 @@
     "verification": {
       "subject": "Votre code de vérification : {code}",
       "heading": "Votre code {brand}",
-      "intro": "Voici votre code à {digits} chiffres pour valider votre adresse email.",
+      "intro": "Voici votre code à {digits} chiffres pour valider votre adresse e-mail.",
       "expiresLine": "Ce code expire dans {minutes} minutes.",
       "ignoreLine": "Si vous n'avez pas créé de compte sur {brand}, ignorez ce message.",
       "signature": "— L'équipe {brand}",
       "textIntro": "Bonjour,",
-      "textCodeBlock": "Voici votre code à {digits} chiffres pour valider votre adresse email sur {brand} :"
+      "textCodeBlock": "Voici votre code à {digits} chiffres pour valider votre adresse e-mail sur {brand} :"
     },
     "passwordReset": {
       "subject": "Réinitialiser votre mot de passe {brand}",

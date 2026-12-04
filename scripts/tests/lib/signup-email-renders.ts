@@ -103,3 +103,40 @@ export function isolationProblems(r: Render, brands: Readonly<Record<Site, strin
   }
   return problems;
 }
+
+/** The page file a same-site path is served by (reception / leads: app/[locale]/…; vox: app/vox-site/[locale]/…). */
+export function pageFileOf(site: Site, path: string): string {
+  const rest = path.replace(/^\/[a-z]{2}(?=\/|$)/, "");
+  return site === "vox" ? `app/vox-site/[locale]${rest}/page.tsx` : `app/[locale]${rest}/page.tsx`;
+}
+
+/**
+ * The reset-link problems of an owner notice (empty = clean): its "forgot
+ * password" link must be the site's REQUEST page — path === `forgotPath`
+ * (sign-in-path.ts forgotPasswordPath), a page that exists in the tree and
+ * reads no token — and never a reset (token) page. A Google-only notice has
+ * no reset link at all.
+ */
+export function resetLinkProblems(
+  r: Render,
+  expect: { forgotPath: string; signInPath: string; resetPaths: readonly string[]; read: (file: string) => string | null },
+): string[] {
+  if (r.kind === "code") return [];
+  const problems: string[] = [];
+  const paths = urlsOf(r.mail).map((u) => new URL(u).pathname);
+  for (const p of paths) if (expect.resetPaths.includes(p)) problems.push(`${r.name}: links the TOKEN page ${p}`);
+  const others = [...new Set(paths.filter((p) => p !== expect.signInPath))];
+  if (r.kind === "owner-notice-google") {
+    if (others.length) problems.push(`${r.name}: a Google-only notice has a reset link: ${others.join(", ")}`);
+    return problems;
+  }
+  if (others.length !== 1 || others[0] !== expect.forgotPath) {
+    problems.push(`${r.name}: the reset link is ${others.join(", ") || "missing"}, not ${expect.forgotPath}`);
+    return problems;
+  }
+  const file = pageFileOf(r.site, expect.forgotPath);
+  const src = expect.read(file);
+  if (src === null) problems.push(`${r.name}: no page at ${file}`);
+  else if (/#token|location\.hash|\bfragment\b/i.test(src)) problems.push(`${r.name}: ${file} reads a token`);
+  return problems;
+}

@@ -72,6 +72,7 @@ import {
 } from "../../lib/auth/signup-code-client";
 import { createSignupFlow, type SignupFlow, type SignupFlowDeps } from "../../lib/auth/signup-flow";
 import { RESET_PASSWORD_PATH } from "../../lib/password-reset/policy";
+import { forgotPasswordPath } from "../../lib/auth/sign-in-path";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { signupNextPath } from "../../lib/verification-limits/set-password";
 import type { SignupOutcome } from "../../lib/verification-limits/signup";
@@ -555,7 +556,9 @@ async function main() {
       renderReception(l, (await VerifyEmailPage({ params: Promise.resolve({ locale: l }), searchParams: Promise.resolve({ email: email as string }) })) as ReactElement);
     const html = await page("new@example.test");
     assert.ok(html.includes(`href="${SIGN_IN_PATH.reception(l)}"`) && html.includes(esc(V.haveAccount)) && html.includes(esc(V.signInLink)), `${l}: « Se connecter » → ${SIGN_IN_PATH.reception(l)}`);
-    assert.ok(html.includes(`href="${RESET_PASSWORD_PATH.reception}"`) && html.includes(esc(V.forgotLink)), `${l}: « Mot de passe oublié ? » → ${RESET_PASSWORD_PATH.reception}`);
+    // The REQUEST page (forgotPasswordPath), never the token page RESET_PASSWORD_PATH.
+    assert.ok(html.includes(`href="${forgotPasswordPath("reception", l)}"`) && html.includes(esc(V.forgotLink)), `${l}: « Mot de passe oublié ? » → ${forgotPasswordPath("reception", l)}`);
+    assert.ok(!html.includes(`href="${RESET_PASSWORD_PATH.reception}"`), `${l}: never the token page`);
     assert.ok(/<input[^>]*name="email"[^>]*value="new@example.test"/.test(html), `${l}: the address pre-filled (editable)`);
     assert.ok(!/<input[^>]*name="email"[^>]*readOnly/i.test(html), `${l}: the address stays editable`);
     codeField(html, CODE_LENGTH);
@@ -566,7 +569,7 @@ async function main() {
       assert.ok(/<input[^>]*name="email"[^>]*value=""/.test(await page(junk)), `${l}: ?email=${JSON.stringify(junk)?.slice(0, 20)} → empty field`);
     }
   }
-  assert.deepEqual(checkInboxLinks("leads", "he"), { signIn: "/he/login", forgot: RESET_PASSWORD_PATH.reception }, "leads uses reception's pages");
+  assert.deepEqual(checkInboxLinks("leads", "he"), { signIn: "/he/login", forgot: "/he/forgot-password" }, "leads uses reception's pages");
   assert.equal(checkInboxPath("leads", "en", "a@example.test"), "/en/verify-email?email=a%40example.test");
   for (const f of ["app/[locale]/verify-email/page.tsx", "app/[locale]/verify-email/verify-form.tsx"]) {
     assert.doesNotMatch(read(f), /@\/auth"|from "next-auth|\bauth\(\)|getServerSession|cookies\(\)/, `${f}: no session read`);
