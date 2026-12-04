@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
@@ -35,7 +35,7 @@ const LANGUAGES = ["fr", "he", "en"];
 export async function POST(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if ("unverified" in r) return emailUnverifiedResponse();
+  if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const userId = r.userId;
 

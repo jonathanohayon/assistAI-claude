@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import type { ProviderKind } from "@/lib/phone/provider";
 
 import { CONNECTOR_NUMBERS_OFF, connectorNumbersMode, connectorNumbersProvider } from "./numbers-switch";
@@ -18,7 +18,7 @@ export async function connectorNumbersGate(
 ): Promise<{ ok: true; actor: ConnectorActor; kind: ProviderKind } | { ok: false; response: NextResponse }> {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  if ("unverified" in r) return { ok: false, response: emailUnverifiedResponse() };
+  if ("unverified" in r) return { ok: false, response: unverifiedRefusal() };
   if ("forbidden" in r) return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   const isAdmin = await sessionIsAdmin();
   const kind = connectorNumbersProvider(connectorNumbersMode(), isAdmin);

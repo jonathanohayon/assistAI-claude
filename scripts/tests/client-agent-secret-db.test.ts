@@ -70,6 +70,9 @@ async function main() {
   const rows = async <T,>(q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'admin@casec.example.test', 'x', 'admin', true)`);
   await db.execute(sql`UPDATE users SET subscription_status = 'active' WHERE id = ${A}`);
+  // Declared test data: the mission seed's accounts are verified (the verified
+  // gate, lib/api/verified-gate.ts, is scripts/tests/verified-gate-routes.test.ts's subject).
+  await db.execute(sql`UPDATE users SET email_verified = true WHERE email LIKE '%@example.test'`);
 
   const storedRaw = async () => (await rows<{ tc: string }>(sql`SELECT tools_config::text AS tc FROM agent_configs WHERE user_id = ${A}`))[0].tc;
   const storedCA = async () => (JSON.parse(await storedRaw()) as { clientAgent: { enabled: boolean; url: string; mode: string; secret: string | null } }).clientAgent;

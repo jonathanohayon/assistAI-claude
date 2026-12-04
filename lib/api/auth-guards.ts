@@ -30,7 +30,7 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { resolveScopeUserId } from "@/lib/admin-impersonate";
 import { loadEmailVerified } from "@/lib/api/verified-lookup";
-import { emailUnverifiedResponse, isWriteMethod } from "@/lib/api/verified-gate";
+import { unverifiedRefusal, isWriteMethod } from "@/lib/api/verified-gate";
 
 // What requireAdmin hands the route: identity only, never a secret column.
 type UserRow = Pick<typeof users.$inferSelect, "id" | "email" | "role">;
@@ -51,7 +51,7 @@ export async function requireSession(req: Request): Promise<
     };
   }
   if (isWriteMethod(req.method) && !(await loadEmailVerified(session.user.id))) {
-    return { ok: false, response: emailUnverifiedResponse() };
+    return { ok: false, response: unverifiedRefusal() };
   }
   return { ok: true, userId: session.user.id };
 }
@@ -120,7 +120,7 @@ export function requireInternalSecret(
  *   - { userId }              → scope résolu, requête autorisée
  *   - { unauthorized: true }  → pas de session (la route doit répondre 401)
  *   - { unverified: true }    → write method, session e-mail not verified
- *                               (→ emailUnverifiedResponse(), 403)
+ *                               (→ unverifiedRefusal(), 403)
  *   - { forbidden: true }     → asUserId demandé par un non-admin (→ 403)
  *
  * The verified check is on the SESSION user: an admin acting for a tenant
@@ -162,5 +162,5 @@ export async function verifiedWriteGate(): Promise<NextResponse | null> {
   const session = await auth();
   const id = session?.user?.id;
   if (!id) return null;
-  return (await loadEmailVerified(id)) ? null : emailUnverifiedResponse();
+  return (await loadEmailVerified(id)) ? null : unverifiedRefusal();
 }

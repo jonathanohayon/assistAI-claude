@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { agentConfigs, outboundAgents, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
@@ -51,7 +51,7 @@ type Scope = { userId: string; agentId: string | null };
 async function scope(req: NextRequest): Promise<Scope | { error: Response }> {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  if ("unverified" in r) return { error: emailUnverifiedResponse() };
+  if ("unverified" in r) return { error: unverifiedRefusal() };
   if ("forbidden" in r) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   return { userId: r.userId, agentId: req.nextUrl.searchParams.get("agentId") || null };
 }

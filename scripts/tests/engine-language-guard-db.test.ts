@@ -90,6 +90,9 @@ async function main() {
   await db.execute(sql`DELETE FROM users WHERE email LIKE '%@englang.example.test'`);
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'admin@englang.example.test', 'x', 'admin', true)`);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, primary_language) VALUES (${ADMIN}, 'Mock.', '', 'he')`);
+  // Declared test data: the mission seed's accounts are verified (the verified
+  // gate, lib/api/verified-gate.ts, is scripts/tests/verified-gate-routes.test.ts's subject).
+  await db.execute(sql`UPDATE users SET email_verified = true WHERE email LIKE '%@example.test'`);
   await clearSettings();
 
   // ── 1. Call time ───────────────────────────────────────────────────────

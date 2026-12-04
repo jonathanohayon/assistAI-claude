@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { loadEmailVerified } from "@/lib/api/verified-lookup";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { outboundCallerUserId } from "@/lib/call-direction";
@@ -233,7 +233,7 @@ export async function requireAgentCaller(
     // A session caller writes on its own account (a booking, a contact):
     // verified e-mail first (lib/api/verified-gate.ts). The worker's
     // internal-secret path above is unchanged.
-    if (!(await agentCallerDeps.emailVerified(session.user.id))) return { ok: false, response: emailUnverifiedResponse() };
+    if (!(await agentCallerDeps.emailVerified(session.user.id))) return { ok: false, response: unverifiedRefusal() };
     return { ok: true };
   }
   return {

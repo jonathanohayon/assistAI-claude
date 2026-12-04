@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { campaigns, users } from "@/lib/db/schema";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import {
   csvOnlyMessage,
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.

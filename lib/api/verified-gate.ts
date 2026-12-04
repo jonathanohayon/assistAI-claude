@@ -21,7 +21,7 @@ import { EMAIL_UNVERIFIED } from "@/lib/api/unverified-code";
 export { EMAIL_UNVERIFIED };
 
 /** The one refusal: 403 { error: "email_unverified" }. */
-export function emailUnverifiedResponse(): NextResponse {
+export function unverifiedRefusal(): NextResponse {
   return NextResponse.json({ error: EMAIL_UNVERIFIED }, { status: 403 });
 }
 

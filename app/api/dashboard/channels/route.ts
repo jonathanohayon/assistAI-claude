@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { agentNumberFromRow, legacyChannelNumber } from "@/lib/channels/adapters";
 import { phoneNumbers } from "@/lib/db/schema";
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 

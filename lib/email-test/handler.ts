@@ -17,7 +17,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 
 import type { LogEvent } from "@/lib/logger";
 import {
@@ -75,7 +75,7 @@ const fail = (error: EmailTestError, status: number, scope?: RateScope, retryAft
 export async function handleEmailTest(req: NextRequest, deps: EmailTestDeps): Promise<NextResponse> {
   const target = await deps.resolveTarget(req);
   if ("unauthorized" in target) return fail("unauthorized", 401);
-  if ("unverified" in target) return emailUnverifiedResponse();
+  if ("unverified" in target) return unverifiedRefusal();
   if ("forbidden" in target) return fail("forbidden", 403);
   const userId = target.userId;
   // A tenant never triggers an email from the supplier's default sender.

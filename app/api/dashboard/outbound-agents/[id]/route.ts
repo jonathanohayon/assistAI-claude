@@ -1,5 +1,5 @@
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { currentOutboundVoice, voiceForViewer } from "@/lib/voice/store";
 import { currentOutboundPersona } from "@/lib/persona/store";
 import { and, eq, sql } from "drizzle-orm";
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
@@ -69,7 +69,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
@@ -116,7 +116,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.

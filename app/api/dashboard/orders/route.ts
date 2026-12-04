@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { getTenantGoogleClients } from "@/lib/google";
 import { parseEventContact } from "@/lib/reminders";
 import { ensureSheet } from "@/lib/sheets-helpers";
@@ -160,7 +160,7 @@ export async function GET(req: NextRequest) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
@@ -179,7 +179,7 @@ export async function POST(req: NextRequest) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 

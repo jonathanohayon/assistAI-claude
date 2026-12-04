@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { accountVoiceChoice } from "@/lib/connectors/voice-choice";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if ("unverified" in r) return emailUnverifiedResponse();
+  if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const voiceChoice = await accountVoiceChoice(r.userId, await sessionIsAdmin());
   if (!voiceChoice) return NextResponse.json({ error: "not_found" }, { status: 404 });

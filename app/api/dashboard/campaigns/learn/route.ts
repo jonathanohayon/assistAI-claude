@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { learnFromSites, MAX_LEARN_URLS } from "@/lib/campaigns/learn";
 
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.

@@ -16,7 +16,7 @@ import { withoutMissionStore } from "@/lib/mission/store";
 import { planCappedCampaignPatch } from "@/lib/campaigns/patch-plan";
 import { fromNumberNotOwnedResponse, ownedFromNumber } from "@/lib/campaigns/from-number";
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { patchPresetGateInput, presetGateRefusal } from "@/lib/campaigns/preset-gate";
 import { outboundBookingActive } from "@/lib/campaigns/preset-gate-load";
 import { campaignCallPublicColumns, campaignDetailCalls } from "@/lib/campaigns/campaign-call-row";
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
@@ -108,7 +108,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
@@ -198,7 +198,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.

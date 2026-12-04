@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { campaignCalls, campaigns } from "@/lib/db/schema";
 import { isAnalysisPending } from "@/lib/campaigns/analysis";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
 import { captureMode } from "@/lib/campaigns/capture-mode";
 import { resultsCallView } from "@/lib/campaigns/results-call-view";
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   if ("unauthorized" in r)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r)
-    return emailUnverifiedResponse();
+    return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.

@@ -29,7 +29,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 
 import { contactState, type ContactKind } from "@/lib/contact-confirmation";
 import { CODE_TTL_MS, parseCodeInput, valueKey } from "@/lib/contact-code";
@@ -87,7 +87,7 @@ type Target = { userId: string } | { response: NextResponse };
 async function target(req: NextRequest, deps: RecapEmailCodeDeps): Promise<Target> {
   const t = await deps.resolveTarget(req);
   if ("unauthorized" in t) return { response: fail("unauthorized", 401) };
-  if ("unverified" in t) return { response: emailUnverifiedResponse() };
+  if ("unverified" in t) return { response: unverifiedRefusal() };
   if ("forbidden" in t) return { response: fail("forbidden", 403) };
   return { userId: t.userId };
 }

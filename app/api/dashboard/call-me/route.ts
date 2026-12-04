@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { callMeAccess, callMeAllowed, callMeMode, callMeTarget } from "@/lib/call-me";
 import { callMeRoomName, dialCallMe } from "@/lib/campaigns/dial";
 import { db } from "@/lib/db";
@@ -27,7 +27,7 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if ("unverified" in r) return emailUnverifiedResponse();
+  if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // Server-side switch, OFF for everyone by default (lib/call-me.ts).
   const mode = callMeMode();

@@ -22,7 +22,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { sanitizeBusinessConfig } from "@/lib/business";
 import { db } from "@/lib/db";
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
   // ?asUserId= acts on (and logs for) that tenant.
   const scope = await resolveTargetUserId(req);
   if ("unauthorized" in scope) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if ("unverified" in scope) return emailUnverifiedResponse();
+  if ("unverified" in scope) return unverifiedRefusal();
   if ("forbidden" in scope) return Response.json({ error: "Forbidden" }, { status: 403 });
   const userId = scope.userId;
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
-import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import {
   inboundSessionInstructions,
   inboundTenantSections,
@@ -21,7 +21,7 @@ import { resolveTenantByUserId } from "@/lib/tenant";
 export async function GET(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if ("unverified" in r) return emailUnverifiedResponse();
+  if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const isAdmin = await sessionIsAdmin();
   const agentId = req.nextUrl.searchParams.get("agentId");
