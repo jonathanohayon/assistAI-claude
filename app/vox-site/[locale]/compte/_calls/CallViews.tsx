@@ -167,7 +167,7 @@ function Row({ item, locale, names, t }: { item: CallListItem; locale: VoxLocale
         {notice ? (
           // Why there is no figure, in words (calm: information, not an alert).
           <span className="vx-calls__none" data-notice={notice}>
-            {notice === "unavailable" ? t("notice.unavailable") : t("notice.listNoConversation")}
+            {notice === "unavailable" ? t("notice.listUnavailable") : t("notice.listNoConversation")}
           </span>
         ) : f ? (
           <Pair pair={f.reply} t={t} notes={f.notes} method={false} />

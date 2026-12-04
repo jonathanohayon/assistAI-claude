@@ -429,8 +429,6 @@ export function CallRow({
   /** For tests: the reference "today". */
   now?: Date;
 }) {
-  // The voice-assistant line lives in ONE key (DashboardLogs), shared with the monitoring card.
-  const tLogs = useTranslations("DashboardLogs");
   const who = contactLabel(line);
   const duration = durationMessage(line.durationSeconds);
   const panelId = `call-${line.id}`;
@@ -459,8 +457,9 @@ export function CallRow({
           </span>
         </span>
         {notice === "unavailable" ? (
-          <span data-notice="unavailable" className={`max-w-[55%] rounded-xl px-2.5 py-1 text-start text-xs font-semibold leading-snug ${NOTICE_TONE}`}>
-            {tLogs("assistantUnavailable")}
+          // A short label: the full sentence would take 3 lines at 390 px; it stays in the detail.
+          <span data-notice="unavailable" className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${NOTICE_TONE}`}>
+            {t("noticeUnavailableShort")}
           </span>
         ) : notice === "no_conversation" ? (
           <span data-notice="no_conversation" className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${NOTICE_TONE}`}>

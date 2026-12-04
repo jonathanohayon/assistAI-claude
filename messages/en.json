@@ -2908,6 +2908,7 @@
     "detailError": "We couldn't open this call right now.",
     "summaryTitle": "Summary",
     "summaryPending": "Summary on its way…",
+    "noticeUnavailableShort": "Assistant unavailable",
     "noticeNoConversation": "No conversation",
     "summaryNoConversation": "No summary: no conversation was recorded.",
     "summaryMissing": "Summary unavailable.",

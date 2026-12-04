@@ -118,13 +118,15 @@ for (const l of RECEPTION) {
   test(`reception list (${l}): the unavailable line, the calm empty badge, the usual badge`, () => {
     const u = receptionRow(l, line({ emptyReason: "unavailable", hasTranscript: false, hasSummary: false }));
     assert.match(u, /data-notice="unavailable"/);
-    assert.ok(text(u).includes(UNAVAILABLE(l)), "unavailable words");
+    // The list says it SHORT (the full sentence would take 3 lines at 390 px); the detail says it in full.
+    assert.ok(text(u).includes(R(l).noticeUnavailableShort), "short unavailable label");
+    assert.ok(!text(u).includes(UNAVAILABLE(l)), "never the full sentence on the list");
     assert.ok(!text(u).includes(R(l).outcome_conversation), "no Conversation badge");
     for (const nc of [line({ emptyReason: "no_conversation", hasTranscript: false, hasSummary: false }), line({ hasTranscript: false })]) {
       const html = receptionRow(l, nc);
       assert.match(html, /data-notice="no_conversation"/);
       assert.ok(text(html).includes(R(l).noticeNoConversation));
-      assert.ok(!text(html).includes(UNAVAILABLE(l)));
+      assert.ok(!text(html).includes(UNAVAILABLE(l)) && !text(html).includes(R(l).noticeUnavailableShort));
     }
     // Calm: the grey, never the red of an error.
     for (const html of [u, receptionRow(l, line({ hasTranscript: false }))]) {
@@ -139,7 +141,8 @@ for (const l of RECEPTION) {
   test(`reception detail (${l}): the five cases`, () => {
     const slotOf = (d: CallDetailResponse, now = NOW_RECENT) => text(receptionDetail(l, d, now));
     const u = slotOf(CASES.unavailable);
-    assert.ok(u.includes(UNAVAILABLE(l)));
+    assert.ok(u.includes(UNAVAILABLE(l)), "the full sentence on the detail");
+    assert.ok(!u.includes(R(l).noticeUnavailableShort), "not the short label on the detail");
     for (const d of [CASES.noConversation, CASES.emptyTranscript]) {
       const html = receptionDetail(l, d, OLD);
       assert.match(html, /data-summary-slot="no_conversation"/);
@@ -183,7 +186,9 @@ for (const l of VOX) {
     };
     const a1 = row("00000000-0000-4000-8000-0000000000a1");
     assert.match(a1, /class="vx-calls__none" data-notice="unavailable"/);
-    assert.ok(text(a1).includes(V(l).unavailable));
+    // Short on the list, the full sentence only on the detail.
+    assert.ok(text(a1).includes(V(l).listUnavailable), "short label");
+    assert.ok(!text(a1).includes(V(l).unavailable), "never the full sentence on the list");
     for (const id of ["00000000-0000-4000-8000-0000000000a2", "00000000-0000-4000-8000-0000000000a3"]) {
       assert.match(row(id), /data-notice="no_conversation"/);
       assert.ok(text(row(id)).includes(V(l).listNoConversation));
@@ -233,7 +238,7 @@ test("« Résumé en cours… » never shows once a reason is set (or the transc
 test("no supplier name: renders and the new words", () => {
   for (const html of everyRender()) assert.ok(!SUPPLIERS.test(text(html)), `supplier in ${text(html).slice(0, 120)}`);
   const words = [
-    ...RECEPTION.flatMap((l) => [UNAVAILABLE(l), R(l).noticeNoConversation, R(l).summaryNoConversation, R(l).summaryMissing]),
+    ...RECEPTION.flatMap((l) => [UNAVAILABLE(l), R(l).noticeUnavailableShort, R(l).noticeNoConversation, R(l).summaryNoConversation, R(l).summaryMissing]),
     ...VOX.flatMap((l) => Object.values(V(l))),
   ];
   for (const w of words) assert.ok(typeof w === "string" && w && !SUPPLIERS.test(w), `supplier / missing word: ${w}`);
@@ -247,6 +252,11 @@ test("the FR words are the VP's", () => {
   assert.equal(V("fr").noConversation, R("fr").summaryNoConversation);
   assert.equal(R("fr").summaryMissing, "Résumé indisponible.");
   assert.equal(V("fr").pending, R("fr").summaryPending);
+  // The short list label (the VP's): the same words on reception and vox.
+  assert.equal(R("fr").noticeUnavailableShort, "Assistant indisponible");
+  assert.equal(R("en").noticeUnavailableShort, "Assistant unavailable");
+  assert.equal(V("fr").listUnavailable, R("fr").noticeUnavailableShort);
+  assert.equal(V("en").listUnavailable, R("en").noticeUnavailableShort);
   // The HE line stays in ONE key (the VP decides it): reception reads DashboardLogs.assistantUnavailable.
   const he = read("messages/he.json");
   assert.equal(he.split(UNAVAILABLE("he")).length - 1, 1, "the HE line lives in one key");

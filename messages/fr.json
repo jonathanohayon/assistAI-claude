@@ -2908,6 +2908,7 @@
     "detailError": "Impossible d'ouvrir cet appel pour le moment.",
     "summaryTitle": "Résumé",
     "summaryPending": "Résumé en cours…",
+    "noticeUnavailableShort": "Assistant indisponible",
     "noticeNoConversation": "Sans conversation",
     "summaryNoConversation": "Pas de résumé : aucune conversation enregistrée.",
     "summaryMissing": "Résumé indisponible.",

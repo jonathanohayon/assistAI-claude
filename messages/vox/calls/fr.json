@@ -84,6 +84,7 @@
       "noConversation": "Pas de résumé : aucune conversation enregistrée.",
       "missing": "Résumé indisponible.",
       "pending": "Résumé en cours…",
+      "listUnavailable": "Assistant indisponible",
       "listNoConversation": "Sans conversation"
     }
   }
