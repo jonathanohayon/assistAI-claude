@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 
 import { auth, signIn } from "@/auth";
 import { Logo } from "@/components/ui/Logo";
+import { siteAuthAvailable } from "@/lib/auth/site-auth";
 import { isSignInRateLimited, SIGN_IN_RATE_LIMITED_CODE, SIGN_IN_RATE_LIMITED_ERROR } from "@/lib/auth/sign-in-limit";
 import { Link } from "@/i18n/navigation";
 import { withDoorParam } from "@/lib/doors-ui";
+import { currentSite } from "@/lib/site-from-headers";
 
 import { AlreadyRegisteredModal } from "./already-registered-modal";
 import { LoginGoogleBlock } from "./google-block";
@@ -40,6 +42,8 @@ export default async function LoginPage(props: {
     door,
   } = await props.searchParams;
   const t = await getTranslations({ locale, namespace: "Login" });
+  // Computed on the server for the request's site (proxy header).
+  const googleOnThisSite = siteAuthAvailable(await currentSite());
   // ?error=RateLimited (the action above), or Auth.js's own redirect after a
   // direct POST to the credentials callback (?error=CredentialsSignin&code=rate_limited).
   const retrySoon =
@@ -104,12 +108,22 @@ export default async function LoginPage(props: {
             </p>
           </div>
 
-          {error && (
+          {/* The guess limit is calm news (amber status, like the idle
+              notice); every other error stays a red alert. */}
+          {error && retrySoon && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+            >
+              {t("errRetrySoon")}
+            </p>
+          )}
+          {error && !retrySoon && (
             <p
               role="alert"
               className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
             >
-              {retrySoon ? t("errRetrySoon") : t("errBadCredentials")}
+              {t("errBadCredentials")}
             </p>
           )}
           {reason === "idle" && !error && (
@@ -121,12 +135,12 @@ export default async function LoginPage(props: {
             </p>
           )}
 
-          {/* Reception (and leads, which uses this page) always offers Google:
-              lib/auth/site-auth.ts siteAuthAvailable("reception") is always
-              true. The block keeps the button, its static line and the
-              separator together (google-block.tsx). */}
+          {/* Google only where its round trip can run for THIS request's site
+              (lib/auth/site-auth.ts siteAuthAvailable: reception always,
+              leads only per host, as vox's googleOnThisSite). The block keeps
+              the button, its static line and the separator together. */}
           <LoginGoogleBlock
-            show
+            show={googleOnThisSite}
             action={signInWithGoogle}
             buttonLabel={t("continueWithGoogle")}
             hint={t("googleHint")}

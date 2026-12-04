@@ -138,6 +138,86 @@ async function main() {
   }
   console.log(`  ✓ reception /login fr / en / he: button + line together in ${STATES.length} states, he dir="rtl", no old notice (mutants fail)`);
 
+  // ── 1c. The notice styles: the guess limit is an amber status, every other error a red alert ──
+  {
+    const AMBER = '<p role="status" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">';
+    const RED = '<p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">';
+    type Login = { errRetrySoon: string; errBadCredentials: string };
+    const assertNoticeStyle = (html: string, L: Login, limited: boolean, where: string) => {
+      assert.equal(html.includes(AMBER + esc(L.errRetrySoon) + "</p>"), limited, `${where}: retry-soon in the amber status box`);
+      assert.equal(html.includes(RED + esc(L.errBadCredentials) + "</p>"), !limited, `${where}: bad credentials in the red alert box`);
+      assert.equal(html.includes('role="alert"'), !limited, `${where}: role="alert" only for a non-limit error`);
+    };
+    for (const l of RECEPTION_LOCALES) {
+      const L = msgs[l].Login as unknown as Login;
+      assert.ok(L.errRetrySoon, `${l}: errRetrySoon exists`);
+      for (const search of [{ error: "RateLimited" }, { error: "CredentialsSignin", code: "rate_limited" }]) {
+        assertNoticeStyle(await renderLogin(l, search), L, true, `/${l}/login?${new URLSearchParams(search)}`);
+      }
+      for (const search of [{ error: "CredentialsSignin", code: "credentials" }, { error: "Configuration" }]) {
+        assertNoticeStyle(await renderLogin(l, search), L, false, `/${l}/login?${new URLSearchParams(search)}`);
+      }
+    }
+    // Mutants: the limit back in the red alert box; a bad password in the amber box.
+    const L = msgs.fr.Login as unknown as Login;
+    const limited = await renderLogin("fr", { error: "RateLimited" });
+    assert.throws(() => assertNoticeStyle(limited.replace(AMBER, RED), L, true, "mutant limit red"), /amber status box/);
+    const bad = await renderLogin("fr", { error: "CredentialsSignin" });
+    assert.throws(() => assertNoticeStyle(bad.replace(RED, AMBER), L, false, "mutant bad amber"), /red alert box/);
+  }
+  console.log("  ✓ notices: rate-limited → amber role=status, other errors → red role=alert (2 mutants fail)");
+
+  // ── 1d. The Google block per site: siteAuthAvailable(request site) ─────
+  {
+    const { SITE_HEADER } = await import("../../lib/site-from-headers");
+    const KEYS = ["SITE_HOSTS", "AUTH_URL", "NEXTAUTH_URL"] as const;
+    type Env = Partial<Record<(typeof KEYS)[number], string>>;
+    const saved: Env = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+    const setEnv = (env: Env) => {
+      for (const k of KEYS) {
+        if (env[k] === undefined) delete process.env[k];
+        else process.env[k] = env[k];
+      }
+    };
+    const HOSTS = "reception=aitamara.example.com;leads=leads.aitamara.example.com;vox=vox.aitamara.example.com";
+    const ENVS: { name: string; env: Env; perHost: boolean }[] = [
+      { name: "AUTH_URL pinned (today)", env: { SITE_HOSTS: HOSTS, AUTH_URL: "https://aitamara.example.com" }, perHost: false },
+      { name: "no SITE_HOSTS", env: {}, perHost: false },
+      { name: "per host", env: { SITE_HOSTS: HOSTS }, perHost: true },
+    ];
+    const assertBlock = (html: string, c: Copy, shown: boolean, where: string) => {
+      assertTogether(html, c, shown, where);
+      assert.equal(html.split(`>${esc(c.or)}<`).length - 1, shown ? 1 : 0, `${where}: separator ${shown ? "shown" : "absent"}`);
+    };
+    try {
+      for (const { name, env, perHost } of ENVS) {
+        setEnv(env);
+        for (const site of ["reception", "leads"] as const) {
+          setRequestHeaders({ [SITE_HEADER]: site });
+          const shown = site === "reception" || perHost;
+          for (const l of RECEPTION_LOCALES) {
+            const html = await renderLogin(l, {});
+            assertBlock(html, copy(l), shown, `${site} /${l}/login, ${name}`);
+            // The e-mail form is there either way.
+            assert.ok(html.includes('name="password"'), `${site} /${l}/login, ${name}: e-mail form`);
+          }
+        }
+      }
+      // Mutants: leads showing Google while per-host is off; reception losing it.
+      setEnv(ENVS[0].env);
+      setRequestHeaders({ [SITE_HEADER]: "leads" });
+      const leadsOff = await renderLogin("en", {});
+      setRequestHeaders({ [SITE_HEADER]: "reception" });
+      const receptionOn = await renderLogin("en", {});
+      assert.throws(() => assertBlock(receptionOn, copy("en"), false, "mutant leads shows Google"), /Google button/);
+      assert.throws(() => assertBlock(leadsOff, copy("en"), true, "mutant reception hides Google"), /Google button/);
+    } finally {
+      setEnv(saved);
+      setRequestHeaders({});
+    }
+  }
+  console.log("  ✓ /login Google block: reception always; leads only per host (button + line + separator); mutants fail");
+
   // ── 2. vox /connexion: the line goes with googleOnThisSite ─────────────
   const { renderSignInPage } = await import("../../app/vox-site/[locale]/auth-render");
   const { defaultVoxAuthPageDeps } = await import("../../app/vox-site/[locale]/auth-deps");
