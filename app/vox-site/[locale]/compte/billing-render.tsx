@@ -12,6 +12,7 @@
 import { AccountNav } from "@/components/vox/AccountNav";
 import { agentName } from "@/components/vox/AgentList";
 import { formatPaymentAmount, voxAgentPrices, voxDay, voxShowsActivation, type VoxPlanState } from "@/components/vox/billing";
+import { ActivationLine } from "@/components/vox/ActivationLine";
 import { TextLink } from "@/components/vox/Button";
 import { EmptyState } from "@/components/vox/EmptyState";
 import { voxT } from "@/components/vox/i18n";
@@ -20,7 +21,6 @@ import { Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
-import { ActivationLine } from "@/components/vox/sections";
 import { SpecTable } from "@/components/vox/SpecTable";
 
 import { requireVox } from "../guard";
