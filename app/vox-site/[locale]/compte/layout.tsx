@@ -1,4 +1,4 @@
-import { EmailUnverifiedGuard } from "@/components/EmailUnverifiedGuard";
+import { EmailUnverifiedGuard } from "@/components/vox/EmailUnverifiedGuard";
 
 import { requireVox } from "../guard";
 import { voxSessionEmail } from "../session-source";

@@ -114,17 +114,24 @@ async function main() {
 
   // 5. Source: the component installs through the counted mount, in an
   //    effect whose cleanup is the release; it imports no server module.
-  const guard = src("components/EmailUnverifiedGuard.tsx");
-  assert.match(guard, /^"use client";/);
-  assert.match(
-    guard,
-    /useEffect\(\s*\(\) => mountEmailUnverifiedRedirect\(window, verifyEmailHref\(\{ site, locale, email \}\)\),\s*\[site, locale, email\],?\s*\)/,
-    "the effect returns the release (StrictMode remount stays single)",
-  );
-  assert.doesNotMatch(guard, /installEmailUnverifiedRedirect/, "never the raw install (it would double-wrap)");
-  assert.doesNotMatch(guard, /process\.env/);
-  const clientImports = [guard, src("lib/email-unverified-guard.ts"), src("lib/email-unverified-client.ts")]
-    .flatMap((s) => [...s.matchAll(/from "([^"]+)"/g)].map((m) => m[1]));
+  //    Reception's component and its vox twin (the vox tree imports nothing
+  //    from today's components/) hold the same one-line effect.
+  const guards = ["components/EmailUnverifiedGuard.tsx", "components/vox/EmailUnverifiedGuard.tsx"].map(src);
+  for (const guard of guards) {
+    assert.match(guard, /^"use client";/);
+    assert.match(
+      guard,
+      /useEffect\(\s*\(\) => mountEmailUnverifiedRedirect\(window, verifyEmailHref\(\{ site, locale, email \}\)\),\s*\[site, locale, email\],?\s*\)/,
+      "the effect returns the release (StrictMode remount stays single)",
+    );
+    assert.match(guard, /import \{ mountEmailUnverifiedRedirect \} from "@\/lib\/email-unverified-guard";/);
+    assert.doesNotMatch(guard, /installEmailUnverifiedRedirect/, "never the raw install (it would double-wrap)");
+    assert.doesNotMatch(guard, /process\.env/);
+    assert.doesNotMatch(guard, /className/, "renders nothing");
+  }
+  const clientImports = [...guards, src("lib/email-unverified-guard.ts"), src("lib/email-unverified-client.ts")]
+    .flatMap((s) => [...s.matchAll(/(?:\bfrom|^import|\bimport\()\s*"([^"]+)"/gm)].map((m) => m[1]));
+  assert.ok(clientImports.includes("react"), "the import scan sees the imports");
   for (const spec of clientImports) {
     assert.ok(
       ["react", "@/lib/email-unverified-client", "@/lib/email-unverified-guard", "@/lib/api/unverified-code"].includes(spec),
@@ -146,7 +153,13 @@ async function main() {
   for (const f of mounters) assert.equal(src(f).match(/<EmailUnverifiedGuard\b/g)?.length, 1, `${f}: mounted once`);
   assert.match(src("app/[locale]/dashboard/layout.tsx"), /<EmailUnverifiedGuard site="reception" locale=\{locale\} email=\{me\?\.email \?\? session\.user\.email\} \/>/);
   assert.match(src("app/[locale]/onboarding/page.tsx"), /<EmailUnverifiedGuard site="reception" locale=\{locale\} email=\{meCheck\?\.email \?\? session\.user\.email\} \/>/);
-  assert.match(src("app/vox-site/[locale]/compte/layout.tsx"), /<EmailUnverifiedGuard site="vox" locale=\{locale\} email=\{email\} \/>/);
+  const voxLayout = src("app/vox-site/[locale]/compte/layout.tsx");
+  assert.match(voxLayout, /<EmailUnverifiedGuard site="vox" locale=\{locale\} email=\{email\} \/>/);
+  assert.match(voxLayout, /import \{ EmailUnverifiedGuard \} from "@\/components\/vox\/EmailUnverifiedGuard";/);
+  assert.match(voxLayout, /const email = await voxSessionEmail\(\);/, "the e-mail is the server session's");
+  for (const f of ["app/[locale]/dashboard/layout.tsx", "app/[locale]/onboarding/page.tsx"]) {
+    assert.match(src(f), /import \{ EmailUnverifiedGuard \} from "@\/components\/EmailUnverifiedGuard";/, f);
+  }
   for (const f of ["app/[locale]/layout.tsx", "app/vox-site/[locale]/layout.tsx", "app/_root/root-html.tsx"]) {
     assert.doesNotMatch(src(f), /EmailUnverifiedGuard/, `${f}: a public layout never mounts it`);
   }
