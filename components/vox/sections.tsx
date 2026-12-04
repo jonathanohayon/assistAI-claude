@@ -314,7 +314,7 @@ export function ContractShortSection({ locale, n, flush = true }: Props) {
 
 // ── § Les délais (/fonctionnement): the timing rules in full ────────────────
 /** The contract's three limits (+ the POST) as LimitRule marks: the ONLY figures it places. */
-function limitMarks(t: T): LimitMark[] {
+function limitMarks(t: ReturnType<typeof voxT>): LimitMark[] {
   return [
     { kind: "start", at: 0, value: t("limits.zero"), label: t("limits.start") },
     { kind: "hold", at: VOX_LIMITS.holdSeconds, value: t("limits.holdValue"), label: t("limits.hold") },
