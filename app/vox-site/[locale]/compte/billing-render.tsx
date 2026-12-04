@@ -60,6 +60,11 @@ function IncludedPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxL
   const p = data.pricing;
   if (!p) return <p className="vx-note" data-pricing="none">{t("pricing.unavailable")}</p>;
   const money = (v: number) => formatVoxMoney(v, locale);
+  const extraRow = (
+    <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
+      {t(`${B}.perMonth`, { price: money(p.extra) })}
+    </PanelRow>
+  );
   return (
     <div data-pricing="catalogue">
       <Panel title={t(`${B}.title`)}>
@@ -69,12 +74,20 @@ function IncludedPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxL
         {/* The PAID plan's minutes (catalogue connect.EUR.minutes), not the trial cap (lib/trial.ts,
             the trial line above): during the trial the label says so. */}
         <PanelRow label={t(data.trialGate ? `${B}.minutesPlan` : "pricing.minutes")}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
-        <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
-          {t(`${B}.perMonth`, { price: money(p.extra) })}
-        </PanelRow>
+        {/* During the trial the extra agent can't be added: its price moves under « Après l'essai ». */}
+        {data.trialGate ? null : extraRow}
         {/* The limit that APPLIES to this account: the server's maxConnectors (trial cap in trial). */}
         {data.agentLimit !== null ? <PanelRow label={t(`${B}.max`)}>{t(`${B}.maxValue`, { max: data.agentLimit })}</PanelRow> : null}
       </Panel>
+      {data.trialGate ? (
+        // What changes once the plan is active: the extra agent's price and the paid limit (catalogue, never typed).
+        <div data-after-trial>
+          <Panel title={t(`${B}.afterTrial`)}>
+            {extraRow}
+            {data.agentLimitAfterTrial !== null ? <PanelRow label={t(`${B}.max`)}>{t(`${B}.maxValue`, { max: data.agentLimitAfterTrial })}</PanelRow> : null}
+          </Panel>
+        </div>
+      ) : null}
     </div>
   );
 }
