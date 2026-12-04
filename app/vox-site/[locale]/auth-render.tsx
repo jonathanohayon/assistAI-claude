@@ -171,24 +171,8 @@ export type VoxVerifySearch = { email?: string | string[] };
  */
 export async function renderVerifyPage(locale: string, search: VoxVerifySearch = {}) {
   const l = await requireVox(locale);
-  const t = voxT(l);
   const p = checkInboxPageProps("vox", l, search.email);
-  return (
-    <>
-      <PageHead label={t("auth.rail")} title={t("auth.verify.h1")} lede={t("auth.verify.lede", { digits: p.digits })} />
-      <AuthPanel
-        aside={
-          <>
-            <p className="vx-note">{t("auth.verify.expires", { minutes: p.minutes })}</p>
-            <Aside text={t("auth.verify.haveAccount")} href={p.signInHref} link={t("auth.verify.signInLink")} />
-            <p className="vx-note">
-              <TextLink href={p.forgotHref}>{t("auth.verify.forgot")}</TextLink>
-            </p>
-          </>
-        }
-      >
-        <VerifyEmailForm email={p.email} digits={p.digits} minPassword={p.minPassword} setupMinutes={p.setupMinutes} />
-      </AuthPanel>
-    </>
-  );
+  // The header, the panel and its aside all follow the step, so the client
+  // form renders them (its first render, the code step, is this page's HTML).
+  return <VerifyEmailForm {...p} />;
 }
