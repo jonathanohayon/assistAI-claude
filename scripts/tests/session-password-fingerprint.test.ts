@@ -220,7 +220,9 @@ async function main() {
     const route = readFileSync("app/api/dashboard/set-password/route.ts", "utf8");
     assert.match(route, /eq\(users\.id, guard\.userId\)/, "set-password reads the session's own user");
     assert.doesNotMatch(route, /userId\??:\s*string/, "no target user in the body");
-    assert.match(route, /if \(oldHash !== ""\)[\s\S]*current_password_required[\s\S]*bcrypt\.compare\(current, oldHash\)/, "current password required whenever one exists");
+    // #530: the compare moved into the DB-limited guard (lib/auth/current-password-guard.ts);
+    // its behaviour is proven by scripts/tests/set-password-limit-db.test.ts.
+    assert.match(route, /if \(oldHash !== ""\)[\s\S]*current_password_required[\s\S]*checkCurrentPassword\(guard\.userId, current, oldHash/, "current password required whenever one exists");
     assert.match(route, /eq\(users\.passwordHash, oldHash\)/, "conditional write on the checked hash");
     assert.match(route, /unstable_update\(\{ \[ROTATION_FIELD\]: proof \}/, "the caller's session is re-issued");
     console.log("ok: source guards (auth.ts, password_hash writers, set-password)");
