@@ -595,6 +595,7 @@
     "errMismatch": "Les deux mots de passe ne sont pas identiques.",
     "setupExpired": "Le délai est dépassé. Demandez un nouveau code.",
     "retryLater": "Réessayez plus tard.",
+    "retrySoon": "Réessayez dans quelques minutes.",
     "haveAccount": "Vous avez déjà un compte ?",
     "signInLink": "Se connecter",
     "forgotLink": "Mot de passe oublié ?"

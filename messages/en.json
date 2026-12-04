@@ -595,6 +595,7 @@
     "errMismatch": "The two passwords are not the same.",
     "setupExpired": "The time is up. Ask for a new code.",
     "retryLater": "Please try again later.",
+    "retrySoon": "Try again in a few minutes.",
     "haveAccount": "Already have an account?",
     "signInLink": "Sign in",
     "forgotLink": "Forgot your password?"

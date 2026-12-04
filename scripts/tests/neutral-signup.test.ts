@@ -402,10 +402,16 @@ async function passwordStepRules(make: (deps: SignupFlowDeps) => SignupFlow): Pr
     const s = await start({ status: 400, body: { ok: false, error: "too_short" } });
     if ((await s.flow.submitPassword(PW, PW)) !== "too_short") problems.push("server too_short not shown");
   }
-  // 429 / 5xx / offline → a calm retry; the token kept (the retry sends it).
-  for (const a of [{ status: 429, body: { ok: false, error: "rate_limited" } }, { status: 500, body: {} }, "offline"] as const) {
+  // 429 → « dans quelques minutes »; 5xx / offline → « plus tard »; both stay
+  // on step 2 with the token kept (the retry sends it).
+  for (const [a, want] of [
+    [{ status: 429, body: { ok: false, error: "rate_limited" } }, "rate_limited"],
+    [{ status: 500, body: {} }, "retry_later"],
+    ["offline", "retry_later"],
+  ] as const) {
     const s = await start(a);
-    if ((await s.flow.submitPassword(PW, PW)) !== "retry_later") problems.push(`${JSON.stringify(a)} not a calm retry`);
+    const r = await s.flow.submitPassword(PW, PW);
+    if (r !== want) problems.push(`${JSON.stringify(a)} → ${r}, want ${want}`);
     await s.flow.submitPassword(PW, PW);
     if (s.sent().length !== 2 || (s.sent()[1].body as { setup?: string }).setup !== SETUP) problems.push(`${JSON.stringify(a)}: the retry lost the token`);
     if (s.navigations.length) problems.push(`${JSON.stringify(a)} navigated`);
@@ -417,6 +423,55 @@ async function passwordStepRules(make: (deps: SignupFlowDeps) => SignupFlow): Pr
     if ((await flow.submitCode("a@example.test", "000000")) !== "invalid_code") problems.push("a wrong code opened step 2");
     if ((await flow.submitPassword(PW, PW)) !== "setup_expired" || f.calls.length !== 1) problems.push("a password was sent without a token");
   }
+  return problems;
+}
+
+/**
+ * The VP's UX condition (FE half): the visitor gets a code, reaches step 2,
+ * CLOSES THE TAB, comes back with the SAME e-mail. A fresh page = a fresh
+ * flow: sign-up again → the same check-inbox page (no "account exists"); a
+ * new code → a NEW setup → step 2; set-password sends the NEW setup and works.
+ * `make` builds the flow of one page view. Returns the problems.
+ */
+async function comeBackAfterClosingTheTab(make: (deps: SignupFlowDeps) => SignupFlow): Promise<string[]> {
+  const problems: string[] = [];
+  const OLD = "mock-setup-old-1111";
+  const NEW_SETUP = "mock-setup-new-2222";
+  let issued = OLD;
+  const f = fakeFetch((url) =>
+    url === VERIFY_CODE_PATH ? { status: 200, body: { ok: true, setup: issued } } : { status: 200, body: { ok: true, next: NEXT } },
+  );
+  const signUpOnce = async () => {
+    const fd = new FormData();
+    fd.set("email", "back@example.test");
+    return settle(
+      emailSignupAction(fd, { locale: "fr", ip: "203.0.113.20" }, {
+        // The second sign-up finds the unverified account of the first: the BE's one answer.
+        signup: async () => ({ ok: true, next: "check_inbox", email: "back@example.test" }),
+        redirect: (u) => {
+          throw new Redirected(u);
+        },
+      }),
+    );
+  };
+  // Page view 1: sign-up, code, step 2… then the tab is closed (the flow is dropped).
+  const first = await signUpOnce();
+  const tab1 = make({ fetch: f.fetch, navigate: () => problems.push("tab 1 navigated") });
+  if ((await tab1.submitCode("back@example.test", "111111")) !== "password") problems.push("tab 1: no step 2");
+  // Page view 2: the same e-mail, a fresh page and flow, a new code.
+  issued = NEW_SETUP;
+  const again = await signUpOnce();
+  if (again !== first || again !== "/fr/verify-email?email=back%40example.test") problems.push(`come back: sign-up → ${again} (first ${first})`);
+  const navigations: string[] = [];
+  const tab2 = make({ fetch: f.fetch, navigate: (u) => navigations.push(u) });
+  if ((await tab2.submitCode("back@example.test", "222222")) !== "password") problems.push("tab 2: no step 2");
+  const r = await tab2.submitPassword("mock-password-1", "mock-password-1");
+  if (r !== "navigating" || JSON.stringify(navigations) !== JSON.stringify([NEXT])) problems.push(`tab 2: set-password → ${r} ${JSON.stringify(navigations)}`);
+  const sets = f.calls.filter((c) => c.url === SET_PASSWORD_PATH);
+  if (sets.length !== 1 || JSON.stringify(sets[0].body) !== JSON.stringify({ setup: NEW_SETUP, password: "mock-password-1" })) {
+    problems.push(`set-password bodies ${JSON.stringify(sets.map((c) => c.body))}: want the NEW setup only`);
+  }
+  if (f.calls.some((c) => JSON.stringify(c.body).includes(OLD) && c.url !== VERIFY_CODE_PATH)) problems.push("the old setup was reused");
   return problems;
 }
 
@@ -718,7 +773,62 @@ async function main() {
   }
   console.log("  ✓ 10. vox sign-up still refused (signup_unavailable): no account, no redirect");
 
+  // ── 10b. The tab closed between the code and the password, then back ───────
+  assert.deepEqual(await comeBackAfterClosingTheTab(createSignupFlow), [], "come back with the same e-mail");
+  {
+    // No "account exists" copy anywhere on that path: the sign-up form, the
+    // code page, step 2 (reception fr / en / he, vox fr / en).
+    const EXISTS = /existe déjà|already exists|already registered|already have an account with|déjà inscrit|כבר קיים|compte existant/i;
+    for (const l of RECEPTION_LOCALES) {
+      const p = checkInboxPageProps("reception", l, "back@example.test");
+      const path = [
+        renderReception(l, h(SignupContent, { error: undefined, door: "reception", googleOnThisSite: true, handleSignup: async () => {}, startGoogleSignup: async () => {} })),
+        renderReception(l, h(CheckInbox, p)),
+        renderReception(l, h(CheckInbox, { ...p, initialStep: "password" })),
+        JSON.stringify([messages(l).Signup, messages(l).VerifyEmail]),
+      ];
+      for (const html of path) assert.doesNotMatch(html, EXISTS, `${l}: no "account exists" on the way back`);
+    }
+    for (const l of VOX_LOCALES) {
+      const A = VOX_MESSAGES[l].Vox.auth;
+      const form = (initialStep: "code" | "password") =>
+        renderVox(l, h(VerifyEmailForm, { email: "back@example.test", digits: CODE_LENGTH, minPassword: MIN_PASSWORD_LENGTH, setupMinutes: 15, initialStep }));
+      for (const html of [form("code"), form("password"), JSON.stringify([A.signUp, A.verify])]) assert.doesNotMatch(html, EXISTS, `vox ${l}: no "account exists"`);
+    }
+    assert.equal(messages("he").VerifyEmail.retrySoon, "נסו שוב בעוד כמה דקות.");
+    assert.equal(messages("fr").VerifyEmail.retrySoon, "Réessayez dans quelques minutes.");
+    assert.equal(VOX_MESSAGES.en.Vox.auth.verify.retrySoon, "Try again in a few minutes.");
+  }
+  console.log("  ✓ 10b. tab closed after the code, back with the same e-mail: same check-inbox page, a NEW setup, set-password with it; no 'account exists' copy on the path");
+
   // ── 11. Mutants ────────────────────────────────────────────────────────────
+  // (0) a flow that keeps the stale setup across a "reload" (module-level memory).
+  {
+    let stale: string | null = null;
+    const staleFlow = (deps: SignupFlowDeps): SignupFlow =>
+      createSignupFlow({
+        ...deps,
+        fetch: async (u, i) => {
+          if (u === VERIFY_CODE_PATH) {
+            const res = await deps.fetch(u, i);
+            const b = (await res.clone().json()) as { setup?: string };
+            stale ??= b.setup ?? null;
+            return res;
+          }
+          const body = JSON.parse(String(i?.body)) as { setup: string; password: string };
+          return deps.fetch(u, { ...i, body: JSON.stringify({ ...body, setup: stale ?? body.setup }) });
+        },
+      });
+    assert.notDeepEqual(await comeBackAfterClosingTheTab(staleFlow), [], "mutant: a stale setup kept across a reload is caught");
+  }
+  // (0') a 429 treated like a 5xx (the wrong sentence).
+  {
+    const flat = (deps: SignupFlowDeps): SignupFlow => {
+      const inner = createSignupFlow(deps);
+      return { ...inner, submitPassword: async (p, c) => ((r) => (r === "rate_limited" ? "retry_later" : r))(await inner.submitPassword(p, c)) };
+    };
+    assert.notDeepEqual(await passwordStepRules(flat), [], "mutant: a 429 read as « plus tard » is caught");
+  }
   // (a) the old action: sends the password, signs the new account in, bounces "exists".
   const oldReception: ReceptionAction = async (fd, ctx, deps) => {
     const o = await (deps.signup as (i: unknown) => Promise<SignupOutcome>)({ email: fd.get("email"), password: fd.get("password"), locale: ctx.locale, ip: ctx.ip, door: "reception" });

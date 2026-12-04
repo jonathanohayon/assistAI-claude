@@ -35,9 +35,10 @@ export type CodeResult = "password" | "invalid_code";
  *   "mismatch"      the two fields differ (no request was sent);
  *   "too_short"     under MIN_PASSWORD_LENGTH (no request), or the server said so;
  *   "setup_expired" the token is no longer usable: back to the code step;
- *   "retry_later"   a 429 / 5xx / the network: stay, a calm sentence.
+ *   "rate_limited"  a 429: stay, the token kept, « try again in a few minutes »;
+ *   "retry_later"   a 5xx / the network: stay, the token kept, « try again later ».
  */
-export type PasswordResult = "navigating" | "mismatch" | "too_short" | "setup_expired" | "retry_later";
+export type PasswordResult = "navigating" | "mismatch" | "too_short" | "setup_expired" | "rate_limited" | "retry_later";
 
 export type SignupFlow = {
   submitCode(email: string, code: string): Promise<CodeResult>;
@@ -78,6 +79,8 @@ export function createSignupFlow(deps: SignupFlowDeps): SignupFlow {
           return "setup_expired";
         case "too_short":
           return "too_short";
+        case "rate_limited":
+          return "rate_limited";
         default:
           return "retry_later";
       }

@@ -17,7 +17,7 @@ import type { CheckInboxProps } from "@/lib/auth/check-inbox";
 import { resendSignupCode } from "@/lib/auth/signup-code-client";
 import { createSignupFlow } from "@/lib/auth/signup-flow";
 
-type NoticeKey = "errInvalidCode" | "resendNeutral" | "resendRateLimited" | "successRedirect" | "setupExpired" | "retryLater";
+type NoticeKey = "errInvalidCode" | "resendNeutral" | "resendRateLimited" | "successRedirect" | "setupExpired" | "retryLater" | "retrySoon";
 type Notice = { tone: "error" | "info"; key: NoticeKey };
 type FieldError = { field: "password" | "confirmation"; key: "errTooShort" | "errMismatch" };
 
@@ -101,7 +101,8 @@ export function CheckInbox({
       setStep("code");
       setNotice({ tone: "error", key: "setupExpired" });
     } else {
-      setNotice({ tone: "info", key: "retryLater" });
+      // Step 2 stays, the token kept: a 429 → « dans quelques minutes », else « plus tard ».
+      setNotice({ tone: "info", key: r === "rate_limited" ? "retrySoon" : "retryLater" });
     }
   };
 

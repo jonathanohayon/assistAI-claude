@@ -595,6 +595,7 @@
     "errMismatch": "שתי הסיסמאות אינן זהות.",
     "setupExpired": "פג הזמן. בקשו קוד חדש.",
     "retryLater": "נסו שוב מאוחר יותר.",
+    "retrySoon": "נסו שוב בעוד כמה דקות.",
     "haveAccount": "כבר יש לך חשבון?",
     "signInLink": "התחברות",
     "forgotLink": "שכחת את הסיסמה?"

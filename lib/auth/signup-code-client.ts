@@ -72,10 +72,17 @@ export async function verifySignupCode(email: string, code: string, deps: { fetc
  *   "ok"            the session cookie is set; go to `next` (the server's);
  *   "too_short"     the server's password rule refused it (the page checks first);
  *   "invalid_setup" expired / used / unknown token: back to the code step;
- *   "retry_later"   a 429, a 5xx, the network: the token may still be good,
- *                   the visitor stays on step 2 with a calm sentence.
+ *   "rate_limited"  a 429: the token is kept, the visitor stays on step 2
+ *                   (« Réessayez dans quelques minutes. »);
+ *   "retry_later"   a 5xx, the network: the token may still be good, the
+ *                   visitor stays on step 2 (« Réessayez plus tard. »).
  */
-export type SetPasswordOutcome = { kind: "ok"; next: string } | { kind: "too_short" } | { kind: "invalid_setup" } | { kind: "retry_later" };
+export type SetPasswordOutcome =
+  | { kind: "ok"; next: string }
+  | { kind: "too_short" }
+  | { kind: "invalid_setup" }
+  | { kind: "rate_limited" }
+  | { kind: "retry_later" };
 
 /**
  * The server's `next`, kept only when it is a path of THIS origin ("/x",
@@ -99,6 +106,7 @@ export async function setSignupPassword(setup: string, password: string, deps: {
     if (res.status === 400 && body.error === "too_short") return { kind: "too_short" };
     // invalid_setup, and any other 400: the token is not usable; a new code.
     if (res.status === 400) return { kind: "invalid_setup" };
+    if (res.status === 429) return { kind: "rate_limited" };
     return { kind: "retry_later" };
   } catch {
     return { kind: "retry_later" };

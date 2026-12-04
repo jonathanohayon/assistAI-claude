@@ -22,7 +22,7 @@ import { Field, Input } from "./Field";
 
 export type Message =
   | { tone: "error"; key: "invalid" | "setupExpired" }
-  | { tone: "info"; key: "resent" | "rateLimited" | "retryLater" | "redirecting" };
+  | { tone: "info"; key: "resent" | "rateLimited" | "retryLater" | "retrySoon" | "redirecting" };
 
 export const resendMessage = (r: ResendCodeOutcome): Message => ({ tone: "info", key: r === "rate_limited" ? "rateLimited" : "resent" });
 
@@ -93,7 +93,7 @@ export function VerifyEmailForm({
     else if (r === "setup_expired") {
       setStep("code");
       setMessage({ tone: "error", key: "setupExpired" });
-    } else setMessage({ tone: "info", key: "retryLater" });
+    } else setMessage({ tone: "info", key: r === "rate_limited" ? "retrySoon" : "retryLater" });
   };
 
   const onResend = async () => {
