@@ -14,7 +14,7 @@
 import { voxHref } from "@/components/vox/routes";
 import { SIGN_IN_PATH, voxSignInLocale } from "@/lib/auth/sign-in-path";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
-import { SETUP_TTL_MINUTES } from "@/lib/auth/signup-setup";
+import { SETUP_TTL_MINUTES } from "@/lib/auth/signup-setup-policy";
 import { RESET_PASSWORD_PATH } from "@/lib/password-reset/policy";
 import type { Site } from "@/lib/sites";
 import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";

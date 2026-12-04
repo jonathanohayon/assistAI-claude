@@ -82,7 +82,7 @@ async function main() {
   const addrs = ["unverified@example.com", "verified@example.com", "expired@example.com", "nocode@example.com", "timing@example.com", "void@example.com"];
   for (const [i, a] of addrs.entries()) {
     await resetLimits();
-    const s = await signupWithEmail({ email: a, password: "longenough", locale: "en", ip: `198.51.100.${i + 1}` }, signupD);
+    const s = await signupWithEmail({ email: a, locale: "en", ip: `198.51.100.${i + 1}` }, signupD);
     assert.equal(s.ok, true, a);
     assert.match(codes.get(a)!, new RegExp(`^\\d{${CODE_LENGTH}}$`), `${a}: a ${CODE_LENGTH}-digit code`);
   }
@@ -163,7 +163,7 @@ async function main() {
 
   // ── Concurrent guesses on one code: never more than MAX_ATTEMPTS compares on it ─
   await resetLimits();
-  const fresh = await signupWithEmail({ email: "race-code@example.com", password: "longenough", locale: "en", ip: "198.51.100.90" }, signupD);
+  const fresh = await signupWithEmail({ email: "race-code@example.com", locale: "en", ip: "198.51.100.90" }, signupD);
   assert.equal(fresh.ok, true);
   await resetLimits();
   const raceCode = codes.get("race-code@example.com")!;

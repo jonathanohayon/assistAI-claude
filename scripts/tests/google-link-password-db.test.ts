@@ -175,7 +175,7 @@ async function main() {
   for (const [email, googleOnly] of cases) {
     const r = await userRow(email);
     const n = (await rows(sql`SELECT count(*)::int AS n FROM users`))[0].n;
-    const out = await signupWithEmail({ email: email.toUpperCase(), password: "takeover-pass-1", locale: "en", ip: `198.51.100.${ip++}` }, signupD);
+    const out = await signupWithEmail({ email: email.toUpperCase(), locale: "en", ip: `198.51.100.${ip++}` }, signupD);
     assert.deepEqual(out, { ok: true, next: "check_inbox", email }, `${email}: the neutral answer`);
     assert.deepEqual(notices.at(-1), { to: email, googleOnly }, `${email}: the owner notice${googleOnly ? " (Google wording)" : ""}`);
     assert.deepEqual(await userRow(email), r, `${email}: row unchanged`);
@@ -183,7 +183,7 @@ async function main() {
   }
   // A Google-linked account whose password was cleared (sentinel ""): the neutral answer, Google wording.
   await db.execute(sql`UPDATE users SET password_hash = '' WHERE id = ${UNVERIFIED}`);
-  const out = await signupWithEmail({ email: "victim@example.com", password: "takeover-pass-1", locale: "en", ip: "198.51.100.99" }, signupD);
+  const out = await signupWithEmail({ email: "victim@example.com", locale: "en", ip: "198.51.100.99" }, signupD);
   assert.deepEqual(out, { ok: true, next: "check_inbox", email: "victim@example.com" });
   assert.equal((await userRow("victim@example.com")).password_hash, "", "cleared hash not overwritten by a sign-up");
   // Even a sign-up racing past the lookup cannot overwrite: the insert hits the unique email.

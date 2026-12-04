@@ -194,7 +194,7 @@ async function main() {
   const count = async (email: string) => Number((await rows(sql`SELECT count(*)::int AS n FROM users WHERE lower(email) = ${email}`))[0].n);
   let ip = 10;
   const signup = (site: Site, email: string) =>
-    signupWithEmail({ email, password: "mock-signup-pass-3", locale: "en", ip: `198.51.100.${ip++}` }, signupD(site));
+    signupWithEmail({ email, locale: "en", ip: `198.51.100.${ip++}` }, signupD(site));
   assert.equal(await signupDeps.site(), "reception");
   // Neutral sign-up: an existing account on THIS site → the same outcome, no new row.
   for (const [site, email] of [["reception", "reception-only@example.com"], ["vox", "vox-only@example.com"], ["vox", "both@example.com"]] as const) {

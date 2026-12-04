@@ -105,11 +105,6 @@ function isUniqueViolation(e: unknown): boolean {
 export async function signupWithEmail(
   input: {
     email: unknown;
-    /**
-     * IGNORED: the password is chosen at verification. Accepted (and dropped)
-     * only so tamaraHenry's form seams keep compiling until his screens change.
-     */
-    password?: unknown;
     locale: string;
     ip: string;
     door?: Door;

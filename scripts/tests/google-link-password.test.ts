@@ -132,7 +132,7 @@ async function main() {
       log: async () => {},
       defer: () => false,
     };
-    const out = await signupWithEmail({ email: EMAIL, password: "another-pass-9", locale: "en", ip: "192.0.2.1" }, deps);
+    const out = await signupWithEmail({ email: EMAIL, locale: "en", ip: "192.0.2.1" }, deps);
     assert.deepEqual(out, { ok: true, next: "check_inbox", email: EMAIL }, `${label}: the neutral answer`);
     assert.equal(provisioned, 0, `${label}: no account created / overwritten`);
   }

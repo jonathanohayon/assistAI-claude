@@ -84,7 +84,7 @@ async function main() {
   };
   const at = (site: Site) => async () => site;
   const signup = (site: Site, email: string, ip: string) =>
-    signupWithEmail({ email, password: "mock-password-123", locale: "en", ip }, { ...signupDeps, site: at(site), send: fakeSend, sendOwnerNotice: fakeNotice, log: quiet });
+    signupWithEmail({ email, locale: "en", ip }, { ...signupDeps, site: at(site), send: fakeSend, sendOwnerNotice: fakeNotice, log: quiet });
   const resend = (site: Site, email: string) =>
     handleResendCode({ body: { email }, headers: new Headers({ "x-real-ip": "192.0.2.80" }) }, { ...resendDeps, site: at(site), send: fakeSend, log: quiet, defer: () => false });
   const reset = (site: Site, email: string, ip: string) =>

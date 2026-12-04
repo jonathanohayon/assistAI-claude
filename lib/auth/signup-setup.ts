@@ -36,8 +36,9 @@ import { productTrialWindow } from "@/lib/product-trials";
 import { isSite, type Site } from "@/lib/sites";
 import { signupTrialEndsAt } from "@/lib/trial";
 
-/** Validity of a setup handed out by a right code, in minutes. */
-export const SETUP_TTL_MINUTES = 10;
+import { SETUP_TTL_MINUTES } from "@/lib/auth/signup-setup-policy";
+
+export { SETUP_TTL_MINUTES };
 export const SETUP_PREFIX = "signup_setup:";
 
 type Rows = unknown[] | { rows: unknown[] };

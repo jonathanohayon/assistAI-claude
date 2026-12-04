@@ -335,12 +335,10 @@ async function signupNeutral() {
     }
   }
   assert.equal(seen.size, 1, `byte-identical but for the typed address: ${[...seen].join(" | ")}`);
-  // The password field, if a form still sends one, is ignored.
+  // Case / spaces: the normalised address.
   const w = world();
   const d = signupDepsFor(w, {});
-  assert.deepEqual(await signupWithEmail({ email: "  New@Example.COM ", password: "ignored-pass", locale: "fr", ip: "1.2.3.4" }, d), { ok: true, next: "check_inbox", email: "new@example.com" });
-  await w.flush();
-  assert.equal(d.accounts.get("new@example.com")!.passwordHash, "", "a sent password is never stored");
+  assert.deepEqual(await signupWithEmail({ email: "  New@Example.COM ", locale: "fr", ip: "1.2.3.4" }, d), { ok: true, next: "check_inbox", email: "new@example.com" });
   console.log("ok sign-up: { email } only; new / verified / Google / unverified / legacy → the same outcome before any lookup; new = no password");
 }
 

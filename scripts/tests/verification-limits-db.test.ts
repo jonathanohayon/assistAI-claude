@@ -44,7 +44,7 @@ async function main() {
   const signupD = { ...signupDeps, send: fakeSend, sendOwnerNotice: async () => ({ ok: true }), alert: async () => {}, log: noLog };
   const resendCode = (email: string, ip = "203.0.113.200") =>
     handleResendCode({ body: { email }, headers: new Headers({ "x-real-ip": ip }) }, resend);
-  const signup = (email: string, ip: string) => signupWithEmail({ email, password: "longenough", locale: "en", ip }, signupD);
+  const signup = (email: string, ip: string) => signupWithEmail({ email, locale: "en", ip }, signupD);
   const userCount = async (like: string) =>
     Number((await rows(sql`SELECT count(*)::int AS n FROM users WHERE email LIKE ${like}`))[0].n);
   const dbNow = async () => Number((await rows(sql`SELECT (extract(epoch from clock_timestamp()) * 1000)::bigint AS n`))[0].n);
