@@ -605,6 +605,59 @@ async function main() {
     console.log("  ✓ V10: the agent page's test time and the mode-change line (store + sentence + server render)");
   }
 
+  // ── VP 04/12: a paused trial's released number on "Mes agents" ──────────
+  // The page reads loadVoxAccount's numberReleasedAtPause === true (a TYPE
+  // seam until tamaraVlad's loader lands; a read error there → false).
+  {
+    const SENTENCE = {
+      fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
+      en: "Your agent's number was released at the end of the trial. A new number will be assigned when you activate your plan.",
+    } as const;
+    const RELEASED = { fr: "Numéro libéré", en: "Number released" } as const;
+    const released = conn({ name: "agent-libere", numberE164: null, state: "setup_incomplete", setupIssue: "no_number" });
+    const live = conn({ name: "agent-vivant", numberE164: "+33100000009" });
+    const view = voxAgentsView(pageOf([released, live]), voxAccess(WRITE_ON, false));
+    const cardOf = (html: string, name: string) => html.split('<li class="vx-agent"').find((c) => c.includes(`>${name}</a>`))!.split("</li>")[0];
+    const E164ISH = /\+\d|\d{2}[\s.]\d{2}[\s.]\d{2}/;
+    for (const l of VOX_LOCALES) {
+      const A = VOX_MESSAGES[l].Vox.account;
+      assert.equal(A.agents.numberReleased, RELEASED[l]);
+      assert.equal(A.billing.plan.numberReleased, SENTENCE[l], `${l}: one sentence for both pages`);
+      // Released: the notice + « Numéro libéré » on the numberless card; never a number on it.
+      const on = wrap(l, h(AgentList, { view, locale: l, numberReleased: true }));
+      assert.ok(on.includes(`data-number-released="true">${esc(SENTENCE[l])}</p>`), `${l}: true → the notice`);
+      const relCard = cardOf(on, "agent-libere");
+      assert.ok(relCard.includes(`data-number-line="none">${RELEASED[l]}</p>`), `${l}: the released card says so`);
+      assert.ok(!relCard.includes(esc(A.agents.noNumber)), `${l}: not the usual no-number text`);
+      assert.doesNotMatch(relCard, E164ISH, `${l}: a released card never shows a number`);
+      assert.doesNotMatch(relCard, /vx-numcopy/, `${l}: no copy control on a released card`);
+      // A card that still has its own number keeps it.
+      const liveCard = cardOf(on, "agent-vivant");
+      assert.ok(liveCard.includes(formatPhone("+33100000009")) && !liveCard.includes(RELEASED[l]), `${l}: a live number stays`);
+      // Not released (false / absent): unchanged.
+      for (const [why, props] of [["false", { numberReleased: false }], ["absent", {}]] as const) {
+        const off = wrap(l, h(AgentList, { view, locale: l, ...props }));
+        assert.ok(!off.includes("data-number-released") && !off.includes(esc(SENTENCE[l])), `${l} ${why}: no notice`);
+        assert.ok(!off.includes(RELEASED[l]), `${l} ${why}: no « Numéro libéré »`);
+        assert.ok(cardOf(off, "agent-libere").includes(esc(A.agents.noNumber)), `${l} ${why}: the usual no-number text`);
+        assert.ok(cardOf(off, "agent-vivant").includes(formatPhone("+33100000009")), `${l} ${why}: the number when present`);
+      }
+      // The page itself: the source gives no flag (the seam) or false on a
+      // read error → no notice, no false « Numéro libéré ».
+      setRequestHeaders({ [SITE_HEADER]: "vox" });
+      const page = await list(l, deps(pageOf([released, live]), WRITE_ON));
+      assert.ok(!page.includes("data-number-released") && !page.includes(RELEASED[l]), `${l}: no flag → nothing on the page`);
+      assert.ok(cardOf(page, "agent-libere").includes(esc(A.agents.noNumber)), `${l}: the page's usual no-number text`);
+    }
+    // The page passes the server's flag strictly (`=== true`), to the shared notice.
+    const renderSrc = readFileSync(path.join(__dirname, "../../app/vox-site/[locale]/compte/render.tsx"), "utf8");
+    assert.match(renderSrc, /numberReleased=\{numberReleasedAtPause === true\}/);
+    for (const f of ["components/vox/AgentList.tsx", "app/vox-site/[locale]/compte/billing-render.tsx"]) {
+      assert.match(readFileSync(path.join(__dirname, "../..", f), "utf8"), /<NumberReleasedNotice t=\{t\} \/>/, `${f}: the one notice component`);
+    }
+    console.log("  ✓ released number: the notice + « Numéro libéré » only when true; a released card never shows a number (FR + EN)");
+  }
+
   console.log("vox-account: all assertions passed");
 }
 

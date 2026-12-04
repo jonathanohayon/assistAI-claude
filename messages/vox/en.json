@@ -741,6 +741,7 @@
         "defaultName": "Your agent",
         "mainNumber": "Answers on your main number",
         "noNumber": "No number yet",
+        "numberReleased": "Number released",
         "unreachable": "Tamara answers on her own in the meantime.",
         "setup": {
           "no_secret": "Generate a secret so your agent can answer.",

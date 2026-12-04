@@ -741,6 +741,7 @@
         "defaultName": "Votre agent",
         "mainNumber": "Répond sur votre numéro principal",
         "noNumber": "Pas encore de numéro",
+        "numberReleased": "Numéro libéré",
         "unreachable": "Tamara répond seule en attendant.",
         "setup": {
           "no_secret": "Générez un secret pour que votre agent réponde.",

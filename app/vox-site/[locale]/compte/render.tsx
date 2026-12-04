@@ -21,7 +21,7 @@ import { loadVoxWizard } from "./wizard-source";
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, isAdmin } = await loadVoxAccount(l, deps);
+  const { view, isAdmin, numberReleasedAtPause } = await loadVoxAccount(l, deps);
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersProvider(connectorNumbersMode(deps.env), isAdmin) !== null;
@@ -30,7 +30,8 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
       <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
       <AccountNav locale={l} current="agents" />
       <div className="vx-wrap vx-account__wrap">
-        <AgentList view={view} locale={l} numbersOpen={numbersOpen} />
+        {/* VP 04/12: where a paused account lands; strictly true, absent = not released. */}
+        <AgentList view={view} locale={l} numbersOpen={numbersOpen} numberReleased={numberReleasedAtPause === true} />
       </div>
     </>
   );

@@ -17,6 +17,7 @@ import { TextLink } from "@/components/vox/Button";
 import { EmptyState } from "@/components/vox/EmptyState";
 import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
+import { NumberReleasedNotice } from "@/components/vox/NumberReleasedNotice";
 import { Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
@@ -53,11 +54,7 @@ function PlanPanel({ plan, numberReleased, locale, t }: { plan: VoxPlanState; nu
       ) : null}
       {/* VP 04/12: the paused trial's agent number was released at the pause
           (billing-source numberReleasedAtPause, true only then). */}
-      {numberReleased === true ? (
-        <p className="vx-note" data-number-released>
-          {t(`${B}.numberReleased`)}
-        </p>
-      ) : null}
+      {numberReleased === true ? <NumberReleasedNotice t={t} /> : null}
     </div>
   );
 }

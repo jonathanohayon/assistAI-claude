@@ -22,6 +22,7 @@ import { EmptyState } from "./EmptyState";
 import { voxT } from "./i18n";
 import type { VoxLocale } from "./locales";
 import { NumberCopy } from "./NumberCopy";
+import { NumberReleasedNotice } from "./NumberReleasedNotice";
 import { Pill } from "./Pill";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
 
@@ -40,7 +41,7 @@ export function agentName(a: Pick<VoxAgent, "name">, t: T): string {
   return a.name.trim() === "" ? t("account.agents.defaultName") : a.name;
 }
 
-function AgentCard({ agent, locale, t }: { agent: VoxAgent; locale: VoxLocale; t: T }) {
+function AgentCard({ agent, locale, t, numberReleased }: { agent: VoxAgent; locale: VoxLocale; t: T; numberReleased: boolean }) {
   const name = agentName(agent, t);
   return (
     <li className="vx-agent" data-agent={agent.id} data-pill={agent.pill}>
@@ -57,7 +58,9 @@ function AgentCard({ agent, locale, t }: { agent: VoxAgent; locale: VoxLocale; t
       {agent.numberLine === "own" && agent.number ? (
         <NumberCopy e164={agent.number} />
       ) : (
-        <p className="vx-agent__sub">{agent.numberLine === "main" ? t("account.agents.mainNumber") : t("account.agents.noNumber")}</p>
+        <p className="vx-agent__sub" data-number-line={agent.numberLine}>
+          {agent.numberLine === "main" ? t("account.agents.mainNumber") : numberReleased ? t("account.agents.numberReleased") : t("account.agents.noNumber")}
+        </p>
       )}
       <p className="vx-agent__sub">{t(`roles.${agent.mode}`)}</p>
       <p className="vx-agent__sub">
@@ -117,7 +120,18 @@ function emptyBody(view: VoxAgentsView, numbersOpen: boolean, t: T): string {
   return numbersOpen ? t("account.agents.empty.body") : t("account.agents.empty.bodyNoNumbers");
 }
 
-export function AgentList({ view, locale, numbersOpen = true }: { view: VoxAgentsView; locale: VoxLocale; numbersOpen?: boolean }) {
+export function AgentList({
+  view,
+  locale,
+  numbersOpen = true,
+  numberReleased = false,
+}: {
+  view: VoxAgentsView;
+  locale: VoxLocale;
+  numbersOpen?: boolean;
+  /** VP 04/12: the paused trial's number was released (the server's numberReleasedAtPause === true). */
+  numberReleased?: boolean;
+}) {
   const t = voxT(locale);
   return (
     <div className="vx-account" data-agents={view.kind} data-write={view.readOnly ? "off" : "on"}>
@@ -125,6 +139,7 @@ export function AgentList({ view, locale, numbersOpen = true }: { view: VoxAgent
         <h2 className="vx-account__title">{t("account.agents.listLabel")}</h2>
         <span className="vx-account__count">{t("account.agents.count", { used: view.used, max: view.max })}</span>
       </div>
+      {numberReleased ? <NumberReleasedNotice t={t} /> : null}
       {view.readOnly ? (
         <p className="vx-note vx-account__readonly" data-readonly>
           {t("account.agents.readOnly")}
@@ -152,7 +167,7 @@ export function AgentList({ view, locale, numbersOpen = true }: { view: VoxAgent
       ) : (
         <ul className="vx-agents" aria-label={t("account.agents.listLabel")}>
           {view.agents.map((a) => (
-            <AgentCard key={a.id} agent={a} locale={locale} t={t} />
+            <AgentCard key={a.id} agent={a} locale={locale} t={t} numberReleased={numberReleased} />
           ))}
         </ul>
       )}

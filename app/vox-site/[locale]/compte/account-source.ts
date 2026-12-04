@@ -75,7 +75,19 @@ export async function requireVoxAccount(locale: VoxLocale, deps: Pick<VoxAccount
   return id;
 }
 
-export type VoxAccountData = { userId: string; isAdmin: boolean; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
+export type VoxAccountData = {
+  userId: string;
+  isAdmin: boolean;
+  access: VoxAccess;
+  page: ConnectorsPageView;
+  view: VoxAgentsView;
+  /**
+   * TODO(tamaraVlad): TYPE SEAM until feat/account-number-released-flag lands
+   * (loadVoxAccount fills it: paused AND the agent number released at the
+   * pause; false on a read error). Read as `=== true`: absent = not released.
+   */
+  numberReleasedAtPause?: boolean;
+};
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
