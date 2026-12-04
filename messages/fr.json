@@ -1902,6 +1902,8 @@
     "groupDuration": "durée ~{seconds} s",
     "groupTokens": "{tokens} tokens",
     "engineAria": "Modèle utilisé pour l'appel",
+    "engineFallback": "{from} → {to} (bascule)",
+    "assistantUnavailable": "L'assistant vocal a été momentanément indisponible.",
     "pricingPerMinute": "(≈ à la minute)",
     "latency": {
       "eyebrow": "Latence · {metric}",

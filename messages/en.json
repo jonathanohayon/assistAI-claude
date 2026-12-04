@@ -1902,6 +1902,8 @@
     "groupDuration": "~{seconds} s long",
     "groupTokens": "{tokens} tokens",
     "engineAria": "Model used for the call",
+    "engineFallback": "{from} → {to} (fallback)",
+    "assistantUnavailable": "The voice assistant was temporarily unavailable.",
     "pricingPerMinute": "(≈ per minute)",
     "latency": {
       "eyebrow": "Latency · {metric}",
