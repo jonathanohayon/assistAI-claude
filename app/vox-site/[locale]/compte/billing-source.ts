@@ -86,7 +86,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
     ...account,
     loadAccount: async (userId) => {
       const [u] = await db
-        .select({ subscriptionStatus: users.subscriptionStatus, trialEndsAt: users.trialEndsAt, paidUntil: users.paidUntil, role: users.role, site: users.site })
+        .select({ subscriptionStatus: users.subscriptionStatus, trialEndsAt: users.trialEndsAt, paidUntil: users.paidUntil, role: users.role })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
@@ -96,7 +96,10 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         trialEndsAt: u.trialEndsAt ? u.trialEndsAt.toISOString() : null,
         paidUntil: u.paidUntil ? u.paidUntil.toISOString() : null,
         role: u.role ?? null,
-        site: u.site ?? null,
+        // The sites rule: users.site has ONE reader (account-lookup). This page is vox-only
+        // (requireVox) and the session is a vox account (session-jwt reads id AND site),
+        // so the account's site is "vox" by construction, never re-read here.
+        site: "vox",
       };
     },
     trialSecondsUsed: signupTrialSecondsUsed,
@@ -185,7 +188,6 @@ async function loadUsageLikeBillingStats(userId: string): Promise<UsageByProduct
       subscriptionPlan: users.subscriptionPlan,
       subscriptionPeriod: users.subscriptionPeriod,
       trialEndsAt: users.trialEndsAt,
-      site: users.site,
       paidUntil: users.paidUntil,
       locale: users.locale,
       products: users.products,
@@ -223,7 +225,7 @@ async function loadUsageLikeBillingStats(userId: string): Promise<UsageByProduct
     currency: currencyForLocale(me.locale ?? "fr"),
     planMinutes: plan.minutesIncluded,
     planOverage: plans.OVERAGE_RATE_ILS_PER_MIN,
-    account: { subscriptionStatus: me.subscriptionStatus, role: me.role, trialEndsAt: me.trialEndsAt ?? null, site: me.site },
+    account: { subscriptionStatus: me.subscriptionStatus, role: me.role, trialEndsAt: me.trialEndsAt ?? null, site: "vox" },
   });
 }
 
