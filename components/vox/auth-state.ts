@@ -2,7 +2,9 @@
 // forms (app/vox-site/[locale]/auth-actions.ts). Plain data: a password is
 // never sent back, only the e-mail the visitor typed.
 
-export type VoxSignInError = "credentials" | "missing" | "generic" | "auth_unavailable";
+// "rate_limited": the sign-in guess limit (or its limiter unavailable), the
+// same for every address: « Réessayez dans quelques minutes. »
+export type VoxSignInError = "credentials" | "missing" | "generic" | "auth_unavailable" | "rate_limited";
 export type VoxSignInState = { error?: VoxSignInError; email?: string };
 
 export type VoxSignUpError = "invalid" | "exists" | "exists_google" | "rate_limited" | "generic" | "signup_unavailable" | "auth_unavailable";

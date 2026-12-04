@@ -156,6 +156,8 @@ async function main() {
     const gPw = panel(gHtml, s.password.title);
     assert.ok(!gPw.includes("<form") && !gPw.includes('type="password"') && !gPw.includes("<button"), `${l}: Google-only → no form, no field, no button`);
     assert.ok(text(gPw).includes(s.password.googleOnly), `${l}: Google-only → the plain sentence`);
+    assert.ok(text(gPw).includes(s.password.rowNone) && !text(gPw).includes(s.password.row), `${l}: Google-only → the row reads « ${s.password.rowNone} », never "change the password"`);
+    assert.ok(text(html).includes(s.password.row), `${l}: with a password → the row offers the change`);
     assert.ok(!gHtml.includes('type="password"'), `${l}: Google-only page has no password field anywhere`);
 
     // ── 5. sign out everywhere: no button, one honest sentence ────────────
@@ -183,7 +185,7 @@ async function main() {
     // ── 8. links: vox only ──────────────────────────────────────────────────
     for (const doc of [html, gHtml]) {
       const hrefs = [...doc.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
-      for (const href of hrefs) assert.match(href, /^\/(fr|en)\/compte\/(agents|appels|parametres)$/, `${l}: vox account link only (${href})`);
+      for (const href of hrefs) assert.match(href, /^\/(fr|en)\/compte\/(agents|appels|facturation|parametres)$/, `${l}: vox account link only (${href})`);
       assert.match(doc, new RegExp(`<a(?=[^>]*aria-current="page")(?=[^>]*data-section="settings")[^>]*href="/${l}/compte/parametres"`), `${l}: nav tab, current = settings`);
       assert.equal((doc.match(/aria-current="page"/g) ?? []).length, 1, `${l}: one current tab`);
       assert.ok(!/\/(dashboard|login|signup|settings|onboarding)\b/.test(doc), `${l}: no reception path`);

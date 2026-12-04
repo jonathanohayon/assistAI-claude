@@ -46,7 +46,8 @@ export function AccountSettings({
       </Panel>
 
       <Panel title={t("account.settings.password.title")}>
-        <PanelRow label={t("account.settings.password.row")}>
+        {/* A Google-only account has no password to change: the row is just « Mot de passe » (VP, #529). */}
+        <PanelRow label={t(profile.hasPassword ? "account.settings.password.row" : "account.settings.password.rowNone")}>
           {profile.hasPassword ? (
             <div className="vx-settings__stack">
               <p className="vx-note" data-other-sessions>

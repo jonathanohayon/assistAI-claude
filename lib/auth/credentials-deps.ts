@@ -4,6 +4,8 @@
 import bcrypt from "bcryptjs";
 import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
 import type { CredentialsAuthorizeDeps } from "@/lib/auth/credentials-authorize";
+import { signInFailureAlert, signInLimitKey } from "@/lib/auth/sign-in-limit";
+import { countAccountSignInFailure, refundSignInAttempt, reserveSignInAttempt } from "@/lib/auth/sign-in-limit-db";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
@@ -22,4 +24,15 @@ export const credentialsDeps: CredentialsAuthorizeDeps = {
   },
   compare: (password, hash) => bcrypt.compare(password, hash),
   log: logEvent,
+  limit: {
+    hashKey: () => signInLimitKey(process.env),
+    reserve: reserveSignInAttempt,
+    refund: refundSignInAttempt,
+    countAccountFailure: countAccountSignInFailure,
+    alert: async ({ accountId, count, day }) => {
+      // Lazy import: the senders load only when an account reaches the threshold.
+      const { alertAdmins } = await import("@/lib/alerts");
+      await alertAdmins(signInFailureAlert(accountId, count, day));
+    },
+  },
 };
