@@ -45,6 +45,7 @@ import {
   type OutcomeFilter,
   type PeriodChoice,
 } from "@/lib/calls/view";
+import { lineNotice, summarySlot } from "@/lib/calls/summary-slot";
 
 import { Stat } from "../config/shared-ui";
 
@@ -59,6 +60,8 @@ const OUTCOME_TONE: Record<CallOutcome, string> = {
   transferred: "bg-[#cffafe] text-[#155e75]",
   conversation: "bg-[#f1f5f9] text-[#475569]",
 };
+/** The calm tone of a line's notice (information, not an alert): the "conversation" grey. */
+const NOTICE_TONE = OUTCOME_TONE.conversation;
 
 type DetailState = { status: "loading" } | { status: "error" } | { status: "ready"; data: CallDetailResponse };
 
@@ -426,9 +429,12 @@ export function CallRow({
   /** For tests: the reference "today". */
   now?: Date;
 }) {
+  // The voice-assistant line lives in ONE key (DashboardLogs), shared with the monitoring card.
+  const tLogs = useTranslations("DashboardLogs");
   const who = contactLabel(line);
   const duration = durationMessage(line.durationSeconds);
   const panelId = `call-${line.id}`;
+  const notice = lineNotice(line);
   return (
     <li>
       <button
@@ -452,9 +458,19 @@ export function CallRow({
             )}
           </span>
         </span>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${OUTCOME_TONE[line.outcome] ?? OUTCOME_TONE.conversation}`}>
-          {say(t, { key: outcomeKey(line.outcome) })}
-        </span>
+        {notice === "unavailable" ? (
+          <span data-notice="unavailable" className={`max-w-[55%] rounded-xl px-2.5 py-1 text-start text-xs font-semibold leading-snug ${NOTICE_TONE}`}>
+            {tLogs("assistantUnavailable")}
+          </span>
+        ) : notice === "no_conversation" ? (
+          <span data-notice="no_conversation" className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${NOTICE_TONE}`}>
+            {t("noticeNoConversation")}
+          </span>
+        ) : (
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${OUTCOME_TONE[line.outcome] ?? OUTCOME_TONE.conversation}`}>
+            {say(t, { key: outcomeKey(line.outcome) })}
+          </span>
+        )}
         <svg
           aria-hidden
           viewBox="0 0 24 24"
@@ -469,7 +485,7 @@ export function CallRow({
         </svg>
       </button>
       <div id={panelId} hidden={!open} className="border-t border-[var(--color-border)] bg-[#fcfcfd] px-4 py-4">
-        {open && <CallDetailBody line={line} detail={detail} onRetry={onRetry} t={t} locale={locale} />}
+        {open && <CallDetailBody line={line} detail={detail} onRetry={onRetry} t={t} locale={locale} now={now} />}
       </div>
     </li>
   );
@@ -482,6 +498,7 @@ export function CallDetailBody({
   t,
   locale,
   moreOpen,
+  now,
 }: {
   line: CallLine;
   detail?: DetailState;
@@ -490,7 +507,11 @@ export function CallDetailBody({
   locale: string;
   /** For tests / shots: render "More details" open. */
   moreOpen?: boolean;
+  /** For tests: the reference "now" (is an empty summary still on its way?). */
+  now?: Date;
 }) {
+  // The voice-assistant line lives in ONE key (DashboardLogs), shared with the monitoring card.
+  const tLogs = useTranslations("DashboardLogs");
   if (!detail || detail.status === "loading") {
     return (
       <p role="status" className="text-sm text-[var(--color-muted-foreground)]">
@@ -518,17 +539,26 @@ export function CallDetailBody({
   const conv = conversationView(d);
   const toNumber = calledNumber(merged);
   const heading = "text-xs font-semibold uppercase tracking-wider text-[#475569]";
+  const slot = summarySlot(d, now ?? new Date());
 
   return (
     <div className="space-y-5">
       <div>
         <h3 className={heading}>{t("summaryTitle")}</h3>
-        {d.hasSummary && d.summary ? (
+        {slot === "summary" ? (
           <p dir={d.direction} className="mt-1.5 text-start text-sm leading-relaxed text-[var(--color-foreground)]">
             {d.summary}
           </p>
-        ) : (
+        ) : slot === "pending" ? (
           <p className="mt-1.5 text-sm italic text-[var(--color-muted-foreground)]">{t("summaryPending")}</p>
+        ) : (
+          <p data-summary-slot={slot} className="mt-1.5 text-sm text-[var(--color-muted-foreground)]">
+            {slot === "unavailable"
+              ? tLogs("assistantUnavailable")
+              : slot === "no_conversation"
+                ? t("summaryNoConversation")
+                : t("summaryMissing")}
+          </p>
         )}
       </div>
 
@@ -548,6 +578,8 @@ export function CallDetailBody({
         )}
       </div>
 
+      {/* The summary slot already says there was no conversation: no second line saying the same. */}
+      {slot === "no_conversation" && conv.kind === "none" ? null : (
       <div>
         <h3 className={heading}>{t("conversationTitle")}</h3>
         <div className="mt-2">
@@ -570,6 +602,7 @@ export function CallDetailBody({
           {conv.kind === "none" && <p className="text-sm text-[var(--color-muted-foreground)]">{t("noTranscript")}</p>}
         </div>
       </div>
+      )}
 
       {/* Level 2: only the number called (the duration is already on the line). */}
       {toNumber && (

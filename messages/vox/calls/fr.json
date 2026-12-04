@@ -78,6 +78,13 @@
       "transcript": "Transcription",
       "roleCaller": "Appelant",
       "roleAgent": "Tamara, à voix haute"
+    },
+    "notice": {
+      "unavailable": "L'assistant vocal a été momentanément indisponible.",
+      "noConversation": "Pas de résumé : aucune conversation enregistrée.",
+      "missing": "Résumé indisponible.",
+      "pending": "Résumé en cours…",
+      "listNoConversation": "Sans conversation"
     }
   }
 }

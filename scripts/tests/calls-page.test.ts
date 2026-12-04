@@ -268,9 +268,18 @@ test("the transcriptRaw fallback, and the bubbles", () => {
   assert.match(he, /<span class="sr-only">Tamara: <\/span>שלום, כאן תמרה/);
 });
 
-test("summary pending when there is no summary", () => {
+test("summary pending when there is no summary (a recent call with a conversation)", () => {
+  // An empty call or an old one says something else: scripts/tests/calls-outcome-lines.test.ts.
+  const data = detail({ hasTranscript: true, transcript: [{ role: "caller", text: "Bonjour" }] });
   const html = render("fr", (t) =>
-    createElement(CallDetailBody, { line: line(), detail: { status: "ready", data: detail() }, onRetry: () => {}, t, locale: "fr" }),
+    createElement(CallDetailBody, {
+      line: line(),
+      detail: { status: "ready", data },
+      onRetry: () => {},
+      t,
+      locale: "fr",
+      now: new Date(new Date(data.createdAt).getTime() + 30_000),
+    }),
   );
   assert.match(html, /Résumé en cours…/);
   assert.match(html, /Aucune action pendant cet appel\./);
@@ -377,7 +386,7 @@ test("the filter's words are the badges' words in fr / en / he", () => {
     const words = [...chips.matchAll(/role="radio"[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
     const badge = (o: CallOutcome) => {
       const row = render(l, (t) =>
-        createElement(CallRow, { line: line({ outcome: o }), open: false, onToggle: () => {}, onRetry: () => {}, t, locale: l }),
+        createElement(CallRow, { line: line({ outcome: o, hasTranscript: true }), open: false, onToggle: () => {}, onRetry: () => {}, t, locale: l }),
       );
       return row.match(/rounded-full px-2\.5 py-1[^"]*">([^<]*)</)![1];
     };
