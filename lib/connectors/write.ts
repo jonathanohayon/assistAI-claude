@@ -36,7 +36,7 @@ import { ownsConnect } from "@/lib/connect-ownership";
 import { ACCOUNT_PRODUCTS_PICK, entitlementOf, getCatalogueRow, loadProductTrials } from "@/lib/products";
 import { generateClientAgentSecret } from "@/lib/tools/client-agent-secret";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
-import { runClientAgentTest, type ClientAgentTestResult } from "@/lib/tools/client-agent-test";
+import { runClientAgentTest, type ConnectorAgentTestResult } from "@/lib/tools/client-agent-test";
 import { parseTools } from "@/lib/tools/store";
 import { WRONG_SITE } from "@/lib/site-offers";
 import { newResourceRefused } from "@/lib/sites-live";
@@ -522,7 +522,7 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
         converted = { id: targetId, phoneNumberId: legacy!.row.phoneNumberId };
       }
       const [row] = await tx
-        .select({ id: connectors.id, voiceConfig: connectors.voiceConfig })
+        .select({ id: connectors.id, voiceConfig: connectors.voiceConfig, mode: connectors.mode })
         .from(connectors)
         .where(and(eq(connectors.id, targetId), live(a.userId)))
         .limit(1);
@@ -531,6 +531,15 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (patch.name !== undefined) set.name = patch.name;
       if (patch.url !== undefined) set.url = patch.url;
       if (patch.mode !== undefined) set.mode = patch.mode;
+      // A NEW mode has a new time budget (voice 2 s, lead 2.5 s): the last
+      // test no longer says whether the agent answers in time, so it is
+      // cleared in this same write and the page asks for a test again. The
+      // same mode written again keeps it.
+      const testCleared = patch.mode !== undefined && patch.mode !== row!.mode;
+      if (testCleared) {
+        set.lastTestAt = null;
+        set.lastTestOk = null;
+      }
       if (patch.enabled !== undefined) set.enabled = patch.enabled;
       if (patch.voiceConfig !== undefined) {
         const voice = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
@@ -538,7 +547,11 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
         set.voiceConfig = voice;
       }
       if (secret) set.secret = sealForStorage(secret);
-      changed.push(...Object.keys(set).filter((k) => k !== "secret"), ...(secret ? ["secretRotated"] : []));
+      changed.push(
+        ...Object.keys(set).filter((k) => k !== "secret" && k !== "lastTestAt" && k !== "lastTestOk"),
+        ...(secret ? ["secretRotated"] : []),
+        ...(testCleared ? ["testCleared"] : []),
+      );
       if (!Object.keys(set).length) return;
       await tx.update(connectors).set({ ...set, updatedAt: new Date() }).where(eq(connectors.id, row!.id));
     });
@@ -642,7 +655,10 @@ const LANGUAGES = ["fr", "he", "en"];
  * the same request as the worker). Writes last_test_at / last_test_ok on the
  * row. The derived legacy card ("legacy") is tested READ-ONLY (nothing
  * written, no conversion): its url / secret from tools_config.
- * The connector's mode doesn't change the test request (one contract shape).
+ * The connector's mode doesn't change the test request (one contract shape)
+ * but sets its time budget (voice 2 s, lead 2.5 s: the worker's own, from
+ * lib/tools/client-agent-budgets.ts). The answer carries the mode, its
+ * budgetMs and the measured ms (on a failure too, when one was measured).
  */
 export async function testConnector(a: ConnectorActor, id: string, language: string | undefined): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
@@ -657,6 +673,7 @@ export async function testConnector(a: ConnectorActor, id: string, language: str
     language && LANGUAGES.includes(language) ? language : LANGUAGES.includes(cfg?.primaryLanguage ?? "") ? cfg!.primaryLanguage : "fr";
   let url: string;
   let stored: string | null;
+  let mode: string;
   if (id === LEGACY_CONNECTOR_ID) {
     // Once the account has ever had a row, there is no legacy card to test.
     const [{ n }] = await db.select({ n: count() }).from(connectors).where(anyRow(a.userId));
@@ -665,18 +682,20 @@ export async function testConnector(a: ConnectorActor, id: string, language: str
     if (!ca || !ca.enabled || !ca.url.trim()) return { ok: false, status: 404, body: { error: "not_found" } };
     url = ca.url;
     stored = ca.secret;
+    mode = ca.mode;
   } else {
     const [row] = await db
-      .select({ url: connectors.url, secret: connectors.secret })
+      .select({ url: connectors.url, secret: connectors.secret, mode: connectors.mode })
       .from(connectors)
       .where(and(eq(connectors.id, id), live(a.userId)))
       .limit(1);
     if (!row) return { ok: false, status: 404, body: { error: "not_found" } };
     url = row.url;
     stored = row.secret;
+    mode = row.mode;
   }
   // E1: the stored secret opened; unreadable = absent (reported).
-  const result: ClientAgentTestResult = await runClientAgentTest({ url, secret: openStoredSecret("client_agent", stored), language: lang });
+  const result: ConnectorAgentTestResult = await runClientAgentTest({ url, secret: openStoredSecret("client_agent", stored), language: lang, mode });
   let lastTestAt: string | null = null;
   if (id !== LEGACY_CONNECTOR_ID) {
     const at = new Date();
@@ -691,7 +710,8 @@ export async function testConnector(a: ConnectorActor, id: string, language: str
     event: "connector_tested",
     message: result.ok ? `Test connecteur OK (${result.ms} ms)` : `Test connecteur échoué (${result.reason})`,
     userId: a.userId,
-    metadata: { connectorId: id, ...(result.ok ? { ok: true, ms: result.ms } : { ok: false, reason: result.reason }) },
+    // One line: scripts/tests/connectors-write.test.ts checks every event's metadata (no secret, no url).
+    metadata: { connectorId: id, mode: result.mode, budgetMs: result.budgetMs, ...(result.ok ? { ok: true, ms: result.ms } : { ok: false, reason: result.reason, ...(result.ms !== undefined ? { ms: result.ms } : {}) }) },
   });
   return { ok: true, status: 200, body: { ...result, lastTestAt } };
 }
