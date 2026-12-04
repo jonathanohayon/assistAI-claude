@@ -437,7 +437,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       },
     });
     if (result.stage === "rollback" && !result.released) {
-      await alertReleaseFailed(claimId, "A connector number purchase was rolled back but its release failed.");
+      await alertReleaseFailed(claimId, result.purchased.phoneNumber, "A connector number purchase was rolled back but its release failed.");
     }
     return no(502, { error: "purchase_failed" });
   }

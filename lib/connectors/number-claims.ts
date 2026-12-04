@@ -29,7 +29,8 @@
 // Twilio SIP trunk), then the LiveKit allow-list removal, then the
 // phone_numbers row is deleted and the claim marked released. A failure
 // leaves the claim "releasing" (both provider steps are idempotent), raises
-// ONE admin alert naming the claim id only, and the cleanup
+// ONE admin alert naming the claim id and the number (admin-only; no account,
+// no e-mail, no name), and the cleanup
 // (app/api/cron/connector-numbers) retries it.
 
 import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
@@ -140,13 +141,24 @@ const releaseAlertKey = (claimId: string) => `connector_number_release_failed:${
  */
 export const RELEASE_ATTEMPTS_BEFORE_CRITICAL = 6;
 
-/** One admin alert naming the claim id ONLY (no number, no account, no SID). */
-export async function alertReleaseFailed(claimId: string, what: string, severity: "warning" | "critical" = "warning"): Promise<void> {
+/** The number as the release alerts name it (admin-only text). */
+const numberText = (e164: string | null | undefined) => (e164 ? `number ${e164}` : "number unknown");
+
+/**
+ * One admin alert naming the claim id and the NUMBER (E.164: admins release
+ * it by hand at the provider from it). No account id, no e-mail, no name, no SID.
+ */
+export async function alertReleaseFailed(
+  claimId: string,
+  e164: string | null,
+  what: string,
+  severity: "warning" | "critical" = "warning",
+): Promise<void> {
   try {
     await numberClaimDeps.alert({
       key: releaseAlertKey(claimId),
       subject: "Connector number: release failed",
-      body: `${what} Claim ${claimId}. The number may still be billed; the connector-numbers cleanup retries it.`,
+      body: `${what} Claim ${claimId}, ${numberText(e164)}. The number may still be billed; the connector-numbers cleanup retries it.`,
       dedupMs: 6 * HOUR_MS,
       severity,
     });
@@ -163,13 +175,15 @@ export async function alertReleaseFailed(claimId: string, what: string, severity
  */
 export async function noteFailedAttempt(claimId: string, what: string): Promise<number> {
   let attempts = 0;
+  let e164: string | null = null;
   try {
     const [r] = await db
       .update(connectorNumberClaims)
       .set({ releaseAttempts: sql`${connectorNumberClaims.releaseAttempts} + 1`, updatedAt: new Date() })
       .where(eq(connectorNumberClaims.id, claimId))
-      .returning({ n: connectorNumberClaims.releaseAttempts });
+      .returning({ n: connectorNumberClaims.releaseAttempts, e164: connectorNumberClaims.e164 });
     attempts = r?.n ?? 0;
+    e164 = r?.e164 ?? null;
   } catch {
     // The count is best effort; the alert below still goes out.
   }
@@ -186,9 +200,25 @@ export async function noteFailedAttempt(claimId: string, what: string): Promise<
       // Never fail the caller.
     }
   } else {
-    await alertReleaseFailed(claimId, what);
+    await alertReleaseFailed(claimId, e164, what);
   }
   return attempts;
+}
+
+/**
+ * Who a release event is logged for. events.user_id is a foreign key to
+ * users: once the account is deleted (its claims outlive it, the hourly
+ * cleanup retries their release) an insert with its id fails and logEvent
+ * swallows it, losing the audit row. So: the account still exists → its id
+ * (rows unchanged); gone → user_id null + accountId in the metadata.
+ */
+async function releaseEventOwner(userId: string): Promise<{ userId: string | null; meta: { accountId?: string } }> {
+  try {
+    const [u] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
+    return u ? { userId, meta: {} } : { userId: null, meta: { accountId: userId } };
+  } catch {
+    return { userId, meta: {} };
+  }
 }
 
 /**
@@ -207,13 +237,14 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     await provider.release(c.twilioSid);
     await provider.removeFromTrunk(c.e164);
   } catch (e) {
+    const owner = await releaseEventOwner(c.userId);
     await logEvent({
       source: "web",
       event: "connector_number_release_failed",
       message: "Libération d'un numéro de connecteur échouée (réessai par le nettoyage)",
       level: "error",
-      userId: c.userId,
-      metadata: { claimId: c.id, connectorId: claimConnectorId(c), error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
+      userId: owner.userId,
+      metadata: { claimId: c.id, ...owner.meta, connectorId: claimConnectorId(c), error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
     });
     await noteFailedAttempt(c.id, "A claimed connector number could not be released at the provider or removed from the LiveKit trunk.");
     return "failed";
@@ -235,12 +266,13 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
       .set({ status: "released", releasedAt: now, updatedAt: now })
       .where(and(eq(connectorNumberClaims.id, c.id), eq(connectorNumberClaims.status, "releasing")));
   });
+  const owner = await releaseEventOwner(c.userId);
   await logEvent({
     source: "web",
     event: "connector_number_released",
     message: "Numéro de connecteur libéré",
-    userId: c.userId,
-    metadata: { claimId: c.id, connectorId: claimConnectorId(c), provider: c.provider },
+    userId: owner.userId,
+    metadata: { claimId: c.id, ...owner.meta, connectorId: claimConnectorId(c), provider: c.provider },
   });
   // A claim queued by a trial's end (releaseAccountClaims "trial_ended"),
   // released now (at the pause, or LATE by the cleanup's retry): the
