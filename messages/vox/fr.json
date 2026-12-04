@@ -45,6 +45,7 @@
         "password": "Mot de passe",
         "newPassword": "Nouveau mot de passe",
         "passwordHelp": "{min} caractères au minimum.",
+        "passwordConfirmation": "Confirmez le mot de passe",
         "code": "Code reçu par e-mail",
         "codeHelp": "{digits} chiffres."
       },
@@ -59,8 +60,9 @@
         "forgot": "Mot de passe oublié ?",
         "noAccount": "Pas encore de compte ?",
         "signUpLink": "Créer un compte",
+        "googleHint": "Vous vous êtes inscrit avec Google ? Utilisez le bouton Google.",
         "errors": {
-          "credentials": "Adresse e-mail ou mot de passe incorrect. Si vous avez créé votre compte avec Google, utilisez « Continuer avec Google ».",
+          "credentials": "Adresse e-mail ou mot de passe incorrect.",
           "missing": "Saisissez votre adresse e-mail et votre mot de passe.",
           "rate_limited": "Réessayez dans quelques minutes.",
           "generic": "La connexion n'a pas abouti. Réessayez dans un instant."
@@ -80,10 +82,9 @@
         "pending": "Création…",
         "haveAccount": "Déjà un compte ?",
         "signInLink": "Se connecter",
+        "googleHint": "Avec Google, ni code ni mot de passe à choisir.",
         "errors": {
-          "invalid": "Saisissez une adresse e-mail valide et un mot de passe d'au moins {min} caractères.",
-          "exists": "Un compte existe déjà avec cette adresse. Connectez-vous, ou demandez un nouveau mot de passe si vous l'avez oublié.",
-          "exists_google": "Cette adresse est liée à un compte Google. Utilisez « Continuer avec Google ».",
+          "invalid": "Saisissez une adresse e-mail valide.",
           "rate_limited": "Trop de comptes créés depuis cette connexion. Réessayez dans une heure.",
           "generic": "La création du compte n'a pas abouti. Réessayez dans un instant."
         },
@@ -117,22 +118,28 @@
         }
       },
       "verify": {
-        "h1": "Vérifiez votre adresse",
-        "lede": "Nous avons envoyé un code à {email}.",
-        "ledeNoEmail": "Nous avons envoyé un code à l'adresse de votre compte.",
+        "h1": "Vérifiez votre boîte mail",
+        "lede": "Si cette adresse attend une vérification, un code à {digits} chiffres vient d'y être envoyé. Saisissez-le ci-dessous.",
         "submit": "Vérifier",
         "pending": "Vérification…",
-        "resend": "Renvoyer le code",
-        "resent": "Un nouveau code vous a été envoyé.",
-        "unavailable": "Nous ne pouvons pas envoyer de code pour le moment. Réessayez un peu plus tard.",
+        "resend": "Recevoir un nouveau code",
+        "resent": "Si un compte attend une vérification, un nouveau code a été envoyé. Réessayez plus tard sinon.",
+        "rateLimited": "Trop de demandes depuis cette connexion. Réessayez plus tard.",
         "expires": "Le code est valable {minutes} minutes. Pensez à vérifier vos indésirables.",
-        "errors": {
-          "bad_length": "Le code fait {digits} chiffres.",
-          "invalid_code": "Ce code n'est pas valide. Vérifiez-le, ou demandez-en un nouveau.",
-          "rate_limited": "Trop de tentatives. Réessayez plus tard.",
-          "cooldown": "Vous pourrez demander un nouveau code dans {seconds, plural, one {# seconde} other {# secondes}}.",
-          "generic": "La vérification n'a pas abouti. Réessayez dans un instant."
-        }
+        "invalid": "Ce code n'est pas valide ou a expiré. Vérifiez l'adresse et le code, ou demandez un nouveau code.",
+        "passwordH2": "Choisissez votre mot de passe",
+        "passwordLede": "Vous avez {minutes} minutes pour choisir votre mot de passe.",
+        "passwordSubmit": "Créer mon compte",
+        "passwordPending": "Création…",
+        "tooShort": "Le mot de passe doit faire au moins {min} caractères.",
+        "mismatch": "Les deux mots de passe ne sont pas identiques.",
+        "setupExpired": "Le délai est dépassé. Demandez un nouveau code.",
+        "retryLater": "Réessayez plus tard.",
+        "retrySoon": "Réessayez dans quelques minutes.",
+        "redirecting": "Mot de passe enregistré. Redirection…",
+        "haveAccount": "Vous avez déjà un compte ?",
+        "signInLink": "Se connecter",
+        "forgot": "Mot de passe oublié ?"
       }
     },
     "kit": {

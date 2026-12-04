@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { verifiedWriteGate } from "@/lib/api/auth-guards";
 import {
   generateAgentToken,
   getAgentTokenStatus,
@@ -35,6 +36,9 @@ export async function POST() {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Verified e-mail before any write (lib/api/verified-gate.ts).
+  const unverified = await verifiedWriteGate();
+  if (unverified) return unverified;
   const { token, createdAt, hint } = await generateAgentToken(session.user.id);
   await logEvent({
     source: "auth",
@@ -50,6 +54,9 @@ export async function DELETE() {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Verified e-mail before any write (lib/api/verified-gate.ts).
+  const unverified = await verifiedWriteGate();
+  if (unverified) return unverified;
   await revokeAgentToken(session.user.id);
   await logEvent({
     source: "auth",

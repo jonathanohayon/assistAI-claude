@@ -182,7 +182,7 @@ async function main() {
     // (it does automatically: the check is at read time) and add it here.
     const ROLES: Record<string, "writer" | "reader"> = {
       "app/api/dashboard/set-password/route.ts": "writer", // set / change (current password asked)
-      "lib/auth/google-sign-in.ts": "writer", // #457: Google link clears it on an unverified account
+      "lib/auth/google-sign-in.ts": "reader", // #457 / #536: the link clears it through signup-setup.ts verifyAccount (unverified only)
       "lib/auth/provision-tenant.ts": "writer", // INSERT of a new account (no older session)
       "lib/db/seed.ts": "writer", // dev seed: admin password reset
       "scripts/migrate.mjs": "writer", // startup: ADMIN_PASSWORD rotation of the admin
@@ -191,7 +191,9 @@ async function main() {
       "app/api/dashboard/me/route.ts": "reader", // SITE7: hasPassword boolean computed in SQL
       "app/vox-site/[locale]/compte/settings-source.ts": "reader", // V8: the same hasPassword boolean computed in SQL (the hash is never selected)
       "lib/verification-limits/signup.ts": "reader", // hashes for provisionTenant (insert)
-      "lib/verification-limits/deps.ts": "reader",
+      "lib/verification-limits/deps.ts": "writer", // #536: wipes a LEGACY password of an UNVERIFIED row at a sign-up reuse
+      "lib/auth/signup-setup.ts": "writer", // #536: the password step (setup consumed + password + verified, one transaction)
+      "lib/verification-limits/set-password.ts": "reader", // #536: hashes the chosen password for signup-setup.ts
       "lib/auth/credentials-authorize.ts": "reader",
       "lib/auth/credentials-deps.ts": "reader",
       "lib/auth/session-jwt-deps.ts": "reader",

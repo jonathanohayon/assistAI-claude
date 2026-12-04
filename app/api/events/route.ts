@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { alertAdmins } from "@/lib/alerts";
 import { EVENT_ALERTS } from "@/lib/monitoring-rules";
-import { logEvent, type LogLevel, type LogSource } from "@/lib/logger";
+import { logEvent, resolveEventUserId, type LogLevel, type LogSource } from "@/lib/logger";
+import { alertProviderRefused, PROVIDER_REFUSED_EVENT } from "@/lib/provider-refused-alert";
 
 // Internal POST endpoint for the LiveKit agent worker (or any other service)
 // to push events into the centralized log. Gated by INTERNAL_SECRET.
@@ -41,6 +42,15 @@ export async function POST(req: NextRequest) {
     userId: body.userId ?? null,
     metadata: body.metadata,
   });
+
+  // A realtime provider refused the worker's key (xAI incident 04/12): one
+  // critical alert per provider per hour. Never throws (fail-open).
+  if (body.event === PROVIDER_REFUSED_EVENT) {
+    await alertProviderRefused({
+      metadata: body.metadata,
+      accountId: await resolveEventUserId({ userId: body.userId ?? null, metadata: body.metadata }).catch(() => null),
+    });
+  }
 
   // Worker events that mean calls are failing (lib/monitoring-rules EVENT_ALERTS):
   // alert at once, deduped per event + code, quiet hours for warnings.

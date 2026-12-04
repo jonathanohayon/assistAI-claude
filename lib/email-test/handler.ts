@@ -17,6 +17,8 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
+
 import type { LogEvent } from "@/lib/logger";
 import {
   isWellFormedEmail,
@@ -47,7 +49,7 @@ export interface EmailTestSendResult {
 
 export interface EmailTestDeps {
   /** Session + admin scoping (resolveTargetUserId). */
-  resolveTarget(req: NextRequest): Promise<{ userId: string } | { unauthorized: true } | { forbidden: true }>;
+  resolveTarget(req: NextRequest): Promise<{ userId: string } | { unauthorized: true } | { unverified: true } | { forbidden: true }>;
   loadAccount(userId: string): Promise<EmailTestAccount | null>;
   /** Counts the attempt for this account (consumeRateLimit, bucket "email_test"). */
   claim(userId: string): Promise<RateLimitResult>;
@@ -73,6 +75,7 @@ const fail = (error: EmailTestError, status: number, scope?: RateScope, retryAft
 export async function handleEmailTest(req: NextRequest, deps: EmailTestDeps): Promise<NextResponse> {
   const target = await deps.resolveTarget(req);
   if ("unauthorized" in target) return fail("unauthorized", 401);
+  if ("unverified" in target) return unverifiedRefusal();
   if ("forbidden" in target) return fail("forbidden", 403);
   const userId = target.userId;
   // A tenant never triggers an email from the supplier's default sender.

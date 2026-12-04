@@ -105,7 +105,7 @@ async function main() {
   const cfgOf = async (uid: string) => (await db.select().from(agentConfigs).where(eq(agentConfigs.userId, uid)).limit(1))[0];
   const dashChoice = async (uid: string) => {
     asOwner(uid);
-    const res = await dashConfig.GET();
+    const res = await dashConfig.GET(new Request("http://test.local/api/dashboard/config"));
     assert.equal(res.status, 200);
     return ((await res.json()) as { voiceChoice: Choice }).voiceChoice;
   };

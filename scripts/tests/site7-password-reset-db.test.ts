@@ -224,6 +224,38 @@ async function main() {
     console.log("ok: Google-only account: first password through reset; older session refused");
   }
 
+  // ── 5b. Neutral sign-up: a completed reset marks the account VERIFIED ──
+  {
+    const UNV = "00000000-0000-4000-8000-00000000f0a1";
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site, locale) VALUES
+      (${UNV}, 'vox-unverified@example.com', ${hashP}, 'user', false, 'vox', 'fr')`);
+    await request("vox", "vox-unverified@example.com");
+    assert.equal(sent.at(-1)!.to, "vox-unverified@example.com");
+    assert.equal((await confirm("vox", { token: lastToken(), newPassword: Q })).status, 200);
+    const [u] = await rows(sql`SELECT email_verified FROM users WHERE id = ${UNV}`);
+    assert.equal(u.email_verified, true, "the link proved the inbox: verified");
+
+    // An already verified row: the reset changes the password hash and NOTHING else.
+    const rowBut = async (id: string) =>
+      JSON.stringify((await rows(sql`SELECT to_jsonb(u) - 'password_hash' AS r FROM users u WHERE id = ${id}`))[0].r);
+    const VER = "00000000-0000-4000-8000-00000000f0a3";
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site, locale, display_name) VALUES
+      (${VER}, 'vox-verified-reset@example.com', ${hashP}, 'user', true, 'vox', 'en', 'Mock Verified Co')`);
+    const before = await rowBut(VER);
+    const hashBefore = await hashOf(VER);
+    await request("vox", "vox-verified-reset@example.com");
+    assert.equal((await confirm("vox", { token: lastToken(), newPassword: "mock-other-pass-7" })).status, 200);
+    assert.notEqual(await hashOf(VER), hashBefore, "the password changed");
+    assert.equal(await rowBut(VER), before, "every other column of a verified row is unchanged");
+    // A refused confirm (bad token) does not verify anyone.
+    const UNV2 = "00000000-0000-4000-8000-00000000f0a2";
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, site, locale) VALUES
+      (${UNV2}, 'vox-unverified-2@example.com', ${hashP}, 'user', false, 'vox', 'fr')`);
+    assert.deepEqual(await confirm("vox", { token: "C".repeat(43), newPassword: Q }), { status: 400, body: { ok: false, error: "invalid_token" } });
+    assert.equal((await rows(sql`SELECT email_verified FROM users WHERE id = ${UNV2}`))[0].email_verified, false);
+    console.log("ok: a completed reset marks the row verified; on a verified row it changes the password only; a refused one verifies nobody");
+  }
+
   // ── 6. Single use under concurrency ───────────────────────────────────
   {
     await request("vox", "vox-owner@example.com", { noLimits: true });
@@ -260,9 +292,9 @@ async function main() {
   // ── 8. GET /api/dashboard/me: the session's own account ───────────────
   {
     g.__campgateSession = null;
-    assert.equal((await me())!.status, 401, "signed out");
+    assert.equal((await me(new Request("http://test.local/api/dashboard/me")))!.status, 401, "signed out");
     g.__campgateSession = { user: { id: VOX } };
-    const res = (await me())!;
+    const res = (await me(new Request("http://test.local/api/dashboard/me")))!;
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("cache-control"), "no-store");
     const body = (await res.json()) as Record<string, unknown>;
@@ -283,10 +315,10 @@ async function main() {
     // A Google-only account reads hasPassword false.
     await db.execute(sql`UPDATE users SET password_hash = '' WHERE id = ${OTHER}`);
     g.__campgateSession = { user: { id: OTHER } };
-    assert.equal(((await (await me())!.json()) as { hasPassword: boolean }).hasPassword, false);
+    assert.equal(((await (await me(new Request("http://test.local/api/dashboard/me")))!.json()) as { hasPassword: boolean }).hasPassword, false);
     // An account that no longer exists.
     g.__campgateSession = { user: { id: id(0x7ff) } };
-    assert.equal((await me())!.status, 404);
+    assert.equal((await me(new Request("http://test.local/api/dashboard/me")))!.status, 404);
     g.__campgateSession = null;
     console.log("ok: GET /api/dashboard/me: own account only, documented keys, never the hash; 401 / 404");
   }

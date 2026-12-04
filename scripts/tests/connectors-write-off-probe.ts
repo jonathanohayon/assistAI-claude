@@ -31,6 +31,9 @@ async function main() {
   const collection = await import("../../app/api/dashboard/connectors/route");
   const item = await import("../../app/api/dashboard/connectors/[id]/route");
   const testRoute = await import("../../app/api/dashboard/connectors/[id]/test/route");
+  // Declared test data: the mission seed's accounts are verified (the verified
+  // gate, lib/api/verified-gate.ts, is scripts/tests/verified-gate-routes.test.ts's subject).
+  await db.execute(sql`UPDATE users SET email_verified = true`);
   const res = (await db.execute(sql`SELECT u.id AS uid, p.id AS pid FROM users u LEFT JOIN phone_numbers p ON p.user_id = u.id WHERE u.id <> ${ADMIN} ORDER BY u.id`)) as unknown as Array<{ uid: string; pid: string | null }>;
   const fake = "00000000-0000-4000-8000-000000000c01";
   let calls = 0;

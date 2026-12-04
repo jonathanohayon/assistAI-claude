@@ -96,10 +96,12 @@ async function main() {
 
   // ── 3. The handlers with a vox sender unset ───────────────────────────
   const { signupWithEmail } = await import("../../lib/verification-limits/signup");
-  const { handleResendVerification } = await import("../../lib/verification-limits/resend");
+  const { handleResendCode } = await import("../../lib/verification-limits/resend");
+  const headers = new Headers({ "x-real-ip": "203.0.113.7" });
   const { handleResetRequest } = await import("../../lib/password-reset/request");
   const calls: string[] = [];
-  const signupDeps = (site: Site, existing: { passwordHash: string } | null = null) => ({
+  type Existing = { id: string; passwordHash: string; emailVerified: boolean; locale: string | null };
+  const signupDeps = (site: Site, existing: Existing | null = null) => ({
     consume: async () => {
       calls.push("consume");
       return { ok: true as const };
@@ -109,29 +111,33 @@ async function main() {
       calls.push("findUser");
       return existing;
     },
-    hashPassword: async () => {
-      calls.push("hash");
-      return "mock-hash";
-    },
     provision: async () => {
       calls.push("provision");
       return { id: "00000000-0000-4000-8000-0000000000e1" };
     },
-    createCode: async () => {
+    createCode: async (_userId: string, o?: { gate?: () => Promise<boolean> }) => {
+      if (o?.gate && !(await o.gate())) return { ok: false, reason: "capped" };
       calls.push("createCode");
-      return { ok: true, code: "1234" };
+      return { ok: true, code: "123456" };
     },
     send: async () => {
       calls.push("send");
       return { ok: true };
     },
+    sendOwnerNotice: async () => {
+      calls.push("notice");
+      return { ok: true };
+    },
     log: async () => {},
+    defer: () => false,
+    env: { AUTH_SECRET: "mock-secret" },
   });
+  const verifiedAccount: Existing = { id: "00000000-0000-4000-8000-0000000000e9", passwordHash: "x", emailVerified: true, locale: "fr" };
   const input = { email: "visitor@example.com", password: "mock-password-123", locale: "fr", ip: "203.0.113.7" };
   {
     calls.length = 0;
     assert.deepEqual(await signupWithEmail(input, signupDeps("vox")), { ok: false, error: "signup_unavailable" });
-    assert.deepEqual(calls, ["consume", "findUser"], "vox unset: no hash, no account, no code, no e-mail");
+    assert.deepEqual(calls, ["consume"], "vox unset: no lookup, no hash, no account, no code, no e-mail");
     assert.equal(alerts.length, 1);
     const [a] = alerts;
     assert.match(a.key, /^signup_sender_missing:vox:\d{4}-\d{2}-\d{2}$/);
@@ -147,23 +153,29 @@ async function main() {
     assert.ok(alerts[0].body.startsWith("leads sign-up attempted but EMAIL_FROM_LEADS is unset"));
     assert.match(alerts[0].key, /^signup_sender_missing:leads:/);
     delete process.env.SITES_LIVE;
-    // An existing account keeps its answer (the check comes after the lookup).
-    alerts.length = 0;
-    assert.deepEqual(await signupWithEmail(input, signupDeps("vox", { passwordHash: "x" })), { ok: false, error: "exists" });
-    assert.deepEqual(await signupWithEmail(input, signupDeps("vox", { passwordHash: "" })), { ok: false, error: "exists_google" });
-    assert.equal(alerts.length, 0, "no alert for an existing account");
+    // Neutral sign-up: the check comes BEFORE the lookup, so an existing
+    // account gets the SAME answer as a new address, and no owner notice.
+    for (const existing of [verifiedAccount, { ...verifiedAccount, passwordHash: "" }]) {
+      calls.length = 0;
+      assert.deepEqual(await signupWithEmail(input, signupDeps("vox", existing)), { ok: false, error: "signup_unavailable" });
+      assert.deepEqual(calls, ["consume"], "existing: no lookup, no notice");
+    }
     // Reception: as today.
     calls.length = 0;
     assert.equal((await signupWithEmail(input, signupDeps("reception"))).ok, true);
-    assert.deepEqual(calls, ["consume", "findUser", "hash", "provision", "createCode", "send"]);
+    assert.deepEqual(calls, ["consume", "findUser", "provision", "consume", "createCode", "send"]);
     // The sender set: vox signs up as today.
     process.env.EMAIL_FROM_VOX = VOX_FROM;
     calls.length = 0;
     assert.equal((await signupWithEmail(input, signupDeps("vox"))).ok, true);
-    assert.deepEqual(calls, ["consume", "findUser", "hash", "provision", "createCode", "send"]);
+    assert.deepEqual(calls, ["consume", "findUser", "provision", "consume", "createCode", "send"]);
+    // An existing verified vox account with the sender set: the owner notice.
+    calls.length = 0;
+    assert.equal((await signupWithEmail(input, signupDeps("vox", verifiedAccount))).ok, true);
+    assert.deepEqual(calls, ["consume", "findUser", "consume", "notice"]);
     delete process.env.EMAIL_FROM_VOX;
-    assert.equal(alerts.length, 0);
-    console.log("ok: 3a. e-mail sign-up, vox unset → signup_unavailable before any write; one warning alert (key per site+day, names the env var, no visitor data); exists kept; reception + vox-with-sender as today");
+    alerts.length = 0;
+    console.log("ok: 3a. e-mail sign-up, vox unset → signup_unavailable before the lookup (new = existing); one warning alert (key per site+day, names the env var, no visitor data); reception + vox-with-sender: code / owner notice");
   }
   {
     const resendDeps = (site: Site) => ({
@@ -176,9 +188,10 @@ async function main() {
         calls.push("findUser");
         return { id: "00000000-0000-4000-8000-0000000000e2", emailVerified: false, locale: "fr" };
       },
-      createCode: async () => {
+      createCode: async (_userId: string, o?: { gate?: () => Promise<boolean> }) => {
+        if (o?.gate && !(await o.gate())) return { ok: false, reason: "capped" };
         calls.push("createCode");
-        return { ok: true, code: "1234" };
+        return { ok: true, code: "123456" };
       },
       send: async () => {
         calls.push("send");
@@ -186,18 +199,19 @@ async function main() {
       },
       log: async () => {},
       defer: () => false,
+      env: { AUTH_SECRET: "mock-secret" },
     });
     calls.length = 0;
     alerts.length = 0;
     const neutral = { status: 200, body: { ok: true } };
-    assert.deepEqual(await handleResendVerification({ email: "visitor@example.com" }, resendDeps("vox")), neutral);
+    assert.deepEqual(await handleResendCode({ body: { email: "visitor@example.com" }, headers }, resendDeps("vox")), neutral);
     assert.equal(calls.length, 0, "vox unset: no cooldown / limiter slot, no lookup, no code, nothing sent");
     assert.equal(alerts.length, 1);
     assert.ok(alerts[0].key.startsWith("signup_sender_missing:vox:"), "the sign-up's key");
-    assert.deepEqual(await handleResendVerification({ email: "visitor@example.com" }, resendDeps("reception")), neutral);
-    assert.deepEqual(calls, ["consume", "consume", "consume", "findUser", "createCode", "send"], "reception as today");
+    assert.deepEqual(await handleResendCode({ body: { email: "visitor@example.com" }, headers }, resendDeps("reception")), neutral);
+    assert.deepEqual(calls, ["consume", "findUser", "consume", "consume", "consume", "createCode", "send"], "reception: per-IP, lookup, then (deferred) the cooldown, the ceiling, the daily cap, the code, the send");
     calls.length = 0;
-    assert.deepEqual((await handleResendVerification({ email: "nope" }, resendDeps("vox"))).body, { ok: false, error: "invalid_email" }, "400 unchanged");
+    assert.deepEqual((await handleResendCode({ body: { email: "nope" }, headers }, resendDeps("vox"))).body, { ok: true }, "always 200");
     console.log("ok: 3b. resend, vox unset → the neutral 200 { ok: true }, nothing counted / looked up / created / sent; reception as today");
   }
   {
@@ -244,8 +258,6 @@ async function main() {
     let to = "";
     await emailSignupAction(new FormData(), { locale: "fr", ip: "203.0.113.9" }, {
       signup: async () => ({ ok: false, error: "signup_unavailable" }),
-      signIn: async () => assert.fail("no sign-in"),
-      authErrorType: () => null,
       redirect: ((u: string) => {
         to = u;
         throw new Error("redirected");

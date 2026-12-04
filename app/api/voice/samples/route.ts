@@ -15,8 +15,8 @@ import { availableSampleKeys } from "@/lib/voice/samples-store";
 // Tenants see the styles they can pick (just "warm" until V6 is heard).
 // No supplier name in the tenant JSON or the URLs. Admins also get
 // `admin.engines.{openai,gemini,xai}: { keySet, env, ready, total, orphaned, unrenderable }`.
-export async function GET() {
-  const guard = await requireSession();
+export async function GET(req: Request) {
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
   const isAdmin = await sessionIsAdmin();
   const all = await availableSampleKeys();

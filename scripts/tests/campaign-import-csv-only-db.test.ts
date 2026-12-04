@@ -43,13 +43,13 @@ async function main() {
 
   await exec(sql`DELETE FROM users`);
   for (const [locale, uid] of Object.entries(ACCOUNTS)) {
-    await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, locale)
-      VALUES (${uid}, ${`admin-${locale}@example.test`}, 'x', 'admin', 'essential', ${locale})`);
+    await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, locale, email_verified)
+      VALUES (${uid}, ${`admin-${locale}@example.test`}, 'x', 'admin', 'essential', ${locale}, true)`);
     await exec(sql`INSERT INTO campaigns (id, user_id, name, status, from_number)
       VALUES (${uid}, ${uid}, 'Mock campaign', 'draft', '+15550100001')`);
   }
-  await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, locale)
-    VALUES (${TENANT_HE}, 'tenant-he@example.test', 'x', 'user', 'global', 'he')`);
+  await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, locale, email_verified)
+    VALUES (${TENANT_HE}, 'tenant-he@example.test', 'x', 'user', 'global', 'he', true)`);
   await exec(sql`INSERT INTO campaigns (id, user_id, name, status, from_number)
     VALUES (${TENANT_HE}, ${TENANT_HE}, 'Mock campaign', 'draft', '+15550100002')`);
 

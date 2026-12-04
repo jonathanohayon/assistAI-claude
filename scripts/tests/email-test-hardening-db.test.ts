@@ -37,9 +37,9 @@ async function main() {
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM app_settings WHERE key = ${EMAIL_TEST_LEDGER_SETTING}`);
   await exec(sql`DELETE FROM users`);
-  await exec(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${ADMIN}, 'admin@example.com', 'x', 'admin')`);
+  await exec(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'admin@example.com', 'x', 'admin', true)`);
   for (let n = 1; n <= 13; n++) {
-    await exec(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${id(n)}, ${`tenant-${n}@example.com`}, 'x', 'user')`);
+    await exec(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${id(n)}, ${`tenant-${n}@example.com`}, 'x', 'user', true)`);
   }
   // Saved recap addresses (agent_configs.owner_recap_email), switch OFF on purpose:
   // a test may go to a saved address before it is switched on.

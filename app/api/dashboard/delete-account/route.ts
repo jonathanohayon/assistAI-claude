@@ -23,7 +23,7 @@ import { fullyDeleteUser } from "@/lib/release-user";
 //   - Admin ne peut pas se self-delete via ce endpoint (would lock out
 //     l'instance — passer par l'autre admin si plusieurs)
 export async function POST(req: NextRequest) {
-  const guard = await requireSession();
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   const parsed = await parseJsonBody<{ confirmEmail?: string }>(req);

@@ -86,10 +86,10 @@ async function main() {
   await db.execute(sql`DELETE FROM users`); // cascades to campaigns, contacts, numbers
   // Park any seeded running campaign so the dispatcher only sees ours.
   await db.execute(sql`UPDATE campaigns SET status = 'paused' WHERE status = 'running'`);
-  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan) VALUES
-    (${ADMIN}, 'admin@example.test', 'x', 'admin', 'essential'),
-    (${A}, 'a@example.test', 'x', 'user', 'premium'),
-    (${B}, 'b@example.test', 'x', 'user', 'premium')`);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, email_verified) VALUES
+    (${ADMIN}, 'admin@example.test', 'x', 'admin', 'essential', true),
+    (${A}, 'a@example.test', 'x', 'user', 'premium', true),
+    (${B}, 'b@example.test', 'x', 'user', 'premium', true)`);
   await db.execute(sql`INSERT INTO phone_numbers (user_id, phone_number, created_at) VALUES
     (${ADMIN}, ${N.admin}, now()),
     (${A}, ${N.aOldest}, now() - interval '10 days'),

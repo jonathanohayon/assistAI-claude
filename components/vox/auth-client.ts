@@ -127,50 +127,6 @@ export function forgotOutcome(status: number, body: Record<string, unknown>): Fo
   return "generic";
 }
 
-// ── E-mail verification (the 4-digit code of the sign-up) ────────────────────
-
-export type VerifyOutcome = "ok" | "invalid_code" | "rate_limited" | "generic";
-
-export async function verifyCode(email: string, code: string, deps: { fetch: VoxFetch }): Promise<VerifyOutcome> {
-  try {
-    const res = await deps.fetch("/api/auth/verify-email", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, code }),
-    });
-    const body = await readJson(res);
-    if (res.ok && body.ok === true) return "ok";
-    if (res.status === 429 || body.error === "rate_limited") return "rate_limited";
-    if (body.error === "invalid_code") return "invalid_code";
-    return "generic";
-  } catch {
-    return "generic";
-  }
-}
-
-// "unavailable": the code was not sent (a refused / unconfigured sender, a
-// 503, any non-ok answer, the network): a calm "try a little later", never
-// an error, never an automatic retry.
-export type ResendOutcome = { kind: "sent" } | { kind: "cooldown"; seconds: number } | { kind: "rate_limited" } | { kind: "unavailable" };
-
-export async function resendCode(email: string, deps: { fetch: VoxFetch }): Promise<ResendOutcome> {
-  try {
-    const res = await deps.fetch("/api/auth/resend-verification", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const body = await readJson(res);
-    if (res.ok && body.ok === true) return { kind: "sent" };
-    if (body.error === "cooldown") {
-      const s = Number(body.cooldownSeconds);
-      return { kind: "cooldown", seconds: Number.isFinite(s) && s > 0 ? Math.ceil(s) : 60 };
-    }
-    if (res.status === 429 || body.error === "rate_limited") return { kind: "rate_limited" };
-    return { kind: "unavailable" };
-  } catch {
-    return { kind: "unavailable" };
-  }
-}
+// ── E-mail verification ──────────────────────────────────────────────────────
+// Neutral sign-up (VP): the code page's calls are shared by every site:
+// lib/auth/signup-code-client.ts (verifySignupCode, resendSignupCode).

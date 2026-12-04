@@ -2,6 +2,7 @@ import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { calls, campaignCalls, paymentOrders, users } from "@/lib/db/schema";
 import { currencyForLocale } from "@/lib/hyp";
@@ -38,6 +39,9 @@ export async function GET(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if ("unverified" in r) {
+    return unverifiedRefusal();
   }
   if ("forbidden" in r) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

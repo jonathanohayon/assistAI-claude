@@ -15,7 +15,7 @@ import { syncTenantCalendarToSheet } from "@/lib/sync-tenant";
 export async function POST(req: NextRequest) {
   // requireSession + resolveScopeUserId (et pas resolveTargetUserId) : on a
   // besoin de l'userId de session pour tracer `triggeredBy` dans le log.
-  const guard = await requireSession();
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
   const scope = await resolveScopeUserId({
     sessionUserId: guard.userId,
