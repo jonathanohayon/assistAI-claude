@@ -1079,8 +1079,8 @@
     white-space: normal;
     width: 38%;
     font-family: var(--vx-font-text);
-    font-size: 0.875rem;
-    line-height: 1.5;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body);
   }
   .vx-spec__fixed {
     color: var(--vx-danger);
@@ -2885,7 +2885,7 @@
     max-width: 56rem;
   }
   .vx-settings .vx-panel {
-    background: var(--vx-white);
+    background: var(--vx-surface-raised);
   }
   .vx-settings__stack {
     display: grid;
@@ -2913,6 +2913,6 @@
   }
   .vx-settings__langs .vx-lnk[aria-current] {
     text-decoration: none;
-    color: var(--vx-ink);
+    color: var(--vx-on-surface);
   }
 }
