@@ -50,7 +50,15 @@ async function main() {
       const page = await listCalls({ userId, period: p, limit, cursor: rawCursor ? decodeCursor(rawCursor) : null });
       pages++;
       assert.deepEqual(Object.keys(page), LIST_KEYS, `${label}: page ${pages} keys (no outcome / connectorId without a filter)`);
-      for (const it of page.items) assert.deepEqual(Object.keys(it), ITEM_KEYS, `${label}: page ${pages} row keys`);
+      for (const it of page.items) {
+        // An empty call (no transcript, no summary) also carries `emptyReason`,
+        // right after `direction`; every other row keeps exactly ITEM_KEYS.
+        const row = it as { hasTranscript: boolean; hasSummary: boolean; emptyReason?: string };
+        const empty = !row.hasTranscript && !row.hasSummary;
+        const want = empty ? [...ITEM_KEYS.slice(0, 10), "emptyReason", ...ITEM_KEYS.slice(10)] : ITEM_KEYS;
+        assert.deepEqual(Object.keys(it), want, `${label}: page ${pages} row keys`);
+        if (empty) assert.equal(row.emptyReason, "no_conversation", `${label}: page ${pages} empty row's reason`);
+      }
       assert.deepEqual(page.figures, whole.figures, `${label}: page ${pages} figures = the period's`);
       assert.deepEqual(page.period, whole.period, `${label}: page ${pages} period`);
       assert.equal(page.accountLanguage, whole.accountLanguage, `${label}: page ${pages} language`);

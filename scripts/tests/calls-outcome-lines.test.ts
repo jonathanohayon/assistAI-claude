@@ -36,6 +36,12 @@ import {
   voxList,
 } from "./lib/call-outcome-render";
 
+// The byte-identical fixture (null-main.json) was captured in Asia/Jerusalem
+// and the rows print the call's local time: pin that zone so the comparison
+// holds under any TZ the suite runs in (npm test runs in Jerusalem AND UTC).
+// Node applies a TZ assignment at once; nothing renders before this line.
+process.env.TZ = "Asia/Jerusalem";
+
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 const messages = (l: string) => JSON.parse(read(`messages/${l}.json`));
