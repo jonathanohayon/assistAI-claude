@@ -78,6 +78,14 @@
       "transcript": "Transcript",
       "roleCaller": "Caller",
       "roleAgent": "Tamara, out loud"
+    },
+    "notice": {
+      "unavailable": "The voice assistant was temporarily unavailable.",
+      "noConversation": "No summary: no conversation was recorded.",
+      "missing": "Summary unavailable.",
+      "pending": "Summary on its way…",
+      "listUnavailable": "Assistant unavailable",
+      "listNoConversation": "No conversation"
     }
   }
 }

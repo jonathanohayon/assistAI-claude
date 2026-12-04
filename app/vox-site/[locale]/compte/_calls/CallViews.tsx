@@ -19,6 +19,7 @@ import type { VoxLocale } from "@/components/vox/locales";
 import { voxCallHref, voxCallsHref, voxHref } from "@/components/vox/routes";
 import { SpecTable } from "@/components/vox/SpecTable";
 import type { CallDetailResponse, CallLine, CallListItem, CallListResponse } from "@/lib/calls/contract";
+import { lineNotice, summarySlot } from "@/lib/calls/summary-slot";
 import { formatPhone } from "@/lib/format-phone";
 
 import type { VoxCallsT } from "./copy";
@@ -151,6 +152,7 @@ function durationOf(line: CallLine, t: VoxCallsT): ReactNode {
 
 function Row({ item, locale, names, t }: { item: CallListItem; locale: VoxLocale; names: Map<string, string>; t: VoxCallsT }) {
   const f = listFigures(item.responseSummary, locale);
+  const notice = lineNotice(item);
   return (
     <tr data-call={item.id} data-measured={f ? "yes" : "no"}>
       <th scope="row" data-label={t("list.when")}>
@@ -162,7 +164,16 @@ function Row({ item, locale, names, t }: { item: CallListItem; locale: VoxLocale
       <td data-label={t("list.agent")}>{agentOf(item, names, t)}</td>
       <td data-label={t("list.duration")}>{durationOf(item, t)}</td>
       <td data-label={t("list.reply")} className="vx-log__reply">
-        {f ? <Pair pair={f.reply} t={t} notes={f.notes} method={false} /> : <Fig value={null} t={t} />}
+        {notice ? (
+          // Why there is no figure, in words (calm: information, not an alert).
+          <span className="vx-calls__none" data-notice={notice}>
+            {notice === "unavailable" ? t("notice.listUnavailable") : t("notice.listNoConversation")}
+          </span>
+        ) : f ? (
+          <Pair pair={f.reply} t={t} notes={f.notes} method={false} />
+        ) : (
+          <Fig value={null} t={t} />
+        )}
       </td>
     </tr>
   );
@@ -285,18 +296,29 @@ function TurnRow({ turn, t }: { turn: NonNullable<ReturnType<typeof detailFigure
   );
 }
 
+const SLOT_KEY = {
+  unavailable: "notice.unavailable",
+  no_conversation: "notice.noConversation",
+  missing: "notice.missing",
+  pending: "notice.pending",
+} as const;
+
 export function CallDetail({
   call,
   locale,
   names,
   t,
+  now = new Date(),
 }: {
   call: CallDetailResponse;
   locale: VoxLocale;
   names: Map<string, string>;
   t: VoxCallsT;
+  /** The reference "now" (is an empty summary still on its way?); tests pass a fixed one. */
+  now?: Date;
 }) {
   const f = detailFigures(call.responseTimes, locale);
+  const slot = summarySlot(call, now);
   return (
     <div className="vx-account vx-calls" data-call={call.id} data-measured={f ? "yes" : "no"}>
       <SpecTable
@@ -387,16 +409,21 @@ export function CallDetail({
         </section>
       ) : null}
 
-      {call.summary ? (
-        <section className="vx-calls__block" aria-labelledby="vx-calls-summary">
-          <h2 id="vx-calls-summary" className="vx-account__title">
-            {t("detail.summary")}
-          </h2>
+      {/* Always a summary block: the summary, or in words why there is none (never a near-empty page). */}
+      <section className="vx-calls__block" aria-labelledby="vx-calls-summary">
+        <h2 id="vx-calls-summary" className="vx-account__title">
+          {t("detail.summary")}
+        </h2>
+        {slot === "summary" ? (
           <p className="vx-calls__text" dir={call.direction}>
             {call.summary}
           </p>
-        </section>
-      ) : null}
+        ) : (
+          <p className="vx-note" data-summary-slot={slot}>
+            {t(SLOT_KEY[slot])}
+          </p>
+        )}
+      </section>
 
       {call.transcript.length > 0 ? (
         <section className="vx-calls__block" aria-labelledby="vx-calls-transcript">

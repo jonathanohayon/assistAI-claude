@@ -46,7 +46,7 @@ export async function renderCallsPage(locale: string, sp: SP, deps: VoxCallsDeps
   );
 }
 
-export async function renderCallPage(locale: string, id: string, deps: VoxCallsDeps) {
+export async function renderCallPage(locale: string, id: string, deps: VoxCallsDeps, now = new Date()) {
   const l = await requireVox(locale);
   const t = voxCallsT(l);
   const { userId, names } = await account(l, deps);
@@ -61,7 +61,7 @@ export async function renderCallPage(locale: string, id: string, deps: VoxCallsD
       <PageHead label={voxT(l)("account.rail")} title={t("detail.h1", { when: voxDate(call.createdAt, l) })} />
       <AccountNav locale={l} current="calls" />
       <div className="vx-wrap vx-account__wrap">
-        <CallDetail call={call} locale={l} names={names} t={t} />
+        <CallDetail call={call} locale={l} names={names} t={t} now={now} />
       </div>
     </>
   );
