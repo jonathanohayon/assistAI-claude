@@ -1,0 +1,105 @@
+// The 9 sign-up e-mails the VP reads before #536 ships, rendered by the REAL
+// lib/email.ts functions over scripts/tests/lib/email-render-harness.ts
+// (Resend faked: nothing is sent; next-intl over messages/*.json), with MOCK
+// env only: example hosts / senders, mock addresses, the mock code 123456.
+// Used by scripts/render-signup-emails.ts (writes them for reading) and by
+// scripts/tests/signup-email-brand-isolation.test.ts (checks them).
+// The caller imports email-render-harness FIRST.
+import { sentEmails, type SentEmail } from "./email-fake-resend";
+
+import type { Site } from "../../../lib/sites";
+
+/** Mock hosts: reception and vox on DIFFERENT hosts. */
+export const MOCK_HOSTS = { reception: "app.example.test", vox: "vox.example.test", leads: "leads.example.test" } as const;
+export const MOCK_ENV: Record<string, string> = {
+  SITE_HOSTS: `reception=${MOCK_HOSTS.reception};leads=${MOCK_HOSTS.leads};vox=${MOCK_HOSTS.vox}`,
+  EMAIL_FROM: "Tamara <noreply@app.example.test>",
+  EMAIL_FROM_VOX: "Vox Tamara <noreply@vox.example.test>",
+};
+export const MOCK_CODE = "123456";
+
+export type RenderKind = "code" | "owner-notice" | "owner-notice-google";
+export interface Render {
+  name: string;
+  kind: RenderKind;
+  site: Site;
+  locale: "fr" | "he";
+  mail: SentEmail;
+}
+
+export const CASES: ReadonlyArray<{ kind: RenderKind; site: Site; locale: "fr" | "he" }> = (
+  ["code", "owner-notice", "owner-notice-google"] as const
+).flatMap((kind) => [
+  { kind, site: "reception" as Site, locale: "fr" as const },
+  { kind, site: "vox" as Site, locale: "fr" as const },
+  { kind, site: "reception" as Site, locale: "he" as const },
+]);
+
+/** Applies MOCK_ENV (and removes any other site / sender variable). */
+export function applyMockEnv(): void {
+  for (const k of ["SITE_HOSTS", "EMAIL_FROM", "EMAIL_FROM_VOX", "EMAIL_FROM_LEADS", "AUTH_URL", "NEXTAUTH_URL", "APP_URL", "SITES_LIVE"]) delete process.env[k];
+  Object.assign(process.env, MOCK_ENV);
+}
+
+/** Renders the 9 e-mails (lib/email.ts loaded lazily, after the harness). */
+export async function renderSignupEmails(): Promise<Render[]> {
+  applyMockEnv();
+  const se = await import("../../../lib/site-email");
+  se.siteEmailDeps.alert = async () => true;
+  se.siteEmailDeps.log = () => {};
+  const e = await import("../../../lib/email");
+  const out: Render[] = [];
+  for (const c of CASES) {
+    sentEmails.length = 0;
+    const to = `owner-${c.site}-${c.locale}@example.com`;
+    const r =
+      c.kind === "code"
+        ? await e.sendVerificationEmail(to, MOCK_CODE, c.locale, c.site)
+        : await e.sendSignupAttemptEmail(to, c.locale, c.site, c.kind === "owner-notice-google");
+    if (!r.ok || sentEmails.length !== 1) throw new Error(`render ${c.kind} ${c.site} ${c.locale}: ${JSON.stringify(r)}`);
+    out.push({ ...c, name: `${c.kind}.${c.site}.${c.locale}`, mail: sentEmails[0] });
+  }
+  return out;
+}
+
+/** Every URL in an e-mail: each href / src, and every bare http(s) URL in html and text. */
+export function urlsOf(mail: SentEmail): string[] {
+  const urls = new Set<string>();
+  for (const m of mail.html.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi)) urls.add(m[1]);
+  for (const m of `${mail.html}\n${mail.text}`.matchAll(/https?:\/\/[^\s"'<>)]+/gi)) urls.add(m[0]);
+  return [...urls];
+}
+
+/**
+ * The isolation problems of one render (empty = clean):
+ *   - it names a brand of ANOTHER site (siteBrand), anywhere in subject /
+ *     html / text (a brand that contains the own one, like "Vox Tamara" for
+ *     reception, is looked for in the raw text; any other after the own
+ *     brand's occurrences are removed, so "Tamara" inside "Vox Tamara" does
+ *     not count for vox);
+ *   - a link whose host is not its own site's host (relative links and
+ *     mailto: refused too: an e-mail link must be absolute on its site).
+ */
+export function isolationProblems(r: Render, brands: Readonly<Record<Site, string>>, hosts: Readonly<Record<Site, string>>): string[] {
+  const problems: string[] = [];
+  const own = brands[r.site];
+  const all = `${r.mail.subject}\n${r.mail.html}\n${r.mail.text}`;
+  const withoutOwn = all.split(own).join(" ");
+  for (const [site, brand] of Object.entries(brands) as [Site, string][]) {
+    if (site === r.site || brand === own) continue;
+    const hay = brand.includes(own) ? all : withoutOwn;
+    if (hay.includes(brand)) problems.push(`${r.name}: names ${site}'s brand "${brand}"`);
+  }
+  if (!all.includes(own)) problems.push(`${r.name}: does not name its own brand "${own}"`);
+  for (const u of urlsOf(r.mail)) {
+    let host = "";
+    try {
+      host = new URL(u).host;
+    } catch {
+      problems.push(`${r.name}: a link that is not an absolute URL: ${u}`);
+      continue;
+    }
+    if (host !== hosts[r.site]) problems.push(`${r.name}: a link to ${host}, not ${hosts[r.site]}: ${u}`);
+  }
+  return problems;
+}
