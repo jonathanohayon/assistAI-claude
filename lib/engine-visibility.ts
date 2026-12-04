@@ -24,6 +24,23 @@ export const ADMIN_ONLY_EVENTS = new Set([
   "infra_region_probe", // names OpenAI Realtime
 ]);
 
+/** Event-name families that name the supplier by construction: any event
+ *  starting with one of these is admin-only, even one not listed above
+ *  (a new worker event must not leak before someone remembers this list). */
+export const ADMIN_ONLY_EVENT_PREFIXES = ["realtime_provider_", "provider_refusal_"] as const;
+
+/** True when a tenant must never receive this event. */
+export function isAdminOnlyEvent(name: string): boolean {
+  return ADMIN_ONLY_EVENTS.has(name) || ADMIN_ONLY_EVENT_PREFIXES.some((p) => name.startsWith(p));
+}
+
+/** The call ended on the refusal message: a tenant sees this ONE neutral,
+ *  supplier-free line in its place (a successful fallback shows nothing). */
+export const REFUSAL_PLAYED_EVENT = "provider_refusal_message_played";
+export const TENANT_UNAVAILABLE_EVENT = "assistant_unavailable";
+/** Default (fr) text; the events route passes the viewer's language. */
+export const TENANT_UNAVAILABLE_MESSAGE_FR = "L'assistant vocal a été momentanément indisponible.";
+
 type Meta = Record<string, unknown> | null | undefined;
 
 /** Metadata with engine, model and supplier topology removed. */
@@ -43,13 +60,28 @@ export function stripEngineFromMetadata(metadata: Meta): Meta {
   return rest;
 }
 
-/** The events list as a tenant may see it (admins see everything). */
-export function eventsForViewer<E extends { event: string; metadata: unknown }>(
+/** The events list as a tenant may see it (admins see everything). A
+ *  `provider_refusal_message_played` row becomes one neutral
+ *  `assistant_unavailable` row (same id / time / level, empty metadata). */
+export function eventsForViewer<E extends { event: string; metadata: unknown; message?: string }>(
   rows: E[],
   isAdmin: boolean,
+  opts: { unavailableMessage?: string } = {},
 ): E[] {
   if (isAdmin) return rows;
-  return rows
-    .filter((r) => !ADMIN_ONLY_EVENTS.has(r.event))
-    .map((r) => ({ ...r, metadata: stripEngineFromMetadata(r.metadata as Meta) }));
+  const out: E[] = [];
+  for (const r of rows) {
+    if (r.event === REFUSAL_PLAYED_EVENT) {
+      out.push({
+        ...r,
+        event: TENANT_UNAVAILABLE_EVENT,
+        message: opts.unavailableMessage || TENANT_UNAVAILABLE_MESSAGE_FR,
+        metadata: {},
+      });
+      continue;
+    }
+    if (isAdminOnlyEvent(r.event)) continue;
+    out.push({ ...r, metadata: stripEngineFromMetadata(r.metadata as Meta) });
+  }
+  return out;
 }
