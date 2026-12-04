@@ -94,6 +94,7 @@ import { defaultConnectorLimits } from "./limits";
 import { loadConnectorsPage } from "./page";
 import {
   alertReleaseFailed,
+  claimEventUserId,
   failedUnreleasedSql,
   noteFailedAttempt,
   numberClaimDeps,
@@ -476,9 +477,14 @@ export type CleanupSummary = {
   failedRetry: number;
 };
 
-/** The cleanup's audit line for one claim: its id and its connector, nothing else. */
-const cleanupLog = (c: { id: string; userId: string; connectorId: string | null; idempotencyKey: string }, event: string, message: string) =>
-  logEvent({ source: "web", event, message, userId: c.userId, metadata: { claimId: c.id, connectorId: claimConnectorId(c) } });
+/**
+ * The cleanup's audit line for one claim: its id and its connector, nothing
+ * else (+ accountId when the account is gone: claimEventUserId).
+ */
+const cleanupLog = async (c: { id: string; userId: string; connectorId: string | null; idempotencyKey: string }, event: string, message: string) => {
+  const owner = await claimEventUserId(c);
+  await logEvent({ source: "web", event, message, userId: owner.userId, metadata: { claimId: c.id, ...owner.metadata, connectorId: claimConnectorId(c) } });
+};
 
 /** One admin alert per reconciled "unknown" claim (claim id only; the number masked). */
 async function alertReconciled(claimId: string, outcome: "attached" | "released" | "nothing", e164?: string): Promise<void> {
@@ -524,7 +530,15 @@ export async function reconcileUnknownClaim(c: typeof connectorNumberClaims.$inf
     provider = await numberClaimDeps.provider(c.provider as ProviderKind);
     found = await provider.listOwned({ friendlyName: `connector claim ${c.id}` });
   } catch (e) {
-    await logEvent({ source: "web", event: "connector_number_lookup_failed", message: "Vérification d'un achat sans réponse échouée (réessai)", level: "error", userId: c.userId, metadata: { claimId: c.id, error: errText(e) } });
+    const owner = await claimEventUserId(c);
+    await logEvent({
+      source: "web",
+      event: "connector_number_lookup_failed",
+      message: "Vérification d'un achat sans réponse échouée (réessai)",
+      level: "error",
+      userId: owner.userId,
+      metadata: { claimId: c.id, ...owner.metadata, error: errText(e) },
+    });
     await noteFailedAttempt(c.id, "A connector number purchase that got no answer could not be checked at the provider.");
     return "retry";
   }

@@ -14,10 +14,22 @@
 //      the same way (user_id NULL, { claimId, accountId }), the claim released;
 //   3. a LIVE account's release in the same run → user_id = the account, no
 //      accountId in the metadata (unchanged);
-//   4. no "[logger] failed" line in the whole run.
-// Provoked DB states (declared): claim rows inserted directly in "releasing";
-// two users rows deleted directly (the account deletion itself is another
-// suite's business).
+//   4. EVERY other claim event of the cleanup path goes through the same
+//      helper (claimEventUserId), one behavioural check per path, a deleted
+//      account (user_id NULL + { claimId, accountId }) next to a live one
+//      (user_id = the account, no accountId):
+//        retryFailedRelease: connector_number_release_failed / _released;
+//        cleanupLog: connector_number_pending_unknown, _unknown_nothing,
+//          _unknown_released; reconcileUnknownClaim: _lookup_failed;
+//        live only (unreachable for a deleted account: they need its
+//          phone_numbers row or its connector, both cascade-deleted with it):
+//          _pending_settled, _release_queued, _unknown_attached;
+//   5. no "[logger] failed" line in the whole run.
+// Provoked DB states (declared): claim rows inserted directly (releasing,
+// failed with a SID, pending, unknown, active) with created_at moved back
+// (past the cleanup's delays); phone_numbers and connectors rows inserted
+// directly; users rows deleted directly (the account deletion itself is
+// another suite's business); numbers pushed into the fake provider account.
 // Plain `npm test` skips it. Run it with:  bash scripts/release-event-after-deletion-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 // Mock data only (example.test, +97225550…).
@@ -58,8 +70,16 @@ const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12,
 const GONE_FAIL = id(0xe1); // deleted; its release fails once, then succeeds
 const GONE_OK = id(0xe2); // deleted; its release succeeds
 const LIVE = id(0xe3); // still exists
-const E164 = { [GONE_FAIL]: "+97225550961", [GONE_OK]: "+97225550962", [LIVE]: "+97225550963" };
-const SID = { [GONE_FAIL]: "PNmockrel61", [GONE_OK]: "PNmockrel62", [LIVE]: "PNmockrel63" };
+const E164: Record<string, string> = { [GONE_FAIL]: "+97225550961", [GONE_OK]: "+97225550962", [LIVE]: "+97225550963" };
+const SID: Record<string, string> = { [GONE_FAIL]: "PNmockrel61", [GONE_OK]: "PNmockrel62", [LIVE]: "PNmockrel63" };
+// Section 4: one deleted + one live account per path.
+const GONE_R = id(0xe4); // retryFailedRelease
+const LIVE_R = id(0xe5);
+const GONE_P = id(0xe6); // pending → unknown → nothing
+const LIVE_P = id(0xe7);
+const GONE_L = id(0xe8); // unknown: lookup failing, then bought → released
+const LIVE_L = id(0xe9);
+const LIVE_S = id(0xea); // pending settled, active queued, unknown attached (live only)
 
 type Sent = { key: string; subject: string; body: string };
 type EventRow = { user_id: string | null; metadata: Record<string, unknown> };
@@ -156,7 +176,91 @@ async function main() {
   assert.deepEqual(Object.keys(live[0].metadata).sort(), ["claimId", "connectorId", "provider"], "a live account: the metadata as before");
   console.log("ok: a live account's release → event row with user_id = the account, metadata unchanged");
 
-  // ── 4. No swallowed insert failure ──────────────────────────────────
+  // ── 4. Every other claim event of the cleanup path ─────────────────
+  let seq = 0;
+  const insertClaim = async (uid: string, o: { status: string; e164: string; sid?: string; ago: string; phoneNumberId?: string; connectorId?: string }) => {
+    const [c] = await rows<{ id: string }>(sql`INSERT INTO connector_number_claims (user_id, site, idempotency_key, e164, country_code, provider, twilio_sid, status, phone_number_id, connector_id, created_at)
+      VALUES (${uid}, 'vox', ${`mock-key-p${++seq}`}, ${o.e164}, 'IL', 'twilio', ${o.sid ?? ""}, ${o.status}, ${o.phoneNumberId ?? null}, ${o.connectorId ?? null}, now() - ${o.ago}::interval) RETURNING id`);
+    return c.id;
+  };
+  const gone = async (event: string, claimId: string, uid: string) => {
+    const ev = await eventsOf(event, claimId);
+    assert.equal(ev.length, 1, `${event}: the row EXISTS for a deleted account`);
+    assert.deepEqual([ev[0].user_id, ev[0].metadata.claimId, ev[0].metadata.accountId], [null, claimId, uid], `${event}: user_id NULL + { claimId, accountId }`);
+  };
+  const alive = async (event: string, claimId: string, uid: string) => {
+    const ev = await eventsOf(event, claimId);
+    assert.equal(ev.length, 1, `${event}: one row for a live account`);
+    assert.equal(ev[0].user_id, uid, `${event}: user_id = the account (unchanged)`);
+    assert.ok(!("accountId" in ev[0].metadata), `${event}: no accountId for a live account (unchanged)`);
+  };
+  for (const u of [GONE_R, LIVE_R, GONE_P, LIVE_P, GONE_L, LIVE_L, LIVE_S]) await addUser(u);
+
+  // retryFailedRelease: a failed claim WITH a SID, never released.
+  const rGone = await insertClaim(GONE_R, { status: "failed", e164: "+97225550964", sid: "PNmockrel64", ago: "1 hour" });
+  const rLive = await insertClaim(LIVE_R, { status: "failed", e164: "+97225550965", sid: "PNmockrel65", ago: "1 hour" });
+  await db.execute(sql`DELETE FROM users WHERE id = ${GONE_R}`);
+  fake.fail.release = true;
+  assert.equal((await cron()).failedRetry, 2);
+  fake.fail.release = false;
+  await gone("connector_number_release_failed", rGone, GONE_R);
+  await alive("connector_number_release_failed", rLive, LIVE_R);
+  assert.equal((await cron()).failedReleased, 2);
+  await gone("connector_number_released", rGone, GONE_R);
+  await alive("connector_number_released", rLive, LIVE_R);
+  console.log("ok: retryFailedRelease: release_failed + released rows kept for a deleted account; a live one unchanged");
+
+  // A crashed pending claim (no row) → unknown → looked up: nothing bought.
+  const pGone = await insertClaim(GONE_P, { status: "pending", e164: "+97225550966", ago: "2 hours" });
+  const pLive = await insertClaim(LIVE_P, { status: "pending", e164: "+97225550967", ago: "2 hours" });
+  await db.execute(sql`DELETE FROM users WHERE id = ${GONE_P}`);
+  const rp = await cron();
+  assert.deepEqual([rp.failedPending, rp.unknownNothing], [2, 2]);
+  for (const ev of ["connector_number_pending_unknown", "connector_number_unknown_nothing"]) {
+    await gone(ev, pGone, GONE_P);
+    await alive(ev, pLive, LIVE_P);
+  }
+  console.log("ok: cleanupLog: pending_unknown + unknown_nothing rows kept for a deleted account; a live one unchanged");
+
+  // An unknown claim: the lookup failing, then the number found (not attachable: no connector) → released.
+  const lGone = await insertClaim(GONE_L, { status: "unknown", e164: "+97225550968", ago: "10 minutes" });
+  const lLive = await insertClaim(LIVE_L, { status: "unknown", e164: "+97225550969", ago: "10 minutes" });
+  await db.execute(sql`DELETE FROM users WHERE id = ${GONE_L}`);
+  fake.fail.list = true;
+  assert.equal((await cron()).unknownRetry, 2);
+  fake.fail.list = false;
+  await gone("connector_number_lookup_failed", lGone, GONE_L);
+  await alive("connector_number_lookup_failed", lLive, LIVE_L);
+  (fake.owned ??= []).push(
+    { sid: "PNmockrel68", phoneNumber: "+97225550968", friendlyName: `connector claim ${lGone}` },
+    { sid: "PNmockrel69", phoneNumber: "+97225550969", friendlyName: `connector claim ${lLive}` },
+  );
+  assert.equal((await cron()).unknownReleased, 2);
+  await gone("connector_number_unknown_released", lGone, GONE_L);
+  await alive("connector_number_unknown_released", lLive, LIVE_L);
+  console.log("ok: reconcileUnknownClaim: lookup_failed + unknown_released rows kept for a deleted account; a live one unchanged");
+
+  // Live only: pending settled (its row exists), active unattached past 24 h queued, unknown attached.
+  const [num] = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number, label, twilio_sid, country_code)
+    VALUES (${LIVE_S}, '+97225550970', 'Agent', 'PNmockrel70', 'IL') RETURNING id`);
+  const [num2] = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number, label, twilio_sid, country_code)
+    VALUES (${LIVE_S}, '+97225550971', 'Agent', 'PNmockrel71', 'IL') RETURNING id`);
+  const [conn] = await rows<{ id: string }>(sql`INSERT INTO connectors (user_id, name, url, mode, secret)
+    VALUES (${LIVE_S}, 'Mock bot', 'https://agent.example.com/hook', 'lead', 'mock-secret') RETURNING id`);
+  const sSettled = await insertClaim(LIVE_S, { status: "pending", e164: "+97225550970", ago: "2 hours" });
+  const sQueued = await insertClaim(LIVE_S, { status: "active", e164: "+97225550971", sid: "PNmockrel71", ago: "48 hours", phoneNumberId: num2.id });
+  const sAttached = await insertClaim(LIVE_S, { status: "unknown", e164: "+97225550972", ago: "10 minutes", connectorId: conn.id });
+  fake.owned!.push({ sid: "PNmockrel72", phoneNumber: "+97225550972", friendlyName: `connector claim ${sAttached}` });
+  const rs = await cron();
+  assert.deepEqual([rs.settledPending, rs.queued, rs.unknownAttached], [1, 1, 1], JSON.stringify(rs));
+  assert.equal(await statusOf(sSettled), "active");
+  assert.equal((await rows<{ p: string }>(sql`SELECT phone_number_id AS p FROM connector_number_claims WHERE id = ${sSettled}`))[0].p, num.id);
+  await alive("connector_number_pending_settled", sSettled, LIVE_S);
+  await alive("connector_number_release_queued", sQueued, LIVE_S);
+  await alive("connector_number_unknown_attached", sAttached, LIVE_S);
+  console.log("ok: pending_settled, release_queued, unknown_attached (live only): user_id = the account, unchanged");
+
+  // ── 5. No swallowed insert failure ──────────────────────────────────
   assert.deepEqual(errLines.filter((l) => l.includes("[logger] failed")), [], "no [logger] failed line in the run");
   console.log("ok: no [logger] failed line in the run");
 }
