@@ -22,13 +22,14 @@ import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
 import { SpecTable } from "@/components/vox/SpecTable";
+import { ZoneLine } from "@/components/vox/ZoneLine";
 
 import { requireVox } from "../guard";
 import { loadVoxBilling, type VoxBillingData, type VoxBillingDeps } from "./billing-source";
 
 type T = ReturnType<typeof voxT>;
 
-function PlanPanel({ plan, locale, t }: { plan: VoxPlanState; locale: VoxLocale; t: T }) {
+function PlanPanel({ plan, locale, timeZone, t }: { plan: VoxPlanState; locale: VoxLocale; timeZone: string; t: T }) {
   const B = "account.billing.plan";
   const state = {
     trial: t(`${B}.trial`),
@@ -41,9 +42,11 @@ function PlanPanel({ plan, locale, t }: { plan: VoxPlanState; locale: VoxLocale;
     <div data-plan={plan.kind}>
       <Panel title={t(`${B}.title`)}>
         <PanelRow label={t(`${B}.state`)}>{state}</PanelRow>
-        {plan.kind === "trial" && plan.endsAt ? <PanelRow label={t(`${B}.trialEnds`)}>{voxDay(plan.endsAt, locale)}</PanelRow> : null}
-        {plan.kind === "active" && plan.until ? <PanelRow label={t(`${B}.activeUntil`)}>{voxDay(plan.until, locale)}</PanelRow> : null}
+        {plan.kind === "trial" && plan.endsAt ? <PanelRow label={t(`${B}.trialEnds`)}>{voxDay(plan.endsAt, locale, timeZone)}</PanelRow> : null}
+        {plan.kind === "active" && plan.until ? <PanelRow label={t(`${B}.activeUntil`)}>{voxDay(plan.until, locale, timeZone)}</PanelRow> : null}
       </Panel>
+      {/* F4: a date shown above → its zone named once (display only; the period boundaries stay UTC). */}
+      {(plan.kind === "trial" && plan.endsAt) || (plan.kind === "active" && plan.until) ? <ZoneLine zone={timeZone} t={t} /> : null}
       {/* The TRIAL cap: lib/trial.ts TRIAL_SECONDS_LIMIT (= TRIAL_MINUTES_INCLUDED × 60) minus the gate's count,
           via voxPlanState; never the catalogue's minutes (what the paid plan includes, IncludedPanel). */}
       {plan.kind === "trial" ? (
@@ -178,12 +181,13 @@ function Payments({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale
           label={t(`${B}.label`)}
           head={{ key: t(`${B}.head.key`), value: t(`${B}.head.value`), meta: t(`${B}.head.meta`) }}
           rows={data.payments.map((i) => ({
-            key: voxDay(i.paidAt ?? i.createdAt, locale),
+            key: voxDay(i.paidAt ?? i.createdAt, locale, data.account.timeZone),
             value: <span dir="ltr">{formatPaymentAmount(i.amount, i.currency, locale)}</span>,
             meta: period(i.period),
           }))}
         />
-      ) : (
+      ) : null}
+      {data.payments.length ? <ZoneLine zone={data.account.timeZone} t={t} /> : (
         <EmptyState title={t(`${B}.empty`)} />
       )}
     </div>
@@ -200,7 +204,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
       <AccountNav locale={l} current="billing" />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          <PlanPanel plan={data.plan} locale={l} t={t} />
+          <PlanPanel plan={data.plan} locale={l} timeZone={data.account.timeZone} t={t} />
           <IncludedPanel data={data} locale={l} t={t} />
           <UsagePanel data={data} locale={l} t={t} />
           <AgentPrices data={data} locale={l} t={t} />
