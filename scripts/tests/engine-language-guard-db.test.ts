@@ -88,7 +88,7 @@ async function main() {
   };
 
   await db.execute(sql`DELETE FROM users WHERE email LIKE '%@englang.example.test'`);
-  await db.execute(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${ADMIN}, 'admin@englang.example.test', 'x', 'admin')`);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'admin@englang.example.test', 'x', 'admin', true)`);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, primary_language) VALUES (${ADMIN}, 'Mock.', '', 'he')`);
   await clearSettings();
 

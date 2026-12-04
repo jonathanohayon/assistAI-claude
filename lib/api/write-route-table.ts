@@ -1,0 +1,155 @@
+// THE list of every API route that writes (exports POST / PUT / PATCH /
+// DELETE), in exactly one of two tables:
+//   GATED        behind the verified gate (lib/api/verified-gate.ts): an
+//                unverified session gets 403 { error: "email_unverified" }
+//                before anything is read or written;
+//   ALLOW_LISTED not behind it, each with the reason.
+// scripts/tests/verified-gate-routes.test.ts walks app/api, imports every
+// route and FAILS when a write route is in neither table (or in both, or a
+// table names a route or method that does not exist); then it drives every
+// GATED route with an unverified and a verified session. The PR body's
+// tables are printed from this module (scripts/print-write-route-table.ts),
+// so the two never drift.
+//
+// Paths are the URL paths (/api/...), [param] segments kept as in app/api.
+
+export type WriteMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** The shared gate the route reaches the check through. */
+export type VerifiedGate =
+  | "resolveTargetUserId" // lib/api/auth-guards.ts (also inside connectorsWriteGate / connectorNumbersGate and the email-test / recap-code deps)
+  | "requireSession" // lib/api/auth-guards.ts
+  | "verifiedWriteGate" // lib/api/auth-guards.ts, routes with their own session read
+  | "requireAgentCaller"; // lib/google.ts, the session path (the worker's secret path is unchanged)
+
+export interface GatedRoute {
+  path: string;
+  methods: WriteMethod[];
+  gate: VerifiedGate;
+  /** What the route creates, buys or writes. */
+  writes: string;
+}
+
+export interface AllowListedRoute {
+  path: string;
+  methods: WriteMethod[];
+  /** Why the verified gate does not apply. */
+  reason: string;
+}
+
+export const GATED: readonly GatedRoute[] = [
+  // ── Onboarding ──
+  { path: "/api/onboarding/provision", methods: ["POST"], gate: "verifiedWriteGate", writes: "buys the account's phone number (Twilio) and its LiveKit route" },
+  { path: "/api/onboarding/profile", methods: ["POST"], gate: "verifiedWriteGate", writes: "saves the onboarding profile (business name, language)" },
+  { path: "/api/google/select-calendar", methods: ["POST"], gate: "verifiedWriteGate", writes: "saves the Google calendar the agent books into" },
+  // ── Connectors ──
+  { path: "/api/dashboard/connectors", methods: ["POST"], gate: "resolveTargetUserId", writes: "creates a connector (an outside agent + its number)" },
+  { path: "/api/dashboard/connectors/[id]", methods: ["PATCH", "DELETE"], gate: "resolveTargetUserId", writes: "edits / deletes a connector" },
+  { path: "/api/dashboard/connectors/[id]/test", methods: ["POST"], gate: "resolveTargetUserId", writes: "calls the connector's agent (a test request)" },
+  { path: "/api/dashboard/connectors/numbers/claim", methods: ["POST"], gate: "resolveTargetUserId", writes: "buys a number for a connector" },
+  // ── Payments, plans, products ──
+  { path: "/api/dashboard/hyp/create-payment", methods: ["POST"], gate: "requireSession", writes: "starts a payment (HYP checkout)" },
+  { path: "/api/dashboard/orders", methods: ["POST"], gate: "resolveTargetUserId", writes: "orders a product (payment)" },
+  { path: "/api/dashboard/products/trial", methods: ["POST"], gate: "resolveTargetUserId", writes: "starts a product trial" },
+  { path: "/api/dashboard/products/notify", methods: ["POST"], gate: "resolveTargetUserId", writes: "registers a product notification request" },
+  { path: "/api/dashboard/subscription/cancel", methods: ["POST"], gate: "requireSession", writes: "cancels the subscription" },
+  { path: "/api/dashboard/subscription/resume", methods: ["POST"], gate: "requireSession", writes: "resumes the subscription" },
+  { path: "/api/dashboard/subscription/schedule-change", methods: ["POST"], gate: "requireSession", writes: "schedules a plan change" },
+  // ── Outbound: campaigns and agents ──
+  { path: "/api/dashboard/campaigns", methods: ["POST"], gate: "resolveTargetUserId", writes: "creates a campaign" },
+  { path: "/api/dashboard/campaigns/[id]", methods: ["PATCH", "DELETE"], gate: "resolveTargetUserId", writes: "edits / deletes a campaign" },
+  { path: "/api/dashboard/campaigns/[id]/contacts", methods: ["POST"], gate: "resolveTargetUserId", writes: "adds contacts to a campaign" },
+  { path: "/api/dashboard/campaigns/[id]/import", methods: ["POST"], gate: "resolveTargetUserId", writes: "imports a contact file into a campaign" },
+  { path: "/api/dashboard/campaigns/[id]/status", methods: ["POST"], gate: "resolveTargetUserId", writes: "launches / pauses a campaign (outbound calls)" },
+  { path: "/api/dashboard/campaigns/[id]/test-call", methods: ["POST"], gate: "resolveTargetUserId", writes: "places a test call (billed)" },
+  { path: "/api/dashboard/campaigns/learn", methods: ["POST"], gate: "resolveTargetUserId", writes: "reads websites with the model to draft a campaign (billed)" },
+  { path: "/api/dashboard/outbound-agents", methods: ["POST"], gate: "resolveTargetUserId", writes: "creates an outbound agent" },
+  { path: "/api/dashboard/outbound-agents/[id]", methods: ["PATCH", "DELETE"], gate: "resolveTargetUserId", writes: "edits / deletes an outbound agent" },
+  // ── Agent configuration, tools, knowledge ──
+  { path: "/api/dashboard/config", methods: ["PUT"], gate: "requireSession", writes: "saves the agent configuration" },
+  { path: "/api/dashboard/agent-brain", methods: ["PUT"], gate: "verifiedWriteGate", writes: "saves the agent-brain webhook (url, secret)" },
+  { path: "/api/dashboard/agent-url", methods: ["POST", "DELETE"], gate: "verifiedWriteGate", writes: "creates / revokes the public agent URL token" },
+  { path: "/api/dashboard/api-key", methods: ["POST", "DELETE"], gate: "verifiedWriteGate", writes: "creates / revokes the account's API key" },
+  { path: "/api/dashboard/tools", methods: ["PUT"], gate: "resolveTargetUserId", writes: "saves the agent's tools (client agent, secret)" },
+  { path: "/api/dashboard/tools/client-agent/test", methods: ["POST"], gate: "resolveTargetUserId", writes: "calls the client's agent (a test request)" },
+  { path: "/api/dashboard/company-sheet", methods: ["PUT"], gate: "resolveTargetUserId", writes: "saves the company sheet (business knowledge)" },
+  { path: "/api/dashboard/scan-website", methods: ["POST"], gate: "resolveTargetUserId", writes: "reads a website with the model (billed)" },
+  { path: "/api/dashboard/tile-toggles", methods: ["POST"], gate: "resolveTargetUserId", writes: "saves dashboard tile switches" },
+  // ── Account ──
+  { path: "/api/dashboard/account", methods: ["PUT"], gate: "resolveTargetUserId", writes: "saves account settings" },
+  { path: "/api/dashboard/set-password", methods: ["POST"], gate: "requireSession", writes: "sets the account password" },
+  { path: "/api/dashboard/delete-account", methods: ["POST"], gate: "requireSession", writes: "deletes the account (an unverified sign-up cancels with /api/auth/cancel-signup)" },
+  { path: "/api/dashboard/sync-now", methods: ["POST"], gate: "requireSession", writes: "re-syncs the account's agent to the worker" },
+  // ── Calendar, contacts, sheets ──
+  { path: "/api/dashboard/calendar", methods: ["PUT", "DELETE"], gate: "resolveTargetUserId", writes: "edits / deletes a calendar event" },
+  { path: "/api/dashboard/contacts", methods: ["PUT", "DELETE"], gate: "resolveTargetUserId", writes: "edits / deletes a contact row" },
+  { path: "/api/dashboard/sheets", methods: ["POST"], gate: "resolveTargetUserId", writes: "creates the account's Google sheet" },
+  { path: "/api/calendar/book", methods: ["POST"], gate: "requireAgentCaller", writes: "books an appointment (session caller)" },
+  { path: "/api/calendar/reschedule", methods: ["POST"], gate: "requireAgentCaller", writes: "moves an appointment (session caller)" },
+  { path: "/api/calendar/cancel", methods: ["POST"], gate: "requireAgentCaller", writes: "cancels an appointment (session caller)" },
+  { path: "/api/calendar/availability", methods: ["POST"], gate: "requireAgentCaller", writes: "reads free slots for the agent tool (session caller; same gate as the writes)" },
+  { path: "/api/calendar/find", methods: ["POST"], gate: "requireAgentCaller", writes: "finds a caller's appointments for the agent tool (session caller; same gate as the writes)" },
+  { path: "/api/sheets/contact", methods: ["POST"], gate: "requireAgentCaller", writes: "writes a contact row (session caller)" },
+  // ── Calls and messages sent on the account's behalf ──
+  { path: "/api/dashboard/call-me", methods: ["POST"], gate: "resolveTargetUserId", writes: "places a call to the owner (billed)" },
+  { path: "/api/dashboard/forwarding-test", methods: ["POST", "DELETE"], gate: "resolveTargetUserId", writes: "places / ends a forwarding test call (billed)" },
+  { path: "/api/live-test/token", methods: ["POST"], gate: "verifiedWriteGate", writes: "signs a live test call token (billed call)" },
+  { path: "/api/livekit/web-token", methods: ["POST"], gate: "verifiedWriteGate", writes: "the deprecated alias of /api/live-test/token" },
+  { path: "/api/dashboard/notifications/email", methods: ["PUT"], gate: "requireSession", writes: "saves the recap e-mail settings" },
+  { path: "/api/dashboard/notifications/email/code", methods: ["POST"], gate: "resolveTargetUserId", writes: "sends a confirmation code e-mail" },
+  { path: "/api/dashboard/notifications/email/confirm", methods: ["POST"], gate: "resolveTargetUserId", writes: "confirms the recap address" },
+  { path: "/api/dashboard/notifications/email-test", methods: ["POST"], gate: "resolveTargetUserId", writes: "sends a test e-mail" },
+  { path: "/api/dashboard/notifications/whatsapp-test", methods: ["POST"], gate: "resolveTargetUserId", writes: "sends a test WhatsApp message" },
+];
+
+const ADMIN_ROLE = "admin role (requireAdmin): an admin account, never a sign-up; no tenant session reaches it";
+const INTERNAL = "machine to machine (x-internal-secret): the worker / internal scripts, no user session";
+
+export const ALLOW_LISTED: readonly AllowListedRoute[] = [
+  // ── Sign-in, sign-up, verification: must work for an unverified account ──
+  { path: "/api/auth/verify-email", methods: ["POST"], reason: "the verification itself (public, code-based): gating it would lock the account out" },
+  { path: "/api/auth/resend-verification", methods: ["POST"], reason: "sends a new verification code (public, rate-limited): part of verifying" },
+  { path: "/api/auth/cancel-signup", methods: ["POST"], reason: "the unverified account deletes its own unfinished sign-up (only a row with email_verified = false)" },
+  { path: "/api/auth/password-reset/request", methods: ["POST"], reason: "public, no session: sends a reset link to an address" },
+  { path: "/api/auth/password-reset/confirm", methods: ["POST"], reason: "public, no session: the reset token is the credential" },
+  { path: "/api/admin/auth/[...nextauth]", methods: ["POST"], reason: "Auth.js sign-in / sign-out / session handlers" },
+  // ── Admin (role-gated) ──
+  { path: "/api/admin/campaign-framings", methods: ["PUT"], reason: ADMIN_ROLE },
+  { path: "/api/admin/configs/[userId]", methods: ["PUT"], reason: ADMIN_ROLE },
+  { path: "/api/admin/cost-rates", methods: ["PUT"], reason: ADMIN_ROLE },
+  { path: "/api/admin/demo-user", methods: ["POST"], reason: ADMIN_ROLE },
+  { path: "/api/admin/engine-languages", methods: ["PUT"], reason: ADMIN_ROLE },
+  { path: "/api/admin/numbers", methods: ["POST", "DELETE"], reason: ADMIN_ROLE },
+  { path: "/api/admin/product-catalogue", methods: ["PUT"], reason: ADMIN_ROLE },
+  { path: "/api/admin/settings", methods: ["PUT"], reason: ADMIN_ROLE },
+  { path: "/api/admin/users/[userId]", methods: ["PATCH", "DELETE"], reason: ADMIN_ROLE },
+  { path: "/api/admin/users/[userId]/engine", methods: ["PUT"], reason: ADMIN_ROLE },
+  { path: "/api/admin/users/[userId]/reset-company-sheet", methods: ["POST"], reason: ADMIN_ROLE },
+  { path: "/api/admin/users/[userId]/reset-company-sheet/undo", methods: ["POST"], reason: ADMIN_ROLE },
+  { path: "/api/admin/users/[userId]/reset-persona", methods: ["POST"], reason: ADMIN_ROLE },
+  { path: "/api/admin/users/[userId]/reset-persona/undo", methods: ["POST"], reason: ADMIN_ROLE },
+  { path: "/api/admin/voice-samples/generate", methods: ["POST"], reason: ADMIN_ROLE },
+  // ── Internal secret (worker, crons, ops scripts) ──
+  { path: "/api/admin/internal-apply-default-prompt", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/admin/internal-restore-admin-google", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/admin/internal-set-persona", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/admin/internal-set-subscription", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/admin/internal-set-whatsapp", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/agent/campaign-progress", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/agent/campaign-result", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/agent/heartbeat", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/agent/usage", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/calendar/list-dates", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/calls/end", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/events", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/orders/record", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/sheets/call-log", methods: ["POST"], reason: INTERNAL },
+  { path: "/api/whatsapp/notify", methods: ["POST"], reason: INTERNAL },
+  // ── Webhooks and public endpoints (no account session) ──
+  { path: "/api/twilio/voice-bridge", methods: ["POST"], reason: "Twilio webhook (signed request), no user session" },
+  { path: "/api/v1/agent/[token]", methods: ["POST"], reason: "public agent webhook for outside voice clients: the token in the URL is the credential, rate-limited" },
+  { path: "/api/v1/demo-agent", methods: ["POST"], reason: "public test target for outside clients (off by default), no account" },
+  { path: "/api/demo/tools/[tool]", methods: ["POST"], reason: "the public home demo's canned tools: no account read or written, rate-limited" },
+  { path: "/api/public/agent-test", methods: ["POST"], reason: "public agent test form, no session, rate-limited" },
+  { path: "/api/session", methods: ["POST"], reason: "the home demo's session: an unverified signed-in account is served exactly as an anonymous visitor (the demo agent only, per-IP limit); proven in the test" },
+];

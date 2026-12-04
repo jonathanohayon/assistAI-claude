@@ -98,12 +98,12 @@ async function main() {
   // drops the global users_email_unique).
   await exec(sql`DELETE FROM events`);
   await exec(sql`DELETE FROM users`);
-  await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name) VALUES
-    (${ADMIN}, 'admin@example.com', 'x', 'admin', 'reception', 'Admin'),
-    (${RECEPTION}, ${SHARED_EMAIL}, 'x', 'user', 'reception', 'Owner reception'),
-    (${VOX}, ${SHARED_EMAIL}, 'x', 'user', 'vox', 'Owner vox'),
-    (${LEADS}, ${SHARED_EMAIL}, 'x', 'user', 'leads', 'Owner leads'),
-    (${OTHER_VOX}, 'other@example.com', 'x', 'user', 'vox', 'Other vox')`);
+  await exec(sql`INSERT INTO users (id, email, password_hash, role, site, display_name, email_verified) VALUES
+    (${ADMIN}, 'admin@example.com', 'x', 'admin', 'reception', 'Admin', true),
+    (${RECEPTION}, ${SHARED_EMAIL}, 'x', 'user', 'reception', 'Owner reception', true),
+    (${VOX}, ${SHARED_EMAIL}, 'x', 'user', 'vox', 'Owner vox', true),
+    (${LEADS}, ${SHARED_EMAIL}, 'x', 'user', 'leads', 'Owner leads', true),
+    (${OTHER_VOX}, 'other@example.com', 'x', 'user', 'vox', 'Other vox', true)`);
   await exec(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, owner_recap_email) VALUES
     (${RECEPTION}, 'x', 'x', 'recap-reception@example.com'),
     (${VOX}, 'x', 'x', 'recap-vox@example.com'),

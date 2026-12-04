@@ -16,7 +16,9 @@
 // proves it route by route.
 import { NextResponse } from "next/server";
 
-export const EMAIL_UNVERIFIED = "email_unverified" as const;
+import { EMAIL_UNVERIFIED } from "@/lib/api/unverified-code";
+
+export { EMAIL_UNVERIFIED };
 
 /** The one refusal: 403 { error: "email_unverified" }. */
 export function emailUnverifiedResponse(): NextResponse {

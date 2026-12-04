@@ -29,7 +29,7 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { resolveScopeUserId } from "@/lib/admin-impersonate";
-import { loadEmailVerified } from "@/lib/api/email-verified-lookup";
+import { loadEmailVerified } from "@/lib/api/verified-lookup";
 import { emailUnverifiedResponse, isWriteMethod } from "@/lib/api/verified-gate";
 
 // What requireAdmin hands the route: identity only, never a secret column.

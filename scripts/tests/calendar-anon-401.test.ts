@@ -154,6 +154,9 @@ async function main() {
   let sessionUser: string | null = null;
   let calls: Call[] = [];
   deps.auth = async () => (sessionUser ? { user: { id: sessionUser }, expires: "2099-01-01T00:00:00.000Z" } : null);
+  // The session user is verified: the verified gate (lib/api/verified-gate.ts)
+  // lets it through, so the recorded bytes hold.
+  deps.emailVerified = async () => true;
   deps.resolveTenantByPhone = async (phone: string) => (phone === WORKER_PHONE ? { user: { id: WORKER_USER } } : null);
   deps.getTenantGoogleClients = async (userId: string) =>
     userId === WORKER_USER || userId === SESSION_USER ? fakeGoogle(userId, calls) : null;

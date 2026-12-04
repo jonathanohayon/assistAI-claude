@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
-import { loadEmailVerified } from "@/lib/api/email-verified-lookup";
+import { loadEmailVerified } from "@/lib/api/verified-lookup";
 import { loadDemoAgent } from "@/lib/demo-agent";
 import { anonymousDemoInstructions } from "@/lib/demo-instructions";
 import {

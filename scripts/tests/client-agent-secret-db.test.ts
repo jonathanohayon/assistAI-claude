@@ -68,7 +68,7 @@ async function main() {
   const { buildInboundConfig, LIVE_INBOUND_EFFECTS, clientAgentNoSecretAlertKey } = await import("../../lib/agent/session-config/inbound");
 
   const rows = async <T,>(q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
-  await db.execute(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${ADMIN}, 'admin@casec.example.test', 'x', 'admin')`);
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'admin@casec.example.test', 'x', 'admin', true)`);
   await db.execute(sql`UPDATE users SET subscription_status = 'active' WHERE id = ${A}`);
 
   const storedRaw = async () => (await rows<{ tc: string }>(sql`SELECT tools_config::text AS tc FROM agent_configs WHERE user_id = ${A}`))[0].tc;
