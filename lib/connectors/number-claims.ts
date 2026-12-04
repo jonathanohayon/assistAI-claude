@@ -36,7 +36,7 @@ import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
-import { connectorNumberClaims, connectors, phoneNumbers, users } from "@/lib/db/schema";
+import { connectorNumberClaims, connectors, events, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 
@@ -242,7 +242,67 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     userId: c.userId,
     metadata: { claimId: c.id, connectorId: claimConnectorId(c), provider: c.provider },
   });
+  // A claim queued by a trial's end (releaseAccountClaims "trial_ended"),
+  // released now (at the pause, or LATE by the cleanup's retry): the
+  // customer is told, once (recordTrialEndRelease).
+  if (await queuedByTrialEnd(c.id)) await recordTrialEndRelease(c.userId, c.id);
   return "released";
+}
+
+/** The event a paused account's page and e-mail read (lib/connectors/trial-end-number.ts numberReleasedAtPause). */
+export const TRIAL_END_RELEASE_EVENT = "connector_number_released_trial_end";
+
+/** Whether this claim was queued for release by its account's trial end. */
+async function queuedByTrialEnd(claimId: string): Promise<boolean> {
+  try {
+    const [e] = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(
+        and(
+          eq(events.event, "connector_number_release_queued"),
+          sql`${events.metadata}->>'claimId' = ${claimId}`,
+          sql`${events.metadata}->>'reason' = 'trial_ended'`,
+        ),
+      )
+      .limit(1);
+    return !!e;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ONE event per account, TRIAL_END_RELEASE_EVENT { claimId } (number-free:
+ * tenant-readable), written only while the account is still paused
+ * (trial_paused: reactivated / paid before the release → nothing) and only if
+ * none exists yet; under the account lock (two runs never write two). No
+ * e-mail here: the paused e-mail went out at the pause. Never throws.
+ */
+export async function recordTrialEndRelease(userId: string, claimId: string): Promise<boolean> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [u] = await tx.select({ s: users.subscriptionStatus }).from(users).where(eq(users.id, userId)).for("update");
+      if (u?.s !== "trial_paused") return false;
+      const [prior] = await tx
+        .select({ id: events.id })
+        .from(events)
+        .where(and(eq(events.userId, userId), eq(events.event, TRIAL_END_RELEASE_EVENT)))
+        .limit(1);
+      if (prior) return false;
+      await tx.insert(events).values({
+        level: "info",
+        source: "web",
+        event: TRIAL_END_RELEASE_EVENT,
+        message: "Essai terminé : le numéro de l'agent a été libéré",
+        userId,
+        metadata: { claimId },
+      });
+      return true;
+    });
+  } catch {
+    return false;
+  }
 }
 
 /**

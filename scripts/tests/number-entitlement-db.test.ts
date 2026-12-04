@@ -119,6 +119,7 @@ const CAPA = id(0x78); // 7
 const CAPB = id(0x79); // 7
 const DEAD = id(0x7a); // 8: a trial ending unpaid
 const DEADF = id(0x7b); // 9: the same, the release failing
+const DEADP = id(0x83); // 9: the release failing at the pause, the account reactivated before the late release
 const NONUM = id(0x80); // 8: a trial ending unpaid with no connector number
 const TB = id(0x81); // 15: a trial whose rollback was released
 const TC = id(0x82); // 15: lifetime counts (rows only)
@@ -235,6 +236,7 @@ async function main() {
     [DEAD, "user", "trialing"],
     [DEADF, "user", "trialing"],
     [NONUM, "user", "trialing"],
+    [DEADP, "user", "trialing"],
     [TB, "user", "trialing"],
     [TC, "user", "trialing"],
     [ROLLT, "admin", "active"],
@@ -404,24 +406,45 @@ async function main() {
   const f1 = await draft(14);
   assert.equal((await claim(f1, IL(14), 14)).status, 201);
   const [fClaim] = await claimsOf(DEADF);
-  await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '1 minute' WHERE id = ${DEADF}`); // provoked
+  as(DEADP);
+  const fp = await draft(25);
+  assert.equal((await claim(fp, IL(25), 25)).status, 201);
+  const [pClaim] = await claimsOf(DEADP);
+  await db.execute(sql`UPDATE users SET trial_ends_at = now() - interval '1 minute' WHERE id IN (${DEADF}, ${DEADP})`); // provoked
   fake.fail.release = true;
   const alertsBefore = attempted.length;
+  const mailsBefore = pausedMails.length;
+  process.env.TRIAL_END_EMAIL = "on";
   await cron(trialCron, "/api/cron/trial-cleanup");
+  delete process.env.TRIAL_END_EMAIL;
   fake.fail.release = false;
+  const { numberReleasedAtPause: told, TRIAL_END_RELEASE_EVENT: TEV } = await import("../../lib/connectors/trial-end-number");
+  const eventsOf = async (uid: string) => Number((await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM events WHERE user_id = ${uid} AND event = ${TEV}`))[0].n);
+  const mailF = pausedMails.slice(mailsBefore).find((m) => m.to === `${DEADF.slice(-4)}@number-entitlement.example.test`);
+  assert.equal(mailF?.numberReleasedAtPause, false, "the release failed at the pause: the e-mail carries no sentence");
+  assert.deepEqual([await told(DEADF), await eventsOf(DEADF)], [false, 0], "…and the flag is false");
   assert.deepEqual((await claimsOf(DEADF)).map((c) => c.status), ["releasing"], "a failed release: the claim stays releasing (retriable)");
   assert.deepEqual(
-    attempted.slice(alertsBefore).map((a) => a.key),
-    [`connector_number_release_failed:${fClaim.id}`],
-    "one admin alert naming the claim",
+    attempted.slice(alertsBefore).map((a) => a.key).sort(),
+    [`connector_number_release_failed:${fClaim.id}`, `connector_number_release_failed:${pClaim.id}`].sort(),
+    "one admin alert per claim, naming it",
   );
+  await setStatus(DEADP, "active"); // provoked: the account paid before the late release
   assert.equal((await phoneOf(f1)).p, null, "the connector already detached");
+  const mailsBeforeLate = pausedMails.length;
   await cron(numbersCron, "/api/cron/connector-numbers");
   assert.deepEqual((await claimsOf(DEADF)).map((c) => c.status), ["released"], "the cleanup retried it: released");
   assert.equal(await numbersOf(DEADF), 0);
-  const { numberReleasedAtPause: told } = await import("../../lib/connectors/trial-end-number");
-  assert.equal(await told(DEADF), false, "released later by the cleanup, not at the pause: the customer is not told");
-  console.log("ok: a failed release → admin alert + 'releasing', released by the next cleanup run");
+  // VP 04/12: the LATE release flips the flag: exactly one event, no second e-mail.
+  assert.deepEqual([await told(DEADF), await eventsOf(DEADF)], [true, 1], "released late by the cleanup: the flag is true, ONE event");
+  assert.deepEqual((await rows<{ m: Record<string, unknown> }>(sql`SELECT metadata AS m FROM events WHERE user_id = ${DEADF} AND event = ${TEV}`)).map((r) => r.m), [{ claimId: fClaim.id }], "number-free");
+  assert.equal(pausedMails.length, mailsBeforeLate, "no e-mail on the late release");
+  await cron(numbersCron, "/api/cron/connector-numbers");
+  assert.equal(await eventsOf(DEADF), 1, "a re-run writes nothing more");
+  // Reactivated before the late release: released, no event.
+  assert.deepEqual((await claimsOf(DEADP)).map((c) => c.status), ["released"]);
+  assert.deepEqual([await eventsOf(DEADP), await told(DEADP)], [0, false], "the account paid before the late release: no event");
+  console.log("ok: a failed release at the pause → no sentence; the late cleanup release → flag true, one event, no e-mail; reactivated before → no event");
 
   // ── 10. failed WITH a SID → retried until released; CRITICAL past N ───
   const { RELEASE_ATTEMPTS_BEFORE_CRITICAL } = await import("../../lib/connectors/number-claims");
