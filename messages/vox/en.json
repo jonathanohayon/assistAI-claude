@@ -411,7 +411,7 @@
       "overage": "Beyond them, {price} per minute, billed on the next period.",
       "cta": "Create an account",
       "login": "I already have an account",
-      "overageClosed": "Beyond the included minutes, your agents stay reachable; we contact you to adapt your plan.",
+      "overageClosed": "Beyond the included minutes, your agents stay reachable; the extra minutes are counted and shown in your account.",
       "tableCaption": "{base} for the first agent, {extra} for each next one"
     },
     "end": {

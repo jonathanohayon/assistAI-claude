@@ -411,7 +411,7 @@
       "overage": "Au-delà, {price} la minute, facturés sur la période suivante.",
       "cta": "Créer un compte",
       "login": "J'ai déjà un compte",
-      "overageClosed": "Au-delà des minutes incluses, vos agents restent joignables ; nous vous contactons pour adapter votre offre.",
+      "overageClosed": "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées dans votre espace.",
       "tableCaption": "{base} le premier agent, {extra} les suivants"
     },
     "end": {

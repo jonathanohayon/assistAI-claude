@@ -445,6 +445,19 @@ async function main() {
   assert.ok(!narrowAccnav(css.replace("@media (max-width: 27.999rem) {\n    .vx-accnav ul", "@media (max-width: 47.999rem) {\n    .vx-accnav ul")), "mutant: another breakpoint is caught");
   console.log("  ✓ account menu: 2×2 grid under 28rem (mutants caught)");
 
+  // VP fact-check (#532): nobody contacts the customer past the included minutes; the
+  // PUBLIC pricing page says what is true (counted, shown in the account), never a contact.
+  for (const l of ["fr", "en"] as const) {
+    const pr = (VOX_MESSAGES[l].Vox as unknown as { pricing: { overageClosed: string } }).pricing.overageClosed;
+    assert.equal(
+      pr,
+      l === "fr"
+        ? "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées dans votre espace."
+        : "Beyond the included minutes, your agents stay reachable; the extra minutes are counted and shown in your account.",
+      `${l}: the public overage sentence, word for word`,
+    );
+    assert.doesNotMatch(pr, /contact/i, `${l}: no promise to contact the customer`);
+  }
   // ── 11. The included agent = the delete lock's first connector ───────────
   // The ORDER is the database's (ORDER BY created_at, id, microsecond
   // timestamps): firstConnectorId takes rows in that order and returns the
