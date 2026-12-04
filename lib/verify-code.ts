@@ -45,9 +45,17 @@ const getDummyHash = (): Promise<string> => {
   return dummyHash;
 };
 
+/**
+ * THE bcrypt compare of the code paths (an object so the DB suite can count
+ * the compares of each path: exactly one, whatever the outcome).
+ */
+export const codeCompare = {
+  compare: (code: string, hash: string): Promise<boolean> => bcrypt.compare(code, hash),
+};
+
 /** One bcrypt compare that can never match. */
 export async function burnCodeCompare(code: string): Promise<void> {
-  await bcrypt.compare(code, await getDummyHash());
+  await codeCompare.compare(code, await getDummyHash());
 }
 
 /** CODE_LENGTH uniformly random digits (node:crypto randomInt: no modulo bias). */
@@ -170,7 +178,7 @@ export async function verifyEmailCode(userId: string, code: string): Promise<Ver
   }
 
   const attempts = Number(reserved.attempts);
-  const ok = await bcrypt.compare(cleaned, reserved.code_hash);
+  const ok = await codeCompare.compare(cleaned, reserved.code_hash);
   if (!ok) {
     if (attempts >= MAX_ATTEMPTS) {
       await db
