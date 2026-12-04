@@ -20,12 +20,25 @@ export type PurchasedNumber = {
   friendlyName: string;
 };
 
+/** A number the provider account holds now (the reconciliations' read-only list). */
+export type OwnedNumber = {
+  sid: string;
+  phoneNumber: string;
+  friendlyName: string;
+};
+
 export interface NumberProvider {
   kind: ProviderKind;
   /** Search only: never buys. */
   search(opts: { countryCode: string; limit: number }): Promise<AvailableNumberView[]>;
-  /** Buys the number (and attaches it to the Twilio SIP trunk). */
+  /**
+   * Buys the number (and attaches it to the Twilio SIP trunk). Throws a
+   * PurchaseUnknownError (lib/phone/purchase-unknown.ts) when the outcome is
+   * unknown (timeout, lost response): the number may have been bought.
+   */
   purchase(opts: { phoneNumber: string; friendlyName: string }): Promise<PurchasedNumber>;
+  /** READ-ONLY: the numbers the provider account holds, optionally only those with this exact friendly name. */
+  listOwned(opts?: { friendlyName?: string }): Promise<OwnedNumber[]>;
   /** Releases a bought number (stops billing). Idempotent. */
   release(sid: string): Promise<void>;
   /** Adds the number to the LiveKit inbound trunk's allow-list. Idempotent. */

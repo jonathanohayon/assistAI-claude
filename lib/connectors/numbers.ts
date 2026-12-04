@@ -59,12 +59,18 @@
 //
 // The cleanup (runConnectorNumberCleanup, cron app/api/cron/connector-numbers):
 //   - pending older than 1 h (a crashed request): its row exists → active,
-//     else → failed + one admin alert (claim id only: check the provider);
+//     else → unknown (it may have been bought before the crash);
+//   - unknown (a purchase whose answer was lost, VP 04/12): looked up at the
+//     provider by its friendly name → attached, released, or nothing bought
+//     (reconcileUnknownClaim), one admin alert either way;
 //   - active, older than 24 h, attached to no live connector → releasing,
 //     under the account lock (a concurrent attach can't slip in);
-//   - active whose phone_numbers row is gone (the account deleted / its
-//     trial numbers released by lib/release-user.ts) → released;
-//   - releasing → releaseClaim again (the retry).
+//   - active whose phone_numbers row is gone → releasing (NEVER released on
+//     trust: the provider release confirms it, VP 04/12);
+//   - releasing → releaseClaim again (the retry);
+//   - failed WITH a SID whose release was never confirmed → retried every
+//     run (retryFailedRelease); past RELEASE_ATTEMPTS_BEFORE_CRITICAL failed
+//     attempts, a CRITICAL alert.
 // Every claim it settles, fails or queues is logged with its connector
 // (claimConnectorId: the column, or the old key form on an old row).
 
@@ -83,14 +89,17 @@ import { consumeRateLimit } from "@/lib/rate-limit-db";
 import { claimConnectorId, claimForConnectorWhere, claimKeyWhere } from "./claim-connector";
 import { canAddConnector, connectorsInTrial } from "./entitlement";
 import { entitlementCounts, numberEntitlementRefusal } from "./number-entitlement";
-import { capHitAlert, connectorNumberDailyCap, israelHour, lockAndCountRecentPurchases, purchaseAlert } from "./number-cap";
+import { capHitAlert, connectorNumberDailyCap, israelHour, lockAndCountRecentPurchases, maskE164, purchaseAlert } from "./number-cap";
 import { defaultConnectorLimits } from "./limits";
 import { loadConnectorsPage } from "./page";
 import {
   alertReleaseFailed,
+  failedUnreleasedSql,
+  noteFailedAttempt,
   numberClaimDeps,
   PENDING_STALE_AFTER_MS,
   releaseClaim,
+  retryFailedRelease,
   unattachedClaimCount,
   UNATTACHED_RELEASE_AFTER_MS,
 } from "./number-claims";
@@ -237,7 +246,8 @@ const claimed = async (userId: string, c: { phoneNumberId: string | null; e164: 
 async function replay(c: typeof connectorNumberClaims.$inferSelect, connectorId: string): Promise<NumbersOutcome> {
   if (claimConnectorId(c) !== connectorId) return no(409, { error: "idempotency_conflict" });
   if (c.status === "active" && c.phoneNumberId) return claimed(c.userId, { phoneNumberId: c.phoneNumberId, e164: c.e164, connectorId });
-  if (c.status === "pending") return no(409, { error: "claim_in_progress" });
+  // unknown: the purchase's answer was lost; the cleanup settles it (attached or released).
+  if (c.status === "pending" || c.status === "unknown") return no(409, { error: "claim_in_progress" });
   if (c.status === "failed") return no(502, { error: "purchase_failed" });
   return no(409, { error: "claim_released" });
 }
@@ -298,7 +308,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       const [inFlight] = await tx
         .select({ id: connectorNumberClaims.id })
         .from(connectorNumberClaims)
-        .where(and(eq(connectorNumberClaims.userId, a.userId), eq(connectorNumberClaims.status, "pending"), claimForConnectorWhere(input.connectorId)))
+        .where(and(eq(connectorNumberClaims.userId, a.userId), inArray(connectorNumberClaims.status, ["pending", "unknown"]), claimForConnectorWhere(input.connectorId)))
         .limit(1);
       if (inFlight) throw new Stop(no(409, { error: "claim_in_progress" }));
       // The target connector already holds its slot (B4's create counted it):
@@ -383,10 +393,34 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       }),
   });
 
+  if (!result.ok && result.stage === "purchase" && result.unknown) {
+    // The answer was lost (timeout / network / 5xx): the number MAY be bought.
+    // "unknown" counts against the cap and the entitlement; the cleanup looks
+    // it up at the provider by its friendly name ("connector claim <id>"),
+    // then attaches it or releases it (lib/connectors/numbers.ts
+    // reconcileUnknownClaim). The customer sees "in progress".
+    await db.update(connectorNumberClaims).set({ status: "unknown", updatedAt: new Date() }).where(eq(connectorNumberClaims.id, claimId));
+    await logEvent({
+      source: source(a),
+      event: "connector_number_purchase_unknown",
+      message: "Achat du numéro sans réponse : vérification chez l'opérateur par le nettoyage",
+      level: "error",
+      userId: a.userId,
+      metadata: { claimId, connectorId: input.connectorId, provider: kind, error: result.error.slice(0, 200) },
+    });
+    return no(409, { error: "claim_in_progress" });
+  }
   if (!result.ok) {
+    const now = new Date();
     await db
       .update(connectorNumberClaims)
-      .set({ status: "failed", updatedAt: new Date(), ...(result.stage === "rollback" ? { twilioSid: result.purchased.sid } : {}) })
+      .set({
+        status: "failed",
+        updatedAt: now,
+        // A rolled-back purchase keeps its SID; released_at only once the release is CONFIRMED
+        // (else the cleanup retries it: number-claims.ts retryFailedRelease).
+        ...(result.stage === "rollback" ? { twilioSid: result.purchased.sid, ...(result.released ? { releasedAt: now } : {}) } : {}),
+      })
       .where(eq(connectorNumberClaims.id, claimId));
     await logEvent({
       source: source(a),
@@ -424,17 +458,158 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
 
 // ── The cleanup ─────────────────────────────────────────────────────────
 
-export type CleanupSummary = { settledPending: number; failedPending: number; queued: number; goneMarked: number; released: number; releaseFailed: number };
+/** An "unknown" purchase is looked up at the provider only this long after it started (the provider may still be finishing it). */
+export const UNKNOWN_SETTLE_AFTER_MS = 5 * 60_000;
+
+export type CleanupSummary = {
+  settledPending: number;
+  failedPending: number;
+  queued: number;
+  goneMarked: number;
+  released: number;
+  releaseFailed: number;
+  unknownAttached: number;
+  unknownReleased: number;
+  unknownNothing: number;
+  unknownRetry: number;
+  failedReleased: number;
+  failedRetry: number;
+};
 
 /** The cleanup's audit line for one claim: its id and its connector, nothing else. */
 const cleanupLog = (c: { id: string; userId: string; connectorId: string | null; idempotencyKey: string }, event: string, message: string) =>
   logEvent({ source: "web", event, message, userId: c.userId, metadata: { claimId: c.id, connectorId: claimConnectorId(c) } });
 
+/** One admin alert per reconciled "unknown" claim (claim id only; the number masked). */
+async function alertReconciled(claimId: string, outcome: "attached" | "released" | "nothing", e164?: string): Promise<void> {
+  const text = {
+    attached: "A connector number purchase that got no answer WAS bought: it is now attached to its agent.",
+    released: "A connector number purchase that got no answer WAS bought, but could not be attached: it was released at the provider.",
+    nothing: "A connector number purchase that got no answer was checked at the provider: nothing was bought.",
+  }[outcome];
+  await safeAlert({
+    key: `connector_number_reconciled:${claimId}`,
+    subject: "Connector number: purchase reconciled",
+    body: `${text} Claim ${claimId}.${e164 ? ` Number ${maskE164(e164)}.` : ""}`,
+    dedupMs: 24 * 3600_000,
+    // A number bought without an answer is money: critical. Nothing bought: a warning.
+    severity: outcome === "nothing" ? "warning" : "critical",
+  });
+}
+
+class Undo extends Error {}
+
+/**
+ * An "unknown" claim (the purchase's answer was lost): the provider is asked
+ * (READ-ONLY list) for the number named "connector claim <claimId>" (the
+ * purchase's FriendlyName):
+ *   - nothing → "failed" (no SID: nothing bought) + a warning alert;
+ *   - found, its connector still the account's, live and numberless, and the
+ *     account active / trialing (or an admin), and the number on no other
+ *     row → LiveKit allow-list + the phone_numbers row + the claim "active" +
+ *     the connector numbered (ONE transaction, the account lock) + a critical
+ *     alert;
+ *   - found but not attachable → released (LiveKit removal, provider
+ *     release): "failed" with its SID + released_at, + a critical alert; the
+ *     release failing → "failed" with its SID, released_at NULL (retried by
+ *     retryFailedRelease) + the failed-attempt alert;
+ *   - the lookup failing → stays "unknown" (retried next run) + the
+ *     failed-attempt alert (CRITICAL past RELEASE_ATTEMPTS_BEFORE_CRITICAL).
+ */
+export async function reconcileUnknownClaim(c: typeof connectorNumberClaims.$inferSelect): Promise<"attached" | "released" | "nothing" | "retry"> {
+  const C = connectorNumberClaims;
+  let provider: Awaited<ReturnType<typeof numberClaimDeps.provider>>;
+  let found: Array<{ sid: string; phoneNumber: string }>;
+  try {
+    provider = await numberClaimDeps.provider(c.provider as ProviderKind);
+    found = await provider.listOwned({ friendlyName: `connector claim ${c.id}` });
+  } catch (e) {
+    await logEvent({ source: "web", event: "connector_number_lookup_failed", message: "Vérification d'un achat sans réponse échouée (réessai)", level: "error", userId: c.userId, metadata: { claimId: c.id, error: errText(e) } });
+    await noteFailedAttempt(c.id, "A connector number purchase that got no answer could not be checked at the provider.");
+    return "retry";
+  }
+  const now = () => new Date();
+  if (!found.length) {
+    const r = await db.update(C).set({ status: "failed", updatedAt: now() }).where(and(eq(C.id, c.id), eq(C.status, "unknown"))).returning({ id: C.id });
+    if (!r.length) return "retry";
+    await cleanupLog(c, "connector_number_unknown_nothing", "Achat sans réponse vérifié : rien n'a été acheté");
+    await alertReconciled(c.id, "nothing");
+    return "nothing";
+  }
+  const n = found[0];
+  const connectorId = claimConnectorId(c);
+  let attached = false;
+  try {
+    await provider.addToTrunk(n.phoneNumber);
+    attached = await db.transaction(async (tx) => {
+      const [acc] = await tx.select({ s: users.subscriptionStatus, role: users.role, site: users.site }).from(users).where(eq(users.id, c.userId)).for("update");
+      if (!acc || (acc.role !== "admin" && !["active", "trialing"].includes(acc.s))) return false;
+      if (!connectorId) return false;
+      if (attachTargetRefusal(await claimTarget(tx, connectorId), { userId: c.userId, site: acc.site })) return false;
+      const [taken] = await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.phoneNumber, n.phoneNumber)).limit(1);
+      if (taken) return false;
+      const [num] = await tx
+        .insert(phoneNumbers)
+        .values({ userId: c.userId, phoneNumber: n.phoneNumber, label: "Agent", twilioSid: n.sid, countryCode: c.countryCode })
+        .returning({ id: phoneNumbers.id });
+      const done = await tx
+        .update(C)
+        .set({ status: "active", phoneNumberId: num.id, twilioSid: n.sid, e164: n.phoneNumber, updatedAt: now() })
+        .where(and(eq(C.id, c.id), eq(C.status, "unknown")))
+        .returning({ id: C.id });
+      if (!done.length) throw new Undo();
+      if (!(await claimAttachDeps.attach(tx, { userId: c.userId, connectorId, phoneNumberId: num.id }))) throw new Undo();
+      return true;
+    });
+  } catch {
+    attached = false;
+  }
+  if (attached) {
+    await cleanupLog(c, "connector_number_unknown_attached", "Achat sans réponse vérifié : numéro acheté, rattaché à son agent");
+    await alertReconciled(c.id, "attached", n.phoneNumber);
+    return "attached";
+  }
+  await provider.removeFromTrunk(n.phoneNumber).catch(() => undefined);
+  let released = true;
+  try {
+    await provider.release(n.sid);
+  } catch {
+    released = false;
+  }
+  const t = now();
+  await db
+    .update(C)
+    .set({ status: "failed", twilioSid: n.sid, e164: n.phoneNumber, updatedAt: t, ...(released ? { releasedAt: t } : {}) })
+    .where(and(eq(C.id, c.id), eq(C.status, "unknown")));
+  if (!released) {
+    await noteFailedAttempt(c.id, "A connector number bought without an answer could not be attached, and its release failed.");
+    return "retry";
+  }
+  await cleanupLog(c, "connector_number_unknown_released", "Achat sans réponse vérifié : numéro acheté mais non rattachable, libéré");
+  await alertReconciled(c.id, "released", n.phoneNumber);
+  return "released";
+}
+
 export async function runConnectorNumberCleanup(now: Date = new Date()): Promise<CleanupSummary> {
-  const out: CleanupSummary = { settledPending: 0, failedPending: 0, queued: 0, goneMarked: 0, released: 0, releaseFailed: 0 };
+  const out: CleanupSummary = {
+    settledPending: 0,
+    failedPending: 0,
+    queued: 0,
+    goneMarked: 0,
+    released: 0,
+    releaseFailed: 0,
+    unknownAttached: 0,
+    unknownReleased: 0,
+    unknownNothing: 0,
+    unknownRetry: 0,
+    failedReleased: 0,
+    failedRetry: 0,
+  };
   const C = connectorNumberClaims;
 
-  // Pending past 1 h: a crashed claim request.
+  // Pending past 1 h: a crashed claim request. Its row exists → active; else
+  // the purchase's outcome is UNKNOWN (it may have been bought before the
+  // crash): → "unknown", looked up at the provider just below.
   const stale = await db.select().from(C).where(and(eq(C.status, "pending"), lt(C.createdAt, new Date(now.getTime() - PENDING_STALE_AFTER_MS))));
   for (const c of stale) {
     const [num] = await db
@@ -447,17 +622,29 @@ export async function runConnectorNumberCleanup(now: Date = new Date()): Promise
       out.settledPending++;
       await cleanupLog(c, "connector_number_pending_settled", "Prise de numéro interrompue : réglée (numéro présent)");
     } else {
-      await db.update(C).set({ status: "failed", updatedAt: now }).where(and(eq(C.id, c.id), eq(C.status, "pending")));
-      await alertReleaseFailed(c.id, "A connector number claim never finished (pending past 1 h, no number row): check at the provider that nothing was bought.");
+      await db.update(C).set({ status: "unknown", updatedAt: now }).where(and(eq(C.id, c.id), eq(C.status, "pending")));
       out.failedPending++;
-      await cleanupLog(c, "connector_number_pending_failed", "Prise de numéro interrompue : échouée (aucun numéro)");
+      await cleanupLog(c, "connector_number_pending_unknown", "Prise de numéro interrompue : vérification chez l'opérateur");
     }
   }
 
-  // Active whose phone_numbers row is gone: released elsewhere (account deletion / trial release).
+  // Unknown (a lost answer, or the crashed pending above): looked up at the provider.
+  const unknown = await db.select().from(C).where(and(eq(C.status, "unknown"), lt(C.createdAt, new Date(now.getTime() - UNKNOWN_SETTLE_AFTER_MS))));
+  for (const c of unknown) {
+    const r = await reconcileUnknownClaim(c);
+    if (r === "attached") out.unknownAttached++;
+    else if (r === "released") out.unknownReleased++;
+    else if (r === "nothing") out.unknownNothing++;
+    else out.unknownRetry++;
+  }
+
+  // Active whose phone_numbers row is gone (released elsewhere: the trial's
+  // Phase 3, an old admin row delete). NEVER marked released on trust (VP
+  // 04/12): → releasing, so the release below CONFIRMS it at the provider
+  // (both steps idempotent: a number already gone answers 404, tolerated).
   const gone = await db
     .update(C)
-    .set({ status: "released", releasedAt: now, updatedAt: now })
+    .set({ status: "releasing", updatedAt: now })
     .where(and(eq(C.status, "active"), sql`${C.phoneNumberId} IS NULL`))
     .returning({ id: C.id });
   out.goneMarked = gone.length;
@@ -494,6 +681,13 @@ export async function runConnectorNumberCleanup(now: Date = new Date()): Promise
   for (const c of releasing) {
     if ((await releaseClaim(c.id)) === "released") out.released++;
     else out.releaseFailed++;
+  }
+
+  // Failed WITH a SID whose release was never confirmed (VP 04/12): retried every run until released.
+  const failedHeld = await db.select({ id: C.id }).from(C).where(failedUnreleasedSql());
+  for (const c of failedHeld) {
+    if ((await retryFailedRelease(c.id)) === "released") out.failedReleased++;
+    else out.failedRetry++;
   }
   return out;
 }

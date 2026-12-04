@@ -27,12 +27,39 @@
 //   9. the same with the provider release failing → the claim stays
 //      "releasing" + one admin alert naming the claim; the next
 //      connector-numbers cron run releases it.
+// The leaks (VP 04/12, same suite):
+//  10. a rollback whose release failed (failed WITH a SID) → retried by the
+//      connector-numbers cron every run; the 6th failed attempt raises ONE
+//      CRITICAL alert (RELEASE_ATTEMPTS_BEFORE_CRITICAL); then released
+//      (released_at set, the status stays failed);
+//  11. the admin number delete of a CLAIMED number → 409
+//      number_claimed_by_agent, the row kept, no provider call; a reception
+//      number (no claim) → deleted as before;
+//  12. an active claim whose phone_numbers row vanished → the cron no longer
+//      marks it released on trust: "releasing" until the provider release
+//      succeeds (a failing release keeps it releasing);
+//  13. the BUY's answer lost (timeout) → 409 claim_in_progress, the claim
+//      "unknown", counted by the daily cap; the cron looks it up by its
+//      friendly name: bought + attachable → attached (+ critical alert);
+//      nothing at the provider → failed, no SID (+ warning); bought but its
+//      connector gone → released (+ critical); the lookup failing → stays
+//      unknown, one more attempt;
+//  14. the daily reconciliation: a number the provider holds that the app
+//      doesn't know → ONE alert per number per day (a re-run the same day:
+//      none delivered again); a released claim's number still at the
+//      provider → alerted; an ignored one → not; it only LISTS (no buy, no
+//      release call); a failing list → { error } + one alert, never a throw;
+//      wired into the daily-digest cron (its response carries the summary).
 // Provoked DB states (declared): users.subscription_status flipped to
 // 'canceled' (to delete a trial's first connector) and back; users.products
 // set to a connect BASE for PAID (a state no route can write today);
 // users.trial_ends_at moved into the past for ENDED / DEAD / DEADF; the
 // catalogue's connectorLimits set to { trial: 2, paid: 5 } for RACE (and
-// reset); one 'released' claim row inserted directly for ADMIN (its history).
+// reset); one 'released' claim row inserted directly for ADMIN (its history);
+// one phone_numbers row deleted directly (12: the old admin delete); claims'
+// created_at moved 10 min back (13: past the settle delay); one connector
+// soft-deleted directly (13: not attachable); two numbers pushed into the
+// fake provider account (14: an orphan and an ignored one).
 // Plain `npm test` skips it. Run it with:  bash scripts/number-entitlement-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 // Mock data only (example.com / example.test, +97225550…).
@@ -61,6 +88,8 @@ process.env.CONNECTORS_WRITE = "on";
 process.env.CONNECTOR_NUMBERS = "on";
 process.env.CONNECTOR_NUMBER_DAILY_CAP = "1000";
 process.env.INTERNAL_SECRET = "mock-internal-secret";
+// An ADMIN account may hold several agents (13: several lost purchases); every other account: as off.
+process.env.PRODUCT_ORDERS = "admin";
 
 const network: string[] = [];
 globalThis.fetch = (async (input: string | URL | Request) => {
@@ -90,6 +119,10 @@ const CAPA = id(0x78); // 7
 const CAPB = id(0x79); // 7
 const DEAD = id(0x7a); // 8: a trial ending unpaid
 const DEADF = id(0x7b); // 9: the same, the release failing
+const ROLLT = id(0x7c); // 10: a rollback whose release fails (an admin: no entitlement in the way)
+const RECNUM = id(0x7d); // 11: a reception account with a plain number
+const GONE = id(0x7e); // 12: an active claim whose row vanished
+const UNK = id(0x7f); // 13: lost answers (an admin: several purchases)
 
 type Json = Record<string, unknown> & { error?: string };
 type Sent = { key: string; subject: string; body: string; severity?: string };
@@ -196,6 +229,10 @@ async function main() {
     [CAPB, "user", "trialing"],
     [DEAD, "user", "trialing"],
     [DEADF, "user", "trialing"],
+    [ROLLT, "admin", "active"],
+    [RECNUM, "user", "active"],
+    [GONE, "admin", "active"],
+    [UNK, "admin", "active"],
   ] as const) {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, trial_ends_at, email_verified, locale, site)
       VALUES (${uid}, ${`${uid.slice(-4)}@number-entitlement.example.test`}, 'x', ${role}, 'premium', ${status}, 'monthly', ${paidUntil}, ${status === "trialing" ? trialEnds : null}, true, 'fr', 'vox')`);
@@ -348,6 +385,172 @@ async function main() {
   assert.deepEqual((await claimsOf(DEADF)).map((c) => c.status), ["released"], "the cleanup retried it: released");
   assert.equal(await numbersOf(DEADF), 0);
   console.log("ok: a failed release → admin alert + 'releasing', released by the next cleanup run");
+
+  // ── 10. failed WITH a SID → retried until released; CRITICAL past N ───
+  const { RELEASE_ATTEMPTS_BEFORE_CRITICAL } = await import("../../lib/connectors/number-claims");
+  as(ROLLT);
+  const rt = await draft(15);
+  fake.fail.addToTrunk = true;
+  fake.fail.release = true;
+  assert.deepEqual(await claim(rt, IL(15), 15), { status: 502, body: { error: "purchase_failed" } });
+  fake.fail.addToTrunk = false;
+  const [rtClaim] = await claimsOf(ROLLT);
+  assert.deepEqual([rtClaim.status, rtClaim.twilio_sid !== ""], ["failed", true], "failed WITH its SID (the rollback's release failed)");
+  const stuck = () => attempted.filter((a) => a.key === `connector_number_release_stuck:${rtClaim.id}`);
+  for (let i = 1; i <= RELEASE_ATTEMPTS_BEFORE_CRITICAL; i++) {
+    const before10 = fake.calls.length;
+    const r = await cron(numbersCron, "/api/cron/connector-numbers");
+    assert.ok(fake.calls.slice(before10).includes(`release ${rtClaim.twilio_sid}`), `run ${i}: the release retried`);
+    assert.equal(r.body.failedRetry, 1);
+    assert.equal(stuck().length, i < RELEASE_ATTEMPTS_BEFORE_CRITICAL ? 0 : 1, `run ${i}: critical only from attempt ${RELEASE_ATTEMPTS_BEFORE_CRITICAL}`);
+  }
+  assert.equal(stuck()[0].severity, "critical");
+  assert.ok(!stuck()[0].body.includes(IL(15)), "the critical alert never holds the number");
+  fake.fail.release = false;
+  const r10 = await cron(numbersCron, "/api/cron/connector-numbers");
+  assert.equal(r10.body.failedReleased, 1);
+  const [rtAfter] = await rows<{ status: string; released_at: Date | null; release_attempts: number }>(sql`SELECT status, released_at, release_attempts FROM connector_number_claims WHERE id = ${rtClaim.id}`);
+  assert.deepEqual([rtAfter.status, rtAfter.released_at !== null, rtAfter.release_attempts], ["failed", true, RELEASE_ATTEMPTS_BEFORE_CRITICAL], "released: released_at set, still failed");
+  const before10b = fake.calls.length;
+  await cron(numbersCron, "/api/cron/connector-numbers");
+  assert.ok(!fake.calls.slice(before10b).some((c) => c.includes(rtClaim.twilio_sid)), "never retried once released");
+  console.log("ok: a failed claim holding a SID is retried every run until released; one CRITICAL alert at the limit");
+
+  // ── 11. The admin number delete ─────────────────────────────────────────
+  const adminNumbers = await import("../../app/api/admin/numbers/route");
+  const adminDel = async (pid: string) => res(await adminNumbers.DELETE(new NextRequest(`http://localhost/api/admin/numbers?id=${pid}`, { method: "DELETE" })));
+  as(UNK);
+  const k11 = await draft(16);
+  assert.equal((await claim(k11, IL(16), 16)).status, 201);
+  const [k11Claim] = await claimsOf(UNK);
+  as(ADMIN);
+  const before11 = fake.calls.length;
+  const refused = await adminDel(k11Claim.phone_number_id!);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error, "number_claimed_by_agent");
+  assert.match(String(refused.body.message), /supprimez l'agent/);
+  assert.equal(Number((await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE id = ${k11Claim.phone_number_id}`))[0].n), 1, "the row kept");
+  assert.equal(fake.calls.length, before11, "no provider call");
+  const [plain] = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number, label) VALUES (${RECNUM}, ${IL(800)}, 'Numéro principal') RETURNING id`);
+  assert.equal((await adminDel(plain.id)).status, 200, "a reception number: deleted as before");
+  console.log("ok: the admin delete refuses a claimed number (409 number_claimed_by_agent), deletes a plain one as before");
+
+  // ── 12. A vanished row → released only on a CONFIRMED provider release ──
+  as(GONE);
+  const g12 = await draft(17);
+  assert.equal((await claim(g12, IL(17), 17)).status, 201);
+  const [gClaim] = await claimsOf(GONE);
+  await db.execute(sql`DELETE FROM phone_numbers WHERE id = ${gClaim.phone_number_id}`); // provoked: the old admin delete (row only)
+  fake.fail.release = true;
+  await cron(numbersCron, "/api/cron/connector-numbers");
+  assert.deepEqual((await claimsOf(GONE)).map((c) => c.status), ["releasing"], "not marked released on trust: releasing while the provider release fails");
+  fake.fail.release = false;
+  const before12 = fake.calls.length;
+  await cron(numbersCron, "/api/cron/connector-numbers");
+  assert.ok(fake.calls.slice(before12).includes(`release ${gClaim.twilio_sid}`) && fake.calls.slice(before12).includes(`trunk- ${IL(17)}`), "released at the provider + off the trunk");
+  assert.deepEqual((await claimsOf(GONE)).map((c) => c.status), ["released"]);
+  console.log("ok: an active claim whose row vanished is released only through a confirmed provider release");
+
+  // ── 13. The BUY's answer lost → unknown → reconciled ───────────────────
+  const { lockAndCountRecentPurchases } = await import("../../lib/connectors/number-cap");
+  const capCount = () => db.transaction((tx) => lockAndCountRecentPurchases(tx));
+  const ageUnknown = () => db.execute(sql`UPDATE connector_number_claims SET created_at = created_at - interval '10 minutes' WHERE status = 'unknown'`); // provoked
+  as(UNK);
+  // (a) bought, attachable → attached.
+  const u1 = await draft(18);
+  const capBefore = await capCount();
+  fake.fail.purchaseUnknown = "bought";
+  assert.deepEqual(await claim(u1, IL(18), 18), { status: 409, body: { error: "claim_in_progress" } }, "a lost answer → in progress");
+  fake.fail.purchaseUnknown = undefined;
+  const u1Claim = (await claimsOf(UNK)).at(-1)!;
+  assert.deepEqual([u1Claim.status, u1Claim.twilio_sid], ["unknown", ""]);
+  assert.equal(await capCount(), capBefore + 1, "unknown counts against the daily cap");
+  assert.deepEqual(await claim(u1, IL(18), 18), { status: 409, body: { error: "claim_in_progress" } }, "the same key replayed → in progress");
+  assert.deepEqual(await claim(u1, IL(19), 19), { status: 409, body: { error: "claim_in_progress" } }, "another key for the same agent → in progress (no second purchase)");
+  await ageUnknown();
+  const before13 = fake.calls.length;
+  const c13 = await cron(numbersCron, "/api/cron/connector-numbers");
+  assert.equal(c13.body.unknownAttached, 1);
+  assert.ok(fake.calls.slice(before13).includes(`list connector claim ${u1Claim.id}`), "looked up by its friendly name");
+  assert.ok(fake.calls.slice(before13).includes(`trunk+ ${IL(18)}`), "added to the LiveKit trunk");
+  const u1After = (await claimsOf(UNK)).find((c) => c.id === u1Claim.id)!;
+  assert.equal(u1After.status, "active");
+  assert.equal((await phoneOf(u1)).p, u1After.phone_number_id, "attached to its agent");
+  const rec = (cid: string) => attempted.filter((a) => a.key === `connector_number_reconciled:${cid}`);
+  assert.deepEqual(rec(u1Claim.id).map((a) => a.severity), ["critical"]);
+  // (b) nothing at the provider → failed, no SID.
+  const u2 = await draft(20);
+  fake.fail.purchaseUnknown = "nothing";
+  assert.equal((await claim(u2, IL(20), 20)).body.error, "claim_in_progress");
+  fake.fail.purchaseUnknown = undefined;
+  const u2Claim = (await claimsOf(UNK)).at(-1)!;
+  await ageUnknown();
+  assert.equal((await cron(numbersCron, "/api/cron/connector-numbers")).body.unknownNothing, 1);
+  const u2After = (await claimsOf(UNK)).find((c) => c.id === u2Claim.id)!;
+  assert.deepEqual([u2After.status, u2After.twilio_sid], ["failed", ""], "nothing bought: failed, no SID (not counted)");
+  assert.deepEqual(rec(u2Claim.id).map((a) => a.severity), ["warning"]);
+  // (c) bought, its agent deleted meanwhile → released.
+  const u3 = await draft(21);
+  fake.fail.purchaseUnknown = "bought";
+  assert.equal((await claim(u3, IL(21), 21)).body.error, "claim_in_progress");
+  fake.fail.purchaseUnknown = undefined;
+  const u3Claim = (await claimsOf(UNK)).at(-1)!;
+  await db.execute(sql`UPDATE connectors SET deleted_at = now() WHERE id = ${u3}`); // provoked: not attachable
+  await ageUnknown();
+  const before13c = fake.calls.length;
+  assert.equal((await cron(numbersCron, "/api/cron/connector-numbers")).body.unknownReleased, 1);
+  const u3Rows = await rows<{ status: string; twilio_sid: string; released_at: Date | null }>(sql`SELECT status, twilio_sid, released_at FROM connector_number_claims WHERE id = ${u3Claim.id}`);
+  assert.deepEqual([u3Rows[0].status, u3Rows[0].twilio_sid !== "", u3Rows[0].released_at !== null], ["failed", true, true], "released: failed with its SID, released_at set");
+  assert.ok(fake.calls.slice(before13c).includes(`release ${u3Rows[0].twilio_sid}`), "released at the provider");
+  assert.deepEqual(rec(u3Claim.id).map((a) => a.severity), ["critical"]);
+  // (d) the lookup failing → stays unknown, one more attempt.
+  const u4 = await draft(22);
+  fake.fail.purchaseUnknown = "nothing";
+  await claim(u4, IL(22), 22);
+  fake.fail.purchaseUnknown = undefined;
+  const u4Claim = (await claimsOf(UNK)).at(-1)!;
+  await ageUnknown();
+  fake.fail.list = true;
+  assert.equal((await cron(numbersCron, "/api/cron/connector-numbers")).body.unknownRetry, 1);
+  fake.fail.list = false;
+  const [u4Row] = await rows<{ status: string; release_attempts: number }>(sql`SELECT status, release_attempts FROM connector_number_claims WHERE id = ${u4Claim.id}`);
+  assert.deepEqual([u4Row.status, u4Row.release_attempts], ["unknown", 1], "the lookup failing: still unknown, one attempt counted");
+  await cron(numbersCron, "/api/cron/connector-numbers");
+  assert.equal((await claimsOf(UNK)).find((c) => c.id === u4Claim.id)!.status, "failed", "settled on the next run");
+  console.log("ok: a lost BUY answer → unknown (counted by the cap) → attached / nothing / released / retried by the cron");
+
+  // ── 14. The daily reconciliation ───────────────────────────────────────
+  const { reconcileDeps, runProviderReconcileSafe } = await import("../../lib/connectors/number-reconcile");
+  reconcileDeps.alert = numberClaimDeps.alert;
+  fake.owned!.push({ sid: "PNfakeorphan", phoneNumber: IL(990), friendlyName: "bought by hand" });
+  fake.owned!.push({ sid: "PNfakeignored", phoneNumber: IL(991), friendlyName: "test line" });
+  // A released claim's number still at the provider (provoked: the provider kept it).
+  const [releasedOne] = await claimsOf(TRIAL);
+  fake.owned!.push({ sid: releasedOne.twilio_sid, phoneNumber: releasedOne.e164, friendlyName: `connector claim ${releasedOne.id}` });
+  process.env.PROVIDER_NUMBERS_RECONCILE_IGNORE = `${IL(991)}`;
+  const before14 = fake.calls.length;
+  const unknownAlerts = (l: Sent[]) => l.filter((a) => a.key.startsWith("provider_number_unknown:"));
+  const r14 = await runProviderReconcileSafe();
+  assert.deepEqual(fake.calls.slice(before14), ["list"], "READ-ONLY: one list, no buy, no release, no trunk call");
+  assert.equal((r14 as { unknown: number }).unknown, 2, `two unknown numbers (${JSON.stringify(r14)})`);
+  const keys14 = unknownAlerts(attempted).map((a) => a.key.split(":")[1]).sort();
+  assert.deepEqual(keys14, ["PNfakeorphan", releasedOne.twilio_sid].sort(), "one alert per unknown number (the ignored one and every known one: none)");
+  assert.ok(unknownAlerts(attempted).every((a) => !a.body.includes(IL(990)) && !a.body.includes(releasedOne.e164)), "the number masked");
+  const delivered14 = unknownAlerts(delivered).length;
+  await runProviderReconcileSafe();
+  assert.equal(unknownAlerts(delivered).length, delivered14, "a re-run the same day delivers nothing more (deduped per day)");
+  fake.fail.list = true;
+  const failed14 = await runProviderReconcileSafe();
+  fake.fail.list = false;
+  assert.ok("error" in failed14, "a failing list → { error }, never a throw");
+  assert.equal(attempted.filter((a) => a.key.startsWith("provider_numbers_reconcile_failed:")).length, 1, "…and one alert");
+  // Wired into the daily-digest cron.
+  const digest = await import("../../app/api/cron/daily-digest/route");
+  const d14 = await cron(digest, "/api/cron/daily-digest");
+  assert.equal(d14.status, 200);
+  assert.deepEqual(d14.body.providerNumbers, { listed: fake.owned!.length, unknown: 2 }, "the daily-digest cron runs the reconciliation");
+  delete process.env.PROVIDER_NUMBERS_RECONCILE_IGNORE;
+  console.log("ok: the daily reconciliation (read-only list, one alert per unknown number per day, fail-open, wired into the daily digest)");
 
   assert.deepEqual(network, [], "no network");
   console.log("number-entitlement-db: ok");

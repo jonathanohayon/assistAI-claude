@@ -22,3 +22,7 @@ export async function purchaseNumber(): Promise<PurchasedNumber> {
 export async function releaseNumber(): Promise<void> {
   record("releaseNumber");
 }
+export async function listIncomingNumbers(): Promise<PurchasedNumber[]> {
+  record("listIncomingNumbers");
+  return [];
+}

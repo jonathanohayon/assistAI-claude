@@ -42,7 +42,8 @@
 //      → 404 number_not_found (the claim's own site refusal is defence in
 //      depth, unit-tested: a connector's site is its owner's);
 //   9. the cleanup: an unattached claim past 24 h → released; an attached
-//      one kept; a pending claim past 1 h with no row → failed + alert; BOTH
+//      one kept; a pending claim past 1 h with no row → unknown → looked up
+//      at the provider (nothing there) → failed + alert; BOTH
 //      stored forms (0070: connector_id, and the old key "<key>:<connectorId>"
 //      with connector_id NULL) handled alike, each logged with its connector;
 //  10. (0070) connector_id: every claim writes it (the key = the client key
@@ -660,9 +661,10 @@ async function main() {
   const cleanClaims = await claimsOf(CLEAN);
   assert.deepEqual(Object.fromEntries(cleanClaims.map((c) => [c.e164, c.status])), { [IL(16)]: "released", [IL(18)]: "failed" });
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${u1.body.phoneNumberId as string}`), 0, "the unattached number released");
-  assert.deepEqual(fake.calls.sort(), [`release ${(await claimsOf(CLEAN)).find((c) => c.e164 === IL(16))!.twilio_sid}`, `trunk- ${IL(16)}`].sort());
+  // VP 04/12: the crashed claim's outcome is unknown → looked up at the provider by its friendly name (nothing there → failed).
+  assert.deepEqual(fake.calls.sort(), [`release ${(await claimsOf(CLEAN)).find((c) => c.e164 === IL(16))!.twilio_sid}`, `trunk- ${IL(16)}`, `list connector claim ${stuckId}`].sort());
   assert.equal((await claimsOf(CLEAN2))[0].status, "active", "an attached claim is kept");
-  assert.ok(alerts.some((a) => a.key === `connector_number_release_failed:${stuckId}`), "a crashed claim → an alert (claim id)");
+  assert.ok(alerts.some((a) => a.key === `connector_number_reconciled:${stuckId}`), "a crashed claim → checked at the provider + an alert (claim id)");
   assert.equal((await runCron()).body.released, 0, "a re-run does nothing more");
   assert.equal((await res(await cron.GET(new NextRequest("http://localhost/api/cron/connector-numbers")))).status, 401, "the cron needs the internal secret");
   // 0070: the cleanup over BOTH stored forms, each logged with its connector.
@@ -670,7 +672,11 @@ async function main() {
   assert.deepEqual(await claimCols(u1Claim), [key(0x91), cleanConn], "new form (column)");
   assert.deepEqual(await claimCols(stuckId), [oldLinkedKey(key(0x93), cleanConn), null], "old form (key, column NULL)");
   assert.deepEqual(await loggedConnector(u1Claim), { connector_number_claimed: cleanConn, connector_number_release_queued: cleanConn, connector_number_released: cleanConn }, "new form: queued + released, logged with its connector");
-  assert.deepEqual(await loggedConnector(stuckId), { connector_number_pending_failed: cleanConn }, "old form: the crashed claim failed, its connector read from the key");
+  assert.deepEqual(
+    await loggedConnector(stuckId),
+    { connector_number_pending_unknown: cleanConn, connector_number_unknown_nothing: cleanConn },
+    "old form: the crashed claim → unknown → nothing bought (failed), its connector read from the key",
+  );
   const OLD_NUM = id(0x9a0);
   const oldActive = id(0x9a1);
   const newPending = id(0x9a2);
@@ -682,16 +688,20 @@ async function main() {
   fake.calls.length = 0;
   const both = await runCron();
   assert.deepEqual([both.status, both.body.released, both.body.failedPending, both.body.queued], [200, 1, 1, 1], "the cleanup handles the old-form active and the new-form pending");
-  assert.deepEqual(fake.calls.sort(), ["release PNmockold90", `trunk- ${IL(90)}`].sort(), "the old-form number released once");
+  assert.deepEqual(fake.calls.sort(), ["release PNmockold90", `trunk- ${IL(90)}`, `list connector claim ${newPending}`].sort(), "the old-form number released once (+ the crashed claim's lookup)");
   assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE id = ${OLD_NUM}`), 0, "…its row gone");
   assert.deepEqual(
     Object.fromEntries((await claimsOf(CLEAN)).filter((c) => [oldActive, newPending].includes(c.id)).map((c) => [c.id, c.status])),
     { [oldActive]: "released", [newPending]: "failed" },
   );
   assert.deepEqual(await loggedConnector(oldActive), { connector_number_release_queued: cleanConn, connector_number_released: cleanConn }, "old form: queued + released, its connector read from the key");
-  assert.deepEqual(await loggedConnector(newPending), { connector_number_pending_failed: cleanConn }, "new form: failed, its connector read from the column");
-  assert.ok(alerts.some((a) => a.key === `connector_number_release_failed:${newPending}`), "the new-form crashed claim → an alert (claim id)");
-  console.log("ok: cleanup (unattached past 24 h released; attached kept; crashed pending → failed + alert; both stored forms, logged with their connector)");
+  assert.deepEqual(
+    await loggedConnector(newPending),
+    { connector_number_pending_unknown: cleanConn, connector_number_unknown_nothing: cleanConn },
+    "new form: unknown → failed, its connector read from the column",
+  );
+  assert.ok(alerts.some((a) => a.key === `connector_number_reconciled:${newPending}`), "the new-form crashed claim → an alert (claim id)");
+  console.log("ok: cleanup (unattached past 24 h released; attached kept; crashed pending → checked at the provider → failed + alert; both stored forms, logged with their connector)");
 
   // ── 10. (0070) Old-form rows: replay / conflict, in flight, slots ──────
   fake.calls.length = 0;

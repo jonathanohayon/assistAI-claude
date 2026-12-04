@@ -11,7 +11,12 @@
 //               it can't be attached any more (409 number_releasing);
 //   released  → released at the provider and off the LiveKit trunk, its
 //               phone_numbers row deleted;
-//   failed    → the purchase failed or was rolled back (nothing kept).
+//   unknown   → the purchase's answer was lost (timeout / network / 5xx):
+//               the cleanup looks the number up at the provider by its
+//               friendly name, then attaches it or releases it;
+//   failed    → the purchase failed or was rolled back (nothing kept). With
+//               a provider SID and no released_at: the rollback's release
+//               failed, the cleanup retries it (retryFailedRelease).
 //
 // THE RELEASE RULE: a number bought through a B5 claim is released when its
 // connector is deleted (numberKept: false). Any other number (a reception
@@ -91,11 +96,13 @@ export async function claimAttachRefusal(
  * RELEASE this number = an ACTIVE claim of this account behind it. Used by
  * the delete (markClaimReleasing) AND the card's `deleteReleasesNumber` (B7,
  * lib/connectors/page.ts, an EXISTS over the same condition with the row's
- * own column). `phoneNumberId` = a value or the connectors column.
+ * own column) AND the account-wide release (releaseAccountClaims, null).
+ * `phoneNumberId` = a value, the connectors column, or null (all of them).
  */
-export function releasingClaimWhere(userId: string, phoneNumberId: string | AnyColumn): SQL {
+export function releasingClaimWhere(userId: string, phoneNumberId: string | AnyColumn | null): SQL {
   return and(
-    eq(connectorNumberClaims.phoneNumberId, phoneNumberId as string),
+    // null = every number of the account (its trial ended / it is deleted: releaseAccountClaims).
+    phoneNumberId === null ? undefined : eq(connectorNumberClaims.phoneNumberId, phoneNumberId as string),
     eq(connectorNumberClaims.userId, userId),
     eq(connectorNumberClaims.status, "active"),
   )!;
@@ -123,18 +130,63 @@ export async function markClaimReleasing(tx: Tx, userId: string, phoneNumberId: 
 
 const releaseAlertKey = (claimId: string) => `connector_number_release_failed:${claimId}`;
 
+/**
+ * Failed provider attempts (a release, a reconciliation lookup) of ONE claim
+ * before its alert turns CRITICAL (VP 04/12): the cleanup runs hourly, so
+ * about 6 h of failures. Below it, each failure raises a "warning" alert
+ * (deduped 6 h; at night it waits, the next hourly run re-raises it).
+ */
+export const RELEASE_ATTEMPTS_BEFORE_CRITICAL = 6;
+
 /** One admin alert naming the claim id ONLY (no number, no account, no SID). */
-export async function alertReleaseFailed(claimId: string, what: string): Promise<void> {
+export async function alertReleaseFailed(claimId: string, what: string, severity: "warning" | "critical" = "warning"): Promise<void> {
   try {
     await numberClaimDeps.alert({
       key: releaseAlertKey(claimId),
       subject: "Connector number: release failed",
       body: `${what} Claim ${claimId}. The number may still be billed; the connector-numbers cleanup retries it.`,
       dedupMs: 6 * HOUR_MS,
+      severity,
     });
   } catch {
     // alertAdmins never throws; a swapped dep might. Never fail the caller.
   }
+}
+
+/**
+ * One more failed provider attempt for this claim: release_attempts + 1,
+ * then the alert: past RELEASE_ATTEMPTS_BEFORE_CRITICAL a CRITICAL one
+ * (connector_number_release_stuck:<claimId>, deduped 24 h), else the warning.
+ * Never throws.
+ */
+export async function noteFailedAttempt(claimId: string, what: string): Promise<number> {
+  let attempts = 0;
+  try {
+    const [r] = await db
+      .update(connectorNumberClaims)
+      .set({ releaseAttempts: sql`${connectorNumberClaims.releaseAttempts} + 1`, updatedAt: new Date() })
+      .where(eq(connectorNumberClaims.id, claimId))
+      .returning({ n: connectorNumberClaims.releaseAttempts });
+    attempts = r?.n ?? 0;
+  } catch {
+    // The count is best effort; the alert below still goes out.
+  }
+  if (attempts >= RELEASE_ATTEMPTS_BEFORE_CRITICAL) {
+    try {
+      await numberClaimDeps.alert({
+        key: `connector_number_release_stuck:${claimId}`,
+        subject: "Connector number: release STILL failing",
+        body: `${what} Claim ${claimId}: ${attempts} failed attempts. The number is probably still billed: release it by hand at the provider, then check the claim.`,
+        dedupMs: 24 * HOUR_MS,
+        severity: "critical",
+      });
+    } catch {
+      // Never fail the caller.
+    }
+  } else {
+    await alertReleaseFailed(claimId, what);
+  }
+  return attempts;
 }
 
 /**
@@ -161,7 +213,7 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
       userId: c.userId,
       metadata: { claimId: c.id, connectorId: claimConnectorId(c), error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
     });
-    await alertReleaseFailed(c.id, "A claimed connector number could not be released at the provider or removed from the LiveKit trunk.");
+    await noteFailedAttempt(c.id, "A claimed connector number could not be released at the provider or removed from the LiveKit trunk.");
     return "failed";
   }
   await db.transaction(async (tx) => {
@@ -187,6 +239,61 @@ export async function releaseClaim(claimId: string): Promise<"released" | "faile
     message: "Numéro de connecteur libéré",
     userId: c.userId,
     metadata: { claimId: c.id, connectorId: claimConnectorId(c), provider: c.provider },
+  });
+  return "released";
+}
+
+/**
+ * SQL: a FAILED claim still holding a provider SID whose release was never
+ * confirmed (released_at NULL): a rollback whose inline release failed, or a
+ * reconciled "unknown" purchase whose release failed. The cleanup retries it.
+ */
+export function failedUnreleasedSql(): SQL {
+  const C = connectorNumberClaims;
+  return sql`(${C.status} = 'failed' AND ${C.twilioSid} <> '' AND ${C.releasedAt} IS NULL)`;
+}
+
+/**
+ * The retry of a FAILED claim's release (VP 04/12): provider release +
+ * LiveKit removal (both idempotent: a number already gone answers 404, which
+ * the Twilio release tolerates), then released_at is set; the status stays
+ * "failed" (the key's replay keeps answering 502 purchase_failed). A failure
+ * → release_attempts + 1 and the alert (CRITICAL past the limit). Never throws.
+ */
+export async function retryFailedRelease(claimId: string): Promise<"released" | "failed"> {
+  const [c] = await db
+    .select()
+    .from(connectorNumberClaims)
+    .where(and(eq(connectorNumberClaims.id, claimId), failedUnreleasedSql()))
+    .limit(1);
+  if (!c) return "failed";
+  try {
+    const provider = await numberClaimDeps.provider(c.provider as ProviderKind);
+    await provider.release(c.twilioSid);
+    await provider.removeFromTrunk(c.e164);
+  } catch (e) {
+    await logEvent({
+      source: "web",
+      event: "connector_number_release_failed",
+      message: "Libération d'un numéro (achat annulé) échouée (réessai par le nettoyage)",
+      level: "error",
+      userId: c.userId,
+      metadata: { claimId: c.id, connectorId: claimConnectorId(c), error: (e instanceof Error ? e.message : String(e)).slice(0, 200) },
+    });
+    await noteFailedAttempt(c.id, "A rolled-back connector number purchase could not be released at the provider.");
+    return "failed";
+  }
+  const now = new Date();
+  await db
+    .update(connectorNumberClaims)
+    .set({ releasedAt: now, updatedAt: now })
+    .where(and(eq(connectorNumberClaims.id, c.id), failedUnreleasedSql()));
+  await logEvent({
+    source: "web",
+    event: "connector_number_released",
+    message: "Numéro d'un achat annulé libéré",
+    userId: c.userId,
+    metadata: { claimId: c.id, connectorId: claimConnectorId(c), provider: c.provider, after: "failed" },
   });
   return "released";
 }
@@ -237,7 +344,7 @@ export async function releaseAccountClaims(
     const flipped = await tx
       .update(connectorNumberClaims)
       .set({ status: "releasing", updatedAt: new Date() })
-      .where(and(eq(connectorNumberClaims.userId, userId), eq(connectorNumberClaims.status, "active")))
+      .where(releasingClaimWhere(userId, null))
       .returning({ id: connectorNumberClaims.id, phoneNumberId: connectorNumberClaims.phoneNumberId });
     const nums = flipped.map((c) => c.phoneNumberId).filter((x): x is string => !!x);
     if (nums.length) {

@@ -13,10 +13,12 @@
 //      behaviour is unchanged.
 // Imports no client: the provider is passed in (dry never loads Twilio).
 import type { NumberProvider, PurchasedNumber } from "./provider";
+import { isPurchaseUnknown } from "./purchase-unknown";
 
 export type ProvisionResult<T> =
   | { ok: true; purchased: PurchasedNumber; value: T }
-  | { ok: false; stage: "purchase"; error: string }
+  /** unknown: the purchase's outcome is unknown (PurchaseUnknownError): the number MAY be bought. */
+  | { ok: false; stage: "purchase"; error: string; unknown: boolean }
   | { ok: false; stage: "rollback"; error: string; purchased: PurchasedNumber; released: boolean };
 
 export async function provisionNumber<T>(args: {
@@ -32,7 +34,7 @@ export async function provisionNumber<T>(args: {
   try {
     purchased = await provider.purchase({ phoneNumber: args.phoneNumber, friendlyName: args.friendlyName });
   } catch (e) {
-    return { ok: false, stage: "purchase", error: e instanceof Error ? e.message : "purchase failed" };
+    return { ok: false, stage: "purchase", error: e instanceof Error ? e.message : "purchase failed", unknown: isPurchaseUnknown(e) };
   }
   let trunked = false;
   try {
