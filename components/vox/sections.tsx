@@ -1,4 +1,5 @@
-// The sections of the vox public pages (V2), in C3's order: hero, § Technologie,
+// The sections of the vox public pages (V2), in C3's order (the hero lives in
+// Hero.tsx, behind the skin slots of components/vox/skin): § Technologie,
 // § Fonctionnement, § Réglages, § Les deux rôles, § Le contrat, § Tarifs, end
 // band. Server components: each page composes the ones it shows and numbers
 // them (§ n) in its own order. Built from the kit only.
@@ -9,77 +10,35 @@
 import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
 import { ActivationLine } from "./ActivationLine";
+import { VOX_ANCHORS } from "./anchors";
 import { Band } from "./Band";
 import { Button, TextLink } from "./Button";
 import { CodeBlock } from "./CodeBlock";
-import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, VOX_LIMITS, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
+import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
 import { FigureCaption } from "./FigureCaption";
 import { VOX_MESSAGES, voxT } from "./i18n";
 import { LimitNote } from "./LimitNote";
-import { LimitRule, type LimitMark } from "./LimitRule";
 import type { VoxLocale } from "./locales";
 import { PriceBlock } from "./PriceBlock";
 import { formatVoxAmount, formatVoxMoney, type VoxPricing } from "./pricing";
 import { voxHref } from "./routes";
 import { Script } from "./Script";
 import { Section } from "./Section";
-import { SignalPath } from "./SignalPath";
+import { SignalPath } from "./skin";
 import { SlotList, type Slot } from "./SlotList";
 import { SpecTable } from "./SpecTable";
 import { SpecimenChoice, SpecimenField, SpecimenNumber, Steps } from "./Steps";
 import { VOX_SUPPORT_EMAIL } from "./support";
 
-type T = ReturnType<typeof voxT>;
-
 type Props = { locale: VoxLocale; n: number; flush?: boolean };
 
-/** Anchors, shared by the pages and the links that point at them. */
-export const VOX_ANCHORS = { tech: "technologie", how: "fonctionnement", settings: "reglages", modes: "roles", contract: "contrat", timing: "delais", pricing: "tarifs" } as const;
+/** Anchors, shared by the pages and the links that point at them (components/vox/anchors.ts). */
+export { VOX_ANCHORS } from "./anchors";
 
 /** Mock phone numbers (the +33 1 00 00 00 0x reserved-looking range), never real lines. */
 export const MOCK_NUMBERS = ["+33 1 00 00 00 01", "+33 1 00 00 00 02", "+33 1 00 00 00 03", "+33 1 00 00 00 04"] as const;
 /** Mock agent address of the specimens. */
 export const MOCK_AGENT_URL = "https://agent.example.test/voix";
-
-function limitMarks(t: T): LimitMark[] {
-  return [
-    { kind: "start", at: 0, value: t("limits.zero"), label: t("limits.start") },
-    { kind: "hold", at: VOX_LIMITS.holdSeconds, value: t("limits.holdValue"), label: t("limits.hold") },
-    { kind: "voice", at: VOX_LIMITS.voiceSeconds, value: t("limits.voiceValue"), label: t("limits.voice") },
-    { kind: "lead", at: VOX_LIMITS.leadSeconds, value: t("limits.leadValue"), label: t("limits.lead") },
-  ];
-}
-
-// ── Hero (landing only: it holds the page's h1) ─────────────────────────────
-export function Hero({ locale, pricing }: { locale: VoxLocale; pricing: VoxPricing | null }) {
-  const t = voxT(locale);
-  return (
-    <section className="vx-hero" aria-labelledby="vx-hero-title">
-      <div className="vx-wrap">
-        <h1 id="vx-hero-title" className="vx-hero__h1">
-          {t("hero.title")}
-        </h1>
-        <div className="vx-grid vx-hero__b">
-          <div className="vx-hero__txt">
-            <p className="vx-hero__lede">{t("hero.lede")}</p>
-            <div className="vx-acts">
-              <Button href={signUpPath("vox", locale)}>{t("hero.cta")}</Button>
-              <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("hero.contract")}</TextLink>
-            </div>
-            {pricing ? <p className="vx-note vx-hero__trial">{t("trial.hero", { ...pricing.trial })}</p> : null}
-            <p className="vx-note vx-hero__limit">
-              <b>{t("hero.limitLabel")}</b> {t("hero.limit")}
-            </p>
-          </div>
-          <figure className="vx-fig vx-hero__fig">
-            <LimitRule marks={limitMarks(t)} />
-            <FigureCaption label={t("labels.fig", { n: 1 })}>{t("hero.figCaption")}</FigureCaption>
-          </figure>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 // ── § Technologie ───────────────────────────────────────────────────────────
 const STAGES = ["caller", "network", "noise", "engine", "agent", "voice"] as const;
@@ -87,7 +46,7 @@ const STAGES = ["caller", "network", "noise", "engine", "agent", "voice"] as con
 export function TechSection({ locale, n, fig }: Props & { fig: number }) {
   const t = voxT(locale);
   return (
-    <Section id={VOX_ANCHORS.tech} n={n} label={t("tech.rail")} title={t("tech.title")} ground="ultramarine">
+    <Section id={VOX_ANCHORS.tech} n={n} label={t("tech.rail")} title={t("tech.title")} ground="accent">
       <div className="vx-grid">
         <p className="vx-intro">{t("tech.intro")}</p>
       </div>
@@ -358,7 +317,7 @@ export function PricingSection({
   const money = (v: number) => formatVoxMoney(v, locale);
   const dash = "—";
   return (
-    <Band ground="paper" id={VOX_ANCHORS.pricing} className="vx-sec vx-sec--flush" aria-label={t("pricing.rail")}>
+    <Band ground="surface" id={VOX_ANCHORS.pricing} className="vx-sec vx-sec--flush" aria-label={t("pricing.rail")}>
       <div className="vx-wrap">
       <div className="vx-grid vx-pricing">
         <div className="vx-pricing__block">
@@ -428,7 +387,7 @@ export function PricingSection({
 export function EndBand({ locale }: { locale: VoxLocale }) {
   const t = voxT(locale);
   return (
-    <Band ground="ultramarine" className="vx-end" aria-labelledby="vx-end-title">
+    <Band ground="accent" className="vx-end" aria-labelledby="vx-end-title">
       <div className="vx-wrap">
         <div className="vx-grid">
           <div className="vx-end__in">
@@ -437,7 +396,7 @@ export function EndBand({ locale }: { locale: VoxLocale }) {
             </h2>
             <p>{t("end.text")}</p>
             <div className="vx-acts">
-              <Button href={signUpPath("vox", locale)} variant="signal" ground="ultramarine">
+              <Button href={signUpPath("vox", locale)} variant="signal" ground="accent">
                 {t("end.cta")}
               </Button>
               <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("end.docs")}</TextLink>

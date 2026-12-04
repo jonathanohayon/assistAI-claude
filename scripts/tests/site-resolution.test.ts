@@ -119,7 +119,7 @@ async function isNotFound(run: () => Promise<unknown>): Promise<boolean> {
     const html = await renderVox(locale);
     assert.match(
       html,
-      new RegExp(`^<html lang="${locale}" dir="ltr" data-site="vox" class="--vx-font-archivo --vx-font-plex-mono"><head></head><body>`),
+      new RegExp(`^<html lang="${locale}" dir="ltr" data-site="vox" class="--vx-font-display-src --vx-font-mono-src"><head></head><body>`),
       `vox root ${locale}`,
     );
     assert.match(html, /<header class="vx-top">[\s\S]*<main id="vx-main">[\s\S]*<h1 [^>]*>[^<]+<\/h1>[\s\S]*<\/main><footer class="vx-foot">/, `vox shell ${locale}`);

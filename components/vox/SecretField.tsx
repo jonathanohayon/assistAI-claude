@@ -40,7 +40,7 @@ export function SecretField(props: SecretFieldProps) {
         {props.label}
       </span>
       <div className="vx-copy">
-        <output className="vx:flex vx:items-center vx:min-h-[44px] vx:font-mono vx:text-data vx:font-medium" aria-labelledby={`${id}-label`}>
+        <output className="vx:flex vx:items-center vx:min-h-(--vx-hit) vx:font-mono vx:text-data vx:font-medium" aria-labelledby={`${id}-label`}>
           {t("secretSet")}
         </output>
         {props.readOnly ? null : (
