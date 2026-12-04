@@ -1,0 +1,177 @@
+// The PASSWORD STEP of the neutral sign-up (VP, #536 changes). SERVER-ONLY.
+//
+//   POST /api/auth/verify-code  (the right code) → issueSetupToken → { setup }
+//   POST /api/auth/set-password { setup, password } → activateWithSetup
+//
+// `setup`: 32 random bytes (base64url) handed to the browser once; only its
+// sha256 is stored, in one app_settings row `signup_setup:<sha256 hex>` →
+// { u: userId, s: site }, written on the database clock. Single use, bound to
+// the account AND the site, valid SETUP_TTL_MINUTES.
+//
+// activateWithSetup is the moment the account's LIFE STARTS (VP): ONE
+// transaction
+//   1. consumes the setup (DELETE … RETURNING: single use even under
+//      concurrency; only a fresh one of THIS site);
+//   2. locks the account, which must still be UNVERIFIED on this site;
+//   3. sets the password hash and email_verified = true, and resets
+//      everything else of the users row to the sign-up seed: every column
+//      but id / email / site / locale / door / created_at back to its schema
+//      default, then the sign-up values (trialing, the trial plan, the site's
+//      products, the TRIAL CLOCK from now);
+//   4. resets agent_configs to the seed (provision-tenant's agentConfigSeed)
+//      and restarts the per-product trials from now (signupTrialProducts).
+// Then (after the commit) the "New trial signup" admin alert: it counts real
+// accounts, so it fires here and not at sign-up.
+
+import { createHash, randomBytes } from "node:crypto";
+
+import { getTableColumns, sql, type SQL } from "drizzle-orm";
+
+import { agentConfigSeed, alertNewTrialSignup, signupProductsFor, signupTrialProducts } from "@/lib/auth/provision-tenant";
+import { db } from "@/lib/db";
+import { accountProductTrials, agentConfigs, users } from "@/lib/db/schema";
+import type { Door } from "@/lib/door-values";
+import { TRIAL_PLAN_KEY } from "@/lib/plans";
+import { productTrialWindow } from "@/lib/product-trials";
+import { isSite, type Site } from "@/lib/sites";
+import { signupTrialEndsAt } from "@/lib/trial";
+
+/** Validity of a setup handed out by a right code, in minutes. */
+export const SETUP_TTL_MINUTES = 10;
+export const SETUP_PREFIX = "signup_setup:";
+
+type Rows = unknown[] | { rows: unknown[] };
+const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
+
+/** The stored key of a setup (sha256 hex of the token). */
+export const setupRowKey = (setup: string) => `${SETUP_PREFIX}${createHash("sha256").update(setup, "utf8").digest("hex")}`;
+const SETUP_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+export const isSetupShaped = (v: unknown): v is string => typeof v === "string" && SETUP_SHAPE.test(v);
+
+/** A fresh setup for `userId` on `site`. Only its hash is stored. */
+export async function issueSetupToken(userId: string, site: Site): Promise<string> {
+  const setup = randomBytes(32).toString("base64url");
+  await db.execute(sql`
+    INSERT INTO app_settings (key, value, updated_at)
+    VALUES (${setupRowKey(setup)}, ${JSON.stringify({ u: userId, s: site })}, now())
+  `);
+  sweepStale();
+  return setup;
+}
+
+/** users columns a verification keeps; every other one goes back to its schema default. */
+const KEPT = new Set(["id", "email", "site", "locale", "door", "createdAt", "passwordHash", "emailVerified"]);
+
+/** Every users column but KEPT → its schema default (no default and nullable → NULL). */
+function seedReset(): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, col] of Object.entries(getTableColumns(users))) {
+    if (KEPT.has(key)) continue;
+    const c = col as unknown as { hasDefault: boolean; default?: unknown; notNull: boolean };
+    if (c.hasDefault && c.default !== undefined) out[key] = c.default as SQL | unknown;
+    else if (!c.notNull) out[key] = null;
+    else throw new Error(`users.${key}: NOT NULL without a default; decide its seed value here`);
+  }
+  return out;
+}
+
+export interface Activated {
+  id: string;
+  email: string;
+  site: Site;
+  locale: string;
+  trialEndsAt: Date;
+}
+
+/**
+ * Consumes `setup` and activates its account (see the header). null = one
+ * generic refusal: malformed, unknown, used, expired, another site's, or an
+ * account no longer unverified on this site. Nothing is written then.
+ */
+export async function activateWithSetup(
+  setup: unknown,
+  site: Site,
+  passwordHash: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<Activated | null> {
+  if (!isSetupShaped(setup)) return null;
+  const REFUSED = new Error("setup refused");
+  let activated: Activated | null = null;
+  try {
+    await db.transaction(async (tx) => {
+      const [claimed] = rowsOf(
+        (await tx.execute(sql`
+          DELETE FROM app_settings
+           WHERE key = ${setupRowKey(setup)}
+             AND updated_at > now() - make_interval(mins => ${SETUP_TTL_MINUTES})
+             AND (value::jsonb ->> 's') = ${site}
+          RETURNING value
+        `)) as Rows,
+      ) as { value: string }[];
+      if (!claimed) throw REFUSED;
+      const v = JSON.parse(claimed.value) as { u?: unknown; s?: unknown };
+      if (typeof v.u !== "string" || !isSite(v.s) || v.s !== site) throw REFUSED;
+      const [row] = rowsOf(
+        (await tx.execute(sql`
+          SELECT id, email, locale, door FROM users
+           WHERE id = ${v.u} AND site = ${site} AND email_verified = false
+           FOR UPDATE
+        `)) as Rows,
+      ) as { id: string; email: string; locale: string | null; door: string | null }[];
+      if (!row) throw REFUSED;
+
+      const now = new Date();
+      const trialEndsAt = signupTrialEndsAt(site, now);
+      const locale = row.locale ?? "fr";
+      const door: Door | null = row.door === "reception" || row.door === "sales" || row.door === "connect" ? row.door : null;
+      await tx
+        .update(users)
+        .set({
+          ...seedReset(),
+          passwordHash,
+          emailVerified: true,
+          displayName: "",
+          role: "user",
+          subscriptionStatus: "trialing",
+          subscriptionPlan: TRIAL_PLAN_KEY,
+          trialEndsAt,
+          products: signupProductsFor(site),
+          ...(site === "leads" ? { door: "sales" as const } : {}),
+        })
+        .where(sql`${users.id} = ${row.id}`);
+
+      // agent_configs back to the seed, the per-product trials from now.
+      await tx.delete(agentConfigs).where(sql`${agentConfigs.userId} = ${row.id}`);
+      await tx.insert(agentConfigs).values({ userId: row.id, ...(await agentConfigSeed(site, TRIAL_PLAN_KEY, locale)) });
+      await tx.delete(accountProductTrials).where(sql`${accountProductTrials.userId} = ${row.id}`);
+      for (const product of signupTrialProducts(site, door, env)) {
+        const w = productTrialWindow(now, product);
+        await tx.insert(accountProductTrials).values({ userId: row.id, product, startedAt: w.startedAt, endsAt: w.endsAt, minutesIncluded: w.minutesIncluded });
+      }
+      activated = { id: row.id, email: row.email, site, locale, trialEndsAt };
+    });
+  } catch (e) {
+    if (e === REFUSED) return null;
+    throw e;
+  }
+  const a = activated as Activated | null;
+  if (a) await alertNewTrialSignup({ id: a.id, email: a.email, plan: TRIAL_PLAN_KEY, locale: a.locale, trialEndsAt: a.trialEndsAt, site: a.site });
+  return a;
+}
+
+const SWEEP_EVERY_MS = 60_000;
+let lastSweep = -Infinity;
+
+/** Best effort, at most once a minute per process. */
+function sweepStale(): void {
+  const now = Date.now();
+  if (now - lastSweep < SWEEP_EVERY_MS) return;
+  lastSweep = now;
+  void db
+    .execute(sql`
+      DELETE FROM app_settings
+       WHERE starts_with(key, ${SETUP_PREFIX})
+         AND updated_at < now() - make_interval(mins => ${SETUP_TTL_MINUTES * 2})
+    `)
+    .catch(() => {});
+}

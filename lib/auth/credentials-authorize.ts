@@ -13,6 +13,8 @@
 //     stored hash, or SIGN_IN_DUMMY_HASH (same cost) for an unknown address or
 //     an account without a password; every refusal is the same `null`
 //     (CredentialsSignin, code "credentials");
+//   - an UNVERIFIED account is refused like a wrong password (same compare,
+//     same null): its password is chosen at verification;
 //   - a success gives its reserved slot back (it never counts); a failure
 //     keeps it, and a known account's failure counts toward the daily alert.
 
@@ -45,7 +47,10 @@ export interface CredentialsAuthorizeDeps {
   /** The site of this sign-in (lib/auth/account-lookup.ts currentSite). */
   site(): Promise<Site>;
   /** The account of `email` on `site` only. */
-  findUser(email: string, site: Site): Promise<{ id: string; email: string; passwordHash: string | null } | null | undefined>;
+  findUser(
+    email: string,
+    site: Site,
+  ): Promise<{ id: string; email: string; passwordHash: string | null; emailVerified?: boolean | null } | null | undefined>;
   compare(password: string, hash: string): Promise<boolean>;
   log(e: LogEvent): Promise<unknown>;
   limit: SignInLimitDeps;
@@ -87,7 +92,13 @@ export async function credentialsAuthorize(
   if (!slot.ok) throw await refuse("limited");
 
   // ── Exactly one compare on every path from here. ────────────────────────
-  const usable = !!user && typeof user.passwordHash === "string" && user.passwordHash !== "";
+  // An UNVERIFIED account never signs in with a password (neutral sign-up,
+  // VP): the password is chosen at verification (POST /api/auth/set-password),
+  // so an unverified row's password, if any (a legacy row), may be a
+  // stranger's. It is refused exactly like a wrong password: the same
+  // compare (against the dummy hash), the same null.
+  const verified = !!user && user.emailVerified === true;
+  const usable = !!user && verified && typeof user.passwordHash === "string" && user.passwordHash !== "";
   let ok = false;
   try {
     ok = await deps.compare(password, usable ? (user.passwordHash as string) : SIGN_IN_DUMMY_HASH);
@@ -129,6 +140,18 @@ export async function credentialsAuthorize(
     if (count === SIGN_IN_LIMIT.alertPerDay) await deps.limit.alert({ accountId: user.id, count, day });
   } catch {
     // The daily alert is best effort; the refusal stands either way.
+  }
+
+  if (!verified) {
+    await deps.log({
+      source: "auth",
+      event: "login_unverified",
+      message: "Login email refusé — compte non vérifié",
+      level: "warn",
+      userId: user.id,
+      metadata: emailFields(email),
+    });
+    return null;
   }
 
   // No usable password (Google account, or a Google link that cleared the

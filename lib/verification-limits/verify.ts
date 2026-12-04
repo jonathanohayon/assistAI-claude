@@ -3,15 +3,19 @@
 //
 // No session needed: the address and the code come from the body, the site
 // from the request (lib/auth/account-lookup.ts currentSite), NEVER the body.
-//   200 { ok: true } + the session cookie     the right code of the UNVERIFIED
+//   200 { ok: true, setup }                   the right code of the UNVERIFIED
 //                                             account it was issued for: the
-//                                             account is marked verified, then
-//                                             signed in (deps.startSession)
+//                                             code is consumed and a SETUP is
+//                                             handed out (lib/auth/signup-setup.ts:
+//                                             single use, this account + site,
+//                                             SETUP_TTL_MINUTES). The account is
+//                                             NOT verified and NOBODY is signed
+//                                             in: that is POST /api/auth/set-password.
 //   400 { ok: false, error: "invalid_code" }  EVERY other outcome: wrong code,
 //                                             expired, voided (5 wrong tries),
 //                                             no code, unknown address, an
 //                                             ALREADY VERIFIED account (a code
-//                                             never signs one in), a malformed
+//                                             never opens one), a malformed
 //                                             address or code
 //   429 { ok: false, error: "rate_limited" } + Retry-After
 //                                             10/h per client IP, 10/h per
@@ -64,11 +68,8 @@ export interface VerifyDeps {
   verifyCode(userId: string, code: string): Promise<VerifyResult>;
   /** burnCodeCompare: one bcrypt compare that never matches. */
   burnCompare(code: string): Promise<void>;
-  /**
-   * Signs `userId` in on this request (the session cookie), ONLY if it is a
-   * verified account of `site`. lib/auth/signup-session.ts. False = no session.
-   */
-  startSession(userId: string, site: Site): Promise<boolean>;
+  /** issueSetupToken (lib/auth/signup-setup.ts): the password step's one-time setup. */
+  issueSetup(userId: string, site: Site): Promise<string>;
   log(ev: LogEvent): Promise<void>;
 }
 
@@ -77,7 +78,6 @@ const fail = (error: VerificationError, status: number, retryAfterSec?: number):
   body: { ok: false, error },
   retryAfterSec,
 });
-const VERIFIED: HandlerResponse = { status: 200, body: { ok: true } };
 const INVALID = (): HandlerResponse => fail("invalid_code", 400);
 
 export async function handleVerifyCode(input: { body: unknown; headers: Headers }, deps: VerifyDeps): Promise<HandlerResponse> {
@@ -129,20 +129,12 @@ export async function handleVerifyCode(input: { body: unknown; headers: Headers 
     return INVALID();
   }
 
-  let session = false;
-  try {
-    session = await deps.startSession(user.id, site);
-  } catch {
-    session = false;
-  }
+  const setup = await deps.issueSetup(user.id, site);
   await deps.log({
     source: "auth",
     event: "verify_success",
-    message: session ? "Email verified, signed in" : "Email verified; the session could not be started",
-    level: session ? "info" : "error",
+    message: "Code verified; the password step is open",
     userId: user.id,
   });
-  // The account IS verified now (the code is spent): the answer says so even
-  // when no cookie could be set; the page's next step then asks to sign in.
-  return VERIFIED;
+  return { status: 200, body: { ok: true, setup } };
 }

@@ -35,8 +35,14 @@ export interface IssueCodeDeps {
   /** createEmailVerification: `gate` runs after the cooldown, before any write. */
   createCode(
     userId: string,
-    options: { skipCooldown?: boolean; gate?: () => Promise<boolean> },
+    options: { skipCooldown?: boolean; gate?: () => Promise<boolean>; inSameTransaction?: (tx: unknown) => Promise<void> },
   ): Promise<{ ok: boolean; code?: string; reason?: string }>;
+  /**
+   * Wipes a LEGACY password of an UNVERIFIED account (set to "", the
+   * passwordless value): inside the code's transaction when one is issued
+   * (`tx`), else on its own. Only the sign-up's reuse asks for it.
+   */
+  wipeUnverifiedPassword?(userId: string, tx?: unknown): Promise<void>;
   /** sendVerificationEmail; `site`: the account's site (sender + brand). */
   send(to: string, code: string, locale: string | null, site: Site): Promise<VerificationSendResult>;
   log(ev: LogEvent): Promise<void>;
@@ -47,10 +53,12 @@ export interface IssueCodeDeps {
 export type IssueOutcome = "sent" | "send_failed" | "capped" | "cooldown" | "no_key" | "failed";
 
 export async function issueSignupCode(
-  input: { email: string; userId: string; locale: string | null; site: Site; kind: "signup" | "resend" },
+  input: { email: string; userId: string; locale: string | null; site: Site; kind: "signup" | "reuse" | "resend"; wipePassword?: boolean },
   deps: IssueCodeDeps,
 ): Promise<IssueOutcome> {
   const { email, userId, locale, site, kind } = input;
+  const wipe = input.wipePassword === true && !!deps.wipeUnverifiedPassword;
+  let wiped = false;
   try {
     const key = signupAddressKey(site, email, deps.env);
     if (!key) {
@@ -66,6 +74,14 @@ export async function issueSignupCode(
     let capped = false;
     const verif = await deps.createCode(userId, {
       skipCooldown: kind === "signup",
+      ...(wipe
+        ? {
+            inSameTransaction: async (tx: unknown) => {
+              await deps.wipeUnverifiedPassword!(userId, tx);
+              wiped = true;
+            },
+          }
+        : {}),
       gate: async () => {
         const r = await deps.consume({
           bucket: CODES_ISSUED_BUCKET,
@@ -78,6 +94,8 @@ export async function issueSignupCode(
         return r.ok;
       },
     });
+    // No code issued (cap / cooldown): the legacy password is wiped all the same.
+    if (wipe && !wiped) await deps.wipeUnverifiedPassword!(userId);
     if (!verif.ok || !verif.code) {
       if (capped) {
         await deps.log({
@@ -112,7 +130,7 @@ export async function issueSignupCode(
     const isDevFallback = sent.fallback === "console_log";
     await deps.log({
       source: "auth",
-      event: sent.ok ? (kind === "signup" ? "verification_email_sent" : "verification_resent") : "verification_email_failed",
+      event: sent.ok ? (kind === "resend" ? "verification_resent" : "verification_email_sent") : "verification_email_failed",
       message: sent.ok
         ? isDevFallback
           ? `[DEV] Code envoyé à ${email} : ${verif.code} (no email sender configured, no real email sent)`

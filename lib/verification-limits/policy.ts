@@ -45,6 +45,12 @@ export const OWNER_NOTICE_BUCKET = "signup_owner_notice";
 export const OWNER_NOTICE_PER_ADDRESS_PER_DAY = 1;
 export const OWNER_NOTICE_GLOBAL_PER_DAY = 2_400;
 
+// Set-password (the sign-up's password step): 20 per hour per client IP,
+// 300 per hour in total. The setup itself is 256 random bits, single use.
+export const SET_PASSWORD_IP_BUCKET = "signup_set_password_ip";
+export const SET_PASSWORD_PER_IP_PER_HOUR = 20;
+export const SET_PASSWORD_GLOBAL_PER_HOUR = 300;
+
 // Signup: 5 per hour per client IP, 100 per hour in total.
 export const SIGNUP_BUCKET = "signup";
 export const SIGNUP_PER_IP_PER_HOUR = 5;
@@ -61,7 +67,7 @@ export const VERIFY_GLOBAL_BUCKET = "verif_verify_global";
 export const VERIFY_GLOBAL_PER_HOUR = 300;
 
 /** Neutral error codes these paths may return. No supplier, no env var, no raw error. */
-export const VERIFICATION_ERRORS = ["rate_limited", "invalid_code"] as const;
+export const VERIFICATION_ERRORS = ["rate_limited", "invalid_code", "invalid_setup", "too_short"] as const;
 export type VerificationError = (typeof VERIFICATION_ERRORS)[number];
 
 /** Limiter key for an address or an IP: sha256 hex of the normalised value. */

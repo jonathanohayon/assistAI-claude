@@ -18,7 +18,7 @@ import bcrypt from "bcryptjs";
 import { and, desc, eq, isNull, sql as drizzleSql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { emailVerifications, users } from "@/lib/db/schema";
+import { emailVerifications } from "@/lib/db/schema";
 
 /** Digits of a sign-up code. Read by the code pages (lib/auth/check-inbox.ts). */
 export const CODE_LENGTH = 6;
@@ -61,6 +61,9 @@ export async function burnCodeCompare(code: string): Promise<void> {
 /** CODE_LENGTH uniformly random digits (node:crypto randomInt: no modulo bias). */
 export const generateCode = (): string => String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, "0");
 
+/** The transaction handle createEmailVerification hands to `inSameTransaction`. */
+export type CodeTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export interface CreateResult {
   ok: boolean;
   code?: string;
@@ -79,7 +82,7 @@ export interface CreateResult {
  */
 export async function createEmailVerification(
   userId: string,
-  options: { skipCooldown?: boolean; gate?: () => Promise<boolean> } = {},
+  options: { skipCooldown?: boolean; gate?: () => Promise<boolean>; inSameTransaction?: (tx: CodeTx) => Promise<void> } = {},
 ): Promise<CreateResult> {
   if (!options.skipCooldown) {
     const [recent] = await db
@@ -102,20 +105,23 @@ export async function createEmailVerification(
 
   if (options.gate && !(await options.gate())) return { ok: false, reason: "capped" };
 
-  // One active code at a time.
-  await db
-    .update(emailVerifications)
-    .set({ consumedAt: drizzleSql`now()` })
-    .where(and(eq(emailVerifications.userId, userId), isNull(emailVerifications.consumedAt)));
-
   const code = generateCode();
   const codeHash = await bcrypt.hash(code, CODE_HASH_COST);
-  // Expiry from the database clock, like every other window here.
-  await db.insert(emailVerifications).values({
-    userId,
-    codeHash,
-    expiresAt: drizzleSql`now() + make_interval(mins => ${CODE_TTL_MINUTES})`,
-    attempts: 0,
+  // ONE transaction: the earlier codes voided (one active code at a time),
+  // the new one stored (expiry on the database clock), and the caller's own
+  // write (`inSameTransaction`: the sign-up's legacy-password wipe).
+  await db.transaction(async (tx) => {
+    await tx
+      .update(emailVerifications)
+      .set({ consumedAt: drizzleSql`now()` })
+      .where(and(eq(emailVerifications.userId, userId), isNull(emailVerifications.consumedAt)));
+    await tx.insert(emailVerifications).values({
+      userId,
+      codeHash,
+      expiresAt: drizzleSql`now() + make_interval(mins => ${CODE_TTL_MINUTES})`,
+      attempts: 0,
+    });
+    if (options.inSameTransaction) await options.inSameTransaction(tx);
   });
 
   return { ok: true, code };
@@ -123,7 +129,7 @@ export async function createEmailVerification(
 
 export type VerifyResult =
   | { ok: true }
-  | { ok: false; reason: "no_code" | "max_attempts" | "wrong_code" | "already_verified"; attemptsLeft?: number };
+  | { ok: false; reason: "no_code" | "max_attempts" | "wrong_code"; attemptsLeft?: number };
 
 type Rows = unknown[] | { rows: unknown[] };
 const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
@@ -136,8 +142,8 @@ const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
  *     re-checks active / unexpired / attempts < MAX): no reservation → the
  *     dummy compare, "no_code";
  *   - wrong code: the 5th wrong try voids the code (consumed_at);
- *   - right code: the code is consumed and the account marked verified, ONLY
- *     if it was still unverified (an account verified meanwhile: "already_verified").
+ *   - right code: the code is consumed (once); the account stays UNVERIFIED
+ *     until the password step (lib/auth/activate-account.ts).
  */
 export async function verifyEmailCode(userId: string, code: string): Promise<VerifyResult> {
   const cleaned = (code ?? "").trim();
@@ -190,12 +196,14 @@ export async function verifyEmailCode(userId: string, code: string): Promise<Ver
     return { ok: false, reason: "wrong_code", attemptsLeft: MAX_ATTEMPTS - attempts };
   }
 
-  await db.update(emailVerifications).set({ consumedAt: drizzleSql`now()` }).where(eq(emailVerifications.id, active!.id));
-  const flipped = await db
-    .update(users)
-    .set({ emailVerified: true })
-    .where(and(eq(users.id, userId), eq(users.emailVerified, false)))
-    .returning({ id: users.id });
-  if (flipped.length === 0) return { ok: false, reason: "already_verified" };
+  // The right code: consumed ONCE (two parallel right tries: one wins). The
+  // account is NOT verified here: it is at POST /api/auth/set-password, in the
+  // same transaction that sets the password (lib/auth/activate-account.ts).
+  const claimed = await db
+    .update(emailVerifications)
+    .set({ consumedAt: drizzleSql`now()` })
+    .where(and(eq(emailVerifications.id, active!.id), isNull(emailVerifications.consumedAt)))
+    .returning({ id: emailVerifications.id });
+  if (claimed.length === 0) return { ok: false, reason: "no_code" };
   return { ok: true };
 }
