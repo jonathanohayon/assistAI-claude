@@ -2734,26 +2734,26 @@
      Tokens only (no literal size, weight, line-height or border): white
      panels, the kit's fields at the editor's width, 44 px language links.
      56rem / 34rem are layout max-widths (the V5 editor's), not type values. */
-  .vx-settings {
+  .vx-acct-settings {
     display: grid;
     gap: var(--vx-space-4);
     max-width: 56rem;
   }
-  .vx-settings .vx-panel {
+  .vx-acct-settings .vx-panel {
     background: var(--vx-white);
   }
-  .vx-settings__stack {
+  .vx-acct-settings__stack {
     display: grid;
     gap: var(--vx-space-4);
   }
-  .vx-settings .vx-input {
+  .vx-acct-settings .vx-input {
     width: 100%;
     max-width: 34rem;
   }
-  .vx-settings__value {
+  .vx-acct-settings__value {
     overflow-wrap: anywhere;
   }
-  .vx-settings__langs {
+  .vx-acct-settings__langs {
     display: flex;
     flex-wrap: wrap;
     gap: 0 var(--vx-space-6);
@@ -2761,12 +2761,12 @@
     padding: 0;
     list-style: none;
   }
-  .vx-settings__langs .vx-lnk {
+  .vx-acct-settings__langs .vx-lnk {
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
   }
-  .vx-settings__langs .vx-lnk[aria-current] {
+  .vx-acct-settings__langs .vx-lnk[aria-current] {
     text-decoration: none;
     color: var(--vx-ink);
   }
