@@ -219,7 +219,7 @@ async function main() {
   assert.equal(await count("fresh@example.com"), 2, "still two rows");
   // The database refuses a same-site duplicate even past the app's lookup (a race): users_site_email_unique.
   await assert.rejects(
-    signupD("vox").provision({ email: "FRESH@example.com", locale: "en", passwordHash: "x", door: "reception", site: "vox" }),
+    signupD("vox").provision({ email: "FRESH@example.com", locale: "en", door: "reception", site: "vox" }),
     (e: unknown) => {
       for (let x = e as { cause?: unknown; constraint_name?: string; message?: string } | undefined; x; x = x.cause as typeof x) {
         if (x.constraint_name === "users_site_email_unique" || /users_site_email_unique/.test(x.message ?? "")) return true;

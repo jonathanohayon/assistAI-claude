@@ -23,12 +23,12 @@ import { signupWithEmail, type SignupDeps } from "../../lib/verification-limits/
 const EMAIL = "victim@example.com";
 const P = "attacker-pass-123";
 
-function authDeps(passwordHash: string | null, compare?: CredentialsAuthorizeDeps["compare"]) {
+function authDeps(passwordHash: string | null, compare?: CredentialsAuthorizeDeps["compare"], emailVerified = true) {
   const logs: LogEvent[] = [];
   const hashes: string[] = [];
   const deps: CredentialsAuthorizeDeps = {
     site: async () => "reception",
-    findUser: async () => ({ id: "u1", email: EMAIL, passwordHash }),
+    findUser: async () => ({ id: "u1", email: EMAIL, passwordHash, emailVerified }),
     compare: async (p, h) => {
       hashes.push(h);
       return (compare ?? ((a, b) => bcrypt.compare(a, b)))(p, h);
@@ -60,6 +60,24 @@ async function main() {
     // against the dummy hash: never against the missing one.
     assert.deepEqual(t.hashes, [SIGN_IN_DUMMY_HASH], `${label}: only the dummy hash is compared, never a missing hash`);
     assert.equal(t.logs[0]?.event, "login_no_password", `${label}: dedicated event`);
+  }
+  // ── 1b. An UNVERIFIED account never signs in with a password (the right
+  // one included): the same null as a wrong password, ONE compare, against the
+  // dummy hash (never its own, possibly a stranger's legacy password).
+  {
+    const wrong = authDeps(hashP);
+    assert.equal(await credentialsAuthorize({ email: EMAIL, password: "wrong-pass-000" }, wrong.deps), null);
+    for (const pw of [P, "wrong-pass-000"]) {
+      const t = authDeps(hashP, undefined, false);
+      assert.equal(await credentialsAuthorize({ email: EMAIL, password: pw }, t.deps), null, "unverified: refused");
+      assert.deepEqual(t.hashes, [SIGN_IN_DUMMY_HASH], "unverified: one compare, the dummy hash");
+      assert.equal(t.logs[0]?.event, "login_unverified");
+    }
+    // A missing flag reads as unverified (fail closed).
+    const t = authDeps(hashP, undefined, undefined as unknown as boolean);
+    (t.deps as { findUser: unknown }).findUser = async () => ({ id: "u1", email: EMAIL, passwordHash: hashP });
+    assert.equal(await credentialsAuthorize({ email: EMAIL, password: P }, t.deps), null, "no flag: refused");
+    console.log("ok: password sign-in on an unverified account → the generic refusal, one compare");
   }
   {
     const t = authDeps("not-a-bcrypt-hash", async () => {
@@ -98,32 +116,24 @@ async function main() {
     ["password account", hashP],
     ["Google-created / Google-linked account", ""],
   ] as const) {
-    let hashed = 0;
     let provisioned = 0;
     const deps: SignupDeps = {
       consume: async () => ({ ok: true }) as never,
       site: async () => "reception",
-      findUser: async () => ({ id: "u-existing", passwordHash: existingHash, emailVerified: true, locale: "en", olderThanCodeTtl: true }),
-      hashPassword: async () => {
-        hashed++;
-        return "h";
-      },
+      findUser: async () => ({ id: "u-existing", passwordHash: existingHash, emailVerified: true, locale: "en" }),
       provision: async () => {
         provisioned++;
         return { id: "new" };
       },
       createCode: async () => ({ ok: true, code: "000000" }),
       send: async () => ({ ok: true }) as never,
-      ownsSomething: async () => false,
-      deleteUser: async () => assert.fail("never deleted"),
+      wipeUnverifiedPassword: async () => assert.fail("a verified account's password is never wiped"),
       sendOwnerNotice: async () => ({ ok: true }),
-      alert: async () => {},
       log: async () => {},
-      defer: () => true,
+      defer: () => false,
     };
     const out = await signupWithEmail({ email: EMAIL, password: "another-pass-9", locale: "en", ip: "192.0.2.1" }, deps);
     assert.deepEqual(out, { ok: true, next: "check_inbox", email: EMAIL }, `${label}: the neutral answer`);
-    assert.equal(hashed, 1, `${label}: hashed once (same timing class as a new address)`);
     assert.equal(provisioned, 0, `${label}: no account created / overwritten`);
   }
 

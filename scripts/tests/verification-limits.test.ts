@@ -26,7 +26,7 @@ import {
   VERIFICATION_ERRORS,
 } from "../../lib/verification-limits/policy";
 import { handleResendCode, type ResendDeps } from "../../lib/verification-limits/resend";
-import { signupWithEmail, unverifiedOwnerAlert, type SignupDeps, type SignupExisting } from "../../lib/verification-limits/signup";
+import { signupWithEmail, type SignupDeps, type SignupExisting } from "../../lib/verification-limits/signup";
 import { PATTERN } from "../tenant-bundle-match.mjs";
 
 // Never a real admin alert from this suite.
@@ -142,7 +142,7 @@ async function resendDailyCapSharedWithSignup() {
   // The cap counts codes ISSUED on the address, whether by sign-up or resend.
   const w = world();
   const sd = signupDepsFor(w, {});
-  const out = await signupWithEmail({ email: "cap@example.com", password: "longenough", locale: "fr", ip: "198.51.100.1" }, sd);
+  const out = await signupWithEmail({ email: "cap@example.com", locale: "fr", ip: "198.51.100.1" }, sd);
   await w.flush();
   assert.equal(out.ok, true);
   assert.equal(w.codesSent.length, 1, "the sign-up code counts as one");
@@ -240,54 +240,45 @@ async function resendTiming() {
 }
 
 // ── Sign-up ───────────────────────────────────────────────────────────────
-type Existing = Omit<SignupExisting, "id"> & { owns?: boolean };
+type Existing = Omit<SignupExisting, "id">;
 function signupDepsFor(w: World, existing: Record<string, Existing>) {
-  const accounts = new Map<string, SignupExisting & { owns: boolean }>();
+  const accounts = new Map<string, SignupExisting>();
   let n = 0;
-  for (const [email, e] of Object.entries(existing)) accounts.set(email, { id: `old-${++n}`, owns: false, ...e });
+  for (const [email, e] of Object.entries(existing)) accounts.set(email, { id: `old-${++n}`, ...e });
   const created: Array<{ email: string; id: string }> = [];
-  const deleted: string[] = [];
-  const alerts: string[] = [];
-  const counts = { hash: 0, lookups: 0 };
-  const d: SignupDeps & { created: typeof created; createdIds: string[]; deleted: string[]; alerts: string[]; counts: typeof counts } = {
+  const wiped: string[] = [];
+  const counts = { lookups: 0 };
+  const d: SignupDeps & { created: typeof created; createdIds: string[]; wiped: string[]; counts: typeof counts; accounts: typeof accounts } = {
     created,
     get createdIds() {
       return created.map((c) => c.id);
     },
-    deleted,
-    alerts,
+    wiped,
     counts,
+    accounts,
     consume: w.consume,
     site: async () => "reception",
     findUser: async (email) => {
       counts.lookups++;
       const a = accounts.get(email);
-      return a ? { id: a.id, passwordHash: a.passwordHash, emailVerified: a.emailVerified, locale: a.locale, olderThanCodeTtl: a.olderThanCodeTtl } : null;
+      return a ? { ...a } : null;
     },
-    hashPassword: async (p) => {
-      counts.hash++;
-      return `hash:${p.length}`;
-    },
-    provision: async ({ email, passwordHash }) => {
+    provision: async ({ email }) => {
       if (accounts.has(email)) throw Object.assign(new Error("duplicate"), { cause: { code: "23505" } });
       const id = `new-${created.length + 1}`;
       created.push({ email, id });
-      accounts.set(email, { id, passwordHash, emailVerified: false, locale: "fr", olderThanCodeTtl: false, owns: false });
+      accounts.set(email, { id, passwordHash: "", emailVerified: false, locale: "fr" });
       return { id };
     },
-    ownsSomething: async (id) => [...accounts.values()].some((a) => a.id === id && a.owns),
-    deleteUser: async (id) => {
-      deleted.push(id);
-      for (const [k, a] of accounts) if (a.id === id) accounts.delete(k);
-    },
     createCode: w.createCode,
+    wipeUnverifiedPassword: async (id) => {
+      wiped.push(id);
+      for (const a of accounts.values()) if (a.id === id && !a.emailVerified) a.passwordHash = "";
+    },
     send: w.send,
     sendOwnerNotice: async (to, locale, _site, googleOnly) => {
       w.notices.push({ to, googleOnly, locale });
       return { ok: true };
-    },
-    alert: async (a) => {
-      alerts.push(a.key);
     },
     log: w.log,
     defer: w.defer,
@@ -295,33 +286,32 @@ function signupDepsFor(w: World, existing: Record<string, Existing>) {
   };
   return d;
 }
-const doSignup = (d: SignupDeps, email: string, ip = "203.0.113.7", password = "longenough") =>
-  signupWithEmail({ email, password, locale: "fr", ip }, d);
+const doSignup = (d: SignupDeps, email: string, ip = "203.0.113.7") => signupWithEmail({ email, locale: "fr", ip }, d);
 
 const LAYOUTS: Record<string, Existing | null> = {
   "new@example.com": null,
-  "verified@example.com": { passwordHash: "$2b$12$x", emailVerified: true, locale: "he", olderThanCodeTtl: true },
-  "google@example.com": { passwordHash: "", emailVerified: true, locale: "en", olderThanCodeTtl: true },
-  "young@example.com": { passwordHash: "$2b$12$y", emailVerified: false, locale: "fr", olderThanCodeTtl: false },
-  "old@example.com": { passwordHash: "$2b$12$z", emailVerified: false, locale: "fr", olderThanCodeTtl: true },
-  "owner@example.com": { passwordHash: "$2b$12$w", emailVerified: false, locale: "fr", olderThanCodeTtl: true, owns: true },
+  "verified@example.com": { passwordHash: "$2b$12$x", emailVerified: true, locale: "he" },
+  "google@example.com": { passwordHash: "", emailVerified: true, locale: "en" },
+  "pending@example.com": { passwordHash: "", emailVerified: false, locale: "fr" },
+  "legacy@example.com": { passwordHash: "$2b$12$stranger", emailVerified: false, locale: "fr" },
 };
 
 async function signupNeutral() {
-  const seen = new Map<string, string>();
+  const seen = new Set<string>();
   for (const [email, layout] of Object.entries(LAYOUTS)) {
     const w = world();
     const d = signupDepsFor(w, layout ? { [email]: layout } : {});
     const out = await doSignup(d, email);
-    // Nothing slow before the answer: the code / notice is still queued.
+    // The answer is given before the address is looked up.
+    assert.equal(d.counts.lookups, 0, `${email}: no lookup before the answer`);
     assert.equal(w.codesSent.length + w.notices.length, 0, `${email}: no mail before the answer`);
     await w.flush();
-    seen.set(email, JSON.stringify(out));
+    seen.add(JSON.stringify(out).replace(email, "<typed>"));
     assert.deepEqual(out, { ok: true, next: "check_inbox", email }, email);
-    assert.equal(d.counts.hash, 1, `${email}: exactly one password hash`);
     switch (email) {
       case "new@example.com":
         assert.deepEqual(d.created.map((c) => c.email), [email]);
+        assert.equal(d.accounts.get(email)!.passwordHash, "", "a new account holds NO password");
         assert.deepEqual(w.codesSent.map((c) => c.to), [email]);
         assert.equal(w.codesSent[0].code.length, 6);
         break;
@@ -331,27 +321,51 @@ async function signupNeutral() {
         assert.equal(w.codesSent.length, 0, `${email}: no code`);
         assert.deepEqual(w.notices, [{ to: email, googleOnly: email === "google@example.com", locale: layout!.locale }]);
         break;
-      case "young@example.com":
-        assert.equal(d.created.length + d.deleted.length + w.codesSent.length + w.notices.length, 0, "left alone");
+      case "pending@example.com":
+        assert.equal(d.created.length, 0, "the row is reused");
+        assert.deepEqual(w.codesSent.map((c) => c.to), [email], "a FRESH code");
+        assert.deepEqual(d.wiped, [], "nothing to wipe");
         break;
-      case "old@example.com":
-        assert.deepEqual(d.deleted, ["old-1"], "the old unverified row is deleted");
-        assert.deepEqual(d.created.map((c) => c.email), [email], "and replaced");
+      case "legacy@example.com":
+        assert.equal(d.created.length, 0, "the row is reused");
+        assert.deepEqual(d.wiped, ["old-1"], "the legacy password is wiped");
+        assert.equal(d.accounts.get(email)!.passwordHash, "");
         assert.deepEqual(w.codesSent.map((c) => c.to), [email]);
-        break;
-      case "owner@example.com":
-        assert.equal(d.deleted.length + d.created.length + w.codesSent.length, 0, "an owner is never deleted");
-        assert.deepEqual(d.alerts, [unverifiedOwnerAlert("old-1").key], "one admin alert");
         break;
     }
   }
-  assert.equal(new Set(seen.values()).size, new Set(Object.keys(LAYOUTS)).size, "one outcome per address (the address is in it)");
-  const shapes = new Set([...seen.entries()].map(([email, s]) => s.replace(email, "<email>")));
-  assert.equal(shapes.size, 1, `byte-identical but for the typed address: ${[...shapes].join(" | ")}`);
-  // Case / spaces: the outcome carries the normalised address.
+  assert.equal(seen.size, 1, `byte-identical but for the typed address: ${[...seen].join(" | ")}`);
+  // The password field, if a form still sends one, is ignored.
   const w = world();
-  assert.deepEqual(await doSignup(signupDepsFor(w, {}), "  New@Example.COM "), { ok: true, next: "check_inbox", email: "new@example.com" });
-  console.log("ok sign-up: new / verified / Google / unverified young / old / old-owner → the same outcome, one hash each");
+  const d = signupDepsFor(w, {});
+  assert.deepEqual(await signupWithEmail({ email: "  New@Example.COM ", password: "ignored-pass", locale: "fr", ip: "1.2.3.4" }, d), { ok: true, next: "check_inbox", email: "new@example.com" });
+  await w.flush();
+  assert.equal(d.accounts.get("new@example.com")!.passwordHash, "", "a sent password is never stored");
+  console.log("ok sign-up: { email } only; new / verified / Google / unverified / legacy → the same outcome before any lookup; new = no password");
+}
+
+async function signupReuseAfterAbandon() {
+  // Sign-up → (abandon) → sign-up again, immediately then later: a fresh code each time, within the cooldown and the cap.
+  const w = world();
+  const d = signupDepsFor(w, {});
+  await doSignup(d, "again@example.com", "192.0.2.1");
+  await w.flush();
+  assert.equal(w.codesSent.length, 1);
+  await doSignup(d, "again@example.com", "192.0.2.2");
+  await w.flush();
+  assert.equal(w.codesSent.length, 1, "immediately: the 60 s cooldown, nothing sent (the first code still valid)");
+  w.clock.now += 20 * MIN; // past the code's TTL
+  await doSignup(d, "again@example.com", "192.0.2.3");
+  await w.flush();
+  assert.equal(w.codesSent.length, 2, "later: a FRESH code on the same row, never a dead end");
+  assert.equal(d.created.length, 1, "one row");
+  for (let i = 3; i <= CODES_ISSUED_PER_ADDRESS_PER_DAY + 2; i++) {
+    w.clock.now += 2 * MIN;
+    await doSignup(d, "again@example.com", `192.0.2.${10 + i}`);
+    await w.flush();
+  }
+  assert.equal(w.codesSent.length, CODES_ISSUED_PER_ADDRESS_PER_DAY, "the cap of 5 codes a day holds across sign-ups");
+  console.log("ok sign-up: an abandoned flow re-signs up to a fresh code (cooldown, cap)");
 }
 
 async function signupOwnerNoticeOncePerDay() {
@@ -371,18 +385,15 @@ async function signupOwnerNoticeOncePerDay() {
     assert.equal(k, signupAddressKey("reception", "verified@example.com", ENV));
     assert.ok(!k.includes("@"));
   }
-  // No AUTH_SECRET: no key, no notice (fail closed), same outcome.
   const w2 = world();
   const d2 = { ...signupDepsFor(w2, { "verified@example.com": LAYOUTS["verified@example.com"]! }), env: {} };
   assert.deepEqual(await doSignup(d2, "verified@example.com"), { ok: true, next: "check_inbox", email: "verified@example.com" });
   await w2.flush();
-  assert.equal(w2.notices.length, 0);
+  assert.equal(w2.notices.length, 0, "no AUTH_SECRET: no key, no notice");
   console.log("ok sign-up: the owner notice at most once per address per day (HMAC key)");
 }
 
 async function signupSenderCheckBeforeLookup() {
-  // Vox with no sender: a new and an existing address get the same answer,
-  // and the address is never looked up (no row, no notice).
   for (const email of ["new@example.com", "verified@example.com"]) {
     const w = world();
     const d = signupDepsFor(w, { "verified@example.com": LAYOUTS["verified@example.com"]! });
@@ -392,7 +403,6 @@ async function signupSenderCheckBeforeLookup() {
     await w.flush();
     assert.deepEqual(out, { ok: false, error: "signup_unavailable" }, email);
     assert.equal(d.counts.lookups, 0, `${email}: no lookup`);
-    assert.equal(d.counts.hash, 0);
     assert.equal(d.created.length + w.notices.length + w.codesSent.length, 0);
   }
   assert.ok(siteAlerts.every((k) => k.startsWith("signup_sender_missing:vox:")) && siteAlerts.length === 2);
@@ -401,9 +411,8 @@ async function signupSenderCheckBeforeLookup() {
 
 async function signupCaps() {
   assert.deepEqual(await doSignup(signupDepsFor(world(), {}), "bad"), { ok: false, error: "invalid" });
-  assert.deepEqual(await doSignup(signupDepsFor(world(), {}), "short@example.com", "1.2.3.4", "short"), { ok: false, error: "invalid" });
+  assert.deepEqual(await doSignup(signupDepsFor(world(), {}), "with space@example.com"), { ok: false, error: "invalid" });
 
-  // The 6th from one IP in an hour → refused: no tenant, no email.
   const v = world();
   const vd = signupDepsFor(v, {});
   for (let i = 0; i < SIGNUP_PER_IP_PER_HOUR; i++) assert.equal((await doSignup(vd, `ip${i}@example.com`, "198.51.100.1")).ok, true);
@@ -416,13 +425,11 @@ async function signupCaps() {
   assert.equal((await doSignup(vd, "sixth@example.com", "198.51.100.1")).ok, true);
   for (const k of Object.keys(v.ledgers.get("signup")!)) assert.match(k, /^[0-9a-f]{64}$/);
 
-  // Global hourly ceiling.
   const g = world();
   const gd = signupDepsFor(g, {});
   for (let i = 0; i < SIGNUP_GLOBAL_PER_HOUR; i++) assert.equal((await doSignup(gd, `g${i}@example.com`, `192.0.2.${i}`)).ok, true);
   assert.deepEqual(await doSignup(gd, "late@example.com", "192.0.2.250"), { ok: false, error: "rate_limited" });
 
-  // Limiter down → fail closed, nothing created.
   const down = signupDepsFor(world(), {});
   down.consume = async () => {
     throw new Error("db down");
@@ -430,22 +437,15 @@ async function signupCaps() {
   assert.deepEqual(await doSignup(down, "x@example.com", "198.51.100.3"), { ok: false, error: "rate_limited" });
   assert.equal(down.created.length, 0);
 
-  // A concurrent sign-up of the same new address (unique violation) → the same neutral outcome.
+  // A concurrent sign-up of the same new address (unique violation): the same outcome, one row.
   const c = world();
   const cd = signupDepsFor(c, {});
-  const realFind = cd.findUser;
-  let first = true;
-  cd.findUser = async (e, s) => {
-    if (first) {
-      first = false;
-      return null;
-    }
-    return realFind(e, s);
-  };
-  await doSignup(cd, "race@example.com", "198.51.100.10");
-  cd.findUser = async () => null; // the second request also saw no row
+  cd.findUser = async () => null; // both requests saw no row
+  assert.deepEqual(await doSignup(cd, "race@example.com", "198.51.100.10"), { ok: true, next: "check_inbox", email: "race@example.com" });
   assert.deepEqual(await doSignup(cd, "race@example.com", "198.51.100.11"), { ok: true, next: "check_inbox", email: "race@example.com" });
+  await c.flush();
   assert.equal(cd.created.length, 1);
+  assert.ok(c.logs.some((l) => l.event === "signup_concurrent"));
   console.log("ok sign-up: invalid / per-IP / global / limiter down / concurrent same address");
 }
 
@@ -478,6 +478,7 @@ async function main() {
   await resendGlobalCeilingIsSilent();
   await resendTiming();
   await signupNeutral();
+  await signupReuseAfterAbandon();
   await signupOwnerNoticeOncePerDay();
   await signupSenderCheckBeforeLookup();
   await signupCaps();

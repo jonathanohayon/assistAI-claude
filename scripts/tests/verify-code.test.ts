@@ -73,9 +73,9 @@ function world() {
     burnCompare: async () => {
       calls.compares++;
     },
-    startSession: async (userId) => {
+    issueSetup: async (userId) => {
       sessions.push(userId);
-      return true;
+      return `setup-for-${userId}`;
     },
     log: async (ev) => {
       logs.push(ev);
@@ -117,7 +117,7 @@ async function main() {
       assert.equal(bytes(r), JSON.stringify([400, { ok: false, error: "invalid_code" }, null]), label);
       assert.equal(w.calls.compares, 1, `${label}: exactly one bcrypt compare`);
       assert.equal(w.verifiedNow.size, 0, `${label}: nothing verified`);
-      assert.deepEqual(w.sessions, [], `${label}: no session`);
+      assert.deepEqual(w.sessions, [], `${label}: no setup`);
     }
     assert.equal(seen.size, 1, "every non-success outcome is byte-identical");
     {
@@ -141,12 +141,11 @@ async function main() {
   {
     const w = world();
     const r = await call(w, "unverified@example.com", GOOD);
-    assert.equal(bytes(r), JSON.stringify([200, { ok: true }, null]));
-    assert.ok(w.verifiedNow.has("u-unverified"), "the account is marked verified");
-    assert.deepEqual(w.sessions, ["u-unverified"], "the session is started for THAT account only");
+    assert.equal(bytes(r), JSON.stringify([200, { ok: true, setup: "setup-for-u-unverified" }, null]));
+    assert.deepEqual(w.sessions, ["u-unverified"], "a setup for THAT account only");
     assert.equal(w.calls.compares, 1);
     assert.ok(w.logs.some((l) => l.event === "verify_success" && l.userId === "u-unverified"));
-    // A second submit of the same code: the account is verified now → invalid_code, no second session.
+    // A second submit of the same code (the fake marks it verified) → invalid_code, no second setup.
     const again = await call(w, "unverified@example.com", GOOD);
     assert.equal(bytes(again), JSON.stringify([400, { ok: false, error: "invalid_code" }, null]));
     assert.deepEqual(w.sessions, ["u-unverified"]);
@@ -154,18 +153,7 @@ async function main() {
     const v = world();
     await call(v, "verified@example.com", GOOD);
     assert.deepEqual(v.sessions, []);
-    console.log("ok success: the right code → 200 { ok: true } + a session for its own unverified account only");
-  }
-
-  // The session could not be started: the account is still verified, the answer still 200.
-  {
-    const w = world();
-    w.deps.startSession = async () => {
-      throw new Error("auth down");
-    };
-    const r = await call(w, "unverified@example.com", GOOD);
-    assert.equal(r.status, 200);
-    assert.ok(w.logs.some((l) => l.event === "verify_success" && l.level === "error"));
+    console.log("ok success: the right code → 200 { ok: true, setup } for its own unverified account only, no session");
   }
 
   // Mutant: a handler that let a VERIFIED account through to the code check
