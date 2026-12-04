@@ -30,6 +30,8 @@ export const VOX_PATHS = {
   billing: "/compte/facturation",
   // V7: the call log and one call (behind the vox session).
   calls: "/compte/appels",
+  // V8: the account's own settings (profile, password, language, deletion).
+  settings: "/compte/parametres",
 } as const;
 
 export type VoxPath = keyof typeof VOX_PATHS;
