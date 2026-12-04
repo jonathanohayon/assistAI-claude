@@ -10,6 +10,7 @@
     "test": "node scripts/run-unit-tests.mjs",
     "test:db": "bash scripts/run-db-suites.sh",
     "test:vox-built-css": "VOX_BUILT_CSS_REQUIRED=1 tsx scripts/tests/vox-built-css.test.ts",
+    "gate:vox": "tsx scripts/gates/run-vox-gates.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",

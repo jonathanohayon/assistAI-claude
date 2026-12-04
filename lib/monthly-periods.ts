@@ -10,7 +10,7 @@
 // One function, so the bill, the dashboard and the warnings cannot disagree
 // on where a month starts.
 //
-// The months are stepped with addPeriod (local wall-clock setMonth, as every
+// The months are stepped with addPeriod (UTC calendar setUTCMonth, as every
 // other period bound in the app), each step from the previous boundary, and
 // the last one is clipped to the period's end.
 

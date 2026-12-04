@@ -10,8 +10,10 @@
 //               ONCE and is shown on this step, before moving on. Back to
 //               this step later edits the SAME connector (PATCH): there is
 //               never a second create.
-//   2 "test"    Testez: the existing test route; the outcome in words, never
-//               a duration. Continuing without a passing test is allowed.
+//   2 "test"    Testez: the existing test route; the outcome in words (a
+//               pass with this try's time, V10). Continuing without a
+//               passing test is allowed. A mode saved after a finished test
+//               turns it into "mode_changed" (run it again).
 //   3 "number"  Son numéro: propose (search only) → claim WITH an
 //               idempotencyKey, bought AND attached to this connector in one
 //               step. The attach is what lets the agent go online.
@@ -34,8 +36,7 @@
 
 import type { ConnectorMode } from "../types";
 import { CONNECTOR_NAME_MAX } from "../validate";
-import type { FetchLike, TestOutcome } from "./connector-requests";
-import { connectorRequests } from "./connector-requests";
+import { connectorRequests, testAfterModeChange, type FetchLike, type TestState } from "./connector-requests";
 import {
   CLAIM_BLOCKING,
   CLAIM_RETRY_SAME_KEY,
@@ -92,7 +93,8 @@ export type WizardState = {
   secret: string | null;
   /** The address is kept on the server (a resumed agent): an empty field keeps it. */
   urlKept: boolean;
-  test: TestOutcome | "running" | null;
+  /** "mode_changed": the mode was saved after a finished test (its time is dropped). */
+  test: TestState;
   number: NumberState;
 };
 
@@ -285,7 +287,8 @@ export function createWizard(input: WizardInput) {
         const r = await req.update(state.connector.id, body);
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
         saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
-        set({ busy: false });
+        // A saved mode change voids the last test (its budget was the old mode's).
+        set({ busy: false, test: body.mode !== undefined ? testAfterModeChange(state.test) : state.test });
       }
       goTo("test");
     },

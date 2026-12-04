@@ -13,7 +13,11 @@ interface Ctx {
 // POST /api/dashboard/connectors/[id]/test (B4, behind CONNECTORS_WRITE):
 // one mock question to that connector's agent (lib/tools/client-agent-test.ts).
 //   { language?: "fr" | "he" | "en" } (default: the account's primary language)
-//   → 200 { ok: true, ms, lastTestAt } | { ok: false, reason, lastTestAt }
+//   → 200 { ok: true, ms, mode, budgetMs, lastTestAt }
+//       | { ok: false, reason, ms?, mode, budgetMs, lastTestAt }
+//   timed out at the connector MODE's budget (voice 2000, lead 2500 ms: the
+//   worker's, lib/tools/client-agent-budgets.ts); ms = the agent's measured
+//   time, absent when nothing was measured (no url, a refused address)
 //   — NEVER the remote body; writes last_test_at / last_test_ok ("legacy":
 //   read-only, lastTestAt null). 429 rate_limited (5 per account per 10 min).
 const tests = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });

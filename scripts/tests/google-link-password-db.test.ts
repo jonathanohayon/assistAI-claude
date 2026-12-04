@@ -20,6 +20,9 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/google-link-password-db.sh");
 process.env.DATABASE_URL = url;
+// The sign-in guess limiter keys its counters with an HMAC derived from
+// AUTH_SECRET; without one every sign-in is refused (fail closed).
+process.env.AUTH_SECRET = "db-test-secret-not-a-real-one";
 
 const g = globalThis as { __campgateSession?: { user: { id: string } } | null };
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;

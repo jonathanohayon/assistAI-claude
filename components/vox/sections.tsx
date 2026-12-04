@@ -30,19 +30,36 @@ import { LimitRule, SignalPath } from "./skin";
 import { Photo } from "./Photo";
 import { SpecTable } from "./SpecTable";
 import { SpecimenField, SpecimenNumber, SpecimenResult, Steps } from "./Steps";
-import { voxSupportHref } from "./support";
+import { VOX_SUPPORT_EMAIL, voxSupportHref } from "./support";
 import { VoiceBars } from "./VoiceBars";
 
 type T = ReturnType<typeof voxT>;
 
-/** The support e-mail link, or nothing while no address is set (components/vox/support.ts). */
-function supportLink(t: T) {
-  const href = voxSupportHref(t("activate.greeting"));
-  return href ? (
-    <a className="vx-lnk" href={href} data-support>
-      {t("activate.email")}
-    </a>
-  ) : null;
+/**
+ * The activation line while online payment is closed (pricing page and
+ * billing page): « Le paiement en ligne ouvre bientôt. », plus « Une question ?
+ * Écrivez-nous. » with a mailto ONLY when a support address is set
+ * (components/vox/support.ts VOX_SUPPORT_EMAIL; null today → the sentence alone).
+ * Vox's own keys: reception's DashboardBilling.checkoutClosed is not reused.
+ */
+export function ActivationLine({ t, email = VOX_SUPPORT_EMAIL, className }: { t: T; email?: string | null; className?: string }) {
+  const href = voxSupportHref(t("activate.greeting"), email);
+  return (
+    <div className={className ? `vx-activate ${className}` : "vx-activate"} data-activate>
+      <p className="vx-note">
+        {t("activate.text")}
+        {href ? (
+          <>
+            {" "}
+            {t("activate.ask")}{" "}
+            <a className="vx-lnk" href={href} data-support>
+              {t("activate.write")}
+            </a>
+          </>
+        ) : null}
+      </p>
+    </div>
+  );
 }
 type Props = { locale: VoxLocale; n: number; flush?: boolean };
 
@@ -396,7 +413,20 @@ export function PricingShortSection({ locale, n, pricing, flush = true }: Props 
 // `ordersOn`: the server's product-orders decision, computed by the page
 // (never the env name). Overage is only invoiced as an order line when orders
 // are on; until then the page states no per-minute charge.
-export function PricingSection({ locale, tabl, pricing, ordersOn }: { locale: VoxLocale; tabl: number; pricing: VoxPricing | null; ordersOn: boolean }) {
+export function PricingSection({
+  locale,
+  tabl,
+  pricing,
+  ordersOn,
+  supportEmail = VOX_SUPPORT_EMAIL,
+}: {
+  locale: VoxLocale;
+  tabl: number;
+  pricing: VoxPricing | null;
+  ordersOn: boolean;
+  /** VOX_SUPPORT_EMAIL by default; tests inject one. */
+  supportEmail?: string | null;
+}) {
   const t = voxT(locale);
   const money = (v: number) => formatVoxMoney(v, locale);
   const dash = "—";
@@ -458,11 +488,8 @@ export function PricingSection({ locale, tabl, pricing, ordersOn }: { locale: Vo
             <Button href={signUpPath("vox", locale)}>{t("pricing.cta")}</Button>
             <TextLink href={SIGN_IN_PATH.vox(locale)}>{t("pricing.login")}</TextLink>
           </div>
-          {/* Activation while online payment is closed: today's billing words (DashboardBilling.checkoutClosed). */}
-          <div className="vx-activate">
-            <p className="vx-note">{t("activate.text")}</p>
-            {supportLink(t)}
-          </div>
+          {/* Activation while online payment is closed; a contact link only once an address is set. */}
+          <ActivationLine t={t} email={supportEmail} />
         </div>
       </div>
       </div>

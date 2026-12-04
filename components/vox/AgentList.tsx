@@ -9,8 +9,9 @@
 //   add    = until the V6 wizard exists, "L'ajout d'agents ouvre bientôt."
 //            in both write states, no button, no price; the price line only
 //            ever comes with a working add control;
-//   empty  = the kit's EmptyState, pointing to the add flow (once it
-//            exists) and to /aide.
+//   empty  = the kit's EmptyState (the signed-in home of an account with
+//            no agent): the wizard button only when the wizard is usable,
+//            else the reason line inside it; always /aide.
 import Link from "next/link";
 
 import { formatConnectorPrice } from "@/lib/connectors/list-view";
@@ -103,7 +104,20 @@ export function AddLine({ add, locale, t, button = true }: { add: VoxAddView; lo
   }
 }
 
-export function AgentList({ view, locale }: { view: VoxAgentsView; locale: VoxLocale }) {
+/**
+ * Task G: the empty state is the signed-in home of an account with no agent.
+ * It leads to the wizard ONLY when the wizard is usable (add.kind "add");
+ * otherwise its sentence says adding is not open and the reason line (soon /
+ * trial / max) sits inside it, with no button. `numbersOpen` false (the
+ * wizard works, its number step says numbers open soon): the sentence says
+ * so instead of promising a number.
+ */
+function emptyBody(view: VoxAgentsView, numbersOpen: boolean, t: T): string {
+  if (view.add.kind !== "add") return t("account.agents.empty.bodyClosed");
+  return numbersOpen ? t("account.agents.empty.body") : t("account.agents.empty.bodyNoNumbers");
+}
+
+export function AgentList({ view, locale, numbersOpen = true }: { view: VoxAgentsView; locale: VoxLocale; numbersOpen?: boolean }) {
   const t = voxT(locale);
   return (
     <div className="vx-account" data-agents={view.kind} data-write={view.readOnly ? "off" : "on"}>
@@ -120,17 +134,20 @@ export function AgentList({ view, locale }: { view: VoxAgentsView; locale: VoxLo
         <EmptyState
           title={t("account.agents.empty.title")}
           action={
-            <div className="vx-acts">
-              {view.add.kind === "add" ? (
-                <Button href={voxHref(locale, "newAgent")} size="sm">
-                  {t("account.agents.add")}
-                </Button>
-              ) : null}
-              <TextLink href={voxHref(locale, "help")}>{t("account.agents.empty.help")}</TextLink>
-            </div>
+            <>
+              <div className="vx-acts">
+                {view.add.kind === "add" ? (
+                  <Button href={voxHref(locale, "newAgent")} size="sm">
+                    {t("account.agents.add")}
+                  </Button>
+                ) : null}
+                <TextLink href={voxHref(locale, "help")}>{t("account.agents.empty.help")}</TextLink>
+              </div>
+              <AddLine add={view.add} locale={locale} t={t} button={false} />
+            </>
           }
         >
-          {t("account.agents.empty.body")}
+          {emptyBody(view, numbersOpen, t)}
         </EmptyState>
       ) : (
         <ul className="vx-agents" aria-label={t("account.agents.listLabel")}>
@@ -139,7 +156,7 @@ export function AgentList({ view, locale }: { view: VoxAgentsView; locale: VoxLo
           ))}
         </ul>
       )}
-      <AddLine add={view.add} locale={locale} t={t} button={view.kind !== "empty"} />
+      {view.kind === "empty" ? null : <AddLine add={view.add} locale={locale} t={t} />}
     </div>
   );
 }

@@ -56,6 +56,11 @@ export const users = pgTable("users", {
   // (SITE9 drops the global e-mail unique). SITE1: nothing reads it yet,
   // never served to the worker; every existing row is 'reception'.
   site: text("site").notNull().default("reception"),
+  // G2: the account's time zone, an IANA name ("Europe/Paris"). NULL =
+  // "Asia/Jerusalem" at read time (lib/account-timezone.ts accountTimeZone):
+  // byte-identical behaviour for every account that never set one. Written
+  // by an admin only (PATCH /api/admin/users/[userId]).
+  timeZone: text("time_zone"),
   // The account's products (lib/product-values.ts AccountProductsRecord:
   // { base, addons }). NULL = grandfathered from the plan/status
   // (lib/product-entitlement.ts). Billing only: never served to the worker,

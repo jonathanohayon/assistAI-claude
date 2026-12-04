@@ -6,7 +6,7 @@ import { PageHead } from "@/components/vox/Section";
 import { ContractSection, ModesSection, SettingsSection, TimingSection } from "@/components/vox/sections";
 
 import { requireVox } from "../guard";
-import { voxPageMetadata } from "../page-metadata";
+import { voxPublicPageMetadata } from "../page-metadata";
 
 // V2: "/fonctionnement", the FULL technical half of C3: the settings sheet,
 // the two roles, the HTTP contract and the time limits. The landing only
@@ -14,7 +14,7 @@ import { voxPageMetadata } from "../page-metadata";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPageMetadata(t("pages.how.title"), t("pages.how.description"));
+  return voxPublicPageMetadata(t("pages.how.title"), t("pages.how.description"));
 }
 
 export default async function VoxHowItWorks({ params }: { params: Promise<{ locale: string }> }) {

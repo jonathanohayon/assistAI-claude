@@ -4,7 +4,9 @@
 // read; server-rendered strings stay on the server (voxT). Before J1 every
 // vox page carried the whole catalogue (auth strings on the landing).
 //   public   the landing, /fonctionnement, /tarifs, /aide (the layout's scope):
-//            the kit only (Toast, Pill, CopyField, Switch, Dialog)
+//            the kit (Toast, Pill, CopyField, Switch, Dialog) + status (the
+//            404 / error pages, StatusPage.tsx; every scope repeats it, as a
+//            boundary may render under any of them)
 //   auth     the sign-in / sign-up / reset / verify pages (auth-render.tsx)
 //   account  /compte/** (compte/layout.tsx)
 // A nested provider REPLACES the outer messages (use-intl), so each scope
@@ -16,9 +18,9 @@ import type { VoxLocale } from "./locales";
 type Ns = keyof VoxMessages["Vox"];
 
 export const VOX_CLIENT_SCOPES = {
-  public: ["kit"],
-  auth: ["kit", "auth"],
-  account: ["kit", "account", "activate", "roles", "limits", "settings"],
+  public: ["kit", "status"],
+  auth: ["kit", "status", "auth"],
+  account: ["kit", "status", "account", "activate", "roles", "limits", "settings"],
 } as const satisfies Record<string, readonly Ns[]>;
 
 export type VoxClientScope = keyof typeof VOX_CLIENT_SCOPES;

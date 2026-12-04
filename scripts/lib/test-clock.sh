@@ -57,6 +57,13 @@ else
   # an empty offset is the hook's "real time".
   DB_CLOCK_ENV=(DB_TEST_CLOCK_OFFSET_MS=)
 fi
+# The zone travels with the clock: `env -i` drops TZ, so without this a
+# `TZ=UTC npm run test:db` ran every `env -i` process in the machine's zone
+# (Asia/Jerusalem on the dev Macs) and a zone-dependent expectation could
+# never be seen under UTC. Unset TZ = the machine's zone, as before.
+if [ -n "${TZ:-}" ]; then
+  DB_CLOCK_ENV+=(TZ="$TZ")
+fi
 
 # pg_test_clock_install: shims the clock into the throwaway Postgres on
 # 127.0.0.1:$PORT (no-op without DB_TEST_AT). Called by pg_start_throwaway.

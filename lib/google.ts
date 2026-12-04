@@ -67,6 +67,12 @@ export interface TenantGoogleClients {
   sheets: ReturnType<typeof getSheetsFor>;
   calendarId: string;
   sheetId: string | null;
+  /**
+   * G2: the stored users.time_zone (NULL = Asia/Jerusalem), read in the same
+   * query. Raw: resolve it with lib/account-timezone.ts accountTimeZone.
+   * Optional so a client built without it (the route tests' fakes) means NULL.
+   */
+  timeZone?: string | null;
 }
 
 /**
@@ -83,6 +89,7 @@ export async function getTenantGoogleClients(
       refreshToken: users.googleRefreshToken,
       calendarId: users.googleCalendarId,
       sheetId: users.googleSheetId,
+      timeZone: users.timeZone,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -95,6 +102,7 @@ export async function getTenantGoogleClients(
     sheets: getSheetsFor(refreshToken),
     calendarId: me.calendarId || "primary",
     sheetId: me.sheetId || null,
+    timeZone: me.timeZone,
   };
 }
 
@@ -119,6 +127,8 @@ export type AgentCallerGoogle =
       sheets: ReturnType<typeof getSheetsFor>;
       calendarId: string;
       sheetId: string | null;
+      /** G2: the stored users.time_zone (see TenantGoogleClients). */
+      timeZone?: string | null;
     }
   | { mode: "user_no_google" }
   | { mode: "unknown_tenant"; dialedPhone: string }
