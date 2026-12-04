@@ -170,6 +170,19 @@
   --vx-shadow: none;
   /* 4.1 component-owned: LimitRule (components/vox/LimitRule.tsx) */
   --vx-rule-mark-w: 2px;
+  /* 4.2 component-owned: the landing's photos (J1, components/vox/Photo.tsx,
+     PhoneScene.tsx). The phone screen's type scales with the screen (cqw:
+     the screen is a size container) and never drops under the 12 px floor. */
+  --vx-photo-fade: linear-gradient(to right, transparent 0, #000 5%, #000 91%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 4%, #000 94%, transparent 100%);
+  --vx-phone-title: max(var(--vx-text-meta), 11cqw);
+  --vx-phone-name: max(var(--vx-text-meta), 6.8cqw);
+  --vx-phone-number: max(var(--vx-text-meta), 7cqw);
+  --vx-phone-small: max(var(--vx-text-meta), 6cqw);
+  --vx-phone-note: max(var(--vx-text-meta), 5.4cqw);
+  --vx-phone-line: max(var(--vx-border-hair-w), 0.5cqw);
+  --vx-bar-w: 3px;
+  --vx-check-w: 2.5px; /* the drawn check mark of a test result specimen */
   /* 5 motion (v1 launch gate: neutral durations only; no animation in V0) */
   --vx-ease-time: linear;
   --vx-dur-instant: 0ms;
@@ -1821,45 +1834,6 @@
     white-space: nowrap;
   }
 
-  /* agent slots (C3 fig. 4, in HTML) */
-  .vx-slots {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    gap: 8px;
-  }
-  .vx-slots__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 12px;
-    align-items: center;
-    padding: 10px 12px;
-    background: var(--vx-surface-raised);
-    border: var(--vx-border-field);
-  }
-  .vx-slots__num {
-    grid-column: 1 / -1;
-    font-family: var(--vx-font-mono);
-    font-size: var(--vx-text-data);
-    color: var(--vx-on-surface-muted);
-    white-space: nowrap;
-  }
-  .vx-slots__name {
-    font-family: var(--vx-font-mono);
-    font-weight: var(--vx-weight-semibold);
-    font-size: var(--vx-text-label);
-    overflow-wrap: anywhere;
-  }
-  .vx-slots__row--free {
-    display: block;
-    background: transparent;
-    border: var(--vx-border-mark) dashed var(--vx-accent);
-    font-family: var(--vx-font-mono);
-    font-size: var(--vx-text-data);
-    color: var(--vx-on-surface-muted);
-    min-height: var(--vx-hit);
-  }
   @media (min-width: 56.25rem) {
     .vx-how__steps {
       grid-column: 1 / 8;
@@ -2915,6 +2889,583 @@
   .vx-acct-textaction:disabled {
     cursor: default;
     color: var(--vx-on-surface-disabled);
+  }
+
+  /* [space: public] */
+  /* ── J1: the promise landing (mockup F4). Static: complete without JS;
+     J2 animates the data-vx-* hooks (motion honours reduced motion). New
+     here (listed in the PR): .vx-line, .vx-phone*, .vx-photo*, .vx-bars,
+     .vx-glyph, .vx-meet*, .vx-shot*, .vx-voice*, .vx-models,
+     .vx-specimen-result, .vx-end__ph. ───────────────────────────────────── */
+  .vx-line {
+    display: block;
+  }
+  .vx-hero--promise .vx-hero__b {
+    margin-block-start: 0;
+  }
+  .vx-hero--promise .vx-hero__h1 {
+    font-size: var(--vx-text-h1);
+    line-height: var(--vx-lh-h1);
+    max-width: none;
+    text-wrap: balance;
+  }
+  .vx-hero__side {
+    display: grid;
+    gap: var(--vx-gap);
+    align-items: start;
+  }
+  .vx-models {
+    margin: 40px 0 0;
+    padding-block-start: 14px;
+    border-block-start: var(--vx-border-hair);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+    line-height: var(--vx-lh-body);
+    color: var(--vx-on-surface);
+    max-width: 62rem;
+  }
+
+  /* photos: square corners, no shadow; the <img> fills its frame */
+  .vx-photo {
+    display: block;
+  }
+  .vx-photo__img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* the phone scene (F4 .ph / .scr): the screen box = the mockup's
+     percentages of the frame; its type is in cqw (tokens 4.2) */
+  .vx-phone {
+    margin: 0;
+    max-width: 28rem;
+  }
+  .vx-phone__f {
+    position: relative;
+    aspect-ratio: 600 / 885;
+    overflow: hidden;
+    -webkit-mask-image: var(--vx-photo-fade);
+    mask-image: var(--vx-photo-fade);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  .vx-phone__f .vx-photo__img {
+    height: 100%;
+    object-fit: cover;
+  }
+  .vx-phone__scr {
+    position: absolute;
+    inset-inline-start: 15.167%;
+    inset-block-start: 6.554%;
+    width: 42.667%;
+    height: 63.842%;
+    overflow: hidden;
+    container-type: inline-size;
+    color: var(--vx-on-surface);
+  }
+  .vx-phone__in {
+    position: absolute;
+    inset: 0;
+    padding: 25cqw 5cqw 0;
+  }
+  .vx-phone__t {
+    margin: 0;
+    font-family: var(--vx-font-display);
+    font-stretch: var(--vx-display-stretch);
+    font-weight: var(--vx-display-weight);
+    font-size: var(--vx-phone-title);
+    line-height: var(--vx-lh-number);
+    letter-spacing: var(--vx-track-h3);
+    color: var(--vx-accent);
+  }
+  .vx-phone__s {
+    margin: 1cqw 0 0;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-phone-small);
+    line-height: var(--vx-lh-control);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-phone__list {
+    display: grid;
+    gap: 3cqw;
+    margin: 5cqw 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-phone__c {
+    position: relative;
+    padding: 4cqw 4cqw 4.4cqw;
+    background: var(--vx-surface-raised);
+    border: var(--vx-phone-line) solid var(--vx-line);
+  }
+  .vx-phone__c[data-vx-state="live"] {
+    background: var(--vx-signal);
+    border-color: var(--vx-accent);
+  }
+  .vx-phone__nm {
+    display: flex;
+    align-items: center;
+    padding-inline-end: 11cqw;
+    font-weight: var(--vx-weight-bold);
+    font-size: var(--vx-phone-name);
+    line-height: var(--vx-lh-ui);
+    white-space: nowrap;
+  }
+  .vx-phone__sq {
+    flex: none;
+    width: 4.2cqw;
+    height: 4.2cqw;
+    margin-inline-end: 2.6cqw;
+    border: var(--vx-phone-line) solid currentColor;
+  }
+  .vx-phone__nb {
+    display: block;
+    margin-block-start: 1.2cqw;
+    font-family: var(--vx-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--vx-phone-number);
+    line-height: var(--vx-lh-control);
+    white-space: nowrap;
+  }
+  .vx-phone__st {
+    display: flex;
+    align-items: center;
+    gap: 3cqw;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-phone-small);
+    line-height: var(--vx-lh-control);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-phone__c[data-vx-state="live"] .vx-phone__st {
+    color: var(--vx-on-signal);
+  }
+  .vx-phone__cb {
+    position: absolute;
+    inset-inline-end: 3.5cqw;
+    inset-block-start: 3.5cqw;
+    width: 9.5cqw;
+    height: 9.5cqw;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-accent);
+  }
+  .vx-phone__cb::after {
+    content: "";
+    position: absolute;
+    inset: 3cqw;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-signal);
+  }
+  .vx-phone__c[data-vx-state="live"] .vx-phone__cb {
+    background: var(--vx-on-signal);
+  }
+  .vx-phone__bars {
+    gap: 1.2cqw;
+    height: 6.5cqw;
+  }
+  .vx-phone__bars i {
+    width: 1.3cqw;
+  }
+  .vx-phone__b {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 1cqw 2cqw;
+    width: 100%;
+    margin-block-start: 5cqw;
+    padding: 4cqw 3cqw;
+    border: 0;
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    font: inherit;
+    font-weight: var(--vx-weight-bold);
+    font-size: var(--vx-phone-name);
+    line-height: var(--vx-lh-ui);
+    cursor: default;
+  }
+  .vx-phone__soon {
+    padding: 0.4cqw 1.6cqw;
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+    font-family: var(--vx-font-mono);
+    font-weight: var(--vx-weight-semibold);
+    font-size: var(--vx-phone-note);
+  }
+  /* a small screen (the 12 px floor then outgrows the cqw sizes): the
+     list keeps the names, numbers and states; the call dots and the note
+     under the action give way (the action itself still says "bientôt") */
+  @container (max-width: 11.5rem) {
+    .vx-phone__cb,
+    .vx-phone__n {
+      display: none;
+    }
+    .vx-phone__nm {
+      padding-inline-end: 0;
+    }
+  }
+  /* the smallest screens (a phone-width page): the floored type is taller
+     than the screen's cqw spacing allows, so the spacing tightens and the
+     action stays inside the screen */
+  @container (max-width: 10rem) {
+    .vx-phone__in {
+      padding-block-start: 15cqw;
+    }
+    .vx-phone__list {
+      gap: 2cqw;
+      margin-block-start: 3cqw;
+    }
+    .vx-phone__c {
+      padding-block: 2.6cqw 3cqw;
+    }
+    .vx-phone__b {
+      margin-block-start: 3cqw;
+      padding-block: 2.6cqw;
+    }
+  }
+  .vx-phone__n {
+    margin: 2.4cqw 4cqw 0;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-phone-note);
+    line-height: var(--vx-lh-control);
+    text-align: center;
+    color: var(--vx-on-surface-muted);
+  }
+  /* still voice bars (F4 .vb / .vb2 / .bars); J2 animates [data-vx-bars] */
+  .vx-bars {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 20px;
+  }
+  .vx-bars i {
+    display: block;
+    width: var(--vx-bar-w);
+    height: 100%;
+    background: currentColor;
+    transform: scaleY(0.45);
+  }
+  .vx-bars i:nth-child(2n) {
+    transform: scaleY(0.9);
+  }
+  .vx-bars i:nth-child(3n) {
+    transform: scaleY(0.65);
+  }
+  .vx-bars i:nth-child(5n) {
+    transform: scaleY(1);
+  }
+  /* who speaks (F4 .gl): a ring = the caller, a square = an agent */
+  .vx-glyph {
+    display: inline-block;
+    flex: none;
+    width: 11px;
+    height: 11px;
+    margin-inline-end: 8px;
+    border: var(--vx-border-mark) solid currentColor;
+  }
+  .vx-glyph--caller {
+    border-radius: var(--vx-radius-dot);
+  }
+
+  /* § La réunion (F4 .mt), on the accent ground */
+  .vx-meet {
+    border: var(--vx-border-mark) solid var(--vx-on-accent-muted);
+  }
+  .vx-meet__h {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 16px;
+    margin: 0;
+    padding: 10px 14px;
+    border-block-end: var(--vx-border-mark) solid var(--vx-on-accent-muted);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+  }
+  .vx-meet__live {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .vx-meet__live i {
+    width: 9px;
+    height: 9px;
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-signal);
+  }
+  .vx-meet__status {
+    padding: 3px 8px;
+    border: var(--vx-border-mark) solid var(--vx-on-accent-muted);
+    font-weight: var(--vx-weight-semibold);
+    white-space: nowrap;
+  }
+  .vx-meet__ph {
+    position: relative;
+    margin: 0;
+    overflow: hidden;
+    background: var(--vx-inverse);
+    border-block-end: var(--vx-border-mark) solid var(--vx-on-accent-muted);
+  }
+  .vx-meet__ph .vx-photo__img {
+    object-fit: cover;
+  }
+  .vx-meet__cap {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: 0;
+    max-width: 100%;
+    padding: 7px 12px;
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-caption);
+    line-height: var(--vx-lh-control);
+  }
+  .vx-meet__tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block-end: var(--vx-border-mark) solid var(--vx-on-accent-muted);
+  }
+  .vx-meet__tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 132px;
+    padding: 14px;
+    border-inline-end: var(--vx-border-hair-w) solid var(--vx-line-on-accent);
+    border-block-end: var(--vx-border-hair-w) solid var(--vx-line-on-accent);
+  }
+  .vx-meet__tile:nth-child(2n) {
+    border-inline-end: 0;
+  }
+  .vx-meet__tile:nth-child(n + 3) {
+    border-block-end: 0;
+  }
+  .vx-meet__tile b {
+    display: flex;
+    align-items: center;
+    font-weight: var(--vx-weight-bold);
+    line-height: var(--vx-lh-ui);
+  }
+  .vx-meet__tile small {
+    display: block;
+    margin-block-start: 5px;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-accent-muted);
+  }
+  .vx-meet__tile[data-vx-on] {
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+  }
+  .vx-meet__tile[data-vx-on] small {
+    color: var(--vx-on-signal);
+  }
+  .vx-meet__bars {
+    height: 34px;
+  }
+  .vx-meet__bars i:nth-child(n) {
+    opacity: 0.55;
+    transform: scaleY(0.1);
+  }
+  .vx-meet__tile[data-vx-on] .vx-meet__bars i {
+    opacity: 1;
+    transform: scaleY(0.6);
+  }
+  .vx-meet__tile[data-vx-on] .vx-meet__bars i:nth-child(3n + 1) {
+    transform: scaleY(0.9);
+  }
+  .vx-meet__tile[data-vx-on] .vx-meet__bars i:nth-child(4n + 2) {
+    transform: scaleY(0.35);
+  }
+  .vx-meet__tile[data-vx-on] .vx-meet__bars i:nth-child(5n) {
+    transform: scaleY(1);
+  }
+  .vx-meet__tr {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-meet__tr li {
+    display: grid;
+    gap: 2px 14px;
+    padding: 11px 14px;
+    border-block-end: var(--vx-border-hair-w) solid var(--vx-line-on-accent);
+    color: var(--vx-on-accent-muted);
+  }
+  .vx-meet__tr li:last-child {
+    border-block-end: 0;
+  }
+  .vx-meet__tr span {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-caption);
+  }
+  .vx-meet__tr li[data-vx-on] {
+    color: var(--vx-on-accent);
+    background: var(--vx-line-on-accent);
+  }
+  .vx-meet__tr li[data-vx-on] span {
+    color: var(--vx-signal);
+  }
+
+  /* a photo in a frame (F4 .shot), with voice tags laid on it (F4 .vt) */
+  .vx-shot__f {
+    position: relative;
+    aspect-ratio: 1280 / 714;
+    overflow: hidden;
+    background: var(--vx-on-accent-muted);
+  }
+  .vx-shot__f--tall {
+    aspect-ratio: 928 / 1152;
+  }
+  .vx-shot__f .vx-photo__img {
+    height: 100%;
+    object-fit: cover;
+  }
+  .vx-voice {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    padding: 6px 10px;
+    background: var(--vx-surface-raised);
+    border: var(--vx-border-mark) solid var(--vx-accent);
+    font-weight: var(--vx-weight-bold);
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-ui);
+    color: var(--vx-on-surface);
+    white-space: nowrap;
+  }
+  .vx-voice--you {
+    inset-inline-start: 12px;
+    inset-block-end: 12px;
+  }
+  .vx-voice--agent {
+    inset-inline-end: 12px;
+    inset-block-start: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .vx-voice--agent > span:first-child {
+    display: flex;
+    align-items: center;
+  }
+  .vx-voice__bars {
+    justify-content: space-between;
+    padding: 0 6px;
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+  }
+
+  /* step 2's specimen: a drawn check, then the outcome (F4 .res.ok) */
+  .vx-specimen-result {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data);
+    color: var(--vx-on-surface);
+  }
+  .vx-specimen-result::before {
+    content: "";
+    display: inline-block;
+    width: 0.42em;
+    height: 0.8em;
+    margin-inline: 0.25em 0.9em;
+    border-style: solid;
+    border-color: var(--vx-accent);
+    border-width: 0;
+    border-block-end-width: var(--vx-check-w);
+    border-inline-end-width: var(--vx-check-w);
+    transform: rotate(40deg);
+  }
+  /* "exemple": the kit's mono label (as .vx-specimen-field small), beside the line */
+  .vx-specimen-result__note {
+    margin-inline-start: 0.9em;
+    padding: 1px 6px;
+    border: var(--vx-border-hair);
+    font-size: var(--vx-text-meta);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-specimen-result:dir(rtl)::before {
+    transform: scaleX(-1) rotate(40deg);
+  }
+
+  /* the end band's photo (F4 .end-ph) */
+  .vx-end__ph {
+    margin: 48px 0 0;
+  }
+  .vx-end__ph .vx-shot__f {
+    border: var(--vx-border-mark) solid var(--vx-on-accent);
+  }
+
+  @media (min-width: 56.25rem) {
+    /* one composition: h1 over the text in columns 1–7, the phone in 8–12
+       spanning both rows, centred on them */
+    .vx-hero--promise .vx-hero__b {
+      row-gap: 28px;
+      align-items: center;
+    }
+    .vx-hero--promise .vx-hero__h1 {
+      grid-column: 1 / 8;
+      grid-row: 1;
+      align-self: end;
+    }
+    .vx-hero--promise .vx-hero__txt {
+      grid-column: 1 / 8;
+      grid-row: 2;
+      align-self: start;
+    }
+    .vx-phone {
+      grid-column: 8 / 13;
+      grid-row: 1 / 3;
+      align-self: center;
+      justify-self: end;
+      width: 100%;
+      max-width: none;
+    }
+    .vx-hero__side {
+      grid-column: 1 / -1;
+      grid-row: 3;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .vx-meet__b {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .vx-meet__ph {
+      min-height: 100%;
+      border-block-end: 0;
+      border-inline-end: var(--vx-border-mark) solid var(--vx-on-accent-muted);
+    }
+    .vx-meet__ph .vx-photo__img {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      object-position: 38% 50%;
+    }
+    .vx-meet__tr li {
+      grid-template-columns: 10.5rem minmax(0, 1fr);
+      align-items: baseline;
+    }
+    .vx-how__fig.vx-shot {
+      grid-column: 8 / 13;
+    }
+    .vx-end .vx-grid {
+      align-items: end;
+    }
+    .vx-end .vx-end__in {
+      grid-column: 1 / 9;
+    }
+    .vx-end__ph {
+      grid-column: 9 / 13;
+      margin-block-start: 0;
+    }
   }
 
   /* [space: account] */

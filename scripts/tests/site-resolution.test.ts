@@ -122,7 +122,7 @@ async function isNotFound(run: () => Promise<unknown>): Promise<boolean> {
       new RegExp(`^<html lang="${locale}" dir="ltr" data-site="vox" class="--vx-font-display-src --vx-font-mono-src"><head></head><body>`),
       `vox root ${locale}`,
     );
-    assert.match(html, /<header class="vx-top">[\s\S]*<main id="vx-main">[\s\S]*<h1 [^>]*>[^<]+<\/h1>[\s\S]*<\/main><footer class="vx-foot">/, `vox shell ${locale}`);
+    assert.match(html, /<header class="vx-top">[\s\S]*<main id="vx-main">[\s\S]*<h1 [^>]*>(?:[^<]|<span [^>]*>[^<]+<\/span>)+<\/h1>[\s\S]*<\/main><footer class="vx-foot">/, `vox shell ${locale}`);
     assert.doesNotMatch(html, /--font-inter|--font-calistoga|--font-heebo|min-h-full/, `vox shares nothing with today's shell ${locale}`);
   }
   // fr + en only: he and unknown locales → 404 even on the vox site.

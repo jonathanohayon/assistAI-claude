@@ -12,7 +12,7 @@ import type { VoxLocale } from "./locales";
 export const VOX_MESSAGES = { fr, en } as const;
 export type VoxMessages = (typeof VOX_MESSAGES)["fr"];
 
-/** The messages object a vox page provides to the client (only "Vox"). */
+/** The WHOLE Vox catalogue (tests). A page hands its client only one scope: client-messages.ts. */
 export function voxMessages(locale: VoxLocale): VoxMessages {
   return VOX_MESSAGES[locale];
 }

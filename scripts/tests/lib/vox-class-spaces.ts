@@ -118,7 +118,12 @@ export function classifyFiles(overrides: Overrides = new Map()): Map<string, Spa
 
 /** Kit components no route renders yet (reviewed list). They count as kit;
  *  the test fails once a route reaches one (the list must then shrink). */
-export const UNROUTED_KIT: readonly string[] = ["components/vox/Menu.tsx"];
+export const UNROUTED_KIT: readonly string[] = [
+  "components/vox/Menu.tsx",
+  // J1: the V2 hero stays behind the Hero skin slot (swap back = one line in
+  // components/vox/skin/index.ts).
+  "components/vox/Hero.tsx",
+];
 
 /** Whether any vox route file reaches `file` through runtime imports. */
 export function reachedByRoutes(file: string, overrides: Overrides = new Map()): boolean {

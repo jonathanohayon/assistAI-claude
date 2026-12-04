@@ -192,6 +192,61 @@
       "limit": "your agent's time. How long a turn takes depends on it first.",
       "figCaption": "The marks of one turn, from the moment the POST is sent. These are the limits set by the contract, not measured times."
     },
+    "promise": {
+      "l1": "Call your AI agents.",
+      "l2": "They answer you",
+      "l3": "out loud.",
+      "lede": "You already have your AI agents. Vox Tamara gives each one a voice and its own phone number: you call, it answers. And soon, you will bring them all together in a single call.",
+      "cta": "Create an account",
+      "developers": "For developers",
+      "models": "Tamara runs on the latest generation of real-time voice models: {engines}."
+    },
+    "phone": {
+      "title": "Contacts",
+      "subtitle": "my agents",
+      "listLabel": "Your agents, each with its number",
+      "agents": {
+        "sales": "Sales agent",
+        "support": "Support agent",
+        "finance": "Finance agent"
+      },
+      "live": "call in progress",
+      "call": "call",
+      "gather": "Gather my agents",
+      "soon": "soon",
+      "gatherNote": "one call, all your agents",
+      "caption": "One number per agent, saved in your contacts."
+    },
+    "meeting": {
+      "rail": "The meeting",
+      "title": "One call, all your agents around the table",
+      "intro": "You ask a question, and each agent answers in turn, out loud. We are building the meeting; calling a single agent already works.",
+      "live": "Meeting, a single call",
+      "status": "under construction",
+      "caption": "The empty chairs are for your agents.",
+      "tilesLabel": "Participants",
+      "transcriptLabel": "Sample transcript, one line per voice",
+      "speaking": "speaking",
+      "you": "You",
+      "youRole": "on the phone",
+      "roles": {
+        "sales": "quotes and follow-ups",
+        "support": "customer tickets",
+        "finance": "invoices"
+      },
+      "lines": {
+        "you": "Where are we on the Martin file?",
+        "sales": "The quote was signed yesterday.",
+        "support": "One ticket is still open, I am closing it today.",
+        "finance": "The invoice goes out as soon as the ticket is closed."
+      }
+    },
+    "photos": {
+      "phone": "A hand in a deep blue sweater sleeve holds a phone, screen facing us.",
+      "meeting": "A woman alone at a long wooden table talks to the phone lying in front of her; the chairs around her are empty.",
+      "handsfree": "A woman at the wheel talks out loud, both hands on the wheel: she is calling her agent hands-free.",
+      "walking": "A man walks across a bright lobby, phone to his ear."
+    },
     "limits": {
       "start": "POST sent to your agent",
       "zero": "start",
@@ -244,9 +299,9 @@
     },
     "how": {
       "rail": "How it works",
-      "title": "Three settings, in this order",
+      "title": "Three steps, in this order",
       "address": {
-        "title": "Give the address",
+        "title": "Give your agent's address",
         "text": "Paste your agent's HTTPS address. That is where Tamara sends her signed requests. Your agent stays where it is; you do not rewrite it.",
         "field": "agent address"
       },
@@ -256,20 +311,21 @@
         "selected": "selected"
       },
       "call": {
-        "title": "Call the number",
-        "text": "The agent gets its own number. Dial it: your agent answers out loud."
+        "title": "Get its number",
+        "text": "Each agent has its own number. Dial it: your agent answers out loud."
       },
-      "slotsLabel": "The agents of one account",
-      "slotsCaption": "One agent, one number. Up to {max} agents per account, each with its own address, number and state.",
-      "slotsCaptionNone": "One agent, one number. Each agent has its own address, number and state.",
-      "free": "free slot",
-      "agents": {
-        "orders": "orders-agent",
-        "quotes": "quotes-agent",
-        "support": "support-agent",
-        "trial": "test-agent"
+      "more": "The settings, the two roles, the contract and the time limits in detail",
+      "test": {
+        "title": "Test it",
+        "text": "A button sends your agent a test request. The result is shown in plain words, with no code to decipher.",
+        "result": "Your agent answered.",
+        "example": "example"
       },
-      "more": "The settings, the two roles, the contract and the time limits in detail"
+      "handsfree": {
+        "label": "Hands-free",
+        "caption": "In the car: you dial an agent's number, it picks up and answers you.",
+        "you": "You"
+      }
     },
     "roles": {
       "lead": "Tamara leads the conversation",
@@ -422,12 +478,14 @@
       "tableCaption": "{base} for the first agent, {extra} for each next one"
     },
     "end": {
-      "l1": "Paste the address.",
-      "l2": "Choose the role.",
-      "l3": "Call the number.",
+      "l1": "Give the address.",
+      "l2": "Test it.",
+      "l3": "Get its number.",
       "text": "Your agent keeps its code and its hosting. Vox Tamara adds a voice and a number.",
       "cta": "Create an account",
-      "docs": "Read the documentation"
+      "docs": "Read the documentation",
+      "photoLabel": "On the move",
+      "photoCaption": "A call to your agent, between two meetings."
     },
     "trial": {
       "hero": "Free trial: {days} days or {minutes} minutes, {agents, plural, one {# agent with its number} other {# agents, each with its number}}, no card.",

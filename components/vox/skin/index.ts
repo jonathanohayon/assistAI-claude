@@ -3,14 +3,16 @@
 // from HERE only (test-enforced in scripts/tests/vox-tokens.test.ts), so a
 // new version = change one import line below; the rest of the look is the
 // token sheet (app/vox-site/vox.css section 1).
-//   Hero        the landing's hero (h1, lede, actions, the limits figure)
+//   Hero        the landing's hero (h1, lede, actions, its figure: J1 the
+//               phone scene; V2 the limits figure)
 //   SignalPath  § Technologie's signal path (fig. 2)
 //   LimitRule   the contract's limits on one time axis (the hero's figure)
 //   Wordmark    the header and footer mark
 // A replacement keeps the props and the accessible content of the current
 // one (its tests pin them) and stays a server component unless it needs
 // motion; motion honours prefers-reduced-motion.
-export { Hero } from "../Hero";
+// J1: the promise-first hero (F4). The V2 hero stays in ../Hero (swap back = this line).
+export { Hero } from "../PromiseHero";
 export { LimitRule } from "../LimitRule";
 export { SignalPath } from "../SignalPath";
 export { Wordmark } from "../Wordmark";

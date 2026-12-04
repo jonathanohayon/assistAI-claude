@@ -1,8 +1,9 @@
 // The sections of the vox public pages (V2), in C3's order (the hero lives in
-// Hero.tsx, behind the skin slots of components/vox/skin): § Technologie,
-// § Fonctionnement, § Réglages, § Les deux rôles, § Le contrat, § Tarifs, end
-// band. Server components: each page composes the ones it shows and numbers
-// them (§ n) in its own order. Built from the kit only.
+// Hero.tsx, behind the skin slots of components/vox/skin): § La réunion (J1),
+// § Technologie, § Fonctionnement, § Réglages, § Les deux rôles, § Le
+// contrat, § Tarifs, end band. Server components: each page composes the ones
+// it shows and numbers them (§ n) in its own order. Built from the kit only;
+// J1 adds the landing's photos (Photo.tsx) and still voice bars (VoiceBars).
 //
 // LAUNCH GATE 5: no latency figure, no measured claim. The only durations
 // are the contract's limits (contract-facts.ts), labelled as limits.
@@ -18,6 +19,7 @@ import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, voxRequestExample, voxResponseExamp
 import { FigureCaption } from "./FigureCaption";
 import { VOX_MESSAGES, voxT } from "./i18n";
 import { LimitNote } from "./LimitNote";
+import { MOCK_AGENT_URL, MOCK_NUMBERS } from "./mock";
 import type { VoxLocale } from "./locales";
 import { PriceBlock } from "./PriceBlock";
 import { formatVoxAmount, formatVoxMoney, type VoxPricing } from "./pricing";
@@ -25,28 +27,90 @@ import { voxHref } from "./routes";
 import { Script } from "./Script";
 import { Section } from "./Section";
 import { SignalPath } from "./skin";
-import { SlotList, type Slot } from "./SlotList";
+import { Photo } from "./Photo";
 import { SpecTable } from "./SpecTable";
-import { SpecimenChoice, SpecimenField, SpecimenNumber, Steps } from "./Steps";
+import { SpecimenField, SpecimenNumber, SpecimenResult, Steps } from "./Steps";
 import { VOX_SUPPORT_EMAIL } from "./support";
+import { VoiceBars } from "./VoiceBars";
 
 type Props = { locale: VoxLocale; n: number; flush?: boolean };
 
 /** Anchors, shared by the pages and the links that point at them (components/vox/anchors.ts). */
 export { VOX_ANCHORS } from "./anchors";
 
-/** Mock phone numbers (the +33 1 00 00 00 0x reserved-looking range), never real lines. */
-export const MOCK_NUMBERS = ["+33 1 00 00 00 01", "+33 1 00 00 00 02", "+33 1 00 00 00 03", "+33 1 00 00 00 04"] as const;
-/** Mock agent address of the specimens. */
-export const MOCK_AGENT_URL = "https://agent.example.test/voix";
+/** Mock numbers and address (components/vox/mock.ts). */
+export { MOCK_AGENT_URL, MOCK_NUMBERS };
+
+// ── § La réunion (J1, F4 #reunion) ──────────────────────────────────────────
+// The meeting being built: one call, several agents taking turns. Marked
+// "en construction"; the tiles and the transcript are a STILL picture today
+// (one speaker on, the others idle). J2 animates the turns through
+// data-vx-speaker / data-vx-turn / data-vx-on / data-vx-bars.
+const SPEAKERS = ["you", "sales", "support", "finance"] as const;
+const MEETING_ON: (typeof SPEAKERS)[number] = "support";
+
+export function MeetingSection({ locale, n }: Props) {
+  const t = voxT(locale);
+  const name = (s: (typeof SPEAKERS)[number]) => (s === "you" ? t("meeting.you") : t(`phone.agents.${s}`));
+  const role = (s: (typeof SPEAKERS)[number]) => (s === "you" ? t("meeting.youRole") : t(`meeting.roles.${s}`));
+  const on = (s: (typeof SPEAKERS)[number]) => (s === MEETING_ON ? "" : undefined);
+  return (
+    <Section id={VOX_ANCHORS.meeting} n={n} label={t("meeting.rail")} title={t("meeting.title")} ground="accent">
+      <div className="vx-grid">
+        <p className="vx-intro">{t("meeting.intro")}</p>
+      </div>
+      <div className="vx-meet" data-vx-scene="meeting">
+        <p className="vx-meet__h">
+          <span className="vx-meet__live">
+            <i aria-hidden="true" />
+            {t("meeting.live")}
+          </span>
+          <span className="vx-meet__status">{t("meeting.status")}</span>
+        </p>
+        <div className="vx-meet__b">
+          <figure className="vx-meet__ph">
+            <Photo name="meeting" alt={t("photos.meeting")} sizes="(min-width: 56.25rem) 40rem, 100vw" />
+            <figcaption className="vx-meet__cap">{t("meeting.caption")}</figcaption>
+          </figure>
+          <div className="vx-meet__c">
+            <ol className="vx-meet__tiles" aria-label={t("meeting.tilesLabel")}>
+              {SPEAKERS.map((s) => (
+                <li key={s} className="vx-meet__tile" data-vx-speaker={s} data-vx-on={on(s)}>
+                  <div>
+                    <b>
+                      <i className={s === "you" ? "vx-glyph vx-glyph--caller" : "vx-glyph vx-glyph--agent"} aria-hidden="true" />
+                      {name(s)}
+                    </b>
+                    <small>{role(s)}</small>
+                    {on(s) === "" ? <span className="vx-sr">{` (${t("meeting.speaking")})`}</span> : null}
+                  </div>
+                  <VoiceBars n={11} className="vx-meet__bars" />
+                </li>
+              ))}
+            </ol>
+            <ol className="vx-meet__tr" aria-label={t("meeting.transcriptLabel")}>
+              {SPEAKERS.map((s) => (
+                <li key={s} data-vx-turn={s} data-vx-on={on(s)}>
+                  <span>{name(s)}</span>
+                  {t(`meeting.lines.${s}`)}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
 
 // ── § Technologie ───────────────────────────────────────────────────────────
 const STAGES = ["caller", "network", "noise", "engine", "agent", "voice"] as const;
 
-export function TechSection({ locale, n, fig }: Props & { fig: number }) {
+/** `label`: the rail's words (J1 landing: "Pour les développeurs", the hero's link target). */
+export function TechSection({ locale, n, fig, label }: Props & { fig: number; label?: string }) {
   const t = voxT(locale);
   return (
-    <Section id={VOX_ANCHORS.tech} n={n} label={t("tech.rail")} title={t("tech.title")} ground="accent">
+    <Section id={VOX_ANCHORS.tech} n={n} label={label ?? t("tech.rail")} title={t("tech.title")} ground="accent">
       <div className="vx-grid">
         <p className="vx-intro">{t("tech.intro")}</p>
       </div>
@@ -62,15 +126,9 @@ export function TechSection({ locale, n, fig }: Props & { fig: number }) {
   );
 }
 
-// ── § Fonctionnement ────────────────────────────────────────────────────────
-export function HowSection({ locale, n, fig, maxAgents, flush }: Props & { fig: number; maxAgents: number | null }) {
+// ── § Fonctionnement (J1: F4's three steps beside the hands-free photo) ─────
+export function HowSection({ locale, n, flush }: Props) {
   const t = voxT(locale);
-  const slots: Slot[] = [
-    { number: MOCK_NUMBERS[0], name: t("how.agents.orders"), state: "online" },
-    { number: MOCK_NUMBERS[1], name: t("how.agents.quotes"), state: "off" },
-    { number: MOCK_NUMBERS[2], name: t("how.agents.support"), state: "unreachable" },
-    { number: MOCK_NUMBERS[3], name: t("how.agents.trial"), state: "setup_incomplete" },
-  ];
   return (
     <Section id={VOX_ANCHORS.how} n={n} label={t("how.rail")} title={t("how.title")} flush={flush}>
       <div className="vx-grid vx-how">
@@ -78,18 +136,28 @@ export function HowSection({ locale, n, fig, maxAgents, flush }: Props & { fig: 
           <Steps
             items={[
               { title: t("how.address.title"), text: t("how.address.text"), specimen: <SpecimenField label={t("how.address.field")} value={MOCK_AGENT_URL} /> },
-              {
-                title: t("how.role.title"),
-                text: t("how.role.text"),
-                specimen: <SpecimenChoice options={[t("roles.lead"), t("roles.voice")]} selected={0} selectedLabel={t("how.role.selected")} />,
-              },
+              { title: t("how.test.title"), text: t("how.test.text"), specimen: <SpecimenResult note={t("how.test.example")}>{t("how.test.result")}</SpecimenResult> },
               { title: t("how.call.title"), text: t("how.call.text"), specimen: <SpecimenNumber>{MOCK_NUMBERS[0]}</SpecimenNumber> },
             ]}
           />
         </div>
-        <figure className="vx-fig vx-how__fig" aria-label={t("how.slotsLabel")}>
-          <SlotList slots={slots} max={maxAgents ?? slots.length} freeLabel={t("how.free")} />
-          <FigureCaption label={t("labels.fig", { n: fig })}>{maxAgents === null ? t("how.slotsCaptionNone") : t("how.slotsCaption", { max: maxAgents })}</FigureCaption>
+        <figure className="vx-fig vx-how__fig vx-shot" data-vx-scene="handsfree">
+          <div className="vx-shot__f" dir="ltr">
+            <Photo name="handsfree" alt={t("photos.handsfree")} sizes="(min-width: 56.25rem) 32rem, 100vw" />
+            {/* The voices on the photo: decorative (the alt text and the caption say it). */}
+            <span className="vx-voice vx-voice--you" aria-hidden="true">
+              <i className="vx-glyph vx-glyph--caller" />
+              {t("how.handsfree.you")}
+            </span>
+            <span className="vx-voice vx-voice--agent" aria-hidden="true">
+              <span>
+                <i className="vx-glyph vx-glyph--agent" />
+                {t("phone.agents.support")}
+              </span>
+              <VoiceBars n={13} className="vx-voice__bars" />
+            </span>
+          </div>
+          <FigureCaption label={t("how.handsfree.label")}>{t("how.handsfree.caption")}</FigureCaption>
         </figure>
       </div>
       <div className="vx-acts">
@@ -98,6 +166,7 @@ export function HowSection({ locale, n, fig, maxAgents, flush }: Props & { fig: 
     </Section>
   );
 }
+
 
 // ── § Réglages par agent ────────────────────────────────────────────────────
 export function SettingsSection({ locale, n, tabl, flush = true }: Props & { tabl: number }) {
@@ -402,6 +471,13 @@ export function EndBand({ locale }: { locale: VoxLocale }) {
               <TextLink href={`${voxHref(locale, "how")}#${VOX_ANCHORS.contract}`}>{t("end.docs")}</TextLink>
             </div>
           </div>
+          {/* J1: the walking photo (F4 .end-ph). */}
+          <figure className="vx-end__ph vx-shot" data-vx-scene="walking">
+            <div className="vx-shot__f vx-shot__f--tall">
+              <Photo name="walking" alt={t("photos.walking")} sizes="(min-width: 56.25rem) 26rem, 100vw" />
+            </div>
+            <FigureCaption label={t("end.photoLabel")}>{t("end.photoCaption")}</FigureCaption>
+          </figure>
         </div>
       </div>
     </Band>
