@@ -302,6 +302,24 @@ async function main() {
     assert.ok(out.includes('aria-label="Tamara"') && !/תמרה/.test(out), `${want}: the Latin brand`);
     assert.doesNotMatch(out, /<(?:script|link|img|iframe)[^>]+(?:src|href)="(?:https?:)?\/\//i, `${want}: no third-party resource`);
   }
+  // The route has NO locale segment: a server-side useTranslations() reads next-intl's request
+  // config and falls back to fr (live bug: a he visitor got a French heading). The view must
+  // translate with the locale + messages it is GIVEN, with no provider around it.
+  {
+    const { ResetPasswordView } = await import("../../components/password-reset/views");
+    for (const l of LOCALES) {
+      // The surrounding context says ANOTHER locale (what the request config falls back to);
+      // the view's heading must still follow the locale it is given.
+      const other = l === "fr" ? "en" : "fr";
+      const bare = renderToStaticMarkup(
+        h(AppRouterContext.Provider, { value: ROUTER }, h(NextIntlClientProvider, { locale: other, messages: messages(other), timeZone: "UTC" }, h(ResetPasswordView, { locale: l, path: "/x", messages: messages(l) }))),
+      );
+      assert.ok(bare.includes(esc(PR(l).reset.title)) && bare.includes(esc(PR(l).reset.lede)), `${l}: the heading + lede follow the given locale, not the ambient ${other}`);
+    }
+    const viewsSrc = readFileSync(path.join(process.cwd(), "components/password-reset/views.tsx"), "utf8");
+    const resetView = viewsSrc.slice(viewsSrc.indexOf("export function ResetPasswordView"));
+    assert.doesNotMatch(resetView, /useTranslations\(/, "ResetPasswordView never uses the request-config translator");
+  }
   assert.equal(pickLocale("he", "en"), "he");
   const cookieBlind = (c: string, a: string | null) => pickLocale(undefined, a ?? c);
   assert.ok(await caught(() => assert.equal(cookieBlind("he", "en"), "he")), "mutant: a cookie-blind locale is caught");
