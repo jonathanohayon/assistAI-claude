@@ -19,8 +19,9 @@ type Tree = { [k: string]: string | Tree };
 const pick = (o: string | Tree | undefined, dotted: string) =>
   dotted.split(".").filter(Boolean).reduce<string | Tree | undefined>((x, k) => (x && typeof x === "object" ? x[k] : undefined), o);
 
-/** getTranslations({ locale, namespace }): plain keys and {name} values over messages/<locale>.json. */
-export async function getTranslations(opts: { locale?: string; namespace?: string } = {}) {
+/** getTranslations({ locale, namespace }) or getTranslations("Namespace"): plain keys and {name} values over messages/<locale>.json. */
+export async function getTranslations(arg: string | { locale?: string; namespace?: string } = {}) {
+  const opts = typeof arg === "string" ? { namespace: arg } : arg;
   const all = JSON.parse(readFileSync(join(ROOT, `messages/${opts.locale ?? locale}.json`), "utf8")) as Tree;
   const ns = pick(all, opts.namespace ?? "");
   return (key: string, values: Record<string, string | number> = {}) => {

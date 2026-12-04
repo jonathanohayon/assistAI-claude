@@ -206,7 +206,7 @@
     "steps": {
       "signup": {
         "title": "Sign-up",
-        "sub": "Email, password, plan. That's it."
+        "sub": "Your email address, a verification code, your password. That's it."
       },
       "number": {
         "title": "Number assigned",

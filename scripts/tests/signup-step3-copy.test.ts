@@ -9,6 +9,10 @@
 //   2. reception fr: ONE spelling, « e-mail », on the sign-up, login and
 //      forgotten-password pages (no « Email » / « EMAIL » / « email » in the
 //      rendered text); en / he unchanged.
+//   3. reception's public pages fr / en / he (home with pricing + FAQ,
+//      sales, connect, agent help, sign-up, login, forgot): the landing's
+//      sign-up line is today's (address, code, password; no plan), no
+//      4-digit code / verification link, and fr says « e-mail » only.
 // Each rule is shown to fail on a mutant. Mock data only.
 // Run with:  npx tsx scripts/tests/signup-step3-copy.test.ts
 import "./lib/site-render-harness";
@@ -282,6 +286,69 @@ async function main() {
     assert.doesNotMatch("Adresse e-mail · OU AVEC UN E-MAIL", BARE_EMAIL);
   }
   console.log("  ✓ 2. reception fr /signup /login /forgot-password: « e-mail » only (label, divider, dialog copy); en/he unchanged; old copy fails");
+
+  // ── 3. Reception's public pages describe today's sign-up (#536) ─────────
+  // The landing's sign-up step: the address, a code, the password; no plan
+  // (none is chosen at sign-up: app/[locale]/signup/signup-content.tsx, the
+  // trial is TRIAL_PLAN_KEY in app/[locale]/signup/page.tsx).
+  const LANDING_LINE = {
+    fr: "Votre adresse e-mail, un code de vérification, votre mot de passe. C'est tout.",
+    en: "Your email address, a verification code, your password. That's it.",
+    he: "כתובת אימייל, קוד אימות, סיסמה. זהו.",
+  } as const;
+  for (const l of ["fr", "en", "he"] as const) assert.equal(messages(l).TwoMinutes.steps.signup.sub, LANDING_LINE[l], `${l}: the landing's sign-up line`);
+  const OLD_FLOW = /\b4 chiffres\b|\b4-digit\b|\bfour-digit\b|4 ספרות|lien de (vérification|confirmation)|verification link|confirmation link|קישור (אימות|לאימות)/i;
+  const assertCurrentFlow = (html: string, l: string, where: string) => {
+    const text = textOf(html);
+    assert.doesNotMatch(text, OLD_FLOW, `${where}: no old sign-up (4-digit code, verification link)`);
+    if (l === "fr") assert.doesNotMatch(text, BARE_EMAIL, `${where}: no « Email » / « EMAIL » / « email »`);
+  };
+  // A prerender (it waits for the lazy sections the home loads), not a static render.
+  const { prerenderToNodeStream } = await import("react-dom/static");
+  const inLayout = async (l: string, page: ReactElement) => {
+    const tree = withRouter((await LocaleLayout({ children: page, params: Promise.resolve({ locale: l }) })) as ReactElement);
+    const { prelude } = await prerenderToNodeStream(tree);
+    let out = "";
+    for await (const chunk of prelude) out += String(chunk);
+    return out;
+  };
+  const Home = (await import("../../app/[locale]/page")).default;
+  const Sales = (await import("../../app/[locale]/sales/page")).default;
+  const Connect = (await import("../../app/[locale]/connect/page")).default;
+  const Help = (await import("../../app/[locale]/agent-address-help/page")).default;
+  const SignupPage = (await import("../../app/[locale]/signup/page")).default;
+  const PUBLIC: Record<string, (l: string) => Promise<ReactElement>> = {
+    home: (l) => Home({ params: Promise.resolve({ locale: l }) }) as Promise<ReactElement>,
+    sales: (l) => Sales({ params: Promise.resolve({ locale: l }) }) as Promise<ReactElement>,
+    connect: (l) => Connect({ params: Promise.resolve({ locale: l }) }) as Promise<ReactElement>,
+    "agent-address-help": (l) => Help({ params: Promise.resolve({ locale: l }) }) as Promise<ReactElement>,
+    signup: (l) => SignupPage({ params: Promise.resolve({ locale: l }), searchParams: Promise.resolve({}) }) as Promise<ReactElement>,
+    login: (l) => LoginPage({ params: Promise.resolve({ locale: l }), searchParams: Promise.resolve({}) }) as Promise<ReactElement>,
+  };
+  const homeFr = await inLayout("fr", await PUBLIC.home("fr"));
+  for (const l of ["fr", "en", "he"] as const) {
+    for (const [name, page] of Object.entries(PUBLIC)) assertCurrentFlow(await inLayout(l, await page(l)), l, `${l} /${name}`);
+    assertCurrentFlow(renderReception(l, h(ForgotPasswordView, { locale: l, minutes: RESET_TOKEN_TTL_MINUTES })), l, `${l} /forgot-password`);
+    const home = l === "fr" ? homeFr : await inLayout(l, await PUBLIC.home(l));
+    assert.ok(home.includes(esc(LANDING_LINE[l])), `${l} /: the new sign-up line is on the landing`);
+  }
+  // Mutants: each old sentence fails on the rendered landing.
+  {
+    const old = [
+      ["fr", "Email, mot de passe, plan choisi. C'est tout."],
+      ["fr", "Saisissez le code à 4 chiffres."],
+      ["fr", "Cliquez sur le lien de vérification."],
+      ["en", "Enter the 4-digit code."],
+      ["en", "Click the verification link."],
+      ["he", "הזינו את הקוד בן 4 ספרות."],
+    ] as const;
+    for (const [l, s] of old) {
+      const mutant = homeFr.replace(esc(LANDING_LINE.fr), esc(s));
+      assert.throws(() => assertCurrentFlow(mutant, l, `mutant ${s}`), /no old sign-up|no « Email »/);
+    }
+    assert.ok(!homeFr.replace(esc(LANDING_LINE.fr), "x").includes(esc(LANDING_LINE.fr)), "mutant: the line removed is caught");
+  }
+  console.log("  ✓ 3. public pages fr/en/he (home + pricing + FAQ, sales, connect, agent help, signup, login, forgot): today's sign-up, no 4-digit code / verification link, fr « e-mail »; mutants fail");
 
   console.log("\nsignup-step3-copy: all passed");
 }
