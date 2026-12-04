@@ -43,7 +43,6 @@ type Stats = {
   trunkNumbers: string[];
 };
 declare global {
-  // eslint-disable-next-line no-var
   var __rehearsalMocks: { stats(): Stats; reset(): void } | undefined;
 }
 
@@ -165,7 +164,7 @@ async function main() {
   assert.deepEqual(remote, [], "no connect to a non-local host got past the guard");
 
   // ── `node --import`: the real usage ────────────────────────────────────
-  const baseEnv = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...MOCK_ENV };
+  const baseEnv: NodeJS.ProcessEnv = { NODE_ENV: "test", PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...MOCK_ENV };
   const run = spawnSync(
     process.execPath,
     ["--import", PRELOAD, "-e", "fetch('https://api.openai.com/v1/models').then(()=>console.log('REACHED'),(e)=>console.log('ERR '+e.message))"],
