@@ -10,6 +10,7 @@ export function setRequestLocale(l: string) {
   locale = l;
 }
 
-export async function getMessages() {
-  return JSON.parse(readFileSync(join(ROOT, `messages/${locale}.json`), "utf8"));
+// An explicit { locale } (getMessages({ locale }), as next-intl takes it) wins.
+export async function getMessages(opts?: { locale?: string }) {
+  return JSON.parse(readFileSync(join(ROOT, `messages/${opts?.locale ?? locale}.json`), "utf8"));
 }

@@ -1,6 +1,6 @@
 import { ResetPasswordView } from "@/components/password-reset/views";
-import { requestLocale } from "@/i18n/request-locale";
 import { RESET_PASSWORD_PATH } from "@/lib/password-reset/policy";
+import { resolveRequestLocale } from "@/lib/request-locale";
 
 // Reception's password-reset page, the link SITE7 e-mails
 // (lib/password-reset/policy.ts passwordResetLink). Its public path IS
@@ -11,5 +11,5 @@ import { RESET_PASSWORD_PATH } from "@/lib/password-reset/policy";
 // The token is in the URL fragment, read in the browser only
 // (components/password-reset/ResetPasswordForm.tsx).
 export default async function ReceptionResetPasswordPage() {
-  return <ResetPasswordView locale={await requestLocale()} path={RESET_PASSWORD_PATH.reception} />;
+  return <ResetPasswordView locale={await resolveRequestLocale()} path={RESET_PASSWORD_PATH.reception} />;
 }

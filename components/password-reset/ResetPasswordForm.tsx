@@ -129,10 +129,10 @@ export function ResetPasswordForm({ path, signInHref, forgotHref }: { path: stri
           autoComplete="new-password"
           minLength={MIN_PASSWORD_LENGTH}
           aria-invalid={shortErr || undefined}
-          aria-describedby="reset-password-help"
+          aria-describedby="reset-new-help"
           className={INPUT_CLASS}
         />
-        <span id="reset-password-help" className={shortErr ? "text-xs text-red-700" : "text-xs text-[var(--color-muted-foreground)]"}>
+        <span id="reset-new-help" className={shortErr ? "text-xs text-red-700" : "text-xs text-[var(--color-muted-foreground)]"}>
           {shortErr ? t("tooShort", { min: MIN_PASSWORD_LENGTH }) : t("help", { min: MIN_PASSWORD_LENGTH })}
         </span>
       </label>
