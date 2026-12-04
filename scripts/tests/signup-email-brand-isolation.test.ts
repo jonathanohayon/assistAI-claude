@@ -11,7 +11,7 @@
 //      page that exists in the tree and reads no token; NEVER
 //      RESET_PASSWORD_PATH (the token page); the Google-only notice has none;
 //   4. it bites: rendering vox with reception's brand, swapping a link's
-//      host, or pointing the reset link back at /reset-password fails.
+//      host, or pointing the reset link back at the token page (RESET_PASSWORD_PATH) fails.
 // Nothing is sent. Run with:  npx tsx scripts/tests/signup-email-brand-isolation.test.ts
 import "./lib/email-render-harness";
 
@@ -58,7 +58,7 @@ async function main() {
     assert.ok(existsSync(pageFileOf(site, forgotPasswordPath(site, l))), `${site}/${l}: the request page exists`);
     assert.ok(!resetPaths.includes(forgotPasswordPath(site, l)));
   }
-  console.log("ok 3. every owner notice's reset link is its site's request page (exists, no token), never /reset-password; Google: none");
+  console.log("ok 3. every owner notice's reset link is its site's request page (exists, no token), never the token page (RESET_PASSWORD_PATH); Google: none");
 
   // ── 4. Mutants ───────────────────────────────────────────────────────────
   // (a) vox rendered with reception's brand → caught.
@@ -99,7 +99,7 @@ async function main() {
     const mail = { ...r.mail, html: r.mail.html.split("/fr/forgot-password").join("/fr/forgot-pass"), text: r.mail.text.split("/fr/forgot-password").join("/fr/forgot-pass") };
     assert.ok(resetLinkProblems({ ...r, mail }, { ...expectFor(r), forgotPath: "/fr/forgot-pass" }).some((x) => x.includes("no page")));
   }
-  console.log("ok 4. mutants caught: vox with reception's brand, reception naming vox, a vox link on reception's host (href / text), a relative link, a reset link back on /reset-password, a request page that does not exist");
+  console.log("ok 4. mutants caught: vox with reception's brand, reception naming vox, a vox link on reception's host (href / text), a relative link, a reset link back on the token page (RESET_PASSWORD_PATH), a request page that does not exist");
   console.log("signup-email-brand-isolation: all assertions passed");
 }
 
