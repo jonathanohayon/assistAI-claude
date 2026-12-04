@@ -27,8 +27,8 @@ import { connectorVoicesAfterEngineSwitch } from "@/lib/connectors/voice-engine-
 import { mergeVoiceProfile } from "@/lib/voice-profile";
 import { engineLanguageSaveRefusal, stateAfter } from "@/lib/engine-language-save";
 
-export async function GET() {
-  const guard = await requireSession();
+export async function GET(req: Request) {
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   const [row] = await db
@@ -63,7 +63,7 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
-  const guard = await requireSession();
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   // body optionnel : tous les champs sont facultatifs, un body vide est un

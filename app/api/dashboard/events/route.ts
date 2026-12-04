@@ -2,6 +2,7 @@ import { and, desc, eq, gt, SQL } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireAdmin, resolveTargetUserId } from "@/lib/api/auth-guards";
+import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
 import { eventRowsForBrowser } from "@/lib/event-display";
 import { eventsForViewer } from "@/lib/engine-visibility";
 import { db } from "@/lib/db";
@@ -18,6 +19,9 @@ export async function GET(req: NextRequest) {
   const scope = await resolveTargetUserId(req);
   if ("unauthorized" in scope) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if ("unverified" in scope) {
+    return emailUnverifiedResponse();
   }
   if ("forbidden" in scope) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { verifiedWriteGate } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/email";
@@ -37,6 +38,9 @@ export async function POST(req: NextRequest) {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Verified e-mail before any write (lib/api/verified-gate.ts).
+  const unverified = await verifiedWriteGate();
+  if (unverified) return unverified;
 
   // SITE6: only a reception account buys a number at onboarding. A vox
   // account takes its number when its first agent is added (B5): 409. A

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { REGULAR_MIN_VISITS } from "@/lib/loyalty";
 
@@ -13,6 +14,7 @@ const LIMIT = 2000;
 export async function GET(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if ("unverified" in r) return emailUnverifiedResponse();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const rows = await db.execute(sql`

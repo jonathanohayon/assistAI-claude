@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { accountUpdateSet, parseAccountBody } from "@/lib/account-settings";
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { resolveDoor } from "@/lib/door";
@@ -19,6 +20,7 @@ import { resolveDoor } from "@/lib/door";
 async function scope(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  if ("unverified" in r) return { error: emailUnverifiedResponse() };
   if ("forbidden" in r) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   return { userId: r.userId };
 }

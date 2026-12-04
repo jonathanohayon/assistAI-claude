@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { loadEmailVerified } from "@/lib/api/email-verified-lookup";
 import { loadDemoAgent } from "@/lib/demo-agent";
 import { anonymousDemoInstructions } from "@/lib/demo-instructions";
 import {
@@ -72,7 +73,11 @@ export async function POST(req: NextRequest) {
   // (instructions and model), never what the body asks for: otherwise this
   // route is an open OpenAI Realtime proxy billed to us.
   const session = await auth();
-  const anonymous = !session?.user?.id;
+  // A signed-in account whose e-mail is not verified yet is served exactly
+  // as an anonymous caller: the demo agent only, under the per-IP limit
+  // (lib/api/verified-gate.ts: no unverified account spends on our bill).
+  const signedInVerified = session?.user?.id ? await loadEmailVerified(session.user.id) : false;
+  const anonymous = !signedInVerified;
   // Anonymous callers (the public landing demo) mint client secrets on our
   // account: bounded per IP and route-wide in the shared DB limiter (fails
   // closed). Logged-in users are not limited.

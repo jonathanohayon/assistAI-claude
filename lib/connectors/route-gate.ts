@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
+import { emailUnverifiedResponse } from "@/lib/api/verified-gate";
 
 import type { ConnectorActor, WriteOutcome } from "./write";
 import { CONNECTORS_WRITE_OFF, connectorsWriteAllowed, connectorsWriteMode } from "./write-switch";
@@ -14,6 +15,7 @@ export async function connectorsWriteGate(
 ): Promise<{ ok: true; actor: ConnectorActor } | { ok: false; response: NextResponse }> {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  if ("unverified" in r) return { ok: false, response: emailUnverifiedResponse() };
   if ("forbidden" in r) return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   const isAdmin = await sessionIsAdmin();
   if (!connectorsWriteAllowed(connectorsWriteMode(), isAdmin)) {

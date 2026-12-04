@@ -35,7 +35,7 @@ import { logEvent } from "@/lib/logger";
 // database (lib/auth/current-password-guard.ts), so the limit holds across
 // replicas and deploys. Over the limit → 429 without a bcrypt compare.
 export async function POST(req: NextRequest) {
-  const guard = await requireSession();
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   const parsed = await parseJsonBody<{ password?: string; currentPassword?: string }>(req);

@@ -139,7 +139,7 @@ async function main() {
     });
   // The admin's own session is a RECEPTION account (GET /api/dashboard/me is
   // the session's account only, never ?asUserId).
-  const me = await meRoute.GET();
+  const me = await meRoute.GET(new Request("http://test.local/api/dashboard/me"));
   assert.equal(me.status, 200);
   assert.equal(((await me.json()) as { site: string }).site, "reception", "the admin acts from a reception session");
   const urlsOf = (m: SentMail) => [...`${m.text ?? ""}\n${m.html ?? ""}`.matchAll(/https?:\/\/[^\s"'<>)]+/g)].map((x) => x[0]);
