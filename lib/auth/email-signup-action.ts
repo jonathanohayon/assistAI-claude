@@ -1,4 +1,4 @@
-// The email/password sign-up server action (app/[locale]/signup/page.tsx),
+// The e-mail sign-up server action (app/[locale]/signup/page.tsx),
 // with its I/O injected so every redirect it can take is unit-tested.
 // The door (lib/door.ts) comes from the form's hidden "door" field, is parsed
 // server-side, stored at account creation, and kept on every bounce back to
@@ -20,7 +20,8 @@ export function signupErrorPath(locale: string, error: SignupError, door: Door):
 }
 
 export interface EmailSignupActionDeps {
-  signup(input: { email: unknown; password: unknown; locale: string; ip: string; door: Door }): Promise<SignupOutcome>;
+  /** Neutral sign-up (VP): the e-mail only; the password is chosen after the code. */
+  signup(input: { email: unknown; locale: string; ip: string; door: Door }): Promise<SignupOutcome>;
   redirect(url: string): never;
 }
 
@@ -32,7 +33,6 @@ export async function emailSignupAction(
   const door = parseDoor(formData.get("door"));
   const outcome = await deps.signup({
     email: formData.get("email"),
-    password: formData.get("password"),
     locale: ctx.locale,
     ip: ctx.ip,
     door,

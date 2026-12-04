@@ -340,7 +340,8 @@ async function main() {
         `sign-up ${JSON.stringify(outcome)} → the check-inbox page`,
       );
       assert.equal(d.calls.signIn.length, 0, "nobody is signed in");
-      assert.deepEqual(d.seen, [{ email: "New@example.test", password: "mock-password", locale: "en", ip: "192.0.2.1" }], "no door on vox");
+      // The e-mail only: the password is chosen after the code (a stray field is not forwarded).
+      assert.deepEqual(d.seen, [{ email: "New@example.test", locale: "en", ip: "192.0.2.1" }], "no door, no password on vox");
     }
     for (const e of ["invalid", "rate_limited"] as const) {
       const d = signupDeps({ ok: false, error: e });
@@ -397,7 +398,7 @@ async function main() {
     assert.ok(signIn.includes(`href="${voxHref(l, "signup")}"`), `${l}: sign-in links sign-up`);
     const signUp = wrap(l, (await PAGES.signUp(l)) as ReactElement);
     assert.ok(signUp.includes(esc(A.google)), `${l}: sign-up offers Google`);
-    assert.ok(signUp.includes(`minLength="${MIN_PASSWORD_LENGTH}"`), `${l}: the server's password minimum`);
+    assert.ok(!signUp.includes('type="password"') && !signUp.includes('name="password"'), `${l}: sign-up asks no password (chosen after the code)`);
     const reset = wrap(l, (await PAGES.reset(l)) as ReactElement);
     assert.ok(reset.includes(`minLength="${MIN_PASSWORD_LENGTH}"`), `${l}: reset uses the server's minimum`);
     assert.ok(reset.includes('autoComplete="new-password"') || reset.includes('autocomplete="new-password"'), `${l}: new-password`);
