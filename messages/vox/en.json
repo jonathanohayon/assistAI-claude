@@ -61,7 +61,7 @@
         "signUpLink": "Create an account",
         "googleHint": "Signed up with Google? Use the Google button.",
         "errors": {
-          "credentials": "Wrong e-mail address or password. If you created your account with Google, use “Continue with Google”.",
+          "credentials": "Wrong e-mail address or password.",
           "missing": "Enter your e-mail address and your password.",
           "generic": "Signing in did not work. Try again in a moment."
         },

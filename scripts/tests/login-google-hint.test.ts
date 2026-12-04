@@ -168,6 +168,25 @@ async function main() {
   assert.equal(voxCopy("fr").hint, copy("fr").hint, "vox fr: the VP's line");
   assert.equal(voxCopy("en").hint, copy("en").hint, "vox en: the VP's line");
 
+  // No vox sign-in error names Google: the button is hidden until stage 2,
+  // and the static line (shown only with it) carries the hint.
+  const assertNoGoogleInErrors = (errors: Record<string, string>, where: string) => {
+    for (const [k, v] of Object.entries(errors)) assert.doesNotMatch(v, /google/i, `${where} errors.${k}: no Google mention`);
+  };
+  for (const l of VOX_LOCALES) {
+    const S = VOX_MESSAGES[l].Vox.auth.signIn;
+    assertNoGoogleInErrors(S.errors, `vox ${l}`);
+    assertNoGoogleInErrors({ authError: S.authError }, `vox ${l}`);
+  }
+  assert.equal(VOX_MESSAGES.fr.Vox.auth.signIn.errors.credentials, "Adresse e-mail ou mot de passe incorrect.");
+  assert.equal(VOX_MESSAGES.en.Vox.auth.signIn.errors.credentials, "Wrong e-mail address or password.");
+  // Mutant: the old credentials copy is caught.
+  assert.throws(
+    () => assertNoGoogleInErrors({ credentials: "Wrong e-mail address or password. If you created your account with Google, use “Continue with Google”." }, "mutant"),
+    /no Google mention/,
+  );
+  console.log("  ✓ vox sign-in errors: none mentions Google (mutant: the old credentials copy fails)");
+
   // Today (stage 1): the REAL deps with no per-host env → neither.
   const KEYS = ["SITE_HOSTS", "AUTH_URL", "NEXTAUTH_URL"] as const;
   const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
