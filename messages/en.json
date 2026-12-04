@@ -571,7 +571,41 @@
     "alreadyRegisteredBody": "An account already exists with this Google email. Sign in to continue.",
     "alreadyRegisteredOk": "Got it",
     "backHome": "← Back",
-    "useGoogleNotice": "This account uses Google sign-in. Click “Continue with Google” below."
+    "useGoogleNotice": "This account uses Google sign-in. Click “Continue with Google” below.",
+    "forgotLink": "Forgot your password?",
+    "resetNotice": "Your password has been changed. Sign in."
+  },
+  "PasswordReset": {
+    "forgot": {
+      "metaTitle": "Forgot your password? · Tamara",
+      "title": "Forgot your password?",
+      "lede": "Enter your account's email address. We'll send you a link to choose a new password.",
+      "emailLabel": "Email",
+      "submit": "Send the link",
+      "pending": "Sending…",
+      "sent": "If an account exists for this address, you will receive an email with a link. The link is valid for {minutes} minutes.",
+      "invalidEmail": "This email address is not valid.",
+      "rateLimited": "Too many requests right now. Please try again later.",
+      "generic": "Something went wrong. Please try again in a moment.",
+      "back": "← Back to sign in"
+    },
+    "reset": {
+      "metaTitle": "New password · Tamara",
+      "title": "New password",
+      "lede": "Choose your new password.",
+      "newPasswordLabel": "New password",
+      "confirmLabel": "Confirm the password",
+      "help": "At least {min} characters.",
+      "submit": "Change password",
+      "pending": "Saving…",
+      "invalidLink": "This link is not valid or has expired.",
+      "newLink": "Request a new link",
+      "tooShort": "The password must be at least {min} characters.",
+      "mismatch": "The two passwords do not match.",
+      "rateLimited": "Too many attempts right now. Please try again later.",
+      "generic": "Something went wrong. Please try again in a moment.",
+      "back": "← Back to sign in"
+    }
   },
   "VerifyEmail": {
     "title": "Verify your email",

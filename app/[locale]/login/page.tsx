@@ -1,10 +1,12 @@
 import { AuthError } from "next-auth";
 import { getTranslations } from "next-intl/server";
+import NextLink from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth, signIn } from "@/auth";
 import { Logo } from "@/components/ui/Logo";
 import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
+import { FORGOT_PASSWORD_PATH } from "@/lib/auth/sign-in-path";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { Link } from "@/i18n/navigation";
@@ -131,6 +133,16 @@ export default async function LoginPage(props: {
               {t("idleNotice")}
             </p>
           )}
+          {/* After a password reset (components/password-reset/ResetPasswordForm.tsx):
+              not signed in, a neutral notice. */}
+          {notice === "reset" && !error && (
+            <p
+              role="status"
+              className="rounded-lg border border-[#22d3ee]/40 bg-[#ecfeff] px-3 py-2 text-xs text-[#0e7490]"
+            >
+              {t("resetNotice")}
+            </p>
+          )}
 
           <form action={signInWithGoogle}>
             <button
@@ -189,6 +201,12 @@ export default async function LoginPage(props: {
                 autoComplete="current-password"
                 className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-2.5 text-sm text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 focus:border-[var(--color-primary)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
               />
+              <NextLink
+                href={FORGOT_PASSWORD_PATH.reception(locale)}
+                className="self-end text-xs text-[var(--color-primary)] hover:underline"
+              >
+                {t("forgotLink")}
+              </NextLink>
             </label>
 
             <input type="hidden" name="callbackUrl" value={callbackUrl} />
