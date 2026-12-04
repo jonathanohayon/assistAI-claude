@@ -30,6 +30,10 @@ export const dryProvider: NumberProvider = {
   async purchase({ phoneNumber, friendlyName }) {
     return { sid: "", phoneNumber, friendlyName };
   },
+  // A dry purchase is never held anywhere: the provider account holds nothing.
+  async listOwned() {
+    return [];
+  },
   async release() {},
   async addToTrunk() {},
   async removeFromTrunk() {},

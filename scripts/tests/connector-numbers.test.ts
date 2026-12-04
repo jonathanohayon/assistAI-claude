@@ -20,6 +20,7 @@ import { connectorNumberCountry, connectorNumbersMode, connectorNumbersProvider,
 import { dryNumber, dryProvider, isDryNumber } from "../../lib/phone/dry-provider";
 import type { NumberProvider } from "../../lib/phone/provider";
 import { provisionNumber } from "../../lib/phone/provision";
+import { PurchaseUnknownError } from "../../lib/phone/purchase-unknown";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
@@ -57,14 +58,16 @@ async function main() {
   console.log("ok: dry provider (deterministic +1555 mocks, sid empty)");
 
   // ── provisionNumber (a fake provider) ──────────────────────────────────
-  const fake = (fail: Partial<Record<"purchase" | "release" | "addToTrunk" | "removeFromTrunk", boolean>> = {}) => {
+  const fake = (fail: Partial<Record<"purchase" | "purchaseUnknown" | "release" | "addToTrunk" | "removeFromTrunk", boolean>> = {}) => {
     const calls: string[] = [];
     const p: NumberProvider = {
       kind: "twilio",
       search: async () => [],
+      listOwned: async () => [],
       purchase: async ({ phoneNumber, friendlyName }) => {
         calls.push(`purchase ${phoneNumber} ${friendlyName}`);
         if (fail.purchase) throw new Error("mock purchase error");
+        if (fail.purchaseUnknown) throw new PurchaseUnknownError("mock timeout");
         return { sid: "PNmock1", phoneNumber, friendlyName };
       },
       release: async (sid) => {
@@ -93,9 +96,16 @@ async function main() {
     const { p, calls } = fake({ purchase: true });
     let persisted = false;
     const r = await provisionNumber({ provider: p, phoneNumber: N, friendlyName: "f", persist: async () => (persisted = true) });
-    assert.deepEqual(r, { ok: false, stage: "purchase", error: "mock purchase error" });
+    assert.deepEqual(r, { ok: false, stage: "purchase", error: "mock purchase error", unknown: false });
     assert.deepEqual(calls, [`purchase ${N} f`], "a failed purchase releases nothing");
     assert.equal(persisted, false);
+  }
+  {
+    // A purchase whose outcome is unknown (timeout, lost answer): flagged, never "nothing bought".
+    const { p, calls } = fake({ purchaseUnknown: true });
+    const r = await provisionNumber({ provider: p, phoneNumber: N, friendlyName: "f", persist: async () => "x" });
+    assert.deepEqual(r, { ok: false, stage: "purchase", error: "mock timeout", unknown: true });
+    assert.deepEqual(calls, [`purchase ${N} f`], "nothing released: no SID to release");
   }
   {
     const { p, calls } = fake({ addToTrunk: true });
@@ -244,7 +254,7 @@ async function main() {
   for (const entry of ["lib/phone/dry-provider.ts", "lib/phone/provision.ts", "lib/phone/provider.ts", "lib/connectors/numbers-provider.ts", "lib/connectors/numbers-switch.ts"]) {
     assert.deepEqual(graphHits(entry), [], `${entry}: no static path to a Twilio / LiveKit client`);
   }
-  for (const entry of ["lib/connectors/numbers.ts", "lib/connectors/number-claims.ts", "lib/connectors/numbers-gate.ts", "app/api/dashboard/connectors/numbers/propose/route.ts", "app/api/dashboard/connectors/numbers/claim/route.ts"]) {
+  for (const entry of ["lib/connectors/numbers.ts", "lib/connectors/number-claims.ts", "lib/connectors/number-reconcile.ts", "lib/connectors/number-entitlement.ts", "lib/connectors/numbers-gate.ts", "app/api/dashboard/connectors/numbers/propose/route.ts", "app/api/dashboard/connectors/numbers/claim/route.ts"]) {
     assert.deepEqual(graphHits(entry), [], `${entry}: the real provider only through numbers-provider's lazy import`);
   }
   // The guard itself catches a real import (else it would pass vacuously).
