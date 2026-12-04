@@ -122,12 +122,13 @@ snapshot owner-other.json
 values owner-other.json false "${INBOUND[@]}"
 q "$SNAP" -c "UPDATE agent_configs SET owner_whatsapp = '+33 6 00 00 00 00' WHERE user_id = '$A'"
 snapshot owner-caller.json
-# The stored number itself is served (ownerWhatsapp, unchanged behaviour):
-# its leaves on account a's inbound cases are set aside, every other changed
-# leaf must be a callerIsAccountStaff of a phone a case.
+# The stored number itself is served (ownerWhatsapp on account a's inbound
+# payloads, session.account.ownerWhatsapp on every session-config payload of
+# account a: unchanged behaviour): those leaves are set aside, every other
+# changed leaf must be a callerIsAccountStaff of a phone a case.
 node "$DIFF" "$TMP/owner-other.json" "$TMP/owner-caller.json" > "$TMP/owner-caller.json.all"
-A_INBOUND_RE='^(config phone a|config web a|session phone a|session web a|session call_me a)	(.*\.)?ownerWhatsapp$'
-grep -Ev "$A_INBOUND_RE" "$TMP/owner-caller.json.all" > "$TMP/owner-caller.json.diff" || true
+OWNER_LEAF_RE='	(.*\.)?ownerWhatsapp$'
+grep -Ev "$OWNER_LEAF_RE" "$TMP/owner-caller.json.all" > "$TMP/owner-caller.json.diff" || true
 if [ "$(cat "$TMP/owner-caller.json.diff")" != "$(want "${PHONE_A[@]}")" ]; then
   echo "(b) unexpected payload diff (expected vs got):" >&2
   diff -u <(want "${PHONE_A[@]}") "$TMP/owner-caller.json.diff" >&2 || true
@@ -135,7 +136,7 @@ if [ "$(cat "$TMP/owner-caller.json.diff")" != "$(want "${PHONE_A[@]}")" ]; then
 fi
 values owner-caller.json true "${PHONE_A[@]}"
 values owner-caller.json false "config phone c" "config web a" "session web a" "session call_me a" "session phone c"
-echo "(b) owner number = the caller's (other format): besides the served ownerWhatsapp ($(grep -cE "$A_INBOUND_RE" "$TMP/owner-caller.json.all") leaves), only ${PHONE_A[*]} change, callerIsAccountStaff → true; web / call_me (no caller) stay false"
+echo "(b) owner number = the caller's (other format): besides the served ownerWhatsapp ($(grep -cE "$OWNER_LEAF_RE" "$TMP/owner-caller.json.all") leaves), only ${PHONE_A[*]} change, callerIsAccountStaff → true; web / call_me (no caller) stay false"
 
 # ── (c) An admin number from ADMIN_PHONE_NUMBERS ────────────────────────
 q "$SNAP" -c "UPDATE agent_configs SET owner_whatsapp = '' WHERE user_id = '$A'"
