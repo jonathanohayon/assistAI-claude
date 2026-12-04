@@ -93,7 +93,9 @@ async function main() {
     googleSignIn(
       { account: { provider: "google" }, profile: { email, name: "Mock User", email_verified: true } as never },
       store({ signup_plan: "starter", signup_locale: "en", signup_door: "connect" }),
-      { site: at(site) },
+      // A non-reception Google sign-in runs only in per-host auth mode
+      // (lib/auth/site-auth.ts siteAuthAvailable).
+      { site: at(site), env: { SITE_HOSTS: "reception=app.example.com;leads=leads.example.com;vox=vox.example.com" } },
     );
 
   // md5 of every public table's rows, but events (logs) and the alert ledger

@@ -20,7 +20,11 @@ import path from "node:path";
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import StartPage, { generateMetadata as startMeta } from "../../app/vox-site/[locale]/aide/demarrer/page";
 import HelpPage, { generateMetadata as helpMeta } from "../../app/vox-site/[locale]/aide/page";
+import TermsPage, { generateMetadata as termsMeta } from "../../app/vox-site/[locale]/conditions/page";
+import PrivacyPage, { generateMetadata as privacyMeta } from "../../app/vox-site/[locale]/confidentialite/page";
+import LegalNoticePage, { generateMetadata as legalNoticeMeta } from "../../app/vox-site/[locale]/mentions-legales/page";
 import HowPage, { generateMetadata as howMeta } from "../../app/vox-site/[locale]/fonctionnement/page";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
@@ -40,6 +44,7 @@ import { DEFAULT_CONNECTOR_LIMITS } from "../../lib/connectors/limits";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "../../lib/trial";
 import { TRIAL_COPY_VALUES } from "../../lib/trial-copy";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import { EXAMPLE_TEST_MS, formatTestSeconds } from "../../components/vox/test-result";
 import { WORKER_VOICE_BUDGET_MS } from "../../lib/tools/client-agent-help";
 import { CLIENT_AGENT_TEST_BUDGET_MS } from "../../lib/tools/client-agent-test";
 import { DEFAULT_PRODUCT_CATALOGUE, defaultProductCatalogue } from "../../lib/product-catalogue";
@@ -86,6 +91,11 @@ const PAGES: { name: string; page: Page; meta: typeof homeMeta }[] = [
   { name: "pricing", page: PricingPage, meta: pricingMeta },
   // V3: the developer help is held to the same page rules.
   { name: "help", page: HelpPage, meta: helpMeta },
+  // V10: the non-developer start page; V11: the three legal shells.
+  { name: "start", page: StartPage, meta: startMeta },
+  { name: "legal", page: LegalNoticePage, meta: legalNoticeMeta },
+  { name: "privacy", page: PrivacyPage, meta: privacyMeta },
+  { name: "terms", page: TermsPage, meta: termsMeta },
 ];
 const renderPage = async (page: Page, locale: string) =>
   renderToStaticMarkup((await VoxRootLayout({ children: (await page({ params: params(locale) })) as ReactElement, params: params(locale) })) as ReactElement);
@@ -232,7 +242,9 @@ async function main() {
       assert.doesNotMatch(html, OTHER_SITES, `${name} ${locale}: never names the other sites`);
       assert.doesNotMatch(text, /\b(?:ms|p50|p95)\b|%/, `${name} ${locale}: no measured figure`);
       const secs = [...new Set([...text.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((x) => x[0]))].sort();
-      for (const s of secs) assert.ok((locale === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"]).includes(s), `${name} ${locale}: duration ${s} is not a limit`);
+      // V10: /aide also shows the test's EXAMPLE time ("par exemple", help.test.pass), built by the screens' formatter.
+      const example = name === "help" ? [formatTestSeconds(EXAMPLE_TEST_MS, locale)!.replace(/\s/g, " ")] : [];
+      for (const s of secs) assert.ok([...(locale === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"]), ...example].includes(s.replace(/\s/g, " ")), `${name} ${locale}: duration ${s} is not a limit`);
       // No DB in this test: the pages show the price placeholder, never a default amount.
       assert.doesNotMatch(text, /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${name} ${locale}: no amount without the source`);
       // CTAs: sign-up and sign-in paths (V4).
@@ -272,10 +284,23 @@ async function main() {
   };
   const shared = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x));
   for (const locale of VOX_LOCALES) {
-    const [hm, hw, pr, ad] = await Promise.all([renderPage(HomePage, locale), renderPage(HowPage, locale), renderPage(PricingPage, locale), renderPage(HelpPage, locale)]);
-    const [H, W, P, A] = [blocks(hm), blocks(hw), blocks(pr), blocks(ad)];
-    assert.ok(H.size > 10 && W.size > 10 && P.size >= 1 && A.size > 10, `${locale}: the duplication check sees the blocks`);
-    assert.deepEqual([...shared(H, W), ...shared(H, P), ...shared(W, P), ...shared(A, H), ...shared(A, W), ...shared(A, P)], [], `${locale}: no block on two pages`);
+    const [hm, hw, pr, ad, st] = await Promise.all([
+      renderPage(HomePage, locale),
+      renderPage(HowPage, locale),
+      renderPage(PricingPage, locale),
+      renderPage(HelpPage, locale),
+      renderPage(StartPage, locale),
+    ]);
+    const [H, W, P, A, S] = [blocks(hm), blocks(hw), blocks(pr), blocks(ad), blocks(st)];
+    assert.ok(H.size > 10 && W.size > 10 && P.size >= 1 && A.size > 10 && S.size > 5, `${locale}: the duplication check sees the blocks`);
+    assert.deepEqual(
+      [...shared(H, W), ...shared(H, P), ...shared(W, P), ...shared(A, H), ...shared(A, W), ...shared(A, P), ...[H, W, P, A].flatMap((x) => shared(S, x))],
+      [],
+      `${locale}: no block on two pages`,
+    );
+    // V10: the start page carries no code, and links to the developer help.
+    assert.doesNotMatch(st.slice(st.indexOf("<main"), st.indexOf("</main>")), /<pre|<code/, `${locale}: no code on the start page`);
+    assert.ok(st.includes(`href="/${locale}/aide"`) && ad.includes(`href="/${locale}/aide/demarrer"`), `${locale}: start ↔ help links`);
     const withPrice = (node: ReactNode) => blocks(`<main>${inIntl(locale, node)}</main>`);
     const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d })]);
     const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
@@ -323,15 +348,28 @@ async function main() {
     TRIAL_COPY_VALUES.days = 30;
     assert.equal(voxPricing(row())!.trial.days, 30, "trial days = TRIAL_COPY_VALUES (lib/trial.ts)");
     TRIAL_COPY_VALUES.days = saved;
-    // Activation: today's billing words, exactly; support by e-mail only (no WhatsApp on vox), no link while no address is set.
-    const today = JSON.parse(readFileSync(path.join(ROOT, `messages/${locale}.json`), "utf8")).DashboardBilling.checkoutClosed;
-    assert.equal(V.activate.text, today, `${locale}: activation line = DashboardBilling.checkoutClosed`);
+    // Activation: vox's own sentence (reception's DashboardBilling.checkoutClosed says "write to us",
+    // and vox has no address yet); support by e-mail only (no WhatsApp on vox), a link only once an address is set.
+    const today = locale === "fr" ? "Le paiement en ligne ouvre bientôt." : "Online payment opens soon.";
+    assert.equal(V.activate.text, today, `${locale}: activation line, word for word`);
+    const reception = JSON.parse(readFileSync(path.join(ROOT, `messages/${locale}.json`), "utf8")).DashboardBilling.checkoutClosed;
+    assert.equal(
+      reception,
+      locale === "fr" ? "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre." : "Online payment opens soon. Write to us to activate your plan.",
+      `${locale}: reception's checkoutClosed is unchanged`,
+    );
     assert.equal(V.activate.email, locale === "fr" ? "Nous écrire par e-mail" : "Email us");
     assert.doesNotMatch(V.activate.greeting + V.activate.text, OTHER_SITES);
     assert.match(V.activate.greeting, /Vox Tamara/, `${locale}: the greeting names Vox Tamara`);
     const full = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
     assert.equal(VOX_SUPPORT_EMAIL, null, "no support address until the mailbox exists (launch gate)");
+    const actOf = (html: string) => textOf(html.slice(html.indexOf("data-activate")));
     assert.ok(full.includes(esc2(V.activate.text)) && !full.includes("data-support") && !full.includes("mailto:"), `${locale}: the sentence, no link while no address`);
+    assert.doesNotMatch(actOf(full), /[ée]crivez|write to us/i, `${locale}: no "écrivez-nous" while no address`);
+    assert.ok(!textOf(full).includes(textOf(reception)), `${locale}: the pricing page no longer shows checkoutClosed`);
+    const mailed = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: "help@example.test" }));
+    assert.ok(mailed.includes(`href="${esc2(`mailto:help@example.test?subject=${encodeURIComponent(V.activate.greeting)}`)}"`), `${locale}: an address set → the mailto`);
+    assert.ok(actOf(mailed).includes(`${today} ${V.activate.ask} ${V.activate.write}`), `${locale}: an address set → « ${today} ${V.activate.ask} ${V.activate.write} »`);
     // Hosting: the exact allowed sentence, nothing stronger anywhere.
     assert.equal(V.tech.hosting, locale === "fr" ? "Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas)." : "Our servers and our database are hosted in Europe (the Netherlands).");
     const all = JSON.stringify(V);

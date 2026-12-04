@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 
 import { FIRST_CUSTOMER_FACTS } from "./first-customer-facts";
 
-const seed = readFileSync("lib/db/seed.ts", "utf8");
+// The script and the texts it seeds (lib/db/seed-texts.ts), read as one.
+const seed = readFileSync("lib/db/seed.ts", "utf8") + readFileSync("lib/db/seed-texts.ts", "utf8");
 
 // No fact of the first customer anywhere in the seed file.
 const hit = seed.match(FIRST_CUSTOMER_FACTS);

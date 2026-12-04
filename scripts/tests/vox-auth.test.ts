@@ -281,7 +281,9 @@ async function main() {
     assert.equal(noCsrf.calls.length, 1, "no sign-in POST without a csrf token");
   }
   // The base path is auth.ts's.
-  assert.match(src("auth.ts"), new RegExp(`basePath: "${VOX_AUTH_BASE_PATH.replace(/\//g, "\\/")}"`), "VOX_AUTH_BASE_PATH = auth.ts basePath");
+  // #521: auth.ts's basePath is lib/auth/site-auth.ts AUTH_BASE_PATH (the client copy must equal it).
+  assert.match(src("auth.ts"), /basePath: AUTH_BASE_PATH\b/, "auth.ts uses AUTH_BASE_PATH");
+  assert.equal(VOX_AUTH_BASE_PATH, (await import("../../lib/auth/site-auth")).AUTH_BASE_PATH, "VOX_AUTH_BASE_PATH = site-auth's AUTH_BASE_PATH (auth.ts basePath)");
   // A client call, not a server-action form (the vox CSP's form-action 'self').
   const googleSrc = src("components/vox/GoogleButton.tsx").replace(/^\s*\/\/.*$/gm, "");
   assert.match(googleSrc, /^"use client";/, "GoogleButton is a client component");
@@ -818,6 +820,15 @@ async function main() {
     ];
     for (const src of ok) assert.equal(redirectingCalls([{ file: "x.ts", src }]).length, 0, `the guard allows: ${src.split("\n")[1]}`);
     console.log("  ✓ no redirecting signIn / signOut in the vox tree (redirect: false everywhere; guard proven on 5 bad / 3 good shapes)");
+  }
+
+  // ── 8d. auth_unavailable has one owner: lib/auth/site-auth.ts (#521) ─────
+  {
+    const site = await import("../../lib/auth/site-auth");
+    const state = await import("../../components/vox/auth-state");
+    assert.equal(state.AUTH_UNAVAILABLE, site.AUTH_UNAVAILABLE.error, "the page-state code equals the server's AUTH_UNAVAILABLE.error");
+    assert.match(src(path.join("app", "vox-site", "[locale]", "auth-core.ts")), /isAuthUnavailable\(/, "auth-core recognises the refusal with the server's isAuthUnavailable");
+    console.log("  ✓ auth_unavailable: the server's AUTH_UNAVAILABLE / isAuthUnavailable are the owners");
   }
 
   console.log("vox-auth: all assertions passed");

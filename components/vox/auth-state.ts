@@ -2,7 +2,9 @@
 // forms (app/vox-site/[locale]/auth-actions.ts). Plain data: a password is
 // never sent back, only the e-mail the visitor typed.
 
-export type VoxSignInError = "credentials" | "missing" | "generic" | "auth_unavailable";
+// "rate_limited": the sign-in guess limit (or its limiter unavailable), the
+// same for every address: « Réessayez dans quelques minutes. »
+export type VoxSignInError = "credentials" | "missing" | "generic" | "auth_unavailable" | "rate_limited";
 export type VoxSignInState = { error?: VoxSignInError; email?: string };
 
 export type VoxSignUpError = "invalid" | "exists" | "exists_google" | "rate_limited" | "generic" | "signup_unavailable" | "auth_unavailable";
@@ -22,6 +24,9 @@ export const SIGNUP_UNAVAILABLE = "signup_unavailable";
  * on /connexion ("La connexion ouvre très bientôt.") and /inscription (the
  * sign-up line). Never the raw code.
  */
+// The page-state code; equal to lib/auth/site-auth.ts AUTH_UNAVAILABLE.error
+// (the server's one owner; pinned by vox-auth.test.ts, since this module
+// is imported by client components and stays env-free).
 export const AUTH_UNAVAILABLE = "auth_unavailable";
 
 /** /inscription?notice=…: only SIGNUP_UNAVAILABLE shows anything. */

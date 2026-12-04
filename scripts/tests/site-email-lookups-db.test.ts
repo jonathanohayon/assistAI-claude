@@ -149,11 +149,14 @@ async function main() {
     delete: (n: string) => void delete cookies[n],
   });
   const profile = (email: string) => ({ email, name: "Mock User", email_verified: true });
+  // A vox Google sign-in runs only in per-host auth mode (lib/auth/site-auth.ts
+  // siteAuthAvailable): SITE_HOSTS listing reception, AUTH_URL unset.
+  const PER_HOST = { SITE_HOSTS: "reception=aitamara.example.com;vox=vox.aitamara.example.com" };
   const rBothBefore = await byId(R_BOTH);
   const vBothBefore = await byId(V_BOTH);
   assert.equal(vBothBefore.email_verified, false);
   // Vox: links (verifies + clears the pre-verification password of) the vox account only.
-  assert.equal(await googleSignIn({ account: google, profile: profile("both@example.com") }, store(), { site: at("vox") }), true);
+  assert.equal(await googleSignIn({ account: google, profile: profile("both@example.com") }, store(), { site: at("vox"), env: PER_HOST }), true);
   const vBothAfter = await byId(V_BOTH);
   assert.equal(vBothAfter.email_verified, true, "vox account verified");
   assert.equal(vBothAfter.password_hash, "", "vox pre-verification password cleared");
@@ -166,14 +169,14 @@ async function main() {
   assert.ok(created, "a reception account is created (possible since SITE9 dropped users_email_unique)");
   assert.equal(created.email_verified, true);
   // Vox, new e-mail: created on vox.
-  assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store(), { site: at("vox") }), true);
+  assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store(), { site: at("vox"), env: PER_HOST }), true);
   assert.ok(await bySite("vox", "g-new@example.com"), "created with site = vox");
   assert.equal(await bySite("reception", "g-new@example.com"), undefined);
   // Sign-up intent on reception for an e-mail held only on vox: not "exists".
   assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store({ signup_plan: "starter", signup_locale: "en" })), true);
   assert.ok(await bySite("reception", "g-new@example.com"), "reception sign-up creates its own account");
   // …and on vox, where it exists: "exists".
-  assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store({ signup_plan: "starter", signup_locale: "en" }), { site: at("vox") }), "/en/connexion?notice=exists");
+  assert.equal(await googleSignIn({ account: google, profile: profile("g-new@example.com") }, store({ signup_plan: "starter", signup_locale: "en" }), { site: at("vox"), env: PER_HOST }), "/en/connexion?notice=exists");
   console.log("ok: Google links only within the site; new accounts carry the site");
 
   // ── 5. E-mail sign-up ─────────────────────────────────────────────────

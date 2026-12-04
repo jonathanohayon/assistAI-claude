@@ -3,10 +3,43 @@
 // sentinel set by provisionTenant for Google accounts and by a Google link
 // that cleared a pre-verification password, or a NULL read defensively) is
 // ALWAYS refused: no hash is ever compared against a missing one.
+//
+// Guess limits (lib/auth/sign-in-limit.ts), on every site (one path):
+//   - the counters are checked (and a slot reserved) BEFORE any compare; a
+//     limited attempt, or a limiter that cannot answer (DB down, AUTH_SECRET
+//     unset), throws SignInRateLimited: Auth.js CredentialsSignin with code
+//     "rate_limited", no compare, the same for a known and an unknown address;
+//   - past the limiter, EVERY outcome runs exactly one bcrypt compare: the
+//     stored hash, or SIGN_IN_DUMMY_HASH (same cost) for an unknown address or
+//     an account without a password; every refusal is the same `null`
+//     (CredentialsSignin, code "credentials");
+//   - a success gives its reserved slot back (it never counts); a failure
+//     keeps it, and a known account's failure counts toward the daily alert.
 
 import type { LogEvent } from "@/lib/logger";
 import { emailFields } from "@/lib/event-pii";
+import { clientIp } from "@/lib/rate-limit";
+import {
+  SIGN_IN_DUMMY_HASH,
+  SIGN_IN_LIMIT,
+  SignInRateLimited,
+  signInLimitKeys,
+  type SignInLimitKeys,
+} from "@/lib/auth/sign-in-limit";
 import type { Site } from "@/lib/sites";
+
+export interface SignInLimitDeps {
+  /** The counters' HMAC key (signInLimitKey); null → every attempt refused. */
+  hashKey(): Buffer | null;
+  /** reserveSignInAttempt (lib/auth/sign-in-limit-db.ts). */
+  reserve(keys: SignInLimitKeys): Promise<{ ok: true; at: number } | { ok: false }>;
+  /** refundSignInAttempt: a successful attempt gives its slot back. */
+  refund(keys: SignInLimitKeys, at: number): Promise<void>;
+  /** countAccountSignInFailure: today's failures of a known account. */
+  countAccountFailure(accountId: string): Promise<{ day: string; count: number }>;
+  /** The admin alert (account id + count only). Must not throw. */
+  alert(a: { accountId: string; count: number; day: string }): Promise<unknown>;
+}
 
 export interface CredentialsAuthorizeDeps {
   /** The site of this sign-in (lib/auth/account-lookup.ts currentSite). */
@@ -15,17 +48,71 @@ export interface CredentialsAuthorizeDeps {
   findUser(email: string, site: Site): Promise<{ id: string; email: string; passwordHash: string | null } | null | undefined>;
   compare(password: string, hash: string): Promise<boolean>;
   log(e: LogEvent): Promise<unknown>;
+  limit: SignInLimitDeps;
 }
 
 export async function credentialsAuthorize(
   creds: Partial<Record<string, unknown>> | undefined,
   deps: CredentialsAuthorizeDeps,
+  request?: { headers: Headers },
 ): Promise<{ id: string; email: string } | null> {
   const email = String(creds?.email ?? "").trim().toLowerCase();
   const password = String(creds?.password ?? "");
   if (!email || !password) return null;
 
-  const user = await deps.findUser(email, await deps.site());
+  const site = await deps.site();
+  const user = await deps.findUser(email, site);
+
+  // ── The limiter, before any compare. Fail closed. ──────────────────────
+  const refuse = async (why: "limited" | "unavailable") => {
+    await deps.log({
+      source: "auth",
+      event: why === "limited" ? "login_rate_limited" : "login_limiter_unavailable",
+      message: why === "limited" ? "Login refusé — trop d'échecs (limite)" : "Login refusé — limiteur indisponible",
+      level: why === "limited" ? "warn" : "error",
+      ...(user ? { userId: user.id } : {}),
+    });
+    return new SignInRateLimited();
+  };
+  const key = deps.limit.hashKey();
+  if (!key) throw await refuse("unavailable");
+  const ip = clientIp(request?.headers ?? new Headers());
+  const keys = signInLimitKeys(key, ip, user ? { accountId: user.id } : { site, email });
+  let slot: { ok: true; at: number } | { ok: false };
+  try {
+    slot = await deps.limit.reserve(keys);
+  } catch {
+    throw await refuse("unavailable");
+  }
+  if (!slot.ok) throw await refuse("limited");
+
+  // ── Exactly one compare on every path from here. ────────────────────────
+  const usable = !!user && typeof user.passwordHash === "string" && user.passwordHash !== "";
+  let ok = false;
+  try {
+    ok = await deps.compare(password, usable ? (user.passwordHash as string) : SIGN_IN_DUMMY_HASH);
+  } catch {
+    // A malformed stored hash refuses the sign-in, it never throws.
+    ok = false;
+  }
+  ok = ok && usable;
+
+  if (ok && user) {
+    try {
+      await deps.limit.refund(keys, slot.at);
+    } catch {
+      // The slot then expires with the window; the sign-in still succeeds.
+    }
+    await deps.log({
+      source: "auth",
+      event: "login_success",
+      message: "Login réussi",
+      userId: user.id,
+    });
+    return { id: user.id, email: user.email };
+  }
+
+  // A failure: its reserved slot stays counted.
   if (!user) {
     await deps.log({
       source: "auth",
@@ -37,10 +124,17 @@ export async function credentialsAuthorize(
     return null;
   }
 
+  try {
+    const { day, count } = await deps.limit.countAccountFailure(user.id);
+    if (count === SIGN_IN_LIMIT.alertPerDay) await deps.limit.alert({ accountId: user.id, count, day });
+  } catch {
+    // The daily alert is best effort; the refusal stands either way.
+  }
+
   // No usable password (Google account, or a Google link that cleared the
   // password set before verification). The dedicated event lets the login
   // page say "sign in with Google" rather than "wrong credentials".
-  if (typeof user.passwordHash !== "string" || user.passwordHash === "") {
+  if (!usable) {
     await deps.log({
       source: "auth",
       event: "login_no_password",
@@ -51,31 +145,13 @@ export async function credentialsAuthorize(
     });
     return null;
   }
-
-  let ok = false;
-  try {
-    ok = await deps.compare(password, user.passwordHash);
-  } catch {
-    // A malformed stored hash refuses the sign-in, it never throws.
-    ok = false;
-  }
-  if (!ok) {
-    await deps.log({
-      source: "auth",
-      event: "login_failed",
-      message: `Login refusé — mot de passe incorrect`,
-      level: "warn",
-      userId: user.id,
-      metadata: emailFields(email),
-    });
-    return null;
-  }
-
   await deps.log({
     source: "auth",
-    event: "login_success",
-    message: "Login réussi",
+    event: "login_failed",
+    message: `Login refusé — mot de passe incorrect`,
+    level: "warn",
     userId: user.id,
+    metadata: emailFields(email),
   });
-  return { id: user.id, email: user.email };
+  return null;
 }

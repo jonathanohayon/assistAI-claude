@@ -9,13 +9,22 @@
 
 import type { Period } from "@/lib/billing-pricing";
 
-/** Ajoute une période (mensuelle/annuelle) à une date. */
+/**
+ * Adds one period (monthly / annual) to a date, on the UTC calendar.
+ *
+ * UTC, not the server's local zone: local setters made the result depend on
+ * TZ, and a year added then subtracted across a DST change lost an hour
+ * (2026-10-24T23:11:39Z +1y -1y = 22:11:39Z under Asia/Jerusalem). The
+ * month overflow is the JS one, unchanged: Jan 31 + 1 month = Mar 3 (Mar 2
+ * in a leap year), Feb 29 + 1 year = Mar 1. Guarded by
+ * scripts/tests/period-math-utc.test.ts (both zones, both DST changes).
+ */
 export function addPeriod(date: Date, period: Period): Date {
   const d = new Date(date.getTime());
   if (period === "annual") {
-    d.setFullYear(d.getFullYear() + 1);
+    d.setUTCFullYear(d.getUTCFullYear() + 1);
   } else {
-    d.setMonth(d.getMonth() + 1);
+    d.setUTCMonth(d.getUTCMonth() + 1);
   }
   return d;
 }

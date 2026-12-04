@@ -118,7 +118,7 @@ const setVoxEnv = (u: string | null, secret: string | null) => {
 const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
   __agentTests?: Array<{ url: string; secret: string | null; language: string }>;
-  __agentTestResult?: { ok: true; ms: number } | { ok: false; reason: string };
+  __agentTestResult?: { ok: true; ms: number } | { ok: false; reason: string; ms?: number };
 };
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const ADMIN = id(0xad);
@@ -547,8 +547,8 @@ async function main() {
   g.__agentTests = [];
   const tOk = await test(X);
   assert.equal(tOk.status, 200);
-  assert.deepEqual([tOk.body.ok, tOk.body.ms], [true, 42]);
-  assert.deepEqual(g.__agentTests, [{ url: "https://bot1.example.com/hook", secret: secret2, language: "he" }], "the connector's url, its secret opened, the account language");
+  assert.deepEqual([tOk.body.ok, tOk.body.ms, tOk.body.mode, tOk.body.budgetMs], [true, 42, "lead", 2500], "a lead connector: timed at the lead budget");
+  assert.deepEqual(g.__agentTests, [{ url: "https://bot1.example.com/hook", secret: secret2, language: "he", mode: "lead" }], "the connector's url, its secret opened, the account language, its mode");
   const [rx] = (await rowsOf(PAID)).filter((r) => r.id === X);
   assert.ok(rx.last_test_at instanceof Date || typeof rx.last_test_at === "string");
   assert.equal(rx.last_test_ok, true, "last_test_ok written");
@@ -559,6 +559,34 @@ async function main() {
   assert.equal((await rowsOf(PAID)).find((r) => r.id === X)!.last_test_ok, false, "a failed test writes false");
   assert.equal(g.__agentTests!.at(-1)!.language, "en");
   assert.ok(!tOk.text.includes(secret2));
+  // A mode change clears the stored test (a new time budget); the same mode
+  // written again, or another field, keeps it.
+  const lastOf = async () => {
+    const r = (await rowsOf(PAID)).find((row) => row.id === X)!;
+    return [r.last_test_at === null ? null : new Date(r.last_test_at).toISOString(), r.last_test_ok];
+  };
+  const testBefore = await lastOf();
+  assert.equal(testBefore[1], false);
+  assert.equal((await patch(X, { mode: "lead" })).status, 200);
+  assert.deepEqual(await lastOf(), testBefore, "the same mode written again keeps the test state");
+  assert.equal((await patch(X, { name: "Renamed again" })).status, 200);
+  assert.deepEqual(await lastOf(), testBefore, "another field keeps the test state");
+  const toVoice = await patch(X, { mode: "voice" });
+  assert.equal(toVoice.status, 200);
+  assert.deepEqual(await lastOf(), [null, null], "a mode change clears last_test_at / last_test_ok");
+  assert.deepEqual([(toVoice.body.connector as Json).lastTestAt, (toVoice.body.connector as Json).lastTestOk], [null, null], "the answer's view: no test");
+  assert.deepEqual((await eventsOf(PAID, "connector_updated")).at(-1)!.metadata.fields, ["mode", "testCleared"], "the event names the clear");
+  // (One test here: the route allows 5 per account per 10 min.)
+  g.__agentTestResult = { ok: false, reason: "timeout", ms: 2000 };
+  const tVoiceKo = await test(X);
+  assert.deepEqual(
+    [tVoiceKo.body.ok, tVoiceKo.body.reason, tVoiceKo.body.ms, tVoiceKo.body.mode, tVoiceKo.body.budgetMs],
+    [false, "timeout", 2000, "voice", 2000],
+    "a voice connector: timed at the voice budget; a failure carries the measured ms",
+  );
+  assert.equal(g.__agentTests!.at(-1)!.mode, "voice");
+  assert.equal((await patch(X, { mode: "lead" })).status, 200);
+  assert.deepEqual(await lastOf(), [null, null], "back to lead clears again");
   assert.equal((await test(id(0xbad))).status, 404);
   as(OTHER);
   assert.equal((await test(X)).status, 404, "another account's connector → 404");
@@ -719,7 +747,8 @@ async function main() {
   g.__agentTestResult = { ok: true, ms: 42 };
   const dTest = await test(dRow.id);
   assert.deepEqual([dTest.status, dTest.body.ok], [200, true], "the test works on a numberless connector");
-  assert.deepEqual(g.__agentTests, [{ url: "https://draft.example.com/hook", secret: d1.body.generatedSecret, language: "en" }], "its url and secret, no number needed");
+  assert.deepEqual(g.__agentTests, [{ url: "https://draft.example.com/hook", secret: d1.body.generatedSecret, language: "en", mode: "voice" }], "its url and secret, no number needed");
+  assert.deepEqual([dTest.body.mode, dTest.body.budgetMs], ["voice", 2000], "a voice connector's test: the voice budget");
   assert.equal((await rowsOf(DRAFT))[0].last_test_ok, true);
   const dPatch = await patch(dRow.id, { phoneNumberId: num(40) });
   assert.deepEqual([dPatch.status, dPatch.body.error], [400, "number_not_editable"], "attach is through the claim only");
@@ -889,6 +918,69 @@ async function main() {
   assert.deepEqual([lostCreate.status, lostCreate.body], [409, noConnect], "lost connect: a NEW create is refused");
   assert.equal((await del(ownRow.id)).status, 200, "lost connect: DELETE still works (the product no longer active)");
   console.log("ok: a create needs connect (own / trial / add-on 201; without 409 connect_not_owned, nothing written, no DNS / fetch / tamaravox; asUserId → the target's; legacy card kept; admin own 201; PATCH / DELETE / test unchanged)");
+
+  // ── 14. connector_tested metadata: no secret, no url (behavioural) ────
+  // The REAL test route on a connector with a known mock secret and a url
+  // with a distinctive host / path / query; the mocked agent passes, times
+  // out, then is refused. The stored events' metadata is walked value by
+  // value (recursively): never a substring check on the whole JSON string.
+  // The source guard in connectors-write.test.ts stays as a second line.
+  const LEAK = id(0x5e); // unused by every other section
+  const LEAK_URL = "https://agent-zz91.example.com/hook/p9q8?token=tok-77aa";
+  const LEAK_SECRET = "mock-leak-secret-zz91-4f6b2c";
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
+    VALUES (${LEAK}, 'leak@connectors-write.example.test', 'x', 'user', 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr')`);
+  await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, tools_config, primary_language) VALUES (${LEAK}, 'mock', '', ${tools(false, "lead", null)}::jsonb, 'fr')`);
+  const [{ id: leakId }] = await rows<{ id: string }>(
+    sql`INSERT INTO connectors (user_id, name, url, mode, secret, enabled) VALUES (${LEAK}, 'Leak bot', ${LEAK_URL}, 'voice', ${sealSecret(LEAK_SECRET)}, true) RETURNING id`,
+  );
+  as(LEAK);
+  g.__agentTests = [];
+  const outcomes: Array<{ ok: true; ms: number } | { ok: false; reason: string; ms?: number }> = [
+    { ok: true, ms: 1234 },
+    { ok: false, reason: "timeout", ms: 2000 },
+    { ok: false, reason: "blocked_address" },
+  ];
+  for (const o of outcomes) {
+    g.__agentTestResult = o;
+    assert.equal((await test(leakId)).status, 200);
+  }
+  assert.deepEqual(
+    g.__agentTests.map((c) => [c.url, c.secret, (c as { mode?: string }).mode]),
+    outcomes.map(() => [LEAK_URL, LEAK_SECRET, "voice"]),
+    "the agent got the url and the opened secret (so both were in hand)",
+  );
+  const tested = await eventsOf(LEAK, "connector_tested");
+  assert.equal(tested.length, 3, "one connector_tested event per test");
+  const leakUrl = new URL(LEAK_URL);
+  const forbidden = [LEAK_URL, leakUrl.host, leakUrl.pathname, "p9q8", leakUrl.search, "tok-77aa", LEAK_SECRET];
+  const walk = (v: unknown, at: string): void => {
+    if (v === null || v === undefined || typeof v === "number" || typeof v === "boolean") return;
+    if (typeof v === "string") {
+      for (const f of forbidden) assert.ok(!v.includes(f), `connector_tested metadata ${at} carries ${JSON.stringify(f)}`);
+      return;
+    }
+    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${at}[${i}]`));
+    if (typeof v === "object") {
+      for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        for (const f of forbidden) assert.ok(!k.includes(f), `connector_tested metadata key ${at}.${k} carries ${JSON.stringify(f)}`);
+        walk(x, `${at}.${k}`);
+      }
+      return;
+    }
+    assert.fail(`unexpected metadata value type at ${at}: ${typeof v}`);
+  };
+  tested.forEach((e, i) => walk(e.metadata, `#${i}`));
+  assert.deepEqual(
+    tested.map((e) => e.metadata),
+    [
+      { connectorId: leakId, mode: "voice", budgetMs: 2000, ok: true, ms: 1234 },
+      { connectorId: leakId, mode: "voice", budgetMs: 2000, ok: false, reason: "timeout", ms: 2000 },
+      { connectorId: leakId, mode: "voice", budgetMs: 2000, ok: false, reason: "blocked_address" },
+    ],
+    "exactly the expected keys (ms only when measured)",
+  );
+  console.log("ok: connector_tested metadata (pass / timeout / blocked_address: exact keys, no secret, url, host, path or query in any value)");
 
   const allEvents = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
   assert.ok(!allEvents.includes(VOX_SECRET) && !allEvents.includes("mock-vox-webhook-secret") && !allEvents.includes("numbers/exists"), "events carry no vox secret, body or URL");

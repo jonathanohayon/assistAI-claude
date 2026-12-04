@@ -76,6 +76,7 @@ export type ClaimRefusal =
   | "account_inactive"
   | "claim_in_progress"
   | "claim_released"
+  | "daily_purchase_cap"
   | "purchase_failed"
   | "country_unavailable"
   | "invalid"
@@ -94,6 +95,7 @@ const CLAIM_409: readonly ClaimRefusal[] = [
   "account_inactive",
   "claim_in_progress",
   "claim_released",
+  "daily_purchase_cap",
 ];
 
 export function claimRefusal(status: number, body: unknown): ClaimRefusal {
@@ -132,6 +134,8 @@ export const CLAIM_BLOCKING: readonly ClaimRefusal[] = [
   "max_reached",
   "extra_number_unavailable",
   "account_inactive",
+  // The global daily cap: no number today, the agent stays saved.
+  "daily_purchase_cap",
 ];
 
 /** voiceConfig only when the customer picked a voice other than the account's current one (absent = the account's voice). */

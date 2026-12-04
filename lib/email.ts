@@ -21,6 +21,7 @@ import { Resend } from "resend";
 
 import type { PlanFeatures } from "@/lib/plan-features";
 import { getLocalizedPlan } from "@/lib/plan-i18n";
+import type { OwnerMessage } from "@/lib/owner-message";
 import { renderOwnerRecapEmail } from "@/lib/owner-recap-email";
 import { renderUsageWarningEmail, type WarningInput, type WarningKey } from "@/lib/usage-warnings";
 import { renderContactCodeEmail } from "@/lib/contact-code-email";
@@ -802,12 +803,14 @@ export async function sendOwnerRecapEmail(
     locale?: string | null;
     /** SITE4: the tenant's site (users.site). */
     site: Site;
+    /** The caller's dictated message, quoted first (lib/owner-message.ts). */
+    ownerMessage?: OwnerMessage | null;
   },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
   const t = await emailT(locale, "Email.ownerRecap", opts.site);
   const { subject, text, html } = renderOwnerRecapEmail(
-    { locale, forOwner: opts.forOwner, fromNumber: opts.fromNumber, businessName: opts.businessName },
+    { locale, forOwner: opts.forOwner, fromNumber: opts.fromNumber, businessName: opts.businessName, ownerMessage: opts.ownerMessage },
     (key, vars) => t(key, vars),
   );
   // Tenant-triggered: never from the supplier's default sender

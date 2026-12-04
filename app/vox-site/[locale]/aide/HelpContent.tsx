@@ -18,14 +18,28 @@ import { Panel, PanelRow } from "@/components/vox/Panel";
 import { voxHref } from "@/components/vox/routes";
 import { VOX_ANCHORS } from "@/components/vox/sections";
 import { SpecTable } from "@/components/vox/SpecTable";
+import { EXAMPLE_TEST_MS, TEST_OUTCOMES, testOutcomeId, testResultMessage } from "@/components/vox/test-result";
 
-import { EXAMPLE_SECRET, SAMPLE_RUNTIME, formatSeconds, voxHelpFacts, voxServerText, voxSignatureText, type VoxHelpFacts } from "./help-contract";
+import {
+  EXAMPLE_SECRET,
+  PYTHON_RUNTIME,
+  SAMPLE_RUNTIME,
+  formatSeconds,
+  voxHelpFacts,
+  voxServerText,
+  voxSignatureText,
+  voxVerifyNodeText,
+  voxVerifyPythonText,
+  type VoxHelpFacts,
+} from "./help-contract";
 
 /** The page's sections, in order: the table of contents and the anchors. */
 export const HELP_SECTIONS = ["address", "request", "response", "limits", "signature", "server", "errors", "test"] as const;
 export type HelpSection = (typeof HELP_SECTIONS)[number];
 /** A request field with copy (the test pins these keys to the real request's fields). */
 type FieldKey = keyof VoxMessages["Vox"]["help"]["request"]["fields"];
+/** A test outcome with "what to check" copy (the test pins these keys to TEST_OUTCOMES). */
+type OutcomeKey = keyof VoxMessages["Vox"]["help"]["test"]["outcomes"];
 
 // Inline code: mono, white chip, always LTR (one unit inside an RTL line).
 const code = (c: ReactNode) => (
@@ -64,14 +78,27 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
   const serverWords = {
     answer: words.answer,
     secretComment: t("help.server.secretComment"),
-    logicComment: t("help.server.logicComment"),
+    logicComment: t("help.server.logicComment", { voice: s(facts.voiceBudgetMs), lead: s(facts.leadBudgetMs) }),
     runComment: t("help.server.runComment"),
+  };
+  const verifyWords = {
+    runComment: t("help.signature.verify.runComment"),
+    fnComment: t("help.signature.verify.fnComment"),
+    headerComment: t("help.signature.verify.headerComment"),
+    workedComment: t("help.signature.verify.workedComment"),
   };
   const kb = num(facts.maxKb);
   const ok = facts.okStatus;
   const greeting = String(facts.greetingTurn);
   const n = (k: HelpSection) => t("help.section", { n: HELP_SECTIONS.indexOf(k) + 1 });
   const how = (anchor: string) => `${voxHref(locale, "how")}#${anchor}`;
+  // The button's own sentence for an outcome (the ONE mapping); a pass shows
+  // the EXAMPLE time, and the copy around it says it is an example.
+  const message = (o: (typeof TEST_OUTCOMES)[number]) => {
+    const m = testResultMessage(o, locale);
+    return t(m.key, m.values);
+  };
+  const exampleLine = message({ kind: "ok", ms: EXAMPLE_TEST_MS });
 
   return (
     <div className="vx-wrap vx:pt-9 vx:pb-13 vx:wide:pt-11" data-vox-help>
@@ -79,6 +106,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
         <p className="vx:m-0 vx:font-mono vx:text-meta vx:text-on-surface-muted">{t("help.eyebrow")}</p>
         <h1 className="vx:text-h2 vx:mt-3 vx:mb-0">{t("help.title")}</h1>
         <p className="vx:text-lede vx:mt-6 vx:mb-0 vx:max-w-[36em]">{t("help.lede")}</p>
+        <More href={voxHref(locale, "start")}>{t("help.startLink")}</More>
       </header>
 
       <div className="vx-grid vx:mt-11 vx:gap-y-9 vx:items-start">
@@ -142,6 +170,7 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
                         turns: String(facts.historyTurns),
                         greeting,
                         languages: () => list("languages", facts.languages),
+                        hebrew: () => code(facts.hebrewLanguage),
                       })}
                     </em>
                   ),
@@ -150,6 +179,9 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
               />
             </div>
             <p className={P}>{t("help.request.speech")}</p>
+            <p className={P} data-fact="idempotent">
+              {t.rich("help.request.idempotent", { c: code })}
+            </p>
             <More href={how(VOX_ANCHORS.contract)}>{t("help.request.exampleLink")}</More>
           </Section>
 
@@ -157,6 +189,9 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
           <Section id="response" n={n("response")} title={t("help.toc.response")}>
             <p className={P}>{t.rich("help.response.body", { c: code, field: facts.responseField, ok })}</p>
             <p className={P}>{t("help.response.size", { kb })}</p>
+            <p className={P} data-fact="legacy-field">
+              {t.rich("help.response.legacy", { c: code, legacy: facts.legacyResponseField, field: facts.responseField })}
+            </p>
           </Section>
 
           {/* § 4 the limits (contract values, never measurements; the timing table: /fonctionnement) */}
@@ -165,6 +200,26 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
               {t("help.limits.body", { hold: s(facts.holdMs), voice: s(facts.voiceBudgetMs), lead: s(facts.leadBudgetMs) })}
             </p>
             <p className={P}>{t("help.limits.note")}</p>
+            <h3 className={H3}>{t("help.limits.holdTitle")}</h3>
+            <p className={P}>{t("help.limits.holdBody", { hold: s(facts.holdMs) })}</p>
+            <div className="vx:mt-4" data-fact="hold-lines">
+              <SpecTable
+                label={t("help.limits.holdLabel")}
+                head={{ key: t("help.limits.holdHead.language"), value: t("help.limits.holdHead.line") }}
+                rows={facts.languages.map((l) => ({
+                  key: (
+                    <span dir="ltr" className="vx:font-mono" data-hold-language={l}>
+                      {l}
+                    </span>
+                  ),
+                  value: (
+                    <bdi lang={l} data-hold-line={l}>
+                      {facts.holdLines[l]}
+                    </bdi>
+                  ),
+                }))}
+              />
+            </div>
             <More href={how(VOX_ANCHORS.timing)}>{t("help.limits.link")}</More>
           </Section>
 
@@ -172,6 +227,9 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
           <Section id="signature" n={n("signature")} title={t("help.toc.signature")}>
             <p className={P} data-fact="signature">
               {t.rich("help.signature.body", { c: code, header: facts.header })}
+            </p>
+            <p className={P} data-fact="signature-only">
+              {t("help.signature.only")}
             </p>
             <div className="vx:mt-6">
               <CopyField label={t("help.signature.headerLabel")} value={facts.header} help={t("help.signature.headerHelp")} />
@@ -184,6 +242,18 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
               </CodeBlock>
               <FigureCaption label={t("labels.fig", { n: 1 })}>{t("help.signature.workedCaption")}</FigureCaption>
             </figure>
+            <h3 className={H3}>{t("help.signature.verifyTitle")}</h3>
+            <p className={P}>{t("help.signature.verifyBody")}</p>
+            <div className="vx:mt-6" data-verify="node">
+              <CodeBlock label="verify.mjs" meta={SAMPLE_RUNTIME}>
+                {voxVerifyNodeText(locale, words, verifyWords, facts)}
+              </CodeBlock>
+            </div>
+            <div className="vx:mt-6" data-verify="python">
+              <CodeBlock label="verify.py" meta={PYTHON_RUNTIME}>
+                {voxVerifyPythonText(locale, words, verifyWords, facts)}
+              </CodeBlock>
+            </div>
           </Section>
 
           {/* § 6 a complete server */}
@@ -213,8 +283,40 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
                 q: (c) => <bdi>{c}</bdi>,
               })}
             </p>
-            <p className={P}>{t.rich("help.test.pass", { c: code, limit: s(facts.leadBudgetMs), field: facts.responseField, kb, ok })}</p>
+            <p className={P} data-fact="test-pass">
+              {t.rich("help.test.pass", { c: code, voice: s(facts.voiceBudgetMs), lead: s(facts.leadBudgetMs), field: facts.responseField, kb, ok, example: exampleLine })}
+            </p>
             <p className={P}>{t("help.test.rate", { count: facts.testRate.count, minutes: facts.testRate.minutes })}</p>
+            <h3 className={H3}>{t("help.test.outcomesTitle")}</h3>
+            <p className={P}>{t("help.test.outcomesBody")}</p>
+            <div className="vx:mt-4" data-fact="outcomes">
+              <SpecTable
+                label={t("help.test.outcomesLabel")}
+                metaProse
+                head={{ key: t("help.test.outcomesHead.key"), value: t("help.test.outcomesHead.value"), meta: t("help.test.outcomesHead.meta") }}
+                rows={TEST_OUTCOMES.map((o) => {
+                  const id = testOutcomeId(o) as OutcomeKey;
+                  return {
+                    key: (
+                      <span dir="ltr" className="vx:font-mono" data-outcome={id}>
+                        {id === "generic" ? t("help.test.genericKey") : id}
+                      </span>
+                    ),
+                    value: <span data-outcome-message={id}>{message(o)}</span>,
+                    meta: t.rich(`help.test.outcomes.${id}`, {
+                      c: code,
+                      field: facts.responseField,
+                      ok,
+                      kb,
+                      voice: s(facts.voiceBudgetMs),
+                      lead: s(facts.leadBudgetMs),
+                      count: facts.testRate.count,
+                      minutes: facts.testRate.minutes,
+                    }),
+                  };
+                })}
+              />
+            </div>
             {/* An excerpt of the agent's page: the secret reads "Set", never a value (VP: secrets are write-only). */}
             <figure className="vx:m-0 vx:mt-9 vx:max-w-[40rem]">
               <Panel title={t("help.test.panelTitle")} meta={t("help.test.panelMeta")}>

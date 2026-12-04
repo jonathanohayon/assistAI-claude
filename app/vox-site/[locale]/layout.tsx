@@ -10,6 +10,7 @@ import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
 
 import { voxSignOutAction } from "./auth-actions";
 import { requireVox } from "./guard";
+import { VOX_NOINDEX } from "./page-metadata";
 import { voxSignedIn } from "./session-source";
 
 import "../vox.css";
@@ -38,10 +39,10 @@ const monoFace = IBM_Plex_Mono({
   display: "swap",
 });
 
-// noindex until launch (T1).
-export const metadata: Metadata = {
-  robots: { index: false, follow: false },
-};
+// noindex by default (T1). Task G: when SITE_INDEXABLE names vox, only the PUBLIC pages
+// override it (page-metadata.ts voxPublicPageMetadata); account, auth, 404
+// and error pages keep this.
+export const metadata: Metadata = VOX_NOINDEX;
 
 export default async function VoxRootLayout({
   children,

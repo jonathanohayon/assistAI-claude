@@ -50,7 +50,7 @@ const setEnv = (env: Record<string, string | undefined>) => {
 async function main() {
   const { NextRequest } = await import("next/server");
   const { GET, POST } = await import("../../auth-handlers");
-  const { siteRedirect, withSiteAuthOrigin, perHostAuth } = await import("../../lib/auth/site-auth");
+  const { siteRedirect, withSiteAuthOrigin, perHostAuth, siteAuthAvailable, siteGuardedSignIn, AUTH_UNAVAILABLE, isAuthUnavailable } = await import("../../lib/auth/site-auth");
   const { setRelayRefusedAlertForTests } = await import("../../lib/relay-refusal");
   let relayAlerts = 0;
   setRelayRefusedAlertForTests(async () => void relayAlerts++);
@@ -175,13 +175,131 @@ async function main() {
   assert.equal(siteRedirect({ url: "/x", baseUrl: "http://localhost:8080" }, on), "https://aitamara.example.com/x");
   assert.equal(siteRedirect({ url: "/x", baseUrl: "https://vox.aitamara.example.com:8443" }, on), "https://aitamara.example.com/x", "a port is not the site origin");
 
-  // ════ Ops step 2: SITE_HOSTS set, AUTH_URL still set → AUTH_URL pins, as today ════
+  // ════ Ops step 2: SITE_HOSTS set, AUTH_URL still set → AUTH_URL pins ════
+  // Reception: as today. Every other site: no sign-in flow runs (it would run
+  // on reception's origin and create a RECEPTION account).
   setEnv({ AUTH_URL: "https://aitamara.example.com" });
   assert.equal(perHostAuth(), false);
-  for (const [host, extra] of [["vox.aitamara.example.com", {}], ["aitamara.example.com", RELAY]] as const) {
-    const g = await googleSignIn(host, extra, "https://evil.example.net");
+  {
+    const g = await googleSignIn("aitamara.example.com", {}, "https://evil.example.net");
+    assert.equal(g.location.origin, "https://accounts.google.com", "pinned, reception: to Google, unchanged");
     assert.equal(g.redirectUri, `https://aitamara.example.com${BASE}/callback/google`, "AUTH_URL still pins the redirect_uri");
     assert.equal(g.callback, "https://aitamara.example.com", "Auth.js's default guard");
+  }
+  {
+    // MEASURED (d), the server-action path: next-auth's signIn builds its
+    // Auth.js request with createActionURL, which takes AUTH_URL before any
+    // header: on vox (Host or relay) the action URL, so the Google
+    // redirect_uri and every Location of a redirecting signIn, is on
+    // reception's origin.
+    const { createActionURL } = await import("@auth/core");
+    for (const h of [{ host: "vox.aitamara.example.com" }, { host: "aitamara.example.com", ...RELAY }]) {
+      const u = createActionURL("signin", "https", new Headers({ ...h, "x-forwarded-proto": "https" }), process.env, { basePath: BASE } as never);
+      assert.equal(u.origin, "https://aitamara.example.com", "pinned: a vox server action's Auth.js URL is on AUTH_URL's origin");
+    }
+  }
+  // The gate: every sign-in route on a non-reception site → 404, empty, no
+  // Location (no redirect to Google), no cookie, the handler never called.
+  const refused = async (label: string, res: Response) => {
+    assert.equal(res.status, 404, `${label}: 404`);
+    assert.equal(res.headers.get("location"), null, `${label}: no Location`);
+    assert.equal(await res.text(), "", `${label}: empty body`);
+    assert.equal(res.headers.getSetCookie().length, 0, `${label}: no cookie`);
+    assert.equal(res.headers.get("cache-control"), "no-store", `${label}: no-store`);
+  };
+  for (const [label, host, extra] of [
+    ["vox (real Host)", "vox.aitamara.example.com", {}],
+    ["vox (relay)", "aitamara.example.com", RELAY],
+    ["leads", "leads.aitamara.example.com", {}],
+  ] as const) {
+    const csrfRes = await GET(req("GET", "/csrf", host, extra));
+    assert.equal(csrfRes.status, 200, `${label}: /csrf still answers`);
+    const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+    const cookie = cookiePairs(csrfRes);
+    const form = (o: Record<string, string>) => new URLSearchParams({ csrfToken, ...o }).toString();
+    await refused(`${label} POST signin/google`, await POST(req("POST", "/signin/google", host, { ...extra, cookie }, form({ callbackUrl: "/compte/agents" }))));
+    await refused(`${label} GET signin/google`, await GET(req("GET", "/signin/google", host, { ...extra, cookie })));
+    await refused(`${label} GET signin`, await GET(req("GET", "/signin", host, { ...extra, cookie })));
+    await refused(`${label} GET callback/google`, await GET(req("GET", "/callback/google?code=x&state=y", host, { ...extra, cookie })));
+    await refused(
+      `${label} POST callback/credentials`,
+      await POST(req("POST", "/callback/credentials", host, { ...extra, cookie }, form({ email: "a@example.com", password: "mock-pass", callbackUrl: "/compte/agents" }))),
+    );
+    assert.equal((await GET(req("GET", "/session", host, extra))).status, 200, `${label}: /session still answers`);
+    let ran = false;
+    await withSiteAuthOrigin((async () => ((ran = true), new Response("x"))) as never)(req("POST", "/signin/google", host, extra, "x=1"));
+    assert.equal(ran, false, `${label}: the handler never runs`);
+  }
+  {
+    // siteAuthAvailable: the ONE predicate.
+    const pinned = { SITE_HOSTS: HOSTS, AUTH_URL: "https://aitamara.example.com" };
+    const pinnedNext = { SITE_HOSTS: HOSTS, NEXTAUTH_URL: "https://aitamara.example.com" };
+    const perHost = { SITE_HOSTS: HOSTS };
+    for (const env of [pinned, pinnedNext, perHost, {}]) assert.equal(siteAuthAvailable("reception", env), true, "reception: always");
+    for (const site of ["vox", "leads"] as const) {
+      assert.equal(siteAuthAvailable(site, pinned), false, `${site}: AUTH_URL set → refused`);
+      assert.equal(siteAuthAvailable(site, pinnedNext), false, `${site}: NEXTAUTH_URL set → refused`);
+      assert.equal(siteAuthAvailable(site, perHost), true, `${site}: per-host → available`);
+    }
+  }
+  {
+    // The server actions (auth.ts signIn = siteGuardedSignIn(Auth.js signIn)).
+    const pinned = () => ({ SITE_HOSTS: HOSTS, AUTH_URL: "https://aitamara.example.com" });
+    const perHost = () => ({ SITE_HOSTS: HOSTS });
+    const calls: unknown[][] = [];
+    const spy = async (...a: unknown[]) => (calls.push(a), "called");
+    const on = (site: "reception" | "vox" | "leads", env: () => Record<string, string>) => siteGuardedSignIn(spy, { site: async () => site, env });
+    const form = new FormData();
+    form.set("redirect", "false");
+    for (const site of ["vox", "leads"] as const) {
+      for (const [label, args] of [
+        ['signIn("google")', ["google", { redirectTo: "/compte/agents" }]],
+        ['signIn("google", { redirect: false })', ["google", { redirect: false }]],
+        ['signIn("credentials") redirecting', ["credentials", { email: "a@example.com", password: "p", redirectTo: "/compte/agents" }]],
+        ['signIn("credentials", FormData)', ["credentials", form]],
+        ["signIn()", []],
+      ] as const) {
+        calls.length = 0;
+        const r = await on(site, pinned)(...(args as unknown as []));
+        assert.deepEqual(r, AUTH_UNAVAILABLE, `${site} pinned: ${label} → auth_unavailable`);
+        assert.ok(isAuthUnavailable(r));
+        assert.equal(calls.length, 0, `${site} pinned: ${label}: Auth.js never runs`);
+      }
+      calls.length = 0;
+      assert.equal(await on(site, pinned)("credentials", { email: "a@example.com", password: "p", redirect: false }), "called", `${site} pinned: credentials, redirect: false → runs (stays on ${site})`);
+      assert.equal(await on(site, perHost)("google", { redirectTo: "/compte/agents" }), "called", `${site} per-host: Google runs`);
+    }
+    assert.equal(await on("reception", pinned)("google", { redirectTo: "/dashboard" }), "called", "reception pinned: Google runs, unchanged");
+    assert.equal(await on("reception", pinned)("credentials", { redirectTo: "/dashboard" }), "called", "reception pinned: credentials runs, unchanged");
+    assert.deepEqual(AUTH_UNAVAILABLE, { ok: false, error: "auth_unavailable" }, "the shape tamaraHenry maps");
+  }
+  {
+    // google-sign-in.ts, the second line: a vox Google callback while pinned
+    // signs nobody in and touches nothing (DATABASE_URL is unset: any lookup
+    // or write would throw).
+    const { googleSignIn: provision } = await import("../../lib/auth/google-sign-in");
+    const store = { get: () => undefined, delete: () => undefined };
+    const args = { account: { provider: "google" }, profile: { email: "new@example.com", name: "N" } };
+    for (const site of ["vox", "leads"] as const) {
+      assert.equal(
+        await provision(args, store, { site: async () => site, senderReady: () => true, env: { SITE_HOSTS: HOSTS, AUTH_URL: "https://aitamara.example.com" } }),
+        false,
+        `${site} pinned: the Google callback refuses before any lookup or write`,
+      );
+    }
+  }
+  {
+    // Source guard: the handler wrapper and the provisioning path call the
+    // predicate; every route and every server action goes through them.
+    const { readFileSync } = await import("node:fs");
+    const src = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+    assert.match(src("auth-handlers.ts"), /export const GET = withSiteAuthOrigin\(handlers\.GET\)/);
+    assert.match(src("auth-handlers.ts"), /export const POST = withSiteAuthOrigin\(handlers\.POST\)/);
+    const wrapper = src("lib/auth/site-auth.ts").split("export function withSiteAuthOrigin")[1].split("\n}\n")[0];
+    assert.match(wrapper, /siteAuthAvailable\(/, "withSiteAuthOrigin calls siteAuthAvailable");
+    assert.match(src("lib/auth/google-sign-in.ts"), /if \(!siteAuthAvailable\(site, opts\.env\)\) return false;/, "google-sign-in calls siteAuthAvailable");
+    assert.match(src("auth.ts"), /export const signIn = siteGuardedSignIn\(authJsSignIn, \{ site: currentSite \}\);/, "auth.ts exports the guarded signIn");
+    assert.doesNotMatch(src("auth.ts"), /export const \{[^}]*\bsignIn\b/, "the raw Auth.js signIn is never exported");
   }
 
   // ════ SITE_HOSTS unset: byte-identical to today ════

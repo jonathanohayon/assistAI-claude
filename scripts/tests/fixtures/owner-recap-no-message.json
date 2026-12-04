@@ -1,0 +1,1358 @@
+{
+ "_about": "owner recap without a message, recorded from main 32707f17a86050116965bef08f015beaf2743ccd; see owner-recap-no-message-cases.ts",
+ "cases": {
+  "wa fr \"+15550001111\" recap0 env0": {
+   "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap0 env1": {
+   "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap1 env0": {
+   "text": "📞 Nouvel appel reçu\n\n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap1 env1": {
+   "text": "📞 Nouvel appel reçu\n\n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap2 env0": {
+   "text": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap2 env1": {
+   "text": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap3 env0": {
+   "text": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap3 env1": {
+   "text": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap4 env0": {
+   "text": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap4 env1": {
+   "text": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap5 env0": {
+   "text": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"+15550001111\" recap5 env1": {
+   "text": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap0 env0": {
+   "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap0 env1": {
+   "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap1 env0": {
+   "text": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap1 env1": {
+   "text": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap2 env0": {
+   "text": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap2 env1": {
+   "text": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap3 env0": {
+   "text": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap3 env1": {
+   "text": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap4 env0": {
+   "text": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap4 env1": {
+   "text": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap5 env0": {
+   "text": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr \"\" recap5 env1": {
+   "text": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap0 env0": {
+   "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap0 env1": {
+   "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap1 env0": {
+   "text": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap1 env1": {
+   "text": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap2 env0": {
+   "text": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap2 env1": {
+   "text": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n  spaced recap  \n\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap3 env0": {
+   "text": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap3 env1": {
+   "text": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap4 env0": {
+   "text": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap4 env1": {
+   "text": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap5 env0": {
+   "text": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa fr null recap5 env1": {
+   "text": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\n— numéro inconnu"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap0 env0": {
+   "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap0 env1": {
+   "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap1 env0": {
+   "text": "📞 New call received\n\n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap1 env1": {
+   "text": "📞 New call received\n\n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap2 env0": {
+   "text": "📞 New call received\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap2 env1": {
+   "text": "📞 New call received\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap3 env0": {
+   "text": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap3 env1": {
+   "text": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap4 env0": {
+   "text": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap4 env1": {
+   "text": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap5 env0": {
+   "text": "📞 New call received\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"+15550001111\" recap5 env1": {
+   "text": "📞 New call received\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap0 env0": {
+   "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap0 env1": {
+   "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap1 env0": {
+   "text": "📞 New call received\n\n\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap1 env1": {
+   "text": "📞 New call received\n\n\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap2 env0": {
+   "text": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap2 env1": {
+   "text": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap3 env0": {
+   "text": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap3 env1": {
+   "text": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap4 env0": {
+   "text": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap4 env1": {
+   "text": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap5 env0": {
+   "text": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en \"\" recap5 env1": {
+   "text": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap0 env0": {
+   "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap0 env1": {
+   "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap1 env0": {
+   "text": "📞 New call received\n\n\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap1 env1": {
+   "text": "📞 New call received\n\n\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap2 env0": {
+   "text": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap2 env1": {
+   "text": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n  spaced recap  \n\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap3 env0": {
+   "text": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap3 env1": {
+   "text": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap4 env0": {
+   "text": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap4 env1": {
+   "text": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap5 env0": {
+   "text": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa en null recap5 env1": {
+   "text": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 New call received\n\n<b>&'\"</b>\n\n— unknown number"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap0 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap0 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap1 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap1 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap2 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap2 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap3 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap3 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap4 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap4 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap5 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"+15550001111\" recap5 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— ⁦+15550001111⁩"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap0 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap0 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap1 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap1 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap2 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap2 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap3 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap3 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap4 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap4 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap5 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he \"\" recap5 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap0 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap0 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap1 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap1 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap2 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap2 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n  spaced recap  \n\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap3 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap3 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap4 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap4 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap5 env0": {
+   "text": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע",
+    "ownerTemplateFallback": true
+   }
+  },
+  "wa he null recap5 env1": {
+   "text": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע",
+   "message": {
+    "to": "+15550002222",
+    "body": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע",
+    "templateSid": "HX_MOCK",
+    "templateVariables": {
+     "1": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\n— מספר לא ידוע"
+    },
+    "ownerTemplateFallback": true
+   }
+  },
+  "email fr \"+15550001111\" recap0 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nAppelant : ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"+15550001111\" recap1 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\n\n\nAppelant : ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\"></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"+15550001111\" recap2 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nspaced recap\n\nAppelant : ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">spaced recap</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"+15550001111\" recap3 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nAppelant : ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"+15550001111\" recap4 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\nAppelant : ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">הודעה בעברית\nשורה שנייה</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"+15550001111\" recap5 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\nAppelant : ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">&lt;b&gt;&amp;&#39;&quot;&lt;/b&gt;</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"\" recap0 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nAppelant : numéro inconnu\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : numéro inconnu</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"\" recap1 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\n\n\nAppelant : numéro inconnu\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\"></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : numéro inconnu</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"\" recap2 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nspaced recap\n\nAppelant : numéro inconnu\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">spaced recap</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : numéro inconnu</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"\" recap3 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nAppelant : numéro inconnu\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : numéro inconnu</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"\" recap4 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nהודעה בעברית\nשורה שנייה\n\nAppelant : numéro inconnu\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">הודעה בעברית\nשורה שנייה</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : numéro inconnu</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr \"\" recap5 signed": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\n<b>&'\"</b>\n\nAppelant : numéro inconnu\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">&lt;b&gt;&amp;&#39;&quot;&lt;/b&gt;</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : numéro inconnu</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email fr unsigned": {
+   "email": {
+    "subject": "📞 Nouvel appel reçu",
+    "text": "📞 Nouvel appel reçu\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nAppelant : ⁦+15550001111⁩",
+    "html": "<div dir=\"ltr\" lang=\"fr\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Récap d&#39;appel</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 Nouvel appel reçu</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Appelant : <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">Vous recevez cet email car le récap d&#39;appel par email est activé sur votre compte. Vous pouvez changer l&#39;adresse ou le désactiver à tout moment depuis votre tableau de bord.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"+15550001111\" recap0 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nCaller: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"+15550001111\" recap1 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\n\n\nCaller: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\"></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"+15550001111\" recap2 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nspaced recap\n\nCaller: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">spaced recap</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"+15550001111\" recap3 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nCaller: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"+15550001111\" recap4 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\nCaller: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">הודעה בעברית\nשורה שנייה</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"+15550001111\" recap5 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\n<b>&'\"</b>\n\nCaller: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">&lt;b&gt;&amp;&#39;&quot;&lt;/b&gt;</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"\" recap0 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nCaller: unknown number\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: unknown number</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"\" recap1 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\n\n\nCaller: unknown number\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\"></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: unknown number</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"\" recap2 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nspaced recap\n\nCaller: unknown number\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">spaced recap</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: unknown number</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"\" recap3 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nCaller: unknown number\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: unknown number</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"\" recap4 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nהודעה בעברית\nשורה שנייה\n\nCaller: unknown number\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">הודעה בעברית\nשורה שנייה</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: unknown number</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en \"\" recap5 signed": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\n<b>&'\"</b>\n\nCaller: unknown number\n\n— Demo Business",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">&lt;b&gt;&amp;&#39;&quot;&lt;/b&gt;</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: unknown number</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email en unsigned": {
+   "email": {
+    "subject": "📞 New call received",
+    "text": "📞 New call received\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nCaller: ⁦+15550001111⁩",
+    "html": "<div dir=\"ltr\" lang=\"en\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:left;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">Call recap</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 New call received</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">Caller: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">You receive this email because call recaps by email are switched on for your account. You can change the address or switch them off anytime from your dashboard.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"+15550001111\" recap0 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nמתקשר: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"+15550001111\" recap1 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\n\n\nמתקשר: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\"></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"+15550001111\" recap2 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nspaced recap\n\nמתקשר: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">spaced recap</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"+15550001111\" recap3 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nמתקשר: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"+15550001111\" recap4 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\nמתקשר: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">הודעה בעברית\nשורה שנייה</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"+15550001111\" recap5 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\nמתקשר: ⁦+15550001111⁩\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">&lt;b&gt;&amp;&#39;&quot;&lt;/b&gt;</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"\" recap0 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nמתקשר: מספר לא ידוע\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: מספר לא ידוע</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"\" recap1 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\n\n\nמתקשר: מספר לא ידוע\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\"></p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: מספר לא ידוע</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"\" recap2 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nspaced recap\n\nמתקשר: מספר לא ידוע\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">spaced recap</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: מספר לא ידוע</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"\" recap3 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nמתקשר: מספר לא ידוע\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: מספר לא ידוע</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"\" recap4 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nהודעה בעברית\nשורה שנייה\n\nמתקשר: מספר לא ידוע\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">הודעה בעברית\nשורה שנייה</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: מספר לא ידוע</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he \"\" recap5 signed": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\n<b>&'\"</b>\n\nמתקשר: מספר לא ידוע\n\n— Demo Business",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">&lt;b&gt;&amp;&#39;&quot;&lt;/b&gt;</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: מספר לא ידוע</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;\">— Demo Business</p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  },
+  "email he unsigned": {
+   "email": {
+    "subject": "📞 התקבלה שיחה חדשה",
+    "text": "📞 התקבלה שיחה חדשה\n\nPrénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111\n\nמתקשר: ⁦+15550001111⁩",
+    "html": "<div dir=\"rtl\" lang=\"he\" style=\"font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:right;\">\n  <div style=\"background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;\">\n    <p style=\"margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;\">סיכום שיחה</p>\n    <h1 style=\"margin:0;font-size:22px;font-weight:700;color:#fff;\">📞 התקבלה שיחה חדשה</h1>\n  </div>\n  <div style=\"padding:28px 32px;background:#fff;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 16px 16px;\">\n    <p style=\"font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;\">Prénom : Dana\nMotif : message pour le responsable\nTéléphone : +15550001111</p>\n    <p style=\"font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;\">מתקשר: <span dir=\"ltr\" style=\"unicode-bidi:isolate;\">+15550001111</span></p>\n    <p style=\"font-size:12px;line-height:1.6;margin:0;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:20px;\">קיבלתם אימייל זה כי סיכומי שיחות באימייל מופעלים בחשבון שלכם. אפשר לשנות את הכתובת או לכבות אותם בכל עת מלוח הבקרה.</p>\n  </div>\n</div>"
+   }
+  }
+ }
+}
