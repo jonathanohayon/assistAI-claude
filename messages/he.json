@@ -568,10 +568,45 @@
     "signupLink": "פתיחת חשבון",
     "orDivider": "או",
     "continueWithGoogle": "המשך עם Google",
+    "googleHint": "נרשמתם עם Google? השתמשו בכפתור Google.",
     "alreadyRegisteredTitle": "כבר יש לך חשבון",
     "alreadyRegisteredBody": "כבר קיים חשבון עם כתובת ה-Google הזו. התחבר/י כדי להמשיך.",
     "alreadyRegisteredOk": "הבנתי",
-    "backHome": "→ חזרה"
+    "backHome": "→ חזרה",
+    "forgotLink": "שכחתם את הסיסמה?",
+    "resetNotice": "הסיסמה שונתה. אפשר להתחבר."
+  },
+  "PasswordReset": {
+    "forgot": {
+      "metaTitle": "שכחתם את הסיסמה? · Tamara",
+      "title": "שכחתם את הסיסמה?",
+      "lede": "הזינו את כתובת האימייל של החשבון. נשלח קישור לבחירת סיסמה חדשה; הקישור תקף ל-{minutes} דקות ופועל פעם אחת בלבד. כדאי לבדוק גם בתיקיית הספאם.",
+      "emailLabel": "אימייל",
+      "submit": "שליחת הקישור",
+      "pending": "שולחים…",
+      "sent": "אם קיים חשבון עם הכתובת הזו, יישלח אליה אימייל עם קישור. הקישור תקף ל-{minutes} דקות.",
+      "invalidEmail": "כתובת האימייל אינה תקינה.",
+      "rateLimited": "יותר מדי בקשות כרגע. נסו שוב מאוחר יותר.",
+      "generic": "משהו השתבש. נסו שוב בעוד רגע.",
+      "back": "→ חזרה להתחברות"
+    },
+    "reset": {
+      "metaTitle": "סיסמה חדשה · Tamara",
+      "title": "סיסמה חדשה",
+      "lede": "בחרו סיסמה חדשה.",
+      "newPasswordLabel": "סיסמה חדשה",
+      "confirmLabel": "אימות הסיסמה",
+      "help": "לפחות {min} תווים.",
+      "submit": "שינוי הסיסמה",
+      "pending": "שומרים…",
+      "invalidLink": "הקישור אינו תקף או שפג תוקפו.",
+      "newLink": "בקשת קישור חדש",
+      "tooShort": "הסיסמה צריכה להכיל לפחות {min} תווים.",
+      "mismatch": "שתי הסיסמאות אינן זהות.",
+      "rateLimited": "יותר מדי ניסיונות כרגע. נסו שוב מאוחר יותר.",
+      "generic": "משהו השתבש. נסו שוב בעוד רגע.",
+      "back": "→ חזרה להתחברות"
+    }
   },
   "VerifyEmail": {
     "title": "אימות האימייל",

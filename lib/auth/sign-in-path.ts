@@ -16,6 +16,16 @@ export const SIGN_IN_PATH = {
   vox: (locale: "fr" | "en") => `/${locale}${VOX_PATHS.login}`,
 } as const;
 
+/**
+ * Reception's "Mot de passe oublié ?" page (the reset-link request), like its
+ * sign-in page: under the locale, /<locale>/forgot-password (leads: the same,
+ * reception's form). Vox has its own (VOX_PATHS.forgot). The reset page itself
+ * is lib/password-reset/policy.ts RESET_PASSWORD_PATH (no locale prefix).
+ */
+export const FORGOT_PASSWORD_PATH = {
+  reception: (locale: string) => `/${locale}/forgot-password`,
+} as const;
+
 /** A vox locale from any locale: en stays en, anything else (he, none) → fr. */
 export function voxSignInLocale(locale: string | null | undefined): "fr" | "en" {
   return locale === "en" ? "en" : "fr";

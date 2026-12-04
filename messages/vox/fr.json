@@ -59,8 +59,9 @@
         "forgot": "Mot de passe oublié ?",
         "noAccount": "Pas encore de compte ?",
         "signUpLink": "Créer un compte",
+        "googleHint": "Vous vous êtes inscrit avec Google ? Utilisez le bouton Google.",
         "errors": {
-          "credentials": "Adresse e-mail ou mot de passe incorrect. Si vous avez créé votre compte avec Google, utilisez « Continuer avec Google ».",
+          "credentials": "Adresse e-mail ou mot de passe incorrect.",
           "missing": "Saisissez votre adresse e-mail et votre mot de passe.",
           "rate_limited": "Réessayez dans quelques minutes.",
           "generic": "La connexion n'a pas abouti. Réessayez dans un instant."
