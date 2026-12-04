@@ -567,6 +567,7 @@
     "signupLink": "Create an account",
     "orDivider": "or",
     "continueWithGoogle": "Continue with Google",
+    "googleHint": "Signed up with Google? Use the Google button.",
     "alreadyRegisteredTitle": "You already have an account",
     "alreadyRegisteredBody": "An account already exists with this Google email. Sign in to continue.",
     "alreadyRegisteredOk": "Got it",
