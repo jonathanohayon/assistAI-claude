@@ -41,6 +41,7 @@ import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { fireSafely } from "@/lib/agent/fire-safely";
 import { hasOwnerChannelSafely } from "@/lib/owner-channel";
+import { callerIsAccountStaffSafely } from "@/lib/caller-staff";
 import { accountSite } from "@/lib/site-url";
 import { calendarPlacesField } from "@/lib/booking-hours-config";
 import { timeZoneField } from "@/lib/account-timezone";
@@ -572,6 +573,14 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // then lets the agent offer to take a message; false = it says the plain
     // truth (noted in the call log). Fail-open: any error → false.
     hasOwnerChannel: hasOwnerChannelSafely(tenant.config, planFeatures, accountSite(tenant.user.site)),
+    // A2b: the caller is the account's owner (owner WhatsApp number) or a
+    // platform admin (ADMIN_PHONE_NUMBERS): the worker then plays the OWNER
+    // variant of the provider-refusal message. Always a boolean; no caller
+    // (web LiveTest, call_me) or any error → false.
+    callerIsAccountStaff: callerIsAccountStaffSafely({
+      caller: params.get("caller"),
+      ownerWhatsapp: tenant.config.ownerWhatsapp,
+    }),
     ...clientAgentField,
     // B3: the signed route token, ONLY on a connector route whose client
     // agent is served (and only when SECRETS_KEY is set); the worker echoes
