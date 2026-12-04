@@ -644,6 +644,26 @@
     display: grid;
     gap: 18px;
   }
+  /* a text-styled button (the verification page's "resend"); the account
+     space has its own copy, .vx-acct-textaction (V6) */
+  .vx-textaction {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 5px;
+    cursor: pointer;
+  }
+  .vx-textaction:disabled {
+    cursor: default;
+    color: var(--vx-ink-disabled);
+  }
   .vx-auth__wide {
     width: 100%;
     white-space: normal;
@@ -2052,6 +2072,21 @@
   /* ── V7: the customer space's sections + "Appels" (C2 .logs / .log /
      .turns structure, C3 tokens). Logical properties only. The figures are
      mono tabular and never break ("1,37 s"). */
+  /* The account's own copies of two public styles (the space rule: the
+     account names no public class): the figure frame (.vx-fig, V2) and the
+     password form's grid (.vx-auth__form, V4). */
+  .vx-acct-fig {
+    margin: 0;
+    border-block-start: var(--vx-border-heavy);
+    padding-block-start: 14px;
+  }
+  [data-ground="ultramarine"] .vx-acct-fig {
+    border-block-start-color: var(--vx-white);
+  }
+  .vx-acct-form {
+    display: grid;
+    gap: 18px;
+  }
   .vx-accnav {
     margin-block-end: 24px;
   }
@@ -2714,7 +2749,7 @@
     padding-block-start: 16px;
     border-block-start: var(--vx-border-hair);
   }
-  .vx-textaction {
+  .vx-acct-textaction {
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
@@ -2729,10 +2764,10 @@
     cursor: pointer;
   }
   /* red on paper 4.75 / on white 5.38 (sheet 1.4), weight 600 */
-  .vx-textaction--danger {
+  .vx-acct-textaction--danger {
     color: var(--vx-red);
   }
-  .vx-textaction:disabled {
+  .vx-acct-textaction:disabled {
     cursor: default;
     color: var(--vx-ink-disabled);
   }
