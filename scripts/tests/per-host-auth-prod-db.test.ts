@@ -349,8 +349,11 @@ async function main() {
   }
   {
     // The vox pages offer Google only in per-host mode: the button is there now.
-    const page = await req("GET", VOX, "/fr/connexion");
-    measured("(d) vox /fr/connexion offers Google", /accounts\.google|Google/.test(page.body));
+    for (const path of ["/fr/connexion", "/fr/inscription"]) {
+      const page = await req("GET", VOX, path);
+      assert.match(page.body, /class="vx-auth__google"/, `vox ${path}: the Google button is rendered (per-host mode)`);
+    }
+    measured("(d) vox /fr/connexion and /fr/inscription render the Google button", true);
   }
   console.log("ok: (d) every Google start sends Google its own host's callback");
 
