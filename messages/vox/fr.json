@@ -952,7 +952,18 @@
           "extra": "Agent supplémentaire",
           "extraHint": "numéro inclus",
           "max": "Agents par compte",
-          "maxValue": "{max} au maximum"
+          "maxValue": "{max} au maximum",
+          "minutesPlan": "Minutes incluses avec l'offre"
+        },
+        "usage": {
+          "title": "Consommation de la période",
+          "used": "Utilisées",
+          "included": "Incluses",
+          "overage": "Supplémentaires",
+          "minutes": "{n, plural, one {# minute} other {# minutes}}",
+          "overageValue": "{n, plural, one {# minute supplémentaire} other {# minutes supplémentaires}}",
+          "unavailable": "La consommation de la période n'est pas disponible pour le moment.",
+          "counted": "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées ici."
         },
         "agents": {
           "title": "Vos agents",
@@ -979,6 +990,11 @@
           "empty": "Aucun paiement pour le moment.",
           "monthly": "mensuelle",
           "annual": "annuelle"
+        },
+        "activate": {
+          "soon": "Le paiement en ligne ouvre bientôt.",
+          "ask": "Une question ?",
+          "write": "Écrivez-nous."
         }
       }
     },

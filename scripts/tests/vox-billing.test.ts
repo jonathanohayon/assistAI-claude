@@ -12,8 +12,16 @@
 //      over, paused, active until, expired, an unknown status → "À vérifier");
 //   5. zero / one / many agents: the first included, the others at the extra
 //      price, the total = base + (n − 1) × extra;
-//   6. the activation line = DashboardBilling.checkoutClosed (V2's pin);
-//   7. overage: V2's rule over V2's boolean (PRODUCT_ORDERS);
+//   6. the activation line: « Le paiement en ligne ouvre bientôt. », a
+//      contact link only when the support address is set (no "écrivez"
+//      without one); it no longer reuses DashboardBilling.checkoutClosed;
+//   7. overage: V2's rule over V2's boolean (PRODUCT_ORDERS); the period's
+//      usage from usageByProduct (used / included / overage, 0 handled);
+//  12. the agent limit that APPLIES: maxConnectors over the catalogue limits
+//      (trial / paused trial / active / expired / admin; mutated row);
+//  13. two minute facts: the trial line = TRIAL_MINUTES_INCLUDED, the plan
+//      line = the catalogue's minutes;
+//  14. the 4-tab menu is 2 columns under 28rem (vox.css), with a mutant.
 //   8. payments: the stored paid orders read-only, else "Aucun paiement";
 //  10. the activation line only for a trial (running or over) or an expired
 //      plan, never for an active one;
@@ -36,6 +44,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { renderBillingPage } from "../../app/vox-site/[locale]/compte/billing-render";
 import type { VoxBillingDeps } from "../../app/vox-site/[locale]/compte/billing-source";
 import { renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
+import { maxConnectors } from "../../lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "../../lib/connectors/first-connector";
 import { voxAgentPrices, voxPlanState, type VoxBillingAccount, type VoxPayment } from "../../components/vox/billing";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
@@ -48,7 +57,9 @@ import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { defaultProductCatalogue, type ProductCatalogue } from "../../lib/product-catalogue";
 import { SITE_HEADER } from "../../lib/site-from-headers";
-import { TRIAL_SECONDS_LIMIT } from "../../lib/trial";
+import { defaultConnectorLimits, type ConnectorLimits } from "../../lib/connectors/limits";
+import { TRIAL_MINUTES_INCLUDED, TRIAL_SECONDS_LIMIT } from "../../lib/trial";
+import type { UsageByProduct } from "../../lib/usage-by-product";
 import { setRequestHeaders } from "./lib/site-render-harness";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
@@ -95,8 +106,17 @@ function pageOf(connectors: ConnectorView[], inTrial = false): ConnectorsPageVie
   return { connectors, limits: { max: 5, used: connectors.length, inTrial }, canAdd: { ok: false, reason: "orders_closed" }, legacyConversion: { willConvert: false, numberE164: null } };
 }
 
-const TRIAL: VoxBillingAccount = { subscriptionStatus: "trialing", trialEndsAt: new Date(NOW.getTime() + 5 * DAY - 60 * 60 * 1000).toISOString(), paidUntil: null, role: "user" };
-const PAID: VoxBillingAccount = { subscriptionStatus: "active", trialEndsAt: null, paidUntil: "2027-01-02T10:00:00.000Z", role: "user" };
+const TRIAL: VoxBillingAccount = { subscriptionStatus: "trialing", trialEndsAt: new Date(NOW.getTime() + 5 * DAY - 60 * 60 * 1000).toISOString(), paidUntil: null, role: "user", site: "vox" };
+const PAID: VoxBillingAccount = { subscriptionStatus: "active", trialEndsAt: null, paidUntil: "2027-01-02T10:00:00.000Z", role: "user", site: "vox" };
+/** A usageByProduct result as the server computes it (lib/usage-by-product.ts), connect entry only. */
+const usageOf = (used: number, included: number, overage: number): UsageByProduct => ({
+  kind: "products",
+  currency: "EUR",
+  entries: [
+    { entry: "connect", owned: true, products: ["connect"], usedSeconds: used * 60, usedMinutes: used, includedMinutes: included, overageMinutes: overage, overageRate: 0.2, overageAmount: overage * 0.2 },
+  ],
+});
+const USAGE = usageOf(212, 500, 0);
 const PAYMENTS: VoxPayment[] = [
   { id: uuid(), paidAt: "2026-12-02T10:00:00.000Z", createdAt: "2026-12-02T09:59:00.000Z", amount: 87, currency: "EUR", period: "monthly" },
   { id: uuid(), paidAt: "2026-11-02T10:00:00.000Z", createdAt: "2026-11-02T09:59:00.000Z", amount: 68.5, currency: "EUR", period: "monthly" },
@@ -115,6 +135,9 @@ type O = {
   payments?: VoxPayment[];
   rows?: FirstConnectorRow[];
   env?: Record<string, string | undefined>;
+  limits?: ConnectorLimits | null;
+  usage?: UsageByProduct | null;
+  supportEmail?: string | null;
 };
 function deps(o: O = {}): VoxBillingDeps {
   const account = o.account === undefined ? PAID : o.account;
@@ -131,6 +154,9 @@ function deps(o: O = {}): VoxBillingDeps {
     // Default: the list's order is the rows' age (oldest first), as the server lists them.
     loadConnectorRows: async () => o.rows ?? (o.connectors ?? []).map((c, i) => ({ id: c.id, createdAt: new Date(NOW.getTime() - (100 - i) * DAY) })),
     loadPricing: async () => (o.pricing === undefined ? pricingOf() : o.pricing),
+    loadConnectorLimits: async () => (o.limits === undefined ? defaultConnectorLimits() : o.limits),
+    loadUsage: async () => (o.usage === undefined ? USAGE : o.usage),
+    supportEmail: o.supportEmail === undefined ? null : o.supportEmail,
     now: () => NOW,
   };
 }
@@ -192,10 +218,24 @@ async function main() {
     }
     assert.equal(VOX_SUPPORT_EMAIL, null, "the support address is not set yet: the sentence only");
 
-    // ── 6. The activation line: DashboardBilling.checkoutClosed ──────────────
-    const today = JSON.parse(readFileSync(path.join(ROOT, `messages/${l}.json`), "utf8")).DashboardBilling.checkoutClosed;
-    assert.equal(V.activate.text, today);
-    for (const html of [trial]) assert.ok(text(html).includes(today), `${l}: the checkoutClosed line is on the trial page`);
+    // ── 6. The activation line: payment opens soon; a link only with an address ──
+    const today = l === "fr" ? "Le paiement en ligne ouvre bientôt." : "Online payment opens soon.";
+    assert.equal(B.activate.soon, today, `${l}: the activation sentence, word for word`);
+    const checkoutClosed = JSON.parse(readFileSync(path.join(ROOT, `messages/${l}.json`), "utf8")).DashboardBilling.checkoutClosed;
+    // The billing page no longer reuses checkoutClosed (it says "write to us" with no address to write to).
+    assert.ok(!text(trial).includes(checkoutClosed) && !text(trial).includes(V.activate.text), `${l}: no checkoutClosed sentence on the billing page`);
+    const act = (html: string) => html.slice(html.indexOf("data-activate"), html.indexOf("data-payments="));
+    for (const html of [trial]) {
+      assert.ok(text(html).includes(today), `${l}: the activation line is on the trial page`);
+      assert.doesNotMatch(text(act(html)), /[ée]crivez|write to us/i, `${l}: no "écrivez-nous" while no address is set`);
+      assert.doesNotMatch(act(html), /<a |mailto:|data-support/, `${l}: no link while no address is set`);
+    }
+    const withMail = await page(l, deps({ account: TRIAL, supportEmail: "help@example.test" }));
+    const mailto = `mailto:help@example.test?subject=${encodeURIComponent(V.activate.greeting)}`;
+    assert.ok(act(withMail).includes(`href="${mailto.replace(/'/g, "&#x27;")}"`), `${l}: an address set → the contact link`);
+    assert.ok(text(act(withMail)).includes(`${today} ${B.activate.ask} ${B.activate.write}`), `${l}: an address set → « ${today} ${B.activate.ask} ${B.activate.write} »`);
+    // The source of the default address is components/vox/support.ts (null today → the sentence only).
+    assert.match(readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/billing-source.ts"), "utf8"), /supportEmail: VOX_SUPPORT_EMAIL/);
     for (const html of [paid, empty]) assert.ok(!text(html).includes(today) && !html.includes("data-activate"), `${l}: an ACTIVE account sees no activation line`);
     const activation: [VoxBillingAccount, boolean][] = [
       [TRIAL, true],
@@ -272,12 +312,42 @@ async function main() {
     assert.ok(tt.includes(`agent-commandes ${B.agents.included}`) && tt.includes(`${B.agents.total} ${money(d.base)}`), `${l}: one agent → total = base`);
 
     // ── 7. Overage per V2's rule ─────────────────────────────────────────────
-    assert.match(paid, /data-overage="contact"/);
-    assert.ok(tp.includes(V.pricing.overageClosed) && !tp.includes(money(d.overagePerMin)), `${l}: orders closed → we contact you, no per-minute amount`);
+    const counted =
+      l === "fr"
+        ? "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées ici."
+        : "Beyond the included minutes, your agents stay reachable; the extra minutes are counted and shown here.";
+    assert.equal(B.usage.counted, counted, `${l}: the overage sentence, word for word`);
+    assert.match(paid, /data-overage="counted"/);
+    assert.ok(tp.includes(counted) && !tp.includes(money(d.overagePerMin)), `${l}: orders closed → counted and shown here, no per-minute amount`);
+    assert.ok(!tp.includes(V.pricing.overageClosed), `${l}: the old "we contact you" sentence is gone from the billing page`);
     const on = text(await page(l, deps({ env: { ...PROD, PRODUCT_ORDERS: "on" } })));
     assert.ok(on.includes(norm(V.pricing.overage.replace("{price}", formatVoxMoney(d.overagePerMin, l)))), `${l}: orders on → per-minute price, billed next period`);
     const admin = text(await page(l, deps({ env: { ...PROD, PRODUCT_ORDERS: "admin" } })));
-    assert.ok(admin.includes(V.pricing.overageClosed), `${l}: PRODUCT_ORDERS=admin counts as off (V2's boolean)`);
+    assert.ok(admin.includes(counted), `${l}: PRODUCT_ORDERS=admin counts as off (V2's boolean)`);
+    // The period's usage: the server's usageByProduct connect entry, no figure of our own.
+    const usagePart = (html: string) => text(html.slice(html.indexOf("data-usage="), html.indexOf("data-agent-prices=")));
+    const u37 = await page(l, deps({ usage: usageOf(537, 500, 37) }));
+    assert.match(u37, /data-overage-minutes="37"/, `${l}: 37 overage minutes from usageByProduct`);
+    const x37 = usagePart(u37);
+    const extra = (k: number) => (l === "fr" ? `${k} minute${k > 1 ? "s" : ""} supplémentaire${k > 1 ? "s" : ""}` : `${k} extra minute${k === 1 ? "" : "s"}`);
+    assert.ok(x37.includes(`${B.usage.overage} ${extra(37)}`), `${l}: « ${extra(37)} » on the page`);
+    assert.ok(x37.includes(`${B.usage.used} 537 minutes`) && x37.includes(`${B.usage.included} 500 minutes`), `${l}: used and included from usageByProduct`);
+    // Mutation: the server's figures change → the page follows.
+    const u41 = usagePart(await page(l, deps({ usage: usageOf(641, 600, 41) })));
+    assert.ok(u41.includes(extra(41)) && !u41.includes(extra(37)) && u41.includes("641") && u41.includes("600"), `${l}: mutated usage → the page follows`);
+    // 0 overage: still shown.
+    const u0 = usagePart(paid);
+    assert.ok(u0.includes(`${B.usage.overage} ${extra(0)}`), `${l}: 0 overage still shown (« ${extra(0)} »)`);
+    if (l === "fr") assert.ok(u0.includes("0 minute supplémentaire"), "fr: « 0 minute supplémentaire »");
+    // No usage from the server → no figure, and the sentence does not claim "shown here".
+    const nu = await page(l, deps({ usage: null }));
+    assert.match(nu, /data-usage="none"/);
+    assert.ok(text(nu).includes(B.usage.unavailable) && !text(nu).includes(counted) && !nu.includes("data-overage-minutes"), `${l}: no usage → unavailable, no "shown here"`);
+    // Only the connect entry counts (a reception entry is another product's usage).
+    const recep: UsageByProduct = { kind: "products", currency: "EUR", entries: [{ entry: "reception", owned: true, products: ["reception"], usedSeconds: 60, usedMinutes: 1, includedMinutes: 1, overageMinutes: 99, overageRate: 0.2, overageAmount: 19.8 }] };
+    assert.match(await page(l, deps({ usage: recep })), /data-usage="none"/, `${l}: no connect entry → no figure`);
+    // During the sign-up trial: no usage panel and no overage sentence (the gate stops calls at the cap).
+    assert.ok(!trial.includes("data-usage=") && !text(trial).includes(counted), `${l}: trial → no usage panel, no overage sentence`);
 
     // ── 8. Payments ──────────────────────────────────────────────────────────
     assert.match(paid, /data-payments="list"/);
@@ -296,7 +366,67 @@ async function main() {
     assert.match(agents, current(voxHref(l, "agents")), `${l}: Mes agents is the current tab on the list`);
     assert.ok(agents.includes(`href="${voxHref(l, "billing")}"`), `${l}: the list links to Facturation`);
   }
-  console.log("  ✓ pages: no pay control, catalogue amounts only (mutated), trial/paid states, 0/1/3 agents, checkoutClosed pin, overage rule, payments, tabs");
+  console.log("  ✓ pages: no pay control, catalogue amounts only (mutated), trial/paid states, 0/1/3 agents, activation line (no link / link), overage sentence + usage (37, mutated, 0, none), payments, tabs");
+
+  // ── 12. The agent limit that APPLIES (maxConnectors over the catalogue) ──
+  for (const l of VOX_LOCALES) {
+    const B = VOX_MESSAGES[l].Vox.account.billing;
+    const limitShown = async (account: VoxBillingAccount, limits?: ConnectorLimits | null) => {
+      const html = text(await page(l, deps({ account, limits })));
+      const m = html.match(new RegExp(`${B.included.max} (\\d+)`));
+      return m ? Number(m[1]) : null;
+    };
+    const cases: [string, VoxBillingAccount, number, number][] = [
+      // [name, account, limit with the defaults {1, 5}, limit with the row {trial: 2, paid: 7}]
+      ["trialing", TRIAL, 1, 2],
+      ["paused trial", { ...TRIAL, subscriptionStatus: "trial_paused" }, 1, 2],
+      ["active", PAID, 5, 7],
+      ["expired", { ...PAID, subscriptionStatus: "expired" }, 5, 7],
+      ["admin in trial", { ...TRIAL, role: "admin" }, 5, 7],
+    ];
+    const mutatedRow: ConnectorLimits = { trial: 2, paid: 7 };
+    for (const [name, account, byDefault, byRow] of cases) {
+      const who = { subscriptionStatus: account.subscriptionStatus, role: account.role, site: account.site };
+      assert.equal(byDefault, maxConnectors(who, defaultConnectorLimits()), `${name}: the expectation is the server's own maxConnectors`);
+      assert.equal(await limitShown(account), byDefault, `${l}: ${name} → ${byDefault} (default catalogue)`);
+      assert.equal(await limitShown(account, mutatedRow), byRow, `${l}: ${name} → ${byRow} (mutated catalogue row)`);
+    }
+    // The site rule reaches the decision: a leads account has no account trial (lib/trial.ts) → the paid cap.
+    const leads = { ...TRIAL, site: "leads" };
+    assert.equal(await limitShown(leads), maxConnectors({ subscriptionStatus: "trialing", role: "user", site: "leads" }, defaultConnectorLimits()), `${l}: the site reaches maxConnectors`);
+    // A failed catalogue read → no limit row (never a default figure).
+    assert.equal(await limitShown(PAID, null), null, `${l}: no limits → no row`);
+    // Mutant: the paid cap for everyone (what pricing.maxAgents shows) → a trial reads 5, not 1: caught above.
+    assert.equal(await limitShown(TRIAL, { trial: 5, paid: 5 }), 5);
+    assert.notEqual(pricingOf().maxAgents, 1, "mutant: the paid cap (pricing.maxAgents) is not the trial cap");
+    assert.doesNotMatch(readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/billing-render.tsx"), "utf8"), /maxAgents/, "the billing page never shows the hard-coded paid cap");
+  }
+  console.log("  ✓ agent limit: maxConnectors (trialing 1, paused 1, active 5, expired 5, admin paid, site), catalogue-mutated, hard-coded-paid mutant caught");
+
+  // ── 13. Two minute facts: the trial cap vs the plan's included minutes ───
+  for (const l of VOX_LOCALES) {
+    const B = VOX_MESSAGES[l].Vox.account.billing;
+    const cat = defaultProductCatalogue();
+    cat.connect.EUR.minutes = TRIAL_MINUTES_INCLUDED + 137;
+    const html = text(await page(l, deps({ account: TRIAL, seconds: 0, pricing: pricingOf(cat) })));
+    const trialLine = l === "fr" ? `et ${TRIAL_MINUTES_INCLUDED} minutes d'appel` : `${TRIAL_MINUTES_INCLUDED} call minutes left`;
+    assert.ok(html.includes(trialLine), `${l}: the trial line reads TRIAL_MINUTES_INCLUDED (${TRIAL_MINUTES_INCLUDED})`);
+    assert.ok(!html.includes(l === "fr" ? `et ${TRIAL_MINUTES_INCLUDED + 137} minutes d'appel` : `${TRIAL_MINUTES_INCLUDED + 137} call minutes left`), `${l}: the trial line never reads the catalogue`);
+    const planRow = `${B.included.minutesPlan} ${TRIAL_MINUTES_INCLUDED + 137}`;
+    assert.ok(html.includes(planRow), `${l}: in trial, « ${planRow} … » = the catalogue's plan minutes, labelled as the plan's`);
+    const paidHtml = text(await page(l, deps({ pricing: pricingOf(cat) })));
+    assert.ok(paidHtml.includes(`${VOX_MESSAGES[l].Vox.pricing.minutes} ${TRIAL_MINUTES_INCLUDED + 137}`) && !paidHtml.includes(B.included.minutesPlan), `${l}: paid → the plain label`);
+  }
+  console.log("  ✓ minutes: trial line = TRIAL_MINUTES_INCLUDED, « Ce qui est inclus » = catalogue minutes (labelled as the plan's in trial)");
+
+  // ── 14. The 4-tab menu: 2 columns under 28rem ────────────────────────────
+  const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
+  const narrowAccnav = (s: string) =>
+    [...s.matchAll(/@media \(max-width: 27\.999rem\) \{([\s\S]*?)\n  \}/g)].some((m) => /\.vx-accnav ul \{[^}]*display: grid;[^}]*grid-template-columns: 1fr 1fr;/.test(m[1]));
+  assert.ok(narrowAccnav(css), "vox.css: .vx-accnav ul is a 2-column grid under 28rem");
+  assert.ok(!narrowAccnav(css.replace("grid-template-columns: 1fr 1fr;", "grid-template-columns: 1fr 1fr 1fr 1fr;")), "mutant: 4 columns is caught");
+  assert.ok(!narrowAccnav(css.replace("@media (max-width: 27.999rem) {\n    .vx-accnav ul", "@media (max-width: 47.999rem) {\n    .vx-accnav ul")), "mutant: another breakpoint is caught");
+  console.log("  ✓ account menu: 2×2 grid under 28rem (mutants caught)");
 
   // ── 11. The included agent = the delete lock's first connector ───────────
   // The ORDER is the database's (ORDER BY created_at, id, microsecond

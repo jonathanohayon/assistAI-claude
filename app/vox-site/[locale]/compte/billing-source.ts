@@ -2,23 +2,41 @@
 //
 // Reads, all on the server, for the signed-in vox account only (the session,
 // through ./account-source; no ?asUserId):
-//   - the account row (users: status, trial end, paidUntil, role), the same
-//     columns GET /api/dashboard/billing-stats returns;
+//   - the account row (users: status, trial end, paidUntil, role, site), the
+//     same columns GET /api/dashboard/billing-stats returns;
 //   - the trial gate's own count of call seconds (lib/agent/session-config/
 //     trial-gate.ts signupTrialSecondsUsed: the one the gate refuses calls on);
 //   - the account's paid orders (payment_orders status "paid", newest first,
 //     the same rows billing-stats lists as payments);
 //   - the connectors page (./account-source) and the catalogue row
-//     (../pricing-source).
+//     (lib/products.ts getCatalogueRow, read ONCE per request: the prices
+//     through components/vox/pricing.ts, the connector limits exactly as the
+//     create route reads them, lib/connectors/write.ts createConnector);
+//   - the period's usage (lib/products-usage.ts accountUsageByProduct, with
+//     the inputs GET /api/dashboard/billing-stats passes it).
+// The agent limit shown is the server's own decision for THIS account
+// (lib/connectors/entitlement.ts maxConnectors: the trial cap while the
+// sign-up trial gate applies, else the paid cap).
+// Two minute facts, never merged: the trial line reads lib/trial.ts
+// TRIAL_SECONDS_LIMIT (= TRIAL_MINUTES_INCLUDED × 60, the cap the call path
+// enforces, via voxPlanState); "Ce qui est inclus" reads the catalogue's
+// connect.EUR.minutes (what the PAID plan includes, via VoxPricing.minutes).
 // PRODUCT_ORDERS reaches the page only as V2's boolean (voxOrdersOn).
-import { voxPlanState, type VoxBillingAccount, type VoxPayment, type VoxPlanState } from "@/components/vox/billing";
+// The support address: components/vox/support.ts VOX_SUPPORT_EMAIL (null
+// until the mailbox exists), turned into a mailto by voxSupportHref.
+import { voxPlanState, voxUsage, type VoxBillingAccount, type VoxPayment, type VoxPlanState, type VoxUsage } from "@/components/vox/billing";
 import type { VoxLocale } from "@/components/vox/locales";
-import type { VoxPricing } from "@/components/vox/pricing";
+import { voxPricing, type VoxPricing } from "@/components/vox/pricing";
+import { VOX_SUPPORT_EMAIL } from "@/components/vox/support";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
+import { connectorsInTrial, maxConnectors } from "@/lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "@/lib/connectors/first-connector";
+import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/limits";
+import type { CatalogueRow } from "@/lib/product-catalogue-row";
+import type { UsageByProduct } from "@/lib/usage-by-product";
 import { redirect } from "next/navigation";
 
-import { loadVoxPricing, voxOrdersOn } from "../pricing-source";
+import { voxOrdersOn } from "../pricing-source";
 import { defaultVoxAccountDeps, loadVoxAccount, type VoxAccountData, type VoxAccountDeps } from "./account-source";
 
 export type VoxBillingDeps = VoxAccountDeps & {
@@ -28,23 +46,33 @@ export type VoxBillingDeps = VoxAccountDeps & {
   /** The account's connector rows (id, created_at, deleted_at): the input of firstConnectorId. */
   loadConnectorRows: (userId: string) => Promise<FirstConnectorRow[]>;
   loadPricing: () => Promise<VoxPricing | null>;
+  /** The catalogue's connector limits ({ trial, paid }); null when the row could not be read. */
+  loadConnectorLimits: () => Promise<ConnectorLimits | null>;
+  /** The period's per-product usage (billing-stats usageByProduct); null without a products record or on a failed read. */
+  loadUsage: (userId: string) => Promise<UsageByProduct | null>;
+  /** The vox support address (VOX_SUPPORT_EMAIL; tests inject one). Omitted = VOX_SUPPORT_EMAIL. */
+  supportEmail?: string | null;
   now: () => Date;
 };
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
-  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsed }] = await Promise.all([
+  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsed }, { getCatalogueRow }] = await Promise.all([
     defaultVoxAccountDeps(),
     import("@/lib/db"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
     import("@/lib/agent/session-config/trial-gate"),
+    import("@/lib/products"),
   ]);
+  // One catalogue read per request, shared by the prices and the limits.
+  let rowP: Promise<CatalogueRow> | null = null;
+  const row = () => (rowP ??= getCatalogueRow());
   return {
     ...account,
     loadAccount: async (userId) => {
       const [u] = await db
-        .select({ subscriptionStatus: users.subscriptionStatus, trialEndsAt: users.trialEndsAt, paidUntil: users.paidUntil, role: users.role })
+        .select({ subscriptionStatus: users.subscriptionStatus, trialEndsAt: users.trialEndsAt, paidUntil: users.paidUntil, role: users.role, site: users.site })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
@@ -54,6 +82,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         trialEndsAt: u.trialEndsAt ? u.trialEndsAt.toISOString() : null,
         paidUntil: u.paidUntil ? u.paidUntil.toISOString() : null,
         role: u.role ?? null,
+        site: u.site ?? null,
       };
     },
     trialSecondsUsed: signupTrialSecondsUsed,
@@ -81,9 +110,107 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         .from(connectors)
         .where(eq(connectors.userId, userId))
         .orderBy(connectors.createdAt, connectors.id),
-    loadPricing: () => loadVoxPricing(),
+    // A failed read never shows a default amount: null, the page shows its placeholder (as ../pricing-source loadVoxPricing).
+    loadPricing: async () => {
+      try {
+        return voxPricing(await row());
+      } catch {
+        return null;
+      }
+    },
+    // Exactly the create route's read (lib/connectors/write.ts createConnector).
+    loadConnectorLimits: async () => {
+      try {
+        return (await row()).connectorLimits ?? defaultConnectorLimits();
+      } catch {
+        return null;
+      }
+    },
+    loadUsage: (userId) => loadUsageLikeBillingStats(userId).catch(() => null),
+    supportEmail: VOX_SUPPORT_EMAIL,
     now: () => new Date(),
   };
+}
+
+/**
+ * GET /api/dashboard/billing-stats usageByProduct for one account: the same
+ * reads and the same inputs to accountUsageByProduct (the period window, the
+ * annual sub-period, the paid orders' pinned terms, the entitlement, the
+ * currency, the plan pool, the sign-up trial cap). A grandfathered account
+ * (no products record) → null, as billing-stats omits the field.
+ */
+async function loadUsageLikeBillingStats(userId: string): Promise<UsageByProduct | null> {
+  const [
+    { db },
+    { users, paymentOrders },
+    { and, desc, eq },
+    { currencyForLocale },
+    { coveragesOf },
+    { parseOrderLines },
+    { usageWindowFor },
+    { entitledProducts },
+    { accountUsageByProduct },
+    plans,
+    { currentPeriodWindow },
+  ] = await Promise.all([
+    import("@/lib/db"),
+    import("@/lib/db/schema"),
+    import("drizzle-orm"),
+    import("@/lib/hyp"),
+    import("@/lib/order-create"),
+    import("@/lib/order-lines"),
+    import("@/lib/monthly-periods"),
+    import("@/lib/product-entitlement"),
+    import("@/lib/products-usage"),
+    import("@/lib/plans"),
+    import("@/lib/subscription"),
+  ]);
+  const [me] = await db
+    .select({
+      subscriptionStatus: users.subscriptionStatus,
+      subscriptionPlan: users.subscriptionPlan,
+      subscriptionPeriod: users.subscriptionPeriod,
+      trialEndsAt: users.trialEndsAt,
+      site: users.site,
+      paidUntil: users.paidUntil,
+      locale: users.locale,
+      products: users.products,
+      role: users.role,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!me) return null;
+  const entitlement = entitledProducts({ subscriptionPlan: me.subscriptionPlan, subscriptionStatus: me.subscriptionStatus, products: me.products });
+  if (entitlement.source !== "products") return null;
+  const now = new Date();
+  const planKey = plans.isValidPlanKey(me.subscriptionPlan) ? me.subscriptionPlan : plans.DEFAULT_PLAN_KEY;
+  const plan = plans.PLANS.find((p) => p.key === planKey) ?? plans.PLANS[0];
+  const period = me.subscriptionPeriod === "annual" || me.subscriptionPeriod === "monthly" ? me.subscriptionPeriod : null;
+  const window = currentPeriodWindow(
+    { subscriptionStatus: me.subscriptionStatus, subscriptionPlan: planKey, subscriptionPeriod: period, trialEndsAt: me.trialEndsAt ?? null, paidUntil: me.paidUntil ?? null },
+    now,
+  );
+  const paid = await db
+    .select({ products: paymentOrders.products })
+    .from(paymentOrders)
+    .where(and(eq(paymentOrders.userId, userId), eq(paymentOrders.status, "paid")))
+    .orderBy(desc(paymentOrders.paidAt))
+    .limit(50);
+  const paidLines = paid.flatMap((p) => {
+    const lines = p.products == null ? null : parseOrderLines(p.products);
+    return lines ? [lines] : [];
+  });
+  return accountUsageByProduct({
+    userId,
+    window: usageWindowFor({ window, period, coverages: coveragesOf(paidLines), now }),
+    paidOrders: paidLines.map((lines) => ({ lines })),
+    entitlement,
+    currency: currencyForLocale(me.locale ?? "fr"),
+    planMinutes: plan.minutesIncluded,
+    planOverage: plans.OVERAGE_RATE_ILS_PER_MIN,
+    account: { subscriptionStatus: me.subscriptionStatus, role: me.role, trialEndsAt: me.trialEndsAt ?? null, site: me.site },
+  });
 }
 
 export type VoxBillingData = {
@@ -94,20 +221,43 @@ export type VoxBillingData = {
   payments: VoxPayment[];
   /** The included agent: the server's first connector (firstConnectorId), null with no connector row. */
   firstConnectorId: string | null;
+  /** The agents this account may have NOW: maxConnectors(account, catalogue limits); null when the row could not be read. */
+  agentLimit: number | null;
+  /** The sign-up trial gate applies (connectorsInTrial: trialing / paused, non-admin, the site's rule). */
+  trialGate: boolean;
+  /** The period's usage (the connect entry of usageByProduct), null when the server has none. */
+  usage: VoxUsage | null;
+  /** The support address, null while VOX_SUPPORT_EMAIL is unset. */
+  supportEmail: string | null;
 };
 
-/** Session → account row, trial count, connectors, catalogue, paid orders. A vanished account: back to sign-in. */
+/** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
 export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): Promise<VoxBillingData> {
   const account = await loadVoxAccount(locale, deps);
   const row = await deps.loadAccount(account.userId);
   if (!row) redirect(SIGN_IN_PATH.vox(locale));
   // The trial count is read only while the trial gate could apply (as the gate does).
   const inTrial = row.subscriptionStatus === "trialing" || row.subscriptionStatus === "trial_paused";
-  const [seconds, pricing, payments, rows] = await Promise.all([
+  const [seconds, pricing, payments, rows, limits, usage] = await Promise.all([
     inTrial ? deps.trialSecondsUsed(account.userId) : 0,
     deps.loadPricing(),
     deps.loadPayments(account.userId),
     deps.loadConnectorRows(account.userId),
+    deps.loadConnectorLimits(),
+    deps.loadUsage(account.userId),
   ]);
-  return { account, plan: voxPlanState(row, seconds, deps.now()), pricing, ordersOn: voxOrdersOn(deps.env), payments, firstConnectorId: firstConnectorId(rows) };
+  // The server's connector decision for THIS account (status, role AND site).
+  const who = { subscriptionStatus: row.subscriptionStatus, role: row.role, site: row.site };
+  return {
+    account,
+    plan: voxPlanState(row, seconds, deps.now()),
+    pricing,
+    ordersOn: voxOrdersOn(deps.env),
+    payments,
+    firstConnectorId: firstConnectorId(rows),
+    agentLimit: limits ? maxConnectors(who, limits) : null,
+    trialGate: connectorsInTrial(who),
+    usage: voxUsage(usage),
+    supportEmail: deps.supportEmail === undefined ? VOX_SUPPORT_EMAIL : deps.supportEmail,
+  };
 }

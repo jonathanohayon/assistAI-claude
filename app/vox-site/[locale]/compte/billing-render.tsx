@@ -5,9 +5,10 @@
 // unset in prod): no pay button, no card form, no amount history of our own.
 // It shows the subscription state as the server knows it, what the offer
 // includes and the price of each agent (the catalogue row only, MONTHLY), the
-// activation sentence (= DashboardBilling.checkoutClosed, pinned by V2) with
-// the support link only when VOX_SUPPORT_EMAIL is set, and the account's paid
-// orders when the server has any.
+// agent limit that applies to the account (maxConnectors), the period's usage
+// (billing-stats usageByProduct), the activation sentence (« Le paiement en
+// ligne ouvre bientôt. ») with a contact link only when VOX_SUPPORT_EMAIL is
+// set, and the account's paid orders when the server has any.
 import { AccountNav } from "@/components/vox/AccountNav";
 import { agentName } from "@/components/vox/AgentList";
 import { formatPaymentAmount, voxAgentPrices, voxDay, voxShowsActivation, type VoxPlanState } from "@/components/vox/billing";
@@ -19,8 +20,8 @@ import { Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
-import { supportLink } from "@/components/vox/sections";
 import { SpecTable } from "@/components/vox/SpecTable";
+import { voxSupportHref } from "@/components/vox/support";
 
 import { requireVox } from "../guard";
 import { loadVoxBilling, type VoxBillingData, type VoxBillingDeps } from "./billing-source";
@@ -43,6 +44,8 @@ function PlanPanel({ plan, locale, t }: { plan: VoxPlanState; locale: VoxLocale;
         {plan.kind === "trial" && plan.endsAt ? <PanelRow label={t(`${B}.trialEnds`)}>{voxDay(plan.endsAt, locale)}</PanelRow> : null}
         {plan.kind === "active" && plan.until ? <PanelRow label={t(`${B}.activeUntil`)}>{voxDay(plan.until, locale)}</PanelRow> : null}
       </Panel>
+      {/* The TRIAL cap: lib/trial.ts TRIAL_SECONDS_LIMIT (= TRIAL_MINUTES_INCLUDED × 60) minus the gate's count,
+          via voxPlanState; never the catalogue's minutes (what the paid plan includes, IncludedPanel). */}
       {plan.kind === "trial" ? (
         <p className="vx-note vx-billing__trial" data-trial-left>
           {t(`${B}.trialLeft`, { days: plan.daysLeft, minutes: plan.minutesLeft })}
@@ -63,16 +66,72 @@ function IncludedPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxL
         <PanelRow label={t(`${B}.subscription`)} hint={t(`${B}.subscriptionHint`)}>
           {t(`${B}.perMonth`, { price: money(p.base) })}
         </PanelRow>
-        <PanelRow label={t("pricing.minutes")}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
+        {/* The PAID plan's minutes (catalogue connect.EUR.minutes), not the trial cap (lib/trial.ts,
+            the trial line above): during the trial the label says so. */}
+        <PanelRow label={t(data.trialGate ? `${B}.minutesPlan` : "pricing.minutes")}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
         <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
           {t(`${B}.perMonth`, { price: money(p.extra) })}
         </PanelRow>
-        <PanelRow label={t(`${B}.max`)}>{t(`${B}.maxValue`, { max: p.maxAgents })}</PanelRow>
+        {/* The limit that APPLIES to this account: the server's maxConnectors (trial cap in trial). */}
+        {data.agentLimit !== null ? <PanelRow label={t(`${B}.max`)}>{t(`${B}.maxValue`, { max: data.agentLimit })}</PanelRow> : null}
       </Panel>
-      {/* Overage: V2's rule over V2's boolean (pricing-source voxOrdersOn). */}
-      <p className="vx-note vx-billing__overage" data-overage={data.ordersOn ? "priced" : "contact"}>
-        {t("pricing.minutesShared", { minutes: p.minutes })}{" "}
-        {data.ordersOn ? t("pricing.overage", { price: money(p.overagePerMin) }) : t("pricing.overageClosed")}
+    </div>
+  );
+}
+
+/**
+ * The period's usage (the server's usageByProduct connect entry) and the
+ * overage rule. Not during the sign-up trial: the gate refuses calls at the
+ * trial cap (no overage; lib/usage-by-product.ts), the trial line says what is left.
+ */
+function UsagePanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
+  const B = "account.billing.usage";
+  const p = data.pricing;
+  if (data.trialGate) return null;
+  const u = data.usage;
+  return (
+    <div data-usage={u ? "server" : "none"}>
+      {u ? (
+        <Panel title={t(`${B}.title`)}>
+          <PanelRow label={t(`${B}.used`)}>{t(`${B}.minutes`, { n: u.usedMinutes })}</PanelRow>
+          <PanelRow label={t(`${B}.included`)}>{t(`${B}.minutes`, { n: u.includedMinutes })}</PanelRow>
+          <PanelRow label={t(`${B}.overage`)}>
+            <span data-overage-minutes={u.overageMinutes}>{t(`${B}.overageValue`, { n: u.overageMinutes })}</span>
+          </PanelRow>
+        </Panel>
+      ) : (
+        <p className="vx-note" data-usage-none>
+          {t(`${B}.unavailable`)}
+        </p>
+      )}
+      {/* Overage: V2's rule over V2's boolean (pricing-source voxOrdersOn). "Shown here" only when the usage is. */}
+      {p ? (
+        <p className="vx-note vx-billing__overage" data-overage={data.ordersOn ? "priced" : "counted"}>
+          {t("pricing.minutesShared", { minutes: p.minutes })}
+          {data.ordersOn ? ` ${t("pricing.overage", { price: formatVoxMoney(p.overagePerMin, locale) })}` : u ? ` ${t(`${B}.counted`)}` : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The activation line (trial / expired): payment opens soon; a contact link only when VOX_SUPPORT_EMAIL is set. */
+function Activation({ data, t }: { data: VoxBillingData; t: T }) {
+  const B = "account.billing.activate";
+  const href = voxSupportHref(t("activate.greeting"), data.supportEmail);
+  return (
+    <div className="vx-activate vx-billing__activate" data-activate>
+      <p className="vx-note">
+        {t(`${B}.soon`)}
+        {href ? (
+          <>
+            {" "}
+            {t(`${B}.ask`)}{" "}
+            <a className="vx-lnk" href={href} data-support>
+              {t(`${B}.write`)}
+            </a>
+          </>
+        ) : null}
       </p>
     </div>
   );
@@ -158,15 +217,11 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
         <div className="vx-billing" data-billing>
           <PlanPanel plan={data.plan} locale={l} t={t} />
           <IncludedPanel data={data} locale={l} t={t} />
+          <UsagePanel data={data} locale={l} t={t} />
           <AgentPrices data={data} locale={l} t={t} />
-          {/* Online payment is closed: today's billing words (DashboardBilling.checkoutClosed, pinned by V2),
-              only for an account that has a plan to activate (VP: trial or expired; an active one sees its dates). */}
-          {voxShowsActivation(data.plan) ? (
-            <div className="vx-activate vx-billing__activate" data-activate>
-              <p className="vx-note">{t("activate.text")}</p>
-              {supportLink(t)}
-            </div>
-          ) : null}
+          {/* Online payment is closed: only for an account that has a plan to activate
+              (VP: trial or expired; an active one sees its dates). */}
+          {voxShowsActivation(data.plan) ? <Activation data={data} t={t} /> : null}
           <Payments data={data} locale={l} t={t} />
         </div>
       </div>

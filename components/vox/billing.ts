@@ -7,6 +7,8 @@
 // Read-only while online payment is closed: nothing here leads to a payment.
 import { TRIAL_SECONDS_LIMIT, siteTrialTerms, trialExhaustionCause } from "@/lib/trial";
 
+import type { UsageByProduct } from "@/lib/usage-by-product";
+
 import type { VoxAgent } from "./agents";
 import type { VoxLocale } from "./locales";
 import type { VoxPricing } from "./pricing";
@@ -17,6 +19,8 @@ export type VoxBillingAccount = {
   trialEndsAt: string | null;
   paidUntil: string | null;
   role: string | null;
+  /** users.site: the trial rule and the connector limit depend on it (lib/trial.ts signupTrialGateApplies). */
+  site: string | null;
 };
 
 /** A paid order the server stored (payment_orders, status "paid"). */
@@ -35,6 +39,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * What the page says about the subscription:
  *   trial      → days and call minutes left (lib/trial.ts: the account trial's
  *                end and the gate's TRIAL_SECONDS_LIMIT over the gate's count);
+ *                the TRIAL cap the call path enforces (trial.ts
+ *                trialExhaustionCause), NOT the catalogue's connect minutes:
+ *                those are what the PAID plan includes ("Ce qui est inclus",
+ *                components/vox/pricing.ts minutes). Two different facts.
  *   trial_over → the trial refuses calls now (lib/trial.ts trialExhaustionCause);
  *   active     → active, until paidUntil when the server has it;
  *   expired    → the server's "expired";
@@ -65,6 +73,22 @@ export function voxPlanState(account: VoxBillingAccount, trialSecondsUsed: numbe
 /** The activation line shows for a trial (running or over) and an expired plan; never for an active one (VP). */
 export function voxShowsActivation(plan: VoxPlanState): boolean {
   return plan.kind === "trial" || plan.kind === "trial_over" || plan.kind === "expired";
+}
+
+/**
+ * The period's usage the page shows: the "connect" entry (vox's product) of
+ * the server's per-product usage (lib/products-usage.ts accountUsageByProduct
+ * → lib/usage-by-product.ts, the same computation as GET
+ * /api/dashboard/billing-stats usageByProduct). No figure of our own: null
+ * when the server has no such entry (no products record, no connect entry,
+ * a failed read); the page then says the usage is unavailable.
+ */
+export type VoxUsage = { usedMinutes: number; includedMinutes: number; overageMinutes: number };
+
+export function voxUsage(usage: UsageByProduct | null): VoxUsage | null {
+  if (!usage || usage.kind !== "products") return null;
+  const e = usage.entries.find((x) => x.entry === "connect");
+  return e ? { usedMinutes: e.usedMinutes, includedMinutes: e.includedMinutes, overageMinutes: e.overageMinutes } : null;
 }
 
 export type VoxAgentPriceRow = { id: string; agent: VoxAgent; included: boolean; monthly: number };
