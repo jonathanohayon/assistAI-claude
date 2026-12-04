@@ -347,15 +347,28 @@ async function main() {
     TRIAL_COPY_VALUES.days = 30;
     assert.equal(voxPricing(row())!.trial.days, 30, "trial days = TRIAL_COPY_VALUES (lib/trial.ts)");
     TRIAL_COPY_VALUES.days = saved;
-    // Activation: today's billing words, exactly; support by e-mail only (no WhatsApp on vox), no link while no address is set.
-    const today = JSON.parse(readFileSync(path.join(ROOT, `messages/${locale}.json`), "utf8")).DashboardBilling.checkoutClosed;
-    assert.equal(V.activate.text, today, `${locale}: activation line = DashboardBilling.checkoutClosed`);
+    // Activation: vox's own sentence (reception's DashboardBilling.checkoutClosed says "write to us",
+    // and vox has no address yet); support by e-mail only (no WhatsApp on vox), a link only once an address is set.
+    const today = locale === "fr" ? "Le paiement en ligne ouvre bientôt." : "Online payment opens soon.";
+    assert.equal(V.activate.text, today, `${locale}: activation line, word for word`);
+    const reception = JSON.parse(readFileSync(path.join(ROOT, `messages/${locale}.json`), "utf8")).DashboardBilling.checkoutClosed;
+    assert.equal(
+      reception,
+      locale === "fr" ? "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre." : "Online payment opens soon. Write to us to activate your plan.",
+      `${locale}: reception's checkoutClosed is unchanged`,
+    );
     assert.equal(V.activate.email, locale === "fr" ? "Nous écrire par e-mail" : "Email us");
     assert.doesNotMatch(V.activate.greeting + V.activate.text, OTHER_SITES);
     assert.match(V.activate.greeting, /Vox Tamara/, `${locale}: the greeting names Vox Tamara`);
     const full = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
     assert.equal(VOX_SUPPORT_EMAIL, null, "no support address until the mailbox exists (launch gate)");
+    const actOf = (html: string) => textOf(html.slice(html.indexOf("data-activate")));
     assert.ok(full.includes(esc2(V.activate.text)) && !full.includes("data-support") && !full.includes("mailto:"), `${locale}: the sentence, no link while no address`);
+    assert.doesNotMatch(actOf(full), /[ée]crivez|write to us/i, `${locale}: no "écrivez-nous" while no address`);
+    assert.ok(!textOf(full).includes(textOf(reception)), `${locale}: the pricing page no longer shows checkoutClosed`);
+    const mailed = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: "help@example.test" }));
+    assert.ok(mailed.includes(`href="${esc2(`mailto:help@example.test?subject=${encodeURIComponent(V.activate.greeting)}`)}"`), `${locale}: an address set → the mailto`);
+    assert.ok(actOf(mailed).includes(`${today} ${V.activate.ask} ${V.activate.write}`), `${locale}: an address set → « ${today} ${V.activate.ask} ${V.activate.write} »`);
     // Hosting: the exact allowed sentence, nothing stronger anywhere.
     assert.equal(V.tech.hosting, locale === "fr" ? "Nos serveurs et notre base de données sont hébergés en Europe (Pays-Bas)." : "Our servers and our database are hosted in Europe (the Netherlands).");
     const all = JSON.stringify(V);

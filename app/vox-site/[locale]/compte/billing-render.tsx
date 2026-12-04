@@ -20,8 +20,8 @@ import { Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
+import { ActivationLine } from "@/components/vox/sections";
 import { SpecTable } from "@/components/vox/SpecTable";
-import { voxSupportHref } from "@/components/vox/support";
 
 import { requireVox } from "../guard";
 import { loadVoxBilling, type VoxBillingData, type VoxBillingDeps } from "./billing-source";
@@ -87,7 +87,14 @@ function IncludedPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxL
 function UsagePanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
   const B = "account.billing.usage";
   const p = data.pricing;
-  if (data.trialGate) return null;
+  // In its place during the trial: where the trial stops (lib/trial.ts, via data.trialTerms).
+  if (data.trialGate) {
+    return (
+      <p className="vx-note vx-billing__overage" data-trial-stops>
+        {t(`${B}.trialStops`, { n: data.trialTerms.minutes, d: data.trialTerms.days })}
+      </p>
+    );
+  }
   const u = data.usage;
   return (
     <div data-usage={u ? "server" : "none"}>
@@ -111,28 +118,6 @@ function UsagePanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLoca
           {data.ordersOn ? ` ${t("pricing.overage", { price: formatVoxMoney(p.overagePerMin, locale) })}` : u ? ` ${t(`${B}.counted`)}` : null}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-/** The activation line (trial / expired): payment opens soon; a contact link only when VOX_SUPPORT_EMAIL is set. */
-function Activation({ data, t }: { data: VoxBillingData; t: T }) {
-  const B = "account.billing.activate";
-  const href = voxSupportHref(t("activate.greeting"), data.supportEmail);
-  return (
-    <div className="vx-activate vx-billing__activate" data-activate>
-      <p className="vx-note">
-        {t(`${B}.soon`)}
-        {href ? (
-          <>
-            {" "}
-            {t(`${B}.ask`)}{" "}
-            <a className="vx-lnk" href={href} data-support>
-              {t(`${B}.write`)}
-            </a>
-          </>
-        ) : null}
-      </p>
     </div>
   );
 }
@@ -221,7 +206,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
           <AgentPrices data={data} locale={l} t={t} />
           {/* Online payment is closed: only for an account that has a plan to activate
               (VP: trial or expired; an active one sees its dates). */}
-          {voxShowsActivation(data.plan) ? <Activation data={data} t={t} /> : null}
+          {voxShowsActivation(data.plan) ? <ActivationLine t={t} email={data.supportEmail} className="vx-billing__activate" /> : null}
           <Payments data={data} locale={l} t={t} />
         </div>
       </div>

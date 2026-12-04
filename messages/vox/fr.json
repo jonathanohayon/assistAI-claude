@@ -455,7 +455,9 @@
       "link": "Voir le détail des tarifs"
     },
     "activate": {
-      "text": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
+      "text": "Le paiement en ligne ouvre bientôt.",
+      "ask": "Une question ?",
+      "write": "Écrivez-nous.",
       "email": "Nous écrire par e-mail",
       "greeting": "Bonjour, j'ai une question sur Vox Tamara."
     },
@@ -963,7 +965,8 @@
           "minutes": "{n, plural, one {# minute} other {# minutes}}",
           "overageValue": "{n, plural, one {# minute supplémentaire} other {# minutes supplémentaires}}",
           "unavailable": "La consommation de la période n'est pas disponible pour le moment.",
-          "counted": "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées ici."
+          "counted": "Au-delà des minutes incluses, vos agents restent joignables ; les minutes supplémentaires sont comptées et affichées ici.",
+          "trialStops": "L'essai s'arrête à {n, plural, one {# minute} other {# minutes}} ou au bout de {d, plural, one {# jour} other {# jours}}."
         },
         "agents": {
           "title": "Vos agents",
@@ -990,11 +993,6 @@
           "empty": "Aucun paiement pour le moment.",
           "monthly": "mensuelle",
           "annual": "annuelle"
-        },
-        "activate": {
-          "soon": "Le paiement en ligne ouvre bientôt.",
-          "ask": "Une question ?",
-          "write": "Écrivez-nous."
         }
       }
     },

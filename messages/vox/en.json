@@ -455,7 +455,9 @@
       "link": "See the pricing in detail"
     },
     "activate": {
-      "text": "Online payment opens soon. Write to us to activate your plan.",
+      "text": "Online payment opens soon.",
+      "ask": "A question?",
+      "write": "Write to us.",
       "email": "Email us",
       "greeting": "Hi, I have a question about Vox Tamara."
     },
@@ -963,7 +965,8 @@
           "minutes": "{n, plural, one {# minute} other {# minutes}}",
           "overageValue": "{n, plural, one {# extra minute} other {# extra minutes}}",
           "unavailable": "This period's usage is not available right now.",
-          "counted": "Beyond the included minutes, your agents stay reachable; the extra minutes are counted and shown here."
+          "counted": "Beyond the included minutes, your agents stay reachable; the extra minutes are counted and shown here.",
+          "trialStops": "The trial stops at {n, plural, one {# minute} other {# minutes}} or after {d, plural, one {# day} other {# days}}."
         },
         "agents": {
           "title": "Your agents",
@@ -990,11 +993,6 @@
           "empty": "No payments yet.",
           "monthly": "monthly",
           "annual": "yearly"
-        },
-        "activate": {
-          "soon": "Online payment opens soon.",
-          "ask": "A question?",
-          "write": "Write to us."
         }
       }
     },

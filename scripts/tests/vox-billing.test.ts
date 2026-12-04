@@ -42,7 +42,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { renderBillingPage } from "../../app/vox-site/[locale]/compte/billing-render";
-import type { VoxBillingDeps } from "../../app/vox-site/[locale]/compte/billing-source";
+import { voxTrialTerms, type VoxBillingDeps, type VoxTrialTerms } from "../../app/vox-site/[locale]/compte/billing-source";
 import { renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
 import { maxConnectors } from "../../lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "../../lib/connectors/first-connector";
@@ -58,7 +58,7 @@ import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/typ
 import { defaultProductCatalogue, type ProductCatalogue } from "../../lib/product-catalogue";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { defaultConnectorLimits, type ConnectorLimits } from "../../lib/connectors/limits";
-import { TRIAL_MINUTES_INCLUDED, TRIAL_SECONDS_LIMIT } from "../../lib/trial";
+import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED, TRIAL_SECONDS_LIMIT } from "../../lib/trial";
 import type { UsageByProduct } from "../../lib/usage-by-product";
 import { setRequestHeaders } from "./lib/site-render-harness";
 
@@ -138,6 +138,7 @@ type O = {
   limits?: ConnectorLimits | null;
   usage?: UsageByProduct | null;
   supportEmail?: string | null;
+  trialTerms?: VoxTrialTerms;
 };
 function deps(o: O = {}): VoxBillingDeps {
   const account = o.account === undefined ? PAID : o.account;
@@ -157,6 +158,7 @@ function deps(o: O = {}): VoxBillingDeps {
     loadConnectorLimits: async () => (o.limits === undefined ? defaultConnectorLimits() : o.limits),
     loadUsage: async () => (o.usage === undefined ? USAGE : o.usage),
     supportEmail: o.supportEmail === undefined ? null : o.supportEmail,
+    ...(o.trialTerms ? { trialTerms: o.trialTerms } : {}),
     now: () => NOW,
   };
 }
@@ -220,10 +222,10 @@ async function main() {
 
     // ── 6. The activation line: payment opens soon; a link only with an address ──
     const today = l === "fr" ? "Le paiement en ligne ouvre bientôt." : "Online payment opens soon.";
-    assert.equal(B.activate.soon, today, `${l}: the activation sentence, word for word`);
+    assert.equal(V.activate.text, today, `${l}: the activation sentence, word for word`);
     const checkoutClosed = JSON.parse(readFileSync(path.join(ROOT, `messages/${l}.json`), "utf8")).DashboardBilling.checkoutClosed;
     // The billing page no longer reuses checkoutClosed (it says "write to us" with no address to write to).
-    assert.ok(!text(trial).includes(checkoutClosed) && !text(trial).includes(V.activate.text), `${l}: no checkoutClosed sentence on the billing page`);
+    assert.ok(!text(trial).includes(checkoutClosed), `${l}: no checkoutClosed sentence on the billing page`);
     const act = (html: string) => html.slice(html.indexOf("data-activate"), html.indexOf("data-payments="));
     for (const html of [trial]) {
       assert.ok(text(html).includes(today), `${l}: the activation line is on the trial page`);
@@ -233,7 +235,7 @@ async function main() {
     const withMail = await page(l, deps({ account: TRIAL, supportEmail: "help@example.test" }));
     const mailto = `mailto:help@example.test?subject=${encodeURIComponent(V.activate.greeting)}`;
     assert.ok(act(withMail).includes(`href="${mailto.replace(/'/g, "&#x27;")}"`), `${l}: an address set → the contact link`);
-    assert.ok(text(act(withMail)).includes(`${today} ${B.activate.ask} ${B.activate.write}`), `${l}: an address set → « ${today} ${B.activate.ask} ${B.activate.write} »`);
+    assert.ok(text(act(withMail)).includes(`${today} ${V.activate.ask} ${V.activate.write}`), `${l}: an address set → « ${today} ${V.activate.ask} ${V.activate.write} »`);
     // The source of the default address is components/vox/support.ts (null today → the sentence only).
     assert.match(readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/billing-source.ts"), "utf8"), /supportEmail: VOX_SUPPORT_EMAIL/);
     for (const html of [paid, empty]) assert.ok(!text(html).includes(today) && !html.includes("data-activate"), `${l}: an ACTIVE account sees no activation line`);
@@ -348,6 +350,21 @@ async function main() {
     assert.match(await page(l, deps({ usage: recep })), /data-usage="none"/, `${l}: no connect entry → no figure`);
     // During the sign-up trial: no usage panel and no overage sentence (the gate stops calls at the cap).
     assert.ok(!trial.includes("data-usage=") && !text(trial).includes(counted), `${l}: trial → no usage panel, no overage sentence`);
+    // In its place: where the trial stops, from lib/trial.ts (TRIAL_MINUTES_INCLUDED, TRIAL_DURATION_MS).
+    const stops = (n: number, dd: number) => (l === "fr" ? `L'essai s'arrête à ${n} minutes ou au bout de ${dd} jours.` : `The trial stops at ${n} minutes or after ${dd} days.`);
+    const trialDays = Math.round(TRIAL_DURATION_MS / DAY);
+    assert.deepEqual(voxTrialTerms(), { minutes: TRIAL_MINUTES_INCLUDED, days: trialDays }, "the default terms are lib/trial.ts's");
+    assert.match(trial, /data-trial-stops/);
+    assert.ok(text(trial).includes(stops(TRIAL_MINUTES_INCLUDED, trialDays)), `${l}: « ${stops(TRIAL_MINUTES_INCLUDED, trialDays)} »`);
+    // Other values through the seam → the sentence follows.
+    const other = text(await page(l, deps({ account: TRIAL, trialTerms: { minutes: 45, days: 9 } })));
+    assert.ok(other.includes(stops(45, 9)) && !other.includes(stops(TRIAL_MINUTES_INCLUDED, trialDays)), `${l}: mutated terms → « ${stops(45, 9)} »`);
+    // Same condition as the hidden usage panel: a paused trial shows it, a paid / expired / admin account does not.
+    assert.match(await page(l, deps({ account: { ...TRIAL, subscriptionStatus: "trial_paused" } })), /data-trial-stops/);
+    for (const account of [PAID, { ...PAID, subscriptionStatus: "expired" }, { ...TRIAL, role: "admin" }]) {
+      const html = await page(l, deps({ account }));
+      assert.ok(!html.includes("data-trial-stops") && html.includes("data-usage="), `${l}: ${account.subscriptionStatus}/${account.role} → usage, no trial stops`);
+    }
 
     // ── 8. Payments ──────────────────────────────────────────────────────────
     assert.match(paid, /data-payments="list"/);

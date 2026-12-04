@@ -33,6 +33,7 @@ import { connectorsInTrial, maxConnectors } from "@/lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "@/lib/connectors/first-connector";
 import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/limits";
 import type { CatalogueRow } from "@/lib/product-catalogue-row";
+import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "@/lib/trial";
 import type { UsageByProduct } from "@/lib/usage-by-product";
 import { redirect } from "next/navigation";
 
@@ -52,8 +53,21 @@ export type VoxBillingDeps = VoxAccountDeps & {
   loadUsage: (userId: string) => Promise<UsageByProduct | null>;
   /** The vox support address (VOX_SUPPORT_EMAIL; tests inject one). Omitted = VOX_SUPPORT_EMAIL. */
   supportEmail?: string | null;
+  /** Where the sign-up trial stops. Omitted = lib/trial.ts (voxTrialTerms); tests inject other values. */
+  trialTerms?: VoxTrialTerms;
   now: () => Date;
 };
+
+export type VoxTrialTerms = { minutes: number; days: number };
+
+/**
+ * The sign-up trial's stops, from lib/trial.ts: TRIAL_MINUTES_INCLUDED (the
+ * call path's cap, TRIAL_SECONDS_LIMIT) and TRIAL_DURATION_MS (the length
+ * computeTrialEndsAt writes into users.trial_ends_at, which the gate checks).
+ */
+export function voxTrialTerms(): VoxTrialTerms {
+  return { minutes: TRIAL_MINUTES_INCLUDED, days: Math.round(TRIAL_DURATION_MS / (24 * 60 * 60 * 1000)) };
+}
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
@@ -229,6 +243,8 @@ export type VoxBillingData = {
   usage: VoxUsage | null;
   /** The support address, null while VOX_SUPPORT_EMAIL is unset. */
   supportEmail: string | null;
+  /** Where the sign-up trial stops (lib/trial.ts), shown during the trial instead of the usage. */
+  trialTerms: VoxTrialTerms;
 };
 
 /** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
@@ -259,5 +275,6 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     trialGate: connectorsInTrial(who),
     usage: voxUsage(usage),
     supportEmail: deps.supportEmail === undefined ? VOX_SUPPORT_EMAIL : deps.supportEmail,
+    trialTerms: deps.trialTerms ?? voxTrialTerms(),
   };
 }
