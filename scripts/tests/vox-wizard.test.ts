@@ -660,7 +660,7 @@ async function main() {
     // (FR + EN, never the raw code) and « Voir votre offre » → billing; the
     // wizard draws the claim line through ClaimNotice.
     assert.match(code("components/vox/AgentWizard.tsx"), /<ClaimNotice locale=\{locale\} claiming=\{n\.claiming\} claimError=\{n\.claimError\} supportEmail=\{supportEmail\} \/>/, "the wizard's claim line is ClaimNotice");
-    assert.deepEqual([...CLAIM_SEE_PLAN], ["number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none"]);
+    assert.deepEqual([...CLAIM_SEE_PLAN], ["number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none", "account_inactive"]);
     for (const l of VOX_LOCALES) {
       const W = VOX_MESSAGES[l].Vox.account.wizard;
       const sentences = new Set<string>();
@@ -673,7 +673,13 @@ async function main() {
         assert.doesNotMatch(html, /data-support/, `${l} ${code}: no support link`);
         sentences.add(sentence);
       }
-      assert.equal(sentences.size, CLAIM_SEE_PLAN.length, `${l}: three different sentences`);
+      assert.equal(sentences.size, CLAIM_SEE_PLAN.length, `${l}: one sentence per code`);
+      // account_inactive (returning e-mails too): the VP's sentence, never a promise to « réactiver » (payment is closed).
+      const inactive = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "account_inactive", supportEmail: null }));
+      const INACTIVE = { fr: "Votre compte n&#x27;a pas d&#x27;offre active : un numéro s&#x27;ajoute avec l&#x27;offre.", en: "Your account has no active plan: a number comes with the plan." }[l];
+      assert.ok(inactive.includes(`data-claim-error="account_inactive">${INACTIVE}</p>`), `${l}: account_inactive sentence`);
+      assert.ok(inactive.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">`), `${l}: account_inactive → facturation`);
+      assert.doesNotMatch(inactive, /r[ée]activ/i, `${l}: no « réactivez »`);
       assert.equal(W.number.seePlan, l === "fr" ? "Voir votre offre" : "See your plan");
       // Other refusals keep their own way out only.
       for (const other of ["trial_limit", "daily_purchase_cap", "purchase_failed"] as const) {

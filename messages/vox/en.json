@@ -953,7 +953,7 @@
             "max_reached": "Your account has reached its number of numbers.",
             "extra_number_unavailable": "One more number is not offered on your account yet.",
             "number_taken": "This number was just taken. See another one.",
-            "account_inactive": "Your account is not active: reactivate your plan to take a number.",
+            "account_inactive": "Your account has no active plan: a number comes with the plan.",
             "claim_in_progress": "Your number is being assigned. Try again in a moment.",
             "claim_released": "This number was released. See another one.",
             "daily_purchase_cap": "New numbers are paused for today. Your agent is saved: give it its number from My agents tomorrow.",

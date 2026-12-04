@@ -953,7 +953,7 @@
             "max_reached": "Votre compte a atteint son nombre de numéros.",
             "extra_number_unavailable": "Un numéro de plus n'est pas encore proposé sur votre compte.",
             "number_taken": "Ce numéro vient d'être pris. Voyez-en un autre.",
-            "account_inactive": "Votre compte n'est pas actif : réactivez votre offre pour prendre un numéro.",
+            "account_inactive": "Votre compte n'a pas d'offre active : un numéro s'ajoute avec l'offre.",
             "claim_in_progress": "Votre numéro est en cours d'attribution. Réessayez dans un instant.",
             "claim_released": "Ce numéro a été libéré. Voyez-en un autre.",
             "daily_purchase_cap": "Les nouveaux numéros sont en pause pour aujourd'hui. Votre agent est enregistré : attribuez-lui son numéro depuis Mes agents demain.",
