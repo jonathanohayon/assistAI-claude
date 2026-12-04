@@ -272,13 +272,11 @@ async function main() {
     const route = readFileSync("app/api/auth/verify-email/route.ts", "utf8");
     assert.match(route, /handleVerifyEmail\(\{ body, headers: req\.headers \}, verifyDeps\)/);
     assert.doesNotMatch(route, /alreadyVerified|Aucun compte|attemptsLeft/);
-    // The form maps the neutral codes (no raw server text shown).
-    const form = readFileSync("app/[locale]/verify-email/verify-form.tsx", "utf8");
-    assert.match(form, /"invalid_code"/);
-    assert.match(form, /"rate_limited"/);
+    // Neutral sign-up: the page's sentences (one per refused code, one per
+    // resend, a calm 429) are driven in scripts/tests/neutral-signup.test.ts.
     for (const l of ["fr", "en", "he"]) {
       const m = JSON.parse(readFileSync(`messages/${l}.json`, "utf8")).VerifyEmail;
-      assert.ok(m.errInvalidCode && m.errVerifyRateLimited, `${l} messages`);
+      assert.ok(m.errInvalidCode && m.resendNeutral && m.resendRateLimited, `${l} messages`);
     }
   }
 

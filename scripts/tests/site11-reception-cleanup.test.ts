@@ -347,8 +347,6 @@ async function main() {
           await actionMod
             .emailSignupAction(fd, { locale: "en", ip: "203.0.113.9" }, {
               signup: async () => out as never,
-              signIn: async () => assert.fail("no sign-in"),
-              authErrorType: () => null,
               redirect: ((u: string) => {
                 to = u;
                 throw new Error("redirected");

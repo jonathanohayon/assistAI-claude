@@ -61,6 +61,7 @@ import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { MIN_PASSWORD_LENGTH } from "../../lib/auth/password-rules";
 import { SIGN_IN_PATH } from "../../lib/auth/sign-in-path";
 import { RESET_PASSWORD_PATH, RESET_PAGE_VOX_LOCALES, RESET_TOKEN_TTL_MINUTES } from "../../lib/password-reset/policy";
+import { CODE_LENGTH } from "../../lib/verify-code";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import type { SignupOutcome } from "../../lib/verification-limits/signup";
 import { setRequestHeaders } from "./lib/site-render-harness";
@@ -157,14 +158,12 @@ const fd = (o: Record<string, string>) => {
 };
 const authError = (type: string) => Object.assign(new Error(type), { type });
 
-function pageDeps(o: { userId?: string | null; account?: { email: string; emailVerified: boolean } | null; google?: boolean } = {}): VoxAuthPageDeps {
+function pageDeps(o: { userId?: string | null; google?: boolean } = {}): VoxAuthPageDeps {
   return {
     userId: async () => (o.userId === undefined ? null : o.userId),
     signInAction: () => async (s) => s,
     signUpAction: () => async (s) => s,
-    readAccount: async () => (o.account === undefined ? null : o.account),
     resetLinkMinutes: RESET_TOKEN_TTL_MINUTES,
-    code: { digits: 4, minutes: 15 },
     googleOnThisSite: o.google ?? true,
   };
 }
@@ -325,11 +324,24 @@ async function main() {
       const deps: VoxSignUpDeps = { ...a.deps, signup: async (i) => (seen.push(i), outcome), ip: async () => "192.0.2.1" };
       return { deps, calls: a.calls, seen };
     };
-    const ok = signupDeps({ ok: true, email: "new@example.test", userId: "u1" });
-    assert.equal(redirectTarget(await thrown(() => voxSignUp("en", fd({ email: "New@example.test", password: "mock-password" }), ok.deps))), "/en/verification", "sign-up → the code check");
-    assert.deepEqual(ok.calls.signIn, [["new@example.test", "mock-password"]], "signed in with the new account");
-    assert.deepEqual(ok.seen, [{ email: "New@example.test", password: "mock-password", locale: "en", ip: "192.0.2.1" }], "no door on vox");
-    for (const e of ["invalid", "exists", "exists_google", "rate_limited"] as const) {
+    // Neutral sign-up (VP): a created account and an existing one (password
+    // or Google) take the SAME redirect (the typed address, lower-cased), and
+    // nobody is signed in.
+    for (const outcome of [
+      { ok: true, email: "new@example.test", userId: "u1" },
+      { ok: false, error: "exists" },
+      { ok: false, error: "exists_google" },
+    ] as SignupOutcome[]) {
+      const d = signupDeps(outcome);
+      assert.equal(
+        redirectTarget(await thrown(() => voxSignUp("en", fd({ email: "New@example.test", password: "mock-password" }), d.deps))),
+        "/en/verification?email=new%40example.test",
+        `sign-up ${JSON.stringify(outcome)} → the check-inbox page`,
+      );
+      assert.equal(d.calls.signIn.length, 0, "nobody is signed in");
+      assert.deepEqual(d.seen, [{ email: "New@example.test", password: "mock-password", locale: "en", ip: "192.0.2.1" }], "no door on vox");
+    }
+    for (const e of ["invalid", "rate_limited"] as const) {
       const d = signupDeps({ ok: false, error: e });
       assert.deepEqual(await voxSignUp("fr", fd({ email: "x@example.test", password: "p" }), d.deps), { error: e, email: "x@example.test" });
       assert.equal(d.calls.signIn.length, 0);
@@ -337,8 +349,6 @@ async function main() {
     for (const outcome of [{ ok: false, error: "site_closed" }, { ok: false, error: "door_moved", redirect: "https://x.example.test" }] as SignupOutcome[]) {
       assert.equal((await voxSignUp("fr", fd({ email: "x@example.test", password: "p" }), signupDeps(outcome).deps)).error, "generic");
     }
-    const lateFail = signupDeps({ ok: true, email: "n@example.test", userId: "u" }, { signIn: async () => Promise.reject(authError("CredentialsSignin")) });
-    assert.equal(redirectTarget(await thrown(() => voxSignUp("fr", fd({ email: "n@example.test", password: "p" }), lateFail.deps))), "/fr/connexion?notice=created");
     const recep = signupDeps({ ok: true, email: "n@example.test", userId: "u" }, { site: "reception" });
     assert.equal((await voxSignUp("fr", fd({ email: "n@example.test", password: "p" }), recep.deps)).error, "generic");
     assert.equal(recep.seen.length, 0, "no account created off the vox site");
@@ -352,7 +362,7 @@ async function main() {
     void d;
   }
   assert.deepEqual([signInNotice("reset"), signInNotice("created"), signInNotice("exists"), signInNotice("x"), signInNotice(["reset"])], ["reset", "created", "exists", null, null]);
-  console.log("  ✓ actions: vox only, one credentials sentence, vox redirects, sign-up → code, sign-out → home");
+  console.log("  ✓ actions: vox only, one credentials sentence, vox redirects, sign-up → check inbox (new = existing, no sign-in), sign-out → home");
 
   // ── 6. The pages ──────────────────────────────────────────────────────────
   setRequestHeaders({ [SITE_HEADER]: "vox" });
@@ -361,7 +371,7 @@ async function main() {
     signUp: (l: string, d = pageDeps()) => renderSignUpPage(l, d),
     forgot: (l: string) => renderForgotPage(l, { resetLinkMinutes: RESET_TOKEN_TTL_MINUTES }),
     reset: (l: string) => renderResetPage(l, RESET_PASSWORD_PATH.vox),
-    verify: (l: string, d = pageDeps({ userId: "u1", account: { email: "new@example.test", emailVerified: false } })) => renderVerifyPage(l, d),
+    verify: (l: string) => renderVerifyPage(l, { email: "new@example.test" }),
   } as const;
   const titles = new Set<string>();
   for (const l of VOX_LOCALES) {
@@ -396,13 +406,11 @@ async function main() {
     for (const name of ["signIn", "signUp"] as const) {
       assert.equal(redirectTarget(await thrown(() => PAGES[name](l, pageDeps({ userId: "u1" })))), voxHref(l, "agents"), `${l} ${name}: signed in → agents`);
     }
-    // The code page: no session → sign-in; verified → agents; unverified → the form with the address.
-    assert.equal(redirectTarget(await thrown(() => PAGES.verify(l, pageDeps({ userId: null })))), voxHref(l, "login"));
-    assert.equal(redirectTarget(await thrown(() => PAGES.verify(l, pageDeps({ userId: "u1", account: null })))), voxHref(l, "login"));
-    assert.equal(redirectTarget(await thrown(() => PAGES.verify(l, pageDeps({ userId: "u1", account: { email: "a@example.test", emailVerified: true } })))), voxHref(l, "agents"));
+    // The check-inbox page (neutral sign-up): no session read, the address
+    // from ?email=, the code's length from lib/verify-code.ts CODE_LENGTH.
     const verify = wrap(l, (await PAGES.verify(l)) as ReactElement);
-    assert.ok(verify.includes("new@example.test"), `${l}: the code page names the address`);
-    assert.ok(verify.includes('maxLength="4"'), `${l}: the code's length from the server`);
+    assert.ok(verify.includes('value="new@example.test"'), `${l}: the code page pre-fills the address`);
+    assert.ok(verify.includes(`maxLength="${CODE_LENGTH}"`), `${l}: the code's length from the server`);
     // The sign-in notices.
     const noticed = wrap(l, (await renderSignInPage(l, { notice: "reset" }, pageDeps())) as ReactElement);
     assert.ok(noticed.includes(esc(A.signIn.notices.reset)), `${l}: the reset notice`);
@@ -482,7 +490,7 @@ async function main() {
   // ── 6c. Sign-ups closed (server guard: "signup_unavailable") + resend not sent ──
   {
     const { resendMessage } = await import("../../components/vox/VerifyEmailForm");
-    const { resendCode } = await import("../../components/vox/auth-client");
+    const { resendSignupCode } = await import("../../lib/auth/signup-code-client");
     const { SIGNUP_UNAVAILABLE, signUpUnavailableNotice } = await import("../../components/vox/auth-state");
     const { SignUpForm } = await import("../../components/vox/SignUpForm");
     const { AuthNotice } = await import("../../components/vox/AuthPanel");
@@ -517,23 +525,21 @@ async function main() {
       const conn = wrap(l, (await renderSignInPage(l, { error: "signup_unavailable" }, pageDeps())) as ReactElement);
       assert.ok(conn.includes(esc(A.signIn.authError)) && !conn.includes(esc(A.signUp.unavailable)) && !conn.includes("signup_unavailable"), `${l}: /connexion?error=signup_unavailable → the neutral sentence`);
     }
-    // (3) /verification resend: the existing "not sent" answer → a calm info line, no retry.
-    for (const [status, body] of [[503, { ok: false, error: "signup_unavailable" }], [500, {}], [200, { ok: false }], [400, { ok: false, error: "invalid_email" }]] as const) {
+    // (3) /verification resend (neutral sign-up): every answer but a 429 is
+    // the ONE neutral sentence, info tone, one request, no retry.
+    for (const [status, body] of [[503, { ok: false, error: "signup_unavailable" }], [500, {}], [200, { ok: false }], [200, { ok: true }]] as const) {
       const b = fakeBrowser("https://vox.example.test/fr/verification", () => ({ status, body }));
-      const r = await resendCode("a@example.test", { fetch: b.fetchImpl });
-      assert.deepEqual(r, { kind: "unavailable" }, `resend ${status} ${JSON.stringify(body)} → unavailable`);
+      const r = await resendSignupCode("a@example.test", { fetch: b.fetchImpl });
+      assert.equal(r, "sent", `resend ${status} ${JSON.stringify(body)} → the neutral sentence`);
       assert.equal(b.calls.length, 1, "one request, no retry");
-      assert.deepEqual(resendMessage(r), { tone: "info", key: "unavailable" }, "info tone");
+      assert.deepEqual(resendMessage(r), { tone: "info", key: "resent" }, "info tone");
     }
-    assert.deepEqual(await resendCode("a@example.test", { fetch: async () => Promise.reject(new Error("offline")) }), { kind: "unavailable" });
-    assert.deepEqual(resendMessage({ kind: "sent" }), { tone: "info", key: "resent" });
-    assert.deepEqual(resendMessage({ kind: "rate_limited" }), { tone: "error", key: "rate_limited" });
+    assert.deepEqual(resendMessage("rate_limited"), { tone: "info", key: "rateLimited" }, "a 429 is calm too");
     for (const l of VOX_LOCALES) {
-      const html = wrap(l, h(AuthNotice, { tone: "info" }, VOX_MESSAGES[l].Vox.auth.verify.unavailable));
+      const html = wrap(l, h(AuthNotice, { tone: "info" }, VOX_MESSAGES[l].Vox.auth.verify.resent));
       assert.ok(!html.includes(ERROR_CLASS) && html.includes('role="status"'), `${l}: the resend notice is info, not error`);
     }
-    assert.equal(VOX_MESSAGES.fr.Vox.auth.verify.unavailable, "Nous ne pouvons pas envoyer de code pour le moment. Réessayez un peu plus tard.");
-    assert.equal(VOX_MESSAGES.en.Vox.auth.verify.unavailable, "We can't send a code right now. Please try again a little later.");
+    assert.equal(VOX_MESSAGES.fr.Vox.auth.verify.resent, "Si un compte attend une vérification, un nouveau code a été envoyé. Réessayez plus tard sinon.");
     assert.equal(VOX_MESSAGES.fr.Vox.auth.signUp.unavailable, "Les inscriptions ouvrent très bientôt.");
     assert.equal(VOX_MESSAGES.en.Vox.auth.signUp.unavailable, "Sign-ups open very soon.");
     const verifySrc = src("components/vox/VerifyEmailForm.tsx").replace(/^\s*\/\/.*$/gm, "");

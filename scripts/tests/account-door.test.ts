@@ -59,22 +59,13 @@ class Redirected extends Error {
     super(`redirect ${url}`);
   }
 }
-class MockAuthError extends Error {
-  constructor(readonly type: string) {
-    super(type);
-  }
-}
-function world(outcome: SignupOutcome, signInThrows: unknown = new Redirected("/verify-email")) {
+function world(outcome: SignupOutcome) {
   const seen: Array<{ door: Door; locale: string }> = [];
   const deps: EmailSignupActionDeps = {
     signup: async (input) => {
       seen.push({ door: input.door, locale: input.locale });
       return outcome;
     },
-    signIn: async () => {
-      throw signInThrows;
-    },
-    authErrorType: (e) => (e instanceof MockAuthError ? e.type : null),
     redirect: (url) => {
       throw new Redirected(url);
     },
@@ -99,8 +90,8 @@ async function redirectOf(p: Promise<void>): Promise<string> {
 }
 
 async function actionCases() {
-  // Every error outcome bounces back to /signup WITH the door.
-  for (const error of ERRORS) {
+  // Errors that never looked the address up bounce back to /signup WITH the door.
+  for (const error of ["invalid", "rate_limited"] as const) {
     for (const door of DOORS) {
       const w = world({ ok: false, error });
       const url = await redirectOf(emailSignupAction(form(door), { locale: "en", ip: "203.0.113.1" }, w.deps));
@@ -110,9 +101,9 @@ async function actionCases() {
   }
   // The hidden field is re-parsed server-side: junk/absent → reception, no param.
   for (const raw of [undefined, "", "admin", "sales<script>", "reception"]) {
-    const w = world({ ok: false, error: "exists" });
+    const w = world({ ok: false, error: "invalid" });
     const url = await redirectOf(emailSignupAction(form(raw), { locale: "he", ip: "203.0.113.2" }, w.deps));
-    assert.equal(url, "/he/signup?error=exists", `door ${JSON.stringify(raw)} → no door param`);
+    assert.equal(url, "/he/signup?error=invalid", `door ${JSON.stringify(raw)} → no door param`);
     assert.equal(w.seen[0].door, "reception");
   }
   // " SALES " from the form → sales.
@@ -120,23 +111,12 @@ async function actionCases() {
     const w = world({ ok: false, error: "invalid" });
     assert.equal(await redirectOf(emailSignupAction(form(" SALES "), { locale: "fr", ip: "203.0.113.3" }, w.deps)), "/fr/signup?error=invalid&door=sales");
   }
-  // Success: the sign-in's own redirect (/verify-email) propagates untouched.
-  {
-    const w = world({ ok: true, email: "new@example.com", userId: "u1" });
-    assert.equal(await redirectOf(emailSignupAction(form("connect"), { locale: "fr", ip: "203.0.113.4" }, w.deps)), "/verify-email");
+  // Neutral sign-up: a created account and an existing one (password or
+  // Google) take the same check-inbox redirect; the door is stored, not shown.
+  for (const outcome of [{ ok: true, email: "new@example.com", userId: "u1" }, { ok: false, error: "exists" }, { ok: false, error: "exists_google" }] as SignupOutcome[]) {
+    const w = world(outcome);
+    assert.equal(await redirectOf(emailSignupAction(form("connect"), { locale: "fr", ip: "203.0.113.4" }, w.deps)), "/fr/verify-email?email=new%40example.com");
     assert.equal(w.seen[0].door, "connect");
-  }
-  // A sign-in auth error after creation → /login?error=<type> (unchanged; the
-  // door is already stored on the account).
-  {
-    const w = world({ ok: true, email: "new@example.com", userId: "u1" }, new MockAuthError("CredentialsSignin"));
-    assert.equal(await redirectOf(emailSignupAction(form("sales"), { locale: "fr", ip: "203.0.113.5" }, w.deps)), "/login?error=CredentialsSignin");
-  }
-  // Any other error is rethrown as is.
-  {
-    const boom = new TypeError("mock failure");
-    const w = world({ ok: true, email: "new@example.com", userId: "u1" }, boom);
-    await assert.rejects(emailSignupAction(form("sales"), { locale: "fr", ip: "203.0.113.6" }, w.deps), (e) => e === boom);
   }
   console.log("sign-up redirects: every error keeps the door passed");
 }
