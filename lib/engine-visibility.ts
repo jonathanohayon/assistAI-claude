@@ -7,6 +7,10 @@
 /** Events whose name or message reveals the engine or supplier. */
 export const ADMIN_ONLY_EVENTS = new Set([
   "realtime_provider", // "Realtime provider: xai"
+  "realtime_provider_refused", // "Realtime provider xai refused: status 429…" + metadata.provider
+  "realtime_provider_fallback", // "…xai refused… retries once on openai" + metadata { from, to }
+  "realtime_provider_fallback_failed", // "The fallback from xai to openai…" + metadata { from, to }
+  "provider_refusal_message_played", // "Provider xai refused: …" + metadata.provider
   "provider_key_missing",
   "provider_language_warning",
   "config_loaded", // "Config chargée : <model> / <voice>"

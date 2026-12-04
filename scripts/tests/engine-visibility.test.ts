@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 
+import { eventRowsForBrowser } from "../../lib/event-display";
 import { eventsForViewer, stripEngineFromMetadata } from "../../lib/engine-visibility";
 
 const rows = [
@@ -40,6 +41,27 @@ const json = JSON.stringify(tenant);
 for (const s of ["grok", "xai", "gemini", "openai", "gpt-realtime"]) {
   assert.equal(json.toLowerCase().includes(s), false, `tenant payload must not contain "${s}"`);
 }
+
+// Provider refusal / fallback events (worker #67 / #70), through the exact
+// composition GET /api/dashboard/events returns:
+// eventRowsForBrowser(eventsForViewer(rows, viewerIsAdmin)). Mock rows.
+const refusalRows = [
+  { id: "r0", level: "info", source: "agent", event: "call_started", message: "Session démarrée", metadata: { roomName: "room-mock" }, createdAt: new Date("2026-12-04T10:00:00Z") },
+  { id: "r1", level: "error", source: "agent", event: "realtime_provider_refused", message: "Realtime provider xai refused: status 429, code rate_limit, reason rate_limited", metadata: { provider: "xai", status: 429, code: "rate_limit", reason: "rate_limited" }, createdAt: new Date("2026-12-04T10:00:01Z") },
+  { id: "r2", level: "warn", source: "agent", event: "realtime_provider_fallback", message: "Realtime provider xai refused before the agent spoke (rate_limited): the call retries once on openai", metadata: { from: "xai", to: "openai", reason: "rate_limited" }, createdAt: new Date("2026-12-04T10:00:02Z") },
+  { id: "r3", level: "error", source: "agent", event: "realtime_provider_fallback_failed", message: "The fallback from gemini to grok could not be built: the caller hears the refusal message", metadata: { from: "gemini", to: "xai", reason: "unknown" }, createdAt: new Date("2026-12-04T10:00:03Z") },
+  { id: "r4", level: "info", source: "agent", event: "provider_refusal_message_played", message: "Provider openai refused: busy line message, then the line closed", metadata: { provider: "openai", language: "fr", variant: "busy" }, createdAt: new Date("2026-12-04T10:00:04Z") },
+];
+const REFUSAL_EVENTS = ["realtime_provider_refused", "realtime_provider_fallback", "realtime_provider_fallback_failed", "provider_refusal_message_played"];
+const asTenant = eventRowsForBrowser(eventsForViewer(refusalRows, false));
+assert.deepEqual(asTenant.map((r) => r.event), ["call_started"], "a tenant receives none of the refusal / fallback events");
+const tenantJson = JSON.stringify(asTenant).toLowerCase();
+for (const s of ["xai", "openai", "gemini", "grok"]) {
+  assert.equal(tenantJson.includes(s), false, `tenant refusal payload must not contain "${s}"`);
+}
+const asAdmin = eventRowsForBrowser(eventsForViewer(refusalRows, true));
+assert.deepEqual(asAdmin.map((r) => r.event), ["call_started", ...REFUSAL_EVENTS], "an admin still receives them");
+assert.match(JSON.stringify(asAdmin), /retries once on openai/);
 
 // robust to odd metadata
 assert.equal(stripEngineFromMetadata(null), null);
