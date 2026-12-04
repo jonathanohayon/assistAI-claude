@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { currentCompanySheet } from "@/lib/knowledge/store";
@@ -24,6 +25,7 @@ import { logEvent } from "@/lib/logger";
 async function scope(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  if ("unverified" in r) return { error: unverifiedRefusal() };
   if ("forbidden" in r) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   return { userId: r.userId };
 }

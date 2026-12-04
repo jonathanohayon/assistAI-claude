@@ -66,8 +66,8 @@ export async function captureLegacy(): Promise<Record<string, Json>> {
   const out: Record<string, Json> = {};
 
   for (const c of LEGACY_CASES) {
-    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at)
-      VALUES (${c.user}, ${c.email}, 'x', ${c.displayName}, ${c.userLocale}, 'trialing', 'essential', now() + interval '1 day')`);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, locale, subscription_status, subscription_plan, trial_ends_at, email_verified)
+      VALUES (${c.user}, ${c.email}, 'x', ${c.displayName}, ${c.userLocale}, 'trialing', 'essential', now() + interval '1 day', true)`);
     g.__campgateSession = { user: { id: c.user } };
     const mark = { hyp: hypRequests.length, mail: (g.__sentEmails ?? []).length };
 

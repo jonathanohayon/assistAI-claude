@@ -265,6 +265,26 @@ async function main() {
   }
   assert.deepEqual(Object.keys(settingsOf("fr")), Object.keys(settingsOf("en")), "fr and en have the same sections");
   console.log("✓ sources: no password in state/log/storage, no env, no hash column, session's account only, noindex, copy rules");
+
+  // ── 9. No class shared with a public section (V8 shipped `.vx-settings`, the
+  // class /fonctionnement's SettingsSection already used: its grid got the
+  // account page's gap + 56rem max-width in prod). The account page's classes
+  // are its own, and every class it styles is used by no public component.
+  {
+    const read = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8");
+    const accountClasses = (src: string) => new Set([...src.matchAll(/className="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)).filter((c) => c.startsWith("vx-acct-settings")));
+    const mine = accountClasses(read("components/vox/AccountSettings.tsx"));
+    assert.ok(mine.has("vx-acct-settings"), "the settings page's root class is its own");
+    const publicSrc = read("components/vox/sections.tsx");
+    const collide = (pub: string, own: Set<string>) => [...own].filter((c) => new RegExp(`["\\s]${c}["\\s]`).test(pub));
+    assert.deepEqual(collide(publicSrc, mine), [], "no account-settings class in a public section");
+    const css = read("app/vox-site/vox.css");
+    assert.doesNotMatch(css, /\.vx-settings\s*\{/, "no bare .vx-settings rule (the public section's class)");
+    // Mutants: the old shared root class is caught both ways.
+    assert.ok(/\.vx-settings\s*\{/.test(css.replace(".vx-acct-settings {", ".vx-settings {")), "mutant: a bare .vx-settings rule is seen");
+    assert.deepEqual(collide('<div className="vx-grid vx-acct-settings">', mine), ["vx-acct-settings"], "mutant: a shared class is seen");
+    console.log("✓ classes: the account settings page shares no class with a public section");
+  }
 }
 
 main().catch((e) => {

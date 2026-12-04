@@ -34,6 +34,9 @@ const MAP: Record<string, string> = {
   "@/lib/logger": fx("mock-logger.ts"),
   "@/lib/order-create": fx("mock-order-create.ts"),
   "@/lib/plan-pricing-storage": fx("mock-plan-pricing-storage.ts"),
+  // The verified gate's read (lib/api/verified-gate.ts): every mock account
+  // here is verified, and the lookup stays out of the recorded calls.
+  "@/lib/api/verified-lookup": fx("mock-verified-lookup.ts"),
 };
 registerHooks({
   resolve(specifier, context, next) {

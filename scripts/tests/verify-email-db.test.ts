@@ -1,7 +1,8 @@
-// POST /api/auth/verify-email with its real wiring (lib/verification-limits/
+// POST /api/auth/verify-code (neutral sign-up) with its real wiring (lib/verification-limits/
 // deps.ts verifyDeps) against a THROWAWAY Postgres: real limiter (row lock
 // under concurrency), real users / email_verifications rows, real bcrypt.
-// Only the event logger is replaced (to inspect it); accounts are created
+// Only the event logger and the session start are replaced (to inspect
+// them; the real one-time token is in neutral-signup-db.test.ts); accounts are created
 // through the real signup action with a fake sender that keeps the code, so
 // nothing is ever sent. Skipped in a plain `npm test`. Run with:
 //   bash scripts/verify-email-db.sh
@@ -20,13 +21,22 @@ const host = new URL(url).hostname;
 if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
 process.env.DATABASE_URL = url;
 for (const k of Object.keys(process.env)) if (/^(RESEND|EMAIL_FROM)/i.test(k)) delete process.env[k];
+process.env.AUTH_SECRET = "mock-auth-secret-verify-email-db";
 
 async function main() {
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
   const { signupDeps, verifyDeps } = await import("../../lib/verification-limits/deps");
   const { signupWithEmail } = await import("../../lib/verification-limits/signup");
-  const { handleVerifyEmail } = await import("../../lib/verification-limits/verify");
+  const { handleVerifyCode } = await import("../../lib/verification-limits/verify");
+  const { CODE_LENGTH, CODE_TTL_MINUTES, MAX_ATTEMPTS, codeCompare } = await import("../../lib/verify-code");
+  // Count every bcrypt compare (the verify path's timing contract: exactly one).
+  const realCompare = codeCompare.compare;
+  let compares = 0;
+  codeCompare.compare = async (a, b) => {
+    compares++;
+    return realCompare(a, b);
+  };
   const P = await import("../../lib/verification-limits/policy");
   type LogEvent = import("../../lib/logger").LogEvent;
 
@@ -43,30 +53,52 @@ async function main() {
       codes.set(to, code);
       return { ok: true };
     },
+    sendOwnerNotice: async () => ({ ok: true }),
+    alert: async () => {},
     log: async () => {},
   };
-  const deps = { ...verifyDeps, log: async (ev: LogEvent) => void logs.push(ev) };
+  const sessions: string[] = [];
+  const deps = {
+    ...verifyDeps,
+    issueSetup: async (userId: string) => {
+      sessions.push(userId);
+      return `mock-setup-${userId}`;
+    },
+    log: async (ev: LogEvent) => void logs.push(ev),
+  };
   const resetLimits = async () => {
     await db.execute(sql`DELETE FROM app_settings WHERE key LIKE 'rate_limit:%'`);
   };
   const verify = (email: string, code: string, ip = "203.0.113.10") =>
-    handleVerifyEmail({ body: { email, code }, headers: new Headers({ "x-real-ip": ip }) }, deps);
+    handleVerifyCode({ body: { email, code }, headers: new Headers({ "x-real-ip": ip }) }, deps);
   const bytes = (r: { status: number; body: unknown; retryAfterSec?: number }) =>
     JSON.stringify([r.status, r.body, r.retryAfterSec ?? null]);
-  const wrongFor = (code: string) => (code === "0000" ? "0001" : "0000");
+  const wrongFor = (code: string) => (code === "000000" ? "000001" : "000000");
+  const idOf = async (email: string) => String((await rows(sql`SELECT id FROM users WHERE email = ${email}`))[0].id);
   const isVerified = async (email: string) =>
     (await rows(sql`SELECT email_verified FROM users WHERE email = ${email}`))[0].email_verified === true;
 
   // Mock accounts, created through the real signup action.
-  const addrs = ["unverified@example.com", "verified@example.com", "expired@example.com", "nocode@example.com", "timing@example.com"];
+  const addrs = ["unverified@example.com", "verified@example.com", "expired@example.com", "nocode@example.com", "timing@example.com", "void@example.com"];
   for (const [i, a] of addrs.entries()) {
     await resetLimits();
-    const s = await signupWithEmail({ email: a, password: "longenough", locale: "en", ip: `198.51.100.${i + 1}` }, signupD);
+    const s = await signupWithEmail({ email: a, locale: "en", ip: `198.51.100.${i + 1}` }, signupD);
     assert.equal(s.ok, true, a);
+    assert.match(codes.get(a)!, new RegExp(`^\\d{${CODE_LENGTH}}$`), `${a}: a ${CODE_LENGTH}-digit code`);
   }
+  assert.equal(CODE_LENGTH, 6);
+  // The TTL: expires_at = created_at + CODE_TTL_MINUTES, on the database clock.
+  for (const r of await rows(sql`SELECT extract(epoch from (expires_at - created_at))::int AS ttl FROM email_verifications`)) {
+    assert.equal(Number(r.ttl), CODE_TTL_MINUTES * 60);
+  }
+  assert.equal(CODE_TTL_MINUTES, 15);
   await resetLimits();
-  assert.equal(bytes(await verify("verified@example.com", codes.get("verified@example.com")!)), JSON.stringify([200, { ok: true }, null]));
-  assert.ok(await isVerified("verified@example.com"));
+  const vid = await idOf("verified@example.com");
+  assert.equal(bytes(await verify("verified@example.com", codes.get("verified@example.com")!)), JSON.stringify([200, { ok: true, setup: `mock-setup-${vid}` }, null]));
+  assert.equal(await isVerified("verified@example.com"), false, "the code does not verify (the password step does)");
+  await db.execute(sql`UPDATE users SET email_verified = true WHERE email = 'verified@example.com'`);
+  assert.deepEqual(sessions, [await idOf("verified@example.com")]);
+  sessions.length = 0;
   await db.execute(sql`UPDATE email_verifications SET expires_at = now() - interval '1 minute'
     WHERE user_id = (SELECT id FROM users WHERE email = 'expired@example.com')`);
   await db.execute(sql`UPDATE email_verifications SET consumed_at = now()
@@ -76,32 +108,71 @@ async function main() {
   await resetLimits();
   const invalid = JSON.stringify([400, { ok: false, error: "invalid_code" }, null]);
   const neutral: Array<[string, string, string]> = [
-    ["unknown address", "nobody@example.com", "1234"],
+    ["unknown address", "nobody@example.com", "123456"],
+    ["existing VERIFIED, its own latest code", "verified@example.com", codes.get("verified@example.com")!],
+    ["malformed code", "unverified@example.com", "12a456"],
+    ["no address", "", "123456"],
     ["existing unverified, wrong code", "unverified@example.com", wrongFor(codes.get("unverified@example.com")!)],
     ["existing verified, wrong code", "verified@example.com", wrongFor(codes.get("verified@example.com")!)],
     ["existing unverified, expired code", "expired@example.com", codes.get("expired@example.com")!],
     ["existing unverified, no active code", "nocode@example.com", codes.get("nocode@example.com")!],
   ];
   for (const [label, email, code] of neutral) {
+    compares = 0;
     assert.equal(bytes(await verify(email, code, `192.0.2.${neutral.findIndex((n) => n[0] === label) + 1}`)), invalid, label);
+    assert.equal(compares, 1, `${label}: exactly one bcrypt compare`);
   }
+  assert.deepEqual(sessions, [], "no session from any failure");
   assert.equal(await isVerified("expired@example.com"), false);
   assert.equal(await isVerified("nocode@example.com"), false);
   console.log("neutral answers identical on a real database");
 
-  // ── Success ───────────────────────────────────────────────────────────────
+  // ── Success: only the unverified account the code was issued for ────────
   await resetLimits();
+  // Another account's code never opens this one.
+  assert.equal(bytes(await verify("unverified@example.com", codes.get("timing@example.com")!)), invalid);
+  compares = 0;
   const ok = await verify("unverified@example.com", codes.get("unverified@example.com")!);
-  assert.equal(bytes(ok), JSON.stringify([200, { ok: true }, null]));
-  assert.ok(await isVerified("unverified@example.com"));
-  // Resubmitting the same code, and the latest code of an already verified account → same success.
-  assert.equal(bytes(await verify("unverified@example.com", codes.get("unverified@example.com")!)), bytes(ok));
-  assert.equal(bytes(await verify("verified@example.com", codes.get("verified@example.com")!)), bytes(ok));
-  // An already verified account's latest code stops matching once it is past its TTL.
-  await db.execute(sql`UPDATE email_verifications SET expires_at = now() - interval '1 minute'
-    WHERE user_id = (SELECT id FROM users WHERE email = 'verified@example.com')`);
-  assert.equal(bytes(await verify("verified@example.com", codes.get("verified@example.com")!)), invalid);
-  console.log("success unchanged; already verified + correct code → success");
+  const uid = await idOf("unverified@example.com");
+  assert.equal(bytes(ok), JSON.stringify([200, { ok: true, setup: `mock-setup-${uid}` }, null]));
+  assert.equal(compares, 1);
+  assert.equal(await isVerified("unverified@example.com"), false, "still unverified: the password step verifies");
+  assert.deepEqual(sessions, [uid], "a setup for that account only");
+  // Resubmitting the same code: consumed → invalid_code, no second setup.
+  assert.equal(bytes(await verify("unverified@example.com", codes.get("unverified@example.com")!)), invalid);
+  assert.equal(sessions.length, 1);
+  console.log("success: the right code → a setup for its own unverified account only (no verification, no session); an already verified account → invalid_code");
+
+  // ── 5 wrong tries VOID the code ───────────────────────────────────────────
+  await resetLimits();
+  const voidCode = codes.get("void@example.com")!;
+  for (let i = 0; i < MAX_ATTEMPTS; i++) {
+    compares = 0;
+    assert.equal(bytes(await verify("void@example.com", wrongFor(voidCode), `192.0.2.${60 + i}`)), invalid);
+    assert.equal(compares, 1);
+  }
+  const [vrow] = await rows(sql`SELECT attempts, consumed_at FROM email_verifications
+    WHERE user_id = (SELECT id FROM users WHERE email = 'void@example.com') ORDER BY created_at DESC LIMIT 1`);
+  assert.equal(Number(vrow.attempts), MAX_ATTEMPTS);
+  assert.ok(vrow.consumed_at, "the 5th wrong try voids the code");
+  compares = 0;
+  assert.equal(bytes(await verify("void@example.com", voidCode, "192.0.2.70")), invalid, "even the right code, once voided");
+  assert.equal(compares, 1);
+  assert.equal(await isVerified("void@example.com"), false);
+  console.log("5 wrong tries void the code (the right one is refused after)");
+
+  // ── Concurrent guesses on one code: never more than MAX_ATTEMPTS compares on it ─
+  await resetLimits();
+  const fresh = await signupWithEmail({ email: "race-code@example.com", locale: "en", ip: "198.51.100.90" }, signupD);
+  assert.equal(fresh.ok, true);
+  await resetLimits();
+  const raceCode = codes.get("race-code@example.com")!;
+  await Promise.all(Array.from({ length: 10 }, (_, i) => verify("race-code@example.com", wrongFor(raceCode), `192.0.2.${100 + i}`)));
+  const [rrow] = await rows(sql`SELECT attempts, consumed_at FROM email_verifications
+    WHERE user_id = (SELECT id FROM users WHERE email = 'race-code@example.com') ORDER BY created_at DESC LIMIT 1`);
+  assert.equal(Number(rrow.attempts), MAX_ATTEMPTS, "10 parallel wrong tries reserve exactly 5");
+  assert.ok(rrow.consumed_at);
+  console.log("concurrent wrong tries: exactly 5 reserved, the code voided");
 
   // ── Real limiter: per address, per IP, global, concurrency ────────────────
   await resetLimits();
@@ -109,18 +180,18 @@ async function main() {
   const isLimited = (r: { status: number; body: unknown; retryAfterSec?: number }) =>
     JSON.stringify([r.status, r.body]) === LIMITED && (r.retryAfterSec ?? 0) > 0;
   // 30 parallel tries on one address from 30 IPs → exactly 10 pass the limits.
-  let par = await Promise.all(Array.from({ length: 30 }, (_, i) => verify("nobody@example.com", "1111", `192.0.2.${i + 1}`)));
+  let par = await Promise.all(Array.from({ length: 30 }, (_, i) => verify("nobody@example.com", "111111", `192.0.2.${i + 1}`)));
   assert.equal(par.filter((r) => bytes(r) === invalid).length, P.VERIFY_PER_ADDRESS_PER_HOUR);
   assert.equal(par.filter(isLimited).length, 30 - P.VERIFY_PER_ADDRESS_PER_HOUR);
   // An existing address gets the same 429 once over the limit.
   await resetLimits();
-  for (let i = 0; i < P.VERIFY_PER_ADDRESS_PER_HOUR; i++) await verify("timing@example.com", "1111", `192.0.2.${i + 1}`);
+  for (let i = 0; i < P.VERIFY_PER_ADDRESS_PER_HOUR; i++) await verify("timing@example.com", "111111", `192.0.2.${i + 1}`);
   const overExisting = await verify("timing@example.com", codes.get("timing@example.com")!, "192.0.2.150");
   assert.ok(isLimited(overExisting));
   assert.equal(await isVerified("timing@example.com"), false, "the right code is refused once over the limit");
   // 30 parallel tries from one IP on 30 addresses → exactly 10 pass the limits.
   await resetLimits();
-  par = await Promise.all(Array.from({ length: 30 }, (_, i) => verify(`burst-${i}@example.com`, "1111", "198.51.100.77")));
+  par = await Promise.all(Array.from({ length: 30 }, (_, i) => verify(`burst-${i}@example.com`, "111111", "198.51.100.77")));
   assert.equal(par.filter((r) => bytes(r) === invalid).length, P.VERIFY_PER_IP_PER_HOUR);
   assert.equal(par.filter(isLimited).length, 30 - P.VERIFY_PER_IP_PER_HOUR);
   // Global ceiling: fresh IP, fresh address → refused.
@@ -129,12 +200,12 @@ async function main() {
     INSERT INTO app_settings (key, value, updated_at)
     VALUES (${`rate_limit:${P.VERIFY_GLOBAL_BUCKET}`}, ${JSON.stringify({ all: Array(P.VERIFY_GLOBAL_PER_HOUR).fill(Date.now()) })}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
-  assert.ok(isLimited(await verify("fresh@example.com", "1111", "203.0.113.200")));
+  assert.ok(isLimited(await verify("fresh@example.com", "111111", "203.0.113.200")));
   console.log("real limiter: per address, per IP (concurrent), global");
 
   // ── No address or IP in clear in limiter rows or logs ─────────────────────
   await resetLimits();
-  for (const a of addrs) await verify(a, "1111", "203.0.113.55");
+  for (const a of addrs) await verify(a, "111111", "203.0.113.55");
   const stored = await rows(sql`SELECT key, value FROM app_settings WHERE key LIKE 'rate_limit:verif_verify%'`);
   assert.equal(stored.length, 3);
   for (const s of stored) assert.doesNotMatch(String(s.value), /@|example|203\.0\.113|198\.51\.100|192\.0\.2/, String(s.key));
@@ -148,7 +219,7 @@ async function main() {
     for (let i = 0; i < 7; i++) {
       await resetLimits();
       const t0 = performance.now();
-      await verify(email, "1111", "203.0.113.66");
+      await verify(email, "111111", "203.0.113.66");
       ts.push(performance.now() - t0);
     }
     return ts.sort((a, b) => a - b)[3];
@@ -159,7 +230,7 @@ async function main() {
   console.log(`median ms: unknown ${tUnknown.toFixed(1)}, existing ${tExisting.toFixed(1)}`);
   assert.ok(tUnknown > 0.5 * tExisting && tUnknown < 2 * tExisting, "no obvious timing gap");
 
-  console.log("ALL VERIFY-EMAIL-DB TESTS PASSED");
+  console.log("ALL VERIFY-EMAIL-DB (verify-code) TESTS PASSED");
   process.exit(0);
 }
 

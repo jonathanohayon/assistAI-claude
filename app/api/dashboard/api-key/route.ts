@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { verifiedWriteGate } from "@/lib/api/auth-guards";
 import { generateApiKey, getApiKeyMeta, revokeApiKey } from "@/lib/api-keys";
 import { logEvent } from "@/lib/logger";
 
@@ -22,6 +23,9 @@ export async function POST() {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Verified e-mail before any write (lib/api/verified-gate.ts).
+  const unverified = await verifiedWriteGate();
+  if (unverified) return unverified;
   const { key, prefix, createdAt } = await generateApiKey(session.user.id);
   await logEvent({
     source: "auth",
@@ -38,6 +42,9 @@ export async function DELETE() {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Verified e-mail before any write (lib/api/verified-gate.ts).
+  const unverified = await verifiedWriteGate();
+  if (unverified) return unverified;
   await revokeApiKey(session.user.id);
   await logEvent({
     source: "auth",

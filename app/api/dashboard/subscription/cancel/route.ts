@@ -13,8 +13,8 @@ import { logEvent } from "@/lib/logger";
 // auto et on marque la date d'annulation — l'accès reste jusqu'à paidUntil,
 // après quoi le cron billing repassera le compte en 'expired'. Modèle pro
 // standard "cancel at period end".
-export async function POST() {
-  const guard = await requireSession();
+export async function POST(req: Request) {
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   const [me] = await db

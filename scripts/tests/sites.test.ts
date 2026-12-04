@@ -198,6 +198,7 @@ const SITE4_SITE_READERS = new Set([
   "lib/connectors/page.ts", // the legacy card and canAdd follow the account's site
   "app/api/dashboard/tools/route.ts", // the account-level agent is not offered on reception once vox is live
   "app/api/dashboard/tools/client-agent/test/route.ts", // likewise its test
+  "lib/minutes-admin-alerts-deps.ts", // #534: the minutes admin alert covers vox accounts only (users.site = 'vox')
 ]);
 // SITE_HOSTS: lib/site-resolve.ts; SITE11 (VP rule 9) adds the narrowing's
 // single reader (a site live but absent from SITE_HOSTS is not live, in a

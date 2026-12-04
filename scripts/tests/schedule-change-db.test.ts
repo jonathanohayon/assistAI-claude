@@ -139,10 +139,10 @@ async function main() {
     await exec(sql`DELETE FROM events`);
     await exec(sql`DELETE FROM users`);
     await exec(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_period, paid_until,
-        scheduled_plan, scheduled_plan_period, scheduled_plan_at) VALUES
-      (${PREMIUM}, 'premium@example.test', 'x', 'user', 'premium', 'monthly', ${PAID_UNTIL}, 'global', 'monthly', ${PRIOR_AT}),
-      (${GLOBAL}, 'global@example.test', 'x', 'user', 'global', 'annual', ${PAID_UNTIL}, NULL, NULL, NULL),
-      (${LEGACY}, 'legacy@example.test', 'x', 'user', 'whatsapp', 'monthly', ${PAID_UNTIL}, 'whatsapp', 'monthly', ${PRIOR_AT})`);
+        scheduled_plan, scheduled_plan_period, scheduled_plan_at, email_verified) VALUES
+      (${PREMIUM}, 'premium@example.test', 'x', 'user', 'premium', 'monthly', ${PAID_UNTIL}, 'global', 'monthly', ${PRIOR_AT}, true),
+      (${GLOBAL}, 'global@example.test', 'x', 'user', 'global', 'annual', ${PAID_UNTIL}, NULL, NULL, NULL, true),
+      (${LEGACY}, 'legacy@example.test', 'x', 'user', 'whatsapp', 'monthly', ${PAID_UNTIL}, 'whatsapp', 'monthly', ${PRIOR_AT}, true)`);
   }
 
   const state = async () =>

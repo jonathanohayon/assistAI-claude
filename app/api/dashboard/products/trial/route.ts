@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { isProduct } from "@/lib/product-trials";
 import { startProductTrial } from "@/lib/product-trials-start";
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const r = await resolveTargetUserId(req);
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const parsed = await parseJsonBody<{ product?: unknown }>(req);

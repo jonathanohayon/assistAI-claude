@@ -23,8 +23,8 @@ export const dynamic = "force-dynamic";
 //   }
 //   401 { error: "unauthorized" }   no session (or an ended one)
 //   404 { error: "not_found" }      the session's account no longer exists
-export async function GET() {
-  const guard = await requireSession();
+export async function GET(req: Request) {
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   const [u] = await db

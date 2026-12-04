@@ -69,14 +69,19 @@ async function main() {
     (${VERIFIED}, 'owner@example.com', ${hashP}, 'user', true)`);
 
   // ── 1. Unverified account with password P + Google login ───────────────
-  assert.ok(await login("victim@example.com", P), "before the link, P works (precondition)");
+  // #536: an UNVERIFIED account never signs in with a password, P included.
+  assert.equal(await login("victim@example.com", P), null, "before the link, P is refused (unverified)");
+  assert.ok(await bcrypt.compare(P, String((await userRow("victim@example.com")).password_hash)), "precondition: the row holds P");
   const before = await userRow("victim@example.com");
   assert.equal(await googleSignIn({ account: google, profile: profile("victim@example.com") }, store()), true, "Google login signs in");
   const after = await userRow("victim@example.com");
   assert.equal(after.email_verified, true, "verified");
   assert.equal(after.password_hash, "", "password hash cleared (no-password sentinel)");
-  const rest = (r: Row) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "password_hash" && k !== "email_verified"));
-  assert.deepEqual(rest(after), rest(before), "nothing else in the row changed");
+  // #536: the link IS the verification: the row is reset to its sign-up seed
+  // (proven in neutral-signup-db); its identity is untouched.
+  const ident = (r: Row) => [r.id, r.email, r.site, r.locale, r.door, String(r.created_at)];
+  assert.deepEqual(ident(after), ident(before), "id / email / site / locale / door / created_at unchanged");
+  assert.equal(after.subscription_status, "trialing");
   assert.equal(await login("victim@example.com", P), null, "credentials sign-in with P refused");
   const [ev] = await rows(sql`SELECT * FROM events WHERE event = 'google_link_cleared_password'`);
   assert.ok(ev, "event logged");
@@ -153,33 +158,41 @@ async function main() {
   console.log("ok: sign-up intent on an existing account → exists, nothing changed");
 
   // ── 5. Reverse path: password sign-up on an existing account ──────────
-  const signupD = { ...signupDeps, send: async () => ({ ok: true as const }), log: async () => {} };
+  const notices: Array<{ to: string; googleOnly: boolean }> = [];
+  const signupD = {
+    ...signupDeps,
+    send: async () => ({ ok: true as const }),
+    sendOwnerNotice: async (to: string, _l: string | null, _s: string, googleOnly: boolean) => (notices.push({ to, googleOnly }), { ok: true as const }),
+    alert: async () => {},
+    log: async () => {},
+  };
   const cases = [
-    ["owner@example.com", "exists"], // password account
-    ["newcomer@example.com", "exists_google"], // Google-created
-    ["victim@example.com", "exists"], // Google-linked, password set later from settings
+    ["owner@example.com", false], // password account
+    ["newcomer@example.com", true], // Google-created
+    ["victim@example.com", false], // Google-linked, password set later from settings
   ] as const;
   let ip = 10;
-  for (const [email, code] of cases) {
+  for (const [email, googleOnly] of cases) {
     const r = await userRow(email);
     const n = (await rows(sql`SELECT count(*)::int AS n FROM users`))[0].n;
-    const out = await signupWithEmail({ email: email.toUpperCase(), password: "takeover-pass-1", locale: "en", ip: `198.51.100.${ip++}` }, signupD);
-    assert.deepEqual(out, { ok: false, error: code }, `${email}: refused`);
+    const out = await signupWithEmail({ email: email.toUpperCase(), locale: "en", ip: `198.51.100.${ip++}` }, signupD);
+    assert.deepEqual(out, { ok: true, next: "check_inbox", email }, `${email}: the neutral answer`);
+    assert.deepEqual(notices.at(-1), { to: email, googleOnly }, `${email}: the owner notice${googleOnly ? " (Google wording)" : ""}`);
     assert.deepEqual(await userRow(email), r, `${email}: row unchanged`);
     assert.equal((await rows(sql`SELECT count(*)::int AS n FROM users`))[0].n, n, "no second account");
   }
-  // A Google-linked account whose password was cleared (sentinel "") is "exists_google".
+  // A Google-linked account whose password was cleared (sentinel ""): the neutral answer, Google wording.
   await db.execute(sql`UPDATE users SET password_hash = '' WHERE id = ${UNVERIFIED}`);
-  const out = await signupWithEmail({ email: "victim@example.com", password: "takeover-pass-1", locale: "en", ip: "198.51.100.99" }, signupD);
-  assert.deepEqual(out, { ok: false, error: "exists_google" });
+  const out = await signupWithEmail({ email: "victim@example.com", locale: "en", ip: "198.51.100.99" }, signupD);
+  assert.deepEqual(out, { ok: true, next: "check_inbox", email: "victim@example.com" });
   assert.equal((await userRow("victim@example.com")).password_hash, "", "cleared hash not overwritten by a sign-up");
   // Even a sign-up racing past the lookup cannot overwrite: the insert hits the unique email.
   await assert.rejects(
-    signupDeps.provision({ email: "victim@example.com", locale: "en", passwordHash: hashP, door: "reception", site: "reception" }),
+    signupDeps.provision({ email: "victim@example.com", locale: "en", door: "reception", site: "reception" }),
     "a direct insert on an existing email fails",
   );
   assert.equal((await userRow("victim@example.com")).password_hash, "", "still not overwritten");
-  console.log("ok: password sign-up on an existing account refused, nothing overwritten");
+  console.log("ok: password sign-up on an existing account: the neutral answer + the owner notice, nothing overwritten");
 
   // ── 6. Credentials sign-in on an empty hash never throws ──────────────
   await assert.doesNotReject(login("victim@example.com", P));

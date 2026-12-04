@@ -390,6 +390,7 @@
   }
 }
 
+/* [space: kit] */
 /* ── 4. Kit ──────────────────────────────────────────────────────────────── */
 @layer components {
   .vx-wrap {
@@ -778,6 +779,7 @@
     pointer-events: none;
   }
 
+  /* [space: public] */
   /* ── V4: the account pages (sign-in, sign-up, forgotten password, reset,
      verification). A white panel on paper with the panel's 3 px ultramarine
      top rule (C2 .panel), the kit's fields and buttons, one notice line.
@@ -799,6 +801,35 @@
   .vx-auth__form {
     display: grid;
     gap: 18px;
+  }
+  /* a text-styled button (the verification page's "resend"); the account
+     space has its own copy, .vx-acct-textaction (V6) */
+  .vx-textaction {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: var(--vx-weight-semibold);
+    text-decoration: underline;
+    text-decoration-thickness: var(--vx-underline-w);
+    text-underline-offset: var(--vx-underline-offset);
+    cursor: pointer;
+  }
+  .vx-textaction:disabled {
+    cursor: default;
+    color: var(--vx-on-surface-disabled);
+  }
+  /* The verification page's step heading (« Choisissez votre mot de passe »): the public auth
+     space's own class, with the account title's declarations (the space guard forbids sharing
+     .vx-account__title with a public page). */
+  .vx-auth__h2 {
+    margin: 0;
+    font-size: var(--vx-text-h3);
+    letter-spacing: var(--vx-track-h3);
+    line-height: var(--vx-lh-h3);
   }
   .vx-auth__wide {
     width: 100%;
@@ -858,6 +889,7 @@
     }
   }
 
+  /* [space: kit] */
   /* switch (C2 .switch: square track, round knob) */
   .vx-switch {
     display: inline-flex;
@@ -1425,6 +1457,7 @@
     margin-block-start: 8px;
   }
 
+  /* [space: public] */
   /* ── V2: public pages (C3 landing sections) ─────────────────────────────── */
   .vx-acts {
     display: flex;
@@ -2202,9 +2235,25 @@
     }
   }
 
+  /* [space: account] */
   /* ── V7: the customer space's sections + "Appels" (C2 .logs / .log /
      .turns structure, C3 tokens). Logical properties only. The figures are
      mono tabular and never break ("1,37 s"). */
+  /* The account's own copies of two public styles (the space rule: the
+     account names no public class): the figure frame (.vx-fig, V2) and the
+     password form's grid (.vx-auth__form, V4). */
+  .vx-acct-fig {
+    margin: 0;
+    border-block-start: var(--vx-border-heavy);
+    padding-block-start: 14px;
+  }
+  [data-ground="accent"] .vx-acct-fig {
+    border-block-start-color: var(--vx-on-accent);
+  }
+  .vx-acct-form {
+    display: grid;
+    gap: 18px;
+  }
   .vx-accnav {
     margin-block-end: 24px;
   }
@@ -2515,6 +2564,7 @@
     }
   }
 
+  /* [space: account] */
   /* ── V5: the customer space, "Mes agents" + one agent's settings ─────────
      C2 .app .agents / .agent / .panel, in C3 tokens. Logical properties only. */
   /* V9: the billing page, a column of the kit's panels, tables and notes. */
@@ -2716,6 +2766,7 @@
     }
   }
 
+  /* [space: account] */
   /* ── V6: the add-agent wizard (C3 §2 steps, C2 .panel) ──────────────────
      Reuses the panel, fields, buttons and V5's editor lines; only the step
      indicator and the claimed number are new. Logical properties only. */
@@ -2865,7 +2916,7 @@
     padding-block-start: 16px;
     border-block-start: var(--vx-border-hair);
   }
-  .vx-textaction {
+  .vx-acct-textaction {
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
@@ -2880,14 +2931,15 @@
     cursor: pointer;
   }
   /* red on paper 4.75 / on white 5.38 (sheet 1.4), weight 600 */
-  .vx-textaction--danger {
+.vx-acct-textaction--danger {
     color: var(--vx-danger);
   }
-  .vx-textaction:disabled {
+  .vx-acct-textaction:disabled {
     cursor: default;
     color: var(--vx-on-surface-disabled);
   }
 
+  /* [space: public] */
   /* ── J1: the promise landing (mockup F4). Static: complete without JS;
      J2 animates the data-vx-* hooks (motion honours reduced motion). New
      here (listed in the PR): .vx-line, .vx-phone*, .vx-photo*, .vx-bars,
@@ -3464,30 +3516,31 @@
     }
   }
 
+  /* [space: account] */
   /* ── V8: "/compte/parametres", the account's settings ───────────────────
      Tokens only (no literal size, weight, line-height or border): white
      panels, the kit's fields at the editor's width, 44 px language links.
      56rem / 34rem are layout max-widths (the V5 editor's), not type values. */
-  .vx-settings {
+  .vx-acct-settings {
     display: grid;
     gap: var(--vx-space-4);
     max-width: 56rem;
   }
-  .vx-settings .vx-panel {
+.vx-acct-settings .vx-panel {
     background: var(--vx-surface-raised);
   }
-  .vx-settings__stack {
+  .vx-acct-settings__stack {
     display: grid;
     gap: var(--vx-space-4);
   }
-  .vx-settings .vx-input {
+  .vx-acct-settings .vx-input {
     width: 100%;
     max-width: 34rem;
   }
-  .vx-settings__value {
+  .vx-acct-settings__value {
     overflow-wrap: anywhere;
   }
-  .vx-settings__langs {
+  .vx-acct-settings__langs {
     display: flex;
     flex-wrap: wrap;
     gap: 0 var(--vx-space-6);
@@ -3495,12 +3548,12 @@
     padding: 0;
     list-style: none;
   }
-  .vx-settings__langs .vx-lnk {
+  .vx-acct-settings__langs .vx-lnk {
     display: inline-flex;
     align-items: center;
     min-height: var(--vx-hit);
   }
-  .vx-settings__langs .vx-lnk[aria-current] {
+  .vx-acct-settings__langs .vx-lnk[aria-current] {
     text-decoration: none;
     color: var(--vx-on-surface);
   }

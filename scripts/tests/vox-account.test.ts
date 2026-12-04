@@ -302,7 +302,7 @@ async function main() {
       // Deleting sits apart: after the actions and the status line, in its own block, a red text action.
       const actions = on.slice(on.indexOf('class="vx-editor__actions"'), on.indexOf("</div>", on.indexOf('class="vx-editor__actions"')));
       assert.ok(!actions.includes(esc(A.agent.delete)), `${l}: Supprimer is not next to Enregistrer`);
-      assert.match(on, new RegExp(`<div class="vx-editor__danger"><button type="button" class="vx-textaction vx-textaction--danger" data-delete="true">${esc(A.agent.delete)}</button></div>`), `${l}: the red text action at the bottom`);
+      assert.match(on, new RegExp(`<div class="vx-editor__danger"><button type="button" class="vx-acct-textaction vx-acct-textaction--danger" data-delete="true">${esc(A.agent.delete)}</button></div>`), `${l}: the red text action at the bottom`);
       assert.ok(on.indexOf("vx-editor__danger") > on.indexOf('data-status="'), `${l}: below the status line`);
     }
     // First connector while the product is active: not deletable → no Supprimer.

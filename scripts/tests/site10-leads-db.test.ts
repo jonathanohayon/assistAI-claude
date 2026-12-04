@@ -58,6 +58,8 @@ if (Object.keys(process.env).some((k) => /HYP|^(LIVEKIT|TWILIO|RESEND|WHATSAPP|G
 }
 if (!(globalThis as { __site10Hooks?: boolean }).__site10Hooks) throw new Error("module hooks missing: run through scripts/site10-leads-db.sh");
 process.env.DATABASE_URL = url;
+// The sign-up code is keyed per address under AUTH_SECRET (lib/verification-limits/policy.ts).
+process.env.AUTH_SECRET ??= "mock-auth-secret-site10-leads-db";
 // Mock values only (fake masof id, example hosts).
 process.env.HYP_TERMINAL = "0000000001";
 process.env.HYP_PASSP = "mock-passp";
@@ -187,7 +189,8 @@ async function main() {
   process.env.CAMPAIGN_DISPATCH = "dry";
   const signed = await signupWithEmail(signupInput, leadsSignup);
   assert.equal(signed.ok, true, `leads sign-up (${JSON.stringify(signed)})`);
-  const LEADS = (signed as { userId: string }).userId;
+  assert.deepEqual(signed, { ok: true, next: "check_inbox", email: "owner@leads.example.com" });
+  const LEADS = String((await one(sql`SELECT id FROM users WHERE site = 'leads' AND email = 'owner@leads.example.com'`)).id);
   {
     const u = await one(sql`SELECT site, door, products, subscription_status, subscription_plan FROM users WHERE id = ${LEADS}`);
     assert.deepEqual(u, { site: "leads", door: "sales", products: { base: "sales", addons: [] }, subscription_status: "trialing", subscription_plan: "premium" });
@@ -208,14 +211,14 @@ async function main() {
     assert.deepEqual(await snapshot(), before, "onboarding: nothing bought, nothing written");
   }
   {
-    const r = await json(await R.leads.GET());
+    const r = await json(await R.leads.GET(new Request("http://test.local/api/dashboard/leads")));
     assert.equal(r.status, 200);
     assert.equal(r.body.dispatchMode, "dry");
     assert.deepEqual(r.body.sales, { state: "owned" }, "dry: the workspace is real (the page says aperçu from dispatchMode)");
     const nav = r.body.nav as { id: string; items: { id: string; href: string }[] }[];
     assert.deepEqual(nav.map((b) => [b.id, b.items.map((i) => i.id)]), [["products", ["sales"]], ["shared", ["billing", "settings"]]], "sales family only");
     as(RECEPTION_PREMIUM);
-    assert.deepEqual(await json(await R.leads.GET()), { status: 404, body: { error: "not_found" } }, "reception: no leads data");
+    assert.deepEqual(await json(await R.leads.GET(new Request("http://test.local/api/dashboard/leads"))), { status: 404, body: { error: "not_found" } }, "reception: no leads data");
     as(LEADS);
   }
   const agent = await json(await R.agents.POST(req("/api/dashboard/outbound-agents", { body: { name: "Leads agent" } })));

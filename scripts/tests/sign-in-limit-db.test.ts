@@ -59,7 +59,7 @@ async function pure() {
     const refunds: unknown[] = [];
     const deps: CredentialsAuthorizeDeps = {
       site: async () => "reception",
-      findUser: async () => (opts.user === undefined ? { id: "u1", email: OWNER_EMAIL, passwordHash: hashP } : opts.user),
+      findUser: async () => (opts.user === undefined ? { id: "u1", email: OWNER_EMAIL, passwordHash: hashP, emailVerified: true } : opts.user),
       compare: async (p, h) => {
         calls.push("compare");
         hashes.push(h);

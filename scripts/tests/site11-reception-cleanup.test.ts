@@ -333,11 +333,13 @@ async function main() {
             provisioned++;
             return { id: "00000000-0000-4000-8000-0000000b1199" };
           },
-          createCode: async () => ({ ok: true, code: "1234" }),
+          createCode: async () => ({ ok: true, code: "123456" }),
           send: async () => ({ ok: true }),
           log: async () => {},
+          defer: () => true,
+          senderReady: () => true,
         } as never;
-        const out = await signupMod.signupWithEmail({ email: "door@example.com", password: "mock-password-1", locale: "en", ip: "203.0.113.9", door }, deps);
+        const out = await signupMod.signupWithEmail({ email: "door@example.com", locale: "en", ip: "203.0.113.9", door }, deps);
         if (isMoved) {
           assert.deepEqual(out, { ok: false, error: "door_moved", redirect: `https://${host}.aitamara.example.com/en/signup?door=${door}` }, `${SITES_LIVE} e-mail sign-up door=${door}`);
           assert.equal(provisioned, 0, "no account on reception");
@@ -347,8 +349,6 @@ async function main() {
           await actionMod
             .emailSignupAction(fd, { locale: "en", ip: "203.0.113.9" }, {
               signup: async () => out as never,
-              signIn: async () => assert.fail("no sign-in"),
-              authErrorType: () => null,
               redirect: ((u: string) => {
                 to = u;
                 throw new Error("redirected");
@@ -359,7 +359,7 @@ async function main() {
         } else assert.notEqual((out as { error?: string }).error, "door_moved", `${SITES_LIVE} door=${door}: signs up here`);
         // The same door on the leads / vox site itself is never moved.
         const own = await signupMod.signupWithEmail(
-          { email: "own@example.com", password: "mock-password-1", locale: "en", ip: "203.0.113.9", door },
+          { email: "own@example.com", locale: "en", ip: "203.0.113.9", door },
           { ...(deps as object), site: async () => (door === "connect" ? "vox" : "leads") } as never,
         );
         assert.notEqual((own as { error?: string }).error, "door_moved");

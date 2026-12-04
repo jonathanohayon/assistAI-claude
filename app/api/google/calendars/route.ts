@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { getTenantGoogleClients } from "@/lib/google";
 
 // GET /api/google/calendars[?asUserId=<uuid>]
@@ -16,6 +17,7 @@ export async function GET(req: NextRequest) {
   if ("unauthorized" in scope) {
     return NextResponse.json({ ok: false, reason: "unauthorized" }, { status: 401 });
   }
+  if ("unverified" in scope) return unverifiedRefusal();
   if ("forbidden" in scope) {
     return NextResponse.json({ ok: false, reason: "forbidden" }, { status: 403 });
   }

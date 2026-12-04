@@ -218,7 +218,7 @@ export function CallLog({
           {t("empty.body")}
         </EmptyState>
       ) : (
-        <figure className="vx-fig vx-calls__figure">
+        <figure className="vx-acct-fig vx-calls__figure">
           <table className="vx-log" aria-label={t("list.label")}>
             <thead>
               <tr>
@@ -353,7 +353,7 @@ export function CallDetail({
               {t("detail.truncated", { shown: f.truncated.shown, total: f.truncated.total })}
             </p>
           ) : null}
-          <figure className="vx-fig vx-calls__figure">
+          <figure className="vx-acct-fig vx-calls__figure">
             <table className="vx-log vx-log--turns" aria-label={t("detail.turnsLabel")}>
               <thead>
                 <tr>

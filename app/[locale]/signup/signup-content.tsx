@@ -16,6 +16,9 @@ interface SignupContentProps {
   /** Title / subtitle / trial-line keys for the door (lib/signup-door-copy.ts),
    *  chosen server-side from the public offer. Absent = reception (today's). */
   copy?: SignupDoorCopy;
+  /** The Google button, its static line and the separator: only where the
+   *  site can run Google's round trip (siteAuthAvailable, on the server). */
+  googleOnThisSite: boolean;
   handleSignup: (formData: FormData) => Promise<void>;
   startGoogleSignup: (formData: FormData) => Promise<void>;
 }
@@ -54,15 +57,17 @@ export function SignupContent({
   error,
   door,
   copy = RECEPTION_SIGNUP_COPY,
+  googleOnThisSite,
   handleSignup,
   startGoogleSignup,
 }: SignupContentProps) {
   const t = useTranslations("Signup");
 
+  // Neutral sign-up (VP): no sentence ever says an address has an account
+  // (an existing address lands on the check-inbox page like a new one), so
+  // ?error=exists / exists_google render nothing.
   const errorMessages: Record<string, string> = {
     invalid: t("errInvalid"),
-    exists: t("errExists"),
-    exists_google: t("errExistsGoogle"),
     rate_limited: t("errRateLimited"),
   };
 
@@ -104,24 +109,33 @@ export function SignupContent({
       </div>
 
       <div className="mt-8 rounded-3xl border border-[var(--color-border)] bg-white/85 p-7 shadow-lg backdrop-blur">
-        {/* Google-first : bouton prominent en premier, pleine largeur. */}
-        <form action={startGoogleSignup}>
-          <button
-            type="submit"
-            className="flex w-full items-center justify-center gap-2.5 rounded-full border border-[var(--color-border)] bg-white px-4 py-3 text-sm font-medium text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-muted)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
-          >
-            <GoogleIcon />
-            {t("continueWithGoogle")}
-          </button>
-        </form>
+        {/* Google-first where the site can run it: the button, its static
+            line (the same for every visitor) and the separator, together or
+            not at all. */}
+        {googleOnThisSite ? (
+          <>
+            <div className="flex flex-col gap-2">
+              <form action={startGoogleSignup}>
+                <button
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-2.5 rounded-full border border-[var(--color-border)] bg-white px-4 py-3 text-sm font-medium text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-muted)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
+                >
+                  <GoogleIcon />
+                  {t("continueWithGoogle")}
+                </button>
+              </form>
+              <p className="text-center text-xs text-[var(--color-muted-foreground)]">{t("googleHint")}</p>
+            </div>
 
-        <div className="my-5 flex items-center gap-3">
-          <span className="h-px flex-1 bg-[var(--color-border)]" />
-          <span className="text-[11px] uppercase tracking-wide text-[var(--color-muted-foreground)]">
-            {t("orDivider")}
-          </span>
-          <span className="h-px flex-1 bg-[var(--color-border)]" />
-        </div>
+            <div className="my-5 flex items-center gap-3">
+              <span className="h-px flex-1 bg-[var(--color-border)]" />
+              <span className="text-[11px] uppercase tracking-wide text-[var(--color-muted-foreground)]">
+                {t("orDivider")}
+              </span>
+              <span className="h-px flex-1 bg-[var(--color-border)]" />
+            </div>
+          </>
+        ) : null}
 
         {error && errorMessages[error] && (
           <p
@@ -143,25 +157,9 @@ export function SignupContent({
               type="email"
               required
               autoComplete="email"
+              dir="ltr"
               className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-2.5 text-sm text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 focus:border-[var(--color-primary)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
             />
-          </label>
-
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="font-medium text-[var(--color-foreground)]">
-              {t("passwordLabel")}
-            </span>
-            <input
-              name="password"
-              type="password"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              className="rounded-lg border border-[var(--color-border)] bg-white px-3 py-2.5 text-sm text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 focus:border-[var(--color-primary)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
-            />
-            <span className="text-xs text-[var(--color-muted-foreground)]">
-              {t("passwordHint")}
-            </span>
           </label>
 
           <button

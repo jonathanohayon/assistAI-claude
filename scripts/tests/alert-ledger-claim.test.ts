@@ -156,6 +156,60 @@ async function main() {
     assert.deepEqual(await ledger(), { arr: T0 });
   });
 
+  // realtime_provider_refused (xAI incident 04/12): one critical alert per
+  // provider per hour, on the REAL ledger; mock senders only.
+  {
+    const { alertProviderRefused } = await import("../../lib/provider-refused-alert");
+    const refuse = (provider: string, now: number) =>
+      alertProviderRefused(
+        { metadata: { provider, status: 403, code: "permission-denied", reason: "team_blocked" }, accountId: "acct-1" },
+        { alert: (args) => alertAdmins(args, mockDeps(now)), now: () => now },
+      );
+    const T = Date.UTC(2026, 11, 4, 9, 31);
+
+    await test("provider refused: one alert, none again within the hour, other provider its own", async () => {
+      const first = await Promise.all(Array.from({ length: 10 }, () => refuse("xai", T)));
+      assert.equal(first.filter(Boolean).length, 1);
+      assert.equal(await refuse("xai", T + 20 * 60_000), false);
+      assert.equal(await refuse("openai", T + 21 * 60_000), true);
+      assert.equal(sends, 2);
+      const l = await ledger();
+      assert.equal(l["provider_refused:xai:2026-12-04T09"], T);
+      assert.equal(l["provider_refused:openai:2026-12-04T09"], T + 21 * 60_000);
+    });
+
+    await test("provider refused: the route stores the event, answers ok, and claims the hour", async () => {
+      const { POST } = await import("../../app/api/events/route");
+      const { NextRequest } = await import("next/server");
+      process.env.INTERNAL_SECRET = "test-internal-secret";
+      const before = Date.now();
+      const res = await POST(
+        new NextRequest("http://localhost/api/events", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-internal-secret": "test-internal-secret" },
+          body: JSON.stringify({
+            source: "agent",
+            event: "realtime_provider_refused",
+            message: "Realtime provider xai refused: status 403, code permission-denied, reason team_blocked",
+            level: "error",
+            metadata: { provider: "xai", status: 403, code: "permission-denied", reason: "team_blocked" },
+          }),
+        }),
+      );
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { ok: true });
+      const rows = (await db.execute(
+        sql`SELECT level FROM events WHERE event = 'realtime_provider_refused'`,
+      )) as unknown as Array<{ level: string }> | { rows: Array<{ level: string }> };
+      const list = Array.isArray(rows) ? rows : rows.rows;
+      assert.equal(list.length, 1);
+      assert.equal(list[0]!.level, "error");
+      const key = `provider_refused:xai:${new Date(before).toISOString().slice(0, 13)}`;
+      const at = (await ledger())[key];
+      assert.ok(typeof at === "number" && at >= before, "the hour slot is claimed");
+    });
+  }
+
   await resetLedger();
   console.log(`summary: pre-fix ${legacySameKey} sends / 20 same-key calls, ${legacyLostKeys}/10 keys lost; fixed: 1 send, 0 lost`);
   process.exit(0);

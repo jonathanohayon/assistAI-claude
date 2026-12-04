@@ -42,9 +42,9 @@ async function main() {
   await exec(sql`DELETE FROM app_settings WHERE key = ${LEDGER}`);
   await exec(sql`DELETE FROM outbound_agents`);
   await exec(sql`DELETE FROM users`);
-  await exec(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${ADMIN}, 'admin@example.com', 'x', 'admin')`);
+  await exec(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'admin@example.com', 'x', 'admin', true)`);
   for (let n = 1; n <= ACCOUNTS; n++) {
-    await exec(sql`INSERT INTO users (id, email, password_hash, role) VALUES (${id(n)}, ${`tenant-${n}@example.com`}, 'x', 'user')`);
+    await exec(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${id(n)}, ${`tenant-${n}@example.com`}, 'x', 'user', true)`);
   }
   await exec(sql`INSERT INTO outbound_agents (id, user_id, name) VALUES (${AGENT}, ${id(1)}, 'Mock agent')`);
   const resetLedger = () => exec(sql`DELETE FROM app_settings WHERE key = ${LEDGER}`);

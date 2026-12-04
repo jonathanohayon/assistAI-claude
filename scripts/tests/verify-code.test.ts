@@ -1,10 +1,11 @@
-// POST /api/auth/verify-email: lib/verification-limits/verify.ts with fake
-// deps. In-memory limiter built on the real decision (decideRateLimit) with a
+// POST /api/auth/verify-code (neutral sign-up, no session needed):
+// lib/verification-limits/verify.ts with fake deps. In-memory limiter built on the real decision (decideRateLimit) with a
 // fake clock. The real-Postgres part (real limiter under concurrency, real
 // users / email_verifications rows, real bcrypt) is
-// scripts/tests/verify-email-db.test.ts. Nothing here sends an email.
+// scripts/tests/verify-email-db.test.ts (and the session token:
+// scripts/tests/neutral-signup-db.test.ts). Nothing here sends an email.
 // The 4-case gate rule does not apply: this route has no admin-gated field.
-// Run with:  npx tsx scripts/tests/verify-email.test.ts
+// Run with:  npx tsx scripts/tests/verify-code.test.ts
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -21,12 +22,12 @@ import {
   VERIFY_PER_ADDRESS_PER_HOUR,
   VERIFY_PER_IP_PER_HOUR,
 } from "../../lib/verification-limits/policy";
-import { handleVerifyEmail, type VerifyDeps } from "../../lib/verification-limits/verify";
+import { handleVerifyCode, type VerifyDeps } from "../../lib/verification-limits/verify";
 import type { VerifyResult } from "../../lib/verify-code";
 
 const HOUR = 3_600_000;
 
-// Mock accounts (example.com only). The correct code for each is "1234".
+// Mock accounts (example.com only). The correct code for each is "123456".
 type FakeUser = { id: string; emailVerified: boolean; codeState: "active" | "none" | "expired" | "exhausted" };
 const ACCOUNTS: Record<string, FakeUser> = {
   "unverified@example.com": { id: "u-unverified", emailVerified: false, codeState: "active" },
@@ -35,13 +36,15 @@ const ACCOUNTS: Record<string, FakeUser> = {
   "exhausted@example.com": { id: "u-exhausted", emailVerified: false, codeState: "exhausted" },
   "verified@example.com": { id: "u-verified", emailVerified: true, codeState: "active" },
 };
-const GOOD = "1234";
+const GOOD = "123456";
+const WRONG = "111111";
 
 function world() {
   const ledgers = new Map<string, RateLimitLedger>();
   const clock = { now: 1_000_000_000 };
   const logs: LogEvent[] = [];
   const calls = { findUser: 0, compares: 0 };
+  const sessions: string[] = [];
   const verifiedNow = new Set<string>();
   const users = structuredClone(ACCOUNTS);
   const deps: VerifyDeps = {
@@ -60,46 +63,51 @@ function world() {
       calls.compares++;
       const u = Object.values(users).find((x) => x.id === userId)!;
       if (u.codeState === "none") return { ok: false, reason: "no_code" };
-      if (u.codeState === "expired") return { ok: false, reason: "expired" };
-      if (u.codeState === "exhausted") return { ok: false, reason: "max_attempts" };
+      if (u.codeState === "expired") return { ok: false, reason: "no_code" };
+      if (u.codeState === "exhausted") return { ok: false, reason: "no_code" };
       if (code !== GOOD) return { ok: false, reason: "wrong_code", attemptsLeft: 4 };
       u.emailVerified = true;
       verifiedNow.add(userId);
       return { ok: true };
     },
-    matchesLatestCode: async (_userId, code) => {
-      calls.compares++;
-      return code === GOOD;
-    },
     burnCompare: async () => {
       calls.compares++;
+    },
+    issueSetup: async (userId) => {
+      sessions.push(userId);
+      return `setup-for-${userId}`;
     },
     log: async (ev) => {
       logs.push(ev);
     },
   };
-  return { ledgers, clock, logs, calls, deps, users, verifiedNow };
+  return { ledgers, clock, logs, calls, deps, users, verifiedNow, sessions };
 }
 
 const hdrs = (init: Record<string, string> = { "x-real-ip": "203.0.113.7" }) => new Headers(init);
 const call = (w: ReturnType<typeof world>, email: unknown, code: unknown, headers = hdrs()) =>
-  handleVerifyEmail({ body: { email, code }, headers }, w.deps);
+  handleVerifyCode({ body: { email, code }, headers }, w.deps);
 const bytes = (r: { status: number; body: unknown; retryAfterSec?: number }) =>
   JSON.stringify([r.status, r.body, r.retryAfterSec ?? null]);
 
 async function main() {
   // ── Neutral answer ────────────────────────────────────────────────────────
   {
-    const cases: Array<[string, string, string]> = [
-      ["unknown address", "nobody@example.com", "1111"],
+    const cases: Array<[string, unknown, string]> = [
+      ["unknown address", "nobody@example.com", WRONG],
       ["unknown address, the right digits", "nobody@example.com", GOOD],
-      ["existing unverified, wrong code", "unverified@example.com", "1111"],
+      ["existing unverified, wrong code", "unverified@example.com", WRONG],
       ["existing unverified, no active code", "nocode@example.com", GOOD],
       ["existing unverified, expired code", "expired@example.com", GOOD],
-      ["existing unverified, tries exhausted", "exhausted@example.com", GOOD],
-      ["existing verified, wrong code", "verified@example.com", "1111"],
-      ["malformed code", "unverified@example.com", "12a4"],
+      ["existing unverified, code voided (5 wrong tries)", "exhausted@example.com", GOOD],
+      ["existing VERIFIED, wrong code", "verified@example.com", WRONG],
+      ["existing VERIFIED, the right code", "verified@example.com", GOOD],
+      ["malformed code", "unverified@example.com", "12a456"],
+      ["old 4-digit shape", "unverified@example.com", "1234"],
       ["missing code", "unverified@example.com", ""],
+      ["no address", undefined, GOOD],
+      ["implausible address", "no-at-sign", GOOD],
+      ["address not a string", 42, GOOD],
     ];
     const seen = new Set<string>();
     for (const [label, email, code] of cases) {
@@ -109,47 +117,57 @@ async function main() {
       assert.equal(bytes(r), JSON.stringify([400, { ok: false, error: "invalid_code" }, null]), label);
       assert.equal(w.calls.compares, 1, `${label}: exactly one bcrypt compare`);
       assert.equal(w.verifiedNow.size, 0, `${label}: nothing verified`);
+      assert.deepEqual(w.sessions, [], `${label}: no setup`);
     }
     assert.equal(seen.size, 1, "every non-success outcome is byte-identical");
-    console.log("ok neutral: unknown / wrong / no code / expired / exhausted / verified-wrong / malformed → identical bytes");
+    {
+      const w = world();
+      const r = await handleVerifyCode({ body: null, headers: hdrs() }, w.deps);
+      assert.equal(bytes(r), JSON.stringify([400, { ok: false, error: "invalid_code" }, null]), "no body");
+      assert.equal(w.calls.compares, 1);
+    }
+    console.log("ok neutral: unknown / wrong / no code / expired / voided / VERIFIED (even the right code) / malformed → identical bytes, one compare, no session");
   }
 
   // Case and spaces in the address do not change the answer.
   {
     const w = world();
-    const a = await call(w, "  Nobody@Example.com ", "1111");
-    const b = await call(world(), "unverified@example.com", "1111");
+    const a = await call(w, "  Nobody@Example.com ", WRONG);
+    const b = await call(world(), "unverified@example.com", WRONG);
     assert.equal(bytes(a), bytes(b));
   }
 
-  // ── Success ───────────────────────────────────────────────────────────────
+  // ── Success: only the unverified account the code was issued for ───────
   {
     const w = world();
     const r = await call(w, "unverified@example.com", GOOD);
-    assert.equal(bytes(r), JSON.stringify([200, { ok: true }, null]));
-    assert.ok(w.verifiedNow.has("u-unverified"), "the account is marked verified");
+    assert.equal(bytes(r), JSON.stringify([200, { ok: true, setup: "setup-for-u-unverified" }, null]));
+    assert.deepEqual(w.sessions, ["u-unverified"], "a setup for THAT account only");
     assert.equal(w.calls.compares, 1);
     assert.ok(w.logs.some((l) => l.event === "verify_success" && l.userId === "u-unverified"));
-    // A second submit of the same code (now verified) gets the same success bytes.
+    // A second submit of the same code (the fake marks it verified) → invalid_code, no second setup.
     const again = await call(w, "unverified@example.com", GOOD);
-    assert.equal(bytes(again), bytes(r));
-    // Already verified + correct code → the success answer, nothing new learned.
-    const v = await call(world(), "verified@example.com", GOOD);
-    assert.equal(bytes(v), bytes(r));
-    console.log("ok success: correct code → 200 { ok: true }; already verified + correct code → same bytes");
+    assert.equal(bytes(again), JSON.stringify([400, { ok: false, error: "invalid_code" }, null]));
+    assert.deepEqual(w.sessions, ["u-unverified"]);
+    // The verified account is never signed in by a code.
+    const v = world();
+    await call(v, "verified@example.com", GOOD);
+    assert.deepEqual(v.sessions, []);
+    console.log("ok success: the right code → 200 { ok: true, setup } for its own unverified account only, no session");
   }
 
-  // ── Bad request (no account state involved) ───────────────────────────────
-  for (const email of [undefined, "", "no-at-sign", 42]) {
-    const w = world();
-    const r = await call(w, email, GOOD);
-    assert.deepEqual([r.status, r.body], [400, { ok: false, error: "invalid_request" }]);
-    assert.equal(w.calls.findUser, 0);
-  }
+  // Mutant: a handler that let a VERIFIED account through to the code check
+  // would sign it in; the real one never calls verifyCode for it.
   {
     const w = world();
-    const r = await handleVerifyEmail({ body: null, headers: hdrs() }, w.deps);
-    assert.deepEqual(r.body, { ok: false, error: "invalid_request" });
+    let reached = false;
+    const real = w.deps.verifyCode;
+    w.deps.verifyCode = async (id, c) => {
+      reached = true;
+      return real(id, c);
+    };
+    await call(w, "verified@example.com", GOOD);
+    assert.equal(reached, false, "a verified account never reaches the code check");
   }
 
   // ── Limits ────────────────────────────────────────────────────────────────
@@ -163,7 +181,7 @@ async function main() {
   {
     const w = world();
     for (let i = 0; i < VERIFY_PER_IP_PER_HOUR; i++) {
-      assert.equal((await call(w, `ip-${i}@example.com`, "1111", hdrs({ "x-real-ip": "198.51.100.1" }))).status, 400);
+      assert.equal((await call(w, `ip-${i}@example.com`, WRONG, hdrs({ "x-real-ip": "198.51.100.1" }))).status, 400);
     }
     const lookups = w.calls.findUser;
     limited(await call(w, "unverified@example.com", GOOD, hdrs({ "x-real-ip": "198.51.100.1" })));
@@ -173,7 +191,7 @@ async function main() {
     assert.equal((await call(w, "unverified@example.com", GOOD, hdrs({ "x-real-ip": "198.51.100.2" }))).status, 200);
     // The window passes.
     w.clock.now += HOUR;
-    assert.equal((await call(w, "nobody@example.com", "1111", hdrs({ "x-real-ip": "198.51.100.1" }))).status, 400);
+    assert.equal((await call(w, "nobody@example.com", WRONG, hdrs({ "x-real-ip": "198.51.100.1" }))).status, 400);
     console.log("ok per-IP limit");
   }
 
@@ -182,7 +200,7 @@ async function main() {
   for (const addr of ["unverified@example.com", "nobody@example.com"]) {
     const w = world();
     for (let i = 0; i < VERIFY_PER_ADDRESS_PER_HOUR; i++) {
-      assert.equal((await call(w, addr, "1111", hdrs({ "x-real-ip": `192.0.2.${i + 1}` }))).status, 400);
+      assert.equal((await call(w, addr, WRONG, hdrs({ "x-real-ip": `192.0.2.${i + 1}` }))).status, 400);
     }
     const r = await call(w, addr, GOOD, hdrs({ "x-real-ip": "192.0.2.200" }));
     limited(r);
@@ -190,7 +208,7 @@ async function main() {
     // Address normalisation: a case variant shares the bucket.
     limited(await call(w, addr.toUpperCase(), GOOD, hdrs({ "x-real-ip": "192.0.2.201" })));
     // Another address is unaffected.
-    assert.equal((await call(w, "other@example.com", "1111", hdrs({ "x-real-ip": "192.0.2.202" }))).status, 400);
+    assert.equal((await call(w, "other@example.com", WRONG, hdrs({ "x-real-ip": "192.0.2.202" }))).status, 400);
   }
   console.log("ok per-address limit (same answer for existing and unknown)");
 
@@ -210,7 +228,7 @@ async function main() {
   {
     const w = world();
     const rs = await Promise.all(
-      Array.from({ length: 30 }, (_, i) => call(w, "unverified@example.com", "1111", hdrs({ "x-real-ip": `192.0.2.${i + 1}` }))),
+      Array.from({ length: 30 }, (_, i) => call(w, "unverified@example.com", WRONG, hdrs({ "x-real-ip": `192.0.2.${i + 1}` }))),
     );
     assert.equal(rs.filter((r) => r.status === 400).length, VERIFY_PER_ADDRESS_PER_HOUR);
     assert.equal(rs.filter((r) => r.status === 429).length, 30 - VERIFY_PER_ADDRESS_PER_HOUR);
@@ -232,7 +250,7 @@ async function main() {
   {
     const ipKeyAfter = async (init: Record<string, string>) => {
       const w = world();
-      await call(w, "nobody@example.com", "1111", new Headers(init));
+      await call(w, "nobody@example.com", WRONG, new Headers(init));
       return Object.keys(w.ledgers.get(VERIFY_IP_BUCKET) ?? {});
     };
     assert.deepEqual(await ipKeyAfter({ "x-real-ip": "203.0.113.5", "x-forwarded-for": "198.51.100.9, 10.0.0.1" }), [
@@ -248,7 +266,7 @@ async function main() {
     const w = world();
     const addrs = ["unverified@example.com", "nobody@example.com", "verified@example.com", "nocode@example.com"];
     for (const a of addrs) {
-      await call(w, a, "1111", hdrs({ "x-real-ip": "203.0.113.44" }));
+      await call(w, a, WRONG, hdrs({ "x-real-ip": "203.0.113.44" }));
       await call(w, a, GOOD, hdrs({ "x-real-ip": "203.0.113.44" }));
     }
     const stored = JSON.stringify([...w.ledgers.entries()]);
@@ -269,20 +287,18 @@ async function main() {
       assert.ok((VERIFICATION_ERRORS as readonly string[]).includes(m[1]), `non-neutral code ${m[1]}`);
     }
     assert.equal([...src.matchAll(/\bbody: \{/g)].length, 2, "responses are built by fail() and VERIFIED only");
-    const route = readFileSync("app/api/auth/verify-email/route.ts", "utf8");
-    assert.match(route, /handleVerifyEmail\(\{ body, headers: req\.headers \}, verifyDeps\)/);
+    const route = readFileSync("app/api/auth/verify-code/route.ts", "utf8");
+    assert.match(route, /handleVerifyCode\(\{ body, headers: req\.headers \}, verifyDeps\)/);
     assert.doesNotMatch(route, /alreadyVerified|Aucun compte|attemptsLeft/);
-    // The form maps the neutral codes (no raw server text shown).
-    const form = readFileSync("app/[locale]/verify-email/verify-form.tsx", "utf8");
-    assert.match(form, /"invalid_code"/);
-    assert.match(form, /"rate_limited"/);
+    // Neutral sign-up: the page's sentences (one per refused code, one per
+    // resend, a calm 429) are driven in scripts/tests/neutral-signup.test.ts.
     for (const l of ["fr", "en", "he"]) {
       const m = JSON.parse(readFileSync(`messages/${l}.json`, "utf8")).VerifyEmail;
-      assert.ok(m.errInvalidCode && m.errVerifyRateLimited, `${l} messages`);
+      assert.ok(m.errInvalidCode && m.resendNeutral && m.resendRateLimited, `${l} messages`);
     }
   }
 
-  console.log("ALL VERIFY-EMAIL TESTS PASSED");
+  console.log("ALL VERIFY-CODE TESTS PASSED");
 }
 
 main().catch((e) => {

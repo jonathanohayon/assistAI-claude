@@ -21,7 +21,7 @@ import { classifyChange, effectiveDowngradeDate } from "@/lib/subscription";
 //   - plan upgrade → 400 (doit passer par le paiement).
 //   - plan not publicly offered (and not the current one) → 400 plan_not_available.
 export async function POST(req: NextRequest) {
-  const guard = await requireSession();
+  const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
 
   // body optionnel : un body vide ⇒ plan undefined ⇒ annule le downgrade
