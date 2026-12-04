@@ -64,7 +64,7 @@ export function PasswordChangeForm({ locale }: { locale: VoxLocale }) {
   const general = error && !field ? sentence : null;
 
   return (
-    <form ref={form} onSubmit={onSubmit} className="vx-auth__form" noValidate data-password-form>
+    <form ref={form} onSubmit={onSubmit} className="vx-acct-form" noValidate data-password-form>
       {done ? <AuthNotice tone="info">{t("saved")}</AuthNotice> : null}
       {general ? <AuthNotice tone="error">{general}</AuthNotice> : null}
       <Field id="vx-pw-current" label={t("current")} error={on("current")}>
