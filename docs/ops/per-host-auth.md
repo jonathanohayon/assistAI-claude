@@ -91,6 +91,15 @@ There is no Stripe code in this repo. The only payment provider is HYP (rows 11 
 
 **Questions to answer before stage 2 (answers from tamaraAlbert; never read prod):**
 
+> **ANSWERED (04/12, read by VP on the web service, relayed by tamaraAlbert):**
+> ASK 1: `GOOGLE_REDIRECT_URI` = `https://aitamara.com/api/onboarding/google/callback`
+> (set; the same URI as derived, it stays registered). ASK 2: `AUTH_REDIRECT_PROXY_URL`
+> is UNSET. ASK 3: `AUTH_SECRET` is set (value not read), `NEXTAUTH_SECRET` unset;
+> neither is touched at stage 2 nor on rollback. The vox Google callback was already
+> added to the console on 03/12 (stage 1); VP re-reads the list before unsetting
+> `AUTH_URL`. `EMAIL_FROM_VOX` must be set BEFORE `AUTH_URL` is unset (#519 refuses
+> a vox Google sign-up while the vox sender is unset).
+
 - **ASK 1: is `GOOGLE_REDIRECT_URI` set on the web service, and to what?**
   `lib/google.ts:34-39`: when it is set, it is the calendar `redirect_uri`
   (and the token-exchange `redirect_uri`), whatever `AUTH_URL` / `APP_URL` say.
@@ -189,7 +198,9 @@ calendar is reception-only.
 redirects (authorization code). The app loads no Google JavaScript (no
 `gsi/client`, no `google.accounts`; grep is empty).
 
-Ops order: (1) add the vox URI in the console. (2) Answer ASK 1-3.
+Ops order (VP's stage 2): (0) `EMAIL_FROM_VOX` set, verified by a real code
+e-mail; the number gate live. (1) Re-read the console list (the vox URI was
+added 03/12). (2) ASK 1-3: answered above.
 (3) Remove `AUTH_URL` from the web service and redeploy. (4) Smoke test: sign
 in on `aitamara.com` (password + Google) and on `vox.aitamara.com` (password +
 Google), and check that the vox Google consent screen shows no error.
