@@ -54,6 +54,7 @@ function apiUrl(input: Parameters<FetchFn>[0], origin: string): boolean {
  * Wraps win.fetch: a same-origin /api/ answer that is the gate's refusal
  * sends the browser to `href` (once). The response is still returned to the
  * caller unchanged. Returns the uninstall function.
+ * Not idempotent: mount ONLY through lib/email-unverified-guard.ts (mountEmailUnverifiedRedirect).
  */
 export function installEmailUnverifiedRedirect(win: WindowLike, href: string): () => void {
   const original = win.fetch;

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { EmailUnverifiedGuard } from "@/components/EmailUnverifiedGuard";
 import { isVoxLocale } from "@/components/vox/locales";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
@@ -116,6 +117,8 @@ export default async function OnboardingPage(props: {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center px-4 py-12">
+      {/* #537's client backstop: an API 403 email_unverified → verification. */}
+      <EmailUnverifiedGuard site="reception" locale={locale} email={meCheck?.email ?? session.user.email} />
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 -z-10 gradient-mesh"
