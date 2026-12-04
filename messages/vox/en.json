@@ -81,8 +81,6 @@
         "signInLink": "Sign in",
         "errors": {
           "invalid": "Enter a valid e-mail address and a password of at least {min} characters.",
-          "exists": "An account already exists for this address. Sign in, or ask for a new password if you have forgotten it.",
-          "exists_google": "This address belongs to a Google account. Use “Continue with Google”.",
           "rate_limited": "Too many accounts created from this connection. Try again in an hour.",
           "generic": "Creating the account did not work. Try again in a moment."
         },
@@ -116,22 +114,18 @@
         }
       },
       "verify": {
-        "h1": "Verify your address",
-        "lede": "We sent a code to {email}.",
-        "ledeNoEmail": "We sent a code to your account's address.",
+        "h1": "Check your inbox",
+        "lede": "If this address is waiting for verification, a {digits}-digit code has just been sent to it. Enter it below.",
         "submit": "Verify",
         "pending": "Verifying…",
-        "resend": "Send the code again",
-        "resent": "A new code has been sent to you.",
-        "unavailable": "We can't send a code right now. Please try again a little later.",
+        "resend": "Get a new code",
+        "resent": "If an account is waiting for verification, a new code has been sent. Otherwise, try again later.",
+        "rateLimited": "Too many requests from this connection. Please try again later.",
         "expires": "The code is valid for {minutes} minutes. Check your spam folder too.",
-        "errors": {
-          "bad_length": "The code has {digits} digits.",
-          "invalid_code": "This code is not valid. Check it, or ask for a new one.",
-          "rate_limited": "Too many attempts. Try again later.",
-          "cooldown": "You can ask for a new code in {seconds, plural, one {# second} other {# seconds}}.",
-          "generic": "Verification did not work. Try again in a moment."
-        }
+        "invalid": "This code is not valid or has expired. Check the address and the code, or ask for a new code.",
+        "haveAccount": "Already have an account?",
+        "signInLink": "Sign in",
+        "forgot": "Forgot your password?"
       }
     },
     "kit": {
