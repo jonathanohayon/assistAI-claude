@@ -100,7 +100,7 @@ async function main() {
   const headers = new Headers({ "x-real-ip": "203.0.113.7" });
   const { handleResetRequest } = await import("../../lib/password-reset/request");
   const calls: string[] = [];
-  type Existing = { id: string; passwordHash: string; emailVerified: boolean; locale: string | null; olderThanCodeTtl: boolean };
+  type Existing = { id: string; passwordHash: string; emailVerified: boolean; locale: string | null };
   const signupDeps = (site: Site, existing: Existing | null = null) => ({
     consume: async () => {
       calls.push("consume");
@@ -110,10 +110,6 @@ async function main() {
     findUser: async () => {
       calls.push("findUser");
       return existing;
-    },
-    hashPassword: async () => {
-      calls.push("hash");
-      return "mock-hash";
     },
     provision: async () => {
       calls.push("provision");
@@ -128,20 +124,15 @@ async function main() {
       calls.push("send");
       return { ok: true };
     },
-    ownsSomething: async () => false,
-    deleteUser: async () => {
-      calls.push("delete");
-    },
     sendOwnerNotice: async () => {
       calls.push("notice");
       return { ok: true };
     },
-    alert: async () => {},
     log: async () => {},
     defer: () => false,
     env: { AUTH_SECRET: "mock-secret" },
   });
-  const verifiedAccount: Existing = { id: "00000000-0000-4000-8000-0000000000e9", passwordHash: "x", emailVerified: true, locale: "fr", olderThanCodeTtl: true };
+  const verifiedAccount: Existing = { id: "00000000-0000-4000-8000-0000000000e9", passwordHash: "x", emailVerified: true, locale: "fr" };
   const input = { email: "visitor@example.com", password: "mock-password-123", locale: "fr", ip: "203.0.113.7" };
   {
     calls.length = 0;
@@ -172,16 +163,16 @@ async function main() {
     // Reception: as today.
     calls.length = 0;
     assert.equal((await signupWithEmail(input, signupDeps("reception"))).ok, true);
-    assert.deepEqual(calls, ["consume", "hash", "findUser", "provision", "consume", "createCode", "send"]);
+    assert.deepEqual(calls, ["consume", "findUser", "provision", "consume", "createCode", "send"]);
     // The sender set: vox signs up as today.
     process.env.EMAIL_FROM_VOX = VOX_FROM;
     calls.length = 0;
     assert.equal((await signupWithEmail(input, signupDeps("vox"))).ok, true);
-    assert.deepEqual(calls, ["consume", "hash", "findUser", "provision", "consume", "createCode", "send"]);
+    assert.deepEqual(calls, ["consume", "findUser", "provision", "consume", "createCode", "send"]);
     // An existing verified vox account with the sender set: the owner notice.
     calls.length = 0;
     assert.equal((await signupWithEmail(input, signupDeps("vox", verifiedAccount))).ok, true);
-    assert.deepEqual(calls, ["consume", "hash", "findUser", "consume", "notice"]);
+    assert.deepEqual(calls, ["consume", "findUser", "consume", "notice"]);
     delete process.env.EMAIL_FROM_VOX;
     alerts.length = 0;
     console.log("ok: 3a. e-mail sign-up, vox unset → signup_unavailable before the lookup (new = existing); one warning alert (key per site+day, names the env var, no visitor data); reception + vox-with-sender: code / owner notice");

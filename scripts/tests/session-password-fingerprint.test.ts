@@ -191,7 +191,9 @@ async function main() {
       "app/api/dashboard/me/route.ts": "reader", // SITE7: hasPassword boolean computed in SQL
       "app/vox-site/[locale]/compte/settings-source.ts": "reader", // V8: the same hasPassword boolean computed in SQL (the hash is never selected)
       "lib/verification-limits/signup.ts": "reader", // hashes for provisionTenant (insert)
-      "lib/verification-limits/deps.ts": "reader",
+      "lib/verification-limits/deps.ts": "writer", // #536: wipes a LEGACY password of an UNVERIFIED row at a sign-up reuse
+      "lib/auth/signup-setup.ts": "writer", // #536: the password step (setup consumed + password + verified, one transaction)
+      "lib/verification-limits/set-password.ts": "reader", // #536: hashes the chosen password for signup-setup.ts
       "lib/auth/credentials-authorize.ts": "reader",
       "lib/auth/credentials-deps.ts": "reader",
       "lib/auth/session-jwt-deps.ts": "reader",
