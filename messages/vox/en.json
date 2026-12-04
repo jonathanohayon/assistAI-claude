@@ -63,6 +63,7 @@
         "errors": {
           "credentials": "Wrong e-mail address or password.",
           "missing": "Enter your e-mail address and your password.",
+          "rate_limited": "Try again in a few minutes.",
           "generic": "Signing in did not work. Try again in a moment."
         },
         "authError": "Signing in did not work. Try again, or use your e-mail address and your password.",

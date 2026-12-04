@@ -63,6 +63,7 @@
         "errors": {
           "credentials": "Adresse e-mail ou mot de passe incorrect.",
           "missing": "Saisissez votre adresse e-mail et votre mot de passe.",
+          "rate_limited": "Réessayez dans quelques minutes.",
           "generic": "La connexion n'a pas abouti. Réessayez dans un instant."
         },
         "authError": "La connexion n'a pas abouti. Réessayez, ou utilisez votre adresse et votre mot de passe.",
