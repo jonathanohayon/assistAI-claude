@@ -48,7 +48,7 @@ console.log("ok displayTimeZone: a valid stored zone (canonical), else the site 
   }
   setTimeout(() => assert.deepEqual(alerts, [], "an invalid vox zone is never read on the call path: no alert"), 0);
   // Reception / leads / no site: G2 unchanged.
-  for (const site of ["reception", "leads", undefined]) {
+  for (const site of ["reception", "leads", null]) {
     assert.equal(accountTimeZone({ id: "u", timeZone: "Europe/Paris", site }), "Europe/Paris", String(site));
     assert.deepEqual(timeZoneField({ id: "u", timeZone: "Europe/Paris", site }), { timeZone: "Europe/Paris" }, String(site));
     assert.deepEqual(timeZoneField({ id: "u", timeZone: null, site }), {}, String(site));

@@ -78,9 +78,10 @@ export interface TenantGoogleClients {
   /**
    * F4: the account's users.site, read with timeZone so the resolver can
    * apply the vox display-only rule (lib/account-timezone.ts
-   * callPathStoredTimeZone). Optional like timeZone (absent = not vox).
+   * callPathStoredTimeZone). REQUIRED: every client carries the column, so
+   * no path can skip the rule.
    */
-  site?: string | null;
+  site: string | null;
 }
 
 /**
@@ -141,8 +142,8 @@ export type AgentCallerGoogle =
       sheetId: string | null;
       /** G2: the stored users.time_zone (see TenantGoogleClients). */
       timeZone?: string | null;
-      /** F4: users.site (see TenantGoogleClients). */
-      site?: string | null;
+      /** F4: users.site (see TenantGoogleClients), required. */
+      site: string | null;
     }
   | { mode: "user_no_google" }
   | { mode: "unknown_tenant"; dialedPhone: string }

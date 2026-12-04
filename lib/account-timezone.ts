@@ -54,9 +54,11 @@ export function isValidTimeZone(name: unknown): name is string {
  * timeZoneField read the stored zone only through here, and their loaders
  * hand them the account's `site` (lib/tenant.ts: the whole users row;
  * lib/google.ts getTenantGoogleClients: site read with time_zone).
- * Reception / leads (or no site given): the stored value, unchanged (G2).
+ * `site` is REQUIRED in every input type (the users.site column, even when
+ * null): tsc makes each caller read it, so none skips this rule silently.
+ * Reception / leads: the stored value, unchanged (G2).
  */
-export function callPathStoredTimeZone(user: { timeZone?: string | null; site?: string | null }): string | null | undefined {
+export function callPathStoredTimeZone(user: { timeZone?: string | null; site: string | null }): string | null | undefined {
   return user.site === "vox" ? null : user.timeZone;
 }
 
@@ -78,7 +80,7 @@ export type TimeZoneAlert = (args: {
  * Never throws.
  */
 export function accountTimeZone(
-  user: { id: string; timeZone?: string | null; site?: string | null },
+  user: { id: string; timeZone?: string | null; site: string | null },
   alert?: TimeZoneAlert,
 ): string {
   const stored = callPathStoredTimeZone(user);
@@ -105,7 +107,7 @@ export function accountTimeZone(
  * byte-identical. Never throws.
  */
 export function timeZoneField(
-  user: { id: string; timeZone?: string | null; site?: string | null },
+  user: { id: string; timeZone?: string | null; site: string | null },
   alert?: TimeZoneAlert,
 ): { timeZone?: string } {
   const stored = callPathStoredTimeZone(user);
