@@ -8,8 +8,11 @@
 //      wizard lede;
 //   2. reused → the billing page: the sentence (no link: it IS the offer page),
 //      no trial part (no "Essai terminé" / "Essai gratuit", no trial line, no
-//      trial stops), the plan as for a paid account; no released notice (the
-//      released flag is false);
+//      trial stops); nothing billed or active: the offer it CAN take (« Offre :
+//      49 € par mois… », « Minutes incluses avec l'offre », the extra agent),
+//      « Total aujourd'hui 0 € », « Le paiement en ligne ouvre bientôt. »; no
+//      « Total par mois », « Inclus dans l'abonnement », « Offre active »,
+//      « Active jusqu'au », usage; no released notice (the flag is false);
 //   3. false / absent / a read error → every page byte-identical to today's;
 //   4. mutants: trial wording shown for a reused account, the sentence shown
 //      when false, the trial part kept in billing → the checks fail.
@@ -31,7 +34,7 @@ import { renderAgentsPage, renderWizardPage } from "../../app/vox-site/[locale]/
 import type { VoxBillingAccount } from "../../components/vox/billing";
 import { VOX_MESSAGES, voxMessages, voxT } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
-import { voxPricing } from "../../components/vox/pricing";
+import { formatVoxMoney, voxPricing } from "../../components/vox/pricing";
 import { voxHref } from "../../components/vox/routes";
 import { ToastProvider } from "../../components/vox/Toast";
 import { voxTrialReused } from "../../components/vox/trial-reused";
@@ -103,10 +106,12 @@ function accountDeps(reused: Reused, connectors: ConnectorView[]): VoxAccountDep
     },
   };
 }
-function billingDeps(reused: Reused, connectors: ConnectorView[]): VoxBillingDeps {
+// A paid account (the mutant "paid view shown for reused" renders it).
+const PAID: VoxBillingAccount = { subscriptionStatus: "active", trialEndsAt: null, paidUntil: "2027-01-05T10:00:00.000Z", role: "user", site: "vox" };
+function billingDeps(reused: Reused, connectors: ConnectorView[], account: VoxBillingAccount = PAUSED): VoxBillingDeps {
   return {
     ...accountDeps(reused, connectors),
-    loadAccount: async () => PAUSED,
+    loadAccount: async () => account,
     trialSecondsUsed: async () => 0,
     loadPayments: async () => [],
     loadConnectorRows: async () => connectors.map((c, i) => ({ id: c.id, createdAt: new Date(NOW.getTime() - (10 - i) * 1000) })),
@@ -180,9 +185,23 @@ async function main() {
       for (const w of TRIAL_WORDS) assert.ok(!text(html).includes(w), `${l} billing: no « ${w} »`);
       assert.doesNotMatch(html, /data-trial-left|data-trial-stops|data-trial-facts/, `${l} billing: no trial part`);
       assert.ok(!text(html).includes(STOPS), `${l} billing: no trial stops`);
-      assert.ok(!text(html).includes(A.billing.included.minutesPlan), `${l} billing: the plan's minutes, as for a paid plan`);
-      assert.ok(text(html).includes(V.pricing.minutes), `${l} billing: « ${V.pricing.minutes} »`);
-      assert.match(html, /data-pricing="catalogue"/, `${l} billing: the plan table (catalogue)`);
+      // Nothing billed, nothing active: the offer it CAN take, worded as an offer.
+      const tx = text(html);
+      const P = voxPricing({ catalogue: defaultProductCatalogue() })!;
+      const money = (v: number) => formatVoxMoney(v, l).replace(/[  ]/g, " ");
+      assert.match(html, /data-pricing="offer"/, `${l} billing: the offer table`);
+      assert.ok(tx.includes(`${A.trialReused.offerTitle} `), `${l} billing: « ${A.trialReused.offerTitle} »`);
+      assert.ok(tx.includes(`${A.trialReused.offer} ${A.billing.included.subscriptionHint} ${voxT(l)("account.billing.included.perMonth", { price: money(P.base) }).replace(/[  ]/g, " ")}`), `${l} billing: the offer's price, as an offer`);
+      assert.ok(tx.includes(`${A.billing.included.minutesPlan} `), `${l} billing: « ${A.billing.included.minutesPlan} »`);
+      assert.ok(tx.includes(`${A.billing.included.extra} ${A.billing.included.extraHint} ${voxT(l)("account.billing.included.perMonth", { price: money(P.extra) }).replace(/[  ]/g, " ")}`), `${l} billing: the extra agent's price`);
+      assert.ok(tx.includes(`${A.trialReused.totalToday} ${money(0)}`), `${l} billing: « ${A.trialReused.totalToday} ${money(0)} »`);
+      assert.ok(tx.includes(V.activate.text), `${l} billing: « ${V.activate.text} »`);
+      for (const w of [A.billing.agents.included, A.billing.agents.total, A.billing.plan.active, A.billing.plan.activeUntil, A.billing.included.subscription, A.billing.usage.title, V.pricing.minutes]) {
+        assert.ok(!new RegExp(`(^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(tx), `${l} billing: no « ${w} » (nothing billed or active)`);
+      }
+      assert.ok(!tx.includes(V.pricing.minutesShared.split(" {")[0].replace("{minutes}", String(P.minutes))), `${l} billing: no monthly usage rule`);
+      assert.doesNotMatch(html, /data-usage|data-agent-prices|data-overage/, `${l} billing: no usage, no per-agent total`);
+      assert.ok(!new RegExp(`${A.billing.agents.total}`).test(tx) && !tx.includes(money(P.base) + " " + A.billing.agents.trialCaption), `${l} billing: no « Total 49 € »`);
       assert.doesNotMatch(html, /data-number-released/, `${l} billing: no released notice`);
       assert.ok(!/libéré|released/i.test(text(html)), `${l} billing: no « libéré » / released wording`);
     };
@@ -195,7 +214,7 @@ async function main() {
     const ONE = () => [conn()];
     const agents = async (r: Reused, list: ConnectorView[]) => wrap(l, await renderAgentsPage(l, accountDeps(r, list)));
     const wizard = async (r: Reused, list: ConnectorView[]) => wrap(l, await renderWizardPage(l, accountDeps(r, list), null));
-    const billing = async (r: Reused, list: ConnectorView[]) => wrap(l, await renderBillingPage(l, billingDeps(r, list)));
+    const billing = async (r: Reused, list: ConnectorView[], account: VoxBillingAccount = PAUSED) => wrap(l, await renderBillingPage(l, billingDeps(r, list, account)));
 
     // ── 1. Reused: agents + wizard ────────────────────────────────────────────
     const agentsEmpty = await agents(true, []);
@@ -262,7 +281,24 @@ async function main() {
     assert.notEqual(mC, billingReused, "the mutant applies");
     assert.throws(() => checkReusedBilling(mC), assert.AssertionError, `${l}: mutant "trial part kept in billing" is caught`);
     assert.throws(() => checkReusedBilling(billingFalse), assert.AssertionError, `${l}: the unchanged (trial) billing page fails the reused check`);
-    console.log(`  ✓ ${l}: mutants caught (trial wording when reused, sentence when false, trial part kept)`);
+    // (d) the paid view (its subscription table, usage, per-agent total, "Offre active") shown for reused.
+    const paidPage = await billing(false, ONE(), PAID);
+    assert.ok(text(paidPage).includes(A.billing.agents.total) && text(paidPage).includes(A.billing.plan.active), `${l}: the paid view has its total and its active state`);
+    const paidPart = paidPage.slice(paidPage.indexOf("<div data-pricing="), paidPage.indexOf('<div class="vx-account" data-payments'));
+    assert.ok(paidPart.length > 0, "the paid part is found");
+    // The flag never changes a paid page (reused applies to the ended-trial state only).
+    const stripIds = (s: string) => s.replace(/00000000-0000-4000-8000-\d{12}/g, "ID");
+    assert.equal(stripIds(await billing(true, ONE(), PAID)), stripIds(paidPage), `${l}: a paid account with the flag → the paid page, unchanged`);
+    const offerStart = billingReused.indexOf('<div data-pricing="offer"');
+    const offerEnd = billingReused.indexOf("<div", billingReused.indexOf("data-activate") - 40);
+    const mD = billingReused.slice(0, offerStart) + paidPart + billingReused.slice(offerEnd);
+    assert.notEqual(mD, billingReused, "the mutant applies");
+    assert.throws(() => checkReusedBilling(mD), assert.AssertionError, `${l}: mutant "paid view in place of the offer" is caught`);
+    const mD2 = billingReused.replace('<div data-pricing="offer"', `${paidPart}<div data-pricing="offer"`);
+    assert.throws(() => checkReusedBilling(mD2), assert.AssertionError, `${l}: mutant "paid view next to the offer" is caught`);
+    const mD3 = billingReused.replace(SENTENCE, A.billing.plan.active);
+    assert.throws(() => checkReusedBilling(mD3), assert.AssertionError, `${l}: mutant "Offre active" state is caught`);
+    console.log(`  ✓ ${l}: mutants caught (trial wording when reused, sentence when false, trial part kept, paid view shown)`);
   }
   console.log("vox-trial-reused: all passed");
 }

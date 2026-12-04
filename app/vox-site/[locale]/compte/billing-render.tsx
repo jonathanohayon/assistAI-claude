@@ -203,14 +203,41 @@ function Payments({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale
   );
 }
 
+/**
+ * #562: a returning e-mail's account pays nothing and has no active offer. The
+ * offer it CAN take, worded as an offer (catalogue prices, never typed), and
+ * « Total aujourd'hui 0 € »; no usage, no per-agent total, no subscription wording.
+ */
+function ReusedOfferPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
+  const B = "account.billing.included";
+  const p = data.pricing;
+  if (!p) return <p className="vx-note" data-pricing="none">{t("pricing.unavailable")}</p>;
+  const money = (v: number) => formatVoxMoney(v, locale);
+  return (
+    <div data-pricing="offer">
+      <Panel title={t("account.trialReused.offerTitle")}>
+        <PanelRow label={t("account.trialReused.offer")} hint={t(`${B}.subscriptionHint`)}>
+          {t(`${B}.perMonth`, { price: money(p.base) })}
+        </PanelRow>
+        <PanelRow label={t(`${B}.minutesPlan`)}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
+        <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
+          {t(`${B}.perMonth`, { price: money(p.extra) })}
+        </PanelRow>
+        <PanelRow label={t("account.trialReused.totalToday")}>
+          <span data-total-today>{money(0)}</span>
+        </PanelRow>
+      </Panel>
+    </div>
+  );
+}
+
 export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const loaded = await loadVoxBilling(l, deps);
-  // #562: a returning e-mail's account in its ended-trial state has NO trial part:
-  // the plan as for a paid account (trialGate off for display only; the server's gate is unchanged).
-  const reused = voxTrialReused(loaded) && (loaded.plan.kind === "trial" || loaded.plan.kind === "trial_over");
-  const data = reused ? { ...loaded, trialGate: false } : loaded;
+  const data = await loadVoxBilling(l, deps);
+  // #562: a returning e-mail's account in its ended-trial state has NO trial part and
+  // NO active offer: the offer it can take (ReusedOfferPanel), nothing billed, no usage.
+  const reused = voxTrialReused(data) && (data.plan.kind === "trial" || data.plan.kind === "trial_over");
   return (
     <>
       <PageHead label={t("account.rail")} title={t("account.billing.h1")} lede={t("account.billing.lede")} />
@@ -218,9 +245,15 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
           <PlanPanel plan={data.plan} locale={l} t={t} reused={reused} />
-          <IncludedPanel data={data} locale={l} t={t} />
-          <UsagePanel data={data} locale={l} t={t} />
-          <AgentPrices data={data} locale={l} t={t} />
+          {reused ? (
+            <ReusedOfferPanel data={data} locale={l} t={t} />
+          ) : (
+            <>
+              <IncludedPanel data={data} locale={l} t={t} />
+              <UsagePanel data={data} locale={l} t={t} />
+              <AgentPrices data={data} locale={l} t={t} />
+            </>
+          )}
           {/* Online payment is closed: only for an account that has a plan to activate
               (VP: trial or expired; an active one sees its dates). */}
           {voxShowsActivation(data.plan) ? <ActivationLine t={t} email={data.supportEmail} className="vx-billing__activate" /> : null}

@@ -1075,7 +1075,10 @@
       },
       "trialReused": {
         "line": "Your trial has already been used with this address.",
-        "seePlan": "See your plan"
+        "seePlan": "See your plan",
+        "offerTitle": "The plan to activate",
+        "offer": "Plan",
+        "totalToday": "Total today"
       }
     },
     "testResult": {

@@ -1075,7 +1075,10 @@
       },
       "trialReused": {
         "line": "Votre essai a déjà été utilisé avec cette adresse.",
-        "seePlan": "Voir votre offre"
+        "seePlan": "Voir votre offre",
+        "offerTitle": "L'offre à activer",
+        "offer": "Offre",
+        "totalToday": "Total aujourd'hui"
       }
     },
     "testResult": {
