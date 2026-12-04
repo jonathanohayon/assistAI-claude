@@ -34,7 +34,7 @@
 //      (409 number_taken). Then THE GLOBAL DAILY CAP (lib/connectors/
 //      number-cap.ts): under a fixed advisory lock, the purchases of the last
 //      24 h across ALL accounts; at CONNECTOR_NUMBER_DAILY_CAP (default 5) →
-//      409 daily_purchase_cap + one admin alert per day, nothing bought (an
+//      409 daily_purchase_cap + one admin alert per hour, nothing bought (an
 //      ADMIN account is counted, never blocked). Then the claim row "pending"
 //      is committed (linked
 //      to the connector): a concurrent claim for the same connector now gets
@@ -82,7 +82,8 @@ import { consumeRateLimit } from "@/lib/rate-limit-db";
 
 import { claimConnectorId, claimForConnectorWhere, claimKeyWhere } from "./claim-connector";
 import { canAddConnector, connectorsInTrial } from "./entitlement";
-import { capHitAlert, connectorNumberDailyCap, israelDay, lockAndCountRecentPurchases, purchaseAlert } from "./number-cap";
+import { entitlementCounts, numberEntitlementRefusal } from "./number-entitlement";
+import { capHitAlert, connectorNumberDailyCap, israelHour, lockAndCountRecentPurchases, purchaseAlert } from "./number-cap";
 import { defaultConnectorLimits } from "./limits";
 import { loadConnectorsPage } from "./page";
 import {
@@ -279,7 +280,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   try {
     await db.transaction(async (tx) => {
       const [account] = await tx
-        .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, site: users.site })
+        .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, site: users.site, trialEndsAt: users.trialEndsAt, products: users.products })
         .from(users)
         .where(eq(users.id, a.userId))
         .for("update");
@@ -312,6 +313,12 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       if (!connectorsInTrial(account) && others >= 1 && account.role !== "admin") {
         throw new Stop(no(409, { error: "extra_number_unavailable" }));
       }
+      // THE NUMBER ENTITLEMENT (lib/connectors/number-entitlement.ts), still
+      // under the account lock: a paid connect plan with room, or a running
+      // trial that never reached a purchase. A twin claim of this account
+      // waits on the lock, then counts this one's "pending" row.
+      const entitlement = numberEntitlementRefusal(account, await entitlementCounts(tx, a.userId));
+      if (entitlement) throw new Stop(no(409, { error: entitlement }));
       const [taken] = await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.phoneNumber, input.e164)).limit(1);
       if (taken) throw new Stop(no(409, { error: "number_taken" }));
       // The global daily cap, LAST before the pending row (every other refusal
@@ -340,7 +347,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     });
   } catch (e) {
     if (e instanceof Stop) {
-      if (capHit) await safeAlert(capHitAlert({ day: israelDay(), count: capHit.count, cap, accountId: a.userId, site: capHit.site }));
+      if (capHit) await safeAlert(capHitAlert({ hour: israelHour(), count: capHit.count, cap, accountId: a.userId, site: capHit.site }));
       return e.outcome;
     }
     throw e;

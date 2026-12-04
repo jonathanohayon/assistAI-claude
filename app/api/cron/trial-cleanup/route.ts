@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
-import { calls, paymentOrders, phoneNumbers, users } from "@/lib/db/schema";
+import { releaseAccountClaims } from "@/lib/connectors/number-claims";
+import { calls, connectorNumberClaims, paymentOrders, phoneNumbers, users } from "@/lib/db/schema";
 import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
 import { logEvent } from "@/lib/logger";
 import { accountSite } from "@/lib/site-url";
@@ -44,6 +45,8 @@ import {
 //          (error class only), never retried, never reverts the pause.
 //      With it off: exactly the previous behaviour (no minutes pause, no
 //      e-mail).
+//   2b) Connector numbers (VP 04/12): a paused trial's connector-claim
+//      number(s) are released at once (Phase 2b below), the connector kept.
 //   3) Number release: 30 days after trial_ends_at (= the pause: the end of
 //      the 14 days, or the minutes pause, which moves trial_ends_at to it)
 //      -> Twilio number(s) released and unmapped; the account stays.
@@ -238,6 +241,42 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // ─── Phase 2b : connector numbers of an ended trial (VP 04/12) ───────
+  // A number bought through a connector claim (lib/connectors/numbers.ts)
+  // is the trial's ONE number (lib/connectors/number-entitlement.ts): when
+  // the trial ends unpaid (paused, by time or minutes), it is released NOW,
+  // not after Phase 3's 30 days, through the connector delete's own path
+  // (releaseAccountClaims: provider release + LiveKit removal + claim
+  // "released"; a failure stays "releasing" + one admin alert, retried by
+  // the hourly connector-numbers cleanup). The connector itself stays,
+  // numberless. Every paused account still holding an active claim, so a
+  // run that crashed half-way is caught by the next one. Admins, a HYP
+  // payment in progress (deletion lock) and an account with a PAID order
+  // are skipped; the pause is re-checked under the account lock.
+  const pausedWithClaims = await db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(
+      and(
+        accountTrialSite,
+        eq(users.subscriptionStatus, TRIAL_PAUSED_STATUS),
+        or(isNull(users.role), ne(users.role, "admin")),
+        or(isNull(users.deletionLockedUntil), lte(users.deletionLockedUntil, now)),
+        sql`not ${hasPaidOrderSql}`,
+        sql`exists (select 1 from ${connectorNumberClaims} where ${connectorNumberClaims.userId} = ${users.id} and ${connectorNumberClaims.status} = 'active')`,
+      ),
+    );
+  let connectorNumbersReleased = 0;
+  let connectorNumbersReleaseFailed = 0;
+  for (const u of pausedWithClaims) {
+    const r = await releaseAccountClaims(u.id, "trial_ended", async (tx) => {
+      const [row] = await tx.select({ s: users.subscriptionStatus }).from(users).where(eq(users.id, u.id)).limit(1);
+      return row?.s === TRIAL_PAUSED_STATUS;
+    });
+    connectorNumbersReleased += r.released;
+    connectorNumbersReleaseFailed += r.failed;
+  }
+
   // ─── Phase 3 : number release after 30 days paused ───────────────────
   // The number costs money every month: after TRIAL_NUMBER_RELEASE_AFTER_MS
   // paused it goes back to Twilio (and leaves the LiveKit trunk). The account
@@ -300,6 +339,8 @@ export async function GET(req: NextRequest) {
     warned,
     paused,
     released,
+    // Only when a connector number was due (Phase 2b), so the response is otherwise the previous one.
+    ...(connectorNumbersReleased + connectorNumbersReleaseFailed > 0 ? { connectorNumbersReleased, connectorNumbersReleaseFailed } : {}),
     // Only with the switch on, so the off response is the previous one.
     ...(trialEndEmail === "on" ? { pausedForMinutesCount, pausedEmailedCount: pausedEmailed.length } : {}),
   });

@@ -51,7 +51,8 @@
 //      idempotency_conflict, pending → claim_in_progress, a pre-link key →
 //      conflict); an old-form pending claim blocks another key for its
 //      connector (claim_in_progress); unattachedClaimCount over both forms.
-// Provoked DB states (declared): users.subscription_status flipped to
+// Provoked DB states (declared): the active tenants' users.products hold a
+// connect BASE (the number entitlement's paid connect plan); users.subscription_status flipped to
 // 'canceled' so a FIRST connector becomes deletable (B4's rule) and back;
 // one claim's site flipped to 'reception' (the cross-site case); two
 // connectors' phone_number_id cleared (a claimed number left unattached: the
@@ -117,7 +118,7 @@ const TK = id(0x54); // trialing vox: concurrent same key
 const PAID = id(0x55); // active reception: first included, 2nd refused, delete releases
 const PAID2 = id(0x56); // active vox: failed release on delete
 const PAID3 = id(0x57); // active reception: non-claimed number kept
-const ROLL = id(0x58); // trialing: rollbacks
+const ROLL = id(0x58); // active, a paid connect plan: rollbacks (a trial's rolled-back purchase uses up its one number: number-entitlement-db)
 const SITE = id(0x59); // active vox: cross-site
 const OTHER = id(0x5a); // active vox: another user's claim
 const PAUSED = id(0x5b); // trial_paused
@@ -264,7 +265,7 @@ async function main() {
     [PAID, "user", "active", "reception"],
     [PAID2, "user", "active", "vox"],
     [PAID3, "user", "active", "reception"],
-    [ROLL, "user", "trialing", "vox"],
+    [ROLL, "user", "active", "vox"],
     [SITE, "user", "active", "vox"],
     [OTHER, "user", "active", "vox"],
     [PAUSED, "user", "trial_paused", "vox"],
@@ -278,7 +279,9 @@ async function main() {
     await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, primary_language) VALUES (${uid}, 'mock', '', 'fr')`);
   }
   // Creating a connector needs the connect product (409 connect_not_owned): every seeded tenant holds it ({ products } keeps its former grandfathered entries, adds connect).
-  await db.execute(sql`UPDATE users SET products = CASE WHEN subscription_status IN ('trialing', 'trial_paused') THEN '{"base":"reception_multi","addons":["connect"]}'::jsonb ELSE '{"base":"reception_multi","addons":["sales","connect"]}'::jsonb END WHERE products IS NULL AND role <> 'admin'`);
+  // A paid account buys a number only on a paid CONNECT plan (the number entitlement, lib/connectors/number-entitlement.ts):
+  // provoked, the active tenants hold a connect BASE (a state no route can write today).
+  await db.execute(sql`UPDATE users SET products = CASE WHEN subscription_status IN ('trialing', 'trial_paused') THEN '{"base":"reception_multi","addons":["connect"]}'::jsonb ELSE '{"base":"connect","addons":["reception_multi","sales"]}'::jsonb END WHERE products IS NULL AND role <> 'admin'`);
   // PAID3: a reception (onboarding-style) number, NOT claimed through B5.
   const RECEPTION_NUM = id(0x700);
   await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, twilio_sid, country_code) VALUES (${RECEPTION_NUM}, ${PAID3}, '+15550000700', 'Numéro principal', 'PNmockreception', 'IL')`);

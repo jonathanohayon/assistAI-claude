@@ -10,7 +10,7 @@
 //      never an e-mail);
 //   2. at the cap → 409 daily_purchase_cap, NO purchase call, no claim row,
 //      the connector numberless; two refusals → ONE cap-hit alert delivered
-//      (number_cap_hit:<day>, the real alertAdmins ledger dedups the second),
+//      (number_cap_hit:<hour>, the real alertAdmins ledger dedups the second),
 //      delivered at 03:00 Israel (critical: any hour);
 //   3. an ADMIN account at the cap → 201 (counted, never blocked), its alert
 //      says "4 / 3", admin; raised at 03:00 it waits (info: not delivered);
@@ -203,9 +203,9 @@ async function main() {
   assert.deepEqual(bought, [MOCK(1)], "no purchase call on a refusal");
   assert.deepEqual([await claimsOf(A[1]), await claimsOf(A[2]), await phoneOf(c1), await phoneOf(c2)], [0, 0, null, null], "no claim row, the connectors numberless");
   assert.equal(capAlerts(attempted).length, 2, "each refusal raises the cap-hit alert…");
-  assert.equal(capAlerts(delivered).length, 1, "…delivered ONCE a day (number_cap_hit:<day>, deduped by the ledger), INSIDE quiet hours (critical)");
+  assert.equal(capAlerts(delivered).length, 1, "…delivered ONCE an hour (number_cap_hit:<hour>, deduped by the ledger), INSIDE quiet hours (critical)");
   const ch = capAlerts(delivered)[0];
-  assert.match(ch.key, /^number_cap_hit:\d{4}-\d{2}-\d{2}$/);
+  assert.match(ch.key, /^number_cap_hit:\d{4}-\d{2}-\d{2}T\d{2}$/);
   assert.equal(capAlerts(attempted)[0].severity, "critical");
   assert.ok(ch.body.includes("3 / 3") && !/@/.test(ch.body), "the count / cap, no e-mail");
   console.log("ok: at the cap → 409 daily_purchase_cap, nothing bought, one cap-hit alert for two refusals");

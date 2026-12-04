@@ -31,7 +31,7 @@ import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
-import { connectorNumberClaims, connectors, phoneNumbers } from "@/lib/db/schema";
+import { connectorNumberClaims, connectors, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 
@@ -209,4 +209,57 @@ export async function unattachedClaimCount(r: Reader, userId: string): Promise<n
       ),
     );
   return Number(row?.n ?? 0);
+}
+
+/**
+ * THE OTHER HALF of the number gate (VP 04/12): every number this account
+ * holds through a claim is released, through the SAME path as a connector
+ * delete. Used when its trial ends unpaid (the trial-cleanup cron, at the
+ * pause) and when the account is deleted (lib/release-user.ts, BEFORE its
+ * rows go). In ONE transaction under the account lock: each ACTIVE claim →
+ * "releasing" and the account's connectors holding its number are detached
+ * (phone_number_id NULL; the connector itself stays). After the commit:
+ * releaseClaim each (provider release + LiveKit removal + the phone_numbers
+ * row deleted + the claim "released"). A failed release leaves the claim
+ * "releasing" + one admin alert; the hourly connector-numbers cleanup
+ * retries it (the claim rows outlive the account: user_id is no foreign key).
+ * `stillDue(tx)` re-checks the reason under the lock (e.g. still paused);
+ * false → nothing is touched. Never throws on a release failure.
+ */
+export async function releaseAccountClaims(
+  userId: string,
+  why: "trial_ended" | "account_deleted",
+  stillDue: (tx: Tx) => Promise<boolean> = async () => true,
+): Promise<{ released: number; failed: number }> {
+  const ids = await db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+    if (!(await stillDue(tx))) return [] as Array<{ id: string; phoneNumberId: string | null }>;
+    const flipped = await tx
+      .update(connectorNumberClaims)
+      .set({ status: "releasing", updatedAt: new Date() })
+      .where(and(eq(connectorNumberClaims.userId, userId), eq(connectorNumberClaims.status, "active")))
+      .returning({ id: connectorNumberClaims.id, phoneNumberId: connectorNumberClaims.phoneNumberId });
+    const nums = flipped.map((c) => c.phoneNumberId).filter((x): x is string => !!x);
+    if (nums.length) {
+      await tx
+        .update(connectors)
+        .set({ phoneNumberId: null, updatedAt: new Date() })
+        .where(and(eq(connectors.userId, userId), inArray(connectors.phoneNumberId, nums)));
+    }
+    return flipped;
+  });
+  let released = 0;
+  let failed = 0;
+  for (const c of ids) {
+    await logEvent({
+      source: "web",
+      event: "connector_number_release_queued",
+      message: why === "trial_ended" ? "Essai terminé sans paiement : numéro de connecteur libéré" : "Compte supprimé : numéro de connecteur libéré",
+      userId,
+      metadata: { claimId: c.id, reason: why },
+    });
+    if ((await releaseClaim(c.id)) === "released") released++;
+    else failed++;
+  }
+  return { released, failed };
 }
