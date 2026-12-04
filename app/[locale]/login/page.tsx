@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
 import { Logo } from "@/components/ui/Logo";
 import { currentSite, siteEmailMatch } from "@/lib/auth/account-lookup";
+import { isSignInRateLimited, SIGN_IN_RATE_LIMITED_CODE, SIGN_IN_RATE_LIMITED_ERROR } from "@/lib/auth/sign-in-limit";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { Link } from "@/i18n/navigation";
@@ -21,6 +22,7 @@ export default async function LoginPage(props: {
   params: Promise<{ locale: string }>;
   searchParams: Promise<{
     error?: string;
+    code?: string;
     callbackUrl?: string;
     reason?: string;
     notice?: string;
@@ -33,12 +35,17 @@ export default async function LoginPage(props: {
 
   const {
     error,
+    code,
     callbackUrl = "/dashboard",
     reason,
     notice,
     door,
   } = await props.searchParams;
   const t = await getTranslations({ locale, namespace: "Login" });
+  // ?error=RateLimited (the action above), or Auth.js's own redirect after a
+  // direct POST to the credentials callback (?error=CredentialsSignin&code=rate_limited).
+  const retrySoon =
+    error === SIGN_IN_RATE_LIMITED_ERROR || (error === "CredentialsSignin" && code === SIGN_IN_RATE_LIMITED_CODE);
 
   async function handleLogin(formData: FormData) {
     "use server";
@@ -51,6 +58,9 @@ export default async function LoginPage(props: {
       });
     } catch (e) {
       if (e instanceof AuthError) {
+        // Guess limit reached, or the limiter unavailable (lib/auth/sign-in-limit.ts):
+        // one neutral outcome, the same for every address, before any hint.
+        if (isSignInRateLimited(e)) redirect(`/${locale}/login?error=${SIGN_IN_RATE_LIMITED_ERROR}`);
         // Si l'email correspond à un compte Google sans mot de passe défini
         // (passwordHash sentinelle ""), on oriente vers la connexion Google
         // au lieu d'un "identifiants incorrects" trompeur.
@@ -120,7 +130,7 @@ export default async function LoginPage(props: {
               role="alert"
               className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
             >
-              {t("errBadCredentials")}
+              {retrySoon ? t("errRetrySoon") : t("errBadCredentials")}
             </p>
           )}
           {reason === "idle" && !error && (
