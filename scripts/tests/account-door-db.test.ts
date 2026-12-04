@@ -23,6 +23,8 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/account-door-db.sh");
 process.env.DATABASE_URL = url;
+// The sign-up code is keyed per address under AUTH_SECRET (lib/verification-limits/policy.ts).
+process.env.AUTH_SECRET ??= "mock-auth-secret-account-door-db";
 
 const g = globalThis as { __campgateSession?: { user: { id: string } } | null };
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -95,10 +97,6 @@ async function main() {
     for (const [k, v] of Object.entries(fields)) f.set(k, v);
     return emailSignupAction(f, { locale: "en", ip }, {
       signup: (input) => signupWithEmail(input, signupD),
-      signIn: async () => {
-        throw new Redirected("/verify-email");
-      },
-      authErrorType: () => null,
       redirect: (u) => {
         throw new Redirected(u);
       },
@@ -110,22 +108,24 @@ async function main() {
       },
     );
   };
-  assert.equal(await action({ email: "sales@door.example.test", password: "longenough", door: "sales" }, "203.0.113.31"), "/verify-email");
+  assert.equal(await action({ email: "sales@door.example.test", password: "longenough", door: "sales" }, "203.0.113.31"), "/en/verify-email?email=sales%40door.example.test");
   assert.equal(await doorOf(sql`email = 'sales@door.example.test'`), "sales");
-  assert.equal(await action({ email: "connect@door.example.test", password: "longenough", door: " CONNECT " }, "203.0.113.32"), "/verify-email");
+  assert.equal(await action({ email: "connect@door.example.test", password: "longenough", door: " CONNECT " }, "203.0.113.32"), "/en/verify-email?email=connect%40door.example.test");
   assert.equal(await doorOf(sql`email = 'connect@door.example.test'`), "connect");
-  assert.equal(await action({ email: "plain@door.example.test", password: "longenough" }, "203.0.113.33"), "/verify-email");
+  assert.equal(await action({ email: "plain@door.example.test", password: "longenough" }, "203.0.113.33"), "/en/verify-email?email=plain%40door.example.test");
   assert.equal(await doorOf(sql`email = 'plain@door.example.test'`), "reception", "no door field → reception");
-  assert.equal(await action({ email: "junk@door.example.test", password: "longenough", door: "admin" }, "203.0.113.34"), "/verify-email");
+  assert.equal(await action({ email: "junk@door.example.test", password: "longenough", door: "admin" }, "203.0.113.34"), "/en/verify-email?email=junk%40door.example.test");
   assert.equal(await doorOf(sql`email = 'junk@door.example.test'`), "reception", "junk door → reception");
-  // Errors bounce back to /signup with the door and never touch an existing door.
+  // Neutral sign-up: an existing address lands on the same check-inbox page,
+  // and its door is never touched.
   assert.equal(
     await action({ email: "sales@door.example.test", password: "longenough", door: "connect" }, "203.0.113.35"),
-    "/en/signup?error=exists&door=connect",
+    "/en/verify-email?email=sales%40door.example.test",
   );
   assert.equal(await doorOf(sql`email = 'sales@door.example.test'`), "sales", "an existing account's door is unchanged");
-  assert.equal(await action({ email: "short@door.example.test", password: "short", door: "sales" }, "203.0.113.36"), "/en/signup?error=invalid&door=sales");
-  assert.equal(await doorOf(sql`email = 'short@door.example.test'`), "<no row>");
+  // #536: the password is no longer part of the sign-up; an implausible ADDRESS is the "invalid" bounce.
+  assert.equal(await action({ email: "not-an-address", door: "sales" }, "203.0.113.36"), "/en/signup?error=invalid&door=sales");
+  assert.equal(await doorOf(sql`email = 'not-an-address'`), "<no row>");
   assert.equal(sent.length, 4, "one verification email per created account");
   console.log("ok: email sign-up stores the door; errors keep it in the redirect");
 

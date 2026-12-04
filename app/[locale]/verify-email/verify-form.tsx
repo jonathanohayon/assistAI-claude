@@ -1,192 +1,276 @@
 "use client";
 
+// Neutral sign-up (VP): reception's check-inbox page body (leads uses it too).
+// No session: the visitor keeps (or corrects) the address and types the code.
+// Every refused code reads ONE sentence; the resend always reads ONE neutral
+// sentence (a per-IP flood: a calm "try later").
+// A right code opens step 2 on this same page, « Choisissez votre mot de
+// passe »: the password is chosen AFTER the code (VP). The step-2 token lives
+// in lib/auth/signup-flow.ts's memory only; the server's answer to the
+// password signs in and names where to go (`next`, a full page load).
+import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-interface VerifyFormProps {
-  email: string;
-}
+import { Logo } from "@/components/ui/Logo";
+import type { CheckInboxProps } from "@/lib/auth/check-inbox";
+import { resendSignupCode } from "@/lib/auth/signup-code-client";
+import { createSignupFlow } from "@/lib/auth/signup-flow";
 
-export function VerifyForm({ email }: VerifyFormProps) {
+type NoticeKey = "errInvalidCode" | "resendNeutral" | "resendRateLimited" | "successRedirect" | "setupExpired" | "retryLater" | "retrySoon";
+type Notice = { tone: "error" | "info"; key: NoticeKey };
+type FieldError = { field: "password" | "confirmation"; key: "errTooShort" | "errMismatch" };
+
+const FIELD =
+  "min-h-11 rounded-lg border border-[var(--color-border)] bg-white px-3 py-2.5 text-sm text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 focus:border-[var(--color-primary)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15 aria-[invalid=true]:border-red-400";
+const TEXT_LINK =
+  "inline-flex min-h-11 items-center font-medium text-[var(--color-primary)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-[var(--color-primary)]/25 disabled:cursor-not-allowed disabled:opacity-60";
+const SUBMIT =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-[#be185d] to-[#db2777] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#ec4899]/30 ring-2 ring-[#22d3ee]/40 transition-transform hover:scale-[1.01] active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/25 disabled:cursor-not-allowed disabled:opacity-60";
+
+/**
+ * `initialStep`: where the form starts (tests render step 2 this way). The
+ * page always starts on "code"; a "password" start holds no token, so its
+ * submit goes back to the code step.
+ */
+export function CheckInbox({
+  email: initialEmail,
+  digits,
+  minutes,
+  signInHref,
+  forgotHref,
+  minPassword,
+  setupMinutes,
+  initialStep = "code",
+}: CheckInboxProps & { initialStep?: "code" | "password" }) {
   const t = useTranslations("VerifyEmail");
-  const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
-  const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const [resendCooldown, setResendCooldown] = useState(0);
-  const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
+  const [email, setEmail] = useState(initialEmail);
+  const [step, setStep] = useState<"code" | "password">(initialStep);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [fieldError, setFieldError] = useState<FieldError | null>(null);
+  const [pending, setPending] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmationRef = useRef<HTMLInputElement>(null);
+  // One flow per page view: the token never outlives it.
+  const [flow] = useState(() =>
+    createSignupFlow({ fetch: (u, i) => fetch(u, i), navigate: (u) => window.location.assign(u) }),
+  );
 
-  const code = digits.join("");
-
-  // Auto-focus le 1er input au mount.
   useEffect(() => {
-    inputsRef.current[0]?.focus();
-  }, []);
+    if (step === "password") passwordRef.current?.focus();
+  }, [step]);
 
-  // Décrémente le cooldown resend.
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const tick = setTimeout(() => setResendCooldown((s) => s - 1), 1000);
-    return () => clearTimeout(tick);
-  }, [resendCooldown]);
-
-  const setDigitAt = (i: number, value: string) => {
-    const clean = value.replace(/\D/g, "").slice(0, 1);
-    setDigits((prev) => {
-      const next = [...prev];
-      next[i] = clean;
-      return next;
-    });
-    if (clean && i < 3) {
-      inputsRef.current[i + 1]?.focus();
-    }
-  };
-
-  const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+  const submitCode = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 4);
-    if (!pasted) return;
-    const next = pasted.split("").concat(["", "", "", ""]).slice(0, 4);
-    setDigits(next);
-    inputsRef.current[Math.min(pasted.length, 3)]?.focus();
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, i: number) => {
-    if (e.key === "Backspace" && !digits[i] && i > 0) {
-      inputsRef.current[i - 1]?.focus();
-    }
-  };
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (code.length !== 4) {
-      setError(t("errBadLength"));
+    const code = String(new FormData(e.currentTarget).get("code") ?? "").replace(/\D/g, "");
+    setPending(true);
+    setNotice(null);
+    const r = await flow.submitCode(email.trim(), code);
+    setPending(false);
+    if (r === "password") {
+      setFieldError(null);
+      setStep("password");
       return;
     }
-    setError(null);
-    setInfo(null);
-    startTransition(async () => {
-      const res = await fetch("/api/auth/verify-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        // Neutral codes from the route (lib/verification-limits/verify.ts):
-        // the same answer whether or not the address has an account.
-        setError(
-          data.error === "rate_limited"
-            ? t("errVerifyRateLimited")
-            : data.error === "invalid_code"
-              ? t("errInvalidCode")
-              : t("errFallback"),
-        );
-        setDigits(["", "", "", ""]);
-        inputsRef.current[0]?.focus();
-        return;
-      }
-      setInfo(t("successRedirect"));
-      window.location.href = "/onboarding";
-    });
+    setNotice({ tone: "error", key: "errInvalidCode" });
+    codeRef.current?.select();
+  };
+
+  const submitPassword = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    setPending(true);
+    setNotice(null);
+    setFieldError(null);
+    const r = await flow.submitPassword(String(fd.get("password") ?? ""), String(fd.get("confirmation") ?? ""));
+    if (r === "navigating") {
+      // The page is leaving; the button stays disabled.
+      setNotice({ tone: "info", key: "successRedirect" });
+      return;
+    }
+    setPending(false);
+    if (r === "too_short") {
+      setFieldError({ field: "password", key: "errTooShort" });
+      passwordRef.current?.focus();
+    } else if (r === "mismatch") {
+      setFieldError({ field: "confirmation", key: "errMismatch" });
+      confirmationRef.current?.focus();
+    } else if (r === "setup_expired") {
+      setStep("code");
+      setNotice({ tone: "error", key: "setupExpired" });
+    } else {
+      // Step 2 stays, the token kept: a 429 → « dans quelques minutes », else « plus tard ».
+      setNotice({ tone: "info", key: r === "rate_limited" ? "retrySoon" : "retryLater" });
+    }
   };
 
   const resend = async () => {
-    setError(null);
-    setInfo(null);
-    const res = await fetch("/api/auth/resend-verification", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const data = (await res.json()) as {
-      ok?: boolean;
-      error?: string;
-      cooldownSeconds?: number;
-    };
-    if (!res.ok || !data.ok) {
-      if (data.cooldownSeconds) setResendCooldown(data.cooldownSeconds);
-      // Neutral codes from the route (lib/verification-limits/resend.ts).
-      setError(
-        data.error === "rate_limited"
-          ? t("errResendRateLimited")
-          : data.error === "cooldown"
-            ? t("resendIn", { seconds: data.cooldownSeconds ?? 60 })
-            : t("errResendFallback"),
-      );
-      return;
-    }
-    setInfo(t("resendSuccess"));
-    setResendCooldown(60);
+    // The address is needed to send anything: the browser says so on the field.
+    if (!emailRef.current?.reportValidity()) return;
+    setPending(true);
+    setNotice(null);
+    const r = await resendSignupCode(email.trim(), { fetch: (u, i) => fetch(u, i) });
+    setNotice({ tone: "info", key: r === "rate_limited" ? "resendRateLimited" : "resendNeutral" });
+    setPending(false);
   };
 
+  const noticeLine = notice ? (
+    <p
+      role={notice.tone === "error" ? "alert" : "status"}
+      className={
+        notice.tone === "error"
+          ? "rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+          : "rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900"
+      }
+    >
+      {t(notice.key)}
+    </p>
+  ) : null;
+
+  const errorOf = (field: FieldError["field"]) =>
+    fieldError?.field === field ? (
+      <span id={`signup-${field}-error`} className="text-xs text-red-700">
+        {t(fieldError.key, { min: minPassword })}
+      </span>
+    ) : null;
+  const describedBy = (field: FieldError["field"], help?: string) =>
+    [help, fieldError?.field === field ? `signup-${field}-error` : ""].filter(Boolean).join(" ") || undefined;
+
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-        >
-          {error}
-        </p>
-      )}
-      {info && (
-        <p
-          role="status"
-          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
-        >
-          {info}
-        </p>
-      )}
-
-      {/* dir="ltr" : le code se saisit/affiche TOUJOURS de gauche à droite,
-          même en hébreu (RTL) — sinon les 4 cases s'inversent et le code
-          paraît à l'envers. */}
-      <div dir="ltr" className="flex items-center justify-center gap-2">
-        {[0, 1, 2, 3].map((i) => (
-          <input
-            key={i}
-            ref={(el) => {
-              inputsRef.current[i] = el;
-            }}
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={1}
-            value={digits[i] ?? ""}
-            onChange={(e) => setDigitAt(i, e.target.value)}
-            onKeyDown={(e) => onKeyDown(e, i)}
-            onPaste={onPaste}
-            className="h-14 w-12 rounded-xl border border-[var(--color-border)] bg-white text-center font-display text-2xl tracking-tight shadow-xs transition-colors hover:border-[var(--color-primary)]/40 focus:border-[var(--color-primary)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
-            aria-label={t("digitAriaLabel", { n: i + 1 })}
-          />
-        ))}
+    <div className="w-full max-w-sm">
+      <div className="mb-8 flex justify-center">
+        <Link href="/" className="inline-block">
+          <Logo />
+        </Link>
       </div>
+      <div className="flex flex-col gap-5 rounded-3xl border border-[var(--color-border)] bg-white/85 p-7 shadow-lg backdrop-blur">
+        {step === "code" ? (
+          <>
+            <div className="space-y-1">
+              <h1 className="font-display text-2xl tracking-tight text-[var(--color-foreground)]">{t("title")}</h1>
+              <p className="text-sm text-[var(--color-muted-foreground)]">{t("lede", { digits })}</p>
+            </div>
 
-      <button
-        type="submit"
-        disabled={isPending || code.length !== 4}
-        className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-br from-[#be185d] to-[#db2777] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#ec4899]/30 ring-2 ring-[#22d3ee]/40 transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {isPending ? t("verifying") : t("submitButton")}
-      </button>
+            <form onSubmit={submitCode} className="flex flex-col gap-4">
+              {noticeLine}
 
-      <div className="flex items-center justify-center gap-1.5 text-xs text-[var(--color-muted-foreground)]">
-        <span>{t("notReceived")}</span>
-        <button
-          type="button"
-          onClick={resend}
-          disabled={resendCooldown > 0}
-          className="font-medium text-[var(--color-primary)] hover:underline disabled:cursor-not-allowed disabled:text-[var(--color-muted-foreground)] disabled:no-underline"
-        >
-          {resendCooldown > 0
-            ? t("resendIn", { seconds: resendCooldown })
-            : t("resendButton")}
-        </button>
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-[var(--color-foreground)]">{t("emailLabel")}</span>
+                <input
+                  ref={emailRef}
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  dir="ltr"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={FIELD}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-[var(--color-foreground)]">{t("codeLabel")}</span>
+                {/* dir="ltr": a code reads left to right, in Hebrew too. */}
+                <input
+                  ref={codeRef}
+                  name="code"
+                  type="text"
+                  required
+                  dir="ltr"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern={`[0-9]{${digits}}`}
+                  minLength={digits}
+                  maxLength={digits}
+                  aria-describedby="verify-code-help"
+                  className={`${FIELD} text-center font-display text-2xl tracking-[0.4em]`}
+                />
+                <span id="verify-code-help" className="text-xs text-[var(--color-muted-foreground)]">
+                  {t("codeHelp", { digits, minutes })}
+                </span>
+              </label>
+
+              <button type="submit" disabled={pending} aria-busy={pending || undefined} className={SUBMIT}>
+                {pending ? t("verifying") : t("submitButton")}
+              </button>
+
+              <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-[var(--color-muted-foreground)]">
+                <span>{t("notReceived")}</span>
+                <button type="button" onClick={resend} disabled={pending} className={TEXT_LINK}>
+                  {t("resendButton")}
+                </button>
+              </p>
+            </form>
+          </>
+        ) : (
+          <>
+            <div className="space-y-1">
+              <h1 className="font-display text-2xl tracking-tight text-[var(--color-foreground)]">{t("passwordTitle")}</h1>
+              <p className="text-sm text-[var(--color-muted-foreground)]">{t("passwordLede", { minutes: setupMinutes })}</p>
+            </div>
+
+            <form onSubmit={submitPassword} className="flex flex-col gap-4" noValidate>
+              {noticeLine}
+
+              {/* The address, for the password manager (it saves the pair). */}
+              <input type="email" name="username" autoComplete="username" value={email.trim()} readOnly hidden />
+
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-[var(--color-foreground)]">{t("passwordLabel")}</span>
+                <input
+                  ref={passwordRef}
+                  name="password"
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  minLength={minPassword}
+                  aria-invalid={fieldError?.field === "password" || undefined}
+                  aria-describedby={describedBy("password", "signup-password-help")}
+                  className={FIELD}
+                />
+                <span id="signup-password-help" className="text-xs text-[var(--color-muted-foreground)]">
+                  {t("passwordHelp", { min: minPassword })}
+                </span>
+                {errorOf("password")}
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-[var(--color-foreground)]">{t("confirmationLabel")}</span>
+                <input
+                  ref={confirmationRef}
+                  name="confirmation"
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  aria-invalid={fieldError?.field === "confirmation" || undefined}
+                  aria-describedby={describedBy("confirmation")}
+                  className={FIELD}
+                />
+                {errorOf("confirmation")}
+              </label>
+
+              <button type="submit" disabled={pending} aria-busy={pending || undefined} className={SUBMIT}>
+                {pending ? t("passwordPending") : t("passwordSubmit")}
+              </button>
+            </form>
+          </>
+        )}
+
+        <div className="flex flex-col items-center border-t border-[var(--color-border)]/60 pt-2 text-xs text-[var(--color-muted-foreground)]">
+          <p className="flex flex-wrap items-center justify-center gap-x-1.5">
+            <span>{t("haveAccount")}</span>
+            <Link href={signInHref} className={TEXT_LINK}>
+              {t("signInLink")}
+            </Link>
+          </p>
+          <Link href={forgotHref} className={TEXT_LINK}>
+            {t("forgotLink")}
+          </Link>
+        </div>
       </div>
-    </form>
+    </div>
   );
 }

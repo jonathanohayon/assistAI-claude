@@ -9,7 +9,7 @@ import { TRIAL_CAPS_ENFORCED } from "@/lib/product-trial-caps";
 import { signupDoorTrial } from "@/lib/product-trials";
 import { insertProductTrial } from "@/lib/product-trials-start";
 import { offerOfProduct, siteAllows } from "@/lib/site-offers";
-import type { AccountProductsRecord, ProductEntry } from "@/lib/product-values";
+import type { AccountProductsRecord, Product, ProductEntry } from "@/lib/product-values";
 import { publicAvailability, signupDoorNotify } from "@/lib/public-offer";
 import type { Site } from "@/lib/sites";
 import { SiteClosedError, siteOpen } from "@/lib/sites-live";
@@ -72,6 +72,48 @@ export function signupProductsFor(site: Site): AccountProductsRecord {
   return { base: SIGNUP_PRODUCTS.base, addons: [] };
 }
 
+/**
+ * The agent_configs seed of a new account: the NEUTRAL seed for vox / leads
+ * (the shared call engine needs a config row), else the admin's per-plan
+ * template / greeting → a neutral persona in the account's language. Also
+ * what verification resets the config to (lib/auth/activate-account.ts).
+ */
+export async function agentConfigSeed(site: Site, plan: string, locale: string) {
+  if (site === "vox" || site === "leads") {
+    const neutral = neutralSeed(locale);
+    return { instructions: neutral.instructions, greetingInstructions: neutral.greeting, primaryLanguage: neutral.primaryLanguage };
+  }
+  const [templatesByPlan, greetingsByPlan] = await Promise.all([getOnboardingTemplateByPlan(), getOnboardingGreetingByPlan()]);
+  const seed = seedForNewAccount(plan as PlanKey, locale, templatesByPlan, greetingsByPlan);
+  return { instructions: seed.instructions, greetingInstructions: seed.greeting, primaryLanguage: seed.primaryLanguage };
+}
+
+/**
+ * The per-product trials a new account starts with: vox the connect trial,
+ * leads the sales trial (its ONE trial), reception the door's product when
+ * that trial is startable now and the site allows it. Also what verification
+ * restarts (lib/auth/activate-account.ts).
+ */
+export function signupTrialProducts(site: Site, door: Door | null, env: Record<string, string | undefined>): Product[] {
+  if (site === "vox") return ["connect"];
+  if (site === "leads") return ["sales"];
+  const doorTrial = signupDoorTrial(door, env, TRIAL_CAPS_ENFORCED);
+  return doorTrial && siteAllows(site, offerOfProduct(doorTrial)) ? [doorTrial] : [];
+}
+
+/** The founder's "New trial signup" alert: ONE per account, sent when the account is VERIFIED. */
+export async function alertNewTrialSignup(u: { id: string; email: string; displayName?: string | null; plan: string; locale?: string | null; trialEndsAt: Date; site: Site }) {
+  // The founder calls every new trial within 48 h (2026-11 plan): one
+  // WhatsApp per signup (and email when Resend is set). Best-effort;
+  // alertAdmins never throws.
+  await alertAdmins({
+    key: `trial_signup:${u.id}`,
+    subject: "New trial signup",
+    body: signupNotice(u),
+    dedupMs: 365 * 24 * 3600_000,
+  });
+}
+
 export async function provisionTenant(
   input: ProvisionTenantInput,
   opts: {
@@ -82,24 +124,21 @@ export async function provisionTenant(
   } = {},
 ) {
   const { email, displayName, plan, locale, emailVerified } = input;
+  const env = opts.env ?? process.env;
   // SITE10: no account is ever created on a site that is not open (leads
   // until SITES_LIVE names it). Asked BEFORE anything is written; every
   // sign-up path (the e-mail sign-up action, Google) comes through here.
-  if (!siteOpen(input.site, opts.env ?? process.env)) throw new SiteClosedError(input.site);
+  if (!siteOpen(input.site, env)) throw new SiteClosedError(input.site);
 
-  // passwordHash est notNull en DB. Pour un compte OAuth (Google) sans mot de
-  // passe, on stocke la SENTINELLE "" — un marqueur explicite « aucun mot de
-  // passe défini ». Ça permet de détecter de façon fiable un compte Google
-  // (vs un compte email) pour afficher le bon message ("connectez-vous avec
-  // Google") au lieu d'un "identifiants incorrects" trompeur. Le login
-  // email/mdp reste impossible (authorize refuse explicitement passwordHash
-  // vide) tant que l'user n'a pas défini de mot de passe (cf. /set-password).
+  // passwordHash est notNull en DB. Sans mot de passe (un compte Google, ou
+  // un compte e-mail pas encore vérifié : le mot de passe se choisit à la
+  // vérification, POST /api/auth/set-password) on stocke la SENTINELLE "" :
+  // credentials authorize la refuse toujours (aucun hash n'est comparé).
   const passwordHash = input.passwordHash ?? "";
 
-  // Free trial demarre a la creation, duree definie dans lib/trial.ts.
-  // SITE10: one trial rule per site (lib/trial.ts SITE_TRIAL_RULES): the
-  // account trial (14 d) for reception / vox, today's value; for leads, the
-  // sales trial's end from the same instant as its row below.
+  // SITE10: one trial rule per site (lib/trial.ts SITE_TRIAL_RULES). For an
+  // e-mail sign-up (unverified) this clock is provisional: verification
+  // restarts it (lib/auth/activate-account.ts), the account's life starts there.
   const signedUpAt = new Date();
   const trialEndsAt = signupTrialEndsAt(input.site, signedUpAt);
 
@@ -119,122 +158,38 @@ export async function provisionTenant(
       // /dashboard lands on the campaigns dashboard (lib/dashboard-nav.ts).
       door: input.site === "leads" ? "sales" : (input.door ?? null),
       site: input.site,
-      // P3: every NEW reception account, whatever its door, starts on
-      // reception_multi (what the trial rule granted before); SITE6: a vox
-      // account on connect only. Existing accounts are never written: this is
-      // the only place users.products is set at sign-up.
+      // P3 / SITE6 / SITE10: the account's products at sign-up, per site.
       products: signupProductsFor(input.site),
     })
     .returning();
 
-  // SITE6: a vox account buys nothing and gets the connect product only. No
-  // door trial / notify (the door is the reception site's landing), no
-  // per-plan reception template: the NEUTRAL seed, because the call engine
-  // needs a config row. Its number is taken when the first agent is added
-  // (B5), never here or at /onboarding (POST /api/onboarding/provision
-  // answers 409 wrong_site).
-  if (input.site === "vox") {
-    // The vox trial: 14 days OR 100 minutes, whichever first. The account-wide
-    // trial above (trialing + trialEndsAt = 14 d, the 100-min gate at call
-    // answering, lib/agent/session-config/trial-gate.ts) enforces it; the
-    // connect trial row records the same terms (PRODUCT_TRIAL_OVERRIDES).
-    await insertProductTrial(created.id, "connect", new Date());
-    const neutral = neutralSeed(locale);
-    await db.insert(agentConfigs).values({
-      userId: created.id,
-      instructions: neutral.instructions,
-      greetingInstructions: neutral.greeting,
-      primaryLanguage: neutral.primaryLanguage,
-    });
-    await alertAdmins({
-      key: `trial_signup:${created.id}`,
-      subject: "New trial signup",
-      body: signupNotice({ email, displayName, plan, locale, trialEndsAt, site: input.site }),
-      dedupMs: 365 * 24 * 3600_000,
-    });
-    return created;
+  // SITE6 (vox: connect trial, 14 d OR 100 min, no door trial / notify),
+  // SITE10 (leads: the sales trial, its ONE trial), P3 (reception: the
+  // door's product trial when startable).
+  for (const product of signupTrialProducts(input.site, input.door ?? null, env)) {
+    await insertProductTrial(created.id, product, signedUpAt);
   }
 
-  // SITE10: a leads account gets the sales product only (signupProductsFor)
-  // and buys nothing at sign-up: no number (a leads account never gets an
-  // inbound route), no door trial / notify (the door is reception's
-  // landing), no reception template: the NEUTRAL seed, because the shared
-  // call engine reads a config row. Its ONE trial is the sales trial (VP:
-  // 7 days OR 30 outbound minutes, whichever first; lib/trial.ts
-  // SITE_TRIAL_RULES): its row is written now, the dispatcher's sales trial
-  // cap (lib/campaigns/sales-trial-gate.ts) enforces both bounds, and the
-  // account trial never applies (users.trial_ends_at = the row's end; the
-  // trial-cleanup cron skips leads). Nothing dials while CAMPAIGN_DISPATCH
-  // is not "on" anyway.
-  if (input.site === "leads") {
-    await insertProductTrial(created.id, "sales", signedUpAt);
-    const neutral = neutralSeed(locale);
-    await db.insert(agentConfigs).values({
-      userId: created.id,
-      instructions: neutral.instructions,
-      greetingInstructions: neutral.greeting,
-      primaryLanguage: neutral.primaryLanguage,
-    });
-    await alertAdmins({
-      key: `trial_signup:${created.id}`,
-      subject: "New trial signup",
-      body: signupNotice({ email, displayName, plan, locale, trialEndsAt, site: input.site }),
-      dedupMs: 365 * 24 * 3600_000,
-    });
-    return created;
-  }
-
-  // P3: the door's product, when it is not reception, gets its per-product
-  // trial (7 days / 30 min) — only if that trial is startable now (flag on
-  // AND cap enforced). Otherwise no row: it stays "available" for later.
-  const env = opts.env ?? process.env;
-  const doorTrial = signupDoorTrial(input.door ?? null, env, TRIAL_CAPS_ENFORCED);
-  // One product family per site (lib/site-offers.ts): a leads account never
-  // starts a Connect door trial (reception: everything today, SITE11).
-  if (doorTrial && siteAllows(input.site, offerOfProduct(doorTrial))) await insertProductTrial(created.id, doorTrial, new Date());
-
-  // The door's product is NOT usable yet (the public `available` the sign-up
-  // page reads): record its "prévenez-moi" row now, so the page's "you will
-  // be told first" holds without a second click. Usable → no row (the door
-  // trial above applies, or the product simply stays "available"). The two
-  // never overlap: the trial needs the flag on, the record needs it off.
-  // FAIL-OPEN: the account already exists; a failed record never fails the
-  // sign-up (error class only in the log, no PII). Idempotent (ON CONFLICT).
-  const notifyProduct = signupDoorNotify(input.door ?? null, publicAvailability(env));
-  if (notifyProduct) {
-    try {
-      await (opts.recordNotify ?? recordNotifyRequest)(created.id, notifyProduct);
-    } catch (e) {
-      console.error(`[provision-tenant] signup notify record failed: ${e instanceof Error ? e.constructor.name : typeof e}`);
+  // Reception only: the door's product is NOT usable yet → its
+  // "prévenez-moi" row now. FAIL-OPEN, idempotent (ON CONFLICT).
+  if (input.site === "reception") {
+    const notifyProduct = signupDoorNotify(input.door ?? null, publicAvailability(env));
+    if (notifyProduct) {
+      try {
+        await (opts.recordNotify ?? recordNotifyRequest)(created.id, notifyProduct);
+      } catch (e) {
+        console.error(`[provision-tenant] signup notify record failed: ${e instanceof Error ? e.constructor.name : typeof e}`);
+      }
     }
   }
 
-  // Bootstrap agent_config. Cascade: the admin's per-plan template/greeting
-  // (/admin → Persona template) → else a NEUTRAL persona in the account's
-  // language (lib/neutral-seed.ts: no customer's business fact — the
-  // business reaches the agent through its own company sheet).
-  const [templatesByPlan, greetingsByPlan] = await Promise.all([
-    getOnboardingTemplateByPlan(),
-    getOnboardingGreetingByPlan(),
-  ]);
-  const seed = seedForNewAccount(plan, locale, templatesByPlan, greetingsByPlan);
+  await db.insert(agentConfigs).values({ userId: created.id, ...(await agentConfigSeed(input.site, plan, locale)) });
 
-  await db.insert(agentConfigs).values({
-    userId: created.id,
-    instructions: seed.instructions,
-    greetingInstructions: seed.greeting,
-    primaryLanguage: seed.primaryLanguage,
-  });
-
-  // The founder calls every new trial within 48 h (2026-11 plan): one
-  // WhatsApp per signup (and email when Resend is set). Best-effort, never
-  // blocks the signup; alertAdmins never throws.
-  await alertAdmins({
-    key: `trial_signup:${created.id}`,
-    subject: "New trial signup",
-    body: signupNotice({ email, displayName, plan, locale, trialEndsAt, site: input.site }),
-    dedupMs: 365 * 24 * 3600_000,
-  });
+  // The alert counts REAL accounts: a verified one (Google) now; an e-mail
+  // sign-up's at verification (lib/auth/activate-account.ts).
+  if (emailVerified) {
+    await alertNewTrialSignup({ id: created.id, email, displayName, plan, locale, trialEndsAt, site: input.site });
+  }
 
   return created;
 }

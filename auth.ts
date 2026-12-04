@@ -8,6 +8,7 @@ import { credentialsDeps } from "@/lib/auth/credentials-deps";
 import { googleSignIn } from "@/lib/auth/google-sign-in";
 import { sessionJwt } from "@/lib/auth/session-jwt";
 import { sessionJwtDeps } from "@/lib/auth/session-jwt-deps";
+import { consumeSignupSessionToken, SIGNUP_SESSION_PROVIDER } from "@/lib/auth/signup-session";
 import { currentSite } from "@/lib/auth/account-lookup";
 import { AUTH_BASE_PATH, siteGuardedSignIn, siteRedirect } from "@/lib/auth/site-auth";
 
@@ -53,6 +54,16 @@ const { handlers, auth, signIn: authJsSignIn, signOut, unstable_update } = NextA
       // (the "" sentinel) is always refused; guess limits per client IP and
       // per account × IP (the request carries the IP headers).
       authorize: (creds, request) => credentialsAuthorize(creds, credentialsDeps, request),
+    }),
+    // The session of a correct sign-up code (POST /api/auth/verify-code): a
+    // one-time server-side token, never sent to the browser, consumed here
+    // (single use, 60 s, this site, a VERIFIED account only). Not a form:
+    // nothing on any page posts to it. lib/auth/signup-session.ts.
+    Credentials({
+      id: SIGNUP_SESSION_PROVIDER,
+      name: SIGNUP_SESSION_PROVIDER,
+      credentials: { token: {} },
+      authorize: async (creds) => consumeSignupSessionToken(creds?.token, await currentSite()),
     }),
     // Sign-in / sign-up via Google. Reutilise le meme OAuth client que le flux
     // Calendar/Sheets (GOOGLE_CLIENT_ID/SECRET) mais sur un redirect URI propre

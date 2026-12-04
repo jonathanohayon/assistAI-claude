@@ -30,6 +30,7 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
   throw new Error("refusing to run with provider env set");
 }
 process.env.DATABASE_URL = url;
+process.env.AUTH_SECRET = "mock-auth-secret-signup-sender-db";
 
 const VOX_FROM = "Vox Tamara <noreply@vox.example.com>";
 
@@ -39,7 +40,7 @@ async function main() {
   const { alertAdmins } = await import("../../lib/alerts");
   const { siteEmailDeps } = await import("../../lib/site-email");
   const { resendDeps, signupDeps } = await import("../../lib/verification-limits/deps");
-  const { handleResendVerification } = await import("../../lib/verification-limits/resend");
+  const { handleResendCode } = await import("../../lib/verification-limits/resend");
   const { signupWithEmail } = await import("../../lib/verification-limits/signup");
   const { resetRequestDeps } = await import("../../lib/password-reset/deps");
   const { handleResetRequest } = await import("../../lib/password-reset/request");
@@ -76,11 +77,16 @@ async function main() {
     return { ok: true };
   };
   const quiet = async () => {};
+  const notices: string[] = [];
+  const fakeNotice = async (to: string) => {
+    notices.push(to);
+    return { ok: true };
+  };
   const at = (site: Site) => async () => site;
   const signup = (site: Site, email: string, ip: string) =>
-    signupWithEmail({ email, password: "mock-password-123", locale: "en", ip }, { ...signupDeps, site: at(site), send: fakeSend, log: quiet });
+    signupWithEmail({ email, locale: "en", ip }, { ...signupDeps, site: at(site), send: fakeSend, sendOwnerNotice: fakeNotice, log: quiet });
   const resend = (site: Site, email: string) =>
-    handleResendVerification({ email }, { ...resendDeps, site: at(site), send: fakeSend, log: quiet, defer: () => false });
+    handleResendCode({ body: { email }, headers: new Headers({ "x-real-ip": "192.0.2.80" }) }, { ...resendDeps, site: at(site), send: fakeSend, log: quiet, defer: () => false });
   const reset = (site: Site, email: string, ip: string) =>
     handleResetRequest({ email }, ip, { ...resetRequestDeps, site: at(site), send: async (to) => fakeSend(to), log: quiet, defer: () => false });
   const store = (cookies: Record<string, string>) => ({
@@ -145,9 +151,15 @@ async function main() {
   assert.equal(alertMails.length, 1, "two attempts → one admin alert");
   assert.ok(alertMails[0].body.startsWith("vox sign-up attempted but EMAIL_FROM_VOX is unset"));
   assert.doesNotMatch(alertMails[0].subject + alertMails[0].body, /visitor|203\.0\.113/, "no visitor address / IP");
-  // An existing vox account still answers "exists".
-  assert.deepEqual(await signup("vox", "vox-owner@example.com", "203.0.113.12"), { ok: false, error: "exists" });
-  console.log("ok: 1. vox e-mail sign-up, EMAIL_FROM_VOX unset → signup_unavailable, every table identical, one alert for two attempts; exists kept");
+  // Neutral sign-up: the check runs BEFORE the lookup, so an EXISTING vox
+  // account gets the very same answer as a new address, and no owner notice.
+  await db.execute(sql`UPDATE users SET email_verified = true WHERE site = 'vox' AND email = 'vox-owner@example.com'`);
+  const beforeExisting = await snapshot({ limiter: false });
+  assert.deepEqual(await signup("vox", "vox-owner@example.com", "203.0.113.12"), { ok: false, error: "signup_unavailable" });
+  assert.deepEqual(await snapshot({ limiter: false }), beforeExisting, "existing: nothing written");
+  assert.deepEqual(notices, [], "existing: no owner notice while vox sign-up is closed");
+  await db.execute(sql`UPDATE users SET email_verified = false WHERE site = 'vox' AND email = 'vox-owner@example.com'`);
+  console.log("ok: 1. vox e-mail sign-up, EMAIL_FROM_VOX unset → signup_unavailable for a NEW and an EXISTING address alike, every table identical, one alert for two attempts");
 
   // ── 2. Google sign-up on vox, unset ────────────────────────────────────
   assert.equal(await google("vox", "g-visitor@example.com"), "/en/inscription?notice=signup_unavailable");

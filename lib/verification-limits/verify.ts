@@ -1,39 +1,42 @@
-// POST /api/auth/verify-email — the handler, with every I/O injected
+// POST /api/auth/verify-code — the handler, with every I/O injected
 // (deps.ts wires the real ones; tests inject fakes).
 //
-// Public route: the address and the code come from the body. The answer must
-// not tell whether an account exists or whether it is already verified, so
-// every limit runs BEFORE the account lookup and every outcome that would
-// reveal account state collapses into one answer:
-//   200 { ok: true }                                  correct code (first verification,
-//                                                     or the latest code of an already
-//                                                     verified account, within its TTL)
-//   400 { ok: false, error: "invalid_code" }          unknown address, wrong code, no
-//                                                     active code, expired code, tries
-//                                                     exhausted, malformed code
-//   400 { ok: false, error: "invalid_request" }       no plausible address in the body
+// No session needed: the address and the code come from the body, the site
+// from the request (lib/auth/account-lookup.ts currentSite), NEVER the body.
+//   200 { ok: true, setup }                   the right code of the UNVERIFIED
+//                                             account it was issued for: the
+//                                             code is consumed and a SETUP is
+//                                             handed out (lib/auth/signup-setup.ts:
+//                                             single use, this account + site,
+//                                             SETUP_TTL_MINUTES). The account is
+//                                             NOT verified and NOBODY is signed
+//                                             in: that is POST /api/auth/set-password.
+//   400 { ok: false, error: "invalid_code" }  EVERY other outcome: wrong code,
+//                                             expired, voided (5 wrong tries),
+//                                             no code, unknown address, an
+//                                             ALREADY VERIFIED account (a code
+//                                             never opens one), a malformed
+//                                             address or code
 //   429 { ok: false, error: "rate_limited" } + Retry-After
-//                                                     10/h per client IP, 10/h per
-//                                                     address, the hourly ceiling
+//                                             10/h per client IP, 10/h per
+//                                             address, the hourly ceiling, or
+//                                             the limiter is down
 //
-// Already verified + correct code → the success answer. Only someone holding
-// the code (so with access to the mailbox) can get it, and they already know
-// the account exists; anyone else gets invalid_code, as for an unknown address.
-//
-// Timing: every path past the limits runs exactly one bcrypt compare at the
+// Timing: every path past the limits runs exactly ONE bcrypt compare at the
 // code-hash cost (a dummy one when there is nothing real to compare), so the
-// answer time does not tell an unknown address from an existing one.
-// Logs carry a user id at most, never the address.
+// answer time does not tell an unknown address, a verified account or a
+// voided code from a wrong guess. Logs carry a user id at most, never the
+// address.
 
 import type { LogEvent } from "@/lib/logger";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import type { Site } from "@/lib/sites";
 import { clientIp } from "@/lib/rate-limit";
 import {
+  addressLimiterKey,
   GLOBAL_ACCOUNT_ID,
   HOUR_MS,
   isPlausibleEmail,
-  addressLimiterKey,
   limiterKey,
   normaliseEmail,
   VERIFY_ADDRESS_BUCKET,
@@ -61,12 +64,12 @@ export interface VerifyDeps {
   site(): Promise<Site>;
   /** The account of `email` on `site` only. */
   findUser(email: string, site: Site): Promise<{ id: string; emailVerified: boolean } | null>;
-  /** verifyEmailCode: one bcrypt compare on every outcome. */
+  /** verifyEmailCode: one bcrypt compare on every outcome; marks the account verified on success. */
   verifyCode(userId: string, code: string): Promise<VerifyResult>;
-  /** matchesLatestCode, for an already verified account: one bcrypt compare. */
-  matchesLatestCode(userId: string, code: string): Promise<boolean>;
-  /** burnCodeCompare: one bcrypt compare that never matches (unknown address). */
+  /** burnCodeCompare: one bcrypt compare that never matches. */
   burnCompare(code: string): Promise<void>;
+  /** issueSetupToken (lib/auth/signup-setup.ts): the password step's one-time setup. */
+  issueSetup(userId: string, site: Site): Promise<string>;
   log(ev: LogEvent): Promise<void>;
 }
 
@@ -75,34 +78,28 @@ const fail = (error: VerificationError, status: number, retryAfterSec?: number):
   body: { ok: false, error },
   retryAfterSec,
 });
-const VERIFIED: HandlerResponse = { status: 200, body: { ok: true } };
 const INVALID = (): HandlerResponse => fail("invalid_code", 400);
 
-const CODE_FORMAT = /^\d{4}$/;
-
-export async function handleVerifyEmail(
-  input: { body: unknown; headers: Headers },
-  deps: VerifyDeps,
-): Promise<HandlerResponse> {
+export async function handleVerifyCode(input: { body: unknown; headers: Headers }, deps: VerifyDeps): Promise<HandlerResponse> {
   const b = input.body && typeof input.body === "object" ? (input.body as { email?: unknown; code?: unknown }) : {};
   const email = normaliseEmail(b.email);
   const code = typeof b.code === "string" ? b.code.trim() : "";
-  if (!isPlausibleEmail(email)) return fail("invalid_request", 400);
   const site = await deps.site();
+  const plausible = isPlausibleEmail(email);
 
   // Limits, in this order: per client IP, per address, route-wide. All run
   // before the account lookup, so a refusal looks the same for any address.
   try {
-    for (const rule of [
+    const rules = [
       { bucket: VERIFY_IP_BUCKET, accountId: limiterKey(clientIp(input.headers)), perAccount: VERIFY_PER_IP_PER_HOUR },
-      { bucket: VERIFY_ADDRESS_BUCKET, accountId: addressLimiterKey(site, email), perAccount: VERIFY_PER_ADDRESS_PER_HOUR },
+      ...(plausible ? [{ bucket: VERIFY_ADDRESS_BUCKET, accountId: addressLimiterKey(site, email), perAccount: VERIFY_PER_ADDRESS_PER_HOUR }] : []),
       { bucket: VERIFY_GLOBAL_BUCKET, accountId: GLOBAL_ACCOUNT_ID, perAccount: VERIFY_GLOBAL_PER_HOUR },
-    ]) {
+    ];
+    for (const rule of rules) {
       const r = await deps.consume({ ...rule, windowMs: HOUR_MS, global: VERIFY_GLOBAL_PER_HOUR });
       if (!r.ok) return fail("rate_limited", 429, r.retryAfterSec);
     }
   } catch {
-    // Limiter unavailable: fail closed, same neutral answer.
     await deps.log({
       source: "auth",
       level: "error",
@@ -112,20 +109,11 @@ export async function handleVerifyEmail(
     return fail("rate_limited", 429, 60);
   }
 
-  // A malformed code can never match; still pay the compare so it is not a
-  // faster path than a wrong code.
-  if (!CODE_FORMAT.test(code)) {
+  const user = plausible ? await deps.findUser(email, site) : null;
+  // Unknown address, or an ALREADY VERIFIED account: a code never signs it in.
+  if (!user || user.emailVerified) {
     await deps.burnCompare(code);
     return INVALID();
-  }
-
-  const user = await deps.findUser(email, site);
-  if (!user) {
-    await deps.burnCompare(code);
-    return INVALID();
-  }
-  if (user.emailVerified) {
-    return (await deps.matchesLatestCode(user.id, code)) ? VERIFIED : INVALID();
   }
 
   const result = await deps.verifyCode(user.id, code);
@@ -140,11 +128,13 @@ export async function handleVerifyEmail(
     });
     return INVALID();
   }
+
+  const setup = await deps.issueSetup(user.id, site);
   await deps.log({
     source: "auth",
     event: "verify_success",
-    message: "Email verified",
+    message: "Code verified; the password step is open",
     userId: user.id,
   });
-  return VERIFIED;
+  return { status: 200, body: { ok: true, setup } };
 }
