@@ -237,6 +237,7 @@
   }
 }
 
+/* [space: kit] */
 /* ── 4. Kit ──────────────────────────────────────────────────────────────── */
 @layer components {
   .vx-wrap {
@@ -620,6 +621,7 @@
     pointer-events: none;
   }
 
+  /* [space: public] */
   /* ── V4: the account pages (sign-in, sign-up, forgotten password, reset,
      verification). A white panel on paper with the panel's 3 px ultramarine
      top rule (C2 .panel), the kit's fields and buttons, one notice line.
@@ -700,6 +702,7 @@
     }
   }
 
+  /* [space: kit] */
   /* switch (C2 .switch: square track, round knob) */
   .vx-switch {
     display: inline-flex;
@@ -1267,6 +1270,7 @@
     margin-block-start: 8px;
   }
 
+  /* [space: public] */
   /* ── V2: public pages (C3 landing sections) ─────────────────────────────── */
   .vx-acts {
     display: flex;
@@ -2044,6 +2048,7 @@
     }
   }
 
+  /* [space: account] */
   /* ── V7: the customer space's sections + "Appels" (C2 .logs / .log /
      .turns structure, C3 tokens). Logical properties only. The figures are
      mono tabular and never break ("1,37 s"). */
@@ -2357,6 +2362,7 @@
     }
   }
 
+  /* [space: account] */
   /* ── V5: the customer space, "Mes agents" + one agent's settings ─────────
      C2 .app .agents / .agent / .panel, in C3 tokens. Logical properties only. */
   /* V9: the billing page, a column of the kit's panels, tables and notes. */
@@ -2558,6 +2564,7 @@
     }
   }
 
+  /* [space: account] */
   /* ── V6: the add-agent wizard (C3 §2 steps, C2 .panel) ──────────────────
      Reuses the panel, fields, buttons and V5's editor lines; only the step
      indicator and the claimed number are new. Logical properties only. */
@@ -2730,6 +2737,7 @@
     color: var(--vx-ink-disabled);
   }
 
+  /* [space: account] */
   /* ── V8: "/compte/parametres", the account's settings ───────────────────
      Tokens only (no literal size, weight, line-height or border): white
      panels, the kit's fields at the editor's width, 44 px language links.

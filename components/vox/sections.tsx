@@ -8,6 +8,7 @@
 // Prices come from components/vox/pricing.ts only (formatted here).
 import { SIGN_IN_PATH, signUpPath } from "@/lib/auth/sign-in-path";
 
+import { ActivationLine } from "./ActivationLine";
 import { Band } from "./Band";
 import { Button, TextLink } from "./Button";
 import { CodeBlock } from "./CodeBlock";
@@ -26,36 +27,10 @@ import { SignalPath } from "./SignalPath";
 import { SlotList, type Slot } from "./SlotList";
 import { SpecTable } from "./SpecTable";
 import { SpecimenChoice, SpecimenField, SpecimenNumber, Steps } from "./Steps";
-import { VOX_SUPPORT_EMAIL, voxSupportHref } from "./support";
+import { VOX_SUPPORT_EMAIL } from "./support";
 
 type T = ReturnType<typeof voxT>;
 
-/**
- * The activation line while online payment is closed (pricing page and
- * billing page): « Le paiement en ligne ouvre bientôt. », plus « Une question ?
- * Écrivez-nous. » with a mailto ONLY when a support address is set
- * (components/vox/support.ts VOX_SUPPORT_EMAIL; null today → the sentence alone).
- * Vox's own keys: reception's DashboardBilling.checkoutClosed is not reused.
- */
-export function ActivationLine({ t, email = VOX_SUPPORT_EMAIL, className }: { t: T; email?: string | null; className?: string }) {
-  const href = voxSupportHref(t("activate.greeting"), email);
-  return (
-    <div className={className ? `vx-activate ${className}` : "vx-activate"} data-activate>
-      <p className="vx-note">
-        {t("activate.text")}
-        {href ? (
-          <>
-            {" "}
-            {t("activate.ask")}{" "}
-            <a className="vx-lnk" href={href} data-support>
-              {t("activate.write")}
-            </a>
-          </>
-        ) : null}
-      </p>
-    </div>
-  );
-}
 type Props = { locale: VoxLocale; n: number; flush?: boolean };
 
 /** Anchors, shared by the pages and the links that point at them. */
