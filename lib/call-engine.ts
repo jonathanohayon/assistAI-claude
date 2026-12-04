@@ -12,9 +12,26 @@ export type CallEngine = {
   model: string;
   /** Where it was read from, most reliable first. */
   source: "engine" | "realtime_provider" | "usage";
+  /** Set only when the call fell back (`realtime_provider_fallback` { from, to })
+   *  and the resolved engine is the `to` side: the provider id that refused first. */
+  fallbackFrom?: string;
+  /** That first provider's model id, when an earlier event of the call named it. */
+  fallbackFromModel?: string;
 };
 
-type EventLike = { event: string; metadata?: Record<string, unknown> | null };
+type EventLike = {
+  event: string;
+  metadata?: Record<string, unknown> | null;
+  createdAt?: string;
+};
+
+/** The call's events oldest first. Callers may pass either order: when every
+ *  event carries `createdAt` they are sorted (stable); otherwise the given
+ *  order is taken as chronological. */
+function chronological(events: readonly EventLike[]): readonly EventLike[] {
+  if (!events.every((e) => typeof e.createdAt === "string")) return events;
+  return [...events].sort((a, b) => a.createdAt!.localeCompare(b.createdAt!));
+}
 
 function obj(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -25,7 +42,9 @@ function str(v: unknown): string {
 
 /**
  * Resolution order (agreed with tamaraVlad, 2026-11-03):
- * 1. `metadata.engine = { provider, model }` (call_started / call_metrics, new calls);
+ * 1. the LATEST `metadata.engine = { provider, model }` of the call: since the
+ *    worker's provider fallback, call_started may name the provider that
+ *    refused while call_metrics / call_ended name the one that served the call;
  * 2. the call's `realtime_provider` event `{ provider, model }` (calls since 2026-11-03 ~14:11Z);
  * 3. `call_metrics.metadata.usage.model`: older calls were all OpenAI and that
  *    field held the real OpenAI model;
@@ -33,8 +52,36 @@ function str(v: unknown): string {
  *    since the call.
  */
 export function resolveCallEngine(events: readonly EventLike[]): CallEngine | null {
+  const ordered = chronological(events);
+  const resolved = resolveServedEngine(ordered);
+  if (!resolved) return null;
+  // Fallback: annotate only when the resolved engine is the provider the call
+  // switched TO (a call still running on the refused side keeps its engine).
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const e = ordered[i]!;
+    if (e.event !== "realtime_provider_fallback") continue;
+    const m = obj(e.metadata);
+    const from = str(m?.from);
+    const to = str(m?.to);
+    if (!from || !to || from === to || to !== resolved.provider) break;
+    const fromModel = engineModelOf(ordered, from);
+    return { ...resolved, fallbackFrom: from, ...(fromModel ? { fallbackFromModel: fromModel } : {}) };
+  }
+  return resolved;
+}
+
+/** The model id an engine event of the call gave for `provider`, if any. */
+function engineModelOf(events: readonly EventLike[], provider: string): string {
   for (const e of events) {
     const engine = obj(obj(e.metadata)?.engine);
+    if (str(engine?.provider) === provider && str(engine?.model)) return str(engine?.model);
+  }
+  return "";
+}
+
+function resolveServedEngine(events: readonly EventLike[]): CallEngine | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const engine = obj(obj(events[i]!.metadata)?.engine);
     const provider = str(engine?.provider);
     const model = str(engine?.model);
     if (provider && model) return { provider, model, source: "engine" };
@@ -64,6 +111,17 @@ export function engineDisplayName(engine: Pick<CallEngine, "provider" | "model">
     .filter(Boolean)
     .map((part) => (/^[a-z]/.test(part) ? part[0]!.toUpperCase() + part.slice(1) : part))
     .join(" ");
+}
+
+/**
+ * The refused side of a fallback call for display ("Grok Voice 3.0"), or null
+ * when the call did not fall back. Without a known model, the provider id.
+ */
+export function fallbackFromDisplayName(engine: CallEngine): string | null {
+  if (!engine.fallbackFrom) return null;
+  return engine.fallbackFromModel
+    ? engineDisplayName({ provider: engine.fallbackFrom, model: engine.fallbackFromModel })
+    : engine.fallbackFrom;
 }
 
 /** "per_minute" when the cost is billed by the minute (no token counts). */
