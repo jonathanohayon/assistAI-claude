@@ -260,7 +260,8 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
   const inTrial = row.subscriptionStatus === "trialing" || row.subscriptionStatus === "trial_paused";
   const [seconds, pricing, payments, rows, limits, usage] = await Promise.all([
     inTrial ? deps.trialSecondsUsed(account.userId) : 0,
-    deps.loadPricing(),
+    // A catalogue read that fails is "prices unavailable", never a broken page (the default loader already returns null).
+    deps.loadPricing().catch(() => null),
     deps.loadPayments(account.userId),
     deps.loadConnectorRows(account.userId),
     deps.loadConnectorLimits(),

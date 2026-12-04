@@ -234,7 +234,11 @@ async function main() {
     const NOW = new Date("2026-12-03T10:00:00.000Z");
     const pricing = voxPricing({ catalogue: defaultProductCatalogue() })!;
     const limits = defaultConnectorLimits();
-    const billingDeps = (status: "trialing" | "active", trialTerms?: { minutes: number; days: number }): VoxBillingDeps => {
+    const billingDeps = (
+      status: "trialing" | "active",
+      trialTerms?: { minutes: number; days: number },
+      loadPricing: VoxBillingDeps["loadPricing"] = async () => pricing,
+    ): VoxBillingDeps => {
       const agents = [conn()];
       return {
         ...accountDeps(pageOf(agents, { ok: false, reason: status === "trialing" ? "trial_limit" : "orders_closed" }, status === "trialing")),
@@ -242,7 +246,7 @@ async function main() {
         trialSecondsUsed: async () => 0,
         loadPayments: async () => [],
         loadConnectorRows: async () => agents.map((c) => ({ id: c.id, createdAt: new Date(NOW.getTime() - 86_400_000) })),
-        loadPricing: async () => pricing,
+        loadPricing,
         loadConnectorLimits: async () => limits,
         loadUsage: async () => null,
         supportEmail: null,
@@ -301,6 +305,23 @@ async function main() {
       const paid = norm(text(paidHtml));
       assert.ok(!paidHtml.includes("data-after-trial") && !paidHtml.includes("data-trial-facts") && !paid.includes(I.afterTrial) && !paid.includes(I.totalToday), `${l}: paid → no trial part`);
       assert.ok(paid.includes(extraLine) && paid.includes(planLine), `${l}: paid → the plan and the extra row stay`);
+      // The catalogue unreadable (null, or a loader that throws): the trial's facts and the 0 total still
+      // render, « prices unavailable » stands where « Après l'essai » was, and no amount but 0 appears.
+      for (const [why, loader] of [
+        ["null", async () => null],
+        ["throws", async () => Promise.reject(new Error("catalogue down (mock)"))],
+      ] as const) {
+        const html = wrap(l, await renderBillingPage(l, billingDeps("trialing", undefined, loader)));
+        const facts = section(html, "data-trial-facts");
+        assert.ok(html.includes("data-trial-facts") && facts.includes(I.trialTitle), `${l}: pricing ${why} → the trial part still renders`);
+        assert.ok(facts.includes(`${I.totalToday} ${money(0)}`), `${l}: pricing ${why} → « ${I.totalToday} ${money(0)} »`);
+        assert.ok(facts.includes(`${I.max} ${t("account.billing.included.maxValue", { max: trialMax })}`), `${l}: pricing ${why} → the trial's cap`);
+        const all = norm(text(html));
+        assert.ok(!html.includes("data-after-trial") && !all.includes(I.afterTrial), `${l}: pricing ${why} → no « ${I.afterTrial} »`);
+        assert.ok(all.includes(t("pricing.unavailable")), `${l}: pricing ${why} → « ${t("pricing.unavailable")} »`);
+        const amounts = all.match(/€\s?\d[\d\s.,]*|\d[\d\s.,]*\s?€/g) ?? [];
+        assert.deepEqual([...new Set(amounts.map((a) => a.trim()))], [money(0)], `${l}: pricing ${why} → no € amount but ${money(0)} (${amounts.join(" | ")})`);
+      }
     }
     assert.deepEqual(
       ["afterTrial", "trialTitle", "trialLength", "trialMinutes", "card", "cardValue", "totalToday"].map((k) => (VOX_MESSAGES.fr.Vox.account.billing.included as Record<string, string>)[k]),
