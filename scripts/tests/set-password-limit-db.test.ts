@@ -145,8 +145,12 @@ async function db() {
   // Loads the route + its deps (fresh after restart()) and wraps the compare.
   let compares = 0;
   const load = async () => {
-    const route: RouteModule = await import("../../app/api/dashboard/set-password/route");
-    const deps: DepsModule = await import("../../lib/auth/current-password-guard-deps");
+    // require, not import(): import() keeps its own module map, which a
+    // require.cache purge does not reach.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const route = require("../../app/api/dashboard/set-password/route") as RouteModule;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const deps = require("../../lib/auth/current-password-guard-deps") as DepsModule;
     const realCompare = deps.currentPasswordGuardDeps.compare;
     deps.currentPasswordGuardDeps.compare = async (p, h) => {
       compares += 1;
