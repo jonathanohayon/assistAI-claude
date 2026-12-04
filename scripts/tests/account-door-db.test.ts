@@ -23,6 +23,8 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/account-door-db.sh");
 process.env.DATABASE_URL = url;
+// The sign-up code is keyed per address under AUTH_SECRET (lib/verification-limits/policy.ts).
+process.env.AUTH_SECRET ??= "mock-auth-secret-account-door-db";
 
 const g = globalThis as { __campgateSession?: { user: { id: string } } | null };
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;

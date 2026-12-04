@@ -40,6 +40,8 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/product-trials-db.sh");
 process.env.DATABASE_URL = url;
+// The sign-up code is keyed per address under AUTH_SECRET (lib/verification-limits/policy.ts).
+process.env.AUTH_SECRET ??= "mock-auth-secret-product-trials-db";
 
 const g = globalThis as {
   __campgateSession?: { user: { id: string; email?: string } } | null;
