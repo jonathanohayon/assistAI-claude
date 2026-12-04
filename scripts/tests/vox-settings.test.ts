@@ -183,7 +183,7 @@ async function main() {
     // ── 8. links: vox only ──────────────────────────────────────────────────
     for (const doc of [html, gHtml]) {
       const hrefs = [...doc.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
-      for (const href of hrefs) assert.match(href, /^\/(fr|en)\/compte\/(agents|appels|parametres)$/, `${l}: vox account link only (${href})`);
+      for (const href of hrefs) assert.match(href, /^\/(fr|en)\/compte\/(agents|appels|facturation|parametres)$/, `${l}: vox account link only (${href})`);
       assert.match(doc, new RegExp(`<a(?=[^>]*aria-current="page")(?=[^>]*data-section="settings")[^>]*href="/${l}/compte/parametres"`), `${l}: nav tab, current = settings`);
       assert.equal((doc.match(/aria-current="page"/g) ?? []).length, 1, `${l}: one current tab`);
       assert.ok(!/\/(dashboard|login|signup|settings|onboarding)\b/.test(doc), `${l}: no reception path`);
