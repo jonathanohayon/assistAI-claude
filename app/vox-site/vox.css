@@ -3829,4 +3829,13 @@
     text-decoration: none;
     color: var(--vx-on-surface);
   }
+  /* « Supprimer le compte »: the inline confirm, at the fields' width. */
+  .vx-acct-settings__delete {
+    max-width: 34rem;
+  }
+  .vx-acct-settings__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--vx-space-3);
+  }
 }

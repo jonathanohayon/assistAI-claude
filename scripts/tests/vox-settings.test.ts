@@ -11,7 +11,8 @@
 //      the form's own refusals, nothing sent when the form refuses;
 //   5. sign out everywhere: no button (the server has no mechanism beyond a
 //      password change); the page says the change signs out other devices;
-//   6. delete: one sentence, no link, no button, no mailto;
+//   6. delete: the « Supprimer le compte » action (its confirm and request:
+//      scripts/tests/vox-delete-account.test.ts), no « écrivez-nous », no mailto;
 //   7. language: the same page in fr / en, the current one aria-current;
 //   8. no reception link, no env read in a client file, noindex, copy rules,
 //      passwords never kept in state nor rendered back, no secret column read.
@@ -163,14 +164,16 @@ async function main() {
     // ── 5. sign out everywhere: no button, one honest sentence ────────────
     assert.ok(text(pw).includes(s.password.otherSessions), `${l}: the change says it signs out the other devices`);
     const buttons = [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1]).trim());
-    assert.deepEqual(buttons, [s.password.submit], `${l}: the only button is the password change (${buttons.join(" | ")})`);
+    assert.deepEqual(buttons, [s.password.submit, s.delete.button], `${l}: the buttons are the password change and the deletion (${buttons.join(" | ")})`);
     assert.ok(!/partout|everywhere|tous les appareils|all devices/i.test(text(html)), `${l}: no "sign out everywhere" offered`);
 
-    // ── 6. delete: a sentence, nothing to click ────────────────────────────
+    // ── 6. delete: one button (the confirm opens on click), no « écrivez-nous » ─
     for (const doc of [html, gHtml]) {
       const del = panel(doc, s.delete.title);
-      assert.ok(text(del).includes(s.delete.line), `${l}: the delete sentence`);
-      assert.ok(!/<a\b|<button|<form|mailto:/i.test(del), `${l}: delete has no link, button, form or mailto`);
+      const delButtons = [...del.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1]).trim());
+      assert.deepEqual(delButtons, [s.delete.button], `${l}: the delete panel has its one button`);
+      assert.ok(!/<a\b|<form|mailto:/i.test(del), `${l}: delete has no link, form (until clicked) or mailto`);
+      assert.ok(!/écrivez-nous|write to us/i.test(text(doc)), `${l}: no « écrivez-nous » line`);
     }
     assert.ok(!/mailto:/i.test(html) && !/mailto:/i.test(gHtml), `${l}: no mailto anywhere`);
 
@@ -191,7 +194,7 @@ async function main() {
       assert.ok(!/\/(dashboard|login|signup|settings|onboarding)\b/.test(doc), `${l}: no reception path`);
     }
   }
-  console.log("✓ page: profile, password form vs Google-only sentence, no sign-out-everywhere, delete sentence, language, vox links only");
+  console.log("✓ page: profile, password form vs Google-only sentence, no sign-out-everywhere, delete button, language, vox links only");
 
   // ── 4. requests and outcomes ─────────────────────────────────────────────
   {
@@ -258,7 +261,7 @@ async function main() {
   assert.match(src, /\.where\(eq\(users\.id, userId\)\)/, "the profile read is the session's account only (already a vox account: session-jwt reads id AND site)");
   assert.match(src, /redirect\(SIGN_IN_PATH\.vox\(locale\)\)/);
   assert.match(code("app/vox-site/[locale]/compte/parametres/page.tsx"), /voxPageMetadata\(/, "noindex (voxPageMetadata)");
-  assert.equal(VOX_SUPPORT_EMAIL, null, "no support address yet: the delete line stays a sentence (update this test with the link once it exists)");
+  assert.equal(VOX_SUPPORT_EMAIL, null, "no support address yet: no mailto on the page (update this test with the link once it exists)");
   for (const l of VOX_LOCALES) {
     const vals = flatValues(settingsOf(l)).concat(VOX_MESSAGES[l].Vox.account.meta.settingsTitle, VOX_MESSAGES[l].Vox.account.meta.settingsDescription);
     assert.deepEqual(copyFigureOffenders(l, vals), [], `${l}: no figure in the copy`);

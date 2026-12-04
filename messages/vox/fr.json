@@ -1006,7 +1006,19 @@
         "delete": {
           "title": "Supprimer le compte",
           "row": "Suppression",
-          "line": "Pour supprimer votre compte, écrivez-nous."
+          "button": "Supprimer le compte",
+          "what": "Votre compte, ses agents et leurs numéros seront supprimés. Cette action est définitive : elle ne peut pas être annulée.",
+          "trial": "Votre essai ne pourra pas être recommencé avec cette adresse.",
+          "field": "Retapez votre adresse e-mail pour confirmer",
+          "confirm": "Supprimer définitivement",
+          "pending": "Suppression…",
+          "cancel": "Annuler",
+          "errors": {
+            "mismatch": "L'adresse ne correspond pas à celle du compte.",
+            "forbidden": "Ce compte ne peut pas être supprimé ici.",
+            "session": "Votre session a expiré. Reconnectez-vous.",
+            "generic": "La suppression n'a pas abouti. Rien n'a été supprimé. Réessayez."
+          }
         }
       },
       "billing": {

@@ -8,15 +8,16 @@
 //   Langue      the site's fr / en: the locale lives in the URL (next-intl
 //               keeps the visitor's last one), so the two choices are the
 //               same page in each locale, the current one aria-current;
-//   Supprimer le compte  one sentence, NO link and NO button, until a support
-//               address exists (components/vox/support.ts) and the server
-//               has a deletion for vox accounts.
+//   Supprimer le compte  the red « Supprimer le compte » action and its
+//               inline confirm (DeleteAccountSection, a client island), over
+//               the existing POST /api/dashboard/delete-account.
 // No "sign out everywhere": the server has no mechanism for it beyond a
 // password change (which already ends the other sessions, and the page says
-// so). Server component; only the form is a client island.
+// so). Server component; only the password form and the deletion are client islands.
 import { voxT } from "./i18n";
 import { VOX_LOCALES, type VoxLocale } from "./locales";
 import { Panel, PanelRow } from "./Panel";
+import { DeleteAccountSection } from "./DeleteAccountSection";
 import { PasswordChangeForm } from "./PasswordChangeForm";
 import { voxHref } from "./routes";
 
@@ -79,9 +80,7 @@ export function AccountSettings({
 
       <Panel title={t("account.settings.delete.title")}>
         <PanelRow label={t("account.settings.delete.row")}>
-          <p className="vx-note" data-delete-line>
-            {t("account.settings.delete.line")}
-          </p>
+          <DeleteAccountSection locale={locale} />
         </PanelRow>
       </Panel>
     </div>
