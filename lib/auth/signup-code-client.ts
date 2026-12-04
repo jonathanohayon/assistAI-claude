@@ -21,8 +21,6 @@
 // app/api/auth/set-password (POST, no session).
 export const VERIFY_CODE_PATH = "/api/auth/verify-code";
 export const RESEND_CODE_PATH = "/api/auth/resend-code";
-// SEAM(tamaraVlad): the set-password route of the agreed API (his). The page
-// calls this path only.
 export const SET_PASSWORD_PATH = "/api/auth/set-password";
 
 export type CodeFetch = (input: string, init?: RequestInit) => Promise<Response>;

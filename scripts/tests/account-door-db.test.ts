@@ -96,8 +96,7 @@ async function main() {
     const f = new FormData();
     for (const [k, v] of Object.entries(fields)) f.set(k, v);
     return emailSignupAction(f, { locale: "en", ip }, {
-      // SEAM(tamaraVlad): the action sends { email } only; drop this mock password with the BE.
-      signup: (input) => signupWithEmail({ ...input, password: "mock-password" }, signupD),
+      signup: (input) => signupWithEmail(input, signupD),
       redirect: (u) => {
         throw new Redirected(u);
       },

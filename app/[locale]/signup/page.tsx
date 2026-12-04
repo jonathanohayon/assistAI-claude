@@ -70,9 +70,7 @@ export default async function SignupPage(props: {
     // Neutral sign-up (VP): nobody is signed in here. Every address lands
     // on the same check-inbox page (lib/auth/check-inbox.ts), no cookie set.
     await emailSignupAction(formData, { locale, ip }, {
-      // SEAM(tamaraVlad): signupWithEmail still reads a password today; the
-      // agreed API takes { email } only. Drop this `password` key with his BE.
-      signup: (input) => signupWithEmail({ ...input, password: undefined }, signupDeps),
+      signup: (input) => signupWithEmail(input, signupDeps),
       redirect,
     });
   }

@@ -14,6 +14,7 @@
 import { voxHref } from "@/components/vox/routes";
 import { SIGN_IN_PATH, voxSignInLocale } from "@/lib/auth/sign-in-path";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-rules";
+import { SETUP_TTL_MINUTES } from "@/lib/auth/signup-setup";
 import { RESET_PASSWORD_PATH } from "@/lib/password-reset/policy";
 import type { Site } from "@/lib/sites";
 import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";
@@ -21,12 +22,8 @@ import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";
 /** The sign-up code as the pages show it: its digits and its validity (lib/verify-code.ts). */
 export const SIGNUP_CODE = { digits: CODE_LENGTH, minutes: CODE_TTL_MINUTES } as const;
 
-// SEAM(tamaraVlad): the validity, in minutes, of the step-2 token `setup`
-// (POST /api/auth/verify-code → POST /api/auth/set-password). His
-// SETUP_TTL_MINUTES export is not on the branch yet: replace this constant by
-// an import of it (the pages show it: « Vous avez {minutes} minutes … »).
-// TODO(tamaraVlad): import { SETUP_TTL_MINUTES } from "<his module>".
-export const SETUP_TTL_MINUTES_SEAM = 15;
+/** The password step's validity, in minutes (lib/auth/signup-setup.ts): « Vous avez {minutes} minutes … ». */
+export const SIGNUP_SETUP_MINUTES = SETUP_TTL_MINUTES;
 
 /** The longest address the page accepts from the query (RFC 5321 path limit). */
 const MAX_EMAIL = 254;
@@ -102,6 +99,6 @@ export function checkInboxPageProps(site: Site, locale: string, rawEmail: unknow
     signInHref: links.signIn,
     forgotHref: links.forgot,
     minPassword: MIN_PASSWORD_LENGTH,
-    setupMinutes: SETUP_TTL_MINUTES_SEAM,
+    setupMinutes: SIGNUP_SETUP_MINUTES,
   };
 }

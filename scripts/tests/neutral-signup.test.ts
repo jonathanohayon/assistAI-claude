@@ -54,13 +54,13 @@ import {
   checkInboxPageProps,
   checkInboxPath,
   emailFromQuery,
-  SETUP_TTL_MINUTES_SEAM,
   signupLandsOnInbox,
 } from "../../lib/auth/check-inbox";
 import { emailSignupAction, type EmailSignupActionDeps } from "../../lib/auth/email-signup-action";
 import { MIN_PASSWORD_LENGTH } from "../../lib/auth/password-rules";
 import { SIGN_IN_PATH } from "../../lib/auth/sign-in-path";
 import { siteAuthAvailable } from "../../lib/auth/site-auth";
+import { SETUP_TTL_MINUTES } from "../../lib/auth/signup-setup";
 import {
   RESEND_CODE_PATH,
   resendSignupCode,
@@ -73,6 +73,7 @@ import {
 import { createSignupFlow, type SignupFlow, type SignupFlowDeps } from "../../lib/auth/signup-flow";
 import { RESET_PASSWORD_PATH } from "../../lib/password-reset/policy";
 import { SITE_HEADER } from "../../lib/site-from-headers";
+import { signupNextPath } from "../../lib/verification-limits/set-password";
 import type { SignupOutcome } from "../../lib/verification-limits/signup";
 import { CODE_LENGTH } from "../../lib/verify-code";
 import { setRequestHeaders } from "./lib/site-render-harness";
@@ -586,7 +587,7 @@ async function main() {
   assert.equal(checkInboxPath("vox", "he", "a@example.test"), "/fr/verification?email=a%40example.test", "vox has no he: fr");
   const props = checkInboxPageProps("reception", "fr", "a@example.test");
   assert.equal(props.minPassword, MIN_PASSWORD_LENGTH, "the password minimum is lib/auth/password-rules.ts's");
-  assert.equal(props.setupMinutes, SETUP_TTL_MINUTES_SEAM, "the step-2 validity is the BE's (seam)");
+  assert.equal(props.setupMinutes, SETUP_TTL_MINUTES, "the step-2 validity is lib/auth/signup-setup.ts's");
   console.log("  ✓ 3. check-inbox pages: both links on the site's own paths (fr/en/he, vox fr/en), no session, ?email= pre-filled, CODE_LENGTH field, no password yet");
 
   // ── 4. The code step: one outcome for every failure, the token on 200 ──────
@@ -624,6 +625,17 @@ async function main() {
   ] as const) {
     assert.equal(safeNext(raw), want, `next ${JSON.stringify(raw)}`);
   }
+  // The BE's real destinations (lib/verification-limits/set-password.ts signupNextPath) pass as they are.
+  for (const site of ["reception", "leads", "vox"] as const) {
+    for (const l of ["fr", "en", "he", null]) {
+      const next = signupNextPath(site, l);
+      assert.equal(safeNext(next), next, `${site} ${l}: ${next} kept`);
+    }
+  }
+  assert.deepEqual(
+    [signupNextPath("reception", "fr"), signupNextPath("leads", "he"), signupNextPath("vox", "en"), signupNextPath("vox", "he")],
+    ["/onboarding", "/dashboard/sales", "/en/compte/agents", "/fr/compte/agents"],
+  );
   // The screens. Reception fr / en / he (he renders under the root's dir="rtl").
   for (const l of RECEPTION_LOCALES) {
     const V = messages(l).VerifyEmail;
@@ -732,9 +744,8 @@ async function main() {
     se.siteEmailDeps.log = () => {};
     const { signupWithEmail } = await import("../../lib/verification-limits/signup");
     let provisioned = 0;
-    // SEAM(tamaraVlad): signupWithEmail still takes a password; drop it with his BE.
     const outcome = await signupWithEmail(
-      { email: "new@example.test", password: undefined, locale: "fr", ip: "203.0.113.9" },
+      { email: "new@example.test", locale: "fr", ip: "203.0.113.9" },
       {
         consume: async () => ({ ok: true }) as never,
         site: async () => "vox",
@@ -747,8 +758,8 @@ async function main() {
         defer: () => false,
       },
     );
+    assert.deepEqual(outcome, { ok: false, error: "signup_unavailable" }, "vox without its sender: refused");
     assert.equal(provisioned, 0, "no account");
-    assert.equal(outcome.ok, false, "vox without its sender: refused");
     const closed: SignupOutcome = { ok: false, error: "signup_unavailable" };
     const redirects: string[] = [];
     const state = await voxSignUp("fr", (() => {

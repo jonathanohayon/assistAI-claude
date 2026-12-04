@@ -32,9 +32,7 @@ export async function voxSignUpAction(locale: string, _state: VoxSignUpState, fo
     site: currentSite,
     redirect,
     // No door on vox: the account's site is its product (lib/auth/provision-tenant.ts).
-    // SEAM(tamaraVlad): signupWithEmail still reads a password today; the
-    // agreed API takes { email } only. Drop this `password` key with his BE.
-    signup: (input) => signupWithEmail({ ...input, password: undefined }, signupDeps),
+    signup: (input) => signupWithEmail(input, signupDeps),
     // lib/rate-limit.ts clientIp, the reception sign-up's per-IP cap key.
     ip: async () => clientIp(await headers()),
   });
