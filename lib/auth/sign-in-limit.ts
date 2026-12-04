@@ -78,7 +78,7 @@ const HKDF_INFO = "tamara-sign-in-limit-v1";
 let keyCache: { secret: string; key: Buffer } | null = null;
 
 /** The limiter's HMAC key: HKDF-SHA256(AUTH_SECRET); null when AUTH_SECRET is unset. */
-export function signInLimitKey(env: { AUTH_SECRET?: string } = process.env): Buffer | null {
+export function signInLimitKey(env: Record<string, string | undefined> = process.env): Buffer | null {
   const secret = env.AUTH_SECRET;
   if (!secret) return null;
   if (keyCache?.secret !== secret) {
