@@ -1,0 +1,3 @@
+// Anchors of the vox public pages, shared by the pages, the sections, the hero
+// and the links that point at them.
+export const VOX_ANCHORS = { tech: "technologie", how: "fonctionnement", settings: "reglages", modes: "roles", contract: "contrat", timing: "delais", pricing: "tarifs" } as const;
