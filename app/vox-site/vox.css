@@ -2078,6 +2078,15 @@
     color: var(--vx-ink);
     border-block-end-color: var(--vx-ultramarine);
   }
+  /* V9: four tabs on a phone (390 px wrapped « Paramètres » to a 2nd line):
+     a 2×2 grid under 28rem, every tab a full 44 px target, the rule kept. */
+  @media (max-width: 27.999rem) {
+    .vx-accnav ul {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 16px;
+    }
+  }
   .vx-calls__period ul {
     display: flex;
     flex-wrap: wrap;
