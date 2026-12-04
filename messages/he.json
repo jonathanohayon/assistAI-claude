@@ -206,7 +206,7 @@
     "steps": {
       "signup": {
         "title": "הרשמה",
-        "sub": "אימייל, סיסמה, תוכנית. זהו."
+        "sub": "כתובת אימייל, קוד אימות, סיסמה. זהו."
       },
       "number": {
         "title": "מספר הוקצה",
@@ -1902,6 +1902,8 @@
     "groupDuration": "משך ~{seconds} שניות",
     "groupTokens": "{tokens} טוקנים",
     "engineAria": "המודל ששימש בשיחה",
+    "engineFallback": "{from} → {to} (מעבר לגיבוי)",
+    "assistantUnavailable": "השירות הקולי לא היה זמין באופן זמני.",
     "pricingPerMinute": "(≈ לפי דקה)",
     "latency": {
       "eyebrow": "זמן תגובה · {metric}",

@@ -507,7 +507,14 @@ export function LogsView({
                       {showEngine && group.kind === "call" && (
                         <p className="mt-0.5 flex items-center gap-2" aria-label={t("engineAria")}>
                           <span dir="ltr" className="truncate font-mono text-base font-bold text-[#0f172a]">
-                            {group.engine && engineLib ? engineLib.engineDisplayName(group.engine) : "—"}
+                            {group.engine && engineLib
+                              ? group.engine.fallbackFrom
+                                ? t("engineFallback", {
+                                    from: engineLib.fallbackFromDisplayName(group.engine) ?? group.engine.fallbackFrom,
+                                    to: engineLib.engineDisplayName(group.engine),
+                                  })
+                                : engineLib.engineDisplayName(group.engine)
+                              : "—"}
                           </span>
                           {group.engine && (
                             <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">
