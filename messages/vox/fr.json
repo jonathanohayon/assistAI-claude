@@ -699,6 +699,7 @@
           "meta": "à vérifier"
         },
         "genericKey": "autre cas",
+        "genericRepeat": "Si cela se répète, écrivez-nous à <mail>{email}</mail>.",
         "outcomes": {
           "ok": "Rien : votre agent répond dans le format attendu. Le temps affiché (ici un exemple) vaut pour cet essai seulement.",
           "no_agent_url": "Enregistrez l'adresse de l'agent sur sa fiche, puis relancez le test.",
@@ -708,7 +709,7 @@
           "bad_shape": "Un corps JSON avec un champ <c>{field}</c> qui contient du texte.",
           "too_large": "Une réponse de moins de {kb} Ko.",
           "network": "Votre serveur doit être en ligne et joignable depuis Internet : vérifiez son nom de domaine et son certificat.",
-          "generic": "Le test n'a pas abouti de notre côté. Relancez-le ; si cela se répète, écrivez-nous.",
+          "generic": "Le test n'a pas abouti de notre côté. Relancez-le dans un instant.",
           "rate_limited": "{count} tests au maximum toutes les {minutes} minutes : attendez avant de relancer."
         }
       },
@@ -1162,8 +1163,7 @@
         "title": "À qui demander",
         "dev": "Pour tout ce qui touche à votre agent lui-même, la personne qui le développe a sa page : l'aide développeur.",
         "devLink": "Ouvrir l'aide développeur",
-        "us": "Pour votre compte et le service, écrivez-nous.",
-        "email": "Nous écrire par e-mail",
+        "us": "Pour votre compte et le service, écrivez-nous à <mail>{email}</mail>.",
         "subject": "Une question sur Vox Tamara"
       }
     },

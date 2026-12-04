@@ -39,7 +39,8 @@ import { VOX_APOLOGY_LINES, VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS, VOX_LIMIT
 import { EXAMPLE_TEST_MS, TEST_OUTCOMES, formatTestSeconds, testOutcomeId, testResultMessage } from "../../components/vox/test-result";
 import { TEST_REASONS, testOutcome } from "../../lib/connectors/client/connector-requests";
 import { SafeUrlError } from "../../lib/net/safe-url";
-import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
+import { VOX_MESSAGES, voxMessages, voxT } from "../../components/vox/i18n";
+import { StartAskUs, VOX_WRITE_TO_US_KEYS } from "../../components/vox/SupportSentence";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
 import { VOX_ANCHORS } from "../../components/vox/sections";
@@ -790,6 +791,71 @@ async function main() {
     for (const v of ["<c>callid</c>", "<c>reply</c>", "<c>X-Signature</c>"]) assert.equal(codeWordOffenders([["x", v]], allowedCode).length, 1, `code word mutant ${v}`);
     assert.match("Branchez votre workflow n8n", CONNECTORS);
     assert.match("voir aitamara.com", OTHER_SITES);
+  });
+
+  // ── VP 05/12: no « écrivez-nous » without an address ───────────────────
+  const MAIL = "support@example.test";
+  const WRITE = /[ée]crivez-nous|write to us/i;
+  for (const l of VOX_LOCALES) {
+    const T = { fr: "Le test n'a pas abouti de notre côté. Relancez-le dans un instant.", en: "The test did not go through on our side. Run it again in a moment." }[l];
+    const REPEAT = { fr: "Si cela se répète, écrivez-nous à ", en: "If it keeps happening, write to us at " }[l];
+    const US = { fr: "Pour votre compte et le service, écrivez-nous à ", en: "For your account and the service, write to us at " }[l];
+    const subject = encodeURIComponent(VOX_MESSAGES[l].Vox.start.ask.subject);
+    const link = `<a class="vx-lnk" href="mailto:${MAIL}?subject=${subject}" data-support="true">${MAIL}</a>`;
+    const genericRow = (html: string) => html.split('data-outcome="generic"')[1]?.split("</tr>")[0] ?? "";
+    await test(`${l}: the test's generic failure: no « écrivez-nous » while unset, the mailto when set`, () => {
+      const unset = genericRow(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(HelpContent, { locale: l, supportEmail: null }))));
+      assert.ok(decode(unset).includes(T), "the true sentence");
+      assert.doesNotMatch(unset, WRITE, "no « écrivez-nous » while unset");
+      assert.doesNotMatch(unset, /mailto:/);
+      const set = genericRow(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(HelpContent, { locale: l, supportEmail: MAIL }))));
+      assert.ok(decode(set).includes(T), "the sentence stays");
+      assert.ok(decode(set).includes(`${REPEAT}${link}.`), `the mailto: ${set}`);
+      // The whole page while unset: nothing asks to write without an address.
+      assert.doesNotMatch(render(l), WRITE, "the help page while unset");
+    });
+    await test(`${l}: /aide/demarrer's account clause: absent while unset, the mailto when set`, () => {
+      const t = voxT(l);
+      assert.equal(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(StartAskUs, { t, email: null }))), "", "absent while unset");
+      const set = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(StartAskUs, { t, email: MAIL })));
+      assert.ok(set.includes(`data-ask-us="true"><p class="vx:m-0">${US}${link}.</p>`), `the mailto: ${set}`);
+    });
+  }
+  await test("general guard: every « écrivez-nous » message goes through the address-aware path", () => {
+    // Keys allowed to say it: the address-carrying ones (rendered by
+    // voxSupportSentence, null while unset), and activate.write, the LINK text
+    // of ActivationLine (rendered only inside its mailto).
+    // PENDING: two existing lines still say it without an address; this list
+    // may only shrink.
+    const PENDING = ["account.settings.delete.line", "account.wizard.number.claim.number_wrong_site"];
+    const found = new Set<string>();
+    for (const l of VOX_LOCALES) for (const [k, v] of flat(VOX_MESSAGES[l].Vox)) if (WRITE.test(v)) found.add(k);
+    const allowed = new Set<string>([...VOX_WRITE_TO_US_KEYS, "activate.write", ...PENDING]);
+    assert.deepEqual([...found].filter((k) => !allowed.has(k)), [], "a new « écrivez-nous » line must carry the address (VOX_WRITE_TO_US_KEYS)");
+    assert.deepEqual(PENDING.filter((k) => !found.has(k)), [], "a pending line was fixed: drop it from PENDING");
+    for (const l of VOX_LOCALES) {
+      const flatL = Object.fromEntries(flat(VOX_MESSAGES[l].Vox));
+      for (const k of VOX_WRITE_TO_US_KEYS) assert.match(flatL[k], /<mail>\{email\}<\/mail>/, `${l} ${k}: the address in the sentence`);
+    }
+    // Each such key is read only through voxSupportSentence; activate.write only inside ActivationLine's href.
+    const sources = [
+      "app/vox-site/[locale]/aide/HelpContent.tsx",
+      "app/vox-site/[locale]/aide/demarrer/page.tsx",
+      "components/vox/SupportSentence.tsx",
+      "components/vox/ActivationLine.tsx",
+      "components/vox/AgentWizard.tsx",
+      "components/vox/ClaimNotice.tsx",
+      "components/vox/sections.tsx",
+    ].map((f) => [f, read(f)] as const);
+    for (const [f, src] of sources) {
+      for (const k of VOX_WRITE_TO_US_KEYS) {
+        const direct = new RegExp(`\\bt(?:\\.rich)?\\(\\s*"${k.replace(/\./g, "\\.")}"`);
+        assert.doesNotMatch(src, direct, `${f}: ${k} is never read bare`);
+      }
+      if (f !== "components/vox/ActivationLine.tsx") assert.doesNotMatch(src, /"activate\.write"/, `${f}: activate.write only in ActivationLine`);
+    }
+    assert.match(read("components/vox/ActivationLine.tsx"), /<a className="vx-lnk" href=\{href\} data-support>\s*\{t\("activate\.write"\)\}/, "activate.write is the link's own text");
+    assert.match(read("components/vox/SupportSentence.tsx"), /if \(!href \|\| !email\) return null;/);
   });
 
   if (failed) {

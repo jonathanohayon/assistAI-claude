@@ -699,6 +699,7 @@
           "meta": "what to check"
         },
         "genericKey": "anything else",
+        "genericRepeat": "If it keeps happening, write to us at <mail>{email}</mail>.",
         "outcomes": {
           "ok": "Nothing: your agent answers in the expected shape. The time shown (here an example) holds for this try only.",
           "no_agent_url": "Save the agent's address on its page, then run the test again.",
@@ -708,7 +709,7 @@
           "bad_shape": "A JSON body with a <c>{field}</c> field that holds text.",
           "too_large": "An answer under {kb} KB.",
           "network": "Your server must be online and reachable from the Internet: check its domain name and its certificate.",
-          "generic": "The test did not go through on our side. Run it again; if it keeps happening, write to us.",
+          "generic": "The test did not go through on our side. Run it again in a moment.",
           "rate_limited": "No more than {count} tests every {minutes} minutes: wait before running it again."
         }
       },
@@ -1162,8 +1163,7 @@
         "title": "Who to ask",
         "dev": "For anything about your agent itself, whoever builds it has their own page: the developer help.",
         "devLink": "Open the developer help",
-        "us": "For your account and the service, write to us.",
-        "email": "Email us",
+        "us": "For your account and the service, write to us at <mail>{email}</mail>.",
         "subject": "A question about Vox Tamara"
       }
     },
