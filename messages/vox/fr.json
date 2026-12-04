@@ -1072,6 +1072,10 @@
           "monthly": "mensuelle",
           "annual": "annuelle"
         }
+      },
+      "trialReused": {
+        "line": "Votre essai a déjà été utilisé avec cette adresse.",
+        "seePlan": "Voir votre offre"
       }
     },
     "testResult": {

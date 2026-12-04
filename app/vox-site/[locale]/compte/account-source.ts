@@ -36,6 +36,12 @@ export type VoxAccountDeps = {
   loadDetail?: (userId: string, id: string) => Promise<ConnectorDetail | null>;
   /** V6: the voice choice (#483): a connector's own (id), or the account's (null, the wizard). Absent → null. */
   loadVoiceChoice?: (userId: string, connectorId: string | null) => Promise<TenantVoiceChoice | null>;
+  /**
+   * TODO(tamaraVlad #562): the seam for #562's reader (a returning e-mail's
+   * account, created in the ended-trial state). Absent → no field; a read
+   * error → false (fail-open). #562 replaces this with its own reader.
+   */
+  loadTrialReused?: (userId: string) => Promise<boolean>;
   env: Env;
 };
 
@@ -75,13 +81,30 @@ export async function requireVoxAccount(locale: VoxLocale, deps: Pick<VoxAccount
   return id;
 }
 
-export type VoxAccountData = { userId: string; isAdmin: boolean; access: VoxAccess; page: ConnectorsPageView; view: VoxAgentsView };
+export type VoxAccountData = {
+  userId: string;
+  isAdmin: boolean;
+  access: VoxAccess;
+  page: ConnectorsPageView;
+  view: VoxAgentsView;
+  /**
+   * TODO(tamaraVlad #562): a returning e-mail's account (no trial of its own).
+   * Optional until #562 lands; read strictly `=== true` (components/vox/trial-reused.ts).
+   */
+  trialReused?: boolean;
+};
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin] = await Promise.all([deps.loadPage(userId), deps.isAdmin()]);
+  const [page, isAdmin, trialReused] = await Promise.all([
+    deps.loadPage(userId),
+    deps.isAdmin(),
+    // Fail-open: a read error never breaks the page (false: everything unchanged).
+    deps.loadTrialReused ? deps.loadTrialReused(userId).catch(() => false) : undefined,
+  ]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access) };
+  const data: VoxAccountData = { userId, isAdmin, access, page, view: voxAgentsView(page, access) };
+  return trialReused === undefined ? data : { ...data, trialReused };
 }

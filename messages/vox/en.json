@@ -1072,6 +1072,10 @@
           "monthly": "monthly",
           "annual": "yearly"
         }
+      },
+      "trialReused": {
+        "line": "Your trial has already been used with this address.",
+        "seePlan": "See your plan"
       }
     },
     "testResult": {

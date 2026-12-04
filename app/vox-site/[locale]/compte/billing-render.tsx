@@ -22,14 +22,27 @@ import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
 import { SpecTable } from "@/components/vox/SpecTable";
+import { voxTrialReused } from "@/components/vox/trial-reused";
 
 import { requireVox } from "../guard";
 import { loadVoxBilling, type VoxBillingData, type VoxBillingDeps } from "./billing-source";
 
 type T = ReturnType<typeof voxT>;
 
-function PlanPanel({ plan, locale, t }: { plan: VoxPlanState; locale: VoxLocale; t: T }) {
+function PlanPanel({ plan, locale, t, reused = false }: { plan: VoxPlanState; locale: VoxLocale; t: T; reused?: boolean }) {
   const B = "account.billing.plan";
+  // #562: a returning e-mail's account never had a trial: its sentence (no link, this IS the offer page), no trial line.
+  if (reused) {
+    return (
+      <div data-plan={plan.kind}>
+        <Panel title={t(`${B}.title`)}>
+          <PanelRow label={t(`${B}.state`)}>
+            <span data-trial-reused>{t("account.trialReused.line")}</span>
+          </PanelRow>
+        </Panel>
+      </div>
+    );
+  }
   const state = {
     trial: t(`${B}.trial`),
     trial_over: t(`${B}.trialOver`),
@@ -193,14 +206,18 @@ function Payments({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale
 export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const data = await loadVoxBilling(l, deps);
+  const loaded = await loadVoxBilling(l, deps);
+  // #562: a returning e-mail's account in its ended-trial state has NO trial part:
+  // the plan as for a paid account (trialGate off for display only; the server's gate is unchanged).
+  const reused = voxTrialReused(loaded) && (loaded.plan.kind === "trial" || loaded.plan.kind === "trial_over");
+  const data = reused ? { ...loaded, trialGate: false } : loaded;
   return (
     <>
       <PageHead label={t("account.rail")} title={t("account.billing.h1")} lede={t("account.billing.lede")} />
       <AccountNav locale={l} current="billing" />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          <PlanPanel plan={data.plan} locale={l} t={t} />
+          <PlanPanel plan={data.plan} locale={l} t={t} reused={reused} />
           <IncludedPanel data={data} locale={l} t={t} />
           <UsagePanel data={data} locale={l} t={t} />
           <AgentPrices data={data} locale={l} t={t} />
