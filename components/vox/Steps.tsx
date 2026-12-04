@@ -6,7 +6,22 @@ import type { ReactNode } from "react";
 
 export type Step = { title: ReactNode; text: ReactNode; specimen?: ReactNode };
 
-export function Steps({ items }: { items: readonly Step[] }) {
+/**
+ * `rail` (J2, F4 .rail): a line drawn through the steps as the page scrolls
+ * (components/vox/motion). The server render draws it in full (final frame);
+ * the motion redraws it from the top only when the list enters from below.
+ */
+export function Steps({ items, rail = false }: { items: readonly Step[]; rail?: boolean }) {
+  if (rail) {
+    return (
+      <div className="vx-steps-w">
+        <span className="vx-steps__rail" aria-hidden="true">
+          <i data-vx-rail="" />
+        </span>
+        <Steps items={items} />
+      </div>
+    );
+  }
   return (
     <ol className="vx-steps">
       {items.map((s, i) => (

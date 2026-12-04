@@ -186,6 +186,28 @@
   /* 5 motion (v1 launch gate: neutral durations only; no animation in V0) */
   --vx-ease-time: linear;
   --vx-dur-instant: 0ms;
+  /* 5.1 J2 motion (components/vox/motion, Web Animations API; NO CSS
+     animation): neutral durations, none of them a latency. Read by the
+     engine; a missing token = no motion. Reduced motion = none of it. */
+  --vx-motion-reveal: 560ms; /* a block or a heading line rising into place */
+  --vx-motion-stagger: 90ms; /* between two lines / items of one entry */
+  --vx-motion-draw: 700ms; /* a hairline drawing itself */
+  --vx-motion-step: 900ms; /* one stage of the signal path */
+  --vx-motion-rest: 1400ms; /* the pause before a figure loops */
+  --vx-motion-sweep: 3200ms; /* the cursor across the limits axis (neutral, NOT the axis's seconds) */
+  --vx-motion-turn: 2600ms; /* one speaker's turn in the meeting */
+  --vx-motion-bar: 520ms; /* a voice bar, one way */
+  --vx-motion-type: 70ms; /* between two typed code lines; the waveform's frame */
+  --vx-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --vx-motion-ease-in-out: cubic-bezier(0.5, 0, 0.2, 1);
+  --vx-motion-rise: 0.5em; /* how far a revealed line rises */
+  --vx-progress-h: 3px; /* the scroll progress rule */
+  /* the signal path's pulse (J2, VP note: visible on a phone): a short bright
+     head with a soft tail, as wide as --vx-pulse-w of its wire (the engine
+     reads it to travel the whole wire), --vx-pulse-h thick, over the rule */
+  --vx-pulse-w: 40%;
+  --vx-pulse-h: 6px;
+  --vx-pulse-tail: linear-gradient(to right, transparent, var(--vx-signal) 70%);
   /* 5 notes: transform-origin has no logical keyword */
   --vx-origin-start: left;
   /* 44 px touch floor (v1 decision 12) */
@@ -195,6 +217,8 @@
 }
 :root:dir(rtl) {
   --vx-origin-start: right;
+  /* the pulse travels right to left: its bright head is on the left */
+  --vx-pulse-tail: linear-gradient(to left, transparent, var(--vx-signal) 70%);
 }
 /* 3.3: one breakpoint, 900 px */
 @media (min-width: 56.25rem) {
@@ -1473,13 +1497,25 @@
     color: var(--vx-on-surface);
     font-weight: var(--vx-weight-semibold);
   }
+  /* The figure's heavy rule is its ::before (J2 draws it, F4 .hr), laid over
+     a transparent border of the same width: same box, same look as a border. */
   .vx-fig {
+    position: relative;
     margin: 0;
-    border-block-start: var(--vx-border-heavy);
+    border-block-start: var(--vx-border-heavy-w) solid transparent;
     padding-block-start: 14px;
   }
-  [data-ground="accent"] .vx-fig {
-    border-block-start-color: var(--vx-on-accent);
+  .vx-fig::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(-1 * var(--vx-border-heavy-w));
+    height: var(--vx-border-heavy-w);
+    background: var(--vx-line-strong);
+    transform-origin: var(--vx-origin-start);
+  }
+  [data-ground="accent"] .vx-fig::before {
+    background: var(--vx-on-accent);
   }
 
   /* section (C3 .sec / .sec-h / .sec-n) */
@@ -1623,6 +1659,7 @@
     inset-block: -7px;
     margin-inline-start: -1px;
     border-inline-start: var(--vx-rule-mark-w) solid var(--vx-accent);
+    transform-origin: center bottom; /* J2: the mark ticks (scaleY) from the axis */
   }
   .vx-rule__mark--voice {
     border-inline-start-style: dotted;
@@ -1696,6 +1733,7 @@
     border-block-start: var(--vx-border-hair-w) solid var(--vx-line-on-accent);
   }
   .vx-path__stage {
+    position: relative; /* J2: holds the stage's wire (absolute, over the rule) */
     display: grid;
     grid-template-columns: 2.2em minmax(0, 1fr);
     padding-block: 14px;
@@ -1705,6 +1743,7 @@
     font-family: var(--vx-font-mono);
     font-weight: var(--vx-weight-semibold);
     color: var(--vx-signal);
+    transform-origin: var(--vx-origin-start) center; /* J2: the number ticks when its pulse arrives */
   }
   .vx-path__stage p {
     margin: 0;
@@ -3466,6 +3505,98 @@
       grid-column: 9 / 13;
       margin-block-start: 0;
     }
+  }
+
+  /* ── J2: the motion layer's static parts (components/vox/motion). Every
+     rule here is the FINAL frame, complete without JS; the engine animates
+     transform / opacity with the Web Animations API (no CSS animation, no
+     transition). Every size is reserved here or laid over an existing box,
+     so nothing the motion does moves the layout. New (listed in the PR):
+     .vx-progress, .vx-steps-w, .vx-steps__rail, .vx-path__wire,
+     .vx-path__pulse, .vx-rule__wave, .vx-rule__cur, .vx-timing__fig. ───── */
+  /* the scroll progress rule: client-only (rendered after hydration, never
+     under reduced motion), fixed, so it shifts nothing */
+  .vx-progress {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: 80;
+    height: var(--vx-progress-h);
+    background: var(--vx-accent);
+    pointer-events: none;
+  }
+  .vx-progress i {
+    position: absolute;
+    inset: 0;
+    background: var(--vx-signal);
+    transform: scaleX(0);
+    transform-origin: var(--vx-origin-start);
+  }
+  /* the steps' drawn line (F4 .rail): drawn in full in the server render */
+  .vx-steps-w {
+    position: relative;
+    padding-inline-start: 26px;
+  }
+  .vx-steps__rail {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--vx-border-heavy-w);
+    background: var(--vx-line);
+  }
+  .vx-steps__rail i {
+    position: absolute;
+    inset: 0;
+    background: var(--vx-accent);
+    transform-origin: top;
+  }
+  /* the signal path's wires: laid over each stage's top rule; the pulse is
+     invisible at rest (opacity 0), so the server render is unchanged */
+  /* (.vx-path__stage is position: relative and .vx-path__n has its
+     transform-origin in their own rules above: one bare rule per class) */
+  .vx-path__wire {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(-0.5 * var(--vx-pulse-h));
+    height: var(--vx-pulse-h);
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .vx-path__pulse {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--vx-pulse-w);
+    background: var(--vx-pulse-tail);
+    opacity: 0;
+  }
+  /* the limits figure: the canvas and the cursor are laid OVER the track
+     (no space of their own); at rest the canvas is transparent and the
+     cursor invisible. The track stays LTR (dir="ltr" on it). */
+  .vx-rule__wave {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .vx-rule__cur {
+    position: absolute;
+    inset-block: -7px;
+    inset-inline: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .vx-rule__cur::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -1px;
+    width: var(--vx-rule-mark-w);
+    background: var(--vx-on-surface);
+  }
+  .vx-timing__fig {
+    margin-block-end: 28px;
   }
 
   /* [space: account] */

@@ -34,7 +34,10 @@ export function Section({
             <b>§ {n}</b>
             {label}
           </p>
-          <h2 id={headingId}>{title}</h2>
+          {/* J2: rises into place when it enters from below (components/vox/motion). */}
+          <h2 id={headingId} data-vx-reveal="">
+            {title}
+          </h2>
         </div>
         {children}
       </div>

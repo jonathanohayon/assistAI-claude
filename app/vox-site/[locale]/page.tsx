@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { voxT } from "@/components/vox/i18n";
 import { ContractShortSection, EndBand, HowSection, MeetingSection, PricingShortSection, TechSection } from "@/components/vox/sections";
+import { VoxMotion } from "@/components/vox/motion/VoxMotion";
 import { Hero } from "@/components/vox/skin";
 
 import { requireVox } from "./guard";
@@ -40,6 +41,8 @@ export default async function VoxHome({ params }: { params: Promise<{ locale: st
       <ContractShortSection locale={locale} n={4} flush={false} />
       <PricingShortSection locale={locale} n={5} pricing={pricing} />
       <EndBand locale={locale} />
+      {/* J2: the motion layer (renders nothing on the server; reduced motion = this static page). */}
+      <VoxMotion />
     </>
   );
 }
