@@ -67,6 +67,29 @@ async function main() {
   assert.equal(sent.at(-1)!.subject, "provider refused: xai 403");
   assert.equal(providerRefusedKey("unknown", T0), "provider_refused:unknown:2026-12-04T09");
 
+  // The provider is OURS (the metadata field), never parsed from the plugin's
+  // text: the LiveKit plugin says "OpenAI Realtime API refused the connection: 403"
+  // even for xAI (measured in prod, 2026-12-04 10:02 UTC). The alert's input has
+  // no message at all, and an xAI handshake refusal (code none) is named xAI.
+  {
+    const before = sent.length;
+    const handshake = { provider: "xai", status: 403, code: null, reason: "forbidden" };
+    const pluginText = "OpenAI Realtime API refused the connection: 403";
+    assert.equal(
+      await alertProviderRefused(
+        { metadata: handshake, accountId: "acct-1", message: pluginText } as unknown as Parameters<typeof alertProviderRefused>[0],
+        { alert: (a) => alert(a, T0 + 5 * 3600_000), now: () => T0 + 5 * 3600_000 },
+      ),
+      true,
+    );
+    const h = sent[before]!;
+    assert.equal(h.subject, "provider refused: xai 403");
+    assert.ok(h.body.split("\n").includes("provider: xai"));
+    assert.ok(h.body.split("\n").includes("code: none"));
+    assert.doesNotMatch(`${h.subject}\n${h.body}`, /OpenAI/, "never the plugin's provider wording");
+    assert.ok(h.body.includes("Check the provider's credits and key."));
+  }
+
   // the alert holds no secret: only whitelisted fields, re-sanitised
   sent.length = 0;
   ledger.clear();
