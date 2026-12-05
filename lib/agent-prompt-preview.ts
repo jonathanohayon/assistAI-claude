@@ -12,6 +12,20 @@
 import type { BlockId } from "@/lib/agent-prompt-defaults";
 import type { AgentConfig } from "@/lib/db/schema";
 
+/** The zone placeholder of the per-call context template (the worker fills it per call). */
+export const TIME_ZONE_PLACEHOLDER = "{timeZone}";
+
+/**
+ * The per-call context template as a human sees it in a preview: every
+ * `{timeZone}` becomes the account's zone (absent → Asia/Jerusalem, what the
+ * worker uses for an account without one). Previews only: the served session
+ * config keeps the placeholder, the worker fills it. The other runtime
+ * placeholders ({date_fr}, {time}, …) stay as they are (they change per call).
+ */
+export function previewPerCallContext(template: string, timeZone?: string | null): string {
+  return template.replaceAll(TIME_ZONE_PLACEHOLDER, timeZone || "Asia/Jerusalem");
+}
+
 const LANG_LABEL: Record<string, string> = {
   fr: "français",
   he: "hébreu",
@@ -64,6 +78,9 @@ export function buildAgentPromptPreview(opts: {
   /** Bloc "capacités" DÉJÀ rendu (placeholders substitués selon les toggles
    *  du tenant). Affiché en fin de prompt, comme côté /api/agent/config. */
   capabilities: string;
+  /** The account's call zone (accountTimeZone); fills `{timeZone}` in the
+   *  per-call context block. Absent → Asia/Jerusalem. */
+  timeZone?: string | null;
 }): PromptBlock[] {
   const {
     config,
@@ -76,6 +93,7 @@ export function buildAgentPromptPreview(opts: {
     configBlocks,
     blockOrder,
     capabilities,
+    timeZone,
   } = opts;
   const primary = config.primaryLanguage ?? "fr";
 
@@ -244,7 +262,7 @@ export function buildAgentPromptPreview(opts: {
       label: `${orderedBlocks.length + 3}. Template contexte par appel`,
       source: "app_settings.per_call_context_template",
       editHref: `/admin#directives`,
-      content: perCallContextTemplate,
+      content: previewPerCallContext(perCallContextTemplate, timeZone),
     },
   ];
 }

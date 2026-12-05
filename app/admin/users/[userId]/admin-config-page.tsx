@@ -12,6 +12,7 @@ import {
   DEFAULT_CAPABILITIES_DIRECTIVE,
   DEFAULT_PROMPT_BLOCK_ORDER,
 } from "@/lib/agent-prompt-defaults";
+import { accountTimeZone } from "@/lib/account-timezone";
 import { buildAgentPromptPreview } from "@/lib/agent-prompt-preview";
 import { renderCapabilitiesDirective } from "@/lib/capabilities";
 import { computeHeroStats } from "@/lib/dashboard-hero";
@@ -133,6 +134,8 @@ export async function AdminTenantConfigPage({
     configBlocks: configBlocksByPlan[planKey] ?? "",
     blockOrder: blockOrderByPlan[planKey] ?? [...DEFAULT_PROMPT_BLOCK_ORDER],
     capabilities: capabilitiesRendered,
+    // The zone the worker fills `{timeZone}` with for this account's calls.
+    timeZone: accountTimeZone(target),
   });
   const ADMIN_INHERIT_BLOCKS = new Set([
     "spoken_time",
