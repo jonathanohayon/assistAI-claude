@@ -8,6 +8,7 @@
 //
 // What counts as a purchase (connector_number_claims created in the window):
 //   pending   → a purchase in flight (the row is committed before buying);
+//   unknown   → the purchase's answer was lost (timeout): it may be bought;
 //   active    → bought;
 //   releasing → bought, being released (it was billed);
 //   released  → bought then released (it was billed);
@@ -21,9 +22,9 @@
 // two claims racing at cap-1 never both buy.
 //
 // The alerts: one per purchase (key number_purchased:<claimId>, never deduped
-// away; "info": waits for the morning outside quiet hours), one per day when
-// the cap is hit (key number_cap_hit:<YYYY-MM-DD>, the Israel calendar day;
-// "critical": sent at any hour). Never the full number (last 2 digits only), no
+// away; "info": waits for the morning outside quiet hours), one per HOUR when
+// the cap is hit (VP 04/12; key number_cap_hit:<YYYY-MM-DDTHH>, the Israel
+// calendar hour, deduped 1 h; "critical": sent at any hour). Never the full number (last 2 digits only), no
 // e-mail, no secret.
 
 import { sql } from "drizzle-orm";
@@ -31,14 +32,16 @@ import { sql } from "drizzle-orm";
 import { connectorNumberClaims } from "@/lib/db/schema";
 import type { db } from "@/lib/db";
 
+import { purchaseReachedSql } from "./number-entitlement";
+
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export const DEFAULT_DAILY_CAP = 5;
 export const CAP_WINDOW_HOURS = 24;
 /** pg_advisory_xact_lock key of the cap (any fixed bigint; "tvcap" in ASCII). */
 export const CAP_LOCK_KEY = 0x7476636170;
-/** The claim statuses counted as a purchase (+ failed with a provider SID: see above). */
-export const CAP_COUNTED_STATUSES = ["pending", "active", "releasing", "released"] as const;
+/** The claim statuses counted as a purchase (+ failed with a provider SID: see above). ONE predicate: purchaseReachedSql. */
+export const CAP_COUNTED_STATUSES = ["pending", "unknown", "active", "releasing", "released"] as const;
 
 const warned = new Set<string>();
 
@@ -73,7 +76,7 @@ export async function lockAndCountRecentPurchases(tx: Tx): Promise<number> {
   const C = connectorNumberClaims;
   const r = (await tx.execute(sql`SELECT count(*)::int AS n FROM ${C}
     WHERE ${C.createdAt} > now() - make_interval(hours => ${CAP_WINDOW_HOURS}::int)
-      AND (${C.status} IN ('pending', 'active', 'releasing', 'released') OR (${C.status} = 'failed' AND ${C.twilioSid} <> ''))`)) as unknown;
+      AND ${purchaseReachedSql()}`)) as unknown;
   const rows = (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as Array<{ n: number }>;
   const n = Number(rows[0]?.n ?? 0);
   await afterCount();
@@ -122,14 +125,20 @@ export function purchaseAlert(p: PurchaseAlertInput) {
   };
 }
 
-/** The once-a-day alert when the cap refuses a claim. */
-export function capHitAlert(p: { day: string; count: number; cap: number; accountId: string; site: string }) {
+/** The Israel calendar hour (YYYY-MM-DDTHH) of `now`: the cap-hit alert's key. */
+export function israelHour(now: Date = new Date()): string {
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", hourCycle: "h23" }).format(now);
+  return `${israelDay(now)}T${hour.padStart(2, "0")}`;
+}
+
+/** The cap-hit alert, at most once an hour (VP 04/12: the cap is the second brake, a hit is watched). */
+export function capHitAlert(p: { hour: string; count: number; cap: number; accountId: string; site: string }) {
   return {
-    key: `number_cap_hit:${p.day}`,
+    key: `number_cap_hit:${p.hour}`,
     subject: "Connector number daily cap reached",
     // VP 03/12: critical = sent at any hour (a cap hit at night must wake someone).
     severity: "critical" as const,
-    dedupMs: CAP_WINDOW_HOURS * 3600_000,
+    dedupMs: 3600_000,
     body: [
       `The global cap on connector-number purchases was reached: ${p.count} / ${p.cap} in the last 24 h.`,
       `Refused account: ${p.accountId} (site ${p.site}).`,

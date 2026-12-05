@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-import { capHitAlert, connectorNumberDailyCap, setCapAfterCountForTests, DEFAULT_DAILY_CAP, israelDay, maskE164, purchaseAlert } from "../../lib/connectors/number-cap";
+import { capHitAlert, connectorNumberDailyCap, setCapAfterCountForTests, DEFAULT_DAILY_CAP, israelDay, israelHour, maskE164, purchaseAlert } from "../../lib/connectors/number-cap";
 import { shouldDeliver } from "../../lib/monitoring-rules";
 
 // ── CONNECTOR_NUMBER_DAILY_CAP ──────────────────────────────────────────
@@ -51,14 +51,16 @@ assert.deepEqual(p.body.split("\n"), [
 ]);
 assert.ok(!p.body.includes(full) && !p.body.includes(full.slice(1, 10)), "never the full number");
 assert.ok(!p.body.includes("@"), "no e-mail");
-const c = capHitAlert({ day: "2026-12-03", count: 5, cap: 5, accountId: "acct-2", site: "reception" });
-assert.deepEqual([c.key, c.severity], ["number_cap_hit:2026-12-03", "critical"]);
+const c = capHitAlert({ hour: "2026-12-03T14", count: 5, cap: 5, accountId: "acct-2", site: "reception" });
+assert.deepEqual([c.key, c.severity, c.dedupMs], ["number_cap_hit:2026-12-03T14", "critical", 3600_000], "the cap-hit alert: per hour, deduped 1 h");
 assert.ok(c.body.includes("5 / 5") && !c.body.includes("@"));
 console.log("ok: the alert bodies (account, site, plan, country, masked number, count / cap; no number, no e-mail)");
 
 // ── The day key (Israel calendar) + the info severity ───────────────────
 assert.equal(israelDay(new Date("2026-12-03T21:30:00Z")), "2026-12-03", "23:30 in Israel: still the 3rd");
 assert.equal(israelDay(new Date("2026-12-03T22:30:00Z")), "2026-12-04", "00:30 in Israel: the 4th");
+assert.equal(israelHour(new Date("2026-12-03T22:30:00Z")), "2026-12-04T00", "00:30 in Israel: hour 00 of the 4th");
+assert.equal(israelHour(new Date("2026-12-03T12:05:00Z")), "2026-12-03T14", "14:05 in Israel");
 const il = (h: number) => new Date(Date.UTC(2026, 11, 3, h - 2));
 assert.equal(shouldDeliver("info", il(12)), true, "info: delivered in the day");
 assert.equal(shouldDeliver("info", il(3)), false, "info: waits outside quiet hours, as warning");

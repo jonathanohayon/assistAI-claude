@@ -8,6 +8,9 @@
 //   Langue      the site's fr / en: the locale lives in the URL (next-intl
 //               keeps the visitor's last one), so the two choices are the
 //               same page in each locale, the current one aria-current;
+//   Fuseau horaire  (F4) the zone every date and time is shown in, « (par
+//               défaut) » when the account has none of its own; changed with a
+//               searchable list (TimeZonePicker, PATCH /api/account/time-zone);
 //   Supprimer le compte  one sentence, NO link and NO button, until a support
 //               address exists (components/vox/support.ts) and the server
 //               has a deletion for vox accounts.
@@ -19,15 +22,19 @@ import { VOX_LOCALES, type VoxLocale } from "./locales";
 import { Panel, PanelRow } from "./Panel";
 import { PasswordChangeForm } from "./PasswordChangeForm";
 import { voxHref } from "./routes";
+import { TimeZonePicker } from "./TimeZonePicker";
 
 const LANGUAGE_NAMES: Record<VoxLocale, string> = { fr: "Français", en: "English" };
 
 export function AccountSettings({
   locale,
   profile,
+  timeZone,
 }: {
   locale: VoxLocale;
   profile: { email: string; displayName: string; hasPassword: boolean };
+  /** F4: the account's zone as the server resolved it (stored null = the site default applies). */
+  timeZone: { stored: string | null; effective: string; siteDefault: string };
 }) {
   const t = voxT(locale);
   const name = profile.displayName.trim();
@@ -74,6 +81,12 @@ export function AccountSettings({
               </li>
             ))}
           </ul>
+        </PanelRow>
+      </Panel>
+
+      <Panel title={t("account.settings.timeZone.title")}>
+        <PanelRow label={t("account.settings.timeZone.row")} hint={t("account.settings.timeZone.hint")}>
+          <TimeZonePicker stored={timeZone.stored} effective={timeZone.effective} siteDefault={timeZone.siteDefault} />
         </PanelRow>
       </Panel>
 

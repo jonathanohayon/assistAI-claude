@@ -72,7 +72,9 @@ let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
 const AT = "2026-12-04T10:00:00.000Z";
 /** AT in the site's zone (Europe/Paris, UTC+1 in December), as the account pages write it. */
-const AT_TEXT: Record<VoxLocale, string> = { fr: "4 déc. 2026, 11:00", en: "4 Dec 2026, 11:00" };
+// F4 merged in: a fresh « Dernier test » is written in the ACCOUNT's zone, never Paris by default.
+const ACCOUNT_ZONE = "America/New_York";
+const AT_TEXT_NY: Record<VoxLocale, string> = { fr: "4 déc. 2026, 05:00", en: "4 Dec 2026, 05:00" };
 
 function conn(over: Partial<ConnectorView> = {}): ConnectorView {
   return {
@@ -342,21 +344,21 @@ async function main() {
       text && ok !== null ? t(ok ? "account.agent.lastTestOk" : "account.agent.lastTestFailed", { when: text }) : t("account.agent.noTest");
     const agent = voxAgentOf(conn());
     for (const [answer, expect] of [
-      [{ status: 200, body: { ok: true, ms: 812, mode: "lead", budgetMs: 2500, lastTestAt: AT } }, t("account.agent.lastTestOk", { when: AT_TEXT[l] })],
-      [{ status: 200, body: { ok: false, reason: "timeout", mode: "lead", budgetMs: 2500, lastTestAt: AT } }, t("account.agent.lastTestFailed", { when: AT_TEXT[l] })],
+      [{ status: 200, body: { ok: true, ms: 812, mode: "lead", budgetMs: 2500, lastTestAt: AT } }, t("account.agent.lastTestOk", { when: AT_TEXT_NY[l] })],
+      [{ status: 200, body: { ok: false, reason: "timeout", mode: "lead", budgetMs: 2500, lastTestAt: AT } }, t("account.agent.lastTestFailed", { when: AT_TEXT_NY[l] })],
       [{ status: 429, body: { error: "rate_limited" } }, t("account.agent.noTest")],
     ] as const) {
       const e = createConnectorEditor({ connector: agent, writable: true, fetchImpl: testServer(answer).fetchImpl });
       // Before: what the server rendered (never tested).
-      assert.equal(row(e.get().connector.lastTestOk, lastTestRowText(agent.lastTestAt, null, e.get().connector.lastTestAt, l)), t("account.agent.noTest"));
+      assert.equal(row(e.get().connector.lastTestOk, lastTestRowText(agent.lastTestAt, null, e.get().connector.lastTestAt, l, ACCOUNT_ZONE)), t("account.agent.noTest"));
       await e.runTest(l);
       const c = e.get().connector;
-      assert.equal(norm(row(c.lastTestOk, lastTestRowText(agent.lastTestAt, null, c.lastTestAt, l))), norm(expect), `${l}: after the test → « ${expect} » (no reload)`);
+      assert.equal(norm(row(c.lastTestOk, lastTestRowText(agent.lastTestAt, null, c.lastTestAt, l, ACCOUNT_ZONE))), norm(expect), `${l}: after the test → « ${expect} » (no reload)`);
     }
     // Unchanged since the server render → the server's own text.
-    assert.equal(lastTestRowText(AT, "server text", AT, l), "server text");
+    assert.equal(lastTestRowText(AT, "server text", AT, l, ACCOUNT_ZONE), "server text");
   }
-  console.log("  ✓ F5: « Dernier test » follows a pass / a failure at once; a refusal leaves it");
+  console.log("  ✓ F5: « Dernier test » follows a pass / a failure at once, in the account's zone (F4); a refusal leaves it");
 
   // ── F6: the country, said before the purchase, from the configuration ────
   {

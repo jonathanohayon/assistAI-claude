@@ -5,7 +5,7 @@
 // loaded lazily (lib/connectors/numbers-provider.ts) so the dry / off modes
 // never even import it.
 import { addNumberToTrunk, removeNumberFromTrunk } from "@/lib/livekit-sip";
-import { purchaseNumber, releaseNumber, searchAvailableNumbers } from "@/lib/twilio-numbers";
+import { listIncomingNumbers, purchaseNumber, releaseNumber, searchAvailableNumbers } from "@/lib/twilio-numbers";
 
 import type { NumberProvider } from "./provider";
 
@@ -17,6 +17,7 @@ export const twilioProvider: NumberProvider = {
   },
   // Exactly the onboarding route's call (no trunkSid: TWILIO_TRUNK_SID).
   purchase: ({ phoneNumber, friendlyName }) => purchaseNumber({ phoneNumber, friendlyName }),
+  listOwned: (opts) => listIncomingNumbers(opts ?? {}),
   release: (sid) => releaseNumber(sid),
   addToTrunk: (e164) => addNumberToTrunk(e164),
   removeFromTrunk: (e164) => removeNumberFromTrunk(e164),

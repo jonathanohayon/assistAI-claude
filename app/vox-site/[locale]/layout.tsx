@@ -11,7 +11,8 @@ import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
 import { voxSignOutAction } from "./auth-actions";
 import { requireVox } from "./guard";
 import { VOX_NOINDEX } from "./page-metadata";
-import { voxSignedIn } from "./session-source";
+import { loadVoxDisplayZone } from "./display-zone";
+import { voxSessionUserId } from "./session-source";
 
 import "../vox.css";
 
@@ -53,12 +54,16 @@ export default async function VoxRootLayout({
 }) {
   const locale = await requireVox((await params).locale);
   // V4: the header's signed-in state, read here on the server.
-  const signedIn = await voxSignedIn();
+  const userId = await voxSessionUserId();
+  const signedIn = userId !== null;
+  // F4: every date and time in the ACCOUNT's display zone; signed out → the vox
+  // site default (display-zone.ts). Nested providers inherit it.
+  const timeZone = await loadVoxDisplayZone(userId);
   return (
     <html lang={locale} dir={voxDir(locale)} data-site="vox" className={`${displayFace.variable} ${monoFace.variable}`}>
       <body>
         {/* J1: the public scope (the kit) only; auth and account pages nest their own (client-messages.ts). */}
-        <VoxIntlProvider locale={locale} messages={voxClientMessages(locale, "public")}>
+        <VoxIntlProvider locale={locale} messages={voxClientMessages(locale, "public")} timeZone={timeZone}>
           <ToastProvider>
             <SkipLink locale={locale} />
             {/* #507: the client-navigation keep-alive, for a signed-in visitor only. */}

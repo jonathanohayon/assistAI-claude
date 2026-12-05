@@ -6,7 +6,18 @@ export type FakeProviderState = {
   calls: string[];
   /** Search results the fake Twilio returns. */
   available: string[];
-  fail: { search?: boolean; purchase?: boolean; release?: boolean; addToTrunk?: boolean; removeFromTrunk?: boolean };
+  fail: {
+    search?: boolean;
+    purchase?: boolean;
+    /** The purchase's outcome is unknown: "bought" (Twilio holds it) or "nothing" (it never landed). */
+    purchaseUnknown?: "bought" | "nothing";
+    release?: boolean;
+    list?: boolean;
+    addToTrunk?: boolean;
+    removeFromTrunk?: boolean;
+  };
+  /** The numbers the fake Twilio account holds (bought, not released). */
+  owned?: Array<{ sid: string; phoneNumber: string; friendlyName: string }>;
   /** When set, the purchase answers this number instead of the requested one. */
   purchaseAnswers?: string;
   sidSeq: number;

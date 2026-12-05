@@ -2,7 +2,17 @@
 // each new tenant their own dedicated phone line, attached to the shared
 // SIP trunk that forwards to LiveKit.
 
+import { PurchaseUnknownError } from "@/lib/phone/purchase-unknown";
+
 const TWILIO_API = "https://api.twilio.com/2010-04-01";
+
+/** The BUY request's timeout (VP 04/12): past it the outcome is UNKNOWN (PurchaseUnknownError), never "nothing bought". */
+export const TWILIO_PURCHASE_TIMEOUT_MS = 20_000;
+/** Each page of the READ-ONLY list of the account's numbers. */
+export const TWILIO_LIST_TIMEOUT_MS = 20_000;
+/** The list's page size and page ceiling (50 000 numbers: far above this account). */
+const LIST_PAGE_SIZE = 1000;
+const LIST_MAX_PAGES = 50;
 
 interface TwilioCreds {
   accountSid: string;
@@ -105,28 +115,71 @@ export async function purchaseNumber(opts: {
   if (opts.friendlyName) body.set("FriendlyName", opts.friendlyName);
 
   const url = `${TWILIO_API}/Accounts/${creds.accountSid}/IncomingPhoneNumbers.json`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: authHeader(creds),
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: body.toString(),
-  });
+  // The outcome is UNKNOWN (the number may be bought) on: a timeout, a
+  // dropped connection, a 5xx, or a 2xx whose body can't be read. A 4xx is a
+  // refusal: nothing bought.
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: authHeader(creds),
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+      signal: AbortSignal.timeout(TWILIO_PURCHASE_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw new PurchaseUnknownError(`Twilio purchase: no answer (${e instanceof Error ? e.name : "error"})`);
+  }
   if (!res.ok) {
-    const err = await res.text();
+    const err = await res.text().catch(() => "");
+    if (res.status >= 500) throw new PurchaseUnknownError(`Twilio purchase ${res.status}: ${err.slice(0, 400)}`);
     throw new Error(`Twilio purchase ${res.status}: ${err.slice(0, 400)}`);
   }
-  const data = (await res.json()) as {
-    sid: string;
-    phone_number: string;
-    friendly_name: string;
-  };
+  let data: { sid?: string; phone_number?: string; friendly_name?: string };
+  try {
+    data = (await res.json()) as typeof data;
+  } catch (e) {
+    throw new PurchaseUnknownError(`Twilio purchase: unreadable answer (${e instanceof Error ? e.name : "error"})`);
+  }
+  if (!data.sid || !data.phone_number) throw new PurchaseUnknownError("Twilio purchase: answer without sid / number");
   return {
     sid: data.sid,
     phoneNumber: data.phone_number,
-    friendlyName: data.friendly_name,
+    friendlyName: data.friendly_name ?? "",
   };
+}
+
+/**
+ * READ-ONLY: the numbers this Twilio account holds (IncomingPhoneNumbers),
+ * every page, optionally only those with this exact FriendlyName. Never buys,
+ * never releases.
+ */
+export async function listIncomingNumbers(opts: { friendlyName?: string } = {}): Promise<PurchasedNumber[]> {
+  const creds = requireCreds();
+  const params = new URLSearchParams({ PageSize: String(LIST_PAGE_SIZE) });
+  if (opts.friendlyName) params.set("FriendlyName", opts.friendlyName);
+  let next: string | null = `/2010-04-01/Accounts/${creds.accountSid}/IncomingPhoneNumbers.json?${params}`;
+  const out: PurchasedNumber[] = [];
+  for (let page = 0; next && page < LIST_MAX_PAGES; page++) {
+    const res = await fetch(`https://api.twilio.com${next}`, {
+      headers: { Authorization: authHeader(creds) },
+      signal: AbortSignal.timeout(TWILIO_LIST_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const err = await res.text().catch(() => "");
+      throw new Error(`Twilio list ${res.status}: ${err.slice(0, 300)}`);
+    }
+    const data = (await res.json()) as {
+      incoming_phone_numbers?: Array<{ sid: string; phone_number: string; friendly_name: string }>;
+      next_page_uri?: string | null;
+    };
+    for (const n of data.incoming_phone_numbers ?? []) out.push({ sid: n.sid, phoneNumber: n.phone_number, friendlyName: n.friendly_name ?? "" });
+    next = data.next_page_uri ?? null;
+  }
+  if (next) throw new Error(`Twilio list: more than ${LIST_MAX_PAGES} pages`);
+  return out;
 }
 
 /**

@@ -2096,6 +2096,7 @@
       "footer": "Merci d'avoir essayé Tamara. Vous pouvez la réactiver à tout moment.",
       "phoneLineWithPhone": "Vos réglages et vos données restent. Votre numéro {phone} est conservé {retentionDays, plural, one {# jour} other {# jours}} : passé ce délai, il est libéré, mais votre compte reste.",
       "phoneLineGeneric": "Vos réglages et vos données restent. Votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}} : passé ce délai, il est libéré, mais votre compte reste.",
+      "numberReleasedLine": "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
       "signature": "— L'équipe {brand}"
     },
     "welcome": {

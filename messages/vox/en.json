@@ -957,6 +957,9 @@
             "claim_in_progress": "Your number is being assigned. Try again in a moment.",
             "claim_released": "This number was released. See another one.",
             "daily_purchase_cap": "New numbers are paused for today. Your agent is saved: give it its number from My agents tomorrow.",
+            "number_entitlement_plan_full": "Your plan includes one number.",
+            "number_entitlement_trial_used": "Your trial includes one number only.",
+            "number_entitlement_none": "Your plan does not include a number.",
             "purchase_failed": "The number could not be assigned. Nothing was charged. Try again.",
             "country_unavailable": "Numbers are not offered in this country yet.",
             "invalid": "This number can't be taken. See another one.",
@@ -1004,6 +1007,26 @@
         "language": {
           "title": "Language",
           "row": "Site language"
+        },
+        "timeZone": {
+          "title": "Time zone",
+          "row": "Time zone",
+          "hint": "Dates and times in your space are shown in this zone.",
+          "default": "(default)",
+          "search": "Choose a time zone",
+          "searchHelp": "Type a city or a region, for example Paris or New York.",
+          "siteDefault": "Site default ({zone})",
+          "noMatch": "No time zone matches.",
+          "save": "Save the time zone",
+          "pending": "Saving…",
+          "saved": "Time zone saved.",
+          "errors": {
+            "pick": "Choose a zone from the list.",
+            "invalid": "This time zone is not recognised. Choose one from the list.",
+            "signed_out": "Your session has expired. Sign in again, then retry.",
+            "forbidden": "The time zone cannot be changed for this account.",
+            "generic": "The change did not go through. Try again in a moment."
+          }
         },
         "delete": {
           "title": "Delete the account",
@@ -1082,6 +1105,9 @@
           "monthly": "monthly",
           "annual": "yearly"
         }
+      },
+      "zone": {
+        "shown": "Times shown in:"
       }
     },
     "testResult": {

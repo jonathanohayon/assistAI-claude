@@ -571,6 +571,9 @@ async function main() {
     [409, "claim_in_progress", "claim_in_progress"],
     [409, "claim_released", "claim_released"],
     [409, "daily_purchase_cap", "daily_purchase_cap"],
+    [409, "number_entitlement_plan_full", "number_entitlement_plan_full"],
+    [409, "number_entitlement_trial_used", "number_entitlement_trial_used"],
+    [409, "number_entitlement_none", "number_entitlement_none"],
     [409, "idempotency_conflict", "key_conflict"],
     [409, "something_new", "generic"],
     [502, "purchase_failed", "purchase_failed"],
@@ -583,7 +586,7 @@ async function main() {
   const ALL_CLAIM: Record<ClaimRefusal, true> = {
     numbers_off: true, write_off: true, not_found: true, number_wrong_site: true, connector_has_number: true, key_conflict: true, trial_limit: true,
     orders_closed: true, max_reached: true, extra_number_unavailable: true, number_taken: true, account_inactive: true, claim_in_progress: true,
-    claim_released: true, daily_purchase_cap: true, purchase_failed: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
+    claim_released: true, daily_purchase_cap: true, number_entitlement_plan_full: true, number_entitlement_trial_used: true, number_entitlement_none: true, purchase_failed: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
   };
   const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, search_failed: true, generic: true };
   const ALL_CREATE: Record<CreateRefusal, true> = {
@@ -610,7 +613,7 @@ async function main() {
   }
   {
     // Blocking refusals: no claim button any more (the line says why), no further request.
-    for (const kind of ["trial_limit", "number_wrong_site", "account_inactive", "connector_has_number", "numbers_off", "daily_purchase_cap"] as const) {
+    for (const kind of ["trial_limit", "number_wrong_site", "account_inactive", "connector_has_number", "numbers_off", "daily_purchase_cap", "number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none"] as const) {
       const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => ({ status: kind === "numbers_off" ? 404 : 409, body: { error: kind === "numbers_off" ? "connector_numbers_off" : kind } }) });
       const w = await toStep3(f);
       await w.claim();

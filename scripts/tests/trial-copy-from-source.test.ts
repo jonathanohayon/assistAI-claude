@@ -170,7 +170,8 @@ const fnBody = (name: string) => {
   return email.slice(a, b);
 };
 const warning = fnBody("sendTrialWarningEmail");
-const paused = fnBody("sendTrialDeletedEmail");
+// The paused e-mail's content lives in trialPausedEmailContent (its sender only sends it).
+const paused = fnBody("trialPausedEmailContent");
 assert.match(
   warning,
   /const copy = \{ \.\.\.TRIAL_END_COPY_VALUES, warningDays: opts\.warningDays \?\? TRIAL_END_COPY_VALUES\.warningDays \};/,

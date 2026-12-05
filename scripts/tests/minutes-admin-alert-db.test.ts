@@ -218,6 +218,9 @@ async function main() {
   assert.equal(await claimsFor(VOX_RETRY), 0, "both claims (100 + 200) released");
   assert.equal(await failedEvents(), 1, "the failed event stays");
   clock += H; // the next hourly tick
+  // The retry carries a 100 % (info) crossing, which quiet hours hold back:
+  // keep the tick in the day, whatever the real time the suite runs at.
+  while (isQuietHours(new Date(clock))) clock += H;
   await call();
   assert.equal(retrySent().length, 1, "the next run alerts exactly once");
   assert.match(retrySent()[0].subject, /crossed 100% and 200%/);
@@ -242,6 +245,7 @@ async function main() {
   assert.equal(await claimsFor(VOX_RETRY), 2, "the throw released the new period's claim (the old period's 2 stay)");
   assert.equal(await failedEvents(), 2);
   clock += H;
+  while (isQuietHours(new Date(clock))) clock += H; // same: an info retry waits for the day
   await call();
   await call();
   assert.equal(retrySent().length, 2, "the next run alerts exactly once");

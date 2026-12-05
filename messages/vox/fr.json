@@ -957,6 +957,9 @@
             "claim_in_progress": "Votre numéro est en cours d'attribution. Réessayez dans un instant.",
             "claim_released": "Ce numéro a été libéré. Voyez-en un autre.",
             "daily_purchase_cap": "Les nouveaux numéros sont en pause pour aujourd'hui. Votre agent est enregistré : attribuez-lui son numéro depuis Mes agents demain.",
+            "number_entitlement_plan_full": "Votre offre inclut un numéro.",
+            "number_entitlement_trial_used": "Votre essai inclut un seul numéro.",
+            "number_entitlement_none": "Votre offre n'inclut pas de numéro.",
             "purchase_failed": "Le numéro n'a pas pu être attribué. Rien n'a été facturé. Réessayez.",
             "country_unavailable": "Les numéros ne sont pas encore proposés dans ce pays.",
             "invalid": "Ce numéro ne peut pas être pris. Voyez-en un autre.",
@@ -1004,6 +1007,26 @@
         "language": {
           "title": "Langue",
           "row": "Langue du site"
+        },
+        "timeZone": {
+          "title": "Fuseau horaire",
+          "row": "Fuseau horaire",
+          "hint": "Les dates et heures de votre espace s'affichent dans ce fuseau.",
+          "default": "(par défaut)",
+          "search": "Choisir un fuseau horaire",
+          "searchHelp": "Tapez une ville ou une région, par exemple Paris ou New York.",
+          "siteDefault": "Par défaut du site ({zone})",
+          "noMatch": "Aucun fuseau horaire ne correspond.",
+          "save": "Enregistrer le fuseau",
+          "pending": "Enregistrement…",
+          "saved": "Fuseau horaire enregistré.",
+          "errors": {
+            "pick": "Choisissez un fuseau dans la liste.",
+            "invalid": "Ce fuseau horaire n'est pas reconnu. Choisissez-en un dans la liste.",
+            "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+            "forbidden": "Le fuseau horaire ne peut pas être modifié pour ce compte.",
+            "generic": "Le changement n'a pas abouti. Réessayez dans un instant."
+          }
         },
         "delete": {
           "title": "Supprimer le compte",
@@ -1082,6 +1105,9 @@
           "monthly": "mensuelle",
           "annual": "annuelle"
         }
+      },
+      "zone": {
+        "shown": "Heures affichées :"
       }
     },
     "testResult": {

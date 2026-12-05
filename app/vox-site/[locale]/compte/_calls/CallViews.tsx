@@ -18,6 +18,7 @@ import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxCallHref, voxCallsHref, voxHref } from "@/components/vox/routes";
 import { SpecTable } from "@/components/vox/SpecTable";
+import { ZoneLine } from "@/components/vox/ZoneLine";
 import type { CallDetailResponse, CallLine, CallListItem, CallListResponse } from "@/lib/calls/contract";
 import { lineNotice, summarySlot } from "@/lib/calls/summary-slot";
 import { formatPhone } from "@/lib/format-phone";
@@ -150,14 +151,14 @@ function durationOf(line: CallLine, t: VoxCallsT): ReactNode {
   return d ? <Mono>{d}</Mono> : t("detail.durationUnknown");
 }
 
-function Row({ item, locale, names, t }: { item: CallListItem; locale: VoxLocale; names: Map<string, string>; t: VoxCallsT }) {
+function Row({ item, locale, names, timeZone, t }: { item: CallListItem; locale: VoxLocale; names: Map<string, string>; timeZone: string; t: VoxCallsT }) {
   const f = listFigures(item.responseSummary, locale);
   const notice = lineNotice(item);
   return (
     <tr data-call={item.id} data-measured={f ? "yes" : "no"}>
       <th scope="row" data-label={t("list.when")}>
         <Link href={voxCallHref(locale, item.id)} className="vx-lnk vx-calls__open">
-          {voxDate(item.createdAt, locale)}
+          {voxDate(item.createdAt, locale, timeZone)}
         </Link>
       </th>
       <td data-label={t("list.caller")}>{callerOf(item, t)}</td>
@@ -189,6 +190,7 @@ export function CallLog({
   days,
   paged,
   names,
+  timeZone,
   t,
 }: {
   data: CallListResponse;
@@ -197,6 +199,8 @@ export function CallLog({
   /** This page came from a cursor (not the newest page). */
   paged: boolean;
   names: Map<string, string>;
+  /** F4: the account's display zone (the server's). */
+  timeZone: string;
   t: VoxCallsT;
 }) {
   const empty = data.items.length === 0;
@@ -242,7 +246,7 @@ export function CallLog({
             </thead>
             <tbody>
               {data.items.map((item) => (
-                <Row key={item.id} item={item} locale={locale} names={names} t={t} />
+                <Row key={item.id} item={item} locale={locale} names={names} timeZone={timeZone} t={t} />
               ))}
             </tbody>
           </table>
@@ -251,6 +255,8 @@ export function CallLog({
           </FigureCaption>
         </figure>
       )}
+      {/* F4: the list's times, their zone named once. */}
+      {empty ? null : <ZoneLine zone={timeZone} t={voxT(locale)} />}
       {data.nextCursor || paged ? (
         <div className="vx-acts vx-calls__pager">
           {data.nextCursor ? (
@@ -307,12 +313,15 @@ export function CallDetail({
   call,
   locale,
   names,
+  timeZone,
   t,
   now = new Date(),
 }: {
   call: CallDetailResponse;
   locale: VoxLocale;
   names: Map<string, string>;
+  /** F4: the account's display zone (the server's). */
+  timeZone: string;
   t: VoxCallsT;
   /** The reference "now" (is an empty summary still on its way?); tests pass a fixed one. */
   now?: Date;
@@ -325,12 +334,14 @@ export function CallDetail({
         label={t("detail.factsLabel")}
         head={{ key: t("detail.factsHead"), value: t("detail.factsValue") }}
         rows={[
-          { key: t("detail.when"), value: voxDate(call.createdAt, locale) },
+          { key: t("detail.when"), value: voxDate(call.createdAt, locale, timeZone) },
           { key: t("list.caller"), value: callerOf(call, t) },
           { key: t("list.agent"), value: agentOf(call, names, t) },
           { key: t("list.duration"), value: durationOf(call, t) },
         ]}
       />
+      {/* F4: the call's time (and the page title's), its zone named once. */}
+      <ZoneLine zone={timeZone} t={voxT(locale)} />
 
       <section className="vx-calls__block" aria-labelledby="vx-calls-times">
         <h2 id="vx-calls-times" className="vx-account__title">
