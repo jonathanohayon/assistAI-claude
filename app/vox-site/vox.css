@@ -3838,4 +3838,39 @@
     flex-wrap: wrap;
     gap: var(--vx-space-3);
   }
+  /* F4: « Fuseau horaire », the searchable zone list (a combobox's listbox).
+     Tokens only; 44 px options (--vx-hit); 20rem is a layout max-height. */
+  .vx-tz__list {
+    max-width: 34rem;
+    max-height: 20rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--vx-surface-raised);
+    border: var(--vx-border-field);
+    border-block-start: 0;
+  }
+  .vx-tz__list[hidden] {
+    display: none;
+  }
+  .vx-tz__list > li {
+    display: flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+    padding-inline: var(--vx-space-3);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-body-sm);
+  }
+  .vx-tz__opt {
+    cursor: pointer;
+    color: var(--vx-on-surface);
+  }
+  .vx-tz__opt[aria-selected="true"] {
+    background: var(--vx-surface);
+    box-shadow: var(--vx-ring-mark) var(--vx-accent);
+  }
+  .vx-tz__none {
+    color: var(--vx-on-surface-muted);
+  }
 }

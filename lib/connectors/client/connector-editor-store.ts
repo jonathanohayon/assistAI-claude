@@ -216,7 +216,9 @@ export function createConnectorEditor({ connector, writable, fetchImpl, saved, .
     async runTest(language?: string) {
       if (!writable || state.test === "running") return;
       set({ test: "running" });
-      set({ test: await req.test(state.connector.id, language) });
+      const r = await req.testRecorded(state.connector.id, language);
+      // The stored result updates the "Dernier test" row at once (no reload).
+      set({ test: r.outcome, ...(r.stored ? { connector: { ...state.connector, ...r.stored } } : {}) });
     },
   };
 }

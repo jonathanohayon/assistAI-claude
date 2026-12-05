@@ -6,12 +6,13 @@ import { AccountNav } from "@/components/vox/AccountNav";
 import { AgentEditor } from "@/components/vox/AgentEditor";
 import { AddLine, AgentList, agentName, voxDate } from "@/components/vox/AgentList";
 import { AgentWizard } from "@/components/vox/AgentWizard";
-import { TextLink } from "@/components/vox/Button";
+import { Button, TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { voxSupportHref } from "@/components/vox/support";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
+import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
 
 import { requireVox } from "../guard";
@@ -21,7 +22,7 @@ import { loadVoxWizard } from "./wizard-source";
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, isAdmin } = await loadVoxAccount(l, deps);
+  const { view, isAdmin, timeZone } = await loadVoxAccount(l, deps);
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersProvider(connectorNumbersMode(deps.env), isAdmin) !== null;
@@ -30,7 +31,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
       <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
       <AccountNav locale={l} current="agents" />
       <div className="vx-wrap vx-account__wrap">
-        <AgentList view={view} locale={l} numbersOpen={numbersOpen} />
+        <AgentList view={view} locale={l} timeZone={timeZone} numbersOpen={numbersOpen} />
       </div>
     </>
   );
@@ -62,7 +63,21 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
                 {t("account.agents.readOnly")}
               </p>
             ) : (
-              <AddLine add={w.add} locale={l} t={t} />
+              <>
+                <AddLine add={w.add} locale={l} t={t} />
+                {/* Never a dead end: at the trial limit, back to the agent and to the offer;
+                    at the paid maximum, the offer (the back link is the list). */}
+                {w.add.kind === "trial" || w.add.kind === "max" ? (
+                  <div className="vx-editor__actions" data-limit-ways={w.add.kind}>
+                    {w.add.kind === "trial" && w.existingHref ? (
+                      <Button href={w.existingHref} size="sm" data-limit-resume>
+                        {t("account.agents.resumeYours")}
+                      </Button>
+                    ) : null}
+                    <TextLink href={voxHref(l, "billing")}>{t("account.agents.seePlan")}</TextLink>
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         </div>
@@ -83,7 +98,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
 export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, access, userId } = await loadVoxAccount(l, deps);
+  const { view, access, userId, timeZone } = await loadVoxAccount(l, deps);
   const agent = view.agents.find((a) => a.id === id);
   if (!agent) notFound();
   // B7 + #483, read on the server: the saved address and this agent's voice choice.
@@ -100,13 +115,16 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
       <div className="vx-wrap vx-account__wrap">
         <AgentEditor
           locale={l}
+          timeZone={timeZone}
           agent={agent}
           write={access.write}
-          lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l) : null}
-          lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l) : null}
+          lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l, timeZone) : null}
+          lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={voxVoiceChoiceView(choice)}
         />
+        {/* F4: the zone of the last call / last test, named once. */}
+        {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}
       </div>
     </>
   );

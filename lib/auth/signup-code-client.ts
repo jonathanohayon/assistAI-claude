@@ -6,8 +6,10 @@
 //   1. POST VERIFY_CODE_PATH { email, code } → 200 { ok: true, setup }: the
 //      code is consumed, NO session yet, the account is not yet verified;
 //      `setup` is an opaque, short-lived token for step 2;
-//   2. POST SET_PASSWORD_PATH { setup, password } → 200 { ok: true, next } and
-//      the session cookie: the ONE response that signs anybody in.
+//   2. POST SET_PASSWORD_PATH { setup, password, timeZone? } → 200 { ok: true,
+//      next } and the session cookie: the ONE response that signs anybody in.
+//      `timeZone` (F4) is the browser's IANA zone, sent when readable; the
+//      server keeps it on a vox account only and never fails on it.
 // `setup` lives in the page's MEMORY only (lib/auth/signup-flow.ts): never in
 // the URL, storage, a log or the DOM.
 //
@@ -95,10 +97,26 @@ export function safeNext(raw: unknown): string {
   return raw;
 }
 
-/** POST { setup, password }. See SetPasswordOutcome. */
+/**
+ * F4: the browser's own IANA zone (`Intl.DateTimeFormat().resolvedOptions()
+ * .timeZone`), or null when it cannot be read. Never throws: the sign-up never
+ * fails on a zone (the server stores NULL for an absent / invalid one, and on
+ * a vox account only).
+ */
+export function browserTimeZone(): string | null {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof tz === "string" && tz.length > 0 && tz.length <= 64 ? tz : null;
+  } catch {
+    return null;
+  }
+}
+
+/** POST { setup, password, timeZone? } (timeZone = the browser's, when readable). See SetPasswordOutcome. */
 export async function setSignupPassword(setup: string, password: string, deps: { fetch: CodeFetch }): Promise<SetPasswordOutcome> {
   try {
-    const res = await post(deps, SET_PASSWORD_PATH, { setup, password });
+    const timeZone = browserTimeZone();
+    const res = await post(deps, SET_PASSWORD_PATH, timeZone ? { setup, password, timeZone } : { setup, password });
     const body = await readJson(res);
     if (res.status === 200 && body.ok === true) return { kind: "ok", next: safeNext(body.next) };
     if (res.status === 400 && body.error === "too_short") return { kind: "too_short" };

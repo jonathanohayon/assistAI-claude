@@ -19,7 +19,13 @@ import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 
 import { requireVoxAccount } from "./account-source";
 
-export type VoxProfile = { email: string; displayName: string; hasPassword: boolean };
+export type VoxProfile = {
+  email: string;
+  displayName: string;
+  hasPassword: boolean;
+  /** F4: users.time_zone as stored (null / omitted = none: the vox default applies). */
+  timeZone?: string | null;
+};
 
 export type VoxSettingsDeps = {
   /** The signed-in user's id on THIS site, or null. */
@@ -47,11 +53,12 @@ export async function defaultVoxSettingsDeps(): Promise<VoxSettingsDeps> {
           email: users.email,
           displayName: users.displayName,
           hasPassword: sql<boolean>`${users.passwordHash} <> ''`,
+          timeZone: users.timeZone,
         })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
-      return u ? { email: u.email, displayName: u.displayName, hasPassword: u.hasPassword === true } : null;
+      return u ? { email: u.email, displayName: u.displayName, hasPassword: u.hasPassword === true, timeZone: u.timeZone ?? null } : null;
     },
   };
 }

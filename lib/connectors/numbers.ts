@@ -94,6 +94,7 @@ import { defaultConnectorLimits } from "./limits";
 import { loadConnectorsPage } from "./page";
 import {
   alertReleaseFailed,
+  claimEventUserId,
   failedUnreleasedSql,
   noteFailedAttempt,
   numberClaimDeps,
@@ -290,7 +291,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   try {
     await db.transaction(async (tx) => {
       const [account] = await tx
-        .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, site: users.site, trialEndsAt: users.trialEndsAt, products: users.products })
+        .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, site: users.site, trialEndsAt: users.trialEndsAt, products: users.products, trialRestartedAt: users.trialRestartedAt })
         .from(users)
         .where(eq(users.id, a.userId))
         .for("update");
@@ -327,7 +328,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       // under the account lock: a paid connect plan with room, or a running
       // trial that never reached a purchase. A twin claim of this account
       // waits on the lock, then counts this one's "pending" row.
-      const entitlement = numberEntitlementRefusal(account, await entitlementCounts(tx, a.userId));
+      const entitlement = numberEntitlementRefusal(account, await entitlementCounts(tx, a.userId, account.trialRestartedAt));
       if (entitlement) throw new Stop(no(409, { error: entitlement }));
       const [taken] = await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.phoneNumber, input.e164)).limit(1);
       if (taken) throw new Stop(no(409, { error: "number_taken" }));
@@ -437,7 +438,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       },
     });
     if (result.stage === "rollback" && !result.released) {
-      await alertReleaseFailed(claimId, "A connector number purchase was rolled back but its release failed.");
+      await alertReleaseFailed(claimId, result.purchased.phoneNumber, "A connector number purchase was rolled back but its release failed.");
     }
     return no(502, { error: "purchase_failed" });
   }
@@ -476,9 +477,14 @@ export type CleanupSummary = {
   failedRetry: number;
 };
 
-/** The cleanup's audit line for one claim: its id and its connector, nothing else. */
-const cleanupLog = (c: { id: string; userId: string; connectorId: string | null; idempotencyKey: string }, event: string, message: string) =>
-  logEvent({ source: "web", event, message, userId: c.userId, metadata: { claimId: c.id, connectorId: claimConnectorId(c) } });
+/**
+ * The cleanup's audit line for one claim: its id and its connector, nothing
+ * else (+ accountId when the account is gone: claimEventUserId).
+ */
+const cleanupLog = async (c: { id: string; userId: string; connectorId: string | null; idempotencyKey: string }, event: string, message: string) => {
+  const owner = await claimEventUserId(c);
+  await logEvent({ source: "web", event, message, userId: owner.userId, metadata: { claimId: c.id, ...owner.metadata, connectorId: claimConnectorId(c) } });
+};
 
 /** One admin alert per reconciled "unknown" claim (claim id only; the number masked). */
 async function alertReconciled(claimId: string, outcome: "attached" | "released" | "nothing", e164?: string): Promise<void> {
@@ -524,7 +530,15 @@ export async function reconcileUnknownClaim(c: typeof connectorNumberClaims.$inf
     provider = await numberClaimDeps.provider(c.provider as ProviderKind);
     found = await provider.listOwned({ friendlyName: `connector claim ${c.id}` });
   } catch (e) {
-    await logEvent({ source: "web", event: "connector_number_lookup_failed", message: "Vérification d'un achat sans réponse échouée (réessai)", level: "error", userId: c.userId, metadata: { claimId: c.id, error: errText(e) } });
+    const owner = await claimEventUserId(c);
+    await logEvent({
+      source: "web",
+      event: "connector_number_lookup_failed",
+      message: "Vérification d'un achat sans réponse échouée (réessai)",
+      level: "error",
+      userId: owner.userId,
+      metadata: { claimId: c.id, ...owner.metadata, error: errText(e) },
+    });
     await noteFailedAttempt(c.id, "A connector number purchase that got no answer could not be checked at the provider.");
     return "retry";
   }

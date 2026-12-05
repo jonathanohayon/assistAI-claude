@@ -1,6 +1,6 @@
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
-import { agentConfigs, users } from "@/lib/db/schema";
+import { accountProductTrials, agentConfigs, events, users } from "@/lib/db/schema";
 import type { Door } from "@/lib/door-values";
 import { neutralSeed, seedForNewAccount } from "@/lib/neutral-seed";
 import { recordNotifyRequest } from "@/lib/product-notify";
@@ -18,6 +18,7 @@ import {
   getOnboardingTemplateByPlan,
 } from "@/lib/settings";
 import { signupTrialEndsAt, siteTrialTerms } from "@/lib/trial";
+import { endedProductTrialWindow, endedTrialFields, isReturningTrialEmail, trialReusedEvent } from "@/lib/trial-history";
 
 interface ProvisionTenantInput {
   email: string;
@@ -102,13 +103,16 @@ export function signupTrialProducts(site: Site, door: Door | null, env: Record<s
 }
 
 /** The founder's "New trial signup" alert: ONE per account, sent when the account is VERIFIED. */
-export async function alertNewTrialSignup(u: { id: string; email: string; displayName?: string | null; plan: string; locale?: string | null; trialEndsAt: Date; site: Site }) {
+export async function alertNewTrialSignup(u: { id: string; email: string; displayName?: string | null; plan: string; locale?: string | null; trialEndsAt: Date; site: Site; returningEmail?: boolean }) {
   // The founder calls every new trial within 48 h (2026-11 plan): one
   // WhatsApp per signup (and email when Resend is set). Best-effort;
   // alertAdmins never throws.
   await alertAdmins({
     key: `trial_signup:${u.id}`,
-    subject: "New trial signup",
+    // ONE TRIAL PER VERIFIED E-MAIL: a returning e-mail's account started
+    // with its trial ENDED; the subject says so (no more of the address than
+    // the body already shows).
+    subject: u.returningEmail ? "New trial signup (returning e-mail: no new trial)" : "New trial signup",
     body: signupNotice(u),
     dedupMs: 365 * 24 * 3600_000,
   });
@@ -140,7 +144,13 @@ export async function provisionTenant(
   // e-mail sign-up (unverified) this clock is provisional: verification
   // restarts it (lib/auth/activate-account.ts), the account's life starts there.
   const signedUpAt = new Date();
-  const trialEndsAt = signupTrialEndsAt(input.site, signedUpAt);
+  // ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): a VERIFIED account
+  // (Google) whose address already had a trial on this site is created with
+  // its trial ALREADY ENDED, as verifyAccountInTx does for the other paths.
+  // An unverified sign-up is asked at its verification. Fails open.
+  const returningEmail = emailVerified ? await isReturningTrialEmail(db, email, input.site, env) : false;
+  const trial = returningEmail ? endedTrialFields(signedUpAt) : { subscriptionStatus: "trialing", trialEndsAt: signupTrialEndsAt(input.site, signedUpAt) };
+  const trialEndsAt = trial.trialEndsAt;
 
   const [created] = await db
     .insert(users)
@@ -149,7 +159,9 @@ export async function provisionTenant(
       passwordHash,
       displayName,
       role: "user",
-      subscriptionStatus: "trialing",
+      subscriptionStatus: trial.subscriptionStatus,
+      // The returning account's flag (trialReused); absent otherwise (as before).
+      ...(returningEmail ? { trialReusedAt: signedUpAt } : {}),
       subscriptionPlan: plan,
       trialEndsAt,
       emailVerified,
@@ -167,8 +179,15 @@ export async function provisionTenant(
   // SITE10 (leads: the sales trial, its ONE trial), P3 (reception: the
   // door's product trial when startable).
   for (const product of signupTrialProducts(input.site, input.door ?? null, env)) {
-    await insertProductTrial(created.id, product, signedUpAt);
+    if (returningEmail) {
+      await db.insert(accountProductTrials).values({ userId: created.id, product, ...endedProductTrialWindow(signedUpAt, product) });
+    } else {
+      await insertProductTrial(created.id, product, signedUpAt);
+    }
   }
+
+  // The returning account's marker (the vox pages' trialReused), once.
+  if (returningEmail) await db.insert(events).values(trialReusedEvent(created.id, input.site));
 
   // Reception only: the door's product is NOT usable yet → its
   // "prévenez-moi" row now. FAIL-OPEN, idempotent (ON CONFLICT).
@@ -188,7 +207,7 @@ export async function provisionTenant(
   // The alert counts REAL accounts: a verified one (Google) now; an e-mail
   // sign-up's at verification (lib/auth/activate-account.ts).
   if (emailVerified) {
-    await alertNewTrialSignup({ id: created.id, email, displayName, plan, locale, trialEndsAt, site: input.site });
+    await alertNewTrialSignup({ id: created.id, email, displayName, plan, locale, trialEndsAt, site: input.site, returningEmail });
   }
 
   return created;

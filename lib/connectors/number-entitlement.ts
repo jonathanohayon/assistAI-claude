@@ -38,10 +38,13 @@
 // WITH a SID whose release is CONFIRMED (released_at set: our own rollback,
 // the customer may try again). The daily cap still counts the latter
 // (purchaseReachedSql). A delete + recreate never grants a second trial
-// number: the released claim still counts. The rows are never deleted (user_id is not a
+// number: the released claim still counts. An ADMIN'S FRESH TRIAL
+// (users.trial_restarted_at, POST /api/admin/users/[userId]/fresh-trial)
+// counts the lifetime from its time only (entitlementCounts): ONE more number.
+// The rows are never deleted (user_id is not a
 // foreign key: they even outlive the account).
 
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, sql, type SQL } from "drizzle-orm";
 
 import type { db } from "@/lib/db";
 import { connectorNumberClaims } from "@/lib/db/schema";
@@ -115,12 +118,23 @@ export function numberEntitlementRefusal(
   return "number_entitlement_none";
 }
 
-/** The account's lifetime purchases and the numbers it holds now (read inside the claim's transaction). */
-export async function entitlementCounts(r: Pick<typeof db, "select">, userId: string): Promise<{ lifetime: number; held: number }> {
+/**
+ * The account's lifetime purchases and the numbers it holds now (read inside
+ * the claim's transaction). `trialRestartedAt` = users.trial_restarted_at
+ * (the latest admin fresh trial, the claim's locked row): when set, the
+ * lifetime counts only claims created after it (ONE more number); NULL = the
+ * query is exactly the one before (no extra clause).
+ */
+export async function entitlementCounts(
+  r: Pick<typeof db, "select">,
+  userId: string,
+  trialRestartedAt: Date | null = null,
+): Promise<{ lifetime: number; held: number }> {
   const C = connectorNumberClaims;
+  const lifetimeWhere = trialRestartedAt ? sql`${trialLifetimeSql()} AND ${gt(C.createdAt, trialRestartedAt)}` : trialLifetimeSql();
   const [row] = await r
     .select({
-      lifetime: sql<number>`count(*) FILTER (WHERE ${trialLifetimeSql()})`,
+      lifetime: sql<number>`count(*) FILTER (WHERE ${lifetimeWhere})`,
       held: sql<number>`count(*) FILTER (WHERE ${heldNumberSql()})`,
     })
     .from(C)
