@@ -6,6 +6,7 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { countEnabledLegacyBrains } from "@/lib/agent-brain";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
+import { reportLogFailures } from "@/lib/log-failure-monitor";
 import { calls, events } from "@/lib/db/schema";
 import { checkMigrationsApplied } from "@/lib/migration-monitor";
 import {
@@ -64,7 +65,17 @@ export async function runMonitorTick(now = Date.now()) {
   const trialKey = await checkTrialEmailKey();
   // Fail-open: never throws (lib/migration-monitor.ts).
   const migrations = await checkMigrationsApplied();
-  return { heartbeat: hb, problem, deadKeys: dead, trialKey, migrationsNotApplied: migrations.notApplied };
+  // logEvent's swallowed events inserts (lib/log-failures.ts): ONE warning a
+  // day per event name. Fail-open: never throws (lib/log-failure-monitor.ts).
+  const logFailures = await reportLogFailures();
+  return {
+    heartbeat: hb,
+    problem,
+    deadKeys: dead,
+    trialKey,
+    migrationsNotApplied: migrations.notApplied,
+    logFailures,
+  };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {
