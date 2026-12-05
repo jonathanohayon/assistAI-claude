@@ -45,9 +45,12 @@ import { ListenButton } from "./ListenButton";
 import { VoicePicker } from "./VoicePicker";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 import { useToast } from "./Toast";
+import { voxDate } from "./vox-date";
 
 export type AgentEditorProps = {
   locale: VoxLocale;
+  /** F4: the account's display zone (the server's loadDisplayTimeZone), for a fresh « Dernier test ». */
+  timeZone: string;
   agent: VoxAgent;
   /** The server's word: CONNECTORS_WRITE (and CLIENT_AGENT) open for this session. */
   write: boolean;
@@ -62,12 +65,22 @@ export type AgentEditorProps = {
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
 
+/**
+ * The "Dernier test" date: the server's text while the stored test is the one
+ * the page was rendered with; a test run here (or a mode change that cleared
+ * it) → the editor's stored lastTestAt, formatted the same way (no reload).
+ */
+export function lastTestRowText(renderedAt: string | null, renderedText: string | null, currentAt: string | null, locale: VoxLocale, timeZone: string): string | null {
+  if (currentAt === renderedAt) return renderedText;
+  return currentAt ? voxDate(currentAt, locale, timeZone) : null;
+}
+
 function statusKey(s: EditorStatus): string | null {
   if (!s) return null;
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -93,6 +106,7 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
   });
   const c = e.connector;
   const st = statusKey(e.status);
+  const lastTestShown = lastTestRowText(agent.lastTestAt, lastTestText, c.lastTestAt, locale, timeZone);
   const number = agent.number ?? agent.mainNumber;
   const isolated = (n: string) => `⁦${formatPhone(n)}⁩`;
 
@@ -262,8 +276,8 @@ export function AgentEditor({ locale, agent, write, lastCallText, lastTestText, 
         <PanelRow label={t("account.agent.lastTest")}>
           <div className="vx-editor__line">
             <span className="vx-editor__value">
-              {lastTestText && c.lastTestOk !== null
-                ? t(c.lastTestOk ? "account.agent.lastTestOk" : "account.agent.lastTestFailed", { when: lastTestText })
+              {lastTestShown && c.lastTestOk !== null
+                ? t(c.lastTestOk ? "account.agent.lastTestOk" : "account.agent.lastTestFailed", { when: lastTestShown })
                 : t("account.agent.noTest")}
             </span>
             {canWrite ? (

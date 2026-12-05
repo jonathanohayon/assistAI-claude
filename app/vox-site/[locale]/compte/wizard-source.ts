@@ -23,25 +23,41 @@ import { notFound, redirect } from "next/navigation";
 
 import type { VoxAddView, VoxAgentsView } from "@/components/vox/agents";
 import type { VoxLocale } from "@/components/vox/locales";
-import { voxAgentHref } from "@/components/vox/routes";
+import { voxAgentHref, voxResumeHref } from "@/components/vox/routes";
 import { voxVoiceChoiceView, type VoxVoiceChoice } from "@/components/vox/voices";
 import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
-import type { ConnectorMode } from "@/lib/connectors/types";
+import type { WizardResume } from "@/lib/connectors/client/wizard-store";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
 
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
 
 export type VoxWizardView =
   | { kind: "read_only" }
-  | { kind: "cant_add"; add: Exclude<VoxAddView, { kind: "add" }> }
+  | {
+      kind: "cant_add";
+      add: Exclude<VoxAddView, { kind: "add" }>;
+      /** The way back to the account's existing agent: its page, or the wizard's resume link when it has no number yet; null = none. */
+      existingHref: string | null;
+    }
   | {
       kind: "wizard";
       numbersOpen: boolean;
       allowedPorts: number[];
-      resume: { id: string; name: string; mode: ConnectorMode; url?: string } | null;
+      resume: WizardResume | null;
       /** The server's voiceChoice (#483), projected: the account's, or the resumed agent's own. null = no picker. */
       voiceChoice: VoxVoiceChoice | null;
     };
+
+/**
+ * The account's existing agent (at the trial limit, its one agent): the
+ * wizard's resume link when it was left before its number ("Reprendre"),
+ * else its settings page. No agent → null.
+ */
+export function existingAgentHref(view: VoxAgentsView, locale: VoxLocale): string | null {
+  const a = view.agents.find((x) => !x.derived) ?? view.agents[0];
+  if (!a) return null;
+  return a.resume ? voxResumeHref(locale, a.id) : voxAgentHref(locale, a.id);
+}
 
 /** Pure: the wizard's view from the account's view, the switches and the session's role. */
 export function voxWizardView(
@@ -52,14 +68,15 @@ export function voxWizardView(
   locale: VoxLocale,
 ): VoxWizardView {
   if (view.readOnly) return { kind: "read_only" };
-  let resume: { id: string; name: string; mode: ConnectorMode; url?: string } | null = null;
+  let resume: WizardResume | null = null;
   if (resumeId !== null) {
     const a = view.agents.find((x) => x.id === resumeId && !x.derived);
     if (!a) notFound();
     if (!a.resume) redirect(voxAgentHref(locale, a.id));
-    resume = { id: a.id, name: a.name, mode: a.mode };
+    // F1: the stored last test travels with it (the stepper reads it, never navigation).
+    resume = { id: a.id, name: a.name, mode: a.mode, lastTestAt: a.lastTestAt, lastTestOk: a.lastTestOk };
   } else if (view.add.kind !== "add") {
-    return { kind: "cant_add", add: view.add };
+    return { kind: "cant_add", add: view.add, existingHref: existingAgentHref(view, locale) };
   }
   return {
     kind: "wizard",

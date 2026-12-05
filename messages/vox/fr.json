@@ -758,6 +758,8 @@
         "addPrice": "Agent supplémentaire : {price} par mois, numéro inclus.",
         "addIncluded": "Numéro inclus.",
         "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.",
+        "resumeYours": "Reprendre votre agent",
+        "seePlan": "Voir votre offre",
         "max": "{max, plural, one {# agent au maximum} other {# agents au maximum}} sur votre compte.",
         "soon": "L'ajout d'agents ouvre bientôt.",
         "readOnly": "Vos agents s'affichent en lecture seule pour l'instant : leurs réglages s'ouvriront ici.",
@@ -840,6 +842,7 @@
         "stepOf": "Étape {n} sur {total}",
         "stepCurrent": "étape en cours",
         "stepDone": "faite",
+        "stepNotDone": "pas encore fait",
         "steps": {
           "details": "Donnez l'adresse",
           "test": "Testez",
@@ -917,6 +920,8 @@
         },
         "number": {
           "intro": "Votre agent reçoit son propre numéro. Vos appelants le composent pour lui parler.",
+          "country": "{phrase} ({prefix}) vous sera attribué.",
+          "countries": "{count, plural, one {Votre numéro sera pris dans ce pays : {list}.} other {Votre numéro sera pris dans l'un de ces pays : {list}.}}",
           "offer": "Numéro proposé",
           "another": "En voir un autre",
           "take": "Prendre ce numéro",
@@ -1037,6 +1042,7 @@
       "billing": {
         "h1": "Facturation",
         "lede": "Votre offre, ce qu'elle comprend et le prix de vos agents.",
+        "ledeTrial": "Votre essai, ce qu'il comprend et l'offre qui suit.",
         "plan": {
           "title": "Votre offre",
           "state": "État",
@@ -1059,7 +1065,15 @@
           "extraHint": "numéro inclus",
           "max": "Agents par compte",
           "maxValue": "{max} au maximum",
-          "minutesPlan": "Minutes incluses avec l'offre"
+          "minutesPlan": "Minutes incluses avec l'offre",
+          "afterTrial": "Après l'essai",
+          "trialTitle": "Pendant l'essai",
+          "trialLength": "Durée",
+          "trialDays": "{days, plural, one {# jour} other {# jours}}",
+          "trialMinutes": "Minutes d'appel",
+          "card": "Carte bancaire",
+          "cardValue": "Sans carte",
+          "totalToday": "Total aujourd'hui"
         },
         "usage": {
           "title": "Consommation de la période",
@@ -1075,13 +1089,15 @@
         "agents": {
           "title": "Vos agents",
           "label": "Le prix de vos agents",
+          "labelTrial": "Vos agents pendant l'essai",
           "head": {
             "key": "Agent",
-            "value": "Prix par mois"
+            "value": "Prix par mois",
+            "trial": "Pendant l'essai"
           },
           "included": "Inclus dans l'abonnement",
+          "includedTrial": "Inclus dans l'essai",
           "total": "Total par mois",
-          "trialCaption": "Prix par mois une fois votre offre activée.",
           "emptyTitle": "Aucun agent connecté",
           "emptyBody": "Le premier agent est inclus dans votre offre.",
           "open": "Mes agents"
