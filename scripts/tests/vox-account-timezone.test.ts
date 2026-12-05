@@ -185,7 +185,8 @@ function pageProblems(p: Page, html: string, zone: string): string[] {
   const out: string[] = [];
   const e = EXPECT[zone];
   const t = text(html);
-  const shown = VOX_MESSAGES.en.Vox.account.zone.shown;
+  // VP 05/12: billing shows only dates (« Dates shown in: »); the pages with times keep « Times shown in: ».
+  const shown = p.name === "billing" ? VOX_MESSAGES.en.Vox.account.zone.datesShown : VOX_MESSAGES.en.Vox.account.zone.shown;
   if (p.name === "billing") {
     if (!t.includes(e.until)) out.push(`${p.name}: "active until" not ${e.until} (${zone})`);
     if (!t.includes(e.longDay)) out.push(`${p.name}: payment day not ${e.longDay} (${zone})`);
@@ -338,6 +339,13 @@ async function main() {
     const html = wrap("fr", await renderCallsPage("fr", {}, callsDeps(JERUSALEM)));
     assert.deepEqual(zoneLines(html).map((z) => z.text), [`Heures affichées : ${JERUSALEM}`], "fr: the zone line, once");
     assert.equal(VOX_MESSAGES.en.Vox.account.zone.shown, "Times shown in:");
+  }
+  // VP 05/12: billing shows only DATES: « Dates affichées : <id> » (FR) / "Dates shown in: <id>" (EN), never « Heures affichées ».
+  for (const [l, want] of [["fr", `Dates affichées : ${JERUSALEM}`], ["en", `Dates shown in: ${JERUSALEM}`]] as const) {
+    const html = wrap(l, await renderBillingPage(l, billingDeps(JERUSALEM)));
+    const lines = zoneLines(html).map((z) => z.text);
+    assert.ok(lines.length === 2 && lines.every((x) => x === want), `${l}: billing's zone lines name dates: ${JSON.stringify(lines)}`);
+    assert.doesNotMatch(html, /Heures affichées|Times shown in/, `${l}: billing never says « Heures affichées »`);
   }
   // No time on the page → no zone line (an empty call list).
   {

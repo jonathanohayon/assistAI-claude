@@ -134,8 +134,8 @@ async function main() {
   const billingDeps = await defaultVoxBillingDeps();
   /** The vox pages' flag, through BOTH real loaders (account + billing). */
   const reusedFlag = async (uid: string) => {
-    const a = await accountDeps.loadTrialReused!(uid);
-    const b = await billingDeps.loadTrialReused!(uid);
+    const a = (await accountDeps.loadTrialState!(uid)).reused;
+    const b = (await billingDeps.loadTrialState!(uid)).reused;
     assert.equal(a, b, "account and billing read the same flag");
     return a;
   };

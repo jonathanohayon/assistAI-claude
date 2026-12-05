@@ -6,7 +6,7 @@ import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead, Section } from "@/components/vox/Section";
 import { Steps } from "@/components/vox/Steps";
-import { voxSupportHref } from "@/components/vox/support";
+import { StartAskUs } from "@/components/vox/SupportSentence";
 
 import { requireVox } from "../../guard";
 import { voxPublicPageMetadata } from "../../page-metadata";
@@ -30,8 +30,6 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
   // The exact words callers hear, from the worker's mirror (never retyped in the copy).
   const holdLine = VOX_HOLD_LINES[locale];
   const apology = VOX_APOLOGY_LINES[locale];
-  // No support address yet (a launch gate): the sentence without a link.
-  const mail = voxSupportHref(t("start.ask.subject"));
   return (
     <div data-vox-start>
       <PageHead label={t("start.rail")} title={t("start.h1")} lede={t("start.lede")} />
@@ -78,16 +76,7 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
               </TextLink>
             </p>
           </div>
-          <div className="vx-intro">
-            <p className="vx:m-0">{t("start.ask.us")}</p>
-            {mail ? (
-              <p className="vx:m-0 vx:mt-4">
-                <a href={mail} className="vx-lnk vx:inline-flex vx:items-center vx:min-h-10" data-support>
-                  {t("start.ask.email")}
-                </a>
-              </p>
-            ) : null}
-          </div>
+          <StartAskUs t={t} />
         </div>
       </Section>
     </div>

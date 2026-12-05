@@ -699,6 +699,7 @@
           "meta": "à vérifier"
         },
         "genericKey": "autre cas",
+        "genericRepeat": "Si cela se répète, écrivez-nous à <mail>{email}</mail>.",
         "outcomes": {
           "ok": "Rien : votre agent répond dans le format attendu. Le temps affiché (ici un exemple) vaut pour cet essai seulement.",
           "no_agent_url": "Enregistrez l'adresse de l'agent sur sa fiche, puis relancez le test.",
@@ -708,7 +709,7 @@
           "bad_shape": "Un corps JSON avec un champ <c>{field}</c> qui contient du texte.",
           "too_large": "Une réponse de moins de {kb} Ko.",
           "network": "Votre serveur doit être en ligne et joignable depuis Internet : vérifiez son nom de domaine et son certificat.",
-          "generic": "Le test n'a pas abouti de notre côté. Relancez-le ; si cela se répète, écrivez-nous.",
+          "generic": "Le test n'a pas abouti de notre côté. Relancez-le dans un instant.",
           "rate_limited": "{count} tests au maximum toutes les {minutes} minutes : attendez avant de relancer."
         }
       },
@@ -721,7 +722,7 @@
         "agentTitle": "{name} · Vox Tamara",
         "agentDescription": "Les réglages d'un agent connecté.",
         "settingsTitle": "Paramètres · Vox Tamara",
-        "settingsDescription": "Votre profil, votre mot de passe et la langue du site.",
+        "settingsDescription": "Votre profil, votre mot de passe, la langue du site et le fuseau horaire.",
         "billingTitle": "Facturation · Vox Tamara",
         "billingDescription": "Votre offre, ce qu'elle comprend et le prix de vos agents."
       },
@@ -741,6 +742,8 @@
         "defaultName": "Votre agent",
         "mainNumber": "Répond sur votre numéro principal",
         "noNumber": "Pas encore de numéro",
+        "numberReleased": "Numéro libéré",
+        "paused": "En pause",
         "unreachable": "Tamara répond seule en attendant.",
         "setup": {
           "no_secret": "Générez un secret pour que votre agent réponde.",
@@ -754,7 +757,8 @@
         "add": "Connecter un agent",
         "addPrice": "Agent supplémentaire : {price} par mois, numéro inclus.",
         "addIncluded": "Numéro inclus.",
-        "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.",
+        "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. L'ajout d'agents fait partie de l'offre.",
+        "trialPaused": "L'ajout d'agents fait partie de l'offre.",
         "resumeYours": "Reprendre votre agent",
         "seePlan": "Voir votre offre",
         "max": "{max, plural, one {# agent au maximum} other {# agents au maximum}} sur votre compte.",
@@ -894,7 +898,7 @@
               "unsafe_url": "Cette adresse ne peut pas être utilisée. L'aide détaille les adresses acceptées.",
               "invalid": "Un champ n'est pas valide. Vérifiez-les.",
               "voice": "Choisissez une des voix proposées.",
-              "trial_limit": "Votre essai compte déjà son agent. Activez votre offre pour en ajouter.",
+              "trial_limit": "Votre essai compte déjà son agent. L'ajout d'agents fait partie de l'offre.",
               "max_reached": "Votre compte a atteint son nombre d'agents.",
               "orders_closed": "L'ajout d'agents ouvre bientôt.",
               "legacy_unacknowledged": "Votre agent actuel doit d'abord être enregistré dans ses réglages.",
@@ -933,6 +937,8 @@
           "claimedNote": "Composez-le depuis votre téléphone : votre agent répond à voix haute.",
           "toAgent": "Voir ses réglages",
           "toList": "Mes agents",
+          "seePlan": "Voir votre offre",
+          "wrongSiteWrite": "Écrivez-nous à <mail>{email}</mail>.",
           "propose": {
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
@@ -945,15 +951,15 @@
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
             "not_found": "Cet agent n'existe plus. Revenez à vos agents.",
-            "number_wrong_site": "Ce compte ne peut pas prendre de numéro ici. Écrivez-nous : nous regardons avec vous.",
+            "number_wrong_site": "Ce compte ne peut pas prendre de numéro sur ce site.",
             "connector_has_number": "Cet agent a déjà son numéro. Retrouvez-le dans vos agents.",
             "key_conflict": "Cette demande a déjà servi pour un autre agent. Réessayez.",
-            "trial_limit": "Votre essai inclut déjà son numéro. Activez votre offre pour en ajouter un autre.",
+            "trial_limit": "Votre essai inclut déjà son numéro. Un numéro de plus fait partie de l'offre.",
             "orders_closed": "L'ajout de numéros ouvre bientôt.",
             "max_reached": "Votre compte a atteint son nombre de numéros.",
             "extra_number_unavailable": "Un numéro de plus n'est pas encore proposé sur votre compte.",
             "number_taken": "Ce numéro vient d'être pris. Voyez-en un autre.",
-            "account_inactive": "Votre compte n'est pas actif : réactivez votre offre pour prendre un numéro.",
+            "account_inactive": "Votre compte n'a pas d'offre active : un numéro s'ajoute avec l'offre.",
             "claim_in_progress": "Votre numéro est en cours d'attribution. Réessayez dans un instant.",
             "claim_released": "Ce numéro a été libéré. Voyez-en un autre.",
             "daily_purchase_cap": "Les nouveaux numéros sont en pause pour aujourd'hui. Votre agent est enregistré : attribuez-lui son numéro depuis Mes agents demain.",
@@ -971,7 +977,7 @@
       },
       "settings": {
         "h1": "Paramètres",
-        "lede": "Votre profil, votre mot de passe et la langue du site.",
+        "lede": "Votre profil, votre mot de passe, la langue du site et le fuseau horaire.",
         "profile": {
           "title": "Profil",
           "name": "Nom",
@@ -1010,7 +1016,7 @@
         },
         "timeZone": {
           "title": "Fuseau horaire",
-          "row": "Fuseau horaire",
+          "row": "Fuseau actuel",
           "hint": "Les dates et heures de votre espace s'affichent dans ce fuseau.",
           "default": "(par défaut)",
           "search": "Choisir un fuseau horaire",
@@ -1056,6 +1062,7 @@
           "state": "État",
           "trial": "Essai gratuit",
           "trialLeft": "Il vous reste {days, plural, one {# jour} other {# jours}} et {minutes, plural, one {# minute} other {# minutes}} d'appel.",
+          "numberReleased": "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
           "trialEnds": "Fin de l'essai",
           "trialOver": "Essai terminé",
           "active": "Offre active",
@@ -1123,7 +1130,8 @@
         }
       },
       "zone": {
-        "shown": "Heures affichées :"
+        "shown": "Heures affichées :",
+        "datesShown": "Dates affichées :"
       }
     },
     "testResult": {
@@ -1210,8 +1218,7 @@
         "title": "À qui demander",
         "dev": "Pour tout ce qui touche à votre agent lui-même, la personne qui le développe a sa page : l'aide développeur.",
         "devLink": "Ouvrir l'aide développeur",
-        "us": "Pour votre compte et le service, écrivez-nous.",
-        "email": "Nous écrire par e-mail",
+        "us": "Pour votre compte et le service, écrivez-nous à <mail>{email}</mail>.",
         "subject": "Une question sur Vox Tamara"
       }
     },

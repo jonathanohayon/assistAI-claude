@@ -605,7 +605,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     ...timeZoneField(tenant.user, fx.alertAdmins),
     updatedAt,
     // Template per-call avec placeholders {date_fr}, {iso_date}, {time},
-    // {caller_hint_block} substitués côté worker à chaque appel.
+    // {timeZone}, {caller_hint_block} substitués côté worker à chaque appel
+    // ({timeZone} needs worker #73; older stored text keeps the literal zone).
     perCallContextTemplate,
     greetingFallbackTemplate,
   });

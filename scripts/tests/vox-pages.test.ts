@@ -314,6 +314,14 @@ async function main() {
     // V10: the start page carries no code, and links to the developer help.
     assert.doesNotMatch(st.slice(st.indexOf("<main"), st.indexOf("</main>")), /<pre|<code/, `${locale}: no code on the start page`);
     assert.ok(st.includes(`href="/${locale}/aide"`) && ad.includes(`href="/${locale}/aide/demarrer"`), `${locale}: start ↔ help links`);
+    // VP 05/12: no « écrivez-nous » without an address (VOX_SUPPORT_EMAIL unset today).
+    assert.equal(VOX_SUPPORT_EMAIL, null, "no support address yet (update with the set case once it exists)");
+    for (const [name, html] of [["/aide/demarrer", st], ["/aide", ad]] as const) {
+      const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+      assert.doesNotMatch(main, /[ée]crivez-nous|write to us/i, `${locale} ${name}: no « écrivez-nous » without an address`);
+      assert.doesNotMatch(main, /mailto:/, `${locale} ${name}: no mailto without an address`);
+    }
+    assert.ok(!st.includes("data-ask-us"), `${locale}: the account / service clause is absent while unset`);
     const withPrice = (node: ReactNode) => blocks(`<main>${inIntl(locale, node)}</main>`);
     const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d })]);
     const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));

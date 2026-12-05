@@ -9,7 +9,7 @@ import { AgentWizard } from "@/components/vox/AgentWizard";
 import { Button, TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
-import { voxSupportHref } from "@/components/vox/support";
+import { VOX_SUPPORT_EMAIL } from "@/components/vox/support";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
@@ -22,7 +22,7 @@ import { loadVoxWizard } from "./wizard-source";
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, isAdmin, timeZone } = await loadVoxAccount(l, deps);
+  const { view, isAdmin, timeZone, numberReleasedAtPause, trialPaused } = await loadVoxAccount(l, deps);
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersProvider(connectorNumbersMode(deps.env), isAdmin) !== null;
@@ -31,7 +31,8 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
       <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
       <AccountNav locale={l} current="agents" />
       <div className="vx-wrap vx-account__wrap">
-        <AgentList view={view} locale={l} timeZone={timeZone} numbersOpen={numbersOpen} />
+        {/* VP 04/12: where a paused account lands; strictly true. */}
+        <AgentList view={view} locale={l} timeZone={timeZone} numbersOpen={numbersOpen} numberReleased={numberReleasedAtPause === true} paused={trialPaused === true} />
       </div>
     </>
   );
@@ -64,7 +65,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
               </p>
             ) : (
               <>
-                <AddLine add={w.add} locale={l} t={t} />
+                <AddLine add={w.add} locale={l} t={t} paused={w.paused === true} planLink={false} />
                 {/* Never a dead end: at the trial limit, back to the agent and to the offer;
                     at the paid maximum, the offer (the back link is the list). */}
                 {w.add.kind === "trial" || w.add.kind === "max" ? (
@@ -89,7 +90,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {back}
       {head}
       <div className="vx-wrap vx-account__wrap">
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportHref={voxSupportHref(t("activate.greeting"))} voiceChoice={w.voiceChoice} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={VOX_SUPPORT_EMAIL} voiceChoice={w.voiceChoice} />
       </div>
     </>
   );
