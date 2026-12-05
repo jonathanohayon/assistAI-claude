@@ -105,7 +105,7 @@ export const setPasswordDeps: SetPasswordDeps = {
   consume: consumeRateLimit,
   site: currentSite,
   hashPassword: (password) => bcrypt.hash(password, 12),
-  activate: (setup, site, passwordHash) => activateWithSetup(setup, site, passwordHash),
+  activate: (setup, site, passwordHash, timeZone) => activateWithSetup(setup, site, passwordHash, process.env, { timeZone }),
   startSession: async (userId, site) => {
     // Lazy: auth.ts (Auth.js) loads only when a setup is right.
     const { signIn } = await import("@/auth");

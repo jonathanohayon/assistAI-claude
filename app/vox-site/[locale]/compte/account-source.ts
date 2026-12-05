@@ -23,6 +23,8 @@ import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
+import { loadVoxDisplayZone, VOX_DEFAULT_TIME_ZONE } from "../display-zone";
+
 type Env = Record<string, string | undefined>;
 
 export type VoxAccountDeps = {
@@ -42,6 +44,8 @@ export type VoxAccountDeps = {
    * e-mail's and the billing page's own predicate). Absent → false.
    */
   loadNumberReleasedAtPause?: (userId: string) => Promise<boolean>;
+  /** F4: the account's display zone (lib/display-timezone-load.ts loadDisplayTimeZone, "vox"). Absent → the vox site default. */
+  loadTimeZone?: (userId: string) => Promise<string>;
   env: Env;
 };
 
@@ -66,6 +70,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
     },
     loadNumberReleasedAtPause: numberReleasedAtPause,
+    loadTimeZone: (userId) => loadVoxDisplayZone(userId),
     env: process.env,
   };
 }
@@ -98,6 +103,8 @@ export type VoxAccountData = {
    * (connectors.phone_number_id NULL) at its start, under the account lock.
    */
   numberReleasedAtPause: boolean;
+  /** F4: the zone every date and time of the page is shown in. */
+  timeZone: string;
 };
 
 /**
@@ -115,12 +122,22 @@ async function releasedAtPause(userId: string, page: ConnectorsPageView, deps: V
   }
 }
 
+/** F4: the account's display zone; never throws (a failed read = the vox site default). */
+export async function voxAccountTimeZone(userId: string, deps: Pick<VoxAccountDeps, "loadTimeZone">): Promise<string> {
+  if (!deps.loadTimeZone) return VOX_DEFAULT_TIME_ZONE;
+  try {
+    return await deps.loadTimeZone(userId);
+  } catch {
+    return VOX_DEFAULT_TIME_ZONE;
+  }
+}
+
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin] = await Promise.all([deps.loadPage(userId), deps.isAdmin()]);
+  const [page, isAdmin, timeZone] = await Promise.all([deps.loadPage(userId), deps.isAdmin(), voxAccountTimeZone(userId, deps)]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
   const numberReleasedAtPause = await releasedAtPause(userId, page, deps);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), numberReleasedAtPause };
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), timeZone, numberReleasedAtPause };
 }

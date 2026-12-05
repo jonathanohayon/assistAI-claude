@@ -136,7 +136,11 @@ export function formatPaymentAmount(amount: number, currency: string, locale: Vo
   }
 }
 
-/** A calendar date (no time) in Paris time. */
-export function voxDay(iso: string, locale: VoxLocale): string {
-  return new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { dateStyle: "long", timeZone: "Europe/Paris" }).format(new Date(iso));
+/**
+ * A calendar date (no time) in the ACCOUNT's display zone (F4: the server's
+ * loadDisplayTimeZone, passed down). Display only: the billing period
+ * boundaries stay UTC.
+ */
+export function voxDay(iso: string, locale: VoxLocale, timeZone: string): string {
+  return new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { dateStyle: "long", timeZone }).format(new Date(iso));
 }
