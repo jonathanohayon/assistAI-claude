@@ -15,11 +15,12 @@
 import { readFileSync } from "node:fs";
 
 import { notAppliedMigrations } from "../../lib/migration-drift.mjs";
+import { EQUIVALENCE_TABLES, equivalenceVerdict, hasEquivalence } from "../../lib/migration-equivalence.mjs";
 
 export const MIGRATIONS_TABLE = "drizzle.__drizzle_migrations";
 
 // Test seam (scripts/tests/migrate-log-db.test.ts): makes the log fail at the
-// named phase ("before" or "after"). Ignored when NODE_ENV=production (a
+// named phase ("before", "after" or "equivalence"). Ignored when NODE_ENV=production (a
 // no-op, not a throw): a startup script must never crash a deploy on a stray
 // test env var, and no real fault breaks only the logging (the migrator reads
 // the same journal and the same table), so the suite needs this seam.
@@ -37,6 +38,26 @@ export async function readAppliedMillis(sql, phase) {
   if (!t) return new Set();
   const rows = await sql`select created_at from drizzle.__drizzle_migrations`;
   return new Set(rows.map((r) => String(r.created_at)));
+}
+
+/** True when one of the not-applied entries has an equivalence entry (lib/migration-equivalence.mjs). */
+export function needsEquivalenceColumns(journal, after) {
+  return notAppliedMigrations(journal, after).some((e) => hasEquivalence(e.tag));
+}
+
+/**
+ * The information_schema.columns rows of the equivalence tables (public
+ * schema). READ-ONLY. May throw: the caller passes null to notAppliedLines
+ * then, which keeps every WARNING (an error never silences).
+ */
+export async function readEquivalenceColumns(sql) {
+  testFault("equivalence");
+  const rows = await sql`
+    select table_name::text as table_name, column_name::text as column_name, data_type::text as data_type
+    from information_schema.columns
+    where table_schema = 'public' and table_name in ${sql(EQUIVALENCE_TABLES)}
+  `;
+  return rows.map((r) => ({ table_name: r.table_name, column_name: r.column_name, data_type: r.data_type }));
 }
 
 /** The journal entries ({ tag, when }) in journal order. */
@@ -70,9 +91,22 @@ export function migrationLogLines(journal, before, after) {
   return lines;
 }
 
-/** One WARNING line per journal entry drizzle has not applied (its silent skip), after migrate(). */
-export function notAppliedLines(journal, after) {
-  return notAppliedMigrations(journal, after).map(
-    (e) => `[migrate] WARNING not applied: ${e.tag} (when ${new Date(e.when).toISOString()})`,
-  );
+/**
+ * One line per journal entry drizzle has not applied (its silent skip), after
+ * migrate(): "[migrate] equivalent: <tag> (columns present)" when the tag has
+ * a VERIFIED equivalence (lib/migration-equivalence.mjs), else the WARNING
+ * (with what failed the verification, for a tag that has an entry).
+ * `columns` = readEquivalenceColumns' rows, or null (not read / read failed).
+ * @param {ReadonlyArray<{ tag: string, when: number }>} journal
+ * @param {ReadonlySet<string>} after
+ * @param {ReadonlyArray<{ table_name: string, column_name: string, data_type: string }> | null} [columns]
+ * @returns {string[]}
+ */
+export function notAppliedLines(journal, after, columns = null) {
+  return notAppliedMigrations(journal, after).map((e) => {
+    const v = equivalenceVerdict(e.tag, columns);
+    if (v?.equivalent) return `[migrate] equivalent: ${e.tag} (columns present)`;
+    const warning = `[migrate] WARNING not applied: ${e.tag} (when ${new Date(e.when).toISOString()})`;
+    return v ? `${warning}; equivalence not verified: ${v.problems.join(", ")}` : warning;
+  });
 }
