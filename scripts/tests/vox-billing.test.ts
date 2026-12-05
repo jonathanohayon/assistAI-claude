@@ -284,10 +284,10 @@ async function main() {
     const minutesLeft = Math.floor((TRIAL_SECONDS_LIMIT - 1800) / 60);
     const left = l === "fr" ? `Il vous reste 5 jours et ${minutesLeft} minutes d'appel.` : `You have 5 days and ${minutesLeft} call minutes left.`;
     assert.ok(tt.includes(left), `${l}: trial days and minutes left (${left})`);
-    assert.ok(tt.includes(B.plan.trial) && tt.includes(B.agents.trialCaption), `${l}: trial words`);
+    assert.ok(tt.includes(B.plan.trial) && tt.includes(B.agents.includedTrial), `${l}: trial words`);
     assert.match(paid, /data-plan="active"/);
     assert.ok(tp.includes(B.plan.active) && tp.includes(l === "fr" ? "2 janvier 2027" : "2 January 2027"), `${l}: active until paidUntil`);
-    assert.ok(!tp.includes(B.agents.trialCaption), `${l}: no trial caption when paid`);
+    assert.ok(!tp.includes(B.agents.includedTrial), `${l}: no trial wording when paid`);
     const states: [VoxBillingAccount, string][] = [
       [{ ...TRIAL, trialEndsAt: new Date(NOW.getTime() - DAY).toISOString() }, "trial_over"],
       [{ ...TRIAL, subscriptionStatus: "trial_paused" }, "trial_over"],
@@ -311,7 +311,8 @@ async function main() {
     const rows = tp.slice(tp.indexOf(B.agents.head.value));
     assert.ok(rows.includes(`agent-commandes ${B.agents.included}`), `${l}: first agent included`);
     assert.ok(rows.includes(`devis-atelier ${money(d.extra)}`) && rows.includes(`faq-n8n ${money(d.extra)}`), `${l}: the others at the extra price`);
-    assert.ok(tt.includes(`agent-commandes ${B.agents.included}`) && tt.includes(`${B.agents.total} ${money(d.base)}`), `${l}: one agent → total = base`);
+    // Trial (VP, day-one F3): included in the trial, no total, nothing reads as due.
+    assert.ok(tt.includes(`agent-commandes ${B.agents.includedTrial}`) && !tt.includes(B.agents.total) && !tt.includes(B.agents.included), `${l}: trial → « ${B.agents.includedTrial} », no total`);
 
     // ── 7. Overage per V2's rule ─────────────────────────────────────────────
     const counted =
@@ -530,6 +531,9 @@ async function main() {
   assert.equal(asked, 1, "the loader is asked only for a paused account");
   assert.equal(await released(PAUSED, async () => Promise.reject(new Error("mock read error"))), false, "a read error → false (fail-open)");
   assert.equal(await released(PAUSED), false, "no loader → false");
+  // ONE read per billing page: the shared account data carries the page's own value.
+  const both = await loadVoxBilling("fr", { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true });
+  assert.deepEqual([both.numberReleasedAtPause, both.account.numberReleasedAtPause], [true, true], "the account data agrees with the page");
   console.log("  ✓ numberReleasedAtPause: paused + released only; fail-open");
   console.log("vox-billing: all passed");
 }
