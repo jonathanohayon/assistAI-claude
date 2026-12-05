@@ -7,6 +7,7 @@ import { countEnabledLegacyBrains } from "@/lib/agent-brain";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { calls, events } from "@/lib/db/schema";
+import { checkMigrationsApplied } from "@/lib/migration-monitor";
 import {
   type WorkerHeartbeat,
   deadKeys,
@@ -31,7 +32,7 @@ export async function readHeartbeat(): Promise<WorkerHeartbeat | null> {
   }
 }
 
-/** Every 5 min: worker alive + model keys valid. */
+/** Every 5 min: worker alive + model keys valid + every journal migration applied. */
 export async function runMonitorTick(now = Date.now()) {
   const hb = await readHeartbeat();
   const problem = heartbeatProblem(hb, now);
@@ -56,7 +57,9 @@ export async function runMonitorTick(now = Date.now()) {
       severity: "critical",
     });
   }
-  return { heartbeat: hb, problem, deadKeys: dead };
+  // Fail-open: never throws (lib/migration-monitor.ts).
+  const migrations = await checkMigrationsApplied();
+  return { heartbeat: hb, problem, deadKeys: dead, migrationsNotApplied: migrations.notApplied };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {
