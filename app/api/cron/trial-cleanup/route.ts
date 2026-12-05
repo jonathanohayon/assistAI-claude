@@ -19,6 +19,7 @@ import {
   trialExhaustionCause,
 } from "@/lib/trial";
 import { trialCleanupDeps } from "@/lib/trial-cleanup-deps";
+import { recordTrialHistory } from "@/lib/trial-history";
 import {
   parseTrialEndEmailSwitch,
   sendErrorClass,
@@ -45,6 +46,9 @@ import {
 //          (error class only), never retried, never reverts the pause.
 //      With it off: exactly the previous behaviour (no minutes pause, no
 //      e-mail).
+//      ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): every pause
+//      (each path below) remembers the account's e-mail (keyed hash, per
+//      site) right after the flip. Never throws: a failure alerts.
 //   2b) Connector numbers (VP 04/12): a paused trial's connector-claim
 //      number(s) are released at once (Phase 2b below), the connector kept.
 //   3) Number release: 30 days after trial_ends_at (= the pause: the end of
@@ -80,6 +84,7 @@ export async function GET(req: NextRequest) {
       locale: users.locale,
       role: users.role,
       site: users.site,
+      trialRestartedAt: users.trialRestartedAt,
     })
     .from(users)
     .where(
@@ -100,7 +105,7 @@ export async function GET(req: NextRequest) {
     if (warningDays === null) continue; // ended meanwhile: the paused e-mail covers it
     // With the switch on, minutes used up = the trial ends now: Phase 2
     // pauses it and sends the paused e-mail instead.
-    if (trialEndEmail === "on" && (await signupTrialSecondsUsed(u.id)) >= TRIAL_SECONDS_LIMIT) continue;
+    if (trialEndEmail === "on" && (await signupTrialSecondsUsed(u)) >= TRIAL_SECONDS_LIMIT) continue;
     if (!trialCleanupDeps.mayEmail({ hasPaidOrder: await hasPaidOrder(u.id), role: u.role })) continue;
     // Récupère un numéro associé pour le mettre dans l'email (best-effort).
     const [pn] = await db
@@ -196,6 +201,7 @@ export async function GET(req: NextRequest) {
         userId: u.id,
         metadata: { trialEndsAt: u.trialEndsAt },
       });
+      await recordTrialHistory(u.id, "trial_end");
       continue;
     }
     const flipped = await claimTrialPause(u.id, {});
@@ -208,6 +214,7 @@ export async function GET(req: NextRequest) {
       userId: u.id,
       metadata: { trialEndsAt: u.trialEndsAt, cause: "time" },
     });
+    await recordTrialHistory(u.id, "trial_end");
     await releaseBeforeEmail(flipped);
     if (await sendPausedEmailOnce(flipped)) pausedEmailed.push(u.email);
   }
@@ -217,7 +224,7 @@ export async function GET(req: NextRequest) {
   // (signupTrialSecondsUsed + trialExhaustionCause = "minutes").
   if (trialEndEmail === "on") {
     const toPauseForMinutes = await db
-      .select({ id: users.id, email: users.email, role: users.role, trialEndsAt: users.trialEndsAt, subscriptionStatus: users.subscriptionStatus })
+      .select({ id: users.id, email: users.email, role: users.role, trialEndsAt: users.trialEndsAt, subscriptionStatus: users.subscriptionStatus, trialRestartedAt: users.trialRestartedAt })
       .from(users)
       .where(
         and(
@@ -233,7 +240,7 @@ export async function GET(req: NextRequest) {
         ),
       );
     for (const u of toPauseForMinutes) {
-      const trialSecondsUsed = await signupTrialSecondsUsed(u.id);
+      const trialSecondsUsed = await signupTrialSecondsUsed(u);
       const cause = trialExhaustionCause({ ...u, trialSecondsUsed, now });
       if (cause !== "minutes") continue;
       // trial_ends_at moves to the pause: the trial ended now, the billing
@@ -249,6 +256,7 @@ export async function GET(req: NextRequest) {
         userId: u.id,
         metadata: { trialEndsAt: now, previousTrialEndsAt: u.trialEndsAt, cause: "minutes", trialSecondsUsed },
       });
+      await recordTrialHistory(u.id, "trial_end");
       await releaseBeforeEmail(flipped);
     if (await sendPausedEmailOnce(flipped)) pausedEmailed.push(u.email);
     }

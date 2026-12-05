@@ -125,6 +125,7 @@ export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   { path: "/api/admin/settings", methods: ["PUT"], reason: ADMIN_ROLE },
   { path: "/api/admin/users/[userId]", methods: ["PATCH", "DELETE"], reason: ADMIN_ROLE },
   { path: "/api/admin/users/[userId]/engine", methods: ["PUT"], reason: ADMIN_ROLE },
+  { path: "/api/admin/users/[userId]/fresh-trial", methods: ["POST"], reason: ADMIN_ROLE },
   { path: "/api/admin/users/[userId]/reset-company-sheet", methods: ["POST"], reason: ADMIN_ROLE },
   { path: "/api/admin/users/[userId]/reset-company-sheet/undo", methods: ["POST"], reason: ADMIN_ROLE },
   { path: "/api/admin/users/[userId]/reset-persona", methods: ["POST"], reason: ADMIN_ROLE },

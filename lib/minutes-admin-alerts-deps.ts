@@ -6,7 +6,7 @@
 
 import { and, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 
-import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
+import { signupTrialSecondsUsedById } from "@/lib/agent/session-config/trial-gate";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { appSettings, users } from "@/lib/db/schema";
@@ -75,7 +75,7 @@ const REAL_DEPS: Readonly<MinutesAdminAlertDeps> = Object.freeze({
     if (a.kind === "trial") {
       // The trial is ONE period from the account's creation; used = what the
       // trial gate counts (all-time calls seconds), included = the trial's.
-      const usedSeconds = await signupTrialSecondsUsed(a.id);
+      const usedSeconds = await signupTrialSecondsUsedById(a.id);
       return {
         periodStart: r.createdAt,
         entries: [{ entry: "connect", usedSeconds, usedMinutes: Math.round(usedSeconds / 60), includedMinutes: TRIAL_MINUTES_INCLUDED }],

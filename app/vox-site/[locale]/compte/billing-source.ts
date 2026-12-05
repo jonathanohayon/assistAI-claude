@@ -77,7 +77,7 @@ export function voxTrialTerms(): VoxTrialTerms {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
-  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsed }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
+  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsedById }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
     defaultVoxAccountDeps(),
     import("@/lib/db"),
     import("@/lib/db/schema"),
@@ -109,7 +109,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         site: "vox",
       };
     },
-    trialSecondsUsed: signupTrialSecondsUsed,
+    trialSecondsUsed: signupTrialSecondsUsedById,
     loadPayments: async (userId) => {
       const rows = await db
         .select({
@@ -263,6 +263,13 @@ export type VoxBillingData = {
    * libéré à la fin de l'essai… ». false otherwise, and on a read error.
    */
   numberReleasedAtPause: boolean;
+  /**
+   * ONE TRIAL PER VERIFIED E-MAIL: a returning e-mail's account (its trial
+   * was already used): « Votre essai a déjà été utilisé. » instead of the
+   * ended-trial screens. The account loader's flag (loadTrialReused);
+   * false otherwise, and on a read error.
+   */
+  trialReused: boolean;
 };
 
 /** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
@@ -304,5 +311,6 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     supportEmail: deps.supportEmail === undefined ? VOX_SUPPORT_EMAIL : deps.supportEmail,
     trialTerms: deps.trialTerms ?? voxTrialTerms(),
     numberReleasedAtPause,
+    trialReused: account.trialReused,
   };
 }

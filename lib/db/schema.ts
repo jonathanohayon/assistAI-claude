@@ -80,6 +80,13 @@ export const users = pgTable("users", {
   // a été envoyé, pour idempotence (un seul warning par trial). Reste null
   // tant que pas envoyé OU si le user upgrade avant la fenêtre warning.
   trialWarningSentAt: timestamp("trial_warning_sent_at", { withTimezone: true }),
+  // ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts, lib/trial-override.ts).
+  // trial_restarted_at: the latest ADMIN FRESH TRIAL (NULL = never): the trial
+  // minutes and the trial's number lifetime count from it. trial_reused_at:
+  // the account was created with its trial ALREADY ENDED (a returning
+  // e-mail; NULL = no). Server-only: never in a worker payload.
+  trialRestartedAt: timestamp("trial_restarted_at", { withTimezone: true }),
+  trialReusedAt: timestamp("trial_reused_at", { withTimezone: true }),
   // Fin de la période payée en cours (posé après un paiement HYP réussi).
   // Null tant que jamais payé. Le renouvellement (one-shot) repousse cette
   // date ; à expiration le compte repasse 'expired'.
@@ -1091,6 +1098,25 @@ export const appSettings = pgTable("app_settings", {
     .notNull()
     .default(sql`now()`),
 });
+
+// ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): which e-mails already
+// had a trial, per site, so a deleted (or ended) account's address never gets
+// a second one. NO address in clear: email_hash = HMAC-SHA256(TRIAL_EMAIL_KEY,
+// the normalised address, lib/trial-email.ts) as hex. No user id, no other
+// personal data: the row outlives the account on purpose. Written (upsert) at
+// account deletion and at trial end; number_used only goes false → true.
+export const trialHistory = pgTable(
+  "trial_history",
+  {
+    emailHash: text("email_hash").notNull(),
+    site: text("site").notNull(),
+    trialUsedAt: timestamp("trial_used_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+    numberUsed: boolean("number_used").notNull().default(false),
+  },
+  (t) => [unique("trial_history_email_site").on(t.emailHash, t.site)],
+);
 
 // Verified contacts (N2): the ONE live confirmation code per account and
 // contact kind (lib/contact-code.ts). A new send replaces the row; a

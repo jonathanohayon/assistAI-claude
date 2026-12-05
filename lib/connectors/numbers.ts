@@ -291,7 +291,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
   try {
     await db.transaction(async (tx) => {
       const [account] = await tx
-        .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, site: users.site, trialEndsAt: users.trialEndsAt, products: users.products })
+        .select({ subscriptionStatus: users.subscriptionStatus, role: users.role, site: users.site, trialEndsAt: users.trialEndsAt, products: users.products, trialRestartedAt: users.trialRestartedAt })
         .from(users)
         .where(eq(users.id, a.userId))
         .for("update");
@@ -328,7 +328,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       // under the account lock: a paid connect plan with room, or a running
       // trial that never reached a purchase. A twin claim of this account
       // waits on the lock, then counts this one's "pending" row.
-      const entitlement = numberEntitlementRefusal(account, await entitlementCounts(tx, a.userId));
+      const entitlement = numberEntitlementRefusal(account, await entitlementCounts(tx, a.userId, account.trialRestartedAt));
       if (entitlement) throw new Stop(no(409, { error: entitlement }));
       const [taken] = await tx.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.phoneNumber, input.e164)).limit(1);
       if (taken) throw new Stop(no(409, { error: "number_taken" }));
