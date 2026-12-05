@@ -24,6 +24,7 @@ import type { VoxLocale } from "./locales";
 import { NumberCopy } from "./NumberCopy";
 import { Pill } from "./Pill";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
+import { TrialReusedLine } from "./TrialReusedLine";
 import { ZoneLine } from "./ZoneLine";
 
 import { voxDate } from "./vox-date";
@@ -114,19 +115,27 @@ function emptyBody(view: VoxAgentsView, numbersOpen: boolean, t: T): string {
   return numbersOpen ? t("account.agents.empty.body") : t("account.agents.empty.bodyNoNumbers");
 }
 
+/**
+ * `trialReused` (#562, a returning e-mail's account, no trial of its own):
+ * « Votre essai a déjà été utilisé avec cette adresse. » + « Voir votre
+ * offre » under the bar, and no "pendant l'essai" add line. false → unchanged.
+ */
 export function AgentList({
   view,
   locale,
   timeZone,
   numbersOpen = true,
+  trialReused = false,
 }: {
   view: VoxAgentsView;
   locale: VoxLocale;
   /** F4: the account's display zone (the server's), for every time on the list. */
   timeZone: string;
   numbersOpen?: boolean;
+  trialReused?: boolean;
 }) {
   const t = voxT(locale);
+  const showAdd = !(trialReused && view.add.kind === "trial");
   return (
     <div className="vx-account" data-agents={view.kind} data-write={view.readOnly ? "off" : "on"}>
       <div className="vx-account__bar">
@@ -138,6 +147,7 @@ export function AgentList({
           {t("account.agents.readOnly")}
         </p>
       ) : null}
+      {trialReused ? <TrialReusedLine t={t} locale={locale} /> : null}
       {view.kind === "empty" ? (
         <EmptyState
           title={t("account.agents.empty.title")}
@@ -151,7 +161,7 @@ export function AgentList({
                 ) : null}
                 <TextLink href={voxHref(locale, "help")}>{t("account.agents.empty.help")}</TextLink>
               </div>
-              <AddLine add={view.add} locale={locale} t={t} button={false} />
+              {showAdd ? <AddLine add={view.add} locale={locale} t={t} button={false} /> : null}
             </>
           }
         >
@@ -166,7 +176,7 @@ export function AgentList({
       )}
       {/* F4: the zone named ONCE for the list, when a card shows a time. */}
       {view.kind !== "empty" && view.agents.some((a) => a.lastCallAt) ? <ZoneLine zone={timeZone} t={t} /> : null}
-      {view.kind === "empty" ? null : <AddLine add={view.add} locale={locale} t={t} />}
+      {view.kind === "empty" || !showAdd ? null : <AddLine add={view.add} locale={locale} t={t} />}
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { Button, TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { voxSupportHref } from "@/components/vox/support";
+import { voxTrialReused } from "@/components/vox/trial-reused";
+import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
@@ -22,7 +24,8 @@ import { loadVoxWizard } from "./wizard-source";
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, isAdmin, timeZone } = await loadVoxAccount(l, deps);
+  const account = await loadVoxAccount(l, deps);
+  const { view, isAdmin, timeZone } = account;
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersProvider(connectorNumbersMode(deps.env), isAdmin) !== null;
@@ -31,7 +34,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
       <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
       <AccountNav locale={l} current="agents" />
       <div className="vx-wrap vx-account__wrap">
-        <AgentList view={view} locale={l} timeZone={timeZone} numbersOpen={numbersOpen} />
+        <AgentList view={view} locale={l} timeZone={timeZone} numbersOpen={numbersOpen} trialReused={voxTrialReused(account)} />
       </div>
     </>
   );
@@ -45,12 +48,14 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
   const l = await requireVox(locale);
   const t = voxT(l);
   const w = await loadVoxWizard(l, deps, resumeId);
+  // #562: a returning e-mail's account has no trial: its sentence + « Voir votre offre », never a trial promise.
+  const reused = voxTrialReused(w);
   const back = (
     <div className="vx-wrap vx-account__back">
       <TextLink href={voxHref(l, "agents")}>{t("account.wizard.back")}</TextLink>
     </div>
   );
-  const head = <PageHead label={t("account.rail")} title={t("account.wizard.h1")} lede={w.kind === "wizard" ? t("account.wizard.lede") : undefined} />;
+  const head = <PageHead label={t("account.rail")} title={t("account.wizard.h1")} lede={w.kind === "wizard" && !reused ? t("account.wizard.lede") : undefined} />;
   if (w.kind !== "wizard") {
     return (
       <>
@@ -64,7 +69,8 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
               </p>
             ) : (
               <>
-                <AddLine add={w.add} locale={l} t={t} />
+                {/* #562: a reused account at the trial cap: its sentence + « Voir votre offre », never "pendant l'essai". */}
+                {reused && w.add.kind === "trial" ? <TrialReusedLine t={t} locale={l} /> : <AddLine add={w.add} locale={l} t={t} />}
                 {/* Never a dead end: at the trial limit, back to the agent and to the offer;
                     at the paid maximum, the offer (the back link is the list). */}
                 {w.add.kind === "trial" || w.add.kind === "max" ? (
@@ -74,7 +80,8 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
                         {t("account.agents.resumeYours")}
                       </Button>
                     ) : null}
-                    <TextLink href={voxHref(l, "billing")}>{t("account.agents.seePlan")}</TextLink>
+                    {/* The reused line already carries « Voir votre offre ». */}
+                    {reused && w.add.kind === "trial" ? null : <TextLink href={voxHref(l, "billing")}>{t("account.agents.seePlan")}</TextLink>}
                   </div>
                 ) : null}
               </>
@@ -89,6 +96,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {back}
       {head}
       <div className="vx-wrap vx-account__wrap">
+        {reused ? <TrialReusedLine t={t} locale={l} /> : null}
         <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportHref={voxSupportHref(t("activate.greeting"))} voiceChoice={w.voiceChoice} />
       </div>
     </>

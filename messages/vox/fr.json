@@ -1109,6 +1109,14 @@
           "annual": "annuelle"
         }
       },
+      "trialReused": {
+        "line": "Votre essai a déjà été utilisé avec cette adresse.",
+        "seePlan": "Voir votre offre",
+        "offerTitle": "L'offre à activer",
+        "offer": "Offre",
+        "totalToday": "Total aujourd'hui",
+        "lede": "L'offre que vous pouvez activer et ce qu'elle comprend."
+      },
       "zone": {
         "shown": "Heures affichées :"
       }
