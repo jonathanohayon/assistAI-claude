@@ -16,6 +16,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 
+import { migrationLogLines, notAppliedLines, readAppliedMillis, readJournal } from "./lib/migrate-log.mjs";
 import { NEUTRAL_FR_GREETING, NEUTRAL_FR_INSTRUCTIONS } from "./neutral-persona-fr.mjs";
 
 const url = process.env.DATABASE_URL;
@@ -24,9 +25,30 @@ if (!url) {
   process.exit(0);
 }
 
+const MIGRATIONS_FOLDER = "./drizzle";
 const client = postgres(url, { max: 1, prepare: false });
+// The applied-migration log (scripts/lib/migrate-log.mjs) is FAIL-OPEN: any
+// error in it prints one "[migrate] log unavailable" line and never changes
+// the migration, its failure path or the exit code.
+const logUnavailable = (e) => console.log(`[migrate] log unavailable: ${e?.message ?? e}`);
+let appliedBefore = null;
 try {
-  await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
+  appliedBefore = await readAppliedMillis(client, "before");
+} catch (e) {
+  logUnavailable(e);
+}
+try {
+  await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
+  try {
+    const after = await readAppliedMillis(client, "after");
+    const journal = readJournal(MIGRATIONS_FOLDER);
+    if (appliedBefore) for (const line of migrationLogLines(journal, appliedBefore, after)) console.log(line);
+    // drizzle's silent skip (lib/migration-drift.mjs); the monitor cron
+    // raises the critical alert (lib/migration-monitor.ts).
+    for (const line of notAppliedLines(journal, after)) console.log(line);
+  } catch (e) {
+    logUnavailable(e);
+  }
   console.log("[migrate] ok");
 } catch (e) {
   // drizzle wraps the driver error ("Failed query: …"): print the Postgres
