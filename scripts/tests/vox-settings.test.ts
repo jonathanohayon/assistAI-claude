@@ -190,6 +190,15 @@ async function main() {
       assert.equal((doc.match(/aria-current="page"/g) ?? []).length, 1, `${l}: one current tab`);
       assert.ok(!/\/(dashboard|login|signup|settings|onboarding)\b/.test(doc), `${l}: no reception path`);
     }
+
+    // ── 9. VP 05/12: the subtitle names the zone; the zone row is « Fuseau actuel » ──
+    const LEDE = { fr: "Votre profil, votre mot de passe, la langue du site et le fuseau horaire.", en: "Your profile, your password, the site's language and the time zone." }[l];
+    const ROW = { fr: "Fuseau actuel", en: "Current time zone" }[l];
+    assert.equal(VOX_MESSAGES[l].Vox.account.settings.lede, LEDE, `${l}: the subtitle names the zone`);
+    assert.ok(text(html).includes(LEDE), `${l}: the subtitle on the page`);
+    const zone = panel(html, s.timeZone.title);
+    assert.ok(new RegExp(`>${ROW}<`).test(zone), `${l}: the zone row reads « ${ROW} »`);
+    assert.notEqual(s.timeZone.row, s.timeZone.title, `${l}: the row no longer repeats the section title`);
   }
   console.log("✓ page: profile, password form vs Google-only sentence, no sign-out-everywhere, delete sentence, language, vox links only");
 

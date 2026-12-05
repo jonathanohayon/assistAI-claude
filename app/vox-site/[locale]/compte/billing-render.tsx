@@ -47,7 +47,7 @@ function PlanPanel({ plan, numberReleased, locale, timeZone, t }: { plan: VoxPla
         {plan.kind === "active" && plan.until ? <PanelRow label={t(`${B}.activeUntil`)}>{voxDay(plan.until, locale, timeZone)}</PanelRow> : null}
       </Panel>
       {/* F4: a date shown above → its zone named once (display only; the period boundaries stay UTC). */}
-      {(plan.kind === "trial" && plan.endsAt) || (plan.kind === "active" && plan.until) ? <ZoneLine zone={timeZone} t={t} /> : null}
+      {(plan.kind === "trial" && plan.endsAt) || (plan.kind === "active" && plan.until) ? <ZoneLine zone={timeZone} t={t} dates /> : null}
       {/* The TRIAL cap: lib/trial.ts TRIAL_SECONDS_LIMIT (= TRIAL_MINUTES_INCLUDED × 60) minus the gate's count,
           via voxPlanState; never the catalogue's minutes (what the paid plan includes, IncludedPanel). */}
       {plan.kind === "trial" ? (
@@ -191,7 +191,7 @@ function Payments({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale
           }))}
         />
       ) : null}
-      {data.payments.length ? <ZoneLine zone={data.account.timeZone} t={t} /> : (
+      {data.payments.length ? <ZoneLine zone={data.account.timeZone} t={t} dates /> : (
         <EmptyState title={t(`${B}.empty`)} />
       )}
     </div>

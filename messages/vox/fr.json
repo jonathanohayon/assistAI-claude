@@ -722,7 +722,7 @@
         "agentTitle": "{name} · Vox Tamara",
         "agentDescription": "Les réglages d'un agent connecté.",
         "settingsTitle": "Paramètres · Vox Tamara",
-        "settingsDescription": "Votre profil, votre mot de passe et la langue du site.",
+        "settingsDescription": "Votre profil, votre mot de passe, la langue du site et le fuseau horaire.",
         "billingTitle": "Facturation · Vox Tamara",
         "billingDescription": "Votre offre, ce qu'elle comprend et le prix de vos agents."
       },
@@ -971,7 +971,7 @@
       },
       "settings": {
         "h1": "Paramètres",
-        "lede": "Votre profil, votre mot de passe et la langue du site.",
+        "lede": "Votre profil, votre mot de passe, la langue du site et le fuseau horaire.",
         "profile": {
           "title": "Profil",
           "name": "Nom",
@@ -1010,7 +1010,7 @@
         },
         "timeZone": {
           "title": "Fuseau horaire",
-          "row": "Fuseau horaire",
+          "row": "Fuseau actuel",
           "hint": "Les dates et heures de votre espace s'affichent dans ce fuseau.",
           "default": "(par défaut)",
           "search": "Choisir un fuseau horaire",
@@ -1100,7 +1100,8 @@
         }
       },
       "zone": {
-        "shown": "Heures affichées :"
+        "shown": "Heures affichées :",
+        "datesShown": "Dates affichées :"
       }
     },
     "testResult": {

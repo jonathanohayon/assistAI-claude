@@ -722,7 +722,7 @@
         "agentTitle": "{name} · Vox Tamara",
         "agentDescription": "The settings of a connected agent.",
         "settingsTitle": "Settings · Vox Tamara",
-        "settingsDescription": "Your profile, your password and the site's language.",
+        "settingsDescription": "Your profile, your password, the site's language and the time zone.",
         "billingTitle": "Billing · Vox Tamara",
         "billingDescription": "Your plan, what it includes and the price of your agents."
       },
@@ -971,7 +971,7 @@
       },
       "settings": {
         "h1": "Settings",
-        "lede": "Your profile, your password and the site's language.",
+        "lede": "Your profile, your password, the site's language and the time zone.",
         "profile": {
           "title": "Profile",
           "name": "Name",
@@ -1010,7 +1010,7 @@
         },
         "timeZone": {
           "title": "Time zone",
-          "row": "Time zone",
+          "row": "Current time zone",
           "hint": "Dates and times in your space are shown in this zone.",
           "default": "(default)",
           "search": "Choose a time zone",
@@ -1100,7 +1100,8 @@
         }
       },
       "zone": {
-        "shown": "Times shown in:"
+        "shown": "Times shown in:",
+        "datesShown": "Dates shown in:"
       }
     },
     "testResult": {
