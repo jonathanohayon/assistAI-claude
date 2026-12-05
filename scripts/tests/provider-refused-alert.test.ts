@@ -90,6 +90,23 @@ async function main() {
     assert.ok(h.body.includes("Check the provider's credits and key."));
   }
 
+  // The worker's heartbeat probe (via: heartbeat_probe, every 5 min) is now the
+  // ONLY alert for a refused key (the monitor cron's « Model API key rejected »
+  // is gone): exactly one critical « provider refused » alert per provider per
+  // hour, however many probes report it.
+  {
+    sent.length = 0;
+    ledger.clear();
+    const probe = { provider: "openai", status: 401, code: "invalid_api_key", reason: "auth", via: "heartbeat_probe" };
+    const H = Date.UTC(2026, 11, 5, 9, 0, 0);
+    for (let i = 0; i < 12; i++) await fire(probe, H + i * 5 * 60_000);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.severity, "critical");
+    assert.equal(sent[0]!.subject, "provider refused: openai invalid_api_key");
+    assert.equal(sent[0]!.key, "provider_refused:openai:2026-12-05T09");
+    assert.doesNotMatch(JSON.stringify(sent), /Model API key rejected/);
+  }
+
   // the alert holds no secret: only whitelisted fields, re-sanitised
   sent.length = 0;
   ledger.clear();
@@ -153,6 +170,15 @@ async function main() {
     });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true });
+    const probeRes = await post({
+      source: "agent",
+      event: "realtime_provider_refused",
+      message: "Realtime provider openai refused: status 401, code invalid_api_key, reason auth",
+      level: "error",
+      metadata: { provider: "openai", status: 401, code: "invalid_api_key", reason: "auth", via: "heartbeat_probe" },
+    });
+    assert.equal(probeRes.status, 200);
+    assert.deepEqual(await probeRes.json(), { ok: true });
     assert.equal((await post({ source: "agent", event: "x", message: "y" }, "wrong")).status, 403);
     assert.equal((await post({ source: "agent", event: "realtime_provider_refused" })).status, 400);
   } finally {

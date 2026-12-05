@@ -44,17 +44,6 @@ export function heartbeatProblem(hb: WorkerHeartbeat | null, now: number): strin
   return null;
 }
 
-/**
- * Keys the worker reports as unusable. "unreachable" is a network blip, not
- * a dead key: not alerted on its own.
- */
-export function deadKeys(hb: WorkerHeartbeat | null): string[] {
-  if (!hb?.keys) return [];
-  return Object.entries(hb.keys)
-    .filter(([, v]) => v === "invalid")
-    .map(([k]) => k);
-}
-
 /** Worker events that mean calls are failing, and how loud to be. */
 export const EVENT_ALERTS: Record<
   string,
