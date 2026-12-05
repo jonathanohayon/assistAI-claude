@@ -465,7 +465,8 @@ async function main() {
     assert.equal(stuck().length, i < RELEASE_ATTEMPTS_BEFORE_CRITICAL ? 0 : 1, `run ${i}: critical only from attempt ${RELEASE_ATTEMPTS_BEFORE_CRITICAL}`);
   }
   assert.equal(stuck()[0].severity, "critical");
-  assert.ok(!stuck()[0].body.includes(IL(15)), "the critical alert never holds the number");
+  // VP 05/12: an admin acts from the alert alone (number + claim id); admin-only, no customer data.
+  assert.ok(stuck()[0].body.includes(IL(15)) && stuck()[0].body.includes(rtClaim.id) && !stuck()[0].body.includes(ROLLT), "the critical alert names the claim id and the number, not the account");
   fake.fail.release = false;
   const r10 = await cron(numbersCron, "/api/cron/connector-numbers");
   assert.equal(r10.body.failedReleased, 1);
