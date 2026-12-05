@@ -1037,6 +1037,7 @@
       "billing": {
         "h1": "Facturation",
         "lede": "Votre offre, ce qu'elle comprend et le prix de vos agents.",
+        "ledeTrial": "Votre essai, ce qu'il comprend et l'offre qui suit.",
         "plan": {
           "title": "Votre offre",
           "state": "État",

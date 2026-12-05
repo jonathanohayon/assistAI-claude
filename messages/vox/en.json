@@ -1037,6 +1037,7 @@
       "billing": {
         "h1": "Billing",
         "lede": "Your plan, what it includes and the price of your agents.",
+        "ledeTrial": "Your trial, what it includes and the plan that follows.",
         "plan": {
           "title": "Your plan",
           "state": "Status",

@@ -314,6 +314,9 @@ async function main() {
         ] as const)
           assert.ok(!rest.includes(banned), `${l}: trial page outside « ${I.afterTrial} » → never ${why} (« ${banned} ») in « ${rest} »`);
         assert.ok(rest.includes(`agent-commandes ${A.includedTrial}`), `${l}: « Vos agents » → « ${A.includedTrial} »`);
+        // The page lede speaks of the trial, not of « le prix de vos agents ».
+        const BL = VOX_MESSAGES[l].Vox.account.billing;
+        assert.ok(rest.includes(BL.ledeTrial) && !rest.includes(BL.lede), `${l}: trial → the lede « ${BL.ledeTrial} », never « ${BL.lede} »`);
       }
       // The trial's facts follow their source (other injected terms).
       const other = section(wrap(l, await renderBillingPage(l, billingDeps("trialing", { minutes: 37, days: 9 }))), "data-trial-facts");
@@ -324,6 +327,10 @@ async function main() {
       // A paid account: unchanged, one table with the plan, no trial part.
       const paidHtml = wrap(l, await renderBillingPage(l, billingDeps("active")));
       const paid = norm(text(paidHtml));
+      {
+        const BL = VOX_MESSAGES[l].Vox.account.billing;
+        assert.ok(paid.includes(BL.lede) && !paid.includes(BL.ledeTrial), `${l}: paid → the lede unchanged (« ${BL.lede} »)`);
+      }
       assert.ok(!paidHtml.includes("data-after-trial") && !paidHtml.includes("data-trial-facts") && !paid.includes(I.afterTrial) && !paid.includes(I.totalToday), `${l}: paid → no trial part`);
       assert.ok(paid.includes(extraLine) && paid.includes(planLine), `${l}: paid → the plan and the extra row stay`);
       // The catalogue unreadable (null, or a loader that throws): the trial's facts and the 0 total still

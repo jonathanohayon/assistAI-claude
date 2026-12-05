@@ -259,7 +259,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
   const data = await loadVoxBilling(l, deps);
   return (
     <>
-      <PageHead label={t("account.rail")} title={t("account.billing.h1")} lede={t("account.billing.lede")} />
+      <PageHead label={t("account.rail")} title={t("account.billing.h1")} lede={t(data.plan.kind === "trial" || data.plan.kind === "trial_over" ? "account.billing.ledeTrial" : "account.billing.lede")} />
       <AccountNav locale={l} current="billing" />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
