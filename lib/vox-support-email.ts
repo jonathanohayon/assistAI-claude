@@ -10,7 +10,7 @@
 // sentence alone, no « écrivez-nous », no mailto. Invalid also logs ONE
 // warning per distinct value, with the value masked.
 
-/** One plain address: local@domain.tld. No spaces, commas, angle brackets, "mailto:" or a display name. */
+/** One plain address: a local part, "@", a dotted domain with a letter TLD. No spaces, commas, angle brackets, "mailto:" or a display name. */
 export const VOX_SUPPORT_EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 
 const warned = new Set<string>();
