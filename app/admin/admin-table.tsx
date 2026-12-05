@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { SiteBadge } from "@/components/admin/SiteBadge";
+import { removeAdminNumber } from "@/lib/admin/remove-number";
 import type { AdminUsersQuery } from "@/lib/admin/users-list";
 import { SITES, type Site } from "@/lib/sites";
 
@@ -289,6 +290,9 @@ function NumbersCell({
   const [label, setLabel] = useState("");
   const [channel, setChannel] = useState<"pstn" | "whatsapp">("pstn");
   const [error, setError] = useState<string | null>(null);
+  // The removal's notice, under the list on every site: a number an agent
+  // holds is refused (409 number_claimed_by_agent) and its row stays.
+  const [removeNotice, setRemoveNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const addNumber = (e: React.FormEvent) => {
@@ -319,11 +323,11 @@ function NumbersCell({
   };
 
   const removeNumber = (id: string) => {
+    setRemoveNotice(null);
     startTransition(async () => {
-      const res = await fetch(`/api/admin/numbers?id=${id}`, {
-        method: "DELETE",
-      });
-      if (res.ok) setNumbers(numbers.filter((n) => n.id !== id));
+      const result = await removeAdminNumber(fetch, id, numbers);
+      setNumbers(result.numbers);
+      setRemoveNotice(result.notice);
     });
   };
 
@@ -354,6 +358,11 @@ function NumbersCell({
             </li>
           ))}
         </ul>
+      )}
+      {removeNotice && (
+        <p role="status" className="max-w-xs text-xs text-[var(--color-muted-foreground)]">
+          {removeNotice}
+        </p>
       )}
 
       {site !== "reception" ? (

@@ -213,18 +213,30 @@ export function trialReusedFrom(u: TrialReusedRow): boolean {
   );
 }
 
-/** trialReusedFrom on the account's row: ONE primary-key read, no events scan. Fail-open: false on any read error. */
-export async function trialReused(userId: string): Promise<boolean> {
+/**
+ * The vox pages' trial state, from ONE row: `paused` = the trial is over
+ * (trial_paused: the add line says adding is part of the plan), `reused` =
+ * trialReusedFrom (a returning e-mail; also paused).
+ */
+export type TrialState = { paused: boolean; reused: boolean };
+
+/** Both flags on the account's row: ONE primary-key read, no events scan. Fail-open: both false on any read error. */
+export async function trialStateFor(userId: string): Promise<TrialState> {
   try {
     const [u] = await db
       .select({ subscriptionStatus: users.subscriptionStatus, trialReusedAt: users.trialReusedAt, trialRestartedAt: users.trialRestartedAt })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
-    return u ? trialReusedFrom(u) : false;
+    return u ? { paused: u.subscriptionStatus === TRIAL_PAUSED_STATUS, reused: trialReusedFrom(u) } : { paused: false, reused: false };
   } catch {
-    return false;
+    return { paused: false, reused: false };
   }
+}
+
+/** trialReusedFrom on the account's row (trialStateFor's `reused`). Fail-open: false on any read error. */
+export async function trialReused(userId: string): Promise<boolean> {
+  return (await trialStateFor(userId)).reused;
 }
 
 export type TrialHistoryCause = "deletion" | "trial_end";
