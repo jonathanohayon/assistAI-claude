@@ -59,9 +59,9 @@ async function main() {
   await test("resolver: NULL / undefined / '' → Asia/Jerusalem, no alert", async () => {
     const { sent, alert } = recorder();
     for (const timeZone of [null, undefined, ""]) {
-      assert.equal(accountTimeZone({ id: U, timeZone }, alert), "Asia/Jerusalem");
+      assert.equal(accountTimeZone({ id: U, site: "reception", timeZone }, alert), "Asia/Jerusalem");
     }
-    assert.equal(accountTimeZone({ id: U }, alert), "Asia/Jerusalem");
+    assert.equal(accountTimeZone({ id: U, site: "reception" }, alert), "Asia/Jerusalem");
     await settle();
     assert.equal(sent.length, 0);
   });
@@ -69,7 +69,7 @@ async function main() {
   await test("resolver: a valid stored name → that name, no alert", async () => {
     const { sent, alert } = recorder();
     for (const z of ["Europe/Paris", "America/New_York", "UTC", "Asia/Tokyo", "Asia/Jerusalem"]) {
-      assert.equal(accountTimeZone({ id: U, timeZone: z }, alert), z);
+      assert.equal(accountTimeZone({ id: U, site: "reception", timeZone: z }, alert), z);
     }
     await settle();
     assert.equal(sent.length, 0);
@@ -78,7 +78,7 @@ async function main() {
   await test("resolver: an invalid stored value → Asia/Jerusalem + one alert per account per day", async () => {
     for (const bad of ["Mars/Olympus", "+01:00", "Europe/Paris ", "not a zone", "x".repeat(80)]) {
       const { sent, alert } = recorder();
-      assert.equal(accountTimeZone({ id: U, timeZone: bad }, alert), "Asia/Jerusalem", bad);
+      assert.equal(accountTimeZone({ id: U, site: "reception", timeZone: bad }, alert), "Asia/Jerusalem", bad);
       await settle();
       assert.equal(sent.length, 1, bad);
       assert.equal(sent[0].key, timeZoneInvalidAlertKey(U));
@@ -96,23 +96,23 @@ async function main() {
     const rejecting: TimeZoneAlert = async () => {
       throw new Error("sink down");
     };
-    assert.equal(accountTimeZone({ id: U, timeZone: "Mars/Olympus" }, sync), "Asia/Jerusalem");
-    assert.equal(accountTimeZone({ id: U, timeZone: "Mars/Olympus" }, rejecting), "Asia/Jerusalem");
-    assert.equal(accountTimeZone({ id: U, timeZone: "Mars/Olympus" }), "Asia/Jerusalem", "no sink");
+    assert.equal(accountTimeZone({ id: U, site: "reception", timeZone: "Mars/Olympus" }, sync), "Asia/Jerusalem");
+    assert.equal(accountTimeZone({ id: U, site: "reception", timeZone: "Mars/Olympus" }, rejecting), "Asia/Jerusalem");
+    assert.equal(accountTimeZone({ id: U, site: "reception", timeZone: "Mars/Olympus" }), "Asia/Jerusalem", "no sink");
     await settle();
   });
 
   await test("session-config field: ABSENT when NULL (bytes unchanged), the zone when set", async () => {
     const payload = { instructions: "x", updatedAt: "*" };
     for (const timeZone of [null, undefined, ""]) {
-      const field = timeZoneField({ id: U, timeZone });
+      const field = timeZoneField({ id: U, site: "reception", timeZone });
       assert.deepEqual(field, {});
       assert.ok(!("timeZone" in field));
       assert.equal(JSON.stringify({ instructions: "x", ...field, updatedAt: "*" }), JSON.stringify(payload));
     }
-    assert.deepEqual(timeZoneField({ id: U, timeZone: "Europe/Paris" }), { timeZone: "Europe/Paris" });
+    assert.deepEqual(timeZoneField({ id: U, site: "reception", timeZone: "Europe/Paris" }), { timeZone: "Europe/Paris" });
     const { sent, alert } = recorder();
-    assert.deepEqual(timeZoneField({ id: U, timeZone: "Mars/Olympus" }, alert), { timeZone: "Asia/Jerusalem" });
+    assert.deepEqual(timeZoneField({ id: U, site: "reception", timeZone: "Mars/Olympus" }, alert), { timeZone: "Asia/Jerusalem" });
     await settle();
     assert.equal(sent.length, 1);
   });
