@@ -676,6 +676,42 @@ async function main() {
         assert.ok(!page.includes("data-number-released") && !page.includes(RELEASED[l]), `${l} ${why}: nothing on the page`);
         assert.ok(cardOf(page, "agent-libere").includes(esc(A.agents.noNumber)), `${l} ${why}: the page's usual no-number text`);
       }
+      // « Voir votre offre » ONCE per page: when a card carries it (the released
+      // card), the add line keeps its sentence WITHOUT the link; otherwise the add
+      // line keeps its link. The page at the trial limit, paused or running.
+      const planLinks = (html: string) => html.split(`href="/${l}/compte/facturation">${SEE_PLAN[l]}</a>`).length - 1;
+      const addLineOf = (html: string) => {
+        const i = html.indexOf('data-add="trial"');
+        assert.ok(i >= 0, `${l}: the page has the trial add line`);
+        return html.slice(i).split("</div>")[0];
+      };
+      const ADD_SENTENCE = esc(A.agents.trialPaused); // « L'ajout d'agents fait partie de l'offre. » ends both trial sentences
+      const atLimit = (cs: ConnectorView[]) => ({ ...pageOf(cs, { ok: false, reason: "trial_limit", price: null } as ConnectorsPageView["canAdd"]), limits: { max: 1, used: cs.length, inTrial: true } });
+      const limitPage = (cs: ConnectorView[], paused: boolean, releasedAtPause: boolean) =>
+        list(l, { ...deps(atLimit(cs), WRITE_ON), loadTrialState: async () => ({ paused, reused: false }), loadNumberReleasedAtPause: async () => releasedAtPause });
+      // Paused + released: exactly ONE link (the card's), the add-line sentence still there.
+      const pausedReleased = await limitPage([released, live], true, true);
+      assert.equal(planLinks(pausedReleased), 1, `${l}: paused + released → exactly ONE « ${SEE_PLAN[l]} »`);
+      assert.ok(cardOf(pausedReleased, "agent-libere").includes("data-see-plan"), `${l}: the one link is the released card's`);
+      assert.ok(addLineOf(pausedReleased).includes(ADD_SENTENCE), `${l}: the add-line sentence stays`);
+      assert.ok(!addLineOf(pausedReleased).includes("data-see-plan") && !addLineOf(pausedReleased).includes("<a "), `${l}: the add line carries no link`);
+      // Mutant: the add line's link back on a released page → 2 links → the count rule fails.
+      const mutant = pausedReleased.replace(`${ADD_SENTENCE}</p>`, `${ADD_SENTENCE}</p><p class="vx-note" data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${SEE_PLAN[l]}</a></p>`);
+      assert.equal(planLinks(mutant), 2, `${l}: the mutant puts the add line's link back`);
+      assert.notEqual(planLinks(mutant), 1, `${l}: mutant caught`);
+      // A running trial → the add line's link.
+      const running = await limitPage([released, live], false, false);
+      assert.ok(addLineOf(running).includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${SEE_PLAN[l]}</a>`), `${l}: running trial → the add line's link`);
+      assert.equal(planLinks(running), 1, `${l}: running trial → one link, the add line's`);
+      // Paused without a released card → the add line's link.
+      for (const [why, cs, rel] of [
+        ["nothing released", [released, live], false],
+        ["released, but every card has its number", [live], true],
+      ] as const) {
+        const page = await limitPage([...cs], true, rel);
+        assert.ok(addLineOf(page).includes(ADD_SENTENCE) && addLineOf(page).includes("data-see-plan"), `${l} paused, ${why} → the add line's link`);
+        assert.equal(planLinks(page), 1, `${l} paused, ${why} → one link`);
+      }
     }
     // The page passes the server's flag strictly (`=== true`), to the shared notice.
     const renderSrc = readFileSync(path.join(__dirname, "../../app/vox-site/[locale]/compte/render.tsx"), "utf8");
