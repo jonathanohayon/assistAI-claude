@@ -1003,6 +1003,26 @@
           "title": "Langue",
           "row": "Langue du site"
         },
+        "timeZone": {
+          "title": "Fuseau horaire",
+          "row": "Fuseau horaire",
+          "hint": "Les dates et heures de votre espace s'affichent dans ce fuseau.",
+          "default": "(par défaut)",
+          "search": "Choisir un fuseau horaire",
+          "searchHelp": "Tapez une ville ou une région, par exemple Paris ou New York.",
+          "siteDefault": "Par défaut du site ({zone})",
+          "noMatch": "Aucun fuseau horaire ne correspond.",
+          "save": "Enregistrer le fuseau",
+          "pending": "Enregistrement…",
+          "saved": "Fuseau horaire enregistré.",
+          "errors": {
+            "pick": "Choisissez un fuseau dans la liste.",
+            "invalid": "Ce fuseau horaire n'est pas reconnu. Choisissez-en un dans la liste.",
+            "signed_out": "Votre session a expiré. Reconnectez-vous, puis réessayez.",
+            "forbidden": "Le fuseau horaire ne peut pas être modifié pour ce compte.",
+            "generic": "Le changement n'a pas abouti. Réessayez dans un instant."
+          }
+        },
         "delete": {
           "title": "Supprimer le compte",
           "row": "Suppression",
@@ -1072,6 +1092,9 @@
           "monthly": "mensuelle",
           "annual": "annuelle"
         }
+      },
+      "zone": {
+        "shown": "Heures affichées :"
       }
     },
     "testResult": {

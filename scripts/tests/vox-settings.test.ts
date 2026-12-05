@@ -163,7 +163,7 @@ async function main() {
     // ── 5. sign out everywhere: no button, one honest sentence ────────────
     assert.ok(text(pw).includes(s.password.otherSessions), `${l}: the change says it signs out the other devices`);
     const buttons = [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1]).trim());
-    assert.deepEqual(buttons, [s.password.submit], `${l}: the only button is the password change (${buttons.join(" | ")})`);
+    assert.deepEqual(buttons, [s.password.submit, s.timeZone.save], `${l}: the only buttons are the password change and (F4) the time-zone save (${buttons.join(" | ")})`);
     assert.ok(!/partout|everywhere|tous les appareils|all devices/i.test(text(html)), `${l}: no "sign out everywhere" offered`);
 
     // ── 6. delete: a sentence, nothing to click ────────────────────────────

@@ -19,6 +19,7 @@ import { voxMessages } from "../../../components/vox/i18n";
 import type { VoxLocale } from "../../../components/vox/locales";
 import { VoxIntlProvider } from "../../../components/vox/VoxIntlProvider";
 import type { CallDetailResponse, CallLine, CallListItem, CallListResponse } from "../../../lib/calls/contract";
+import { SITE_DEFAULT_TIME_ZONE } from "../../../lib/display-timezone";
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
 const messages = (l: string) => JSON.parse(readFileSync(join(ROOT, `messages/${l}.json`), "utf8"));
@@ -91,11 +92,11 @@ const vox = (locale: VoxLocale, node: ReactNode) =>
 
 /** The vox list. */
 export const voxList = (locale: VoxLocale, items: CallListItem[]) =>
-  vox(locale, h(CallLog, { data: listOf(items), locale, days: 30, paged: false, names: new Map(), t: voxCallsT(locale) }));
+  vox(locale, h(CallLog, { data: listOf(items), locale, days: 30, paged: false, names: new Map(), timeZone: SITE_DEFAULT_TIME_ZONE.vox, t: voxCallsT(locale) }));
 
 /** The vox detail. */
 export const voxDetail = (locale: VoxLocale, d: CallDetailResponse, now = NOW_RECENT) =>
-  vox(locale, h(CallDetail, { call: d, locale, names: new Map(), t: voxCallsT(locale), now }));
+  vox(locale, h(CallDetail, { call: d, locale, names: new Map(), timeZone: SITE_DEFAULT_TIME_ZONE.vox, t: voxCallsT(locale), now }));
 
 /**
  * The null-outcome cases that must render byte-identical to main's render of
