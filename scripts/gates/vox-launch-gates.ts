@@ -3,10 +3,10 @@
 // green while the texts are being drafted); `npm run gate:vox` runs them and
 // FAILS LOUDLY while any is pending. scripts/tests/vox-legal.test.ts proves
 // each gate on mutants and prints the pending items without failing.
-import { VOX_SUPPORT_EMAIL } from "../../components/vox/support";
 import { VOX_LEGAL, VOX_LEGAL_PAGES, type VoxLegalContent } from "../../content/vox-legal";
 import en from "../../messages/vox/en.json";
 import fr from "../../messages/vox/fr.json";
+import { voxSupportEmail } from "../../lib/vox-support-email";
 
 const LOCALES = ["fr", "en"] as const;
 
@@ -40,12 +40,14 @@ export function voxLegalGate(content: VoxLegalContent = VOX_LEGAL, placeholders:
 }
 
 /**
- * Gate "support e-mail": the vox pages' one support contact
- * (components/vox/support.ts VOX_SUPPORT_EMAIL) is set to a plausible
- * address. Null keeps every support sentence linkless; a placeholder domain
- * (example.*, .test, .invalid, localhost) is still pending.
+ * Gate "support e-mail": the vox pages' one support contact (the
+ * VOX_SUPPORT_EMAIL env, read by the pages' own reader,
+ * lib/vox-support-email.ts) is set to a plausible address. Null (unset, or
+ * not one plain address: the pages then show no link either) keeps every
+ * support sentence linkless; a placeholder domain (example.*, .test,
+ * .invalid, localhost) is still pending.
  */
-export function voxSupportGate(email: string | null = VOX_SUPPORT_EMAIL): string[] {
+export function voxSupportGate(email: string | null = voxSupportEmail()): string[] {
   if (email === null) return ["support e-mail: VOX_SUPPORT_EMAIL is null (no mailbox yet; the pages show no support link)"];
   const v = email.trim();
   const m = v.match(/^[^\s@]+@([^\s@]+\.[a-z]{2,})$/i);
@@ -55,9 +57,9 @@ export function voxSupportGate(email: string | null = VOX_SUPPORT_EMAIL): string
 }
 
 /** Every vox launch gate, by name → its pending items. */
-export function voxLaunchGates(): Record<string, string[]> {
+export function voxLaunchGates(env: Record<string, string | undefined> = process.env): Record<string, string[]> {
   return {
     "legal texts": voxLegalGate(VOX_LEGAL, [en.Vox.legal.placeholder, fr.Vox.legal.placeholder]),
-    "support e-mail": voxSupportGate(),
+    "support e-mail": voxSupportGate(voxSupportEmail(env)),
   };
 }

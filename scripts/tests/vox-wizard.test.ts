@@ -261,6 +261,40 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   console.log("  ✓ page: read-only / can't add → zero controls; open → three steps; resume → step 3");
 
+  // The wizard's support address (ClaimNotice's « Écrivez-nous à <address> »
+  // after number_wrong_site) is the VOX_SUPPORT_EMAIL env of deps.env, read by
+  // the server page and handed to the client wizard as a prop.
+  {
+    const wizardProps = (node: unknown): Record<string, unknown> | null => {
+      if (Array.isArray(node)) {
+        for (const c of node) {
+          const hit = wizardProps(c);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      if (!node || typeof node !== "object" || !("props" in node)) return null;
+      const el = node as { type: unknown; props: { children?: unknown } & Record<string, unknown> };
+      if (el.type === AgentWizard) return el.props;
+      return wizardProps(el.props.children);
+    };
+    const emailOf = async (env: Record<string, string | undefined>) => {
+      const props = wizardProps(await renderWizardPage("fr", deps(pageOf([]), { ...DRY, ...env }), null));
+      assert.ok(props, "the open wizard page draws AgentWizard");
+      return props.supportEmail;
+    };
+    assert.equal(await emailOf({}), null, "env unset → null (the refusal alone)");
+    for (const bad of ["", "  ", "support", "Support <support@example.com>", "mailto:support@example.com", "support@example.com, other@example.com", "a b@example.com"]) {
+      assert.equal(await emailOf({ VOX_SUPPORT_EMAIL: bad }), null, `env ${JSON.stringify(bad)} → null`);
+    }
+    assert.equal(await emailOf({ VOX_SUPPORT_EMAIL: " support@example.com " }), "support@example.com", "env set → the trimmed address");
+    for (const l of VOX_LOCALES) {
+      const html = await wizardPage(l, deps(pageOf([]), { ...DRY, VOX_SUPPORT_EMAIL: "support@example.com" }));
+      assert.equal(html, await wizardPage(l, deps(pageOf([]), DRY)), `${l}: step 1 renders the same with or without an address (it shows only after number_wrong_site)`);
+    }
+  }
+  console.log("  ✓ page: the wizard's support address = the VOX_SUPPORT_EMAIL env (unset / invalid → null, set → trimmed)");
+
   // ── VP 05/12: the trial's add line (running vs paused), on Mes agents and the wizard's limit page ──
   {
     const RUNNING = { fr: "1 agent pendant l&#x27;essai. L&#x27;ajout d&#x27;agents fait partie de l&#x27;offre.", en: "1 agent during the trial. Adding agents is part of the plan." } as const;

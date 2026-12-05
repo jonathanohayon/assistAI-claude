@@ -69,7 +69,7 @@ const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 const render = (locale: VoxLocale, facts: VoxHelpFacts = voxHelpFacts) =>
-  decode(renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(HelpContent, { locale, facts }))));
+  decode(renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(HelpContent, { locale, facts, supportEmail: null }))));
 // Keeps the no-break space of "2,5 s" (only ASCII whitespace is collapsed).
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[ \t\r\n]+/g, " ");
 const help = (l: VoxLocale) => VOX_MESSAGES[l].Vox.help;

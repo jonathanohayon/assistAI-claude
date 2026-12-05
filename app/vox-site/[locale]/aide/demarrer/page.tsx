@@ -7,6 +7,7 @@ import { voxHref } from "@/components/vox/routes";
 import { PageHead, Section } from "@/components/vox/Section";
 import { Steps } from "@/components/vox/Steps";
 import { StartAskUs } from "@/components/vox/SupportSentence";
+import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../../guard";
 import { voxPublicPageMetadata } from "../../page-metadata";
@@ -76,7 +77,7 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
               </TextLink>
             </p>
           </div>
-          <StartAskUs t={t} />
+          <StartAskUs t={t} email={voxSupportEmail()} />
         </div>
       </Section>
     </div>

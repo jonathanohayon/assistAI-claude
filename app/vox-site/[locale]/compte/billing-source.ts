@@ -22,12 +22,12 @@
 // enforces, via voxPlanState); "Ce qui est inclus" reads the catalogue's
 // connect.EUR.minutes (what the PAID plan includes, via VoxPricing.minutes).
 // PRODUCT_ORDERS reaches the page only as V2's boolean (voxOrdersOn).
-// The support address: components/vox/support.ts VOX_SUPPORT_EMAIL (null
-// until the mailbox exists), turned into a mailto by voxSupportHref.
+// The support address: the VOX_SUPPORT_EMAIL env, read from deps.env by
+// lib/vox-support-email.ts (null while unset or invalid), turned into a
+// mailto by voxSupportHref.
 import { voxPlanState, voxUsage, type VoxBillingAccount, type VoxPayment, type VoxPlanState, type VoxUsage } from "@/components/vox/billing";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxPricing, type VoxPricing } from "@/components/vox/pricing";
-import { VOX_SUPPORT_EMAIL } from "@/components/vox/support";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { connectorsInTrial, maxConnectors } from "@/lib/connectors/entitlement";
 import { firstConnectorId, type FirstConnectorRow } from "@/lib/connectors/first-connector";
@@ -35,6 +35,7 @@ import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/l
 import type { CatalogueRow } from "@/lib/product-catalogue-row";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "@/lib/trial";
 import type { UsageByProduct } from "@/lib/usage-by-product";
+import { voxSupportEmail } from "@/lib/vox-support-email";
 import { redirect } from "next/navigation";
 
 import { voxOrdersOn } from "../pricing-source";
@@ -51,7 +52,7 @@ export type VoxBillingDeps = VoxAccountDeps & {
   loadConnectorLimits: () => Promise<ConnectorLimits | null>;
   /** The period's per-product usage (billing-stats usageByProduct); null without a products record or on a failed read. */
   loadUsage: (userId: string) => Promise<UsageByProduct | null>;
-  /** The vox support address (VOX_SUPPORT_EMAIL; tests inject one). Omitted = VOX_SUPPORT_EMAIL. */
+  /** The vox support address; tests inject one. Omitted = voxSupportEmail(deps.env) (the VOX_SUPPORT_EMAIL env). */
   supportEmail?: string | null;
   /** Where the sign-up trial stops. Omitted = lib/trial.ts (voxTrialTerms); tests inject other values. */
   trialTerms?: VoxTrialTerms;
@@ -152,7 +153,6 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
     },
     loadUsage: (userId) => loadUsageLikeBillingStats(userId).catch(() => null),
     loadNumberReleasedAtPause: numberReleasedAtPause,
-    supportEmail: VOX_SUPPORT_EMAIL,
     now: () => new Date(),
   };
 }
@@ -253,7 +253,7 @@ export type VoxBillingData = {
   trialGate: boolean;
   /** The period's usage (the connect entry of usageByProduct), null when the server has none. */
   usage: VoxUsage | null;
-  /** The support address, null while VOX_SUPPORT_EMAIL is unset. */
+  /** The support address, null while VOX_SUPPORT_EMAIL is unset or invalid. */
   supportEmail: string | null;
   /** Where the sign-up trial stops (lib/trial.ts), shown during the trial instead of the usage. */
   trialTerms: VoxTrialTerms;
@@ -308,7 +308,7 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     agentLimitAfterTrial: limits ? maxConnectors({ ...who, subscriptionStatus: "active" }, limits) : null,
     trialGate: connectorsInTrial(who),
     usage: voxUsage(usage),
-    supportEmail: deps.supportEmail === undefined ? VOX_SUPPORT_EMAIL : deps.supportEmail,
+    supportEmail: deps.supportEmail === undefined ? voxSupportEmail(deps.env) : deps.supportEmail,
     trialTerms: deps.trialTerms ?? voxTrialTerms(),
     numberReleasedAtPause,
     trialReused: account.trialReused,

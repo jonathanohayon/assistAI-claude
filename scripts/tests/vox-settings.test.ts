@@ -40,7 +40,6 @@ import {
   SET_PASSWORD_PATH,
   type PasswordFormMessage,
 } from "../../components/vox/settings-client";
-import { VOX_SUPPORT_EMAIL } from "../../components/vox/support";
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { MIN_PASSWORD_LENGTH } from "../../lib/auth/password-rules";
@@ -267,7 +266,7 @@ async function main() {
   assert.match(src, /\.where\(eq\(users\.id, userId\)\)/, "the profile read is the session's account only (already a vox account: session-jwt reads id AND site)");
   assert.match(src, /redirect\(SIGN_IN_PATH\.vox\(locale\)\)/);
   assert.match(code("app/vox-site/[locale]/compte/parametres/page.tsx"), /voxPageMetadata\(/, "noindex (voxPageMetadata)");
-  assert.equal(VOX_SUPPORT_EMAIL, null, "no support address yet: the delete line stays a sentence (update this test with the link once it exists)");
+  for (const f of ["components/vox/AccountSettings.tsx", "app/vox-site/[locale]/compte/settings-source.ts"]) assert.doesNotMatch(code(f), /mailto:|voxSupport|supportEmail/, `${f}: the delete line stays a sentence (no support link on the settings page)`);
   for (const l of VOX_LOCALES) {
     const vals = flatValues(settingsOf(l)).concat(VOX_MESSAGES[l].Vox.account.meta.settingsTitle, VOX_MESSAGES[l].Vox.account.meta.settingsDescription);
     assert.deepEqual(copyFigureOffenders(l, vals), [], `${l}: no figure in the copy`);

@@ -31,7 +31,6 @@ import { LimitRule, SignalPath } from "./skin";
 import { Photo } from "./Photo";
 import { SpecTable } from "./SpecTable";
 import { SpecimenField, SpecimenNumber, SpecimenResult, Steps } from "./Steps";
-import { VOX_SUPPORT_EMAIL } from "./support";
 import { VoiceBars } from "./VoiceBars";
 
 type Props = { locale: VoxLocale; n: number; flush?: boolean };
@@ -391,14 +390,14 @@ export function PricingSection({
   tabl,
   pricing,
   ordersOn,
-  supportEmail = VOX_SUPPORT_EMAIL,
+  supportEmail,
 }: {
   locale: VoxLocale;
   tabl: number;
   pricing: VoxPricing | null;
   ordersOn: boolean;
-  /** VOX_SUPPORT_EMAIL by default; tests inject one. */
-  supportEmail?: string | null;
+  /** The support address (the page reads VOX_SUPPORT_EMAIL: lib/vox-support-email.ts); null = none yet. */
+  supportEmail: string | null;
 }) {
   const t = voxT(locale);
   const money = (v: number) => formatVoxMoney(v, locale);
