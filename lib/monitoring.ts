@@ -7,6 +7,7 @@ import { countEnabledLegacyBrains } from "@/lib/agent-brain";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { calls, events } from "@/lib/db/schema";
+import { checkMigrationsApplied } from "@/lib/migration-monitor";
 import {
   type WorkerHeartbeat,
   deadKeys,
@@ -14,6 +15,7 @@ import {
   heartbeatProblem,
 } from "@/lib/monitoring-rules";
 import { getSetting, setSetting } from "@/lib/settings";
+import { checkTrialEmailKey } from "@/lib/trial-history";
 
 const HEARTBEAT_SETTING = "worker_heartbeat";
 const HOUR = 3600_000;
@@ -31,7 +33,7 @@ export async function readHeartbeat(): Promise<WorkerHeartbeat | null> {
   }
 }
 
-/** Every 5 min: worker alive + model keys valid. */
+/** Every 5 min: worker alive + model keys valid + every journal migration applied. */
 export async function runMonitorTick(now = Date.now()) {
   const hb = await readHeartbeat();
   const problem = heartbeatProblem(hb, now);
@@ -56,7 +58,13 @@ export async function runMonitorTick(now = Date.now()) {
       severity: "critical",
     });
   }
-  return { heartbeat: hb, problem, deadKeys: dead };
+  // ONE TRIAL PER VERIFIED E-MAIL (lib/trial-history.ts): a missing key, or
+  // a key that is not the one the history was written with → ONE critical
+  // alert a day each (deduped). Never throws.
+  const trialKey = await checkTrialEmailKey();
+  // Fail-open: never throws (lib/migration-monitor.ts).
+  const migrations = await checkMigrationsApplied();
+  return { heartbeat: hb, problem, deadKeys: dead, trialKey, migrationsNotApplied: migrations.notApplied };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {

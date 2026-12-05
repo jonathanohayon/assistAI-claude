@@ -23,6 +23,8 @@ import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
+import { loadVoxDisplayZone, VOX_DEFAULT_TIME_ZONE } from "../display-zone";
+
 type Env = Record<string, string | undefined>;
 
 export type VoxAccountDeps = {
@@ -37,23 +39,35 @@ export type VoxAccountDeps = {
   /** V6: the voice choice (#483): a connector's own (id), or the account's (null, the wizard). Absent → null. */
   loadVoiceChoice?: (userId: string, connectorId: string | null) => Promise<TenantVoiceChoice | null>;
   /**
-   * TODO(tamaraVlad #562): the seam for #562's reader (a returning e-mail's
-   * account, created in the ended-trial state). Absent → no field; a read
-   * error → false (fail-open). #562 replaces this with its own reader.
+   * ONE TRIAL PER VERIFIED E-MAIL (VP 05/12): the account was created with
+   * its trial ALREADY ENDED (a returning e-mail, lib/trial-history.ts
+   * trialReused): the pages say « Votre essai a déjà été utilisé. ».
+   * Omitted = false.
    */
   loadTrialReused?: (userId: string) => Promise<boolean>;
+  /**
+   * VP 04/12: paused (trial_paused) AND its agent number released at the pause
+   * (lib/connectors/trial-end-number.ts numberReleasedAtPause, the paused
+   * e-mail's and the billing page's own predicate). Absent → false.
+   */
+  loadNumberReleasedAtPause?: (userId: string) => Promise<boolean>;
+  /** F4: the account's display zone (lib/display-timezone-load.ts loadDisplayTimeZone, "vox"). Absent → the vox site default. */
+  loadTimeZone?: (userId: string) => Promise<string>;
   env: Env;
 };
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
-  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }] = await Promise.all([
-    import("@/auth"),
-    import("@/lib/api/auth-guards"),
-    import("@/lib/connectors/page"),
-    import("@/lib/connectors/detail"),
-    import("@/lib/connectors/voice-choice"),
-  ]);
+  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { trialReused }, { numberReleasedAtPause }] =
+    await Promise.all([
+      import("@/auth"),
+      import("@/lib/api/auth-guards"),
+      import("@/lib/connectors/page"),
+      import("@/lib/connectors/detail"),
+      import("@/lib/connectors/voice-choice"),
+      import("@/lib/trial-history"),
+      import("@/lib/connectors/trial-end-number"),
+    ]);
   return {
     userId: async () => (await auth())?.user?.id ?? null,
     isAdmin: sessionIsAdmin,
@@ -63,6 +77,9 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       const admin = await sessionIsAdmin();
       return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
     },
+    loadTrialReused: trialReused,
+    loadNumberReleasedAtPause: numberReleasedAtPause,
+    loadTimeZone: (userId) => loadVoxDisplayZone(userId),
     env: process.env,
   };
 }
@@ -87,24 +104,57 @@ export type VoxAccountData = {
   access: VoxAccess;
   page: ConnectorsPageView;
   view: VoxAgentsView;
+  /** A returning e-mail's account (its trial was already used). false otherwise, and on a read error. */
+  trialReused: boolean;
   /**
-   * TODO(tamaraVlad #562): a returning e-mail's account (no trial of its own).
-   * Optional until #562 lands; read strictly `=== true` (components/vox/trial-reused.ts).
+   * VP 04/12: the account is paused (trial_paused) AND its agent number was
+   * released at the pause (a paused vox account lands on /compte/agents).
+   * false otherwise, and on a read error (the page never breaks). The card
+   * itself already shows no number: the release detaches it
+   * (connectors.phone_number_id NULL) at its start, under the account lock.
    */
-  trialReused?: boolean;
+  numberReleasedAtPause: boolean;
+  /** F4: the zone every date and time of the page is shown in. */
+  timeZone: string;
 };
+
+/**
+ * Asked only while the sign-up trial gate applies (page.limits.inTrial:
+ * trialing / trial_paused, lib/connectors/entitlement.ts connectorsInTrial):
+ * an active account never reads it. The helper itself checks trial_paused.
+ * Fail-open: a rejection or a throw → false.
+ */
+async function releasedAtPause(userId: string, page: ConnectorsPageView, deps: VoxAccountDeps): Promise<boolean> {
+  if (!page.limits.inTrial || !deps.loadNumberReleasedAtPause) return false;
+  try {
+    return (await deps.loadNumberReleasedAtPause(userId)) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** F4: the account's display zone; never throws (a failed read = the vox site default). */
+export async function voxAccountTimeZone(userId: string, deps: Pick<VoxAccountDeps, "loadTimeZone">): Promise<string> {
+  if (!deps.loadTimeZone) return VOX_DEFAULT_TIME_ZONE;
+  try {
+    return await deps.loadTimeZone(userId);
+  } catch {
+    return VOX_DEFAULT_TIME_ZONE;
+  }
+}
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin, trialReused] = await Promise.all([
+  const [page, isAdmin, trialReused, timeZone] = await Promise.all([
     deps.loadPage(userId),
     deps.isAdmin(),
-    // Fail-open: a read error never breaks the page (false: everything unchanged).
-    deps.loadTrialReused ? deps.loadTrialReused(userId).catch(() => false) : undefined,
+    // Fail-open: a read error never breaks the page (false).
+    deps.loadTrialReused ? deps.loadTrialReused(userId).catch(() => false) : false,
+    voxAccountTimeZone(userId, deps),
   ]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
-  const data: VoxAccountData = { userId, isAdmin, access, page, view: voxAgentsView(page, access) };
-  return trialReused === undefined ? data : { ...data, trialReused };
+  const numberReleasedAtPause = await releasedAtPause(userId, page, deps);
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, timeZone, numberReleasedAtPause };
 }

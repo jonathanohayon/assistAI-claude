@@ -77,7 +77,7 @@ export function voxTrialTerms(): VoxTrialTerms {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
-  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsed }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
+  const [account, { db }, { users, paymentOrders, connectors }, { and, desc, eq }, { signupTrialSecondsUsedById }, { getCatalogueRow }, { numberReleasedAtPause }] = await Promise.all([
     defaultVoxAccountDeps(),
     import("@/lib/db"),
     import("@/lib/db/schema"),
@@ -109,7 +109,7 @@ export async function defaultVoxBillingDeps(): Promise<VoxBillingDeps> {
         site: "vox",
       };
     },
-    trialSecondsUsed: signupTrialSecondsUsed,
+    trialSecondsUsed: signupTrialSecondsUsedById,
     loadPayments: async (userId) => {
       const rows = await db
         .select({
@@ -247,6 +247,8 @@ export type VoxBillingData = {
   firstConnectorId: string | null;
   /** The agents this account may have NOW: maxConnectors(account, catalogue limits); null when the row could not be read. */
   agentLimit: number | null;
+  /** The agents a PAID account may have (maxConnectors outside the trial); null when the row could not be read. */
+  agentLimitAfterTrial: number | null;
   /** The sign-up trial gate applies (connectorsInTrial: trialing / paused, non-admin, the site's rule). */
   trialGate: boolean;
   /** The period's usage (the connect entry of usageByProduct), null when the server has none. */
@@ -262,30 +264,36 @@ export type VoxBillingData = {
    */
   numberReleasedAtPause: boolean;
   /**
-   * TODO(tamaraVlad #562): a returning e-mail's account (no trial of its own),
-   * from loadVoxAccount. Optional until #562 lands; read strictly `=== true`.
+   * ONE TRIAL PER VERIFIED E-MAIL: a returning e-mail's account (its trial
+   * was already used): « Votre essai a déjà été utilisé. » instead of the
+   * ended-trial screens. The account loader's flag (loadTrialReused);
+   * false otherwise, and on a read error.
    */
-  trialReused?: boolean;
+  trialReused: boolean;
 };
 
 /** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
 export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): Promise<VoxBillingData> {
-  const account = await loadVoxAccount(locale, deps);
-  const row = await deps.loadAccount(account.userId);
+  // The flag is read ONCE, below, gated on the row's own status (trial_paused):
+  // the account reader does not ask it here, and gets this page's value.
+  const shared = await loadVoxAccount(locale, { ...deps, loadNumberReleasedAtPause: undefined });
+  const row = await deps.loadAccount(shared.userId);
   if (!row) redirect(SIGN_IN_PATH.vox(locale));
   // The trial count is read only while the trial gate could apply (as the gate does).
   const inTrial = row.subscriptionStatus === "trialing" || row.subscriptionStatus === "trial_paused";
   const paused = row.subscriptionStatus === "trial_paused";
   const [seconds, pricing, payments, rows, limits, usage, numberReleasedAtPause] = await Promise.all([
-    inTrial ? deps.trialSecondsUsed(account.userId) : 0,
-    deps.loadPricing(),
-    deps.loadPayments(account.userId),
-    deps.loadConnectorRows(account.userId),
+    inTrial ? deps.trialSecondsUsed(shared.userId) : 0,
+    // A catalogue read that fails is "prices unavailable", never a broken page (the default loader already returns null).
+    deps.loadPricing().catch(() => null),
+    deps.loadPayments(shared.userId),
+    deps.loadConnectorRows(shared.userId),
     deps.loadConnectorLimits(),
-    deps.loadUsage(account.userId),
+    deps.loadUsage(shared.userId),
     // Fail-open: a read error never breaks the page (false).
-    paused && deps.loadNumberReleasedAtPause ? deps.loadNumberReleasedAtPause(account.userId).catch(() => false) : false,
+    paused && deps.loadNumberReleasedAtPause ? deps.loadNumberReleasedAtPause(shared.userId).catch(() => false) : false,
   ]);
+  const account = { ...shared, numberReleasedAtPause };
   // The server's connector decision for THIS account (status, role AND site).
   const who = { subscriptionStatus: row.subscriptionStatus, role: row.role, site: row.site };
   return {
@@ -296,11 +304,13 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     payments,
     firstConnectorId: firstConnectorId(rows),
     agentLimit: limits ? maxConnectors(who, limits) : null,
+    // The paid plan's limit (the same rule, outside the trial): the « Après l'essai » rows.
+    agentLimitAfterTrial: limits ? maxConnectors({ ...who, subscriptionStatus: "active" }, limits) : null,
     trialGate: connectorsInTrial(who),
     usage: voxUsage(usage),
     supportEmail: deps.supportEmail === undefined ? VOX_SUPPORT_EMAIL : deps.supportEmail,
     trialTerms: deps.trialTerms ?? voxTrialTerms(),
     numberReleasedAtPause,
-    ...(account.trialReused === undefined ? {} : { trialReused: account.trialReused }),
+    trialReused: account.trialReused,
   };
 }

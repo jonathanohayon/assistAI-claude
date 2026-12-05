@@ -15,7 +15,7 @@
 //      the body is exactly { email, code };
 //   5. the token `setup` stays in MEMORY: not in the URL (history), the DOM,
 //      local / session storage, a cookie or the console;
-//   6. step 2: the body is exactly { setup, password }; mismatch / too short
+//   6. step 2: the body is exactly { setup, password, timeZone } (F4: the browser's zone); mismatch / too short
 //      caught before any request; invalid_setup → back to the code step (the
 //      token dropped); 429 / 5xx → a calm retry; success → the SERVER's `next`;
 //      the step-2 screens (reception fr / en / he, vox fr / en);
@@ -62,6 +62,7 @@ import { SIGN_IN_PATH } from "../../lib/auth/sign-in-path";
 import { siteAuthAvailable } from "../../lib/auth/site-auth";
 import { SETUP_TTL_MINUTES } from "../../lib/auth/signup-setup";
 import {
+  browserTimeZone,
   RESEND_CODE_PATH,
   resendSignupCode,
   safeNext,
@@ -371,7 +372,7 @@ async function passwordStepRules(make: (deps: SignupFlowDeps) => SignupFlow): Pr
     const c = s.sent();
     if (r !== "navigating") problems.push(`success → ${r}`);
     if (c.length !== 1 || c[0].url !== SET_PASSWORD_PATH || c[0].method !== "POST") problems.push(`set-password call ${JSON.stringify(c)}`);
-    else if (JSON.stringify(c[0].body) !== JSON.stringify({ setup: SETUP, password: PW })) problems.push(`set-password body ${JSON.stringify(c[0].body)}`);
+    else if (JSON.stringify(c[0].body) !== JSON.stringify({ setup: SETUP, password: PW, timeZone: browserTimeZone() })) problems.push(`set-password body ${JSON.stringify(c[0].body)}`);
     if (JSON.stringify(s.navigations) !== JSON.stringify([NEXT])) problems.push(`navigated to ${JSON.stringify(s.navigations)}, want the server's ${NEXT}`);
   }
   // Local checks: no request at all.
@@ -470,7 +471,7 @@ async function comeBackAfterClosingTheTab(make: (deps: SignupFlowDeps) => Signup
   const r = await tab2.submitPassword("mock-password-1", "mock-password-1");
   if (r !== "navigating" || JSON.stringify(navigations) !== JSON.stringify([NEXT])) problems.push(`tab 2: set-password → ${r} ${JSON.stringify(navigations)}`);
   const sets = f.calls.filter((c) => c.url === SET_PASSWORD_PATH);
-  if (sets.length !== 1 || JSON.stringify(sets[0].body) !== JSON.stringify({ setup: NEW_SETUP, password: "mock-password-1" })) {
+  if (sets.length !== 1 || JSON.stringify(sets[0].body) !== JSON.stringify({ setup: NEW_SETUP, password: "mock-password-1", timeZone: browserTimeZone() })) {
     problems.push(`set-password bodies ${JSON.stringify(sets.map((c) => c.body))}: want the NEW setup only`);
   }
   if (f.calls.some((c) => JSON.stringify(c.body).includes(OLD) && c.url !== VERIFY_CODE_PATH)) problems.push("the old setup was reused");
@@ -674,7 +675,7 @@ async function main() {
     assert.match(s, /r === "setup_expired"\) \{\s*setStep\("code"\);\s*set(Notice|Message)\(\{ tone: "error", key: "setupExpired" \}\)/, `${f}: invalid_setup → back to the code step`);
     assert.doesNotMatch(s, /window\.location\.assign\(["'`]/, `${f}: no hard-coded destination`);
   }
-  console.log("  ✓ 6. step 2: body exactly { setup, password }; mismatch / too short before any request; invalid_setup → code step (token dropped); 429/5xx → calm retry (token kept); success → the server's next (off-site next refused); screens fr/en/he + vox fr/en");
+  console.log("  ✓ 6. step 2: body exactly { setup, password, timeZone }; mismatch / too short before any request; invalid_setup → code step (token dropped); 429/5xx → calm retry (token kept); success → the server's next (off-site next refused); screens fr/en/he + vox fr/en");
 
   // ── 7. No session before the password ──────────────────────────────────────
   {
@@ -942,7 +943,7 @@ async function main() {
   assert.notDeepEqual(await passwordStepRules(keepsExpired), [], "mutant: an expired token kept is caught");
   const extraKey = (deps: SignupFlowDeps) =>
     createSignupFlow({ ...deps, fetch: (u, i) => deps.fetch(u, u === SET_PASSWORD_PATH ? { ...i, body: String(i?.body).replace(/^\{/, '{"email":"a@example.test",') } : i) });
-  assert.notDeepEqual(await passwordStepRules(extraKey), [], "mutant: a set-password body other than { setup, password } is caught");
+  assert.notDeepEqual(await passwordStepRules(extraKey), [], "mutant: a set-password body other than { setup, password, timeZone } is caught");
   // (i) a sign-up form that ignores googleOnThisSite.
   {
     const S = messages("fr").Signup;

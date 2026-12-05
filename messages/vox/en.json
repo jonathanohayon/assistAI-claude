@@ -755,6 +755,8 @@
         "addPrice": "Extra agent: {price} per month, number included.",
         "addIncluded": "Number included.",
         "trial": "{max, plural, one {# agent} other {# agents}} during the trial. Activate your plan to add more.",
+        "resumeYours": "Resume your agent",
+        "seePlan": "See your plan",
         "max": "Up to {max, plural, one {# agent} other {# agents}} on your account.",
         "soon": "Adding agents opens soon.",
         "readOnly": "Your agents are read-only for now: their settings will open here.",
@@ -837,6 +839,7 @@
         "stepOf": "Step {n} of {total}",
         "stepCurrent": "current step",
         "stepDone": "done",
+        "stepNotDone": "not done yet",
         "steps": {
           "details": "Give the address",
           "test": "Test it",
@@ -914,6 +917,8 @@
         },
         "number": {
           "intro": "Your agent gets its own number. Your callers dial it to talk to it.",
+          "country": "{phrase} ({prefix}) will be assigned to you.",
+          "countries": "{count, plural, one {Your number will be taken in this country: {list}.} other {Your number will be taken in one of these countries: {list}.}}",
           "offer": "Number offered",
           "another": "See another one",
           "take": "Take this number",
@@ -1003,6 +1008,26 @@
           "title": "Language",
           "row": "Site language"
         },
+        "timeZone": {
+          "title": "Time zone",
+          "row": "Time zone",
+          "hint": "Dates and times in your space are shown in this zone.",
+          "default": "(default)",
+          "search": "Choose a time zone",
+          "searchHelp": "Type a city or a region, for example Paris or New York.",
+          "siteDefault": "Site default ({zone})",
+          "noMatch": "No time zone matches.",
+          "save": "Save the time zone",
+          "pending": "Saving…",
+          "saved": "Time zone saved.",
+          "errors": {
+            "pick": "Choose a zone from the list.",
+            "invalid": "This time zone is not recognised. Choose one from the list.",
+            "signed_out": "Your session has expired. Sign in again, then retry.",
+            "forbidden": "The time zone cannot be changed for this account.",
+            "generic": "The change did not go through. Try again in a moment."
+          }
+        },
         "delete": {
           "title": "Delete the account",
           "row": "Deletion",
@@ -1012,6 +1037,7 @@
       "billing": {
         "h1": "Billing",
         "lede": "Your plan, what it includes and the price of your agents.",
+        "ledeTrial": "Your trial, what it includes and the plan that follows.",
         "plan": {
           "title": "Your plan",
           "state": "Status",
@@ -1033,7 +1059,15 @@
           "extraHint": "number included",
           "max": "Agents per account",
           "maxValue": "{max} at most",
-          "minutesPlan": "Minutes included with the plan"
+          "minutesPlan": "Minutes included with the plan",
+          "afterTrial": "After the trial",
+          "trialTitle": "During the trial",
+          "trialLength": "Length",
+          "trialDays": "{days, plural, one {# day} other {# days}}",
+          "trialMinutes": "Call minutes",
+          "card": "Bank card",
+          "cardValue": "No card",
+          "totalToday": "Total today"
         },
         "usage": {
           "title": "This period's usage",
@@ -1049,13 +1083,15 @@
         "agents": {
           "title": "Your agents",
           "label": "The price of your agents",
+          "labelTrial": "Your agents during the trial",
           "head": {
             "key": "Agent",
-            "value": "Price per month"
+            "value": "Price per month",
+            "trial": "During the trial"
           },
           "included": "Included in the subscription",
+          "includedTrial": "Included in the trial",
           "total": "Total per month",
-          "trialCaption": "Price per month once your plan is activated.",
           "emptyTitle": "No agent connected",
           "emptyBody": "The first agent is included in your plan.",
           "open": "My agents"
@@ -1079,6 +1115,9 @@
         "offerTitle": "The plan to activate",
         "offer": "Plan",
         "totalToday": "Total today"
+      },
+      "zone": {
+        "shown": "Times shown in:"
       }
     },
     "testResult": {

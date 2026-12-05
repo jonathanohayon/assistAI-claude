@@ -1,4 +1,4 @@
-// POST /api/auth/set-password { setup, password } — the sign-up's PASSWORD
+// POST /api/auth/set-password { setup, password, timeZone? } — the sign-up's PASSWORD
 // STEP, the handler with every I/O injected (deps.ts wires the real ones).
 // No session needed; the site is the request's (currentSite), never the body.
 //
@@ -50,8 +50,12 @@ export interface SetPasswordDeps {
   consume(opts: { bucket: string; accountId: string; windowMs: number; perAccount: number; global: number }): Promise<RateLimitResult>;
   site(): Promise<Site>;
   hashPassword(password: string): Promise<string>;
-  /** activateWithSetup (lib/auth/signup-setup.ts): null = the generic refusal, nothing written. */
-  activate(setup: unknown, site: Site, passwordHash: string): Promise<{ id: string; locale: string } | null>;
+  /**
+   * activateWithSetup (lib/auth/signup-setup.ts): null = the generic refusal,
+   * nothing written. `timeZone`: the body's raw value (F4), stored in the same
+   * transaction on a VOX account only (invalid → NULL, never a refusal).
+   */
+  activate(setup: unknown, site: Site, passwordHash: string, timeZone: unknown): Promise<{ id: string; locale: string } | null>;
   /** startSignupSession: the session cookie for this verified account. */
   startSession(userId: string, site: Site): Promise<boolean>;
   log(ev: LogEvent): Promise<void>;
@@ -64,7 +68,7 @@ const fail = (error: VerificationError, status: number, retryAfterSec?: number):
 });
 
 export async function handleSetPassword(input: { body: unknown; headers: Headers }, deps: SetPasswordDeps): Promise<HandlerResponse> {
-  const b = input.body && typeof input.body === "object" ? (input.body as { setup?: unknown; password?: unknown }) : {};
+  const b = input.body && typeof input.body === "object" ? (input.body as { setup?: unknown; password?: unknown; timeZone?: unknown }) : {};
   try {
     const perIp = await deps.consume({
       bucket: SET_PASSWORD_IP_BUCKET,
@@ -92,7 +96,7 @@ export async function handleSetPassword(input: { body: unknown; headers: Headers
 
   const site = await deps.site();
   const passwordHash = await deps.hashPassword(rule.password);
-  const account = await deps.activate(b.setup, site, passwordHash);
+  const account = await deps.activate(b.setup, site, passwordHash, b.timeZone);
   if (!account) {
     await deps.log({ source: "auth", level: "warn", event: "set_password_refused", message: "Set-password refused: invalid, used, expired or other-site setup", metadata: { site } });
     return fail("invalid_setup", 400);

@@ -660,8 +660,13 @@ async function main() {
     assert.equal(await voxSignedIn(read), false);
   }
   assert.equal(await voxSessionUserId(async () => ({ user: { id: "u9" } })), "u9");
+  // F4: the layout reads the id once (signed-in state + the display zone);
+  // signedIn = id !== null is exactly voxSignedIn, and the read fails open.
+  for (const read of [async () => null, async () => ({ user: { id: "" } }), async () => ({}), async () => Promise.reject(new Error("no secret"))]) {
+    assert.equal(await voxSessionUserId(read), null);
+  }
   const layoutSrc = src("app/vox-site/[locale]/layout.tsx");
-  assert.match(layoutSrc, /const signedIn = await voxSignedIn\(\);/, "the layout reads the session on the server");
+  assert.match(layoutSrc, /const userId = await voxSessionUserId\(\);\s*const signedIn = userId !== null;/, "the layout reads the session on the server");
   assert.match(layoutSrc, /<VoxHeader locale=\{locale\} signedIn=\{signedIn\} signOutAction=\{voxSignOutAction\.bind\(null, locale\)\} \/>/);
   console.log("  ✓ header: signed out Connexion / Créer un compte; signed in Mes agents / Se déconnecter; session read fails open");
 
