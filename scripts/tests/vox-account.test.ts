@@ -606,8 +606,8 @@ async function main() {
   }
 
   // ── VP 04/12: a paused trial's released number on "Mes agents" ──────────
-  // The page reads loadVoxAccount's numberReleasedAtPause === true (a TYPE
-  // seam until tamaraVlad's loader lands; a read error there → false).
+  // The page reads loadVoxAccount's numberReleasedAtPause (#558: loadNumberReleasedAtPause,
+  // asked while in trial, false on a read error) as `=== true`.
   {
     const SENTENCE = {
       fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
@@ -624,7 +624,7 @@ async function main() {
       assert.equal(A.agents.numberReleased, RELEASED[l]);
       assert.equal(A.billing.plan.numberReleased, SENTENCE[l], `${l}: one sentence for both pages`);
       // Released: the notice + « Numéro libéré » on the numberless card; never a number on it.
-      const on = wrap(l, h(AgentList, { view, locale: l, numberReleased: true }));
+      const on = wrap(l, h(AgentList, { view, locale: l, timeZone: "Europe/Paris", numberReleased: true }));
       assert.ok(on.includes(`data-number-released="true">${esc(SENTENCE[l])}</p>`), `${l}: true → the notice`);
       const relCard = cardOf(on, "agent-libere");
       assert.ok(relCard.includes(`data-number-line="none">${RELEASED[l]}</p>`), `${l}: the released card says so`);
@@ -649,7 +649,7 @@ async function main() {
       assert.ok(!liveCard.includes(PAUSED[l]) && !liveCard.includes("data-see-plan"), `${l}: a live card keeps its own pill, no offer link`);
       // Not released (false / absent): unchanged.
       for (const [why, props] of [["false", { numberReleased: false }], ["absent", {}]] as const) {
-        const off = wrap(l, h(AgentList, { view, locale: l, ...props }));
+        const off = wrap(l, h(AgentList, { view, locale: l, timeZone: "Europe/Paris", ...props }));
         assert.ok(!off.includes("data-number-released") && !off.includes(esc(SENTENCE[l])), `${l} ${why}: no notice`);
         assert.ok(!off.includes(RELEASED[l]), `${l} ${why}: no « Numéro libéré »`);
         const offCard = cardOf(off, "agent-libere");
@@ -659,12 +659,23 @@ async function main() {
         assert.ok(!offCard.includes("data-see-plan") && !offCard.includes(`data-pill="paused"`), `${l} ${why}: no paused card`);
         assert.ok(cardOf(off, "agent-vivant").includes(formatPhone("+33100000009")), `${l} ${why}: the number when present`);
       }
-      // The page itself: the source gives no flag (the seam) or false on a
-      // read error → no notice, no false « Numéro libéré ».
+      // The page itself, fed through #558's dep (a paused trial account).
       setRequestHeaders({ [SITE_HEADER]: "vox" });
-      const page = await list(l, deps(pageOf([released, live]), WRITE_ON));
-      assert.ok(!page.includes("data-number-released") && !page.includes(RELEASED[l]), `${l}: no flag → nothing on the page`);
-      assert.ok(cardOf(page, "agent-libere").includes(esc(A.agents.noNumber)), `${l}: the page's usual no-number text`);
+      const trial = { ...pageOf([released, live]), limits: { max: 1, used: 2, inTrial: true } };
+      const pageWith = (loader?: VoxAccountDeps["loadNumberReleasedAtPause"]) => list(l, { ...deps(trial, WRITE_ON), ...(loader ? { loadNumberReleasedAtPause: loader } : {}) });
+      const shown = await pageWith(async () => true);
+      assert.ok(shown.includes(`data-number-released="true">${esc(SENTENCE[l])}</p>`), `${l}: the page: released → the notice`);
+      const shownCard = cardOf(shown, "agent-libere");
+      assert.ok(shownCard.includes(RELEASED[l]) && shownCard.includes(PAUSED[l]) && shownCard.includes("data-see-plan") && !shownCard.includes("data-resume"), `${l}: the page: the released card`);
+      for (const [why, loader] of [
+        ["false", async () => false],
+        ["absent", undefined],
+        ["read error", async () => Promise.reject(new Error("mock read error"))],
+      ] as const) {
+        const page = await pageWith(loader);
+        assert.ok(!page.includes("data-number-released") && !page.includes(RELEASED[l]), `${l} ${why}: nothing on the page`);
+        assert.ok(cardOf(page, "agent-libere").includes(esc(A.agents.noNumber)), `${l} ${why}: the page's usual no-number text`);
+      }
     }
     // The page passes the server's flag strictly (`=== true`), to the shared notice.
     const renderSrc = readFileSync(path.join(__dirname, "../../app/vox-site/[locale]/compte/render.tsx"), "utf8");
