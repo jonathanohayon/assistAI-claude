@@ -266,7 +266,7 @@ export type VoxBillingData = {
   /**
    * ONE TRIAL PER VERIFIED E-MAIL: a returning e-mail's account (its trial
    * was already used): « Votre essai a déjà été utilisé. » instead of the
-   * ended-trial screens. The account loader's flag (loadTrialReused);
+   * ended-trial screens. The account loader's flag (loadTrialState.reused);
    * false otherwise, and on a read error.
    */
   trialReused: boolean;

@@ -267,7 +267,11 @@ async function main() {
     const PAUSED = { fr: "L&#x27;ajout d&#x27;agents fait partie de l&#x27;offre.", en: "Adding agents is part of the plan." } as const;
     const SEE = { fr: "Voir votre offre", en: "See your plan" } as const;
     const trialFull = pageOf([conn()], { ok: false, reason: "trial_limit", price: { monthly: 23, currency: "EUR" } }, true);
-    const withPaused = (page: ConnectorsPageView, loader?: VoxAccountDeps["loadTrialPaused"]) => ({ ...deps(page, WRITE_ON), ...(loader ? { loadTrialPaused: loader } : {}) });
+    // The ONE trial-state dep (trialStateFor): `loader` answers `paused`; a thrown / rejected read propagates to the fail-open.
+    const withPaused = (page: ConnectorsPageView, loader?: (userId: string) => Promise<boolean>, reused = false): VoxAccountDeps => ({
+      ...deps(page, WRITE_ON),
+      ...(loader ? { loadTrialState: async (id: string) => ({ paused: await loader(id), reused }) } : {}),
+    });
     const addLine = (html: string) => html.split('data-add="trial"')[1]?.split("</div>")[0] ?? "";
     let asked = 0;
     const yes = async () => (asked++, true);
@@ -309,6 +313,13 @@ async function main() {
     assert.equal((await loadVoxAccount("fr", withPaused(trialFull, yes))).trialPaused, true, "trial_paused in the trial gate → true");
     assert.equal((await loadVoxAccount("fr", withPaused(trialFull, () => { throw new Error("sync throw"); }))).trialPaused, false, "a thrown read → false");
     assert.equal((await loadVoxAccount("fr", withPaused(trialFull, async () => Promise.reject(new Error("db down"))))).trialPaused, false, "a rejected read → false (fail-open)");
+    // A REUSED account (a returning e-mail, also trial_paused) gets the paused line in this PR.
+    const reusedData = await loadVoxAccount("fr", withPaused(trialFull, async () => true, true));
+    assert.deepEqual([reusedData.trialPaused, reusedData.trialReused], [true, true], "reused → paused line, reused flag");
+    for (const l of VOX_LOCALES) {
+      const html = await agentsPage(l, withPaused(trialFull, async () => true, true));
+      assert.ok(addLine(html).includes(`<p class="vx-note">${PAUSED[l]}</p>`) && !/pendant l|during the trial/.test(addLine(html)), `${l}: reused → the paused line`);
+    }
   }
   console.log("  ✓ trial add line: running → « N agent pendant l'essai. L'ajout… » + Voir votre offre; paused → « L'ajout… » + the link; never « Activez »; fail-open");
 

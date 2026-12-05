@@ -559,8 +559,12 @@ async function main() {
   }
   console.log("  ✓ page: the released-number notice only when true (FR + EN)");
   // ── trialReused (ONE TRIAL PER VERIFIED E-MAIL): the account loader's flag, on billing too; fail-open ──
-  const reused = (loader?: VoxBillingDeps["loadTrialReused"]) =>
-    loadVoxBilling("fr", { ...deps({ account: PAUSED }), ...(loader ? { loadTrialReused: loader } : {}) }).then((d) => [d.trialReused, d.account.trialReused]);
+  // The ONE trial-state read (trialStateFor): a reused account is paused too.
+  const reused = (loader?: (userId: string) => Promise<boolean>) =>
+    loadVoxBilling("fr", {
+      ...deps({ account: PAUSED }),
+      ...(loader ? { loadTrialState: async (id: string) => ({ paused: true, reused: await loader(id) }) } : {}),
+    }).then((d) => [d.trialReused, d.account.trialReused]);
   assert.deepEqual(await reused(async () => true), [true, true], "a returning account → true (billing and account)");
   assert.deepEqual(await reused(async () => false), [false, false], "a normal ended trial → false");
   assert.deepEqual(await reused(async () => Promise.reject(new Error("mock read error"))), [false, false], "a read error → false (fail-open)");
