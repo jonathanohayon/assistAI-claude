@@ -16,7 +16,14 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 
-import { migrationLogLines, notAppliedLines, readAppliedMillis, readJournal } from "./lib/migrate-log.mjs";
+import {
+  migrationLogLines,
+  needsEquivalenceColumns,
+  notAppliedLines,
+  readAppliedMillis,
+  readEquivalenceColumns,
+  readJournal,
+} from "./lib/migrate-log.mjs";
 import { NEUTRAL_FR_GREETING, NEUTRAL_FR_INSTRUCTIONS } from "./neutral-persona-fr.mjs";
 
 const url = process.env.DATABASE_URL;
@@ -44,8 +51,18 @@ try {
     const journal = readJournal(MIGRATIONS_FOLDER);
     if (appliedBefore) for (const line of migrationLogLines(journal, appliedBefore, after)) console.log(line);
     // drizzle's silent skip (lib/migration-drift.mjs); the monitor cron
-    // raises the critical alert (lib/migration-monitor.ts).
-    for (const line of notAppliedLines(journal, after)) console.log(line);
+    // raises the critical alert (lib/migration-monitor.ts). A tag with a
+    // VERIFIED equivalence (lib/migration-equivalence.mjs, read-only) prints
+    // "equivalent" instead; a failed read keeps every WARNING.
+    let columns = null;
+    if (needsEquivalenceColumns(journal, after)) {
+      try {
+        columns = await readEquivalenceColumns(client);
+      } catch (e) {
+        console.log(`[migrate] equivalence check unavailable: ${e?.message ?? e}`);
+      }
+    }
+    for (const line of notAppliedLines(journal, after, columns)) console.log(line);
   } catch (e) {
     logUnavailable(e);
   }
