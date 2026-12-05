@@ -274,6 +274,9 @@ async function main() {
     // #536: verification restarts the SAME sign-up trials, decided by
     // provision-tenant's signupTrialProducts (which asks siteAllows): no new offer.
     "lib/auth/signup-setup.ts": "re-applies the sign-up trials at verification (signupTrialProducts → siteAllows)",
+    // ONE TRIAL PER VERIFIED E-MAIL: the admin fresh trial restarts the SAME
+    // sign-up trials (signupTrialProducts → siteAllows): no new offer.
+    "lib/trial-override.ts": "the admin fresh trial re-applies the sign-up trials (signupTrialProducts → siteAllows)",
     "lib/product-trials-start.ts": "the insert itself; startProductTrial asks trialStartDecision (listed)",
     "lib/order-activation.ts": "activates an order already paid (created through the listed create paths)",
     "app/api/dashboard/hyp/callback/route.ts": "activates an order already paid (never strand a paying customer)",

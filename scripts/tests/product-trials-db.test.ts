@@ -548,7 +548,7 @@ async function main() {
       const [u] = await rows<{ id: string; subscriptionStatus: string; trialEndsAt: Date | null; role: string }>(
         sql`SELECT id, subscription_status AS "subscriptionStatus", trial_ends_at AS "trialEndsAt", role FROM users WHERE id = ${uid}`,
       );
-      return JSON.stringify(await inboundTrialRefusal({ ...u, trialEndsAt: u.trialEndsAt ? new Date(u.trialEndsAt) : null }));
+      return JSON.stringify(await inboundTrialRefusal({ ...u, trialEndsAt: u.trialEndsAt ? new Date(u.trialEndsAt) : null, trialRestartedAt: null }));
     };
     await db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds) VALUES (${OTHER}, '+15550000501', '+15550000502', 7000)`);
     const before = [await gate(OTHER), await gate(TENANT)];

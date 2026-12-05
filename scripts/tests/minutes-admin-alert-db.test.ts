@@ -294,7 +294,7 @@ async function main() {
   assert.equal(await res.text(), JSON.stringify({ error: "trial_exhausted" }));
   const [u] = await rows<{ id: string; subscription_status: string; trial_ends_at: Date | null; role: string; site: string }>(sql`SELECT id, subscription_status, trial_ends_at, role, site FROM users WHERE id = ${VOX_TRIAL}`);
   assert.equal(u.site, "vox");
-  const refusal = await inboundTrialRefusal({ id: u.id, subscriptionStatus: u.subscription_status, trialEndsAt: u.trial_ends_at ? new Date(u.trial_ends_at) : null, role: u.role });
+  const refusal = await inboundTrialRefusal({ id: u.id, subscriptionStatus: u.subscription_status, trialEndsAt: u.trial_ends_at ? new Date(u.trial_ends_at) : null, role: u.role, trialRestartedAt: null });
   assert.deepEqual(refusal, { trialSecondsUsed: 101 * 60, cause: "minutes" });
   const under = await cfg(VOX_TRIAL_UNDER);
   assert.notEqual(under.status, 403, "under 100 min the vox trial is served");

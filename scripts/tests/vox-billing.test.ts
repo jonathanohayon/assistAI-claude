@@ -535,6 +535,15 @@ async function main() {
   const both = await loadVoxBilling("fr", { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true });
   assert.deepEqual([both.numberReleasedAtPause, both.account.numberReleasedAtPause], [true, true], "the account data agrees with the page");
   console.log("  ✓ numberReleasedAtPause: paused + released only; fail-open");
+
+  // ── trialReused (ONE TRIAL PER VERIFIED E-MAIL): the account loader's flag, on billing too; fail-open ──
+  const reused = (loader?: VoxBillingDeps["loadTrialReused"]) =>
+    loadVoxBilling("fr", { ...deps({ account: PAUSED }), ...(loader ? { loadTrialReused: loader } : {}) }).then((d) => [d.trialReused, d.account.trialReused]);
+  assert.deepEqual(await reused(async () => true), [true, true], "a returning account → true (billing and account)");
+  assert.deepEqual(await reused(async () => false), [false, false], "a normal ended trial → false");
+  assert.deepEqual(await reused(async () => Promise.reject(new Error("mock read error"))), [false, false], "a read error → false (fail-open)");
+  assert.deepEqual(await reused(), [false, false], "no loader → false");
+  console.log("  ✓ trialReused: the loader's answer on billing + account; fail-open");
   console.log("vox-billing: all passed");
 }
 

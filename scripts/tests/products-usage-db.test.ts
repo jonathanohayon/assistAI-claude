@@ -168,7 +168,7 @@ async function main() {
   // Grandfathered trialing: no usageByProduct, bytes unmoved by old calls.
   {
     const { TRIAL_MINUTES_INCLUDED } = await import("../../lib/trial");
-    const { inboundTrialRefusal, signupTrialSecondsUsed } = await import("../../lib/agent/session-config/trial-gate");
+    const { inboundTrialRefusal, signupTrialSecondsUsedById } = await import("../../lib/agent/session-config/trial-gate");
     const ends = new Date(NOW + 5 * 86400_000);
     const old = new Date(NOW - 400 * 86400_000).toISOString(); // far outside any period window
     await db.execute(sql`UPDATE users SET trial_ends_at = ${ends.toISOString()} WHERE id = ${TRIAL}`);
@@ -176,9 +176,9 @@ async function main() {
     await addCall(TRIAL, 30 * 60, null);
     await addCall(TRIAL, 5 * 60, "connect");
     await db.execute(sql`INSERT INTO calls (user_id, from_number, to_number, duration_seconds, product, created_at) VALUES (${TRIAL}, '+15550000103', '+15550000104', ${80 * 60}, NULL, ${old})`);
-    const gateSeconds = await signupTrialSecondsUsed(TRIAL);
+    const gateSeconds = await signupTrialSecondsUsedById(TRIAL);
     assert.equal(gateSeconds, (30 + 5 + 80) * 60, "gate count: every calls row, all time");
-    const refusal = await inboundTrialRefusal({ id: TRIAL, subscriptionStatus: "trialing", trialEndsAt: ends, role: "user" });
+    const refusal = await inboundTrialRefusal({ id: TRIAL, subscriptionStatus: "trialing", trialEndsAt: ends, role: "user", trialRestartedAt: null });
     assert.equal(refusal?.cause, "minutes", "115 min > 100: the gate refuses");
     assert.equal(refusal?.trialSecondsUsed, gateSeconds, "the gate reports the same count");
     type Entry = Record<string, unknown> & { entry: string };

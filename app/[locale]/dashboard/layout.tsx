@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 
@@ -11,9 +11,10 @@ import { IdleWatcher } from "@/components/IdleWatcher";
 import { LocaleSwitcher } from "@/components/marketing/LocaleSwitcher";
 import { Logo } from "@/components/ui/Logo";
 import { Link } from "@/i18n/navigation";
+import { signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
 import { db } from "@/lib/db";
 import { resolveDoor } from "@/lib/door";
-import { calls, users } from "@/lib/db/schema";
+import { users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
@@ -151,13 +152,8 @@ async function DashboardShell({
   // d'afficher les minutes restantes en plus du temps.
   let trialSecondsUsed = 0;
   if (me?.subscriptionStatus === "trialing") {
-    const [usage] = await db
-      .select({
-        seconds: sql<number>`coalesce(sum(${calls.durationSeconds}), 0)::int`,
-      })
-      .from(calls)
-      .where(eq(calls.userId, me.id));
-    trialSecondsUsed = usage?.seconds ?? 0;
+    // The gate's ONE count (since the latest admin fresh trial, else all time).
+    trialSecondsUsed = await signupTrialSecondsUsed(me);
   }
   // SITE10: the account trial's banner and gate are for the sites it applies
   // to (lib/trial.ts accountTrialApplies): a leads account's one trial is its
