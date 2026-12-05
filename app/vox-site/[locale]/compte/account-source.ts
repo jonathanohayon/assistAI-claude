@@ -23,6 +23,8 @@ import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
+import { loadVoxDisplayZone, VOX_DEFAULT_TIME_ZONE } from "../display-zone";
+
 type Env = Record<string, string | undefined>;
 
 export type VoxAccountDeps = {
@@ -43,6 +45,8 @@ export type VoxAccountDeps = {
    * Omitted = false.
    */
   loadTrialReused?: (userId: string) => Promise<boolean>;
+  /** F4: the account's display zone (lib/display-timezone-load.ts loadDisplayTimeZone, "vox"). Absent → the vox site default. */
+  loadTimeZone?: (userId: string) => Promise<string>;
   env: Env;
 };
 
@@ -66,6 +70,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
     },
     loadTrialReused: trialReused,
+    loadTimeZone: (userId) => loadVoxDisplayZone(userId),
     env: process.env,
   };
 }
@@ -92,18 +97,31 @@ export type VoxAccountData = {
   view: VoxAgentsView;
   /** A returning e-mail's account (its trial was already used). false otherwise, and on a read error. */
   trialReused: boolean;
+  /** F4: the zone every date and time of the page is shown in. */
+  timeZone: string;
 };
+
+/** F4: the account's display zone; never throws (a failed read = the vox site default). */
+export async function voxAccountTimeZone(userId: string, deps: Pick<VoxAccountDeps, "loadTimeZone">): Promise<string> {
+  if (!deps.loadTimeZone) return VOX_DEFAULT_TIME_ZONE;
+  try {
+    return await deps.loadTimeZone(userId);
+  } catch {
+    return VOX_DEFAULT_TIME_ZONE;
+  }
+}
 
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin, trialReused] = await Promise.all([
+  const [page, isAdmin, trialReused, timeZone] = await Promise.all([
     deps.loadPage(userId),
     deps.isAdmin(),
     // Fail-open: a read error never breaks the page (false).
     deps.loadTrialReused ? deps.loadTrialReused(userId).catch(() => false) : false,
+    voxAccountTimeZone(userId, deps),
   ]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused };
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, timeZone };
 }
