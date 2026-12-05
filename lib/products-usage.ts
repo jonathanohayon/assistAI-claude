@@ -7,7 +7,7 @@
 
 import { and, eq, gte, lte } from "drizzle-orm";
 
-import { signupTrialGateApplies, signupTrialSecondsUsed } from "@/lib/agent/session-config/trial-gate";
+import { signupTrialGateApplies, signupTrialSecondsUsedById } from "@/lib/agent/session-config/trial-gate";
 import { db } from "@/lib/db";
 import { calls, campaignCalls } from "@/lib/db/schema";
 import type { CatalogueCurrency } from "@/lib/product-catalogue";
@@ -60,7 +60,7 @@ export async function accountUsageByProduct(opts: {
     // While the sign-up trial gate applies, the reception entry shows its
     // cap, with the gate's own count (one function: they cannot disagree).
     ...(opts.account && signupTrialGateApplies(opts.account)
-      ? { signupTrial: { endsAt: opts.account.trialEndsAt, secondsUsed: await signupTrialSecondsUsed(userId) } }
+      ? { signupTrial: { endsAt: opts.account.trialEndsAt, secondsUsed: await signupTrialSecondsUsedById(userId) } }
       : {}),
   });
   // P3, additive: per-product trials (minutes included / used since each

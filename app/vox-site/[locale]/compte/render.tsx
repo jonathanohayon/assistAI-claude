@@ -6,7 +6,7 @@ import { AccountNav } from "@/components/vox/AccountNav";
 import { AgentEditor } from "@/components/vox/AgentEditor";
 import { AddLine, AgentList, agentName, voxDate } from "@/components/vox/AgentList";
 import { AgentWizard } from "@/components/vox/AgentWizard";
-import { TextLink } from "@/components/vox/Button";
+import { Button, TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { voxSupportHref } from "@/components/vox/support";
@@ -63,7 +63,21 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
                 {t("account.agents.readOnly")}
               </p>
             ) : (
-              <AddLine add={w.add} locale={l} t={t} />
+              <>
+                <AddLine add={w.add} locale={l} t={t} />
+                {/* Never a dead end: at the trial limit, back to the agent and to the offer;
+                    at the paid maximum, the offer (the back link is the list). */}
+                {w.add.kind === "trial" || w.add.kind === "max" ? (
+                  <div className="vx-editor__actions" data-limit-ways={w.add.kind}>
+                    {w.add.kind === "trial" && w.existingHref ? (
+                      <Button href={w.existingHref} size="sm" data-limit-resume>
+                        {t("account.agents.resumeYours")}
+                      </Button>
+                    ) : null}
+                    <TextLink href={voxHref(l, "billing")}>{t("account.agents.seePlan")}</TextLink>
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         </div>
@@ -101,6 +115,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
       <div className="vx-wrap vx-account__wrap">
         <AgentEditor
           locale={l}
+          timeZone={timeZone}
           agent={agent}
           write={access.write}
           lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l, timeZone) : null}

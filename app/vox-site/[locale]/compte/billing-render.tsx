@@ -58,26 +58,75 @@ function PlanPanel({ plan, locale, timeZone, t }: { plan: VoxPlanState; locale: 
   );
 }
 
+/**
+ * What the offer includes. A PAID account: one table (subscription, minutes,
+ * extra agent, its limit). During the sign-up TRIAL the main table holds the
+ * trial's facts ONLY (VP, day-one F3): its length and minutes (lib/trial.ts,
+ * via data.trialTerms), the trial's agent cap (maxConnectors), no card, and
+ * « Total aujourd'hui : 0 € »; the paid plan (subscription, its catalogue
+ * minutes, the extra agent, the paid limit) sits under « Après l'essai », so
+ * nobody reads the plan's price as due today.
+ */
 function IncludedPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
   const B = "account.billing.included";
   const p = data.pricing;
-  if (!p) return <p className="vx-note" data-pricing="none">{t("pricing.unavailable")}</p>;
   const money = (v: number) => formatVoxMoney(v, locale);
+  const maxRow = (max: number | null) => (max !== null ? <PanelRow label={t(`${B}.max`)}>{t(`${B}.maxValue`, { max })}</PanelRow> : null);
+  const unavailable = (
+    <p className="vx-note" data-pricing="none">
+      {t("pricing.unavailable")}
+    </p>
+  );
+  const planRows = p ? (
+    <>
+      <PanelRow label={t(`${B}.subscription`)} hint={t(`${B}.subscriptionHint`)}>
+        {t(`${B}.perMonth`, { price: money(p.base) })}
+      </PanelRow>
+      {/* The PAID plan's minutes (catalogue connect.EUR.minutes), never the trial cap (lib/trial.ts). */}
+      <PanelRow label={t(data.trialGate ? `${B}.minutesPlan` : "pricing.minutes")}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
+      <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
+        {t(`${B}.perMonth`, { price: money(p.extra) })}
+      </PanelRow>
+    </>
+  ) : null;
+  if (!data.trialGate) {
+    if (!p) return unavailable;
+    return (
+      <div data-pricing="catalogue">
+        <Panel title={t(`${B}.title`)}>
+          {planRows}
+          {/* The limit that APPLIES to this account: the server's maxConnectors. */}
+          {maxRow(data.agentLimit)}
+        </Panel>
+      </div>
+    );
+  }
+  const trial = data.trialTerms;
   return (
-    <div data-pricing="catalogue">
-      <Panel title={t(`${B}.title`)}>
-        <PanelRow label={t(`${B}.subscription`)} hint={t(`${B}.subscriptionHint`)}>
-          {t(`${B}.perMonth`, { price: money(p.base) })}
-        </PanelRow>
-        {/* The PAID plan's minutes (catalogue connect.EUR.minutes), not the trial cap (lib/trial.ts,
-            the trial line above): during the trial the label says so. */}
-        <PanelRow label={t(data.trialGate ? `${B}.minutesPlan` : "pricing.minutes")}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
-        <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
-          {t(`${B}.perMonth`, { price: money(p.extra) })}
-        </PanelRow>
-        {/* The limit that APPLIES to this account: the server's maxConnectors (trial cap in trial). */}
-        {data.agentLimit !== null ? <PanelRow label={t(`${B}.max`)}>{t(`${B}.maxValue`, { max: data.agentLimit })}</PanelRow> : null}
-      </Panel>
+    <div data-pricing={p ? "catalogue" : "none"}>
+      <div data-trial-facts>
+        <Panel title={t(`${B}.trialTitle`)}>
+          <PanelRow label={t(`${B}.trialLength`)}>{t(`${B}.trialDays`, { days: trial.days })}</PanelRow>
+          <PanelRow label={t(`${B}.trialMinutes`)}>{t("account.billing.usage.minutes", { n: trial.minutes })}</PanelRow>
+          {/* The trial's cap: the server's maxConnectors for this account (in trial). */}
+          {maxRow(data.agentLimit)}
+          <PanelRow label={t(`${B}.card`)}>{t(`${B}.cardValue`)}</PanelRow>
+          <PanelRow label={t(`${B}.totalToday`)}>
+            <span data-total-today>{money(0)}</span>
+          </PanelRow>
+        </Panel>
+      </div>
+      {p ? (
+        // The paid plan, once the trial ends (catalogue, maxConnectors outside the trial; never typed).
+        <div data-after-trial>
+          <Panel title={t(`${B}.afterTrial`)}>
+            {planRows}
+            {maxRow(data.agentLimitAfterTrial)}
+          </Panel>
+        </div>
+      ) : (
+        unavailable
+      )}
     </div>
   );
 }
@@ -144,6 +193,17 @@ function AgentPrices({ data, locale, t }: { data: VoxBillingData; locale: VoxLoc
       </div>
     );
   }
+  // VP (day-one F3): during the trial nothing here reads as a subscription or an amount due.
+  // Each agent is included in the trial; no monthly price, no total (the plan sits under « Après l'essai »).
+  if (data.plan.kind === "trial" || data.plan.kind === "trial_over") {
+    const trialRows = agents.map((a) => ({ key: agentName(a, t), value: t(`${B}.includedTrial`) }));
+    return (
+      <div className="vx-account" data-agent-prices="trial">
+        {bar}
+        <SpecTable label={t(`${B}.labelTrial`)} head={{ key: t(`${B}.head.key`), value: t(`${B}.head.trial`) }} rows={trialRows} />
+      </div>
+    );
+  }
   if (!p) {
     return (
       <div className="vx-account" data-agent-prices="none">
@@ -163,7 +223,6 @@ function AgentPrices({ data, locale, t }: { data: VoxBillingData; locale: VoxLoc
     <div className="vx-account" data-agent-prices="list">
       {bar}
       <SpecTable label={t(`${B}.label`)} head={{ key: t(`${B}.head.key`), value: t(`${B}.head.value`) }} rows={rows} />
-      {data.plan.kind === "trial" || data.plan.kind === "trial_over" ? <p className="vx-note">{t(`${B}.trialCaption`)}</p> : null}
     </div>
   );
 }
@@ -200,7 +259,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
   const data = await loadVoxBilling(l, deps);
   return (
     <>
-      <PageHead label={t("account.rail")} title={t("account.billing.h1")} lede={t("account.billing.lede")} />
+      <PageHead label={t("account.rail")} title={t("account.billing.h1")} lede={t(data.plan.kind === "trial" || data.plan.kind === "trial_over" ? "account.billing.ledeTrial" : "account.billing.lede")} />
       <AccountNav locale={l} current="billing" />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>

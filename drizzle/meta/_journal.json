@@ -519,6 +519,13 @@
       "when": 1796414677553,
       "tag": "0073_claims_unknown_release_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796425157030,
+      "tag": "0074_trial_history",
+      "breakpoints": true
     }
   ]
 }

@@ -36,7 +36,7 @@
 
 import type { ConnectorMode } from "../types";
 import { CONNECTOR_NAME_MAX } from "../validate";
-import { connectorRequests, testAfterModeChange, type FetchLike, type TestState } from "./connector-requests";
+import { connectorRequests, storedTestPassed, testAfterModeChange, type FetchLike, type TestState } from "./connector-requests";
 import {
   CLAIM_BLOCKING,
   CLAIM_RETRY_SAME_KEY,
@@ -95,8 +95,21 @@ export type WizardState = {
   urlKept: boolean;
   /** "mode_changed": the mode was saved after a finished test (its time is dropped). */
   test: TestState;
+  /**
+   * The agent's last test as the SERVER stored it (a resumed agent's row, then
+   * each test's answer). The "Testez" step reads as done only from this
+   * (wizardTestDone), never from having walked past it.
+   */
+  lastTest: WizardStoredTest;
   number: NumberState;
 };
+
+export type WizardStoredTest = { lastTestAt: string | null; lastTestOk: boolean | null };
+
+/** The stepper's "Testez" is done ONLY when the server stored a pass for this agent. */
+export function wizardTestDone(s: Pick<WizardState, "lastTest">): boolean {
+  return storedTestPassed(s.lastTest);
+}
 
 export type WizardInput = {
   writable: boolean;
@@ -114,8 +127,11 @@ export type WizardInput = {
   retryDelayMs?: number;
   /** Resume an agent left before its number: straight to step 3. */
   /** `url`: B7's saved address, shown in the field (absent = kept, not read). */
-  resume?: { id: string; name: string; mode: ConnectorMode; url?: string };
+  /** `lastTestAt` / `lastTestOk`: the agent's stored last test (absent = none). */
+  resume?: WizardResume;
 };
+
+export type WizardResume = { id: string; name: string; mode: ConnectorMode; url?: string; lastTestAt?: string | null; lastTestOk?: boolean | null };
 
 const freshNumber = (): NumberState => ({
   offer: null,
@@ -195,6 +211,7 @@ export function createWizard(input: WizardInput) {
     secret: null,
     urlKept: !!resume && !resume.url,
     test: null,
+    lastTest: { lastTestAt: resume?.lastTestAt ?? null, lastTestOk: resume?.lastTestOk ?? null },
     number: freshNumber(),
   };
   const listeners = new Set<() => void>();
@@ -288,14 +305,21 @@ export function createWizard(input: WizardInput) {
         if (!r.ok) return set({ busy: false, problem: formProblem(r.refused, r.fields) });
         saved = { ...saved!, ...body, url: body.url ?? saved!.url, ...(body.voiceConfig ?? saved!.voiceConfig ? { voiceConfig: body.voiceConfig ?? saved!.voiceConfig } : {}) };
         // A saved mode change voids the last test (its budget was the old mode's).
-        set({ busy: false, test: body.mode !== undefined ? testAfterModeChange(state.test) : state.test });
+        // The server clears last_test_at / last_test_ok on a mode change: the step follows.
+        set(
+          body.mode !== undefined
+            ? { busy: false, test: testAfterModeChange(state.test), lastTest: { lastTestAt: null, lastTestOk: null } }
+            : { busy: false },
+        );
       }
       goTo("test");
     },
     async runTest(language?: string) {
       if (!writable || !state.connector || state.test === "running") return;
       set({ test: "running" });
-      set({ test: await tests.test(state.connector.id, language) });
+      const r = await tests.testRecorded(state.connector.id, language);
+      // A pass counts for the stepper only once the server stored it (its lastTestAt).
+      set({ test: r.outcome, ...(r.stored ? { lastTest: r.stored } : {}) });
     },
     /** Step 2 → 3 (a passing test is not required). */
     async toNumber() {

@@ -22,7 +22,7 @@ import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 import { useWizard } from "@/lib/connectors/client/use-wizard";
-import { WIZARD_STEPS, type DetailsProblem, type WizardStep } from "@/lib/connectors/client/wizard-store";
+import { WIZARD_STEPS, wizardTestDone, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
 import type { ConnectorMode } from "@/lib/connectors/types";
 import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
@@ -30,6 +30,7 @@ import { formatPhone } from "@/lib/format-phone";
 import { Button, TextLink } from "./Button";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
+import { numberCountryLine } from "./number-country";
 import { NumberCopy } from "./NumberCopy";
 import { Panel, PanelRow } from "./Panel";
 import { voxAgentHref, voxHref } from "./routes";
@@ -45,7 +46,7 @@ export type AgentWizardProps = {
   /** lib/net/safe-url.ts ALLOWED_PORTS (read on the server). */
   allowedPorts: readonly number[];
   /** An agent left before its number: straight to step 3. */
-  resume: { id: string; name: string; mode: ConnectorMode; url?: string } | null;
+  resume: WizardResume | null;
   /** The vox support e-mail link (components/vox/support.ts), null while no address is set: no link. */
   supportHref: string | null;
   /** The server's voiceChoice (the account's, or the resumed agent's own); null = no picker. */
@@ -82,6 +83,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
 
   const ports = t("account.wizard.details.ports", { first: String(allowedPorts[0]), second: String(allowedPorts[1] ?? allowedPorts[0]) });
   const index = WIZARD_STEPS.indexOf(w.step);
+  const testDone = wizardTestDone(w);
   const stepTitle = (s: WizardStep) => t(`account.wizard.steps.${s}`);
 
   const err = (field: DetailsProblem["field"]) => {
@@ -272,11 +274,18 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     const proposeLine = n.offerState === "loading" ? t("account.wizard.number.loading") : n.offerState === "none" ? t("account.wizard.number.none") : n.proposeError ? t(`account.wizard.number.propose.${n.proposeError}`) : "";
     const claimLine = n.claiming ? t("account.wizard.number.taking") : n.claimError ? t(`account.wizard.number.claim.${n.claimError}`) : "";
     const canClaim = numbersOpen && !n.blocked && n.offerState === "ready" && !!n.offer;
+    const countryLine = numberCountryLine(locale);
     const canPropose = numbersOpen && !n.blocked && n.proposeError !== "numbers_off" && n.proposeError !== "write_off";
     return (
       <>
         {resume ? <p className="vx-note vx-account__readonly">{t("account.wizard.number.resumed")}</p> : null}
         <p className="vx-wizard__intro">{t("account.wizard.number.intro")}</p>
+        {numbersOpen && countryLine ? (
+          // Where the number comes from, said BEFORE the purchase (the configured countries).
+          <p className="vx-wizard__intro" data-number-country>
+            {t(countryLine.key, countryLine.values)}
+          </p>
+        ) : null}
         {!numbersOpen ? (
           <p className="vx-note vx-account__readonly" data-numbers="off">
             {t("account.wizard.number.off")}
@@ -336,16 +345,26 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     <div className="vx-editor vx-wizard" data-step={w.step}>
       <nav aria-label={t("account.wizard.stepsLabel")}>
         <ol className="vx-wizard__steps">
-          {WIZARD_STEPS.map((s, i) => (
-            <li key={s} aria-current={i === index ? "step" : undefined} data-done={i < index ? "" : undefined}>
-              {/* A done step: the check glyph (success = ultramarine + a check, never green). */}
-              <span className="vx-wizard__k" aria-hidden="true">
-                {i < index ? "✓" : i + 1}
-              </span>
-              <span>{stepTitle(s)}</span>
-              {i === index ? <span className="vx-sr"> ({t("account.wizard.stepCurrent")})</span> : i < index ? <span className="vx-sr"> ({t("account.wizard.stepDone")})</span> : null}
-            </li>
-          ))}
+          {WIZARD_STEPS.map((s, i) => {
+            // A step behind is done, EXCEPT "Testez" without a pass the server
+            // stored for this agent (skipped, never run, failed): never a false check.
+            const behind = i < index;
+            const done = behind && (s !== "test" || testDone);
+            const pending = behind && !done;
+            return (
+              <li key={s} aria-current={i === index ? "step" : undefined} data-done={done ? "" : undefined} data-pending={pending ? "" : undefined}>
+                {/* A done step: the check glyph (success = ultramarine + a check, never green). */}
+                <span className="vx-wizard__k" aria-hidden="true">
+                  {done ? "✓" : i + 1}
+                </span>
+                <span>
+                  {stepTitle(s)}
+                  {pending ? ` (${t("account.wizard.stepNotDone")})` : null}
+                </span>
+                {i === index ? <span className="vx-sr"> ({t("account.wizard.stepCurrent")})</span> : done ? <span className="vx-sr"> ({t("account.wizard.stepDone")})</span> : null}
+              </li>
+            );
+          })}
         </ol>
       </nav>
       <h2 className="vx-account__title" ref={heading} tabIndex={-1}>
