@@ -1114,7 +1114,8 @@
         "seePlan": "See your plan",
         "offerTitle": "The plan to activate",
         "offer": "Plan",
-        "totalToday": "Total today"
+        "totalToday": "Total today",
+        "lede": "The plan you can activate and what it includes."
       },
       "zone": {
         "shown": "Times shown in:"

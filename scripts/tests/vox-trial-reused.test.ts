@@ -1,7 +1,7 @@
 // #562 (one trial per verified e-mail): a returning e-mail's account is
 // created directly in the ended-trial state (trial_paused, trial_ends_at =
-// now). Until #562 lands, trialReused is an OPTIONAL seam on VoxAccountData /
-// VoxBillingData (TODO tamaraVlad #562), read strictly === true.
+// now). VoxAccountData / VoxBillingData carry #562's trialReused (its
+// loadTrialReused dep, fail-open false), read strictly === true.
 //   1. reused → « Votre essai a déjà été utilisé avec cette adresse. » + « Voir
 //      votre offre » (→ /{locale}/compte/facturation) on the agents page and the
 //      wizard (start page AND trial-limit page); no "pendant l'essai" line, no
@@ -142,12 +142,12 @@ async function main() {
   for (const v of [{ trialReused: false }, {}, null, undefined, { trialReused: "true" as unknown as boolean }, { trialReused: 1 as unknown as boolean }]) {
     assert.equal(voxTrialReused(v), false, `${JSON.stringify(v)} → not reused`);
   }
-  assert.equal((await loadVoxAccount("fr", accountDeps("absent", []))).trialReused, undefined, "no reader → no field");
+  assert.equal((await loadVoxAccount("fr", accountDeps("absent", []))).trialReused, false, "no reader → false");
   assert.equal((await loadVoxAccount("fr", accountDeps("error", []))).trialReused, false, "a read error → false (fail-open)");
   assert.equal((await loadVoxAccount("fr", accountDeps(true, []))).trialReused, true);
   assert.equal((await loadVoxBilling("fr", billingDeps(true, []))).trialReused, true, "the billing data carries it");
-  assert.equal((await loadVoxBilling("fr", billingDeps("absent", []))).trialReused, undefined);
-  console.log("  ✓ seam: optional, read strictly === true, fail-open");
+  assert.equal((await loadVoxBilling("fr", billingDeps("absent", []))).trialReused, false, "no reader → false (billing)");
+  console.log("  ✓ trialReused: read strictly === true, absent / read error → false");
 
   for (const l of VOX_LOCALES) {
     const V = VOX_MESSAGES[l].Vox;
@@ -196,12 +196,17 @@ async function main() {
       assert.ok(tx.includes(`${A.billing.included.extra} ${A.billing.included.extraHint} ${voxT(l)("account.billing.included.perMonth", { price: money(P.extra) }).replace(/[  ]/g, " ")}`), `${l} billing: the extra agent's price`);
       assert.ok(tx.includes(`${A.trialReused.totalToday} ${money(0)}`), `${l} billing: « ${A.trialReused.totalToday} ${money(0)} »`);
       assert.ok(tx.includes(V.activate.text), `${l} billing: « ${V.activate.text} »`);
+      // #557's trial wording never reaches a reused account (it has no trial): its own lede instead.
+      assert.ok(tx.includes(A.trialReused.lede), `${l} billing: the reused lede « ${A.trialReused.lede} »`);
+      for (const w of [A.billing.ledeTrial, A.billing.lede, A.billing.agents.labelTrial, A.billing.agents.includedTrial, A.billing.included.trialTitle, A.billing.included.afterTrial]) {
+        assert.ok(!tx.includes(w), `${l} billing: no « ${w} »`);
+      }
       for (const w of [A.billing.agents.included, A.billing.agents.total, A.billing.plan.active, A.billing.plan.activeUntil, A.billing.included.subscription, A.billing.usage.title, V.pricing.minutes]) {
         assert.ok(!new RegExp(`(^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(tx), `${l} billing: no « ${w} » (nothing billed or active)`);
       }
       assert.ok(!tx.includes(V.pricing.minutesShared.split(" {")[0].replace("{minutes}", String(P.minutes))), `${l} billing: no monthly usage rule`);
       assert.doesNotMatch(html, /data-usage|data-agent-prices|data-overage/, `${l} billing: no usage, no per-agent total`);
-      assert.ok(!new RegExp(`${A.billing.agents.total}`).test(tx) && !tx.includes(money(P.base) + " " + A.billing.agents.trialCaption), `${l} billing: no « Total 49 € »`);
+      assert.ok(!new RegExp(`${A.billing.agents.total}`).test(tx), `${l} billing: no « Total 49 € »`);
       assert.doesNotMatch(html, /data-number-released/, `${l} billing: no released notice`);
       assert.ok(!/libéré|released/i.test(text(html)), `${l} billing: no « libéré » / released wording`);
     };
@@ -229,6 +234,9 @@ async function main() {
     checkReusedWithLink(wizLimit, "wizard limit page");
     assert.match(wizLimit, /data-wizard="cant_add"/);
     assert.doesNotMatch(wizLimit, /data-add="trial"/, `${l} wizard limit: no trial line`);
+    // #557's ways out stay: back to its agent; the offer link once (the reused line carries it).
+    assert.match(wizLimit, /data-limit-resume/, `${l} wizard limit: « ${A.agents.resumeYours} » stays`);
+    assert.equal(wizLimit.split(`href="${BILLING}"`).length - 1, 1, `${l} wizard limit: one link to the offer`);
     console.log(`  ✓ ${l}: reused → the sentence + « ${SEE} » on agents and the wizard, no trial wording`);
 
     // ── 2. Reused: billing ───────────────────────────────────────────────────
@@ -280,6 +288,9 @@ async function main() {
     const billingFalse = await billing(false, ONE());
     assert.ok(text(billingFalse).includes(A.billing.plan.trialOver), `${l}: not reused → « ${A.billing.plan.trialOver} » stays`);
     assert.match(billingFalse, /data-trial-stops/, `${l}: not reused → the trial stops stay`);
+    assert.ok(text(billingFalse).includes(A.billing.ledeTrial), `${l}: not reused → the trial lede stays`);
+    // Mutant: the trial lede shown for a reused account.
+    assert.throws(() => checkReusedBilling(billingReused.replace(A.trialReused.lede.replace(/'/g, "&#x27;"), A.billing.ledeTrial.replace(/'/g, "&#x27;"))), assert.AssertionError, `${l}: mutant "trial lede when reused" is caught`);
     console.log(`  ✓ ${l}: false / absent / read error → every page unchanged`);
 
     // ── 4. Mutants ───────────────────────────────────────────────────────────

@@ -67,11 +67,10 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
               <p className="vx-note vx-account__readonly" data-readonly>
                 {t("account.agents.readOnly")}
               </p>
-            ) : reused && w.add.kind === "trial" ? (
-              <TrialReusedLine t={t} locale={l} />
             ) : (
               <>
-                <AddLine add={w.add} locale={l} t={t} />
+                {/* #562: a reused account at the trial cap: its sentence + « Voir votre offre », never "pendant l'essai". */}
+                {reused && w.add.kind === "trial" ? <TrialReusedLine t={t} locale={l} /> : <AddLine add={w.add} locale={l} t={t} />}
                 {/* Never a dead end: at the trial limit, back to the agent and to the offer;
                     at the paid maximum, the offer (the back link is the list). */}
                 {w.add.kind === "trial" || w.add.kind === "max" ? (
@@ -81,7 +80,8 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
                         {t("account.agents.resumeYours")}
                       </Button>
                     ) : null}
-                    <TextLink href={voxHref(l, "billing")}>{t("account.agents.seePlan")}</TextLink>
+                    {/* The reused line already carries « Voir votre offre ». */}
+                    {reused && w.add.kind === "trial" ? null : <TextLink href={voxHref(l, "billing")}>{t("account.agents.seePlan")}</TextLink>}
                   </div>
                 ) : null}
               </>
