@@ -22,7 +22,7 @@ import { loadVoxWizard } from "./wizard-source";
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, isAdmin, timeZone, numberReleasedAtPause } = await loadVoxAccount(l, deps);
+  const { view, isAdmin, timeZone, numberReleasedAtPause, trialPaused } = await loadVoxAccount(l, deps);
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
   const numbersOpen = connectorNumbersProvider(connectorNumbersMode(deps.env), isAdmin) !== null;
@@ -32,7 +32,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
       <AccountNav locale={l} current="agents" />
       <div className="vx-wrap vx-account__wrap">
         {/* VP 04/12: where a paused account lands; strictly true. */}
-        <AgentList view={view} locale={l} timeZone={timeZone} numbersOpen={numbersOpen} numberReleased={numberReleasedAtPause === true} />
+        <AgentList view={view} locale={l} timeZone={timeZone} numbersOpen={numbersOpen} numberReleased={numberReleasedAtPause === true} paused={trialPaused === true} />
       </div>
     </>
   );
@@ -65,7 +65,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
               </p>
             ) : (
               <>
-                <AddLine add={w.add} locale={l} t={t} />
+                <AddLine add={w.add} locale={l} t={t} paused={w.paused === true} planLink={false} />
                 {/* Never a dead end: at the trial limit, back to the agent and to the offer;
                     at the paid maximum, the offer (the back link is the list). */}
                 {w.add.kind === "trial" || w.add.kind === "max" ? (

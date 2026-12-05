@@ -46,6 +46,12 @@ export type VoxAccountDeps = {
   loadNumberReleasedAtPause?: (userId: string) => Promise<boolean>;
   /** F4: the account's display zone (lib/display-timezone-load.ts loadDisplayTimeZone, "vox"). Absent → the vox site default. */
   loadTimeZone?: (userId: string) => Promise<string>;
+  /**
+   * VP 05/12: the account's trial is over (users.subscription_status
+   * "trial_paused"): the add line then says adding is part of the plan, not
+   * « pendant l'essai ». ONE primary-key read of that column. Absent → false.
+   */
+  loadTrialPaused?: (userId: string) => Promise<boolean>;
   env: Env;
 };
 
@@ -71,6 +77,11 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
     },
     loadNumberReleasedAtPause: numberReleasedAtPause,
     loadTimeZone: (userId) => loadVoxDisplayZone(userId),
+    loadTrialPaused: async (userId) => {
+      const [{ db }, { users }, { eq }] = await Promise.all([import("@/lib/db"), import("@/lib/db/schema"), import("drizzle-orm")]);
+      const [u] = await db.select({ subscriptionStatus: users.subscriptionStatus }).from(users).where(eq(users.id, userId)).limit(1);
+      return u?.subscriptionStatus === "trial_paused";
+    },
     env: process.env,
   };
 }
@@ -105,7 +116,19 @@ export type VoxAccountData = {
   numberReleasedAtPause: boolean;
   /** F4: the zone every date and time of the page is shown in. */
   timeZone: string;
+  /** VP 05/12: in the trial gate (page.limits.inTrial) AND trial_paused. false otherwise and on a read error. */
+  trialPaused: boolean;
 };
+
+/** Fail-open: no loader, a rejection or a throw → false. */
+async function trialPausedOf(userId: string, deps: Pick<VoxAccountDeps, "loadTrialPaused">): Promise<boolean> {
+  if (!deps.loadTrialPaused) return false;
+  try {
+    return (await deps.loadTrialPaused(userId)) === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Asked only while the sign-up trial gate applies (page.limits.inTrial:
@@ -135,9 +158,11 @@ export async function voxAccountTimeZone(userId: string, deps: Pick<VoxAccountDe
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin, timeZone] = await Promise.all([deps.loadPage(userId), deps.isAdmin(), voxAccountTimeZone(userId, deps)]);
+  // The paused read runs with the page's other reads; it counts only in the trial gate.
+  const [page, isAdmin, timeZone, paused] = await Promise.all([deps.loadPage(userId), deps.isAdmin(), voxAccountTimeZone(userId, deps), trialPausedOf(userId, deps)]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
   const numberReleasedAtPause = await releasedAtPause(userId, page, deps);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), timeZone, numberReleasedAtPause };
+  const trialPaused = page.limits.inTrial && paused;
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), timeZone, numberReleasedAtPause, trialPaused };
 }

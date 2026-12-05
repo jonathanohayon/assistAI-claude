@@ -34,7 +34,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
+import { loadVoxAccount, type VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
 import { renderAgentsPage, renderWizardPage } from "../../app/vox-site/[locale]/compte/render";
 import { voxWizardView } from "../../app/vox-site/[locale]/compte/wizard-source";
 import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
@@ -133,6 +133,7 @@ const DRY = { ...WRITE_ON, CONNECTOR_NUMBERS: "dry" };
 const wrap = (locale: VoxLocale, node: ReactNode) =>
   renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))));
 const wizardPage = async (l: VoxLocale, d: VoxAccountDeps, agent: string | null = null) => wrap(l, await renderWizardPage(l, d, agent));
+const agentsPage = async (l: VoxLocale, d: VoxAccountDeps) => wrap(l, await renderAgentsPage(l, d));
 async function thrown(fn: () => Promise<unknown>): Promise<string> {
   try {
     await fn();
@@ -259,6 +260,57 @@ async function main() {
   assert.match(await thrown(() => renderWizardPage("fr", deps(pageOf([]), DRY), null)), /NEXT_HTTP_ERROR_FALLBACK;404/, "reception site → 404");
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   console.log("  ✓ page: read-only / can't add → zero controls; open → three steps; resume → step 3");
+
+  // ── VP 05/12: the trial's add line (running vs paused), on Mes agents and the wizard's limit page ──
+  {
+    const RUNNING = { fr: "1 agent pendant l&#x27;essai. L&#x27;ajout d&#x27;agents fait partie de l&#x27;offre.", en: "1 agent during the trial. Adding agents is part of the plan." } as const;
+    const PAUSED = { fr: "L&#x27;ajout d&#x27;agents fait partie de l&#x27;offre.", en: "Adding agents is part of the plan." } as const;
+    const SEE = { fr: "Voir votre offre", en: "See your plan" } as const;
+    const trialFull = pageOf([conn()], { ok: false, reason: "trial_limit", price: { monthly: 23, currency: "EUR" } }, true);
+    const withPaused = (page: ConnectorsPageView, loader?: VoxAccountDeps["loadTrialPaused"]) => ({ ...deps(page, WRITE_ON), ...(loader ? { loadTrialPaused: loader } : {}) });
+    const addLine = (html: string) => html.split('data-add="trial"')[1]?.split("</div>")[0] ?? "";
+    let asked = 0;
+    const yes = async () => (asked++, true);
+    for (const l of VOX_LOCALES) {
+      setRequestHeaders({ [SITE_HEADER]: "vox" });
+      const link = `<a class="vx-lnk" href="/${l}/compte/facturation">${SEE[l]}</a>`;
+      // Running trial (false / absent / a read error → false): the running sentence + the link, no « Activez ».
+      for (const [why, loader] of [
+        ["false", async () => false],
+        ["absent", undefined],
+        ["read error", async () => Promise.reject(new Error("mock read error"))],
+      ] as const) {
+        const html = await agentsPage(l, withPaused(trialFull, loader));
+        const line = addLine(html);
+        assert.ok(line.includes(`<p class="vx-note">${RUNNING[l]}</p>`), `${l} ${why}: the running sentence: ${line}`);
+        assert.ok(line.includes(`data-see-plan="true">${link}`), `${l} ${why}: « ${SEE[l]} » → facturation`);
+        assert.ok(!line.includes('data-paused="true"'), `${l} ${why}: not paused`);
+        assert.doesNotMatch(html, /Activez|Activate your plan/, `${l} ${why}: no « Activez »`);
+      }
+      // Paused: its own sentence + the link; never « pendant l'essai », never « Activez ».
+      const paused = await agentsPage(l, withPaused(trialFull, async () => true));
+      const pLine = addLine(paused);
+      assert.ok(pLine.includes(`<p class="vx-note">${PAUSED[l]}</p>`) && pLine.includes(`data-see-plan="true">${link}`), `${l}: paused → its sentence + the link: ${pLine}`);
+      assert.doesNotMatch(pLine, /pendant l|during the trial/, `${l}: paused → never « pendant l'essai »`);
+      assert.doesNotMatch(paused, /Activez|Activate your plan/, `${l}: paused → no « Activez »`);
+      // The wizard's limit page: the same sentence; its one « Voir votre offre » is the limit page's own.
+      for (const [loader, want] of [[async () => false, RUNNING[l]], [async () => true, PAUSED[l]]] as const) {
+        const w = await wizardPage(l, withPaused(trialFull, loader));
+        assert.ok(addLine(w).includes(`<p class="vx-note">${want}</p>`), `${l}: the wizard's limit page says « ${want} »`);
+        assert.equal((w.match(new RegExp(`>${SEE[l]}</a>`, "g")) ?? []).length, 1, `${l}: one « ${SEE[l]} » on the limit page`);
+        assert.doesNotMatch(w, /Activez|Activate your plan/, `${l}: the limit page: no « Activez »`);
+      }
+    }
+    // Asked with the page's reads; it counts only in the trial gate (an active account is never "paused").
+    asked = 0;
+    const active = await loadVoxAccount("fr", withPaused(pageOf([conn()]), yes));
+    assert.equal(active.trialPaused, false, "an active account is never paused");
+    assert.equal(asked, 1, "ONE read of the users row per page load");
+    assert.equal((await loadVoxAccount("fr", withPaused(trialFull, yes))).trialPaused, true, "trial_paused in the trial gate → true");
+    assert.equal((await loadVoxAccount("fr", withPaused(trialFull, () => { throw new Error("sync throw"); }))).trialPaused, false, "a thrown read → false");
+    assert.equal((await loadVoxAccount("fr", withPaused(trialFull, async () => Promise.reject(new Error("db down"))))).trialPaused, false, "a rejected read → false (fail-open)");
+  }
+  console.log("  ✓ trial add line: running → « N agent pendant l'essai. L'ajout… » + Voir votre offre; paused → « L'ajout… » + the link; never « Activez »; fail-open");
 
   // ── 2. Switches on the server only ──────────────────────────────────────
   const view = voxAgentsView(pageOf([]), { write: true });

@@ -86,7 +86,27 @@ function priceLine(add: Extract<VoxAddView, { kind: "add" }>, locale: VoxLocale,
 }
 
 /** `button` false: the empty state already carries the add button (next to which this price line sits). */
-export function AddLine({ add, locale, t, button = true }: { add: VoxAddView; locale: VoxLocale; t: T; button?: boolean }) {
+/**
+ * `paused` (VP 05/12): the trial is over (trial_paused): « L'ajout d'agents fait
+ * partie de l'offre. », never « pendant l'essai ». A trial line (running or
+ * paused) carries « Voir votre offre » → facturation, never « Activez »;
+ * `planLink` false where the page already shows that link (the wizard's limit page).
+ */
+export function AddLine({
+  add,
+  locale,
+  t,
+  button = true,
+  paused = false,
+  planLink = true,
+}: {
+  add: VoxAddView;
+  locale: VoxLocale;
+  t: T;
+  button?: boolean;
+  paused?: boolean;
+  planLink?: boolean;
+}) {
   switch (add.kind) {
     case "add":
       // The price line only ever shows WITH a working add control.
@@ -101,7 +121,16 @@ export function AddLine({ add, locale, t, button = true }: { add: VoxAddView; lo
         </div>
       );
     case "trial":
-      return <p className="vx-note vx-account__add" data-add="trial">{t("account.agents.trial", { max: add.max })}</p>;
+      return (
+        <div className="vx-account__add" data-add="trial" data-paused={paused ? "true" : undefined}>
+          <p className="vx-note">{paused ? t("account.agents.trialPaused") : t("account.agents.trial", { max: add.max })}</p>
+          {planLink ? (
+            <p className="vx-note" data-see-plan>
+              <TextLink href={voxHref(locale, "billing")}>{t("account.agents.seePlan")}</TextLink>
+            </p>
+          ) : null}
+        </div>
+      );
     case "max":
       return <p className="vx-note vx-account__add" data-add="max">{t("account.agents.max", { max: add.max })}</p>;
     case "soon":
@@ -132,6 +161,7 @@ export function AgentList({
   timeZone,
   numbersOpen = true,
   numberReleased = false,
+  paused = false,
 }: {
   view: VoxAgentsView;
   locale: VoxLocale;
@@ -140,6 +170,8 @@ export function AgentList({
   numbersOpen?: boolean;
   /** VP 04/12: the paused trial's number was released (the server's numberReleasedAtPause === true). */
   numberReleased?: boolean;
+  /** VP 05/12: the trial is over (the server's trialPaused): the add line says adding is part of the plan. */
+  paused?: boolean;
 }) {
   const t = voxT(locale);
   return (
@@ -167,7 +199,7 @@ export function AgentList({
                 ) : null}
                 <TextLink href={voxHref(locale, "help")}>{t("account.agents.empty.help")}</TextLink>
               </div>
-              <AddLine add={view.add} locale={locale} t={t} button={false} />
+              <AddLine add={view.add} locale={locale} t={t} button={false} paused={paused} />
             </>
           }
         >
@@ -182,7 +214,7 @@ export function AgentList({
       )}
       {/* F4: the zone named ONCE for the list, when a card shows a time. */}
       {view.kind !== "empty" && view.agents.some((a) => a.lastCallAt) ? <ZoneLine zone={timeZone} t={t} /> : null}
-      {view.kind === "empty" ? null : <AddLine add={view.add} locale={locale} t={t} />}
+      {view.kind === "empty" ? null : <AddLine add={view.add} locale={locale} t={t} paused={paused} />}
     </div>
   );
 }
