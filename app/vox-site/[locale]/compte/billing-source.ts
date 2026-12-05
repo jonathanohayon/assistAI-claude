@@ -247,6 +247,8 @@ export type VoxBillingData = {
   firstConnectorId: string | null;
   /** The agents this account may have NOW: maxConnectors(account, catalogue limits); null when the row could not be read. */
   agentLimit: number | null;
+  /** The agents a PAID account may have (maxConnectors outside the trial); null when the row could not be read. */
+  agentLimitAfterTrial: number | null;
   /** The sign-up trial gate applies (connectorsInTrial: trialing / paused, non-admin, the site's rule). */
   trialGate: boolean;
   /** The period's usage (the connect entry of usageByProduct), null when the server has none. */
@@ -275,7 +277,8 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
   const paused = row.subscriptionStatus === "trial_paused";
   const [seconds, pricing, payments, rows, limits, usage, numberReleasedAtPause] = await Promise.all([
     inTrial ? deps.trialSecondsUsed(shared.userId) : 0,
-    deps.loadPricing(),
+    // A catalogue read that fails is "prices unavailable", never a broken page (the default loader already returns null).
+    deps.loadPricing().catch(() => null),
     deps.loadPayments(shared.userId),
     deps.loadConnectorRows(shared.userId),
     deps.loadConnectorLimits(),
@@ -294,6 +297,8 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     payments,
     firstConnectorId: firstConnectorId(rows),
     agentLimit: limits ? maxConnectors(who, limits) : null,
+    // The paid plan's limit (the same rule, outside the trial): the « Après l'essai » rows.
+    agentLimitAfterTrial: limits ? maxConnectors({ ...who, subscriptionStatus: "active" }, limits) : null,
     trialGate: connectorsInTrial(who),
     usage: voxUsage(usage),
     supportEmail: deps.supportEmail === undefined ? VOX_SUPPORT_EMAIL : deps.supportEmail,

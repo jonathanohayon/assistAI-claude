@@ -232,8 +232,12 @@ function voxCode(): { file: string; src: string }[] {
       else if (/\.(ts|tsx|json|css)$/.test(name)) out.push({ file: path.relative(ROOT, f), src: strip(readFileSync(f, "utf8")) });
     }
   };
-  for (const d of ["components/vox", "app/vox-site", "messages/vox"]) walk(path.join(ROOT, d));
-  for (const f of ["lib/auth/signup-code-client.ts"]) out.push({ file: f, src: strip(readFileSync(path.join(ROOT, f), "utf8")) });
+  // Whole trees, so a NEW vox file is scanned with no list to update; plus the
+  // client modules vox pages run (the connector wizard / editor) and every
+  // lib/vox-*.ts, found by name.
+  for (const d of ["components/vox", "app/vox-site", "messages/vox", "lib/connectors/client"]) walk(path.join(ROOT, d));
+  const voxLib = readdirSync(path.join(ROOT, "lib")).filter((n) => /^vox-.*\.tsx?$/.test(n)).map((n) => `lib/${n}`);
+  for (const f of ["lib/auth/signup-code-client.ts", ...voxLib]) out.push({ file: f, src: strip(readFileSync(path.join(ROOT, f), "utf8")) });
   return out;
 }
 const IANA = /\b(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/[A-Za-z][A-Za-z0-9_+-]*/;
@@ -429,6 +433,10 @@ async function main() {
   // ── 5. source ────────────────────────────────────────────────────────────
   const files = voxCode();
   assert.ok(files.some((f) => f.file === "components/vox/AgentList.tsx") && files.some((f) => f.file.startsWith("messages/vox/")), "the scan sees vox code and copy");
+  assert.ok(files.some((f) => f.file === "components/vox/vox-date.ts"), "the scan sees the shared vox date formatter");
+  assert.ok(files.some((f) => f.file.startsWith("lib/connectors/client/")) && files.some((f) => f.file === "lib/vox-headers.ts"), "the scan sees the vox client modules and lib/vox-*.ts");
+  // A literal in a file the scan has never seen (a NEW vox file) is an offender too.
+  assert.deepEqual(literalOffenders([...files, { file: "components/vox/new-file.ts", src: 'export const Z = "Asia/Tokyo";' }]), ["components/vox/new-file.ts: Asia/Tokyo"], "a new vox file's literal is caught");
   assert.deepEqual(literalOffenders(files), [], "no IANA zone literal in vox code (lib/display-timezone.ts holds the default)");
   assert.deepEqual(clientLoaderOffenders(files), [], "no client file reaches the DB loader");
   console.log("  ✓ 5. source: no IANA literal in vox code; the loader in server files only");
