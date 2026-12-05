@@ -530,6 +530,9 @@ async function main() {
   assert.equal(asked, 1, "the loader is asked only for a paused account");
   assert.equal(await released(PAUSED, async () => Promise.reject(new Error("mock read error"))), false, "a read error → false (fail-open)");
   assert.equal(await released(PAUSED), false, "no loader → false");
+  // ONE read per billing page: the shared account data carries the page's own value.
+  const both = await loadVoxBilling("fr", { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true });
+  assert.deepEqual([both.numberReleasedAtPause, both.account.numberReleasedAtPause], [true, true], "the account data agrees with the page");
   console.log("  ✓ numberReleasedAtPause: paused + released only; fail-open");
   console.log("vox-billing: all passed");
 }
