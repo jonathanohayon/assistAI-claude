@@ -25,15 +25,20 @@ import { NumberCopy } from "./NumberCopy";
 import { NumberReleasedNotice } from "./NumberReleasedNotice";
 import { Pill } from "./Pill";
 import { voxAgentHref, voxHref, voxResumeHref } from "./routes";
+import { ZoneLine } from "./ZoneLine";
 
 type T = ReturnType<typeof voxT>;
 
-/** A date as the account pages write it (the server's locale and the site's zone). */
-export function voxDate(iso: string, locale: VoxLocale): string {
+/**
+ * A date and time as the account pages write it: the page's locale, in the
+ * ACCOUNT's display zone (F4: the server's loadDisplayTimeZone, passed down;
+ * this file holds no zone of its own).
+ */
+export function voxDate(iso: string, locale: VoxLocale, timeZone: string): string {
   return new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "Europe/Paris",
+    timeZone,
   }).format(new Date(iso));
 }
 
@@ -41,7 +46,7 @@ export function agentName(a: Pick<VoxAgent, "name">, t: T): string {
   return a.name.trim() === "" ? t("account.agents.defaultName") : a.name;
 }
 
-function AgentCard({ agent, locale, t, numberReleased }: { agent: VoxAgent; locale: VoxLocale; t: T; numberReleased: boolean }) {
+function AgentCard({ agent, locale, timeZone, t, numberReleased }: { agent: VoxAgent; locale: VoxLocale; timeZone: string; t: T; numberReleased: boolean }) {
   const name = agentName(agent, t);
   // VP 04/12: the paused trial released this card's number (detached first, so
   // numberLine "none"). « En pause », « Numéro libéré », one way on: the offer.
@@ -69,7 +74,7 @@ function AgentCard({ agent, locale, t, numberReleased }: { agent: VoxAgent; loca
       )}
       <p className="vx-agent__sub">{t(`roles.${agent.mode}`)}</p>
       <p className="vx-agent__sub">
-        {agent.lastCallAt ? t("account.agents.lastCall", { when: voxDate(agent.lastCallAt, locale) }) : t("account.agents.noCall")}
+        {agent.lastCallAt ? t("account.agents.lastCall", { when: voxDate(agent.lastCallAt, locale, timeZone) }) : t("account.agents.noCall")}
       </p>
       {released ? (
         <p className="vx-agent__open" data-see-plan>
@@ -132,11 +137,14 @@ function emptyBody(view: VoxAgentsView, numbersOpen: boolean, t: T): string {
 export function AgentList({
   view,
   locale,
+  timeZone,
   numbersOpen = true,
   numberReleased = false,
 }: {
   view: VoxAgentsView;
   locale: VoxLocale;
+  /** F4: the account's display zone (the server's), for every time on the list. */
+  timeZone: string;
   numbersOpen?: boolean;
   /** VP 04/12: the paused trial's number was released (the server's numberReleasedAtPause === true). */
   numberReleased?: boolean;
@@ -176,10 +184,12 @@ export function AgentList({
       ) : (
         <ul className="vx-agents" aria-label={t("account.agents.listLabel")}>
           {view.agents.map((a) => (
-            <AgentCard key={a.id} agent={a} locale={locale} t={t} numberReleased={numberReleased} />
+            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} />
           ))}
         </ul>
       )}
+      {/* F4: the zone named ONCE for the list, when a card shows a time. */}
+      {view.kind !== "empty" && view.agents.some((a) => a.lastCallAt) ? <ZoneLine zone={timeZone} t={t} /> : null}
       {view.kind === "empty" ? null : <AddLine add={view.add} locale={locale} t={t} />}
     </div>
   );

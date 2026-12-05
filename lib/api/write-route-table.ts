@@ -77,6 +77,7 @@ export const GATED: readonly GatedRoute[] = [
   { path: "/api/dashboard/tile-toggles", methods: ["POST"], gate: "resolveTargetUserId", writes: "saves dashboard tile switches" },
   // ── Account ──
   { path: "/api/dashboard/account", methods: ["PUT"], gate: "resolveTargetUserId", writes: "saves account settings" },
+  { path: "/api/account/time-zone", methods: ["PATCH"], gate: "requireSession", writes: "saves the vox account's display time zone (users.time_zone)" },
   { path: "/api/dashboard/set-password", methods: ["POST"], gate: "requireSession", writes: "sets the account password" },
   { path: "/api/dashboard/delete-account", methods: ["POST"], gate: "requireSession", writes: "deletes the account (an unverified row is reused by a new sign-up; an account can't be deleted before verification, by design)" },
   { path: "/api/dashboard/sync-now", methods: ["POST"], gate: "requireSession", writes: "re-syncs the account's agent to the worker" },

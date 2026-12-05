@@ -19,7 +19,7 @@ const GOOD_SETUP = "S".repeat(43);
 
 function world(site: Site = "reception", locale = "fr") {
   const ledgers = new Map<string, RateLimitLedger>();
-  const calls = { activate: [] as unknown[], sessions: [] as string[], hashes: 0 };
+  const calls = { activate: [] as unknown[], timeZones: [] as unknown[], sessions: [] as string[], hashes: 0 };
   const deps: SetPasswordDeps = {
     consume: async ({ bucket, accountId, windowMs, perAccount, global }) => {
       const { result, next } = decideRateLimit(ledgers.get(bucket) ?? {}, accountId, 1_000_000, { windowMs, perAccount, global });
@@ -28,8 +28,9 @@ function world(site: Site = "reception", locale = "fr") {
     },
     site: async () => site,
     hashPassword: async (p) => (calls.hashes++, `hash:${p}`),
-    activate: async (setup, s, hash) => {
+    activate: async (setup, s, hash, timeZone) => {
       calls.activate.push([setup, s, hash]);
+      calls.timeZones.push(timeZone);
       return setup === GOOD_SETUP ? { id: "u-1", locale } : null;
     },
     startSession: async (id) => (calls.sessions.push(id), true),
@@ -56,6 +57,15 @@ async function main() {
     assert.deepEqual(w.calls.activate, [[GOOD_SETUP, site, "hash:mock-new-pass-1"]], "the request's site, never the body's");
     assert.deepEqual(w.calls.sessions, ["u-1"]);
     assert.equal(signupNextPath(site, locale), next);
+  }
+  // F4: the body's raw timeZone reaches activate as is (the vox-only store
+  // and the invalid → NULL rule are in activateWithSetup, DB-tested in
+  // display-timezone-db); an invalid one never refuses the step.
+  for (const timeZone of ["America/New_York", "Mars/Base", 7, undefined]) {
+    const w = world("vox", "fr");
+    const r = await call(w, { setup: GOOD_SETUP, password: "mock-new-pass-1", timeZone });
+    assert.equal(r.status, 200, String(timeZone));
+    assert.deepEqual(w.calls.timeZones, [timeZone]);
   }
   // A body carrying a site changes nothing.
   {

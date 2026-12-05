@@ -4,6 +4,8 @@ import { AccountNav } from "@/components/vox/AccountNav";
 import { AccountSettings } from "@/components/vox/AccountSettings";
 import { voxT } from "@/components/vox/i18n";
 import { PageHead } from "@/components/vox/Section";
+import { canonicalTimeZone } from "@/lib/account-timezone";
+import { displayTimeZone, SITE_DEFAULT_TIME_ZONE } from "@/lib/display-timezone";
 
 import { requireVox } from "../guard";
 import { loadVoxSettings, type VoxSettingsDeps } from "./settings-source";
@@ -12,12 +14,21 @@ export async function renderSettingsPage(locale: string, deps: VoxSettingsDeps) 
   const l = await requireVox(locale);
   const t = voxT(l);
   const profile = await loadVoxSettings(l, deps);
+  // F4: the stored zone only when it is a valid one (an unreadable value reads
+  // « par défaut », as every page then uses the default), the effective one
+  // (lib/display-timezone.ts), and the site default for « Par défaut du site ».
+  const stored = canonicalTimeZone(profile.timeZone ?? null);
+  const timeZone = {
+    stored,
+    effective: displayTimeZone({ timeZone: stored, site: "vox" }),
+    siteDefault: SITE_DEFAULT_TIME_ZONE.vox,
+  };
   return (
     <>
       <PageHead label={t("account.rail")} title={t("account.settings.h1")} lede={t("account.settings.lede")} />
       <AccountNav locale={l} current="settings" />
       <div className="vx-wrap vx-account__wrap">
-        <AccountSettings locale={l} profile={profile} />
+        <AccountSettings locale={l} profile={profile} timeZone={timeZone} />
       </div>
     </>
   );

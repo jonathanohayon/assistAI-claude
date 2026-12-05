@@ -31,7 +31,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { voxAccess, type VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
+import { loadVoxAccount, voxAccess, type VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
 import { renderAgentPage, renderAgentsPage } from "../../app/vox-site/[locale]/compte/render";
 import { AgentEditor } from "../../components/vox/AgentEditor";
 import { AgentList } from "../../components/vox/AgentList";
@@ -673,6 +673,38 @@ async function main() {
       assert.match(readFileSync(path.join(__dirname, "../..", f), "utf8"), /<NumberReleasedNotice t=\{t\} \/>/, `${f}: the one notice component`);
     }
     console.log("  ✓ released number: the notice + « Numéro libéré » only when true; a released card never shows a number (FR + EN)");
+  }
+  // ── VP 04/12: numberReleasedAtPause on /compte/agents (a paused account lands here) ──
+  {
+    const trialPage = (cs: ConnectorView[]): ConnectorsPageView => ({ ...pageOf(cs), limits: { max: 1, used: cs.length, inTrial: true } });
+    let asked = 0;
+    const flagOf = async (page: ConnectorsPageView, loader?: (id: string) => Promise<boolean>) => {
+      asked = 0;
+      const counted = loader ? (id: string) => (asked++, loader(id)) : undefined;
+      return (await loadVoxAccount("fr", { ...deps(page, PROD), ...(counted ? { loadNumberReleasedAtPause: counted } : {}) })).numberReleasedAtPause;
+    };
+    // The loader stands for lib/connectors/trial-end-number.ts numberReleasedAtPause (paused AND the release event).
+    assert.equal(await flagOf(trialPage([]), async (id) => id === "user-mock"), true, "trial_paused + released → true");
+    assert.equal(asked, 1);
+    assert.equal(await flagOf(trialPage([]), async () => false), false, "trial_paused without a release → false");
+    assert.equal(await flagOf(pageOf([]), async () => true), false, "active → false");
+    assert.equal(asked, 0, "active: the helper is not even called");
+    assert.equal(await flagOf(trialPage([]), async () => Promise.reject(new Error("db down"))), false, "a rejected read → false, the page still loads");
+    assert.equal(await flagOf(trialPage([]), () => { throw new Error("sync throw"); }), false, "a thrown read → false");
+    assert.equal(await flagOf(trialPage([])), false, "no loader → false");
+
+    // The card after the release: releaseAccountClaims sets connectors.phone_number_id NULL
+    // at its START (even when the provider release fails, the claim "releasing"), so
+    // loadConnectorRows' left join gives numberE164 null (the DB suite checks it for real).
+    const released = conn({ name: "agent-libere", numberE164: null, state: "online" });
+    const d = await loadVoxAccount("fr", { ...deps(trialPage([released]), PROD), loadNumberReleasedAtPause: async () => true });
+    assert.equal(d.page.connectors[0].numberE164, null);
+    const card = d.view.agents[0];
+    assert.deepEqual([card.number, card.numberLine, card.pill], [null, "none", "setup_incomplete"], "a numberless card is never shown live");
+    const html = await list("fr", { ...deps(trialPage([released]), PROD), loadNumberReleasedAtPause: async () => true });
+    assert.doesNotMatch(html, /\+33 ?1 ?00|\+33100000/, "no number on the card");
+    assert.doesNotMatch(text(html), /En ligne/, "not « En ligne »");
+    console.log("  ✓ numberReleasedAtPause on the agents page: paused + released only, active never asks, fail-open; the released card shows no number");
   }
 
   console.log("vox-account: all assertions passed");

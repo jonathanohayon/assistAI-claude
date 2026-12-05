@@ -1008,6 +1008,26 @@
           "title": "Language",
           "row": "Site language"
         },
+        "timeZone": {
+          "title": "Time zone",
+          "row": "Time zone",
+          "hint": "Dates and times in your space are shown in this zone.",
+          "default": "(default)",
+          "search": "Choose a time zone",
+          "searchHelp": "Type a city or a region, for example Paris or New York.",
+          "siteDefault": "Site default ({zone})",
+          "noMatch": "No time zone matches.",
+          "save": "Save the time zone",
+          "pending": "Saving…",
+          "saved": "Time zone saved.",
+          "errors": {
+            "pick": "Choose a zone from the list.",
+            "invalid": "This time zone is not recognised. Choose one from the list.",
+            "signed_out": "Your session has expired. Sign in again, then retry.",
+            "forbidden": "The time zone cannot be changed for this account.",
+            "generic": "The change did not go through. Try again in a moment."
+          }
+        },
         "delete": {
           "title": "Delete the account",
           "row": "Deletion",
@@ -1078,6 +1098,9 @@
           "monthly": "monthly",
           "annual": "yearly"
         }
+      },
+      "zone": {
+        "shown": "Times shown in:"
       }
     },
     "testResult": {
