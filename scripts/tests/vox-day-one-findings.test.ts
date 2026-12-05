@@ -296,6 +296,25 @@ async function main() {
       for (const want of [I.afterTrial, planLine, planMinutes, extraLine, `${I.max} ${t("account.billing.included.maxValue", { max: paidMax })}`])
         assert.ok(after.includes(want), `${l}: « ${want} » under « ${I.afterTrial} »`);
       assert.ok(!after.includes(I.totalToday), `${l}: the 0 total is the trial's, not the plan's`);
+      // The WHOLE trial page, the « Après l'essai » panel cut out: nothing reads as a subscription or as due.
+      {
+        const A = VOX_MESSAGES[l].Vox.account.billing.agents;
+        const at = trialHtml.indexOf("data-after-trial");
+        const start = trialHtml.lastIndexOf("<div", at);
+        const close = "</section></div>";
+        const end = trialHtml.indexOf(close, at) + close.length;
+        assert.ok(start >= 0 && end > at, `${l}: the « ${I.afterTrial} » panel is located by its data attribute`);
+        const rest = norm(text(trialHtml.slice(0, start) + trialHtml.slice(end)));
+        assert.ok(!rest.includes(I.afterTrial) && rest.includes(I.totalToday), `${l}: the cut removed exactly the « ${I.afterTrial} » panel`);
+        for (const [banned, why] of [
+          [money(pricing.base), "the plan's price"],
+          [A.total, "a monthly total"],
+          [A.included, "« included in the subscription »"],
+          [A.head.value, "a « price per month » column"],
+        ] as const)
+          assert.ok(!rest.includes(banned), `${l}: trial page outside « ${I.afterTrial} » → never ${why} (« ${banned} ») in « ${rest} »`);
+        assert.ok(rest.includes(`agent-commandes ${A.includedTrial}`), `${l}: « Vos agents » → « ${A.includedTrial} »`);
+      }
       // The trial's facts follow their source (other injected terms).
       const other = section(wrap(l, await renderBillingPage(l, billingDeps("trialing", { minutes: 37, days: 9 }))), "data-trial-facts");
       assert.ok(

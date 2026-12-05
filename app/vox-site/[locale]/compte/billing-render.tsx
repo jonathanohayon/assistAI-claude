@@ -193,6 +193,17 @@ function AgentPrices({ data, locale, t }: { data: VoxBillingData; locale: VoxLoc
       </div>
     );
   }
+  // VP (day-one F3): during the trial nothing here reads as a subscription or an amount due.
+  // Each agent is included in the trial; no monthly price, no total (the plan sits under « Après l'essai »).
+  if (data.plan.kind === "trial" || data.plan.kind === "trial_over") {
+    const trialRows = agents.map((a) => ({ key: agentName(a, t), value: t(`${B}.includedTrial`) }));
+    return (
+      <div className="vx-account" data-agent-prices="trial">
+        {bar}
+        <SpecTable label={t(`${B}.labelTrial`)} head={{ key: t(`${B}.head.key`), value: t(`${B}.head.trial`) }} rows={trialRows} />
+      </div>
+    );
+  }
   if (!p) {
     return (
       <div className="vx-account" data-agent-prices="none">
@@ -212,7 +223,6 @@ function AgentPrices({ data, locale, t }: { data: VoxBillingData; locale: VoxLoc
     <div className="vx-account" data-agent-prices="list">
       {bar}
       <SpecTable label={t(`${B}.label`)} head={{ key: t(`${B}.head.key`), value: t(`${B}.head.value`) }} rows={rows} />
-      {data.plan.kind === "trial" || data.plan.kind === "trial_over" ? <p className="vx-note">{t(`${B}.trialCaption`)}</p> : null}
     </div>
   );
 }

@@ -1082,13 +1082,15 @@
         "agents": {
           "title": "Your agents",
           "label": "The price of your agents",
+          "labelTrial": "Your agents during the trial",
           "head": {
             "key": "Agent",
-            "value": "Price per month"
+            "value": "Price per month",
+            "trial": "During the trial"
           },
           "included": "Included in the subscription",
+          "includedTrial": "Included in the trial",
           "total": "Total per month",
-          "trialCaption": "Price per month once your plan is activated.",
           "emptyTitle": "No agent connected",
           "emptyBody": "The first agent is included in your plan.",
           "open": "My agents"

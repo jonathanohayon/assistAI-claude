@@ -1082,13 +1082,15 @@
         "agents": {
           "title": "Vos agents",
           "label": "Le prix de vos agents",
+          "labelTrial": "Vos agents pendant l'essai",
           "head": {
             "key": "Agent",
-            "value": "Prix par mois"
+            "value": "Prix par mois",
+            "trial": "Pendant l'essai"
           },
           "included": "Inclus dans l'abonnement",
+          "includedTrial": "Inclus dans l'essai",
           "total": "Total par mois",
-          "trialCaption": "Prix par mois une fois votre offre activée.",
           "emptyTitle": "Aucun agent connecté",
           "emptyBody": "Le premier agent est inclus dans votre offre.",
           "open": "Mes agents"
