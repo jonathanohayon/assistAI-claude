@@ -821,6 +821,37 @@ async function main() {
       assert.ok(set.includes(`data-ask-us="true"><p class="vx:m-0">${US}${link}.</p>`), `the mailto: ${set}`);
     });
   }
+  // ── VP 05/12: no vox message tells the customer to activate / pay ──────
+  // Online payment is not open: « Activez votre offre » orders something the
+  // site can't do. Imperative forms only: FR « (Ré)activez » (not after
+  // « vous », so « quand vous activez » / « activerez » / « activée » pass);
+  // EN "(Re)activate" opening a sentence or after "please" ("when you
+  // activate your plan" is a fact and passes). Keys and identifiers that
+  // merely contain the word are not scanned (values only).
+  // ALLOW-LIST: EMPTY today. The PLAN_CHECKOUT PR adds its checkout-only keys
+  // here (by key path) when the payment opens.
+  const ACTIVATE_ALLOWED: readonly string[] = [];
+  const ACTIVATE_FR = /(?<!\bvous\s)\b(?:r[ée])?activez\b/i;
+  const ACTIVATE_EN = /(?:^|[.!?:;]\s+|\bplease\s+)(?:re)?activate\b/i;
+  const activateOrders = (v: string) => ACTIVATE_FR.test(v) || ACTIVATE_EN.test(v);
+  const activateOffenders = (messages: Record<VoxLocale, unknown>) =>
+    VOX_LOCALES.flatMap((l) => flat(messages[l]).filter(([k, v]) => activateOrders(v) && !ACTIVATE_ALLOWED.includes(k)).map(([k]) => `${l}:${k}`));
+  await test("guard: no vox message tells the customer to activate / pay (imperative forms, both directions)", () => {
+    const all = Object.fromEntries(VOX_LOCALES.map((l) => [l, VOX_MESSAGES[l].Vox])) as Record<VoxLocale, unknown>;
+    assert.deepEqual(activateOffenders(all), [], "a message orders an activation / payment");
+    assert.deepEqual([...ACTIVATE_ALLOWED], [], "the allow-list is empty until PLAN_CHECKOUT");
+    // Both directions of the pattern.
+    for (const v of ["Activez votre offre.", "Réactivez votre offre pour continuer.", "Votre compte n'est pas actif : réactivez votre offre.", "Votre essai est fini. Activez votre offre pour en ajouter.", "Activate your plan to add more.", "Your account is not active: reactivate your plan.", "Trial over. Reactivate it.", "Please activate your plan."]) {
+      assert.ok(activateOrders(v), `caught: ${v}`);
+    }
+    for (const v of ["Activé", "Désactivé", "Offre active", "Active jusqu'au", "Un nouveau numéro vous sera attribué quand vous activerez votre offre.", "une fois votre offre activée", "si vous activez votre offre", "Plan active", "Active until", "A new number will be assigned when you activate your plan.", "Your first agent can't be deleted while your plan is active.", "Your account has no active plan: a number comes with the plan."]) {
+      assert.ok(!activateOrders(v), `a fact passes: ${v}`);
+    }
+    // Mutant: « Activez votre offre » re-added → the guard fails and names the key.
+    const fr = JSON.parse(JSON.stringify(VOX_MESSAGES.fr.Vox)) as { account: { agents: { trial: string } } };
+    fr.account.agents.trial = "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.";
+    assert.deepEqual(activateOffenders({ ...all, fr }), ["fr:account.agents.trial"], "the mutant is named by its key");
+  });
   await test("general guard: every « écrivez-nous » message goes through the address-aware path", () => {
     // Keys allowed to say it: the address-carrying ones (rendered by
     // voxSupportSentence, null while unset), and activate.write, the LINK text

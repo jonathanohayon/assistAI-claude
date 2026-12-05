@@ -21,6 +21,7 @@
 import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 
+import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
 import { WIZARD_STEPS, wizardTestDone, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
 import type { ConnectorMode } from "@/lib/connectors/types";
@@ -197,6 +198,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
         <p className={formErr ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-problem={w.problem ? `${w.problem.field}.${w.problem.reason}` : ""}>
           {formErr ?? (w.busy ? t(w.connector ? "account.wizard.details.saving" : "account.wizard.details.creating") : "")}
         </p>
+        {createSeesPlan(w.problem) ? (
+          // The trial's one agent is used: the offer is the way on (never « Activez »).
+          <p className="vx-editor__line" data-see-plan>
+            <TextLink href={voxHref(locale, "billing")}>{t("account.wizard.number.seePlan")}</TextLink>
+          </p>
+        ) : null}
         <div className="vx-editor__actions">
           <Button onClick={() => void w.submitDetails()} disabled={w.busy} data-next="details">
             {w.secret ? t("account.wizard.details.toTest") : t("account.wizard.details.continue")}

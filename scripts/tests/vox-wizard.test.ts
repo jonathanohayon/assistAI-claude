@@ -40,7 +40,7 @@ import { voxWizardView } from "../../app/vox-site/[locale]/compte/wizard-source"
 import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
 import { AgentWizard } from "../../components/vox/AgentWizard";
 import { ClaimNotice } from "../../components/vox/ClaimNotice";
-import { CLAIM_SEE_PLAN } from "../../lib/connectors/client/claim-see-plan";
+import { CLAIM_SEE_PLAN, createSeesPlan } from "../../lib/connectors/client/claim-see-plan";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -723,7 +723,22 @@ async function main() {
     // (FR + EN, never the raw code) and « Voir votre offre » → billing; the
     // wizard draws the claim line through ClaimNotice.
     assert.match(code("components/vox/AgentWizard.tsx"), /<ClaimNotice locale=\{locale\} claiming=\{n\.claiming\} claimError=\{n\.claimError\} supportEmail=\{supportEmail\} \/>/, "the wizard's claim line is ClaimNotice");
-    assert.deepEqual([...CLAIM_SEE_PLAN], ["number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none", "account_inactive"]);
+    assert.deepEqual([...CLAIM_SEE_PLAN], ["number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none", "account_inactive", "trial_limit"]);
+    // Step 1: the form's trial_limit refusal also leads to the offer (the store gives { field: "form", reason }).
+    assert.equal(createSeesPlan({ field: "form", reason: "trial_limit" }), true);
+    for (const p of [null, { field: "form", reason: "max_reached" }, { field: "form", reason: "orders_closed" }, { field: "name", reason: "trial_limit" }]) {
+      assert.equal(createSeesPlan(p), false, `no offer link for ${JSON.stringify(p)}`);
+    }
+    {
+      const f = fakeServer({ create: () => ({ status: 409, body: { error: "trial_limit" } }), propose: PROPOSE, claim: () => ({ status: 201, body: {} }) });
+      const w = createWizard(input(f));
+      w.setName("a");
+      w.setUrl("https://agent.example.test");
+      await w.submitDetails();
+      assert.deepEqual(w.get().problem, { field: "form", reason: "trial_limit" }, "the store's create refusal is the form's trial_limit");
+      assert.equal(createSeesPlan(w.get().problem), true, "→ « Voir votre offre » on step 1");
+    }
+    assert.match(code("components/vox/AgentWizard.tsx"), /\{createSeesPlan\(w\.problem\) \? \([\s\S]{0,200}data-see-plan[\s\S]{0,80}voxHref\(locale, "billing"\)[\s\S]{0,40}account\.wizard\.number\.seePlan/, "step 1 draws the offer link after the form's trial_limit");
     for (const l of VOX_LOCALES) {
       const W = VOX_MESSAGES[l].Vox.account.wizard;
       const sentences = new Set<string>();
@@ -743,9 +758,20 @@ async function main() {
       assert.ok(inactive.includes(`data-claim-error="account_inactive">${INACTIVE}</p>`), `${l}: account_inactive sentence`);
       assert.ok(inactive.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">`), `${l}: account_inactive → facturation`);
       assert.doesNotMatch(inactive, /r[ée]activ/i, `${l}: no « réactivez »`);
+      // trial_limit, both steps (VP 05/12): the trial's one agent / number is used; the offer is the way on, never « Activez ».
+      const TL = {
+        fr: { agent: "Votre essai compte déjà son agent. L'ajout d'agents fait partie de l'offre.", number: "Votre essai inclut déjà son numéro. Un numéro de plus fait partie de l'offre." },
+        en: { agent: "Your trial already has its agent. Adding agents is part of the plan.", number: "Your trial already includes its number. One more number is part of the plan." },
+      }[l];
+      assert.equal(W.details.problem.form.trial_limit, TL.agent, `${l}: create trial_limit wording`);
+      assert.equal(W.number.claim.trial_limit, TL.number, `${l}: claim trial_limit wording`);
+      const tlClaim = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "trial_limit", supportEmail: null }));
+      assert.ok(tlClaim.includes(`data-claim-error="trial_limit">${esc(TL.number)}</p>`), `${l}: claim trial_limit sentence`);
+      assert.ok(tlClaim.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${esc(W.number.seePlan)}</a>`), `${l}: claim trial_limit → facturation`);
+      assert.doesNotMatch(tlClaim, /Activ|activez/, `${l}: claim trial_limit: no « Activez »`);
       assert.equal(W.number.seePlan, l === "fr" ? "Voir votre offre" : "See your plan");
       // Other refusals keep their own way out only.
-      for (const other of ["trial_limit", "daily_purchase_cap", "purchase_failed"] as const) {
+      for (const other of ["daily_purchase_cap", "purchase_failed"] as const) {
         assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: other, supportEmail: null })), /data-see-plan/, `${l} ${other}: no offer link`);
       }
       assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: null, supportEmail: null })), /data-see-plan/, `${l}: nothing before a refusal`);
