@@ -272,22 +272,25 @@ export type VoxBillingData = {
 
 /** Session → account row, trial count, connectors, catalogue, usage, paid orders. A vanished account: back to sign-in. */
 export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): Promise<VoxBillingData> {
-  const account = await loadVoxAccount(locale, deps);
-  const row = await deps.loadAccount(account.userId);
+  // The flag is read ONCE, below, gated on the row's own status (trial_paused):
+  // the account reader does not ask it here, and gets this page's value.
+  const shared = await loadVoxAccount(locale, { ...deps, loadNumberReleasedAtPause: undefined });
+  const row = await deps.loadAccount(shared.userId);
   if (!row) redirect(SIGN_IN_PATH.vox(locale));
   // The trial count is read only while the trial gate could apply (as the gate does).
   const inTrial = row.subscriptionStatus === "trialing" || row.subscriptionStatus === "trial_paused";
   const paused = row.subscriptionStatus === "trial_paused";
   const [seconds, pricing, payments, rows, limits, usage, numberReleasedAtPause] = await Promise.all([
-    inTrial ? deps.trialSecondsUsed(account.userId) : 0,
+    inTrial ? deps.trialSecondsUsed(shared.userId) : 0,
     deps.loadPricing(),
-    deps.loadPayments(account.userId),
-    deps.loadConnectorRows(account.userId),
+    deps.loadPayments(shared.userId),
+    deps.loadConnectorRows(shared.userId),
     deps.loadConnectorLimits(),
-    deps.loadUsage(account.userId),
+    deps.loadUsage(shared.userId),
     // Fail-open: a read error never breaks the page (false).
-    paused && deps.loadNumberReleasedAtPause ? deps.loadNumberReleasedAtPause(account.userId).catch(() => false) : false,
+    paused && deps.loadNumberReleasedAtPause ? deps.loadNumberReleasedAtPause(shared.userId).catch(() => false) : false,
   ]);
+  const account = { ...shared, numberReleasedAtPause };
   // The server's connector decision for THIS account (status, role AND site).
   const who = { subscriptionStatus: row.subscriptionStatus, role: row.role, site: row.site };
   return {
