@@ -22,6 +22,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events, phoneNumbers } from "@/lib/db/schema";
 import { eventForStorage } from "@/lib/event-pii";
+import { recordLogFailure } from "@/lib/log-failures";
 
 export type LogLevel = "info" | "warn" | "error";
 export type LogSource =
@@ -123,6 +124,9 @@ export async function logEvent(ev: LogEvent): Promise<void> {
   } catch (e) {
     // Never bubble — logging must never break a request.
     console.error("[logger] failed:", (e as Error).message);
+    // Counted by event name only; the monitor cron warns the admins
+    // (lib/log-failure-monitor.ts). recordLogFailure never throws.
+    recordLogFailure(ev.event);
   }
 
   // Mirror to stdout so Railway/PM2 logs still capture it for forensics.
