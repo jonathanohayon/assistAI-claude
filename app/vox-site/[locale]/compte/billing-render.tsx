@@ -23,6 +23,7 @@ import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead } from "@/components/vox/Section";
 import { SpecTable } from "@/components/vox/SpecTable";
+import { voxTrialReused } from "@/components/vox/trial-reused";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 
 import { requireVox } from "../guard";
@@ -30,8 +31,34 @@ import { loadVoxBilling, type VoxBillingData, type VoxBillingDeps } from "./bill
 
 type T = ReturnType<typeof voxT>;
 
-function PlanPanel({ plan, numberReleased, locale, timeZone, t }: { plan: VoxPlanState; numberReleased: boolean; locale: VoxLocale; timeZone: string; t: T }) {
+function PlanPanel({
+  plan,
+  numberReleased,
+  locale,
+  timeZone,
+  t,
+  reused = false,
+}: {
+  plan: VoxPlanState;
+  numberReleased: boolean;
+  locale: VoxLocale;
+  timeZone: string;
+  t: T;
+  reused?: boolean;
+}) {
   const B = "account.billing.plan";
+  // #562: a returning e-mail's account never had a trial: its sentence (no link, this IS the offer page), no trial line.
+  if (reused) {
+    return (
+      <div data-plan={plan.kind}>
+        <Panel title={t(`${B}.title`)}>
+          <PanelRow label={t(`${B}.state`)}>
+            <span data-trial-reused>{t("account.trialReused.line")}</span>
+          </PanelRow>
+        </Panel>
+      </div>
+    );
+  }
   const state = {
     trial: t(`${B}.trial`),
     trial_over: t(`${B}.trialOver`),
@@ -257,20 +284,57 @@ function Payments({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale
   );
 }
 
+/**
+ * #562: a returning e-mail's account pays nothing and has no active offer. The
+ * offer it CAN take, worded as an offer (catalogue prices, never typed), and
+ * « Total aujourd'hui 0 € »; no usage, no per-agent total, no subscription wording.
+ */
+function ReusedOfferPanel({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale; t: T }) {
+  const B = "account.billing.included";
+  const p = data.pricing;
+  if (!p) return <p className="vx-note" data-pricing="none">{t("pricing.unavailable")}</p>;
+  const money = (v: number) => formatVoxMoney(v, locale);
+  return (
+    <div data-pricing="offer">
+      <Panel title={t("account.trialReused.offerTitle")}>
+        <PanelRow label={t("account.trialReused.offer")} hint={t(`${B}.subscriptionHint`)}>
+          {t(`${B}.perMonth`, { price: money(p.base) })}
+        </PanelRow>
+        <PanelRow label={t(`${B}.minutesPlan`)}>{t("pricing.minutesValue", { minutes: p.minutes })}</PanelRow>
+        <PanelRow label={t(`${B}.extra`)} hint={t(`${B}.extraHint`)}>
+          {t(`${B}.perMonth`, { price: money(p.extra) })}
+        </PanelRow>
+        <PanelRow label={t("account.trialReused.totalToday")}>
+          <span data-total-today>{money(0)}</span>
+        </PanelRow>
+      </Panel>
+    </div>
+  );
+}
+
 export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
   const data = await loadVoxBilling(l, deps);
+  // #562: a returning e-mail's account in its ended-trial state has NO trial part and
+  // NO active offer: the offer it can take (ReusedOfferPanel), nothing billed, no usage.
+  const reused = voxTrialReused(data) && (data.plan.kind === "trial" || data.plan.kind === "trial_over");
   return (
     <>
-      <PageHead label={t("account.rail")} title={t("account.billing.h1")} lede={t(data.plan.kind === "trial" || data.plan.kind === "trial_over" ? "account.billing.ledeTrial" : "account.billing.lede")} />
+      <PageHead label={t("account.rail")} title={t("account.billing.h1")} lede={t(reused ? "account.trialReused.lede" : data.plan.kind === "trial" || data.plan.kind === "trial_over" ? "account.billing.ledeTrial" : "account.billing.lede")} />
       <AccountNav locale={l} current="billing" />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} />
-          <IncludedPanel data={data} locale={l} t={t} />
-          <UsagePanel data={data} locale={l} t={t} />
-          <AgentPrices data={data} locale={l} t={t} />
+          <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} />
+          {reused ? (
+            <ReusedOfferPanel data={data} locale={l} t={t} />
+          ) : (
+            <>
+              <IncludedPanel data={data} locale={l} t={t} />
+              <UsagePanel data={data} locale={l} t={t} />
+              <AgentPrices data={data} locale={l} t={t} />
+            </>
+          )}
           {/* Online payment is closed: only for an account that has a plan to activate
               (VP: trial or expired; an active one sees its dates). */}
           {voxShowsActivation(data.plan) ? <ActivationLine t={t} email={data.supportEmail} className="vx-billing__activate" /> : null}

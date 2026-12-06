@@ -830,6 +830,12 @@ async function main() {
   // merely contain the word are not scanned (values only).
   // ALLOW-LIST: EMPTY today. The PLAN_CHECKOUT PR adds its checkout-only keys
   // here (by key path) when the payment opens.
+  // CHECKOUT-ONLY NOTES (VP): the swap back to « activer » with PLAN_CHECKOUT also
+  // covers these facts written for a closed payment: the add lines and the two
+  // trial_limit refusals (« …fait partie de l'offre »), and a returning account's
+  // billing (account.trialReused.lede « L'offre et ce qu'elle comprend. » ←
+  // « L'offre que vous pouvez activer… », account.trialReused.offerTitle
+  // « L'offre » ← « L'offre à activer »).
   const ACTIVATE_ALLOWED: readonly string[] = [];
   const ACTIVATE_FR = /(?<!\bvous\s)\b(?:r[ée])?activez\b/i;
   const ACTIVATE_EN = /(?:^|[.!?:;]\s+|\bplease\s+)(?:re)?activate\b/i;
