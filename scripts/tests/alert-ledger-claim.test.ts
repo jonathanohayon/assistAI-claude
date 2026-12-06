@@ -267,8 +267,10 @@ async function main() {
     await ptest("provider refused: a RESTART between refusals → no new alert, only the next day's reminder", async () => {
       assert.equal(await probe(T), true);
       // A fresh module instance = a new web process: nothing lives in memory.
-      const fresh = (await import(`../../lib/provider-refused-alert.ts?restart=${Date.now()}`)) as Mod;
-      assert.notEqual(fresh, mod, "a new module instance");
+      // (tsx runs this file as CJS: dropping the cache entry re-evaluates the module.)
+      for (const k of Object.keys(require.cache)) if (k.includes("provider-refused-alert")) delete require.cache[k];
+      const fresh = require("../../lib/provider-refused-alert") as Mod;
+      assert.notEqual(fresh.alertProviderRefused, mod.alertProviderRefused, "a new module instance");
       assert.equal(await probe(T + 2 * H, fresh), false);
       assert.equal(await probe(T + 14 * H, fresh), false);
       assert.equal(sends, 1);
@@ -299,7 +301,7 @@ async function main() {
             { metadata: probeMeta, accountId: "acct-1" },
             { alert: (args) => alertAdmins(args, recDeps(now)), now: () => now, store: broken },
           );
-        for (let i = 0; i < 24; i++) await hourly(T + i * 5 * MIN);
+        for (let i = 0; i < 12; i++) await hourly(T + i * 5 * MIN); // 09:31 → 10:26
         assert.equal(sends, 2, "one per UTC hour (09 and 10), as before the state");
         const l = await ledger();
         assert.ok(l["provider_refused:xai:2026-12-04T09"] && l["provider_refused:xai:2026-12-04T10"]);
