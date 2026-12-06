@@ -38,6 +38,8 @@ export type VoxWizardView =
       add: Exclude<VoxAddView, { kind: "add" }>;
       /** The way back to the account's existing agent: its page, or the wizard's resume link when it has no number yet; null = none. */
       existingHref: string | null;
+      /** VP 05/12: the trial is over (VoxAccountData.trialPaused): the add line says adding is part of the plan. */
+      paused: boolean;
     }
   | {
       kind: "wizard";
@@ -66,6 +68,7 @@ export function voxWizardView(
   isAdmin: boolean,
   resumeId: string | null,
   locale: VoxLocale,
+  paused = false,
 ): VoxWizardView {
   if (view.readOnly) return { kind: "read_only" };
   let resume: WizardResume | null = null;
@@ -76,7 +79,7 @@ export function voxWizardView(
     // F1: the stored last test travels with it (the stepper reads it, never navigation).
     resume = { id: a.id, name: a.name, mode: a.mode, lastTestAt: a.lastTestAt, lastTestOk: a.lastTestOk };
   } else if (view.add.kind !== "add") {
-    return { kind: "cant_add", add: view.add, existingHref: existingAgentHref(view, locale) };
+    return { kind: "cant_add", add: view.add, existingHref: existingAgentHref(view, locale), paused };
   }
   return {
     kind: "wizard",
@@ -88,8 +91,8 @@ export function voxWizardView(
 }
 
 export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, resumeId: string | null): Promise<VoxWizardView> {
-  const { view, userId } = await loadVoxAccount(locale, deps);
-  const w = voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale);
+  const { view, userId, trialPaused } = await loadVoxAccount(locale, deps);
+  const w = voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale, trialPaused);
   if (w.kind !== "wizard") return w;
   // The voice choice is read on the server (the same reader as GET
   // …/connectors/voice-choice, or the resumed agent's own as GET [id]).

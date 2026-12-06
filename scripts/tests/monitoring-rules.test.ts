@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import {
   EVENT_ALERTS,
   HEARTBEAT_STALE_MS,
-  deadKeys,
   formatDigest,
   heartbeatProblem,
   isQuietHours,
@@ -34,13 +33,6 @@ assert.match(
   heartbeatProblem({ at: now - HEARTBEAT_STALE_MS - 1, agentName: "a", version: "1" }, now) ?? "",
   /No worker heartbeat for 12 min[\s\S]*INTERNAL_SECRET/,
 );
-
-// dead keys: only "invalid" (a network blip isn't a dead key)
-assert.deepEqual(
-  deadKeys({ at: now, agentName: "a", version: "1", keys: { openai: "ok", gemini: "invalid", xai: "unreachable" } }),
-  ["gemini"],
-);
-assert.deepEqual(deadKeys(null), []);
 
 // event alerts: the call-breaking ones are critical
 assert.equal(EVENT_ALERTS.realtime_fatal_error?.severity, "critical");

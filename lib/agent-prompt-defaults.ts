@@ -69,10 +69,10 @@ Ne PAS appeler end_call en plein milieu d'un échange ou sur la moindre pause.
 
 export const DEFAULT_PER_CALL_CONTEXT_TEMPLATE = `
 ──────────────────────────────────────────
-**CONTEXTE TEMPOREL (Asia/Jerusalem)**
+**CONTEXTE TEMPOREL ({timeZone})**
 - Aujourd'hui : {date_fr} (\`{iso_date}\`)
 - Heure locale : {time}
-- Fuseau de référence : Asia/Jerusalem (toutes les dates et heures que tu manipules sont dans ce fuseau)
+- Fuseau de référence : {timeZone} (toutes les dates et heures que tu manipules sont dans ce fuseau)
 
 Quand ton interlocuteur dit "demain", "lundi prochain", "dans 2 semaines", etc. → calcule la date YYYY-MM-DD à partir d'aujourd'hui ci-dessus AVANT d'appeler un tool. Ne demande JAMAIS la date complète, ce serait étrange ("c'est quel jour aujourd'hui ?").
 ──────────────────────────────────────────

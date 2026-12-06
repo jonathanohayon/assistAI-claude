@@ -71,7 +71,7 @@ export function SystemDirectivesForm({ initialByPlan }: { initialByPlan: Initial
       key: "perCallCtx",
       label: "Contexte per-call",
       description:
-        "Template injecté en chatCtx au début de chaque appel. Placeholders runtime : {date_fr}, {iso_date}, {time}, {caller_hint_block}.",
+        "Template injecté en chatCtx au début de chaque appel. Placeholders runtime : {date_fr}, {iso_date}, {time}, {timeZone} (fuseau du compte, Asia/Jerusalem par défaut), {caller_hint_block}.",
     },
     {
       key: "configBlocks",

@@ -18,6 +18,8 @@ import { Panel, PanelRow } from "@/components/vox/Panel";
 import { voxHref } from "@/components/vox/routes";
 import { VOX_ANCHORS } from "@/components/vox/sections";
 import { SpecTable } from "@/components/vox/SpecTable";
+import { VOX_SUPPORT_EMAIL } from "@/components/vox/support";
+import { voxSupportSentence } from "@/components/vox/SupportSentence";
 import { EXAMPLE_TEST_MS, TEST_OUTCOMES, testOutcomeId, testResultMessage } from "@/components/vox/test-result";
 
 import {
@@ -52,8 +54,19 @@ const bold = (c: ReactNode) => <b className="vx:font-semibold vx:text-brand">{c}
 const P = "vx:m-0 vx:mt-4 vx:max-w-[40em]";
 const H3 = "vx:text-h3 vx:mt-9 vx:mb-0";
 
-export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocale; facts?: VoxHelpFacts }) {
+export function HelpContent({
+  locale,
+  facts = voxHelpFacts,
+  supportEmail = VOX_SUPPORT_EMAIL,
+}: {
+  locale: VoxLocale;
+  facts?: VoxHelpFacts;
+  /** VOX_SUPPORT_EMAIL by default; tests inject one. */
+  supportEmail?: string | null;
+}) {
   const t = voxT(locale);
+  // VP 05/12: « si cela se répète, écrivez-nous » only WITH the address (else absent).
+  const genericRepeat = voxSupportSentence(t, "help.test.genericRepeat", t("start.ask.subject"), supportEmail);
   const s = (ms: number) => formatSeconds(locale, ms);
   const num = (n: number) => new Intl.NumberFormat(locale === "en" ? "en-US" : "fr-FR").format(n);
   const or = locale === "en" ? " or " : " ou ";
@@ -303,16 +316,21 @@ export function HelpContent({ locale, facts = voxHelpFacts }: { locale: VoxLocal
                       </span>
                     ),
                     value: <span data-outcome-message={id}>{message(o)}</span>,
-                    meta: t.rich(`help.test.outcomes.${id}`, {
-                      c: code,
-                      field: facts.responseField,
-                      ok,
-                      kb,
-                      voice: s(facts.voiceBudgetMs),
-                      lead: s(facts.leadBudgetMs),
-                      count: facts.testRate.count,
-                      minutes: facts.testRate.minutes,
-                    }),
+                    meta: (
+                      <>
+                        {t.rich(`help.test.outcomes.${id}`, {
+                          c: code,
+                          field: facts.responseField,
+                          ok,
+                          kb,
+                          voice: s(facts.voiceBudgetMs),
+                          lead: s(facts.leadBudgetMs),
+                          count: facts.testRate.count,
+                          minutes: facts.testRate.minutes,
+                        })}
+                        {id === "generic" && genericRepeat ? <> {genericRepeat}</> : null}
+                      </>
+                    ),
                   };
                 })}
               />

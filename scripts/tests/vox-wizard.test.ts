@@ -34,11 +34,13 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
+import { loadVoxAccount, type VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
 import { renderAgentsPage, renderWizardPage } from "../../app/vox-site/[locale]/compte/render";
 import { voxWizardView } from "../../app/vox-site/[locale]/compte/wizard-source";
 import { voxAgentOf, voxAgentsView } from "../../components/vox/agents";
 import { AgentWizard } from "../../components/vox/AgentWizard";
+import { ClaimNotice } from "../../components/vox/ClaimNotice";
+import { CLAIM_SEE_PLAN, createSeesPlan } from "../../lib/connectors/client/claim-see-plan";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -131,6 +133,7 @@ const DRY = { ...WRITE_ON, CONNECTOR_NUMBERS: "dry" };
 const wrap = (locale: VoxLocale, node: ReactNode) =>
   renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))));
 const wizardPage = async (l: VoxLocale, d: VoxAccountDeps, agent: string | null = null) => wrap(l, await renderWizardPage(l, d, agent));
+const agentsPage = async (l: VoxLocale, d: VoxAccountDeps) => wrap(l, await renderAgentsPage(l, d));
 async function thrown(fn: () => Promise<unknown>): Promise<string> {
   try {
     await fn();
@@ -258,6 +261,68 @@ async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
   console.log("  ✓ page: read-only / can't add → zero controls; open → three steps; resume → step 3");
 
+  // ── VP 05/12: the trial's add line (running vs paused), on Mes agents and the wizard's limit page ──
+  {
+    const RUNNING = { fr: "1 agent pendant l&#x27;essai. L&#x27;ajout d&#x27;agents fait partie de l&#x27;offre.", en: "1 agent during the trial. Adding agents is part of the plan." } as const;
+    const PAUSED = { fr: "L&#x27;ajout d&#x27;agents fait partie de l&#x27;offre.", en: "Adding agents is part of the plan." } as const;
+    const SEE = { fr: "Voir votre offre", en: "See your plan" } as const;
+    const trialFull = pageOf([conn()], { ok: false, reason: "trial_limit", price: { monthly: 23, currency: "EUR" } }, true);
+    // The ONE trial-state dep (trialStateFor): `loader` answers `paused`; a thrown / rejected read propagates to the fail-open.
+    const withPaused = (page: ConnectorsPageView, loader?: (userId: string) => Promise<boolean>, reused = false): VoxAccountDeps => ({
+      ...deps(page, WRITE_ON),
+      ...(loader ? { loadTrialState: async (id: string) => ({ paused: await loader(id), reused }) } : {}),
+    });
+    const addLine = (html: string) => html.split('data-add="trial"')[1]?.split("</div>")[0] ?? "";
+    let asked = 0;
+    const yes = async () => (asked++, true);
+    for (const l of VOX_LOCALES) {
+      setRequestHeaders({ [SITE_HEADER]: "vox" });
+      const link = `<a class="vx-lnk" href="/${l}/compte/facturation">${SEE[l]}</a>`;
+      // Running trial (false / absent / a read error → false): the running sentence + the link, no « Activez ».
+      for (const [why, loader] of [
+        ["false", async () => false],
+        ["absent", undefined],
+        ["read error", async () => Promise.reject(new Error("mock read error"))],
+      ] as const) {
+        const html = await agentsPage(l, withPaused(trialFull, loader));
+        const line = addLine(html);
+        assert.ok(line.includes(`<p class="vx-note">${RUNNING[l]}</p>`), `${l} ${why}: the running sentence: ${line}`);
+        assert.ok(line.includes(`data-see-plan="true">${link}`), `${l} ${why}: « ${SEE[l]} » → facturation`);
+        assert.ok(!line.includes('data-paused="true"'), `${l} ${why}: not paused`);
+        assert.doesNotMatch(html, /Activez|Activate your plan/, `${l} ${why}: no « Activez »`);
+      }
+      // Paused: its own sentence + the link; never « pendant l'essai », never « Activez ».
+      const paused = await agentsPage(l, withPaused(trialFull, async () => true));
+      const pLine = addLine(paused);
+      assert.ok(pLine.includes(`<p class="vx-note">${PAUSED[l]}</p>`) && pLine.includes(`data-see-plan="true">${link}`), `${l}: paused → its sentence + the link: ${pLine}`);
+      assert.doesNotMatch(pLine, /pendant l|during the trial/, `${l}: paused → never « pendant l'essai »`);
+      assert.doesNotMatch(paused, /Activez|Activate your plan/, `${l}: paused → no « Activez »`);
+      // The wizard's limit page: the same sentence; its one « Voir votre offre » is the limit page's own.
+      for (const [loader, want] of [[async () => false, RUNNING[l]], [async () => true, PAUSED[l]]] as const) {
+        const w = await wizardPage(l, withPaused(trialFull, loader));
+        assert.ok(addLine(w).includes(`<p class="vx-note">${want}</p>`), `${l}: the wizard's limit page says « ${want} »`);
+        assert.equal((w.match(new RegExp(`>${SEE[l]}</a>`, "g")) ?? []).length, 1, `${l}: one « ${SEE[l]} » on the limit page`);
+        assert.doesNotMatch(w, /Activez|Activate your plan/, `${l}: the limit page: no « Activez »`);
+      }
+    }
+    // Asked with the page's reads; it counts only in the trial gate (an active account is never "paused").
+    asked = 0;
+    const active = await loadVoxAccount("fr", withPaused(pageOf([conn()]), yes));
+    assert.equal(active.trialPaused, false, "an active account is never paused");
+    assert.equal(asked, 1, "ONE read of the users row per page load");
+    assert.equal((await loadVoxAccount("fr", withPaused(trialFull, yes))).trialPaused, true, "trial_paused in the trial gate → true");
+    assert.equal((await loadVoxAccount("fr", withPaused(trialFull, () => { throw new Error("sync throw"); }))).trialPaused, false, "a thrown read → false");
+    assert.equal((await loadVoxAccount("fr", withPaused(trialFull, async () => Promise.reject(new Error("db down"))))).trialPaused, false, "a rejected read → false (fail-open)");
+    // A REUSED account (a returning e-mail, also trial_paused) gets the paused line in this PR.
+    const reusedData = await loadVoxAccount("fr", withPaused(trialFull, async () => true, true));
+    assert.deepEqual([reusedData.trialPaused, reusedData.trialReused], [true, true], "reused → paused line, reused flag");
+    for (const l of VOX_LOCALES) {
+      const html = await agentsPage(l, withPaused(trialFull, async () => true, true));
+      assert.ok(addLine(html).includes(`<p class="vx-note">${PAUSED[l]}</p>`) && !/pendant l|during the trial/.test(addLine(html)), `${l}: reused → the paused line`);
+    }
+  }
+  console.log("  ✓ trial add line: running → « N agent pendant l'essai. L'ajout… » + Voir votre offre; paused → « L'ajout… » + the link; never « Activez »; fail-open");
+
   // ── 2. Switches on the server only ──────────────────────────────────────
   const view = voxAgentsView(pageOf([]), { write: true });
   const numbersOpen = (env: Record<string, string | undefined>, admin: boolean) => {
@@ -281,6 +346,8 @@ async function main() {
   }
   const CLIENT_FILES = [
     "components/vox/AgentWizard.tsx",
+    "components/vox/ClaimNotice.tsx",
+    "lib/connectors/client/claim-see-plan.ts",
     "components/vox/voices.ts",
     "components/vox/agents.ts",
     "components/vox/AgentList.tsx",
@@ -381,7 +448,7 @@ async function main() {
   }
   // 3c. The secret renders as SecretField "revealed" with the kit's one-time line (rendered from the kit).
   {
-    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: CHOICE }));
     assert.ok(!html.includes("whsec") && !html.includes('data-state="revealed"'), "no secret before the create");
     assert.match(code("components/vox/AgentWizard.tsx"), /<SecretField state="revealed" label=\{[^}]+\} value=\{w\.secret\}/, "the secret goes through SecretField revealed");
   }
@@ -632,11 +699,82 @@ async function main() {
       await w.propose();
       await w.claim();
       assert.equal(f.calls.length, before, "number_wrong_site → no retry, no other proposal");
-      assert.match(code("components/vox/AgentWizard.tsx"), /n\.claimError === "number_wrong_site" && supportHref \? \([\s\S]{0,200}data-support[\s\S]{0,120}href=\{supportHref\}/, "the support link after number_wrong_site, only with an address");
+      // VP 05/12: the refusal alone while no address is set; « Écrivez-nous à <address>. » (a mailto) when set.
+      const MAIL = "support@example.test";
+      const SENT = { fr: "Ce compte ne peut pas prendre de numéro sur ce site.", en: "This account can&#x27;t take a number on this site." } as const;
+      const WRITE = { fr: "Écrivez-nous à ", en: "Write to us at " } as const;
       for (const l of VOX_LOCALES) {
+        const notice = (claimError: ClaimRefusal, supportEmail: string | null) => wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError, supportEmail }));
+        const unset = notice("number_wrong_site", null);
+        assert.ok(unset.includes(`data-claim-error="number_wrong_site">${SENT[l]}</p>`), `${l}: the refusal sentence`);
+        assert.doesNotMatch(unset, /[ée]crivez-nous|write to us|mailto:|data-support/i, `${l}: nothing to write to while unset`);
+        const subject = encodeURIComponent(VOX_MESSAGES[l].Vox.activate.greeting).replace(/'/g, "&#x27;");
+        const set = notice("number_wrong_site", MAIL);
+        assert.ok(set.includes(`data-claim-error="number_wrong_site">${SENT[l]}</p>`), `${l}: the sentence stays`);
+        assert.ok(set.includes(`<p class="vx-editor__line" data-support-line="true">${WRITE[l]}<a class="vx-lnk" href="mailto:${MAIL}?subject=${subject}" data-support="true">${MAIL}</a>.</p>`), `${l}: the mailto: ${set}`);
+        assert.doesNotMatch(notice("trial_limit", MAIL), /data-support/, `${l}: the address only after number_wrong_site`);
         const W = VOX_MESSAGES[l].Vox.account.wizard;
-        assert.doesNotMatch(W.number.claim.number_wrong_site, /autre|another|réessayez|try again/i, `${l}: wrong site never invites a retry`);
+        assert.doesNotMatch(W.number.claim.number_wrong_site, /autre|another|réessayez|try again|[ée]crivez|write/i, `${l}: wrong site: no retry, no « écrivez-nous » in the refusal itself`);
       }
+    }
+  }
+  {
+    // #554's number entitlement: each code renders its own calm sentence
+    // (FR + EN, never the raw code) and « Voir votre offre » → billing; the
+    // wizard draws the claim line through ClaimNotice.
+    assert.match(code("components/vox/AgentWizard.tsx"), /<ClaimNotice locale=\{locale\} claiming=\{n\.claiming\} claimError=\{n\.claimError\} supportEmail=\{supportEmail\} \/>/, "the wizard's claim line is ClaimNotice");
+    assert.deepEqual([...CLAIM_SEE_PLAN], ["number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none", "account_inactive", "trial_limit"]);
+    // Step 1: the form's trial_limit refusal also leads to the offer (the store gives { field: "form", reason }).
+    assert.equal(createSeesPlan({ field: "form", reason: "trial_limit" }), true);
+    for (const p of [null, { field: "form", reason: "max_reached" }, { field: "form", reason: "orders_closed" }, { field: "name", reason: "trial_limit" }]) {
+      assert.equal(createSeesPlan(p), false, `no offer link for ${JSON.stringify(p)}`);
+    }
+    {
+      const f = fakeServer({ create: () => ({ status: 409, body: { error: "trial_limit" } }), propose: PROPOSE, claim: () => ({ status: 201, body: {} }) });
+      const w = createWizard(input(f));
+      w.setName("a");
+      w.setUrl("https://agent.example.test");
+      await w.submitDetails();
+      assert.deepEqual(w.get().problem, { field: "form", reason: "trial_limit" }, "the store's create refusal is the form's trial_limit");
+      assert.equal(createSeesPlan(w.get().problem), true, "→ « Voir votre offre » on step 1");
+    }
+    assert.match(code("components/vox/AgentWizard.tsx"), /\{createSeesPlan\(w\.problem\) \? \([\s\S]{0,200}data-see-plan[\s\S]{0,80}voxHref\(locale, "billing"\)[\s\S]{0,40}account\.wizard\.number\.seePlan/, "step 1 draws the offer link after the form's trial_limit");
+    for (const l of VOX_LOCALES) {
+      const W = VOX_MESSAGES[l].Vox.account.wizard;
+      const sentences = new Set<string>();
+      for (const code of CLAIM_SEE_PLAN) {
+        const html = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: code, supportEmail: "support@example.test" }));
+        const sentence = (W.number.claim as Record<string, string>)[code];
+        assert.ok(html.includes(`data-claim-error="${code}">${esc(sentence)}</p>`), `${l} ${code}: its own sentence`);
+        assert.ok(!html.replace(`data-claim-error="${code}"`, "").includes(code), `${l} ${code}: no raw code in the text`);
+        assert.ok(html.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${esc(W.number.seePlan)}</a>`), `${l} ${code}: the way out to the offer`);
+        assert.doesNotMatch(html, /data-support/, `${l} ${code}: no support link`);
+        sentences.add(sentence);
+      }
+      assert.equal(sentences.size, CLAIM_SEE_PLAN.length, `${l}: one sentence per code`);
+      // account_inactive (returning e-mails too): the VP's sentence, never a promise to « réactiver » (payment is closed).
+      const inactive = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "account_inactive", supportEmail: null }));
+      const INACTIVE = { fr: "Votre compte n&#x27;a pas d&#x27;offre active : un numéro s&#x27;ajoute avec l&#x27;offre.", en: "Your account has no active plan: a number comes with the plan." }[l];
+      assert.ok(inactive.includes(`data-claim-error="account_inactive">${INACTIVE}</p>`), `${l}: account_inactive sentence`);
+      assert.ok(inactive.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">`), `${l}: account_inactive → facturation`);
+      assert.doesNotMatch(inactive, /r[ée]activ/i, `${l}: no « réactivez »`);
+      // trial_limit, both steps (VP 05/12): the trial's one agent / number is used; the offer is the way on, never « Activez ».
+      const TL = {
+        fr: { agent: "Votre essai compte déjà son agent. L'ajout d'agents fait partie de l'offre.", number: "Votre essai inclut déjà son numéro. Un numéro de plus fait partie de l'offre." },
+        en: { agent: "Your trial already has its agent. Adding agents is part of the plan.", number: "Your trial already includes its number. One more number is part of the plan." },
+      }[l];
+      assert.equal(W.details.problem.form.trial_limit, TL.agent, `${l}: create trial_limit wording`);
+      assert.equal(W.number.claim.trial_limit, TL.number, `${l}: claim trial_limit wording`);
+      const tlClaim = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "trial_limit", supportEmail: null }));
+      assert.ok(tlClaim.includes(`data-claim-error="trial_limit">${esc(TL.number)}</p>`), `${l}: claim trial_limit sentence`);
+      assert.ok(tlClaim.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${esc(W.number.seePlan)}</a>`), `${l}: claim trial_limit → facturation`);
+      assert.doesNotMatch(tlClaim, /Activ|activez/, `${l}: claim trial_limit: no « Activez »`);
+      assert.equal(W.number.seePlan, l === "fr" ? "Voir votre offre" : "See your plan");
+      // Other refusals keep their own way out only.
+      for (const other of ["daily_purchase_cap", "purchase_failed"] as const) {
+        assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: other, supportEmail: null })), /data-see-plan/, `${l} ${other}: no offer link`);
+      }
+      assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: null, supportEmail: null })), /data-see-plan/, `${l}: nothing before a refusal`);
     }
   }
   console.log("  ✓ refusals: every code → its own sentence (FR + EN), blocking ones end the claim");
@@ -699,7 +837,7 @@ async function main() {
       assert.doesNotMatch(v, /latence|latency|\bms\b|secondes?|seconds?/i, `${l}: no latency: ${v}`);
     }
     assert.ok(perAgentEngineClaim("Le moteur se choisit par agent."), "checker sanity: a per-agent engine claim is caught");
-    const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+    const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: CHOICE }));
     assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);
     for (const v of voxPickableVoices(CHOICE)) {
       const label = W.details.voiceOption.replace("{n}", String(v.number)).replace("{gender}", W.details.gender[v.gender]);
@@ -729,7 +867,7 @@ async function main() {
       { id: "voice-mock-2", number: 2, gender: "m", recommended: true },
     ] };
     assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.number), [1, 2, 3, 4, 7, 11], "ascending");
-    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: shuffled }));
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: shuffled }));
     const order = [...html.matchAll(/data-voice="(\d+)"/g)].map((m) => Number(m[1]));
     assert.deepEqual(order, [1, 2, 3, 4, 7, 11], "the page draws them ascending");
     assert.ok(html.includes('checked="" value="7"'), "the current voice stays selected where it lands");
@@ -740,7 +878,7 @@ async function main() {
   assert.deepEqual(voxPickableVoices({ current: null, options: [] }), [], "no options → no picker");
   assert.equal(voxPickableVoices({ current: null, options: [{ id: "x", number: 5, gender: "m", recommended: false }] }).length, 0, "none recommended → no picker");
   {
-    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: CHOICE }));
     // Écouter ONLY where the option carries its own sampleUrl: never a lookup by id, never another engine's.
     assert.equal((html.match(/data-listen=/g) ?? []).length, 1, "one sample → one Écouter");
     assert.ok(html.includes('data-listen="1"'), "on the voice that has it");
@@ -748,7 +886,7 @@ async function main() {
       assert.doesNotMatch(code(f), /sampleFor|samples-client|\/api\/voice\/samples/, `${f}: no fallback lookup`);
     }
     assert.match(code("components/vox/ListenButton.tsx"), /if \(!voice\.sampleUrl\) return null;[\s\S]*new Audio\(url\)/, "plays the option's own sampleUrl, nothing without one");
-    const none = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: null }));
+    const none = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: null }));
     assert.ok(!none.includes('type="radio"') && !none.includes("data-voice-later"), "no voiceChoice → no picker at all");
     for (const f of ["components/vox/AgentWizard.tsx", "components/vox/AgentEditor.tsx"]) {
       assert.match(code(f), /voxPickableVoices\(voiceChoice\)/, `${f}: voices only through voxPickableVoices(voiceChoice)`);
@@ -808,7 +946,7 @@ async function main() {
     assert.equal(line("fr", { kind: "ok", ms: null }), VOX_MESSAGES.fr.Vox.testResult.ok, "no ms → no time, never a guess");
     // The server HTML holds NO figure: the time only exists after the visitor's own test.
     for (const l of VOX_LOCALES) {
-      const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportHref: null, voiceChoice: CHOICE }));
+      const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: CHOICE }));
       assert.doesNotMatch(html, /\d[.,]\d\s?s\b|sur cet essai|on this try/, `${l}: no time in the server render`);
     }
     console.log("  ✓ V10: a pass shows this try's time; a mode change says run it again (store + sentence + server render)");
