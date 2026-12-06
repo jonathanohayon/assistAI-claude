@@ -3829,6 +3829,15 @@
     text-decoration: none;
     color: var(--vx-on-surface);
   }
+  /* « Supprimer le compte »: the inline confirm, at the fields' width. */
+  .vx-acct-settings__delete {
+    max-width: 34rem;
+  }
+  .vx-acct-settings__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--vx-space-3);
+  }
   /* F4: « Fuseau horaire », the searchable zone list (a combobox's listbox).
      Tokens only; 44 px options (--vx-hit); 20rem is a layout max-height. */
   .vx-tz__list {

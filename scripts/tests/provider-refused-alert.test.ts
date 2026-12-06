@@ -1,7 +1,8 @@
-// A `realtime_provider_refused` agent event raises ONE critical admin alert,
-// at most one per provider per hour, holding no secret; a failed alert never
-// fails the event ingestion (xAI incident 04/12/2026). Mock alert sender only;
-// the ledger's real dedup runs in scripts/alert-ledger-claim-db.sh.
+// A `realtime_provider_refused` agent event raises ONE critical admin alert
+// per outage (state-based, then a daily reminder: the DB cases run in
+// scripts/alert-ledger-claim-db.sh), holding no secret; a failed alert never
+// fails the event ingestion (xAI incident 04/12/2026). Mock alert sender and
+// an in-memory state store only.
 import assert from "node:assert/strict";
 
 // No database and no provider credentials in this process: nothing can be sent.
@@ -30,8 +31,21 @@ async function main() {
     sent.push(a);
     return true;
   };
+  // An in-memory state store (the DB one is exercised in the DB suite).
+  const states = new Map<string, unknown>();
+  const store = {
+    read: async (p: string) => (states.get(p) ?? null) as never,
+    write: async (p: string, st: unknown) => void states.set(p, st),
+    clear: async (p: string) => void states.delete(p),
+  };
+  const pendings = new Map<string, unknown>();
+  const pending = {
+    read: async (p: string) => (pendings.get(p) ?? null) as never,
+    write: async (p: string, v: unknown) => void pendings.set(p, v),
+    clear: async (p: string) => void pendings.delete(p),
+  };
   const fire = (metadata: Record<string, unknown>, now: number, accountId: string | null = "acct-1") =>
-    alertProviderRefused({ metadata, accountId }, { alert: (a) => alert(a, now), now: () => now });
+    alertProviderRefused({ metadata, accountId }, { alert: (a) => alert(a, now), now: () => now, store, pending });
 
   const xai = { provider: "xai", status: 403, code: "permission-denied", reason: "team_blocked" };
 
@@ -58,7 +72,8 @@ async function main() {
   assert.equal(sent.length, 2);
   assert.equal(sent[1]!.key, "provider_refused:openai:2026-12-04T09");
 
-  // the next hour → xAI alerts again
+  // a CALL refusal (no via) the next hour → xAI alerts again (state-based: a
+  // call is news once no alert went out for an hour)
   assert.equal(await fire(xai, Date.UTC(2026, 11, 4, 10, 31, 0)), true);
   assert.equal(sent.at(-1)!.key, "provider_refused:xai:2026-12-04T10");
 
@@ -78,7 +93,7 @@ async function main() {
     assert.equal(
       await alertProviderRefused(
         { metadata: handshake, accountId: "acct-1", message: pluginText } as unknown as Parameters<typeof alertProviderRefused>[0],
-        { alert: (a) => alert(a, T0 + 5 * 3600_000), now: () => T0 + 5 * 3600_000 },
+        { alert: (a) => alert(a, T0 + 5 * 3600_000), now: () => T0 + 5 * 3600_000, store, pending },
       ),
       true,
     );
@@ -90,13 +105,14 @@ async function main() {
     assert.ok(h.body.includes("Check the provider's credits and key."));
   }
 
-  // The worker's heartbeat probe (via: heartbeat_probe, every 5 min) is now the
+  // The worker's heartbeat probe (via: heartbeat_probe, every 5 min) is the
   // ONLY alert for a refused key (the monitor cron's « Model API key rejected »
-  // is gone): exactly one critical « provider refused » alert per provider per
-  // hour, however many probes report it.
+  // is gone): one critical « provider refused » alert for the outage, however
+  // many probes report it (state-based since the 30 h xAI block: no hourly repeat).
   {
     sent.length = 0;
     ledger.clear();
+    states.clear();
     const probe = { provider: "openai", status: 401, code: "invalid_api_key", reason: "auth", via: "heartbeat_probe" };
     const H = Date.UTC(2026, 11, 5, 9, 0, 0);
     for (let i = 0; i < 12; i++) await fire(probe, H + i * 5 * 60_000);
@@ -110,6 +126,7 @@ async function main() {
   // the alert holds no secret: only whitelisted fields, re-sanitised
   sent.length = 0;
   ledger.clear();
+  states.clear();
   await fire(
     {
       provider: "xai",
@@ -142,10 +159,53 @@ async function main() {
         alert: async () => {
           throw new Error("smtp down");
         },
+        store,
+        pending,
       },
     ),
     false,
   );
+
+  // fail-open: a throwing state store → today's behaviour (the hourly alert), never a throw
+  {
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      sent.length = 0;
+      ledger.clear();
+      const broken = {
+        read: async () => {
+          throw new Error("db down");
+        },
+        write: async () => {
+          throw new Error("db down");
+        },
+        clear: async () => {
+          throw new Error("db down");
+        },
+      };
+      const probe = { ...xai, via: "heartbeat_probe" };
+      const H = Date.UTC(2026, 11, 6, 9, 0, 0);
+      for (let i = 0; i < 24; i++) {
+        const now = H + i * 5 * 60_000;
+        await alertProviderRefused({ metadata: probe, accountId: null }, { alert: (a) => alert(a, now), now: () => now, store: broken, pending });
+      }
+      assert.deepEqual(
+        sent.map((a) => a.key),
+        ["provider_refused:xai:2026-12-06T09", "provider_refused:xai:2026-12-06T10"],
+      );
+      // a write failing after the alert: the alert still counts, nothing thrown
+      sent.length = 0;
+      ledger.clear();
+      const writeOnlyBroken = { ...store, write: broken.write };
+      assert.equal(
+        await alertProviderRefused({ metadata: xai, accountId: null }, { alert: (a) => alert(a, H), now: () => H, store: writeOnlyBroken, pending }),
+        true,
+      );
+    } finally {
+      console.error = quiet;
+    }
+  }
 
   // ingestion still answers as today, even with no DB and no alert channel
   const { POST } = await import("../../app/api/events/route");
