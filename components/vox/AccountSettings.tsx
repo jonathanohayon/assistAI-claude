@@ -11,15 +11,17 @@
 //   Fuseau horaire  (F4) the zone every date and time is shown in, « (par
 //               défaut) » when the account has none of its own; changed with a
 //               searchable list (TimeZonePicker, PATCH /api/account/time-zone);
-//   Supprimer le compte  one sentence, NO link and NO button, until a support
-//               address exists (components/vox/support.ts) and the server
-//               has a deletion for vox accounts.
+//   Supprimer le compte  the red « Supprimer le compte » action and its
+//               inline confirm (DeleteAccountSection, a client island), over
+//               the existing POST /api/dashboard/delete-account.
 // No "sign out everywhere": the server has no mechanism for it beyond a
 // password change (which already ends the other sessions, and the page says
-// so). Server component; only the form is a client island.
+// so). Server component; the password form, the time-zone picker and the
+// deletion are its client islands.
 import { voxT } from "./i18n";
 import { VOX_LOCALES, type VoxLocale } from "./locales";
 import { Panel, PanelRow } from "./Panel";
+import { DeleteAccountSection } from "./DeleteAccountSection";
 import { PasswordChangeForm } from "./PasswordChangeForm";
 import { voxHref } from "./routes";
 import { TimeZonePicker } from "./TimeZonePicker";
@@ -92,9 +94,7 @@ export function AccountSettings({
 
       <Panel title={t("account.settings.delete.title")}>
         <PanelRow label={t("account.settings.delete.row")}>
-          <p className="vx-note" data-delete-line>
-            {t("account.settings.delete.line")}
-          </p>
+          <DeleteAccountSection locale={locale} />
         </PanelRow>
       </Panel>
     </div>
