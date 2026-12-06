@@ -90,10 +90,13 @@ export function voxWizardView(
   };
 }
 
-export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, resumeId: string | null): Promise<VoxWizardView> {
-  const { view, userId, trialPaused } = await loadVoxAccount(locale, deps);
+/** The wizard's view and the account's trialReused (#562, loadVoxAccount's one read; read `=== true`). */
+export type VoxWizardPage = VoxWizardView & { trialReused: boolean };
+
+export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, resumeId: string | null): Promise<VoxWizardPage> {
+  const { view, userId, trialPaused, trialReused } = await loadVoxAccount(locale, deps);
   const w = voxWizardView(view, deps.env, await deps.isAdmin(), resumeId, locale, trialPaused);
-  if (w.kind !== "wizard") return w;
+  if (w.kind !== "wizard") return { ...w, trialReused };
   // The voice choice is read on the server (the same reader as GET
   // …/connectors/voice-choice, or the resumed agent's own as GET [id]).
   const [choice, detail] = await Promise.all([
@@ -102,5 +105,5 @@ export async function loadVoxWizard(locale: VoxLocale, deps: VoxAccountDeps, res
     w.resume && deps.loadDetail ? deps.loadDetail(userId, w.resume.id) : null,
   ]);
   const resume = w.resume && detail?.url ? { ...w.resume, url: detail.url } : w.resume;
-  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice) };
+  return { ...w, resume, voiceChoice: voxVoiceChoiceView(choice), trialReused };
 }

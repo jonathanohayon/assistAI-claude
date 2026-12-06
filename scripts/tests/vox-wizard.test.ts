@@ -347,12 +347,17 @@ async function main() {
     assert.equal((await loadVoxAccount("fr", withPaused(trialFull, yes))).trialPaused, true, "trial_paused in the trial gate → true");
     assert.equal((await loadVoxAccount("fr", withPaused(trialFull, () => { throw new Error("sync throw"); }))).trialPaused, false, "a thrown read → false");
     assert.equal((await loadVoxAccount("fr", withPaused(trialFull, async () => Promise.reject(new Error("db down"))))).trialPaused, false, "a rejected read → false (fail-open)");
-    // A REUSED account (a returning e-mail, also trial_paused) gets the paused line in this PR.
+    // A REUSED account (a returning e-mail, also trial_paused): #567's own line WINS over the paused
+    // add line (VP / tamaraVlad): its sentence, exactly ONE « Voir votre offre », never « pendant l'essai ».
     const reusedData = await loadVoxAccount("fr", withPaused(trialFull, async () => true, true));
-    assert.deepEqual([reusedData.trialPaused, reusedData.trialReused], [true, true], "reused → paused line, reused flag");
+    assert.deepEqual([reusedData.trialPaused, reusedData.trialReused], [true, true], "reused → both flags from the one read");
     for (const l of VOX_LOCALES) {
-      const html = await agentsPage(l, withPaused(trialFull, async () => true, true));
-      assert.ok(addLine(html).includes(`<p class="vx-note">${PAUSED[l]}</p>`) && !/pendant l|during the trial/.test(addLine(html)), `${l}: reused → the paused line`);
+      const REUSED = VOX_MESSAGES[l].Vox.account.trialReused.line;
+      for (const html of [await agentsPage(l, withPaused(trialFull, async () => true, true)), await wizardPage(l, withPaused(trialFull, async () => true, true))]) {
+        assert.ok(html.includes(REUSED), `${l}: reused → « ${REUSED} »`);
+        assert.ok(!html.includes(PAUSED[l]) && !/pendant l|during the trial/.test(html), `${l}: reused → never the paused add line, never « pendant l'essai »`);
+        assert.equal((html.match(new RegExp(`>${SEE[l]}</a>`, "g")) ?? []).length, 1, `${l}: reused → exactly ONE « ${SEE[l]} »`);
+      }
     }
   }
   console.log("  ✓ trial add line: running → « N agent pendant l'essai. L'ajout… » + Voir votre offre; paused → « L'ajout… » + the link; never « Activez »; fail-open");
