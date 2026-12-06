@@ -4,7 +4,12 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { alertAdmins } from "@/lib/alerts";
 import { EVENT_ALERTS } from "@/lib/monitoring-rules";
 import { logEvent, resolveEventUserId, type LogLevel, type LogSource } from "@/lib/logger";
-import { alertProviderRefused, PROVIDER_REFUSED_EVENT } from "@/lib/provider-refused-alert";
+import {
+  alertProviderRecovered,
+  alertProviderRefused,
+  PROVIDER_RECOVERED_EVENT,
+  PROVIDER_REFUSED_EVENT,
+} from "@/lib/provider-refused-alert";
 
 // Internal POST endpoint for the LiveKit agent worker (or any other service)
 // to push events into the centralized log. Gated by INTERNAL_SECRET.
@@ -44,12 +49,17 @@ export async function POST(req: NextRequest) {
   });
 
   // A realtime provider refused the worker's key (xAI incident 04/12): one
-  // critical alert per provider per hour. Never throws (fail-open).
+  // critical alert per outage + a daily reminder, the state in the DB
+  // (lib/provider-refused-alert.ts). Never throws (fail-open).
   if (body.event === PROVIDER_REFUSED_EVENT) {
     await alertProviderRefused({
       metadata: body.metadata,
       accountId: await resolveEventUserId({ userId: body.userId ?? null, metadata: body.metadata }).catch(() => null),
     });
+  }
+  // The worker's probe sees the provider answer again: clear the state, one « OK again ».
+  if (body.event === PROVIDER_RECOVERED_EVENT) {
+    await alertProviderRecovered({ metadata: body.metadata });
   }
 
   // Worker events that mean calls are failing (lib/monitoring-rules EVENT_ALERTS):

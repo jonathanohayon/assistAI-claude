@@ -27,6 +27,7 @@ async function main() {
         sent.push(a);
         return true;
       },
+      deliverRecoveries: async () => 0,
     });
     return { r, sent };
   };
@@ -57,6 +58,31 @@ async function main() {
     const { sent } = await tick(null);
     assert.equal(sent.length, 1);
     assert.equal(sent[0]!.key, "worker_heartbeat_stale");
+  }
+
+  // the deferred « OK again » delivery (lib/provider-refused-alert.ts) runs on
+  // every tick with the tick's clock and sender; a failure never stops the tick
+  {
+    const calls: number[] = [];
+    const r = await runMonitorTick(NOW, {
+      readHeartbeat: async () => ({ at: NOW - 60_000, agentName: "a", version: "1" }),
+      alert: async () => true,
+      deliverRecoveries: async (now) => {
+        calls.push(now);
+        return 1;
+      },
+    });
+    assert.deepEqual(calls, [NOW]);
+    assert.equal(r.recoveriesSent, 1);
+    const failed = await runMonitorTick(NOW, {
+      readHeartbeat: async () => ({ at: NOW - 60_000, agentName: "a", version: "1" }),
+      alert: async () => true,
+      deliverRecoveries: async () => {
+        throw new Error("db down");
+      },
+    });
+    assert.equal(failed.recoveriesSent, 0);
+    assert.equal(failed.problem, null);
   }
 
   // through the real cron route (no DB: no heartbeat, the alert fails open):
