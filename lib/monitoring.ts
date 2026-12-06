@@ -14,6 +14,7 @@ import {
   formatDigest,
   heartbeatProblem,
 } from "@/lib/monitoring-rules";
+import { deliverPendingRecoveries } from "@/lib/provider-refused-alert";
 import { getSetting, setSetting } from "@/lib/settings";
 import { checkTrialEmailKey } from "@/lib/trial-history";
 
@@ -36,15 +37,23 @@ export async function readHeartbeat(): Promise<WorkerHeartbeat | null> {
 export type MonitorTickDeps = {
   readHeartbeat: () => Promise<WorkerHeartbeat | null>;
   alert: typeof alertAdmins;
+  /** Deferred « provider OK again » messages (quiet hours), lib/provider-refused-alert.ts. */
+  deliverRecoveries: (now: number, alert: typeof alertAdmins) => Promise<number>;
 };
 
-const defaultTickDeps: MonitorTickDeps = { readHeartbeat, alert: alertAdmins };
+const defaultTickDeps: MonitorTickDeps = {
+  readHeartbeat,
+  alert: alertAdmins,
+  deliverRecoveries: (now, alert) => deliverPendingRecoveries(now, { alert }),
+};
 
 /**
  * Every 5 min: worker alive + every journal migration applied. A rejected provider key is NOT alerted here: the
  * worker's heartbeat probe sends a `realtime_provider_refused` event and
  * /api/events raises the one « provider refused » alert for that incident
  * (lib/provider-refused-alert.ts). The heartbeat's `keys` state is still stored.
+ * A « provider OK again » deferred by quiet hours goes out on the first tick
+ * outside them.
  */
 export async function runMonitorTick(now = Date.now(), deps: Partial<MonitorTickDeps> = {}) {
   const d = { ...defaultTickDeps, ...deps };
@@ -65,7 +74,9 @@ export async function runMonitorTick(now = Date.now(), deps: Partial<MonitorTick
   const trialKey = await checkTrialEmailKey();
   // Fail-open: never throws (lib/migration-monitor.ts).
   const migrations = await checkMigrationsApplied();
-  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied };
+  // Fail-open: a failure here never stops the tick.
+  const recoveriesSent = await d.deliverRecoveries(now, d.alert).catch(() => 0);
+  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, recoveriesSent };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {
