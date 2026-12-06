@@ -20,6 +20,7 @@ import type { VoxLocale } from "@/components/vox/locales";
 import { SIGN_IN_PATH } from "@/lib/auth/sign-in-path";
 import { connectorsWriteAllowed, connectorsWriteMode } from "@/lib/connectors/write-switch";
 import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types";
+import type { TrialState } from "@/lib/trial-history";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
@@ -39,12 +40,16 @@ export type VoxAccountDeps = {
   /** V6: the voice choice (#483): a connector's own (id), or the account's (null, the wizard). Absent → null. */
   loadVoiceChoice?: (userId: string, connectorId: string | null) => Promise<TenantVoiceChoice | null>;
   /**
-   * ONE TRIAL PER VERIFIED E-MAIL (VP 05/12): the account was created with
-   * its trial ALREADY ENDED (a returning e-mail, lib/trial-history.ts
-   * trialReused): the pages say « Votre essai a déjà été utilisé. ».
-   * Omitted = false.
+   * The account's trial state, ONE primary-key read of the users row
+   * (lib/trial-history.ts trialStateFor):
+   *   reused = ONE TRIAL PER VERIFIED E-MAIL (VP 05/12): created with its
+   *            trial ALREADY ENDED (a returning e-mail): the pages say
+   *            « Votre essai a déjà été utilisé. »;
+   *   paused = the trial is over (trial_paused): the add line says adding
+   *            is part of the plan, not « pendant l'essai ».
+   * Omitted, or a read error = both false.
    */
-  loadTrialReused?: (userId: string) => Promise<boolean>;
+  loadTrialState?: (userId: string) => Promise<TrialState>;
   /**
    * VP 04/12: paused (trial_paused) AND its agent number released at the pause
    * (lib/connectors/trial-end-number.ts numberReleasedAtPause, the paused
@@ -58,7 +63,7 @@ export type VoxAccountDeps = {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
-  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { trialReused }, { numberReleasedAtPause }] =
+  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { trialStateFor }, { numberReleasedAtPause }] =
     await Promise.all([
       import("@/auth"),
       import("@/lib/api/auth-guards"),
@@ -77,7 +82,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       const admin = await sessionIsAdmin();
       return connectorId ? connectorVoiceChoice(userId, connectorId, admin) : accountVoiceChoice(userId, admin);
     },
-    loadTrialReused: trialReused,
+    loadTrialState: trialStateFor,
     loadNumberReleasedAtPause: numberReleasedAtPause,
     loadTimeZone: (userId) => loadVoxDisplayZone(userId),
     env: process.env,
@@ -116,7 +121,25 @@ export type VoxAccountData = {
   numberReleasedAtPause: boolean;
   /** F4: the zone every date and time of the page is shown in. */
   timeZone: string;
+  /**
+   * VP 05/12: in the trial gate (page.limits.inTrial) AND trial_paused (a
+   * reused account is paused too). false otherwise and on a read error.
+   */
+  trialPaused: boolean;
 };
+
+const NO_TRIAL_STATE: TrialState = { paused: false, reused: false };
+
+/** Fail-open: no loader, a rejection or a throw → both false; only strict `true` counts. */
+async function trialStateOf(userId: string, deps: Pick<VoxAccountDeps, "loadTrialState">): Promise<TrialState> {
+  if (!deps.loadTrialState) return NO_TRIAL_STATE;
+  try {
+    const s = await deps.loadTrialState(userId);
+    return { paused: s?.paused === true, reused: s?.reused === true };
+  } catch {
+    return NO_TRIAL_STATE;
+  }
+}
 
 /**
  * Asked only while the sign-up trial gate applies (page.limits.inTrial:
@@ -146,15 +169,17 @@ export async function voxAccountTimeZone(userId: string, deps: Pick<VoxAccountDe
 /** Session → page → view. A vanished account: back to sign-in. */
 export async function loadVoxAccount(locale: VoxLocale, deps: VoxAccountDeps): Promise<VoxAccountData> {
   const userId = await requireVoxAccount(locale, deps);
-  const [page, isAdmin, trialReused, timeZone] = await Promise.all([
+  const [page, isAdmin, trial, timeZone] = await Promise.all([
     deps.loadPage(userId),
     deps.isAdmin(),
-    // Fail-open: a read error never breaks the page (false).
-    deps.loadTrialReused ? deps.loadTrialReused(userId).catch(() => false) : false,
+    // ONE users-row read for both trial flags; fail-open: a read error never breaks the page (false).
+    trialStateOf(userId, deps),
     voxAccountTimeZone(userId, deps),
   ]);
   if (!page) redirect(SIGN_IN_PATH.vox(locale));
   const access = voxAccess(deps.env, isAdmin);
   const numberReleasedAtPause = await releasedAtPause(userId, page, deps);
-  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, timeZone, numberReleasedAtPause };
+  const trialReused = trial.reused;
+  const trialPaused = page.limits.inTrial && (trial.paused || trial.reused);
+  return { userId, isAdmin, access, page, view: voxAgentsView(page, access), trialReused, timeZone, numberReleasedAtPause, trialPaused };
 }

@@ -100,9 +100,10 @@ function accountDeps(reused: Reused, connectors: ConnectorView[]): VoxAccountDep
   if (reused === "absent") return d;
   return {
     ...d,
-    loadTrialReused: async () => {
+    // #565's ONE read of the users row: a returning e-mail's account is also trial_paused.
+    loadTrialState: async () => {
       if (reused === "error") throw new Error("mock read error");
-      return reused;
+      return { paused: reused, reused };
     },
   };
 }

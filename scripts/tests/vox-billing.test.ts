@@ -536,9 +536,35 @@ async function main() {
   assert.deepEqual([both.numberReleasedAtPause, both.account.numberReleasedAtPause], [true, true], "the account data agrees with the page");
   console.log("  ✓ numberReleasedAtPause: paused + released only; fail-open");
 
+  // ── The page's notice: shown only when numberReleasedAtPause is true (FR + EN) ──
+  {
+    const SENTENCE = {
+      fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
+      en: "Your agent's number was released at the end of the trial. A new number will be assigned when you activate your plan.",
+    } as const;
+    const html = async (l: VoxLocale, loader?: VoxBillingDeps["loadNumberReleasedAtPause"], account: VoxBillingAccount = PAUSED) =>
+      page(l, { ...deps({ account }), ...(loader ? { loadNumberReleasedAtPause: loader } : {}) });
+    const noticeEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
+    for (const l of VOX_LOCALES) {
+      assert.equal(VOX_MESSAGES[l].Vox.account.billing.plan.numberReleased, SENTENCE[l], `${l}: the VP's sentence`);
+      const shown = await html(l, async () => true);
+      assert.ok(shown.includes(`data-number-released="true">${noticeEsc(SENTENCE[l])}</p>`), `${l}: true → the notice`);
+      assert.ok(shown.indexOf("data-number-released") > shown.indexOf(`data-plan="`), `${l}: in the plan block`);
+      for (const [why, loader] of [["false", async () => false], ["absent", undefined], ["read error", async () => Promise.reject(new Error("mock"))]] as const) {
+        const hidden = await html(l, loader);
+        assert.ok(!hidden.includes("data-number-released") && !hidden.includes(noticeEsc(SENTENCE[l])), `${l}: ${why} → nothing`);
+      }
+      assert.ok(!(await html(l, async () => true, PAID)).includes("data-number-released"), `${l}: an active account → nothing`);
+    }
+  }
+  console.log("  ✓ page: the released-number notice only when true (FR + EN)");
   // ── trialReused (ONE TRIAL PER VERIFIED E-MAIL): the account loader's flag, on billing too; fail-open ──
-  const reused = (loader?: VoxBillingDeps["loadTrialReused"]) =>
-    loadVoxBilling("fr", { ...deps({ account: PAUSED }), ...(loader ? { loadTrialReused: loader } : {}) }).then((d) => [d.trialReused, d.account.trialReused]);
+  // The ONE trial-state read (trialStateFor): a reused account is paused too.
+  const reused = (loader?: (userId: string) => Promise<boolean>) =>
+    loadVoxBilling("fr", {
+      ...deps({ account: PAUSED }),
+      ...(loader ? { loadTrialState: async (id: string) => ({ paused: true, reused: await loader(id) }) } : {}),
+    }).then((d) => [d.trialReused, d.account.trialReused]);
   assert.deepEqual(await reused(async () => true), [true, true], "a returning account → true (billing and account)");
   assert.deepEqual(await reused(async () => false), [false, false], "a normal ended trial → false");
   assert.deepEqual(await reused(async () => Promise.reject(new Error("mock read error"))), [false, false], "a read error → false (fail-open)");

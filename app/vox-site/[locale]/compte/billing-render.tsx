@@ -17,6 +17,7 @@ import { TextLink } from "@/components/vox/Button";
 import { EmptyState } from "@/components/vox/EmptyState";
 import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
+import { NumberReleasedNotice } from "@/components/vox/NumberReleasedNotice";
 import { Panel, PanelRow } from "@/components/vox/Panel";
 import { formatVoxMoney } from "@/components/vox/pricing";
 import { voxHref } from "@/components/vox/routes";
@@ -30,7 +31,21 @@ import { loadVoxBilling, type VoxBillingData, type VoxBillingDeps } from "./bill
 
 type T = ReturnType<typeof voxT>;
 
-function PlanPanel({ plan, locale, timeZone, t, reused = false }: { plan: VoxPlanState; locale: VoxLocale; timeZone: string; t: T; reused?: boolean }) {
+function PlanPanel({
+  plan,
+  numberReleased,
+  locale,
+  timeZone,
+  t,
+  reused = false,
+}: {
+  plan: VoxPlanState;
+  numberReleased: boolean;
+  locale: VoxLocale;
+  timeZone: string;
+  t: T;
+  reused?: boolean;
+}) {
   const B = "account.billing.plan";
   // #562: a returning e-mail's account never had a trial: its sentence (no link, this IS the offer page), no trial line.
   if (reused) {
@@ -59,7 +74,7 @@ function PlanPanel({ plan, locale, timeZone, t, reused = false }: { plan: VoxPla
         {plan.kind === "active" && plan.until ? <PanelRow label={t(`${B}.activeUntil`)}>{voxDay(plan.until, locale, timeZone)}</PanelRow> : null}
       </Panel>
       {/* F4: a date shown above → its zone named once (display only; the period boundaries stay UTC). */}
-      {(plan.kind === "trial" && plan.endsAt) || (plan.kind === "active" && plan.until) ? <ZoneLine zone={timeZone} t={t} /> : null}
+      {(plan.kind === "trial" && plan.endsAt) || (plan.kind === "active" && plan.until) ? <ZoneLine zone={timeZone} t={t} dates /> : null}
       {/* The TRIAL cap: lib/trial.ts TRIAL_SECONDS_LIMIT (= TRIAL_MINUTES_INCLUDED × 60) minus the gate's count,
           via voxPlanState; never the catalogue's minutes (what the paid plan includes, IncludedPanel). */}
       {plan.kind === "trial" ? (
@@ -67,6 +82,9 @@ function PlanPanel({ plan, locale, timeZone, t, reused = false }: { plan: VoxPla
           {t(`${B}.trialLeft`, { days: plan.daysLeft, minutes: plan.minutesLeft })}
         </p>
       ) : null}
+      {/* VP 04/12: the paused trial's agent number was released at the pause
+          (billing-source numberReleasedAtPause, true only then). */}
+      {numberReleased === true ? <NumberReleasedNotice t={t} /> : null}
     </div>
   );
 }
@@ -259,7 +277,7 @@ function Payments({ data, locale, t }: { data: VoxBillingData; locale: VoxLocale
           }))}
         />
       ) : null}
-      {data.payments.length ? <ZoneLine zone={data.account.timeZone} t={t} /> : (
+      {data.payments.length ? <ZoneLine zone={data.account.timeZone} t={t} dates /> : (
         <EmptyState title={t(`${B}.empty`)} />
       )}
     </div>
@@ -307,7 +325,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
       <AccountNav locale={l} current="billing" />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          <PlanPanel plan={data.plan} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} />
+          <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} />
           {reused ? (
             <ReusedOfferPanel data={data} locale={l} t={t} />
           ) : (

@@ -12,10 +12,10 @@
     "test:vox-built-css": "VOX_BUILT_CSS_REQUIRED=1 tsx scripts/tests/vox-built-css.test.ts",
     "gate:vox": "tsx scripts/gates/run-vox-gates.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio",
-    "db:seed": "tsx lib/db/seed.ts"
+    "db:migrate": "node scripts/db-local-guard.mjs drizzle-kit migrate",
+    "db:push": "node scripts/db-local-guard.mjs drizzle-kit push",
+    "db:studio": "node scripts/db-local-guard.mjs drizzle-kit studio",
+    "db:seed": "node scripts/db-local-guard.mjs tsx lib/db/seed.ts"
   },
   "dependencies": {
     "@googleapis/calendar": "^14.2.0",

@@ -605,6 +605,86 @@ async function main() {
     console.log("  ✓ V10: the agent page's test time and the mode-change line (store + sentence + server render)");
   }
 
+  // ── VP 04/12: a paused trial's released number on "Mes agents" ──────────
+  // The page reads loadVoxAccount's numberReleasedAtPause (#558: loadNumberReleasedAtPause,
+  // asked while in trial, false on a read error) as `=== true`.
+  {
+    const SENTENCE = {
+      fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
+      en: "Your agent's number was released at the end of the trial. A new number will be assigned when you activate your plan.",
+    } as const;
+    const RELEASED = { fr: "Numéro libéré", en: "Number released" } as const;
+    const released = conn({ name: "agent-libere", numberE164: null, state: "setup_incomplete", setupIssue: "no_number" });
+    const live = conn({ name: "agent-vivant", numberE164: "+33100000009" });
+    const view = voxAgentsView(pageOf([released, live]), voxAccess(WRITE_ON, false));
+    const cardOf = (html: string, name: string) => html.split('<li class="vx-agent"').find((c) => c.includes(`>${name}</a>`))!.split("</li>")[0];
+    const E164ISH = /\+\d|\d{2}[\s.]\d{2}[\s.]\d{2}/;
+    for (const l of VOX_LOCALES) {
+      const A = VOX_MESSAGES[l].Vox.account;
+      assert.equal(A.agents.numberReleased, RELEASED[l]);
+      assert.equal(A.billing.plan.numberReleased, SENTENCE[l], `${l}: one sentence for both pages`);
+      // Released: the notice + « Numéro libéré » on the numberless card; never a number on it.
+      const on = wrap(l, h(AgentList, { view, locale: l, timeZone: "Europe/Paris", numberReleased: true }));
+      assert.ok(on.includes(`data-number-released="true">${esc(SENTENCE[l])}</p>`), `${l}: true → the notice`);
+      const relCard = cardOf(on, "agent-libere");
+      assert.ok(relCard.includes(`data-number-line="none">${RELEASED[l]}</p>`), `${l}: the released card says so`);
+      assert.ok(!relCard.includes(esc(A.agents.noNumber)), `${l}: not the usual no-number text`);
+      assert.doesNotMatch(relCard, E164ISH, `${l}: a released card never shows a number`);
+      assert.doesNotMatch(relCard, /vx-numcopy/, `${l}: no copy control on a released card`);
+      // The released card: « En pause », no « À terminer », no setup line, no
+      // « Reprendre »; ONE action, « Voir votre offre » → facturation.
+      const K = VOX_MESSAGES[l].Vox.kit;
+      const PAUSED = { fr: "En pause", en: "Paused" } as const;
+      const SEE_PLAN = { fr: "Voir votre offre", en: "See your plan" } as const;
+      assert.ok(relCard.includes(`data-pill="paused"`), `${l}: the card's pill is paused`);
+      assert.match(relCard, new RegExp(`<span class="vx-pill vx-pill--[a-z_]+" data-state="[a-z_]+">(?:<span class="vx-pill__dot" aria-hidden="true"></span>)?${PAUSED[l]}</span>`), `${l}: « ${PAUSED[l]} »`);
+      assert.ok(!relCard.includes(K.pill.setup_incomplete) && !relCard.includes('data-state="setup_incomplete"'), `${l}: no « À terminer »`);
+      assert.ok(!relCard.includes(esc(A.agents.setup.no_number)), `${l}: no "assign a number" line`);
+      assert.ok(!relCard.includes("data-resume") && !relCard.includes("/compte/agents/nouveau") && !relCard.includes(esc(A.agents.resume)), `${l}: no Reprendre to the wizard`);
+      assert.ok(relCard.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${SEE_PLAN[l]}</a>`), `${l}: « ${SEE_PLAN[l]} » → facturation`);
+      assert.doesNotMatch(relCard, /Activer votre offre|Activate your plan/, `${l}: never « Activer votre offre »`);
+      // A card that still has its own number keeps it.
+      const liveCard = cardOf(on, "agent-vivant");
+      assert.ok(liveCard.includes(formatPhone("+33100000009")) && !liveCard.includes(RELEASED[l]), `${l}: a live number stays`);
+      assert.ok(!liveCard.includes(PAUSED[l]) && !liveCard.includes("data-see-plan"), `${l}: a live card keeps its own pill, no offer link`);
+      // Not released (false / absent): unchanged.
+      for (const [why, props] of [["false", { numberReleased: false }], ["absent", {}]] as const) {
+        const off = wrap(l, h(AgentList, { view, locale: l, timeZone: "Europe/Paris", ...props }));
+        assert.ok(!off.includes("data-number-released") && !off.includes(esc(SENTENCE[l])), `${l} ${why}: no notice`);
+        assert.ok(!off.includes(RELEASED[l]), `${l} ${why}: no « Numéro libéré »`);
+        const offCard = cardOf(off, "agent-libere");
+        assert.ok(offCard.includes(esc(A.agents.noNumber)), `${l} ${why}: the usual no-number text`);
+        assert.ok(offCard.includes(`data-state="setup_incomplete">${esc(VOX_MESSAGES[l].Vox.kit.pill.setup_incomplete)}</span>`), `${l} ${why}: « À terminer » unchanged`);
+        assert.ok(offCard.includes(`href="/${l}/compte/agents/nouveau?agent=${released.id}"`) && offCard.includes(`>${esc(A.agents.resume)}</a>`), `${l} ${why}: Reprendre unchanged`);
+        assert.ok(!offCard.includes("data-see-plan") && !offCard.includes(`data-pill="paused"`), `${l} ${why}: no paused card`);
+        assert.ok(cardOf(off, "agent-vivant").includes(formatPhone("+33100000009")), `${l} ${why}: the number when present`);
+      }
+      // The page itself, fed through #558's dep (a paused trial account).
+      setRequestHeaders({ [SITE_HEADER]: "vox" });
+      const trial = { ...pageOf([released, live]), limits: { max: 1, used: 2, inTrial: true } };
+      const pageWith = (loader?: VoxAccountDeps["loadNumberReleasedAtPause"]) => list(l, { ...deps(trial, WRITE_ON), ...(loader ? { loadNumberReleasedAtPause: loader } : {}) });
+      const shown = await pageWith(async () => true);
+      assert.ok(shown.includes(`data-number-released="true">${esc(SENTENCE[l])}</p>`), `${l}: the page: released → the notice`);
+      const shownCard = cardOf(shown, "agent-libere");
+      assert.ok(shownCard.includes(RELEASED[l]) && shownCard.includes(PAUSED[l]) && shownCard.includes("data-see-plan") && !shownCard.includes("data-resume"), `${l}: the page: the released card`);
+      for (const [why, loader] of [
+        ["false", async () => false],
+        ["absent", undefined],
+        ["read error", async () => Promise.reject(new Error("mock read error"))],
+      ] as const) {
+        const page = await pageWith(loader);
+        assert.ok(!page.includes("data-number-released") && !page.includes(RELEASED[l]), `${l} ${why}: nothing on the page`);
+        assert.ok(cardOf(page, "agent-libere").includes(esc(A.agents.noNumber)), `${l} ${why}: the page's usual no-number text`);
+      }
+    }
+    // The page passes the server's flag strictly (`=== true`), to the shared notice.
+    const renderSrc = readFileSync(path.join(__dirname, "../../app/vox-site/[locale]/compte/render.tsx"), "utf8");
+    assert.match(renderSrc, /numberReleased=\{numberReleasedAtPause === true\}/);
+    for (const f of ["components/vox/AgentList.tsx", "app/vox-site/[locale]/compte/billing-render.tsx"]) {
+      assert.match(readFileSync(path.join(__dirname, "../..", f), "utf8"), /<NumberReleasedNotice t=\{t\} \/>/, `${f}: the one notice component`);
+    }
+    console.log("  ✓ released number: the notice + « Numéro libéré » only when true; a released card never shows a number (FR + EN)");
+  }
   // ── VP 04/12: numberReleasedAtPause on /compte/agents (a paused account lands here) ──
   {
     const trialPage = (cs: ConnectorView[]): ConnectorsPageView => ({ ...pageOf(cs), limits: { max: 1, used: cs.length, inTrial: true } });

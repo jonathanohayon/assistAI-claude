@@ -21,6 +21,7 @@
 import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 
+import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
 import { useWizard } from "@/lib/connectors/client/use-wizard";
 import { WIZARD_STEPS, wizardTestDone, type DetailsProblem, type WizardResume, type WizardStep } from "@/lib/connectors/client/wizard-store";
 import type { ConnectorMode } from "@/lib/connectors/types";
@@ -28,6 +29,7 @@ import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
 
 import { Button, TextLink } from "./Button";
+import { ClaimNotice } from "./ClaimNotice";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { numberCountryLine } from "./number-country";
@@ -48,7 +50,8 @@ export type AgentWizardProps = {
   /** An agent left before its number: straight to step 3. */
   resume: WizardResume | null;
   /** The vox support e-mail link (components/vox/support.ts), null while no address is set: no link. */
-  supportHref: string | null;
+  /** The vox support address (VOX_SUPPORT_EMAIL); null = none yet. */
+  supportEmail: string | null;
   /** The server's voiceChoice (the account's, or the resumed agent's own); null = no picker. */
   voiceChoice: VoxVoiceChoice | null;
 };
@@ -59,7 +62,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportHref, voiceChoice }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, voiceChoice }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -195,6 +198,12 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
         <p className={formErr ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-problem={w.problem ? `${w.problem.field}.${w.problem.reason}` : ""}>
           {formErr ?? (w.busy ? t(w.connector ? "account.wizard.details.saving" : "account.wizard.details.creating") : "")}
         </p>
+        {createSeesPlan(w.problem) ? (
+          // The trial's one agent is used: the offer is the way on (never « Activez »).
+          <p className="vx-editor__line" data-see-plan>
+            <TextLink href={voxHref(locale, "billing")}>{t("account.wizard.number.seePlan")}</TextLink>
+          </p>
+        ) : null}
         <div className="vx-editor__actions">
           <Button onClick={() => void w.submitDetails()} disabled={w.busy} data-next="details">
             {w.secret ? t("account.wizard.details.toTest") : t("account.wizard.details.continue")}
@@ -272,7 +281,6 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
       );
     }
     const proposeLine = n.offerState === "loading" ? t("account.wizard.number.loading") : n.offerState === "none" ? t("account.wizard.number.none") : n.proposeError ? t(`account.wizard.number.propose.${n.proposeError}`) : "";
-    const claimLine = n.claiming ? t("account.wizard.number.taking") : n.claimError ? t(`account.wizard.number.claim.${n.claimError}`) : "";
     const canClaim = numbersOpen && !n.blocked && n.offerState === "ready" && !!n.offer;
     const countryLine = numberCountryLine(locale);
     const canPropose = numbersOpen && !n.blocked && n.proposeError !== "numbers_off" && n.proposeError !== "write_off";
@@ -315,17 +323,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
                   ) : null}
                 </div>
               ) : null}
-              <p className={n.claimError ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-claim-error={n.claimError ?? ""}>
-                {claimLine}
-              </p>
-              {n.claimError === "number_wrong_site" && supportHref ? (
-                // This account can't take a number here: no retry, only the way to reach us.
-                <p className="vx-editor__line" data-support>
-                  <a className="vx-lnk" href={supportHref}>
-                    {t("activate.email")}
-                  </a>
-                </p>
-              ) : null}
+              <ClaimNotice locale={locale} claiming={n.claiming} claimError={n.claimError} supportEmail={supportEmail} />
             </PanelRow>
           </Panel>
         )}

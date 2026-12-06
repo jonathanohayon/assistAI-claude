@@ -25,13 +25,14 @@ const HAS_DOT: Record<PillLook, boolean> = {
   check: false,
 };
 
-export function Pill({ state }: { state: PillState | (string & {}) | null | undefined }) {
+/** `label`: a page's own words for the look (e.g. « Essai terminé » on a paused trial's released card); omitted = the state's. */
+export function Pill({ state, label }: { state: PillState | (string & {}) | null | undefined; label?: string }) {
   const t = useTranslations("Vox.kit.pill");
   const look = pillLook(state);
   return (
     <span className={`vx-pill vx-pill--${look}`} data-state={look}>
       {HAS_DOT[look] ? <span className="vx-pill__dot" aria-hidden="true" /> : null}
-      {t(look)}
+      {label ?? t(look)}
     </span>
   );
 }
