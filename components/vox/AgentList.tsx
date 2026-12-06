@@ -39,25 +39,45 @@ export function agentName(a: Pick<VoxAgent, "name">, t: T): string {
   return a.name.trim() === "" ? t("account.agents.defaultName") : a.name;
 }
 
-function AgentCard({ agent, locale, timeZone, t, numberReleased }: { agent: VoxAgent; locale: VoxLocale; timeZone: string; t: T; numberReleased: boolean }) {
+function AgentCard({
+  agent,
+  locale,
+  timeZone,
+  t,
+  numberReleased,
+  trialReused = false,
+}: {
+  agent: VoxAgent;
+  locale: VoxLocale;
+  timeZone: string;
+  t: T;
+  numberReleased: boolean;
+  trialReused?: boolean;
+}) {
   const name = agentName(agent, t);
   // VP 04/12: the paused trial released this card's number (detached first, so
   // numberLine "none"). « En pause », « Numéro libéré », one way on: the offer.
   // No « À terminer », no setup line, no « Reprendre » (the wizard's number
   // step would only refuse: the trial's one number is used).
   const released = numberReleased && agent.numberLine === "none";
+  // #567 (VP): a returning e-mail's account has no trial and no offer yet, so its
+  // number step can only refuse. A card without its own number: « En pause »,
+  // « Pas encore de numéro », no setup hint, no « Reprendre », no card action
+  // (the page's one « Voir votre offre » sits right above the list).
+  const reusedIdle = trialReused && !released && agent.numberLine === "none";
+  const paused = released || reusedIdle;
   return (
-    <li className="vx-agent" data-agent={agent.id} data-pill={released ? "paused" : agent.pill}>
+    <li className="vx-agent" data-agent={agent.id} data-pill={paused ? "paused" : agent.pill}>
       <div className="vx-agent__head">
         <h3>
           <Link href={voxAgentHref(locale, agent.id)} className="vx-agent__link">
             {name}
           </Link>
         </h3>
-        {released ? <Pill state="off" label={t("account.agents.paused")} /> : <Pill state={agent.state} />}
+        {paused ? <Pill state="off" label={t("account.agents.paused")} /> : <Pill state={agent.state} />}
       </div>
       {agent.unreachable ? <p className="vx-agent__warn">{t("account.agents.unreachable")}</p> : null}
-      {agent.setupLine && !released ? <p className="vx-agent__warn">{t(`account.agents.setup.${agent.setupLine}`)}</p> : null}
+      {agent.setupLine && !paused ? <p className="vx-agent__warn">{t(`account.agents.setup.${agent.setupLine}`)}</p> : null}
       {agent.numberLine === "own" && agent.number ? (
         <NumberCopy e164={agent.number} />
       ) : (
@@ -73,7 +93,7 @@ function AgentCard({ agent, locale, timeZone, t, numberReleased }: { agent: VoxA
         <p className="vx-agent__open" data-see-plan>
           <TextLink href={voxHref(locale, "billing")}>{t("account.wizard.number.seePlan")}</TextLink>
         </p>
-      ) : agent.resume ? (
+      ) : agent.resume && !reusedIdle ? (
         <p className="vx-agent__open" data-resume>
           <TextLink href={voxResumeHref(locale, agent.id)}>{t("account.agents.resume")}</TextLink>
         </p>
@@ -219,7 +239,7 @@ export function AgentList({
       ) : (
         <ul className="vx-agents" aria-label={t("account.agents.listLabel")}>
           {view.agents.map((a) => (
-            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} />
+            <AgentCard key={a.id} agent={a} locale={locale} timeZone={timeZone} t={t} numberReleased={numberReleased} trialReused={trialReused} />
           ))}
         </ul>
       )}

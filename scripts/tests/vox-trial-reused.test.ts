@@ -137,6 +137,12 @@ function reusedEl(html: string): string {
 
 async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
+  // The VP's wording (06/12), pinned: a fact, never « à activer » while payment is closed.
+  assert.deepEqual(
+    [VOX_MESSAGES.fr.Vox.account.trialReused.lede, VOX_MESSAGES.fr.Vox.account.trialReused.offerTitle, VOX_MESSAGES.en.Vox.account.trialReused.lede, VOX_MESSAGES.en.Vox.account.trialReused.offerTitle],
+    ["L'offre et ce qu'elle comprend.", "L'offre", "The plan and what it includes.", "The plan"],
+    "the reused billing lede + panel title",
+  );
 
   // ── The seam itself: strictly === true ─────────────────────────────────────
   assert.equal(voxTrialReused({ trialReused: true }), true);
@@ -199,6 +205,9 @@ async function main() {
       assert.ok(tx.includes(V.activate.text), `${l} billing: « ${V.activate.text} »`);
       // #557's trial wording never reaches a reused account (it has no trial): its own lede instead.
       assert.ok(tx.includes(A.trialReused.lede), `${l} billing: the reused lede « ${A.trialReused.lede} »`);
+      // VP 06/12: payment is closed, so the page never speaks of activating (« L'offre », not « L'offre à activer »).
+      // The « activer » wording comes back with PLAN_CHECKOUT (see the activate guard's notes in vox-help).
+      assert.doesNotMatch(tx, /\bactiv(?:er|ez|ate)\b|à activer|can activate|to activate/i, `${l} billing: no « activer » / "activate" while payment is closed`);
       for (const w of [A.billing.ledeTrial, A.billing.lede, A.billing.agents.labelTrial, A.billing.agents.includedTrial, A.billing.included.trialTitle, A.billing.included.afterTrial]) {
         assert.ok(!tx.includes(w), `${l} billing: no « ${w} »`);
       }
@@ -228,6 +237,37 @@ async function main() {
     const agentsOne = await agents(true, ONE());
     checkReusedWithLink(agentsOne, "agents (one agent, trial limit)");
     assert.doesNotMatch(agentsOne, /data-add="trial"/, `${l}: no trial add line`);
+    // #567 (VP 06/12): the card of an agent with NO number of its own: « En pause », « Pas encore de numéro »,
+    // no setup hint, no « Reprendre » (its number step would only refuse), no card action at all.
+    const checkReusedCard = (html: string, what: string) => {
+      const card = html.slice(html.indexOf('<li class="vx-agent"'), html.indexOf("</li>", html.indexOf('<li class="vx-agent"')) + 5);
+      assert.ok(card.length > 20, `${l} ${what}: the card is there`);
+      assert.match(card, /data-pill="paused"/, `${l} ${what}: the paused pill`);
+      assert.ok(text(card).includes(A.agents.paused), `${l} ${what}: « ${A.agents.paused} »`);
+      assert.ok(text(card).includes(A.agents.noNumber), `${l} ${what}: « ${A.agents.noNumber} »`);
+      assert.ok(!text(card).includes(A.agents.setup.no_number), `${l} ${what}: no « ${A.agents.setup.no_number} »`);
+      assert.ok(!/data-pill="setup_incomplete"|À terminer|Unfinished/.test(card), `${l} ${what}: no « À terminer »`);
+      assert.doesNotMatch(card, /data-resume|\?agent=/, `${l} ${what}: no « Reprendre »`);
+      assert.doesNotMatch(card, /data-see-plan/, `${l} ${what}: no card action (the page's one link is above)`);
+    };
+    const NO_NUMBER = () => [conn({ numberE164: null, state: "setup_incomplete" as ConnectorView["state"] })];
+    const agentsIdle = await agents(true, NO_NUMBER());
+    checkReusedCard(agentsIdle, "agents (an agent without a number)");
+    // (the account nav's « Facturation » tab also links to billing: count the « Voir votre offre » links themselves)
+    assert.equal(agentsIdle.split(`>${SEE}</a>`).length - 1, 1, `${l}: one « ${SEE} » on the page`);
+    // Mutants (the card rules): Reprendre / « À terminer » / the setup hint back on a reused card.
+    // (each edit lands INSIDE the agent card, before its own closing </li>)
+    const intoCard = (html: string, extra: string) => {
+      const at = html.indexOf("</li>", html.indexOf('<li class="vx-agent"'));
+      return html.slice(0, at) + extra + html.slice(at);
+    };
+    const resumeMut = intoCard(agentsIdle, '<p class="vx-agent__open" data-resume><a href="/x?agent=1">Reprendre</a></p>');
+    assert.throws(() => checkReusedCard(resumeMut, "mutant"), assert.AssertionError, `${l}: mutant "Reprendre on a reused card" is caught`);
+    assert.throws(() => checkReusedCard(agentsIdle.replace('data-pill="paused"', 'data-pill="setup_incomplete"'), "mutant"), assert.AssertionError, `${l}: mutant "À terminer on a reused card" is caught`);
+    assert.throws(() => checkReusedCard(intoCard(agentsIdle, `<p class="vx-agent__warn">${A.agents.setup.no_number}</p>`), "mutant"), assert.AssertionError, `${l}: mutant "Attribuez on a reused card" is caught`);
+    // Not reused: the same agent keeps its normal unfinished card (« À terminer » + Reprendre).
+    const notReusedIdle = await agents(false, NO_NUMBER());
+    assert.throws(() => checkReusedCard(notReusedIdle, "not reused"), assert.AssertionError, `${l}: not reused → the normal card stays`);
     const wizStart = await wizard(true, []);
     checkReusedWithLink(wizStart, "wizard start");
     assert.ok(!text(wizStart).includes(A.wizard.lede), `${l} wizard start: no lede (no trial promise)`);
