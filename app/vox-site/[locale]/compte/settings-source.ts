@@ -25,6 +25,8 @@ export type VoxProfile = {
   hasPassword: boolean;
   /** F4: users.time_zone as stored (null / omitted = none: the vox default applies). */
   timeZone?: string | null;
+  /** VP 06/12: an admin account; the delete route refuses admins (403), so the page shows no delete block. Omitted = false. */
+  isAdmin?: boolean;
 };
 
 export type VoxSettingsDeps = {
@@ -54,11 +56,12 @@ export async function defaultVoxSettingsDeps(): Promise<VoxSettingsDeps> {
           displayName: users.displayName,
           hasPassword: sql<boolean>`${users.passwordHash} <> ''`,
           timeZone: users.timeZone,
+          role: users.role,
         })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
-      return u ? { email: u.email, displayName: u.displayName, hasPassword: u.hasPassword === true, timeZone: u.timeZone ?? null } : null;
+      return u ? { email: u.email, displayName: u.displayName, hasPassword: u.hasPassword === true, timeZone: u.timeZone ?? null, isAdmin: u.role === "admin" } : null;
     },
   };
 }
