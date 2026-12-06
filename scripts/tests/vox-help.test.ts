@@ -856,9 +856,10 @@ async function main() {
     // Keys allowed to say it: the address-carrying ones (rendered by
     // voxSupportSentence, null while unset), and activate.write, the LINK text
     // of ActivationLine (rendered only inside its mailto).
-    // PENDING: two existing lines still say it without an address; this list
-    // may only shrink.
-    const PENDING = ["account.settings.delete.line"];
+    // PENDING: lines that still say it without an address. EMPTY since the
+    // self-serve deletion replaced the Paramètres « écrivez-nous » line; it
+    // may only shrink, never grow.
+    const PENDING: string[] = [];
     const found = new Set<string>();
     for (const l of VOX_LOCALES) for (const [k, v] of flat(VOX_MESSAGES[l].Vox)) if (WRITE.test(v)) found.add(k);
     const allowed = new Set<string>([...VOX_WRITE_TO_US_KEYS, "activate.write", ...PENDING]);
