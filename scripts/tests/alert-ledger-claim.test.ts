@@ -291,6 +291,7 @@ async function main() {
       assert.equal(sends, 1);
       // A new web process: the pending row is in the DB, not in memory.
       for (const k of Object.keys(require.cache)) if (/provider-refused-alert|lib[\\/]monitoring\./.test(k)) delete require.cache[k];
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- a fresh module instance (a restart) needs the CJS cache
       const freshMonitoring = require("../../lib/monitoring") as typeof import("../../lib/monitoring");
       assert.notEqual(freshMonitoring.runMonitorTick, runMonitorTick, "a new module instance");
       const freshTick = (now: number) =>
@@ -337,6 +338,7 @@ async function main() {
       // A fresh module instance = a new web process: nothing lives in memory.
       // (tsx runs this file as CJS: dropping the cache entry re-evaluates the module.)
       for (const k of Object.keys(require.cache)) if (k.includes("provider-refused-alert")) delete require.cache[k];
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- a fresh module instance (a restart) needs the CJS cache
       const fresh = require("../../lib/provider-refused-alert") as Mod;
       assert.notEqual(fresh.alertProviderRefused, mod.alertProviderRefused, "a new module instance");
       assert.equal(await probe(T + 2 * H, fresh), false);
