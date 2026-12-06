@@ -38,8 +38,14 @@ async function main() {
     write: async (p: string, st: unknown) => void states.set(p, st),
     clear: async (p: string) => void states.delete(p),
   };
+  const pendings = new Map<string, unknown>();
+  const pending = {
+    read: async (p: string) => (pendings.get(p) ?? null) as never,
+    write: async (p: string, v: unknown) => void pendings.set(p, v),
+    clear: async (p: string) => void pendings.delete(p),
+  };
   const fire = (metadata: Record<string, unknown>, now: number, accountId: string | null = "acct-1") =>
-    alertProviderRefused({ metadata, accountId }, { alert: (a) => alert(a, now), now: () => now, store });
+    alertProviderRefused({ metadata, accountId }, { alert: (a) => alert(a, now), now: () => now, store, pending });
 
   const xai = { provider: "xai", status: 403, code: "permission-denied", reason: "team_blocked" };
 
@@ -87,7 +93,7 @@ async function main() {
     assert.equal(
       await alertProviderRefused(
         { metadata: handshake, accountId: "acct-1", message: pluginText } as unknown as Parameters<typeof alertProviderRefused>[0],
-        { alert: (a) => alert(a, T0 + 5 * 3600_000), now: () => T0 + 5 * 3600_000, store },
+        { alert: (a) => alert(a, T0 + 5 * 3600_000), now: () => T0 + 5 * 3600_000, store, pending },
       ),
       true,
     );
@@ -154,6 +160,7 @@ async function main() {
           throw new Error("smtp down");
         },
         store,
+        pending,
       },
     ),
     false,
@@ -181,7 +188,7 @@ async function main() {
       const H = Date.UTC(2026, 11, 6, 9, 0, 0);
       for (let i = 0; i < 24; i++) {
         const now = H + i * 5 * 60_000;
-        await alertProviderRefused({ metadata: probe, accountId: null }, { alert: (a) => alert(a, now), now: () => now, store: broken });
+        await alertProviderRefused({ metadata: probe, accountId: null }, { alert: (a) => alert(a, now), now: () => now, store: broken, pending });
       }
       assert.deepEqual(
         sent.map((a) => a.key),
@@ -192,7 +199,7 @@ async function main() {
       ledger.clear();
       const writeOnlyBroken = { ...store, write: broken.write };
       assert.equal(
-        await alertProviderRefused({ metadata: xai, accountId: null }, { alert: (a) => alert(a, H), now: () => H, store: writeOnlyBroken }),
+        await alertProviderRefused({ metadata: xai, accountId: null }, { alert: (a) => alert(a, H), now: () => H, store: writeOnlyBroken, pending }),
         true,
       );
     } finally {

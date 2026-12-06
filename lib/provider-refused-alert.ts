@@ -18,7 +18,12 @@
 // - refused from a real CALL (no via): the refused alert again only when no
 //   alert / reminder went out for that provider in the last hour.
 // - `provider_probe_recovered` (alertProviderRecovered): the state is cleared
-//   and ONE info « provider <p> OK again » goes out (nothing else sends it).
+//   at once and ONE info « provider <p> OK again » goes out (nothing else sends
+//   it). In quiet hours (23:00–07:00 Israel) the good news is DEFERRED: a
+//   pending row `provider_recovered_pending:<provider>` = { recoveredAt,
+//   refusedSince } is stored and the first monitor tick outside quiet hours
+//   delivers it (deliverPendingRecoveries, lib/monitoring.ts). A refusal before
+//   then DROPS the pending row and is announced as a first refusal.
 // Every send still goes through the alert ledger (lib/alerts.ts), so two
 // concurrent events can't double a send: the refused alert keeps its UTC-hour
 // key, the reminder has a UTC-day key.
@@ -32,6 +37,7 @@ import { eq } from "drizzle-orm";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { appSettings } from "@/lib/db/schema";
+import { isQuietHours } from "@/lib/monitoring-rules";
 
 export const PROVIDER_REFUSED_EVENT = "realtime_provider_refused";
 /** The worker's heartbeat probe: the provider answers again after an alerted failure. */
@@ -141,13 +147,68 @@ export const dbStateStore: ProviderStateStore = {
   },
 };
 
+/** The app_settings key holding one provider's deferred « OK again ». */
+export function pendingRecoveryKey(provider: string): string {
+  return `provider_recovered_pending:${provider}`;
+}
+
+export type PendingRecovery = { recoveredAt: number; refusedSince: number | null };
+
+/** The deferred « OK again » store, injectable so unit tests run without a database. */
+export type PendingRecoveryStore = {
+  read: (provider: string) => Promise<PendingRecovery | null>;
+  write: (provider: string, pending: PendingRecovery) => Promise<void>;
+  clear: (provider: string) => Promise<void>;
+};
+
+export function parsePending(raw: string | null): PendingRecovery | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Record<string, unknown>;
+    if (!v || typeof v !== "object" || typeof v.recoveredAt !== "number" || !Number.isFinite(v.recoveredAt)) return null;
+    return {
+      recoveredAt: v.recoveredAt,
+      refusedSince: typeof v.refusedSince === "number" && Number.isFinite(v.refusedSince) ? v.refusedSince : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const dbPendingStore: PendingRecoveryStore = {
+  async read(provider) {
+    const [row] = await db
+      .select({ value: appSettings.value })
+      .from(appSettings)
+      .where(eq(appSettings.key, pendingRecoveryKey(provider)))
+      .limit(1);
+    return parsePending(row?.value ?? null);
+  },
+  async write(provider, pending) {
+    const value = JSON.stringify(pending);
+    await db
+      .insert(appSettings)
+      .values({ key: pendingRecoveryKey(provider), value, updatedAt: new Date() })
+      .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date() } });
+  },
+  async clear(provider) {
+    await db.delete(appSettings).where(eq(appSettings.key, pendingRecoveryKey(provider)));
+  },
+};
+
 export type ProviderRefusedDeps = {
   alert: typeof alertAdmins;
   now: () => number;
   store: ProviderStateStore;
+  pending: PendingRecoveryStore;
 };
 
-const defaultDeps: ProviderRefusedDeps = { alert: alertAdmins, now: Date.now, store: dbStateStore };
+const defaultDeps: ProviderRefusedDeps = {
+  alert: alertAdmins,
+  now: Date.now,
+  store: dbStateStore,
+  pending: dbPendingStore,
+};
 
 type Fields = ReturnType<typeof refusalFields>;
 
@@ -226,8 +287,14 @@ export async function alertProviderRefused(
       }
     };
 
-    // OK → refused: the one refused alert, and the state.
+    // OK → refused: the one refused alert, and the state. A deferred « OK
+    // again » not yet delivered is dropped: the news is now this refusal.
     if (!state) {
+      try {
+        await d.pending.clear(f.provider);
+      } catch (e) {
+        console.error("[provider_refused_alert] pending clear failed:", (e as Error).message);
+      }
       const sent = await d.alert(refusedAlert(f, input.accountId, now));
       await save({ refusedSince: now, lastAlertAt: now, lastReminderDay: null });
       return sent;
@@ -253,12 +320,29 @@ export async function alertProviderRefused(
   }
 }
 
+function recoveredAlert(provider: string, refusedSince: number | null, recoveredAt: number, now: number) {
+  return {
+    key: `provider_recovered:${provider}:${new Date(now).toISOString().slice(0, 13)}`,
+    subject: `provider ${provider} OK again`,
+    body: [
+      `provider: ${provider}`,
+      ...(refusedSince !== null ? [`refused since: ${sinceText(refusedSince)}`] : []),
+      `OK again at: ${sinceText(recoveredAt)}`,
+      "",
+      "The worker's key probe is answered again: calls on this engine work.",
+    ].join("\n"),
+    dedupMs: HOUR_MS,
+    severity: "info" as const,
+  };
+}
+
 /**
  * `provider_probe_recovered`: the provider answers again. Clears the stored
- * refused state and sends ONE info « provider <p> OK again » alert when a
- * refused state was stored (or when it can't be read: fail-open). Without a
- * stored refusal there is nothing to announce. Returns true when an alert went
- * out; never throws.
+ * refused state at once and sends ONE info « provider <p> OK again » when a
+ * refused state was stored (or when it can't be read: fail-open). In quiet
+ * hours the message is stored as pending instead, for the first monitor tick
+ * outside them (deliverPendingRecoveries). Without a stored refusal there is
+ * nothing to announce. Returns true when an alert went out; never throws.
  */
 export async function alertProviderRecovered(
   input: { metadata?: Record<string, unknown> },
@@ -282,21 +366,44 @@ export async function alertProviderRecovered(
     } catch (e) {
       console.error("[provider_refused_alert] state clear failed:", (e as Error).message);
     }
-    return await d.alert({
-      key: `provider_recovered:${provider}:${new Date(now).toISOString().slice(0, 13)}`,
-      subject: `provider ${provider} OK again`,
-      body: [
-        `provider: ${provider}`,
-        ...(state ? [`refused since: ${sinceText(state.refusedSince)}`] : []),
-        `OK again at: ${sinceText(now)}`,
-        "",
-        "The worker's key probe is answered again: calls on this engine work.",
-      ].join("\n"),
-      dedupMs: HOUR_MS,
-      severity: "info",
-    });
+    const refusedSince = state?.refusedSince ?? null;
+    if (isQuietHours(new Date(now))) {
+      try {
+        await d.pending.write(provider, { recoveredAt: now, refusedSince });
+      } catch (e) {
+        console.error("[provider_refused_alert] pending write failed:", (e as Error).message);
+      }
+      return false;
+    }
+    return await d.alert(recoveredAlert(provider, refusedSince, now, now));
   } catch (e) {
     console.error("[provider_refused_alert] recovered failed:", (e as Error).message);
     return false;
   }
+}
+
+/**
+ * Monitor tick (every 5 min): outside quiet hours, delivers each deferred
+ * « OK again » once, then clears its pending row. Returns how many went out;
+ * never throws.
+ */
+export async function deliverPendingRecoveries(
+  now: number,
+  deps: Partial<Pick<ProviderRefusedDeps, "alert" | "pending">> = {},
+): Promise<number> {
+  const d = { alert: defaultDeps.alert, pending: defaultDeps.pending, ...deps };
+  if (isQuietHours(new Date(now))) return 0;
+  let sent = 0;
+  for (const provider of [...PROVIDERS, "unknown"]) {
+    try {
+      const p = await d.pending.read(provider);
+      if (!p) continue;
+      // Cleared first: a failed send is not retried every 5 min.
+      await d.pending.clear(provider);
+      if (await d.alert(recoveredAlert(provider, p.refusedSince, p.recoveredAt, now))) sent++;
+    } catch (e) {
+      console.error("[provider_refused_alert] pending delivery failed:", (e as Error).message);
+    }
+  }
+  return sent;
 }

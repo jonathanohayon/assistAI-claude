@@ -184,7 +184,10 @@ async function main() {
     const call = (now: number) => refuseWith(mod, xaiMeta, now);
     const recover = (now: number, m: Mod = mod) =>
       m.alertProviderRecovered({ metadata: { provider: "xai" } }, { alert: (args) => alertAdmins(args, recDeps(now)), now: () => now });
-    const resetStates = () => db.execute(sql`DELETE FROM app_settings WHERE key LIKE 'provider_refused_state:%'`);
+    const resetStates = () =>
+      db.execute(
+        sql`DELETE FROM app_settings WHERE key LIKE 'provider_refused_state:%' OR key LIKE 'provider_recovered_pending:%'`,
+      );
     const state = async (p = "xai") => {
       const raw = await getSetting(providerStateKey(p));
       return raw ? (JSON.parse(raw) as { refusedSince: number; lastAlertAt: number; lastReminderDay: string | null }) : null;
@@ -245,6 +248,71 @@ async function main() {
       // the next refusal is a NEW outage → its alert (another hour)
       assert.equal(await probe(at + 2 * H), true);
       assert.equal(subjects.at(-1), "provider refused: xai permission-denied");
+    });
+
+    // Quiet hours (23:00–07:00 Israel; December = UTC+2): the state clears at
+    // once, the « OK again » waits for the first monitor tick outside them.
+    const { runMonitorTick } = await import("../../lib/monitoring");
+    const { pendingRecoveryKey } = mod;
+    const tick = (now: number) =>
+      runMonitorTick(now, {
+        readHeartbeat: async () => ({ at: now - 60_000, agentName: "a", version: "1" }),
+        alert: (args) => alertAdmins(args, recDeps(now)),
+      });
+    const pendingRow = async () => getSetting(pendingRecoveryKey("xai"));
+    const ISR_0200 = Date.UTC(2026, 11, 4, 0, 0); // 02:00 Israel
+    const ISR_0300 = Date.UTC(2026, 11, 4, 1, 0); // 03:00 Israel
+    const ISR_0655 = Date.UTC(2026, 11, 4, 4, 55); // 06:55 Israel
+    const ISR_0700 = Date.UTC(2026, 11, 4, 5, 0); // 07:00 Israel
+    const ISR_2200_EVE = Date.UTC(2026, 11, 3, 20, 0); // 22:00 Israel the evening before
+
+    await ptest("provider refused: recovered at 02:00 Israel, refused again at 03:00 → one refused, no « OK again » at 07:00", async () => {
+      assert.equal(await probe(ISR_2200_EVE), true);
+      assert.equal(await recover(ISR_0200), false, "nothing sent in quiet hours");
+      assert.equal(await state(), null, "the refused state clears at once");
+      assert.ok(await pendingRow(), "the « OK again » is pending");
+      assert.equal(sends, 1);
+      assert.equal(await probe(ISR_0300), true, "a FIRST refusal again");
+      assert.equal(sends, 2);
+      assert.equal(subjects[1], "provider refused: xai permission-denied");
+      assert.equal(await pendingRow(), null, "the pending « OK again » is dropped");
+      const r = await tick(ISR_0700);
+      assert.equal(r.recoveriesSent, 0);
+      await tick(ISR_0700 + 5 * MIN);
+      assert.equal(sends, 2);
+      assert.ok(!subjects.includes("provider xai OK again"));
+    });
+
+    await ptest("provider refused: recovered at 02:00 Israel → ONE « OK again » on the first tick after 07:00 (after a restart)", async () => {
+      assert.equal(await probe(ISR_2200_EVE), true);
+      assert.equal(await recover(ISR_0200), false);
+      assert.equal((await tick(ISR_0200 + 5 * MIN)).recoveriesSent, 0, "a quiet-hours tick holds it");
+      assert.equal((await tick(ISR_0655)).recoveriesSent, 0);
+      assert.equal(sends, 1);
+      // A new web process: the pending row is in the DB, not in memory.
+      for (const k of Object.keys(require.cache)) if (/provider-refused-alert|lib[\\/]monitoring\./.test(k)) delete require.cache[k];
+      const freshMonitoring = require("../../lib/monitoring") as typeof import("../../lib/monitoring");
+      assert.notEqual(freshMonitoring.runMonitorTick, runMonitorTick, "a new module instance");
+      const freshTick = (now: number) =>
+        freshMonitoring.runMonitorTick(now, {
+          readHeartbeat: async () => ({ at: now - 60_000, agentName: "a", version: "1" }),
+          alert: (args) => alertAdmins(args, recDeps(now)),
+        });
+      assert.equal((await freshTick(ISR_0700)).recoveriesSent, 1);
+      assert.equal(sends, 2);
+      assert.equal(subjects[1], "provider xai OK again");
+      assert.equal(await pendingRow(), null, "the pending row is cleared");
+      assert.equal((await freshTick(ISR_0700 + 5 * MIN)).recoveriesSent, 0, "the next tick sends nothing");
+      assert.equal(sends, 2);
+    });
+
+    await ptest("provider refused: recovered at 15:00 Israel → « OK again » at once, nothing pending", async () => {
+      await probe(Date.UTC(2026, 11, 4, 9, 0));
+      assert.equal(await recover(Date.UTC(2026, 11, 4, 13, 0)), true);
+      assert.equal(subjects.at(-1), "provider xai OK again");
+      assert.equal(await pendingRow(), null);
+      assert.equal((await tick(Date.UTC(2026, 11, 4, 13, 5))).recoveriesSent, 0);
+      assert.equal(sends, 2);
     });
 
     await ptest("provider refused: a CALL refusal inside the hour = nothing, outside = one alert", async () => {
