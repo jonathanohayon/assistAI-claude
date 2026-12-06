@@ -34,7 +34,8 @@ export function AccountSettings({
   timeZone,
 }: {
   locale: VoxLocale;
-  profile: { email: string; displayName: string; hasPassword: boolean };
+  /** isAdmin (VP 06/12): the delete route refuses admins (403), so no delete block is shown to them. */
+  profile: { email: string; displayName: string; hasPassword: boolean; isAdmin?: boolean };
   /** F4: the account's zone as the server resolved it (stored null = the site default applies). */
   timeZone: { stored: string | null; effective: string; siteDefault: string };
 }) {
@@ -92,11 +93,13 @@ export function AccountSettings({
         </PanelRow>
       </Panel>
 
-      <Panel title={t("account.settings.delete.title")}>
-        <PanelRow label={t("account.settings.delete.row")}>
-          <DeleteAccountSection locale={locale} />
-        </PanelRow>
-      </Panel>
+      {profile.isAdmin === true ? null : (
+        <Panel title={t("account.settings.delete.title")}>
+          <PanelRow label={t("account.settings.delete.row")}>
+            <DeleteAccountSection locale={locale} />
+          </PanelRow>
+        </Panel>
+      )}
     </div>
   );
 }

@@ -18,12 +18,12 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { LegalContent, voxLegalMetadata } from "../../app/vox-site/[locale]/legal-page";
-import { VOX_SUPPORT_EMAIL } from "../../components/vox/support";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { VOX_LEGAL, VOX_LEGAL_PAGES, type VoxLegalContent } from "../../content/vox-legal";
+import { voxSupportEmail } from "../../lib/vox-support-email";
 import { voxLaunchGates, voxLegalGate, voxSupportGate } from "../gates/vox-launch-gates";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReturnType<typeof createElement>;
@@ -108,7 +108,19 @@ for (const bad of ["", "support", "support@", "@vox.example", "help@example.com"
   assert.equal(voxSupportGate(bad).length, 1, `support mutant caught: "${bad}"`);
 }
 assert.deepEqual(voxSupportGate("support@vox-mock.fr"), [], "a plausible address passes");
-assert.deepEqual(voxSupportGate(VOX_SUPPORT_EMAIL), voxLaunchGates()["support e-mail"], "the CLI reads the real constant");
+// The CLI reads the VOX_SUPPORT_EMAIL env through the pages' own reader (lib/vox-support-email.ts).
+assert.deepEqual(voxSupportGate(voxSupportEmail()), voxLaunchGates()["support e-mail"], "the CLI reads the real env");
+assert.match(voxLaunchGates({})["support e-mail"][0], /VOX_SUPPORT_EMAIL is null/, "env unset → pending, the same message");
+assert.match(voxLaunchGates({ VOX_SUPPORT_EMAIL: "Support <support@vox-mock.fr>" })["support e-mail"][0], /VOX_SUPPORT_EMAIL is null/, "env not one plain address → pending (the pages show no link either)");
+assert.equal(voxLaunchGates({ VOX_SUPPORT_EMAIL: "support@example.com" })["support e-mail"].length, 1, "env set to a placeholder domain → pending");
+assert.deepEqual(voxLaunchGates({ VOX_SUPPORT_EMAIL: " support@vox-mock.fr " })["support e-mail"], [], "env set to a plausible address → passes");
+{
+  const saved = process.env.VOX_SUPPORT_EMAIL;
+  process.env.VOX_SUPPORT_EMAIL = "support@vox-mock.fr";
+  assert.deepEqual(voxLaunchGates()["support e-mail"], [], "the CLI's default is process.env");
+  if (saved === undefined) delete process.env.VOX_SUPPORT_EMAIL;
+  else process.env.VOX_SUPPORT_EMAIL = saved;
+}
 console.log("  ✓ support gate: null / malformed / placeholder domain pending, a real address passes");
 
 // ── Indexing: placeholder noindex always; a real text follows SITE_INDEXABLE ──

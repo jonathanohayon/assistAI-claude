@@ -18,7 +18,6 @@ import { Panel, PanelRow } from "@/components/vox/Panel";
 import { voxHref } from "@/components/vox/routes";
 import { VOX_ANCHORS } from "@/components/vox/sections";
 import { SpecTable } from "@/components/vox/SpecTable";
-import { VOX_SUPPORT_EMAIL } from "@/components/vox/support";
 import { voxSupportSentence } from "@/components/vox/SupportSentence";
 import { EXAMPLE_TEST_MS, TEST_OUTCOMES, testOutcomeId, testResultMessage } from "@/components/vox/test-result";
 
@@ -57,12 +56,12 @@ const H3 = "vx:text-h3 vx:mt-9 vx:mb-0";
 export function HelpContent({
   locale,
   facts = voxHelpFacts,
-  supportEmail = VOX_SUPPORT_EMAIL,
+  supportEmail,
 }: {
   locale: VoxLocale;
   facts?: VoxHelpFacts;
-  /** VOX_SUPPORT_EMAIL by default; tests inject one. */
-  supportEmail?: string | null;
+  /** The support address (the page reads VOX_SUPPORT_EMAIL: lib/vox-support-email.ts); null = none yet. */
+  supportEmail: string | null;
 }) {
   const t = voxT(locale);
   // VP 05/12: « si cela se répète, écrivez-nous » only WITH the address (else absent).

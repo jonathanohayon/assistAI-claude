@@ -39,6 +39,11 @@ export function agentName(a: Pick<VoxAgent, "name">, t: T): string {
   return a.name.trim() === "" ? t("account.agents.defaultName") : a.name;
 }
 
+/** A card whose number the paused trial released: « En pause » + « Voir votre offre ». */
+function cardShowsPlan(agent: VoxAgent, numberReleased: boolean): boolean {
+  return numberReleased && agent.numberLine === "none";
+}
+
 function AgentCard({
   agent,
   locale,
@@ -59,7 +64,7 @@ function AgentCard({
   // numberLine "none"). « En pause », « Numéro libéré », one way on: the offer.
   // No « À terminer », no setup line, no « Reprendre » (the wizard's number
   // step would only refuse: the trial's one number is used).
-  const released = numberReleased && agent.numberLine === "none";
+  const released = cardShowsPlan(agent, numberReleased);
   // #567 (VP): a returning e-mail's account has no trial and no offer yet, so its
   // number step can only refuse. A card without its own number: « En pause »,
   // « Pas encore de numéro », no setup hint, no « Reprendre », no card action
@@ -245,7 +250,11 @@ export function AgentList({
       )}
       {/* F4: the zone named ONCE for the list, when a card shows a time. */}
       {view.kind !== "empty" && view.agents.some((a) => a.lastCallAt) ? <ZoneLine zone={timeZone} t={t} /> : null}
-      {view.kind === "empty" || !showAdd ? null : <AddLine add={view.add} locale={locale} t={t} paused={paused} />}
+      {/* « Voir votre offre » once per page: a released card already carries it → the add line keeps its sentence only;
+          a reused account's own line replaces the add line (#567). */}
+      {view.kind === "empty" || !showAdd ? null : (
+        <AddLine add={view.add} locale={locale} t={t} paused={paused} planLink={!view.agents.some((a) => cardShowsPlan(a, numberReleased))} />
+      )}
     </div>
   );
 }

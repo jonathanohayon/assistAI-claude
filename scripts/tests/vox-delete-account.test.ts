@@ -201,6 +201,12 @@ async function main() {
     assert.match(opener![0], /type="button"/, `${l}: the opener is a plain button`);
     assert.match(opener![0], /vx-acct-textaction--danger/, `${l}: the opener is the kit's destructive (red, 44 px) action`);
     assert.ok(!page.includes("data-delete-confirm"), `${l}: the confirm is closed until clicked`);
+    // VP 06/12: the route refuses admins (403), so an ADMIN sees no delete block at all; a tenant sees it.
+    const adminPage = wrap(l, await renderSettingsPage(l, { ...deps, loadProfile: async () => ({ ...PROFILE, isAdmin: true }) }));
+    assert.ok(!adminPage.includes("data-delete-open") && !text(adminPage).includes(s.title), `${l}: an admin sees no « ${s.title} » block`);
+    assert.ok(page.includes("data-delete-open") && text(page).includes(s.title), `${l}: a tenant sees the « ${s.title} » block`);
+    const tenantFalse = wrap(l, await renderSettingsPage(l, { ...deps, loadProfile: async () => ({ ...PROFILE, isAdmin: false }) }));
+    assert.ok(tenantFalse.includes("data-delete-open"), `${l}: isAdmin false → the block stays`);
 
     // ── 2. the confirm ────────────────────────────────────────────────────
     const empty = confirmHtml(l);

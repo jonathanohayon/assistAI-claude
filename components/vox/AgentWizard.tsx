@@ -50,7 +50,7 @@ export type AgentWizardProps = {
   /** An agent left before its number: straight to step 3. */
   resume: WizardResume | null;
   /** The vox support e-mail link (components/vox/support.ts), null while no address is set: no link. */
-  /** The vox support address (VOX_SUPPORT_EMAIL); null = none yet. */
+  /** The vox support address (VOX_SUPPORT_EMAIL, read by the server page: lib/vox-support-email.ts); null = none yet. */
   supportEmail: string | null;
   /** The server's voiceChoice (the account's, or the resumed agent's own); null = no picker. */
   voiceChoice: VoxVoiceChoice | null;

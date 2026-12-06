@@ -9,13 +9,13 @@ import { AgentWizard } from "@/components/vox/AgentWizard";
 import { Button, TextLink } from "@/components/vox/Button";
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
-import { VOX_SUPPORT_EMAIL } from "@/components/vox/support";
 import { voxTrialReused } from "@/components/vox/trial-reused";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
+import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../guard";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
@@ -106,7 +106,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {head}
       <div className="vx-wrap vx-account__wrap">
         {reused ? <TrialReusedLine t={t} locale={l} /> : null}
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={VOX_SUPPORT_EMAIL} voiceChoice={w.voiceChoice} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} voiceChoice={w.voiceChoice} />
       </div>
     </>
   );

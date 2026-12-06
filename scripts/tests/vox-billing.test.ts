@@ -3,7 +3,7 @@
 //   1. auth: no vox session → /{locale}/connexion; off the vox site → 404;
 //      a vanished account row → sign-in;
 //   2. no pay control anywhere: no button, form, input, no link to a payment
-//      or order route, no mailto (VOX_SUPPORT_EMAIL null), no WhatsApp;
+//      or order route, no mailto (VOX_SUPPORT_EMAIL unset), no WhatsApp;
 //   3. every amount comes from the catalogue row (mutation: change the row →
 //      the page changes; the defaults vanish), MONTHLY only; no figure
 //      invented: every amount on the page is a catalogue value, a sum of
@@ -51,7 +51,6 @@ import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { formatVoxMoney, voxPricing, type VoxPricing } from "../../components/vox/pricing";
 import { voxHref } from "../../components/vox/routes";
-import { VOX_SUPPORT_EMAIL } from "../../components/vox/support";
 import { ToastProvider } from "../../components/vox/Toast";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
@@ -218,7 +217,6 @@ async function main() {
       assert.doesNotMatch(html, /mailto:|wa\.me|whatsapp/i, `${l}: no mailto (VOX_SUPPORT_EMAIL null) and no WhatsApp`);
       assert.doesNotMatch(html, /action=/i, `${l}: no form action`);
     }
-    assert.equal(VOX_SUPPORT_EMAIL, null, "the support address is not set yet: the sentence only");
 
     // ── 6. The activation line: payment opens soon; a link only with an address ──
     const today = l === "fr" ? "Le paiement en ligne ouvre bientôt." : "Online payment opens soon.";
@@ -236,8 +234,20 @@ async function main() {
     const mailto = `mailto:help@example.test?subject=${encodeURIComponent(V.activate.greeting)}`;
     assert.ok(act(withMail).includes(`href="${mailto.replace(/'/g, "&#x27;")}"`), `${l}: an address set → the contact link`);
     assert.ok(text(act(withMail)).includes(`${today} ${V.activate.ask} ${V.activate.write}`), `${l}: an address set → « ${today} ${V.activate.ask} ${V.activate.write} »`);
-    // The source of the default address is components/vox/support.ts (null today → the sentence only).
-    assert.match(readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/billing-source.ts"), "utf8"), /supportEmail: VOX_SUPPORT_EMAIL/);
+    // The default address is the VOX_SUPPORT_EMAIL env of deps.env (lib/vox-support-email.ts): no injected
+    // supportEmail → unset / invalid renders exactly as null, set → the same mailto.
+    {
+      const fromEnv = (env: Record<string, string | undefined>) => page(l, { ...deps({ account: TRIAL, env: { ...PROD, ...env } }), supportEmail: undefined });
+      const unset = await fromEnv({});
+      assert.equal(unset, await page(l, deps({ account: TRIAL })), `${l}: env unset → exactly the null render`);
+      assert.doesNotMatch(act(unset), /<a |mailto:|data-support|[ée]crivez|write to us/i, `${l}: env unset → the sentence alone`);
+      for (const bad of ["", "  ", "support", "Support <support@example.com>", "mailto:support@example.com", "support@example.com, other@example.com"]) {
+        assert.equal(await fromEnv({ VOX_SUPPORT_EMAIL: bad }), unset, `${l}: env ${JSON.stringify(bad)} → exactly the unset render`);
+      }
+      const set = await fromEnv({ VOX_SUPPORT_EMAIL: " support@example.com " });
+      const envMailto = `mailto:support@example.com?subject=${encodeURIComponent(V.activate.greeting)}`;
+      assert.ok(act(set).includes(`href="${envMailto.replace(/'/g, "&#x27;")}"`), `${l}: env set → the contact link`);
+    }
     for (const html of [paid, empty]) assert.ok(!text(html).includes(today) && !html.includes("data-activate"), `${l}: an ACTIVE account sees no activation line`);
     const activation: [VoxBillingAccount, boolean][] = [
       [TRIAL, true],

@@ -37,7 +37,8 @@ import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { formatVoxMoney, voxPricing, type VoxPricingRow } from "../../components/vox/pricing";
 import { HowSection, PricingSection, PricingShortSection, SettingsSection } from "../../components/vox/sections";
 import { Hero } from "../../components/vox/skin";
-import { VOX_SUPPORT_EMAIL, voxSupportHref } from "../../components/vox/support";
+import { voxSupportHref } from "../../components/vox/support";
+import { voxSupportEmail } from "../../lib/vox-support-email";
 
 const esc2 = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
 import { DEFAULT_CONNECTOR_LIMITS } from "../../lib/connectors/limits";
@@ -102,6 +103,8 @@ const renderPage = async (page: Page, locale: string) =>
 const inIntl = (locale: VoxLocale, node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node));
 
 async function main() {
+  // The support address is the VOX_SUPPORT_EMAIL env: unset for every render below but § 5's.
+  delete process.env.VOX_SUPPORT_EMAIL;
   // ── 1. Copy: launch gate 5 and no typed price ────────────────────────────
   for (const l of VOX_LOCALES) {
     assert.deepEqual(copyFigureOffenders(l, flatValues(VOX_MESSAGES[l])), [], `${l}: the only figures in the copy are the contract's limits`);
@@ -201,8 +204,8 @@ async function main() {
 
   // Mutation: the page follows the source.
   for (const locale of VOX_LOCALES) {
-    const before = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
-    const after = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: true }));
+    const before = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: null }));
+    const after = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: true, supportEmail: null }));
     assert.ok(before.includes(formatVoxMoney(d.base, locale)) && before.includes(formatVoxMoney(d.extra, locale)), `${locale}: default prices shown`);
     assert.ok(after.includes(formatVoxMoney(57, locale)) && after.includes(formatVoxMoney(23, locale)) && after.includes(formatVoxMoney(0.45, locale)), `${locale}: changed source → changed page`);
     assert.ok(!after.includes(formatVoxMoney(d.base, locale)), `${locale}: the old base is gone`);
@@ -213,7 +216,7 @@ async function main() {
     assert.equal((after.match(/<tr>/g) ?? []).length, 1 + 3, `${locale}: ladder rows = header + max agents`);
     // Overage: stated as a charge ONLY when product orders are on; never "automatic".
     const overOn = textOf(after);
-    const overOff = textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: false })));
+    const overOff = textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: m, ordersOn: false, supportEmail: null })));
     const priceTxt = textOf(formatVoxMoney(0.45, locale));
     assert.ok(overOn.includes(P.overage.replace("{price}", priceTxt)), `${locale}: orders on → per-minute price, billed next period`);
     assert.ok(!overOn.includes(P.overageClosed), `${locale}: orders on → no closed line`);
@@ -223,7 +226,7 @@ async function main() {
     // The table caption carries the "base / extra" line; the section has no heading of its own.
     assert.ok(overOn.includes(textOf(P.tableCaption.replace("{base}", formatVoxMoney(57, locale)).replace("{extra}", formatVoxMoney(23, locale)))), `${locale}: price line in the table caption`);
     assert.doesNotMatch(after, /<h[1-6][\s>]/, `${locale}: no heading in the full pricing section`);
-    const none = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: null, ordersOn: false }));
+    const none = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: null, ordersOn: false, supportEmail: null }));
     assert.ok(none.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `${locale}: placeholder`);
     assert.doesNotMatch(textOf(none), /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${locale}: no amount when the read failed`);
     // J1 (F4): the three steps (address, test, number) beside the hands-free photo; mock values only.
@@ -314,8 +317,8 @@ async function main() {
     // V10: the start page carries no code, and links to the developer help.
     assert.doesNotMatch(st.slice(st.indexOf("<main"), st.indexOf("</main>")), /<pre|<code/, `${locale}: no code on the start page`);
     assert.ok(st.includes(`href="/${locale}/aide"`) && ad.includes(`href="/${locale}/aide/demarrer"`), `${locale}: start ↔ help links`);
-    // VP 05/12: no « écrivez-nous » without an address (VOX_SUPPORT_EMAIL unset today).
-    assert.equal(VOX_SUPPORT_EMAIL, null, "no support address yet (update with the set case once it exists)");
+    // VP 05/12: no « écrivez-nous » without an address (the VOX_SUPPORT_EMAIL env unset here; § 5 sets it).
+    assert.equal(voxSupportEmail(), null, "the env is unset for these renders");
     for (const [name, html] of [["/aide/demarrer", st], ["/aide", ad]] as const) {
       const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
       assert.doesNotMatch(main, /[ée]crivez-nous|write to us/i, `${locale} ${name}: no « écrivez-nous » without an address`);
@@ -324,7 +327,7 @@ async function main() {
     assert.ok(!st.includes("data-ask-us"), `${locale}: the account / service clause is absent while unset`);
     const withPrice = (node: ReactNode) => blocks(`<main>${inIntl(locale, node)}</main>`);
     const landingPriced = withPrice([h(Hero, { key: 1, locale, pricing: d }), h(PricingShortSection, { key: 2, locale, n: 4, pricing: d })]);
-    const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
+    const tarifsPriced = withPrice(h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: null }));
     assert.deepEqual(shared(landingPriced, tarifsPriced), [], `${locale}: priced landing and /tarifs share no block`);
   }
   // The checker itself catches a duplicated block.
@@ -355,7 +358,7 @@ async function main() {
     // Trial figures come from lib/trial.ts (via TRIAL_COPY_VALUES) and the catalogue's trial connector limit.
     assert.deepEqual(d.trial, { days: Math.round(TRIAL_DURATION_MS / 86_400_000), minutes: TRIAL_MINUTES_INCLUDED, agents: DEFAULT_CONNECTOR_LIMITS.trial });
     const heroOf = (p: typeof d) => textOf(inIntl(locale, h(Hero, { locale, pricing: p })));
-    const tarifsOf = (p: typeof d) => textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: p, ordersOn: false })));
+    const tarifsOf = (p: typeof d) => textOf(inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: p, ordersOn: false, supportEmail: null })));
     const word = locale === "fr" ? { d: "jours", m: "minutes", one: "1 agent avec son numéro", card: /sans carte|pas de carte/ } : { d: "days", m: "minutes", one: "1 agent with its number", card: /no card/ };
     for (const text of [heroOf(d), tarifsOf(d)]) {
       assert.ok(text.includes(`14 ${word.d}`) && new RegExp(`(?:^|\\D)100 (?:call )?${word.m}`).test(text.replace(/[^.]*(?:included each month|incluses chaque mois)[^.]*\./g, "")) && text.includes(word.one) && word.card.test(text), `${locale}: trial stated`);
@@ -382,8 +385,7 @@ async function main() {
     assert.equal(V.activate.email, locale === "fr" ? "Nous écrire par e-mail" : "Email us");
     assert.doesNotMatch(V.activate.greeting + V.activate.text, OTHER_SITES);
     assert.match(V.activate.greeting, /Vox Tamara/, `${locale}: the greeting names Vox Tamara`);
-    const full = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false }));
-    assert.equal(VOX_SUPPORT_EMAIL, null, "no support address until the mailbox exists (launch gate)");
+    const full = inIntl(locale, h(PricingSection, { locale, tabl: 1, pricing: d, ordersOn: false, supportEmail: null }));
     const actOf = (html: string) => textOf(html.slice(html.indexOf("data-activate")));
     assert.ok(full.includes(esc2(V.activate.text)) && !full.includes("data-support") && !full.includes("mailto:"), `${locale}: the sentence, no link while no address`);
     assert.doesNotMatch(actOf(full), /[ée]crivez|write to us/i, `${locale}: no "écrivez-nous" while no address`);
@@ -407,7 +409,7 @@ async function main() {
     assert.match(bad, /rest(?:e|ent) en Europe|stays? in Europe|données vocales/i, `hosting mutant caught: ${bad}`);
   }
   // The vox support link: an e-mail only, and only once an address is set.
-  assert.equal(voxSupportHref("x"), null, "null address → no link");
+  assert.equal(voxSupportHref("x", null), null, "null address → no link");
   assert.equal(voxSupportHref("Bonjour, j'ai une question sur Vox Tamara.", "help@example.test"), "mailto:help@example.test?subject=Bonjour%2C%20j'ai%20une%20question%20sur%20Vox%20Tamara.");
   // No WhatsApp anywhere on vox (one sender for every site would reach the reception number).
   {
@@ -423,6 +425,39 @@ async function main() {
     ];
     for (const f of files) assert.doesNotMatch(readFileSync(f, "utf8"), /wa\.me|whatsapp/i, `${path.relative(ROOT, f)}: no WhatsApp on vox`);
   }
+  // ── The support address is the VOX_SUPPORT_EMAIL env, read per request ──
+  // Unset / invalid → exactly the unset render (no « écrivez-nous », no
+  // mailto); set → the mailto on /tarifs (activation line), /aide (the
+  // test's generic failure) and /aide/demarrer (the account clause).
+  {
+    const MAIL = "support@example.com";
+    const SUPPORT_PAGES = [
+      ["/tarifs", PricingPage, (l: VoxLocale) => VOX_MESSAGES[l].Vox.activate.greeting],
+      ["/aide", HelpPage, (l: VoxLocale) => VOX_MESSAGES[l].Vox.start.ask.subject],
+      ["/aide/demarrer", StartPage, (l: VoxLocale) => VOX_MESSAGES[l].Vox.start.ask.subject],
+    ] as const;
+    const mainOf = (html: string) => html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    setRequestHeaders({ [SITE_HEADER]: "vox" });
+    for (const locale of VOX_LOCALES) {
+      for (const [name, page, subject] of SUPPORT_PAGES) {
+        delete process.env.VOX_SUPPORT_EMAIL;
+        const unset = await renderPage(page, locale);
+        assert.doesNotMatch(mainOf(unset), /mailto:|data-support|[ée]crivez-nous|write to us/i, `${locale} ${name}: unset → no mailto, no « écrivez-nous »`);
+        for (const invalid of ["", "   ", "support", "a@b@example.com", "Support <support@example.com>", "mailto:support@example.com", "support@example.com, other@example.com"]) {
+          process.env.VOX_SUPPORT_EMAIL = invalid;
+          assert.equal(await renderPage(page, locale), unset, `${locale} ${name}: ${JSON.stringify(invalid)} renders exactly as unset`);
+        }
+        process.env.VOX_SUPPORT_EMAIL = `  ${MAIL} `;
+        const set = await renderPage(page, locale);
+        const href = `mailto:${MAIL}?subject=${encodeURIComponent(subject(locale))}`.replace(/'/g, "&#x27;");
+        assert.ok(mainOf(set).includes(`href="${href}"`), `${locale} ${name}: set → the mailto (${href})`);
+        assert.ok(!set.includes(`  ${MAIL}`), `${locale} ${name}: the address is trimmed`);
+      }
+    }
+    delete process.env.VOX_SUPPORT_EMAIL;
+  }
+  console.log("  ✓ support address: the env, read per request; unset / invalid = no link, set = the mailto on /tarifs, /aide, /aide/demarrer");
+
   // Off the vox site, or in Hebrew: 404, metadata too.
   for (const header of [{} as Record<string, string>, { [SITE_HEADER]: "reception" }]) {
     setRequestHeaders(header);
