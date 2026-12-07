@@ -27,7 +27,12 @@
 //   8. a v1 writer over the stored v2 voice: 409 voice_v2_stored, nothing written;
 //   9. a CATALOGUE id (what the picker lists) on each engine: stored exactly
 //      as the existing connector PATCH (patchConnector) stores it on a twin
-//      row, and the call speaks that engine's voice; an unknown id → 400.
+//      row, and the call speaks that engine's voice; an unknown id → 400;
+//  10. no supplier word in anything the browser received;
+//  11. after the FIRST save (engine "auto", model null) the agent's tag is the
+//      ACCOUNT's (its resolved engine + model); an ADMIN changes the account's
+//      model, then its engine: the agent's tag follows each time, and a PATCH
+//      with the OLD tag → 409 engine_changed with a fresh view, nothing written.
 // Provoked DB states (all in the throwaway database): rows inserted / updated
 // / soft-deleted directly; the style switch flipped open and closed; the
 // account voice changed through the admin route.
@@ -427,6 +432,61 @@ async function main() {
     // The matcher itself catches what a full view would leak.
     assert.ok(hits(JSON.stringify(await fullView(E.xai, KE("xai", 3)))).size > 0, "the matcher sees the full view's engine");
     console.log(`ok: 10. ${served.length} browser bodies (GET / 200 / 409 / errors, tenant + admin): no supplier word`);
+  }
+
+  // ── 11. The first save follows the ACCOUNT's engine + model ───────────
+  {
+    const S = id(0xa5);
+    const KS = id(0x1010);
+    const KS_NULL = id(0x1011);
+    await user(S, "vox", "openai");
+    await connector(KS, S, { numberless: true });
+    await connector(KS_NULL, S, { numberless: true });
+    const { engineTagFor } = await import("../../lib/voice/connector-voice-view");
+    const { effectiveRealtimeProvider, REALTIME_PROVIDER_MODEL } = await import("../../lib/realtime-provider");
+    const { inboundOpenaiModel } = await import("../../lib/voice/inbound-call-voice");
+    /** The ACCOUNT's tag, from its own row: its engine (none = OpenAI) and the model its calls run on. */
+    const accountTag = async () => {
+      const [cfg] = await rows<{ realtime_provider: string | null; model: string }>(sql`SELECT realtime_provider, model FROM agent_configs WHERE user_id = ${S}`);
+      const engine = effectiveRealtimeProvider(cfg.realtime_provider);
+      return engineTagFor(engine, engine === "openai" ? inboundOpenaiModel({ model: cfg.model }) : REALTIME_PROVIDER_MODEL[engine]);
+    };
+    const adminPut = async (body: Record<string, unknown>) => {
+      g.__campgateSession = { user: { id: ADMIN, email: "ad@voice-save.example.com" } };
+      const r = await adminConfig.PUT(
+        new NextRequest(`http://localhost/api/admin/configs/${S}`, { method: "PUT", body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
+        { params: Promise.resolve({ userId: S }) },
+      );
+      g.__campgateSession = null;
+      assert.equal(r.status, 200, `admin PUT ${JSON.stringify(body)}`);
+    };
+    assert.equal((await patchAs(S, KS, await fromScreen(S, KS, { style: { speed: 3 } }))).status, 200, "the first save");
+    const first = (await stored(KS))!;
+    assert.equal(first.engine, "auto");
+    assert.equal((first.advanced as { model: string | null }).model, null);
+    let tag = (await view(S, KS)).engineTag;
+    assert.equal(tag, await accountTag(), "after the first save: the ACCOUNT's engine + model tag");
+    assert.equal(tag, (await view(S, KS_NULL)).engineTag, "= the tag of an agent without its own voice");
+    for (const [label, body] of [
+      ["the account's model", { model: "gpt-realtime-mini" }],
+      ["the account's engine", { realtimeProvider: "gemini" }],
+    ] as const) {
+      const old = tag;
+      await adminPut(body);
+      tag = (await view(S, KS)).engineTag;
+      assert.notEqual(tag, old, `${label} changed: the agent's tag changed`);
+      assert.equal(tag, await accountTag(), `${label} changed: the agent's tag = the new account tag`);
+      before = await snapshot();
+      session = S;
+      const r = await patchAs(S, KS, { profile: { voiceId: "voice-101" }, engineTag: old, ifMatch: (await view(S, KS)).ifMatch });
+      assert.equal(r.status, 409, `${label}: the OLD tag refused`);
+      const b = (await r.json()) as { error: string; view: unknown };
+      assert.equal(b.error, "engine_changed");
+      assert.deepEqual(b.view, await view(S, KS), `${label}: view = a fresh GET`);
+      assert.equal(await snapshot(), before, `${label}: nothing written`);
+    }
+    assert.equal((await fullView(S, KS)).engine, "gemini", "the agent now runs on the account's new engine");
+    console.log("ok: 11. a first save follows the account's engine + model; an admin change moves the tag, the old tag → 409 engine_changed");
   }
 
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");
