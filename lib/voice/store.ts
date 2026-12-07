@@ -17,7 +17,8 @@ import {
   type InboundVoiceColumns,
   type OutboundVoiceColumns,
 } from "@/lib/voice/adapters";
-import { mergeVoice, parseVoice, STYLE_SELECTOR_TENANT_VISIBLE, type Voice } from "@/lib/voice/contract";
+import { mergeVoice, STYLE_SELECTOR_TENANT_VISIBLE, type Voice } from "@/lib/voice/contract";
+import { isStoredV2, readStoredVoice } from "@/lib/voice/read";
 import { toEngineSettings } from "@/lib/voice/engine";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import type { VoiceProfile } from "@/lib/voice-profile";
@@ -58,7 +59,21 @@ export function conflictingFields(body: Record<string, unknown>, legacy: readonl
 
 export type VoiceWrite =
   | { ok: true; voice: Voice }
-  | { ok: false; status: 400 | 403; error: string; fields?: string[] };
+  | { ok: false; status: 400 | 403 | 409; error: string; fields?: string[] };
+
+/**
+ * A v1 write path over a stored v2 voice (no write produces v2 yet: M2).
+ * The v1 result would DROP the v2 keys (warmth, emotion, language, kept
+ * preset markers), so: a write that changes nothing → keep the stored v2
+ * voice as it is ("keep"); any change → refused, 409 voice_v2_stored,
+ * nothing written ("refuse"). A v1 / absent / unreadable row → "v1" (today's path).
+ */
+export const VOICE_V2_STORED_ERROR = "voice_v2_stored";
+export function v1WriteOverStored(stored: unknown, where: string, next: Voice): "v1" | "keep" | "refuse" {
+  const read = readStoredVoice(stored, where);
+  if (!isStoredV2(read)) return "v1";
+  return same(read.v1, next) ? "keep" : "refuse";
+}
 
 /** Partial `voiceConfig` patch onto the current voice, with the admin gate. */
 export function planVoiceWrite(current: Voice, patch: unknown, isAdmin: boolean): VoiceWrite {
@@ -77,12 +92,10 @@ export function planVoiceWrite(current: Voice, patch: unknown, isAdmin: boolean)
 
 /** The stored voice if valid, else derived from the legacy columns. */
 export function currentInboundVoice(stored: unknown, row: InboundVoiceColumns): Voice {
-  const s = parseVoice(stored);
-  return s.ok ? s.value : fromInboundColumns(row);
+  return readStoredVoice(stored, "inbound_current").v1 ?? fromInboundColumns(row);
 }
 export function currentOutboundVoice(stored: unknown, row: OutboundVoiceColumns): Voice {
-  const s = parseVoice(stored);
-  return s.ok ? s.value : fromOutboundColumns(row);
+  return readStoredVoice(stored, "outbound_current").v1 ?? fromOutboundColumns(row);
 }
 
 // ── voice → legacy columns (a voiceConfig write) ───────────────────────
@@ -140,8 +153,8 @@ export function outboundColumnsFromVoice(
 /** After a legacy inbound write: the voice re-derived, the stored style kept. */
 export function inboundVoiceAfterLegacyWrite(stored: unknown, row: InboundVoiceColumns): Voice {
   const derived = fromInboundColumns(row);
-  const s = parseVoice(stored);
-  return s.ok ? { ...derived, style: s.value.style } : derived;
+  const s = readStoredVoice(stored, "inbound_after_legacy").v1;
+  return s ? { ...derived, style: s.style } : derived;
 }
 
 /**
@@ -150,13 +163,13 @@ export function inboundVoiceAfterLegacyWrite(stored: unknown, row: InboundVoiceC
  */
 export function outboundVoiceAfterLegacyWrite(stored: unknown, row: OutboundVoiceColumns): Voice {
   const derived = fromOutboundColumns(row);
-  const s = parseVoice(stored);
-  if (!s.ok) return derived;
+  const s = readStoredVoice(stored, "outbound_after_legacy").v1;
+  if (!s) return derived;
   return {
-    ...s.value,
+    ...s,
     voiceId: derived.voiceId,
     noiseReduction: derived.noiseReduction,
-    advanced: { ...s.value.advanced, speed: derived.advanced.speed },
+    advanced: { ...s.advanced, speed: derived.advanced.speed },
   };
 }
 

@@ -172,7 +172,7 @@ async function main() {
     assert.match(load, /decideInboundEngine\(userId, config, NO_ENGINE_ALERT\)/, "the picker decides like the calls, silently");
     assert.match(load, /const served = await callVoiceForChoice\(row, null\);/);
     const vc = code("lib/connectors/voice-choice.ts");
-    assert.match(vc, /\(await callVoiceForChoice\(cfg, own\.value\)\) \?\? connectorVoiceForCall\(own\.value, effectiveRealtimeProvider\(cfg\.realtimeProvider\)\)/);
+    assert.match(vc, /\(await callVoiceForChoice\(cfg, own\)\) \?\? connectorVoiceForCall\(own, effectiveRealtimeProvider\(cfg\.realtimeProvider\)\)/);
     // Every voice-choice builder goes through choice-load (no direct tenantVoiceChoice elsewhere).
     for (const f of ["app/api/dashboard/config/route.ts", "app/api/admin/configs/[userId]/route.ts", "lib/admin/tenant-config-deps.ts", "app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) {
       const c = code(f);

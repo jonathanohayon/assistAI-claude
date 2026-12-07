@@ -21,7 +21,7 @@ import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import { callVoiceForChoice, voiceChoiceFor, voiceChoiceOn } from "@/lib/voice/choice-load";
-import { parseVoice } from "@/lib/voice/contract";
+import { readStoredVoice } from "@/lib/voice/read";
 
 import { connectorVoiceForCall } from "./voice-engine";
 
@@ -46,8 +46,8 @@ export async function connectorVoiceChoice(userId: string, connectorId: string |
     .from(connectors)
     .where(and(eq(connectors.id, connectorId), eq(connectors.userId, userId), isNull(connectors.deletedAt)))
     .limit(1);
-  const own = row?.voiceConfig == null ? null : parseVoice(row.voiceConfig);
-  if (!own || !own.ok) return voiceChoiceFor(cfg, isAdmin);
-  const served = (await callVoiceForChoice(cfg, own.value)) ?? connectorVoiceForCall(own.value, effectiveRealtimeProvider(cfg.realtimeProvider));
+  const own = row?.voiceConfig == null ? null : readStoredVoice(row.voiceConfig, "connector_voice_choice").v1;
+  if (!own) return voiceChoiceFor(cfg, isAdmin);
+  const served = (await callVoiceForChoice(cfg, own)) ?? connectorVoiceForCall(own, effectiveRealtimeProvider(cfg.realtimeProvider));
   return voiceChoiceOn(served, voiceEngineOf(served), cfg.primaryLanguage, isAdmin);
 }

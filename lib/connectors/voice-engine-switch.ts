@@ -5,7 +5,10 @@
 // the transaction that writes the engine switch.
 //   - voice_config NULL (the connector uses the account's voice): left NULL;
 //   - a connector pinned to its own engine by an admin: left as it is;
-//   - a soft-deleted connector: never touched.
+//   - a soft-deleted connector: never touched;
+//   - a connector whose stored voice is v2: left as it is (this rewrite is a
+//     v1 write and would drop its v2 keys; its calls still follow the
+//     account's engine through the read-time mapping, connectorVoiceForCall).
 
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
@@ -13,7 +16,7 @@ import { db } from "@/lib/db";
 import { agentConfigs, connectors } from "@/lib/db/schema";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
 import { voiceAfterEngineSwitch } from "@/lib/voice/choice";
-import { parseVoice } from "@/lib/voice/contract";
+import { isStoredV2, readStoredVoice } from "@/lib/voice/read";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = Tx | typeof db;
@@ -37,10 +40,10 @@ export async function connectorVoicesAfterEngineSwitch(tx: Reader, userId: strin
     .where(and(eq(connectors.userId, userId), isNull(connectors.deletedAt), isNotNull(connectors.voiceConfig)));
   let moved = 0;
   for (const row of rows) {
-    const parsed = parseVoice(row.voiceConfig);
-    if (!parsed.ok || parsed.value.engine !== "auto") continue;
-    const next = voiceAfterEngineSwitch(parsed.value, from, to);
-    if (JSON.stringify(next) === JSON.stringify(parsed.value)) continue;
+    const read = readStoredVoice(row.voiceConfig, "connector_engine_switch");
+    if (!read.v1 || isStoredV2(read) || read.v1.engine !== "auto") continue;
+    const next = voiceAfterEngineSwitch(read.v1, from, to);
+    if (JSON.stringify(next) === JSON.stringify(read.v1)) continue;
     await tx.update(connectors).set({ voiceConfig: next, updatedAt: new Date() }).where(eq(connectors.id, row.id));
     moved++;
   }
