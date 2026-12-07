@@ -15,6 +15,8 @@ import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
 import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { toEngineSettings } from "@/lib/voice/engine";
+import { effectiveSpokenLanguages } from "@/lib/persona/languages";
+import { storedVoiceRow } from "@/lib/voice/read";
 import { decideEngineSafely, decideInboundEngine, inboundToday, type DecideDeps } from "@/lib/engine-override-load";
 import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
 import {
@@ -547,7 +549,16 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
       : {}),
     remap: inboundFallbackRemap(tenant.config, connectorVoice, decidedVoice),
   });
-  const engine = toEngineSettings(voiceConfig, { defaultModel: tenant.config.model || "gpt-realtime-2" });
+  // A connector's stored voice read as v2 (lib/voice/read.ts): its style and
+  // language are applied by toEngineSettings, under the prompt's own language
+  // rules (primaryLanguage, the spoken languages). A v1 voice, the account's
+  // voice (built from the columns) → today's bytes. Fail-soft inside.
+  const engine = toEngineSettings(voiceConfig, {
+    defaultModel: tenant.config.model || "gpt-realtime-2",
+    stored: route.kind === "connector" && connectorVoice ? (route.serving.voiceV2 ?? null) : null,
+    ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),
+    callLanguage: { primary: config.primaryLanguage ?? "fr", spoken: effectiveSpokenLanguages(config.personaConfig) },
+  });
 
   return NextResponse.json({
     ...runtime,
