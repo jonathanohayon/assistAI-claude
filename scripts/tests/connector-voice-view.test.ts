@@ -22,9 +22,13 @@ import { defaultEngineLanguages } from "../../lib/engine-languages";
 import type { EngineForCall } from "../../lib/engine-override";
 import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "../../lib/realtime-provider";
 import { choiceEngineDeps, type ChoiceAccountRow } from "../../lib/voice/choice-load";
+import { setVoiceContractFallbackSink } from "../../lib/voice/read";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
+import { PATTERN } from "../tenant-bundle-match.mjs";
 import {
   connectorVoiceViewDeps,
+  engineTagFor,
+  toBrowserView,
   loadConnectorVoiceView,
   NULL_VOICE_CONFIG_IF_MATCH,
   voiceConfigIfMatch,
@@ -38,8 +42,9 @@ const C_NULL = "00000000-0000-4000-8000-00000000c002";
 const C_DELETED = "00000000-0000-4000-8000-00000000c003";
 const C_OTHER = "00000000-0000-4000-8000-00000000c004";
 const C_UNKNOWN = "00000000-0000-4000-8000-00000000c0ff";
+const C_OFF = "00000000-0000-4000-8000-00000000c005";
 
-type Row = { userId: string; voiceConfig: unknown; name: string; number: string | null; deleted: boolean };
+type Row = { userId: string; voiceConfig: unknown; name: string; number: string | null; deleted: boolean; enabled?: boolean };
 
 function account(realtimeProvider: RealtimeProvider | null, primaryLanguage = "fr"): ChoiceAccountRow {
   return {
@@ -90,6 +95,8 @@ function reset(own: unknown = voice()) {
     [C_NULL]: { userId: USER, voiceConfig: null, name: "Mock bot 2", number: null, deleted: false },
     [C_DELETED]: { userId: USER, voiceConfig: voice(), name: "Gone", number: null, deleted: true },
     [C_OTHER]: { userId: OTHER, voiceConfig: voice(), name: "Theirs", number: null, deleted: false },
+    // Switched off by its owner, not deleted: still the account's connector.
+    [C_OFF]: { userId: USER, voiceConfig: voice({ style: "calm" }), name: "Off bot", number: null, deleted: false, enabled: false },
   };
 }
 
@@ -97,6 +104,8 @@ const view = (id: string, viewer: "tenant" | "admin" = "tenant") => loadConnecto
 const keys = (v: { display: { controls: { key: string }[] } } | null) => v?.display.controls.map((c) => c.key);
 
 async function main() {
+  // The reader's fallback events stay in the process (no events row from a unit test).
+  setVoiceContractFallbackSink(() => {});
   choiceEngineDeps.decide = async () => {
     if (decideEngine === "throw") throw new TypeError("mock decision failure");
     return { decision: decisionOn(decideEngine) };
@@ -337,6 +346,72 @@ async function main() {
   assert.ok("eve" in connectorVoiceViewDeps.voiceLanguages("xai"));
   assert.ok("Kore" in connectorVoiceViewDeps.voiceLanguages("gemini"));
   console.log("ok: 8. languages per the resolved engine's catalogue voices; unknown / other engine → []");
+
+  // ── 9. A switched-off (enabled = false), non-deleted agent → a FULL view ─
+  reset();
+  for (const viewer of ["tenant", "admin"] as const) {
+    v = await view(C_OFF, viewer);
+    assert.ok(v, `${viewer}: a switched-off agent still has a view`);
+    assert.equal(v.engine, "openai");
+    assert.deepEqual(v.profile, { voiceId: "marin", engine: "auto", model: null });
+    assert.equal(v.ifMatch, voiceConfigIfMatch(rows[C_OFF].voiceConfig));
+    assert.deepEqual(keys(v), viewer === "tenant" ? ["speed"] : ["speed", "warmth", "emotion"]);
+    assert.ok(v.display.controls.every((c) => c.fromPreset), "its calm preset shows");
+    assert.deepEqual(v.display.languages.map((l) => l.code), ["fr", "en", "he"]);
+  }
+  console.log("ok: 9. a switched-off, non-deleted agent → a full view");
+
+  // ── 10. The resolved model, the engine tag, the browser view ─────────
+  const leaks = (x: unknown) => JSON.stringify(x).match(PATTERN);
+  const tags = new Set<string>();
+  for (const e of ["openai", "xai", "gemini"] as const) {
+    const t = engineTagFor(e, "mock-model");
+    assert.match(t, /^[0-9a-f]{12}$/);
+    assert.equal(engineTagFor(e, "mock-model"), t, `${e}: stable`);
+    assert.equal(t, createHash("sha256").update(`engine:${e}|model:mock-model`).digest("hex").slice(0, 12));
+    tags.add(t);
+  }
+  assert.equal(tags.size, 3, "distinct per engine");
+  assert.notEqual(engineTagFor("openai", "gpt-realtime-2"), engineTagFor("openai", "gpt-realtime-2.1"), "same engine, another model → another tag");
+  const browserTags = new Set<string>();
+  for (const e of ["openai", "xai", "gemini"] as const) {
+    reset();
+    decideEngine = e;
+    const server = (await view(C_OWN, "admin"))!;
+    assert.equal(server.model, e === "openai" ? "gpt-realtime-2" : REALTIME_PROVIDER_MODEL[e], `${e}: the model the call runs on`);
+    assert.ok(leaks(server), `${e}: the server view does name the engine (the matcher works)`);
+    const b = toBrowserView(server);
+    assert.deepEqual(Object.keys(b).sort(), ["display", "engineTag", "ifMatch", "profile"]);
+    assert.equal(b.engineTag, engineTagFor(e, server.model!));
+    assert.deepEqual(b.profile, { voiceId: "marin" }, `${e}: no profile.engine / model`);
+    assert.deepEqual(b.display, server.display);
+    assert.equal(b.ifMatch, server.ifMatch);
+    assert.equal(leaks(b), null, `${e}: no supplier / internal word in the browser view`);
+    browserTags.add(b.engineTag!);
+  }
+  assert.equal(browserTags.size, 3);
+  // An admin model change on OpenAI changes the tag; the same config keeps it.
+  reset();
+  const t2 = toBrowserView((await view(C_OWN))!).engineTag;
+  assert.equal(toBrowserView((await view(C_OWN))!).engineTag, t2, "stable");
+  cfg = { ...account(null), model: "gpt-realtime-2.1" };
+  const v21 = (await view(C_OWN))!;
+  assert.equal(v21.model, "gpt-realtime-2.1");
+  assert.notEqual(toBrowserView(v21).engineTag, t2, "model change → tag change");
+  // A connector pinned to a model (admin): that model.
+  reset(voice({ advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-realtime-2.1" } }));
+  assert.equal((await view(C_OWN))!.model, "gpt-realtime-2.1");
+  // Engine null → model null, engineTag null.
+  reset();
+  cfg = null;
+  const nul = (await view(C_OWN))!;
+  assert.equal(nul.engine, null);
+  assert.equal(nul.model, null);
+  const bn = toBrowserView(nul);
+  assert.equal(bn.engineTag, null);
+  assert.deepEqual(bn.display, { controls: [], languages: [] });
+  assert.equal(leaks(bn), null);
+  console.log("ok: 10. model, engine tag, browser view");
 
   console.log("ALL CONNECTOR-VOICE-VIEW TESTS PASSED");
 }

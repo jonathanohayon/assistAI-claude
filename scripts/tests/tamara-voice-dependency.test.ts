@@ -111,7 +111,16 @@ for (const no of [
 // The web's importers, EXPLICIT: a new importer must be added here consciously.
 // #582 (the v2 reader): lib/voice/read.ts (the stored-voice reader) and
 // lib/voice/engine.ts (the style / language applier), both server-side.
-const ALLOWED_IMPORTERS = ["lib/voice/engine.ts", "lib/voice/read.ts"];
+// #583 (the « Voix et style » read, unmounted): lib/voice/connector-voice-view.ts,
+// server-side, importing exactly "tamara-voice", "tamara-voice/catalogue" and
+// "tamara-voice/ui-core/voice-style".
+const ALLOWED_IMPORTERS = ["lib/voice/connector-voice-view.ts", "lib/voice/engine.ts", "lib/voice/read.ts"];
+const VIEW_SPECIFIERS = [
+  ...stripComments(readFileSync(path.join(ROOT, "lib/voice/connector-voice-view.ts"), "utf8")).matchAll(
+    /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](tamara-voice(?:\/[^"']*)?)["']/g,
+  ),
+].map((m) => m[1]);
+assert.deepEqual([...new Set(VIEW_SPECIFIERS)].sort(), ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/ui-core/voice-style"], "the view imports exactly its entries");
 const found = importers(ROOT, ["app", "lib", "components", "i18n"]);
 assert.deepEqual(found, ALLOWED_IMPORTERS, "the web imports tamara-voice from exactly the listed files");
 // A client component never imports a server entry (the root, /catalogue, /engine name engine voices).

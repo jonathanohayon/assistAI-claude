@@ -1,8 +1,9 @@
 // The « Voix et style » read (lib/voice/connector-voice-view.ts) on REAL rows,
 // against a THROWAWAY Postgres, with its default deps (the real connector and
 // account readers, the real engine decision and language table):
-//   1. a live connector of the account → a view; deleted / another
-//      account's / unknown → null;
+//   1. a live connector of the account → a view, a switched-off
+//      (enabled = false) one included; deleted / another account's /
+//      unknown → null;
 //   2. the engine: the account's (NULL = OpenAI → speed only for a tenant;
 //      Grok → no control), a connector pinned to its own engine;
 //   3. ifMatch: unchanged by a name / number edit, changed by a voice edit,
@@ -34,6 +35,7 @@ const C_PINNED = "00000000-0000-4000-8000-0000000c0003";
 const C_DELETED = "00000000-0000-4000-8000-0000000c0004";
 const C_B = "00000000-0000-4000-8000-0000000c0005";
 const C_UNKNOWN = "00000000-0000-4000-8000-0000000c00ff";
+const C_OFF = "00000000-0000-4000-8000-0000000c0006";
 
 async function main() {
   const { sql } = await import("drizzle-orm");
@@ -52,6 +54,9 @@ async function main() {
     (${C_PINNED}, ${A}, 'Mock pinned', 'https://agent.example.com/hook', 'voice', ${voice({ engine: "gemini" })}::jsonb, NULL),
     (${C_DELETED}, ${A}, 'Mock gone', 'https://agent.example.com/hook', 'voice', ${voice()}::jsonb, now()),
     (${C_B}, ${B}, 'Mock theirs', 'https://agent.example.com/hook', 'voice', ${voice()}::jsonb, NULL)`);
+  // Switched off by its owner (enabled = false), NOT deleted.
+  await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, voice_config, enabled) VALUES
+    (${C_OFF}, ${A}, 'Mock off', 'https://agent.example.com/hook', 'voice', ${voice({ style: "calm" })}::jsonb, false)`);
 
   // ── 1. Live rows only ─────────────────────────────────────────────────
   const own = await loadConnectorVoiceView(A, C_OWN, "tenant");
@@ -61,7 +66,17 @@ async function main() {
   assert.equal(await loadConnectorVoiceView(B, C_OWN, "admin"), null, "the id of another account");
   assert.equal(await loadConnectorVoiceView(A, C_UNKNOWN, "tenant"), null, "unknown");
   assert.equal(await loadConnectorVoiceView(A, "not-a-uuid", "tenant"), null, "malformed");
-  console.log("ok: 1. live rows only");
+  // A switched-off, non-deleted agent → a FULL view (tenant and admin).
+  for (const viewer of ["tenant", "admin"] as const) {
+    const off = await loadConnectorVoiceView(A, C_OFF, viewer);
+    assert.ok(off, `${viewer}: a switched-off agent still has a view`);
+    assert.equal(off.engine, "openai");
+    assert.equal(off.profile?.voiceId, "marin");
+    assert.deepEqual(off.display.controls.map((c) => c.key), viewer === "tenant" ? ["speed"] : ["speed", "warmth", "emotion"]);
+    assert.ok(off.display.controls.every((c) => c.fromPreset), "its calm preset shows");
+    assert.deepEqual(off.display.languages.map((l) => l.code), ["fr", "en", "he"]);
+  }
+  console.log("ok: 1. live rows only; a switched-off agent → a full view");
 
   // ── 2. The engine ─────────────────────────────────────────────────────
   assert.equal(own.engine, "openai", "NULL provider = OpenAI");
