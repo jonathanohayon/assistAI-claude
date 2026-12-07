@@ -12,6 +12,7 @@ import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { productNames } from "@/lib/product-names";
 import { siteLabels } from "@/lib/site-labels";
 import { accountSite } from "@/lib/site-url";
+import { getStyleOpened, getStyleOpenedLastFlips } from "@/lib/voice/style-opened";
 import {
   getConfigBlocksDirectiveByPlan,
   getGlobalInstructionsByPlan,
@@ -64,6 +65,8 @@ export default async function AdminPage({
     promptBlockOrderByPlan,
     greetingFallbackByPlan,
     capabilitiesByPlan,
+    styleOpened,
+    styleOpenedLastFlips,
   ] = await Promise.all([
     getGlobalInstructionsByPlan(),
     getOnboardingTemplateByPlan(),
@@ -79,6 +82,8 @@ export default async function AdminPage({
     getPromptBlockOrderByPlan(),
     getGreetingFallbackTemplateByPlan(),
     getCapabilitiesDirectiveByPlan(),
+    getStyleOpened(),
+    getStyleOpenedLastFlips(),
   ]);
 
   // Group numbers per user.
@@ -174,6 +179,9 @@ export default async function AdminPage({
           greetingFallbackByPlan={greetingFallbackByPlan}
           capabilitiesByPlan={capabilitiesByPlan}
           planFeatures={planFeatures}
+          styleOpened={styleOpened}
+          styleOpenedLastFlips={styleOpenedLastFlips}
+          currentUserEmail={me.email ?? null}
           planPricing={planPricing}
           rows={rows}
           listRows={listRows}

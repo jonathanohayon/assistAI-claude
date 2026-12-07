@@ -131,6 +131,7 @@ export const ALLOW_LISTED: readonly AllowListedRoute[] = [
   { path: "/api/admin/users/[userId]/reset-persona", methods: ["POST"], reason: ADMIN_ROLE },
   { path: "/api/admin/users/[userId]/reset-persona/undo", methods: ["POST"], reason: ADMIN_ROLE },
   { path: "/api/admin/voice-samples/generate", methods: ["POST"], reason: ADMIN_ROLE },
+  { path: "/api/admin/voice-style-opened", methods: ["PUT"], reason: ADMIN_ROLE },
   // ── Internal secret (worker, crons, ops scripts) ──
   { path: "/api/admin/internal-apply-default-prompt", methods: ["POST"], reason: INTERNAL },
   { path: "/api/admin/internal-restore-admin-google", methods: ["POST"], reason: INTERNAL },

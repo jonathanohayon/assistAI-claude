@@ -16,6 +16,7 @@ import {
   heartbeatProblem,
 } from "@/lib/monitoring-rules";
 import { deliverPendingRecoveries } from "@/lib/provider-refused-alert";
+import { deliverStyleOpenedPendingRecovery } from "@/lib/voice/style-opened";
 import { getSetting, setSetting } from "@/lib/settings";
 import { checkTrialEmailKey } from "@/lib/trial-history";
 
@@ -45,7 +46,10 @@ export type MonitorTickDeps = {
 const defaultTickDeps: MonitorTickDeps = {
   readHeartbeat,
   alert: alertAdmins,
-  deliverRecoveries: (now, alert) => deliverPendingRecoveries(now, { alert }),
+  // Both deferred « OK again » kinds: the provider ones and the style switch's
+  // « readable again » (lib/voice/style-opened.ts). Each never throws.
+  deliverRecoveries: async (now, alert) =>
+    (await deliverPendingRecoveries(now, { alert })) + (await deliverStyleOpenedPendingRecovery(now, { alert })),
 };
 
 /**

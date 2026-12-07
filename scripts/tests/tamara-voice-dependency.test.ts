@@ -1,6 +1,8 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
-// NOTHING from it yet. The later "consume" PR updates the source guard below.
+// it from ONE file only: lib/voice/style-opened-policy.ts (the style switch,
+// type-only: OpenedStyles / StyleEngine / StyleKey). A new importer updates
+// the source guard below.
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -110,8 +112,8 @@ for (const no of [
 
 assert.deepEqual(
   importers(ROOT, ["app", "lib", "components", "i18n"]),
-  [],
-  "no web source imports tamara-voice yet (the consume PR updates this guard)",
+  ["lib/voice/style-opened-policy.ts"],
+  "only the style switch's policy module imports tamara-voice (type-only)",
 );
 
 console.log("ALL TAMARA-VOICE DEPENDENCY TESTS PASSED");
