@@ -16,7 +16,8 @@
 //      worker's lock line and the sentence all name it; no preferred / es /
 //      ar / ru → the account's language, instructions = the receptionist's
 //      (agent preferred × account primaryLanguage fr/he/en × lock × spoken ×
-//      engine = 252 calls);
+//      engine × the voice's admin languageHint = 1008 calls): the agent's
+//      language wins over the hint; the receptionist keeps its hint as is;
 //   5. a secret that can't be opened → not served (reported); no secret → not
 //      served + the deduped alert; an unsafe url → not served;
 //   6. throw injection at each read / a bad row → the response is
@@ -234,14 +235,17 @@ async function main() {
   console.log("ok: 4. voice_config served when set (voiceConfig + legacy fields); NULL = the account's");
 
   // ── 4b. The call's ONE language ──────────────────────────────────────
-  // DB state provoked (restored below): agent_configs.primary_language and
-  // persona_config of the mock account, the connector's voice_config.
+  // DB state provoked (restored below): agent_configs.primary_language,
+  // persona_config and voice_profile of the mock account, the connector's
+  // voice_config.
   {
     const START = ["fr", "he", "en"];
-    const [orig] = (await db.execute(sql`SELECT primary_language, persona_config FROM agent_configs WHERE user_id = ${ACC}`)) as unknown as Array<{
+    const [orig] = (await db.execute(sql`SELECT primary_language, persona_config, voice_profile FROM agent_configs WHERE user_id = ${ACC}`)) as unknown as Array<{
       primary_language: string | null;
       persona_config: unknown;
+      voice_profile: unknown;
     }>;
+    const HINTS = ["auto", "fr", "he", "en"] as const;
     let n = 0;
     // primary_language is NOT NULL in the database: "unset" is covered by voice-v2-reader.test.ts.
     for (const primaryLanguage of ["fr", "he", "en"])
@@ -253,14 +257,24 @@ async function main() {
         // The receptionist on A (no connector): the reference instructions.
         const rec = parse(await call(onA));
         assert.equal(rec.primaryLanguage, primaryLanguage, "receptionist: the stored primaryLanguage, as is");
+        // The receptionist with an admin hint: served as is (the hint still decides there).
+        for (const languageHint of HINTS) {
+          await db.execute(sql`UPDATE agent_configs SET voice_profile = ${JSON.stringify({ languageHint })}::jsonb WHERE user_id = ${ACC}`);
+          const rh = parse(await call(onA));
+          assert.equal((rh.voiceProfile as { languageHint: string }).languageHint, languageHint, `receptionist: hint ${languageHint} served as is`);
+          assert.equal(rh.instructions, rec.instructions, "receptionist: the hint never changes the instructions");
+          assert.equal(rh.primaryLanguage, primaryLanguage);
+        }
+        await db.execute(sql`UPDATE agent_configs SET voice_profile = ${orig.voice_profile === null ? null : JSON.stringify(orig.voice_profile)}::jsonb WHERE user_id = ${ACC}`);
         for (const preferred of [...CALL_LANGUAGES, undefined])
           for (const languageLock of [false, true])
-            for (const engine of ["openai", "gemini", "xai"] as const) {
-              const r = parseVoiceV2({ ...DEFAULT_VOICE_V2, engine, languageLock, ...(preferred ? { language: { preferred } } : {}) });
+            for (const engine of ["openai", "gemini", "xai"] as const)
+              for (const languageHint of HINTS) {
+              const r = parseVoiceV2({ ...DEFAULT_VOICE_V2, engine, languageLock, advanced: { ...DEFAULT_VOICE_V2.advanced, languageHint }, ...(preferred ? { language: { preferred } } : {}) });
               assert.ok(r.ok);
               await setRow(sql`voice_config = ${JSON.stringify(r.value)}::jsonb`);
               const p = parse(await call(onB));
-              const label = `account ${primaryLanguage} × agent ${preferred} × lock ${languageLock} × spoken ${others} × ${engine}`;
+              const label = `account ${primaryLanguage} × agent ${preferred} × lock ${languageLock} × spoken ${others} × ${engine} × hint ${languageHint}`;
               const fromAgent = preferred !== undefined && START.includes(preferred);
               const effective = fromAgent ? (preferred as string) : accountPrimary;
               assert.equal(p.primaryLanguage, fromAgent ? effective : primaryLanguage, `${label}: served primaryLanguage`);
@@ -273,14 +287,19 @@ async function main() {
                 webhookMode: false,
               });
               const prompt = [p.instructions as string, worker].join("\n\n");
-              assert.deepEqual([...new Set(languageStatements(prompt))], [effective], `${label}: exactly one language, effectiveLanguage\n${prompt}`);
+              const hintNamesOther = languageHint !== "auto" && languageHint !== effective;
+              assert.equal((prof as { languageHint: string }).languageHint, fromAgent && hintNamesOther ? "auto" : languageHint, `${label}: served hint`);
+              // A hint naming another language off the agent's calls: today's behaviour (not one language).
+              if (fromAgent || !hintNamesOther) {
+                assert.deepEqual([...new Set(languageStatements(prompt))], [effective], `${label}: exactly one language, effectiveLanguage\n${prompt}`);
+              }
               const sentence = /Start the call in/.test((prof as { speakingStyle: string }).speakingStyle);
               assert.equal(sentence, fromAgent && !languageLock && !others, `${label}: the sentence only from the agent's language`);
               if (!fromAgent) assert.equal(p.instructions, rec.instructions, `${label}: the receptionist's instructions, byte for byte`);
               n++;
-            }
+              }
       }
-    assert.equal(n, 252);
+    assert.equal(n, 1008);
     await setRow(sql`voice_config = NULL`);
     await db.execute(sql`UPDATE agent_configs SET primary_language = ${orig.primary_language}, persona_config = ${orig.persona_config === null ? null : JSON.stringify(orig.persona_config)}::jsonb WHERE user_id = ${ACC}`);
     assert.equal(await call(onB), connB, "4b restored: the connector call is section 2's again");

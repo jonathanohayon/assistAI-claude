@@ -29,6 +29,8 @@ import {
 import {
   ADMIN_STYLE_MAX,
   callStyle,
+  mapGemini,
+  mapOpenAI,
   profileInstructions,
   resolveVoiceProfile,
   SPEAKING_STYLE_MAX,
@@ -47,6 +49,7 @@ import {
   effectiveCallLanguage,
   END_PACE_WORDS,
   languageSentenceForCall,
+  withCallLanguageHint,
   servedStyleLine,
   toEngineSettings,
   type EngineContext,
@@ -330,8 +333,12 @@ console.log(`ok: 2. ${rule} stop combinations × engines: each of the 12 sentenc
 // line "- Always answer in <L>", L = languageHint or primaryLanguage) and
 // passes it to the v2 sentence. An agent without a preferred, or with one
 // outside the start set (es / ar / ru) → the account's language, the payload
-// exactly #582's.
+// exactly #582's. The admin languageHint (the worker's transcription
+// language, Gemini's language and the lock line read it before
+// primaryLanguage) is ignored when the agent's language wins
+// (withCallLanguageHint); elsewhere it decides exactly as today.
 const START = ["fr", "he", "en"];
+const HINTS = ["auto", "fr", "he", "en"] as const;
 
 /** inbound.ts's steps for a connector call (connectorServing → effectiveCallLanguage → the directive + toEngineSettings + the served primaryLanguage). */
 function resolvedCall(stored: unknown, accountPrimary: string | null, personaList: string[]) {
@@ -341,7 +348,7 @@ function resolvedCall(stored: unknown, accountPrimary: string | null, personaLis
   const servedPrimary = call.fromAgent ? call.language : accountPrimary;
   const spoken = callSpokenLanguages(personaList as never, accountPrimary ?? "fr", call.language);
   const voice = inboundTodayVoice(config, serving.voice);
-  const e = toEngineSettings(voice, { defaultModel: MODEL, stored: serving.voiceV2 ?? null, callLanguage: { primary: call.language, spoken } });
+  const e = withCallLanguageHint(toEngineSettings(voice, { defaultModel: MODEL, stored: serving.voiceV2 ?? null, callLanguage: { primary: call.language, spoken } }), call);
   // session-instructions.ts: inboundLanguageDirective(primaryLanguage ?? "fr", spoken).
   const directive = inboundLanguageDirective(servedPrimary ?? "fr", spoken as never);
   return { call, servedPrimary, e, directive };
@@ -352,12 +359,13 @@ for (const primaryLanguage of ["fr", "he", "en", null])
   for (const preferred of [...CALL_LANGUAGES, undefined])
     for (const languageLock of [false, true])
       for (const others of [false, true])
-        for (const engine of PROVIDERS) {
+        for (const engine of PROVIDERS)
+          for (const languageHint of HINTS) {
           const accountPrimary = primaryLanguage ?? "fr";
           // The account's spoken list (persona languages: never its own primary).
           const personaList = others ? [accountPrimary === "en" ? "he" : "en"] : [];
-          const stored = v2({ engine, languageLock, ...(preferred ? { language: { preferred } } : {}) });
-          const label = `account ${primaryLanguage} × agent ${preferred} × lock ${languageLock} × spoken ${others} × ${engine}`;
+          const stored = v2({ engine, languageLock, advanced: { ...DEFAULT_VOICE_V2.advanced, languageHint }, ...(preferred ? { language: { preferred } } : {}) });
+          const label = `account ${primaryLanguage} × agent ${preferred} × lock ${languageLock} × spoken ${others} × ${engine} × hint ${languageHint}`;
           // Computed here, not through the function under test.
           const fromAgent = preferred !== undefined && START.includes(preferred);
           const effective = fromAgent ? (preferred as string) : accountPrimary;
@@ -366,7 +374,17 @@ for (const primaryLanguage of ["fr", "he", "en", null])
           // The worker reads the served primaryLanguage (absent / null → "fr").
           assert.equal(r.servedPrimary ?? "fr", effective, `${label}: served primaryLanguage`);
           const prompt = [r.directive, workerLines(r.e, r.servedPrimary)].join("\n\n");
-          assert.deepEqual([...new Set(languageStatements(prompt))], [effective], `${label}: exactly one language, effectiveLanguage\n${prompt}`);
+          // A hint naming another language: today's behaviour, kept off the agent's calls only.
+          const hintNamesOther = languageHint !== "auto" && languageHint !== effective;
+          if (fromAgent || !hintNamesOther) {
+            assert.deepEqual([...new Set(languageStatements(prompt))], [effective], `${label}: exactly one language, effectiveLanguage\n${prompt}`);
+            // The worker's engine language (transcription / Gemini) is the same one.
+            const ctx = { model: MODEL, speed: r.e.speed, primaryLanguage: r.servedPrimary ?? undefined, webhookMode: false };
+            const prof = resolveVoiceProfile(r.e.voiceProfile);
+            assert.equal(mapOpenAI(prof, ctx).transcriptionLanguage, effective, `${label}: transcription language`);
+            assert.equal(mapGemini(prof, ctx).language, { fr: "fr-FR", he: "he-IL", en: "en-US" }[effective], `${label}: Gemini language`);
+          }
+          assert.equal(r.e.voiceProfile.languageHint, fromAgent && hintNamesOther ? "auto" : languageHint, `${label}: served hint`);
           const sentence = /Start the call in/.test(r.e.voiceProfile.speakingStyle);
           // The sentence: only when the agent's language won, never under the lock, never with a spoken list.
           assert.equal(sentence, fromAgent && !languageLock && !others, `${label}: the sentence only from the agent's language`);
@@ -382,8 +400,8 @@ for (const primaryLanguage of ["fr", "he", "en", null])
             assert.equal(r.directive, inboundLanguageDirective(accountPrimary, personaList as never), `${label}: #582's directive`);
           }
           lang++;
-        }
-assert.equal(lang, 336);
+          }
+assert.equal(lang, 336 * HINTS.length);
 assert.deepEqual(take(), []);
 console.log(`ok: 3. ${lang} language combinations: one language per call, the effective one`);
 

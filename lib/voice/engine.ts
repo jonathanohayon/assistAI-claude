@@ -100,6 +100,20 @@ export function effectiveCallLanguage(
 }
 
 /**
+ * A connector call speaking its agent's language: the admin's languageHint
+ * would name another language (the worker's transcription language, Gemini's
+ * language and the lock line all read `languageHint`, else primaryLanguage),
+ * so a hint that is neither "auto" nor the call's language is served "auto":
+ * the served primaryLanguage (= the call's) then decides everywhere. The
+ * agent's language not winning (the receptionist, no preferred) → `e` as is.
+ */
+export function withCallLanguageHint(e: EngineSettings, call: { language: string; fromAgent: boolean }): EngineSettings {
+  const hint = e.voiceProfile.languageHint;
+  if (!call.fromAgent || hint === "auto" || hint === call.language) return e;
+  return { ...e, voiceProfile: { ...e.voiceProfile, languageHint: "auto" } };
+}
+
+/**
  * The v2 language sentence, only when it says what the prompt already says.
  * ONE source: the stored preferred language must BE the call's effective
  * primaryLanguage (effectiveCallLanguage: on a connector call whose agent
