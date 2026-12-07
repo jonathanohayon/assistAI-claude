@@ -377,7 +377,8 @@ console.log("ok: voice follows the engine through the equivalence table");
   assert.match(inbound, /decideInboundEngine\(tenant\.user\.id, tenant\.config, fx\.alertAdmins, fx\.engineDeps\)/, "inbound alerts through fx (dry run silent)");
   assert.match(inbound, /\{ path: "inbound", alert: fx\.alertAdmins, today: inboundToday\(tenant\.config\) \}/, "the fail-open alert goes through fx too");
   // Today's default model; the v2 style + language of a connector's stored voice (scripts/tests/voice-v2-reader.test.ts).
-  assert.match(inbound, /const engine = toEngineSettings\(voiceConfig, \{\s+defaultModel: tenant\.config\.model \|\| "gpt-realtime-2",\s+stored: route\.kind === "connector" && connectorVoice \? \(route\.serving\.voiceV2 \?\? null\) : null,/, "today's toEngineSettings call + the connector's stored v2 voice");
+  // M4 (#581): a microphone test's edited v2 voice (voiceTest marker only) takes the stored one's place.
+  assert.match(inbound, /const engine = toEngineSettings\(voiceConfig, \{\s+defaultModel: tenant\.config\.model \|\| "gpt-realtime-2",\s+(?:\/\/[^\n]*\n\s+)?stored: route\.kind === "connector" && connectorVoice \? \(testVoice\?\.v2 \?\? route\.serving\.voiceV2 \?\? null\) : null,/, "today's toEngineSettings call + the connector's stored v2 voice");
   for (const [f, path, uid] of [["lib/agent/session-config/campaign.ts", "campaign", "campaign.userId"], ["lib/agent/session-config/outbound-test.ts", "outbound_test", "agent.userId"]]) {
     const c = code(f);
     assert.match(c, /const decidedVoice = engineDecision\.apply \? voiceOnEngine\(todayVoice, engineDecision\) : todayVoice;/, f);

@@ -138,6 +138,11 @@ async function main() {
   assert.deepEqual(kl.clientAgent, { url: LEAD_HOOK, secret: SECRET, mode: "lead" }, "a lead connector's agent and mode");
   assert.equal(kl.voice, "marin", "no voice of its own: the account's saved voice");
   assert.equal((kl.voiceTestVoice as { style: { speed: number } }).style.speed, 0);
+  // The test's style reaches the engine settings the call runs with (toEngineSettings gets the test's v2).
+  const klSaved = parse(await web({ connectorId: KL, profile: {} }));
+  const differs = Object.keys(kl).filter((k) => k !== "voiceTestVoice" && JSON.stringify(kl[k]) !== JSON.stringify(klSaved[k]));
+  assert.ok(differs.length > 0, "the slowest speed changes what the call is served");
+  console.log(`   (speed 0 changes: ${differs.join(", ")})`);
   // 0.4.1: a control hidden on the resolved engine (warmth for a tenant) → the saved voice.
   const hidden = parse(await web({ connectorId: KL, profile: { style: { warmth: 4 } } }));
   assert.ok(!("voiceTestVoice" in hidden) && hidden.voice === "marin", "a hidden control: the saved voice");
