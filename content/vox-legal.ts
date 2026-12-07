@@ -20,9 +20,19 @@
 // by the page to the live support contact (lib/support-contact.ts), plain text
 // while no contact is set.
 // It lives outside components/vox and messages/vox on purpose: legal text
-// carries figures (company numbers, dates, amounts) that the vox copy gates
-// (contract limits only, no typed price) would rightly refuse there.
+// carries figures (company numbers, dates) that the vox copy gates (contract
+// limits only) would rightly refuse there.
+//
+// The terms' prices and trial limits are NEVER typed here: they come from the
+// vox price source /tarifs reads (components/vox/pricing.ts VoxPricing,
+// formatted by formatVoxMoney), handed to the templates by the terms page.
+// No source (the read failed, or no pricing passed) → § 4 says /tarifs' own
+// "prices unavailable" sentence (Vox.pricing.unavailable), never a figure.
+import { formatVoxMoney, type VoxPricing } from "../components/vox/pricing";
+import { TRIAL_COPY_VALUES } from "../lib/trial-copy";
 import { VOX_LEGAL_CONFIG, type VoxLegalConfig, type VoxPublisherStatus } from "../lib/vox-legal-config";
+import en from "../messages/vox/en.json";
+import fr from "../messages/vox/fr.json";
 
 export const VOX_LEGAL_PAGES = ["legal", "privacy", "terms"] as const;
 export type VoxLegalPage = (typeof VOX_LEGAL_PAGES)[number];
@@ -351,8 +361,14 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
   }),
 };
 
-const TERMS: Record<Locale, (f: Facts) => VoxLegalText> = {
-  fr: (f) => ({
+/** /tarifs' sentence when the price source cannot be read (Vox.pricing.unavailable). */
+const PRICES_UNAVAILABLE: Record<Locale, string> = { fr: fr.Vox.pricing.unavailable, en: en.Vox.pricing.unavailable };
+
+/** The trial's limits: the price source's (VoxPricing.trial, as /tarifs), else the sign-up trial itself (lib/trial.ts via lib/trial-copy.ts). */
+const trialOf = (pricing: VoxPricing | null) => pricing?.trial ?? TRIAL_COPY_VALUES;
+
+const TERMS: Record<Locale, VoxLegalTemplate> = {
+  fr: (f, pricing) => ({
     sections: [
       { paragraphs: [`Dernière mise à jour : ${f.lastUpdated}.`] },
       {
@@ -370,13 +386,17 @@ const TERMS: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "3. L'essai gratuit",
         paragraphs: [
-          "Un essai de 14 jours ou de 100 minutes d'appel, au premier des deux atteint, avec un agent et son numéro, sans carte bancaire. Un seul essai par adresse e-mail. À la fin de l'essai, le compte est mis en pause et le numéro de l'agent est libéré.",
+          `Un essai de ${trialOf(pricing).days} jours ou de ${trialOf(pricing).minutes} minutes d'appel, au premier des deux atteint, avec un agent et son numéro, sans carte bancaire. Un seul essai par adresse e-mail. À la fin de l'essai, le compte est mis en pause et le numéro de l'agent est libéré.`,
         ],
       },
       {
         heading: "4. Le prix",
         paragraphs: [
-          "49 € par mois pour le premier agent et son numéro ; 19 € par mois pour chaque agent supplémentaire, numéro compris. Les minutes incluses sont partagées entre vos agents. Le paiement en ligne n'est pas encore ouvert : aucune somme n'est prélevée tant qu'il ne l'est pas, et vous en serez informé avant tout prélèvement.",
+          `${
+            pricing
+              ? `${formatVoxMoney(pricing.base, "fr")} par mois pour le premier agent et son numéro ; ${formatVoxMoney(pricing.extra, "fr")} par mois pour chaque agent supplémentaire, numéro compris.`
+              : PRICES_UNAVAILABLE.fr
+          } Les minutes incluses sont partagées entre vos agents. Le paiement en ligne n'est pas encore ouvert : aucune somme n'est prélevée tant qu'il ne l'est pas, et vous en serez informé avant tout prélèvement.`,
         ],
       },
       {
@@ -429,7 +449,7 @@ const TERMS: Record<Locale, (f: Facts) => VoxLegalText> = {
       },
     ],
   }),
-  en: (f) => ({
+  en: (f, pricing) => ({
     sections: [
       { paragraphs: [`Last updated: ${f.lastUpdated}.`] },
       {
@@ -447,13 +467,17 @@ const TERMS: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "3. The free trial",
         paragraphs: [
-          "A trial of 14 days or 100 call minutes, whichever is reached first, with one agent and its number, with no bank card. Only one trial per e-mail address. At the end of the trial, the account is paused and the agent's number is released.",
+          `A trial of ${trialOf(pricing).days} days or ${trialOf(pricing).minutes} call minutes, whichever is reached first, with one agent and its number, with no bank card. Only one trial per e-mail address. At the end of the trial, the account is paused and the agent's number is released.`,
         ],
       },
       {
         heading: "4. The price",
         paragraphs: [
-          "€49 per month for the first agent and its number; €19 per month for each additional agent, number included. The included minutes are shared between your agents. Online payment is not open yet: no amount is charged until it is, and you will be informed before any charge.",
+          `${
+            pricing
+              ? `${formatVoxMoney(pricing.base, "en")} per month for the first agent and its number; ${formatVoxMoney(pricing.extra, "en")} per month for each additional agent, number included.`
+              : PRICES_UNAVAILABLE.en
+          } The included minutes are shared between your agents. Online payment is not open yet: no amount is charged until it is, and you will be informed before any charge.`,
         ],
       },
       {
@@ -508,8 +532,14 @@ const TERMS: Record<Locale, (f: Facts) => VoxLegalText> = {
   }),
 };
 
-/** A page's text template, per locale, written with the resolved facts. */
-export type VoxLegalTemplates = Record<VoxLegalPage, Record<Locale, (f: Facts) => VoxLegalText>>;
+/**
+ * A page's text template, written with the resolved facts and the price
+ * source in force (only the terms read it; null = unavailable).
+ */
+export type VoxLegalTemplate = (f: Facts, pricing: VoxPricing | null) => VoxLegalText;
+
+/** A page's text template, per locale. */
+export type VoxLegalTemplates = Record<VoxLegalPage, Record<Locale, VoxLegalTemplate>>;
 
 export const VOX_LEGAL_TEXTS: VoxLegalTemplates = { legal: LEGAL, privacy: PRIVACY, terms: TERMS };
 
@@ -528,6 +558,8 @@ export function voxLegalPageText(
   locale: Locale,
   texts: VoxLegalTemplates = VOX_LEGAL_TEXTS,
   fields: VoxLegalFields = VOX_LEGAL_FIELDS,
+  /** The vox price source (components/vox/pricing.ts); null → the terms' § 4 says prices are unavailable. */
+  pricing: VoxPricing | null = null,
 ): VoxLegalText | null {
   const facts: Record<string, string> = {};
   for (const field of voxLegalFieldsFor(config, page, fields)) {
@@ -536,15 +568,21 @@ export function voxLegalPageText(
     facts[field] = v;
   }
   // A field the page does not declare reads as a bracket: caught just below.
-  const text = texts[page][locale](new Proxy(facts, { get: (t, k: string) => t[k] ?? `[${k}]` }) as unknown as Facts);
+  const text = texts[page][locale](new Proxy(facts, { get: (t, k: string) => t[k] ?? `[${k}]` }) as unknown as Facts, pricing);
   return voxLegalStrings(text).some((s) => /[[\]]/.test(s)) ? null : text;
 }
 
-/** The three pages, both locales, from a config. */
-export function voxLegalContent(config: VoxLegalConfig, texts: VoxLegalTemplates = VOX_LEGAL_TEXTS): VoxLegalContent {
+/** The three pages, both locales, from a config (and the price source in force; none → prices unavailable). */
+export function voxLegalContent(config: VoxLegalConfig, texts: VoxLegalTemplates = VOX_LEGAL_TEXTS, pricing: VoxPricing | null = null): VoxLegalContent {
   const out = {} as VoxLegalContent;
-  for (const page of VOX_LEGAL_PAGES) out[page] = { fr: voxLegalPageText(config, page, "fr", texts), en: voxLegalPageText(config, page, "en", texts) };
+  for (const page of VOX_LEGAL_PAGES)
+    out[page] = { fr: voxLegalPageText(config, page, "fr", texts, VOX_LEGAL_FIELDS, pricing), en: voxLegalPageText(config, page, "en", texts, VOX_LEGAL_FIELDS, pricing) };
   return out;
 }
 
+/**
+ * The texts without a price source: the terms' § 4 says prices are
+ * unavailable. The terms page renders voxLegalContent(…, pricing) per request
+ * instead (legal-page.tsx), so an admin price edit shows on the next request.
+ */
 export const VOX_LEGAL: VoxLegalContent = voxLegalContent(VOX_LEGAL_CONFIG);
