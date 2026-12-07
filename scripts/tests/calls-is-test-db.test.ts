@@ -84,7 +84,12 @@ async function main() {
   }
 
   const NOW = Date.now();
-  const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
+  // The two "recent" calls: minutes before NOW, but never before the local
+  // start of today (dashboard-stats counts from local midnight / the 1st),
+  // so the suite holds at any fixed instant (--at), even just after midnight.
+  const startOfToday = new Date(NOW);
+  startOfToday.setHours(0, 0, 0, 0);
+  const at = (minAgo: number) => new Date(Math.max(NOW - minAgo * 60_000, startOfToday.getTime() + (minAgo === 10 ? 1_000 : 2_000))).toISOString();
   const paidUntil = new Date(NOW + 10 * 86_400_000).toISOString();
 
   await exec(sql`DELETE FROM events`);
