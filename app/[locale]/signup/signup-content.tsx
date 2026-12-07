@@ -19,6 +19,8 @@ interface SignupContentProps {
   /** The Google button, its static line and the separator: only where the
    *  site can run Google's round trip (siteAuthAvailable, on the server). */
   googleOnThisSite: boolean;
+  /** The connect door's product lives on Vox Tamara: siteOrigin("vox") from the server; null → no link. */
+  voxHref?: string | null;
   handleSignup: (formData: FormData) => Promise<void>;
   startGoogleSignup: (formData: FormData) => Promise<void>;
 }
@@ -58,6 +60,7 @@ export function SignupContent({
   door,
   copy = RECEPTION_SIGNUP_COPY,
   googleOnThisSite,
+  voxHref = null,
   handleSignup,
   startGoogleSignup,
 }: SignupContentProps) {
@@ -99,7 +102,18 @@ export function SignupContent({
           {t(copy.title)}
         </h1>
         <p className="mt-2 text-sm text-[var(--color-muted-foreground)]">
-          {t(copy.subtitle)}
+          {copy.subtitle === "connectSubtitleSoon"
+            ? t.rich("connectSubtitleSoon", {
+                vox: (chunks) =>
+                  voxHref ? (
+                    <a href={voxHref} className="underline underline-offset-4" data-vox-link>
+                      {chunks}
+                    </a>
+                  ) : (
+                    chunks
+                  ),
+              })
+            : t(copy.subtitle)}
         </p>
         <p className="mt-2 text-xs text-[var(--color-muted-foreground)]">
           {copy.receptionTrial

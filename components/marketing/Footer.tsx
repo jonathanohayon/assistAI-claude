@@ -52,20 +52,6 @@ export function Footer({
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#475569]">
               {tagline ?? t("tagline")}
             </p>
-            {/* Compliance badges */}
-            <div className="mt-5 flex flex-wrap gap-1.5">
-              {["RGPD", "HDS", "EU"].map((badge) => (
-                <span
-                  key={badge}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#ecfeff] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0e7490] ring-1 ring-inset ring-[#22d3ee]/30"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-2.5 w-2.5">
-                    <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  {badge}
-                </span>
-              ))}
-            </div>
           </div>
           {CATEGORIES.map((cat) => (
             <div key={cat.title}>
@@ -91,15 +77,6 @@ export function Footer({
         <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[#e2e8f0] pt-6 text-xs text-[#475569]">
           {/* A page with its own line (the landing pages) also gets the plain copyright: the home's names the receptionist. */}
           <p>{t(tagline ? "copyrightPlain" : "copyright", { year: new Date().getFullYear() })}</p>
-          <p>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22d3ee] opacity-70" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#22d3ee]" />
-              </span>
-              {t("status")}
-            </span>
-          </p>
         </div>
       </div>
     </footer>

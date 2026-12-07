@@ -200,8 +200,8 @@
   },
   "TwoMinutes": {
     "eyebrow": "Lightning onboarding",
-    "title": "Your number. Your agent. In 2 minutes.",
-    "subtitle": "Sign up, get a dedicated local number, and activate your voice agent on it — all in under 120 seconds flat.",
+    "title": "Your number. Your agent. In a few minutes.",
+    "subtitle": "Sign up, get a dedicated local number, and activate your voice agent on it — all in a few minutes.",
     "liveBadge": "LIVE",
     "steps": {
       "signup": {
@@ -417,11 +417,11 @@
   },
   "CTA": {
     "kicker": "Ready to try?",
-    "title": "Give your business a voice in 5 minutes.",
+    "title": "Give your business a voice in a few minutes.",
     "subtitle": "No credit card. No commitment. Pick the personality, test the voice from the dashboard, and switch your number when you're ready.",
     "ctaPrimary": "Start free",
     "ctaSecondary": "Try the voice",
-    "footer": "GDPR compliant · Hosted in Europe · Encrypted in transit"
+    "footer": "Hosted in Europe · Encrypted in transit"
   },
   "FAQ": {
     "kicker": "Frequently asked",
@@ -445,11 +445,11 @@
     },
     "q5": {
       "question": "How do I install Tamara on my line?",
-      "answer": "Two options. Either we provision a dedicated number for you (included in every plan), or you set up a forward from your existing line — keeping your usual number. Setup takes five minutes from the dashboard, no technician needed."
+      "answer": "Two options. Either we provision a dedicated number for you (included in every plan), or you set up a forward from your existing line — keeping your usual number. Setup is done in a few minutes from the dashboard, no technician needed."
     },
     "q6": {
       "question": "Is my data secure?",
-      "answer": "Yes. Tamara is GDPR compliant, hosts all data in Europe (Paris and Frankfurt), encrypts communications with TLS 1.3, and never stores raw voice recordings. Transcripts are kept for audit but accessible only to you."
+      "answer": "Yes. Tamara hosts all data in Europe (Netherlands), encrypts connections (HTTPS), and never stores raw voice recordings. Transcripts are kept and accessible from your account."
     },
     "q7": {
       "question": "Can I cancel?",
@@ -461,32 +461,20 @@
     }
   },
   "Security": {
-    "kicker": "Security & compliance",
+    "kicker": "Security & data",
     "title": "Your data is protected.",
     "badges": {
-      "rgpd": {
-        "title": "GDPR compliant",
-        "desc": "EU-exclusive hosting"
+      "hosting": {
+        "title": "Hosted in Europe (Netherlands)"
       },
-      "hds": {
-        "title": "HDS-ready",
-        "desc": "Certified health host"
+      "passwords": {
+        "title": "Passwords never stored in plain text"
       },
-      "e2e": {
-        "title": "TLS 1.3 encryption",
-        "desc": "Voice not stored"
+      "https": {
+        "title": "Encrypted connections (HTTPS)"
       },
-      "audit": {
-        "title": "Immutable logs",
-        "desc": "Trace every call"
-      },
-      "eu": {
-        "title": "Paris + Frankfurt",
-        "desc": "No US data flow"
-      },
-      "soc2": {
-        "title": "SOC 2 in progress",
-        "desc": "Independent audit"
+      "noAds": {
+        "title": "No ads, no resale of data"
       }
     }
   },
@@ -512,7 +500,6 @@
       "barbers": "Barbershops"
     },
     "copyright": "© {year} Tamara · AI receptionist",
-    "status": "All services online",
     "copyrightPlain": "© {year} Tamara"
   },
   "LocaleSwitcher": {
@@ -530,11 +517,11 @@
     "comparePlans": "Compare plans",
     "trialBadge": "Free trial, no credit card",
     "title": "Create your voice agent",
-    "subtitle": "Up and running in 2 minutes. No commitment, no credit card.",
+    "subtitle": "Up and running in a few minutes. No commitment, no credit card.",
     "accountBadge": "Free account, no credit card",
     "connectTitle": "Give your agents a voice and a number",
     "connectSubtitleUsable": "Plug in the AI agents you already have: they answer the phone with a Tamara voice and number. No credit card.",
-    "connectSubtitleSoon": "Connecting your agents opens soon. Create your account: you'll be the first to know, and you can already try Reception.",
+    "connectSubtitleSoon": "Connecting your agents happens on <vox>Vox Tamara</vox>. You can also try Reception here.",
     "salesTitle": "Create your call center",
     "salesSubtitleUsable": "Your agent calls your contacts and records the outcome of every call. No credit card.",
     "salesSubtitleSoon": "The call center opens soon. Create your account: you'll be the first to know, and you can already try Reception.",
@@ -641,7 +628,7 @@
     "popularBadge": "★ Popular",
     "changeButton": "Change",
     "sectionHeader": "Onboarding",
-    "title": "Activate your agent in 2 minutes.",
+    "title": "Activate your agent in a few minutes.",
     "subtitle": "Share a few details, pick a number, and call your agent live.",
     "stepActivityHeader": "Step 1 · your business",
     "companyNameLabel": "Your company name",
@@ -713,7 +700,7 @@
     "languageHe": "עברית",
     "languageEn": "English",
     "subtitleWhatsapp": "we'll assign you a dedicated number — included in the free trial.",
-    "welcomeTitleConnect": "Welcome. Connecting your agents opens soon.",
+    "welcomeTitleConnect": "Welcome. Connecting your agents happens on <vox>Vox Tamara</vox>.",
     "welcomeTitleSales": "Welcome. The call center opens soon.",
     "welcomeRecorded": "Your request is recorded: you'll be the first to know.",
     "welcomeRecording": "Recording your request…",
@@ -1886,7 +1873,7 @@
     "liveButton": "Live",
     "waitingForEvents": "Waiting for events…",
     "noMatchingEvents": "No events matching these filters.",
-    "fetchError": "fetch error",
+    "fetchError": "Loading error",
     "offCallActivity": "Activity outside calls",
     "sipCallFrom": "SIP <num>…{last4}</num> → <to>{number}</to>",
     "sipCallUnknownCaller": "SIP caller → <to>{number}</to>",
@@ -1917,7 +1904,7 @@
       "resumeTitle": "Resume auto-refresh",
       "loading": "Loading…",
       "empty": "No calls in this period. Run a test call to see data.",
-      "fetchError": "fetch error",
+      "fetchError": "loading error",
       "chartAria": "Latency per call chart",
       "originSip": "SIP (phone)",
       "originWeb": "Web test",
@@ -3052,7 +3039,7 @@
       "noPrice": "Number included",
       "trial": "{max, plural, one {# agent} other {# agents}} during the trial. Activate your plan to add more.",
       "soon": "Soon",
-      "soonLine": "Coming soon: add your agents here.",
+      "soonLine": "New agents connect on Vox Tamara.",
       "max": "Up to {max, plural, one {# agent} other {# agents}} on your account."
     },
     "empty": {
