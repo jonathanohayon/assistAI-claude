@@ -541,11 +541,11 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
         config: tenant.config,
       })
     : null;
-  const connectorVoice = testVoice && route.kind === "connector" ? testVoice.v1 : savedConnectorVoice;
-  const todayVoice =
-    testVoice && route.kind !== "connector"
-      ? { ...testVoice.v1, advanced: { ...testVoice.v1.advanced, model: testVoice.v1.advanced.model ?? inboundOpenaiModel(tenant.config) } }
-      : inboundTodayVoice(tenant.config, connectorVoice);
+  // The test voice takes the connector's voice slot (without a connector too:
+  // served like a connector's own voice, on the account's engine); no test
+  // voice = today's line exactly.
+  const connectorVoice = testVoice ? testVoice.v1 : savedConnectorVoice;
+  const todayVoice = inboundTodayVoice(tenant.config, connectorVoice);
   // Fail-open: a throw inside the decision → apply false (today's bytes) + one alert.
   const { decision: engineDecision } = await decideEngineSafely(
     () => decideInboundEngine(tenant.user.id, tenant.config, fx.alertAdmins, fx.engineDeps),

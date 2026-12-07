@@ -365,7 +365,9 @@ console.log("ok: voice follows the engine through the equivalence table");
 {
   const inbound = code("lib/agent/session-config/inbound.ts");
   // B2: a connector's own voice on its number (on the account's engine), else the account's (today's call, unchanged).
-  assert.match(inbound, /const connectorVoice = route\.kind === "connector" \? route\.serving\.voice : null;\s+const todayVoice = inboundTodayVoice\(tenant\.config, connectorVoice\);/);
+  // M4: a vox microphone test's voice (voiceTest marker only) takes the same slot; without it, the saved voice.
+  assert.match(inbound, /const savedConnectorVoice = route\.kind === "connector" \? route\.serving\.voice : null;/);
+  assert.match(inbound, /const connectorVoice = testVoice \? testVoice\.v1 : savedConnectorVoice;\s+const todayVoice = inboundTodayVoice\(tenant\.config, connectorVoice\);/);
   // The steps (lib/voice/inbound-call-voice.ts, shared with the voice picker): today's expressions, moved.
   const steps = code("lib/voice/inbound-call-voice.ts");
   assert.match(steps, /return connectorVoice\s+\? servedConnectorVoice\(connectorVoice, inboundOpenaiModel\(config\), effectiveRealtimeProvider\(config\.realtimeProvider\)\)\s+: servedInboundVoice\(config, inboundOpenaiModel\(config\)\);/);
