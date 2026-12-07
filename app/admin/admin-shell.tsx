@@ -18,6 +18,8 @@ import type {
 } from "@/lib/settings";
 import type { PlanFeatureMatrix } from "@/lib/plan-features";
 import type { PlanPricingMap } from "@/lib/plan-pricing";
+import type { OpenedStyles } from "@/lib/voice/style-opened-policy";
+import type { StyleOpenedLastFlips } from "@/lib/voice/style-opened-policy";
 import type { ProductNames } from "@/lib/product-values";
 import type { AdminUsersQuery } from "@/lib/admin/users-list";
 import type { Site } from "@/lib/sites";
@@ -28,6 +30,7 @@ import { BlockOrderForm } from "./block-order-form";
 import FinanceDashboard from "./finance/FinanceDashboard";
 import { GlobalInstructionsForm } from "./global-instructions-form";
 import { PlanFeaturesForm } from "./plan-features-form";
+import { VoiceStyleOpenedForm } from "./voice-style-opened-form";
 import { PlanPricingForm } from "./plan-pricing-form";
 import { ProductCatalogueAdmin } from "./engine-override/ProductCatalogueForm";
 import { ProductPricesAdmin } from "./engine-override/ProductPricesForm";
@@ -88,6 +91,10 @@ export interface AdminShellProps {
   greetingFallbackByPlan: GreetingFallbackTemplateByPlan;
   capabilitiesByPlan: CapabilitiesDirectiveByPlan;
   planFeatures: PlanFeatureMatrix;
+  /** The style switch (lib/voice/style-opened.ts): what is opened + each box's last flip. */
+  styleOpened: OpenedStyles;
+  styleOpenedLastFlips: StyleOpenedLastFlips;
+  currentUserEmail: string | null;
   planPricing: PlanPricingMap;
   /** Every account (tile summary, transcripts explorer). */
   rows: AdminTableRow[];
@@ -496,7 +503,14 @@ export function AdminShell(props: AdminShellProps) {
               <BlockOrderForm initialOrderByPlan={props.promptBlockOrderByPlan} />
             )}
             {active === "features" && (
-              <PlanFeaturesForm initialMatrix={props.planFeatures} />
+              <div className="space-y-6">
+                <PlanFeaturesForm initialMatrix={props.planFeatures} />
+                <VoiceStyleOpenedForm
+                  initialOpened={props.styleOpened}
+                  initialLastFlips={props.styleOpenedLastFlips}
+                  currentAdmin={{ id: props.currentUserId, email: props.currentUserEmail }}
+                />
+              </div>
             )}
             {active === "campaign-prompts" && <CampaignFramingsForm />}
             {active === "pricing" && (
