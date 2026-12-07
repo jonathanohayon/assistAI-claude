@@ -51,7 +51,7 @@ export const VOICE_TEST_MAX_SECONDS = 120;
 /** The room token's life: the session plus a small margin to join (reception's is 15 min). */
 export const VOICE_TEST_TOKEN_TTL_SEC = VOICE_TEST_MAX_SECONDS + 30;
 
-/** The signed metadata source the worker honours: a calls row marked is_test (minutes and cost counted; out of lists, recaps, transcripts). */
+/** The metadata source (inside the signed LiveKit token) the worker honours: a calls row marked is_test (minutes and cost counted; out of lists, recaps, transcripts). */
 export const VOICE_TEST_SOURCE = "voice_test";
 
 /** Every error string POST /api/vox/mic-session may return (neutral, no supplier name). */

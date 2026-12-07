@@ -38,7 +38,15 @@ export async function mintLiveTestToken(
     room: roomName,
     canPublish: true,
     canSubscribe: true,
-    canPublishData: true,
+    // The worker reads the PARTICIPANT's metadata (it trusts `source`) and
+    // accepts typed text from any participant that can publish data (agents
+    // SDK textEnabled, topic "lk.chat"): neither is allowed. The browser
+    // still RECEIVES the transcripts and the agent's audio: receiving needs no
+    // publish grant, and components/live-test/connect-test-room.ts publishes
+    // only the microphone (setMicrophoneEnabled, :84 and :123) and only
+    // listens to data (RoomEvent.DataReceived, :99).
+    canPublishData: false,
+    canUpdateOwnMetadata: false,
   });
   at.roomConfig = new RoomConfiguration({
     agents: [new RoomAgentDispatch({ agentName: WORKER_AGENT_NAME, metadata: sessionMeta })],
@@ -74,7 +82,18 @@ export async function mintVoiceTestToken(
     metadata: sessionMeta,
     ttl: VOICE_TEST_TOKEN_TTL_SEC,
   });
-  at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
+  // Audio in, audio out, nothing else: the mic client publishes no data (and
+  // the worker would take published text as typed input), and the
+  // participant can never rewrite the metadata the worker trusts. No
+  // `attributes` in either token.
+  at.addGrant({
+    roomJoin: true,
+    room: roomName,
+    canPublish: true,
+    canSubscribe: true,
+    canPublishData: false,
+    canUpdateOwnMetadata: false,
+  });
   at.roomConfig = new RoomConfiguration({
     agents: [new RoomAgentDispatch({ agentName: WORKER_AGENT_NAME, metadata: sessionMeta })],
   });

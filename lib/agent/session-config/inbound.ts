@@ -224,7 +224,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // it never rejects (fail-open: an error = Tamara alone + one admin alert).
   const clientAgentSwitchOn = clientAgentEnabled(clientAgentMode(), tenant.user.role === "admin");
   // M4: a vox microphone test session (web, by userId): the worker forwards
-  // the signed metadata as `voiceTest`. Absent / unreadable → null → this
+  // the metadata inside the signed LiveKit token as `voiceTest`. Absent / unreadable → null → this
   // payload is byte-identical to today's.
   const voiceTest = userId && !phone ? parseVoiceTestParam(params.get(VOICE_TEST_PARAM)) : null;
   const routePromise = resolveCallRouteSafely({

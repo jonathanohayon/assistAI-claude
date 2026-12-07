@@ -1,6 +1,6 @@
 // The vox microphone test session (POST /api/vox/mic-session, voice module
 // M4, lib/live-test/voice-test.ts): the unsaved profile validated by
-// tamara-voice over the saved voice, the signed voice_test metadata, the
+// tamara-voice over the saved voice, the voice_test metadata inside the signed LiveKit token, the
 // 2-minute token, the limits (own buckets + the ONE agent budget shared with
 // the connector Tester), neutral errors. Every I/O is injected; tokens are
 // signed and verified with DUMMY keys (never real ones). Mock data only.
@@ -124,7 +124,7 @@ const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url")
 async function main() {
   CONNECTORS = fixtures();
   ACCOUNT_VOICE = { ...DEFAULT_VOICE_V2, voiceId: "coral" };
-  await test("valid profile → 200 + a token whose signed metadata is the voice_test source + the accepted profile", async () => {
+  await test("valid profile → 200 + a token whose metadata (inside the signed LiveKit token) is the voice_test source + the accepted profile", async () => {
     const w = makeWorld();
     const r = await w.post({ connectorId: VOICE_CONN, profile: VALID });
     assert.equal(r.status, 200, r.text);
@@ -138,7 +138,18 @@ async function main() {
     // The dispatch carries the same metadata to the worker.
     const agents = (claims.roomConfig as unknown as { agents: { agentName: string; metadata: string }[] }).agents;
     assert.deepEqual(agents.map((a) => [a.agentName, JSON.parse(a.metadata)]), [[WORKER_AGENT_NAME, meta]]);
-    assert.equal(claims.video?.room, r.json.roomName);
+    // The grants: audio in and out only; no data channel, no metadata rewrite.
+    assert.deepEqual(claims.video, {
+      roomJoin: true,
+      room: r.json.roomName,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: false,
+      canUpdateOwnMetadata: false,
+    });
+    assert.match(String(claims.video?.room), /^voicetest-/);
+    assert.ok(!("attributes" in claims), "no attributes in the token");
+    assert.equal(agents[0].metadata, claims.metadata, "dispatch metadata = participant metadata");
     // The worker re-applies the profile over the SAME saved voice and gets what the server accepted.
     const server = applyTenantVoiceEdit(DEFAULT_VOICE_V2, VALID);
     assert.ok(server.ok);

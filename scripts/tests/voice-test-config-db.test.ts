@@ -1,7 +1,7 @@
 // The vox microphone test on the CALL CONFIG (M4) against a THROWAWAY
 // Postgres, through the real inbound handler (buildInboundConfig, the code
 // GET /api/agent/config runs for a web session). The worker forwards the
-// signed metadata as ONE param: voiceTest=base64url(JSON({ connectorId?, profile })).
+// metadata (inside the signed LiveKit token) as ONE param: voiceTest=base64url(JSON({ connectorId?, profile })).
 //   1. no voiceTest → today's web payload; an unreadable voiceTest → the same bytes;
 //   2. marker + valid profile, no connectorId → IGNORED: the saved voice and
 //      config, byte for byte (an account voice is never edited by a tenant);
