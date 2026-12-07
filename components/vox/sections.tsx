@@ -391,6 +391,7 @@ export function PricingSection({
   pricing,
   ordersOn,
   supportEmail,
+  supportPhone,
 }: {
   locale: VoxLocale;
   tabl: number;
@@ -398,6 +399,8 @@ export function PricingSection({
   ordersOn: boolean;
   /** The support address (the page reads VOX_SUPPORT_EMAIL: lib/vox-support-email.ts); null = none yet. */
   supportEmail: string | null;
+  /** The support WhatsApp number (the page reads SUPPORT_WHATSAPP: lib/support-whatsapp.ts); null = none. */
+  supportPhone: string | null;
 }) {
   const t = voxT(locale);
   const money = (v: number) => formatVoxMoney(v, locale);
@@ -460,8 +463,8 @@ export function PricingSection({
             <Button href={signUpPath("vox", locale)}>{t("pricing.cta")}</Button>
             <TextLink href={SIGN_IN_PATH.vox(locale)}>{t("pricing.login")}</TextLink>
           </div>
-          {/* Activation while online payment is closed; a contact link only once an address is set. */}
-          <ActivationLine t={t} email={supportEmail} />
+          {/* Activation while online payment is closed; a contact link only once a contact is set. */}
+          <ActivationLine t={t} email={supportEmail} phone={supportPhone} />
         </div>
       </div>
       </div>

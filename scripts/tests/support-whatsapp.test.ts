@@ -150,6 +150,12 @@ test("the server places hand down supportWhatsapp()", () => {
     ["app/[locale]/dashboard/layout.tsx", /const supportPhone = supportWhatsapp\(\);/],
     ["app/[locale]/dashboard/billing/page.tsx", /supportPhone=\{supportWhatsapp\(\)\}/],
     ["app/[locale]/dashboard/config/config-page.tsx", /supportPhone=\{supportWhatsapp\(\)\}/],
+    // Vox (VP 07/12): the same number, next to the optional VOX_SUPPORT_EMAIL.
+    ["app/vox-site/[locale]/tarifs/page.tsx", /<PricingSection [^>]*supportPhone=\{supportWhatsapp\(\)\}/],
+    ["app/vox-site/[locale]/aide/page.tsx", /<HelpContent [^>]*supportPhone=\{supportWhatsapp\(\)\}/],
+    ["app/vox-site/[locale]/aide/demarrer/page.tsx", /<StartAskUs [^>]*phone=\{supportWhatsapp\(\)\}/],
+    ["app/vox-site/[locale]/compte/render.tsx", /<AgentWizard [^>]*supportPhone=\{supportWhatsapp\(deps\.env\)\}/],
+    ["app/vox-site/[locale]/compte/billing-source.ts", /supportPhone: deps\.supportPhone === undefined \? supportWhatsapp\(deps\.env\) : deps\.supportPhone/],
   ];
   for (const [f, re] of PLACES) {
     const src = stripJsComments(read(f));
@@ -183,7 +189,9 @@ const ALL_SOURCES = scanSources(CLIENT_ROOTS, { ext: /\.tsx?$/ }).files;
 function clientGraphOffenders(o: Overrides = new Map()): string[] {
   const entries = ALL_SOURCES.filter((f) => isClient(read(f, o)));
   assert.ok(entries.length >= 50, `the guard sees the client files (${entries.length})`);
-  assert.ok(entries.includes("components/marketing/SupportFab.tsx"), "SupportFab is a client entry");
+  for (const f of ["components/marketing/SupportFab.tsx", "components/vox/ClaimNotice.tsx", "components/vox/AgentWizard.tsx", "app/[locale]/dashboard/billing/client.tsx"]) {
+    assert.ok(entries.includes(f), `${f} is a client entry`);
+  }
   const out: string[] = [];
   const seen = new Set<string>();
   const queue = entries.map((f) => [f, f] as const);
@@ -210,6 +218,12 @@ test("client graph: no client module reaches the reader or names the env; mutant
   const fab = "components/marketing/SupportFab.tsx";
   const direct = new Map([[fab, read(fab).replace(/("use client";\n)/, `$1import { supportWhatsapp } from "@/lib/support-whatsapp";\n`)]]);
   assert.ok(clientGraphOffenders(direct).some((x) => x.includes(READER)), "direct import mutant caught");
+  const claim = "components/vox/ClaimNotice.tsx";
+  const vox = new Map([[claim, read(claim).replace(/("use client";\n)/, `$1import { supportWhatsapp } from "@/lib/support-whatsapp";\n`)]]);
+  assert.ok(clientGraphOffenders(vox).some((x) => x.includes(READER)), "vox client import mutant caught");
+  const voxHelper = "components/vox/support.ts";
+  const voxIndirect = new Map([[voxHelper, `${read(voxHelper)}\nexport const leak = process.env.SUPPORT_WHATSAPP;\n`]]);
+  assert.ok(clientGraphOffenders(voxIndirect).some((x) => x.includes("names SUPPORT_WHATSAPP")), "vox helper env read mutant caught");
   const helper = "lib/support-href.ts";
   const indirect = new Map([[helper, `import { supportWhatsapp } from "./support-whatsapp";\n${read(helper)}`]]);
   assert.ok(clientGraphOffenders(indirect).some((x) => x.includes(READER)), "import through the pure builder caught");

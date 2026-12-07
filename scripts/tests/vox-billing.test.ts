@@ -137,6 +137,7 @@ type O = {
   limits?: ConnectorLimits | null;
   usage?: UsageByProduct | null;
   supportEmail?: string | null;
+  supportPhone?: string | null;
   trialTerms?: VoxTrialTerms;
 };
 function deps(o: O = {}): VoxBillingDeps {
@@ -157,6 +158,7 @@ function deps(o: O = {}): VoxBillingDeps {
     loadConnectorLimits: async () => (o.limits === undefined ? defaultConnectorLimits() : o.limits),
     loadUsage: async () => (o.usage === undefined ? USAGE : o.usage),
     supportEmail: o.supportEmail === undefined ? null : o.supportEmail,
+    supportPhone: o.supportPhone === undefined ? null : o.supportPhone,
     ...(o.trialTerms ? { trialTerms: o.trialTerms } : {}),
     now: () => NOW,
   };
@@ -247,6 +249,24 @@ async function main() {
       const set = await fromEnv({ VOX_SUPPORT_EMAIL: " support@example.com " });
       const envMailto = `mailto:support@example.com?subject=${encodeURIComponent(V.activate.greeting)}`;
       assert.ok(act(set).includes(`href="${envMailto.replace(/'/g, "&#x27;")}"`), `${l}: env set → the contact link`);
+    }
+    // VP 07/12: the WhatsApp number (mock), alone and with the address; read from deps.env by default.
+    {
+      const WA = "15550000000";
+      const waHref = `https://wa.me/${WA}?text=${encodeURIComponent(V.activate.waGreeting)}`.replace(/'/g, "&#x27;");
+      const waOnly = await page(l, deps({ account: TRIAL, supportPhone: WA }));
+      assert.ok(act(waOnly).includes(`href="${waHref}"`), `${l}: a number set → the WhatsApp link`);
+      assert.ok(!act(waOnly).includes("mailto:"), `${l}: WhatsApp only → no mailto`);
+      assert.ok(text(act(waOnly)).includes(`${today} ${V.activate.ask} ${V.activate.whatsapp}`), `${l}: « ${today} ${V.activate.ask} ${V.activate.whatsapp} »`);
+      const both = await page(l, deps({ account: TRIAL, supportPhone: WA, supportEmail: "help@example.test" }));
+      assert.ok(act(both).includes(`href="${waHref}"`) && act(both).includes("mailto:help@example.test"), `${l}: both links`);
+      assert.ok(text(act(both)).includes(`${today} ${V.activate.ask} ${V.activate.whatsapp} · ${V.activate.email}`), `${l}: both → « ${V.activate.whatsapp} · ${V.activate.email} »`);
+      assert.doesNotMatch(both, /aitamara/i, `${l}: never aitamara`);
+      const fromEnv = (env: Record<string, string | undefined>) => page(l, { ...deps({ account: TRIAL, env: { ...PROD, ...env } }), supportPhone: undefined });
+      const unset = await fromEnv({});
+      assert.equal(unset, await page(l, deps({ account: TRIAL })), `${l}: SUPPORT_WHATSAPP unset → exactly the null render`);
+      for (const bad of ["", "abc", "155500", "+1 555 000 0000"]) assert.equal(await fromEnv({ SUPPORT_WHATSAPP: bad }), unset, `${l}: SUPPORT_WHATSAPP ${JSON.stringify(bad)} → the unset render`);
+      assert.ok(act(await fromEnv({ SUPPORT_WHATSAPP: ` +${WA} ` })).includes(`href="${waHref}"`), `${l}: SUPPORT_WHATSAPP set → the WhatsApp link`);
     }
     for (const html of [paid, empty]) assert.ok(!text(html).includes(today) && !html.includes("data-activate"), `${l}: an ACTIVE account sees no activation line`);
     const activation: [VoxBillingAccount, boolean][] = [

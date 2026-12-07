@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { voxT } from "@/components/vox/i18n";
+import { supportWhatsapp } from "@/lib/support-whatsapp";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../guard";
@@ -20,5 +21,5 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 
 export default async function VoxHelpPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await requireVox((await params).locale);
-  return <HelpContent locale={locale} supportEmail={voxSupportEmail()} />;
+  return <HelpContent locale={locale} supportEmail={voxSupportEmail()} supportPhone={supportWhatsapp()} />;
 }

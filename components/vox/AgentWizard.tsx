@@ -52,6 +52,8 @@ export type AgentWizardProps = {
   /** The vox support e-mail link (components/vox/support.ts), null while no address is set: no link. */
   /** The vox support address (VOX_SUPPORT_EMAIL, read by the server page: lib/vox-support-email.ts); null = none yet. */
   supportEmail: string | null;
+  /** The support WhatsApp number (SUPPORT_WHATSAPP, read by the server page: lib/support-whatsapp.ts); null = none. */
+  supportPhone: string | null;
   /** The server's voiceChoice (the account's, or the resumed agent's own); null = no picker. */
   voiceChoice: VoxVoiceChoice | null;
 };
@@ -62,7 +64,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, voiceChoice }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportPhone, voiceChoice }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -323,7 +325,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
                   ) : null}
                 </div>
               ) : null}
-              <ClaimNotice locale={locale} claiming={n.claiming} claimError={n.claimError} supportEmail={supportEmail} />
+              <ClaimNotice locale={locale} claiming={n.claiming} claimError={n.claimError} supportEmail={supportEmail} supportPhone={supportPhone} />
             </PanelRow>
           </Panel>
         )}

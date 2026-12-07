@@ -2,7 +2,7 @@
 
 // The wizard's step-3 claim line (AgentWizard): the claim's state or its
 // refusal as one sentence from the copy (never a raw code), then the way
-// out a refusal calls for: « Écrivez-nous à <address> » after number_wrong_site (only with an address),
+// out a refusal calls for: « Écrivez-nous sur WhatsApp / à <address> » after number_wrong_site (only with a contact),
 // the account's offer after a number-entitlement refusal.
 import { useTranslations } from "next-intl";
 
@@ -19,12 +19,15 @@ export function ClaimNotice({
   claiming,
   claimError,
   supportEmail,
+  supportPhone,
 }: {
   locale: VoxLocale;
   claiming: boolean;
   claimError: ClaimRefusal | null;
   /** The vox support address (VOX_SUPPORT_EMAIL, handed by the server); null = none yet. */
   supportEmail: string | null;
+  /** The support WhatsApp number (SUPPORT_WHATSAPP, handed by the server); null = none. */
+  supportPhone: string | null;
 }) {
   const t = useTranslations("Vox");
   const claimLine = claiming ? t("account.wizard.number.taking") : claimError ? t(`account.wizard.number.claim.${claimError}`) : "";
@@ -34,8 +37,8 @@ export function ClaimNotice({
         {claimLine}
       </p>
       {claimError === "number_wrong_site" ? (
-        // VP 05/12: « Écrivez-nous à <address>. » only WITH an address; else the refusal sentence alone.
-        <WrongSiteWrite t={t} email={supportEmail} />
+        // VP 05/12: « Écrivez-nous … » only WITH a contact; else the refusal sentence alone.
+        <WrongSiteWrite t={t} email={supportEmail} phone={supportPhone} />
       ) : null}
       {claimSeesPlan(claimError) ? (
         // No number on this plan / trial: the agent stays saved, the offer is the way on.
@@ -47,8 +50,8 @@ export function ClaimNotice({
   );
 }
 
-function WrongSiteWrite({ t, email }: { t: ReturnType<typeof useTranslations<"Vox">>; email: string | null }) {
-  const sentence = voxSupportSentence(t, "account.wizard.number.wrongSiteWrite", t("activate.greeting"), email);
+function WrongSiteWrite({ t, email, phone }: { t: ReturnType<typeof useTranslations<"Vox">>; email: string | null; phone: string | null }) {
+  const sentence = voxSupportSentence(t, "account.wizard.number.wrongSiteWrite", { email, phone, subject: t("activate.greeting"), waGreeting: t("activate.waGreeting") });
   return sentence === null ? null : (
     <p className="vx-editor__line" data-support-line>
       {sentence}

@@ -40,7 +40,7 @@ import { EXAMPLE_TEST_MS, TEST_OUTCOMES, formatTestSeconds, testOutcomeId, testR
 import { TEST_REASONS, testOutcome } from "../../lib/connectors/client/connector-requests";
 import { SafeUrlError } from "../../lib/net/safe-url";
 import { VOX_MESSAGES, voxMessages, voxT } from "../../components/vox/i18n";
-import { StartAskUs, VOX_WRITE_TO_US_KEYS } from "../../components/vox/SupportSentence";
+import { StartAskUs, VOX_WRITE_TO_US_KEYS, VOX_WRITE_TO_US_VARIANTS } from "../../components/vox/SupportSentence";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
 import { VOX_ANCHORS } from "../../components/vox/sections";
@@ -69,7 +69,7 @@ const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 const render = (locale: VoxLocale, facts: VoxHelpFacts = voxHelpFacts) =>
-  decode(renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(HelpContent, { locale, facts, supportEmail: null }))));
+  decode(renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(HelpContent, { locale, facts, supportEmail: null, supportPhone: null }))));
 // Keeps the no-break space of "2,5 s" (only ASCII whitespace is collapsed).
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[ \t\r\n]+/g, " ");
 const help = (l: VoxLocale) => VOX_MESSAGES[l].Vox.help;
@@ -793,32 +793,63 @@ async function main() {
     assert.match("voir aitamara.com", OTHER_SITES);
   });
 
-  // ── VP 05/12: no « écrivez-nous » without an address ───────────────────
+  // ── VP 05/12 + 07/12: no « écrivez-nous » without a contact ────────────
+  // The 4 states: none / WhatsApp only / e-mail only / both. Mock values only.
   const MAIL = "support@example.test";
+  const PHONE = "15550000000";
   const WRITE = /[ée]crivez-nous|write to us/i;
+  const STATES = [
+    { name: "none", email: null, phone: null },
+    { name: "WhatsApp only", email: null, phone: PHONE },
+    { name: "e-mail only", email: MAIL, phone: null },
+    { name: "both", email: MAIL, phone: PHONE },
+  ] as const;
   for (const l of VOX_LOCALES) {
+    const V = VOX_MESSAGES[l].Vox;
     const T = { fr: "Le test n'a pas abouti de notre côté. Relancez-le dans un instant.", en: "The test did not go through on our side. Run it again in a moment." }[l];
-    const REPEAT = { fr: "Si cela se répète, écrivez-nous à ", en: "If it keeps happening, write to us at " }[l];
-    const US = { fr: "Pour votre compte et le service, écrivez-nous à ", en: "For your account and the service, write to us at " }[l];
-    const subject = encodeURIComponent(VOX_MESSAGES[l].Vox.start.ask.subject);
-    const link = `<a class="vx-lnk" href="mailto:${MAIL}?subject=${subject}" data-support="true">${MAIL}</a>`;
+    const subject = encodeURIComponent(V.start.ask.subject);
+    const mailLink = `<a class="vx-lnk" href="mailto:${MAIL}?subject=${subject}" data-support="true">${MAIL}</a>`;
+    const waLink = (c: string) =>
+      `<a class="vx-lnk" href="https://wa.me/${PHONE}?text=${encodeURIComponent(V.activate.waGreeting).replace(/'/g, "&#x27;")}" target="_blank" rel="noopener noreferrer" data-support-wa="true">${c}</a>`;
+    const ON_WA = { fr: "sur WhatsApp", en: "on WhatsApp" }[l];
+    const REPEAT = { fr: "Si cela se répète, écrivez-nous ", en: "If it keeps happening, write to us " }[l];
+    const US = { fr: "Pour votre compte et le service, écrivez-nous ", en: "For your account and the service, write to us " }[l];
+    const OR = { fr: " ou à ", en: " or at " }[l];
+    const AT = { fr: "à ", en: "at " }[l];
+    // The expected sentence tail per state (after the sentence's opening words).
+    const tail = (st: (typeof STATES)[number]) =>
+      st.email && st.phone ? `${waLink(ON_WA)}${OR}${mailLink}.` : st.phone ? `${waLink(ON_WA)}.` : st.email ? `${AT}${mailLink}.` : null;
     const genericRow = (html: string) => html.split('data-outcome="generic"')[1]?.split("</tr>")[0] ?? "";
-    await test(`${l}: the test's generic failure: no « écrivez-nous » while unset, the mailto when set`, () => {
-      const unset = genericRow(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(HelpContent, { locale: l, supportEmail: null }))));
-      assert.ok(decode(unset).includes(T), "the true sentence");
-      assert.doesNotMatch(unset, WRITE, "no « écrivez-nous » while unset");
-      assert.doesNotMatch(unset, /mailto:/);
-      const set = genericRow(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(HelpContent, { locale: l, supportEmail: MAIL }))));
-      assert.ok(decode(set).includes(T), "the sentence stays");
-      assert.ok(decode(set).includes(`${REPEAT}${link}.`), `the mailto: ${set}`);
-      // The whole page while unset: nothing asks to write without an address.
-      assert.doesNotMatch(render(l), WRITE, "the help page while unset");
+    for (const st of STATES) {
+      await test(`${l} ${st.name}: the test's generic failure`, () => {
+        const html = genericRow(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(HelpContent, { locale: l, supportEmail: st.email, supportPhone: st.phone }))));
+        assert.ok(decode(html).includes(T), "the true sentence stays");
+        const want = tail(st);
+        if (want === null) {
+          assert.doesNotMatch(html, WRITE, "no « écrivez-nous » without a contact");
+          assert.doesNotMatch(html, /mailto:|wa\.me/);
+        } else {
+          assert.ok(html.includes(`${REPEAT.replace(/'/g, "&#x27;")}${want}`), `the sentence with its link(s): ${html}`);
+          assert.equal(html.includes("wa.me"), st.phone !== null, "WhatsApp link only with a number");
+          assert.equal(html.includes("mailto:"), st.email !== null, "mailto only with an address");
+        }
+      });
+      await test(`${l} ${st.name}: /aide/demarrer's account clause`, () => {
+        const t = voxT(l);
+        const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(StartAskUs, { t, email: st.email, phone: st.phone })));
+        const want = tail(st);
+        if (want === null) assert.equal(html, "", "absent without a contact");
+        else assert.ok(html.includes(`data-ask-us="true"><p class="vx:m-0">${US}${want}</p>`), `the sentence with its link(s): ${html}`);
+      });
+    }
+    await test(`${l}: the whole help page without a contact asks nobody to write`, () => {
+      assert.doesNotMatch(render(l), WRITE);
     });
-    await test(`${l}: /aide/demarrer's account clause: absent while unset, the mailto when set`, () => {
-      const t = voxT(l);
-      assert.equal(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(StartAskUs, { t, email: null }))), "", "absent while unset");
-      const set = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(StartAskUs, { t, email: MAIL })));
-      assert.ok(set.includes(`data-ask-us="true"><p class="vx:m-0">${US}${link}.</p>`), `the mailto: ${set}`);
+    await test(`${l}: the WhatsApp greeting names Vox Tamara, never aitamara`, () => {
+      assert.match(V.activate.waGreeting, /Vox Tamara/);
+      assert.doesNotMatch(V.activate.waGreeting, /aitamara/i);
+      assert.equal(V.activate.waGreeting, { fr: "Bonjour, j'ai une question sur Vox Tamara.", en: "Hello, I have a question about Vox Tamara." }[l]);
+      assert.equal(V.activate.whatsapp, { fr: "Nous écrire sur WhatsApp", en: "Message us on WhatsApp" }[l]);
     });
   }
   // ── VP 05/12: no vox message tells the customer to activate / pay ──────
@@ -858,24 +889,40 @@ async function main() {
     fr.account.agents.trial = "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.";
     assert.deepEqual(activateOffenders({ ...all, fr }), ["fr:account.agents.trial"], "the mutant is named by its key");
   });
-  await test("general guard: every « écrivez-nous » message goes through the address-aware path", () => {
-    // Keys allowed to say it: the address-carrying ones (rendered by
-    // voxSupportSentence, null while unset), and activate.write, the LINK text
-    // of ActivationLine (rendered only inside its mailto).
-    // PENDING: lines that still say it without an address. EMPTY since the
-    // self-serve deletion replaced the Paramètres « écrivez-nous » line; it
-    // may only shrink, never grow.
+  // The rule, pure over the flattened messages so a mutant can prove it.
+  const VARIANT_KEYS = VOX_WRITE_TO_US_KEYS.flatMap((k) => VOX_WRITE_TO_US_VARIANTS.map((v) => ({ key: `${k}${v.suffix}`, mail: v.mail, wa: v.wa })));
+  const writeOffenders = (flatL: Record<string, string>, pending: readonly string[] = []): string[] => {
+    const out: string[] = [];
+    const allowed = new Set<string>([...VARIANT_KEYS.map((v) => v.key), "activate.write", ...pending]);
+    for (const [k, v] of Object.entries(flatL)) if (WRITE.test(v) && !allowed.has(k)) out.push(`${k}: « écrivez-nous » without a link`);
+    for (const v of VARIANT_KEYS) {
+      const msg = flatL[v.key];
+      if (msg === undefined) {
+        out.push(`${v.key}: missing`);
+        continue;
+      }
+      if (/<mail>\{email\}<\/mail>/.test(msg) !== v.mail) out.push(`${v.key}: ${v.mail ? "lacks" : "must not carry"} <mail>{email}</mail>`);
+      if (/<wa>[^<]+<\/wa>/.test(msg) !== v.wa) out.push(`${v.key}: ${v.wa ? "lacks" : "must not carry"} the <wa> link`);
+    }
+    return out;
+  };
+  await test("general guard: every « écrivez-nous » message carries a link (WhatsApp or the address)", () => {
+    // Keys allowed to say it: the contact-carrying variants (rendered by
+    // voxSupportSentence: <key> = the address, <key>Wa = WhatsApp, <key>Both =
+    // both; null while neither is set), and activate.write, the LINK text of
+    // ActivationLine (rendered only inside its mailto).
+    // PENDING: lines that still say it without a link. EMPTY; it may only
+    // shrink, never grow.
     const PENDING: string[] = [];
-    const found = new Set<string>();
-    for (const l of VOX_LOCALES) for (const [k, v] of flat(VOX_MESSAGES[l].Vox)) if (WRITE.test(v)) found.add(k);
-    const allowed = new Set<string>([...VOX_WRITE_TO_US_KEYS, "activate.write", ...PENDING]);
-    assert.deepEqual([...found].filter((k) => !allowed.has(k)), [], "a new « écrivez-nous » line must carry the address (VOX_WRITE_TO_US_KEYS)");
-    assert.deepEqual(PENDING.filter((k) => !found.has(k)), [], "a pending line was fixed: drop it from PENDING");
     for (const l of VOX_LOCALES) {
       const flatL = Object.fromEntries(flat(VOX_MESSAGES[l].Vox));
-      for (const k of VOX_WRITE_TO_US_KEYS) assert.match(flatL[k], /<mail>\{email\}<\/mail>/, `${l} ${k}: the address in the sentence`);
+      assert.deepEqual(writeOffenders(flatL, PENDING), [], `${l}: a « écrivez-nous » line must carry a link`);
+      // Mutants: a bare « écrivez-nous », a WhatsApp variant without its link, an address variant without the address.
+      assert.deepEqual(writeOffenders({ ...flatL, "pages.x": "Écrivez-nous." }), ["pages.x: « écrivez-nous » without a link"]);
+      assert.equal(writeOffenders({ ...flatL, "start.ask.usWa": "Écrivez-nous sur WhatsApp." }).length, 1, "a WhatsApp variant without <wa> is caught");
+      assert.equal(writeOffenders({ ...flatL, "start.ask.usBoth": "Écrivez-nous <wa>sur WhatsApp</wa>." }).length, 1, "a both variant without the address is caught");
     }
-    // Each such key is read only through voxSupportSentence; activate.write only inside ActivationLine's href.
+    // Each such key is read only through voxSupportSentence; activate.write only inside ActivationLine's mailto.
     const sources = [
       "app/vox-site/[locale]/aide/HelpContent.tsx",
       "app/vox-site/[locale]/aide/demarrer/page.tsx",
@@ -886,14 +933,14 @@ async function main() {
       "components/vox/sections.tsx",
     ].map((f) => [f, read(f)] as const);
     for (const [f, src] of sources) {
-      for (const k of VOX_WRITE_TO_US_KEYS) {
-        const direct = new RegExp(`\\bt(?:\\.rich)?\\(\\s*"${k.replace(/\./g, "\\.")}"`);
-        assert.doesNotMatch(src, direct, `${f}: ${k} is never read bare`);
+      for (const { key } of VARIANT_KEYS) {
+        const direct = new RegExp(`\\bt(?:\\.rich)?\\(\\s*"${key.replace(/\./g, "\\.")}"`);
+        assert.doesNotMatch(src, direct, `${f}: ${key} is never read bare`);
       }
       if (f !== "components/vox/ActivationLine.tsx") assert.doesNotMatch(src, /"activate\.write"/, `${f}: activate.write only in ActivationLine`);
     }
-    assert.match(read("components/vox/ActivationLine.tsx"), /<a className="vx-lnk" href=\{href\} data-support>\s*\{t\("activate\.write"\)\}/, "activate.write is the link's own text");
-    assert.match(read("components/vox/SupportSentence.tsx"), /if \(!href \|\| !email\) return null;/);
+    assert.match(read("components/vox/ActivationLine.tsx"), /<a className="vx-lnk" href=\{mailHref\} data-support>\s*\{waLink \? t\("activate\.email"\) : t\("activate\.write"\)\}/, "activate.write is the mailto's own text");
+    assert.match(read("components/vox/SupportSentence.tsx"), /if \(!mailHref && !waHref\) return null;/);
   });
 
   if (failed) {
