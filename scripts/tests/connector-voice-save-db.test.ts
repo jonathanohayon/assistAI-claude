@@ -157,10 +157,18 @@ async function main() {
   const deps = { ...connectorVoiceDbDeps, session: async () => (session ? { userId: session } : null), accountSite: voiceAccountSite };
   const req = (body: unknown) =>
     new Request("http://localhost/api/vox/connectors/x/voice", { method: "PATCH", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json" } });
-  type View = { profile: Record<string, unknown> | null; engine: string | null; ifMatch: string; display: { controls: Array<{ key: string; inTest: boolean }> } };
+  type View = { profile: Record<string, unknown> | null; engineTag: string | null; ifMatch: string; display: { controls: Array<{ key: string; inTest: boolean }> } };
+  // Every body the browser receives (GET, PATCH 200, 409 view, errors), for the supplier-word scan.
+  const served: string[] = [];
+  const record = async (r: Response) => {
+    served.push(await r.clone().text());
+    return r;
+  };
+  /** The server-side FULL view (with the engine): never sent to a browser. */
+  const fullView = async (uid: string, cid: string) => (await connectorVoiceDbDeps.view(uid, cid, "tenant", await getStyleOpened()))!;
   const getAs = async (uid: string, cid: string) => {
     session = uid;
-    const r = await voxConnectorVoice(new Request("http://localhost/x"), "GET", cid, deps);
+    const r = await record(await voxConnectorVoice(new Request("http://localhost/x"), "GET", cid, deps));
     return { status: r.status, body: r.status === 200 ? ((await r.json()) as View) : null };
   };
   const view = async (uid: string, cid: string) => {
@@ -170,14 +178,14 @@ async function main() {
   };
   const patchAs = async (uid: string, cid: string, body: unknown) => {
     session = uid;
-    return voxConnectorVoice(req(body), "PATCH", cid, deps);
+    return record(await voxConnectorVoice(req(body), "PATCH", cid, deps));
   };
-  const adminView = async (uid: string, cid: string) => (await (await getConnectorVoice({ userId: uid, connectorId: cid, viewer: "admin" }, connectorVoiceDbDeps)).json()) as View;
-  const adminPatch = (uid: string, cid: string, body: unknown) => saveConnectorVoice(req(body), { userId: uid, connectorId: cid, viewer: "admin" }, connectorVoiceDbDeps);
+  const adminView = async (uid: string, cid: string) => (await (await record(await getConnectorVoice({ userId: uid, connectorId: cid, viewer: "admin" }, connectorVoiceDbDeps))).json()) as View;
+  const adminPatch = async (uid: string, cid: string, body: unknown) => record(await saveConnectorVoice(req(body), { userId: uid, connectorId: cid, viewer: "admin" }, connectorVoiceDbDeps));
   /** A body built from what the screen shows NOW (the GET). */
   const fromScreen = async (uid: string, cid: string, profile: unknown, viewer: "tenant" | "admin" = "tenant") => {
     const v = viewer === "admin" ? await adminView(uid, cid) : await view(uid, cid);
-    return { profile, engine: v.engine, ifMatch: v.ifMatch };
+    return { profile, engineTag: v.engineTag, ifMatch: v.ifMatch };
   };
   const storedText = async (cid: string) => (await rows<{ v: string | null }>(sql`SELECT voice_config::text AS v FROM connectors WHERE id = ${cid}`))[0].v;
   const stored = async (cid: string) => {
@@ -198,7 +206,9 @@ async function main() {
   // ── 1. THE rule + the first save + ifMatch ─────────────────────────────
   const v0 = await view(A, K.own);
   assert.equal(v0.ifMatch, NULL_VOICE_CONFIG_IF_MATCH, "no own voice yet: the NULL constant");
-  assert.equal(v0.engine, "openai");
+  assert.equal((await fullView(A, K.own)).engine, "openai", "the server's resolution");
+  assert.equal("engine" in v0, false, "the browser's view names no engine");
+  assert.match(v0.engineTag!, /^[0-9a-f]{12}$/, "an opaque engine tag");
   assert.deepEqual(v0.display.controls.map((c) => c.key), ["speed"], "a tenant on OpenAI: speed only (nothing opened)");
   let res = await patchAs(A, K.own, await fromScreen(A, K.own, { style: { speed: 3 } }));
   assert.equal(res.status, 200, "the first save");
@@ -215,7 +225,7 @@ async function main() {
   await db.execute(sql`UPDATE connectors SET phone_number_id = ${spare} WHERE id = ${K.own}`);
   assert.equal((await view(A, K.own)).ifMatch, after1.ifMatch, "rename + number change: ifMatch unchanged");
   await db.execute(sql`UPDATE connectors SET phone_number_id = ${ownNumber}, url = ${HOOK} WHERE id = ${K.own}`);
-  res = await patchAs(A, K.own, { profile: { voiceId: "cedar" }, engine: "openai", ifMatch: after1.ifMatch });
+  res = await patchAs(A, K.own, { profile: { voiceId: "cedar" }, engineTag: after1.engineTag, ifMatch: after1.ifMatch });
   assert.equal(res.status, 200, "the ifMatch read before the rename still saves");
   const s2 = (await stored(K.own))!;
   assert.equal(s2.voiceId, "cedar");
@@ -235,13 +245,23 @@ async function main() {
   };
   let before = await snapshot();
   const cur = await view(A, K.own);
-  const good = { profile: { style: { speed: 1 } }, engine: "openai", ifMatch: cur.ifMatch };
+  const good = { profile: { style: { speed: 1 } }, engineTag: cur.engineTag, ifMatch: cur.ifMatch };
   await nothing("unknown key", await patchAs(A, K.own, { ...good, opened: { openai: ["warmth"] } }), 400, "invalid_body", before);
   await nothing("over 4 KB", await patchAs(A, K.own, { ...good, profile: { voiceId: "x".repeat(5000) } }), 400, "invalid_body", before);
   await nothing("not JSON", await patchAs(A, K.own, "{nope"), 400, "invalid_body", before);
   await nothing("warmth while closed", await patchAs(A, K.own, { ...good, profile: { style: { warmth: 4 } } }), 400, "invalid_profile", before);
   await nothing("an admin key", await patchAs(A, K.own, { ...good, profile: { patience: 1 } }), 400, "invalid_profile", before);
-  await nothing("engine changed", await patchAs(A, K.own, { ...good, engine: "gemini" }), 409, "engine_changed", before);
+  await nothing("engine changed", await patchAs(A, K.own, { ...good, engineTag: "000000000000" }), 409, "engine_changed", before);
+  await nothing("profile.engine", await patchAs(A, K.own, { ...good, profile: { engine: "auto" } }), 400, "invalid_body", before);
+  await nothing("profile.model", await patchAs(A, K.own, { ...good, profile: { model: null } }), 400, "invalid_body", before);
+  // An admin changes the account's MODEL: the tag the screen holds is stale → engine_changed.
+  const [{ m: model0 }] = await rows<{ m: string }>(sql`SELECT model AS m FROM agent_configs WHERE user_id = ${A}`);
+  await db.execute(sql`UPDATE agent_configs SET model = 'mock-model-2' WHERE user_id = ${A}`);
+  before = await snapshot();
+  await nothing("the model changed", await patchAs(A, K.own, good), 409, "engine_changed", before);
+  assert.notEqual((await view(A, K.own)).engineTag, good.engineTag, "a new tag for the new model");
+  await db.execute(sql`UPDATE agent_configs SET model = ${model0} WHERE user_id = ${A}`);
+  assert.equal((await view(A, K.own)).engineTag, good.engineTag, "the model back: the tag back");
   await nothing("stale", await patchAs(A, K.own, { ...good, ifMatch: NULL_VOICE_CONFIG_IF_MATCH }), 409, "stale", before);
   await nothing("deleted", await patchAs(A, K.del, good), 404, null, before);
   assert.equal((await getAs(A, K.del)).status, 404, "GET deleted: 404");
@@ -273,13 +293,13 @@ async function main() {
 
   // ── 3. "auto" on a Grok account ───────────────────────────────────────
   const vx = await view(E.xai, KE("xai", 3));
-  assert.equal(vx.engine, "xai", "the resolved engine");
+  assert.equal((await fullView(E.xai, KE("xai", 3))).engine, "xai", "the resolved engine (server side)");
   assert.deepEqual(vx.display.controls, [], "a tenant on Grok: no control");
   before = await snapshot();
   session = E.xai;
-  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { style: { speed: 3 } }, engine: "xai", ifMatch: vx.ifMatch })).status, 400, "speed hidden on Grok: refused");
+  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { style: { speed: 3 } }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 400, "speed hidden on Grok: refused");
   assert.equal(await snapshot(), before, "nothing written");
-  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { voiceId: "cedar" }, engine: "xai", ifMatch: vx.ifMatch })).status, 200);
+  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { voiceId: "cedar" }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 200);
   const sx = (await stored(KE("xai", 3)))!;
   assert.equal(sx.style, undefined, "no style stop stored on Grok");
   assert.equal(sx.engine, "auto", "still follows the account's engine");
@@ -394,6 +414,17 @@ async function main() {
       assert.deepEqual([spoken.engine, spoken.voice], [e, equivalentVoice(pick, e)!.name], `${e} ${pick}: the call speaks it`);
     }
     console.log("ok: 9. a catalogue id on each engine: the connector PATCH's bytes, the call speaks it; unknown → 400");
+  }
+
+  // ── 10. No supplier word in anything the browser received ─────────────
+  {
+    const { hits } = await import("../tenant-bundle-match.mjs");
+    assert.ok(served.length > 100, `${served.length} bodies scanned`);
+    assert.ok(served.some((t) => t.includes('"error":"engine_changed"')) && served.some((t) => t.includes('"error":"stale"')), "409 bodies included");
+    for (const t of served) assert.deepEqual([...hits(t).entries()], [], `no engine / model / supplier word in: ${t.slice(0, 300)}`);
+    // The matcher itself catches what a full view would leak.
+    assert.ok(hits(JSON.stringify(await fullView(E.xai, KE("xai", 3)))).size > 0, "the matcher sees the full view's engine");
+    console.log(`ok: 10. ${served.length} browser bodies (GET / 200 / 409 / errors, tenant + admin): no supplier word`);
   }
 
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");

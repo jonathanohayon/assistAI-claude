@@ -10,19 +10,28 @@
 // style controls opened to tenants read NOW (getStyleOpened; never from the
 // client).
 //
-// PATCH body EXACTLY { profile, engine, ifMatch } (JSON, at most 4 KB):
-//   profile  the tenant keys being edited (tamara-voice TENANT_VOICE_KEYS)
-//   engine   the engine the screen showed (the view's `engine`)
-//   ifMatch  the view's `ifMatch` (NULL_VOICE_CONFIG_IF_MATCH: no own voice yet)
+// What the BROWSER receives (the GET, every PATCH 200 and every 409 `view`)
+// is toBrowserView(view): no engine, no model, no supplier word; the engine
+// the screen was built for travels as an opaque `engineTag` (engineTagFor:
+// sha256 of the resolved engine + model, not a secret).
+//
+// PATCH body EXACTLY { profile, engineTag, ifMatch } (JSON, at most 4 KB):
+//   profile    the tenant keys being edited: voiceId (our catalogue id), style,
+//              language; NEVER engine / model (present → 400 invalid_body;
+//              omitted = the stored values kept)
+//   engineTag  the view's `engineTag` (the engine + model the screen showed)
+//   ifMatch    the view's `ifMatch` (NULL_VOICE_CONFIG_IF_MATCH: no own voice yet)
 // Responses (neutral strings only; NOTHING is written on any non-200):
-//   200 ConnectorVoiceView                    the saved state (a fresh read)
-//   400 { error: "invalid_body" }             not JSON, a missing / unknown key, a wrong type, over 4 KB
+//   200 BrowserVoiceView                      the saved state (a fresh read)
+//   400 { error: "invalid_body" }             not JSON, a missing / unknown key, a wrong type, over 4 KB,
+//                                             profile.engine / profile.model present
 //   400 { error: "invalid_profile" }          refused by the shared tenant edit (lib/voice/voice-edit.ts)
 //   401 { error: "Unauthorized" }             no session (vox route)
 //   403 { error: "email_unverified" }         the verified gate (route.ts, before anything is read)
 //   404 (empty body)                          not a vox account / not this account's agent / deleted / unknown
 //   409 { error, view }                       error = "engine_unresolved" | "engine_changed" | "stale";
-//                                             view = the CURRENT saved state (the GET's body)
+//                                             view = the CURRENT saved state (the GET's body);
+//                                             engine_changed = the engine OR its model changed
 //   429 { error: "rate_limited" } + Retry-After   SAVE_LIMIT per account (DB limiter)
 //   503 { error: "unavailable" }              the database / the limiter threw
 //
@@ -32,8 +41,8 @@
 // The save:
 //   - the engine is resolved by the call path's own resolution (the view:
 //     connectorServedVoice / receptionistServedChoice); none → 409
-//     engine_unresolved; ≠ the body's → 409 engine_changed (the screen showed
-//     another engine's controls);
+//     engine_unresolved; its tag ≠ the body's → 409 engine_changed (the
+//     screen showed another engine's / model's controls);
 //   - ifMatch ≠ the stored voice_config's → 409 stale (another tab saved);
 //   - the profile is applied over the SAVED voice: the agent's own when the
 //     stored-voice reader reads it, else the account's (what the screen
@@ -45,6 +54,8 @@
 
 import type { VoiceV2 } from "tamara-voice";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
+
+import { createHash } from "node:crypto";
 
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
@@ -63,7 +74,29 @@ export const SAVE_LIMIT = {
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const BODY_KEYS = ["engine", "ifMatch", "profile"];
+const BODY_KEYS = ["engineTag", "ifMatch", "profile"];
+
+// ── TEMPORARY local copies: #583 (lib/voice/connector-voice-view.ts) ships
+// engineTagFor / toBrowserView / BrowserVoiceView; on that merge these are
+// DELETED in favour of its exports (never two versions).
+/** The opaque tag of the engine + model the calls run on: first 12 hex of sha256("engine:<e>|model:<m>"). */
+export function engineTagFor(engine: string, model: string): string {
+  return createHash("sha256").update(`engine:${engine}|model:${model}`).digest("hex").slice(0, 12);
+}
+/** The server's full view + the engine's tag (null = unresolved). */
+export type FullVoiceView = ConnectorVoiceView & { engineTag: string | null };
+/** What the browser receives: the view without the engine, profile.engine or profile.model. */
+export type BrowserVoiceView = Omit<FullVoiceView, "engine" | "profile"> & { profile: Omit<NonNullable<ConnectorVoiceView["profile"]>, "engine" | "model"> | null };
+export function toBrowserView(view: FullVoiceView): BrowserVoiceView {
+  const { engine: _engine, profile, ...rest } = view;
+  void _engine;
+  if (!profile) return { ...rest, profile: null };
+  const { engine: _e, model: _m, ...tenant } = profile;
+  void _e;
+  void _m;
+  return { ...rest, profile: tenant };
+}
+// ── end of the temporary copies ──
 
 export type ConnectorVoiceTarget = { userId: string; connectorId: string; viewer: StyleViewer };
 
@@ -71,7 +104,7 @@ export interface ConnectorVoiceDeps {
   /** A connector of `userId`, NOT deleted (switched off included): its stored voice_config; null = none. */
   connector(userId: string, connectorId: string): Promise<{ voiceConfig: unknown } | null>;
   /** loadConnectorVoiceView with these opened styles; null = not a live connector of the account. */
-  view(userId: string, connectorId: string, viewer: StyleViewer, opened: OpenedStyles): Promise<ConnectorVoiceView | null>;
+  view(userId: string, connectorId: string, viewer: StyleViewer, opened: OpenedStyles): Promise<FullVoiceView | null>;
   /** The account's saved voice (what an agent without its own speaks), or null without agent settings. */
   accountVoice(userId: string): Promise<unknown | null>;
   /** The style controls opened to tenants (getStyleOpened: fail-closed, never throws). */
@@ -94,7 +127,7 @@ export const notFound = () => new Response(null, { status: 404, headers: NO_STOR
 const unavailable = () => json({ error: "unavailable" }, 503);
 
 /** The body, or null (→ 400 invalid_body). */
-export async function readVoiceSaveBody(req: Request): Promise<{ profile: Record<string, unknown>; engine: string; ifMatch: string } | null> {
+export async function readVoiceSaveBody(req: Request): Promise<{ profile: Record<string, unknown>; engineTag: string; ifMatch: string } | null> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > CONNECTOR_VOICE_MAX_BODY_BYTES) return null;
   let text: string;
@@ -113,10 +146,12 @@ export async function readVoiceSaveBody(req: Request): Promise<{ profile: Record
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const b = v as Record<string, unknown>;
   if (Object.keys(b).sort().join(",") !== BODY_KEYS.join(",")) return null;
-  const { profile, engine, ifMatch } = b;
+  const { profile, engineTag, ifMatch } = b;
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
-  if (typeof engine !== "string" || typeof ifMatch !== "string") return null;
-  return { profile: profile as Record<string, unknown>, engine, ifMatch };
+  // The engine and the model never come from the browser.
+  if ("engine" in profile || "model" in profile) return null;
+  if (typeof engineTag !== "string" || typeof ifMatch !== "string") return null;
+  return { profile: profile as Record<string, unknown>, engineTag, ifMatch };
 }
 
 /**
@@ -135,7 +170,7 @@ export async function getConnectorVoice(t: ConnectorVoiceTarget, deps: Connector
   if (!UUID.test(t.userId) || !UUID.test(t.connectorId)) return notFound();
   try {
     const view = await deps.view(t.userId, t.connectorId, t.viewer, await deps.opened());
-    return view ? json(view) : notFound();
+    return view ? json(toBrowserView(view)) : notFound();
   } catch (e) {
     await deps.logError(t.userId, e).catch(() => {});
     return unavailable();
@@ -160,13 +195,13 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
     const current = () => deps.view(t.userId, t.connectorId, t.viewer, opened);
     const conflict = async (error: "engine_unresolved" | "engine_changed" | "stale") => {
       const view = await current();
-      return view ? json({ error, view }, 409) : notFound();
+      return view ? json({ error, view: toBrowserView(view) }, 409) : notFound();
     };
 
     const view = await current();
     if (!view) return notFound();
-    if (!view.engine) return conflict("engine_unresolved");
-    if (body.engine !== view.engine) return conflict("engine_changed");
+    if (!view.engine || !view.engineTag) return conflict("engine_unresolved");
+    if (body.engineTag !== view.engineTag) return conflict("engine_changed");
     const stored = row.voiceConfig ?? null;
     const ifMatch = stored === null ? NULL_VOICE_CONFIG_IF_MATCH : voiceConfigIfMatch(stored);
     if (body.ifMatch !== ifMatch) return conflict("stale");
@@ -182,7 +217,7 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
 
     if (!(await deps.write(t.userId, t.connectorId, stored, edit.value.v2))) return conflict("stale");
     const after = await current();
-    return after ? json(after) : notFound();
+    return after ? json(toBrowserView(after)) : notFound();
   } catch (e) {
     await deps.logError(t.userId, e).catch(() => {});
     return unavailable();

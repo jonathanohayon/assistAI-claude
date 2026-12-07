@@ -30,8 +30,11 @@ import {
   voxConnectorVoice,
   type ConnectorVoiceDeps,
   type VoxConnectorVoiceDeps,
+  engineTagFor,
+  toBrowserView,
+  type FullVoiceView,
 } from "../../lib/voice/connector-voice-save";
-import { NULL_VOICE_CONFIG_IF_MATCH, voiceConfigIfMatch, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
+import { NULL_VOICE_CONFIG_IF_MATCH, voiceConfigIfMatch } from "../../lib/voice/connector-voice-view";
 import { applyConnectorVoiceEdit, resolveProfileVoice } from "../../lib/voice/voice-edit";
 
 globalThis.fetch = (async () => {
@@ -241,6 +244,7 @@ async function main() {
   const state = {
     rows: new Map<string, Row>(),
     engine: "openai" as RealtimeProvider | null,
+    model: "mock-model-1",
     writes: 0,
     consumed: 0,
     limited: null as null | number,
@@ -251,12 +255,13 @@ async function main() {
     errors: 0,
   };
   const key = (u: string, c: string) => `${u}/${c}`;
-  const fakeView = (userId: string, connectorId: string, viewer: StyleViewer, opened: OpenedStyles): ConnectorVoiceView | null => {
+  const fakeView = (userId: string, connectorId: string, viewer: StyleViewer, opened: OpenedStyles): FullVoiceView | null => {
     const row = state.rows.get(key(userId, connectorId));
     if (!row || row.deleted) return null;
     const ifMatch = row.voiceConfig == null ? NULL_VOICE_CONFIG_IF_MATCH : voiceConfigIfMatch(row.voiceConfig);
     // The fake view names the viewer / opened it was given (the real one is DB-tested).
-    return { profile: null, engine: state.engine, ifMatch, display: { controls: [], languages: [] }, ...({ mock: { viewer, opened } } as object) };
+    const engineTag = state.engine ? engineTagFor(state.engine, state.model) : null;
+    return { profile: null, engine: state.engine, engineTag, ifMatch, display: { controls: [], languages: [] }, ...({ mock: { viewer, opened } } as object) };
   };
   const deps: VoxConnectorVoiceDeps = {
     session: async () => (state.session ? { userId: state.session } : null),
@@ -294,14 +299,15 @@ async function main() {
   };
   const reset = (voiceConfig: unknown = null) => {
     state.rows = new Map([[key(UID, CID), { voiceConfig, enabled: true }]]);
-    Object.assign(state, { engine: "openai", writes: 0, consumed: 0, limited: null, throwAt: null, site: "vox", session: UID, openedReads: 0, errors: 0 });
+    Object.assign(state, { engine: "openai", model: "mock-model-1", writes: 0, consumed: 0, limited: null, throwAt: null, site: "vox", session: UID, openedReads: 0, errors: 0 });
   };
   const req = (body: unknown, raw?: string) =>
     new Request("http://localhost/api/vox/connectors/x/voice", { method: "PATCH", body: raw ?? JSON.stringify(body), headers: { "content-type": "application/json" } });
   const patch = (body: unknown, raw?: string) => voxConnectorVoice(req(body, raw), "PATCH", CID, deps);
   const get = () => voxConnectorVoice(new Request("http://localhost/x"), "GET", CID, deps);
   const stored = () => JSON.stringify(state.rows.get(key(UID, CID))!.voiceConfig);
-  const ok = (profile: unknown = { style: { speed: 3 } }) => ({ profile, engine: "openai", ifMatch: NULL_VOICE_CONFIG_IF_MATCH });
+  const TAG = engineTagFor("openai", "mock-model-1");
+  const ok = (profile: unknown = { style: { speed: 3 } }) => ({ profile, engineTag: TAG, ifMatch: NULL_VOICE_CONFIG_IF_MATCH });
 
   // 200: the first save creates the agent's own whole voice = the account's + the edit.
   reset();
@@ -312,7 +318,7 @@ async function main() {
   assert.deepEqual(saved1.style, { speed: 3 });
   assert.equal(saved1.voiceId, DEFAULT_VOICE.voiceId, "the account's voice kept");
   assert.equal(saved1.engine, "auto", "the agent keeps FOLLOWING the account's engine (never pinned by a tenant save)");
-  const body200 = (await res.json()) as ConnectorVoiceView;
+  const body200 = (await res.json()) as FullVoiceView;
   assert.equal(body200.ifMatch, voiceConfigIfMatch(saved1), "200 = the saved state's view");
   assert.equal(state.writes, 1);
   assert.equal(state.openedReads, 1, "the opened styles read ONCE on the server");
@@ -329,11 +335,14 @@ async function main() {
   for (const [label, raw] of [
     ["not JSON", "{nope"],
     ["an array", "[]"],
-    ["missing ifMatch", JSON.stringify({ profile: {}, engine: "openai" })],
+    ["missing ifMatch", JSON.stringify({ profile: {}, engineTag: TAG })],
+    ["the old `engine` key", JSON.stringify({ profile: {}, engine: "openai", ifMatch: NULL_VOICE_CONFIG_IF_MATCH })],
+    ["profile.engine", JSON.stringify(ok({ engine: "auto" }))],
+    ["profile.model", JSON.stringify(ok({ model: null }))],
     ["an unknown key", JSON.stringify({ ...ok(), opened: { openai: ["warmth"] } })],
     ["profile not an object", JSON.stringify({ ...ok(), profile: "x" })],
     ["profile an array", JSON.stringify({ ...ok(), profile: [] })],
-    ["engine not a string", JSON.stringify({ ...ok(), engine: 1 })],
+    ["engineTag not a string", JSON.stringify({ ...ok(), engineTag: 1 })],
     ["ifMatch not a string", JSON.stringify({ ...ok(), ifMatch: null })],
     ["over 4 KB", JSON.stringify({ ...ok({ voiceId: "x".repeat(CONNECTOR_VOICE_MAX_BODY_BYTES) }) })],
   ] as const) {
@@ -387,7 +396,10 @@ async function main() {
     assert.equal(state.writes, 0, `${label}: nothing written`);
   };
   reset();
-  await conflict("engine changed", await patch({ ...ok(), engine: "gemini" }), "engine_changed");
+  await conflict("engine changed", await patch({ ...ok(), engineTag: engineTagFor("gemini", "mock-model-1") }), "engine_changed");
+  reset();
+  state.model = "mock-model-2";
+  await conflict("the engine's MODEL changed (an admin)", await patch(ok()), "engine_changed");
   reset();
   state.engine = null;
   await conflict("engine unresolved", await patch(ok()), "engine_unresolved");
@@ -434,6 +446,26 @@ async function main() {
   const adminGet = await getConnectorVoice({ userId: UID, connectorId: CID, viewer: "admin" }, deps);
   assert.equal(((await adminGet.json()) as { mock: { viewer: string } }).mock.viewer, "admin");
   console.log("ok: 3. the handler: every code, 409 with a fresh view, nothing written on a refusal");
+
+  // toBrowserView: no engine, no profile.engine / model; the rest as is.
+  {
+    const full: FullVoiceView = {
+      profile: { voiceId: "marin", engine: "gemini", model: "mock-model-1", style: { speed: 3 } },
+      engine: "gemini",
+      engineTag: engineTagFor("gemini", "mock-model-1"),
+      ifMatch: NULL_VOICE_CONFIG_IF_MATCH,
+      display: { controls: [], languages: [{ code: "fr", isDefault: true }] },
+    };
+    assert.deepEqual(toBrowserView(full), {
+      profile: { voiceId: "marin", style: { speed: 3 } },
+      engineTag: full.engineTag,
+      ifMatch: NULL_VOICE_CONFIG_IF_MATCH,
+      display: full.display,
+    });
+    assert.equal(toBrowserView({ ...full, profile: null }).profile, null);
+    assert.match(engineTagFor("openai", "m"), /^[0-9a-f]{12}$/);
+    assert.notEqual(engineTagFor("openai", "m1"), engineTagFor("openai", "m2"), "the model is in the tag");
+  }
 
   // ── 4. The limiter policy at fixed instants ─────────────────────────────
   const T0 = Date.UTC(2026, 11, 7, 10, 0, 0);
