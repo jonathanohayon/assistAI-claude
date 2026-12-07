@@ -405,6 +405,9 @@ const allowed = new Set([
 assert.doesNotMatch(src("lib/connectors/pinned-engines.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the pinned engines: id and voice only");
 assert.doesNotMatch(src("lib/connectors/alert-name.ts"), /connectors\.(secret|url|voiceConfig|mode|phoneNumberId)\b|\.select\(\)/, "the alert label: the name only");
 assert.doesNotMatch(src("lib/connectors/voice-choice.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.from\(connectors\)[^;]*\.select\(\)/, "the voice choice reads a connector's voice only");
+// The « Voix et style » save: reads through voice-choice.ts, writes voice_config only (raw SQL, no table import).
+assert.doesNotMatch(src("lib/voice/connector-voice-deps.ts"), /\b(secret|url|name|mode|phone_number_id|enabled)\s*=/, "the voice save writes voice_config (and updated_at) only");
+assert.match(src("lib/voice/connector-voice-deps.ts"), /UPDATE connectors SET voice_config = \$\{[^}]+\}::jsonb, updated_at = now\(\)\n/, "the voice save's one write");
 assert.doesNotMatch(src("lib/connectors/voice-engine-switch.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the engine switch reads a connector's id and voice only");
 assert.doesNotMatch(src("lib/connectors/number-claims.ts"), /connectors\.(secret|url|name|voiceConfig|mode|id)\b/, "the claims read a connector's number and deleted_at only");
 assert.doesNotMatch(src("lib/connectors/route-load.ts"), /\.select\(\)/, "the call-path reader: explicit picks only");

@@ -5,6 +5,9 @@
 // specifiers, transitively): nothing reachable is, or imports,
 // components/vox/MicTest, components/vox/use-mic-test, a VoiceStyleBlock or
 // a StyleScale component, nor the server read lib/voice/connector-voice-view.
+// ONE exception (the save PR): the « Voix et style » API routes
+// (GET / PATCH /api/vox/connectors/[id]/voice and its admin twin) serve that
+// read; they are the only roots allowed to reach it, and they reach no UI piece.
 // Run with:  npx tsx scripts/tests/vox-voice-style-unmounted.test.ts
 
 import assert from "node:assert/strict";
@@ -55,24 +58,41 @@ for (const no of ["@/components/vox/MicTestNote", "@/components/vox/AgentTester"
   assert.ok(!UNMOUNTED.test(no), `matcher ignores ${no}`);
 }
 
-const roots = walk(path.join(ROOT, "app"), []);
-assert.ok(roots.length > 50, "app/ sources found");
-const seen = new Set<string>();
-const offenders: string[] = [];
-const queue = [...roots];
-while (queue.length) {
-  const f = queue.pop()!;
-  if (seen.has(f)) continue;
-  seen.add(f);
-  const rel = path.relative(ROOT, f);
-  if (UNMOUNTED.test(rel.replace(/\\/g, "/"))) offenders.push(`${rel} is reachable from app/`);
-  for (const spec of specsOf(f)) {
-    if (UNMOUNTED.test(spec)) offenders.push(`${rel} imports ${spec}`);
-    const r = resolveSpec(spec, f);
-    if (r && !seen.has(r)) queue.push(r);
+// The voice API routes: they serve the server read, never a UI piece.
+const VOICE_ROUTES = ["app/api/vox/connectors/[id]/voice/route.ts", "app/api/admin/users/[userId]/connectors/[id]/voice/route.ts"];
+const SERVER_READ = /(?:^|\/)lib\/voice\/connector-voice-view(?:\.ts)?$/;
+
+function reach(roots: string[]): { seen: Set<string>; offenders: string[] } {
+  const seen = new Set<string>();
+  const offenders: string[] = [];
+  const queue = [...roots];
+  while (queue.length) {
+    const f = queue.pop()!;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const rel = path.relative(ROOT, f);
+    if (UNMOUNTED.test(rel.replace(/\\/g, "/"))) offenders.push(`${rel} is reachable from app/`);
+    for (const spec of specsOf(f)) {
+      if (UNMOUNTED.test(spec)) offenders.push(`${rel} imports ${spec}`);
+      const r = resolveSpec(spec, f);
+      if (r && !seen.has(r)) queue.push(r);
+    }
   }
+  return { seen, offenders };
 }
+
+const all = walk(path.join(ROOT, "app"), []);
+const roots = all.filter((f) => !VOICE_ROUTES.includes(path.relative(ROOT, f).replace(/\\/g, "/")));
+assert.ok(roots.length > 50, "app/ sources found");
+assert.equal(all.length - roots.length, VOICE_ROUTES.length, "both voice routes exist");
+const { seen, offenders } = reach(roots);
 assert.ok(seen.size > roots.length, "the walk followed imports beyond app/");
 assert.deepEqual(offenders, [], "the « Voix et style » block and MicTest stay unmounted (until the mount PR, VP decision A, 07/12)");
+// From the voice routes: the server read only, never a UI piece.
+for (const route of VOICE_ROUTES) {
+  const r = reach([path.join(ROOT, route)]);
+  assert.ok(r.offenders.length > 0, `${route} serves the server read`);
+  assert.deepEqual(r.offenders.filter((o) => !SERVER_READ.test(o.split(" ").pop()!) && !/connector-voice-view\.ts is reachable/.test(o)), [], `${route}: no UI piece`);
+}
 
 console.log(`ALL VOX-VOICE-STYLE-UNMOUNTED TESTS PASSED (${seen.size} files reachable from app/)`);
