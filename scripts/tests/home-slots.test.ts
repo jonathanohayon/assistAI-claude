@@ -79,7 +79,7 @@ const renderers: Record<string, RegExp> = {
   useCases: /useCases: \(slot\) => \("items" in slot \? <LandingUseCases \{\.\.\.slot\} \/> : <Industries \/>\)/,
   proof: /proof: \(\) => <Proof \/>/,
   pricing: /pricing: \(\) => <Pricing \/>/,
-  talk: /talk: \(slot, ctx\) => <TalkToUs \{\.\.\.slot\} href=\{ctx\.supportUrl\} \/>/,
+  talk: /talk: \(slot, ctx\) => <TalkToUs \{\.\.\.slot\} href=\{ctx\.supportUrl\} runtime=\{ctx\.supportRuntime\} \/>/,
   trust: /trust: \(\) => <TrustStrip \/>/,
   faq: /faq: \(slot\) => \("items" in slot \? <FAQ [^>]*\/> : <FAQ faqKeys=\{slot\.keys\} \/>\)/,
   cta: /cta: \(slot\) => \("copy" in slot \? <CTA copy=\{slot\.copy\} \/> : <CTA \/>\)/,
@@ -131,7 +131,7 @@ assert.doesNotMatch(homePage, /VoiceAgent/);
 // 4. page.tsx renders through the content object and reads no data: it is
 //    prerendered, and the prices are fetched on the client.
 const page = src("app/[locale]/page.tsx");
-assert.match(page, /return <HomePage content=\{RECEPTIONIST_HOME\} supportUrl=\{supportWhatsappUrl\("reception", locale\)\} \/>;/);
+assert.match(page, /return <HomePage content=\{RECEPTIONIST_HOME\} supportUrl=\{supportWhatsappUrl\("reception", locale\)\} supportRuntime=\{\{ site: "reception", locale \}\} \/>;/);
 assert.doesNotMatch(page, /getPlanPricingMap|DEFAULT_PLAN_PRICING|revalidate/);
 assert.match(page, /setRequestLocale\(locale\);/);
 assert.doesNotMatch(page, /<(Hero|FAQ|TryDemo|Journey|Pricing|Nav|Footer)\b/);
