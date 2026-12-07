@@ -73,6 +73,8 @@ const REMOVED_CLAIMS = [
   /en 2 minutes/i, /in 2 minutes/i, /תוך 2 דקות/,
   // VP 07/12: the strip's heading names no compliance (« Sécurité & données »).
   /Sécurité & conformité/i, /Security & compliance/i, /עמידה ברגולציה/,
+  // VP 07/12: a status line is measured or absent (the footer's static « Tous les services en ligne »).
+  /Tous les services en ligne/i, /All services online/i, /כל השירותים מקוונים/,
 ];
 // The probe catches each removed line.
 for (const s of ["SOC 2 en cours", "Compatible HDS", "Paris + Francfort", "Aucune donnée USA", "Chiffrement TLS 1.3", "SOC 2 בתהליך", "פריז + פרנקפורט", "Tamara est conforme RGPD", "Tamara is GDPR compliant", "Conforme RGPD · Hébergé", "accessibles uniquement à vous", "Opérationnel en 2 minutes", "Activate your agent in 2 minutes", "מוכן תוך 2 דקות"]) {

@@ -77,15 +77,6 @@ export function Footer({
         <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[#e2e8f0] pt-6 text-xs text-[#475569]">
           {/* A page with its own line (the landing pages) also gets the plain copyright: the home's names the receptionist. */}
           <p>{t(tagline ? "copyrightPlain" : "copyright", { year: new Date().getFullYear() })}</p>
-          <p>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#22d3ee] opacity-70" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#22d3ee]" />
-              </span>
-              {t("status")}
-            </span>
-          </p>
         </div>
       </div>
     </footer>
