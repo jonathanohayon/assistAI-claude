@@ -6,6 +6,7 @@
 import { VOX_LEGAL, VOX_LEGAL_PAGES, voxLegalStrings, type VoxLegalContent } from "../../content/vox-legal";
 import en from "../../messages/vox/en.json";
 import fr from "../../messages/vox/fr.json";
+import { supportWhatsapp } from "../../lib/support-whatsapp";
 import { voxSupportEmail } from "../../lib/vox-support-email";
 
 const LOCALES = ["fr", "en"] as const;
@@ -40,19 +41,22 @@ export function voxLegalGate(content: VoxLegalContent = VOX_LEGAL, placeholders:
 }
 
 /**
- * Gate "support e-mail": the vox pages' one support contact (the
- * VOX_SUPPORT_EMAIL env, read by the pages' own reader,
- * lib/vox-support-email.ts) is set to a plausible address. Null (unset, or
- * not one plain address: the pages then show no link either) keeps every
- * support sentence linkless; a placeholder domain (example.*, .test,
- * .invalid, localhost) is still pending.
+ * Gate "support contact": the vox pages have at least one support contact,
+ * read by the pages' own readers: the WhatsApp number (SUPPORT_WHATSAPP,
+ * lib/support-whatsapp.ts) OR a plausible address (VOX_SUPPORT_EMAIL,
+ * lib/vox-support-email.ts). Neither (unset, or invalid: the pages then show
+ * no link either) keeps every support sentence linkless. An address that IS
+ * set but is a placeholder domain (example.*, .test, .invalid, localhost) is
+ * pending even with a number, since the pages would show it.
  */
-export function voxSupportGate(email: string | null = voxSupportEmail()): string[] {
-  if (email === null) return ["support e-mail: VOX_SUPPORT_EMAIL is null (no mailbox yet; the pages show no support link)"];
+export function voxSupportGate(email: string | null = voxSupportEmail(), phone: string | null = supportWhatsapp()): string[] {
+  if (email === null) {
+    return phone === null ? ["support contact: neither SUPPORT_WHATSAPP nor VOX_SUPPORT_EMAIL is set (the pages show no support link)"] : [];
+  }
   const v = email.trim();
   const m = v.match(/^[^\s@]+@([^\s@]+\.[a-z]{2,})$/i);
-  if (!m) return [`support e-mail: "${v}" is not an e-mail address`];
-  if (/(^|\.)(example\.[a-z]+|localhost)$|\.(test|invalid|example|local)$/i.test(m[1])) return [`support e-mail: "${v}" is a placeholder domain`];
+  if (!m) return [`support contact: "${v}" is not an e-mail address`];
+  if (/(^|\.)(example\.[a-z]+|localhost)$|\.(test|invalid|example|local)$/i.test(m[1])) return [`support contact: "${v}" is a placeholder domain`];
   return [];
 }
 
@@ -60,6 +64,6 @@ export function voxSupportGate(email: string | null = voxSupportEmail()): string
 export function voxLaunchGates(env: Record<string, string | undefined> = process.env): Record<string, string[]> {
   return {
     "legal texts": voxLegalGate(VOX_LEGAL, [en.Vox.legal.placeholder, fr.Vox.legal.placeholder]),
-    "support e-mail": voxSupportGate(voxSupportEmail(env)),
+    "support contact": voxSupportGate(voxSupportEmail(env), supportWhatsapp(env)),
   };
 }

@@ -33,6 +33,7 @@ function render(locale: string, primaryPhone: string) {
       Intl,
       { locale, messages, timeZone: "UTC" },
       createElement(HeroSection, {
+        supportUrl: null,
         primaryPhone,
         lastUpdatedLabel: "",
         planLabel: "Mock plan",

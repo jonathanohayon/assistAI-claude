@@ -1,7 +1,7 @@
 // Helpers pour Google Sheets — création idempotente, dedupe, prepend.
 //
 // Concepts clés :
-// - "force text phone" : Sheets parse "0585001007" en number → drop le 0
+// - "force text phone" : Sheets parse "0500000123" en number → drop le 0
 //   initial. Préfixer avec apostrophe (`'`) force le format texte
 //   visuellement invisible. Marche dans tous les calculs/recherches.
 // - "ensureSheet" : crée le tab si absent + écrit la ligne d'en-têtes.
@@ -18,7 +18,7 @@ import { normalizePhoneForDedup } from "@/lib/phone-utils";
 
 /**
  * Préfixe avec une apostrophe pour forcer Sheets à traiter comme texte.
- * Sans ça, "0585001007" devient 585001007 (le 0 initial tombe).
+ * Sans ça, "0500000123" devient 500000123 (le 0 initial tombe).
  * L'apostrophe ne s'affiche PAS dans la cellule, mais reste stockée.
  */
 export const forceTextPhone = (phone: string): string => {

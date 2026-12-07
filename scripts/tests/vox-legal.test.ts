@@ -39,6 +39,7 @@ import {
   type VoxLegalTemplates,
 } from "../../content/vox-legal";
 import { VOX_LEGAL_CONFIG, type VoxLegalConfig } from "../../lib/vox-legal-config";
+import { supportWhatsapp } from "../../lib/support-whatsapp";
 import { voxSupportEmail } from "../../lib/vox-support-email";
 import { voxLaunchGates, voxLegalGate, voxSupportGate } from "../gates/vox-launch-gates";
 
@@ -275,27 +276,39 @@ for (const [name, mutate] of mutants) {
 }
 console.log("  ✓ launch gate: pending on every placeholder / draft marker, passes on a complete text");
 
-// ── The support e-mail gate (VOX_SUPPORT_EMAIL) ─────────────────────────────
-assert.equal(voxSupportGate(null).length, 1, "null → pending");
-assert.match(voxSupportGate(null)[0], /VOX_SUPPORT_EMAIL is null/);
+// ── The support contact gate (SUPPORT_WHATSAPP or VOX_SUPPORT_EMAIL) ─────────
+// Mock values only: 15550000000, support@vox-mock.fr.
+const PHONE = "15550000000";
+assert.equal(voxSupportGate(null, null).length, 1, "neither → pending");
+assert.match(voxSupportGate(null, null)[0], /neither SUPPORT_WHATSAPP nor VOX_SUPPORT_EMAIL is set/);
+assert.deepEqual(voxSupportGate(null, PHONE), [], "WhatsApp only → passes");
+assert.deepEqual(voxSupportGate("support@vox-mock.fr", null), [], "a plausible address only → passes");
+assert.deepEqual(voxSupportGate("support@vox-mock.fr", PHONE), [], "both → passes");
 for (const bad of ["", "support", "support@", "@vox.example", "help@example.com", "help@example.test", "help@vox.test", "help@vox.invalid", "help@localhost", "a b@vox.fr"]) {
-  assert.equal(voxSupportGate(bad).length, 1, `support mutant caught: "${bad}"`);
+  assert.equal(voxSupportGate(bad, null).length, 1, `support mutant caught: "${bad}"`);
+  assert.equal(voxSupportGate(bad, PHONE).length, 1, `a placeholder address the pages would show is pending even with a number: "${bad}"`);
 }
-assert.deepEqual(voxSupportGate("support@vox-mock.fr"), [], "a plausible address passes");
-// The CLI reads the VOX_SUPPORT_EMAIL env through the pages' own reader (lib/vox-support-email.ts).
-assert.deepEqual(voxSupportGate(voxSupportEmail()), voxLaunchGates()["support e-mail"], "the CLI reads the real env");
-assert.match(voxLaunchGates({})["support e-mail"][0], /VOX_SUPPORT_EMAIL is null/, "env unset → pending, the same message");
-assert.match(voxLaunchGates({ VOX_SUPPORT_EMAIL: "Support <support@vox-mock.fr>" })["support e-mail"][0], /VOX_SUPPORT_EMAIL is null/, "env not one plain address → pending (the pages show no link either)");
-assert.equal(voxLaunchGates({ VOX_SUPPORT_EMAIL: "support@example.com" })["support e-mail"].length, 1, "env set to a placeholder domain → pending");
-assert.deepEqual(voxLaunchGates({ VOX_SUPPORT_EMAIL: " support@vox-mock.fr " })["support e-mail"], [], "env set to a plausible address → passes");
+// The CLI reads the envs through the pages' own readers (lib/support-whatsapp.ts, lib/vox-support-email.ts).
+assert.deepEqual(voxSupportGate(voxSupportEmail(), supportWhatsapp()), voxLaunchGates()["support contact"], "the CLI reads the real env");
+assert.match(voxLaunchGates({})["support contact"][0], /neither SUPPORT_WHATSAPP nor VOX_SUPPORT_EMAIL/, "both unset → pending, the same message");
+assert.match(voxLaunchGates({ VOX_SUPPORT_EMAIL: "Support <support@vox-mock.fr>" })["support contact"][0], /neither/, "env not one plain address, no number → pending (the pages show no link either)");
+assert.match(voxLaunchGates({ SUPPORT_WHATSAPP: "not-a-number" })["support contact"][0], /neither/, "an invalid number, no address → pending");
+assert.equal(voxLaunchGates({ VOX_SUPPORT_EMAIL: "support@example.com" })["support contact"].length, 1, "env set to a placeholder domain → pending");
+assert.deepEqual(voxLaunchGates({ VOX_SUPPORT_EMAIL: " support@vox-mock.fr " })["support contact"], [], "a plausible address → passes");
+assert.deepEqual(voxLaunchGates({ SUPPORT_WHATSAPP: ` +${PHONE} ` })["support contact"], [], "the WhatsApp number alone → passes");
+assert.deepEqual(voxLaunchGates({ SUPPORT_WHATSAPP: PHONE, VOX_SUPPORT_EMAIL: "support@vox-mock.fr" })["support contact"], [], "both → passes");
+assert.ok(!("support e-mail" in voxLaunchGates({})), "the gate is the contact gate now");
 {
-  const saved = process.env.VOX_SUPPORT_EMAIL;
-  process.env.VOX_SUPPORT_EMAIL = "support@vox-mock.fr";
-  assert.deepEqual(voxLaunchGates()["support e-mail"], [], "the CLI's default is process.env");
-  if (saved === undefined) delete process.env.VOX_SUPPORT_EMAIL;
-  else process.env.VOX_SUPPORT_EMAIL = saved;
+  const saved = { mail: process.env.VOX_SUPPORT_EMAIL, wa: process.env.SUPPORT_WHATSAPP };
+  delete process.env.VOX_SUPPORT_EMAIL;
+  process.env.SUPPORT_WHATSAPP = PHONE;
+  assert.deepEqual(voxLaunchGates()["support contact"], [], "the CLI's default is process.env");
+  for (const [k, v] of [["VOX_SUPPORT_EMAIL", saved.mail], ["SUPPORT_WHATSAPP", saved.wa]] as const) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
 }
-console.log("  ✓ support gate: null / malformed / placeholder domain pending, a real address passes");
+console.log("  ✓ support gate: either contact passes, neither / placeholder address pending");
 
 // ── Indexing: placeholder noindex always; a real text follows SITE_INDEXABLE ──
 const NOINDEX = { index: false, follow: false };

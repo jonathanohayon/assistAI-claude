@@ -38,6 +38,9 @@
 // Neutral sign-up (04/12, VP): the password is chosen AFTER the code, on the
 // code page (VerifyEmail.passwordLabel …); the sign-up form asks the e-mail
 // only, so Signup.passwordLabel / Signup.passwordHint are gone.
+// Trust strip (07/12, VP): only present facts. Security.badges.rgpd / hds /
+// e2e / audit / eu / soc2 are gone (SOC 2, HDS, TLS 1.3, Paris + Francfort);
+// the strip reads hosting / passwords / https / noAds.
 // Run with:  npx tsx scripts/tests/removed-copy-keys.test.ts
 
 import assert from "node:assert/strict";
@@ -71,6 +74,12 @@ const REMOVED: Array<[namespace: string, key: string]> = [
   ["DashboardSetup", "contactsLockedCta"],
   ["Signup", "passwordLabel"],
   ["Signup", "passwordHint"],
+  ["Security", "badges.rgpd"],
+  ["Security", "badges.hds"],
+  ["Security", "badges.e2e"],
+  ["Security", "badges.audit"],
+  ["Security", "badges.eu"],
+  ["Security", "badges.soc2"],
 ];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];

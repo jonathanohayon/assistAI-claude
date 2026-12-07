@@ -10,6 +10,8 @@ import { TRIAL_PLAN_KEY } from "@/lib/plans";
 import { publicOffer } from "@/lib/public-offer";
 import { clientIp } from "@/lib/rate-limit";
 import { signupDoorCopy } from "@/lib/signup-door-copy";
+import { siteHostMap } from "@/lib/site-resolve";
+import { siteOrigin } from "@/lib/sites";
 import { signupDeps } from "@/lib/verification-limits/deps";
 import { signupWithEmail } from "@/lib/verification-limits/signup";
 import { movedDoorSignupUrl } from "@/lib/sites-live";
@@ -112,6 +114,7 @@ export default async function SignupPage(props: {
         door={door}
         copy={copy}
         googleOnThisSite={googleOnThisSite}
+        voxHref={siteOrigin("vox", siteHostMap())}
         handleSignup={handleSignup}
         startGoogleSignup={startGoogleSignup}
       />

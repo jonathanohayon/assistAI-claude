@@ -10,7 +10,6 @@ import {
   PlanCard,
   useExchangeRates,
 } from "@/components/plans/PlanCard";
-import { supportHref } from "@/components/marketing/SupportFab";
 import { currencyForLocale } from "@/lib/hyp";
 import {
   currencySymbol,
@@ -133,6 +132,7 @@ export function BillingClient({
   email,
   autoRenew,
   planCheckoutOpen,
+  supportUrl,
 }: {
   plans: Plan[];
   pricing: PlanPricingMap;
@@ -146,6 +146,8 @@ export function BillingClient({
    *  False: no pay / renew / upgrade button is rendered, the "online payment
    *  opens soon" line and the support link are shown instead. */
   planCheckoutOpen: boolean;
+  /** The support WhatsApp link, built on the server (lib/support-contact.ts); null → no link, no "write to us". */
+  supportUrl: string | null;
 }) {
   const t = useTranslations("DashboardBilling");
   const tSupport = useTranslations("Support");
@@ -328,7 +330,7 @@ export function BillingClient({
       {stats && view && (
         <CurrentPlanCard
           stats={stats}
-          view={planCheckoutOpen ? view : closedCheckoutView(view)}
+          view={planCheckoutOpen ? view : closedCheckoutView(view, supportUrl !== null)}
           statusLabel={statusLabel}
           planName={planName(stats.plan)}
           scheduledPlanName={
@@ -447,8 +449,9 @@ export function BillingClient({
         {!planCheckoutOpen && (
           <CheckoutClosedNotice
             text={t("checkoutClosed")}
+            textNoContact={t("checkoutClosedNoContact")}
             linkLabel={tSupport("waLabel")}
-            href={supportHref(tSupport("waGreeting"))}
+            href={supportUrl}
           />
         )}
 
@@ -579,15 +582,32 @@ export function BillingClient({
 
 // Checkout closed (decided on the server, the client gets a boolean): the line that
 // replaces the pay buttons, with the support conversation link.
+/**
+ * Checkout closed: "write to us" with the support link, or, when no support
+ * number is set (href null), only the sentence that stays true without it.
+ */
 export function CheckoutClosedNotice({
   text,
+  textNoContact,
   linkLabel,
   href,
 }: {
   text: string;
+  textNoContact: string;
   linkLabel: string;
-  href: string;
+  href: string | null;
 }) {
+  if (!href) {
+    return (
+      <div
+        role="status"
+        data-testid="checkout-closed"
+        className="mx-auto flex w-full max-w-3xl flex-col items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-white p-4 text-center"
+      >
+        <p className="text-sm text-[var(--color-foreground)]">{textNoContact}</p>
+      </div>
+    );
+  }
   return (
     <div
       role="status"

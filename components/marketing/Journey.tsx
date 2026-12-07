@@ -27,7 +27,6 @@ type StepKey = "signup" | "number" | "agent" | "live";
 
 type Step = {
   key: StepKey;
-  time: string;
   icon: ReactNode;
   live?: boolean;
 };
@@ -35,7 +34,6 @@ type Step = {
 const STEPS: Step[] = [
   {
     key: "signup",
-    time: "00:30",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -54,7 +52,6 @@ const STEPS: Step[] = [
   },
   {
     key: "number",
-    time: "01:00",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -71,7 +68,6 @@ const STEPS: Step[] = [
   },
   {
     key: "agent",
-    time: "01:30",
     icon: (
       <svg
         viewBox="0 0 24 24"
@@ -90,7 +86,6 @@ const STEPS: Step[] = [
   },
   {
     key: "live",
-    time: "02:00",
     live: true,
     icon: (
       <svg
@@ -122,7 +117,7 @@ function LiveBadge({ label }: { label: string }) {
 
 /**
  * Une étape de la timeline. S'allume (icône qui passe en couleur via un
- * crossfade d'opacité, badge temps qui scale) quand la ligne de progression
+ * crossfade d'opacité; the live step's badge scales) quand la ligne de progression
  * atteint son seuil sur le scroll.
  */
 function JourneyStep({
@@ -171,16 +166,16 @@ function JourneyStep({
 
         {/* Carte */}
         <div className="rounded-[1.75rem] border border-white/40 bg-white/70 p-6 shadow-[0_8px_32px_-12px_rgba(190,24,93,0.12)] backdrop-blur-xl">
-          <div className="flex flex-wrap items-center gap-2">
-            <motion.span
+          {/* No timestamps on the steps (VP, 07/12): no invented setup time. */}
+          {step.live && (
+            <motion.div
               style={reduce ? undefined : { scale: badgeScale }}
-              className="inline-flex items-center rounded-full bg-gradient-to-r from-[#be185d] to-[#db2777] px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-white"
+              className="mb-3 flex flex-wrap items-center gap-2"
             >
-              {step.time}
-            </motion.span>
-            {step.live && <LiveBadge label={t("liveBadge")} />}
-          </div>
-          <h3 className="mt-3 font-display text-xl text-[#18181b]">
+              <LiveBadge label={t("liveBadge")} />
+            </motion.div>
+          )}
+          <h3 className="font-display text-xl text-[#18181b]">
             {t(`steps.${step.key}.title`)}
           </h3>
           <p className="mt-2 text-sm leading-relaxed text-[#475569]">

@@ -11,6 +11,7 @@ import { getLocalizedPlan } from "@/lib/plan-i18n";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { DEFAULT_PLAN_KEY, canPurchasePlan, isValidPlanKey } from "@/lib/plans";
 
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { BillingClient } from "./client";
 import { billingPlanCards } from "./plan-cards";
 
@@ -87,6 +88,7 @@ export default async function BillingPage(props: {
         email={session.user.email ?? ""}
         autoRenew={autoRenew}
         planCheckoutOpen={planCheckoutOpen}
+        supportUrl={supportWhatsappUrl("reception", locale)}
       />
     </div>
   );

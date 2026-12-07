@@ -42,12 +42,12 @@ const Intl = NextIntlClientProvider as unknown as ComponentType<{
 }>;
 const noop = async () => {};
 
-function render(locale: Locale, door: Door, copy?: SignupDoorCopy): string {
+function render(locale: Locale, door: Door, copy?: SignupDoorCopy, voxHref: string | null = null): string {
   return renderToStaticMarkup(
     createElement(
       Intl,
       { locale, messages: messages(locale), timeZone: "UTC" },
-      createElement(SignupContent, { error: undefined, door, copy, googleOnThisSite: true, handleSignup: noop, startGoogleSignup: noop }),
+      createElement(SignupContent, { error: undefined, door, copy, googleOnThisSite: true, voxHref, handleSignup: noop, startGoogleSignup: noop }),
     ),
   );
 }
@@ -75,19 +75,19 @@ const RECEPTION: Record<Locale, Header> = {
   fr: {
     badge: "Essai gratuit, sans carte bancaire",
     title: "Créez votre agent vocal",
-    subtitle: "Opérationnel en 2 minutes. Sans engagement, sans carte bancaire.",
+    subtitle: "Opérationnel en quelques minutes. Sans engagement, sans carte bancaire.",
     trial: `${days} jours d'essai gratuit ou ${minutes} minutes d'appels, au premier des deux atteint.`,
   },
   en: {
     badge: "Free trial, no credit card",
     title: "Create your voice agent",
-    subtitle: "Up and running in 2 minutes. No commitment, no credit card.",
+    subtitle: "Up and running in a few minutes. No commitment, no credit card.",
     trial: `Free trial: ${days} days or ${minutes} call minutes, whichever comes first.`,
   },
   he: {
     badge: "ניסיון חינם, ללא כרטיס אשראי",
     title: "צרו את הסוכן הקולי שלכם",
-    subtitle: "מוכן תוך 2 דקות. ללא התחייבות, ללא כרטיס אשראי.",
+    subtitle: "מוכן תוך כמה דקות. ללא התחייבות, ללא כרטיס אשראי.",
     trial: `ניסיון חינם: ${days} ימים או ${minutes} דקות שיחה, המוקדם מביניהם.`,
   },
 };
@@ -118,17 +118,18 @@ const EXPECTED: Record<"connect" | "sales", Record<Locale, DoorCopy>> = {
       title: "Donnez une voix et un numéro à vos agents",
       usable:
         "Branchez les agents IA que vous avez déjà\u00a0: ils répondent au téléphone avec une voix et un numéro Tamara. Sans carte bancaire.",
-      soon: "Le branchement de vos agents ouvre bientôt. Créez votre compte\u00a0: vous serez prévenu en premier, et vous pouvez déjà essayer la Réception.",
+      // VP 07/12: vox is live; the product lives on Vox Tamara (the name links to it when the server knows its address).
+      soon: "Le branchement de vos agents se fait sur Vox Tamara. Vous pouvez aussi essayer la Réception ici.",
     },
     en: {
       title: "Give your agents a voice and a number",
       usable: "Plug in the AI agents you already have: they answer the phone with a Tamara voice and number. No credit card.",
-      soon: "Connecting your agents opens soon. Create your account: you'll be the first to know, and you can already try Reception.",
+      soon: "Connecting your agents happens on Vox Tamara. You can also try Reception here.",
     },
     he: {
       title: "תנו לסוכנים שלכם קול ומספר",
       usable: "חברו את סוכני ה-AI שכבר יש לכם: הם עונים לטלפון עם קול ומספר של Tamara. ללא כרטיס אשראי.",
-      soon: "חיבור הסוכנים שלכם ייפתח בקרוב. צרו חשבון: אתם תהיו הראשונים לדעת, וכבר עכשיו אפשר לנסות את הקבלה.",
+      soon: "חיבור הסוכנים שלכם נעשה ב-Vox Tamara. אפשר גם לנסות כאן את הקבלה.",
     },
   },
   sales: {
@@ -156,6 +157,17 @@ const AVAIL: PublicAvailability[] = [
   { sales: false, connect: true },
   { sales: true, connect: true },
 ];
+
+// ── 0. the connect door's « soon » line points to Vox Tamara (VP 07/12) ─────
+for (const locale of LOCALES) {
+  const copy = signupDoorCopy("connect", { sales: false, connect: false });
+  const linked = render(locale, "connect", copy, "https://vox.example.test");
+  assert.match(linked, /<a href="https:\/\/vox\.example\.test"[^>]*data-vox-link[^>]*>Vox Tamara<\/a>/, `${locale}: « Vox Tamara » links to the vox site`);
+  assert.doesNotMatch(render(locale, "connect", copy), /data-vox-link/, `${locale}: no vox address → the name without a link`);
+  assert.doesNotMatch(String(messages(locale).Signup.connectSubtitleSoon), /bientôt|opens soon|ייפתח בקרוב/, `${locale}: the connect line no longer says « bientôt »`);
+  // the sales door is unchanged (leads isn't open)
+  assert.match(String(messages(locale).Signup.salesSubtitleSoon), /bientôt|opens soon|ייפתח בקרוב/, `${locale}: the sales door keeps its « bientôt »`);
+}
 
 // ── 1. door × usable × locale ────────────────────────────────────────────
 let rendered = 0;
