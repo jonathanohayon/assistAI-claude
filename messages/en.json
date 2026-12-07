@@ -1218,6 +1218,7 @@
     "inputNote": "Nothing is saved until you confirm.",
     "errorNoResult": "The scan returned no results. Please try again.",
     "errorGeneric": "The scan failed. Check the URL and try again.",
+    "errorRateLimited": "Too many scans in a row. Try again in a few minutes.",
     "crawlTitle": "Pages analyzed",
     "crawlPending": "Loading site…",
     "agentsTitle": "Reading your site",

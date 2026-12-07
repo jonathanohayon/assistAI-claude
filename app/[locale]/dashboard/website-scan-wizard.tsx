@@ -18,6 +18,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { capScannedLocations, locationKey } from "@/lib/locations-cap";
 
+import { scanErrorKey, scanErrorText, scanStreamErrorKey } from "./website-scan-error";
+
 import type {
   BusinessConfig,
   BusinessService,
@@ -223,10 +225,11 @@ export function WebsiteScanWizard({
         break;
       }
       case "error":
-        setFatalError(ev.message);
+        // Our sentence only: the event's message is server text.
+        setFatalError(t(scanStreamErrorKey(ev.message)));
         break;
     }
-  }, []);
+  }, [t]);
 
   const startScan = useCallback(async (target: string = url) => {
     if (!target.trim()) return;
@@ -253,8 +256,11 @@ export function WebsiteScanWizard({
         signal: controller.signal,
       });
       if (!res.ok || !res.body) {
-        const msg = await res.text().catch(() => "");
-        throw new Error(msg || `HTTP ${res.status}`);
+        // Our sentence for the status, never the body (a 429 is the
+        // per-account scan limit).
+        setFatalError(res.ok ? t("errorGeneric") : scanErrorText(res, t));
+        setStep("input");
+        return;
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -294,9 +300,10 @@ export function WebsiteScanWizard({
         setFatalError((e) => e ?? t("errorNoResult"));
         setStep("input");
       }
-    } catch (e) {
+    } catch {
       if (controller.signal.aborted) return;
-      setFatalError(e instanceof Error ? e.message : t("errorGeneric"));
+      // A network error's message ("Failed to fetch") is never shown.
+      setFatalError(t(scanErrorKey("network")));
       setStep("input");
     } finally {
       abortRef.current = null;
