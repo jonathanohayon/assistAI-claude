@@ -51,6 +51,12 @@ const CLOSED: Record<L, string> = {
   en: "Online payment opens soon. Write to us to activate your plan.",
   he: "התשלום המקוון ייפתח בקרוב. כתבו לנו כדי להפעיל את התוכנית שלכם.",
 };
+const CLOSED_NO_CONTACT: Record<L, string> = {
+  fr: "Le paiement en ligne ouvre bientôt.",
+  en: "Online payment opens soon.",
+  he: "התשלום המקוון ייפתח בקרוב.",
+};
+const MOCK_WA = "15550000000";
 const REUSED: Record<L, string> = {
   fr: "Votre essai a déjà été utilisé avec cette adresse.",
   en: "Your trial has already been used with this address.",
@@ -119,58 +125,84 @@ async function main() {
     assert.equal(e.trialEmailCheckoutOpen("leads", { PLAN_CHECKOUT: "on" }), true);
   });
 
-  for (const checkout of ["closed", "open"] as const) {
-    if (checkout === "open") process.env.PLAN_CHECKOUT = "on";
-    else delete process.env.PLAN_CHECKOUT;
-    for (const site of ["vox", "reception"] as const) {
-      const closed = checkout === "closed" || site === "vox";
-      await test(`${site}, checkout ${checkout}: ${closed ? "the dashboard's sentence, no Activate button" : "the Activate button"}`, async () => {
-        for (const l of LOCALES) {
-          const cta = messages(l).Email.trialWarning.ctaButton as string;
-          for (const phone of [PHONE, null]) {
-            for (const released of [false, true]) {
-              const { warning, paused } = await render(site, l, phone, released);
-              for (const [name, mail] of [["warning", warning], ["paused", paused]] as const) {
-                const tag = `${l} ${name} phone=${!!phone} released=${released}`;
-                const body = `${mail.text}\n${mail.html}`;
-                if (closed) {
-                  assert.ok(!body.includes(cta) && !body.includes("Activer mon plan"), `${tag}: no « ${cta} »`);
-                  assert.ok(!/compte\/facturation|dashboard\/billing/.test(body), `${tag}: no billing link`);
-                  assert.ok(mail.text.includes(CLOSED[l]) && mail.html.includes(CLOSED[l]), `${tag}: the dashboard's sentence (text + html)`);
-                  assert.doesNotMatch(body, REACTIVATE[l], `${tag}: no « réactiver à tout moment » footer`);
-                  assert.equal(mail.text.match(WRITE)?.length, 1, `${tag} text: exactly one « écrivez-nous »`);
-                  assert.equal(mail.html.match(WRITE)?.length, 1, `${tag} html: exactly one « écrivez-nous »`);
+  // T1 (VP 07/12): the ONE support line is the WhatsApp link of
+  // lib/support-contact.ts; SUPPORT_WHATSAPP unset → no link and the
+  // « écrivez-nous » clause dropped. A mock number (fictional +1 555 range).
+  const { supportContact } = await import("../../lib/support-contact");
+  for (const contactSet of [true, false]) {
+    for (const checkout of ["closed", "open"] as const) {
+      for (const site of ["vox", "reception"] as const) {
+        const closed = checkout === "closed" || site === "vox";
+        await test(`${site}, checkout ${checkout}, SUPPORT_WHATSAPP ${contactSet ? "set" : "unset"}`, async () => {
+          if (checkout === "open") process.env.PLAN_CHECKOUT = "on";
+          else delete process.env.PLAN_CHECKOUT;
+          if (contactSet) process.env.SUPPORT_WHATSAPP = MOCK_WA;
+          else delete process.env.SUPPORT_WHATSAPP;
+          for (const l of LOCALES) {
+            const cta = messages(l).Email.trialWarning.ctaButton as string;
+            const c = supportContact(site, l);
+            assert.equal(c !== null, contactSet, `${l}: the helper answers`);
+            for (const phone of [PHONE, null]) {
+              for (const released of [false, true]) {
+                const { warning, paused } = await render(site, l, phone, released);
+                for (const [name, mail] of [["warning", warning], ["paused", paused]] as const) {
+                  const tag = `${l} ${name} phone=${!!phone} released=${released}`;
+                  const body = `${mail.text}\n${mail.html}`;
+                  const writes = (s: string) => s.match(WRITE)?.length ?? 0;
+                  // Where the e-mail says « écrivez-nous »: the closed sentence, or (open) B4's released line.
+                  const writesToUs = contactSet && (closed || (name === "paused" && released));
+                  assert.equal(writes(mail.text), writesToUs ? 1 : 0, `${tag} text: ${writesToUs ? "exactly one" : "no"} « écrivez-nous »`);
+                  assert.equal(writes(mail.html), writesToUs ? 1 : 0, `${tag} html: ${writesToUs ? "exactly one" : "no"} « écrivez-nous »`);
+                  // The ONE support line goes with it, built by the helper only.
+                  if (writesToUs && c) {
+                    assert.equal(mail.html.split(`href="${c.whatsappUrl}"`).length - 1, 1, `${tag}: one WhatsApp link (html)`);
+                    assert.ok(mail.html.includes(`>${c.label}</a>`), `${tag}: the helper's label`);
+                    assert.equal(mail.text.split(c.whatsappUrl).length - 1, 1, `${tag}: one WhatsApp link (text)`);
+                    assert.ok(mail.text.includes(`${c.label}\n${c.whatsappUrl}\n`), `${tag}: label + link (text)`);
+                    assert.ok(decodeURIComponent(c.whatsappUrl).includes(site === "vox" ? "Vox Tamara" : "Tamara"), `${tag}: the site's product in the greeting`);
+                  } else {
+                    assert.doesNotMatch(body, /wa\.me/, `${tag}: no WhatsApp link`);
+                  }
+                  if (closed) {
+                    assert.ok(!body.includes(cta) && !body.includes("Activer mon plan"), `${tag}: no « ${cta} »`);
+                    assert.ok(!/compte\/facturation|dashboard\/billing/.test(body), `${tag}: no billing link`);
+                    const sentence = contactSet ? CLOSED[l] : CLOSED_NO_CONTACT[l];
+                    assert.ok(mail.text.includes(sentence) && mail.html.includes(sentence), `${tag}: the dashboard's sentence (text + html)`);
+                    if (!contactSet) assert.ok(!body.includes(CLOSED[l]), `${tag}: no contact-less « écrivez-nous »`);
+                    assert.doesNotMatch(body, REACTIVATE[l], `${tag}: no « réactiver à tout moment » footer`);
+                  } else {
+                    assert.ok(mail.html.includes(cta) && mail.html.includes('href="https://aitamara.com/dashboard/billing"'), `${tag}: the button`);
+                    assert.ok(!body.includes(CLOSED_NO_CONTACT[l]), `${tag}: no closed sentence`);
+                    assert.match(body, REACTIVATE[l], `${tag}: today's footer`);
+                  }
+                  // B4: the full sentence (with « écrivez-nous ») only open + a contact; else its fact alone.
+                  if (name === "paused" && released) {
+                    assert.ok(mail.text.includes(FACT[l]) && mail.html.includes(FACT[l]), `${tag}: B4's fact`);
+                    assert.equal(body.includes(RELEASED[l]), !closed && contactSet, `${tag}: B4's full sentence only open + contact`);
+                  }
+                  if (name === "paused" && !released) assert.ok(!body.includes(FACT[l]), `${tag}: B4 only when released`);
+                  if (site === "vox") assert.doesNotMatch(body, KEPT, `${tag}: vox never says the number is kept`);
+                }
+                if (site === "vox") {
+                  assert.ok(warning.text.includes(`  • ${WARN[l]}\n`), `${l} vox warning text: B1`);
+                  assert.ok(warning.html.includes(`\n        ${WARN[l]}\n      </div>`), `${l} vox warning html: B1 in the box`);
                 } else {
-                  assert.ok(mail.html.includes(cta) && mail.html.includes('href="https://aitamara.com/dashboard/billing"'), `${tag}: the button`);
-                  assert.ok(!body.includes(CLOSED[l]), `${tag}: no closed sentence`);
-                  assert.match(body, REACTIVATE[l], `${tag}: today's footer`);
-                  assert.ok((mail.text.match(WRITE)?.length ?? 0) <= 1 && (mail.html.match(WRITE)?.length ?? 0) <= 1, `${tag}: at most one « écrivez-nous »`);
+                  assert.match(`${warning.text}\n${warning.html}`, KEPT, `${l} reception warning: the number is still kept`);
+                  assert.ok(!warning.text.includes(WARN[l]) && !warning.html.includes(WARN[l]), `${l} reception warning: no B1`);
                 }
-                // B4: open → the VP's sentence; closed → its fact (the closed sentence says « écrivez-nous »).
-                if (name === "paused" && released) {
-                  assert.ok(mail.text.includes(FACT[l]) && mail.html.includes(FACT[l]), `${tag}: B4's fact`);
-                  assert.equal(body.includes(RELEASED[l]), !closed, `${tag}: B4's full sentence only while open`);
-                }
-                if (name === "paused" && !released) assert.ok(!body.includes(FACT[l]), `${tag}: B4 only when released`);
-                if (site === "vox") assert.doesNotMatch(body, KEPT, `${tag}: vox never says the number is kept`);
-              }
-              if (site === "vox") {
-                assert.doesNotMatch(`${warning.text}\n${warning.html}`, KEPT, `${l} vox warning: never « conservé »`);
-                assert.ok(warning.text.includes(`  • ${WARN[l]}\n`), `${l} vox warning text: B1`);
-                assert.ok(warning.html.includes(`\n        ${WARN[l]}\n      </div>`), `${l} vox warning html: B1 in the box`);
-              } else {
-                assert.match(`${warning.text}\n${warning.html}`, KEPT, `${l} reception warning: the number is still kept`);
-                assert.ok(!warning.text.includes(WARN[l]) && !warning.html.includes(WARN[l]), `${l} reception warning: no B1`);
               }
             }
           }
-        }
-      });
+        });
+      }
     }
   }
+  delete process.env.SUPPORT_WHATSAPP;
 
-  await test("reception, checkout open: byte-identical to main (the fixture)", async () => {
+  for (const contactSet of [false, true]) await test(`reception, checkout open, SUPPORT_WHATSAPP ${contactSet ? "set" : "unset"}: byte-identical to main (the fixture)`, async () => {
     process.env.PLAN_CHECKOUT = "on";
+    if (contactSet) process.env.SUPPORT_WHATSAPP = MOCK_WA;
+    else delete process.env.SUPPORT_WHATSAPP;
     const golden = JSON.parse(read(FIXTURE)) as unknown[];
     assert.equal(golden.length, 24, "the fixture holds 24 payloads");
     sentEmails.length = 0;
@@ -182,6 +214,7 @@ async function main() {
     }
     assert.equal(sentEmails.length, 24);
     for (let i = 0; i < 24; i++) assert.ok(JSON.stringify(sentEmails[i]) === JSON.stringify(golden[i]), `payload #${i} unchanged`);
+    delete process.env.SUPPORT_WHATSAPP;
   });
 
   await test("B5: the reception banner reads trialReused for a returning e-mail's account, today's line otherwise", async () => {
@@ -197,13 +230,14 @@ async function main() {
     // The flag on the SAME users read (select() of the whole row: trialReusedAt included), no extra query.
     assert.match(layout, /const trialReusedBanner = !!me && trialReusedFrom\(me\);/);
     assert.equal((layout.match(/\.from\(users\)/g) ?? []).length, 1, "one users read");
-    assert.match(layout, /trialReusedBanner \? t\("trialReused"\) : t\(planCheckoutOpen \? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES\)/);
+    assert.match(layout, /trialReusedBanner\s*\?\s*t\("trialReused"\)\s*:\s*t\(planCheckoutOpen \? "trialExpired" : supportUrl \? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES\)/);
     // The banner's line for each case, from the real messages.
     const { createTranslator } = await import("next-intl");
     const { TRIAL_END_COPY_VALUES } = await import("../../lib/trial-copy");
     for (const l of LOCALES) {
       const t = createTranslator({ locale: l, messages: messages(l), namespace: "Dashboard" }) as unknown as (k: string, v?: Record<string, unknown>) => string;
       const line = (row: typeof reused | typeof normal, open: boolean) => (trialReusedFrom(row) ? t("trialReused") : t(open ? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES));
+      assert.notEqual(t("trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES), REUSED[l]);
       for (const open of [true, false]) {
         assert.equal(line(reused, open), REUSED[l], `${l} reused (checkout ${open ? "open" : "closed"})`);
         assert.equal(line(normal, open), t(open ? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES), `${l} normal: today's line`);

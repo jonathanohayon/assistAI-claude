@@ -36,6 +36,7 @@ import { renderRenewalReminderEmail, type ReminderInput, type ReminderKey } from
 import { brandValues, senderForSite, siteBrand } from "@/lib/site-email";
 import { accountBillingPath, accountHomePath } from "@/lib/site-paths";
 import { siteBaseUrl } from "@/lib/site-url";
+import { supportContact, type SupportContact } from "@/lib/support-contact";
 import { checkInboxLinks } from "@/lib/auth/check-inbox";
 import { CODE_LENGTH, CODE_TTL_MINUTES } from "@/lib/verify-code";
 import type { Site } from "@/lib/sites";
@@ -111,9 +112,30 @@ export function trialEmailCheckoutOpen(site: Site, env: Record<string, string | 
   return site !== "vox" && planCheckoutAllowed(planCheckoutMode(env), false);
 }
 
-/** DashboardBilling.checkoutClosed, the dashboard's closed-checkout sentence, for an e-mail. */
-async function checkoutClosedLine(locale: EmailLocale, site: Site): Promise<string> {
-  return (await emailT(locale, "DashboardBilling", site))("checkoutClosed");
+/**
+ * The dashboard's closed-checkout sentence, for an e-mail: with a support
+ * contact, DashboardBilling.checkoutClosed (« …Écrivez-nous pour activer votre
+ * offre. »); without one, checkoutClosedNoContact (the « écrivez-nous » clause
+ * dropped: never a contact-less "write to us").
+ */
+async function checkoutClosedLine(locale: EmailLocale, site: Site, contact: SupportContact | null): Promise<string> {
+  return (await emailT(locale, "DashboardBilling", site))(contact ? "checkoutClosed" : "checkoutClosedNoContact");
+}
+
+/**
+ * The trial e-mails' ONE support line (VP 07/12, T1): the WhatsApp link from
+ * lib/support-contact.ts (the ONE builder; its label and greeting name the
+ * site's product), placed only with the e-mail's one « écrivez-nous ».
+ */
+function supportLineText(c: SupportContact | null): string {
+  return c ? `${c.label}\n${c.whatsappUrl}\n\n` : "";
+}
+function supportLineHtml(c: SupportContact | null): string {
+  if (!c) return "";
+  return `
+      <p style="font-size:14px;line-height:1.6;margin:0 0 20px;">
+        <a href="${c.whatsappUrl}" style="color:#be185d;font-weight:600;text-decoration:underline;">${c.label}</a>
+      </p>`;
 }
 
 /** The result of a vox / leads e-mail refused for want of its own sender (nothing sent). */
@@ -376,7 +398,10 @@ export async function sendTrialWarningEmail(
     : t("phoneGeneric");
   const warningBox = voxNumberLine ?? t.markup("warningBoxHtml", { ...tags, ...copy, phoneLine: phoneSpecificHtml });
   // VP 07/12: checkout closed → the dashboard's sentence, no « Activer mon plan → ».
-  const closedLine = trialEmailCheckoutOpen(opts.site) ? null : await checkoutClosedLine(locale, opts.site);
+  const contact = supportContact(opts.site, locale);
+  const closedLine = trialEmailCheckoutOpen(opts.site) ? null : await checkoutClosedLine(locale, opts.site, contact);
+  // The support line goes with the closed sentence's « écrivez-nous » (open: none, byte-identical).
+  const support = closedLine ? contact : null;
 
   if (!client) {
     console.warn(
@@ -396,7 +421,7 @@ export async function sendTrialWarningEmail(
     `  • ${phoneLineText}\n\n` +
     // Closed: no « réactiver… depuis votre tableau de bord » footer; the
     // closed sentence above is the e-mail's ONE « écrivez-nous » (VP 07/12).
-    (closedLine ? "" : `${billingUrl}\n\n${t("footerText")}\n\n`) +
+    (closedLine ? supportLineText(support) : `${billingUrl}\n\n${t("footerText")}\n\n`) +
     t("signature");
 
   const html = `
@@ -410,7 +435,7 @@ export async function sendTrialWarningEmail(
       </div>
       <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#555;">
         ${closedLine ?? t("actionLineHtml")}
-      </p>${closedLine ? "" : `
+      </p>${closedLine ? supportLineHtml(support) : `
       <p style="margin:0 0 24px;">
         <a href="${billingUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
@@ -459,11 +484,16 @@ export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ 
   // The "nouveau numéro… quand vous activerez" wording returns with PLAN_CHECKOUT
   // (listed in the activate guard's CHECKOUT-ONLY NOTES, scripts/tests/vox-help.test.ts).
   // VP 07/12: checkout closed → the dashboard's sentence, no « Activer mon plan → ».
-  const closedLine = trialEmailCheckoutOpen(opts.site) ? null : await checkoutClosedLine(locale, opts.site);
+  const contact = supportContact(opts.site, locale);
+  const closedLine = trialEmailCheckoutOpen(opts.site) ? null : await checkoutClosedLine(locale, opts.site, contact);
   // ONE « écrivez-nous » per e-mail (VP 07/12): with checkout closed, the
   // closed sentence carries it, so the released line is its fact alone
-  // (numberReleasedFact); open, numberReleasedLine carries it.
-  const numberLine = opts.numberReleasedAtPause === true ? t(closedLine ? "numberReleasedFact" : "numberReleasedLine") : null;
+  // (numberReleasedFact); open, numberReleasedLine carries it, only with a
+  // support contact (none → the fact alone: never a contact-less "write to us").
+  const released = opts.numberReleasedAtPause === true;
+  const numberLine = released ? t(closedLine || !contact ? "numberReleasedFact" : "numberReleasedLine") : null;
+  // The ONE support line, with that « écrivez-nous » (open and not released: none, byte-identical).
+  const support = closedLine || released ? contact : null;
   const billingUrl = `${siteBaseUrl(opts.site)}${accountBillingPath(opts.site, locale)}`;
   const subject = t("subject");
   // VP 07/12: vox never says « votre numéro est conservé N jours » (its agent
@@ -483,6 +513,7 @@ export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ 
     `${phoneLine}\n\n` +
     (extraLine ? `${extraLine}\n\n` : "") +
     (closedLine ? `${closedLine}\n\n` : `${t("actionLine")}\n` + `${billingUrl}\n\n`) +
+    supportLineText(support) +
     `${footer}\n\n` +
     t("signature");
   const html = `
@@ -504,7 +535,7 @@ export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ 
         <a href="${billingUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
         </a>
-      </p>`}
+      </p>`}${supportLineHtml(support)}
       <p style="font-size:12px;line-height:1.6;margin:24px 0 0;color:#888;">
         ${footer}
       </p>
