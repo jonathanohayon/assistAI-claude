@@ -83,7 +83,7 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     refused: ["Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez."],
     noMicrophone: ["Aucun micro n'a été trouvé. Branchez-en un, puis réessayez."],
     connectionLost: ["La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez."],
-    limit: ["Trop de tests d'affilée. Réessayez dans 20 minutes."],
+    limit: ["Trop de tests d'affilée. Réessayez dans quelques minutes."],
   },
   en: {
     idle: ["Test with your microphone"],
@@ -94,7 +94,7 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     refused: ["The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again."],
     noMicrophone: ["No microphone was found. Plug one in, then try again."],
     connectionLost: ["The connection dropped. Only the elapsed time is counted. Try again."],
-    limit: ["Too many tests in a row. Try again in 20 minutes."],
+    limit: ["Too many tests in a row. Try again in a few minutes."],
   },
 };
 const LINES: Record<VoxLocale, { stated: string[]; relay: string }> = {
@@ -118,6 +118,12 @@ function checkError(html: string, sentence: string) {
   assert.deepEqual(alertsOf(html), [sentence], "one calm alert line with the approved sentence");
 }
 
+/** The 429 check: the agent test's sentence, and no figure in it. */
+function checkLimit(html: string, agent429: string) {
+  checkError(html, agent429);
+  assert.ok(!/\d/.test(alertsOf(html)[0]), "the 429 sentence carries no minutes figure");
+}
+
 // ── 1. Every state's sentence, fr and en ────────────────────────────────────
 for (const locale of ["fr", "en"] as const) {
   for (const [name, state] of Object.entries(STATES)) {
@@ -136,10 +142,20 @@ for (const locale of ["fr", "en"] as const) {
   assert.equal((live.match(/<i data-on=""><\/i>/g) ?? []).length, 4, "level 0.5 → 4 of 7 bars");
   assert.match(live, /role="meter"[^>]*aria-valuenow="50"/);
   assert.match(live, /role="timer"/);
-  // A limit without Retry-After = the agent test's 429 sentence, word for word.
-  const noTime = view(locale, run({ type: "start" }, { type: "limited" }));
+  // The 429 (VP 07/12: one budget, one sentence): with Retry-After = without =
+  // the agent test's rate_limited sentence, word for word; no minutes figure.
   const agent429 = (VOX_MESSAGES[locale].Vox.account as unknown as { agent: { refused: { rate_limited: string } } }).agent.refused.rate_limited;
-  checkError(noTime, agent429);
+  const withRetry = view(locale, STATES.limit);
+  const noRetry = view(locale, run({ type: "start" }, { type: "limited" }));
+  checkLimit(withRetry, agent429);
+  checkLimit(noRetry, agent429);
+  assert.deepEqual(alertsOf(withRetry), alertsOf(noRetry), `${locale}: the 429 reads the same with or without Retry-After`);
+  const minutesBearing = locale === "fr" ? "Trop de tests d'affilée. Réessayez dans 20 minutes." : "Too many tests in a row. Try again in 20 minutes.";
+  assert.throws(
+    () => checkLimit(withRetry.replace(/(role="alert"[^>]*>)[^<]*/, (_, open: string) => open + minutesBearing), agent429),
+    /approved sentence|minutes figure/,
+    `${locale}: mutant: a minutes-bearing limit sentence is caught`,
+  );
   // The auto-end's sentence and the short durations.
   const timeUp = text(view(locale, run(...LIVE, { type: "tick", now: T0 + 120_000 })));
   assert.ok(timeUp.includes(locale === "fr" ? `Test terminé${N}: 2 min, comptée` : "Test ended: 2 min, counted"), `${locale}: the auto-end sentence: ${timeUp}`);

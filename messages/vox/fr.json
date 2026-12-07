@@ -1180,9 +1180,7 @@
           "error": {
             "refused": "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
             "noMicrophone": "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
-            "connectionLost": "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.",
-            "limit": "Trop de tests d'affilée. Réessayez dans {minutes, plural, one {# minute} other {# minutes}}.",
-            "limitNoTime": "Trop de tests d'affilée. Réessayez dans quelques minutes."
+            "connectionLost": "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez."
           }
         }
       }

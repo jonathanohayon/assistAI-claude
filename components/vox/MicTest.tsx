@@ -18,6 +18,10 @@ import { useMicTest, type MicClock } from "./use-mic-test";
 /** "voice": Tamara lends her voice to the customer's agent (the relay line shows). */
 export type MicTestMode = "voice" | "lead";
 
+/** The rate limit (429), with or without Retry-After: the agent test's own
+ *  sentence (VP 07/12: one budget, one sentence; no minutes figure). */
+export const AGENT_TEST_429 = "agent.refused.rate_limited";
+
 /** The level meter's bars. */
 export const MIC_METER_BARS = 7;
 
@@ -73,6 +77,7 @@ export function MicTestView({
 
 function MicStage({ state, onStart, onStop }: { state: MicState; onStart: () => void; onStop: () => void }) {
   const t = useTranslations("Vox.account.voiceStyle");
+  const tAccount = useTranslations("Vox.account");
   const msg = micMessage(state);
   const minutes = Math.floor(msg.values.elapsedSeconds / 60);
   const seconds = msg.values.elapsedSeconds % 60;
@@ -131,7 +136,7 @@ function MicStage({ state, onStart, onStop }: { state: MicState; onStart: () => 
       return (
         <>
           <p className="vx-acct-mic__line vx-acct-mic__line--err" role="alert">
-            {t(msg.key, { minutes: msg.values.retryAfterMinutes ?? 0 })}
+            {state.code === "limit" ? tAccount(AGENT_TEST_429) : t(msg.key)}
           </p>
           <Button variant="secondary" size="sm" onClick={onStart}>
             {t("mic.again")}

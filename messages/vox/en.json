@@ -1180,9 +1180,7 @@
           "error": {
             "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
             "noMicrophone": "No microphone was found. Plug one in, then try again.",
-            "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again.",
-            "limit": "Too many tests in a row. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
-            "limitNoTime": "Too many tests in a row. Try again in a few minutes."
+            "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again."
           }
         }
       }
