@@ -1152,7 +1152,7 @@
         "mic": {
           "title": "Tester au micro",
           "rowLabel": "Avant d'enregistrer",
-          "rowHint": "Avec les réglages ci-dessus, sans numéro.",
+          "rowHint": "Avec les réglages ci‑dessus, sans numéro.",
           "lede": "Parlez à votre agent depuis ce navigateur et entendez-le tel que l'entendront vos appelants.",
           "lines": {
             "autoStop": "Un test s'arrête seul après {minutes, plural, one {# minute} other {# minutes}}.",

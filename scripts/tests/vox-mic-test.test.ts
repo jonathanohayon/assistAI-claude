@@ -171,6 +171,11 @@ const leaves = (o: unknown): string[] => (typeof o === "string" ? [o] : typeof o
 const frMic = leaves((VOX_MESSAGES.fr.Vox.account as unknown as { voiceStyle: unknown }).voiceStyle);
 assert.ok(frMic.length > 20);
 assert.deepEqual(typographyOffenders(frMic), [], "fr: U+202F before ; : ? ! and inside « »");
+// VP 07/12: « ci‑dessus » holds a NON-BREAKING HYPHEN (U+2011), never U+002D, so it never breaks.
+const frHint = (VOX_MESSAGES.fr.Vox.account as unknown as { voiceStyle: { mic: { rowHint: string } } }).voiceStyle.mic.rowHint;
+const hyphenOk = (s: string) => s.includes("ci\u2011dessus") && !s.includes("ci-dessus");
+assert.ok(hyphenOk(frHint), "fr: « ci‑dessus » uses U+2011");
+assert.ok(!hyphenOk("Avec les réglages ci-dessus, sans numéro."), "mutant: a plain hyphen is caught");
 assert.deepEqual(typographyOffenders(["Parlez : votre agent", "Parlez: votre agent", "« micro »"]).length, 3, "mutant: the typography check catches a plain space, none, and bare guillemets");
 console.log("✓ view: the nine states' sentences (fr, en), the stated lines, calm alerts, the 429 sentence, typography");
 
