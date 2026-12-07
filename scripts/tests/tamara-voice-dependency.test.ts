@@ -1,6 +1,7 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
-// NOTHING from it yet. The later "consume" PR updates the source guard below.
+// it only from the files listed in ALLOWED_IMPORTERS below (a new importer
+// is added there consciously), never from a client component.
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 

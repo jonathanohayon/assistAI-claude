@@ -11,7 +11,10 @@
 //   4. CLOSE NEVER ERASES: a stored voice with style.warmth set → closing
 //      warmth changes NO row outside app_settings / events (md5 of every
 //      other table identical), the voice_config bytes identical, and in
-//      app_settings only the switch row changes;
+//      app_settings only the switch row changes; the served speakingStyle
+//      (#582's reader + applier) is identical, so the closed warmth STILL
+//      reaches the call; with the switch as read, a tenant edit of the closed
+//      warmth is refused and a tenant speed edit keeps the warmth stop;
 //   5. the unreadable state on the REAL stores (app_settings) and the REAL
 //      ledger: a corrupt row → one alert, the state row stored; a restart (a
 //      fresh module instance) → no new alert; an admin flip rewrites a valid
@@ -68,8 +71,16 @@ async function main() {
     (${ADMIN}, 'style-admin@example.com', 'x', 'admin', true),
     (${ADMIN2}, 'style-admin2@example.com', 'x', 'admin', true),
     (${TENANT}, 'style-tenant@example.com', 'x', 'user', true)`);
-  // Provoked: a stored v2 voice with a warmth stop set (mock).
-  const VOICE = JSON.stringify({ version: 2, voiceId: "mock-voice", style: { warmth: 4, emotion: 1 } });
+  // Provoked: a stored v2 voice with a warmth stop set, built by the contract
+  // itself (an admin's edits from the default voice on openai).
+  const { editScale } = await import("tamara-voice/ui-core/voice-style");
+  const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+  const { readStoredVoice } = await import("../../lib/voice/read");
+  const { toEngineSettings } = await import("../../lib/voice/engine");
+  const warm = editScale({ ...DEFAULT_VOICE, engine: "openai" }, "warmth", 4, "admin", "openai");
+  const stored0 = warm && editScale(warm, "emotion", 1, "admin", "openai");
+  assert.ok(stored0 && stored0.version === 2 && stored0.style?.warmth === 4, "a v2 voice with warmth 4");
+  const VOICE = JSON.stringify(stored0);
   await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, voice_config)
     VALUES (${TENANT}, 'Mock persona.', 'Mock greeting.', ${VOICE}::jsonb)`);
 
@@ -169,20 +180,43 @@ async function main() {
   const settingsBut = async () =>
     rows(sql`SELECT key, value FROM app_settings WHERE key <> ${SETTING_KEYS.STYLE_OPENED} ORDER BY key`);
   const voiceBytes = async () => (await rows(sql`SELECT voice_config::text AS v FROM agent_configs WHERE user_id = ${TENANT}`))[0]!.v;
-  const before = { tables: await snapshot(), settings: await settingsBut(), voice: await voiceBytes() };
+  // What the call is served from the stored row (#582's reader + applier, the web's call path).
+  const served = async () => {
+    const raw = (await rows(sql`SELECT voice_config FROM agent_configs WHERE user_id = ${TENANT}`))[0]!.voice_config;
+    const read = readStoredVoice(raw, "voice-style-opened-db");
+    assert.equal(read.version, 2, "read as v2");
+    return toEngineSettings(read.v1!, { defaultModel: "mock-model", stored: read.v2 }).voiceProfile.speakingStyle;
+  };
+  const before = { tables: await snapshot(), settings: await settingsBut(), voice: await voiceBytes(), served: await served() };
   assert.ok(String(before.voice).includes('"warmth": 4'), "the provoked voice holds a warmth stop");
+  // The warmth stop is IN the served style: without it the sentence differs.
+  const noWarmth = editScale(stored0, "warmth", 2, "admin", "openai");
+  const noWarmthServed = toEngineSettings(readStoredVoice(noWarmth, "voice-style-opened-db").v1!, {
+    defaultModel: "mock-model",
+    stored: readStoredVoice(noWarmth, "voice-style-opened-db").v2,
+  }).voiceProfile.speakingStyle;
+  assert.notEqual(before.served, noWarmthServed, "warmth 4 changes what the call is told");
   as(ADMIN);
   r = await put({ engine: "openai", key: "warmth", open: false });
   assert.deepEqual(r.body, { ok: true, changed: true, from: "open", to: "closed", opened: { openai: ["emotion"], gemini: ["warmth"] } });
   assert.deepEqual(await snapshot(), before.tables, "no row outside app_settings / events changed");
   assert.deepEqual(await settingsBut(), before.settings, "only the switch row changed in app_settings");
   assert.equal(await voiceBytes(), before.voice, "the stored voice is byte-identical");
+  assert.equal(await served(), before.served, "the closed warmth STILL reaches the call (same served speakingStyle)");
+  // The contract with the switch as now read: a tenant can't move the hidden
+  // warmth, and moving another control keeps the hidden stop byte-for-byte.
+  const nowOpened = await mod.getStyleOpened();
+  const storedVoice = JSON.parse(String(await voiceBytes())) as unknown;
+  assert.equal(editScale(storedVoice, "warmth", 1, "tenant", "openai", nowOpened), null, "a tenant edit of the closed warmth is refused");
+  const afterSpeed = editScale(storedVoice, "speed", 3, "tenant", "openai", nowOpened);
+  assert.ok(afterSpeed, "a tenant speed edit is accepted");
+  assert.equal(JSON.stringify(afterSpeed!.style?.warmth), JSON.stringify(stored0.style?.warmth), "the hidden warmth stop kept byte-for-byte");
   assert.deepEqual(styleControls("openai", "tenant", await mod.getStyleOpened()).map((c) => c.key), ["speed", "emotion"], "warmth hidden again (emotion still open)");
   ev = await flipEvents();
   assert.deepEqual(ev.at(-1)!.metadata, { engine: "openai", key: "warmth", from: "open", to: "closed", adminId: ADMIN });
   last = await getStyleOpenedLastFlips();
   assert.equal(last["openai:warmth"]?.to, "closed", "the latest flip wins");
-  console.log("ok: closing hides only — every other table, every other setting and the stored voice byte-identical");
+  console.log("ok: closing hides only — every other table, every other setting and the stored voice byte-identical; the warmth still reaches the call; a tenant speed edit keeps the hidden stop");
 
   // ── 5. The unreadable state on the real stores and the real ledger ───────
   const subjects: string[] = [];
