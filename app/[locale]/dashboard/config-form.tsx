@@ -123,8 +123,13 @@ export function ConfigForm({
   door,
   section,
   gridHeading = true,
+  supportUrl = null,
 }: {
   initial: FormState;
+  /** The support WhatsApp link, built on the server (lib/support-contact.ts)
+   *  for the hero's "contact the team" link. Omitted/null = no link (the admin
+   *  and preview views never show it). */
+  supportUrl?: string | null;
   /** The "Configuration / click a tile" heading above the tiles. Off on a
    *  product page the account doesn't own: its preview header says it. */
   gridHeading?: boolean;
@@ -759,6 +764,7 @@ export function ConfigForm({
           voice={voice.voiceId}
           currentLangLabel={currentLangLabel}
           adminView={Boolean(asUserId)}
+          supportUrl={supportUrl}
         />
         )}
 

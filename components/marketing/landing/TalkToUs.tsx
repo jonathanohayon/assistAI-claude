@@ -1,19 +1,17 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-
 import type { TalkCopy } from "@/lib/marketing/home-content";
 
 import { Reveal } from "../Reveal";
-import { supportHref } from "../SupportFab";
 
 /**
  * "Let's talk": where the home has its pricing grid. No price on a landing
  * page; the button opens the same support conversation as the floating
- * support button (supportHref, the only place the number lives).
+ * support button. `href` is built on the server (lib/support-contact.ts):
+ * null → the whole section is absent (its only purpose is that button).
  */
-export function TalkToUs({ kicker, title, subtitle, button }: TalkCopy) {
-  const t = useTranslations("Support");
+export function TalkToUs({ kicker, title, subtitle, button, href }: TalkCopy & { href: string | null }) {
+  if (!href) return null;
   return (
     <section id="talk" aria-labelledby="talk-title" className="relative px-6 py-20 sm:py-28">
       <Reveal className="mx-auto w-full max-w-4xl">
@@ -26,7 +24,7 @@ export function TalkToUs({ kicker, title, subtitle, button }: TalkCopy) {
             <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-[#475569] sm:text-lg">{subtitle}</p>
           ) : null}
           <a
-            href={supportHref(t("waGreeting"))}
+            href={href}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-9 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-[#be185d] to-[#db2777] px-7 py-3.5 text-base font-semibold text-white shadow-[0_8px_28px_-8px_rgba(190,24,93,0.5)] ring-2 ring-[#22d3ee]/40 transition-transform hover:scale-[1.02] active:scale-[0.98]"

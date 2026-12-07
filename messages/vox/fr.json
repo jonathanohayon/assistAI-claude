@@ -548,7 +548,9 @@
       "ask": "Une question ?",
       "write": "Écrivez-nous.",
       "email": "Nous écrire par e-mail",
-      "greeting": "Bonjour, j'ai une question sur Vox Tamara."
+      "whatsapp": "Nous écrire sur WhatsApp",
+      "greeting": "Bonjour, j'ai une question sur Vox Tamara.",
+      "waGreeting": "Bonjour, j'ai une question sur Vox Tamara."
     },
     "help": {
       "meta": {
@@ -700,6 +702,8 @@
         },
         "genericKey": "autre cas",
         "genericRepeat": "Si cela se répète, écrivez-nous à <mail>{email}</mail>.",
+        "genericRepeatWa": "Si cela se répète, écrivez-nous <wa>sur WhatsApp</wa>.",
+        "genericRepeatBoth": "Si cela se répète, écrivez-nous <wa>sur WhatsApp</wa> ou à <mail>{email}</mail>.",
         "outcomes": {
           "ok": "Rien : votre agent répond dans le format attendu. Le temps affiché (ici un exemple) vaut pour cet essai seulement.",
           "no_agent_url": "Enregistrez l'adresse de l'agent sur sa fiche, puis relancez le test.",
@@ -939,6 +943,8 @@
           "toList": "Mes agents",
           "seePlan": "Voir votre offre",
           "wrongSiteWrite": "Écrivez-nous à <mail>{email}</mail>.",
+          "wrongSiteWriteWa": "Écrivez-nous <wa>sur WhatsApp</wa>.",
+          "wrongSiteWriteBoth": "Écrivez-nous <wa>sur WhatsApp</wa> ou à <mail>{email}</mail>.",
           "propose": {
             "numbers_off": "Les numéros ouvrent bientôt. Votre agent est enregistré : vous lui attribuerez son numéro depuis Mes agents.",
             "write_off": "Les modifications ne sont pas encore ouvertes sur votre compte.",
@@ -1228,6 +1234,8 @@
         "dev": "Pour tout ce qui touche à votre agent lui-même, la personne qui le développe a sa page : l'aide développeur.",
         "devLink": "Ouvrir l'aide développeur",
         "us": "Pour votre compte et le service, écrivez-nous à <mail>{email}</mail>.",
+        "usWa": "Pour votre compte et le service, écrivez-nous <wa>sur WhatsApp</wa>.",
+        "usBoth": "Pour votre compte et le service, écrivez-nous <wa>sur WhatsApp</wa> ou à <mail>{email}</mail>.",
         "subject": "Une question sur Vox Tamara"
       }
     },

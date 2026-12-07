@@ -200,8 +200,8 @@
   },
   "TwoMinutes": {
     "eyebrow": "Onboarding éclair",
-    "title": "Votre numéro. Votre agent. En 2 minutes.",
-    "subtitle": "Inscription, attribution d'un numéro local dédié, et activation de votre agent vocal sur ce numéro — le tout en moins de 120 secondes chrono.",
+    "title": "Votre numéro. Votre agent. En quelques minutes.",
+    "subtitle": "Inscription, attribution d'un numéro local dédié, et activation de votre agent vocal sur ce numéro — le tout en quelques minutes.",
     "liveBadge": "LIVE",
     "steps": {
       "signup": {
@@ -417,11 +417,11 @@
   },
   "CTA": {
     "kicker": "Prêt à essayer ?",
-    "title": "Donnez une voix à votre cabinet en 5 minutes.",
+    "title": "Donnez une voix à votre cabinet en quelques minutes.",
     "subtitle": "Pas de carte bleue. Pas d'engagement. Choisissez la personnalité, testez la voix dans le dashboard, et basculez votre numéro quand vous êtes prêt.",
     "ctaPrimary": "Démarrer gratuitement",
     "ctaSecondary": "Tester la voix",
-    "footer": "Conforme RGPD · Hébergé en Europe · Données chiffrées en transit"
+    "footer": "Hébergé en Europe · Données chiffrées en transit"
   },
   "FAQ": {
     "kicker": "Questions fréquentes",
@@ -445,11 +445,11 @@
     },
     "q5": {
       "question": "Comment installer Tamara sur ma ligne ?",
-      "answer": "Deux options. Soit on vous attribue un numéro dédié (inclus dans tous les plans), soit vous configurez une redirection depuis votre ligne existante — vous gardez votre numéro habituel. L'installation prend cinq minutes depuis le dashboard, sans technicien."
+      "answer": "Deux options. Soit on vous attribue un numéro dédié (inclus dans tous les plans), soit vous configurez une redirection depuis votre ligne existante — vous gardez votre numéro habituel. L'installation se fait en quelques minutes depuis le dashboard, sans technicien."
     },
     "q6": {
       "question": "Mes données sont-elles sécurisées ?",
-      "answer": "Oui. Tamara est conforme RGPD, héberge toutes les données en Europe (Paris et Francfort), chiffre les communications en TLS 1.3, et ne stocke jamais les enregistrements vocaux bruts. Les transcripts sont conservés pour audit mais accessibles uniquement à vous."
+      "answer": "Oui. Tamara héberge toutes les données en Europe (Pays-Bas), chiffre les échanges (HTTPS), et ne stocke jamais les enregistrements vocaux bruts. Les transcriptions sont conservées et accessibles depuis votre espace."
     },
     "q7": {
       "question": "Puis-je annuler ?",
@@ -461,32 +461,20 @@
     }
   },
   "Security": {
-    "kicker": "Sécurité & conformité",
+    "kicker": "Sécurité & données",
     "title": "Vos données sont protégées.",
     "badges": {
-      "rgpd": {
-        "title": "Conforme RGPD",
-        "desc": "Hébergement EU exclusif"
+      "hosting": {
+        "title": "Hébergé en Europe (Pays-Bas)"
       },
-      "hds": {
-        "title": "Compatible HDS",
-        "desc": "Hébergeur santé certifié"
+      "passwords": {
+        "title": "Mots de passe jamais stockés en clair"
       },
-      "e2e": {
-        "title": "Chiffrement TLS 1.3",
-        "desc": "Voix non stockée"
+      "https": {
+        "title": "Échanges chiffrés (HTTPS)"
       },
-      "audit": {
-        "title": "Logs immuables",
-        "desc": "Trace de chaque appel"
-      },
-      "eu": {
-        "title": "Paris + Francfort",
-        "desc": "Aucune donnée USA"
-      },
-      "soc2": {
-        "title": "SOC 2 en cours",
-        "desc": "Audit indépendant"
+      "noAds": {
+        "title": "Aucune publicité, aucune revente de données"
       }
     }
   },
@@ -512,7 +500,6 @@
       "barbers": "Coiffeurs"
     },
     "copyright": "© {year} Tamara · Réceptionniste IA",
-    "status": "Tous les services en ligne",
     "copyrightPlain": "© {year} Tamara"
   },
   "LocaleSwitcher": {
@@ -530,11 +517,11 @@
     "comparePlans": "Comparer les formules",
     "trialBadge": "Essai gratuit, sans carte bancaire",
     "title": "Créez votre agent vocal",
-    "subtitle": "Opérationnel en 2 minutes. Sans engagement, sans carte bancaire.",
+    "subtitle": "Opérationnel en quelques minutes. Sans engagement, sans carte bancaire.",
     "accountBadge": "Compte gratuit, sans carte bancaire",
     "connectTitle": "Donnez une voix et un numéro à vos agents",
     "connectSubtitleUsable": "Branchez les agents IA que vous avez déjà : ils répondent au téléphone avec une voix et un numéro Tamara. Sans carte bancaire.",
-    "connectSubtitleSoon": "Le branchement de vos agents ouvre bientôt. Créez votre compte : vous serez prévenu en premier, et vous pouvez déjà essayer la Réception.",
+    "connectSubtitleSoon": "Le branchement de vos agents se fait sur <vox>Vox Tamara</vox>. Vous pouvez aussi essayer la Réception ici.",
     "salesTitle": "Créez votre centre d'appels",
     "salesSubtitleUsable": "Votre agent appelle vos contacts et note le résultat de chaque appel. Sans carte bancaire.",
     "salesSubtitleSoon": "Le centre d'appels ouvre bientôt. Créez votre compte : vous serez prévenu en premier, et vous pouvez déjà essayer la Réception.",
@@ -641,7 +628,7 @@
     "popularBadge": "★ Populaire",
     "changeButton": "Changer",
     "sectionHeader": "Onboarding",
-    "title": "Activez votre agent en 2 minutes.",
+    "title": "Activez votre agent en quelques minutes.",
     "subtitle": "Donnez quelques infos, choisissez un numéro, et appelez votre agent en direct.",
     "stepActivityHeader": "Étape 1 · votre activité",
     "companyNameLabel": "Nom de votre entreprise",
@@ -713,7 +700,7 @@
     "languageHe": "עברית",
     "languageEn": "English",
     "subtitleWhatsapp": "on vous attribue un numéro dédié — inclus dans l'essai gratuit.",
-    "welcomeTitleConnect": "Bienvenue. Le branchement de vos agents ouvre bientôt.",
+    "welcomeTitleConnect": "Bienvenue. Le branchement de vos agents se fait sur <vox>Vox Tamara</vox>.",
     "welcomeTitleSales": "Bienvenue. Le centre d'appels ouvre bientôt.",
     "welcomeRecorded": "Votre demande est enregistrée : vous serez prévenu en premier.",
     "welcomeRecording": "Enregistrement de votre demande…",
@@ -734,6 +721,7 @@
     "upgradeLink": "Passer à Globale ou Premium →",
     "trialExpired": "Votre essai est terminé : Tamara est en pause. Souscrivez pour la réactiver. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
     "trialExpiredClosed": "Votre essai est terminé : Tamara est en pause. Le paiement en ligne ouvre bientôt : écrivez-nous pour la réactiver. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
+    "trialExpiredClosedNoContact": "Votre essai est terminé : Tamara est en pause. Le paiement en ligne ouvre bientôt. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
     "trialReused": "Votre essai a déjà été utilisé avec cette adresse.",
     "trialRemainingMessage": "Essai gratuit : {label} restants",
     "trialSubscribeButton": "Souscrire",
@@ -1794,6 +1782,7 @@
     "gateBack": "Changer de formule",
     "gateLogout": "Se déconnecter",
     "checkoutClosed": "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
+    "checkoutClosedNoContact": "Le paiement en ligne ouvre bientôt.",
     "paymentSuccess": "Paiement réussi — votre abonnement est actif.",
     "paymentFailed": "Le paiement a échoué. Merci de réessayer.",
     "paymentCancelled": "Paiement annulé.",
@@ -1887,7 +1876,7 @@
     "liveButton": "Live",
     "waitingForEvents": "En attente d'événements…",
     "noMatchingEvents": "Aucun événement avec ces filtres.",
-    "fetchError": "fetch error",
+    "fetchError": "Erreur de chargement",
     "offCallActivity": "Activité hors-appel",
     "sipCallFrom": "SIP <num>…{last4}</num> → <to>{number}</to>",
     "sipCallUnknownCaller": "SIP appelant → <to>{number}</to>",
@@ -3057,7 +3046,7 @@
       "noPrice": "Numéro inclus",
       "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.",
       "soon": "Bientôt",
-      "soonLine": "Bientôt : ajoutez vos agents ici.",
+      "soonLine": "Les nouveaux agents se connectent sur Vox Tamara.",
       "max": "{max, plural, one {# agent au maximum} other {# agents au maximum}} sur votre compte."
     },
     "empty": {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 
 import { HomePage } from "@/components/marketing/HomePage";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { buildConnectContent, connectMeta } from "@/lib/marketing/landings/connect";
 import { asLandingLocale } from "@/lib/marketing/landings/switches";
 
@@ -24,5 +25,5 @@ export default async function ConnectLanding({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  return <HomePage content={buildConnectContent(asLandingLocale(locale))} />;
+  return <HomePage content={buildConnectContent(asLandingLocale(locale))} supportUrl={supportWhatsappUrl("reception", locale)} />;
 }

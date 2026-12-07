@@ -37,6 +37,7 @@ import { UserMenu } from "./user-menu";
 import { TrialExpiredGate } from "./billing/trial-expired-gate";
 import { billingPlanCards } from "./billing/plan-cards";
 import { TrialSupportLink } from "./trial-support-link";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { ConnectGoogleLink } from "@/components/ConnectGoogleLink";
 import { FullMessagesProvider } from "@/components/i18n/FullMessagesProvider";
 
@@ -190,6 +191,8 @@ async function DashboardShell({
   // pages' rule) never had a trial: its ended banner says so instead of
   // trialExpired / trialExpiredClosed.
   const trialReusedBanner = !!me && trialReusedFrom(me);
+  // The support WhatsApp link (server env, lib/support-contact.ts); null → no support link and no "write to us".
+  const supportUrl = supportWhatsappUrl("reception", locale);
   // The gate lists the same plans as the Billing page (billingPlanCards, the
   // checkout's rule): never a non-public plan the account is not already on.
   const gatePlanKey = isValidPlanKey(me?.subscriptionPlan) ? me.subscriptionPlan : DEFAULT_PLAN_KEY;
@@ -232,6 +235,7 @@ async function DashboardShell({
           pricing={gatePricing}
           planCheckoutOpen={planCheckoutOpen}
           logoutAction={handleLogout}
+          supportUrl={supportUrl}
         />
       )}
       <header className="sticky top-0 z-40 border-b border-[var(--color-border)]/60 bg-white/85 backdrop-blur">
@@ -322,7 +326,9 @@ async function DashboardShell({
           >
             <span>
               {trial.expired ? (
-                trialReusedBanner ? t("trialReused") : t(planCheckoutOpen ? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES)
+                trialReusedBanner
+                  ? t("trialReused")
+                  : t(planCheckoutOpen ? "trialExpired" : supportUrl ? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES)
               ) : (
                 <>
                   {t("trialRemainingMessage", {
@@ -349,7 +355,7 @@ async function DashboardShell({
               </Link>
             ) : (
               // Checkout closed: no subscribe button, the support link instead.
-              <TrialSupportLink className="whitespace-nowrap rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]" />
+              <TrialSupportLink href={supportUrl} className="whitespace-nowrap rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]" />
             )}
           </div>
         </div>

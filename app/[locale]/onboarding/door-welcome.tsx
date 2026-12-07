@@ -29,8 +29,12 @@ export function DoorWelcome({
   defaultCountry,
   email,
   trialLabel,
+  voxHref = null,
 }: {
   door: WelcomeDoor;
+  /** The connect door's product lives on Vox Tamara (vox is live): the server's
+   *  siteOrigin("vox") for the title's link; null → the name without a link. */
+  voxHref?: string | null;
   previewHref: string;
   /** accountProducts(userId).notifyRequested includes the door's product. */
   notifyRecorded: boolean;
@@ -115,7 +119,18 @@ export function DoorWelcome({
         </span>
 
         <h1 className="mt-5 font-display text-3xl tracking-tight text-[var(--color-foreground)] sm:text-4xl">
-          {t(door === "connect" ? "welcomeTitleConnect" : "welcomeTitleSales")}
+          {door === "connect"
+            ? t.rich("welcomeTitleConnect", {
+                vox: (chunks) =>
+                  voxHref ? (
+                    <a href={voxHref} className="underline decoration-[var(--color-primary)] underline-offset-4" data-vox-link>
+                      {chunks}
+                    </a>
+                  ) : (
+                    chunks
+                  ),
+              })
+            : t("welcomeTitleSales")}
         </h1>
 
         <div className="mt-3 min-h-[1.5rem] text-sm" aria-live="polite">

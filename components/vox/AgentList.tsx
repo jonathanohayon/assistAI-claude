@@ -194,7 +194,7 @@ export function AgentList({
   numberReleased = false,
   paused = false,
   trialReused = false,
-  supportEmail = null,
+  supportUrl = null,
 }: {
   view: VoxAgentsView;
   locale: VoxLocale;
@@ -207,8 +207,8 @@ export function AgentList({
   paused?: boolean;
   /** #562: a returning e-mail's account. Its own line WINS over the paused add line (one « Voir votre offre »). */
   trialReused?: boolean;
-  /** The vox support address (VOX_SUPPORT_EMAIL via the page's server, null while unset): the released notice's mailto. */
-  supportEmail?: string | null;
+  /** The support WhatsApp link (lib/support-contact.ts via the page's server, null while unset): the released notice's link. */
+  supportUrl?: string | null;
 }) {
   const t = voxT(locale);
   const showAdd = !(trialReused && view.add.kind === "trial");
@@ -218,7 +218,7 @@ export function AgentList({
         <h2 className="vx-account__title">{t("account.agents.listLabel")}</h2>
         <span className="vx-account__count">{t("account.agents.count", { used: view.used, max: view.max })}</span>
       </div>
-      {numberReleased ? <NumberReleasedNotice t={t} email={supportEmail} /> : null}
+      {numberReleased ? <NumberReleasedNotice t={t} waUrl={supportUrl} /> : null}
       {view.readOnly ? (
         <p className="vx-note vx-account__readonly" data-readonly>
           {t("account.agents.readOnly")}

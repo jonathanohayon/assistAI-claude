@@ -1,6 +1,6 @@
 // Public pages show only obviously fictional phone numbers (all zeros after
 // the operator digit), never realistic ones that may belong to someone. The
-// one real number (our support line) lives only in SupportFab.tsx.
+// support line's number is not in the repo at all (SUPPORT_WHATSAPP env).
 // Run with:  npx tsx scripts/tests/marketing-mock-numbers.test.ts
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ const isMock = (raw: string) => /^\+(972|33)\s?\d[\s0]*\d?$/.test(raw.trim());
 
 const offenders: string[] = [];
 for (const f of readdirSync(DIR, { recursive: true }) as string[]) {
-  if (!/\.tsx?$/.test(f) || f.endsWith("SupportFab.tsx")) continue;
+  if (!/\.tsx?$/.test(f)) continue;
   const src = readFileSync(join(DIR, f), "utf8");
   for (const m of src.match(PHONE) ?? []) if (!isMock(m)) offenders.push(`${f}: ${m}`);
 }
