@@ -35,8 +35,6 @@
 // session (the saved one or nothing, never a partial one). Nothing else from
 // the browser reaches the session: the token's metadata is built here.
 
-import { applyTenantVoiceEdit, TENANT_VOICE_KEYS } from "tamara-voice";
-
 import type { LiveTestTokenResponse } from "@/lib/live-test/handler";
 import {
   VOICE_TEST_BUCKET,
@@ -52,6 +50,11 @@ import {
 } from "@/lib/live-test/policy";
 import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+
+// tamara-voice v0.3.0 exports an "import" condition only: a static import
+// cannot be required by the web's tsx (CJS) test runner, so it is loaded
+// with a dynamic import (the bundler resolves it the same way).
+const voiceModule = () => import("tamara-voice");
 
 export const VOICE_TEST_MAX_BODY_BYTES = 4096;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -135,9 +138,9 @@ async function readBody(req: Request): Promise<{ connectorId: string; profile: u
  * TENANT_VOICE_KEYS can be in it; applyTenantVoiceEdit already refused any
  * other key, so this is the accepted body itself.
  */
-export function tenantProfileOf(accepted: Record<string, unknown>): Record<string, unknown> {
+export function tenantProfileOf(accepted: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const k of TENANT_VOICE_KEYS) {
+  for (const k of keys) {
     if (k in accepted && accepted[k] !== undefined) out[k] = JSON.parse(JSON.stringify(accepted[k]));
   }
   return out;
@@ -158,6 +161,7 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
   const connector = await deps.findConnector(body.connectorId, userId);
   if (!connector) return fail("not_found", 404);
 
+  const { applyTenantVoiceEdit, TENANT_VOICE_KEYS } = await voiceModule();
   // The saved voice the profile is applied over: the connector's own when it
   // has one the contract reads, else the account's (lib/connectors/voice-choice.ts).
   let stored: unknown = connector.voiceConfig;
@@ -170,7 +174,7 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
   const profile = body.profile;
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return fail("invalid_profile", 400);
   if (!applyTenantVoiceEdit(stored, profile).ok) return fail("invalid_profile", 400);
-  const accepted = tenantProfileOf(profile as Record<string, unknown>);
+  const accepted = tenantProfileOf(profile as Record<string, unknown>, TENANT_VOICE_KEYS);
 
   if (!deps.configured()) return fail("not_configured", 500);
 
