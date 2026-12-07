@@ -200,8 +200,8 @@
   },
   "TwoMinutes": {
     "eyebrow": "Lightning onboarding",
-    "title": "Your number. Your agent. In 2 minutes.",
-    "subtitle": "Sign up, get a dedicated local number, and activate your voice agent on it — all in under 120 seconds flat.",
+    "title": "Your number. Your agent. In a few minutes.",
+    "subtitle": "Sign up, get a dedicated local number, and activate your voice agent on it — all in a few minutes.",
     "liveBadge": "LIVE",
     "steps": {
       "signup": {
@@ -417,7 +417,7 @@
   },
   "CTA": {
     "kicker": "Ready to try?",
-    "title": "Give your business a voice in 5 minutes.",
+    "title": "Give your business a voice in a few minutes.",
     "subtitle": "No credit card. No commitment. Pick the personality, test the voice from the dashboard, and switch your number when you're ready.",
     "ctaPrimary": "Start free",
     "ctaSecondary": "Try the voice",
@@ -445,11 +445,11 @@
     },
     "q5": {
       "question": "How do I install Tamara on my line?",
-      "answer": "Two options. Either we provision a dedicated number for you (included in every plan), or you set up a forward from your existing line — keeping your usual number. Setup takes five minutes from the dashboard, no technician needed."
+      "answer": "Two options. Either we provision a dedicated number for you (included in every plan), or you set up a forward from your existing line — keeping your usual number. Setup is done in a few minutes from the dashboard, no technician needed."
     },
     "q6": {
       "question": "Is my data secure?",
-      "answer": "Yes. Tamara is GDPR compliant, hosts all data in Europe (Paris and Frankfurt), encrypts communications with TLS 1.3, and never stores raw voice recordings. Transcripts are kept for audit but accessible only to you."
+      "answer": "Yes. Tamara is GDPR compliant, hosts all data in Europe (Netherlands), encrypts connections (HTTPS), and never stores raw voice recordings. Transcripts are kept for audit but accessible only to you."
     },
     "q7": {
       "question": "Can I cancel?",
@@ -464,29 +464,17 @@
     "kicker": "Security & compliance",
     "title": "Your data is protected.",
     "badges": {
-      "rgpd": {
-        "title": "GDPR compliant",
-        "desc": "EU-exclusive hosting"
+      "hosting": {
+        "title": "Hosted in Europe (Netherlands)"
       },
-      "hds": {
-        "title": "HDS-ready",
-        "desc": "Certified health host"
+      "passwords": {
+        "title": "Passwords never stored in plain text"
       },
-      "e2e": {
-        "title": "TLS 1.3 encryption",
-        "desc": "Voice not stored"
+      "https": {
+        "title": "Encrypted connections (HTTPS)"
       },
-      "audit": {
-        "title": "Immutable logs",
-        "desc": "Trace every call"
-      },
-      "eu": {
-        "title": "Paris + Frankfurt",
-        "desc": "No US data flow"
-      },
-      "soc2": {
-        "title": "SOC 2 in progress",
-        "desc": "Independent audit"
+      "noAds": {
+        "title": "No ads, no resale of data"
       }
     }
   },
@@ -1886,7 +1874,7 @@
     "liveButton": "Live",
     "waitingForEvents": "Waiting for events…",
     "noMatchingEvents": "No events matching these filters.",
-    "fetchError": "fetch error",
+    "fetchError": "Loading error",
     "offCallActivity": "Activity outside calls",
     "sipCallFrom": "SIP <num>…{last4}</num> → <to>{number}</to>",
     "sipCallUnknownCaller": "SIP caller → <to>{number}</to>",
@@ -1917,7 +1905,7 @@
       "resumeTitle": "Resume auto-refresh",
       "loading": "Loading…",
       "empty": "No calls in this period. Run a test call to see data.",
-      "fetchError": "fetch error",
+      "fetchError": "loading error",
       "chartAria": "Latency per call chart",
       "originSip": "SIP (phone)",
       "originWeb": "Web test",
@@ -3052,7 +3040,7 @@
       "noPrice": "Number included",
       "trial": "{max, plural, one {# agent} other {# agents}} during the trial. Activate your plan to add more.",
       "soon": "Soon",
-      "soonLine": "Coming soon: add your agents here.",
+      "soonLine": "New agents connect on Vox Tamara.",
       "max": "Up to {max, plural, one {# agent} other {# agents}} on your account."
     },
     "empty": {

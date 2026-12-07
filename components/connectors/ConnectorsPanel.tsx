@@ -26,7 +26,7 @@
 //   a real connector card (none can exist yet): its actions have no route,
 //     so they are disabled with one plain line (ConnectorsList.actionsSoon).
 //   "+ Ajouter un agent": the wizard (C2) does not exist: drawn disabled
-//     with "Bientôt : ajoutez vos agents ici." (addSoon).
+//     with "Les nouveaux agents se connectent sur Vox Tamara." (addSoon).
 // ?asUserId on EVERY request in the admin tenant view. The door's deep link
 // (/dashboard/agent#client-agent, the editor's anchor) opens the editor.
 

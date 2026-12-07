@@ -54,7 +54,7 @@ export function Footer({
             </p>
             {/* Compliance badges */}
             <div className="mt-5 flex flex-wrap gap-1.5">
-              {["RGPD", "HDS", "EU"].map((badge) => (
+              {["RGPD", "EU"].map((badge) => (
                 <span
                   key={badge}
                   className="inline-flex items-center gap-1 rounded-full bg-[#ecfeff] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0e7490] ring-1 ring-inset ring-[#22d3ee]/30"

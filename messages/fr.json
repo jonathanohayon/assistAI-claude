@@ -200,8 +200,8 @@
   },
   "TwoMinutes": {
     "eyebrow": "Onboarding éclair",
-    "title": "Votre numéro. Votre agent. En 2 minutes.",
-    "subtitle": "Inscription, attribution d'un numéro local dédié, et activation de votre agent vocal sur ce numéro — le tout en moins de 120 secondes chrono.",
+    "title": "Votre numéro. Votre agent. En quelques minutes.",
+    "subtitle": "Inscription, attribution d'un numéro local dédié, et activation de votre agent vocal sur ce numéro — le tout en quelques minutes.",
     "liveBadge": "LIVE",
     "steps": {
       "signup": {
@@ -417,7 +417,7 @@
   },
   "CTA": {
     "kicker": "Prêt à essayer ?",
-    "title": "Donnez une voix à votre cabinet en 5 minutes.",
+    "title": "Donnez une voix à votre cabinet en quelques minutes.",
     "subtitle": "Pas de carte bleue. Pas d'engagement. Choisissez la personnalité, testez la voix dans le dashboard, et basculez votre numéro quand vous êtes prêt.",
     "ctaPrimary": "Démarrer gratuitement",
     "ctaSecondary": "Tester la voix",
@@ -445,11 +445,11 @@
     },
     "q5": {
       "question": "Comment installer Tamara sur ma ligne ?",
-      "answer": "Deux options. Soit on vous attribue un numéro dédié (inclus dans tous les plans), soit vous configurez une redirection depuis votre ligne existante — vous gardez votre numéro habituel. L'installation prend cinq minutes depuis le dashboard, sans technicien."
+      "answer": "Deux options. Soit on vous attribue un numéro dédié (inclus dans tous les plans), soit vous configurez une redirection depuis votre ligne existante — vous gardez votre numéro habituel. L'installation se fait en quelques minutes depuis le dashboard, sans technicien."
     },
     "q6": {
       "question": "Mes données sont-elles sécurisées ?",
-      "answer": "Oui. Tamara est conforme RGPD, héberge toutes les données en Europe (Paris et Francfort), chiffre les communications en TLS 1.3, et ne stocke jamais les enregistrements vocaux bruts. Les transcripts sont conservés pour audit mais accessibles uniquement à vous."
+      "answer": "Oui. Tamara est conforme RGPD, héberge toutes les données en Europe (Pays-Bas), chiffre les échanges (HTTPS), et ne stocke jamais les enregistrements vocaux bruts. Les transcripts sont conservés pour audit mais accessibles uniquement à vous."
     },
     "q7": {
       "question": "Puis-je annuler ?",
@@ -464,29 +464,17 @@
     "kicker": "Sécurité & conformité",
     "title": "Vos données sont protégées.",
     "badges": {
-      "rgpd": {
-        "title": "Conforme RGPD",
-        "desc": "Hébergement EU exclusif"
+      "hosting": {
+        "title": "Hébergé en Europe (Pays-Bas)"
       },
-      "hds": {
-        "title": "Compatible HDS",
-        "desc": "Hébergeur santé certifié"
+      "passwords": {
+        "title": "Mots de passe jamais stockés en clair"
       },
-      "e2e": {
-        "title": "Chiffrement TLS 1.3",
-        "desc": "Voix non stockée"
+      "https": {
+        "title": "Échanges chiffrés (HTTPS)"
       },
-      "audit": {
-        "title": "Logs immuables",
-        "desc": "Trace de chaque appel"
-      },
-      "eu": {
-        "title": "Paris + Francfort",
-        "desc": "Aucune donnée USA"
-      },
-      "soc2": {
-        "title": "SOC 2 en cours",
-        "desc": "Audit indépendant"
+      "noAds": {
+        "title": "Aucune publicité, aucune revente de données"
       }
     }
   },
@@ -1886,7 +1874,7 @@
     "liveButton": "Live",
     "waitingForEvents": "En attente d'événements…",
     "noMatchingEvents": "Aucun événement avec ces filtres.",
-    "fetchError": "fetch error",
+    "fetchError": "Erreur de chargement",
     "offCallActivity": "Activité hors-appel",
     "sipCallFrom": "SIP <num>…{last4}</num> → <to>{number}</to>",
     "sipCallUnknownCaller": "SIP appelant → <to>{number}</to>",
@@ -3052,7 +3040,7 @@
       "noPrice": "Numéro inclus",
       "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.",
       "soon": "Bientôt",
-      "soonLine": "Bientôt : ajoutez vos agents ici.",
+      "soonLine": "Les nouveaux agents se connectent sur Vox Tamara.",
       "max": "{max, plural, one {# agent au maximum} other {# agents au maximum}} sur votre compte."
     },
     "empty": {

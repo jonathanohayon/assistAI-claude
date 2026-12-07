@@ -58,8 +58,8 @@ export type ConnectorsListProps = ConnectorsListCallbacks & {
   actionsFor?: (card: ConnectorCardView) => CardActions;
   /**
    * C1b: the add wizard (C2) does not exist yet: an OPEN add card is drawn
-   * disabled (its title and price line kept) with "Bientôt : ajoutez vos
-   * agents ici.". Locked cards (trial / max / soon) keep their own words.
+   * disabled (its title and price line kept) with "Les nouveaux agents se
+   * connectent sur Vox Tamara.". Locked cards (trial / max / soon) keep their own words.
    */
   addSoon?: boolean;
   /** Admin tenant view only (set by its server page): show the admin-written number label. */
