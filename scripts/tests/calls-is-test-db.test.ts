@@ -15,8 +15,17 @@
 //        excluding readers (calls): A == C and A != B;
 //        including readers (minutes / cost): A == B and A != C;
 //      plus the explicit numbers (counts 1, seconds both);
+//   1b. calls/end only through the internal secret: a tenant session, no
+//      secret, a wrong secret (with and without isTest) → 401, no calls row,
+//      exactly one calls_end_forbidden warning per refusal (no user id,
+//      nothing from the body), no other event;
 //   4. the trial gate (call path): its SQL never mentions is_test and is the
-//      same single statement as before.
+//      same single statement as before;
+//   5. end to end: a normal call + two test sessions on connector C through
+//      the real calls/end (internal secret, isTest: true) → absent from the
+//      vox "Appels" list and its total, the detail, /api/v1/transcripts and
+//      C's card (« Dernier appel », reachability); present in the vox
+//      billing usage and the trial gate's seconds.
 // Plain `npm test` skips it. Run it with:  bash scripts/calls-is-test-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (+1555, example.com).
 
@@ -182,7 +191,7 @@ async function main() {
       const evs = rows<{ event: string; user_id: string | null; metadata: unknown }>(await exec(sql`SELECT event, user_id, metadata FROM events`));
       assert.deepEqual(
         evs.map((e) => [e.event, e.user_id, e.metadata]),
-        Array.from({ length: refusals }, () => ["calls_end_forbidden", null, null]),
+        Array.from({ length: refusals }, () => ["calls_end_forbidden", null, {}]),
         `${label} ${JSON.stringify(flag)}: no event but the pre-existing forbidden warning (no user, no body data): ${JSON.stringify(evs)}`,
       );
     }
@@ -365,6 +374,94 @@ async function main() {
   logging = false;
   assert.equal(log.length, 1, "the trial gate stays a single query");
   console.log("ok: trial gate — one statement, unchanged text, counts tests");
+
+  // ── 5. End to end: test sessions through the REAL calls/end, then the
+  //    REAL readers of the vox account ("Le test n'est pas enregistré et
+  //    n'apparaît pas dans vos appels.") ───────────────────────────────
+  // One NORMAL call on connector C (agent reached), then TWO test sessions
+  // with C's signed route (one reached, one NOT reached). Absent: the vox
+  // "Appels" list, its total ("N appels sur la période"), the call detail,
+  // /api/v1/transcripts, C's card (« Dernier appel » and its reachability).
+  // Present: the vox billing page's usage and the trial gate's seconds.
+  await exec(sql`DELETE FROM calls`);
+  await exec(sql`DELETE FROM events`);
+  Object.assign(process.env, { SECRETS_KEY: Buffer.alloc(32, 7).toString("base64"), SECRETS_KEY_ID: "mock7" });
+  const { signConnectorRoute, connectorRouteKey } = await import("../../lib/connectors/route-token");
+  const { defaultVoxCallsDeps, listQuery } = await import("../../app/vox-site/[locale]/compte/_calls/source");
+  const { defaultVoxBillingDeps } = await import("../../app/vox-site/[locale]/compte/billing-source");
+  const { loadConnectorsPage } = await import("../../lib/connectors/page");
+  const { generateApiKey } = await import("../../lib/api-keys");
+  const transcriptsRoute = await import("../../app/api/v1/transcripts/route");
+  const VOX = "00000000-0000-4000-8000-0000000e7003";
+  const VOX_LINE = "+15550000803";
+  const VOX_CALLER = "+15550000898";
+  const KC = "50000000-0000-4000-8000-0000000e70c2";
+  await exec(sql`INSERT INTO users (id, email, password_hash, display_name, subscription_plan, subscription_status, subscription_period, paid_until, role, locale, site, products)
+    VALUES (${VOX}, 'vox@is-test.example.com', 'x', 'Vox Mock', 'premium', 'active', 'monthly', ${paidUntil}, 'user', 'en', 'vox', '{"base":"reception","addons":[]}'::jsonb)`);
+  await exec(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, agent_name, voice, primary_language)
+    VALUES (${VOX}, 'Mock instructions.', 'Hello, Mock here.', 'Mock', 'marin', 'en')`);
+  await exec(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${VOX}, ${VOX_LINE})`);
+  await exec(sql`INSERT INTO connectors (id, user_id, name, mode) VALUES (${KC}, ${VOX}, 'Agent C', 'voice')`);
+  const key = connectorRouteKey();
+  assert.ok(key, "a route key (mock SECRETS_KEY)");
+  const route = signConnectorRoute({ accountId: VOX, connectorId: KC }, key);
+  const voxEnd = (extra: Record<string, unknown>) =>
+    post({ fromNumber: VOX_CALLER, toNumber: VOX_LINE, transcript: [], realtimeProvider: "openai", realtimeModel: "gpt-realtime-mock", connectorRoute: route, ...extra });
+
+  const normal = await voxEnd({ durationSeconds: 300, callId: "call-_+15550000898_normal", clientAgentReached: true });
+  assert.equal(normal.status, 200);
+  const NORMAL_ID = String(normal.json.callId);
+  const cardOf = async () => {
+    const page = await loadConnectorsPage(VOX);
+    const card = page?.connectors.find((c) => c.id === KC);
+    assert.ok(card, "connector C is on the agents page");
+    return JSON.parse(JSON.stringify(card)) as { lastCallAt: string | null } & Record<string, unknown>;
+  };
+  const cardAfterNormal = await cardOf();
+  const [normalRow] = rows<{ created_at: Date; connector_id: string }>(await exec(sql`SELECT created_at, connector_id FROM calls WHERE id = ${NORMAL_ID}::uuid`));
+  assert.equal(normalRow.connector_id, KC, "the normal call is attributed to C");
+  assert.equal(cardAfterNormal.lastCallAt, new Date(normalRow.created_at).toISOString());
+
+  const testOk = await voxEnd({ durationSeconds: 120, callId: "call-_+15550000898_test1", clientAgentReached: true, isTest: true });
+  const testKo = await voxEnd({ durationSeconds: 180, callId: "call-_+15550000898_test2", clientAgentReached: false, isTest: true });
+  const TEST_IDS = [String(testOk.json.callId), String(testKo.json.callId)];
+  for (const r of [testOk, testKo]) assert.deepEqual([r.status, r.json.test], [200, true]);
+  const testRows = rows<{ is_test: boolean; connector_id: string; client_agent_reached: boolean }>(
+    await exec(sql`SELECT is_test, connector_id, client_agent_reached FROM calls WHERE id IN (${TEST_IDS[0]}::uuid, ${TEST_IDS[1]}::uuid) ORDER BY duration_seconds`),
+  );
+  assert.deepEqual([...testRows].map((r) => ({ ...r })), [
+    { is_test: true, connector_id: KC, client_agent_reached: true },
+    { is_test: true, connector_id: KC, client_agent_reached: false },
+  ], "the test rows carry C and the reach outcome");
+
+  // Absent: the vox list and its total, the detail.
+  const voxCalls = await defaultVoxCallsDeps({} as Parameters<typeof defaultVoxCallsDeps>[0]);
+  const q = listQuery({}, new Date());
+  const list = await voxCalls.listCalls({ userId: VOX, period: q.period, cursor: q.cursor });
+  assert.deepEqual(list.items.map((i) => i.id), [NORMAL_ID], "vox Appels: the normal call only");
+  assert.equal(list.figures.callsReceived, 1, "vox « N appels sur la période » = 1");
+  for (const id of TEST_IDS) assert.equal(await voxCalls.getCall(VOX, id), null, "no detail for a test session");
+  // Absent: /api/v1/transcripts (the API listing of calls).
+  const { key: apiKey } = await generateApiKey(VOX);
+  const v1 = await transcriptsRoute.GET(
+    new NextRequest(`http://localhost/api/v1/transcripts?phone=${encodeURIComponent(VOX_CALLER)}&direction=all`, { headers: { authorization: `Bearer ${apiKey}` } }),
+  );
+  assert.equal(v1.status, 200);
+  const v1Body = (await v1.json()) as { count: number; items: { id: string }[] };
+  assert.deepEqual([v1Body.count, v1Body.items.map((i) => i.id)], [1, [NORMAL_ID]], "API v1 transcripts: the normal call only");
+  // Absent: C's card — « Dernier appel » is the normal call's, the failed
+  // test does not make C unreachable: the card is exactly the one after the
+  // normal call alone.
+  assert.deepEqual(await cardOf(), cardAfterNormal, "C's card ignores both test sessions");
+  // Present: the vox billing usage and the trial gate's count.
+  const voxBilling = await defaultVoxBillingDeps();
+  const usage = await voxBilling.loadUsage(VOX);
+  assert.ok(usage && usage.kind === "products", "the vox billing usage is read");
+  const usedSeconds = (usage.entries as { usedSeconds: number }[]).reduce((n, e) => n + e.usedSeconds, 0);
+  assert.equal(usedSeconds, 300 + 120 + 180, "vox billing minutes: the normal call AND both test sessions");
+  assert.equal(await voxBilling.trialSecondsUsed(VOX), 300 + 120 + 180, "trial gate (signupTrialSecondsUsedById): both counted");
+  assert.equal(await signupTrialSecondsUsed({ id: VOX, trialRestartedAt: null }), 300 + 120 + 180);
+  console.log("ok: end to end — 2 test sessions via calls/end: absent from vox Appels (+ total 1), detail, API v1 transcripts, C's card (last call + reachability); present in vox billing minutes and the trial gate");
 
   await exec(sql`DELETE FROM users`);
   console.log("calls-is-test-db: all passed");
