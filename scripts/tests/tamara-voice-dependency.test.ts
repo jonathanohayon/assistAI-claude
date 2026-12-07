@@ -1,6 +1,6 @@
 // Build-time proof: tamara-voice is installed from the v0.3.0 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
-// NOTHING from it yet. The later "consume" PR updates the source guard below.
+// it only from the files listed in the source guard below (B4: ui-core).
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -56,7 +56,7 @@ assert.equal(lock.packages["node_modules/tamara-voice/node_modules/zod"], undefi
 assert.ok(!lockText.includes("git+ssh"), "no git+ssh anywhere in the lock");
 assert.ok(!/"resolved":\s*"git\+/.test(lockText), "no git-resolved package in the lock");
 
-// ── Source guard: nothing imports tamara-voice yet ──────────────────────
+// ── Source guard: only the listed files import tamara-voice ─────────────
 // Any static import, export-from, dynamic import or require of the bare
 // specifier or a subpath. Comments mentioning the name do not count.
 const IMPORT_RE =
@@ -108,10 +108,18 @@ for (const no of [
   assert.ok(!IMPORT_RE.test(stripComments(no)), `matcher ignores: ${no}`);
 }
 
+// The allowed importers, BY PATH (nothing broader). B4: the vox test
+// microphone reads the mic state machine from "tamara-voice/ui-core" only.
+const ALLOWED_IMPORTERS = ["components/vox/MicTest.tsx", "components/vox/use-mic-test.ts"];
 assert.deepEqual(
   importers(ROOT, ["app", "lib", "components", "i18n"]),
-  [],
-  "no web source imports tamara-voice yet (the consume PR updates this guard)",
+  ALLOWED_IMPORTERS,
+  "only the listed files import tamara-voice (a new importer updates this guard)",
 );
+// …and only from the light entry: "tamara-voice/ui-core".
+for (const f of ALLOWED_IMPORTERS) {
+  const specs = [...stripComments(readFileSync(path.join(ROOT, f), "utf8")).matchAll(/["'](tamara-voice(?:\/[^"']*)?)["']/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(specs)], ["tamara-voice/ui-core"], `${f} imports tamara-voice/ui-core only`);
+}
 
 console.log("ALL TAMARA-VOICE DEPENDENCY TESTS PASSED");

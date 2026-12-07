@@ -3873,4 +3873,86 @@
   .vx-tz__none {
     color: var(--vx-on-surface-muted);
   }
+
+  /* [space: account] */
+  /* ── B4: « Tester au micro » (components/vox/MicTest.tsx; M2 routes it).
+     Tokens only; the meter's 6 px bars, 36 px height and bar heights are
+     layout sizes. Buttons are the kit's (44 px). No breakpoint of its own. */
+  .vx-acct-mic {
+    display: grid;
+    gap: var(--vx-space-3);
+  }
+  .vx-acct-mic__lede,
+  .vx-acct-mic__line {
+    margin: 0;
+    color: var(--vx-on-surface);
+  }
+  .vx-acct-mic__lines {
+    display: grid;
+    gap: var(--vx-space-1);
+    margin: 0;
+    padding-inline-start: var(--vx-space-5);
+    font-size: var(--vx-text-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-acct-mic__stage {
+    display: grid;
+    gap: var(--vx-space-3);
+    justify-items: start;
+  }
+  .vx-acct-mic__line--err {
+    padding: var(--vx-space-2) var(--vx-space-3);
+    color: var(--vx-danger);
+    background: var(--vx-danger-tint);
+    border-inline-start: var(--vx-border-heavy-w) solid var(--vx-danger);
+  }
+  .vx-acct-mic__live {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--vx-space-4);
+    min-height: var(--vx-hit);
+  }
+  .vx-acct-mic__meter {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--vx-space-1);
+    block-size: 36px;
+  }
+  .vx-acct-mic__meter i {
+    inline-size: 6px;
+    block-size: 30%;
+    background: var(--vx-line);
+  }
+  .vx-acct-mic__meter i:nth-child(2) {
+    block-size: 42%;
+  }
+  .vx-acct-mic__meter i:nth-child(3) {
+    block-size: 54%;
+  }
+  .vx-acct-mic__meter i:nth-child(4) {
+    block-size: 66%;
+  }
+  .vx-acct-mic__meter i:nth-child(5) {
+    block-size: 78%;
+  }
+  .vx-acct-mic__meter i:nth-child(6) {
+    block-size: 90%;
+  }
+  .vx-acct-mic__meter i:nth-child(7) {
+    block-size: 100%;
+  }
+  .vx-acct-mic__meter i[data-on] {
+    background: var(--vx-accent);
+  }
+  .vx-acct-mic__timer {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-data-lg);
+    font-variant-numeric: tabular-nums;
+    color: var(--vx-on-surface);
+  }
+  .vx-acct-mic__max {
+    font-size: var(--vx-text-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
 }

@@ -113,6 +113,7 @@ export function classifyFiles(overrides: Overrides = new Map()): Map<string, Spa
   const out = new Map<string, Space>();
   for (const [f, s] of reach) out.set(f, s.size === 2 ? "kit" : [...s][0]);
   for (const f of UNROUTED_KIT) if (!out.has(f)) out.set(f, "kit");
+  for (const f of UNROUTED_ACCOUNT) if (!out.has(f)) out.set(f, "account");
   return out;
 }
 
@@ -123,6 +124,13 @@ export const UNROUTED_KIT: readonly string[] = [
   // J1: the V2 hero stays behind the Hero skin slot (swap back = one line in
   // components/vox/skin/index.ts).
   "components/vox/Hero.tsx",
+];
+
+/** Account components no route renders yet (reviewed list): they count as
+ *  account; the test fails once a route reaches one (the list must then shrink). */
+export const UNROUTED_ACCOUNT: readonly string[] = [
+  // B4: « Tester au micro », on the mock transport; M2 puts it on the agent pages.
+  "components/vox/MicTest.tsx",
 ];
 
 /** Whether any vox route file reaches `file` through runtime imports. */
