@@ -1,7 +1,9 @@
 // VP 07/12, tonight's readiness: the two trial e-mails (sendTrialWarningEmail,
 // sendTrialDeletedEmail), rendered by the REAL send functions with Resend
 // faked in-process (nothing is sent), for vox / reception x checkout open /
-// closed, in fr/en/he:
+// closed, in fr/en/he (VP 07/12, then the five open points: footers follow the
+// closed rule, vox never says « conservé » in either e-mail, ONE « écrivez-nous »
+// per e-mail):
 //   - checkout CLOSED (vox always; reception / leads while PLAN_CHECKOUT is
 //     unset / off / admin): the dashboard's sentence (DashboardBilling.
 //     checkoutClosed) and NO « Activer mon plan → » button, no billing link;
@@ -55,7 +57,20 @@ const REUSED: Record<L, string> = {
   he: "תקופת הניסיון שלכם כבר נוצלה עם הכתובת הזו.",
 };
 // The number is KEPT N days: the reception wording vox must never carry.
-const KEPT = /conservé|is kept|kept for|נשמר/;
+const KEPT = /conservé|is kept|kept for|נשמר למשך/;
+// « Écrivez-nous »: at most ONE per e-mail (VP 07/12), exactly one when closed.
+const WRITE = /écrivez-nous|write to us|כתבו לנו/gi;
+const FACT: Record<L, string> = {
+  fr: "Le numéro de votre agent a été libéré à la fin de l'essai.",
+  en: "Your agent's number was released at the end of the trial.",
+  he: "המספר של הסוכן שלכם שוחרר בסוף תקופת הניסיון.",
+};
+// The footers that promise a self-serve reactivation (open checkout only).
+const REACTIVATE: Record<L, RegExp> = {
+  fr: /Vous pouvez (aussi réactiver|la réactiver)/,
+  en: /You can (also reactivate|reactivate her)/,
+  he: /אפשר (גם להפעיל|להפעיל אותה מחדש)/,
+};
 
 let failures = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -122,12 +137,22 @@ async function main() {
                   assert.ok(!body.includes(cta) && !body.includes("Activer mon plan"), `${tag}: no « ${cta} »`);
                   assert.ok(!/compte\/facturation|dashboard\/billing/.test(body), `${tag}: no billing link`);
                   assert.ok(mail.text.includes(CLOSED[l]) && mail.html.includes(CLOSED[l]), `${tag}: the dashboard's sentence (text + html)`);
+                  assert.doesNotMatch(body, REACTIVATE[l], `${tag}: no « réactiver à tout moment » footer`);
+                  assert.equal(mail.text.match(WRITE)?.length, 1, `${tag} text: exactly one « écrivez-nous »`);
+                  assert.equal(mail.html.match(WRITE)?.length, 1, `${tag} html: exactly one « écrivez-nous »`);
                 } else {
                   assert.ok(mail.html.includes(cta) && mail.html.includes('href="https://aitamara.com/dashboard/billing"'), `${tag}: the button`);
                   assert.ok(!body.includes(CLOSED[l]), `${tag}: no closed sentence`);
+                  assert.match(body, REACTIVATE[l], `${tag}: today's footer`);
+                  assert.ok((mail.text.match(WRITE)?.length ?? 0) <= 1 && (mail.html.match(WRITE)?.length ?? 0) <= 1, `${tag}: at most one « écrivez-nous »`);
                 }
-                if (name === "paused" && released) assert.ok(mail.text.includes(RELEASED[l]) && mail.html.includes(RELEASED[l]), `${tag}: B4`);
-                if (name === "paused" && !released) assert.ok(!body.includes(RELEASED[l]), `${tag}: B4 only when released`);
+                // B4: open → the VP's sentence; closed → its fact (the closed sentence says « écrivez-nous »).
+                if (name === "paused" && released) {
+                  assert.ok(mail.text.includes(FACT[l]) && mail.html.includes(FACT[l]), `${tag}: B4's fact`);
+                  assert.equal(body.includes(RELEASED[l]), !closed, `${tag}: B4's full sentence only while open`);
+                }
+                if (name === "paused" && !released) assert.ok(!body.includes(FACT[l]), `${tag}: B4 only when released`);
+                if (site === "vox") assert.doesNotMatch(body, KEPT, `${tag}: vox never says the number is kept`);
               }
               if (site === "vox") {
                 assert.doesNotMatch(`${warning.text}\n${warning.html}`, KEPT, `${l} vox warning: never « conservé »`);

@@ -150,7 +150,7 @@ async function main() {
     // (VP 07/12): checkout always closed, the number released at the pause.
     if (i % 11 === 1 || i % 11 === 2) {
       assert.ok(!got.includes("Activer mon plan") && !got.includes("Activate my plan"), `vox #${i}: no Activate button`);
-      if (i % 11 === 1) assert.doesNotMatch(got, /conservé|is kept|kept for/, `vox #${i}: the warning never says the number is « kept »`);
+      assert.doesNotMatch(got, /conservé|is kept|kept for|נשמר למשך/, `vox #${i}: the number is never « kept » (warning and paused)`);
       continue;
     }
     // The vox account paths (lib/site-paths.ts) map back to reception's:

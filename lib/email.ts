@@ -394,8 +394,9 @@ export async function sendTrialWarningEmail(
     `${t("textBullet", copy)}\n` +
     `  • ${closedLine ?? t("actionLineText")}\n` +
     `  • ${phoneLineText}\n\n` +
-    (closedLine ? "" : `${billingUrl}\n\n`) +
-    `${t("footerText")}\n\n` +
+    // Closed: no « réactiver… depuis votre tableau de bord » footer; the
+    // closed sentence above is the e-mail's ONE « écrivez-nous » (VP 07/12).
+    (closedLine ? "" : `${billingUrl}\n\n${t("footerText")}\n\n`) +
     t("signature");
 
   const html = `
@@ -414,10 +415,10 @@ export async function sendTrialWarningEmail(
         <a href="${billingUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
         </a>
-      </p>`}
+      </p>
       <p style="font-size:12px;line-height:1.6;margin:24px 0 0;color:#888;">
         ${t("footerHtml")}
-      </p>
+      </p>`}
     </div>
   `;
 
@@ -457,21 +458,32 @@ export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ 
   // numberReleasedLine (VP 07/12): « …libéré à la fin de l'essai. Écrivez-nous pour poursuivre. »
   // The "nouveau numéro… quand vous activerez" wording returns with PLAN_CHECKOUT
   // (listed in the activate guard's CHECKOUT-ONLY NOTES, scripts/tests/vox-help.test.ts).
-  const numberLine = opts.numberReleasedAtPause === true ? t("numberReleasedLine") : null;
-  const billingUrl = `${siteBaseUrl(opts.site)}${accountBillingPath(opts.site, locale)}`;
-  const subject = t("subject");
-  const phoneLine = opts.phoneNumber
-    ? t("phoneLineWithPhone", { ...TRIAL_END_COPY_VALUES, phone: ltrIsolate(opts.phoneNumber) })
-    : (numberLine ?? t("phoneLineGeneric", TRIAL_END_COPY_VALUES));
-  const extraLine = opts.phoneNumber ? numberLine : null;
   // VP 07/12: checkout closed → the dashboard's sentence, no « Activer mon plan → ».
   const closedLine = trialEmailCheckoutOpen(opts.site) ? null : await checkoutClosedLine(locale, opts.site);
+  // ONE « écrivez-nous » per e-mail (VP 07/12): with checkout closed, the
+  // closed sentence carries it, so the released line is its fact alone
+  // (numberReleasedFact); open, numberReleasedLine carries it.
+  const numberLine = opts.numberReleasedAtPause === true ? t(closedLine ? "numberReleasedFact" : "numberReleasedLine") : null;
+  const billingUrl = `${siteBaseUrl(opts.site)}${accountBillingPath(opts.site, locale)}`;
+  const subject = t("subject");
+  // VP 07/12: vox never says « votre numéro est conservé N jours » (its agent
+  // number is released at the pause): the released line, else the settings
+  // line alone. Reception unchanged.
+  const vox = opts.site === "vox";
+  const phoneLine = vox
+    ? (numberLine ?? t("settingsKeptLine"))
+    : opts.phoneNumber
+      ? t("phoneLineWithPhone", { ...TRIAL_END_COPY_VALUES, phone: ltrIsolate(opts.phoneNumber) })
+      : (numberLine ?? t("phoneLineGeneric", TRIAL_END_COPY_VALUES));
+  const extraLine = !vox && opts.phoneNumber ? numberLine : null;
+  // Closed: the footer drops « Vous pouvez la réactiver à tout moment » (footerClosed).
+  const footer = closedLine ? t("footerClosed") : t("footer");
   const text =
     `${t("introText")}\n\n` +
     `${phoneLine}\n\n` +
     (extraLine ? `${extraLine}\n\n` : "") +
     (closedLine ? `${closedLine}\n\n` : `${t("actionLine")}\n` + `${billingUrl}\n\n`) +
-    `${t("footer")}\n\n` +
+    `${footer}\n\n` +
     t("signature");
   const html = `
     <div dir="${dirFor(locale)}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#1a1a1a;">
@@ -494,7 +506,7 @@ export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ 
         </a>
       </p>`}
       <p style="font-size:12px;line-height:1.6;margin:24px 0 0;color:#888;">
-        ${t("footer")}
+        ${footer}
       </p>
     </div>
   `;

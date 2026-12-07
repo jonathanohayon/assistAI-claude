@@ -2099,6 +2099,9 @@
       "phoneLineWithPhone": "Your settings and data stay. Your number {phone} is kept for {retentionDays, plural, one {# day} other {# days}}: after that, it is released, but your account stays.",
       "phoneLineGeneric": "Your settings and data stay. Your number is kept for {retentionDays, plural, one {# day} other {# days}}: after that, it is released, but your account stays.",
       "numberReleasedLine": "Your agent's number was released at the end of the trial. Write to us to continue.",
+      "numberReleasedFact": "Your agent's number was released at the end of the trial.",
+      "settingsKeptLine": "Your settings and data stay.",
+      "footerClosed": "Thanks for trying Tamara.",
       "signature": "— The {brand} team"
     },
     "welcome": {
