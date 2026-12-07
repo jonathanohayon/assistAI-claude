@@ -44,6 +44,11 @@ export interface CallEndInput {
   turnMetrics: StoredTurnMetrics | null;
   /** The worker's p50 / max differed from the recomputed ones (numbers only), else null. */
   turnMetricsMismatch: TurnMetricsMismatch | null;
+  /**
+   * Optional: a TEST session (lib/calls/is-test.ts). Strict: only the boolean
+   * `true` marks it; absent, false or any other value = a real call (false).
+   */
+  isTest: boolean;
 }
 
 export function parseCallEndBody(raw: unknown): CallEndInput {
@@ -66,6 +71,7 @@ export function parseCallEndBody(raw: unknown): CallEndInput {
     clientAgentReached: typeof b.clientAgentReached === "boolean" ? b.clientAgentReached : null,
     connectorRoute: b.connectorRoute,
     ...turnMetricsOf(b),
+    isTest: b.isTest === true,
   };
 }
 
@@ -97,4 +103,14 @@ export function callInsertValues(input: CallEndInput, userId: string, callId: st
     // default (the inserted values are then exactly today's).
     ...(input.turnMetrics !== null ? { turnMetrics: input.turnMetrics } : {}),
   };
+}
+
+/**
+ * Values of the calls row of a TEST session (isTest): the real call's values
+ * (duration, engine, product, connector reach, turn metrics) with
+ * is_test = true and an EMPTY transcript (none is ever written for a test;
+ * the summary is already ''). Real calls use callInsertValues, unchanged.
+ */
+export function testCallInsertValues(input: CallEndInput, userId: string, callId: string | null) {
+  return { ...callInsertValues(input, userId, callId), transcript: [], isTest: true as const };
 }

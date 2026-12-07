@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
+import { realCallCountSql, realCallOnly } from "@/lib/calls/is-test";
 import { calls, campaignCalls, paymentOrders, users } from "@/lib/db/schema";
 import { currencyForLocale } from "@/lib/hyp";
 import { coveragesOf } from "@/lib/order-create";
@@ -98,8 +99,10 @@ export async function GET(req: NextRequest) {
   // ─ Usage : minutes consommées sur la période (entrants + sortants) ─
   const [inboundAgg] = await db
     .select({
+      // Minutes: every row, test sessions included; the count: real calls
+      // only (lib/calls/is-test.ts).
       seconds: sql<number>`coalesce(sum(${calls.durationSeconds}), 0)::int`,
-      count: sql<number>`count(*)::int`,
+      count: realCallCountSql(),
     })
     .from(calls)
     .where(
@@ -140,6 +143,7 @@ export async function GET(req: NextRequest) {
         eq(calls.userId, userId),
         gte(calls.createdAt, window.start),
         lte(calls.createdAt, window.end),
+        realCallOnly(),
       ),
     )
     .groupBy(sql`1`);
