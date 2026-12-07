@@ -7,6 +7,9 @@
 // web keeps serving these legacy fields; they must stay byte-identical.
 
 import { VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
+import { ADMIN_STYLE_MAX } from "tamara-voice/engine";
+
+import { reportVoiceContractFallback, voiceModule, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { PACE_SPEED } from "@/lib/voice/public";
 import { DEFAULT_VOICE_PROFILE, type VoiceProfile } from "@/lib/voice-profile";
@@ -29,6 +32,22 @@ export interface EngineContext {
    * would apply it twice once it is served. Default true.
    */
   applyStyle?: boolean;
+  /**
+   * The STORED voice read as v2 (lib/voice/read.ts readStoredVoice) when the
+   * served `v` comes from one; null / absent = today's computation exactly.
+   * Only its style and language are applied here (VP decision (a): the web
+   * applies v2, the worker applies nothing of it).
+   */
+  stored?: VoiceV2 | null;
+  /** The row `stored` was read from (the fallback event's once-a-day identity). */
+  storedRow?: StoredVoiceRow;
+  /**
+   * The call's language rules already in the prompt: the effective
+   * primaryLanguage and the persona's spoken languages. The v2 language
+   * sentence is emitted only when it can't contradict them
+   * (languageSentenceForCall). Absent = no language sentence.
+   */
+  callLanguage?: { primary: string; spoken: readonly string[] };
 }
 
 /** Base speed × style factor, rounded like the stored speeds (3 decimals). */
@@ -44,7 +63,98 @@ function styledSpeed(base: number, factor: number): number {
   return factor === 1 ? base : Math.round(base * factor * 1000) / 1000;
 }
 
+/**
+ * The served speaking-style line: the style text, then the language
+ * sentence, then the ADMIN's own speakingStyle free text (VP: in that order,
+ * inside speakingStyle). The admin's text is cut at tamara-voice's ADMIN_STYLE_MAX
+ * characters; the module's sentences are NEVER cut. No style and no language
+ * text → the admin's text verbatim (byte-identical to today). The ONE place
+ * the placement lives.
+ */
+export function servedStyleLine(styleText: string, languageSentence: string, adminSpeakingStyle: string): string {
+  const ours = [styleText, languageSentence].filter(Boolean);
+  return ours.length
+    ? [...ours, adminSpeakingStyle.trim().slice(0, ADMIN_STYLE_MAX).trim()].filter(Boolean).join(" ")
+    : adminSpeakingStyle;
+}
+
+/**
+ * The v2 language sentence, only when it says what the prompt already says.
+ * ONE source: the stored preferred language must BE the call's effective
+ * primaryLanguage (lib/persona/languages.ts inboundLanguageDirective names it
+ * as the greeting language); a different one is never emitted (the prompt
+ * keeps primaryLanguage's rules). Never with a spoken-languages list (that
+ * block says "otherwise answer in <primary>", the sentence says "switch to the
+ * caller's language"), never under the admin's languageLock (tamara-voice:
+ * "" — the lock line is the only rule). No call language known → "".
+ */
+export function languageSentenceForCall(stored: VoiceV2, call: EngineContext["callLanguage"]): string {
+  if (!call) return "";
+  const preferred = stored.language?.preferred;
+  if (!preferred || preferred !== call.primary) return "";
+  if (call.spoken.some((l) => l !== call.primary)) return "";
+  return voiceModule.languageInstructions(stored);
+}
+
+/** Thrown when the stored voice is not the one being served (a caller bug): today's computation then. */
+class StoredMismatch extends Error {}
+
+function v2EngineSettings(v: Voice, stored: VoiceV2, ctx: EngineContext): EngineSettings {
+  const a = v.advanced;
+  const provider: RealtimeProvider = v.engine === "auto" ? "openai" : v.engine;
+  // The served voice must be the stored one's v1 view on everything the style reads.
+  const view = voiceModule.toVoiceV1(stored);
+  if (
+    view.style !== v.style ||
+    view.pace !== v.pace ||
+    view.languageLock !== v.languageLock ||
+    view.advanced.speakingStyle !== a.speakingStyle ||
+    view.advanced.speed !== a.speed
+  ) {
+    throw new StoredMismatch();
+  }
+  // ONE speed form (tamara-voice callStyle): a kept v1 pace keeps today's
+  // pace words / factor; an edited speed slider serves pace "normal" with the
+  // speed in the instruction (gemini / xai) or the factor (openai).
+  const cs = voiceModule.callStyle(stored, provider);
+  if (cs.version === 0) throw new StoredMismatch();
+  const pace = cs.pace;
+  // The end-pace fold, exactly as today (v1EngineSettings).
+  const folded = isEndPace(pace);
+  const paceWords = folded && provider !== "openai" ? END_PACE_WORDS[pace as EndPace] : "";
+  const styleLine = servedStyleLine(cs.instruction, languageSentenceForCall(stored, ctx.callLanguage), a.speakingStyle);
+  const speakingStyle = paceWords ? [paceWords, styleLine.trim()].filter(Boolean).join(" ") : styleLine;
+  const baseSpeed = styledSpeed(a.speed ?? 1, cs.speedFactor);
+  const today = v1EngineSettings(v, { ...ctx, stored: null });
+  return {
+    ...today,
+    speed: folded && provider === "openai" ? styledSpeed(baseSpeed, PACE_SPEED[pace]) : baseSpeed,
+    voiceProfile: { ...today.voiceProfile, pace: folded ? "normal" : pace, speakingStyle },
+  };
+}
+
+/**
+ * `voice` → the engine settings. With a stored v2 voice (ctx.stored) and the
+ * style applied, the style and language come from tamara-voice; FAIL SOFT:
+ * any throw → today's computation + one voice_contract_fallback event.
+ */
 export function toEngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
+  if (ctx.applyStyle === false || !ctx.stored) return v1EngineSettings(v, ctx);
+  try {
+    return v2EngineSettings(v, ctx.stored, ctx);
+  } catch (e) {
+    reportVoiceContractFallback({
+      reason: e instanceof StoredMismatch ? "stored_mismatch" : "module_threw",
+      version: typeof ctx.stored.version === "number" ? ctx.stored.version : null,
+      where: "engine_settings",
+      ...(ctx.storedRow ? { row: ctx.storedRow } : {}),
+    });
+    return v1EngineSettings(v, ctx);
+  }
+}
+
+/** Today's computation (v1), verbatim. */
+function v1EngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
   const a = v.advanced;
   const provider: RealtimeProvider = v.engine === "auto" ? "openai" : v.engine;
   // Style preset (V6). "warm" is empty on every engine = today, unchanged.

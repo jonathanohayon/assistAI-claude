@@ -108,15 +108,27 @@ for (const no of [
   assert.ok(!IMPORT_RE.test(stripComments(no)), `matcher ignores: ${no}`);
 }
 
-// The web sources allowed to import it, BY PATH (each consume PR adds its own).
-const ALLOWED_IMPORTERS = [
-  // B3: the vox microphone test's profile (the token route + the call config's voiceTest).
-  "lib/live-test/voice-test-profile.ts",
-];
-assert.deepEqual(
-  importers(ROOT, ["app", "lib", "components", "i18n"]),
-  ALLOWED_IMPORTERS,
-  "only the listed web sources import tamara-voice (a consume PR adds its files here by path)",
-);
+// The web's importers, EXPLICIT: a new importer must be added here consciously.
+// #582 (the v2 reader): lib/voice/read.ts (the stored-voice reader) and
+// lib/voice/engine.ts (the style / language applier), both server-side.
+// #581 (B3): lib/live-test/voice-test-profile.ts (the vox microphone test's
+// profile: the token route + the call config's voiceTest), server-side.
+const ALLOWED_IMPORTERS = ["lib/live-test/voice-test-profile.ts", "lib/voice/engine.ts", "lib/voice/read.ts"];
+const found = importers(ROOT, ["app", "lib", "components", "i18n"]);
+assert.deepEqual(found, ALLOWED_IMPORTERS, "the web imports tamara-voice from exactly the listed files");
+// A client component never imports a server entry (the root, /catalogue, /engine name engine voices).
+const SERVER_ENTRY_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']tamara-voice(?:\/(?:catalogue|engine))?["']/;
+for (const f of found) {
+  const src = stripComments(readFileSync(path.join(ROOT, f), "utf8"));
+  assert.ok(!/^\s*["']use client["']/.test(src), `${f}: a tamara-voice importer is never a client component`);
+}
+assert.ok(SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/engine";`) && !SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/public";`), "server-entry matcher");
+// Tree-wide: no client component imports a server entry (ui-core / public stay allowed for them).
+for (const d of ["app", "lib", "components"]) {
+  for (const f of walk(path.join(ROOT, d), [])) {
+    const src = stripComments(readFileSync(f, "utf8"));
+    if (/^\s*["']use client["']/.test(src)) assert.ok(!SERVER_ENTRY_RE.test(src), `${path.relative(ROOT, f)}: a client component imports a tamara-voice server entry`);
+  }
+}
 
 console.log("ALL TAMARA-VOICE DEPENDENCY TESTS PASSED");
