@@ -1147,6 +1147,42 @@
       "zone": {
         "shown": "Heures affichées :",
         "datesShown": "Dates affichées :"
+      },
+      "voiceStyle": {
+        "title": "Voix et style",
+        "voice": "Voix",
+        "speed": "Débit",
+        "speedLow": "posé",
+        "speedHigh": "rapide",
+        "warmth": "Chaleur",
+        "warmthLow": "neutre",
+        "warmthHigh": "chaleureuse",
+        "emotion": "Expressivité",
+        "emotionLow": "sobre",
+        "emotionHigh": "expressive",
+        "default": "par défaut",
+        "stop": "{label} : {n} sur {total}",
+        "stopDefault": "{label} : par défaut",
+        "inTest": "en test",
+        "inTestHint": "Visible par les administrateurs uniquement, pas encore proposé aux clients.",
+        "languageLabel": "Langue de l'appel",
+        "languageText": "Langue de l'appel : {language}",
+        "languages": {
+          "fr": "Français",
+          "en": "Anglais",
+          "he": "Hébreu"
+        },
+        "unsaved": "Modifications non enregistrées",
+        "saving": "Enregistrement…",
+        "saved": "Voix et style enregistrés. Ils s'appliquent dès le prochain appel.",
+        "errors": {
+          "stale": "Ces réglages viennent d'être modifiés ailleurs. Les valeurs enregistrées sont affichées ; vos modifications sont à refaire.",
+          "changed": "Les réglages disponibles ont changé. Les valeurs enregistrées sont affichées ; vos modifications sont à refaire.",
+          "invalid": "Ces réglages n'ont pas pu être enregistrés. Vérifiez-les, puis réessayez.",
+          "notFound": "Cet agent est introuvable. Revenez à la liste de vos agents.",
+          "rateLimited": "Trop de modifications d'affilée. Réessayez dans quelques minutes.",
+          "failed": "L'enregistrement n'a pas abouti. Réessayez dans un instant."
+        }
       }
     },
     "testResult": {

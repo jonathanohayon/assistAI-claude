@@ -11,6 +11,7 @@ import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { voxTrialReused } from "@/components/vox/trial-reused";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
+import { VoiceStyleBlock } from "@/components/vox/VoiceStyleBlock";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
@@ -117,14 +118,21 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
 export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, access, userId, timeZone } = await loadVoxAccount(l, deps);
+  const { view, access, userId, timeZone, isAdmin } = await loadVoxAccount(l, deps);
   const agent = view.agents.find((a) => a.id === id);
   if (!agent) notFound();
   // B7 + #483, read on the server: the saved address and this agent's voice choice.
-  const [detail, choice] = await Promise.all([
+  // « Voix et style »: the connector's voice view (a real connector only; a legacy card has none).
+  const viewer = isAdmin ? "admin" : "tenant";
+  const [detail, choice, voiceView] = await Promise.all([
     deps.loadDetail ? deps.loadDetail(userId, agent.id) : null,
     deps.loadVoiceChoice ? deps.loadVoiceChoice(userId, agent.derived ? null : agent.id) : null,
+    deps.loadVoiceView && !agent.derived ? deps.loadVoiceView(userId, agent.id, viewer).catch(() => null) : null,
   ]);
+  const voiceChoice = voxVoiceChoiceView(choice);
+  // The block owns the voice when it shows (one voice picker per page); otherwise the editor keeps its row.
+  const block = voiceView && voiceView.profile ? voiceView : null;
+  const canWrite = access.write && !(agent.derived && !agent.enabled);
   return (
     <>
       <div className="vx-wrap vx-account__back">
@@ -140,7 +148,8 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l, timeZone) : null}
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
-          voiceChoice={voxVoiceChoiceView(choice)}
+          voiceChoice={block ? null : voiceChoice}
+          voiceStyle={block ? <VoiceStyleBlock connectorId={agent.id} viewer={viewer} view={block} voiceChoice={voiceChoice} write={canWrite} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}
         {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}

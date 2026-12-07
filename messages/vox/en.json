@@ -1147,6 +1147,42 @@
       "zone": {
         "shown": "Times shown in:",
         "datesShown": "Dates shown in:"
+      },
+      "voiceStyle": {
+        "title": "Voice and style",
+        "voice": "Voice",
+        "speed": "Pace",
+        "speedLow": "steady",
+        "speedHigh": "brisk",
+        "warmth": "Warmth",
+        "warmthLow": "neutral",
+        "warmthHigh": "warm",
+        "emotion": "Expressiveness",
+        "emotionLow": "restrained",
+        "emotionHigh": "expressive",
+        "default": "default",
+        "stop": "{label}: {n} of {total}",
+        "stopDefault": "{label}: default",
+        "inTest": "in test",
+        "inTestHint": "Visible to admins only, not offered to customers yet.",
+        "languageLabel": "Call language",
+        "languageText": "Call language: {language}",
+        "languages": {
+          "fr": "French",
+          "en": "English",
+          "he": "Hebrew"
+        },
+        "unsaved": "Unsaved changes",
+        "saving": "Saving…",
+        "saved": "Voice and style saved. They apply from the next call.",
+        "errors": {
+          "stale": "These settings were just changed elsewhere. The saved values are shown; your changes need to be made again.",
+          "changed": "The available settings changed. The saved values are shown; your changes need to be made again.",
+          "invalid": "These settings couldn't be saved. Check them, then try again.",
+          "notFound": "This agent can't be found. Go back to your agents.",
+          "rateLimited": "Too many changes in a row. Try again in a few minutes.",
+          "failed": "Saving didn't go through. Try again in a moment."
+        }
       }
     },
     "testResult": {

@@ -1,0 +1,136 @@
+// « Voix et style » (voice module, mount): the browser side of the save, pure
+// over an injected fetch so the unit suite drives every branch
+// (scripts/tests/vox-voice-style-block.test.ts).
+//
+// The ONE route (tamaraVlad's): `/api/vox/connectors/${id}/voice`
+//   PATCH { profile, engine, ifMatch } → 200 a NEW view (loadConnectorVoiceView's shape)
+//     400 { error: "invalid_body" | "invalid_profile" } · 401 · 403 (verified-e-mail gate)
+//     404 (empty) · 409 { error, view } (engine_changed | stale | engine_unresolved;
+//     `view` = the saved state) · 429 { error: "rate_limited" } · 503 { error: "unavailable" }
+//   GET → 200 the view (the 409 fallback when its `view` is missing or malformed).
+// Nothing is written on a non-200. A raw body never reaches the screen: every
+// answer maps to a sentence KEY (Vox.account.voiceStyle.errors.* or an
+// existing vox sentence for 401 / 403).
+import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
+
+import type { VoiceSaveBody } from "./voice-style-draft";
+
+/** The save / read route of one connector's voice (one constant: the route's owner names it). */
+export const VOX_VOICE_SAVE_PATH = (connectorId: string) => `/api/vox/connectors/${encodeURIComponent(connectorId)}/voice`;
+
+/** The body cap the route enforces (4 KB): a larger body is never sent. */
+export const VOICE_SAVE_MAX_BYTES = 4096;
+
+export type VoxFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** A status + its parsed JSON (null = no / unreadable JSON). */
+export type VoiceAnswer = { status: number; body: unknown };
+
+/** The injectable I/O: the block's tests pass fakes, the page the real fetch. */
+export type VoiceStyleIO = {
+  saveVoice: (connectorId: string, body: VoiceSaveBody) => Promise<VoiceAnswer>;
+  fetchVoiceView: (connectorId: string) => Promise<VoiceAnswer>;
+};
+
+async function readJson(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export function voiceStyleIO(fetchImpl: VoxFetch = (i, init) => fetch(i, init)): VoiceStyleIO {
+  return {
+    saveVoice: async (connectorId, body) => {
+      const res = await fetchImpl(VOX_VOICE_SAVE_PATH(connectorId), {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await readJson(res) };
+    },
+    fetchVoiceView: async (connectorId) => {
+      const res = await fetchImpl(VOX_VOICE_SAVE_PATH(connectorId), { method: "GET", credentials: "same-origin", cache: "no-store" });
+      return { status: res.status, body: await readJson(res) };
+    },
+  };
+}
+
+const ENGINES = ["openai", "gemini", "xai"];
+const STYLE_KEYS = ["speed", "warmth", "emotion"];
+const LANGS = ["fr", "en", "he", "es", "ar", "ru"];
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** The view's shape, checked field by field (a 200 or a 409's `view` that fails it is not rendered). */
+export function isVoiceView(v: unknown): v is ConnectorVoiceView {
+  if (!isObj(v) || typeof v.ifMatch !== "string" || !v.ifMatch) return false;
+  if (!(v.engine === null || ENGINES.includes(v.engine as string))) return false;
+  const p = v.profile;
+  if (p !== null && !(isObj(p) && typeof p.voiceId === "string" && typeof p.engine === "string" && (p.model === null || typeof p.model === "string"))) return false;
+  const d = v.display;
+  if (!isObj(d) || !Array.isArray(d.controls) || !Array.isArray(d.languages)) return false;
+  const stopOk = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 4;
+  for (const c of d.controls) {
+    if (!isObj(c) || !STYLE_KEYS.includes(c.key as string) || typeof c.inTest !== "boolean" || !stopOk(c.stop) || typeof c.isDefault !== "boolean" || typeof c.fromPreset !== "boolean") return false;
+  }
+  for (const l of d.languages) if (!isObj(l) || !LANGS.includes(l.code as string) || typeof l.isDefault !== "boolean") return false;
+  return true;
+}
+
+/** The sentence keys of the block's own errors (Vox.account.voiceStyle.errors.*). */
+export type VoiceStyleError = "stale" | "changed" | "invalid" | "notFound" | "rateLimited" | "failed";
+/** A sentence: the block's own error, or an existing vox sentence for 401 / 403. */
+export type VoiceStyleSentence = { kind: "error"; key: VoiceStyleError } | { kind: "signedOut" } | { kind: "forbidden" };
+
+export type VoiceSaveOutcome =
+  | { kind: "saved"; view: ConnectorVoiceView }
+  /** A refused save: its sentence, and (409) the SAVED view to render in place, or null. */
+  | { kind: "refused"; sentence: VoiceStyleSentence; view: ConnectorVoiceView | null };
+
+const KNOWN_409: Record<string, VoiceStyleError> = { stale: "stale", engine_changed: "changed", engine_unresolved: "changed" };
+
+const err = (key: VoiceStyleError): VoiceStyleSentence => ({ kind: "error", key });
+
+/**
+ * One save, start to end: the PATCH, then (a 409 whose `view` is missing or
+ * malformed, with a known code) ONE GET for the saved view. Never throws.
+ */
+export async function runVoiceSave(io: VoiceStyleIO, connectorId: string, body: VoiceSaveBody): Promise<VoiceSaveOutcome> {
+  if (new TextEncoder().encode(JSON.stringify(body)).length > VOICE_SAVE_MAX_BYTES) return { kind: "refused", sentence: err("invalid"), view: null };
+  let a: VoiceAnswer;
+  try {
+    a = await io.saveVoice(connectorId, body);
+  } catch {
+    return { kind: "refused", sentence: err("failed"), view: null };
+  }
+  const code = isObj(a.body) && typeof a.body.error === "string" ? a.body.error : null;
+  if (a.status === 200) return isVoiceView(a.body) ? { kind: "saved", view: a.body } : { kind: "refused", sentence: err("failed"), view: null };
+  if (a.status === 409) {
+    const known = code !== null && Object.prototype.hasOwnProperty.call(KNOWN_409, code) ? KNOWN_409[code] : null;
+    const view = isObj(a.body) && isVoiceView(a.body.view) ? a.body.view : null;
+    if (view) return { kind: "refused", sentence: err(known ?? "changed"), view };
+    if (!known) return { kind: "refused", sentence: err("failed"), view: null };
+    try {
+      const g = await io.fetchVoiceView(connectorId);
+      if (g.status === 200 && isVoiceView(g.body)) return { kind: "refused", sentence: err(known), view: g.body };
+    } catch {
+      // falls through: no saved view to show
+    }
+    return { kind: "refused", sentence: err("failed"), view: null };
+  }
+  if (a.status === 400) return { kind: "refused", sentence: err("invalid"), view: null };
+  if (a.status === 401) return { kind: "refused", sentence: { kind: "signedOut" }, view: null };
+  if (a.status === 403) return { kind: "refused", sentence: { kind: "forbidden" }, view: null };
+  if (a.status === 404) return { kind: "refused", sentence: err("notFound"), view: null };
+  if (a.status === 429) return { kind: "refused", sentence: err("rateLimited"), view: null };
+  return { kind: "refused", sentence: err("failed"), view: null };
+}
+
+/** The message key (under Vox) of a sentence: 401 / 403 reuse the existing vox sentences. */
+export function sentenceKey(s: VoiceStyleSentence): string {
+  if (s.kind === "signedOut") return "account.settings.timeZone.errors.signed_out";
+  if (s.kind === "forbidden") return "account.agent.refused.generic";
+  return `account.voiceStyle.errors.${s.key}`;
+}
