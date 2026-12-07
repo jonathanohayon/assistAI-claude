@@ -20,6 +20,14 @@
 //     refused; a hidden stored stop is kept byte-for-byte.
 //   - the result must read back as a v1-compatible voice (the call path's
 //     contract), else refused.
+//   - FIRST, a chosen voice is RESOLVED exactly as the connector PATCH does
+//     (lib/connectors/write.ts voiceToStore: planVoiceWrite → resolveVoiceChoice
+//     → pinEngineVoice, on the edit's engine): the screen sends OUR catalogue
+//     id (e.g. "voice-302"); the voice id becomes its OpenAI equivalent and
+//     advanced.voiceOverrides[engine] the engine's own voice (Gemini / Grok).
+//     The overrides are written onto the SAVED voice (server-side, never from
+//     the body), then the tenant edit runs with the resolved voice id. An id
+//     neither ours nor in the OpenAI table → refused by the contract.
 //
 // tamara-voice is loaded with a dynamic import on purpose (as the microphone
 // test's): a caller on the CALL path must lose only the edit, never the call,
@@ -28,8 +36,11 @@
 import type { VoiceV2 } from "tamara-voice";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
 
-import type { RealtimeProvider } from "@/lib/realtime-provider";
+import { connectorEngine, pinEngineVoice } from "@/lib/connectors/voice-engine";
+import { REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
+import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
+import { planVoiceWrite } from "@/lib/voice/store";
 
 const voiceModule = () => import("tamara-voice");
 const uiCoreModule = () => import("tamara-voice/ui-core/voice-style");
@@ -42,6 +53,40 @@ export type ConnectorVoiceEdit = {
   /** The accepted tenant keys only (a JSON copy of the profile's). */
   tenantKeys: Record<string, unknown>;
 };
+
+/**
+ * The voice-choice resolution of the connector PATCH, applied to a tenant
+ * profile: `{ saved, profile }` with the engine's override written onto the
+ * saved voice and the profile's voiceId resolved; unchanged without a
+ * voiceId; null = refused (unreadable saved voice, invalid choice).
+ */
+export async function resolveProfileVoice(
+  saved: unknown,
+  profile: Record<string, unknown>,
+  resolvedEngine: RealtimeProvider,
+  viewer: StyleViewer,
+): Promise<{ saved: unknown; profile: Record<string, unknown> } | null> {
+  if (typeof profile.voiceId !== "string") return { saved, profile };
+  const { parseVoiceV2, toVoiceV1 } = await voiceModule();
+  const stored = parseVoiceV2(saved);
+  if (!stored.ok) return null;
+  const base = parseVoice(toVoiceV1(stored.value));
+  if (!base.ok) return null;
+  // The edit's engine: the profile's, else the saved one's; "auto" = the calls' engine.
+  const named = typeof profile.engine === "string" ? profile.engine : stored.value.engine;
+  if (named !== "auto" && !(REALTIME_PROVIDERS as readonly string[]).includes(named)) return null;
+  const patch = { voiceId: profile.voiceId };
+  const plan = planVoiceWrite(base.value, patch, viewer === "admin");
+  if (!plan.ok) return null;
+  const engine = connectorEngine({ ...plan.voice, engine: named as Voice["engine"] }, resolvedEngine);
+  const next = pinEngineVoice(resolveVoiceChoice(base.value, plan.voice, patch, engine), engine);
+  const overrides = next.advanced.voiceOverrides;
+  const same = JSON.stringify(overrides) === JSON.stringify(stored.value.advanced.voiceOverrides);
+  return {
+    saved: same ? saved : { ...stored.value, advanced: { ...stored.value.advanced, voiceOverrides: overrides } },
+    profile: { ...profile, voiceId: next.voiceId },
+  };
+}
 
 export type ConnectorVoiceEditResult = { ok: true; value: ConnectorVoiceEdit } | { ok: false };
 
@@ -64,6 +109,11 @@ export async function applyConnectorVoiceEdit(
   try {
     const { applyTenantVoiceEdit, toVoiceV1, TENANT_VOICE_KEYS } = await voiceModule();
     const { styleControls } = await uiCoreModule();
+    const original = profile as Record<string, unknown>;
+    const resolved = await resolveProfileVoice(saved, original, resolvedEngine, viewer);
+    if (!resolved) return { ok: false };
+    saved = resolved.saved;
+    profile = resolved.profile;
     // The edit's engine: the one the result names, "auto" = the calls' engine.
     const draft = applyTenantVoiceEdit(saved, profile);
     if (!draft.ok) return { ok: false };
@@ -74,7 +124,8 @@ export async function applyConnectorVoiceEdit(
     const v1 = parseVoice(toVoiceV1(r.value));
     if (!v1.ok) return { ok: false };
     const tenantKeys: Record<string, unknown> = {};
-    const p = profile as Record<string, unknown>;
+    // The tenant keys AS SENT (our catalogue id, not the resolved name).
+    const p = original;
     for (const k of TENANT_VOICE_KEYS) {
       if (k in p && p[k] !== undefined) tenantKeys[k] = JSON.parse(JSON.stringify(p[k]));
     }

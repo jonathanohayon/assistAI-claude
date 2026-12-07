@@ -2,10 +2,11 @@
 // (lib/voice/connector-voice-save.ts), the database part only: the session
 // is read by the route (auth), so tests reuse these with their own session.
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
+import { liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
 import { db } from "@/lib/db";
-import { agentConfigs, connectors, users } from "@/lib/db/schema";
+import { agentConfigs, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import type { ConnectorVoiceDeps } from "@/lib/voice/connector-voice-save";
@@ -18,15 +19,8 @@ type Rows = unknown[] | { rows: unknown[] };
 const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
 
 export const connectorVoiceDbDeps: ConnectorVoiceDeps = {
-  connector: async (userId, connectorId) => {
-    // Switched-off rows included (a save on an off agent is allowed); deleted ones never.
-    const [row] = await db
-      .select({ voiceConfig: connectors.voiceConfig })
-      .from(connectors)
-      .where(and(eq(connectors.id, connectorId), eq(connectors.userId, userId), isNull(connectors.deletedAt)))
-      .limit(1);
-    return row ?? null;
-  },
+  // Switched-off rows included (a save on an off agent is allowed); deleted ones never.
+  connector: (userId, connectorId) => liveConnectorVoiceConfig(userId, connectorId),
   view: (userId, connectorId, viewer, opened) => loadConnectorVoiceView(userId, connectorId, viewer, { ...connectorVoiceViewDeps, opened: () => opened }),
   accountVoice: async (userId) => {
     const [cfg] = await db

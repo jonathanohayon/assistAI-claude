@@ -24,7 +24,10 @@
 //      WITH its own voice does not move, the agent WITHOUT one follows;
 //   7. a switched-OFF agent saves (200); switched ON, its next call speaks
 //      the saved voice and language (effectiveLanguage); a deleted one stays 404;
-//   8. a v1 writer over the stored v2 voice: 409 voice_v2_stored, nothing written.
+//   8. a v1 writer over the stored v2 voice: 409 voice_v2_stored, nothing written;
+//   9. a CATALOGUE id (what the picker lists) on each engine: stored exactly
+//      as the existing connector PATCH (patchConnector) stores it on a twin
+//      row, and the call speaks that engine's voice; an unknown id → 400.
 // Provoked DB states (all in the throwaway database): rows inserted / updated
 // / soft-deleted directly; the style switch flipped open and closed; the
 // account voice changed through the admin route.
@@ -70,7 +73,7 @@ const E: Record<Engine, string> = { openai: id(0xf1), gemini: id(0xf2), xai: id(
 const K = {
   own: id(0x1001), follow: id(0x1002), off: id(0x1003), del: id(0x1004), b: id(0x1005), r: id(0x1006), u: id(0x1007), l: id(0x1008),
 };
-const KE = (e: Engine, i: 1 | 2 | 3) => id(0x2000 + ENGINES.indexOf(e) * 16 + i);
+const KE = (e: Engine, i: 1 | 2 | 3 | 4 | 5) => id(0x2000 + ENGINES.indexOf(e) * 16 + i);
 const e164 = (n: number) => `+1555${(8000000 + n).toString()}`;
 const HOOK = "https://bot.example.com/hook";
 const g = globalThis as { __campgateSession?: { user: { id: string; email?: string } } | null };
@@ -145,6 +148,8 @@ async function main() {
     phoneE[e] = await connector(KE(e, 1), E[e]);
     await connector(KE(e, 2), E[e]);
     await connector(KE(e, 3), E[e]);
+    await connector(KE(e, 4), E[e]);
+    await connector(KE(e, 5), E[e]);
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────
@@ -358,6 +363,38 @@ async function main() {
   assert.equal((v1.body as { error: string }).error, "voice_v2_stored");
   assert.equal(await snapshot(), before, "nothing written");
   console.log("ok: 8. a v1 writer over the saved v2 voice: 409 voice_v2_stored");
+
+  // ── 9. A catalogue id, as the connector PATCH stores it ────────────────
+  {
+    const { readStoredVoice } = await import("../../lib/voice/read");
+    const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+    const { VOICE_CATALOGUE, equivalentVoice } = await import("../../lib/voice/catalogue");
+    // The v1 reading the call path takes of a stored row (v1 as is, v2 through toVoiceV1).
+    const v1 = (t: string | null) => {
+      const r = readStoredVoice(JSON.parse(t!), "test").v1;
+      assert.ok(r);
+      return JSON.stringify(r);
+    };
+    for (const e of ENGINES) {
+      const pick = VOICE_CATALOGUE.find((v) => v.engine === e && v.recommendedRank === 2)!.id;
+      // Twins: the same stored own voice (v1, follows the account).
+      await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(DEFAULT_VOICE)}::jsonb WHERE id IN (${KE(e, 4)}, ${KE(e, 5)})`);
+      before = await snapshot();
+      session = E[e];
+      res = await patchAs(E[e], KE(e, 4), await fromScreen(E[e], KE(e, 4), { voiceId: "voice-999" }));
+      await nothing(`${e}: an unknown catalogue id`, res, 400, "invalid_profile", before);
+      res = await patchAs(E[e], KE(e, 4), await fromScreen(E[e], KE(e, 4), { voiceId: pick }));
+      assert.equal(res.status, 200, `${e} ${pick}: saved`);
+      assert.equal(JSON.parse((await storedText(KE(e, 4)))!).version, 2, `${e}: stored as v2`);
+      const theirs = await patchConnector({ userId: E[e], sessionIsAdmin: false, viaAsUserId: false }, KE(e, 5), { rotateSecret: false, acknowledgeLegacyConversion: false, voiceConfig: { voiceId: pick } } as Parameters<typeof patchConnector>[2]);
+      assert.equal(theirs.status, 200, `${e}: the connector PATCH on the twin`);
+      assert.equal(v1(await storedText(KE(e, 4))), v1(await storedText(KE(e, 5))), `${e} ${pick}: byte-for-byte the connector PATCH's voice`);
+      const [{ phone }] = await rows<{ phone: string }>(sql`SELECT p.phone_number AS phone FROM connectors c JOIN phone_numbers p ON p.id = c.phone_number_id WHERE c.id = ${KE(e, 4)}`);
+      const spoken = workerSpeaks(await payload(phone));
+      assert.deepEqual([spoken.engine, spoken.voice], [e, equivalentVoice(pick, e)!.name], `${e} ${pick}: the call speaks it`);
+    }
+    console.log("ok: 9. a catalogue id on each engine: the connector PATCH's bytes, the call speaks it; unknown → 400");
+  }
 
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");
   process.exit(0);

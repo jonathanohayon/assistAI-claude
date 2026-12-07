@@ -32,7 +32,7 @@ import {
   type VoxConnectorVoiceDeps,
 } from "../../lib/voice/connector-voice-save";
 import { NULL_VOICE_CONFIG_IF_MATCH, voiceConfigIfMatch, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
-import { applyConnectorVoiceEdit } from "../../lib/voice/voice-edit";
+import { applyConnectorVoiceEdit, resolveProfileVoice } from "../../lib/voice/voice-edit";
 
 globalThis.fetch = (async () => {
   throw new Error("test: no network");
@@ -120,25 +120,71 @@ async function main() {
     [],
     "style",
   ];
+  // The core = the voice-choice resolution (the connector PATCH's, below) +
+  // the microphone validator. Without a voiceId the resolution is the
+  // identity, so the core IS the validator; with one, the validator runs on
+  // the resolved (saved, profile).
   let n = 0;
   let accepted = 0;
+  let direct = 0;
   for (const [label, saved] of SAVED)
-    for (const profile of PROFILES)
+    for (const profile of [...PROFILES, { voiceId: "voice-302" }, { voiceId: "voice-206", style: { speed: 3 } }, { voiceId: "voice-999" }])
       for (const engine of ENGINES) {
-        const ref = await referenceApplyTestProfile(saved, profile, engine);
-        const core = await applyConnectorVoiceEdit(saved, profile, engine, "tenant", {});
         const what = `${label} × ${JSON.stringify(profile)} × ${engine}`;
-        assert.equal(core.ok, ref !== null, `${what}: accept ⇔ the microphone test accepts`);
+        const p = profile && typeof profile === "object" && !Array.isArray(profile) ? (profile as Record<string, unknown>) : null;
+        const resolved = p ? await resolveProfileVoice(saved, p, engine, "tenant") : null;
+        const ref = resolved ? await referenceApplyTestProfile(resolved.saved, resolved.profile, engine) : null;
+        const core = await applyConnectorVoiceEdit(saved, profile, engine, "tenant", {});
+        assert.equal(core.ok, ref !== null, `${what}: accept ⇔ the microphone test accepts (after the resolution)`);
+        if (p && !("voiceId" in p)) {
+          assert.equal(resolved?.saved, saved, `${what}: no voiceId → no resolution`);
+          const plain = await referenceApplyTestProfile(saved, profile, engine);
+          assert.equal(core.ok, plain !== null, `${what}: no voiceId → exactly the microphone validator`);
+          if (core.ok && plain) assert.equal(JSON.stringify(core.value.v2), JSON.stringify(plain.v2), `${what}: no voiceId → the same bytes`);
+          direct++;
+        }
         if (core.ok && ref) {
           assert.equal(JSON.stringify(core.value.v2), JSON.stringify(ref.v2), `${what}: the same stored bytes`);
           assert.deepEqual(core.value.v1, ref.v1, `${what}: the same v1 reading`);
-          assert.deepEqual(core.value.tenantKeys, ref.tenantKeys, `${what}: the same tenant keys`);
+          assert.deepEqual(core.value.tenantKeys, { ...ref.tenantKeys, ...(p && "voiceId" in p ? { voiceId: p.voiceId } : {}) }, `${what}: the tenant keys as sent`);
           accepted++;
         }
         n++;
       }
-  assert.ok(accepted > 50 && accepted < n, `both accepts and refusals are covered (${accepted}/${n})`);
-  console.log(`ok: 1. the save's core ⇔ the microphone validator, ${n} cases (${accepted} accepted), same bytes`);
+  assert.ok(accepted > 50 && accepted < n && direct > 300, `both accepts and refusals are covered (${accepted}/${n}, ${direct} without a voiceId)`);
+  // Today's microphone validator does NOT resolve our catalogue ids (it refuses
+  // them); the core does: once the mic imports the core, both accept them.
+  for (const engine of ENGINES) {
+    assert.equal(await referenceApplyTestProfile(DEFAULT_VOICE, { voiceId: "voice-302" }, engine), null, `${engine}: the mic today refuses a catalogue id`);
+    assert.ok((await applyConnectorVoiceEdit(DEFAULT_VOICE, { voiceId: "voice-302" }, engine, "tenant", {})).ok, `${engine}: the core accepts it`);
+  }
+  console.log(`ok: 1. the save's core ⇔ the microphone validator, ${n} cases (${accepted} accepted, ${direct} without a voiceId: byte-identical)`);
+
+  // ── 1b. A chosen voice is stored as the connector PATCH stores it ───────
+  {
+    const { connectorVoiceToStore } = await import("../../lib/connectors/write");
+    const { toVoiceV1 } = await import("tamara-voice");
+    const { VOICE_CATALOGUE } = await import("../../lib/voice/catalogue");
+    const ids = [...VOICE_CATALOGUE.filter((v) => v.available).map((v) => v.id), "marin", "cedar", "ash"];
+    let m = 0;
+    for (const base of [DEFAULT_VOICE, { ...DEFAULT_VOICE, voiceId: "cedar" }, { ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, voiceOverrides: { gemini: "Puck" } } }])
+      for (const engine of ENGINES)
+        for (const voiceId of ids) {
+          const theirs = connectorVoiceToStore(base, { voiceId }, false, undefined, engine);
+          const mine = await applyConnectorVoiceEdit(base, { voiceId }, engine, "tenant", {});
+          assert.ok(mine.ok, `${engine} ${voiceId}: accepted`);
+          const read = parseVoice(toVoiceV1(mine.value.v2));
+          assert.ok(read.ok);
+          assert.equal(JSON.stringify(read.value), JSON.stringify(theirs), `${engine} ${voiceId}: byte-for-byte the connector PATCH's voice`);
+          m++;
+        }
+    for (const engine of ENGINES) {
+      for (const bad of ["voice-999", "voice-0", "Puck", "mock-voice"]) {
+        assert.equal((await applyConnectorVoiceEdit(DEFAULT_VOICE, { voiceId: bad }, engine, "tenant", {})).ok, false, `${engine} ${bad}: refused`);
+      }
+    }
+    console.log(`ok: 1b. ${m} chosen voices (catalogue ids × 3 engines × 3 bases) stored as the connector PATCH stores them; unknown ids refused`);
+  }
 
   // ── 2. viewer / opened ──────────────────────────────────────────────────
   for (const engine of ENGINES) {
