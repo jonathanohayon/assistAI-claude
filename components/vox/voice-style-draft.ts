@@ -124,10 +124,11 @@ export function editedProfile(view: BrowserVoiceView, draft: VoiceStyleDraft): V
 }
 
 /** The PATCH body: EXACTLY { profile, engineTag, ifMatch }, the profile holding the edited keys only. */
-export type VoiceSaveBody = { profile: VoiceEditProfile; engineTag: BrowserVoiceView["engineTag"]; ifMatch: string };
+export type VoiceSaveBody = { profile: VoiceEditProfile; engineTag: string; ifMatch: string };
 
-/** null = nothing to send (no profile, or nothing edited). */
+/** null = nothing to send (no profile, nothing edited, or no resolved engine: the route needs an engineTag string). */
 export function saveBody(view: BrowserVoiceView, draft: VoiceStyleDraft): VoiceSaveBody | null {
+  if (!view.engineTag) return null;
   const profile = editedProfile(view, draft);
   return profile && Object.keys(profile).length ? { profile, engineTag: view.engineTag, ifMatch: view.ifMatch } : null;
 }

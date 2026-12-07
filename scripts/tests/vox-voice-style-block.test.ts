@@ -169,6 +169,7 @@ async function main() {
     const v = viewOf(OPENAI_STORED, null, "tenant");
     const html = render("fr", stateOf(v));
     assert.ok(!html.includes("data-scale") && !html.includes("data-language-select") && !html.includes("data-language-text"));
+    assert.equal(saveBody(v, { ...draftFromView(v, "voice-101"), pick: "voice-102" }), null, "no engineTag → nothing is sent (the route needs one)");
   });
 
   await test("languages: 1 → a row INSIDE the panel, the language as plain text; 0 → nothing", () => {
