@@ -24,6 +24,7 @@ import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime
 import { tenantVoiceChoice, voiceEngineOf, type TenantVoiceChoice } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import { inboundCallVoice, type InboundCallConfig } from "@/lib/voice/inbound-call-voice";
+import type { VoiceV2 } from "@/lib/voice/read";
 import { SAMPLE_LANGUAGES, sampleVisible, versionedSampleUrl, type SampleLanguage } from "@/lib/voice/samples";
 import { sampleAllowed } from "@/lib/voice/sample-plans";
 import { availableSampleKeys } from "@/lib/voice/samples-store";
@@ -59,15 +60,16 @@ function errorClass(e: unknown): string {
 
 /**
  * The voice the account's inbound calls are served (`connectorVoice` = a
- * connector's stored voice, null = the receptionist's), through the call
- * path's pipeline. null = the decision threw (fail-open: the caller shows
+ * connector's stored voice, null = the receptionist's; `connectorVoiceV2` =
+ * the same read as v2, whose preferred language is the call's), through the
+ * call path's pipeline. null = the decision threw (fail-open: the caller shows
  * today's choice; one alert per account per day).
  */
-export async function callVoiceForChoice(row: ChoiceAccountRow, connectorVoice: Voice | null): Promise<Voice | null> {
+export async function callVoiceForChoice(row: ChoiceAccountRow, connectorVoice: Voice | null, connectorVoiceV2: VoiceV2 | null = null): Promise<Voice | null> {
   try {
     const { decision } = await choiceEngineDeps.decide(row.userId, row);
     const languages = await choiceEngineDeps.languages();
-    return inboundCallVoice({ config: row, connectorVoice, decision, languages }).voice;
+    return inboundCallVoice({ config: row, connectorVoice, connectorVoiceV2, decision, languages }).voice;
   } catch (e) {
     const cls = errorClass(e);
     console.warn(`[voice-choice] engine decision failed (${cls}); the choice shows the account's engine`);
@@ -97,9 +99,19 @@ export function receptionistChoiceVoice(stored: Voice, accountEngine: RealtimePr
   return { voice: served, engine: voiceEngineOf(served) };
 }
 
-export async function voiceChoiceFor(row: ChoiceAccountRow, isAdmin: boolean): Promise<TenantVoiceChoice> {
+/**
+ * The receptionist's (voice, engine) as its calls are served: the account's
+ * voice through the call path's pipeline (callVoiceForChoice), read by
+ * receptionistChoiceVoice. Shared by the picker (voiceChoiceFor) and the
+ * « Voix et style » read (lib/voice/connector-voice-view.ts).
+ */
+export async function receptionistServedChoice(row: ChoiceAccountRow): Promise<{ voice: Voice; engine: RealtimeProvider }> {
   const served = await callVoiceForChoice(row, null);
-  const { voice, engine } = receptionistChoiceVoice(currentInboundVoice(row.voiceConfig, row), effectiveRealtimeProvider(row.realtimeProvider), served);
+  return receptionistChoiceVoice(currentInboundVoice(row.voiceConfig, row), effectiveRealtimeProvider(row.realtimeProvider), served);
+}
+
+export async function voiceChoiceFor(row: ChoiceAccountRow, isAdmin: boolean): Promise<TenantVoiceChoice> {
+  const { voice, engine } = await receptionistServedChoice(row);
   return voiceChoiceOn(voice, engine, row.primaryLanguage, isAdmin);
 }
 

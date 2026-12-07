@@ -14,7 +14,11 @@
 //      choice's `current` reads option k;
 //   4. fail-open: the decision throwing → null (today's choice), one alert
 //      keyed per account with a 24 h dedup; the alert throwing is swallowed;
-//   5. source guards: the call path and the picker run the SAME steps.
+//   5. source guards: the call path and the picker run the SAME steps;
+//   6. the AGENT's language (a connector's stored v2 language.preferred) is
+//      the call's: an agent preferring L gets exactly what an ACCOUNT on L
+//      gets (every engine × L, auto / pinned, override); es / ar / ru, or no
+//      preferred → the account's language, as before.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -30,6 +34,7 @@ import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { inboundCallEngine, inboundCallVoice } from "../../lib/voice/inbound-call-voice";
 import { inboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
 import { currentInboundVoice } from "../../lib/voice/store";
+import { CALL_LANGUAGES, parseVoiceV2, voiceV1ToV2 } from "tamara-voice";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const code = (f: string) => readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
@@ -158,7 +163,9 @@ async function main() {
     assert.match(inbound, /const todayVoice = inboundTodayVoice\(tenant\.config, connectorVoice\);/);
     assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, engineDecision\);/);
     assert.match(inbound, /remap: inboundFallbackRemap\(tenant\.config, connectorVoice, decidedVoice\),/);
-    assert.match(inbound, /language: inboundCallLanguage\(tenant\.config\),\s+openaiModel: inboundOpenaiModel\(tenant\.config\),/);
+    assert.match(inbound, /language: inboundCallLanguage\(tenant\.config, agentVoiceV2\),\s+openaiModel: inboundOpenaiModel\(tenant\.config\),/);
+    assert.match(inbound, /const agentVoiceV2 = route\.kind === "connector" && route\.serving\.voice \? \(route\.serving\.voiceV2 \?\? null\) : null;/);
+    assert.match(inbound, /const callLanguage = effectiveCallLanguage\(agentVoiceV2, config\.primaryLanguage\);/);
     assert.doesNotMatch(inbound, /voiceOnEngine\(|VoiceOnFallback\(|servedConnectorVoice\(|servedInboundVoice\(/, "no inline copy of a step in the handler");
     const guardLoad = code("lib/engine-language-guard-load.ts");
     assert.match(guardLoad, /languageGuardedVoice\(\{ \.\.\.input, languages \}\)/, "the call's guard runs the shared pure core");
@@ -167,12 +174,14 @@ async function main() {
     assert.match(steps, /inboundDecidedVoice\(inboundTodayVoice\(input\.config, input\.connectorVoice\), input\.decision\)/);
     assert.match(steps, /remap: inboundFallbackRemap\(input\.config, input\.connectorVoice, decided\)/);
     assert.match(steps, /return languageGuardedVoice\(\{/);
+    assert.match(steps, /language: inboundCallLanguage\(input\.config, input\.connectorVoice \? input\.connectorVoiceV2 : null\),/);
     const load = code("lib/voice/choice-load.ts");
-    assert.match(load, /inboundCallVoice\(\{ config: row, connectorVoice, decision, languages \}\)/);
+    assert.match(load, /inboundCallVoice\(\{ config: row, connectorVoice, connectorVoiceV2, decision, languages \}\)/);
     assert.match(load, /decideInboundEngine\(userId, config, NO_ENGINE_ALERT\)/, "the picker decides like the calls, silently");
     assert.match(load, /const served = await callVoiceForChoice\(row, null\);/);
     const vc = code("lib/connectors/voice-choice.ts");
-    assert.match(vc, /\(await callVoiceForChoice\(cfg, own\.value\)\) \?\? connectorVoiceForCall\(own\.value, effectiveRealtimeProvider\(cfg\.realtimeProvider\)\)/);
+    assert.match(vc, /\(await callVoiceForChoice\(cfg, own, agentV2\)\) \?\? connectorVoiceForCall\(own, effectiveRealtimeProvider\(cfg\.realtimeProvider\)\)/);
+    assert.match(vc, /voiceChoiceOn\(served, voiceEngineOf\(served\), inboundCallLanguage\(cfg, agentV2\), isAdmin\)/);
     // Every voice-choice builder goes through choice-load (no direct tenantVoiceChoice elsewhere).
     for (const f of ["app/api/dashboard/config/route.ts", "app/api/admin/configs/[userId]/route.ts", "lib/admin/tenant-config-deps.ts", "app/[locale]/dashboard/config/config-page.tsx", "app/admin/users/[userId]/admin-config-page.tsx"]) {
       const c = code(f);
@@ -181,6 +190,48 @@ async function main() {
     }
   }
   console.log("ok: 5. source guards (the handler, the guard and the picker run the same steps)");
+  // ── 6. The agent's language is the call's ──────────────────────────────
+  {
+    const v2Of = (v: Voice, preferred?: string) => {
+      const r = parseVoiceV2(preferred ? { ...voiceV1ToV2(v), language: { preferred } } : voiceV1ToV2(v));
+      assert.ok(r.ok, r.ok ? "" : r.error);
+      return r.value;
+    };
+    let n = 0;
+    for (const e of ENGINES)
+      for (const accountLang of [...LANGS, null])
+        for (const preferred of [...CALL_LANGUAGES, undefined])
+          for (const decision of [NO_OVERRIDE, forced]) {
+            const states: Array<[string, Voice]> = [
+              ["connector auto", { ...DEFAULT_VOICE, voiceId: "sage" }],
+              ["connector pinned", { ...DEFAULT_VOICE, engine: pinnedFor(e), voiceId: "ash" }],
+            ];
+            for (const [state, connectorVoice] of states) {
+              const effective = preferred && (LANGS as readonly string[]).includes(preferred) ? preferred : (accountLang ?? "fr");
+              const label = `${e} account ${accountLang} × agent ${preferred} × ${state} × override ${decision.apply}`;
+              const agent = inboundCallVoice({ config: account(e, accountLang as string), connectorVoice, connectorVoiceV2: v2Of(connectorVoice, preferred), decision, languages: DEFAULT_ENGINE_LANGUAGES });
+              // The twin: an ACCOUNT on the effective language, the same voice, no agent language.
+              const twin = inboundCallVoice({ config: account(e, effective), connectorVoice, connectorVoiceV2: v2Of(connectorVoice), decision, languages: DEFAULT_ENGINE_LANGUAGES });
+              assert.equal(JSON.stringify(agent), JSON.stringify(twin), `${label}: = an account on ${effective}`);
+              if (!preferred || !(LANGS as readonly string[]).includes(preferred)) {
+                // No agent language: exactly the call without the v2 reading (today's).
+                const today = inboundCallVoice({ config: account(e, accountLang as string), connectorVoice, decision, languages: DEFAULT_ENGINE_LANGUAGES });
+                assert.equal(JSON.stringify(agent), JSON.stringify(today), `${label}: today's`);
+              }
+              n++;
+            }
+          }
+    // The receptionist ignores a v2 passed without a connector voice.
+    const he = v2Of(DEFAULT_VOICE, "he");
+    assert.equal(
+      JSON.stringify(inboundCallVoice({ config: account("xai", "fr"), connectorVoice: null, connectorVoiceV2: he, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES })),
+      JSON.stringify(inboundCallVoice({ config: account("xai", "fr"), connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES })),
+      "receptionist: the account's language",
+    );
+    assert.equal(n, 3 * 4 * 7 * 2 * 2);
+    console.log(`ok: 6. ${n} agent-language states: the guard follows the agent's language exactly as an account on it`);
+  }
+
   console.log("ALL VOICE-PICKER-FALLBACK TESTS PASSED");
 }
 

@@ -22,7 +22,13 @@
 //      OpenAI option k → the stored voice keeps the account's engine; the
 //      call (on OpenAI) speaks option k; the choice's `current` reads k;
 //   4. fail-open: the decision throwing → today's choice (the account's
-//      engine), ONE admin alert per account per day over several reads.
+//      engine), ONE admin alert per account per day over several reads;
+//  1b. the AGENT's language (a connector's stored v2 language.preferred) is
+//      the call's: on an OpenAI / Gemini / Grok fr account, an agent
+//      preferring he / en / fr gets exactly what an ACCOUNT on that language
+//      gets with the same voice (payload engine + spoken voice, the choice
+//      byte for byte, samples in that language); es → the account's (fr).
+//      PROVOKED DB STATE: the v2 voices are written by SQL (voice_config).
 // The session is a test double (fixtures/connectors-write/hooks.mjs).
 // Plain `npm test` skips it. Run it with:  bash scripts/voice-picker-fallback-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.com, +1555).
@@ -81,6 +87,7 @@ async function main() {
   const { choiceEngineDeps, voiceChoiceFor, voiceChoiceOn, voiceChoiceEngineFailedAlertKey } = await import("../../lib/voice/choice-load");
   const { currentInboundVoice } = await import("../../lib/voice/store");
   const { getSetting } = await import("../../lib/settings");
+  const { parseVoiceV2, voiceV1ToV2 } = await import("tamara-voice");
   const { LEDGER_SETTING } = await import("../../lib/alert-ledger");
   const { shouldDeliver } = await import("../../lib/monitoring-rules");
   const dashConfig = await import("../../app/api/dashboard/config/route");
@@ -264,6 +271,47 @@ async function main() {
   assert.equal(table.filter((r) => !r.ok).length, 0, "the choice's engine = the payload's engine = the rule, current = the spoken voice");
   assert.equal(table.length, 30);
   console.log(`ok: 1. equivalence: ${table.length} states, 0 mismatches; 2. samples: ${sampleChecks} option checks, each the served engine's own voice (OpenAI '${NO_HE_SAMPLE}' without Hebrew → no sampleUrl)`);
+
+  // ── 1b. The agent's language is the call's (guard + picker) ───────────
+  {
+    // One connector "auto" with a v2 voice (PROVOKED DB STATE: written by SQL).
+    const agentAccount = async (engine: Engine, lang: string, preferred: string | null) => {
+      const uid = id(0xf200 + k++);
+      const { pid, phone } = await seed(uid, "user", engine, lang);
+      const cid = await create(uid, pid, { voiceId: "sage" });
+      const [{ voice_config: v1 }] = await rows<{ voice_config: unknown }>(sql`SELECT voice_config FROM connectors WHERE id = ${cid}`);
+      const base = voiceV1ToV2(v1 as never);
+      const r = parseVoiceV2(preferred ? { ...base, language: { preferred } } : base);
+      assert.ok(r.ok, r.ok ? "" : r.error);
+      await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(r.value)}::jsonb WHERE id = ${cid}`);
+      return { uid, cid, phone };
+    };
+    const view = async (a: { uid: string; cid: string; phone: string }) => {
+      const p = await payload(a.phone);
+      return { spoken: workerSpeaks(p), engine: p.realtimeProvider, voiceConfig: JSON.stringify((p as { voiceConfig?: unknown }).voiceConfig), choice: await detailChoice(a.uid, a.cid) };
+    };
+    let twins = 0;
+    for (const engine of ENGINES) {
+      for (const preferred of ["he", "en", "fr", "es"]) {
+        const effective = ["he", "en", "fr"].includes(preferred) ? preferred : "fr";
+        const agent = await view(await agentAccount(engine, "fr", preferred));
+        // The twin: an ACCOUNT on that language, the same voice without a preferred one.
+        const twin = await view(await agentAccount(engine, effective, null));
+        const label = `${engine} fr account × agent ${preferred}`;
+        assert.deepEqual(agent.spoken, twin.spoken, `${label}: the engine + voice spoken = an account on ${effective}`);
+        assert.equal(agent.engine, twin.engine, `${label}: the served engine`);
+        assert.equal(agent.voiceConfig, twin.voiceConfig, `${label}: the served voice`);
+        assert.equal(agent.engine, speaks(engine, effective) ? engine : "openai", `${label}: the guard's rule for ${effective}`);
+        assert.equal(JSON.stringify(agent.choice), JSON.stringify(twin.choice), `${label}: the picker = an account on ${effective}, byte for byte`);
+        const ce = engineOfChoice(agent.choice, label);
+        assert.equal(ce, agent.spoken.engine, `${label}: the choice's engine = the payload's`);
+        samplesOk(agent.choice, ce, effective, label);
+        twins++;
+      }
+    }
+    g.__campgateSession = null;
+    console.log(`ok: 1b. ${twins} agent-language states: the guard and the picker follow the agent's language exactly as an account on it (es → the account's)`);
+  }
 
   // ── 3. Pick-then-call on Grok + Hebrew ─────────────────────────────────
   {

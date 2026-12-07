@@ -27,7 +27,15 @@ export const ADMIN_ONLY_EVENTS = new Set([
 /** Event-name families that name the supplier by construction: any event
  *  starting with one of these is admin-only, even one not listed above
  *  (a new worker event must not leak before someone remembers this list). */
-export const ADMIN_ONLY_EVENT_PREFIXES = ["realtime_provider_", "provider_refusal_"] as const;
+export const ADMIN_ONLY_EVENT_PREFIXES = [
+  "realtime_provider_",
+  "provider_refusal_",
+  // A stored voice served as today's (lib/voice/fallback-event.ts): ops only.
+  "voice_contract_",
+  // The admin style switch's audit (voice_style_opened_changed,
+  // lib/voice/style-opened.ts) names the engines and who flipped them.
+  "voice_style_",
+] as const;
 
 /** True when a tenant must never receive this event. */
 export function isAdminOnlyEvent(name: string): boolean {

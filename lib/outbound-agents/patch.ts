@@ -5,7 +5,7 @@
 import { agentMissionUpdates, type MissionWriteError } from "@/lib/mission/store";
 import { outboundPersonaAfterLegacy, outboundPersonaUpdates } from "@/lib/persona/store";
 import type { OutboundAgent } from "@/lib/db/schema";
-import { outboundVoiceConfigAfterLegacy, outboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
+import { outboundLegacyVoiceFields, outboundVoiceConfigUpdates } from "@/lib/voice/route-writes";
 import { normalizeAgentFields } from "@/lib/outbound-agents/validate";
 
 export type AgentPatchError = { status: number; body: unknown };
@@ -24,7 +24,8 @@ export function planOutboundAgentPatch(
   // Voice contract (V5, write-alongside), same rules as the receptionist.
   const voiceWrite = outboundVoiceConfigUpdates(body, agent, isAdmin);
   if (voiceWrite && "error" in voiceWrite) return { error: voiceWrite.error };
-  const voiceFields = voiceWrite ? voiceWrite.updates : { voiceConfig: outboundVoiceConfigAfterLegacy(agent, fields) };
+  // A stored v2 voice is kept as stored (lib/voice/route-writes.ts outboundLegacyVoiceFields).
+  const voiceFields = voiceWrite ? voiceWrite.updates : outboundLegacyVoiceFields(agent, fields);
   // Persona contract (P3, write-alongside), same rules as the receptionist.
   const personaWrite = outboundPersonaUpdates(body, agent, isAdmin);
   if (personaWrite && "error" in personaWrite) return { error: personaWrite.error };
