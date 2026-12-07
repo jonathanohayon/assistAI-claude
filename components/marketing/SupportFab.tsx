@@ -6,39 +6,26 @@ import { motion } from "motion/react";
 import { useReducedMotionAfterMount } from "@/lib/use-reduced-motion-after-mount";
 import { useTranslations } from "next-intl";
 
-/**
- * Floating WhatsApp support button (bottom-right). Renvoie vers le
- * WhatsApp de l'admin pour assistance en direct depuis la landing.
- *
- * Phone configurable via `NEXT_PUBLIC_SUPPORT_WHATSAPP` (E.164 sans `+`,
- * ex: `972585001007`). Fallback : Jonathan (+972 58 500 1007) sinon.
- *
- * UX notes :
- * - Position fixe bottom-right, z-40 (sous nav z-50 mais au-dessus du
- *   contenu). Respect safe-area-inset pour les iPhones avec gesture bar.
- * - Pulse ring subtil + halo glow vert WhatsApp.
- * - `aria-label` localisé.
- * - `prefers-reduced-motion` : pas d'animation pulse.
- */
-/**
- * The support conversation link (WhatsApp, with a greeting typed in). The
- * one place the support number lives: anything else that opens support
- * (e.g. the landing pages' "Let's talk" button) calls this.
- */
-export function supportHref(greeting: string): string {
-  const rawPhone =
-    process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "972585001007";
-  const phone = rawPhone.replace(/[^\d]/g, "");
-  return `https://wa.me/${phone}?text=${encodeURIComponent(greeting)}`;
-}
 
-export function SupportFab() {
+/**
+ * Floating WhatsApp support button (bottom-right): live help from the public
+ * pages. The link arrives as a prop (`href`), built on the server by
+ * lib/support-contact.ts (the SUPPORT_WHATSAPP env); null → no button at all.
+ *
+ * UX notes:
+ * - Fixed bottom-right, z-40 (under the nav's z-50, above the content).
+ *   Respects safe-area-inset for iPhones with a gesture bar.
+ * - Subtle pulse ring + WhatsApp-green glow.
+ * - Localised `aria-label`.
+ * - `prefers-reduced-motion`: no pulse.
+ */
+export function SupportFab({ href }: { href: string | null }) {
   const t = useTranslations("Support");
   const reduce = useReducedMotionAfterMount();
 
-  const href = supportHref(t("waGreeting"));
   const hidden = useHiddenOverFabAvoidZones();
 
+  if (!href) return null;
   return (
     <a
       href={href}

@@ -47,6 +47,13 @@ for (const [k, v] of Object.entries(defaults)) {
 assert.deepEqual(Object.keys(now).sort(), Object.keys(main.exports).sort(), "same exports as main");
 const changed = Object.keys(now).filter((k) => now[k] !== main.exports[k]);
 assert.deepEqual(changed, ["DEFAULT_PER_CALL_CONTEXT_TEMPLATE"], "one leaf changed");
+// #577: DEFAULT_SPOKEN_PHONE_DIRECTIVE's digit-reading EXAMPLE became a fictional number (the old example was the
+// real support number, removed from the public repo); its fixture hash was re-captured for that change only
+// (see the fixture's "note"). The example is the directive's ONLY phone number, and it is the fictional one.
+{
+  const nums = defaults.DEFAULT_SPOKEN_PHONE_DIRECTIVE.replace(/[\s.-]/g, "").match(/\d{9,}/g) ?? [];
+  assert.ok(nums.length > 0 && nums.every((n) => n === "0500000123"), `the spoken-phone example is the fictional 050 000 0123 only: ${nums.join(",")}`);
+}
 const mainTemplate = DEFAULT_PER_CALL_CONTEXT_TEMPLATE.replaceAll("{timeZone}", JLM);
 assert.equal(sha(mainTemplate), main.exports.DEFAULT_PER_CALL_CONTEXT_TEMPLATE, "placeholder → literal = main, byte for byte");
 {

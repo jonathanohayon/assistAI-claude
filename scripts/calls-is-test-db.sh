@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# calls.is_test (migration 0075, lib/calls/is-test.ts) against a THROWAWAY
+# calls.is_test (migration 0076, lib/calls/is-test.ts) against a THROWAWAY
 # Postgres (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then
 # stops it:
-#   0. migration 0075 writes NO data: on the seeded database at 0074
+#   0. migration 0076 writes NO data: on the seeded database at 0075
 #      (scripts/fixtures/mission-m2a-seed.sql + mock calls), the md5 of EVERY
 #      public table's rows is identical before and after; the only schema
 #      change is calls.is_test (boolean NOT NULL DEFAULT false); calls rows
 #      not rewritten (xmin); ledger +1; a re-run and the raw SQL again are
-#      no-ops; the worker payload snapshot is byte-identical at 0074 and at
-#      0075 (only while 0075 is the newest migration);
+#      no-ops; the worker payload snapshot is byte-identical at 0075 and at
+#      0076 (only while 0076 is the newest migration);
 #   1. scripts/tests/calls-is-test-db.test.ts: the REAL calls/end handler
 #      (isTest true / absent / false), and every reader of calls (excludes or
 #      counts tests), the trial gate's statement;
@@ -36,18 +36,18 @@ CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 
 q() { psql -X -q -At -v ON_ERROR_STOP=1 "$1" "${@:2}"; }
 
-# ── 0. Migration 0075 writes no data ────────────────────────────────────
+# ── 0. Migration 0076 writes no data ────────────────────────────────────
 source scripts/lib/migrate-upto.sh
-migration_sorts_after_all_before 0075_calls_is_test
-M="$BASE/m75"
-psql -X -q -v ON_ERROR_STOP=1 "$URL" -c "CREATE DATABASE m75"
-migrate_upto 0074_trial_history "$M" "$TMP/work/m74"
+migration_sorts_after_all_before 0076_calls_is_test
+M="$BASE/m76"
+psql -X -q -v ON_ERROR_STOP=1 "$URL" -c "CREATE DATABASE m76"
+migrate_upto 0075_events_user_event_created "$M" "$TMP/work/m75"
 psql -X -q -v ON_ERROR_STOP=1 "$M" -f scripts/fixtures/mission-m2a-seed.sql
 q "$M" -c "INSERT INTO calls (user_id, from_number, to_number, duration_seconds) SELECT id, '+15550000801', '+15550000802', 60 FROM users"
 PAYLOAD_PROOF=0
-[ "$(node -e 'const j=require("./drizzle/meta/_journal.json");process.stdout.write(j.entries[j.entries.length-1].tag)')" = "0075_calls_is_test" ] && PAYLOAD_PROOF=1
+[ "$(node -e 'const j=require("./drizzle/meta/_journal.json");process.stdout.write(j.entries[j.entries.length-1].tag)')" = "0076_calls_is_test" ] && PAYLOAD_PROOF=1
 mig_snapshot() { [ "$PAYLOAD_PROOF" = 1 ] || return 0; "${CLEAN[@]}" SNAP_OUT="$PWD/$TMP/$1" DATABASE_URL="$M" INTERNAL_SECRET=mock npx tsx scripts/config-bytes-snapshot.ts >/dev/null; }
-mig_snapshot snap-m74.json
+mig_snapshot snap-m75.json
 schema() { q "$M" -c "SELECT table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '') FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1"; }
 schema > "$TMP/work/schema-before"
 TABLES="$(q "$M" -c "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1")"
@@ -66,30 +66,30 @@ grep -q "^calls|${CALLS_N}|" "$TMP/work/md5-before"
 XMIN() { q "$M" -c "SELECT string_agg(xmin::text, ',' ORDER BY id) FROM calls"; }
 XMIN_BEFORE="$(XMIN)"
 LEDGER_BEFORE="$(q "$M" -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')"
-migrate_upto 0075_calls_is_test "$M" "$TMP/work/m75"
+migrate_upto 0076_calls_is_test "$M" "$TMP/work/m76"
 snap > "$TMP/work/md5-after"
 schema > "$TMP/work/schema-after"
-diff -u "$TMP/work/md5-before" "$TMP/work/md5-after" || { echo "migration 0075 changed table data" >&2; exit 1; }
+diff -u "$TMP/work/md5-before" "$TMP/work/md5-after" || { echo "migration 0076 changed table data" >&2; exit 1; }
 SCHEMA_DIFF="$(diff "$TMP/work/schema-before" "$TMP/work/schema-after" | grep '^[<>]' || true)"
 [ "$SCHEMA_DIFF" = "> calls.is_test boolean NO false" ] || { echo "unexpected schema diff:"; echo "$SCHEMA_DIFF"; exit 1; } >&2
-[ "$(XMIN)" = "$XMIN_BEFORE" ] || { echo "migration 0075 rewrote calls rows" >&2; exit 1; }
+[ "$(XMIN)" = "$XMIN_BEFORE" ] || { echo "migration 0076 rewrote calls rows" >&2; exit 1; }
 [ "$(q "$M" -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')" = "$((LEDGER_BEFORE + 1))" ]
 [ "$(q "$M" -c 'SELECT count(*) FROM calls WHERE is_test')" = "0" ]
-migrate_upto 0075_calls_is_test "$M" "$TMP/work/m75b"
-q "$M" -f drizzle/0075_calls_is_test.sql
+migrate_upto 0076_calls_is_test "$M" "$TMP/work/m76b"
+q "$M" -f drizzle/0076_calls_is_test.sql
 [ "$(q "$M" -c 'SELECT count(*) FROM drizzle.__drizzle_migrations')" = "$((LEDGER_BEFORE + 1))" ]
 [ "$(XMIN)" = "$XMIN_BEFORE" ]
 snap > "$TMP/work/md5-rerun"
 cmp -s "$TMP/work/md5-after" "$TMP/work/md5-rerun"
-mig_snapshot snap-m75.json
+mig_snapshot snap-m76.json
 if [ "$PAYLOAD_PROOF" = 1 ]; then
-  cmp -s "$TMP/snap-m74.json" "$TMP/snap-m75.json" || { echo "payload snapshot differs at 0074 vs 0075" >&2; exit 1; }
-  N="$(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))).length)' "$TMP/snap-m74.json")"
-  echo "migration 0075: ${N}-case payloads identical at 0074 / 0075"
+  cmp -s "$TMP/snap-m75.json" "$TMP/snap-m76.json" || { echo "payload snapshot differs at 0075 vs 0076" >&2; exit 1; }
+  N="$(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))).length)' "$TMP/snap-m75.json")"
+  echo "migration 0076: ${N}-case payloads identical at 0075 / 0076"
 else
-  echo "migration 0075: the 0074-vs-0075 payload proof is skipped (0075 is no longer the newest migration; it held when 0075 landed)"
+  echo "migration 0076: the 0075-vs-0076 payload proof is skipped (0076 is no longer the newest migration; it held when 0076 landed)"
 fi
-echo "migration 0075: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after; schema diff = calls.is_test (boolean NOT NULL DEFAULT false); calls xmin unchanged; ledger +1; re-run no-op"
+echo "migration 0076: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 identical before/after; schema diff = calls.is_test (boolean NOT NULL DEFAULT false); calls xmin unchanged; ledger +1; re-run no-op"
 
 # ── 1. The DB test (real calls/end + every reader of calls) ─────────────
 "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs >/dev/null

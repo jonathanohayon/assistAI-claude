@@ -413,7 +413,7 @@ export const calls = pgTable("calls", {
   // Served to the account's call detail ONLY for kind "agent"; kind
   // "latency" is analysis only (admin sessions). Never served to the worker.
   turnMetrics: jsonb("turn_metrics"),
-  // A test session (migration 0075, worker's calls/end `isTest: true`): the
+  // A test session (migration 0076, worker's calls/end `isTest: true`): the
   // row exists so its MINUTES and COST count (trial gate, products usage,
   // finance, usage warnings), but it is never a CALL: every reader that
   // counts or lists calls filters `is_test = false` (the reader table in
@@ -1092,6 +1092,10 @@ export const events = pgTable("events", {
   byCallId: index("events_call_id_idx")
     .on(sql`(${t.metadata}->>'callId')`)
     .where(sql`${t.metadata} ? 'callId'`),
+  // Per-tenant event lookups: the call-end WhatsApp dedup (user_id + source +
+  // event IN (...) + created_at window) and the call-me cooldown (user_id +
+  // event, latest created_at). Without it both are a sequential scan.
+  byUserEvent: index("events_user_event_created_idx").on(t.userId, t.event, t.createdAt),
 }));
 
 // Singleton key-value store for app-wide settings (system prompt that

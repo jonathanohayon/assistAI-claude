@@ -31,6 +31,7 @@
 //   9. the account tabs: Facturation current here, Mes agents on the list.
 // Mock data only (+33 1 00 00 00 0x), no DB, no network.
 // Run with:  npx tsx scripts/tests/vox-billing.test.ts
+import { supportWhatsappUrl } from "../../lib/support-contact";
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
@@ -137,6 +138,7 @@ type O = {
   limits?: ConnectorLimits | null;
   usage?: UsageByProduct | null;
   supportEmail?: string | null;
+  supportUrl?: string | null;
   trialTerms?: VoxTrialTerms;
 };
 function deps(o: O = {}): VoxBillingDeps {
@@ -157,6 +159,7 @@ function deps(o: O = {}): VoxBillingDeps {
     loadConnectorLimits: async () => (o.limits === undefined ? defaultConnectorLimits() : o.limits),
     loadUsage: async () => (o.usage === undefined ? USAGE : o.usage),
     supportEmail: o.supportEmail === undefined ? null : o.supportEmail,
+    supportUrl: o.supportUrl === undefined ? null : o.supportUrl,
     ...(o.trialTerms ? { trialTerms: o.trialTerms } : {}),
     now: () => NOW,
   };
@@ -247,6 +250,24 @@ async function main() {
       const set = await fromEnv({ VOX_SUPPORT_EMAIL: " support@example.com " });
       const envMailto = `mailto:support@example.com?subject=${encodeURIComponent(V.activate.greeting)}`;
       assert.ok(act(set).includes(`href="${envMailto.replace(/'/g, "&#x27;")}"`), `${l}: env set → the contact link`);
+    }
+    // VP 07/12: the WhatsApp number (mock), alone and with the address; read from deps.env by default.
+    {
+      const WA = "15550000000";
+      const waHref = `https://wa.me/${WA}?text=${encodeURIComponent(V.activate.waGreeting)}`.replace(/'/g, "&#x27;");
+      const waOnly = await page(l, deps({ account: TRIAL, supportUrl: supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: WA }) }));
+      assert.ok(act(waOnly).includes(`href="${waHref}"`), `${l}: a number set → the WhatsApp link`);
+      assert.ok(!act(waOnly).includes("mailto:"), `${l}: WhatsApp only → no mailto`);
+      assert.ok(text(act(waOnly)).includes(`${today} ${V.activate.ask} ${V.activate.whatsapp}`), `${l}: « ${today} ${V.activate.ask} ${V.activate.whatsapp} »`);
+      const both = await page(l, deps({ account: TRIAL, supportUrl: supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: WA }), supportEmail: "help@example.test" }));
+      assert.ok(act(both).includes(`href="${waHref}"`) && act(both).includes("mailto:help@example.test"), `${l}: both links`);
+      assert.ok(text(act(both)).includes(`${today} ${V.activate.ask} ${V.activate.whatsapp} · ${V.activate.email}`), `${l}: both → « ${V.activate.whatsapp} · ${V.activate.email} »`);
+      assert.doesNotMatch(both, /aitamara/i, `${l}: never aitamara`);
+      const fromEnv = (env: Record<string, string | undefined>) => page(l, { ...deps({ account: TRIAL, env: { ...PROD, ...env } }), supportUrl: undefined });
+      const unset = await fromEnv({});
+      assert.equal(unset, await page(l, deps({ account: TRIAL })), `${l}: SUPPORT_WHATSAPP unset → exactly the null render`);
+      for (const bad of ["", "abc", "155500", "+1 555 000 0000"]) assert.equal(await fromEnv({ SUPPORT_WHATSAPP: bad }), unset, `${l}: SUPPORT_WHATSAPP ${JSON.stringify(bad)} → the unset render`);
+      assert.ok(act(await fromEnv({ SUPPORT_WHATSAPP: ` +${WA} ` })).includes(`href="${waHref}"`), `${l}: SUPPORT_WHATSAPP set → the WhatsApp link`);
     }
     for (const html of [paid, empty]) assert.ok(!text(html).includes(today) && !html.includes("data-activate"), `${l}: an ACTIVE account sees no activation line`);
     const activation: [VoxBillingAccount, boolean][] = [
@@ -548,10 +569,13 @@ async function main() {
 
   // ── The page's notice: shown only when numberReleasedAtPause is true (FR + EN) ──
   {
+    // VP 07/12: the first sentence; « Écrivez-nous pour poursuivre. » is the
+    // support mailto's text, only when VOX_SUPPORT_EMAIL is set.
     const SENTENCE = {
-      fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
-      en: "Your agent's number was released at the end of the trial. A new number will be assigned when you activate your plan.",
+      fr: "Le numéro de votre agent a été libéré à la fin de l'essai.",
+      en: "Your agent's number was released at the end of the trial.",
     } as const;
+    const WRITE = { fr: "Écrivez-nous pour poursuivre.", en: "Write to us to continue." } as const;
     const html = async (l: VoxLocale, loader?: VoxBillingDeps["loadNumberReleasedAtPause"], account: VoxBillingAccount = PAUSED) =>
       page(l, { ...deps({ account }), ...(loader ? { loadNumberReleasedAtPause: loader } : {}) });
     const noticeEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
@@ -565,6 +589,15 @@ async function main() {
         assert.ok(!hidden.includes("data-number-released") && !hidden.includes(noticeEsc(SENTENCE[l])), `${l}: ${why} → nothing`);
       }
       assert.ok(!(await html(l, async () => true, PAID)).includes("data-number-released"), `${l}: an active account → nothing`);
+      assert.equal(VOX_MESSAGES[l].Vox.account.billing.plan.numberReleasedWrite, WRITE[l], `${l}: the VP's second sentence`);
+      assert.ok(!shown.includes(WRITE[l]) && !shown.match(/data-number-released="true">[^<]*<a/), `${l}: no contact → no « write to us »`);
+      // T1: the link is the support WhatsApp (lib/support-contact.ts), never the VOX_SUPPORT_EMAIL mailto.
+      const waUrl = supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: "15550000000" })!;
+      const mailOnly = await page(l, { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true, supportEmail: "support@example.test" });
+      assert.ok(!mailOnly.match(/data-number-released="true">[^<]*<a/), `${l}: an address alone → still no link in the notice`);
+      const withWa = await page(l, { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true, supportUrl: waUrl, supportEmail: "support@example.test" });
+      const link = `<a class="vx-lnk" href="${noticeEsc(waUrl)}" target="_blank" rel="noopener noreferrer" data-support-wa="true">${noticeEsc(WRITE[l])}</a>`;
+      assert.ok(withWa.includes(`data-number-released="true">${noticeEsc(SENTENCE[l])} ${link}</p>`), `${l}: WhatsApp set → the link « ${WRITE[l]} »`);
     }
   }
   console.log("  ✓ page: the released-number notice only when true (FR + EN)");

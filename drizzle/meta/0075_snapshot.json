@@ -1,5 +1,5 @@
 {
-  "id": "60606f95-1acf-4159-b72e-a9f7ac46ff50",
+  "id": "9b62f89b-7b62-4e5c-85de-e9f04caf9456",
   "prevId": "4e791c5e-7493-475d-a674-0fd6d949964f",
   "version": "7",
   "dialect": "postgresql",
@@ -603,13 +603,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
-        },
-        "is_test": {
-          "name": "is_test",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -1897,6 +1890,33 @@
           ],
           "isUnique": false,
           "where": "\"events\".\"metadata\" ? 'callId'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "events_user_event_created_idx": {
+          "name": "events_user_event_created_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "event",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
