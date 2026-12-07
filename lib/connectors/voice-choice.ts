@@ -22,7 +22,8 @@ import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import { callVoiceForChoice, voiceChoiceFor, voiceChoiceOn } from "@/lib/voice/choice-load";
 import type { ChoiceAccountRow } from "@/lib/voice/choice-load";
-import { parseVoice, type Voice } from "@/lib/voice/contract";
+import type { Voice } from "@/lib/voice/contract";
+import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 
 import { connectorVoiceForCall } from "./voice-engine";
 
@@ -50,14 +51,14 @@ export async function liveConnectorVoiceConfig(userId: string, connectorId: stri
 
 /**
  * The voice a connector's calls are served when it has its own (stored
- * voice_config the contract reads): the call path's pipeline, the decision
- * throwing → today's (connectorVoiceForCall on the account's engine).
- * null = no own voice: its calls speak the account's voice.
+ * voice_config the v1/v2 reader reads): the call path's pipeline, the
+ * decision throwing → today's (connectorVoiceForCall on the account's
+ * engine). null = no own voice: its calls speak the account's voice.
  */
-export async function connectorServedVoice(cfg: ChoiceAccountRow, voiceConfig: unknown): Promise<Voice | null> {
-  const own = voiceConfig == null ? null : parseVoice(voiceConfig);
-  if (!own || !own.ok) return null;
-  return (await callVoiceForChoice(cfg, own.value)) ?? connectorVoiceForCall(own.value, effectiveRealtimeProvider(cfg.realtimeProvider));
+export async function connectorServedVoice(cfg: ChoiceAccountRow, connectorId: string, voiceConfig: unknown): Promise<Voice | null> {
+  const own = voiceConfig == null ? null : readStoredVoice(voiceConfig, "connector_voice_choice", storedVoiceRow("connector", null, { id: connectorId, userId: cfg.userId })).v1;
+  if (!own) return null;
+  return (await callVoiceForChoice(cfg, own)) ?? connectorVoiceForCall(own, effectiveRealtimeProvider(cfg.realtimeProvider));
 }
 
 /** One connector's choice. `connectorId` must be a LIVE row of this account (the caller checked it), or "legacy". */
@@ -66,7 +67,7 @@ export async function connectorVoiceChoice(userId: string, connectorId: string |
   if (!cfg) return null;
   if (!connectorId) return voiceChoiceFor(cfg, isAdmin);
   const row = await liveConnectorVoiceConfig(userId, connectorId);
-  const served = await connectorServedVoice(cfg, row?.voiceConfig);
+  const served = await connectorServedVoice(cfg, connectorId, row?.voiceConfig);
   if (!served) return voiceChoiceFor(cfg, isAdmin);
   return voiceChoiceOn(served, voiceEngineOf(served), cfg.primaryLanguage, isAdmin);
 }

@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 
-import { parseCallEndBody } from "../../lib/call-end-body";
+import { callInsertValues, parseCallEndBody, testCallInsertValues } from "../../lib/call-end-body";
 
 // a full worker body is trimmed and kept
 const full = parseCallEndBody({
@@ -52,5 +52,31 @@ assert.equal(parseCallEndBody({}).realtimeProvider, null);
 assert.equal(parseCallEndBody({}).realtimeModel, null);
 assert.equal(parseCallEndBody({ realtimeProvider: "anthropic" }).realtimeProvider, null);
 assert.equal(parseCallEndBody({ realtimeModel: "x".repeat(200) }).realtimeModel?.length, 80);
+
+// isTest: only the boolean true marks a test session
+assert.equal(parseCallEndBody({ isTest: true }).isTest, true);
+for (const v of [undefined, false, "true", 1, null, {}]) assert.equal(parseCallEndBody({ isTest: v }).isTest, false);
+assert.equal(parseCallEndBody(null).isTest, false);
+{
+  const body = {
+    fromNumber: "+15550000001",
+    toNumber: "+15550000002",
+    transcript: [{ role: "user", text: "hello" }],
+    durationSeconds: 61,
+    realtimeProvider: "openai",
+    realtimeModel: "gpt-realtime-mock",
+    clientAgentReached: true,
+  };
+  // a real call's insert values carry no isTest key (the column default
+  // false): identical for an absent and a false flag
+  const absent = callInsertValues(parseCallEndBody(body), "u1", "room");
+  assert.equal("isTest" in absent, false);
+  assert.deepEqual(callInsertValues(parseCallEndBody({ ...body, isTest: false }), "u1", "room"), absent);
+  // a test: the same values, is_test true and an EMPTY transcript
+  const test = testCallInsertValues(parseCallEndBody({ ...body, isTest: true }), "u1", "room");
+  assert.deepEqual(test, { ...absent, transcript: [], isTest: true });
+  assert.equal(test.summary, "");
+  assert.equal(test.durationSeconds, 61);
+}
 
 console.log("ALL CALL-END-BODY TESTS PASSED");
