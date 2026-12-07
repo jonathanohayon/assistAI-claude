@@ -155,7 +155,9 @@ async function main() {
   };
   const subjects = () => sent.map((a) => a.subject);
 
-  // 24 h of corruption, a request every minute → exactly 1 alert + 1 reminder (at the UTC day mark).
+  // 24 h of corruption, a request every minute → exactly 1 alert + 1 reminder
+  // (the UTC day mark is 02:00 Israel, quiet hours: the reminder goes out with
+  // the first request after 07:00 Israel).
   {
     reset();
     setting = CORRUPT;
@@ -165,10 +167,11 @@ async function main() {
       "voice style switch unreadable",
       "voice style switch still unreadable since 2026-12-07 09:31 UTC",
     ]);
-    assert.equal(sent[0]!.severity, "critical");
+    assert.equal(sent[0]!.severity, "warning", "a closed style never breaks a call: warning, not critical");
+    assert.equal(sent[1]!.severity, "warning");
     assert.equal(sent[0]!.key, "voice_style_opened_unreadable:2026-12-07T09");
     assert.equal(sent[1]!.key, "voice_style_opened_unreadable_reminder:2026-12-08");
-    assert.equal(ledger.get("voice_style_opened_unreadable_reminder:2026-12-08"), Date.UTC(2026, 11, 8, 0, 0), "the reminder at the day mark");
+    assert.equal(ledger.get("voice_style_opened_unreadable_reminder:2026-12-08"), Date.UTC(2026, 11, 8, 5, 0), "the reminder at the first request after 07:00 Israel on the new UTC day");
     assert.equal(state.get()?.unreadableSince, T0);
     assert.equal(state.get()?.lastReminderDay, "2026-12-08");
     assert.ok(!JSON.stringify(sent).includes(CORRUPT), "the alert never quotes the stored value");
@@ -246,15 +249,17 @@ async function main() {
     await freshRequest(T + 2 * H);
     await freshRequest(T + 14 * H);
     assert.equal(sent.length, 1);
-    await freshRequest(Date.UTC(2026, 11, 8, 0, 5));
+    await freshRequest(Date.UTC(2026, 11, 8, 0, 5)); // 02:05 Israel: quiet, held
+    assert.equal(sent.length, 1);
+    await freshRequest(Date.UTC(2026, 11, 8, 5, 5));
     assert.equal(sent.length, 2);
     assert.equal(sent[1]!.subject, "voice style switch still unreadable since 2026-12-07 09:31 UTC");
   }
   console.log("ok: a restart between requests → no new alert, only the next day's reminder");
 
-  // Quiet hours (23:00–07:00 Israel; December = UTC+2): the transition and
-  // the reminder are critical (sent, as #570); the « readable again » waits
-  // for the first monitor tick outside them.
+  // Quiet hours (23:00–07:00 Israel; December = UTC+2): the warnings wait for
+  // the first request after 07:00; the « readable again » waits for the first
+  // monitor tick outside them.
   const ISR_2200_EVE = Date.UTC(2026, 11, 6, 20, 0);
   const ISR_0200 = Date.UTC(2026, 11, 7, 0, 0);
   const ISR_0300 = Date.UTC(2026, 11, 7, 1, 0);
@@ -286,12 +291,33 @@ async function main() {
     await request(ISR_0200);
     setting = CORRUPT;
     await request(ISR_0300);
-    assert.deepEqual(subjects(), ["voice style switch unreadable", "voice style switch unreadable"], "a FIRST transition again");
+    assert.equal(sent.length, 1, "a night-time transition: nothing sent yet");
+    assert.equal(state.get()?.announced, false);
+    assert.equal(state.get()?.unreadableSince, ISR_0300, "its real start kept");
     assert.equal(pending.get(), null, "the pending « readable again » is dropped");
     assert.equal(await tick(ISR_0700), 0);
-    assert.equal(sent.length, 2);
+    for (let i = 0; i < 30; i++) await request(ISR_0300 + i * MIN);
+    assert.equal(sent.length, 1, "still quiet hours");
+    await request(ISR_0700 + 2 * MIN);
+    await request(ISR_0700 + 3 * MIN);
+    assert.deepEqual(subjects(), ["voice style switch unreadable", "voice style switch unreadable"], "announced once, after 07:00");
+    assert.ok(sent[1]!.body.includes("unreadable since: 2026-12-07 01:00 UTC"));
+    assert.equal(state.get()?.announced, true);
   }
-  console.log("ok: quiet hours — « readable again » deferred to the first tick after 07:00, dropped by a new transition");
+  {
+    // A night-time transition that recovers before 07:00: never announced, nothing to say.
+    reset();
+    setting = CORRUPT;
+    await request(ISR_0200);
+    setting = GOOD;
+    await request(ISR_0300);
+    assert.equal(state.get(), null);
+    assert.equal(pending.get(), null);
+    assert.equal(await tick(ISR_0700), 0);
+    await request(ISR_0700 + MIN);
+    assert.equal(sent.length, 0, "never announced → no « readable again » either");
+  }
+  console.log("ok: quiet hours — warnings and « readable again » wait for 07:00; a new transition drops the pending one; an unannounced one recovers silently");
 
   // A state write failure: logged, never a throw; the ledger still bounds it to one per UTC hour.
   await quiet(async () => {
@@ -361,7 +387,7 @@ async function main() {
   console.log("ok: styleControls(engine, 'tenant', getStyleOpened()) shows warmth only once that engine is opened");
 
   // ── The audit event is admin-only ────────────────────────────────────────
-  assert.equal(policy.STYLE_OPENED_EVENT, "voice_style_opened_changed");
+  assert.equal(mod.STYLE_OPENED_EVENT, "voice_style_opened_changed");
   assert.equal(isAdminOnlyEvent("voice_style_opened_changed"), true);
   assert.equal(isAdminOnlyEvent("voice_style_anything_new"), true, "the whole family");
   console.log("ok: voice_style_opened_changed is admin-only (prefix voice_style_)");

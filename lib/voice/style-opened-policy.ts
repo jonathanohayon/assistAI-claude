@@ -18,9 +18,6 @@ export const STYLE_OPENED_KEYS = ["warmth", "emotion"] as const satisfies readon
 export type StyleOpenedEngine = (typeof STYLE_OPENED_ENGINES)[number];
 export type StyleOpenedKey = (typeof STYLE_OPENED_KEYS)[number];
 
-/** The audit event written by every admin flip (admin-only: the `voice_style_` prefix). */
-export const STYLE_OPENED_EVENT = "voice_style_opened_changed";
-
 export function isStyleOpenedEngine(v: unknown): v is StyleOpenedEngine {
   return typeof v === "string" && (STYLE_OPENED_ENGINES as readonly string[]).includes(v);
 }

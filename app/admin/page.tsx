@@ -12,7 +12,8 @@ import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { productNames } from "@/lib/product-names";
 import { siteLabels } from "@/lib/site-labels";
 import { accountSite } from "@/lib/site-url";
-import { getStyleOpened, getStyleOpenedLastFlips } from "@/lib/voice/style-opened";
+import { getStyleOpenedLastFlips } from "@/lib/admin/style-opened-last-flips";
+import { getStyleOpened } from "@/lib/voice/style-opened";
 import {
   getConfigBlocksDirectiveByPlan,
   getGlobalInstructionsByPlan,

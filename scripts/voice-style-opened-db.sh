@@ -7,7 +7,8 @@
 # invalid 400, nothing written), one admin-only event per flip, the next
 # request sees a flip without a restart, the last flip per box, closing never
 # touches a stored voice, the unreadable state stored in app_settings and
-# surviving a restart. No migration (the setting and the state are
+# surviving a restart, and a TENANT's events route never returns the flip
+# events nor the admin's e-mail. No migration (the setting and the state are
 # app_settings rows). Never uses DATABASE_URL from your shell; clean env (no
 # provider key). Mock data only.
 set -euo pipefail
@@ -25,5 +26,9 @@ pg_start_throwaway voice-style-opened
 [ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ]
 CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs >/dev/null
-"${CLEAN[@]}" VOICE_STYLE_OPENED_DB_TEST_URL="$URL" \
+# The tenant events route imports next-intl's getTranslations: the shared
+# test tsconfig maps "next-intl/server" to a stand-in.
+source scripts/lib/next-intl-stub-tsconfig.sh
+write_next_intl_stub_tsconfig
+"${CLEAN[@]}" TSX_TSCONFIG_PATH="$NEXT_INTL_STUB_TSCONFIG" VOICE_STYLE_OPENED_DB_TEST_URL="$URL" \
   npx tsx --import "./scripts/tests/fixtures/voice-style-opened/hooks.mjs" scripts/tests/voice-style-opened-db.test.ts

@@ -58,6 +58,8 @@ async function main() {
   const { SETTING_KEYS, getSetting, setSetting } = await import("../../lib/settings");
   const route = await import("../../app/api/admin/voice-style-opened/route");
   const mod = await import("../../lib/voice/style-opened");
+  const { getStyleOpenedLastFlips } = await import("../../lib/admin/style-opened-last-flips");
+  const eventsRoute = await import("../../app/api/dashboard/events/route");
 
   type Row = Record<string, unknown>;
   const rows = async (q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as Row[];
@@ -142,7 +144,7 @@ async function main() {
   console.log("ok: admin flip 200 + one event; the next request sees it; re-send no event; concurrent flips both land");
 
   // ── 3. The last flip per box ─────────────────────────────────────────────
-  let last = await mod.getStyleOpenedLastFlips();
+  let last = await getStyleOpenedLastFlips();
   assert.equal(last["openai:warmth"]?.adminEmail, "style-admin@example.com");
   assert.equal(last["openai:warmth"]?.adminId, ADMIN);
   assert.equal(last["openai:warmth"]?.to, "open");
@@ -178,7 +180,7 @@ async function main() {
   assert.deepEqual(styleControls("openai", "tenant", await mod.getStyleOpened()).map((c) => c.key), ["speed", "emotion"], "warmth hidden again (emotion still open)");
   ev = await flipEvents();
   assert.deepEqual(ev.at(-1)!.metadata, { engine: "openai", key: "warmth", from: "open", to: "closed", adminId: ADMIN });
-  last = await mod.getStyleOpenedLastFlips();
+  last = await getStyleOpenedLastFlips();
   assert.equal(last["openai:warmth"]?.to, "closed", "the latest flip wins");
   console.log("ok: closing hides only — every other table, every other setting and the stored voice byte-identical");
 
@@ -213,9 +215,11 @@ async function main() {
   assert.notEqual(fresh.getStyleOpened, mod.getStyleOpened, "a new module instance");
   await read(fresh, T + 3 * 60 * MIN);
   assert.equal(subjects.length, 1, "no new alert after a restart");
-  await read(fresh, Date.UTC(2026, 11, 8, 0, 1));
+  await read(fresh, Date.UTC(2026, 11, 8, 0, 1)); // 02:01 Israel: quiet hours, a warning waits
+  assert.equal(subjects.length, 1);
+  await read(fresh, Date.UTC(2026, 11, 8, 5, 1)); // 07:01 Israel
   assert.deepEqual(subjects.at(-1), "voice style switch still unreadable since 2026-12-07 09:31 UTC", "the next UTC day: one reminder");
-  await read(fresh, Date.UTC(2026, 11, 8, 0, 30));
+  await read(fresh, Date.UTC(2026, 11, 8, 5, 30));
   assert.equal(subjects.length, 2);
   // The admin flip repairs it (an unreadable row → {} + the flip, written valid).
   as(ADMIN);
@@ -229,6 +233,35 @@ async function main() {
   await read(fresh, R + MIN);
   assert.equal(subjects.length, 3, "exactly one « readable again »");
   console.log("ok: unreadable → one alert, the state in app_settings survives a restart, a daily reminder, the flip repairs it, one « readable again »");
+
+  // ── 6. A tenant never receives the flip events nor the admin's e-mail ────
+  // Provoked: the WORST case, a flip event stored on the TENANT's own account
+  // (the route reads events.user_id = the session), its metadata carrying the
+  // admin's id AND e-mail; next to it one ordinary tenant event.
+  await db.execute(sql`INSERT INTO events (user_id, level, source, event, message, metadata) VALUES
+    (${TENANT}, 'info', 'web', 'voice_style_opened_changed', ${`Admin ${ADMIN} opened warmth on openai for tenants`},
+      ${JSON.stringify({ engine: "openai", key: "warmth", from: "closed", to: "open", adminId: ADMIN, adminEmail: "style-admin@example.com" })}::jsonb),
+    (${TENANT}, 'info', 'web', 'mock_tenant_event', 'A mock tenant line.', '{}'::jsonb)`);
+  const getEvents = async (asUserId?: string) => {
+    const res = await eventsRoute.GET(
+      new NextRequest(`http://${HOST}/api/dashboard/events${asUserId ? `?asUserId=${asUserId}` : ""}`, { headers: { host: HOST } }),
+    );
+    return { status: res.status, text: await res.text() };
+  };
+  as(TENANT);
+  const tenantView = await getEvents();
+  assert.equal(tenantView.status, 200);
+  const tenantRows = (JSON.parse(tenantView.text) as { events: Array<{ event: string }> }).events;
+  assert.deepEqual(tenantRows.map((e) => e.event), ["mock_tenant_event"], "the tenant gets its own line, never the flip event");
+  for (const leak of ["voice_style", "style-admin@example.com", "style-admin", ADMIN, ADMIN2, "opened warmth"]) {
+    assert.ok(!tenantView.text.includes(leak), `tenant response carries ${leak}`);
+  }
+  // Positive control: the same rows ARE served to an admin viewing that account.
+  as(ADMIN);
+  const adminView = await getEvents(TENANT);
+  assert.equal(adminView.status, 200);
+  assert.ok(adminView.text.includes("voice_style_opened_changed"), "an admin sees the flip event (the filter, not an empty table, hid it)");
+  console.log("ok: GET /api/dashboard/events as the tenant: no voice_style_ event, no admin e-mail / id (an admin sees it: positive control)");
 }
 
 main()

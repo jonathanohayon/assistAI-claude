@@ -17,17 +17,23 @@
 // alert (lib/provider-refused-alert.ts, #570). One state row in app_settings,
 // `voice_style_opened_unreadable_state` = { unreadableSince, lastAlertAt,
 // lastReminderDay }, so it SURVIVES A WEB RESTART:
-// - readable → unreadable (no state): ONE critical « voice style switch
+// - readable → unreadable (no state): ONE WARNING « voice style switch
 //   unreadable », the state is stored (a pending « readable again » not yet
 //   delivered is dropped: the news is now this);
 // - unreadable → unreadable (every request): nothing on the UTC day of the
-//   last alert / reminder; on a NEW UTC day ONE critical « still unreadable »
+//   last alert / reminder; on a NEW UTC day ONE warning « still unreadable »
 //   reminder;
 // - unreadable → readable: the state is cleared at once and ONE info
 //   « readable again » goes out; in quiet hours (23:00–07:00 Israel) it is
 //   DEFERRED as a pending row `voice_style_opened_readable_pending`, delivered
 //   by the first monitor tick outside them (deliverStyleOpenedPendingRecovery,
 //   lib/monitoring.ts).
+// WARNING, not critical: a closed style control never breaks or degrades a
+// call. alertAdmins drops a warning in quiet hours, so nothing is sent or
+// recorded as sent then: a transition at night is stored `announced: false`
+// (its real start time kept) and the first request after 07:00 announces it;
+// a reminder due at night goes out with the first request after 07:00. A
+// transition never announced that recovers is cleared silently.
 // Every send goes through the alert ledger (lib/alerts.ts): the transition and
 // the recovery keep a UTC-hour key (flapping inside one hour = one of each),
 // the reminder a UTC-day key, so concurrent requests can't double a send.
@@ -39,24 +45,24 @@ import type { OpenedStyles } from "./style-opened-policy";
 
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
-import { appSettings, events, users } from "@/lib/db/schema";
+import { appSettings, events } from "@/lib/db/schema";
 import { eventForStorage } from "@/lib/event-pii";
 import { isQuietHours } from "@/lib/monitoring-rules";
 import { SETTING_KEYS } from "@/lib/settings";
 
 import {
-  STYLE_OPENED_ENGINES,
-  STYLE_OPENED_EVENT,
-  STYLE_OPENED_KEYS,
   isStyleOpened,
-  isStyleOpenedEngine,
-  isStyleOpenedKey,
   normalizeStyleOpened,
-  styleFlipSlot,
   withStyleOpened,
   type StyleFlipInput,
-  type StyleOpenedLastFlips,
 } from "./style-opened-policy";
+
+/**
+ * The audit event written by every admin flip (admin-only: the `voice_style_`
+ * prefix, lib/engine-visibility.ts). Server-side only: read by
+ * lib/admin/style-opened-last-flips.ts, never shipped to a browser.
+ */
+export const STYLE_OPENED_EVENT = "voice_style_opened_changed";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -83,6 +89,8 @@ export type StyleOpenedUnreadableState = {
   lastAlertAt: number;
   /** The UTC day (YYYY-MM-DD) of the last reminder, null before the first. */
   lastReminderDay: string | null;
+  /** False while the transition happened in quiet hours and is not yet announced. */
+  announced: boolean;
 };
 
 /** A stored value that isn't a valid state counts as no state (an alert, then a rewrite). */
@@ -94,7 +102,12 @@ export function parseUnreadableState(raw: string | null): StyleOpenedUnreadableS
     const { unreadableSince, lastAlertAt, lastReminderDay } = v;
     if (typeof unreadableSince !== "number" || !Number.isFinite(unreadableSince)) return null;
     if (typeof lastAlertAt !== "number" || !Number.isFinite(lastAlertAt)) return null;
-    return { unreadableSince, lastAlertAt, lastReminderDay: typeof lastReminderDay === "string" ? lastReminderDay : null };
+    return {
+      unreadableSince,
+      lastAlertAt,
+      lastReminderDay: typeof lastReminderDay === "string" ? lastReminderDay : null,
+      announced: v.announced !== false,
+    };
   } catch {
     return null;
   }
@@ -189,18 +202,19 @@ function sinceText(t: number): string {
 
 const FIX = `Fix it from /admin (« Styles ouverts aux clients »: any flip rewrites a valid value) or correct app_settings.${SETTING_KEYS.STYLE_OPENED}.`;
 
-function unreadableAlert(now: number): Parameters<typeof alertAdmins>[0] {
+function unreadableAlert(now: number, since: number = now): Parameters<typeof alertAdmins>[0] {
   return {
     key: `voice_style_opened_unreadable:${utcHour(now)}`,
     subject: "voice style switch unreadable",
     body: [
       `setting: app_settings.${SETTING_KEYS.STYLE_OPENED}`,
+      `unreadable since: ${sinceText(since)}`,
       "",
       "The stored value is not a valid set: warmth / emotion are CLOSED to every tenant on every engine until it is fixed (stored voices are untouched).",
       FIX,
     ].join("\n"),
     dedupMs: HOUR_MS,
-    severity: "critical",
+    severity: "warning",
   };
 }
 
@@ -216,7 +230,7 @@ function reminderAlert(state: StyleOpenedUnreadableState, now: number): Paramete
       FIX,
     ].join("\n"),
     dedupMs: DAY_MS,
-    severity: "critical",
+    severity: "warning",
   };
 }
 
@@ -255,8 +269,19 @@ async function onUnreadable(state: StyleOpenedUnreadableState | null, d: StyleOp
     } catch (e) {
       logError("pending clear failed", e);
     }
+    // Quiet hours: a warning would be dropped; stored unannounced instead.
+    if (isQuietHours(new Date(now))) {
+      await save({ unreadableSince: now, lastAlertAt: now, lastReminderDay: null, announced: false });
+      return;
+    }
     await d.alert(unreadableAlert(now));
-    await save({ unreadableSince: now, lastAlertAt: now, lastReminderDay: null });
+    await save({ unreadableSince: now, lastAlertAt: now, lastReminderDay: null, announced: true });
+    return;
+  }
+  if (isQuietHours(new Date(now))) return;
+  if (!state.announced) {
+    await d.alert(unreadableAlert(now, state.unreadableSince));
+    await save({ ...state, lastAlertAt: now, announced: true });
     return;
   }
   const today = utcDay(now);
@@ -271,8 +296,9 @@ async function onReadable(state: StyleOpenedUnreadableState | null, d: StyleOpen
   } catch (e) {
     logError("state clear failed", e);
   }
-  // A state row that isn't a valid state: cleared quietly (nothing to announce).
-  if (!state) return;
+  // A state row that isn't a valid state, or a night-time transition never
+  // announced: cleared quietly (nothing to announce).
+  if (!state || !state.announced) return;
   const now = d.now();
   if (isQuietHours(new Date(now))) {
     try {
@@ -390,36 +416,4 @@ export async function flipStyleOpened(input: StyleFlipInput, adminId: string): P
     }
     return { changed: from !== to, from, to, opened: next };
   });
-}
-
-/**
- * The last flip of every (engine, key), from the latest
- * `voice_style_opened_changed` event of each; null = never flipped.
- */
-export async function getStyleOpenedLastFlips(): Promise<StyleOpenedLastFlips> {
-  const out: StyleOpenedLastFlips = {};
-  for (const e of STYLE_OPENED_ENGINES) for (const k of STYLE_OPENED_KEYS) out[styleFlipSlot(e, k)] = null;
-  const rows = await db
-    .selectDistinctOn([sql`${events.metadata}->>'engine'`, sql`${events.metadata}->>'key'`], {
-      engine: sql<string>`${events.metadata}->>'engine'`,
-      key: sql<string>`${events.metadata}->>'key'`,
-      to: sql<string>`${events.metadata}->>'to'`,
-      adminId: sql<string | null>`${events.metadata}->>'adminId'`,
-      at: events.createdAt,
-      adminEmail: users.email,
-    })
-    .from(events)
-    .leftJoin(users, eq(users.id, events.userId))
-    .where(eq(events.event, STYLE_OPENED_EVENT))
-    .orderBy(sql`${events.metadata}->>'engine'`, sql`${events.metadata}->>'key'`, sql`${events.createdAt} DESC`);
-  for (const r of rows) {
-    if (!isStyleOpenedEngine(r.engine) || !isStyleOpenedKey(r.key)) continue;
-    out[styleFlipSlot(r.engine, r.key)] = {
-      at: new Date(r.at).toISOString(),
-      adminId: r.adminId ?? null,
-      adminEmail: r.adminEmail ?? null,
-      to: r.to === "open" ? "open" : "closed",
-    };
-  }
-  return out;
 }
