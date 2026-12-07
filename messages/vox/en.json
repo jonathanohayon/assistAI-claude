@@ -811,7 +811,7 @@
         "noTest": "Not tested yet",
         "test": "Test",
         "lastCall": "Last call",
-        "save": "Save",
+        "save": "Save settings",
         "saving": "Saving…",
         "saved": "Settings saved.",
         "refused": {
@@ -833,7 +833,8 @@
         "deleteTitle": "Delete {name}?",
         "kept": "The number {number} stays on your account.",
         "released": "The number {number} will be released: it can't be recovered.",
-        "deleteConfirm": "Delete"
+        "deleteConfirm": "Delete",
+        "unsaved": "Unsaved changes"
       },
       "wizard": {
         "meta": {
@@ -1166,13 +1167,13 @@
         "inTest": "in test",
         "inTestHint": "Visible to admins only, not offered to customers yet.",
         "languageLabel": "Call language",
-        "languageText": "Call language: {language}",
         "languages": {
           "fr": "French",
           "en": "English",
           "he": "Hebrew"
         },
         "unsaved": "Unsaved changes",
+        "save": "Save voice",
         "saving": "Saving…",
         "saved": "Voice and style saved. They apply from the next call.",
         "errors": {

@@ -30,6 +30,7 @@ import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
 
 import { voxDeleteNumberKept, type VoxAgent } from "./agents";
+import { useLeaveWarning } from "./leave-warning";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Input, Select } from "./Field";
@@ -107,6 +108,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     },
   });
   const c = e.connector;
+  // The browser's own leave warning while THIS panel has unsaved changes (the voice block registers its own).
+  useLeaveWarning(canWrite && e.dirty);
   const st = statusKey(e.status);
   const lastTestShown = lastTestRowText(agent.lastTestAt, lastTestText, c.lastTestAt, locale, timeZone);
   const number = agent.number ?? agent.mainNumber;
@@ -303,6 +306,11 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           <Button onClick={() => void e.save()} disabled={!e.dirty || e.busy}>
             {e.busy ? t("account.agent.saving") : t("account.agent.save")}
           </Button>
+          {e.dirty && !e.busy ? (
+            <span className="vx-note" data-unsaved>
+              {t("account.agent.unsaved")}
+            </span>
+          ) : null}
         </div>
       ) : null}
       <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>

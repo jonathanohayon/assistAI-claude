@@ -58,7 +58,6 @@ export function voiceStyleIO(fetchImpl: VoxFetch = (i, init) => fetch(i, init)):
   };
 }
 
-const ENGINES = ["openai", "gemini", "xai"];
 const STYLE_KEYS = ["speed", "warmth", "emotion"];
 const LANGS = ["fr", "en", "he", "es", "ar", "ru"];
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -66,7 +65,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 /** The view's shape, checked field by field (a 200 or a 409's `view` that fails it is not rendered). */
 export function isVoiceView(v: unknown): v is ConnectorVoiceView {
   if (!isObj(v) || typeof v.ifMatch !== "string" || !v.ifMatch) return false;
-  if (!(v.engine === null || ENGINES.includes(v.engine as string))) return false;
+  // The engine is checked as a string only: the browser bundle names no engine.
+  if (!(v.engine === null || (typeof v.engine === "string" && v.engine !== ""))) return false;
   const p = v.profile;
   if (p !== null && !(isObj(p) && typeof p.voiceId === "string" && typeof p.engine === "string" && (p.model === null || typeof p.model === "string"))) return false;
   const d = v.display;

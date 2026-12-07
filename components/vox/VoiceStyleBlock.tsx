@@ -7,23 +7,24 @@
 //     « en test » rows say so. NO style heading: an engine without style rows
 //     (Grok on day one) reads as voice + language, nothing empty;
 //   - the call language: 2+ offered → a select on the EFFECTIVE value;
-//     exactly 1 → one plain line « Langue de l'appel : … »; 0 → nothing.
-// Editing builds a local draft through ui-core editScale only
-// (voice-style-draft.ts); « Enregistrer » PATCHes EXACTLY { profile, engine,
+//     exactly 1 → the same row with the language as plain text; 0 → nothing.
+// Editing builds a local draft (voice-style-draft.ts: editScale's stop logic
+// on the visible scales; NO tamara-voice import, the browser bundle names no
+// engine); « Enregistrer la voix » PATCHes EXACTLY { profile, engine,
 // ifMatch } through the injectable client (voice-style-client.ts) and
 // re-renders from the answer's view, never from the draft. While the draft
 // differs from the saved view, the browser's own leave warning is on.
 //
 // The microphone test mounts here LATER (`micTest`): no slot is drawn and
 // nothing is rendered for it until then.
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import type { StyleViewer } from "tamara-voice/ui-core/voice-style";
 
 import type { ConnectorVoiceView, TenantVoiceProfile } from "@/lib/voice/connector-voice-view";
 
 import { Button } from "./Button";
 import { Select } from "./Field";
+import { useLeaveWarning } from "./leave-warning";
 import { ListenButton } from "./ListenButton";
 import { Panel, PanelRow } from "./Panel";
 import { StyleScale } from "./StyleScale";
@@ -34,8 +35,6 @@ import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from ".
 
 export type VoiceStyleBlockProps = {
   connectorId: string;
-  /** "admin" for an admin session, else "tenant" (the server's word). */
-  viewer: StyleViewer;
   /** The server's view at render time. */
   view: ConnectorVoiceView;
   /** The voices the picker lists (the server's voiceChoice); null = no voice row. */
@@ -65,33 +64,19 @@ export function stateAfterSave(prev: VoiceStyleState, out: VoiceSaveOutcome): Vo
   return { ...prev, status: { kind: "error", sentence: out.sentence } };
 }
 
-/**
- * The browser's OWN leave warning while `dirty` (no custom modal). Returns
- * the cleanup. Pure over the window so the suite drives it.
- */
-export function mountLeaveWarning(win: Pick<Window, "addEventListener" | "removeEventListener">, dirty: boolean): () => void {
-  if (!dirty) return () => {};
-  const onLeave = (e: BeforeUnloadEvent) => {
-    e.preventDefault();
-    e.returnValue = "";
-  };
-  win.addEventListener("beforeunload", onLeave as EventListener);
-  return () => win.removeEventListener("beforeunload", onLeave as EventListener);
-}
-
 /** The picker's value for a view: the server's current voice when the picker lists it, else "" (none). */
 export function initialPick(choice: VoxVoiceChoice | null): string {
   const listed = voxPickableVoices(choice);
   return choice?.current && listed.some((v) => v.id === choice.current) ? choice.current : "";
 }
 
-export function VoiceStyleBlock({ connectorId, viewer, view: initialView, voiceChoice, write, io, micTest }: VoiceStyleBlockProps) {
+export function VoiceStyleBlock({ connectorId, view: initialView, voiceChoice, write, io, micTest }: VoiceStyleBlockProps) {
   const client = useMemo(() => io ?? voiceStyleIO(), [io]);
   const [state, setState] = useState<VoiceStyleState>(() => ({ view: initialView, draft: draftFromView(initialView, initialPick(voiceChoice)), status: null }));
   const [busy, setBusy] = useState(false);
   const dirty = write && draftDirty(state.view, state.draft);
 
-  useEffect(() => mountLeaveWarning(window, dirty), [dirty]);
+  useLeaveWarning(dirty);
 
   const save = async () => {
     const body = saveBody(state.view, state.draft);
@@ -106,7 +91,6 @@ export function VoiceStyleBlock({ connectorId, viewer, view: initialView, voiceC
   return (
     <VoiceStyleBlockView
       state={state}
-      viewer={viewer}
       voiceChoice={voiceChoice}
       write={write}
       busy={busy}
@@ -119,7 +103,6 @@ export function VoiceStyleBlock({ connectorId, viewer, view: initialView, voiceC
 
 export type VoiceStyleBlockViewProps = {
   state: VoiceStyleState;
-  viewer: StyleViewer;
   voiceChoice: VoxVoiceChoice | null;
   write: boolean;
   busy: boolean;
@@ -129,7 +112,7 @@ export type VoiceStyleBlockViewProps = {
 };
 
 /** What the block draws for a state (pure: the suite renders it for each answer). */
-export function VoiceStyleBlockView({ state, viewer, voiceChoice, write, busy, micTest, onDraft, onSave }: VoiceStyleBlockViewProps) {
+export function VoiceStyleBlockView({ state, voiceChoice, write, busy, micTest, onDraft, onSave }: VoiceStyleBlockViewProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   const { view, draft, status } = state;
@@ -144,9 +127,11 @@ export function VoiceStyleBlockView({ state, viewer, voiceChoice, write, busy, m
   const langName = (code: string) => t(`account.voiceStyle.languages.${code}`);
   const voiceLabelId = `${ids}-voice-label`;
   const langId = `${ids}-lang`;
+  // The admin-only hint shows ONCE, under the first « en test » scale.
+  const firstInTest = scales.find((s) => s.inTest)?.key ?? null;
 
   return (
-    <div className="vx-acct-voice" data-voice-style data-engine={view.engine ?? ""}>
+    <div className="vx-acct-voice" data-voice-style>
       <Panel title={t("account.voiceStyle.title")}>
         {voices.length ? (
           <PanelRow label={<span id={voiceLabelId}>{t("account.voiceStyle.voice")}</span>}>
@@ -183,7 +168,7 @@ export function VoiceStyleBlockView({ state, viewer, voiceChoice, write, busy, m
                   {s.inTest ? <span className="vx-acct-voice__intest" data-in-test> {t("account.voiceStyle.inTest")}</span> : null}
                 </>
               }
-              hint={s.inTest ? t("account.voiceStyle.inTestHint") : undefined}
+              hint={s.key === firstInTest ? t("account.voiceStyle.inTestHint") : undefined}
             >
               <StyleScale
                 name={`${ids}-${s.key}`}
@@ -193,7 +178,7 @@ export function VoiceStyleBlockView({ state, viewer, voiceChoice, write, busy, m
                 value={s.stop as StyleStop}
                 disabled={!write || busy}
                 preset={s.fromPreset}
-                onChange={(stop) => edit(editDraftScale(view, draft, viewer, s.key, stop))}
+                onChange={(stop) => edit(editDraftScale(view, draft, s.key, stop))}
               />
             </PanelRow>
           );
@@ -216,17 +201,19 @@ export function VoiceStyleBlockView({ state, viewer, voiceChoice, write, busy, m
             </div>
           </PanelRow>
         ) : null}
+        {languages.length === 1 ? (
+          <PanelRow label={t("account.voiceStyle.languageLabel")}>
+            <span className="vx-editor__value" data-language-text>
+              {langName(languages[0].code)}
+            </span>
+          </PanelRow>
+        ) : null}
       </Panel>
-      {languages.length === 1 ? (
-        <p className="vx-note" data-language-text>
-          {t("account.voiceStyle.languageText", { language: langName(languages[0].code) })}
-        </p>
-      ) : null}
       {micTest ? micTest(draftProfile(view, draft)) : null}
       {write ? (
         <div className="vx-editor__actions">
           <Button onClick={save} disabled={!dirty || busy} data-voice-save>
-            {busy ? t("account.voiceStyle.saving") : t("account.agent.save")}
+            {busy ? t("account.voiceStyle.saving") : t("account.voiceStyle.save")}
           </Button>
           {dirty && !busy ? (
             <span className="vx-note" data-unsaved>

@@ -6,12 +6,16 @@
 //     text line, 0 → nothing;
 //   - the PATCH body: exactly { profile, engine, ifMatch }; hidden keys omitted
 //     (a stored warmth on a closed engine never travels);
-//   - the preset rule through ui-core editScale;
+//   - the client draft = ui-core editScale + scaleState on every visible
+//     scale (exhaustive: presets, viewers, engines, keys, stops), and the
+//     browser-side modules import no tamara-voice and name no engine;
 //   - each answer: 200 re-renders from the response's view; each 409 renders
 //     the SAVED view (its own, else ONE GET) + its sentence + the draft reset;
 //     400 / 401 / 403 / 404 / 429 / 500 / 503 / network: a sentence, never a
 //     raw body;
-//   - the browser's own leave warning while the draft differs;
+//   - the buttons « Enregistrer la voix » / « Enregistrer les réglages »,
+//     each panel's own unsaved marker, the browser's own leave warning when
+//     EITHER panel is dirty and only then;
 //   - the page: viewer admin / tenant, one voice picker, a switched-off agent
 //     saves like any other.
 // Mock data only (example ids), no DB, no network.
@@ -19,7 +23,7 @@
 import { setRequestHeaders } from "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
@@ -35,7 +39,9 @@ import type { VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, VOX_VOICE_SAVE_PATH, voiceStyleIO, type VoiceAnswer, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales } from "../../components/vox/voice-style-draft";
-import { initialPick, mountLeaveWarning, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { initialPick, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { mountLeaveWarning } from "../../components/vox/leave-warning";
+import { PATTERN as INTERNAL_WORDS } from "../tenant-bundle-match.mjs";
 import type { VoxVoiceChoice } from "../../components/vox/voices";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
@@ -96,10 +102,10 @@ const OPENAI_CHOICE: VoxVoiceChoice = {
 };
 
 const stateOf = (view: ConnectorVoiceView, choice: VoxVoiceChoice | null = OPENAI_CHOICE): VoiceStyleState => ({ view, draft: draftFromView(view, initialPick(choice)), status: null });
-const render = (locale: VoxLocale, state: VoiceStyleState, o: { viewer?: StyleViewer; choice?: VoxVoiceChoice | null; write?: boolean } = {}) =>
+const render = (locale: VoxLocale, state: VoiceStyleState, o: { choice?: VoxVoiceChoice | null; write?: boolean } = {}) =>
   wrap(
     locale,
-    h(VoiceStyleBlockView, { state, viewer: o.viewer ?? "tenant", voiceChoice: o.choice === undefined ? OPENAI_CHOICE : o.choice, write: o.write ?? true, busy: false, onDraft() {}, onSave() {} }),
+    h(VoiceStyleBlockView, { state, voiceChoice: o.choice === undefined ? OPENAI_CHOICE : o.choice, write: o.write ?? true, busy: false, onDraft() {}, onSave() {} }),
   );
 
 const GROK_STORED = stored({ engine: "xai", style: { warmth: 4 } }); // a warmth stored on a closed engine
@@ -137,9 +143,11 @@ async function main() {
   await test("admin: warmth / emotion visibly « en test », with the admin-only hint", () => {
     const v = viewOf(OPENAI_STORED, "openai", "admin");
     assert.deepEqual(v.display.controls.map((c) => [c.key, c.inTest]), [["speed", false], ["warmth", true], ["emotion", true]]);
-    const html = render("fr", stateOf(v), { viewer: "admin" });
+    const html = render("fr", stateOf(v));
     assert.equal((html.match(/data-in-test/g) ?? []).length, 2, "two « en test » marks");
-    assert.ok(text(html).includes("Visible par les administrateurs uniquement, pas encore proposé aux clients."), "the hint");
+    const hint = "Visible par les administrateurs uniquement, pas encore proposé aux clients.";
+    assert.equal(text(html).split(hint).length - 1, 1, "the hint shows ONCE");
+    assert.ok(text(html).indexOf(hint) < text(html).indexOf("Expressivité"), "under the first « en test » scale (Chaleur)");
     const g = viewOf(GROK_STORED, "xai", "admin");
     assert.deepEqual(g.display.controls.map((c) => c.key), ["warmth", "emotion"], "Grok admin: no speed");
   });
@@ -150,12 +158,15 @@ async function main() {
     assert.ok(!html.includes("data-scale") && !html.includes("data-language-select") && !html.includes("data-language-text"));
   });
 
-  await test("languages: 1 → a text line « Langue de l'appel : … », 0 → nothing", () => {
+  await test("languages: 1 → a row INSIDE the panel, the language as plain text; 0 → nothing", () => {
     const one = viewOf(OPENAI_STORED, "openai", "tenant", [{ code: "he", isDefault: true }]);
     const fr = render("fr", stateOf(one));
     assert.ok(fr.includes("data-language-text") && !fr.includes("data-language-select"));
-    assert.ok(text(fr).includes(`Langue de l'appel${NB}: Hébreu`), `fr text line: ${text(fr).slice(-300)}`);
-    assert.ok(text(render("en", stateOf(one))).includes("Call language: Hebrew"), "en text line");
+    const panel = fr.slice(fr.indexOf('class="vx-panel"'), fr.indexOf("</section>"));
+    assert.match(panel, /<dt>Langue de l&#x27;appel<\/dt><dd><span class="vx-editor__value" data-language-text="true">Hébreu<\/span><\/dd>/, "fr: the row inside the panel");
+    assert.ok(!text(fr).includes(`${NB}: Hébreu`), "no « label : value » sentence");
+    assert.match(render("en", stateOf(one)), /<dt>Call language<\/dt><dd><span class="vx-editor__value" data-language-text="true">Hebrew<\/span>/, "en row");
+    for (const l of ["fr", "en"] as const) assert.ok(!("languageText" in (voxMessages(l) as unknown as { Vox: { account: { voiceStyle: object } } }).Vox.account.voiceStyle), `${l}: languageText removed`);
     const none = viewOf(OPENAI_STORED, "openai", "tenant", []);
     const h0 = render("fr", stateOf(none));
     assert.ok(!h0.includes("data-language-text") && !h0.includes("data-language-select") && !text(h0).includes("Langue de l'appel"));
@@ -194,7 +205,7 @@ async function main() {
 
   await test("the body sent IS the mic test's profile, through the injected client, ≤ 4 KB", async () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const d = editDraftScale(o, draftFromView(o, "voice-101"), "tenant", "speed", 4);
+    const d = editDraftScale(o, draftFromView(o, "voice-101"), "speed", 4);
     const sent: { id: string; body: unknown }[] = [];
     const io: VoiceStyleIO = { saveVoice: async (id, body) => (sent.push({ id, body }), { status: 200, body: o }), fetchVoiceView: async () => assert.fail("no GET") };
     await runVoiceSave(io, "11111111-2222-4333-8444-555555555555", saveBody(o, d)!);
@@ -220,9 +231,9 @@ async function main() {
     const real = stored({ engine: "openai", sampleStyle: "dynamic" });
     const v = viewOf(real, "openai", "admin");
     assert.ok(v.display.controls.every((c) => c.fromPreset), "the view marks every scale fromPreset");
-    const presetHtml = render("fr", stateOf(v), { viewer: "admin" });
+    const presetHtml = render("fr", stateOf(v));
     assert.ok(!presetHtml.includes("data-mid"), "a preset scale shows no « par défaut » stop");
-    const d = editDraftScale(v, draftFromView(v, ""), "admin", "warmth", 0);
+    const d = editDraftScale(v, draftFromView(v, ""), "warmth", 0);
     const shown = shownScales(v, d);
     const expected = editScale(real, "warmth", 0, "admin", "openai")!;
     for (const s of shown) {
@@ -234,21 +245,87 @@ async function main() {
     // Tenant on OpenAI, preset "calm": a speed edit; warmth / emotion stay hidden and never travel.
     const calm = stored({ engine: "openai", sampleStyle: "calm" });
     const tv = viewOf(calm, "openai", "tenant");
-    const td = editDraftScale(tv, draftFromView(tv, ""), "tenant", "speed", 4);
+    const td = editDraftScale(tv, draftFromView(tv, ""), "speed", 4);
     assert.deepEqual(saveBody(tv, td)!.profile.style, { speed: 4 });
     const base = draftFromView(tv, "");
-    assert.equal(editDraftScale(tv, base, "tenant", "warmth", 4), base, "a hidden warmth edit is refused (the draft is unchanged)");
+    assert.equal(editDraftScale(tv, base, "warmth", 4), base, "a hidden warmth edit is refused (the draft is unchanged)");
+  });
+
+  await test("the client draft equals ui-core editScale + scaleState on every visible scale (exhaustive)", () => {
+    let cases = 0;
+    const starts: Record<string, unknown>[] = [
+      {},
+      { style: { speed: 3, warmth: 1 } },
+      { style: { emotion: 4 } },
+      ...(["professional", "dynamic", "calm"] as const).flatMap((p) => [{ sampleStyle: p }, { sampleStyle: p, style: { speed: 0 } }, { sampleStyle: p, pace: "fast" }]),
+      { presetTone: "calm" },
+      { presetTone: "dynamic", style: { speed: 4 } },
+      { presetSpeed: "dynamic" },
+    ];
+    const openedSets: OpenedStyles[] = [{}, { openai: ["warmth", "emotion"], gemini: ["warmth"], xai: ["emotion"] }];
+    for (const over of starts) {
+      for (const engine of ["openai", "gemini", "xai"] as const) {
+        const parsed = parseVoiceV2({ ...DEFAULT_VOICE_V2, engine, ...over });
+        if (!parsed.ok) continue;
+        const real = parsed.value;
+        for (const viewer of ["tenant", "admin"] as const) {
+          for (const opened of openedSets) {
+            const v = viewOf(real, engine, viewer, LANGS3, opened);
+            for (const c of v.display.controls) {
+              for (const stop of [0, 1, 2, 3, 4] as const) {
+                const want = editScale(real, c.key, stop, viewer, engine, opened);
+                const got = editDraftScale(v, draftFromView(v, ""), c.key, stop);
+                const expected = want ? v.display.controls.map((x) => ({ ...x, ...scaleState(want, x.key)! })) : v.display.controls;
+                assert.deepEqual(got.scales, expected, `${JSON.stringify(over)} ${engine} ${viewer} ${JSON.stringify(opened)} ${c.key}=${stop}`);
+                cases++;
+              }
+            }
+          }
+        }
+      }
+    }
+    assert.ok(cases > 500, `${cases} cases`);
+  });
+
+  await test("the browser-side modules import no tamara-voice and name no engine / model / supplier", () => {
+    const CLIENT = ["components/vox/VoiceStyleBlock.tsx", "components/vox/StyleScale.tsx", "components/vox/voice-style-draft.ts", "components/vox/voice-style-client.ts", "components/vox/leave-warning.ts"];
+    for (const f of CLIENT) {
+      const src = readFileSync(path.join(ROOT, f), "utf8");
+      const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
+      assert.ok(!/["']tamara-voice/.test(code), `${f}: no tamara-voice import`);
+      const words = [...code.matchAll(INTERNAL_WORDS)].map((m) => m[0]);
+      assert.deepEqual(words, [], `${f}: no internal word in its code`);
+      // Value imports from outside components/vox: type-only, or none.
+      for (const m of code.matchAll(/^import\s+(?!type\b)[^;]*?from\s+["'](@\/(?!components\/vox)[^"']+)["']/gm)) assert.fail(`${f}: value import ${m[1]}`);
+    }
+    // Mutant: a tamara-voice import or an engine literal is caught.
+    assert.ok(/["']tamara-voice/.test('import { x } from "tamara-voice/ui-core/voice-style";'));
+    assert.ok([...'const E = ["openai", "xai"];'.matchAll(INTERNAL_WORDS)].length >= 2);
   });
 
   await test("dirty: an edit makes the draft differ; moving back clears it", () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
     const d0 = draftFromView(o, "voice-101");
     assert.equal(draftDirty(o, d0), false);
-    const d1 = editDraftScale(o, d0, "tenant", "speed", 1);
+    const d1 = editDraftScale(o, d0, "speed", 1);
     assert.equal(draftDirty(o, d1), true);
-    assert.equal(draftDirty(o, editDraftScale(o, d1, "tenant", "speed", 3)), false);
+    assert.equal(draftDirty(o, editDraftScale(o, d1, "speed", 3)), false);
     assert.equal(draftDirty(o, { ...d0, language: "he" }), true);
     assert.ok(text(render("fr", { view: o, draft: d1, status: null })).includes("Modifications non enregistrées"));
+  });
+
+  await test("leave warning: Réglages-only dirty, block-only dirty → on; neither → off", () => {
+    for (const [editorDirty, blockDirty] of [[true, false], [false, true], [false, false], [true, true]] as const) {
+      let listeners = 0;
+      const win = { addEventListener: () => listeners++, removeEventListener: () => listeners-- } as unknown as Window;
+      const offs = [mountLeaveWarning(win, editorDirty), mountLeaveWarning(win, blockDirty)];
+      assert.equal(listeners > 0, editorDirty || blockDirty, `editor ${editorDirty}, block ${blockDirty}`);
+      offs.forEach((f) => f());
+      assert.equal(listeners, 0, "cleaned up");
+    }
+    for (const f of ["components/vox/AgentEditor.tsx", "components/vox/VoiceStyleBlock.tsx"]) {
+      assert.match(readFileSync(path.join(ROOT, f), "utf8"), /useLeaveWarning\((?:canWrite && e\.dirty|dirty)\)/, `${f}: registers its own warning`);
+    }
   });
 
   await test("the browser's own leave warning, only while dirty", () => {
@@ -274,10 +351,28 @@ async function main() {
     assert.deepEqual(removed, ["beforeunload"]);
   });
 
+  await test("buttons: « Enregistrer la voix » / « Enregistrer les réglages », each panel's own unsaved marker", () => {
+    const o = viewOf(OPENAI_STORED, "openai", "tenant");
+    for (const [l, save, unsaved] of [["fr", "Enregistrer la voix", "Modifications non enregistrées"], ["en", "Save voice", "Unsaved changes"]] as const) {
+      const clean = render(l, stateOf(o));
+      assert.ok(clean.includes(`>${save}</button>`), `${l}: ${save}`);
+      assert.ok(!clean.includes("data-unsaved"), `${l}: clean → no marker`);
+      const dirty = render(l, { view: o, draft: editDraftScale(o, draftFromView(o, "voice-101"), "speed", 0), status: null });
+      assert.ok(text(dirty).includes(unsaved) && dirty.includes("data-unsaved"), `${l}: dirty → the marker beside its button`);
+      const m = voxMessages(l) as unknown as { Vox: { account: { agent: { save: string; unsaved: string } } } };
+      assert.equal(m.Vox.account.agent.save, l === "fr" ? "Enregistrer les réglages" : "Save settings");
+      assert.equal(m.Vox.account.agent.unsaved, unsaved);
+    }
+    // account.agent.save is used by the agent page's editor only.
+    const users = ["components/vox", "app/vox-site"].flatMap((d) => (readdirSync(path.join(ROOT, d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => path.join(d, f)));
+    const using = users.filter((f) => readFileSync(path.join(ROOT, f), "utf8").includes('"account.agent.save"'));
+    assert.deepEqual(using, ["components/vox/AgentEditor.tsx"]);
+  });
+
   // ── Answers ──────────────────────────────────────────────────────────────
   const before = viewOf(OPENAI_STORED, "openai", "tenant");
   const savedView = viewOf(stored({ engine: "openai", style: { speed: 0 } }), "openai", "tenant");
-  const draftEdited = editDraftScale(before, draftFromView(before, "voice-101"), "tenant", "speed", 1);
+  const draftEdited = editDraftScale(before, draftFromView(before, "voice-101"), "speed", 1);
   const prev: VoiceStyleState = { view: before, draft: draftEdited, status: null };
   const ioOf = (save: VoiceAnswer | Error, get?: VoiceAnswer) => {
     const calls = { save: 0, get: 0 };

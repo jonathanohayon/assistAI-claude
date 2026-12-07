@@ -811,7 +811,7 @@
         "noTest": "Pas encore testé",
         "test": "Tester",
         "lastCall": "Dernier appel",
-        "save": "Enregistrer",
+        "save": "Enregistrer les réglages",
         "saving": "Enregistrement…",
         "saved": "Réglages enregistrés.",
         "refused": {
@@ -833,7 +833,8 @@
         "deleteTitle": "Supprimer {name} ?",
         "kept": "Le numéro {number} reste sur votre compte.",
         "released": "Le numéro {number} sera libéré : il ne pourra pas être récupéré.",
-        "deleteConfirm": "Supprimer"
+        "deleteConfirm": "Supprimer",
+        "unsaved": "Modifications non enregistrées"
       },
       "wizard": {
         "meta": {
@@ -1166,13 +1167,13 @@
         "inTest": "en test",
         "inTestHint": "Visible par les administrateurs uniquement, pas encore proposé aux clients.",
         "languageLabel": "Langue de l'appel",
-        "languageText": "Langue de l'appel : {language}",
         "languages": {
           "fr": "Français",
           "en": "Anglais",
           "he": "Hébreu"
         },
         "unsaved": "Modifications non enregistrées",
+        "save": "Enregistrer la voix",
         "saving": "Enregistrement…",
         "saved": "Voix et style enregistrés. Ils s'appliquent dès le prochain appel.",
         "errors": {
