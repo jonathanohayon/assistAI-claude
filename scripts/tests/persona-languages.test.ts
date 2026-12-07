@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_PERSONA, LANGUAGES_TENANT_EDITABLE } from "../../lib/persona/contract";
 import { inboundPersonaUpdates, outboundPersonaUpdates } from "../../lib/persona/store";
 import {
+  callSpokenLanguages,
   effectiveSpokenLanguages,
   inboundLanguageDirective,
   outboundLanguageBlock,
@@ -63,6 +64,22 @@ assert.deepEqual(effectiveSpokenLanguages(DEFAULT_PERSONA), [], "default persona
   assert.notEqual(d, TODAY("français", "fr"));
   const o = withOutboundLanguages("Mock instructions", "he", ["fr"]);
   assert.match(o, /^Mock instructions\n\nLANGUES PARLÉES : hébreu \(he\), français \(fr\)\. Commence en hébreu\./);
+}
+
+// A call's spoken list (a connector agent's own language, lib/voice/engine.ts effectiveCallLanguage).
+{
+  // No list → none, whatever the call's language (no list block).
+  for (const call of ["fr", "he", "en"]) assert.deepEqual(callSpokenLanguages([], "fr", call), []);
+  // The account's own language → the list as is (today's).
+  assert.deepEqual(callSpokenLanguages(["en"], "fr", "fr"), ["en"]);
+  // Another call language → the account's language joins the list (never dropped, never doubled).
+  assert.deepEqual(callSpokenLanguages(["en"], "fr", "en"), ["fr", "en"]);
+  assert.deepEqual(callSpokenLanguages(["en"], "fr", "he"), ["fr", "en"]);
+  // The directive then names ONE primary (the call's), the account's language still allowed.
+  const d = inboundLanguageDirective("en", callSpokenLanguages(["he"], "fr", "en"));
+  assert.match(d, /^LANGUE PAR DÉFAUT DU TENANT : anglais \(US\) \(code: en\)\./);
+  assert.match(d, /LANGUES PARLÉES : anglais \(US\) \(en\), français \(fr\), hébreu \(he\)\./);
+  assert.match(d, /réponds poliment en anglais \(US\)\.$/);
 }
 
 console.log("ALL PERSONA-LANGUAGES TESTS PASSED");
