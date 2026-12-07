@@ -26,5 +26,5 @@ export default async function Home({
   setRequestLocale(locale);
   // The sections, their order and their content come from the content
   // object (lib/marketing/home-content.ts).
-  return <HomePage content={RECEPTIONIST_HOME} supportUrl={supportWhatsappUrl("reception", locale)} />;
+  return <HomePage content={RECEPTIONIST_HOME} supportUrl={supportWhatsappUrl("reception", locale)} supportRuntime={{ site: "reception", locale }} />;
 }

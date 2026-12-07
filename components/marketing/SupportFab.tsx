@@ -1,5 +1,7 @@
 "use client";
 
+import { useRuntimeSupportUrl, type RuntimeSupport } from "./use-runtime-support-url";
+
 import { useEffect, useState } from "react";
 
 import { motion } from "motion/react";
@@ -19,7 +21,9 @@ import { useTranslations } from "next-intl";
  * - Localised `aria-label`.
  * - `prefers-reduced-motion`: no pulse.
  */
-export function SupportFab({ href }: { href: string | null }) {
+export function SupportFab({ href: initialHref, runtime }: { href: string | null; runtime?: RuntimeSupport }) {
+  // The prerendered landings resolve the link per request (a changed SUPPORT_WHATSAPP shows without a rebuild).
+  const href = useRuntimeSupportUrl(initialHref, runtime);
   const t = useTranslations("Support");
   const reduce = useReducedMotionAfterMount();
 

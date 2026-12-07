@@ -25,5 +25,5 @@ export default async function ConnectLanding({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  return <HomePage content={buildConnectContent(asLandingLocale(locale))} supportUrl={supportWhatsappUrl("reception", locale)} />;
+  return <HomePage content={buildConnectContent(asLandingLocale(locale))} supportUrl={supportWhatsappUrl("reception", locale)} supportRuntime={{ site: "reception", locale }} />;
 }

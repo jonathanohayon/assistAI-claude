@@ -1,5 +1,7 @@
 "use client";
 
+import { type RuntimeSupport, useRuntimeSupportUrl } from "../use-runtime-support-url";
+
 import type { TalkCopy } from "@/lib/marketing/home-content";
 
 import { Reveal } from "../Reveal";
@@ -10,7 +12,9 @@ import { Reveal } from "../Reveal";
  * support button. `href` is built on the server (lib/support-contact.ts):
  * null → the whole section is absent (its only purpose is that button).
  */
-export function TalkToUs({ kicker, title, subtitle, button, href }: TalkCopy & { href: string | null }) {
+export function TalkToUs({ kicker, title, subtitle, button, href: initialHref, runtime }: TalkCopy & { href: string | null; runtime?: RuntimeSupport }) {
+  // The prerendered landings resolve the link per request (a changed SUPPORT_WHATSAPP shows without a rebuild).
+  const href = useRuntimeSupportUrl(initialHref, runtime);
   if (!href) return null;
   return (
     <section id="talk" aria-labelledby="talk-title" className="relative px-6 py-20 sm:py-28">

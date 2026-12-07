@@ -24,5 +24,5 @@ export default async function SalesLanding({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  return <HomePage content={buildSalesContent(asLandingLocale(locale))} supportUrl={supportWhatsappUrl("leads", locale)} />;
+  return <HomePage content={buildSalesContent(asLandingLocale(locale))} supportUrl={supportWhatsappUrl("leads", locale)} supportRuntime={{ site: "leads", locale }} />;
 }

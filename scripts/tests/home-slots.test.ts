@@ -63,7 +63,7 @@ assert.match(homePage, /<RespectReducedMotion>\s*<main className="noise-grain re
 assert.match(homePage, /return !!hero && hero\.media !== "video" && DOOR_TONE\[hero\.media\] === "light";/);
 assert.match(marketing("Nav"), /overLight = false,/);
 assert.match(marketing("Nav"), /const darkText = scrolled \|\| overLight;/);
-assert.match(homePage, /\)\}\s*<Footer anchorBase=\{content\.nav \? "\/" : ""\} tagline=\{content\.footerTagline\} \/>\s*<SupportFab href=\{supportUrl\} \/>\s*<\/main>\s*<\/RespectReducedMotion>/);
+assert.match(homePage, /\)\}\s*<Footer anchorBase=\{content\.nav \? "\/" : ""\} tagline=\{content\.footerTagline\} \/>\s*<SupportFab href=\{supportUrl\} runtime=\{supportRuntime\} \/>\s*<\/main>\s*<\/RespectReducedMotion>/);
 // For the home's shape of each slot, the renderer is the component it had
 // before, with the same props.
 const renderers: Record<string, RegExp> = {

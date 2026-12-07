@@ -27,6 +27,7 @@ import { Pricing } from "./Pricing";
 import { Proof } from "./Proof";
 import { RespectReducedMotion } from "./RespectReducedMotion";
 import { SupportFab } from "./SupportFab";
+import type { RuntimeSupport } from "./use-runtime-support-url";
 import { TrustStrip } from "./TrustStrip";
 import { TryDemo } from "./TryDemo";
 
@@ -35,7 +36,7 @@ import { TryDemo } from "./TryDemo";
  *  two shapes (the home's baked component, or a landing page's copy) picks
  *  its component from the shape; the home's shape renders exactly what it
  *  did before. */
-type SlotContext = { supportUrl: string | null };
+type SlotContext = { supportUrl: string | null; supportRuntime?: RuntimeSupport };
 
 const RENDERERS: {
   [K in HomeSlotId]: (slot: NonNullable<HomeContent[K]>, ctx: SlotContext) => ReactNode;
@@ -53,7 +54,7 @@ const RENDERERS: {
   proof: () => <Proof />,
   // Prices are fetched on the client (the page is prerendered).
   pricing: () => <Pricing />,
-  talk: (slot, ctx) => <TalkToUs {...slot} href={ctx.supportUrl} />,
+  talk: (slot, ctx) => <TalkToUs {...slot} href={ctx.supportUrl} runtime={ctx.supportRuntime} />,
   trust: () => <TrustStrip />,
   faq: (slot) => ("items" in slot ? <FAQ heading={slot} items={slot.items} /> : <FAQ faqKeys={slot.keys} />),
   cta: (slot) => ("copy" in slot ? <CTA copy={slot.copy} /> : <CTA />),
@@ -80,15 +81,15 @@ function renderSlot<K extends HomeSlotId>(id: K, content: HomeContent, ctx: Slot
  * by the page (lib/support-contact.ts); null → no support button and
  * no "Let's talk" section.
  */
-export function HomePage({ content, supportUrl }: { content: HomeContent; supportUrl: string | null }) {
-  const ctx: SlotContext = { supportUrl };
+export function HomePage({ content, supportUrl, supportRuntime }: { content: HomeContent; supportUrl: string | null; supportRuntime?: RuntimeSupport }) {
+  const ctx: SlotContext = { supportUrl, supportRuntime };
   return (
     <RespectReducedMotion>
       <main className="noise-grain relative flex flex-col overflow-x-hidden">
         <Nav nav={content.nav} overLight={heroIsLight(content)} />
         {HOME_SLOT_ORDER.map((id) => renderSlot(id, content, ctx))}
         <Footer anchorBase={content.nav ? "/" : ""} tagline={content.footerTagline} />
-        <SupportFab href={supportUrl} />
+        <SupportFab href={supportUrl} runtime={supportRuntime} />
       </main>
     </RespectReducedMotion>
   );
