@@ -111,8 +111,12 @@ for (const no of [
 // The web sources allowed to import tamara-voice, BY EXACT PATH, with the
 // exact specifiers each imports. Any other importer, or a new specifier, fails.
 const ALLOWED_IMPORTERS: Record<string, string[]> = {
-  // The « Voix et style » read (unmounted): the v2 reader, the engines' voice lists, ui-core.
+  // The « Voix et style » read: the v2 reader, the engines' voice lists, ui-core.
   "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/ui-core/voice-style"],
+  // The block (mounted on the vox agent page): its viewer type from ui-core.
+  "components/vox/VoiceStyleBlock.tsx": ["tamara-voice/ui-core/voice-style"],
+  // The block's draft: the v2 defaults / reader / preset stops, and ui-core's editScale / scaleState.
+  "components/vox/voice-style-draft.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
 };
 
 const SPEC_RE =
