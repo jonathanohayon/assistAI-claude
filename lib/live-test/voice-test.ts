@@ -10,22 +10,26 @@
 // >= v0.4.0). This route itself writes no call.
 //
 // Request (JSON, at most 4 KB): { connectorId: uuid, profile: object }
-//   `profile` = the tenant keys being edited (tamara-voice TENANT_VOICE_KEYS:
-//   voiceId, style, language, engine, model).
+//   `profile` = the keys being edited, as the « Voix et style » save sends them
+//   (voiceId as OUR catalogue id, style, language); never engine / model.
+//   Validated by THE shared tenant voice edit (lib/voice/voice-edit.ts, via
+//   lib/live-test/voice-test-profile.ts): what you test is what you save.
 // Responses (neutral strings only: no supplier name, no raw error):
 //   200 { url, token, roomName, identity, maxSeconds }
 //   401 { error: "Unauthorized" }        no session
 //   404 { error: "not_found" }           switch off, not a vox account, no
 //                                        such live connector OF THIS ACCOUNT
 //   400 { error: "invalid_body" }        not JSON / not { connectorId, profile } exactly
-//   400 { error: "invalid_profile" }     the profile refused by the module's
-//                                        contract (unknown or admin key, free
-//                                        text, a voice or model outside the
-//                                        lists, a wrong type, a style control
-//                                        hidden on the edit's engine): NO token
+//   400 { error: "invalid_profile" }     the profile refused by the shared edit
+//                                        (unknown or admin key, engine / model,
+//                                        free text, a voice the picker doesn't
+//                                        offer, a wrong type, a style control
+//                                        not shown on the engine): NO token, nothing counted
 //   409 { error: "connector_off" }       the connector is switched off (a call
 //                                        would not reach it): no token, nothing counted
-//   409 { error: "not_testable" }        the account has no agent settings
+//   409 { error: "not_testable" }        no saved voice to apply over (no agent
+//                                        settings, an own voice the reader can't
+//                                        read) or the calls' engine unresolved
 //   500 { error: "not_configured" }      signer not configured
 //   429 { error: "rate_limited", scope: "account" | "global" } + Retry-After
 //                                        the microphone test's own limits
@@ -54,10 +58,9 @@ import {
   VOICE_TEST_WINDOW_MS,
   type VoiceTestError,
 } from "@/lib/live-test/policy";
-import { applyTestProfile, testProfileBase } from "@/lib/live-test/voice-test-profile";
+import { testVoiceEdit, type TestEditDeps } from "@/lib/live-test/voice-test-profile";
 import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
-import type { RealtimeProvider } from "@/lib/realtime-provider";
 
 export const VOICE_TEST_MAX_BODY_BYTES = 4096;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,10 +98,8 @@ export interface VoiceTestDeps {
   accountSite(userId: string): Promise<string | null>;
   /** A LIVE connector of `userId` (deleted_at null), else null. */
   findConnector(connectorId: string, userId: string): Promise<{ id: string; mode: string; enabled: boolean; voiceConfig: unknown } | null>;
-  /** The account's saved voice (what a connector without its own voice uses), or null without agent settings. */
-  accountVoice(userId: string): Promise<unknown | null>;
-  /** The engine the account's calls run on ("auto" resolved: effectiveRealtimeProvider). */
-  accountEngine(userId: string): Promise<RealtimeProvider>;
+  /** The voice edit's inputs (the save's: engine, account voice, opened styles; the shared core). */
+  edit: TestEditDeps;
   configured(): boolean;
   /** consumeRateLimit (lib/rate-limit-db.ts). */
   consume(args: VoiceTestConsumeArgs): Promise<RateLimitResult>;
@@ -157,15 +158,11 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
   // switched-off connector is never tested.
   if (!connector.enabled) return fail("connector_off", 409);
 
-  // The saved voice the profile is applied over: the connector's own when it
-  // has one the contract reads, else the account's (the SAME helper the call
-  // config uses for this session, lib/live-test/voice-test-profile.ts).
-  const stored = await testProfileBase(connector.voiceConfig, () => deps.accountVoice(userId));
-  if (stored == null) return fail("not_testable", 409);
-
-  // The module's contract decides; its message is not sent (neutral code only).
-  const applied = await applyTestProfile(stored, body.profile, await deps.accountEngine(userId));
-  if (!applied) return fail("invalid_profile", 400);
+  // THE shared tenant voice edit (the save's core and inputs, also run by the
+  // call config for this session); its reason is not sent (neutral code only).
+  const edited = await testVoiceEdit(userId, connector.id, connector.voiceConfig, body.profile, deps.edit);
+  if (!edited.ok) return edited.reason === "not_testable" ? fail("not_testable", 409) : fail("invalid_profile", 400);
+  const applied = edited.value;
 
   if (!deps.configured()) return fail("not_configured", 500);
 

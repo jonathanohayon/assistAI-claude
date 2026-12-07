@@ -1,22 +1,27 @@
 // The call config side of the vox microphone test (M4): the effective voice
-// the worker gets for a `voiceTest` session. SERVER-ONLY, FAIL-SAFE: never
-// throws, never rejects, never writes; null = serve the SAVED voice unchanged.
+// the worker gets for a `voiceTest` session, through THE shared tenant voice
+// edit (lib/live-test/voice-test-profile.ts testVoiceEdit → lib/voice/
+// voice-edit.ts), with the same inputs as the token route and the save.
+// SERVER-ONLY, FAIL-SAFE: never throws, never rejects, never writes;
+// null = serve the SAVED voice unchanged.
 
-import type { AppliedTestProfile, VoiceTestMarker } from "@/lib/live-test/voice-test-profile";
-import { applyTestProfile, testProfileBase } from "@/lib/live-test/voice-test-profile";
-import type { Voice } from "@/lib/voice/contract";
-import { currentInboundVoice } from "@/lib/voice/store";
-import type { InboundVoiceColumns } from "@/lib/voice/adapters";
-import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import { testVoiceEdit, type AppliedTestProfile, type TestEditDeps, type VoiceTestMarker } from "@/lib/live-test/voice-test-profile";
+
+/** The reads, injected (production: lib/live-test/voice-test-edit-deps.ts). */
+export type VoiceTestCallDeps = TestEditDeps & {
+  /** The connector's stored voice_config (a non-deleted row of userId), null = none. */
+  connector(userId: string, connectorId: string): Promise<{ voiceConfig: unknown } | null>;
+};
+
+let liveDeps: Promise<VoiceTestCallDeps> | null = null;
+const loadLiveDeps = () => (liveDeps ??= import("@/lib/live-test/voice-test-edit-deps").then((m) => m.voiceTestCallDbDeps));
 
 export async function voiceTestVoiceSafely(args: {
   marker: VoiceTestMarker;
+  userId: string;
   /** The connector the call was routed to (null: none). */
   routedConnectorId: string | null;
-  /** That connector's saved voice (null: it has none of its own). */
-  connectorVoice: Voice | null;
-  /** The account's agent settings (its saved voice). */
-  config: InboundVoiceColumns & { voiceConfig: unknown };
+  deps?: VoiceTestCallDeps;
 }): Promise<AppliedTestProfile | null> {
   try {
     const { marker } = args;
@@ -24,13 +29,11 @@ export async function voiceTestVoiceSafely(args: {
     // account's, a deleted or disabled one): the override is ignored, the
     // saved voice served. An ACCOUNT voice is never edited by a tenant.
     if (!marker.connectorId || marker.connectorId !== args.routedConnectorId) return null;
-    // The connector's own saved voice, else (none of its own) the account's
-    // as that connector serves it: the edit stays in the connector's slot.
-    const saved = await testProfileBase(args.connectorVoice, () =>
-      currentInboundVoice(args.config.voiceConfig, args.config),
-    );
-    if (saved == null) return null;
-    return await applyTestProfile(saved, marker.profile, effectiveRealtimeProvider(args.config.realtimeProvider));
+    const deps = args.deps ?? (await loadLiveDeps());
+    const row = await deps.connector(args.userId, marker.connectorId);
+    if (!row) return null;
+    const r = await testVoiceEdit(args.userId, marker.connectorId, row.voiceConfig, marker.profile, deps);
+    return r.ok ? r.value : null;
   } catch {
     return null;
   }

@@ -4,13 +4,12 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { agentConfigs, connectors, users } from "@/lib/db/schema";
+import { connectors, users } from "@/lib/db/schema";
 import { mintVoiceTestToken } from "@/lib/live-test/mint";
+import { testEditDbDeps } from "@/lib/live-test/voice-test-edit-deps";
 import type { VoiceTestDeps } from "@/lib/live-test/voice-test";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
-import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
-import { currentInboundVoice } from "@/lib/voice/store";
 
 const creds = () => {
   const url = process.env.LIVEKIT_URL;
@@ -38,30 +37,7 @@ export function voiceTestDeps(): VoiceTestDeps {
         .limit(1);
       return c ?? null;
     },
-    accountVoice: async (userId) => {
-      const [cfg] = await db
-        .select({
-          voiceConfig: agentConfigs.voiceConfig,
-          voice: agentConfigs.voice,
-          model: agentConfigs.model,
-          speed: agentConfigs.speed,
-          realtimeProvider: agentConfigs.realtimeProvider,
-          voiceProfile: agentConfigs.voiceProfile,
-          noiseReductionLevel: agentConfigs.noiseReductionLevel,
-        })
-        .from(agentConfigs)
-        .where(eq(agentConfigs.userId, userId))
-        .limit(1);
-      return cfg ? currentInboundVoice(cfg.voiceConfig, cfg) : null;
-    },
-    accountEngine: async (userId) => {
-      const [cfg] = await db
-        .select({ realtimeProvider: agentConfigs.realtimeProvider })
-        .from(agentConfigs)
-        .where(eq(agentConfigs.userId, userId))
-        .limit(1);
-      return effectiveRealtimeProvider(cfg?.realtimeProvider);
-    },
+    edit: testEditDbDeps,
     configured: () => creds() !== null,
     consume: (args) => consumeRateLimit(args),
     mint: async (input) => {

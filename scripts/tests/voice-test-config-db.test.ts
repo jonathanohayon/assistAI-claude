@@ -49,6 +49,9 @@ async function main() {
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
   const { VOICE_TEST_PARAM } = await import("../../lib/live-test/voice-test-profile");
+  const { catalogueIdFor } = await import("../../lib/voice/catalogue");
+  // As the « Voix et style » block sends it: OUR catalogue id (resolved by the shared core).
+  const SHIMMER_ID = catalogueIdFor("openai", "shimmer")!;
 
   // ── Fixture: an account (voice marin), its numberless voice connector with
   // its own voice (cedar), a numberless lead connector without one, a disabled
@@ -123,7 +126,7 @@ async function main() {
   console.log("ok: 2. no connectorId: the override ignored, the saved account voice served (no voiceTestVoice)");
 
   // ── 3. connectorId of this account: ITS route + the edited voice ─────────
-  const kv = parse(await web({ connectorId: KV, profile: { voiceId: "shimmer" } }));
+  const kv = parse(await web({ connectorId: KV, profile: { voiceId: SHIMMER_ID } }));
   assert.deepEqual(kv.clientAgent, { url: VOICE_HOOK, secret: SECRET, mode: "voice" }, "the tested connector's agent (numberless too)");
   assert.equal(kv.voice, "shimmer");
   assert.equal((kv.voiceTestVoice as { voiceId: string }).voiceId, "shimmer");
@@ -148,6 +151,8 @@ async function main() {
     ["free-text language", { language: { preferred: "pirate" } }],
     ["wrong type", { style: { speed: "fast" } }],
     ["admin key", { patience: 5 }],
+    ["a raw engine voice name (not our id)", { voiceId: "shimmer" }],
+    ["an engine (never from the browser)", { engine: "openai" }],
   ] as const) {
     const bad = await web({ connectorId: KV, profile });
     const b = parse(bad);
@@ -163,12 +168,12 @@ async function main() {
 
   // ── 5. Another account's / a disabled connector → ignored, default served ─
   for (const id of [KO, KOFF]) {
-    const r = parse(await web({ connectorId: id, profile: { voiceId: "shimmer" } }));
+    const r = parse(await web({ connectorId: id, profile: { voiceId: SHIMMER_ID } }));
     assert.ok(!("voiceTestVoice" in r) && r.voice === "marin", "no voiceTestVoice, the saved voice");
   }
-  assert.equal(await web({ connectorId: KO, profile: { voiceId: "shimmer" } }), web0, "another account's connector: today's default");
-  assert.equal(await web({ connectorId: KOFF, profile: { voiceId: "shimmer" } }), web0, "a disabled connector: today's default");
-  assert.equal(await web({ connectorId: "00000000-0000-4000-8000-0000000d4fff", profile: { voiceId: "shimmer" } }), web0, "an unknown id: today's default");
+  assert.equal(await web({ connectorId: KO, profile: { voiceId: SHIMMER_ID } }), web0, "another account's connector: today's default");
+  assert.equal(await web({ connectorId: KOFF, profile: { voiceId: SHIMMER_ID } }), web0, "a disabled connector: today's default");
+  assert.equal(await web({ connectorId: "00000000-0000-4000-8000-0000000d4fff", profile: { voiceId: SHIMMER_ID } }), web0, "an unknown id: today's default");
   console.log("ok: 5. a connector not of this account (or disabled, unknown) → the override ignored, the default served");
 
   // ── 6. Only the voice; nothing written ───────────────────────────────────

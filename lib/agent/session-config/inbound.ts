@@ -558,9 +558,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   const testVoice = voiceTest
     ? await voiceTestVoiceSafely({
         marker: voiceTest,
+        userId: tenant.user.id,
         routedConnectorId: route.kind === "connector" ? route.connectorId : null,
-        connectorVoice: savedConnectorVoice,
-        config: tenant.config,
       })
     : null;
   // The test voice takes the tested connector's voice slot; no test voice =
@@ -599,7 +598,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // voice (built from the columns) → today's bytes. Fail-soft inside.
   const engine = toEngineSettings(voiceConfig, {
     defaultModel: tenant.config.model || "gpt-realtime-2",
-    stored: route.kind === "connector" && connectorVoice ? (route.serving.voiceV2 ?? null) : null,
+    // M4: a microphone test's edited v2 voice (its style / language) in place of the saved one.
+    stored: route.kind === "connector" && connectorVoice ? (testVoice?.v2 ?? route.serving.voiceV2 ?? null) : null,
     ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),
     callLanguage: { primary: callLanguage.language, spoken: callSpoken },
   });
