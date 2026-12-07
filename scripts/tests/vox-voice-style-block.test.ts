@@ -297,7 +297,7 @@ async function main() {
   });
 
   await test("the browser-side modules import no tamara-voice and name no engine / model / supplier", () => {
-    const CLIENT = ["components/vox/VoiceStyleBlock.tsx", "components/vox/StyleScale.tsx", "components/vox/voice-style-draft.ts", "components/vox/voice-style-client.ts", "components/vox/leave-warning.ts", "components/vox/sample-player.ts", "components/vox/ListenButton.tsx", "components/vox/VoicePicker.tsx"];
+    const CLIENT = ["components/vox/VoiceStyleBlock.tsx", "components/vox/StyleScale.tsx", "components/vox/voice-style-draft.ts", "components/vox/voice-style-client.ts", "components/vox/leave-warning.ts", "components/vox/sample-player.ts", "components/vox/ListenToggle.tsx", "components/vox/VoicePicker.tsx"];
     for (const f of CLIENT) {
       const src = readFileSync(path.join(ROOT, f), "utf8");
       const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");

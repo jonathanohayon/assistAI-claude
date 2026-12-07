@@ -3886,6 +3886,11 @@
     gap: var(--vx-space-2);
     max-width: 34rem;
   }
+  /* « Écouter » while its sample plays (pressed): filled. */
+  .vx-acct-voice [data-playing="true"] {
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+  }
   .vx-acct-voice__titlehint {
     display: block;
     margin-top: var(--vx-space-1);

@@ -8,7 +8,8 @@
 // the voice's number, the id stays in memory.
 import { useTranslations } from "next-intl";
 
-import { ListenButton, type ListenControl } from "./ListenButton";
+import { ListenButton } from "./ListenButton";
+import { ListenToggle, type ListenControl } from "./ListenToggle";
 import { voxPickableVoices, type VoxVoiceChoice, type VoxVoiceOption } from "./voices";
 
 export type VoicePickerProps = {
@@ -37,7 +38,7 @@ export function VoicePicker({ idPrefix, choice, value, onChange, disabled, label
             <input type="radio" name={`${idPrefix}-voice`} value={String(v.number)} checked={value === v.id} disabled={disabled} onChange={() => onChange(v.id)} />
             <span>{label(v.number, v.gender)}</span>
           </label>
-          <ListenButton voice={v} control={listen ? listen(v) : undefined} />
+          {listen ? <ListenToggle number={v.number} control={listen(v)} /> : <ListenButton voice={v} />}
         </div>
       ))}
     </div>

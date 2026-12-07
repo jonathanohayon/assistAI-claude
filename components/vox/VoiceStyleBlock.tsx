@@ -29,7 +29,7 @@ import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import { Button } from "./Button";
 import { Select } from "./Field";
 import { useLeaveWarning } from "./leave-warning";
-import { ListenButton, type ListenControl } from "./ListenButton";
+import { ListenToggle, type ListenControl } from "./ListenToggle";
 import { Panel, PanelRow } from "./Panel";
 import { createSamplePlayer, type SamplePlayer } from "./sample-player";
 import { StyleScale } from "./StyleScale";
@@ -189,7 +189,7 @@ export function VoiceStyleBlockView({ state, voiceChoice, samples, playing, onLi
                   <p className="vx-editor__value" data-voice-outside>
                     {t("account.agent.voiceCurrent", { n: outside.number })}
                   </p>
-                  <ListenButton voice={outside} control={control(outside)} />
+                  <ListenToggle number={outside.number} control={control(outside)} />
                 </div>
               ) : null}
               {write ? (
