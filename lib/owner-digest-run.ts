@@ -6,6 +6,7 @@
 import { and, eq, gte, lt, ne, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { realCallOnly } from "@/lib/calls/is-test";
 import { agentConfigs, calls, events, users } from "@/lib/db/schema";
 import { inferCallType } from "@/lib/call-type";
 import { logEvent } from "@/lib/logger";
@@ -37,7 +38,9 @@ export async function statsFor(userId: string, start: Date, end: Date): Promise<
       callType: calls.callType,
     })
     .from(calls)
-    .where(and(eq(calls.userId, userId), gte(calls.createdAt, start), lt(calls.createdAt, end)));
+    // Real calls only: a test session is never in the owner's recap (calls,
+    // minutes, messages; no test-only digest).
+    .where(and(eq(calls.userId, userId), gte(calls.createdAt, start), lt(calls.createdAt, end), realCallOnly()));
 
   const [ev] = await db
     .select({

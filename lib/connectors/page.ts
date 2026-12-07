@@ -10,6 +10,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { realCallOnly } from "@/lib/calls/is-test";
 import { agentConfigs, calls, connectors, phoneNumbers, users } from "@/lib/db/schema";
 import { oldestTenantNumberWithLabel } from "@/lib/phone/oldest-number";
 import { currencyForLocale } from "@/lib/hyp";
@@ -118,7 +119,8 @@ export async function loadConnectorCalls(userId: string, ids: string[]): Promise
       reached: sql<boolean | null>`(array_agg(${calls.clientAgentReached} ORDER BY ${calls.createdAt} DESC, ${calls.id} DESC) FILTER (WHERE ${calls.clientAgentReached} IS NOT NULL))[1]`,
     })
     .from(calls)
-    .where(and(eq(calls.userId, userId), isNotNull(calls.connectorId), inArray(calls.connectorId, ids)))
+    // Real calls only: a test session is never a connector's last call.
+    .where(and(eq(calls.userId, userId), isNotNull(calls.connectorId), inArray(calls.connectorId, ids), realCallOnly()))
     .groupBy(calls.connectorId);
   const out = new Map<string, ConnectorCallSummary>();
   for (const r of rows) {
