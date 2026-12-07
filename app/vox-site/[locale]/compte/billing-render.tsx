@@ -38,6 +38,7 @@ function PlanPanel({
   timeZone,
   t,
   reused = false,
+  supportEmail = null,
 }: {
   plan: VoxPlanState;
   numberReleased: boolean;
@@ -45,6 +46,8 @@ function PlanPanel({
   timeZone: string;
   t: T;
   reused?: boolean;
+  /** The vox support address (VOX_SUPPORT_EMAIL, null while unset): the released notice's mailto. */
+  supportEmail?: string | null;
 }) {
   const B = "account.billing.plan";
   // #562: a returning e-mail's account never had a trial: its sentence (no link, this IS the offer page), no trial line.
@@ -84,7 +87,7 @@ function PlanPanel({
       ) : null}
       {/* VP 04/12: the paused trial's agent number was released at the pause
           (billing-source numberReleasedAtPause, true only then). */}
-      {numberReleased === true ? <NumberReleasedNotice t={t} /> : null}
+      {numberReleased === true ? <NumberReleasedNotice t={t} email={supportEmail} /> : null}
     </div>
   );
 }
@@ -325,7 +328,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
       <AccountNav locale={l} current="billing" />
       <div className="vx-wrap vx-account__wrap">
         <div className="vx-billing" data-billing>
-          <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} />
+          <PlanPanel plan={data.plan} numberReleased={data.numberReleasedAtPause} locale={l} timeZone={data.account.timeZone} t={t} reused={reused} supportEmail={data.supportEmail} />
           {reused ? (
             <ReusedOfferPanel data={data} locale={l} t={t} />
           ) : (

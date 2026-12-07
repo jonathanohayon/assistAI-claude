@@ -835,7 +835,11 @@ async function main() {
   // trial_limit refusals (« …fait partie de l'offre »), and a returning account's
   // billing (account.trialReused.lede « L'offre et ce qu'elle comprend. » ←
   // « L'offre que vous pouvez activer… », account.trialReused.offerTitle
-  // « L'offre » ← « L'offre à activer »).
+  // « L'offre » ← « L'offre à activer »), and the released number (VP 07/12:
+  // vox account.billing.plan.numberReleased + numberReleasedWrite and
+  // reception's Email.trialDeleted.numberReleasedLine « …libéré à la fin de
+  // l'essai. Écrivez-nous pour poursuivre. » ← « Un nouveau numéro vous sera
+  // attribué quand vous activerez votre offre. »).
   const ACTIVATE_ALLOWED: readonly string[] = [];
   const ACTIVATE_FR = /(?<!\bvous\s)\b(?:r[ée])?activez\b/i;
   const ACTIVATE_EN = /(?:^|[.!?:;]\s+|\bplease\s+)(?:re)?activate\b/i;
@@ -861,14 +865,16 @@ async function main() {
   await test("general guard: every « écrivez-nous » message goes through the address-aware path", () => {
     // Keys allowed to say it: the address-carrying ones (rendered by
     // voxSupportSentence, null while unset), and activate.write, the LINK text
-    // of ActivationLine (rendered only inside its mailto).
+    // of ActivationLine (rendered only inside its mailto), and
+    // account.billing.plan.numberReleasedWrite, the LINK text of
+    // NumberReleasedNotice (VP 07/12, only inside its mailto).
     // PENDING: lines that still say it without an address. EMPTY since the
     // self-serve deletion replaced the Paramètres « écrivez-nous » line; it
     // may only shrink, never grow.
     const PENDING: string[] = [];
     const found = new Set<string>();
     for (const l of VOX_LOCALES) for (const [k, v] of flat(VOX_MESSAGES[l].Vox)) if (WRITE.test(v)) found.add(k);
-    const allowed = new Set<string>([...VOX_WRITE_TO_US_KEYS, "activate.write", ...PENDING]);
+    const allowed = new Set<string>([...VOX_WRITE_TO_US_KEYS, "activate.write", "account.billing.plan.numberReleasedWrite", ...PENDING]);
     assert.deepEqual([...found].filter((k) => !allowed.has(k)), [], "a new « écrivez-nous » line must carry the address (VOX_WRITE_TO_US_KEYS)");
     assert.deepEqual(PENDING.filter((k) => !found.has(k)), [], "a pending line was fixed: drop it from PENDING");
     for (const l of VOX_LOCALES) {
@@ -893,6 +899,10 @@ async function main() {
       if (f !== "components/vox/ActivationLine.tsx") assert.doesNotMatch(src, /"activate\.write"/, `${f}: activate.write only in ActivationLine`);
     }
     assert.match(read("components/vox/ActivationLine.tsx"), /<a className="vx-lnk" href=\{href\} data-support>\s*\{t\("activate\.write"\)\}/, "activate.write is the link's own text");
+    const released = read("components/vox/NumberReleasedNotice.tsx");
+    assert.match(released, /\{href \? \(\s*<>\s*\{" "\}\s*<a className="vx-lnk" href=\{href\} data-support>\s*\{t\("account\.billing\.plan\.numberReleasedWrite"\)\}/, "numberReleasedWrite is the link's own text, only with an address");
+    assert.equal(released.match(/"account\.billing\.plan\.numberReleasedWrite"/g)?.length, 1, "numberReleasedWrite read once");
+    for (const [f, src] of sources) assert.doesNotMatch(src, /numberReleasedWrite/, `${f}: numberReleasedWrite only in NumberReleasedNotice`);
     assert.match(read("components/vox/SupportSentence.tsx"), /if \(!href \|\| !email\) return null;/);
   });
 

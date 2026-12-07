@@ -18,6 +18,7 @@ import { users } from "@/lib/db/schema";
 import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
+import { trialReusedFrom } from "@/lib/trial-history";
 import { getPlanPricingMap } from "@/lib/plan-pricing-storage";
 import { DEFAULT_PLAN_KEY, isValidPlanKey } from "@/lib/plans";
 import { currentPeriodWindow } from "@/lib/subscription";
@@ -184,6 +185,11 @@ async function DashboardShell({
   // PLAN_CHECKOUT (lib/plan-checkout-switch.ts) decided HERE: the gate only
   // gets the boolean, never the env.
   const planCheckoutOpen = planCheckoutAllowed(planCheckoutMode(), me?.role === "admin");
+  // #562 / VP 07/12: a returning e-mail's account (users.trial_reused_at, on
+  // the SAME row read above: lib/trial-history.ts trialReusedFrom, the vox
+  // pages' rule) never had a trial: its ended banner says so instead of
+  // trialExpired / trialExpiredClosed.
+  const trialReusedBanner = !!me && trialReusedFrom(me);
   // The gate lists the same plans as the Billing page (billingPlanCards, the
   // checkout's rule): never a non-public plan the account is not already on.
   const gatePlanKey = isValidPlanKey(me?.subscriptionPlan) ? me.subscriptionPlan : DEFAULT_PLAN_KEY;
@@ -316,7 +322,7 @@ async function DashboardShell({
           >
             <span>
               {trial.expired ? (
-                t(planCheckoutOpen ? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES)
+                trialReusedBanner ? t("trialReused") : t(planCheckoutOpen ? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES)
               ) : (
                 <>
                   {t("trialRemainingMessage", {

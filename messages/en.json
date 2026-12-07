@@ -734,6 +734,7 @@
     "upgradeLink": "Upgrade to Global or Premium →",
     "trialExpired": "Your trial has ended: Tamara is paused. Subscribe to reactivate her. Your settings stay, and your number is kept for {retentionDays, plural, one {# day} other {# days}}.",
     "trialExpiredClosed": "Your trial has ended: Tamara is paused. Online payment opens soon: write to us to reactivate her. Your settings stay, and your number is kept for {retentionDays, plural, one {# day} other {# days}}.",
+    "trialReused": "Your trial has already been used with this address.",
     "trialRemainingMessage": "Free trial: {label} left",
     "trialSubscribeButton": "Subscribe",
     "tabCalendar": "Calendar",
@@ -2083,6 +2084,7 @@
       "footerHtml": "You can also reactivate Tamara anytime after the pause, from your dashboard.",
       "phoneLineWithPhone": "Nothing is deleted: your settings stay, and your number {phone} is kept for {retentionDays, plural, one {# day} other {# days}} after the pause.",
       "phoneLineGeneric": "Nothing is deleted: your settings stay, and your number is kept for {retentionDays, plural, one {# day} other {# days}} after the pause.",
+      "numberReleasedWarning": "Your settings stay; your agent's number will be released at the pause.",
       "signature": "— The {brand} team",
       "textBullet": "{warningDays, plural, =0 {Today:} =1 {Tomorrow:} other {In # days:}}"
     },
@@ -2096,7 +2098,7 @@
       "footer": "Thanks for trying Tamara. You can reactivate her anytime.",
       "phoneLineWithPhone": "Your settings and data stay. Your number {phone} is kept for {retentionDays, plural, one {# day} other {# days}}: after that, it is released, but your account stays.",
       "phoneLineGeneric": "Your settings and data stay. Your number is kept for {retentionDays, plural, one {# day} other {# days}}: after that, it is released, but your account stays.",
-      "numberReleasedLine": "Your agent's number was released at the end of the trial. A new number will be assigned to you when you activate your plan.",
+      "numberReleasedLine": "Your agent's number was released at the end of the trial. Write to us to continue.",
       "signature": "— The {brand} team"
     },
     "welcome": {

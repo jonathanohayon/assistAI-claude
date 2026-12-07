@@ -43,6 +43,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
           numberReleased={numberReleasedAtPause === true}
           paused={trialPaused === true}
           trialReused={voxTrialReused(account)}
+          supportEmail={voxSupportEmail(deps.env)}
         />
       </div>
     </>

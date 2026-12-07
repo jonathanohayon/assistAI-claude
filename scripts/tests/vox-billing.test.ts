@@ -548,10 +548,13 @@ async function main() {
 
   // ── The page's notice: shown only when numberReleasedAtPause is true (FR + EN) ──
   {
+    // VP 07/12: the first sentence; « Écrivez-nous pour poursuivre. » is the
+    // support mailto's text, only when VOX_SUPPORT_EMAIL is set.
     const SENTENCE = {
-      fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
-      en: "Your agent's number was released at the end of the trial. A new number will be assigned when you activate your plan.",
+      fr: "Le numéro de votre agent a été libéré à la fin de l'essai.",
+      en: "Your agent's number was released at the end of the trial.",
     } as const;
+    const WRITE = { fr: "Écrivez-nous pour poursuivre.", en: "Write to us to continue." } as const;
     const html = async (l: VoxLocale, loader?: VoxBillingDeps["loadNumberReleasedAtPause"], account: VoxBillingAccount = PAUSED) =>
       page(l, { ...deps({ account }), ...(loader ? { loadNumberReleasedAtPause: loader } : {}) });
     const noticeEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
@@ -565,6 +568,11 @@ async function main() {
         assert.ok(!hidden.includes("data-number-released") && !hidden.includes(noticeEsc(SENTENCE[l])), `${l}: ${why} → nothing`);
       }
       assert.ok(!(await html(l, async () => true, PAID)).includes("data-number-released"), `${l}: an active account → nothing`);
+      assert.equal(VOX_MESSAGES[l].Vox.account.billing.plan.numberReleasedWrite, WRITE[l], `${l}: the VP's second sentence`);
+      assert.ok(!shown.includes(WRITE[l]) && !shown.match(/data-number-released="true">[^<]*<a/), `${l}: no address → no « write to us »`);
+      const mailed = await page(l, { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true, supportEmail: "support@example.test" });
+      const link = `<a class="vx-lnk" href="mailto:support@example.test?subject=${noticeEsc(encodeURIComponent(VOX_MESSAGES[l].Vox.activate.greeting))}" data-support="true">${noticeEsc(WRITE[l])}</a>`;
+      assert.ok(mailed.includes(`data-number-released="true">${noticeEsc(SENTENCE[l])} ${link}</p>`), `${l}: an address → the mailto « ${WRITE[l]} »`);
     }
   }
   console.log("  ✓ page: the released-number notice only when true (FR + EN)");

@@ -50,6 +50,9 @@ const ctaStyle = (html: string) =>
   html.match(/<a href="https:\/\/aitamara\.com\/dashboard\/billing" style="([^"]+)"/)?.[1];
 
 async function main() {
+  // The button's style is checked here, so checkout OPEN (VP 07/12: closed →
+  // no button; scripts/tests/readiness-trial-emails.test.ts).
+  process.env.PLAN_CHECKOUT = "on";
   const { sendTrialWarningEmail, sendTrialDeletedEmail } = await import("../../lib/email");
 
   // 0. The CTA stops pass AA with white text.

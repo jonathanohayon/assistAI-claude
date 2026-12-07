@@ -610,9 +610,10 @@ async function main() {
   // asked while in trial, false on a read error) as `=== true`.
   {
     const SENTENCE = {
-      fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
-      en: "Your agent's number was released at the end of the trial. A new number will be assigned when you activate your plan.",
+      fr: "Le numéro de votre agent a été libéré à la fin de l'essai.",
+      en: "Your agent's number was released at the end of the trial.",
     } as const;
+    const WRITE = { fr: "Écrivez-nous pour poursuivre.", en: "Write to us to continue." } as const;
     const RELEASED = { fr: "Numéro libéré", en: "Number released" } as const;
     const released = conn({ name: "agent-libere", numberE164: null, state: "setup_incomplete", setupIssue: "no_number" });
     const live = conn({ name: "agent-vivant", numberE164: "+33100000009" });
@@ -626,6 +627,10 @@ async function main() {
       // Released: the notice + « Numéro libéré » on the numberless card; never a number on it.
       const on = wrap(l, h(AgentList, { view, locale: l, timeZone: "Europe/Paris", numberReleased: true }));
       assert.ok(on.includes(`data-number-released="true">${esc(SENTENCE[l])}</p>`), `${l}: true → the notice`);
+      // VP 07/12: « Écrivez-nous pour poursuivre. » only as the support mailto (an address set).
+      assert.ok(!on.includes(esc(WRITE[l])), `${l}: no address → no « write to us »`);
+      const mailed = wrap(l, h(AgentList, { view, locale: l, timeZone: "Europe/Paris", numberReleased: true, supportEmail: "support@example.test" }));
+      assert.ok(mailed.includes(`data-number-released="true">${esc(SENTENCE[l])} <a class="vx-lnk" href="mailto:support@example.test?subject=`) && mailed.includes(`data-support="true">${esc(WRITE[l])}</a></p>`), `${l}: an address → the mailto`);
       const relCard = cardOf(on, "agent-libere");
       assert.ok(relCard.includes(`data-number-line="none">${RELEASED[l]}</p>`), `${l}: the released card says so`);
       assert.ok(!relCard.includes(esc(A.agents.noNumber)), `${l}: not the usual no-number text`);
@@ -716,8 +721,9 @@ async function main() {
     // The page passes the server's flag strictly (`=== true`), to the shared notice.
     const renderSrc = readFileSync(path.join(__dirname, "../../app/vox-site/[locale]/compte/render.tsx"), "utf8");
     assert.match(renderSrc, /numberReleased=\{numberReleasedAtPause === true\}/);
+    assert.match(renderSrc, /supportEmail=\{voxSupportEmail\(deps\.env\)\}\s*\/>/, "the agents page hands the address to the notice");
     for (const f of ["components/vox/AgentList.tsx", "app/vox-site/[locale]/compte/billing-render.tsx"]) {
-      assert.match(readFileSync(path.join(__dirname, "../..", f), "utf8"), /<NumberReleasedNotice t=\{t\} \/>/, `${f}: the one notice component`);
+      assert.match(readFileSync(path.join(__dirname, "../..", f), "utf8"), /<NumberReleasedNotice t=\{t\} email=\{supportEmail\} \/>/, `${f}: the one notice component, with the address`);
     }
     console.log("  ✓ released number: the notice + « Numéro libéré » only when true; a released card never shows a number (FR + EN)");
   }

@@ -1,0 +1,200 @@
+// VP 07/12, tonight's readiness: the two trial e-mails (sendTrialWarningEmail,
+// sendTrialDeletedEmail), rendered by the REAL send functions with Resend
+// faked in-process (nothing is sent), for vox / reception x checkout open /
+// closed, in fr/en/he:
+//   - checkout CLOSED (vox always; reception / leads while PLAN_CHECKOUT is
+//     unset / off / admin): the dashboard's sentence (DashboardBilling.
+//     checkoutClosed) and NO « Activer mon plan → » button, no billing link;
+//   - vox's warning never says the number is kept (« conservé »): « Vos
+//     réglages restent ; le numéro de votre agent sera libéré à la pause. »;
+//   - the paused e-mail's released line is the VP's sentence (B4);
+//   - reception with checkout OPEN (PLAN_CHECKOUT=on) is BYTE-IDENTICAL to
+//     main (fixtures/trial-emails-checkout-open-reception.json, recorded from
+//     main with these exact inputs);
+//   - B5: the reception dashboard's ended-trial banner reads trialReused for a
+//     returning e-mail's account (lib/trial-history.ts trialReusedFrom), today's
+//     line otherwise.
+// Mock data only (owner@example.test, +972500000000).
+// Run with: npx tsx scripts/tests/readiness-trial-emails.test.ts
+import { sentEmails } from "./lib/email-render-harness";
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { Site } from "../../lib/sites";
+
+const ROOT = new URL("../../", import.meta.url).pathname;
+const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+const FIXTURE = "scripts/tests/fixtures/trial-emails-checkout-open-reception.json";
+const TO = "owner@example.test";
+const PHONE = "+972500000000";
+const LOCALES = ["fr", "en", "he"] as const;
+type L = (typeof LOCALES)[number];
+const messages = (l: L) => JSON.parse(read(`messages/${l}.json`));
+
+// The VP's sentences (FR given; EN / HE written for review in the PR).
+const WARN: Record<L, string> = {
+  fr: "Vos réglages restent ; le numéro de votre agent sera libéré à la pause.",
+  en: "Your settings stay; your agent's number will be released at the pause.",
+  he: "ההגדרות שלכם נשארות; המספר של הסוכן שלכם ישוחרר עם ההשהיה.",
+};
+const RELEASED: Record<L, string> = {
+  fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Écrivez-nous pour poursuivre.",
+  en: "Your agent's number was released at the end of the trial. Write to us to continue.",
+  he: "המספר של הסוכן שלכם שוחרר בסוף תקופת הניסיון. כתבו לנו כדי להמשיך.",
+};
+const CLOSED: Record<L, string> = {
+  fr: "Le paiement en ligne ouvre bientôt. Écrivez-nous pour activer votre offre.",
+  en: "Online payment opens soon. Write to us to activate your plan.",
+  he: "התשלום המקוון ייפתח בקרוב. כתבו לנו כדי להפעיל את התוכנית שלכם.",
+};
+const REUSED: Record<L, string> = {
+  fr: "Votre essai a déjà été utilisé avec cette adresse.",
+  en: "Your trial has already been used with this address.",
+  he: "תקופת הניסיון שלכם כבר נוצלה עם הכתובת הזו.",
+};
+// The number is KEPT N days: the reception wording vox must never carry.
+const KEPT = /conservé|is kept|kept for|נשמר/;
+
+let failures = 0;
+async function test(name: string, fn: () => Promise<void> | void) {
+  try {
+    await fn();
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    failures++;
+    console.error(`  ✗ ${name}\n    ${(e as Error).message}`);
+  }
+}
+
+async function main() {
+  delete process.env.SITE_HOSTS;
+  delete process.env.APP_URL;
+  process.env.EMAIL_FROM_VOX = "Vox Tamara <noreply@vox.example.com>";
+  const e = await import("../../lib/email");
+
+  const render = async (site: Site, locale: L, phoneNumber: string | null, numberReleasedAtPause?: boolean) => {
+    sentEmails.length = 0;
+    const w = await e.sendTrialWarningEmail(TO, { phoneNumber, minutesLeft: 2880, locale, warningDays: 2, site });
+    const p = await e.sendTrialDeletedEmail(TO, { phoneNumber, locale, site, numberReleasedAtPause });
+    assert.ok(w.ok && p.ok, "both sent to the fake client");
+    assert.equal(sentEmails.length, 2);
+    const [warning, paused] = sentEmails;
+    return { warning, paused };
+  };
+
+  await test("the copy: the VP's sentences, in the three locales", () => {
+    for (const l of LOCALES) {
+      const m = messages(l);
+      assert.equal(m.Email.trialWarning.numberReleasedWarning, WARN[l], `${l} B1`);
+      assert.equal(m.Email.trialDeleted.numberReleasedLine, RELEASED[l], `${l} B4`);
+      assert.equal(m.DashboardBilling.checkoutClosed, CLOSED[l], `${l} B2/B3: the dashboard's sentence`);
+      assert.equal(m.Dashboard.trialReused, REUSED[l], `${l} B5`);
+    }
+  });
+
+  await test("trialEmailCheckoutOpen: vox always closed; reception / leads follow PLAN_CHECKOUT (a trial account is never admin)", () => {
+    for (const v of [undefined, "", "off", "admin", "yes"]) {
+      for (const site of ["vox", "reception", "leads"] as const) assert.equal(e.trialEmailCheckoutOpen(site, { PLAN_CHECKOUT: v }), false, `${site} ${v}`);
+    }
+    assert.equal(e.trialEmailCheckoutOpen("vox", { PLAN_CHECKOUT: "on" }), false, "vox: on → still closed");
+    assert.equal(e.trialEmailCheckoutOpen("reception", { PLAN_CHECKOUT: "on" }), true);
+    assert.equal(e.trialEmailCheckoutOpen("reception", { PLAN_CHECKOUT: " ON " }), true);
+    assert.equal(e.trialEmailCheckoutOpen("leads", { PLAN_CHECKOUT: "on" }), true);
+  });
+
+  for (const checkout of ["closed", "open"] as const) {
+    if (checkout === "open") process.env.PLAN_CHECKOUT = "on";
+    else delete process.env.PLAN_CHECKOUT;
+    for (const site of ["vox", "reception"] as const) {
+      const closed = checkout === "closed" || site === "vox";
+      await test(`${site}, checkout ${checkout}: ${closed ? "the dashboard's sentence, no Activate button" : "the Activate button"}`, async () => {
+        for (const l of LOCALES) {
+          const cta = messages(l).Email.trialWarning.ctaButton as string;
+          for (const phone of [PHONE, null]) {
+            for (const released of [false, true]) {
+              const { warning, paused } = await render(site, l, phone, released);
+              for (const [name, mail] of [["warning", warning], ["paused", paused]] as const) {
+                const tag = `${l} ${name} phone=${!!phone} released=${released}`;
+                const body = `${mail.text}\n${mail.html}`;
+                if (closed) {
+                  assert.ok(!body.includes(cta) && !body.includes("Activer mon plan"), `${tag}: no « ${cta} »`);
+                  assert.ok(!/compte\/facturation|dashboard\/billing/.test(body), `${tag}: no billing link`);
+                  assert.ok(mail.text.includes(CLOSED[l]) && mail.html.includes(CLOSED[l]), `${tag}: the dashboard's sentence (text + html)`);
+                } else {
+                  assert.ok(mail.html.includes(cta) && mail.html.includes('href="https://aitamara.com/dashboard/billing"'), `${tag}: the button`);
+                  assert.ok(!body.includes(CLOSED[l]), `${tag}: no closed sentence`);
+                }
+                if (name === "paused" && released) assert.ok(mail.text.includes(RELEASED[l]) && mail.html.includes(RELEASED[l]), `${tag}: B4`);
+                if (name === "paused" && !released) assert.ok(!body.includes(RELEASED[l]), `${tag}: B4 only when released`);
+              }
+              if (site === "vox") {
+                assert.doesNotMatch(`${warning.text}\n${warning.html}`, KEPT, `${l} vox warning: never « conservé »`);
+                assert.ok(warning.text.includes(`  • ${WARN[l]}\n`), `${l} vox warning text: B1`);
+                assert.ok(warning.html.includes(`\n        ${WARN[l]}\n      </div>`), `${l} vox warning html: B1 in the box`);
+              } else {
+                assert.match(`${warning.text}\n${warning.html}`, KEPT, `${l} reception warning: the number is still kept`);
+                assert.ok(!warning.text.includes(WARN[l]) && !warning.html.includes(WARN[l]), `${l} reception warning: no B1`);
+              }
+            }
+          }
+        }
+      });
+    }
+  }
+
+  await test("reception, checkout open: byte-identical to main (the fixture)", async () => {
+    process.env.PLAN_CHECKOUT = "on";
+    const golden = JSON.parse(read(FIXTURE)) as unknown[];
+    assert.equal(golden.length, 24, "the fixture holds 24 payloads");
+    sentEmails.length = 0;
+    // The fixture's exact inputs (recorded from main).
+    for (const locale of LOCALES) for (const phoneNumber of [PHONE, null]) {
+      for (const warningDays of [2, 0]) await e.sendTrialWarningEmail(TO, { phoneNumber, minutesLeft: 2880, locale, warningDays, site: "reception" });
+      await e.sendTrialDeletedEmail(TO, { phoneNumber, locale, site: "reception" });
+      await e.sendTrialDeletedEmail(TO, { phoneNumber, locale, site: "reception", numberReleasedAtPause: false });
+    }
+    assert.equal(sentEmails.length, 24);
+    for (let i = 0; i < 24; i++) assert.ok(JSON.stringify(sentEmails[i]) === JSON.stringify(golden[i]), `payload #${i} unchanged`);
+  });
+
+  await test("B5: the reception banner reads trialReused for a returning e-mail's account, today's line otherwise", async () => {
+    const { trialReusedFrom } = await import("../../lib/trial-history");
+    const now = new Date("2026-12-07T10:00:00Z");
+    const reused = { subscriptionStatus: "trial_paused", trialReusedAt: now, trialRestartedAt: null };
+    const normal = { subscriptionStatus: "trial_paused", trialReusedAt: null, trialRestartedAt: null };
+    const granted = { subscriptionStatus: "trialing", trialReusedAt: now, trialRestartedAt: new Date("2026-12-08T10:00:00Z") };
+    assert.equal(trialReusedFrom(reused), true, "a returning e-mail's account");
+    assert.equal(trialReusedFrom(normal), false, "a normal ended trial");
+    assert.equal(trialReusedFrom(granted), false, "an admin fresh trial since");
+    const layout = read("app/[locale]/dashboard/layout.tsx");
+    // The flag on the SAME users read (select() of the whole row: trialReusedAt included), no extra query.
+    assert.match(layout, /const trialReusedBanner = !!me && trialReusedFrom\(me\);/);
+    assert.equal((layout.match(/\.from\(users\)/g) ?? []).length, 1, "one users read");
+    assert.match(layout, /trialReusedBanner \? t\("trialReused"\) : t\(planCheckoutOpen \? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES\)/);
+    // The banner's line for each case, from the real messages.
+    const { createTranslator } = await import("next-intl");
+    const { TRIAL_END_COPY_VALUES } = await import("../../lib/trial-copy");
+    for (const l of LOCALES) {
+      const t = createTranslator({ locale: l, messages: messages(l), namespace: "Dashboard" }) as unknown as (k: string, v?: Record<string, unknown>) => string;
+      const line = (row: typeof reused | typeof normal, open: boolean) => (trialReusedFrom(row) ? t("trialReused") : t(open ? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES));
+      for (const open of [true, false]) {
+        assert.equal(line(reused, open), REUSED[l], `${l} reused (checkout ${open ? "open" : "closed"})`);
+        assert.equal(line(normal, open), t(open ? "trialExpired" : "trialExpiredClosed", TRIAL_END_COPY_VALUES), `${l} normal: today's line`);
+        assert.notEqual(line(normal, open), REUSED[l]);
+      }
+    }
+  });
+
+  if (failures) {
+    console.error(`readiness-trial-emails: ${failures} failed`);
+    process.exit(1);
+  }
+  console.log("readiness-trial-emails: all passed");
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

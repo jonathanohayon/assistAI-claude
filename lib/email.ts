@@ -27,6 +27,7 @@ import { renderUsageWarningEmail, type WarningInput, type WarningKey } from "@/l
 import { renderContactCodeEmail } from "@/lib/contact-code-email";
 import { ltrIsolate } from "@/lib/phone-utils";
 import { TRIAL_END_COPY_VALUES } from "@/lib/trial-copy";
+import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { configuredEmailSender } from "@/lib/email-sender";
 import { greetingName } from "@/lib/email-greeting";
 import type { OrderLine } from "@/lib/order-lines";
@@ -96,6 +97,23 @@ async function emailT(locale: EmailLocale, namespace: string, site: Site): Promi
   const brand = brandValues(site);
   const call = (key: string, vars?: Record<string, unknown>) => t(key, { ...vars, ...brand });
   return Object.assign(call, { markup: (key: string, vars?: Record<string, unknown>) => t.markup(key, { ...vars, ...brand }) });
+}
+
+/**
+ * Whether the two trial e-mails may offer « Activer mon plan → » (VP, 07/12):
+ * vox has no online payment at all (ALWAYS closed); reception / leads follow
+ * PLAN_CHECKOUT with the dashboard's own rule (app/[locale]/dashboard/layout.tsx
+ * planCheckoutOpen). A trial account is never an admin. Closed → the e-mail
+ * says what the dashboard says (DashboardBilling.checkoutClosed) and shows no
+ * button; open → byte-identical to before.
+ */
+export function trialEmailCheckoutOpen(site: Site, env: Record<string, string | undefined> = process.env): boolean {
+  return site !== "vox" && planCheckoutAllowed(planCheckoutMode(env), false);
+}
+
+/** DashboardBilling.checkoutClosed, the dashboard's closed-checkout sentence, for an e-mail. */
+async function checkoutClosedLine(locale: EmailLocale, site: Site): Promise<string> {
+  return (await emailT(locale, "DashboardBilling", site))("checkoutClosed");
 }
 
 /** The result of a vox / leads e-mail refused for want of its own sender (nothing sent). */
@@ -344,12 +362,21 @@ export async function sendTrialWarningEmail(
     em: (chunks: string) => `<em>${chunks}</em>`,
   };
 
-  const phoneLineText = opts.phoneNumber
-    ? t("phoneLineWithPhone", { ...copy, phone: ltrIsolate(opts.phoneNumber) })
-    : t("phoneLineGeneric", copy);
+  // VP 07/12: a vox agent's number is NOT kept after the pause (it is
+  // released then: lib/connectors/trial-end-number.ts), so vox never says
+  // « conservé N jours »; reception is unchanged.
+  const voxNumberLine = opts.site === "vox" ? t("numberReleasedWarning") : null;
+  const phoneLineText =
+    voxNumberLine ??
+    (opts.phoneNumber
+      ? t("phoneLineWithPhone", { ...copy, phone: ltrIsolate(opts.phoneNumber) })
+      : t("phoneLineGeneric", copy));
   const phoneSpecificHtml = opts.phoneNumber
     ? t.markup("phoneSpecific", { ...tags, phone: ltrIsolate(opts.phoneNumber) })
     : t("phoneGeneric");
+  const warningBox = voxNumberLine ?? t.markup("warningBoxHtml", { ...tags, ...copy, phoneLine: phoneSpecificHtml });
+  // VP 07/12: checkout closed → the dashboard's sentence, no « Activer mon plan → ».
+  const closedLine = trialEmailCheckoutOpen(opts.site) ? null : await checkoutClosedLine(locale, opts.site);
 
   if (!client) {
     console.warn(
@@ -365,9 +392,9 @@ export async function sendTrialWarningEmail(
   const text =
     `${t("introText", copy)}\n\n` +
     `${t("textBullet", copy)}\n` +
-    `  • ${t("actionLineText")}\n` +
+    `  • ${closedLine ?? t("actionLineText")}\n` +
     `  • ${phoneLineText}\n\n` +
-    `${billingUrl}\n\n` +
+    (closedLine ? "" : `${billingUrl}\n\n`) +
     `${t("footerText")}\n\n` +
     t("signature");
 
@@ -378,16 +405,16 @@ export async function sendTrialWarningEmail(
         ${t.markup("introHtml", { ...tags, ...copy })}
       </p>
       <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;color:#9a3412;margin:0 0 20px;">
-        ${t.markup("warningBoxHtml", { ...tags, ...copy, phoneLine: phoneSpecificHtml })}
+        ${warningBox}
       </div>
       <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#555;">
-        ${t("actionLineHtml")}
-      </p>
+        ${closedLine ?? t("actionLineHtml")}
+      </p>${closedLine ? "" : `
       <p style="margin:0 0 24px;">
         <a href="${billingUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
         </a>
-      </p>
+      </p>`}
       <p style="font-size:12px;line-height:1.6;margin:24px 0 0;color:#888;">
         ${t("footerHtml")}
       </p>
@@ -427,6 +454,9 @@ type TrialPausedOpts = {
 export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ subject: string; text: string; html: string }> {
   const locale = normalizeLocale(opts.locale);
   const t = await emailT(locale, "Email.trialDeleted", opts.site);
+  // numberReleasedLine (VP 07/12): « …libéré à la fin de l'essai. Écrivez-nous pour poursuivre. »
+  // The "nouveau numéro… quand vous activerez" wording returns with PLAN_CHECKOUT
+  // (listed in the activate guard's CHECKOUT-ONLY NOTES, scripts/tests/vox-help.test.ts).
   const numberLine = opts.numberReleasedAtPause === true ? t("numberReleasedLine") : null;
   const billingUrl = `${siteBaseUrl(opts.site)}${accountBillingPath(opts.site, locale)}`;
   const subject = t("subject");
@@ -434,12 +464,13 @@ export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ 
     ? t("phoneLineWithPhone", { ...TRIAL_END_COPY_VALUES, phone: ltrIsolate(opts.phoneNumber) })
     : (numberLine ?? t("phoneLineGeneric", TRIAL_END_COPY_VALUES));
   const extraLine = opts.phoneNumber ? numberLine : null;
+  // VP 07/12: checkout closed → the dashboard's sentence, no « Activer mon plan → ».
+  const closedLine = trialEmailCheckoutOpen(opts.site) ? null : await checkoutClosedLine(locale, opts.site);
   const text =
     `${t("introText")}\n\n` +
     `${phoneLine}\n\n` +
     (extraLine ? `${extraLine}\n\n` : "") +
-    `${t("actionLine")}\n` +
-    `${billingUrl}\n\n` +
+    (closedLine ? `${closedLine}\n\n` : `${t("actionLine")}\n` + `${billingUrl}\n\n`) +
     `${t("footer")}\n\n` +
     t("signature");
   const html = `
@@ -455,13 +486,13 @@ export async function trialPausedEmailContent(opts: TrialPausedOpts): Promise<{ 
         ${extraLine}
       </p>` : ""}
       <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#555;">
-        ${t("actionLine")}
-      </p>
+        ${closedLine ?? t("actionLine")}
+      </p>${closedLine ? "" : `
       <p style="margin:0 0 24px;">
         <a href="${billingUrl}" style="display:inline-block;background:linear-gradient(135deg,#be185d,#db2777);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;">
           ${t("ctaButton")}
         </a>
-      </p>
+      </p>`}
       <p style="font-size:12px;line-height:1.6;margin:24px 0 0;color:#888;">
         ${t("footer")}
       </p>

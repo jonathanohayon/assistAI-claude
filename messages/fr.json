@@ -734,6 +734,7 @@
     "upgradeLink": "Passer à Globale ou Premium →",
     "trialExpired": "Votre essai est terminé : Tamara est en pause. Souscrivez pour la réactiver. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
     "trialExpiredClosed": "Votre essai est terminé : Tamara est en pause. Le paiement en ligne ouvre bientôt : écrivez-nous pour la réactiver. Vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}}.",
+    "trialReused": "Votre essai a déjà été utilisé avec cette adresse.",
     "trialRemainingMessage": "Essai gratuit : {label} restants",
     "trialSubscribeButton": "Souscrire",
     "tabCalendar": "Calendrier",
@@ -2083,6 +2084,7 @@
       "footerHtml": "Vous pouvez aussi réactiver Tamara à tout moment après la pause, depuis votre tableau de bord.",
       "phoneLineWithPhone": "Rien n'est supprimé : vos réglages restent, et votre numéro {phone} est conservé {retentionDays, plural, one {# jour} other {# jours}} après la pause.",
       "phoneLineGeneric": "Rien n'est supprimé : vos réglages restent, et votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}} après la pause.",
+      "numberReleasedWarning": "Vos réglages restent ; le numéro de votre agent sera libéré à la pause.",
       "signature": "— L'équipe {brand}",
       "textBullet": "{warningDays, plural, =0 {Aujourd'hui :} =1 {Demain :} other {Dans # jours :}}"
     },
@@ -2096,7 +2098,7 @@
       "footer": "Merci d'avoir essayé Tamara. Vous pouvez la réactiver à tout moment.",
       "phoneLineWithPhone": "Vos réglages et vos données restent. Votre numéro {phone} est conservé {retentionDays, plural, one {# jour} other {# jours}} : passé ce délai, il est libéré, mais votre compte reste.",
       "phoneLineGeneric": "Vos réglages et vos données restent. Votre numéro est conservé {retentionDays, plural, one {# jour} other {# jours}} : passé ce délai, il est libéré, mais votre compte reste.",
-      "numberReleasedLine": "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
+      "numberReleasedLine": "Le numéro de votre agent a été libéré à la fin de l'essai. Écrivez-nous pour poursuivre.",
       "signature": "— L'équipe {brand}"
     },
     "welcome": {
