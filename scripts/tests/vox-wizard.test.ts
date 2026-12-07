@@ -24,6 +24,7 @@
 // Mock data only (+972 5x / +1555 dry numbers, agent.example.test), no DB,
 // no network.
 // Run with:  npx tsx scripts/tests/vox-wizard.test.ts
+import { supportWhatsappUrl } from "../../lib/support-contact";
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
@@ -288,6 +289,15 @@ async function main() {
       assert.equal(await emailOf({ VOX_SUPPORT_EMAIL: bad }), null, `env ${JSON.stringify(bad)} → null`);
     }
     assert.equal(await emailOf({ VOX_SUPPORT_EMAIL: " support@example.com " }), "support@example.com", "env set → the trimmed address");
+    // VP 07/12: the WhatsApp link, built from the same deps.env (lib/support-contact.ts).
+    const phoneOf = async (env: Record<string, string | undefined>) => {
+      const props = wizardProps(await renderWizardPage("fr", deps(pageOf([]), { ...DRY, ...env }), null));
+      assert.ok(props, "the open wizard page draws AgentWizard");
+      return props.supportUrl;
+    };
+    assert.equal(await phoneOf({}), null, "SUPPORT_WHATSAPP unset → null");
+    for (const bad of ["", "abc", "155500", "+1 555 000 0000"]) assert.equal(await phoneOf({ SUPPORT_WHATSAPP: bad }), null, `SUPPORT_WHATSAPP ${JSON.stringify(bad)} → null`);
+    assert.equal(await phoneOf({ SUPPORT_WHATSAPP: " +15550000000 " }), supportWhatsappUrl("vox", "fr", { SUPPORT_WHATSAPP: "15550000000" }), "SUPPORT_WHATSAPP set → the vox link");
     for (const l of VOX_LOCALES) {
       const html = await wizardPage(l, deps(pageOf([]), { ...DRY, VOX_SUPPORT_EMAIL: "support@example.com" }));
       assert.equal(html, await wizardPage(l, deps(pageOf([]), DRY)), `${l}: step 1 renders the same with or without an address (it shows only after number_wrong_site)`);
@@ -487,7 +497,7 @@ async function main() {
   }
   // 3c. The secret renders as SecretField "revealed" with the kit's one-time line (rendered from the kit).
   {
-    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: CHOICE }));
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     assert.ok(!html.includes("whsec") && !html.includes('data-state="revealed"'), "no secret before the create");
     assert.match(code("components/vox/AgentWizard.tsx"), /<SecretField state="revealed" label=\{[^}]+\} value=\{w\.secret\}/, "the secret goes through SecretField revealed");
   }
@@ -743,7 +753,8 @@ async function main() {
       const SENT = { fr: "Ce compte ne peut pas prendre de numéro sur ce site.", en: "This account can&#x27;t take a number on this site." } as const;
       const WRITE = { fr: "Écrivez-nous à ", en: "Write to us at " } as const;
       for (const l of VOX_LOCALES) {
-        const notice = (claimError: ClaimRefusal, supportEmail: string | null) => wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError, supportEmail }));
+        const notice = (claimError: ClaimRefusal, supportEmail: string | null, phone: string | null = null) =>
+          wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError, supportEmail, supportUrl: phone ? supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: phone }) : null }));
         const unset = notice("number_wrong_site", null);
         assert.ok(unset.includes(`data-claim-error="number_wrong_site">${SENT[l]}</p>`), `${l}: the refusal sentence`);
         assert.doesNotMatch(unset, /[ée]crivez-nous|write to us|mailto:|data-support/i, `${l}: nothing to write to while unset`);
@@ -752,6 +763,21 @@ async function main() {
         assert.ok(set.includes(`data-claim-error="number_wrong_site">${SENT[l]}</p>`), `${l}: the sentence stays`);
         assert.ok(set.includes(`<p class="vx-editor__line" data-support-line="true">${WRITE[l]}<a class="vx-lnk" href="mailto:${MAIL}?subject=${subject}" data-support="true">${MAIL}</a>.</p>`), `${l}: the mailto: ${set}`);
         assert.doesNotMatch(notice("trial_limit", MAIL), /data-support/, `${l}: the address only after number_wrong_site`);
+        // VP 07/12: WhatsApp only, and both (mock number).
+        const PHONE = "15550000000";
+        const V = VOX_MESSAGES[l].Vox;
+        const wa = (c: string) =>
+          `<a class="vx-lnk" href="https://wa.me/${PHONE}?text=${encodeURIComponent(V.activate.waGreeting).replace(/'/g, "&#x27;")}" target="_blank" rel="noopener noreferrer" data-support-wa="true">${c}</a>`;
+        const ON = { fr: "Écrivez-nous ", en: "Write to us " }[l];
+        const ON_WA = { fr: "sur WhatsApp", en: "on WhatsApp" }[l];
+        const waOnly = notice("number_wrong_site", null, PHONE);
+        assert.ok(waOnly.includes(`<p class="vx-editor__line" data-support-line="true">${ON}${wa(ON_WA)}.</p>`), `${l}: WhatsApp only: ${waOnly}`);
+        assert.doesNotMatch(waOnly, /mailto:/, `${l}: WhatsApp only → no mailto`);
+        const both = notice("number_wrong_site", MAIL, PHONE);
+        const OR = { fr: " ou à ", en: " or at " }[l];
+        assert.ok(both.includes(`<p class="vx-editor__line" data-support-line="true">${ON}${wa(ON_WA)}${OR}<a class="vx-lnk" href="mailto:${MAIL}?subject=${subject}" data-support="true">${MAIL}</a>.</p>`), `${l}: both: ${both}`);
+        assert.doesNotMatch(both, /aitamara/i, `${l}: never aitamara`);
+        assert.doesNotMatch(notice("trial_limit", MAIL, PHONE), /data-support/, `${l}: the contacts only after number_wrong_site`);
         const W = VOX_MESSAGES[l].Vox.account.wizard;
         assert.doesNotMatch(W.number.claim.number_wrong_site, /autre|another|réessayez|try again|[ée]crivez|write/i, `${l}: wrong site: no retry, no « écrivez-nous » in the refusal itself`);
       }
@@ -761,7 +787,7 @@ async function main() {
     // #554's number entitlement: each code renders its own calm sentence
     // (FR + EN, never the raw code) and « Voir votre offre » → billing; the
     // wizard draws the claim line through ClaimNotice.
-    assert.match(code("components/vox/AgentWizard.tsx"), /<ClaimNotice locale=\{locale\} claiming=\{n\.claiming\} claimError=\{n\.claimError\} supportEmail=\{supportEmail\} \/>/, "the wizard's claim line is ClaimNotice");
+    assert.match(code("components/vox/AgentWizard.tsx"), /<ClaimNotice locale=\{locale\} claiming=\{n\.claiming\} claimError=\{n\.claimError\} supportEmail=\{supportEmail\} supportUrl=\{supportUrl\} \/>/, "the wizard's claim line is ClaimNotice");
     assert.deepEqual([...CLAIM_SEE_PLAN], ["number_entitlement_plan_full", "number_entitlement_trial_used", "number_entitlement_none", "account_inactive", "trial_limit"]);
     // Step 1: the form's trial_limit refusal also leads to the offer (the store gives { field: "form", reason }).
     assert.equal(createSeesPlan({ field: "form", reason: "trial_limit" }), true);
@@ -782,7 +808,7 @@ async function main() {
       const W = VOX_MESSAGES[l].Vox.account.wizard;
       const sentences = new Set<string>();
       for (const code of CLAIM_SEE_PLAN) {
-        const html = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: code, supportEmail: "support@example.test" }));
+        const html = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: code, supportEmail: "support@example.test", supportUrl: supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: "15550000000" }) }));
         const sentence = (W.number.claim as Record<string, string>)[code];
         assert.ok(html.includes(`data-claim-error="${code}">${esc(sentence)}</p>`), `${l} ${code}: its own sentence`);
         assert.ok(!html.replace(`data-claim-error="${code}"`, "").includes(code), `${l} ${code}: no raw code in the text`);
@@ -792,7 +818,7 @@ async function main() {
       }
       assert.equal(sentences.size, CLAIM_SEE_PLAN.length, `${l}: one sentence per code`);
       // account_inactive (returning e-mails too): the VP's sentence, never a promise to « réactiver » (payment is closed).
-      const inactive = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "account_inactive", supportEmail: null }));
+      const inactive = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "account_inactive", supportEmail: null, supportUrl: null }));
       const INACTIVE = { fr: "Votre compte n&#x27;a pas d&#x27;offre active : un numéro s&#x27;ajoute avec l&#x27;offre.", en: "Your account has no active plan: a number comes with the plan." }[l];
       assert.ok(inactive.includes(`data-claim-error="account_inactive">${INACTIVE}</p>`), `${l}: account_inactive sentence`);
       assert.ok(inactive.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">`), `${l}: account_inactive → facturation`);
@@ -804,16 +830,16 @@ async function main() {
       }[l];
       assert.equal(W.details.problem.form.trial_limit, TL.agent, `${l}: create trial_limit wording`);
       assert.equal(W.number.claim.trial_limit, TL.number, `${l}: claim trial_limit wording`);
-      const tlClaim = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "trial_limit", supportEmail: null }));
+      const tlClaim = wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: "trial_limit", supportEmail: null, supportUrl: null }));
       assert.ok(tlClaim.includes(`data-claim-error="trial_limit">${esc(TL.number)}</p>`), `${l}: claim trial_limit sentence`);
       assert.ok(tlClaim.includes(`data-see-plan="true"><a class="vx-lnk" href="/${l}/compte/facturation">${esc(W.number.seePlan)}</a>`), `${l}: claim trial_limit → facturation`);
       assert.doesNotMatch(tlClaim, /Activ|activez/, `${l}: claim trial_limit: no « Activez »`);
       assert.equal(W.number.seePlan, l === "fr" ? "Voir votre offre" : "See your plan");
       // Other refusals keep their own way out only.
       for (const other of ["daily_purchase_cap", "purchase_failed"] as const) {
-        assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: other, supportEmail: null })), /data-see-plan/, `${l} ${other}: no offer link`);
+        assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: other, supportEmail: null, supportUrl: null })), /data-see-plan/, `${l} ${other}: no offer link`);
       }
-      assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: null, supportEmail: null })), /data-see-plan/, `${l}: nothing before a refusal`);
+      assert.doesNotMatch(wrap(l, h(ClaimNotice, { locale: l, claiming: false, claimError: null, supportEmail: null, supportUrl: null })), /data-see-plan/, `${l}: nothing before a refusal`);
     }
   }
   console.log("  ✓ refusals: every code → its own sentence (FR + EN), blocking ones end the claim");
@@ -876,7 +902,7 @@ async function main() {
       assert.doesNotMatch(v, /latence|latency|\bms\b|secondes?|seconds?/i, `${l}: no latency: ${v}`);
     }
     assert.ok(perAgentEngineClaim("Le moteur se choisit par agent."), "checker sanity: a per-agent engine claim is caught");
-    const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: CHOICE }));
+    const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);
     for (const v of voxPickableVoices(CHOICE)) {
       const label = W.details.voiceOption.replace("{n}", String(v.number)).replace("{gender}", W.details.gender[v.gender]);
@@ -906,7 +932,7 @@ async function main() {
       { id: "voice-mock-2", number: 2, gender: "m", recommended: true },
     ] };
     assert.deepEqual(voxPickableVoices(shuffled).map((v) => v.number), [1, 2, 3, 4, 7, 11], "ascending");
-    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: shuffled }));
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: shuffled }));
     const order = [...html.matchAll(/data-voice="(\d+)"/g)].map((m) => Number(m[1]));
     assert.deepEqual(order, [1, 2, 3, 4, 7, 11], "the page draws them ascending");
     assert.ok(html.includes('checked="" value="7"'), "the current voice stays selected where it lands");
@@ -917,7 +943,7 @@ async function main() {
   assert.deepEqual(voxPickableVoices({ current: null, options: [] }), [], "no options → no picker");
   assert.equal(voxPickableVoices({ current: null, options: [{ id: "x", number: 5, gender: "m", recommended: false }] }).length, 0, "none recommended → no picker");
   {
-    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: CHOICE }));
+    const html = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     // Écouter ONLY where the option carries its own sampleUrl: never a lookup by id, never another engine's.
     assert.equal((html.match(/data-listen=/g) ?? []).length, 1, "one sample → one Écouter");
     assert.ok(html.includes('data-listen="1"'), "on the voice that has it");
@@ -925,7 +951,7 @@ async function main() {
       assert.doesNotMatch(code(f), /sampleFor|samples-client|\/api\/voice\/samples/, `${f}: no fallback lookup`);
     }
     assert.match(code("components/vox/ListenButton.tsx"), /if \(!voice\.sampleUrl\) return null;[\s\S]*new Audio\(url\)/, "plays the option's own sampleUrl, nothing without one");
-    const none = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: null }));
+    const none = wrap("fr", h(AgentWizard, { locale: "fr", numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: null }));
     assert.ok(!none.includes('type="radio"') && !none.includes("data-voice-later"), "no voiceChoice → no picker at all");
     for (const f of ["components/vox/AgentWizard.tsx", "components/vox/AgentEditor.tsx"]) {
       assert.match(code(f), /voxPickableVoices\(voiceChoice\)/, `${f}: voices only through voxPickableVoices(voiceChoice)`);
@@ -985,7 +1011,7 @@ async function main() {
     assert.equal(line("fr", { kind: "ok", ms: null }), VOX_MESSAGES.fr.Vox.testResult.ok, "no ms → no time, never a guess");
     // The server HTML holds NO figure: the time only exists after the visitor's own test.
     for (const l of VOX_LOCALES) {
-      const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, voiceChoice: CHOICE }));
+      const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
       assert.doesNotMatch(html, /\d[.,]\d\s?s\b|sur cet essai|on this try/, `${l}: no time in the server render`);
     }
     console.log("  ✓ V10: a pass shows this try's time; a mode change says run it again (store + sentence + server render)");

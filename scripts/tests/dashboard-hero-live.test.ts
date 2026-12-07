@@ -4,6 +4,7 @@
 // reach the agent. Mock data only.
 // Run with:  npx tsx scripts/tests/dashboard-hero-live.test.ts
 
+import { supportWhatsappUrl } from "../../lib/support-contact";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -58,7 +59,11 @@ const MOCK_STATS: DashboardStats = {
   minutesThisMonth: 0,
 };
 
-function render(locale: string, primaryPhone: string | null, agentState?: unknown, adminView = false) {
+// A mock support WhatsApp number; the server builds the link (lib/support-contact.ts) and passes it down.
+const MOCK_SUPPORT = "15550000000";
+const supportUrlFor = (locale: string) => supportWhatsappUrl("reception", locale, { SUPPORT_WHATSAPP: MOCK_SUPPORT });
+
+function render(locale: string, primaryPhone: string | null, agentState?: unknown, adminView = false, supportUrl: string | null | undefined = undefined) {
   const stats = agentState === undefined ? undefined : ({ ...MOCK_STATS, agentState } as DashboardStats);
   return renderToStaticMarkup(
     createElement(
@@ -72,6 +77,7 @@ function render(locale: string, primaryPhone: string | null, agentState?: unknow
         voice: "mock-voice",
         currentLangLabel: "Mock",
         adminView,
+        supportUrl: supportUrl === undefined ? supportUrlFor(locale) : supportUrl,
       }),
     ),
   );
@@ -326,6 +332,12 @@ for (const locale of LOCALES) {
   // The support link is the shared WhatsApp support link, opened in a new tab.
   const cfg = render(locale, MOCK_PHONE, CONFIG);
   assert.match(cfg, /href="https:\/\/wa\.me\/\d+\?text=[^"]+"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+  assert.ok(cfg.includes(`https://wa.me/${MOCK_SUPPORT}?text=`), `${locale}: the number passed down`);
+  // No support number set: the line stays (it is true alone), no link, no "contact the team".
+  const noNumber = render(locale, MOCK_PHONE, CONFIG, false, null);
+  assert.ok(text(noNumber).includes(dc.heroConfigUnavailable), `${locale} no support number: line kept`);
+  assert.ok(!text(noNumber).includes(dc.heroContactTeam), `${locale} no support number: no "contact the team"`);
+  assert.doesNotMatch(noNumber, SUPPORT_HREF, `${locale} no support number: no support link`);
 }
 
 // The design lead's FR and EN copy.
@@ -358,7 +370,8 @@ assert.match(formSrc, /<HeroSection[\s\S]*?adminView=\{Boolean\(asUserId\)\}[\s\
 
 // The support number is never hard-coded in the hero.
 const heroSrc = readFileSync(join(ROOT, "app/[locale]/dashboard/config/hero-section.tsx"), "utf8");
-assert.doesNotMatch(heroSrc, /wa\.me|972\d{6,}/, "hero uses supportHref(), no hard-coded number");
+assert.doesNotMatch(heroSrc, /wa\.me|972\d{6,}/, "no hard-coded number or link in the hero");
+assert.match(heroSrc, /href=\{supportUrl\}/, "the hero renders the link the server built");
 
 // VP review: a never-activated account is a first step, not a breakdown. "Hors ligne / Offline" is
 // only for an agent that our side can't reach (engine_unreachable).

@@ -1,11 +1,15 @@
-// The ONE support contact of the vox pages: an e-mail (VP, 01/12). No
-// messaging-app link on vox: that sender is shared by every site, so a vox
-// link would reach the reception number.
-// The address is a SERVER env (VOX_SUPPORT_EMAIL, read only by
-// lib/vox-support-email.ts) that each page hands down as a prop. With null
-// (unset), voxSupportHref answers null and the pages render their sentence
-// WITHOUT a link, never a placeholder address. This file stays pure: it is in
-// the client graph (ClaimNotice), so it never reads the env.
+// The vox support contacts, both optional and both handed down by the page's
+// server as props (never read here: this file is in the client graph,
+// ClaimNotice):
+//   - WhatsApp (VP 07/12): the SAME support number as the other sites; the
+//     link (with the greeting naming Vox Tamara) is built on the server by
+//     lib/support-contact.ts, the one builder of every contact link;
+//   - e-mail: the VOX_SUPPORT_EMAIL env read by lib/vox-support-email.ts.
+// With null (unset), the pages render their sentence WITHOUT that link,
+// never a placeholder.
+
+/** Both vox support contacts; each null while its env is unset. */
+export type VoxSupportContacts = { email: string | null; waUrl: string | null };
 
 /** A mailto: link with a subject, or null while no address is set. */
 export function voxSupportHref(subject: string, email: string | null): string | null {

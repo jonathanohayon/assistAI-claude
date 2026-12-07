@@ -13,8 +13,8 @@
 //      the brick's own words.
 //   3. Real cards: switch, Tester, Modifier disabled, no "…" menu, ONE plain line.
 //   4. "+ Ajouter un agent" before the wizard (C2): its title and price line,
-//      disabled (aria-disabled, no button, no hover), "Bientôt : ajoutez vos
-//      agents ici."; locked states keep their own words.
+//      disabled (aria-disabled, no button, no hover), "Les nouveaux agents se
+//      connectent sur Vox Tamara."; locked states keep their own words.
 //   5. "Modifier" and "Commencer" open today's "Votre agent IA" editor in place.
 //   6. The server side: the page reads the GET's own function (no HTTP call
 //      to itself), for the viewed tenant in the admin view; the prices.
@@ -256,7 +256,7 @@ function checkAddCard() {
     assert.ok(add.includes(esc(c.add.title)), `${l}: its title kept`);
     const priceLine = c.add.price.replace("{price}", formatConnectorPrice(MOCK_EXTRA_PRICE.EUR, l));
     assert.ok(add.includes(`data-add-price="true">${esc(priceLine)}</span>`), `${l}: its price line kept (${priceLine})`);
-    assert.ok(add.includes(`>${esc(c.add.soonLine)}</span>`), `${l}: "Bientôt : ajoutez vos agents ici."`);
+    assert.ok(add.includes(`>${esc(c.add.soonLine)}</span>`), `${l}: "Les nouveaux agents se connectent sur Vox Tamara."`);
     const wrap = owned(l, mount(MOCK_PAGES.derivedPaid)).match(/<div aria-disabled="true" class="([^"]*)" data-add-card="add"/);
     assert.ok(wrap, `${l}: aria-disabled`);
     assert.ok(!/hover:/.test(wrap![1]) && /cursor-not-allowed/.test(wrap![1]), `${l}: no hover affordance`);
@@ -267,9 +267,9 @@ function checkAddCard() {
     const closed = addCardOf(owned(l, mount(MOCK_PAGES.derivedPaidOrdersOff)));
     assert.ok(closed.startsWith('data-add-card="soon"'), `${l}: orders closed → "Bientôt" pill`);
   }
-  assert.equal(C("fr").add.soonLine, "Bientôt : ajoutez vos agents ici.");
-  assert.equal(C("en").add.soonLine, "Coming soon: add your agents here.");
-  assert.equal(C("he").add.soonLine, "בקרוב: הוסיפו כאן את הסוכנים שלכם.");
+  assert.equal(C("fr").add.soonLine, "Les nouveaux agents se connectent sur Vox Tamara.");
+  assert.equal(C("en").add.soonLine, "New agents connect on Vox Tamara.");
+  assert.equal(C("he").add.soonLine, "סוכנים חדשים מתחברים ב-Vox Tamara.");
   console.log("ok: the add card disabled before C2");
 }
 

@@ -111,6 +111,7 @@ export default async function OnboardingPage(props: {
         defaultCountry={defaultCountry}
         email={session.user.email}
         trialLabel={t("trialLabel", TRIAL_COPY_VALUES)}
+        voxHref={siteOrigin("vox", siteHostMap())}
       />
     );
   }

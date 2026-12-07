@@ -42,13 +42,13 @@ export const DEFAULT_SPOKEN_PHONE_DIRECTIVE = `
 **PRONONCIATION DES NUMÉROS DE TÉLÉPHONE — IMPORTANT**
 Quand tu lis un numéro de téléphone à VOIX HAUTE :
 1. JAMAIS l'indicatif international (\`+972\`, \`+33\`, etc.) — utilise toujours le format local israélien (commence par \`0\`).
-2. Lis CHIFFRE PAR CHIFFRE, jamais comme un grand nombre. \`0585001007\` se lit "zéro, cinq, huit, cinq, zéro, zéro, un, zéro, zéro, sept" — PAS "cinq cent quatre-vingt-cinq mille…".
-3. Groupe par paires pour la fluidité : \`05 85 00 10 07\` → "zéro cinq, huit cinq, zéro zéro, un zéro, zéro sept" avec une micro-pause entre chaque paire.
+2. Lis CHIFFRE PAR CHIFFRE, jamais comme un grand nombre. \`0500000123\` se lit "zéro, cinq, zéro, zéro, zéro, zéro, zéro, un, deux, trois" — PAS "cinq cents millions cent vingt-trois".
+3. Groupe par paires pour la fluidité : \`05 00 00 01 23\` → "zéro cinq, zéro zéro, zéro zéro, zéro un, deux trois" avec une micro-pause entre chaque paire.
 
 En hébreu, même logique : chiffre par chiffre, groupé par paires.
-- \`0585001007\` → "אפס חמש, שמונה חמש, אפס אפס, אחת אפס, אפס שבע"
+- \`0500000123\` → "אפס חמש, אפס אפס, אפס אפס, אפס אחת, שתיים שלוש"
 
-En anglais : "zero five, eight five, zero zero, one zero, zero seven".
+En anglais : "zero five, zero zero, zero zero, zero one, two three".
 
 Cette règle s'applique à TOUS les numéros que tu énonces — celui qui appelle, celui qu'on te dicte pour confirmation, etc.
 ──────────────────────────────────────────`;
