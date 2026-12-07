@@ -71,6 +71,8 @@ const REMOVED_CLAIMS = [
   /conforme RGPD/i, /GDPR[- ]compliant/i, /תואמ(?:ת)? GDPR/, /accessibles? uniquement à vous/i, /accessible only to you/i, /נגישים רק לך/,
   // VP 07/12: no setup-time figure anywhere in reception's copy (not only the landing).
   /en 2 minutes/i, /in 2 minutes/i, /תוך 2 דקות/,
+  // VP 07/12: the strip's heading names no compliance (« Sécurité & données »).
+  /Sécurité & conformité/i, /Security & compliance/i, /עמידה ברגולציה/,
 ];
 // The probe catches each removed line.
 for (const s of ["SOC 2 en cours", "Compatible HDS", "Paris + Francfort", "Aucune donnée USA", "Chiffrement TLS 1.3", "SOC 2 בתהליך", "פריז + פרנקפורט", "Tamara est conforme RGPD", "Tamara is GDPR compliant", "Conforme RGPD · Hébergé", "accessibles uniquement à vous", "Opérationnel en 2 minutes", "Activate your agent in 2 minutes", "מוכן תוך 2 דקות"]) {
@@ -91,9 +93,12 @@ for (const l of LOCALES) {
   assert.deepEqual(rendered, [m.Security.kicker, ...FOUR[l]], `${l}: the strip renders the kicker + the four items`);
   assert.equal((strip.match(/rounded-full border border-white\/60/g) ?? []).length, 4, `${l}: four badge pills`);
   assert.equal((strip.match(/<svg /g) ?? []).length, 4, `${l}: one icon per item, no empty slot`);
-  // Footer: no HDS badge.
-  const footer = text(html(l, createElement(Footer)));
+  // Footer: no HDS badge, and no compliance badge row at all (VP 07/12: « RGPD » and « EU » removed; the strip says it in words).
+  const footerHtml = html(l, createElement(Footer));
+  const footer = text(footerHtml);
   for (const re of REMOVED_CLAIMS) assert.ok(!re.test(footer), `${l}: footer free of ${re}`);
+  assert.doesNotMatch(footer, /\bRGPD\b|\bGDPR\b|(^|\n)\s*EU\s*(\n|$)/, `${l}: no « RGPD » / « EU » badge in the footer`);
+  assert.equal(m.Security.kicker, { fr: "Sécurité & données", en: "Security & data", he: "אבטחה ונתונים" }[l], `${l}: the strip's heading`);
 }
 
 // No removed claim in the marketing components' source (the footer's badge row included).

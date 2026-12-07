@@ -461,7 +461,7 @@
     }
   },
   "Security": {
-    "kicker": "Security & compliance",
+    "kicker": "Security & data",
     "title": "Your data is protected.",
     "badges": {
       "hosting": {
