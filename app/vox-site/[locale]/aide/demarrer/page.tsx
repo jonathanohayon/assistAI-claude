@@ -7,7 +7,7 @@ import { voxHref } from "@/components/vox/routes";
 import { PageHead, Section } from "@/components/vox/Section";
 import { Steps } from "@/components/vox/Steps";
 import { StartAskUs } from "@/components/vox/SupportSentence";
-import { supportWhatsapp } from "@/lib/support-whatsapp";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../../guard";
@@ -78,7 +78,7 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
               </TextLink>
             </p>
           </div>
-          <StartAskUs t={t} email={voxSupportEmail()} phone={supportWhatsapp()} />
+          <StartAskUs t={t} email={voxSupportEmail()} waUrl={supportWhatsappUrl("vox", locale)} />
         </div>
       </Section>
     </div>

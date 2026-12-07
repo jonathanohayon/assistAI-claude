@@ -337,7 +337,7 @@ export async function renderBillingPage(locale: string, deps: VoxBillingDeps) {
           )}
           {/* Online payment is closed: only for an account that has a plan to activate
               (VP: trial or expired; an active one sees its dates). */}
-          {voxShowsActivation(data.plan) ? <ActivationLine t={t} email={data.supportEmail} phone={data.supportPhone} className="vx-billing__activate" /> : null}
+          {voxShowsActivation(data.plan) ? <ActivationLine t={t} email={data.supportEmail} waUrl={data.supportUrl} className="vx-billing__activate" /> : null}
           <Payments data={data} locale={l} t={t} />
         </div>
       </div>

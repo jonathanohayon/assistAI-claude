@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { voxT } from "@/components/vox/i18n";
 import { PageHead } from "@/components/vox/Section";
 import { PricingSection } from "@/components/vox/sections";
-import { supportWhatsapp } from "@/lib/support-whatsapp";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../guard";
@@ -27,7 +27,7 @@ export default async function VoxPricingPage({ params }: { params: Promise<{ loc
   return (
     <>
       <PageHead label={t("pages.pricing.rail")} title={t("pages.pricing.h1")} lede={t("pages.pricing.lede")} />
-      <PricingSection locale={locale} tabl={1} pricing={pricing} ordersOn={voxOrdersOn()} supportEmail={voxSupportEmail()} supportPhone={supportWhatsapp()} />
+      <PricingSection locale={locale} tabl={1} pricing={pricing} ordersOn={voxOrdersOn()} supportEmail={voxSupportEmail()} supportUrl={supportWhatsappUrl("vox", locale)} />
     </>
   );
 }

@@ -31,6 +31,7 @@
 //   9. the account tabs: Facturation current here, Mes agents on the list.
 // Mock data only (+33 1 00 00 00 0x), no DB, no network.
 // Run with:  npx tsx scripts/tests/vox-billing.test.ts
+import { supportWhatsappUrl } from "../../lib/support-contact";
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
@@ -137,7 +138,7 @@ type O = {
   limits?: ConnectorLimits | null;
   usage?: UsageByProduct | null;
   supportEmail?: string | null;
-  supportPhone?: string | null;
+  supportUrl?: string | null;
   trialTerms?: VoxTrialTerms;
 };
 function deps(o: O = {}): VoxBillingDeps {
@@ -158,7 +159,7 @@ function deps(o: O = {}): VoxBillingDeps {
     loadConnectorLimits: async () => (o.limits === undefined ? defaultConnectorLimits() : o.limits),
     loadUsage: async () => (o.usage === undefined ? USAGE : o.usage),
     supportEmail: o.supportEmail === undefined ? null : o.supportEmail,
-    supportPhone: o.supportPhone === undefined ? null : o.supportPhone,
+    supportUrl: o.supportUrl === undefined ? null : o.supportUrl,
     ...(o.trialTerms ? { trialTerms: o.trialTerms } : {}),
     now: () => NOW,
   };
@@ -254,15 +255,15 @@ async function main() {
     {
       const WA = "15550000000";
       const waHref = `https://wa.me/${WA}?text=${encodeURIComponent(V.activate.waGreeting)}`.replace(/'/g, "&#x27;");
-      const waOnly = await page(l, deps({ account: TRIAL, supportPhone: WA }));
+      const waOnly = await page(l, deps({ account: TRIAL, supportUrl: supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: WA }) }));
       assert.ok(act(waOnly).includes(`href="${waHref}"`), `${l}: a number set → the WhatsApp link`);
       assert.ok(!act(waOnly).includes("mailto:"), `${l}: WhatsApp only → no mailto`);
       assert.ok(text(act(waOnly)).includes(`${today} ${V.activate.ask} ${V.activate.whatsapp}`), `${l}: « ${today} ${V.activate.ask} ${V.activate.whatsapp} »`);
-      const both = await page(l, deps({ account: TRIAL, supportPhone: WA, supportEmail: "help@example.test" }));
+      const both = await page(l, deps({ account: TRIAL, supportUrl: supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: WA }), supportEmail: "help@example.test" }));
       assert.ok(act(both).includes(`href="${waHref}"`) && act(both).includes("mailto:help@example.test"), `${l}: both links`);
       assert.ok(text(act(both)).includes(`${today} ${V.activate.ask} ${V.activate.whatsapp} · ${V.activate.email}`), `${l}: both → « ${V.activate.whatsapp} · ${V.activate.email} »`);
       assert.doesNotMatch(both, /aitamara/i, `${l}: never aitamara`);
-      const fromEnv = (env: Record<string, string | undefined>) => page(l, { ...deps({ account: TRIAL, env: { ...PROD, ...env } }), supportPhone: undefined });
+      const fromEnv = (env: Record<string, string | undefined>) => page(l, { ...deps({ account: TRIAL, env: { ...PROD, ...env } }), supportUrl: undefined });
       const unset = await fromEnv({});
       assert.equal(unset, await page(l, deps({ account: TRIAL })), `${l}: SUPPORT_WHATSAPP unset → exactly the null render`);
       for (const bad of ["", "abc", "155500", "+1 555 000 0000"]) assert.equal(await fromEnv({ SUPPORT_WHATSAPP: bad }), unset, `${l}: SUPPORT_WHATSAPP ${JSON.stringify(bad)} → the unset render`);

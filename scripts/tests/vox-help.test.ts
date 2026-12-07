@@ -9,6 +9,7 @@
 //   - the Node example runs for real (offline, 127.0.0.1);
 //   - mutation proofs: each check fails on a mutant.
 // Mock data only, no network. Run with:  npx tsx scripts/tests/vox-help.test.ts
+import { supportWhatsappUrl } from "../../lib/support-contact";
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
@@ -69,7 +70,7 @@ const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 const decode = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 const render = (locale: VoxLocale, facts: VoxHelpFacts = voxHelpFacts) =>
-  decode(renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(HelpContent, { locale, facts, supportEmail: null, supportPhone: null }))));
+  decode(renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(HelpContent, { locale, facts, supportEmail: null, supportUrl: null }))));
 // Keeps the no-break space of "2,5 s" (only ASCII whitespace is collapsed).
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[ \t\r\n]+/g, " ");
 const help = (l: VoxLocale) => VOX_MESSAGES[l].Vox.help;
@@ -820,9 +821,11 @@ async function main() {
     const tail = (st: (typeof STATES)[number]) =>
       st.email && st.phone ? `${waLink(ON_WA)}${OR}${mailLink}.` : st.phone ? `${waLink(ON_WA)}.` : st.email ? `${AT}${mailLink}.` : null;
     const genericRow = (html: string) => html.split('data-outcome="generic"')[1]?.split("</tr>")[0] ?? "";
+    // The server builds the link (lib/support-contact.ts) and hands it down.
+    const waUrlOf = (phone: string | null) => (phone ? supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: phone }) : null);
     for (const st of STATES) {
       await test(`${l} ${st.name}: the test's generic failure`, () => {
-        const html = genericRow(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(HelpContent, { locale: l, supportEmail: st.email, supportPhone: st.phone }))));
+        const html = genericRow(renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(HelpContent, { locale: l, supportEmail: st.email, supportUrl: waUrlOf(st.phone) }))));
         assert.ok(decode(html).includes(T), "the true sentence stays");
         const want = tail(st);
         if (want === null) {
@@ -836,7 +839,7 @@ async function main() {
       });
       await test(`${l} ${st.name}: /aide/demarrer's account clause`, () => {
         const t = voxT(l);
-        const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(StartAskUs, { t, email: st.email, phone: st.phone })));
+        const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(StartAskUs, { t, email: st.email, waUrl: waUrlOf(st.phone) })));
         const want = tail(st);
         if (want === null) assert.equal(html, "", "absent without a contact");
         else assert.ok(html.includes(`data-ask-us="true"><p class="vx:m-0">${US}${want}</p>`), `the sentence with its link(s): ${html}`);

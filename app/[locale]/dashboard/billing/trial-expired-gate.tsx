@@ -4,7 +4,6 @@ import { motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { supportHref } from "@/lib/support-href";
 import { currencyForLocale } from "@/lib/hyp";
 import { currencySymbol, resolvePrice, type PlanPricingMap } from "@/lib/plan-pricing";
 import { type Plan, type PlanKey } from "@/lib/plans";
@@ -53,7 +52,7 @@ export function TrialExpiredGate({
   pricing,
   planCheckoutOpen,
   logoutAction,
-  supportPhone,
+  supportUrl,
 }: {
   plans: Plan[];
   /** Trial ended and the account is paused (number kept, never deleted). */
@@ -62,13 +61,12 @@ export function TrialExpiredGate({
   /** Server-decided: may this account start a plan checkout right now? */
   planCheckoutOpen: boolean;
   logoutAction: () => Promise<void>;
-  /** The support WhatsApp number, read on the server (lib/support-whatsapp.ts); null → no link, no "write to us". */
-  supportPhone: string | null;
+  /** The support WhatsApp link, built on the server (lib/support-contact.ts); null → no link, no "write to us". */
+  supportUrl: string | null;
 }) {
   const t = useTranslations("DashboardBilling");
   const tPlans = useTranslations("Plans");
   const tSupport = useTranslations("Support");
-  const supportLink = supportHref(tSupport("waGreeting"), supportPhone);
   const locale = useLocale();
   const currency = currencyForLocale(locale);
 
@@ -209,11 +207,11 @@ export function TrialExpiredGate({
                 className="mt-5 flex flex-col items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-muted)] p-4 text-center"
               >
                 <p className="text-sm text-[var(--color-foreground)]">
-                  {supportLink ? t("checkoutClosed") : t("checkoutClosedNoContact")}
+                  {supportUrl ? t("checkoutClosed") : t("checkoutClosedNoContact")}
                 </p>
-                {supportLink && (
+                {supportUrl && (
                   <a
-                    href={supportLink}
+                    href={supportUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[#be185d] px-5 py-2 text-sm font-medium text-white shadow-md transition-transform hover:scale-[1.02]"

@@ -27,10 +27,11 @@ import {
 } from "../../app/[locale]/dashboard/billing/renewal-view";
 import { TrialExpiredGate, gatePlanGridClass, gateSubtitle } from "../../app/[locale]/dashboard/billing/trial-expired-gate";
 import { TrialSupportLink } from "../../app/[locale]/dashboard/trial-support-link";
-import { supportHref } from "../../lib/support-href";
+import { supportWhatsappUrl } from "../../lib/support-contact";
 
 // A mock support number (never a real one).
 const MOCK_PHONE = "15550000000";
+const mockUrl = (l: string) => supportWhatsappUrl("reception", l, { SUPPORT_WHATSAPP: MOCK_PHONE });
 import { DEFAULT_PLAN_PRICING } from "../../lib/plan-pricing";
 import { PLANS, isPublicPlanKey, type PlanKey } from "../../lib/plans";
 
@@ -146,7 +147,7 @@ const renderGate = (
   paused: boolean,
   planCheckoutOpen: boolean,
   plans = billingPlanCards("premium"),
-  supportPhone: string | null = MOCK_PHONE,
+  supportUrl: string | null = mockUrl(locale),
 ) =>
   inProvider(
     locale,
@@ -156,7 +157,7 @@ const renderGate = (
       pricing: DEFAULT_PLAN_PRICING,
       planCheckoutOpen,
       logoutAction: async () => {},
-      supportPhone,
+      supportUrl,
     }),
   );
 
@@ -181,7 +182,7 @@ test("closed gate: the support link with the mock number; no number → no link 
   for (const l of LOCALES) {
     const m = messages(l);
     const withPhone = renderGate(l, false, false);
-    assert.ok(withPhone.includes(`href="${esc(supportHref(m.Support.waGreeting, MOCK_PHONE)!)}"`), `${l}: support href`);
+    assert.ok(withPhone.includes(`href="${esc(`https://wa.me/${MOCK_PHONE}?text=${encodeURIComponent(m.Support.waGreeting)}`)}"`), `${l}: support href`);
     assert.ok(withPhone.includes(`https://wa.me/${MOCK_PHONE}?text=`), `${l}: the mock number`);
     const none = renderGate(l, false, false, billingPlanCards("premium"), null);
     assert.ok(!none.includes("wa.me"), `${l}: no WhatsApp link without a number`);
@@ -282,25 +283,25 @@ test("the layout passes the gate billing's own filter, never the full PLANS list
 test("the trial-expired banner says 'write to us' only when closed AND a support number is set", () => {
   assert.match(
     layout,
-    /t\(planCheckoutOpen \? "trialExpired" : supportPhone \? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES\)/,
+    /t\(planCheckoutOpen \? "trialExpired" : supportUrl \? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES\)/,
   );
-  assert.match(layout, /const supportPhone = supportWhatsapp\(\);/, "the layout reads the number on the server");
-  assert.match(layout, /supportPhone=\{supportPhone\}/, "and passes it to the gate");
+  assert.match(layout, /const supportUrl = supportWhatsappUrl\("reception", locale\);/, "the layout builds the link on the server");
+  assert.match(layout, /supportUrl=\{supportUrl\}/, "and passes it to the gate");
 });
 
 test("the trial banner button: subscribe when open, the support link when closed", () => {
   assert.match(
     layout,
-    /\{planCheckoutOpen \? \(\s*<Link\s+href="\/dashboard\/billing"[\s\S]*?\{t\("trialSubscribeButton"\)\}\s*<\/Link>\s*\) : \(\s*<TrialSupportLink phone=\{supportPhone\} className="[^"]+" \/>\s*\)\}/,
+    /\{planCheckoutOpen \? \(\s*<Link\s+href="\/dashboard\/billing"[\s\S]*?\{t\("trialSubscribeButton"\)\}\s*<\/Link>\s*\) : \(\s*<TrialSupportLink href=\{supportUrl\} className="[^"]+" \/>\s*\)\}/,
   );
   assert.equal(layout.split('t("trialSubscribeButton")').length - 1, 1, "the subscribe button exists only in the open branch");
   const link = read("app/[locale]/dashboard/trial-support-link.tsx");
   assert.match(link, /^"use client";/);
   for (const l of LOCALES) {
     const m = messages(l).Support;
-    const html = inProvider(l, createElement(TrialSupportLink, { className: "x", phone: MOCK_PHONE }));
-    assert.ok(html.includes(`href="${esc(supportHref(m.waGreeting, MOCK_PHONE)!)}"`), `${l}: support href`);
-    assert.equal(inProvider(l, createElement(TrialSupportLink, { className: "x", phone: null })), "", `${l}: no number → no button`);
+    const html = inProvider(l, createElement(TrialSupportLink, { className: "x", href: mockUrl(l) }));
+    assert.ok(html.includes(`href="${esc(`https://wa.me/${MOCK_PHONE}?text=${encodeURIComponent(m.waGreeting)}`)}"`), `${l}: support href`);
+    assert.equal(inProvider(l, createElement(TrialSupportLink, { className: "x", href: null })), "", `${l}: no number → no button`);
     assert.ok(html.includes(`>${esc(m.waLabel)}</a>`), `${l}: support label`);
     assert.ok(html.includes('target="_blank"') && html.includes('rel="noopener noreferrer"'), `${l}: opens in a new tab`);
     assert.ok(!html.includes(esc(messages(l).Dashboard.trialSubscribeButton)), `${l}: no subscribe label`);
@@ -384,7 +385,7 @@ test("the card renders 'write to us' when closed, 'renew before that date' when 
 
 test("the billing page uses closedCheckoutView only when closed", () => {
   const client = strip(read("app/[locale]/dashboard/billing/client.tsx"));
-  assert.match(client, /view=\{planCheckoutOpen \? view : closedCheckoutView\(view, supportPhone !== null\)\}/);
+  assert.match(client, /view=\{planCheckoutOpen \? view : closedCheckoutView\(view, supportUrl !== null\)\}/);
 });
 
 if (failures) {

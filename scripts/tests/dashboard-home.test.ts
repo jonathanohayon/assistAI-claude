@@ -43,7 +43,7 @@ const renderHome = (locale: string, stats: DashboardStats) =>
           whatsappSet: false,
         }),
         createElement(HeroSection, {
-          supportPhone: null,
+          supportUrl: null,
           primaryPhone: null,
           stats,
           lastUpdatedLabel: "",
@@ -66,7 +66,7 @@ const heroOnly = (locale: string) =>
       Intl,
       { locale, messages: messagesFor(locale), timeZone: "UTC" },
       createElement(HeroSection, {
-        supportPhone: null,
+        supportUrl: null,
         primaryPhone: null,
         lastUpdatedLabel: "",
         planLabel: "Pro",

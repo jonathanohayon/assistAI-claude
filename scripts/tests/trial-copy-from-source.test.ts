@@ -185,7 +185,7 @@ assert.match(warning, /t\.markup\("warningBoxHtml", \{ \.\.\.tags, \.\.\.copy, p
 assert.match(warning, /t\("phoneLineWithPhone", \{ \.\.\.copy, phone: ltrIsolate\(opts\.phoneNumber\) \}\)/);
 assert.match(paused, /t\("phoneLineWithPhone", \{ \.\.\.TRIAL_END_COPY_VALUES, phone: ltrIsolate\(opts\.phoneNumber\) \}\)/);
 assert.match(paused, /t\("phoneLineGeneric", TRIAL_END_COPY_VALUES\)/);
-assert.match(src("app/[locale]/dashboard/layout.tsx"), /t\(planCheckoutOpen \? "trialExpired" : supportPhone \? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES\)/);
+assert.match(src("app/[locale]/dashboard/layout.tsx"), /t\(planCheckoutOpen \? "trialExpired" : supportUrl \? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES\)/);
 
 // 7. The per-product trial copy (F4, "Essayer gratuitement"): its figures
 // come from lib/product-trials.ts through {days}/{minutes}; the other trial

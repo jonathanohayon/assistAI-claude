@@ -6,12 +6,11 @@ import { motion } from "motion/react";
 import { useReducedMotionAfterMount } from "@/lib/use-reduced-motion-after-mount";
 import { useTranslations } from "next-intl";
 
-import { supportHref } from "@/lib/support-href";
 
 /**
  * Floating WhatsApp support button (bottom-right): live help from the public
- * pages. The number arrives as a prop (`phone`), read on the server from the
- * SUPPORT_WHATSAPP env (lib/support-whatsapp.ts); null → no button at all.
+ * pages. The link arrives as a prop (`href`), built on the server by
+ * lib/support-contact.ts (the SUPPORT_WHATSAPP env); null → no button at all.
  *
  * UX notes:
  * - Fixed bottom-right, z-40 (under the nav's z-50, above the content).
@@ -20,11 +19,10 @@ import { supportHref } from "@/lib/support-href";
  * - Localised `aria-label`.
  * - `prefers-reduced-motion`: no pulse.
  */
-export function SupportFab({ phone }: { phone: string | null }) {
+export function SupportFab({ href }: { href: string | null }) {
   const t = useTranslations("Support");
   const reduce = useReducedMotionAfterMount();
 
-  const href = supportHref(t("waGreeting"), phone);
   const hidden = useHiddenOverFabAvoidZones();
 
   if (!href) return null;

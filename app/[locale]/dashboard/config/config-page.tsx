@@ -9,7 +9,7 @@ import {
 } from "@/lib/agent-prompt-defaults";
 import { buildAgentPromptPreview } from "@/lib/agent-prompt-preview";
 import { renderCapabilitiesDirective } from "@/lib/capabilities";
-import { supportWhatsapp } from "@/lib/support-whatsapp";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { computeHeroStats } from "@/lib/dashboard-hero";
 import { db } from "@/lib/db";
 import { agentConfigs, calls, campaignContacts, phoneNumbers, users } from "@/lib/db/schema";
@@ -284,7 +284,7 @@ export async function TenantConfigPage({
       <ConfigForm
         section={section}
         gridHeading={gridHeading}
-        supportPhone={supportWhatsapp()}
+        supportUrl={supportWhatsappUrl("reception", locale)}
         door={door}
         initial={{
           // Served as the API serves it (tenants: supplier fields removed);

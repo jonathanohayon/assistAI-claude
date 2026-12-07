@@ -24,8 +24,8 @@
 // PRODUCT_ORDERS reaches the page only as V2's boolean (voxOrdersOn).
 // The support contacts: the VOX_SUPPORT_EMAIL env, read from deps.env by
 // lib/vox-support-email.ts (null while unset or invalid), turned into a
-// mailto by voxSupportHref; the SUPPORT_WHATSAPP env, read from deps.env by
-// lib/support-whatsapp.ts, turned into a WhatsApp link by voxWhatsappHref.
+// mailto by voxSupportHref; the WhatsApp link, built from deps.env by
+// lib/support-contact.ts (the SUPPORT_WHATSAPP env, the vox greeting).
 import { voxPlanState, voxUsage, type VoxBillingAccount, type VoxPayment, type VoxPlanState, type VoxUsage } from "@/components/vox/billing";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxPricing, type VoxPricing } from "@/components/vox/pricing";
@@ -36,7 +36,7 @@ import { defaultConnectorLimits, type ConnectorLimits } from "@/lib/connectors/l
 import type { CatalogueRow } from "@/lib/product-catalogue-row";
 import { TRIAL_DURATION_MS, TRIAL_MINUTES_INCLUDED } from "@/lib/trial";
 import type { UsageByProduct } from "@/lib/usage-by-product";
-import { supportWhatsapp } from "@/lib/support-whatsapp";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 import { redirect } from "next/navigation";
 
@@ -56,8 +56,8 @@ export type VoxBillingDeps = VoxAccountDeps & {
   loadUsage: (userId: string) => Promise<UsageByProduct | null>;
   /** The vox support address; tests inject one. Omitted = voxSupportEmail(deps.env) (the VOX_SUPPORT_EMAIL env). */
   supportEmail?: string | null;
-  /** The support WhatsApp number; tests inject one. Omitted = supportWhatsapp(deps.env) (the SUPPORT_WHATSAPP env). */
-  supportPhone?: string | null;
+  /** The support WhatsApp link; tests inject one. Omitted = supportWhatsappUrl("vox", locale, deps.env) (the SUPPORT_WHATSAPP env). */
+  supportUrl?: string | null;
   /** Where the sign-up trial stops. Omitted = lib/trial.ts (voxTrialTerms); tests inject other values. */
   trialTerms?: VoxTrialTerms;
   /**
@@ -259,8 +259,8 @@ export type VoxBillingData = {
   usage: VoxUsage | null;
   /** The support address, null while VOX_SUPPORT_EMAIL is unset or invalid. */
   supportEmail: string | null;
-  /** The support WhatsApp number, null while SUPPORT_WHATSAPP is unset or invalid. */
-  supportPhone: string | null;
+  /** The support WhatsApp link, null while SUPPORT_WHATSAPP is unset or invalid. */
+  supportUrl: string | null;
   /** Where the sign-up trial stops (lib/trial.ts), shown during the trial instead of the usage. */
   trialTerms: VoxTrialTerms;
   /**
@@ -315,7 +315,7 @@ export async function loadVoxBilling(locale: VoxLocale, deps: VoxBillingDeps): P
     trialGate: connectorsInTrial(who),
     usage: voxUsage(usage),
     supportEmail: deps.supportEmail === undefined ? voxSupportEmail(deps.env) : deps.supportEmail,
-    supportPhone: deps.supportPhone === undefined ? supportWhatsapp(deps.env) : deps.supportPhone,
+    supportUrl: deps.supportUrl === undefined ? supportWhatsappUrl("vox", locale, deps.env) : deps.supportUrl,
     trialTerms: deps.trialTerms ?? voxTrialTerms(),
     numberReleasedAtPause,
     trialReused: account.trialReused,

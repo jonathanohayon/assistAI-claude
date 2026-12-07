@@ -19,15 +19,15 @@ export function ClaimNotice({
   claiming,
   claimError,
   supportEmail,
-  supportPhone,
+  supportUrl,
 }: {
   locale: VoxLocale;
   claiming: boolean;
   claimError: ClaimRefusal | null;
   /** The vox support address (VOX_SUPPORT_EMAIL, handed by the server); null = none yet. */
   supportEmail: string | null;
-  /** The support WhatsApp number (SUPPORT_WHATSAPP, handed by the server); null = none. */
-  supportPhone: string | null;
+  /** The support WhatsApp link (built by the server: lib/support-contact.ts); null = none. */
+  supportUrl: string | null;
 }) {
   const t = useTranslations("Vox");
   const claimLine = claiming ? t("account.wizard.number.taking") : claimError ? t(`account.wizard.number.claim.${claimError}`) : "";
@@ -38,7 +38,7 @@ export function ClaimNotice({
       </p>
       {claimError === "number_wrong_site" ? (
         // VP 05/12: « Écrivez-nous … » only WITH a contact; else the refusal sentence alone.
-        <WrongSiteWrite t={t} email={supportEmail} phone={supportPhone} />
+        <WrongSiteWrite t={t} email={supportEmail} waUrl={supportUrl} />
       ) : null}
       {claimSeesPlan(claimError) ? (
         // No number on this plan / trial: the agent stays saved, the offer is the way on.
@@ -50,8 +50,8 @@ export function ClaimNotice({
   );
 }
 
-function WrongSiteWrite({ t, email, phone }: { t: ReturnType<typeof useTranslations<"Vox">>; email: string | null; phone: string | null }) {
-  const sentence = voxSupportSentence(t, "account.wizard.number.wrongSiteWrite", { email, phone, subject: t("activate.greeting"), waGreeting: t("activate.waGreeting") });
+function WrongSiteWrite({ t, email, waUrl }: { t: ReturnType<typeof useTranslations<"Vox">>; email: string | null; waUrl: string | null }) {
+  const sentence = voxSupportSentence(t, "account.wizard.number.wrongSiteWrite", { email, waUrl, subject: t("activate.greeting") });
   return sentence === null ? null : (
     <p className="vx-editor__line" data-support-line>
       {sentence}

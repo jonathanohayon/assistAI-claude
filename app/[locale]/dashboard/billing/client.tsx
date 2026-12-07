@@ -10,7 +10,6 @@ import {
   PlanCard,
   useExchangeRates,
 } from "@/components/plans/PlanCard";
-import { supportHref } from "@/lib/support-href";
 import { currencyForLocale } from "@/lib/hyp";
 import {
   currencySymbol,
@@ -133,7 +132,7 @@ export function BillingClient({
   email,
   autoRenew,
   planCheckoutOpen,
-  supportPhone,
+  supportUrl,
 }: {
   plans: Plan[];
   pricing: PlanPricingMap;
@@ -147,8 +146,8 @@ export function BillingClient({
    *  False: no pay / renew / upgrade button is rendered, the "online payment
    *  opens soon" line and the support link are shown instead. */
   planCheckoutOpen: boolean;
-  /** The support WhatsApp number, read on the server (lib/support-whatsapp.ts); null → no link, no "write to us". */
-  supportPhone: string | null;
+  /** The support WhatsApp link, built on the server (lib/support-contact.ts); null → no link, no "write to us". */
+  supportUrl: string | null;
 }) {
   const t = useTranslations("DashboardBilling");
   const tSupport = useTranslations("Support");
@@ -331,7 +330,7 @@ export function BillingClient({
       {stats && view && (
         <CurrentPlanCard
           stats={stats}
-          view={planCheckoutOpen ? view : closedCheckoutView(view, supportPhone !== null)}
+          view={planCheckoutOpen ? view : closedCheckoutView(view, supportUrl !== null)}
           statusLabel={statusLabel}
           planName={planName(stats.plan)}
           scheduledPlanName={
@@ -452,7 +451,7 @@ export function BillingClient({
             text={t("checkoutClosed")}
             textNoContact={t("checkoutClosedNoContact")}
             linkLabel={tSupport("waLabel")}
-            href={supportHref(tSupport("waGreeting"), supportPhone)}
+            href={supportUrl}
           />
         )}
 

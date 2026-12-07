@@ -36,7 +36,7 @@ import { UserMenu } from "./user-menu";
 import { TrialExpiredGate } from "./billing/trial-expired-gate";
 import { billingPlanCards } from "./billing/plan-cards";
 import { TrialSupportLink } from "./trial-support-link";
-import { supportWhatsapp } from "@/lib/support-whatsapp";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { ConnectGoogleLink } from "@/components/ConnectGoogleLink";
 import { FullMessagesProvider } from "@/components/i18n/FullMessagesProvider";
 
@@ -185,8 +185,8 @@ async function DashboardShell({
   // PLAN_CHECKOUT (lib/plan-checkout-switch.ts) decided HERE: the gate only
   // gets the boolean, never the env.
   const planCheckoutOpen = planCheckoutAllowed(planCheckoutMode(), me?.role === "admin");
-  // The support WhatsApp number (server env); null → no support link and no "write to us".
-  const supportPhone = supportWhatsapp();
+  // The support WhatsApp link (server env, lib/support-contact.ts); null → no support link and no "write to us".
+  const supportUrl = supportWhatsappUrl("reception", locale);
   // The gate lists the same plans as the Billing page (billingPlanCards, the
   // checkout's rule): never a non-public plan the account is not already on.
   const gatePlanKey = isValidPlanKey(me?.subscriptionPlan) ? me.subscriptionPlan : DEFAULT_PLAN_KEY;
@@ -229,7 +229,7 @@ async function DashboardShell({
           pricing={gatePricing}
           planCheckoutOpen={planCheckoutOpen}
           logoutAction={handleLogout}
-          supportPhone={supportPhone}
+          supportUrl={supportUrl}
         />
       )}
       <header className="sticky top-0 z-40 border-b border-[var(--color-border)]/60 bg-white/85 backdrop-blur">
@@ -320,7 +320,7 @@ async function DashboardShell({
           >
             <span>
               {trial.expired ? (
-                t(planCheckoutOpen ? "trialExpired" : supportPhone ? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES)
+                t(planCheckoutOpen ? "trialExpired" : supportUrl ? "trialExpiredClosed" : "trialExpiredClosedNoContact", TRIAL_END_COPY_VALUES)
               ) : (
                 <>
                   {t("trialRemainingMessage", {
@@ -347,7 +347,7 @@ async function DashboardShell({
               </Link>
             ) : (
               // Checkout closed: no subscribe button, the support link instead.
-              <TrialSupportLink phone={supportPhone} className="whitespace-nowrap rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]" />
+              <TrialSupportLink href={supportUrl} className="whitespace-nowrap rounded-full bg-[var(--color-foreground)] px-3 py-1 text-[11px] font-medium text-white hover:bg-[var(--color-primary)]" />
             )}
           </div>
         </div>

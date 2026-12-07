@@ -1,7 +1,7 @@
 import { setRequestLocale } from "next-intl/server";
 
 import { HomePage } from "@/components/marketing/HomePage";
-import { supportWhatsapp } from "@/lib/support-whatsapp";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { RECEPTIONIST_HOME } from "@/lib/marketing/home-content";
 
 // Fully static per locale (prerendered at build, see [locale]/layout.tsx).
@@ -26,5 +26,5 @@ export default async function Home({
   setRequestLocale(locale);
   // The sections, their order and their content come from the content
   // object (lib/marketing/home-content.ts).
-  return <HomePage content={RECEPTIONIST_HOME} supportPhone={supportWhatsapp()} />;
+  return <HomePage content={RECEPTIONIST_HOME} supportUrl={supportWhatsappUrl("reception", locale)} />;
 }

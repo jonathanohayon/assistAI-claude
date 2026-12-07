@@ -35,7 +35,7 @@ import { TryDemo } from "./TryDemo";
  *  two shapes (the home's baked component, or a landing page's copy) picks
  *  its component from the shape; the home's shape renders exactly what it
  *  did before. */
-type SlotContext = { supportPhone: string | null };
+type SlotContext = { supportUrl: string | null };
 
 const RENDERERS: {
   [K in HomeSlotId]: (slot: NonNullable<HomeContent[K]>, ctx: SlotContext) => ReactNode;
@@ -53,7 +53,7 @@ const RENDERERS: {
   proof: () => <Proof />,
   // Prices are fetched on the client (the page is prerendered).
   pricing: () => <Pricing />,
-  talk: (slot, ctx) => <TalkToUs {...slot} phone={ctx.supportPhone} />,
+  talk: (slot, ctx) => <TalkToUs {...slot} href={ctx.supportUrl} />,
   trust: () => <TrustStrip />,
   faq: (slot) => ("items" in slot ? <FAQ heading={slot} items={slot.items} /> : <FAQ faqKeys={slot.keys} />),
   cta: (slot) => ("copy" in slot ? <CTA copy={slot.copy} /> : <CTA />),
@@ -76,19 +76,19 @@ function renderSlot<K extends HomeSlotId>(id: K, content: HomeContent, ctx: Slot
  * The public home page, rendered from a content object: Nav, the filled
  * slots in HOME_SLOT_ORDER, then Footer and the support button. The unlisted
  * landing pages (/sales, /connect) are other content objects on this same
- * skeleton. `supportPhone` is the support WhatsApp number, read on the
- * server by the page (lib/support-whatsapp.ts); null → no support button and
+ * skeleton. `supportUrl` is the support WhatsApp link, built on the server
+ * by the page (lib/support-contact.ts); null → no support button and
  * no "Let's talk" section.
  */
-export function HomePage({ content, supportPhone }: { content: HomeContent; supportPhone: string | null }) {
-  const ctx: SlotContext = { supportPhone };
+export function HomePage({ content, supportUrl }: { content: HomeContent; supportUrl: string | null }) {
+  const ctx: SlotContext = { supportUrl };
   return (
     <RespectReducedMotion>
       <main className="noise-grain relative flex flex-col overflow-x-hidden">
         <Nav nav={content.nav} overLight={heroIsLight(content)} />
         {HOME_SLOT_ORDER.map((id) => renderSlot(id, content, ctx))}
         <Footer anchorBase={content.nav ? "/" : ""} tagline={content.footerTagline} />
-        <SupportFab phone={supportPhone} />
+        <SupportFab href={supportUrl} />
       </main>
     </RespectReducedMotion>
   );

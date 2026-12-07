@@ -85,19 +85,18 @@ const openGuard = gateSrc.lastIndexOf("{planCheckoutOpen && (", selectBtn);
 assert.ok(openGuard > 0 && selectBtn > openGuard, "the gate's pay button is rendered only when open");
 assert.equal(gateSrc.split("startPayment(p.key)").length - 1, 1, "one pay button in the gate");
 assert.match(gateSrc, /if \(!planCheckoutOpen \|\| loadingPlan\) return;/);
-assert.match(gateSrc, /const supportLink = supportHref\(tSupport\("waGreeting"\), supportPhone\);/);
-assert.match(gateSrc, /\{!planCheckoutOpen && \([\s\S]*?supportLink \? t\("checkoutClosed"\) : t\("checkoutClosedNoContact"\)[\s\S]*?\{supportLink && \(\s*<a\s+href=\{supportLink\}/);
+assert.match(gateSrc, /\{!planCheckoutOpen && \([\s\S]*?supportUrl \? t\("checkoutClosed"\) : t\("checkoutClosedNoContact"\)[\s\S]*?\{supportUrl && \(\s*<a\s+href=\{supportUrl\}/);
 // The gate keeps its sign-out: never a dead end.
 assert.match(gateSrc, /t\("gateLogout"\)/);
 
 // The billing page: no renew / upgrade button, the line + the support link.
 const client = read("app/[locale]/dashboard/billing/client.tsx");
 assert.match(client, /function openPayment\(planKey: PlanKey, period: Billing = billing\) \{\n\s+if \(!planCheckoutOpen\) return;/);
-assert.match(client, /view=\{planCheckoutOpen \? view : closedCheckoutView\(view, supportPhone !== null\)\}/);
+assert.match(client, /view=\{planCheckoutOpen \? view : closedCheckoutView\(view, supportUrl !== null\)\}/);
 assert.match(read("app/[locale]/dashboard/billing/renewal-view.ts"), /export function closedCheckoutView[\s\S]*?renewButton: false \};/);
 assert.match(client, /\? planCheckoutOpen\n\s+\? \{\n\s+kind: "button",[\s\S]*?onClick: \(\) => openPayment\(plan\.key\),[\s\S]*?\}\n\s+: null/);
 assert.equal(client.split("openPayment(").length - 1, 3, "openPayment: its definition + renew + upgrade, nothing else");
-assert.match(client, /\{!planCheckoutOpen && \(\s*<CheckoutClosedNotice\s+text=\{t\("checkoutClosed"\)\}\s+textNoContact=\{t\("checkoutClosedNoContact"\)\}\s+linkLabel=\{tSupport\("waLabel"\)\}\s+href=\{supportHref\(tSupport\("waGreeting"\), supportPhone\)\}/);
+assert.match(client, /\{!planCheckoutOpen && \(\s*<CheckoutClosedNotice\s+text=\{t\("checkoutClosed"\)\}\s+textNoContact=\{t\("checkoutClosedNoContact"\)\}\s+linkLabel=\{tSupport\("waLabel"\)\}\s+href=\{supportUrl\}/);
 // PlanCard renders no CTA for a null action.
 assert.match(read("components/plans/PlanCard.tsx"), /action: PlanCardAction \| null;[\s\S]*\{action && \(\s*<div className="mt-auto pt-7">/);
 

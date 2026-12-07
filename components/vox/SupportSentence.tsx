@@ -3,14 +3,14 @@
 // WhatsApp link, the address (a mailto) or both, each from its own key
 // variant (components/vox/support.ts), or NOTHING while neither is set (the
 // page then says only what is true today).
-// The contacts always arrive as arguments (the page's server reads the envs,
-// lib/support-whatsapp.ts and lib/vox-support-email.ts): this file is in the
+// The contacts always arrive as arguments (the page's server builds them:
+// lib/support-contact.ts and lib/vox-support-email.ts): this file is in the
 // client graph (ClaimNotice).
 // The ActivationLine follows the same rule with its own keys.
 import type { ReactNode } from "react";
 
 import type { voxT } from "./i18n";
-import { voxSupportHref, voxWhatsappHref, type VoxSupportContacts } from "./support";
+import { voxSupportHref, type VoxSupportContacts } from "./support";
 
 type T = ReturnType<typeof voxT>;
 type Chunk = (c: ReactNode) => ReactNode;
@@ -34,12 +34,10 @@ export const VOX_WRITE_TO_US_VARIANTS = [
   { suffix: "Both", mail: true, wa: true },
 ] as const;
 
-/** What a write-to-us sentence needs besides its key: the contacts and the text each link pre-fills. */
+/** What a write-to-us sentence needs besides its key: the contacts and the mailto subject. */
 export type VoxSupportArgs = VoxSupportContacts & {
   /** The mailto subject. */
   subject: string;
-  /** The WhatsApp greeting (names Vox Tamara). */
-  waGreeting: string;
 };
 
 /**
@@ -47,8 +45,8 @@ export type VoxSupportArgs = VoxSupportContacts & {
  * « …écrivez-nous sur WhatsApp / à <address>. » with its link(s), or ABSENT
  * while no contact is set (the column beside it, the developer help, stays).
  */
-export function StartAskUs({ t, email, phone }: { t: T; email: string | null; phone: string | null }) {
-  const sentence = voxSupportSentence(t, "start.ask.us", { email, phone, subject: t("start.ask.subject"), waGreeting: t("activate.waGreeting") });
+export function StartAskUs({ t, email, waUrl }: { t: T; email: string | null; waUrl: string | null }) {
+  const sentence = voxSupportSentence(t, "start.ask.us", { email, waUrl, subject: t("start.ask.subject") });
   if (sentence === null) return null;
   return (
     <div className="vx-intro" data-ask-us>
@@ -60,7 +58,7 @@ export function StartAskUs({ t, email, phone }: { t: T; email: string | null; ph
 /** The sentence with its link(s), or null while neither contact is set. */
 export function voxSupportSentence(t: RichT, key: VoxWriteToUsKey, a: VoxSupportArgs): ReactNode | null {
   const mailHref = voxSupportHref(a.subject, a.email);
-  const waHref = voxWhatsappHref(a.waGreeting, a.phone);
+  const waHref = a.waUrl;
   if (!mailHref && !waHref) return null;
   const mail: Chunk = (c) => (
     <a className="vx-lnk" href={mailHref ?? undefined} data-support>

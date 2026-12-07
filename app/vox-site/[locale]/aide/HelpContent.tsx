@@ -57,22 +57,21 @@ export function HelpContent({
   locale,
   facts = voxHelpFacts,
   supportEmail,
-  supportPhone,
+  supportUrl,
 }: {
   locale: VoxLocale;
   facts?: VoxHelpFacts;
   /** The support address (the page reads VOX_SUPPORT_EMAIL: lib/vox-support-email.ts); null = none yet. */
   supportEmail: string | null;
-  /** The support WhatsApp number (the page reads SUPPORT_WHATSAPP: lib/support-whatsapp.ts); null = none. */
-  supportPhone: string | null;
+  /** The support WhatsApp link (built by the page: lib/support-contact.ts); null = none. */
+  supportUrl: string | null;
 }) {
   const t = voxT(locale);
   // VP 05/12: « si cela se répète, écrivez-nous » only WITH a contact (else absent).
   const genericRepeat = voxSupportSentence(t, "help.test.genericRepeat", {
     email: supportEmail,
-    phone: supportPhone,
+    waUrl: supportUrl,
     subject: t("start.ask.subject"),
-    waGreeting: t("activate.waGreeting"),
   });
   const s = (ms: number) => formatSeconds(locale, ms);
   const num = (n: number) => new Intl.NumberFormat(locale === "en" ? "en-US" : "fr-FR").format(n);

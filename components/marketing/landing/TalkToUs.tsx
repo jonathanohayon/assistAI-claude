@@ -1,21 +1,16 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-
 import type { TalkCopy } from "@/lib/marketing/home-content";
 
 import { Reveal } from "../Reveal";
-import { supportHref } from "@/lib/support-href";
 
 /**
  * "Let's talk": where the home has its pricing grid. No price on a landing
  * page; the button opens the same support conversation as the floating
- * support button. `phone` comes from the server (lib/support-whatsapp.ts):
+ * support button. `href` is built on the server (lib/support-contact.ts):
  * null → the whole section is absent (its only purpose is that button).
  */
-export function TalkToUs({ kicker, title, subtitle, button, phone }: TalkCopy & { phone: string | null }) {
-  const t = useTranslations("Support");
-  const href = supportHref(t("waGreeting"), phone);
+export function TalkToUs({ kicker, title, subtitle, button, href }: TalkCopy & { href: string | null }) {
   if (!href) return null;
   return (
     <section id="talk" aria-labelledby="talk-title" className="relative px-6 py-20 sm:py-28">

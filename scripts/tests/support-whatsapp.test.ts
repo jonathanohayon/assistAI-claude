@@ -3,10 +3,13 @@
 // itself never lives in the repo.
 //   1. the reader: unset / alias / both / "+" stripped / invalid / spaces;
 //      one masked warning per invalid value;
-//   2. supportHref is a pure builder: (greeting, phone) → link | null;
-//   3. each caller renders the link with a mock number and NO link with null;
+//   2. supportContact (lib/support-contact.ts) is the ONE builder of every
+//      contact link: site greeting + label, null when unset; it imports no
+//      React / next / DB / site module (a mail template can call it);
+//   3. each caller renders the link it is handed and NO link with null; every
+//      server place builds it with supportContact; no second builder;
 //   4. the client graph ("use client" files and everything they import)
-//      never reaches the reader nor names the env (mutants caught);
+//      never reaches the reader / builder nor names the env (mutants caught);
 //   5. no 9+-digit literal in components/ or lib/ code (comments stripped)
 //      outside a short explained allow-list; the fallback mutant is caught.
 // Mock numbers only. Run with:
@@ -23,7 +26,7 @@ import { CheckoutClosedNotice } from "../../app/[locale]/dashboard/billing/clien
 import { TrialSupportLink } from "../../app/[locale]/dashboard/trial-support-link";
 import { SupportFab } from "../../components/marketing/SupportFab";
 import { TalkToUs } from "../../components/marketing/landing/TalkToUs";
-import { supportHref } from "../../lib/support-href";
+import { supportContact, supportCopy, supportWhatsappUrl } from "../../lib/support-contact";
 import { maskSupportWhatsapp, supportWhatsapp } from "../../lib/support-whatsapp";
 import { scanSources } from "./helpers/source-scan";
 import { importsOf, stripJsComments } from "./lib/vox-class-spaces";
@@ -31,6 +34,7 @@ import { importsOf, stripJsComments } from "./lib/vox-class-spaces";
 const ROOT = path.resolve(__dirname, "..", "..");
 const MOCK = "15550000000";
 const READER = "lib/support-whatsapp.ts";
+const BUILDER = "lib/support-contact.ts";
 type Overrides = ReadonlyMap<string, string>;
 const read = (rel: string, o: Overrides = new Map()) => o.get(rel) ?? readFileSync(path.join(ROOT, rel), "utf8");
 const messages = (l: string) => JSON.parse(read(`messages/${l}.json`));
@@ -89,36 +93,89 @@ test("reader: unset / alias / both / '+' stripped / invalid / spaces", () => {
   }
 });
 
-// ── 2. The pure builder ──────────────────────────────────────────────────────
-test("supportHref: (greeting, phone) → wa.me link, null without a number", () => {
-  assert.equal(supportHref("Hi & bye?", MOCK), `https://wa.me/${MOCK}?text=Hi%20%26%20bye%3F`);
-  assert.equal(supportHref("Hi", null), null);
-  assert.equal(supportHref("Hi", ""), null);
-  const src = stripJsComments(read("lib/support-href.ts"));
-  assert.doesNotMatch(src, /process\.env|\d{7,}/, "pure: no env, no number");
+// ── 2. The one builder ───────────────────────────────────────────────────────
+const ENV = { SUPPORT_WHATSAPP: MOCK };
+const voxMessages = (l: string) => JSON.parse(read(`messages/vox/${l}.json`)).Vox;
+
+test("supportContact: the site's greeting and label, null while unset", () => {
+  assert.equal(supportContact("reception", "fr", {}), null, "unset → null");
+  assert.equal(supportContact("vox", "fr", { SUPPORT_WHATSAPP: "abc" }), null, "invalid → null");
+  for (const l of LOCALES) {
+    const m = messages(l).Support;
+    for (const site of ["reception", "leads"] as const) {
+      assert.deepEqual(supportContact(site, l, ENV), {
+        whatsappUrl: `https://wa.me/${MOCK}?text=${encodeURIComponent(m.waGreeting)}`,
+        greeting: m.waGreeting,
+        label: m.waLabel,
+      }, `${site} ${l}`);
+    }
+  }
+  for (const l of ["fr", "en"]) {
+    const v = voxMessages(l).activate;
+    const c = supportContact("vox", l, { SUPPORT_WHATSAPP: ` +${MOCK} ` })!;
+    assert.equal(c.whatsappUrl, `https://wa.me/${MOCK}?text=${encodeURIComponent(v.waGreeting)}`, `vox ${l}`);
+    assert.match(c.greeting, /Vox Tamara/, `vox ${l}: names Vox Tamara`);
+    assert.doesNotMatch(c.greeting + c.whatsappUrl, /aitamara/i, `vox ${l}: never aitamara`);
+    assert.equal(c.label, v.whatsapp);
+  }
+  // Unknown locale → French copy; the URL helper is the contact's URL.
+  assert.deepEqual(supportCopy("vox", "he"), supportCopy("vox", "fr"));
+  assert.equal(supportWhatsappUrl("reception", "en", ENV), supportContact("reception", "en", ENV)!.whatsappUrl);
+  assert.equal(supportWhatsappUrl("reception", "en", {}), null);
 });
 
-// ── 3. Each caller: the link with a mock number, none with null ─────────────
+// What the builder may import, transitively: itself, the reader, the message catalogues.
+function builderImports(o: Overrides = new Map()): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const queue = [BUILDER];
+  while (queue.length) {
+    const f = queue.shift()!;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const spec of importsOf(read(f, o))) {
+      out.push(`${f} → ${spec}`);
+      const t = resolve(f, spec);
+      if (t) queue.push(t);
+    }
+  }
+  return out;
+}
+const PURE_IMPORT = /^(?:\.\/support-whatsapp|\.\.\/messages\/(?:vox\/)?(?:fr|en|he)\.json)$/;
+const pureOffenders = (o: Overrides = new Map()) => builderImports(o).filter((x) => !PURE_IMPORT.test(x.split(" → ")[1]));
+
+test("supportContact imports nothing site / React / next / DB-specific (an e-mail can call it)", () => {
+  assert.deepEqual(pureOffenders(), []);
+  assert.ok(builderImports().some((x) => x.endsWith("./support-whatsapp")), "the scan reads the builder's imports");
+  for (const bad of ['import { db } from "@/lib/db";', 'import { useTranslations } from "next-intl";', 'import { headers } from "next/headers";', 'import { createElement } from "react";', 'import { currentSite } from "./sites";']) {
+    const m = new Map([[BUILDER, `${bad}\n${read(BUILDER)}`]]);
+    assert.ok(pureOffenders(m).length > 0, `mutant caught: ${bad}`);
+  }
+  // The reader it uses is pure too: no import at all.
+  assert.deepEqual(importsOf(read(READER)), [], "lib/support-whatsapp.ts imports nothing");
+});
+
+// ── 3. Each caller: the link it is handed, none with null ───────────────────
 type ProviderProps = ComponentProps<typeof NextIntlClientProvider>;
 const render = (l: string, el: ReactElement) =>
   renderToStaticMarkup(createElement(NextIntlClientProvider, { locale: l, messages: messages(l), timeZone: "UTC" } as ProviderProps, el));
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+const urlOf = (l: string) => supportWhatsappUrl("reception", l, ENV)!;
 
-test("SupportFab: the button with the mock number; nothing with null", () => {
+test("SupportFab: the button with the mock link; nothing with null", () => {
   for (const l of LOCALES) {
-    const greeting = messages(l).Support.waGreeting as string;
-    const html = render(l, createElement(SupportFab, { phone: MOCK }));
-    assert.ok(html.includes(`href="${esc(supportHref(greeting, MOCK)!)}"`), `${l}: the link`);
-    assert.equal(render(l, createElement(SupportFab, { phone: null })), "", `${l}: no button`);
+    const html = render(l, createElement(SupportFab, { href: urlOf(l) }));
+    assert.ok(html.includes(`href="${esc(urlOf(l))}"`) && html.includes(`https://wa.me/${MOCK}?text=`), `${l}: the link`);
+    assert.equal(render(l, createElement(SupportFab, { href: null })), "", `${l}: no button`);
   }
 });
 
-test("TalkToUs: the section with the mock number; no section with null", () => {
+test("TalkToUs: the section with the mock link; no section with null", () => {
   const copy = { kicker: "Mock kicker", title: "Mock title", subtitle: "Mock subtitle", button: "Mock button" };
   for (const l of LOCALES) {
-    const html = render(l, createElement(TalkToUs, { ...copy, phone: MOCK }));
+    const html = render(l, createElement(TalkToUs, { ...copy, href: urlOf(l) }));
     assert.ok(html.includes(`https://wa.me/${MOCK}?text=`) && html.includes("Mock button"), `${l}: the button`);
-    assert.equal(render(l, createElement(TalkToUs, { ...copy, phone: null })), "", `${l}: no section (its one purpose is the button)`);
+    assert.equal(render(l, createElement(TalkToUs, { ...copy, href: null })), "", `${l}: no section (its one purpose is the button)`);
   }
 });
 
@@ -126,48 +183,50 @@ test("Billing CheckoutClosedNotice: 'write to us' + link with a number; the true
   for (const l of LOCALES) {
     const m = messages(l);
     const props = { text: m.DashboardBilling.checkoutClosed, textNoContact: m.DashboardBilling.checkoutClosedNoContact, linkLabel: m.Support.waLabel };
-    const withLink = render(l, createElement(CheckoutClosedNotice, { ...props, href: supportHref(m.Support.waGreeting, MOCK) }));
+    const withLink = render(l, createElement(CheckoutClosedNotice, { ...props, href: urlOf(l) }));
     assert.ok(withLink.includes(`https://wa.me/${MOCK}?text=`) && withLink.includes(esc(props.text)), `${l}: link + 'write to us'`);
-    const none = render(l, createElement(CheckoutClosedNotice, { ...props, href: supportHref(m.Support.waGreeting, null) }));
+    const none = render(l, createElement(CheckoutClosedNotice, { ...props, href: supportWhatsappUrl("reception", l, {}) }));
     assert.ok(!none.includes("wa.me") && !none.includes("<a"), `${l}: no link`);
     assert.ok(!none.includes(esc(props.text)) && none.includes(esc(props.textNoContact)), `${l}: no 'write to us'`);
   }
 });
 
-test("TrialSupportLink: the link with the mock number; nothing with null", () => {
+test("TrialSupportLink: the link with the mock link; nothing with null", () => {
   for (const l of LOCALES) {
-    assert.ok(render(l, createElement(TrialSupportLink, { phone: MOCK })).includes(`https://wa.me/${MOCK}?text=`), `${l}: the link`);
-    assert.equal(render(l, createElement(TrialSupportLink, { phone: null })), "", `${l}: no link`);
+    assert.ok(render(l, createElement(TrialSupportLink, { href: urlOf(l) })).includes(`https://wa.me/${MOCK}?text=`), `${l}: the link`);
+    assert.equal(render(l, createElement(TrialSupportLink, { href: null })), "", `${l}: no link`);
   }
 });
-// The gate and the hero are rendered both ways in checkout-closed-copy and
-// dashboard-hero-live; here: every server place hands the reader's value down.
-test("the server places hand down supportWhatsapp()", () => {
+// The gate, the hero and the vox places are rendered in all states in their
+// own suites; here: every server place builds the link with supportContact.
+test("the server places build the link with lib/support-contact.ts; no second builder", () => {
+  const R = 'supportWhatsappUrl\\("reception", locale\\)';
   const PLACES: [string, RegExp][] = [
-    ["app/[locale]/page.tsx", /<HomePage [^>]*supportPhone=\{supportWhatsapp\(\)\}/],
-    ["app/[locale]/sales/page.tsx", /<HomePage [^>]*supportPhone=\{supportWhatsapp\(\)\}/],
-    ["app/[locale]/connect/page.tsx", /<HomePage [^>]*supportPhone=\{supportWhatsapp\(\)\}/],
-    ["app/[locale]/dashboard/layout.tsx", /const supportPhone = supportWhatsapp\(\);/],
-    ["app/[locale]/dashboard/billing/page.tsx", /supportPhone=\{supportWhatsapp\(\)\}/],
-    ["app/[locale]/dashboard/config/config-page.tsx", /supportPhone=\{supportWhatsapp\(\)\}/],
-    // Vox (VP 07/12): the same number, next to the optional VOX_SUPPORT_EMAIL.
-    ["app/vox-site/[locale]/tarifs/page.tsx", /<PricingSection [^>]*supportPhone=\{supportWhatsapp\(\)\}/],
-    ["app/vox-site/[locale]/aide/page.tsx", /<HelpContent [^>]*supportPhone=\{supportWhatsapp\(\)\}/],
-    ["app/vox-site/[locale]/aide/demarrer/page.tsx", /<StartAskUs [^>]*phone=\{supportWhatsapp\(\)\}/],
-    ["app/vox-site/[locale]/compte/render.tsx", /<AgentWizard [^>]*supportPhone=\{supportWhatsapp\(deps\.env\)\}/],
-    ["app/vox-site/[locale]/compte/billing-source.ts", /supportPhone: deps\.supportPhone === undefined \? supportWhatsapp\(deps\.env\) : deps\.supportPhone/],
+    ["app/[locale]/page.tsx", new RegExp(`<HomePage [^>]*supportUrl=\\{${R}\\}`)],
+    ["app/[locale]/sales/page.tsx", /<HomePage [^>]*supportUrl=\{supportWhatsappUrl\("leads", locale\)\}/],
+    ["app/[locale]/connect/page.tsx", new RegExp(`<HomePage [^>]*supportUrl=\\{${R}\\}`)],
+    ["app/[locale]/dashboard/layout.tsx", new RegExp(`const supportUrl = ${R};`)],
+    ["app/[locale]/dashboard/billing/page.tsx", new RegExp(`supportUrl=\\{${R}\\}`)],
+    ["app/[locale]/dashboard/config/config-page.tsx", new RegExp(`supportUrl=\\{${R}\\}`)],
+    // Vox (VP 07/12): the same number with the vox greeting, next to the optional VOX_SUPPORT_EMAIL.
+    ["app/vox-site/[locale]/tarifs/page.tsx", /<PricingSection [^>]*supportUrl=\{supportWhatsappUrl\("vox", locale\)\}/],
+    ["app/vox-site/[locale]/aide/page.tsx", /<HelpContent [^>]*supportUrl=\{supportWhatsappUrl\("vox", locale\)\}/],
+    ["app/vox-site/[locale]/aide/demarrer/page.tsx", /<StartAskUs [^>]*waUrl=\{supportWhatsappUrl\("vox", locale\)\}/],
+    ["app/vox-site/[locale]/compte/render.tsx", /<AgentWizard [^>]*supportUrl=\{supportWhatsappUrl\("vox", l, deps\.env\)\}/],
+    ["app/vox-site/[locale]/compte/billing-source.ts", /supportUrl: deps\.supportUrl === undefined \? supportWhatsappUrl\("vox", locale, deps\.env\) : deps\.supportUrl/],
   ];
   for (const [f, re] of PLACES) {
     const src = stripJsComments(read(f));
-    assert.match(src, re, `${f}: hands down supportWhatsapp()`);
-    assert.match(src, /import \{ supportWhatsapp \} from "@\/lib\/support-whatsapp";/, `${f}: imports the reader`);
+    assert.match(src, re, `${f}: builds the link with supportWhatsappUrl`);
+    assert.match(src, /import \{ supportWhatsappUrl \} from "@\/lib\/support-contact";/, `${f}: imports the builder`);
   }
-  // Every supportHref call passes a number argument.
-  for (const f of scanSources(["app", "components"], { ext: /\.tsx?$/ }).files) {
-    for (const m of stripJsComments(read(f)).matchAll(/supportHref\(([^()]*(?:\([^()]*\))?[^()]*)\)/g)) {
-      assert.ok(m[1].includes(","), `${f}: supportHref(${m[1]}) without a number argument`);
-    }
-  }
+  // No second builder: "wa.me" appears in code only in lib/support-contact.ts,
+  // and no other module calls the reader.
+  const scan = scanSources(["app", "components", "lib"], { ext: /\.tsx?$/ });
+  const builders = scan.files.filter((f) => /wa\.me/.test(stripJsComments(read(f))));
+  assert.deepEqual(builders, [BUILDER], "one wa.me builder");
+  const readers = scan.files.filter((f) => f !== READER && /\bsupportWhatsapp\(/.test(stripJsComments(read(f))));
+  assert.deepEqual(readers, [BUILDER], "only the builder calls the reader (gate:vox aside, in scripts/)");
 });
 
 // ── 4. The client graph ──────────────────────────────────────────────────────
@@ -199,8 +258,8 @@ function clientGraphOffenders(o: Overrides = new Map()): string[] {
     const [file, from] = queue.shift()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    if (file === READER) {
-      out.push(`${from} → reaches ${READER}`);
+    if (file === READER || file === BUILDER) {
+      out.push(`${from} → reaches ${file}`);
       continue;
     }
     const src = read(file, o);
@@ -213,7 +272,7 @@ function clientGraphOffenders(o: Overrides = new Map()): string[] {
   return out;
 }
 
-test("client graph: no client module reaches the reader or names the env; mutants caught", () => {
+test("client graph: no client module reaches the reader / builder or names the env; mutants caught", () => {
   assert.deepEqual(clientGraphOffenders(), []);
   const fab = "components/marketing/SupportFab.tsx";
   const direct = new Map([[fab, read(fab).replace(/("use client";\n)/, `$1import { supportWhatsapp } from "@/lib/support-whatsapp";\n`)]]);
@@ -224,9 +283,9 @@ test("client graph: no client module reaches the reader or names the env; mutant
   const voxHelper = "components/vox/support.ts";
   const voxIndirect = new Map([[voxHelper, `${read(voxHelper)}\nexport const leak = process.env.SUPPORT_WHATSAPP;\n`]]);
   assert.ok(clientGraphOffenders(voxIndirect).some((x) => x.includes("names SUPPORT_WHATSAPP")), "vox helper env read mutant caught");
-  const helper = "lib/support-href.ts";
-  const indirect = new Map([[helper, `import { supportWhatsapp } from "./support-whatsapp";\n${read(helper)}`]]);
-  assert.ok(clientGraphOffenders(indirect).some((x) => x.includes(READER)), "import through the pure builder caught");
+  const hero = "app/[locale]/dashboard/config/hero-section.tsx";
+  const builder = new Map([[hero, read(hero).replace(/("use client";\n)/, `$1import { supportContact } from "@/lib/support-contact";\n`)]]);
+  assert.ok(clientGraphOffenders(builder).some((x) => x.includes(BUILDER)), "a client importing the builder is caught");
   for (const name of ["NEXT_PUBLIC_SUPPORT_WHATSAPP", "SUPPORT_WHATSAPP"]) {
     const envRead = new Map([[fab, `${read(fab)}\nexport const leak = process.env.${name};\n`]]);
     assert.ok(clientGraphOffenders(envRead).some((x) => x.includes("names SUPPORT_WHATSAPP")), `client env read mutant caught: ${name}`);
