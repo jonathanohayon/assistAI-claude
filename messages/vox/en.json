@@ -1129,6 +1129,43 @@
           "annual": "yearly"
         }
       },
+      "voiceStyle": {
+        "title": "Voice and style",
+        "voice": "Voice",
+        "voiceHint": "“Listen” plays the voice alone; you hear the style through the microphone.",
+        "speed": "Pace",
+        "speedLow": "steady",
+        "speedHigh": "brisk",
+        "warmth": "Warmth",
+        "warmthLow": "neutral",
+        "warmthHigh": "warm",
+        "emotion": "Expressiveness",
+        "emotionLow": "restrained",
+        "emotionHigh": "expressive",
+        "default": "default",
+        "stop": "{label}: {n} of {total}",
+        "stopDefault": "{label}: default",
+        "inTest": "in test",
+        "styleRow": "Style",
+        "fold": "Customise the style",
+        "language": "Call language",
+        "languageHint": "Tamara starts the call in this language.",
+        "adapts": "Tamara adapts if the caller speaks another language.",
+        "languages": {
+          "fr": "French",
+          "en": "English",
+          "he": "Hebrew",
+          "es": "Spanish",
+          "ar": "Arabic",
+          "ru": "Russian"
+        },
+        "engine": "Engine and model",
+        "engineRow": "Engine",
+        "engineHint": "The response time is your agent's, measured at its last test on this engine.",
+        "measured": "{seconds} s at the last test, on {date}",
+        "notMeasured": "not measured yet",
+        "samePrice": "The price is the same whatever the engine."
+      },
       "trialReused": {
         "line": "Your trial has already been used with this address.",
         "seePlan": "See your plan",

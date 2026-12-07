@@ -1129,6 +1129,43 @@
           "annual": "annuelle"
         }
       },
+      "voiceStyle": {
+        "title": "Voix et style",
+        "voice": "Voix",
+        "voiceHint": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
+        "speed": "Débit",
+        "speedLow": "posé",
+        "speedHigh": "rapide",
+        "warmth": "Chaleur",
+        "warmthLow": "neutre",
+        "warmthHigh": "chaleureuse",
+        "emotion": "Expressivité",
+        "emotionLow": "sobre",
+        "emotionHigh": "expressive",
+        "default": "par défaut",
+        "stop": "{label} : {n} sur {total}",
+        "stopDefault": "{label} : par défaut",
+        "inTest": "en test",
+        "styleRow": "Style",
+        "fold": "Personnaliser le style",
+        "language": "Langue de l'appel",
+        "languageHint": "Tamara commence l'appel dans cette langue.",
+        "adapts": "Tamara s'adapte si l'appelant parle une autre langue.",
+        "languages": {
+          "fr": "Français",
+          "en": "Anglais",
+          "he": "Hébreu",
+          "es": "Espagnol",
+          "ar": "Arabe",
+          "ru": "Russe"
+        },
+        "engine": "Moteur et modèle",
+        "engineRow": "Moteur",
+        "engineHint": "Le temps de réponse est celui de votre agent, mesuré à son dernier test sur ce moteur.",
+        "measured": "{seconds} s au dernier test, le {date}",
+        "notMeasured": "pas encore mesuré",
+        "samePrice": "Le prix est le même quel que soit le moteur."
+      },
       "trialReused": {
         "line": "Votre essai a déjà été utilisé avec cette adresse.",
         "seePlan": "Voir votre offre",

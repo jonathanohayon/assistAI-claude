@@ -3873,4 +3873,131 @@
   .vx-tz__none {
     color: var(--vx-on-surface-muted);
   }
+  /* [space: account] */
+  /* Voice module: « Voix et style » (VoiceStyleBlock + StyleScale). ONE left
+     edge (VP 07/12): every row's content starts at the panel's value column, in
+     the voice list's 34rem column; the scale's LEFT end word sits on that edge. */
+  .vx-acct-voice {
+    display: grid;
+    gap: var(--vx-space-6);
+  }
+  .vx-acct-voice__col {
+    display: grid;
+    gap: var(--vx-space-2);
+    max-width: 34rem;
+  }
+  .vx-acct-voice__intest {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-caption);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-acct-voice__fold > summary {
+    min-height: var(--vx-hit);
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: var(--vx-accent);
+    font-weight: var(--vx-weight-semibold);
+  }
+  .vx-acct-scale {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    row-gap: var(--vx-space-1);
+    max-width: 34rem;
+  }
+  .vx-acct-scale__track {
+    grid-column: 1 / -1;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    border-top: var(--vx-border-hair);
+    margin-top: calc(var(--vx-hit) / 2);
+    padding-bottom: var(--vx-space-4);
+  }
+  .vx-acct-scale__end {
+    grid-row: 2;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-caption);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-acct-scale__end:last-child {
+    text-align: end;
+  }
+  .vx-acct-scale__stop {
+    display: grid;
+    place-items: center;
+    min-height: var(--vx-hit);
+    margin-top: calc(var(--vx-hit) / -2);
+    cursor: pointer;
+  }
+  .vx-acct-scale__stop:first-child {
+    justify-items: start;
+  }
+  .vx-acct-scale__stop:nth-child(5) {
+    justify-items: end;
+  }
+  .vx-acct-scale__stop input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  .vx-acct-scale__dot {
+    width: 1.125rem;
+    height: 1.125rem;
+    border: var(--vx-border-heavy);
+    border-radius: var(--vx-radius-dot);
+    background: var(--vx-surface-raised);
+  }
+  .vx-acct-scale__stop[data-mid] .vx-acct-scale__dot {
+    border-style: dashed;
+  }
+  .vx-acct-scale__stop[data-on] .vx-acct-scale__dot {
+    border-style: solid;
+    background: var(--vx-accent);
+  }
+  .vx-acct-scale__stop:has(input:focus-visible) .vx-acct-scale__dot {
+    outline: var(--vx-focus-w) solid var(--vx-focus-ring);
+    outline-offset: var(--vx-focus-offset);
+  }
+  .vx-acct-scale__stop:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .vx-acct-scale__default {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    text-align: center;
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-caption);
+    color: var(--vx-on-surface-muted);
+    white-space: nowrap;
+  }
+  .vx-acct-engines {
+    display: grid;
+    border: var(--vx-border-field);
+    background: var(--vx-surface-raised);
+  }
+  .vx-acct-engines__opt {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--vx-space-3);
+    padding: var(--vx-space-3);
+    min-height: var(--vx-hit);
+    cursor: pointer;
+  }
+  .vx-acct-engines__opt + .vx-acct-engines__opt {
+    border-top: var(--vx-border-hair);
+  }
+  .vx-acct-engines__text {
+    display: grid;
+    gap: var(--vx-space-1);
+  }
+  .vx-acct-engines__model,
+  .vx-acct-engines__measure {
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
 }
