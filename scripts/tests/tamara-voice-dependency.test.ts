@@ -1,6 +1,6 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
-// (resolved over https, integrity pinned, no git or ssh), and the web imports
-// NOTHING from it yet. The later "consume" PR updates the source guard below.
+// (resolved over https, integrity pinned, no git or ssh), and only the files
+// listed in ALLOWED_IMPORTERS (by exact path, with their entries) import it.
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -56,7 +56,7 @@ assert.equal(lock.packages["node_modules/tamara-voice/node_modules/zod"], undefi
 assert.ok(!lockText.includes("git+ssh"), "no git+ssh anywhere in the lock");
 assert.ok(!/"resolved":\s*"git\+/.test(lockText), "no git-resolved package in the lock");
 
-// ── Source guard: nothing imports tamara-voice yet ──────────────────────
+// ── Source guard: only the allowed files import tamara-voice ───────────
 // Any static import, export-from, dynamic import or require of the bare
 // specifier or a subpath. Comments mentioning the name do not count.
 const IMPORT_RE =
@@ -108,10 +108,24 @@ for (const no of [
   assert.ok(!IMPORT_RE.test(stripComments(no)), `matcher ignores: ${no}`);
 }
 
-assert.deepEqual(
-  importers(ROOT, ["app", "lib", "components", "i18n"]),
-  [],
-  "no web source imports tamara-voice yet (the consume PR updates this guard)",
-);
+// The web sources allowed to import tamara-voice, BY EXACT PATH, with the
+// exact specifiers each imports. Any other importer, or a new specifier, fails.
+const ALLOWED_IMPORTERS: Record<string, string[]> = {
+  // The « Voix et style » read (unmounted): the v2 reader + ui-core.
+  "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/ui-core", "tamara-voice/ui-core/voice-style"],
+};
+
+const SPEC_RE =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](tamara-voice(?:\/[^"']*)?)["']/g;
+function specifiers(file: string): string[] {
+  const src = stripComments(readFileSync(path.join(ROOT, file), "utf8"));
+  return [...new Set([...src.matchAll(SPEC_RE)].map((m) => m[1]))].sort();
+}
+
+const found = importers(ROOT, ["app", "lib", "components", "i18n"]);
+assert.deepEqual(found, Object.keys(ALLOWED_IMPORTERS).sort(), "only the allowed files import tamara-voice");
+for (const f of found) {
+  assert.deepEqual(specifiers(f), [...ALLOWED_IMPORTERS[f]].sort(), `${f}: imports exactly its allowed entries`);
+}
 
 console.log("ALL TAMARA-VOICE DEPENDENCY TESTS PASSED");

@@ -97,9 +97,19 @@ export function receptionistChoiceVoice(stored: Voice, accountEngine: RealtimePr
   return { voice: served, engine: voiceEngineOf(served) };
 }
 
-export async function voiceChoiceFor(row: ChoiceAccountRow, isAdmin: boolean): Promise<TenantVoiceChoice> {
+/**
+ * The receptionist's (voice, engine) as its calls are served: the account's
+ * voice through the call path's pipeline (callVoiceForChoice), read by
+ * receptionistChoiceVoice. Shared by the picker (voiceChoiceFor) and the
+ * « Voix et style » read (lib/voice/connector-voice-view.ts).
+ */
+export async function receptionistServedChoice(row: ChoiceAccountRow): Promise<{ voice: Voice; engine: RealtimeProvider }> {
   const served = await callVoiceForChoice(row, null);
-  const { voice, engine } = receptionistChoiceVoice(currentInboundVoice(row.voiceConfig, row), effectiveRealtimeProvider(row.realtimeProvider), served);
+  return receptionistChoiceVoice(currentInboundVoice(row.voiceConfig, row), effectiveRealtimeProvider(row.realtimeProvider), served);
+}
+
+export async function voiceChoiceFor(row: ChoiceAccountRow, isAdmin: boolean): Promise<TenantVoiceChoice> {
+  const { voice, engine } = await receptionistServedChoice(row);
   return voiceChoiceOn(voice, engine, row.primaryLanguage, isAdmin);
 }
 
