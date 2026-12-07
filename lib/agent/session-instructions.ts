@@ -10,6 +10,7 @@ import { knowledgeFromInbound } from "@/lib/knowledge/adapters";
 import { inboundInstructionsBlock, inboundKnowledgeBlock } from "@/lib/knowledge/render";
 import { effectiveSpokenLanguages, inboundLanguageDirective, withOutboundLanguages } from "@/lib/persona/languages";
 import { withOutboundDisclosureDirective, type OutboundDisclosure } from "@/lib/persona/outbound-disclosure";
+import type { PersonaLanguage } from "@/lib/persona/contract";
 
 export const BLOCK_SEPARATOR = "\n\n──────────────────────────────────────────\n\n";
 
@@ -37,6 +38,12 @@ export interface InboundInstructionsInput {
   planKey: string;
   directives: InboundDirectives;
   capabilities: { calendar: boolean; crm: boolean; orders: boolean };
+  /**
+   * The call's ONE language and its spoken list, when the call path resolved
+   * them (lib/agent/session-config/inbound.ts: a connector agent's language).
+   * Absent = the account's (primaryLanguage ?? "fr", the persona's list).
+   */
+  callLanguage?: { primary: string; spoken: readonly PersonaLanguage[] };
 }
 
 /** The receptionist's instruction SECTIONS (block id → text), in the admin's order. */
@@ -52,7 +59,8 @@ export function inboundSessionSections(input: InboundInstructionsInput): Inbound
   // then persona + knowledge + language (+ capabilities).
   const inherits = config.inheritAdminGlobals !== false;
   const globalInstructions = inherits ? (d.globalByPlan[k] ?? "") : "";
-  const primary = config.primaryLanguage ?? "fr";
+  const primary = input.callLanguage?.primary ?? config.primaryLanguage ?? "fr";
+  const spoken = input.callLanguage?.spoken ?? effectiveSpokenLanguages(config.personaConfig);
   // Knowledge (brick S1): company facts + this agent's instructions.
   const knowledge = knowledgeFromInbound({
     business: config.business,
@@ -69,7 +77,7 @@ export function inboundSessionSections(input: InboundInstructionsInput): Inbound
       persona: inboundInstructionsBlock(knowledge.agent),
       knowledge: inboundKnowledgeBlock(knowledge),
       // Spoken languages (Persona P4): empty list = today's text.
-      language: inboundLanguageDirective(primary, effectiveSpokenLanguages(config.personaConfig)),
+      language: inboundLanguageDirective(primary, spoken),
       admin_global: globalInstructions
         ? `RÈGLES TRANSVERSES ADDITIONNELLES (à appliquer EN COMPLÉMENT du persona, jamais à sa place) :\n\n${globalInstructions}`
         : "",

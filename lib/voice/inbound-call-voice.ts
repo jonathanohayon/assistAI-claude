@@ -18,7 +18,8 @@
 //      account's engine, #483's read-time mapping), else the account's;
 //   2. inboundDecidedVoice: the admin engine override when it applies (E2);
 //   3. languageGuardedVoice (lib/engine-language-voice.ts): the resolved
-//      engine does not speak the account's language → the first engine of
+//      engine does not speak the call's language (inboundCallLanguage: a
+//      connector agent's stored language, else the account's) → the first engine of
 //      the fixed order that does, the voice following it via
 //      inboundFallbackRemap (receptionist: the equivalence table; connector:
 //      #483's mapping onto the FALLBACK engine).
@@ -32,7 +33,9 @@ import type { InboundVoiceColumns } from "@/lib/voice/adapters";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import { connectorVoiceOnFallback, receptionistVoiceOnFallback, type LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
+import { effectiveCallLanguage } from "@/lib/voice/engine";
 import { voiceOnEngine } from "@/lib/voice/override-voice";
+import type { VoiceV2 } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 
@@ -44,9 +47,16 @@ export function inboundOpenaiModel(config: Pick<InboundCallConfig, "model">): st
   return config.model || "gpt-realtime-2";
 }
 
-/** The call's language (the account's, "fr" when unset). */
-export function inboundCallLanguage(config: Pick<InboundCallConfig, "primaryLanguage">): string {
-  return config.primaryLanguage || "fr";
+/**
+ * The call's language for the engine × language guard and the picker: the
+ * connector agent's stored preferred language when it wins
+ * (lib/voice/engine.ts effectiveCallLanguage, the call's ONE language), else
+ * the account's ("fr" when unset), exactly as before. `agentVoice` = the
+ * routed connector's stored voice read as v2 (null / absent = none).
+ */
+export function inboundCallLanguage(config: Pick<InboundCallConfig, "primaryLanguage">, agentVoice?: VoiceV2 | null): string {
+  const call = effectiveCallLanguage(agentVoice, config.primaryLanguage);
+  return call.fromAgent ? call.language : config.primaryLanguage || "fr";
 }
 
 /** Step 1: today's voice. `connectorVoice` = the routed connector's STORED voice (null = none / not a connector). */
@@ -70,6 +80,8 @@ export type InboundCallVoiceInput = {
   config: InboundCallConfig;
   /** The routed connector's stored voice; null = the account's voice. */
   connectorVoice: Voice | null;
+  /** The same stored voice read as v2 (its preferred language is the call's); absent = none. */
+  connectorVoiceV2?: VoiceV2 | null;
   /** The engine override decision (decideInboundEngine). */
   decision: Pick<EngineForCall, "apply" | "engine" | "servedModel">;
   /** The engine × language table (getEngineLanguages). */
@@ -82,7 +94,7 @@ export function inboundCallVoice(input: InboundCallVoiceInput): GuardedVoice {
   return languageGuardedVoice({
     path: "inbound",
     voice: decided,
-    language: inboundCallLanguage(input.config),
+    language: inboundCallLanguage(input.config, input.connectorVoice ? input.connectorVoiceV2 : null),
     openaiModel: inboundOpenaiModel(input.config),
     languages: input.languages,
     remap: inboundFallbackRemap(input.config, input.connectorVoice, decided),

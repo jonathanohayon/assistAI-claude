@@ -7,6 +7,7 @@
 // web keeps serving these legacy fields; they must stay byte-identical.
 
 import { VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
+import { isCallStartLanguage } from "tamara-voice/catalogue";
 import { ADMIN_STYLE_MAX } from "tamara-voice/engine";
 
 import { reportVoiceContractFallback, voiceModule, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
@@ -79,19 +80,55 @@ export function servedStyleLine(styleText: string, languageSentence: string, adm
 }
 
 /**
+ * The ONE language of an inbound call (VP's "(A) the language source"):
+ * the connector agent's stored `language.preferred` when it is a language a
+ * call can start in (tamara-voice CALL_START_LANGUAGES), else the account's
+ * primaryLanguage, else "fr". `fromAgent` = the agent's language won; the
+ * caller then serves `language` as the call's primaryLanguage everywhere (the
+ * prompt's language directive, the worker's primaryLanguage, the sentence).
+ * The receptionist (no stored agent voice), an agent without a preferred
+ * language, or one outside the start set (es / ar / ru) → fromAgent false and
+ * `language` = today's `primaryLanguage ?? "fr"` (the payload unchanged).
+ */
+export function effectiveCallLanguage(
+  agentVoice: VoiceV2 | null | undefined,
+  accountPrimary: string | null | undefined,
+): { language: string; fromAgent: boolean } {
+  const preferred = agentVoice?.language?.preferred;
+  if (isCallStartLanguage(preferred)) return { language: preferred, fromAgent: true };
+  return { language: accountPrimary ?? "fr", fromAgent: false };
+}
+
+/**
+ * A connector call speaking its agent's language: the admin's languageHint
+ * would name another language (the worker's transcription language, Gemini's
+ * language and the lock line all read `languageHint`, else primaryLanguage),
+ * so a hint that is neither "auto" nor the call's language is served "auto":
+ * the served primaryLanguage (= the call's) then decides everywhere. The
+ * agent's language not winning (the receptionist, no preferred) → `e` as is.
+ */
+export function withCallLanguageHint(e: EngineSettings, call: { language: string; fromAgent: boolean }): EngineSettings {
+  const hint = e.voiceProfile.languageHint;
+  if (!call.fromAgent || hint === "auto" || hint === call.language) return e;
+  return { ...e, voiceProfile: { ...e.voiceProfile, languageHint: "auto" } };
+}
+
+/**
  * The v2 language sentence, only when it says what the prompt already says.
  * ONE source: the stored preferred language must BE the call's effective
- * primaryLanguage (lib/persona/languages.ts inboundLanguageDirective names it
- * as the greeting language); a different one is never emitted (the prompt
- * keeps primaryLanguage's rules). Never with a spoken-languages list (that
- * block says "otherwise answer in <primary>", the sentence says "switch to the
- * caller's language"), never under the admin's languageLock (tamara-voice:
- * "" — the lock line is the only rule). No call language known → "".
+ * primaryLanguage (effectiveCallLanguage: on a connector call whose agent
+ * names a start language, that language IS the call's primary; elsewhere the
+ * account's, which a different preferred never overrides). A preferred
+ * outside CALL_START_LANGUAGES is never emitted. Never with a spoken-languages
+ * list (that block says "otherwise answer in <primary>", the sentence says
+ * "switch to the caller's language"), never under the admin's languageLock
+ * (tamara-voice: "" — the lock line is the only rule). No call language
+ * known → "".
  */
 export function languageSentenceForCall(stored: VoiceV2, call: EngineContext["callLanguage"]): string {
   if (!call) return "";
   const preferred = stored.language?.preferred;
-  if (!preferred || preferred !== call.primary) return "";
+  if (!isCallStartLanguage(preferred) || preferred !== call.primary) return "";
   if (call.spoken.some((l) => l !== call.primary)) return "";
   return voiceModule.languageInstructions(stored);
 }

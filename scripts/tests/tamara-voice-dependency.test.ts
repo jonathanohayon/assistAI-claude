@@ -1,6 +1,7 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
-// NOTHING from it yet. The later "consume" PR updates the source guard below.
+// it only from the files listed in ALLOWED_IMPORTERS below (a new importer
+// is added there consciously), never from a client component.
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -111,10 +112,12 @@ for (const no of [
 // The web's importers, EXPLICIT: a new importer must be added here consciously.
 // #582 (the v2 reader): lib/voice/read.ts (the stored-voice reader) and
 // lib/voice/engine.ts (the style / language applier), both server-side.
+// #584 (the style switch): lib/voice/style-opened-policy.ts, type-only
+// (OpenedStyles / StyleEngine / StyleKey from tamara-voice/ui-core/voice-style).
 // #583 (the « Voix et style » read, unmounted): lib/voice/connector-voice-view.ts,
 // server-side, importing exactly "tamara-voice", "tamara-voice/catalogue" and
 // "tamara-voice/ui-core/voice-style".
-const ALLOWED_IMPORTERS = ["lib/voice/connector-voice-view.ts", "lib/voice/engine.ts", "lib/voice/read.ts"];
+const ALLOWED_IMPORTERS = ["lib/voice/connector-voice-view.ts", "lib/voice/engine.ts", "lib/voice/read.ts", "lib/voice/style-opened-policy.ts"];
 const VIEW_SPECIFIERS = [
   ...stripComments(readFileSync(path.join(ROOT, "lib/voice/connector-voice-view.ts"), "utf8")).matchAll(
     /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](tamara-voice(?:\/[^"']*)?)["']/g,

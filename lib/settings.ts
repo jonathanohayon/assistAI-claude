@@ -47,6 +47,10 @@ export const SETTING_KEYS = {
   ONBOARDING_GREETING_BY_PLAN: "onboarding_greeting_by_plan",
   // JSON map plan → feature flags (Calendar, CRM, etc.). Voir lib/plan-features.ts.
   PLAN_FEATURES: "plan_features",
+  // JSON engine → gated style keys opened to tenants ({ "openai": ["warmth"] }),
+  // flipped from /admin without a release (lib/voice/style-opened.ts). Absent
+  // or unreadable → nothing opened (fail-closed; unreadable also alerts).
+  STYLE_OPENED: "voice_style_opened_v1",
   // JSON map plan → { eurMonthly, eurAnnual, ilsMonthly, ilsAnnual }. Grille
   // tarifaire éditable depuis /admin. Vide → DEFAULT_PLAN_PRICING hardcodé
   // (lib/plan-pricing.ts). Lu côté serveur pour le montant facturé HYP.
