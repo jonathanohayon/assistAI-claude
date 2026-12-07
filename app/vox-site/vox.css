@@ -3891,6 +3891,17 @@
     background: var(--vx-accent);
     color: var(--vx-on-accent);
   }
+  /* « Écouter » / « Arrêter » share one cell: the button keeps the longer label's width. */
+  .vx-acct-listen {
+    display: inline-grid;
+  }
+  .vx-acct-listen > span {
+    grid-area: 1 / 1;
+    text-align: center;
+  }
+  .vx-acct-listen > span:not([data-shown]) {
+    visibility: hidden;
+  }
   .vx-acct-voice__titlehint {
     display: block;
     margin-top: var(--vx-space-1);

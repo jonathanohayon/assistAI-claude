@@ -3,7 +3,7 @@
 // (scripts/tests/vox-voice-style-block.test.ts).
 //
 // The ONE route (tamaraVlad's): `/api/vox/connectors/${id}/voice`
-//   PATCH { profile, engine, ifMatch } → 200 a NEW view (loadConnectorVoiceView's shape)
+//   PATCH { profile, engineTag, ifMatch } → 200 a NEW view (toBrowserView's shape: no engine, no model)
 //     400 { error: "invalid_body" | "invalid_profile" } · 401 · 403 (verified-e-mail gate)
 //     404 (empty) · 409 { error, view } (engine_changed | stale | engine_unresolved;
 //     `view` = the saved state) · 429 { error: "rate_limited" } · 503 { error: "unavailable" }
@@ -11,7 +11,7 @@
 // Nothing is written on a non-200. A raw body never reaches the screen: every
 // answer maps to a sentence KEY (Vox.account.voiceStyle.errors.* or an
 // existing vox sentence for 401 / 403).
-import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
+import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 
 import type { VoiceSaveBody } from "./voice-style-draft";
 
@@ -62,13 +62,14 @@ const STYLE_KEYS = ["speed", "warmth", "emotion"];
 const LANGS = ["fr", "en", "he", "es", "ar", "ru"];
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** The view's shape, checked field by field (a 200 or a 409's `view` that fails it is not rendered). */
-export function isVoiceView(v: unknown): v is ConnectorVoiceView {
+/** The browser view's shape, checked field by field (a 200 or a 409's `view` that fails it is not rendered). */
+export function isVoiceView(v: unknown): v is BrowserVoiceView {
   if (!isObj(v) || typeof v.ifMatch !== "string" || !v.ifMatch) return false;
-  // The engine is checked as a string only: the browser bundle names no engine.
-  if (!(v.engine === null || (typeof v.engine === "string" && v.engine !== ""))) return false;
+  // The engine travels only as an opaque tag; a view naming an engine or a model is not a browser view.
+  if (!(v.engineTag === null || (typeof v.engineTag === "string" && v.engineTag !== ""))) return false;
+  if ("engine" in v || "model" in v) return false;
   const p = v.profile;
-  if (p !== null && !(isObj(p) && typeof p.voiceId === "string" && typeof p.engine === "string" && (p.model === null || typeof p.model === "string"))) return false;
+  if (p !== null && !(isObj(p) && typeof p.voiceId === "string" && !("engine" in p) && !("model" in p))) return false;
   const d = v.display;
   if (!isObj(d) || !Array.isArray(d.controls) || !Array.isArray(d.languages)) return false;
   const stopOk = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 4;
@@ -85,9 +86,9 @@ export type VoiceStyleError = "stale" | "changed" | "invalid" | "notFound" | "ra
 export type VoiceStyleSentence = { kind: "error"; key: VoiceStyleError } | { kind: "signedOut" } | { kind: "forbidden" };
 
 export type VoiceSaveOutcome =
-  | { kind: "saved"; view: ConnectorVoiceView }
+  | { kind: "saved"; view: BrowserVoiceView }
   /** A refused save: its sentence, and (409) the SAVED view to render in place, or null. */
-  | { kind: "refused"; sentence: VoiceStyleSentence; view: ConnectorVoiceView | null };
+  | { kind: "refused"; sentence: VoiceStyleSentence; view: BrowserVoiceView | null };
 
 const KNOWN_409: Record<string, VoiceStyleError> = { stale: "stale", engine_changed: "changed", engine_unresolved: "changed" };
 

@@ -11,6 +11,26 @@ export type SamplePlayer = {
   stop: () => void;
 };
 
+/** The block's player for its lifetime: stops on pagehide (the page is left) and on dispose (unmount). */
+export type ListenSession = SamplePlayer & { dispose: () => void };
+
+export function createListenSession(
+  win: Pick<Window, "addEventListener" | "removeEventListener">,
+  make: (url: string) => AudioLike,
+  onChange: (playing: string | null) => void,
+): ListenSession {
+  const player = createSamplePlayer(make, onChange);
+  const onHide = () => player.stop();
+  win.addEventListener("pagehide", onHide);
+  return {
+    ...player,
+    dispose: () => {
+      win.removeEventListener("pagehide", onHide);
+      player.stop();
+    },
+  };
+}
+
 export function createSamplePlayer(make: (url: string) => AudioLike, onChange: (playing: string | null) => void): SamplePlayer {
   let current: { key: string; audio: AudioLike } | null = null;
   const end = (audio: AudioLike) => {

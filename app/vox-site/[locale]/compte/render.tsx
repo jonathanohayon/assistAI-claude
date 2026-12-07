@@ -13,6 +13,7 @@ import { voxTrialReused } from "@/components/vox/trial-reused";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { VoiceStyleBlock } from "@/components/vox/VoiceStyleBlock";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
+import { toBrowserView } from "@/lib/voice/connector-voice-view";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
@@ -133,6 +134,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   // The block owns the voice when it shows (one voice picker per page); otherwise the editor keeps its row.
   const block = voiceView && voiceView.profile ? voiceView : null;
   // « Écouter »: the listed voices' samples on the resolved engine, per offered call language (URLs only).
+  // The full view (engine, model) stays HERE: the block receives toBrowserView(view) only.
   const samples =
     block && deps.loadVoiceSamples && voiceChoice
       ? await deps
@@ -156,7 +158,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={block ? null : voiceChoice}
-          voiceStyle={block ? <VoiceStyleBlock connectorId={agent.id} view={block} voiceChoice={voiceChoice} samples={samples} write={canWrite} /> : undefined}
+          voiceStyle={block ? <VoiceStyleBlock connectorId={agent.id} view={toBrowserView(block)} voiceChoice={voiceChoice} samples={samples} write={canWrite} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}
         {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}

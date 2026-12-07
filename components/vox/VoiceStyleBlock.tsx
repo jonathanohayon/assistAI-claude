@@ -1,7 +1,7 @@
 "use client";
 // « Voix et style » (voice module, mounted on /compte/agents/[id]). Every row
 // comes from the server's view (lib/voice/connector-voice-view.ts
-// loadConnectorVoiceView, passed by the page; a 200 or a 409 replaces it):
+// loadBrowserVoiceView, passed by the page; a 200 or a 409 replaces it):
 //   - the voice: today's VoicePicker over the server's voiceChoice, each row's
 //     « Écouter » playing that voice's sample on the resolved engine in the
 //     SELECTED call language (`samples`, chosen on the server: the browser
@@ -14,7 +14,7 @@
 // Editing builds a local draft (voice-style-draft.ts: editScale's stop logic
 // on the visible scales; NO tamara-voice import, the browser bundle names no
 // engine); « Enregistrer la voix » PATCHes EXACTLY { profile, engine,
-// ifMatch } through the injectable client (voice-style-client.ts) and
+// ifMatch } → EXACTLY { profile, engineTag, ifMatch } through the injectable client (voice-style-client.ts) and
 // re-renders from the answer's view, never from the draft. While the draft
 // differs from the saved view, the browser's own leave warning is on.
 //
@@ -23,7 +23,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
-import type { ConnectorVoiceView, TenantVoiceProfile } from "@/lib/voice/connector-voice-view";
+import type { BrowserVoiceProfile, BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { Button } from "./Button";
@@ -31,7 +31,7 @@ import { Select } from "./Field";
 import { useLeaveWarning } from "./leave-warning";
 import { ListenToggle, type ListenControl } from "./ListenToggle";
 import { Panel, PanelRow } from "./Panel";
-import { createSamplePlayer, type SamplePlayer } from "./sample-player";
+import { createListenSession, type ListenSession } from "./sample-player";
 import { StyleScale } from "./StyleScale";
 import { VoicePicker } from "./VoicePicker";
 import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
@@ -41,7 +41,7 @@ import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from ".
 export type VoiceStyleBlockProps = {
   connectorId: string;
   /** The server's view at render time. */
-  view: ConnectorVoiceView;
+  view: BrowserVoiceView;
   /** The voices the picker lists (the server's voiceChoice); null = no voice row. */
   voiceChoice: VoxVoiceChoice | null;
   /** « Écouter »: per listed voice, per call language, its sample URL (the server's selection). */
@@ -51,13 +51,13 @@ export type VoiceStyleBlockProps = {
   /** The I/O (tests inject fakes); default: same-origin fetch. */
   io?: VoiceStyleIO;
   /** The microphone test's mount point (a later PR): given the profile the block would send. Absent = nothing. */
-  micTest?: (profile: TenantVoiceProfile | null) => ReactNode;
+  micTest?: (profile: BrowserVoiceProfile | null) => ReactNode;
 };
 
 export type VoiceStyleStatus = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence } | null;
 
 /** The block's state: the view on screen, the draft over it, the last answer's line. */
-export type VoiceStyleState = { view: ConnectorVoiceView; draft: VoiceStyleDraft; status: VoiceStyleStatus };
+export type VoiceStyleState = { view: BrowserVoiceView; draft: VoiceStyleDraft; status: VoiceStyleStatus };
 
 /**
  * The state after a save's answer. 200: the answer's view, the draft rebuilt
@@ -77,6 +77,20 @@ export function initialPick(choice: VoxVoiceChoice | null): string {
   return choice?.current && listed.some((v) => v.id === choice.current) ? choice.current : "";
 }
 
+/**
+ * One « Enregistrer la voix »: playback stops FIRST, then the PATCH, then the
+ * state from the answer. null = nothing to send (no profile).
+ */
+export async function saveVoiceStyle(
+  state: VoiceStyleState,
+  deps: { io: VoiceStyleIO; connectorId: string; stopPlayback: () => void },
+): Promise<VoiceStyleState | null> {
+  deps.stopPlayback();
+  const body = saveBody(state.view, state.draft);
+  if (!body) return null;
+  return stateAfterSave(state, await runVoiceSave(deps.io, deps.connectorId, body));
+}
+
 /** The URL « Écouter » plays for a voice: its sample in the selected call language, else none. */
 export function listenUrl(samples: VoiceSampleUrls, voiceId: string, language: string | null): string | null {
   return language ? (samples[voiceId]?.[language] ?? null) : null;
@@ -90,24 +104,25 @@ export function VoiceStyleBlock({ connectorId, view: initialView, voiceChoice, s
 
   useLeaveWarning(dirty);
 
-  // « Écouter »: one sample at a time; stopped when the language changes or the block goes away.
+  // « Écouter »: one sample at a time; stopped when the language changes, on a
+  // save, when the page is left (pagehide) or the block goes away.
   const [playing, setPlaying] = useState<string | null>(null);
-  const player = useRef<SamplePlayer | null>(null);
-  const listen = (key: string, url: string) => {
-    player.current ??= createSamplePlayer((u) => new Audio(u), setPlaying);
-    player.current.toggle(key, url);
-  };
-  useEffect(() => () => player.current?.stop(), []);
-  useEffect(() => player.current?.stop(), [state.draft.language]);
+  const session = useRef<ListenSession | null>(null);
+  useEffect(() => {
+    const s = createListenSession(window, (u) => new Audio(u), setPlaying);
+    session.current = s;
+    return () => s.dispose();
+  }, []);
+  const listen = (key: string, url: string) => session.current?.toggle(key, url);
+  useEffect(() => session.current?.stop(), [state.draft.language]);
 
   const save = async () => {
-    const body = saveBody(state.view, state.draft);
-    if (!body || busy) return;
+    if (busy) return;
     setBusy(true);
     setState((s) => ({ ...s, status: null }));
-    const out = await runVoiceSave(client, connectorId, body);
+    const next = await saveVoiceStyle(state, { io: client, connectorId, stopPlayback: () => session.current?.stop() });
     setBusy(false);
-    setState((s) => stateAfterSave(s, out));
+    if (next) setState(next);
   };
 
   return (

@@ -2,6 +2,7 @@
 // client-safe. It imports NOTHING from tamara-voice (the package's modules
 // name the engines and their models; a tenant's browser bundle must not):
 // the server's view (lib/voice/connector-voice-view.ts, type import only)
+// (toBrowserView: no engine, no model, the pair as an opaque engineTag)
 // already carries what each visible scale shows, so the draft needs only
 // the stop logic of ui-core editScale on VISIBLE scales, below; the server
 // applies the contract's own write (applyTenantVoiceEdit / mergeVoiceV2) on
@@ -18,11 +19,11 @@
 //     tenant keys only, every HIDDEN key omitted (an omitted key keeps the
 //     stored value): the style carries the visible scales only, the language
 //     only when a language row exists.
-import type { ConnectorVoiceView, TenantVoiceProfile, VoiceViewControl } from "@/lib/voice/connector-voice-view";
+import type { BrowserVoiceProfile, BrowserVoiceView, VoiceViewControl } from "@/lib/voice/connector-voice-view";
 
 export type StyleStop = 0 | 1 | 2 | 3 | 4;
 type StyleKey = VoiceViewControl["key"];
-type CallLanguage = NonNullable<TenantVoiceProfile["language"]>["preferred"];
+type CallLanguage = NonNullable<BrowserVoiceProfile["language"]>["preferred"];
 
 /** The middle stop: today's behaviour, « par défaut » when not from a preset. */
 const MIDDLE = 2;
@@ -42,7 +43,7 @@ export type VoiceStyleDraft = {
 };
 
 /** The language a call starts in: the stored preference when offered, else the view's default. */
-export function effectiveLanguage(view: ConnectorVoiceView): CallLanguage | null {
+export function effectiveLanguage(view: BrowserVoiceView): CallLanguage | null {
   const offered = view.display.languages;
   if (offered.length === 0) return null;
   const pref = view.profile?.language?.preferred;
@@ -51,11 +52,11 @@ export function effectiveLanguage(view: ConnectorVoiceView): CallLanguage | null
 }
 
 /** A fresh draft = the saved view (after a render, a 200 or a 409's view). */
-export function draftFromView(view: ConnectorVoiceView, pick: string): VoiceStyleDraft {
+export function draftFromView(view: BrowserVoiceView, pick: string): VoiceStyleDraft {
   return { pick, savedPick: pick, language: effectiveLanguage(view), scales: view.display.controls.map((c) => ({ ...c })) };
 }
 
-export function shownScales(_view: ConnectorVoiceView, draft: VoiceStyleDraft): ShownScale[] {
+export function shownScales(_view: BrowserVoiceView, draft: VoiceStyleDraft): ShownScale[] {
   return draft.scales;
 }
 
@@ -67,8 +68,8 @@ const own = (s: ShownScale, stop: number): ShownScale => ({ ...s, stop, isDefaul
  * hidden key, a stop outside 0..4, no profile or no engine: refused, the
  * draft is returned as it is. A stop equal to what the scale shows: no edit.
  */
-export function editDraftScale(view: ConnectorVoiceView, draft: VoiceStyleDraft, key: StyleKey, stop: StyleStop): VoiceStyleDraft {
-  if (!view.profile || !view.engine) return draft;
+export function editDraftScale(view: BrowserVoiceView, draft: VoiceStyleDraft, key: StyleKey, stop: StyleStop): VoiceStyleDraft {
+  if (!view.profile || !view.engineTag) return draft;
   if (!Number.isInteger(stop) || stop < 0 || stop > 4) return draft;
   const target = draft.scales.find((s) => s.key === key);
   if (!target || target.stop === stop) return draft;
@@ -83,20 +84,22 @@ export function editDraftScale(view: ConnectorVoiceView, draft: VoiceStyleDraft,
 }
 
 /**
- * The profile the block sends (and the mic test will send): the tenant keys
- * voiceId, style, language { preferred }, engine, model.
+ * The profile the block sends (and the mic test will send): the browser's
+ * tenant keys voiceId, style, language { preferred }; never the engine nor
+ * the model (omitted = the stored ones are kept; the pair travels as the
+ * view's opaque engineTag).
  *   - voiceId: the stored one, unless the picker changed: then the picked
  *     catalogue id (the server resolves it, as the connector PATCH does);
  *   - style: one stop per VISIBLE scale (a stop equal to what the scale
  *     showed is no edit on the server); a hidden key is never sent;
  *   - language: only when a language row exists.
  */
-export function draftProfile(view: ConnectorVoiceView, draft: VoiceStyleDraft): TenantVoiceProfile | null {
+export function draftProfile(view: BrowserVoiceView, draft: VoiceStyleDraft): BrowserVoiceProfile | null {
   const p = view.profile;
   if (!p) return null;
-  const out: TenantVoiceProfile = { voiceId: draft.pick && draft.pick !== draft.savedPick ? draft.pick : p.voiceId, engine: p.engine, model: p.model };
+  const out: BrowserVoiceProfile = { voiceId: draft.pick && draft.pick !== draft.savedPick ? draft.pick : p.voiceId };
   if (draft.scales.length) {
-    const style: NonNullable<TenantVoiceProfile["style"]> = {};
+    const style: NonNullable<BrowserVoiceProfile["style"]> = {};
     for (const s of draft.scales) style[s.key] = s.stop as StyleStop;
     out.style = style;
   }
@@ -104,16 +107,16 @@ export function draftProfile(view: ConnectorVoiceView, draft: VoiceStyleDraft): 
   return out;
 }
 
-/** The PATCH body: EXACTLY { profile, engine, ifMatch }. */
-export type VoiceSaveBody = { profile: TenantVoiceProfile; engine: ConnectorVoiceView["engine"]; ifMatch: string };
+/** The PATCH body: EXACTLY { profile, engineTag, ifMatch }. */
+export type VoiceSaveBody = { profile: BrowserVoiceProfile; engineTag: BrowserVoiceView["engineTag"]; ifMatch: string };
 
-export function saveBody(view: ConnectorVoiceView, draft: VoiceStyleDraft): VoiceSaveBody | null {
+export function saveBody(view: BrowserVoiceView, draft: VoiceStyleDraft): VoiceSaveBody | null {
   const profile = draftProfile(view, draft);
-  return profile ? { profile, engine: view.engine, ifMatch: view.ifMatch } : null;
+  return profile ? { profile, engineTag: view.engineTag, ifMatch: view.ifMatch } : null;
 }
 
 /** The draft differs from the saved view (drives « Modifications non enregistrées » and the leave warning). */
-export function draftDirty(view: ConnectorVoiceView, draft: VoiceStyleDraft): boolean {
+export function draftDirty(view: BrowserVoiceView, draft: VoiceStyleDraft): boolean {
   const saved = draftFromView(view, draft.savedPick);
   return JSON.stringify(draftProfile(view, draft)) !== JSON.stringify(draftProfile(view, saved));
 }

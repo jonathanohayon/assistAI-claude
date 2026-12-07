@@ -43,8 +43,8 @@ import type { VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, VOX_VOICE_SAVE_PATH, voiceStyleIO, type VoiceAnswer, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales } from "../../components/vox/voice-style-draft";
-import { initialPick, listenUrl, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
-import { createSamplePlayer } from "../../components/vox/sample-player";
+import { initialPick, listenUrl, saveVoiceStyle, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { createListenSession, createSamplePlayer } from "../../components/vox/sample-player";
 import { connectorVoiceSamples, type VoiceSampleUrls } from "../../lib/voice/connector-voice-samples";
 import { defaultEngineLanguages } from "../../lib/engine-languages";
 import { mountLeaveWarning } from "../../components/vox/leave-warning";
@@ -54,7 +54,7 @@ import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
-import { tenantVoiceProfile, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
+import { engineTagFor, tenantVoiceProfile, toBrowserView, type BrowserVoiceView, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -84,15 +84,19 @@ const LANGS3 = [
   { code: "he" as const, isDefault: false },
 ];
 let tag = 0;
-function viewOf(voice: unknown, engine: RealtimeProvider | null, viewer: StyleViewer, languages = LANGS3, opened: OpenedStyles = {}): ConnectorVoiceView {
+const MODEL = "mock-model-1";
+/** The SERVER view (engine + model), as loadConnectorVoiceView builds it. */
+function fullViewOf(voice: unknown, engine: RealtimeProvider | null, viewer: StyleViewer, languages = LANGS3, opened: OpenedStyles = {}): ConnectorVoiceView {
   const controls = engine
     ? styleControls(engine, viewer, opened).flatMap((c) => {
         const s = scaleState(voice, c.key);
         return s ? [{ key: c.key, inTest: c.inTest, stop: s.stop, isDefault: s.isDefault, fromPreset: s.fromPreset }] : [];
       })
     : [];
-  return { profile: tenantVoiceProfile(voice), engine, ifMatch: `00000000000000${String(++tag).padStart(2, "0")}`, display: { controls, languages: engine ? languages : [] } };
+  return { profile: tenantVoiceProfile(voice), engine, model: engine ? MODEL : null, ifMatch: `00000000000000${String(++tag).padStart(2, "0")}`, display: { controls, languages: engine ? languages : [] } };
 }
+/** The BROWSER view (what the block receives and the route answers). */
+const viewOf = (...a: Parameters<typeof fullViewOf>): BrowserVoiceView => toBrowserView(fullViewOf(...a));
 const GROK_CHOICE: VoxVoiceChoice = {
   current: "voice-309",
   options: [
@@ -108,7 +112,7 @@ const OPENAI_CHOICE: VoxVoiceChoice = {
   ],
 };
 
-const stateOf = (view: ConnectorVoiceView, choice: VoxVoiceChoice | null = OPENAI_CHOICE): VoiceStyleState => ({ view, draft: draftFromView(view, initialPick(choice)), status: null });
+const stateOf = (view: BrowserVoiceView, choice: VoxVoiceChoice | null = OPENAI_CHOICE): VoiceStyleState => ({ view, draft: draftFromView(view, initialPick(choice)), status: null });
 const render = (locale: VoxLocale, state: VoiceStyleState, o: { choice?: VoxVoiceChoice | null; write?: boolean; samples?: VoiceSampleUrls; playing?: string | null } = {}) =>
   wrap(
     locale,
@@ -189,12 +193,13 @@ async function main() {
     assert.equal(draftFromView(off, "").language, "fr", "a preference not offered → the view's default");
   });
 
-  await test("PATCH body: exactly { profile, engine, ifMatch }; tenant keys; hidden keys omitted", () => {
+  await test("PATCH body: exactly { profile, engineTag, ifMatch }; no engine / model; hidden keys omitted", () => {
     const g = viewOf(GROK_STORED, "xai", "tenant");
     assert.equal(g.profile?.style?.warmth, 4, "the view's profile holds the stored warmth");
     const gb = saveBody(g, draftFromView(g, "voice-309"))!;
-    assert.deepEqual(Object.keys(gb).sort(), ["engine", "ifMatch", "profile"]);
-    assert.equal(gb.engine, "xai");
+    assert.deepEqual(Object.keys(gb).sort(), ["engineTag", "ifMatch", "profile"]);
+    assert.equal(gb.engineTag, engineTagFor("xai", MODEL), "the opaque tag of the resolved (engine, model)");
+    assert.ok(!("engine" in gb.profile) && !("model" in gb.profile), "the profile names no engine, no model (omitted = kept)");
     assert.equal(gb.ifMatch, g.ifMatch);
     for (const k of Object.keys(gb.profile)) assert.ok((TENANT_VOICE_KEYS as readonly string[]).includes(k), `tenant key ${k}`);
     assert.ok(!("style" in gb.profile), "a Grok tenant sends no style: the stored warmth (closed engine) is NOT in the body");
@@ -218,7 +223,7 @@ async function main() {
     const sent: { id: string; body: unknown }[] = [];
     const io: VoiceStyleIO = { saveVoice: async (id, body) => (sent.push({ id, body }), { status: 200, body: o }), fetchVoiceView: async () => assert.fail("no GET") };
     await runVoiceSave(io, "11111111-2222-4333-8444-555555555555", saveBody(o, d)!);
-    assert.deepEqual(sent[0].body, { profile: draftProfile(o, d), engine: "openai", ifMatch: o.ifMatch });
+    assert.deepEqual(sent[0].body, { profile: draftProfile(o, d), engineTag: o.engineTag, ifMatch: o.ifMatch });
     const big = saveBody(o, d)!;
     const out = await runVoiceSave(io, "x", { ...big, profile: { ...big.profile, voiceId: "v".repeat(5000) } });
     assert.equal(sent.length, 1, "an oversized body is never sent");
@@ -233,7 +238,7 @@ async function main() {
     await io.saveVoice("abc", saveBody(o, draftFromView(o, ""))!);
     await io.fetchVoiceView("abc");
     assert.deepEqual(calls.map((c) => [c.url, c.init?.method]), [["/api/vox/connectors/abc/voice", "PATCH"], ["/api/vox/connectors/abc/voice", "GET"]]);
-    assert.deepEqual(Object.keys(JSON.parse(String(calls[0].init?.body))).sort(), ["engine", "ifMatch", "profile"]);
+    assert.deepEqual(Object.keys(JSON.parse(String(calls[0].init?.body))).sort(), ["engineTag", "ifMatch", "profile"]);
   });
 
   await test("the preset rule through editScale: the first edit writes the shown stops and drops the preset", () => {
@@ -602,7 +607,7 @@ async function main() {
     for (const admin of [false, true]) {
       const viewers: string[] = [];
       const c = connector();
-      const v = viewOf(OPENAI_STORED, "openai", admin ? "admin" : "tenant");
+      const v = fullViewOf(OPENAI_STORED, "openai", admin ? "admin" : "tenant");
       const html = wrap("fr", await renderAgentPage("fr", c.id, pageDeps(c, admin, viewers, v)));
       assert.deepEqual(viewers, [admin ? "admin" : "tenant"]);
       assert.ok(html.includes("data-voice-style"), "the block");
@@ -621,7 +626,7 @@ async function main() {
 
   await test("the agent page: « Écouter » from the server's selection; no internal word in the block's HTML", async () => {
     const c = connector();
-    const v = viewOf(OPENAI_STORED, "openai", "tenant");
+    const v = fullViewOf(OPENAI_STORED, "openai", "tenant");
     const html = wrap("fr", await renderAgentPage("fr", c.id, pageDeps(c, false, [], v)));
     const block = html.slice(html.indexOf("data-voice-style"));
     assert.ok(block.includes('data-listen="1"'), "voice 1 has « Écouter » (marin, fr)");
@@ -629,9 +634,125 @@ async function main() {
     assert.deepEqual([...block.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word in the block's HTML");
   });
 
+  /** Every prop the page hands its components (what the RSC payload carries), as JSON. */
+  const propsJson = (node: unknown): string => {
+    const seen = new Set<unknown>();
+    const out: unknown[] = [];
+    const walk = (n: unknown) => {
+      if (!n || typeof n !== "object" || seen.has(n)) return;
+      seen.add(n);
+      if (Array.isArray(n)) return n.forEach(walk);
+      const el = n as { props?: Record<string, unknown> };
+      if (el.props && typeof el.props === "object") {
+        out.push(el.props);
+        for (const v of Object.values(el.props)) walk(v);
+      }
+    };
+    walk(node);
+    return JSON.stringify(out, (_k, v) => (typeof v === "function" ? undefined : v));
+  };
+
+  await test("payload audit: the agent page's props (tenant Grok / OpenAI, admin) name no engine, model or supplier", async () => {
+    for (const [engine, admin, voice] of [["xai", false, GROK_STORED], ["openai", false, OPENAI_STORED], ["openai", true, OPENAI_STORED], ["gemini", true, stored({ engine: "gemini" })]] as const) {
+      const c = connector({ name: "agent-a" });
+      const v = fullViewOf(voice, engine, admin ? "admin" : "tenant");
+      const tree = await renderAgentPage("fr", c.id, pageDeps(c, admin, [], v));
+      const json = propsJson(tree);
+      assert.ok(json.includes('"engineTag"') && json.includes(engineTagFor(engine, MODEL)), `${engine}: the block got the browser view`);
+      assert.ok(json.includes("/api/voice/samples/") || engine !== "openai", `${engine}: the samples map is in the props`);
+      assert.deepEqual([...new Set([...json.matchAll(INTERNAL_WORDS)].map((m) => m[0]))], [], `${engine} ${admin ? "admin" : "tenant"}: no internal word in the props`);
+      assert.ok(!json.includes(MODEL), `${engine}: no model id`);
+      const html = wrap("fr", tree);
+      assert.deepEqual([...html.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], `${engine}: no internal word in the HTML`);
+    }
+    // Mutant: the full view in the props trips the audit.
+    assert.ok([...JSON.stringify(fullViewOf(OPENAI_STORED, "openai", "tenant")).matchAll(INTERNAL_WORDS)].length > 0);
+  });
+
+  await test("answers are browser views: a 200 / 409 view naming an engine or a model is refused", async () => {
+    const full = fullViewOf(OPENAI_STORED, "openai", "tenant");
+    const r200 = await runVoiceSave({ saveVoice: async () => ({ status: 200, body: full }), fetchVoiceView: async () => assert.fail("no GET") }, "x", saveBody(before, draftEdited)!);
+    assert.equal(r200.kind, "refused", "a server view (engine / model) is not rendered");
+    const ok = await runVoiceSave({ saveVoice: async () => ({ status: 200, body: toBrowserView(full) }), fetchVoiceView: async () => assert.fail("no GET") }, "x", saveBody(before, draftEdited)!);
+    assert.equal(ok.kind, "saved");
+  });
+
+  await test("« Arrêter » while playing, aria-pressed per state, both labels in one cell (same width)", () => {
+    const o = viewOf(OPENAI_STORED, "openai", "tenant");
+    const samples: VoiceSampleUrls = { "voice-101": { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } };
+    for (const [l, listen, stop] of [["fr", "Écouter", "Arrêter"], ["en", "Listen", "Stop"]] as const) {
+      const idle = render(l, stateOf(o), { samples });
+      assert.match(idle, new RegExp(`aria-pressed="false"[^>]*data-listen="1"[^>]*><span class="vx-acct-listen"><span data-shown="">${listen}</span><span aria-hidden="true">${stop}</span></span>`), `${l}: idle reads ${listen}`);
+      const on = render(l, stateOf(o), { samples, playing: "voice-101" });
+      assert.match(on, new RegExp(`aria-pressed="true"[^>]*data-listen="1" data-playing="true"><span class="vx-acct-listen"><span aria-hidden="true">${listen}</span><span data-shown="">${stop}</span></span>`), `${l}: playing reads ${stop}`);
+    }
+    const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
+    assert.match(css, /\.vx-acct-listen > span \{\s*grid-area: 1 \/ 1;/, "one grid cell for both labels");
+    assert.match(css, /\.vx-acct-listen > span:not\(\[data-shown\]\) \{\s*visibility: hidden;/, "the other label keeps its width, invisible");
+  });
+
+  await test("sample URL = the voice × the resolved engine × the SELECTED language; no fallback to another language", async () => {
+    const o = viewOf(OPENAI_STORED, "openai", "tenant");
+    const samples = await connectorVoiceSamples("openai", ["voice-101", "voice-102"], ["fr", "en", "he"], false, sdeps);
+    // marin: fr + en; cedar: fr only (KEYS above).
+    const rows = (language: "fr" | "en" | "he") => ["voice-101", "voice-102"].map((id) => listenUrl(samples, id, language));
+    assert.deepEqual(rows("fr"), [samples["voice-101"]!.fr, samples["voice-102"]!.fr]);
+    assert.match(rows("fr")[0]!, /\/marin\/warm\/fr\?/);
+    assert.deepEqual(rows("en"), [samples["voice-101"]!.en, null], "en: cedar has none → hidden, no fr fallback");
+    assert.match(rows("en")[0]!, /\/marin\/warm\/en\?/, "changing the language changes the row's URL");
+    assert.deepEqual(rows("he"), [null, null]);
+    const at = (language: "fr" | "en" | "he") => render("fr", { ...stateOf(o), draft: { ...draftFromView(o, "voice-101"), language } }, { samples });
+    assert.equal((at("fr").match(/data-listen=/g) ?? []).length, 2);
+    assert.equal((at("en").match(/data-listen=/g) ?? []).length, 1, "en: only marin's button");
+    assert.ok(at("en").includes('data-listen="1"') && !at("en").includes('data-listen="2"'));
+    assert.equal((at("he").match(/data-listen=/g) ?? []).length, 0, "he: no button at all");
+    // Another engine's id never gets a sample.
+    assert.deepEqual(Object.keys(await connectorVoiceSamples("openai", ["voice-309"], ["fr"], false, sdeps)), []);
+  });
+
+  await test("playback stops on unmount, on pagehide and on « Enregistrer la voix »", async () => {
+    const mk = () => {
+      const audios: { paused: boolean }[] = [];
+      let playing: string | null = null;
+      const listeners: Record<string, (() => void)[]> = {};
+      const win = {
+        addEventListener: (t: string, f: () => void) => (listeners[t] ??= []).push(f),
+        removeEventListener: (t: string, f: () => void) => (listeners[t] = (listeners[t] ?? []).filter((x) => x !== f)),
+      } as unknown as Window;
+      const session = createListenSession(
+        win,
+        () => {
+          const a = { paused: false, onended: null, play: async () => {}, pause: () => void (a.paused = true) };
+          audios.push(a);
+          return a;
+        },
+        (k) => (playing = k),
+      );
+      return { session, audios, listeners, get playing() { return playing; } };
+    };
+    const a = mk();
+    a.session.toggle("voice-101", "/a");
+    assert.equal(a.playing, "voice-101");
+    a.listeners.pagehide.forEach((f) => f());
+    assert.ok(a.audios[0].paused && a.playing === null, "pagehide stops it (back to « Écouter »)");
+    const b = mk();
+    b.session.toggle("voice-101", "/a");
+    b.session.dispose();
+    assert.ok(b.audios[0].paused && b.playing === null, "unmount stops it");
+    assert.equal(b.listeners.pagehide.length, 0, "and removes its pagehide listener");
+    const c = mk();
+    c.session.toggle("voice-101", "/a");
+    const order: string[] = [];
+    const io: VoiceStyleIO = { saveVoice: async () => (order.push(`save(playing=${c.playing})`), { status: 200, body: savedView }), fetchVoiceView: async () => assert.fail("no GET") };
+    const next = await saveVoiceStyle(prev, { io, connectorId: "x", stopPlayback: () => (order.push("stop"), c.session.stop()) });
+    assert.deepEqual(order, ["stop", "save(playing=null)"], "« Enregistrer la voix » stops playback before the request");
+    assert.ok(c.audios[0].paused);
+    assert.equal(next?.status?.kind, "saved");
+  });
+
   await test("a switched-off agent: the block saves like any other", async () => {
     const c = connector({ enabled: false, state: "off" });
-    const v = viewOf(OPENAI_STORED, "openai", "tenant");
+    const v = fullViewOf(OPENAI_STORED, "openai", "tenant");
     const html = wrap("fr", await renderAgentPage("fr", c.id, pageDeps(c, false, [], v)));
     assert.ok(html.includes("data-voice-style") && html.includes("data-voice-save"), "the save button is there");
     const r = await run({ status: 200, body: savedView });
