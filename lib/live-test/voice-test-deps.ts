@@ -69,5 +69,15 @@ export function voiceTestDeps(): VoiceTestDeps {
         userId,
         metadata: { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" },
       }),
+    // The VP's rule: a global cap hit is an EVENT, never an alert e-mail.
+    logGlobalCap: (userId, bucket) =>
+      logEvent({
+        source: "web",
+        level: "warn",
+        event: "voice_test_global_cap",
+        message: "Microphone test: a global cap refused a session",
+        userId,
+        metadata: { bucket },
+      }),
   };
 }

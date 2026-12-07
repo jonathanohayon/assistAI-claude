@@ -4,8 +4,10 @@
 // wires the real ones (lib/live-test/voice-test-deps.ts), tests inject fakes
 // and sign with dummy keys.
 //
-// Ships INERT: VOX_MIC_TEST unset → 404 (the worker must honour the
-// "voice_test" source before a session may start).
+// Ships INERT: VOX_MIC_TEST unset → 404. Turn it on only once the worker
+// honours the "voice_test" source (worker #76: the session is a calls row
+// marked is_test, #574) and both sides read the v2 voice (tamara-voice
+// >= v0.4.0). This route itself writes no call.
 //
 // Request (JSON, at most 4 KB): { connectorId: uuid, profile: object }
 //   `profile` = the tenant keys being edited (tamara-voice TENANT_VOICE_KEYS:
@@ -25,9 +27,10 @@
 //   429 { error: "rate_limited", scope: "account" | "global" } + Retry-After
 //                                        the microphone test's own limits
 //   429 { error: "rate_limited", scope: "agent" } + Retry-After
-//                                        a "voice" connector: the account's ONE
-//                                        budget for reaching its own agent, shared
-//                                        with the connector "Tester"
+//                                        the account's ONE budget for anything
+//                                        that CAN reach its own agent (a session
+//                                        of a "voice" OR "lead" connector),
+//                                        shared with the connector "Tester"
 //   503 { error: "unavailable" }         limiter down (fails closed)
 //
 // SECURITY (the design): the profile is validated by tamara-voice's
@@ -48,13 +51,9 @@ import {
   VOICE_TEST_WINDOW_MS,
   type VoiceTestError,
 } from "@/lib/live-test/policy";
+import { applyTestProfile, testProfileBase } from "@/lib/live-test/voice-test-profile";
 import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
-
-// tamara-voice v0.3.0 exports an "import" condition only: a static import
-// cannot be required by the web's tsx (CJS) test runner, so it is loaded
-// with a dynamic import (the bundler resolves it the same way).
-const voiceModule = () => import("tamara-voice");
 
 export const VOICE_TEST_MAX_BODY_BYTES = 4096;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,7 +71,7 @@ export interface VoiceTestConsumeArgs {
   global: number;
 }
 
-/** The limits in the order they are consumed (the shared agent budget last, only for a "voice" connector). */
+/** The limits in the order they are consumed (the shared agent budget last: every connector CAN reach its agent). */
 export const VOICE_TEST_LIMITS = {
   hour: { bucket: VOICE_TEST_BUCKET, windowMs: VOICE_TEST_WINDOW_MS, perAccount: VOICE_TEST_PER_ACCOUNT_LIMIT, global: VOICE_TEST_GLOBAL_LIMIT },
   day: {
@@ -100,6 +99,8 @@ export interface VoiceTestDeps {
   /** Signs the room token (lib/live-test/mint.ts mintVoiceTestToken). */
   mint(input: { userId: string; email: string | null; connectorId: string; profile: Record<string, unknown> }): Promise<LiveTestTokenResponse>;
   logLimiterError(userId: string, e: unknown): Promise<void>;
+  /** An EVENT (no alert e-mail) when a GLOBAL cap refuses a session (the VP's rule). */
+  logGlobalCap(userId: string, bucket: string): Promise<void>;
 }
 
 const fail = (error: VoiceTestError, status: number, extra: Record<string, unknown> = {}, retryAfterSec?: number) =>
@@ -132,20 +133,6 @@ async function readBody(req: Request): Promise<{ connectorId: string; profile: u
   return { connectorId: b.connectorId.toLowerCase(), profile: b.profile };
 }
 
-/**
- * The tenant keys of an ACCEPTED profile, rebuilt key by key (a JSON copy of
- * each value): what goes into the signed metadata. Nothing outside
- * TENANT_VOICE_KEYS can be in it; applyTenantVoiceEdit already refused any
- * other key, so this is the accepted body itself.
- */
-export function tenantProfileOf(accepted: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const k of keys) {
-    if (k in accepted && accepted[k] !== undefined) out[k] = JSON.parse(JSON.stringify(accepted[k]));
-  }
-  return out;
-}
-
 export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps): Promise<Response> {
   if (!voxMicTestEnabled(deps.env)) return fail("not_found", 404);
 
@@ -161,40 +148,39 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
   const connector = await deps.findConnector(body.connectorId, userId);
   if (!connector) return fail("not_found", 404);
 
-  const { applyTenantVoiceEdit, TENANT_VOICE_KEYS } = await voiceModule();
   // The saved voice the profile is applied over: the connector's own when it
-  // has one the contract reads, else the account's (lib/connectors/voice-choice.ts).
-  let stored: unknown = connector.voiceConfig;
-  if (stored == null || !applyTenantVoiceEdit(stored, {}).ok) {
-    stored = await deps.accountVoice(userId);
-    if (stored == null || !applyTenantVoiceEdit(stored, {}).ok) return fail("not_testable", 409);
-  }
+  // has one the contract reads, else the account's (the SAME helper the call
+  // config uses for this session, lib/live-test/voice-test-profile.ts).
+  const stored = await testProfileBase(connector.voiceConfig, () => deps.accountVoice(userId));
+  if (stored == null) return fail("not_testable", 409);
 
   // The module's contract decides; its message is not sent (neutral code only).
-  const profile = body.profile;
-  if (!profile || typeof profile !== "object" || Array.isArray(profile)) return fail("invalid_profile", 400);
-  if (!applyTenantVoiceEdit(stored, profile).ok) return fail("invalid_profile", 400);
-  const accepted = tenantProfileOf(profile as Record<string, unknown>, TENANT_VOICE_KEYS);
+  const applied = await applyTestProfile(stored, body.profile);
+  if (!applied) return fail("invalid_profile", 400);
 
   if (!deps.configured()) return fail("not_configured", 500);
 
-  // Counted BEFORE signing, atomically. A "voice" connector's session reaches
-  // the customer's agent: it also takes from the ONE agent budget.
+  // Counted BEFORE signing, atomically. Every connector's session CAN reach
+  // the customer's agent ("voice": every turn; "lead": as Tamara's tool), so
+  // it also takes from the ONE agent budget (the VP's rule).
   const steps: Array<{ limit: Omit<VoiceTestConsumeArgs, "accountId">; agent: boolean }> = [
     { limit: VOICE_TEST_LIMITS.hour, agent: false },
     { limit: VOICE_TEST_LIMITS.day, agent: false },
-    ...(connector.mode === "voice" ? [{ limit: VOICE_TEST_LIMITS.agent, agent: true }] : []),
+    { limit: VOICE_TEST_LIMITS.agent, agent: true },
   ];
   try {
     for (const { limit, agent } of steps) {
       const verdict = await deps.consume({ ...limit, accountId: userId });
-      if (!verdict.ok) return fail("rate_limited", 429, { scope: agent ? "agent" : verdict.scope }, verdict.retryAfterSec);
+      if (!verdict.ok) {
+        if (verdict.scope === "global") await deps.logGlobalCap(userId, limit.bucket).catch(() => {});
+        return fail("rate_limited", 429, { scope: agent ? "agent" : verdict.scope }, verdict.retryAfterSec);
+      }
     }
   } catch (e) {
     await deps.logLimiterError(userId, e).catch(() => {});
     return fail("unavailable", 503);
   }
 
-  const minted = await deps.mint({ userId, email: session.email, connectorId: connector.id, profile: accepted });
+  const minted = await deps.mint({ userId, email: session.email, connectorId: connector.id, profile: applied.tenantKeys });
   return Response.json({ ...minted, maxSeconds: VOICE_TEST_MAX_SECONDS }, { headers: { "cache-control": "no-store" } });
 }

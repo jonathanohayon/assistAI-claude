@@ -30,9 +30,9 @@ export type LiveTestError = (typeof LIVE_TEST_ERRORS)[number];
 // ── The vox microphone test (POST /api/vox/mic-session, voice module M4) ──
 // One session = up to 2 minutes of a real call on the account's model
 // minutes. Same shared DB limiter (rolling windows), its own buckets. The
-// numbers are a PROPOSAL (the VP sets them after the per-engine cost):
-// 5 per account per hour, 10 per account per day (the design's v1 ceiling),
-// 100 across all accounts per hour.
+// VP's numbers (07/12, constants here, no env): 5 per account per hour,
+// 10 per account per day, 100 across all accounts per hour. A global cap
+// hit writes an event (voice_test_global_cap), no alert e-mail.
 
 /** Hourly bucket of the microphone test. */
 export const VOICE_TEST_BUCKET = "voice_test";
@@ -51,7 +51,7 @@ export const VOICE_TEST_MAX_SECONDS = 120;
 /** The room token's life: the session plus a small margin to join (reception's is 15 min). */
 export const VOICE_TEST_TOKEN_TTL_SEC = VOICE_TEST_MAX_SECONDS + 30;
 
-/** The signed metadata source the worker honours (no recap, the minutes only). */
+/** The signed metadata source the worker honours: a calls row marked is_test (minutes and cost counted; out of lists, recaps, transcripts). */
 export const VOICE_TEST_SOURCE = "voice_test";
 
 /** Every error string POST /api/vox/mic-session may return (neutral, no supplier name). */
