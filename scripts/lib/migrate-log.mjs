@@ -67,8 +67,19 @@ export function readJournal(migrationsFolder) {
   return j.entries.map((e) => ({ tag: String(e.tag), when: Number(e.when) }));
 }
 
-/** The log lines for one run, given the table's created_at sets before and after migrate(). */
-export function migrationLogLines(journal, before, after) {
+/**
+ * The log lines for one run, given the table's created_at sets before and
+ * after migrate(), and migrate()'s wall time in ms (optional).
+ *
+ * DURATION: drizzle-orm 0.45 exposes NO per-migration hook (pg-core/dialect.js
+ * migrate() runs every pending migration in ONE transaction, in a loop, with
+ * no callback, and its bookkeeping row has no timestamp), so a per-migration
+ * number would be invented. The log gives ONE total for the batch on its own
+ * line, "[migrate] applied N migration(s) in <n> ms", after the applied lines
+ * and only when this run applied something. It is the whole migrate() call
+ * (drizzle's ledger read and its transaction included), not the SQL alone.
+ */
+export function migrationLogLines(journal, before, after, durationMs) {
   const added = [...after].filter((m) => !before.has(m));
   const addedSet = new Set(added);
   const lines = [];
@@ -83,6 +94,9 @@ export function migrationLogLines(journal, before, after) {
   const unmatched = added.filter((m) => !matched.has(m));
   if (unmatched.length) {
     lines.push(`[migrate] log unavailable: ${unmatched.length} new bookkeeping row(s) match no journal entry`);
+  }
+  if (added.length > 0 && Number.isFinite(durationMs)) {
+    lines.push(`[migrate] applied ${added.length} migration(s) in ${Math.round(durationMs)} ms`);
   }
   if (added.length === 0) {
     const last = journal[journal.length - 1];
