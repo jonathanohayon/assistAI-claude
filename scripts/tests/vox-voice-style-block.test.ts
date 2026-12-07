@@ -193,10 +193,12 @@ async function main() {
     assert.equal(draftFromView(off, "").language, "fr", "a preference not offered → the view's default");
   });
 
-  await test("PATCH body: exactly { profile, engineTag, ifMatch }; no engine / model; hidden keys omitted", () => {
+  await test("PATCH body: exactly { profile, engineTag, ifMatch }; ONLY the edited keys; no engine / model; hidden keys never", () => {
     const g = viewOf(GROK_STORED, "xai", "tenant");
     assert.equal(g.profile?.style?.warmth, 4, "the view's profile holds the stored warmth");
-    const gb = saveBody(g, draftFromView(g, "voice-309"))!;
+    assert.equal(saveBody(g, draftFromView(g, "voice-309")), null, "nothing edited → nothing to send (the button stays disabled)");
+    assert.equal(draftDirty(g, draftFromView(g, "voice-309")), false);
+    const gb = saveBody(g, { ...draftFromView(g, "voice-309"), language: "en" })!;
     assert.deepEqual(Object.keys(gb).sort(), ["engineTag", "ifMatch", "profile"]);
     assert.equal(gb.engineTag, engineTagFor("xai", MODEL), "the opaque tag of the resolved (engine, model)");
     assert.ok(!("engine" in gb.profile) && !("model" in gb.profile), "the profile names no engine, no model (omitted = kept)");
@@ -204,26 +206,33 @@ async function main() {
     for (const k of Object.keys(gb.profile)) assert.ok((TENANT_VOICE_KEYS as readonly string[]).includes(k), `tenant key ${k}`);
     assert.ok(!("style" in gb.profile), "a Grok tenant sends no style: the stored warmth (closed engine) is NOT in the body");
     assert.ok(!JSON.stringify(gb).includes("warmth"));
-    assert.deepEqual(gb.profile.language, { preferred: "fr" });
+    assert.deepEqual(gb.profile, { language: { preferred: "en" } }, "a changed language only: no voiceId, no style");
 
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    const ob = saveBody(o, draftFromView(o, "voice-101"))!;
-    assert.deepEqual(ob.profile.style, { speed: 3 }, "OpenAI tenant: the speed only");
-    assert.equal(ob.profile.voiceId, "marin", "unchanged picker → the stored voice id");
+    assert.equal(o.profile?.voiceId, "marin", "the view holds the stored OpenAI voice NAME");
+    const moved = saveBody(o, editDraftScale(o, draftFromView(o, "voice-101"), "speed", 1))!;
+    assert.deepEqual(moved.profile, { style: { speed: 1 } }, "a moved scale only: no voiceId (unchanged voice), no language");
     const picked = saveBody(o, { ...draftFromView(o, "voice-101"), pick: "voice-102" })!;
-    assert.equal(picked.profile.voiceId, "voice-102", "a changed pick → the picked catalogue id");
+    assert.deepEqual(picked.profile, { voiceId: "voice-102" }, "a picked voice → its CATALOGUE id");
+    const back = editDraftScale(o, editDraftScale(o, draftFromView(o, "voice-101"), "speed", 1), "speed", 3);
+    assert.equal(saveBody(o, back), null, "a scale moved back → nothing edited");
+    for (const d of [draftFromView(o, "voice-101"), { ...draftFromView(o, "voice-101"), pick: "voice-102" }, { ...draftFromView(o, ""), language: "he" as const }, editDraftScale(o, draftFromView(o, "voice-101"), "speed", 0)]) {
+      assert.ok(!JSON.stringify(saveBody(o, d) ?? {}).includes("marin"), "the stored OpenAI voice name never reaches the body");
+    }
 
     const none = viewOf(OPENAI_STORED, "openai", "tenant", []);
-    assert.ok(!("language" in saveBody(none, draftFromView(none, ""))!.profile), "no language row → no language key");
+    const nb = saveBody(none, { ...draftFromView(none, ""), language: "fr" });
+    assert.equal(nb, null, "no language row → a language is never sent");
   });
 
-  await test("the body sent IS the mic test's profile, through the injected client, ≤ 4 KB", async () => {
+  await test("the body sent: the edited profile, through the injected client, ≤ 4 KB", async () => {
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
     const d = editDraftScale(o, draftFromView(o, "voice-101"), "speed", 4);
     const sent: { id: string; body: unknown }[] = [];
     const io: VoiceStyleIO = { saveVoice: async (id, body) => (sent.push({ id, body }), { status: 200, body: o }), fetchVoiceView: async () => assert.fail("no GET") };
     await runVoiceSave(io, "11111111-2222-4333-8444-555555555555", saveBody(o, d)!);
-    assert.deepEqual(sent[0].body, { profile: draftProfile(o, d), engineTag: o.engineTag, ifMatch: o.ifMatch });
+    assert.deepEqual(sent[0].body, { profile: { style: { speed: 4 } }, engineTag: o.engineTag, ifMatch: o.ifMatch });
+    assert.deepEqual(draftProfile(o, d), { voiceId: "marin", style: { speed: 4 }, language: { preferred: "fr" } }, "the whole shown profile stays the mic test's");
     const big = saveBody(o, d)!;
     const out = await runVoiceSave(io, "x", { ...big, profile: { ...big.profile, voiceId: "v".repeat(5000) } });
     assert.equal(sent.length, 1, "an oversized body is never sent");
@@ -235,7 +244,7 @@ async function main() {
     const calls: { url: string; init?: RequestInit }[] = [];
     const io = voiceStyleIO(async (url, init) => (calls.push({ url, init }), new Response(JSON.stringify({ error: "stale" }), { status: 409 })));
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
-    await io.saveVoice("abc", saveBody(o, draftFromView(o, ""))!);
+    await io.saveVoice("abc", saveBody(o, { ...draftFromView(o, ""), language: "en" })!);
     await io.fetchVoiceView("abc");
     assert.deepEqual(calls.map((c) => [c.url, c.init?.method]), [["/api/vox/connectors/abc/voice", "PATCH"], ["/api/vox/connectors/abc/voice", "GET"]]);
     assert.deepEqual(Object.keys(JSON.parse(String(calls[0].init?.body))).sort(), ["engineTag", "ifMatch", "profile"]);
@@ -254,13 +263,13 @@ async function main() {
       assert.equal(s.stop, scaleState(expected, s.key)!.stop, `${s.key}: the draft shows what editScale writes on the REAL stored voice`);
       assert.equal(s.fromPreset, false, `${s.key}: the preset is dropped`);
     }
-    assert.deepEqual(saveBody(v, d)!.profile.style, { speed: 3, warmth: 0, emotion: 3 }, "all three stops");
+    assert.deepEqual(saveBody(v, d)!.profile.style, { warmth: 0 }, "the moved scale only: the server applies the preset rule to the stored voice");
 
     // Tenant on OpenAI, preset "calm": a speed edit; warmth / emotion stay hidden and never travel.
     const calm = stored({ engine: "openai", sampleStyle: "calm" });
     const tv = viewOf(calm, "openai", "tenant");
     const td = editDraftScale(tv, draftFromView(tv, ""), "speed", 4);
-    assert.deepEqual(saveBody(tv, td)!.profile.style, { speed: 4 });
+    assert.deepEqual(saveBody(tv, td)!.profile, { style: { speed: 4 } });
     const base = draftFromView(tv, "");
     assert.equal(editDraftScale(tv, base, "warmth", 4), base, "a hidden warmth edit is refused (the draft is unchanged)");
   });
@@ -523,6 +532,19 @@ async function main() {
       assert.ok(text(failedGet.html.fr).includes("L'enregistrement n'a pas abouti. Réessayez dans un instant."));
     });
   }
+  await test("409 unreadable with its view: the view in place, the draft reset, « failed », no GET", async () => {
+    const r = await run({ status: 409, body: { error: "unreadable", view: savedView, detail: RAW } });
+    assert.equal(r.calls.get, 0);
+    assert.equal(r.next.view, savedView);
+    assert.equal(draftDirty(r.next.view, r.next.draft), false, "the draft is reset");
+    assert.ok(text(r.html.fr).includes("L'enregistrement n'a pas abouti. Réessayez dans un instant."));
+    assert.ok(text(r.html.en).includes("Saving didn't go through. Try again in a moment."));
+    assert.ok(!r.html.fr.includes(RAW));
+    const noView = await run({ status: 409, body: { error: "unreadable" } }, { status: 200, body: savedView });
+    assert.equal(noView.calls.get, 1, "without a view: ONE GET");
+    assert.equal(noView.next.view, savedView);
+  });
+
   await test("409 unknown code without a view → failed, no GET", async () => {
     const r = await run({ status: 409, body: { error: "connector_off" } });
     assert.equal(r.calls.get, 0);

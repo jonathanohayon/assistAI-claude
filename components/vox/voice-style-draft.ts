@@ -84,15 +84,9 @@ export function editDraftScale(view: BrowserVoiceView, draft: VoiceStyleDraft, k
 }
 
 /**
- * The profile the block sends (and the mic test will send): the browser's
- * tenant keys voiceId, style, language { preferred }; never the engine nor
- * the model (omitted = the stored ones are kept; the pair travels as the
- * view's opaque engineTag).
- *   - voiceId: the stored one, unless the picker changed: then the picked
- *     catalogue id (the server resolves it, as the connector PATCH does);
- *   - style: one stop per VISIBLE scale (a stop equal to what the scale
- *     showed is no edit on the server); a hidden key is never sent;
- *   - language: only when a language row exists.
+ * The whole profile the draft shows (the mic test's, later): the browser's
+ * tenant keys voiceId, style (visible scales), language { preferred }; never
+ * the engine nor the model (they travel as the view's opaque engineTag).
  */
 export function draftProfile(view: BrowserVoiceView, draft: VoiceStyleDraft): BrowserVoiceProfile | null {
   const p = view.profile;
@@ -107,16 +101,38 @@ export function draftProfile(view: BrowserVoiceView, draft: VoiceStyleDraft): Br
   return out;
 }
 
-/** The PATCH body: EXACTLY { profile, engineTag, ifMatch }. */
-export type VoiceSaveBody = { profile: BrowserVoiceProfile; engineTag: BrowserVoiceView["engineTag"]; ifMatch: string };
+/** The PATCH profile: only the keys the customer EDITED (an omitted key keeps the stored value). */
+export type VoiceEditProfile = Partial<BrowserVoiceProfile>;
 
-export function saveBody(view: BrowserVoiceView, draft: VoiceStyleDraft): VoiceSaveBody | null {
-  const profile = draftProfile(view, draft);
-  return profile ? { profile, engineTag: view.engineTag, ifMatch: view.ifMatch } : null;
+/**
+ * What the customer EDITED in this draft, and nothing else:
+ *   - voiceId: only when another voice was picked, and then the picked
+ *     CATALOGUE id from the offered list (never the stored voice name);
+ *   - style: only the visible scales whose stop moved (a hidden key never);
+ *   - language: only when the language row exists and the choice changed.
+ */
+export function editedProfile(view: BrowserVoiceView, draft: VoiceStyleDraft): VoiceEditProfile | null {
+  if (!view.profile) return null;
+  const out: VoiceEditProfile = {};
+  if (draft.pick && draft.pick !== draft.savedPick) out.voiceId = draft.pick;
+  const saved = new Map(view.display.controls.map((c) => [c.key, c.stop]));
+  const style: NonNullable<BrowserVoiceProfile["style"]> = {};
+  for (const s of draft.scales) if (saved.has(s.key) && saved.get(s.key) !== s.stop) style[s.key] = s.stop as StyleStop;
+  if (Object.keys(style).length) out.style = style;
+  if (view.display.languages.length && draft.language && draft.language !== effectiveLanguage(view)) out.language = { preferred: draft.language };
+  return out;
 }
 
-/** The draft differs from the saved view (drives « Modifications non enregistrées » and the leave warning). */
+/** The PATCH body: EXACTLY { profile, engineTag, ifMatch }, the profile holding the edited keys only. */
+export type VoiceSaveBody = { profile: VoiceEditProfile; engineTag: BrowserVoiceView["engineTag"]; ifMatch: string };
+
+/** null = nothing to send (no profile, or nothing edited). */
+export function saveBody(view: BrowserVoiceView, draft: VoiceStyleDraft): VoiceSaveBody | null {
+  const profile = editedProfile(view, draft);
+  return profile && Object.keys(profile).length ? { profile, engineTag: view.engineTag, ifMatch: view.ifMatch } : null;
+}
+
+/** Something was edited (drives the save button, « Modifications non enregistrées » and the leave warning). */
 export function draftDirty(view: BrowserVoiceView, draft: VoiceStyleDraft): boolean {
-  const saved = draftFromView(view, draft.savedPick);
-  return JSON.stringify(draftProfile(view, draft)) !== JSON.stringify(draftProfile(view, saved));
+  return saveBody(view, draft) !== null;
 }

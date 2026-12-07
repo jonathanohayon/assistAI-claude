@@ -5,7 +5,7 @@
 // The ONE route (tamaraVlad's): `/api/vox/connectors/${id}/voice`
 //   PATCH { profile, engineTag, ifMatch } → 200 a NEW view (toBrowserView's shape: no engine, no model)
 //     400 { error: "invalid_body" | "invalid_profile" } · 401 · 403 (verified-e-mail gate)
-//     404 (empty) · 409 { error, view } (engine_changed | stale | engine_unresolved;
+//     404 (empty) · 409 { error, view } (engine_changed | stale | engine_unresolved | unreadable;
 //     `view` = the saved state) · 429 { error: "rate_limited" } · 503 { error: "unavailable" }
 //   GET → 200 the view (the 409 fallback when its `view` is missing or malformed).
 // Nothing is written on a non-200. A raw body never reaches the screen: every
@@ -90,7 +90,8 @@ export type VoiceSaveOutcome =
   /** A refused save: its sentence, and (409) the SAVED view to render in place, or null. */
   | { kind: "refused"; sentence: VoiceStyleSentence; view: BrowserVoiceView | null };
 
-const KNOWN_409: Record<string, VoiceStyleError> = { stale: "stale", engine_changed: "changed", engine_unresolved: "changed" };
+// unreadable: the stored voice can't be read; the saved view is shown with the plain « failed » sentence.
+const KNOWN_409: Record<string, VoiceStyleError> = { stale: "stale", engine_changed: "changed", engine_unresolved: "changed", unreadable: "failed" };
 
 const err = (key: VoiceStyleError): VoiceStyleSentence => ({ kind: "error", key });
 
