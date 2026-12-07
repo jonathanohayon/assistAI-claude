@@ -75,19 +75,19 @@ const RECEPTION: Record<Locale, Header> = {
   fr: {
     badge: "Essai gratuit, sans carte bancaire",
     title: "Créez votre agent vocal",
-    subtitle: "Opérationnel en 2 minutes. Sans engagement, sans carte bancaire.",
+    subtitle: "Opérationnel en quelques minutes. Sans engagement, sans carte bancaire.",
     trial: `${days} jours d'essai gratuit ou ${minutes} minutes d'appels, au premier des deux atteint.`,
   },
   en: {
     badge: "Free trial, no credit card",
     title: "Create your voice agent",
-    subtitle: "Up and running in 2 minutes. No commitment, no credit card.",
+    subtitle: "Up and running in a few minutes. No commitment, no credit card.",
     trial: `Free trial: ${days} days or ${minutes} call minutes, whichever comes first.`,
   },
   he: {
     badge: "ניסיון חינם, ללא כרטיס אשראי",
     title: "צרו את הסוכן הקולי שלכם",
-    subtitle: "מוכן תוך 2 דקות. ללא התחייבות, ללא כרטיס אשראי.",
+    subtitle: "מוכן תוך כמה דקות. ללא התחייבות, ללא כרטיס אשראי.",
     trial: `ניסיון חינם: ${days} ימים או ${minutes} דקות שיחה, המוקדם מביניהם.`,
   },
 };

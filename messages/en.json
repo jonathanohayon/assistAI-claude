@@ -421,7 +421,7 @@
     "subtitle": "No credit card. No commitment. Pick the personality, test the voice from the dashboard, and switch your number when you're ready.",
     "ctaPrimary": "Start free",
     "ctaSecondary": "Try the voice",
-    "footer": "GDPR compliant · Hosted in Europe · Encrypted in transit"
+    "footer": "Hosted in Europe · Encrypted in transit"
   },
   "FAQ": {
     "kicker": "Frequently asked",
@@ -449,7 +449,7 @@
     },
     "q6": {
       "question": "Is my data secure?",
-      "answer": "Yes. Tamara is GDPR compliant, hosts all data in Europe (Netherlands), encrypts connections (HTTPS), and never stores raw voice recordings. Transcripts are kept for audit but accessible only to you."
+      "answer": "Yes. Tamara hosts all data in Europe (Netherlands), encrypts connections (HTTPS), and never stores raw voice recordings. Transcripts are kept and accessible from your account."
     },
     "q7": {
       "question": "Can I cancel?",
@@ -518,7 +518,7 @@
     "comparePlans": "Compare plans",
     "trialBadge": "Free trial, no credit card",
     "title": "Create your voice agent",
-    "subtitle": "Up and running in 2 minutes. No commitment, no credit card.",
+    "subtitle": "Up and running in a few minutes. No commitment, no credit card.",
     "accountBadge": "Free account, no credit card",
     "connectTitle": "Give your agents a voice and a number",
     "connectSubtitleUsable": "Plug in the AI agents you already have: they answer the phone with a Tamara voice and number. No credit card.",
@@ -629,7 +629,7 @@
     "popularBadge": "★ Popular",
     "changeButton": "Change",
     "sectionHeader": "Onboarding",
-    "title": "Activate your agent in 2 minutes.",
+    "title": "Activate your agent in a few minutes.",
     "subtitle": "Share a few details, pick a number, and call your agent live.",
     "stepActivityHeader": "Step 1 · your business",
     "companyNameLabel": "Your company name",

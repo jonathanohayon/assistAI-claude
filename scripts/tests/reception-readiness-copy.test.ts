@@ -67,9 +67,13 @@ const FOUR: Record<Locale, string[]> = {
 const REMOVED_CLAIMS = [
   /SOC ?2/i, /\bHDS\b/, /Francfort/i, /\bFrankfurt\b/i, /פרנקפורט/, /Aucune donnée USA/i, /No US data/i, /לארה״ב/,
   /TLS ?1\.3/i, /Hébergeur santé/i, /health host/i, /מארח רפואי/, /Audit indépendant/i, /Independent audit/i, /ביקורת בלתי תלויה/,
+  // VP 07/12: no compliance claim (« conforme RGPD »), and no false present fact about data access.
+  /conforme RGPD/i, /GDPR[- ]compliant/i, /תואמ(?:ת)? GDPR/, /accessibles? uniquement à vous/i, /accessible only to you/i, /נגישים רק לך/,
+  // VP 07/12: no setup-time figure anywhere in reception's copy (not only the landing).
+  /en 2 minutes/i, /in 2 minutes/i, /תוך 2 דקות/,
 ];
 // The probe catches each removed line.
-for (const s of ["SOC 2 en cours", "Compatible HDS", "Paris + Francfort", "Aucune donnée USA", "Chiffrement TLS 1.3", "SOC 2 בתהליך", "פריז + פרנקפורט"]) {
+for (const s of ["SOC 2 en cours", "Compatible HDS", "Paris + Francfort", "Aucune donnée USA", "Chiffrement TLS 1.3", "SOC 2 בתהליך", "פריז + פרנקפורט", "Tamara est conforme RGPD", "Tamara is GDPR compliant", "Conforme RGPD · Hébergé", "accessibles uniquement à vous", "Opérationnel en 2 minutes", "Activate your agent in 2 minutes", "מוכן תוך 2 דקות"]) {
   assert.ok(REMOVED_CLAIMS.some((re) => re.test(s)), `probe catches "${s}"`);
 }
 
@@ -110,7 +114,16 @@ for (const file of sources(join(ROOT, "components/marketing"))) {
   }
 }
 assert.ok(scanned > 20, `marketing sources scanned (${scanned})`);
-console.log("ok: A1 trust strip = four present facts; no SOC 2 / HDS / TLS 1.3 / Francfort");
+// The new sentences (VP 07/12): the FAQ opens on facts, the sign-up / onboarding lines say « en quelques minutes ».
+{
+  const fr = messages("fr");
+  assert.equal(fr.Signup.subtitle, "Opérationnel en quelques minutes. Sans engagement, sans carte bancaire.");
+  const faq = strings(fr);
+  assert.ok(faq.includes("Oui. Tamara héberge toutes les données en Europe (Pays-Bas), chiffre les échanges (HTTPS)"), "fr FAQ: opens on the facts");
+  assert.ok(faq.includes("Les transcriptions sont conservées et accessibles depuis votre espace."), "fr FAQ: the true access sentence");
+  assert.ok(faq.includes("Activez votre agent en quelques minutes."), "fr onboarding: « en quelques minutes »");
+}
+console.log("ok: A1 trust strip = four present facts; no SOC 2 / HDS / TLS 1.3 / Francfort / conforme RGPD / 2 minutes");
 
 // ── A3. No setup-time figure ────────────────────────────────────────────────
 const FEW: Record<Locale, string> = { fr: "en quelques minutes", en: "in a few minutes", he: "תוך כמה דקות" };
