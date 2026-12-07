@@ -112,7 +112,7 @@ for (const no of [
 // exact specifiers each imports. Any other importer, or a new specifier, fails.
 const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // The « Voix et style » read (unmounted): the v2 reader + ui-core.
-  "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/ui-core", "tamara-voice/ui-core/voice-style"],
+  "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
 };
 
 const SPEC_RE =

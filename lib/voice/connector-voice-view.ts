@@ -27,8 +27,8 @@
 import { createHash } from "node:crypto";
 
 import { CALL_LANGUAGES, parseVoiceV2, type CallLanguage, type VoiceStyleStops } from "tamara-voice";
-import type { OpenedStyles } from "tamara-voice/ui-core";
-import { callLanguages, scaleState, styleControls, type StyleKey, type StyleViewer, type VoiceLanguageCatalogue } from "tamara-voice/ui-core/voice-style";
+// OpenedStyles is exported by ui-core/voice-style only (0.4.1's "tamara-voice/ui-core" index exports the mic).
+import { callLanguages, scaleState, styleControls, type OpenedStyles, type StyleKey, type StyleViewer, type VoiceLanguageCatalogue } from "tamara-voice/ui-core/voice-style";
 
 import { accountConfig, connectorServedVoice, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
 import { engineLanguagesFor, type EngineLanguages } from "@/lib/engine-languages";
