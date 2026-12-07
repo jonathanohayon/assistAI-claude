@@ -149,6 +149,48 @@ async function main() {
   assert.equal(fwd.d, null, "a test never runs the forwarding check");
   console.log("ok: calls/end isTest → one marked row (empty transcript/summary), one test event, no forwarding check, no network");
 
+  // ── 1b. isTest only through the internal secret ──────────────────────
+  // calls/end is gated by requireInternalSecret (x-internal-secret header):
+  // a tenant session, no secret or a wrong secret → 401, no calls row, no
+  // event of any account. The only write is the PRE-EXISTING
+  // calls_end_forbidden warn event (no user id, nothing from the body).
+  await exec(sql`DELETE FROM calls`);
+  await exec(sql`DELETE FROM events`);
+  const refusedPost = async (headers: Record<string, string>, body: Record<string, unknown>) =>
+    endRoute.POST(
+      new NextRequest("http://localhost/api/calls/end", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      }),
+    );
+  let refusals = 0;
+  for (const [label, session, headers] of [
+    ["tenant session, no secret", { user: { id: END } }, {}],
+    ["no session, no secret", null, {}],
+    ["wrong secret", null, { "x-internal-secret": "wrong-secret" }],
+    ["tenant session + wrong secret", { user: { id: END } }, { "x-internal-secret": "test-internal-secret-x" }],
+  ] as const) {
+    for (const flag of [{ isTest: true }, {}]) {
+      g.__campgateSession = session;
+      const res = await refusedPost(headers, { ...baseBody, userId: END, ...flag });
+      refusals++;
+      assert.equal(res.status, 401, `${label} ${JSON.stringify(flag)}: refused`);
+      assert.deepEqual(await res.json(), { error: "unauthorized" });
+      const [n] = rows<{ n: number }>(await exec(sql`SELECT count(*)::int AS n FROM calls`));
+      assert.equal(n.n, 0, `${label} ${JSON.stringify(flag)}: no calls row`);
+      const evs = rows<{ event: string; user_id: string | null; metadata: unknown }>(await exec(sql`SELECT event, user_id, metadata FROM events`));
+      assert.deepEqual(
+        evs.map((e) => [e.event, e.user_id, e.metadata]),
+        Array.from({ length: refusals }, () => ["calls_end_forbidden", null, null]),
+        `${label} ${JSON.stringify(flag)}: no event but the pre-existing forbidden warning (no user, no body data): ${JSON.stringify(evs)}`,
+      );
+    }
+  }
+  g.__campgateSession = null;
+  await exec(sql`DELETE FROM events`);
+  console.log(`ok: calls/end refuses a tenant session / no secret / a wrong secret (${refusals} posts, with and without isTest): 401, no row, no account event`);
+
   // ── 2. absent / false / non-boolean = the real path, byte-identical ───
   await exec(sql`DELETE FROM calls WHERE user_id = ${END}`);
   await exec(sql`DELETE FROM events WHERE user_id = ${END}`);
