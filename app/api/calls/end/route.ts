@@ -9,7 +9,7 @@ import { sendOwnerRecapWhatsApp, toRecapLocale } from "@/lib/owner-recap-whatsap
 import { ownerWhatsAppRecapOn } from "@/lib/owner-recap-gates";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
-import { callInsertValues, parseCallEndBody } from "@/lib/call-end-body";
+import { callInsertValues, parseCallEndBody, testCallInsertValues } from "@/lib/call-end-body";
 import { attributionFromToken } from "@/lib/connectors/call-attribution";
 import { db } from "@/lib/db";
 import { calls, events } from "@/lib/db/schema";
@@ -120,6 +120,29 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ error: "no tenant" }, { status: 500 });
   }
+  // A TEST session (body `isTest: true`, lib/calls/is-test.ts): only the
+  // marked row (its minutes and cost count), then return. Skipped for a test:
+  // the forwarding setup check, the call_received event, the client WhatsApp
+  // confirm, the summary (no LLM call), the call type, the owner WhatsApp
+  // recap and its delivery check, the owner e-mail recap, the Google Sheets
+  // "Appels" row, the turn-metrics mismatch event. No transcript is written.
+  // Absent / false = the real call path below, unchanged.
+  if (parsed.isTest) {
+    const testAttribution = await attributionFromToken(parsed.connectorRoute, tenant.user.id);
+    const [testRow] = await db
+      .insert(calls)
+      .values({ ...testCallInsertValues(parsed, tenant.user.id, callId), ...testAttribution })
+      .returning({ id: calls.id });
+    await logEvent({
+      source: "agent",
+      event: "test_session_recorded",
+      message: `Test session recorded (${durationSeconds}s), not a call`,
+      userId: tenant.user.id,
+      metadata: { callId: testRow.id, durationSeconds },
+    });
+    return NextResponse.json({ ok: true, callId: testRow.id, test: true });
+  }
+
   // Forwarding setup check, fallback path (call start may have caught it
   // already). Phone calls only: not the web LiveTest, not WhatsApp calls.
   if (!userId && channel !== "whatsapp") {

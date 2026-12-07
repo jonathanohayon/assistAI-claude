@@ -23,6 +23,7 @@
 import { sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { REAL_CALL_SQL } from "@/lib/calls/is-test";
 import type { CallDetailResponse, CallListResponse, CallOutcome } from "@/lib/calls/contract";
 import { readStoredTurnMetrics, responseSummaryFor, responseTimesFor } from "@/lib/calls/turn-metrics";
 import {
@@ -49,10 +50,15 @@ const NON_INBOUND_KINDS = sql`('web', 'campaign', 'outbound_test', 'call_me')`;
 const callHash = (alias: string) =>
   sql.raw(`left(encode(sha256(convert_to(${alias}.call_id, 'UTF8')), 'hex'), 16)`);
 
-/** SQL predicate: the call row `c` is an inbound call (see header). */
+/**
+ * SQL predicate: the call row `c` is an inbound call (see header), and a
+ * real one: a test session (calls.is_test, lib/calls/is-test.ts) is never
+ * listed, counted in the figures, nor served as a detail.
+ */
 export function inboundPredicate(): SQL {
   return sql`(
-    c.call_id !~ ${OUTBOUND_ROOM_RE}
+    ${REAL_CALL_SQL}
+    AND c.call_id !~ ${OUTBOUND_ROOM_RE}
     AND NOT (c.call_id <> '' AND EXISTS (
       SELECT 1 FROM events e
       WHERE e.user_id = c.user_id AND e.event = 'call_started'
