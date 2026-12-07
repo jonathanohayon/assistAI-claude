@@ -38,6 +38,7 @@ export function ReceptionPreview() {
           voice={PREVIEW_VOICE}
           currentLangLabel={langLabel}
           adminView
+          supportUrl={null}
         />
         <aside className="mb-8">
           <LiveTestPreview />
