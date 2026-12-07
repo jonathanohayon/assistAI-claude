@@ -1,7 +1,8 @@
 // V11: the three legal pages (footer). Each renders its text from the ONE
 // content file (content/vox-legal.ts) and is EMPTY-STATE SAFE: a text not
-// supplied yet (null, or nothing but blank paragraphs) shows only the
-// placeholder sentence. Plain text only. The placeholder is noindex always;
+// supplied yet (null: a publisher field it needs is unset in
+// lib/vox-legal-config.ts; or nothing but blank paragraphs) shows only the
+// placeholder sentence. Plain text only (headings, paragraphs, lists). The placeholder is noindex always;
 // a real text follows SITE_INDEXABLE (voxLegalMetadata).
 import type { Metadata } from "next";
 
@@ -18,8 +19,12 @@ export function voxLegalText(content: VoxLegalContent, page: VoxLegalPage, local
   const text = content[page][locale];
   if (!text) return null;
   const sections = text.sections
-    .map((s) => ({ heading: s.heading?.trim() || undefined, paragraphs: s.paragraphs.map((p) => p.trim()).filter(Boolean) }))
-    .filter((s) => s.paragraphs.length > 0);
+    .map((s) => ({
+      heading: s.heading?.trim() || undefined,
+      paragraphs: s.paragraphs.map((p) => p.trim()).filter(Boolean),
+      items: (s.items ?? []).filter((i) => (i.lead + i.text).trim()),
+    }))
+    .filter((s) => s.paragraphs.length > 0 || s.items.length > 0);
   return sections.length ? { sections } : null;
 }
 
@@ -40,6 +45,16 @@ export function LegalContent({ locale, page, content = VOX_LEGAL }: { locale: Vo
                     {p}
                   </p>
                 ))}
+                {s.items?.length ? (
+                  <ul className="vx:m-0 vx:mt-4 vx:first:mt-0 vx:ps-6 vx:list-disc">
+                    {s.items.map((item, j) => (
+                      <li key={j} className="vx:mt-2 vx:first:mt-0">
+                        <em>{item.lead}</em>
+                        {item.text}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </section>
             ))
           ) : (

@@ -3,7 +3,7 @@
 // green while the texts are being drafted); `npm run gate:vox` runs them and
 // FAILS LOUDLY while any is pending. scripts/tests/vox-legal.test.ts proves
 // each gate on mutants and prints the pending items without failing.
-import { VOX_LEGAL, VOX_LEGAL_PAGES, type VoxLegalContent } from "../../content/vox-legal";
+import { VOX_LEGAL, VOX_LEGAL_PAGES, voxLegalStrings, type VoxLegalContent } from "../../content/vox-legal";
 import en from "../../messages/vox/en.json";
 import fr from "../../messages/vox/fr.json";
 import { voxSupportEmail } from "../../lib/vox-support-email";
@@ -28,8 +28,8 @@ export function voxLegalGate(content: VoxLegalContent = VOX_LEGAL, placeholders:
         out.push(`${where}: placeholder, no text supplied`);
         continue;
       }
-      const all = text.sections.flatMap((s) => [s.heading ?? "", ...s.paragraphs]).map((x) => x.trim());
-      if (!text.sections.some((s) => s.paragraphs.some((p) => p.trim()))) out.push(`${where}: empty text`);
+      const all = voxLegalStrings(text).map((x) => x.trim());
+      if (!text.sections.some((s) => s.paragraphs.some((p) => p.trim()) || (s.items ?? []).some((i) => i.text.trim()))) out.push(`${where}: empty text`);
       for (const x of all) {
         if (DRAFT_MARKERS.test(x)) out.push(`${where}: draft marker in "${x.slice(0, 60)}"`);
         else if (placeholders.includes(x)) out.push(`${where}: the placeholder sentence`);
