@@ -2,7 +2,9 @@
 // over an injected fetch so the unit suite drives every branch
 // (scripts/tests/vox-voice-style-block.test.ts).
 //
-// The route, one per viewer (tamaraVlad's; same bodies, same answers):
+// The route, one per viewer (app/api/vox/connectors/[id]/voice/route.ts and
+// app/api/admin/users/[userId]/connectors/[id]/voice/route.ts; contract:
+// lib/voice/connector-voice-save.ts; same bodies, same answers):
 //   a tenant: `/api/vox/connectors/${id}/voice`;
 //   an admin viewing the account's agent (its ADMIN TWIN): `/api/admin/users/${userId}/connectors/${id}/voice`.
 //   PATCH { profile, engineTag, ifMatch } → 200 a NEW view (toBrowserView's shape: no engine, no model)
