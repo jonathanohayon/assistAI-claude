@@ -3886,6 +3886,12 @@
     gap: var(--vx-space-2);
     max-width: 34rem;
   }
+  .vx-acct-voice__titlehint {
+    display: block;
+    margin-top: var(--vx-space-1);
+    font-weight: var(--vx-weight-regular);
+    color: var(--vx-on-surface-muted);
+  }
   .vx-acct-voice__intest {
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-caption);

@@ -1152,6 +1152,7 @@
       "voiceStyle": {
         "title": "Voice and style",
         "voice": "Voice",
+        "voiceHint": "“Listen” plays the voice on its own.",
         "speed": "Pace",
         "speedLow": "steady",
         "speedHigh": "brisk",
@@ -1165,7 +1166,7 @@
         "stop": "{label}: {n} of {total}",
         "stopDefault": "{label}: default",
         "inTest": "in test",
-        "inTestHint": "Visible to admins only, not offered to customers yet.",
+        "inTestHint": "in test: visible to admins only, not offered to customers yet",
         "languageLabel": "Call language",
         "languages": {
           "fr": "French",

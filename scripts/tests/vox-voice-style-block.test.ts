@@ -16,6 +16,10 @@
 //   - the buttons « Enregistrer la voix » / « Enregistrer les réglages »,
 //     each panel's own unsaved marker, the browser's own leave warning when
 //     EITHER panel is dirty and only then;
+//   - « Écouter »: the samples chosen on the server (resolved engine, each
+//     offered language, URLs only, no supplier word), the selected language's
+//     URL, one at a time, a second click stops; the catalogue numbers kept;
+//     the « en test » line once under the panel title;
 //   - the page: viewer admin / tenant, one voice picker, a switched-off agent
 //     saves like any other.
 // Mock data only (example ids), no DB, no network.
@@ -39,7 +43,10 @@ import type { VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, VOX_VOICE_SAVE_PATH, voiceStyleIO, type VoiceAnswer, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales } from "../../components/vox/voice-style-draft";
-import { initialPick, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { initialPick, listenUrl, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { createSamplePlayer } from "../../components/vox/sample-player";
+import { connectorVoiceSamples, type VoiceSampleUrls } from "../../lib/voice/connector-voice-samples";
+import { defaultEngineLanguages } from "../../lib/engine-languages";
 import { mountLeaveWarning } from "../../components/vox/leave-warning";
 import { PATTERN as INTERNAL_WORDS } from "../tenant-bundle-match.mjs";
 import type { VoxVoiceChoice } from "../../components/vox/voices";
@@ -102,10 +109,10 @@ const OPENAI_CHOICE: VoxVoiceChoice = {
 };
 
 const stateOf = (view: ConnectorVoiceView, choice: VoxVoiceChoice | null = OPENAI_CHOICE): VoiceStyleState => ({ view, draft: draftFromView(view, initialPick(choice)), status: null });
-const render = (locale: VoxLocale, state: VoiceStyleState, o: { choice?: VoxVoiceChoice | null; write?: boolean } = {}) =>
+const render = (locale: VoxLocale, state: VoiceStyleState, o: { choice?: VoxVoiceChoice | null; write?: boolean; samples?: VoiceSampleUrls; playing?: string | null } = {}) =>
   wrap(
     locale,
-    h(VoiceStyleBlockView, { state, voiceChoice: o.choice === undefined ? OPENAI_CHOICE : o.choice, write: o.write ?? true, busy: false, onDraft() {}, onSave() {} }),
+    h(VoiceStyleBlockView, { state, voiceChoice: o.choice === undefined ? OPENAI_CHOICE : o.choice, samples: o.samples ?? {}, playing: o.playing ?? null, onListen() {}, write: o.write ?? true, busy: false, onDraft() {}, onSave() {} }),
   );
 
 const GROK_STORED = stored({ engine: "xai", style: { warmth: 4 } }); // a warmth stored on a closed engine
@@ -144,10 +151,12 @@ async function main() {
     const v = viewOf(OPENAI_STORED, "openai", "admin");
     assert.deepEqual(v.display.controls.map((c) => [c.key, c.inTest]), [["speed", false], ["warmth", true], ["emotion", true]]);
     const html = render("fr", stateOf(v));
-    assert.equal((html.match(/data-in-test/g) ?? []).length, 2, "two « en test » marks");
-    const hint = "Visible par les administrateurs uniquement, pas encore proposé aux clients.";
-    assert.equal(text(html).split(hint).length - 1, 1, "the hint shows ONCE");
-    assert.ok(text(html).indexOf(hint) < text(html).indexOf("Expressivité"), "under the first « en test » scale (Chaleur)");
+    assert.equal((html.match(/data-in-test="/g) ?? []).length, 2, "two « en test » marks");
+    const hint = `en test${NB}: visible par les administrateurs uniquement, pas encore proposé aux clients`;
+    assert.equal(text(html).split(hint).length - 1, 1, "the line shows ONCE");
+    assert.match(html, /<span class="vx-panel__title"[^>]*>Voix et style<small class="vx-acct-voice__titlehint" data-in-test-hint="true">en test\u202f: visible/, "under the panel title");
+    assert.match(render("en", stateOf(v)), /data-in-test-hint="true">in test: visible to admins only, not offered to customers yet</);
+    assert.ok(!render("fr", stateOf(viewOf(OPENAI_STORED, "openai", "tenant"))).includes("data-in-test-hint"), "a tenant: no line");
     const g = viewOf(GROK_STORED, "xai", "admin");
     assert.deepEqual(g.display.controls.map((c) => c.key), ["warmth", "emotion"], "Grok admin: no speed");
   });
@@ -288,7 +297,7 @@ async function main() {
   });
 
   await test("the browser-side modules import no tamara-voice and name no engine / model / supplier", () => {
-    const CLIENT = ["components/vox/VoiceStyleBlock.tsx", "components/vox/StyleScale.tsx", "components/vox/voice-style-draft.ts", "components/vox/voice-style-client.ts", "components/vox/leave-warning.ts"];
+    const CLIENT = ["components/vox/VoiceStyleBlock.tsx", "components/vox/StyleScale.tsx", "components/vox/voice-style-draft.ts", "components/vox/voice-style-client.ts", "components/vox/leave-warning.ts", "components/vox/sample-player.ts", "components/vox/ListenButton.tsx", "components/vox/VoicePicker.tsx"];
     for (const f of CLIENT) {
       const src = readFileSync(path.join(ROOT, f), "utf8");
       const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
@@ -367,6 +376,80 @@ async function main() {
     const users = ["components/vox", "app/vox-site"].flatMap((d) => (readdirSync(path.join(ROOT, d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => path.join(d, f)));
     const using = users.filter((f) => readFileSync(path.join(ROOT, f), "utf8").includes('"account.agent.save"'));
     assert.deepEqual(using, ["components/vox/AgentEditor.tsx"]);
+  });
+
+  // ── « Écouter » ──
+  const NOW = new Date("2026-12-01T10:00:00Z");
+  const KEYS = [
+    // OpenAI: keyed by the voice NAME; Grok: by our id.
+    { voiceId: "marin", style: "warm" as const, language: "fr" as const, createdAt: NOW },
+    { voiceId: "marin", style: "warm" as const, language: "en" as const, createdAt: NOW },
+    { voiceId: "marin", style: "professional" as const, language: "he" as const, createdAt: NOW },
+    { voiceId: "cedar", style: "warm" as const, language: "fr" as const, createdAt: NOW },
+    { voiceId: "voice-309", style: "warm" as const, language: "fr" as const, createdAt: NOW },
+    { voiceId: "voice-309", style: "warm" as const, language: "he" as const, createdAt: NOW },
+  ];
+  const sdeps = { keys: async () => KEYS, table: async () => defaultEngineLanguages() };
+
+  await test("samples chosen on the server: the resolved engine, each language, style « warm », URLs only, no supplier word", async () => {
+    const o = await connectorVoiceSamples("openai", ["voice-101", "voice-102", "voice-309"], ["fr", "en", "he"], false, sdeps);
+    assert.deepEqual(Object.keys(o).sort(), ["voice-101", "voice-102"], "OpenAI: only OpenAI options (a Grok id never carries an OpenAI sample)");
+    assert.deepEqual(Object.keys(o["voice-101"]!).sort(), ["en", "fr"], "marin: fr + en (the he one is another style)");
+    assert.match(o["voice-101"]!.fr!, /^\/api\/voice\/samples\/marin\/warm\/fr\?v=1\.\d+$/);
+    const g = await connectorVoiceSamples("xai", ["voice-309", "voice-101"], ["fr", "en", "he"], false, sdeps);
+    assert.deepEqual(Object.keys(g), ["voice-309"]);
+    assert.deepEqual(Object.keys(g["voice-309"]!), ["fr"], "Grok he: refused by the engine language table (default xai = fr / en)");
+    assert.deepEqual(await connectorVoiceSamples(null, ["voice-101"], ["fr"], false, sdeps), {}, "no engine → none");
+    assert.deepEqual(await connectorVoiceSamples("openai", ["voice-101"], [], false, sdeps), {}, "no language → none");
+    for (const out of [o, g]) assert.deepEqual([...JSON.stringify(out).matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no internal word in what reaches the browser");
+  });
+
+  await test("« Écouter »: the selected language's URL; no sample → no button; the hint only with a sample", () => {
+    const o = viewOf(OPENAI_STORED, "openai", "tenant");
+    const samples: VoiceSampleUrls = { "voice-101": { fr: "/api/voice/samples/marin/warm/fr?v=1.1", en: "/api/voice/samples/marin/warm/en?v=1.1" } };
+    assert.equal(listenUrl(samples, "voice-101", "en"), "/api/voice/samples/marin/warm/en?v=1.1");
+    assert.equal(listenUrl(samples, "voice-101", "he"), null);
+    assert.equal(listenUrl(samples, "voice-102", "fr"), null);
+    const fr = render("fr", stateOf(o), { samples });
+    assert.equal((fr.match(/data-listen=/g) ?? []).length, 1, "one « Écouter » (voice 1 only)");
+    assert.ok(text(fr).includes(`«${NB}Écouter${NB}» fait entendre la voix seule.`), "the hint");
+    assert.ok(text(render("en", stateOf(o), { samples })).includes("“Listen” plays the voice on its own."));
+    const he = render("fr", { ...stateOf(o), draft: { ...draftFromView(o, "voice-101"), language: "he" } }, { samples });
+    assert.ok(!he.includes("data-listen=") && !text(he).includes("fait entendre"), "no sample in the selected language → no button, no hint");
+    assert.match(render("fr", stateOf(o), { samples, playing: "voice-101" }), /aria-pressed="true"[^>]*data-listen="1" data-playing="true"/, "the playing voice is pressed");
+  });
+
+  await test("the player: one at a time, a second click stops, another voice stops the first", () => {
+    const log: string[] = [];
+    const made: { url: string; paused: boolean; onended: ((ev: Event) => unknown) | null }[] = [];
+    let playing: string | null = null;
+    const player = createSamplePlayer(
+      (url) => {
+        const a = { url, paused: false, onended: null as ((ev: Event) => unknown) | null, play: async () => void log.push(`play ${url}`), pause: () => { a.paused = true; log.push(`pause ${url}`); } };
+        made.push(a);
+        return a;
+      },
+      (k) => (playing = k),
+    );
+    player.toggle("voice-101", "/a");
+    assert.equal(playing, "voice-101");
+    player.toggle("voice-102", "/b");
+    assert.equal(playing, "voice-102");
+    assert.ok(made[0].paused, "the first stopped");
+    player.toggle("voice-102", "/b");
+    assert.equal(playing, null, "a second click stops");
+    assert.ok(made[1].paused);
+    assert.equal(made.length, 2, "the stop click plays nothing");
+    player.toggle("voice-101", "/a");
+    made[2].onended!(new Event("ended"));
+    assert.equal(playing, null, "the end of the sample clears it");
+    assert.deepEqual(log, ["play /a", "pause /a", "play /b", "pause /b", "play /a"]);
+  });
+
+  await test("numbering: the catalogue numbers are kept (one voice, one name across screens)", () => {
+    const html = render("fr", stateOf(viewOf(GROK_STORED, "xai", "tenant"), GROK_CHOICE), { choice: GROK_CHOICE });
+    assert.ok(text(html).includes("Voix 9, féminine") && text(html).includes("Voix 22, masculine"), "not renumbered 1…n");
+    assert.ok(!text(html).includes("Voix 1,"));
   });
 
   // ── Answers ──────────────────────────────────────────────────────────────
@@ -511,6 +594,7 @@ async function main() {
     loadPage: async () => pageOf(c),
     loadVoiceChoice: async () => ({ current: "voice-101", options: [{ id: "voice-101", number: 1, gender: "f", recommended: true }, { id: "voice-102", number: 2, gender: "m", recommended: true }] }),
     loadVoiceView: async (_u, _id, viewer) => (viewers.push(viewer), v),
+    loadVoiceSamples: (engine, ids, langs, isAdmin) => connectorVoiceSamples(engine, ids, langs, isAdmin, sdeps),
     env: { CLIENT_AGENT: "all", CONNECTORS_WRITE: "on" },
   });
 
@@ -523,7 +607,7 @@ async function main() {
       assert.deepEqual(viewers, [admin ? "admin" : "tenant"]);
       assert.ok(html.includes("data-voice-style"), "the block");
       assert.equal((html.match(/class="vx-voices"/g) ?? []).length, 1, "one voice picker on the page");
-      assert.equal((html.match(/data-in-test/g) ?? []).length, admin ? 2 : 0);
+      assert.equal((html.match(/data-in-test="/g) ?? []).length, admin ? 2 : 0);
     }
     // No view → no block, the editor keeps its voice row.
     const c = connector();
@@ -533,6 +617,16 @@ async function main() {
     // A failing read → no block, the page renders.
     const failing = { ...pageDeps(c, false, [], null), loadVoiceView: async () => Promise.reject(new Error("mock read failure")) };
     assert.ok(!wrap("fr", await renderAgentPage("fr", c.id, failing)).includes("data-voice-style"));
+  });
+
+  await test("the agent page: « Écouter » from the server's selection; no internal word in the block's HTML", async () => {
+    const c = connector();
+    const v = viewOf(OPENAI_STORED, "openai", "tenant");
+    const html = wrap("fr", await renderAgentPage("fr", c.id, pageDeps(c, false, [], v)));
+    const block = html.slice(html.indexOf("data-voice-style"));
+    assert.ok(block.includes('data-listen="1"'), "voice 1 has « Écouter » (marin, fr)");
+    assert.ok(block.includes('data-listen="2"'), "voice 2 has « Écouter » (cedar, fr)");
+    assert.deepEqual([...block.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word in the block's HTML");
   });
 
   await test("a switched-off agent: the block saves like any other", async () => {

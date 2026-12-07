@@ -22,6 +22,7 @@ import { connectorsWriteAllowed, connectorsWriteMode } from "@/lib/connectors/wr
 import type { ConnectorDetail, ConnectorsPageView } from "@/lib/connectors/types";
 import type { TrialState } from "@/lib/trial-history";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
+import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
@@ -46,6 +47,8 @@ export type VoxAccountDeps = {
    * Absent, null or a read error → no block (the editor keeps its voice row).
    */
   loadVoiceView?: (userId: string, connectorId: string, viewer: "tenant" | "admin") => Promise<ConnectorVoiceView | null>;
+  /** « Écouter »: the listed voices' sample URLs on `engine`, per call language (lib/voice/connector-voice-samples.ts). Absent / error → none. */
+  loadVoiceSamples?: (engine: ConnectorVoiceView["engine"], optionIds: string[], languages: string[], isAdmin: boolean) => Promise<VoiceSampleUrls>;
   /**
    * The account's trial state, ONE primary-key read of the users row
    * (lib/trial-history.ts trialStateFor):
@@ -70,7 +73,7 @@ export type VoxAccountDeps = {
 
 /** The real dependencies, loaded on first use (tests inject their own). */
 export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
-  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { trialStateFor }, { numberReleasedAtPause }, { loadConnectorVoiceView }] =
+  const [{ auth }, { sessionIsAdmin }, { loadConnectorsPage }, { loadConnectorDetail }, { accountVoiceChoice, connectorVoiceChoice }, { trialStateFor }, { numberReleasedAtPause }, { loadConnectorVoiceView }, { connectorVoiceSamples }] =
     await Promise.all([
       import("@/auth"),
       import("@/lib/api/auth-guards"),
@@ -80,6 +83,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
       import("@/lib/trial-history"),
       import("@/lib/connectors/trial-end-number"),
       import("@/lib/voice/connector-voice-view"),
+      import("@/lib/voice/connector-voice-samples"),
     ]);
   return {
     userId: async () => (await auth())?.user?.id ?? null,
@@ -92,6 +96,7 @@ export async function defaultVoxAccountDeps(): Promise<VoxAccountDeps> {
     },
     // The rollout gate (`opened`) stays the view's default ({}) until its switch lands.
     loadVoiceView: (userId, connectorId, viewer) => loadConnectorVoiceView(userId, connectorId, viewer),
+    loadVoiceSamples: (engine, optionIds, languages, isAdmin) => connectorVoiceSamples(engine, optionIds, languages, isAdmin),
     loadTrialState: trialStateFor,
     loadNumberReleasedAtPause: numberReleasedAtPause,
     loadTimeZone: (userId) => loadVoxDisplayZone(userId),

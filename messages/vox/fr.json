@@ -1152,6 +1152,7 @@
       "voiceStyle": {
         "title": "Voix et style",
         "voice": "Voix",
+        "voiceHint": "« Écouter » fait entendre la voix seule.",
         "speed": "Débit",
         "speedLow": "posé",
         "speedHigh": "rapide",
@@ -1165,7 +1166,7 @@
         "stop": "{label} : {n} sur {total}",
         "stopDefault": "{label} : par défaut",
         "inTest": "en test",
-        "inTestHint": "Visible par les administrateurs uniquement, pas encore proposé aux clients.",
+        "inTestHint": "en test : visible par les administrateurs uniquement, pas encore proposé aux clients",
         "languageLabel": "Langue de l'appel",
         "languages": {
           "fr": "Français",

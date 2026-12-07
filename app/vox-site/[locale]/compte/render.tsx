@@ -132,6 +132,13 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   const voiceChoice = voxVoiceChoiceView(choice);
   // The block owns the voice when it shows (one voice picker per page); otherwise the editor keeps its row.
   const block = voiceView && voiceView.profile ? voiceView : null;
+  // « Écouter »: the listed voices' samples on the resolved engine, per offered call language (URLs only).
+  const samples =
+    block && deps.loadVoiceSamples && voiceChoice
+      ? await deps
+          .loadVoiceSamples(block.engine, voiceChoice.options.map((o) => o.id), block.display.languages.map((l) => l.code), isAdmin)
+          .catch(() => ({}))
+      : {};
   const canWrite = access.write && !(agent.derived && !agent.enabled);
   return (
     <>
@@ -149,7 +156,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={block ? null : voiceChoice}
-          voiceStyle={block ? <VoiceStyleBlock connectorId={agent.id} view={block} voiceChoice={voiceChoice} write={canWrite} /> : undefined}
+          voiceStyle={block ? <VoiceStyleBlock connectorId={agent.id} view={block} voiceChoice={voiceChoice} samples={samples} write={canWrite} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}
         {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}

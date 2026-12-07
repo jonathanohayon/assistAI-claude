@@ -2,7 +2,10 @@
 // « Voix et style » (voice module, mounted on /compte/agents/[id]). Every row
 // comes from the server's view (lib/voice/connector-voice-view.ts
 // loadConnectorVoiceView, passed by the page; a 200 or a 409 replaces it):
-//   - the voice: today's VoicePicker over the server's voiceChoice;
+//   - the voice: today's VoicePicker over the server's voiceChoice, each row's
+//     « Écouter » playing that voice's sample on the resolved engine in the
+//     SELECTED call language (`samples`, chosen on the server: the browser
+//     gets URLs only); one plays at a time, a second click stops it;
 //   - one scale per display.controls entry, in its order; an admin's
 //     « en test » rows say so. NO style heading: an engine without style rows
 //     (Grok on day one) reads as voice + language, nothing empty;
@@ -17,16 +20,18 @@
 //
 // The microphone test mounts here LATER (`micTest`): no slot is drawn and
 // nothing is rendered for it until then.
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import type { ConnectorVoiceView, TenantVoiceProfile } from "@/lib/voice/connector-voice-view";
+import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { Button } from "./Button";
 import { Select } from "./Field";
 import { useLeaveWarning } from "./leave-warning";
-import { ListenButton } from "./ListenButton";
+import { ListenButton, type ListenControl } from "./ListenButton";
 import { Panel, PanelRow } from "./Panel";
+import { createSamplePlayer, type SamplePlayer } from "./sample-player";
 import { StyleScale } from "./StyleScale";
 import { VoicePicker } from "./VoicePicker";
 import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
@@ -39,6 +44,8 @@ export type VoiceStyleBlockProps = {
   view: ConnectorVoiceView;
   /** The voices the picker lists (the server's voiceChoice); null = no voice row. */
   voiceChoice: VoxVoiceChoice | null;
+  /** « Écouter »: per listed voice, per call language, its sample URL (the server's selection). */
+  samples: VoiceSampleUrls;
   /** The session may write (the agent editor's own rule); false = values only, no control. */
   write: boolean;
   /** The I/O (tests inject fakes); default: same-origin fetch. */
@@ -70,13 +77,28 @@ export function initialPick(choice: VoxVoiceChoice | null): string {
   return choice?.current && listed.some((v) => v.id === choice.current) ? choice.current : "";
 }
 
-export function VoiceStyleBlock({ connectorId, view: initialView, voiceChoice, write, io, micTest }: VoiceStyleBlockProps) {
+/** The URL « Écouter » plays for a voice: its sample in the selected call language, else none. */
+export function listenUrl(samples: VoiceSampleUrls, voiceId: string, language: string | null): string | null {
+  return language ? (samples[voiceId]?.[language] ?? null) : null;
+}
+
+export function VoiceStyleBlock({ connectorId, view: initialView, voiceChoice, samples, write, io, micTest }: VoiceStyleBlockProps) {
   const client = useMemo(() => io ?? voiceStyleIO(), [io]);
   const [state, setState] = useState<VoiceStyleState>(() => ({ view: initialView, draft: draftFromView(initialView, initialPick(voiceChoice)), status: null }));
   const [busy, setBusy] = useState(false);
   const dirty = write && draftDirty(state.view, state.draft);
 
   useLeaveWarning(dirty);
+
+  // « Écouter »: one sample at a time; stopped when the language changes or the block goes away.
+  const [playing, setPlaying] = useState<string | null>(null);
+  const player = useRef<SamplePlayer | null>(null);
+  const listen = (key: string, url: string) => {
+    player.current ??= createSamplePlayer((u) => new Audio(u), setPlaying);
+    player.current.toggle(key, url);
+  };
+  useEffect(() => () => player.current?.stop(), []);
+  useEffect(() => player.current?.stop(), [state.draft.language]);
 
   const save = async () => {
     const body = saveBody(state.view, state.draft);
@@ -92,6 +114,9 @@ export function VoiceStyleBlock({ connectorId, view: initialView, voiceChoice, w
     <VoiceStyleBlockView
       state={state}
       voiceChoice={voiceChoice}
+      samples={samples}
+      playing={playing}
+      onListen={listen}
       write={write}
       busy={busy}
       micTest={micTest}
@@ -104,6 +129,10 @@ export function VoiceStyleBlock({ connectorId, view: initialView, voiceChoice, w
 export type VoiceStyleBlockViewProps = {
   state: VoiceStyleState;
   voiceChoice: VoxVoiceChoice | null;
+  samples: VoiceSampleUrls;
+  /** The voice whose sample plays (null = none). */
+  playing: string | null;
+  onListen: (voiceId: string, url: string) => void;
   write: boolean;
   busy: boolean;
   micTest?: VoiceStyleBlockProps["micTest"];
@@ -112,7 +141,7 @@ export type VoiceStyleBlockViewProps = {
 };
 
 /** What the block draws for a state (pure: the suite renders it for each answer). */
-export function VoiceStyleBlockView({ state, voiceChoice, write, busy, micTest, onDraft, onSave }: VoiceStyleBlockViewProps) {
+export function VoiceStyleBlockView({ state, voiceChoice, samples, playing, onListen, write, busy, micTest, onDraft, onSave }: VoiceStyleBlockViewProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   const { view, draft, status } = state;
@@ -127,25 +156,44 @@ export function VoiceStyleBlockView({ state, voiceChoice, write, busy, micTest, 
   const langName = (code: string) => t(`account.voiceStyle.languages.${code}`);
   const voiceLabelId = `${ids}-voice-label`;
   const langId = `${ids}-lang`;
-  // The admin-only hint shows ONCE, under the first « en test » scale.
-  const firstInTest = scales.find((s) => s.inTest)?.key ?? null;
+  // The admin-only line shows ONCE, under the panel title, when a scale is « en test ».
+  const anyInTest = scales.some((s) => s.inTest);
+  const control = (v: { id: string }): ListenControl => ({
+    url: listenUrl(samples, v.id, draft.language),
+    playing: playing === v.id,
+    onListen: (url) => onListen(v.id, url),
+  });
+  const anySample = voices.some((v) => listenUrl(samples, v.id, draft.language)) || (outside ? listenUrl(samples, outside.id, draft.language) !== null : false);
 
   return (
     <div className="vx-acct-voice" data-voice-style>
-      <Panel title={t("account.voiceStyle.title")}>
+      <Panel
+        title={
+          anyInTest ? (
+            <>
+              {t("account.voiceStyle.title")}
+              <small className="vx-acct-voice__titlehint" data-in-test-hint>
+                {t("account.voiceStyle.inTestHint")}
+              </small>
+            </>
+          ) : (
+            t("account.voiceStyle.title")
+          )
+        }
+      >
         {voices.length ? (
-          <PanelRow label={<span id={voiceLabelId}>{t("account.voiceStyle.voice")}</span>}>
+          <PanelRow label={<span id={voiceLabelId}>{t("account.voiceStyle.voice")}</span>} hint={anySample ? t("account.voiceStyle.voiceHint") : undefined}>
             <div className="vx-acct-voice__col">
               {outside ? (
                 <div className="vx-editor__line" data-voice-outside-row>
                   <p className="vx-editor__value" data-voice-outside>
                     {t("account.agent.voiceCurrent", { n: outside.number })}
                   </p>
-                  <ListenButton voice={outside} />
+                  <ListenButton voice={outside} control={control(outside)} />
                 </div>
               ) : null}
               {write ? (
-                <VoicePicker idPrefix={`${ids}-vs`} choice={voiceChoice!} value={draft.pick} onChange={(id) => edit({ ...draft, pick: id })} disabled={busy} labelledBy={voiceLabelId} />
+                <VoicePicker idPrefix={`${ids}-vs`} choice={voiceChoice!} value={draft.pick} onChange={(id) => edit({ ...draft, pick: id })} disabled={busy} labelledBy={voiceLabelId} listen={control} />
               ) : (
                 <span className="vx-editor__value" data-voice-current>
                   {(() => {
@@ -168,7 +216,6 @@ export function VoiceStyleBlockView({ state, voiceChoice, write, busy, micTest, 
                   {s.inTest ? <span className="vx-acct-voice__intest" data-in-test> {t("account.voiceStyle.inTest")}</span> : null}
                 </>
               }
-              hint={s.key === firstInTest ? t("account.voiceStyle.inTestHint") : undefined}
             >
               <StyleScale
                 name={`${ids}-${s.key}`}
