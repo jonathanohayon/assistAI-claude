@@ -37,7 +37,15 @@
 //      unreadable with a fresh view, the row byte-identical, exactly ONE
 //      voice_contract_fallback event per row and reason per UTC day;
 //  13. a voice the screen does not offer (not speakable live, another
-//      engine's) → 400 invalid_profile, nothing written.
+//      engine's) → 400 invalid_profile, nothing written;
+//  14. a stored PRESET (dynamic / calm / professional), the block sending
+//      ONLY the edited key: (a) OpenAI, a tenant's speed with warmth / emotion
+//      closed → the preset dropped, speed written, presetTone kept, no tone
+//      stop; the call keeps the preset's tone words + the new speed factor,
+//      ONE speed form; (b) OpenAI with warmth OPENED: the first warmth edit
+//      writes both tone stops, no presetTone; (c) Gemini / Grok, warmth
+//      opened: a warmth edit keeps presetSpeed, the call keeps the preset's
+//      speed words.
 // Provoked DB states (all in the throwaway database): rows inserted / updated
 // / soft-deleted directly; the style switch flipped open and closed; the
 // account voice changed through the admin route.
@@ -537,6 +545,97 @@ async function main() {
     }
     assert.equal((await patchAs(A, K.own, await fromScreen(A, K.own, { voiceId: [...offered][0] }))).status, 200, "an offered voice saves");
     console.log("ok: 13. a voice the screen does not offer → 400 invalid_profile, nothing written");
+  }
+
+  // ── 14. Presets: only the edited key ─────────────────────────────────
+  {
+    const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+    const { presetSpeedWords, presetToneWords, SPEED_STOP_FACTOR } = await import("tamara-voice/engine");
+    const PRESETS = ["dynamic", "calm", "professional"] as const;
+    const P: Record<Engine, string> = { openai: id(0xa6), gemini: id(0xa7), xai: id(0xa8) };
+    const KP = (e: Engine, preset: number, i: number) => id(0x3000 + ENGINES.indexOf(e) * 256 + preset * 16 + i);
+    const speedSentences = Object.values(STYLE_SENTENCES.speed);
+    type Prof = { speakingStyle: string; pace: string };
+    const callOf = async (phone: string) => {
+      const p = await payload(phone);
+      assert.equal(p.clientAgent?.url, HOOK, "the call routes to the agent");
+      return { speed: (p as unknown as { speed: number }).speed, prof: p.voiceProfile as unknown as Prof, engine: workerSpeaks(p).engine };
+    };
+    const phones = new Map<string, string>();
+    for (const e of ENGINES) {
+      await user(P[e], "vox", e);
+      for (const [pi, preset] of PRESETS.entries()) {
+        for (const i of [1, 2]) {
+          const phone = await connector(KP(e, pi, i), P[e]);
+          await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify({ ...DEFAULT_VOICE, style: preset })}::jsonb WHERE id = ${KP(e, pi, i)}`);
+          phones.set(KP(e, pi, i), phone);
+        }
+      }
+    }
+    const phoneOf = (cid: string) => phones.get(cid)!;
+    assert.deepEqual(await getStyleOpened(), {}, "nothing opened at start");
+
+    // (a) OpenAI, warmth / emotion CLOSED: { style: { speed: 4 } } only.
+    for (const [pi, preset] of PRESETS.entries()) {
+      const cid = KP("openai", pi, 1);
+      const tone = presetToneWords(preset, "openai");
+      const beforeCall = await callOf(phoneOf(cid));
+      assert.ok(beforeCall.prof.speakingStyle.includes(tone), `${preset}: the preset's tone before the save`);
+      const r = await patchAs(P.openai, cid, await fromScreen(P.openai, cid, { style: { speed: 4 } }));
+      assert.equal(r.status, 200, `${preset}: the speed saved`);
+      const st = (await stored(cid))! as Record<string, unknown> & { style?: Record<string, number> };
+      assert.equal(st.sampleStyle, "warm", `${preset}: the preset dropped`);
+      assert.deepEqual(st.style, { speed: 4 }, `${preset}: the speed written, NO warmth / emotion stop`);
+      assert.equal(st.presetTone, preset, `${preset}: the hidden tone kept as presetTone`);
+      assert.equal(st.presetSpeed, undefined, `${preset}: no presetSpeed (OpenAI shows the speed)`);
+      const c = await callOf(phoneOf(cid));
+      assert.ok(c.prof.speakingStyle.includes(tone), `${preset}: the call keeps the preset's tone words\n${c.prof.speakingStyle}`);
+      assert.equal(c.speed, SPEED_STOP_FACTOR[4], `${preset}: the new speed factor alone (× 1, not × the preset's)`);
+      assert.equal(c.prof.pace, "normal", `${preset}: no pace served next to the factor`);
+      assert.ok(!speedSentences.some((x) => c.prof.speakingStyle.includes(x)), `${preset}: no speed sentence on OpenAI (one speed form)`);
+    }
+    console.log("ok: 14a. OpenAI presets, tenant speed only: preset dropped, presetTone kept, the call = tone words + one speed factor");
+
+    // (b) OpenAI with warmth OPENED: the first warmth edit writes both tone stops.
+    await setOpen("openai", "warmth", true);
+    for (const [pi, preset] of PRESETS.entries()) {
+      const cid = KP("openai", pi, 2);
+      const r = await patchAs(P.openai, cid, await fromScreen(P.openai, cid, { style: { warmth: 4 } }));
+      assert.equal(r.status, 200, `${preset}: the warmth saved (opened)`);
+      const st = (await stored(cid))! as Record<string, unknown> & { style?: Record<string, number> };
+      assert.equal(st.sampleStyle, "warm", `${preset}: the preset dropped`);
+      assert.equal(st.style!.warmth, 4, `${preset}: the edited warmth`);
+      assert.equal(typeof st.style!.emotion, "number", `${preset}: BOTH tone stops written (emotion at the preset's shown value)`);
+      assert.equal(st.presetTone, undefined, `${preset}: no presetTone once the tone is edited`);
+      const c = await callOf(phoneOf(cid));
+      assert.ok(c.prof.speakingStyle.includes(STYLE_SENTENCES.warmth[4]), `${preset}: the warmth sentence served`);
+      assert.ok(!c.prof.speakingStyle.includes(presetToneWords(preset, "openai")), `${preset}: the preset's tone words gone`);
+    }
+    await setOpen("openai", "warmth", false);
+    console.log("ok: 14b. OpenAI, warmth opened: the first warmth edit writes both tone stops, presetTone dropped");
+
+    // (c) Gemini / Grok, warmth opened: presetSpeed kept, the preset's speed words served.
+    for (const e of ["gemini", "xai"] as const) {
+      await setOpen(e, "warmth", true);
+      for (const [pi, preset] of PRESETS.entries()) {
+        const cid = KP(e, pi, 1);
+        const words = presetSpeedWords(preset, e);
+        const r = await patchAs(P[e], cid, await fromScreen(P[e], cid, { style: { warmth: 4 } }));
+        assert.equal(r.status, 200, `${e} ${preset}: the warmth saved`);
+        const st = (await stored(cid))! as Record<string, unknown> & { style?: Record<string, number> };
+        assert.equal(st.style!.speed, undefined, `${e} ${preset}: the hidden speed stays absent`);
+        assert.equal(st.style!.warmth, 4);
+        assert.equal(st.presetSpeed, words ? preset : undefined, `${e} ${preset}: presetSpeed kept when the preset has speed words`);
+        const c = await callOf(phoneOf(cid));
+        assert.equal(c.engine, e);
+        if (words) assert.ok(c.prof.speakingStyle.includes(words), `${e} ${preset}: the call keeps the preset's speed words\n${c.prof.speakingStyle}`);
+        assert.ok(!speedSentences.some((x) => c.prof.speakingStyle.includes(x)), `${e} ${preset}: no stop speed sentence next to the preset's words (one speed form)`);
+        assert.ok(c.prof.speakingStyle.includes(STYLE_SENTENCES.warmth[4]), `${e} ${preset}: the warmth sentence`);
+      }
+      await setOpen(e, "warmth", false);
+    }
+    assert.deepEqual(await getStyleOpened(), {}, "everything closed again");
+    console.log("ok: 14c. Gemini / Grok, warmth opened: presetSpeed kept, the call keeps the preset's speed words");
   }
 
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");
