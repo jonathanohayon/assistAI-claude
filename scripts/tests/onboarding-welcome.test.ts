@@ -128,9 +128,10 @@ const welcome = (l: string, p: Partial<WProps> & Pick<WProps, "door">) =>
 // The welcome title, per door × locale: the sign-up "soon" subtitle's first
 // sentence (Signup.<door>SubtitleSoon, #405) after "Bienvenue." [HE] to confirm.
 const WELCOME_TITLES: Record<string, Record<"connect" | "sales", string>> = {
-  fr: { connect: "Bienvenue. Le branchement de vos agents ouvre bientôt.", sales: "Bienvenue. Le centre d'appels ouvre bientôt." },
-  en: { connect: "Welcome. Connecting your agents opens soon.", sales: "Welcome. The call center opens soon." },
-  he: { connect: "ברוכים הבאים. חיבור הסוכנים שלכם ייפתח בקרוב.", sales: "ברוכים הבאים. מוקד השיחות ייפתח בקרוב." },
+  // connect (VP 07/12, vox is live): the product lives on Vox Tamara, <vox> = the link to it.
+  fr: { connect: "Bienvenue. Le branchement de vos agents se fait sur <vox>Vox Tamara</vox>.", sales: "Bienvenue. Le centre d'appels ouvre bientôt." },
+  en: { connect: "Welcome. Connecting your agents happens on <vox>Vox Tamara</vox>.", sales: "Welcome. The call center opens soon." },
+  he: { connect: "ברוכים הבאים. חיבור הסוכנים שלכם נעשה ב-<vox>Vox Tamara</vox>.", sales: "ברוכים הבאים. מוקד השיחות ייפתח בקרוב." },
 };
 for (const l of LOCALES) {
   const s = messages(l).Signup;
@@ -152,7 +153,13 @@ for (const l of LOCALES) {
     const titleKey = door === "connect" ? "welcomeTitleConnect" : "welcomeTitleSales";
     assert.equal(o[titleKey], WELCOME_TITLES[l][door], `${l}/${door}: exact title`);
     assert.doesNotMatch(o[titleKey], /[{}]/, `${l}/${door}: the title interpolates nothing`);
-    assert.ok(html.includes(`>${WELCOME_TITLES[l][door]}</h1>`), `${l}/${door}: the welcome screen shows its door's title`);
+    assert.ok(html.includes(`>${WELCOME_TITLES[l][door].replace(/<\/?vox>/g, "")}</h1>`), `${l}/${door}: the welcome screen shows its door's title (no vox address → the name without a link)`);
+    if (door === "connect") {
+      // With the server's vox origin: the name is a link to Vox Tamara; « bientôt » is gone.
+      const linked = welcome(l, { door, voxHref: "https://vox.example.test" } as never);
+      assert.match(linked, /<a href="https:\/\/vox\.example\.test"[^>]*data-vox-link[^>]*>Vox Tamara<\/a>/, `${l}: the title links to Vox Tamara`);
+      assert.doesNotMatch(o.welcomeTitleConnect, /bientôt|soon|בקרוב/, `${l}: the connect title no longer says « bientôt »`);
+    }
     // A product name passed in (or not) never changes the title.
     assert.equal(welcome(l, { door, productName: "PRODUCT-NAME-MOCK" } as never), html, `${l}/${door}: no DashboardNav in the title`);
     // Notify row present → the sentence.
@@ -201,7 +208,7 @@ for (const l of LOCALES) {
   const dw = read("app/[locale]/onboarding/door-welcome.tsx");
   const page = read("app/[locale]/onboarding/page.tsx");
   assert.doesNotMatch(dw, /productName|DashboardNav|\{ product:/, "door-welcome: no product name in the title");
-  assert.match(dw, /t\(door === "connect" \? "welcomeTitleConnect" : "welcomeTitleSales"\)/, "door-welcome: one title key per door");
+  assert.match(dw, /door === "connect"\s*\? t\.rich\("welcomeTitleConnect"[\s\S]*?: t\("welcomeTitleSales"\)/, "door-welcome: one title key per door");
   assert.doesNotMatch(page, /productName|namespace: "DashboardNav"/, "page: passes no product name to the welcome screen");
 }
 console.log("ok: no trial pill on the welcome screen; chips default to the page language");
