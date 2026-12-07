@@ -303,8 +303,9 @@ async function main() {
     assert.equal(fresh.ledgers[AGENT_REACH_LIMIT.bucket][TENANT].length, 1);
     // The Tester route consumes the same constant (one bucket, one budget).
     const tester = read("app/api/dashboard/connectors/[id]/test/route.ts");
-    assert.match(tester, /consumeRateLimit\(\{ \.\.\.AGENT_REACH_LIMIT, accountId: gate\.actor\.userId \}\)/);
-    assert.match(tester, /\{ error: "rate_limited" \}, \{ status: 429, headers: \{ "Retry-After"/);
+    assert.match(tester, /verdict = await consumeRateLimit\(\{ \.\.\.AGENT_REACH_LIMIT, accountId: gate\.actor\.userId \}\)/);
+    assert.match(tester, /return \{ ok: false, status: 429, body: \{ error: "rate_limited" \} \};/);
+    assert.match(tester, /headers: \{ "Retry-After": String\(retryAfterSec\) \}/);
     assert.equal(VOICE_TEST_LIMITS.agent, AGENT_REACH_LIMIT);
     assert.deepEqual({ perAccount: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, { perAccount: 5, minutes: 10 });
   });

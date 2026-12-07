@@ -253,7 +253,7 @@ async function main() {
   await test("the Tester rate limit is the route's", () => {
     // The route consumes the ONE agent budget (shared with the vox microphone test).
     const src = read("app/api/dashboard/connectors/[id]/test/route.ts");
-    assert.match(src, /consumeRateLimit\(\{ \.\.\.AGENT_REACH_LIMIT, accountId: gate\.actor\.userId \}\)/, "the route's limiter line");
+    assert.match(src, /verdict = await consumeRateLimit\(\{ \.\.\.AGENT_REACH_LIMIT, accountId: gate\.actor\.userId \}\)/, "the route's limiter line");
     assert.deepEqual({ count: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, TEST_RATE_LIMIT);
     // The test signs with the agent's secret (lib/connectors/write.ts testConnector).
     assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang, mode \}\)/);

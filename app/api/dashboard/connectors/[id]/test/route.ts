@@ -24,7 +24,8 @@ interface Ctx {
 //   429 { error: "rate_limited" } + Retry-After: the account's ONE budget for
 //   reaching its own agent (lib/connectors/agent-reach-policy.ts, 5 per
 //   account per 10 min, the shared DB limiter), SHARED with the microphone
-//   test of a "voice" connector (POST /api/vox/mic-session).
+//   test of a "voice" connector (POST /api/vox/mic-session). Counted only
+//   when the agent is about to be called (a refused test is not counted).
 //   503 { error: "unavailable" } when the limiter is down (fails closed).
 export async function POST(req: NextRequest, ctx: Ctx) {
   const gate = await connectorsWriteGate(req);
@@ -35,14 +36,22 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!b || (b.language !== undefined && typeof b.language !== "string")) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
-  let verdict: RateLimitResult;
-  try {
-    verdict = await consumeRateLimit({ ...AGENT_REACH_LIMIT, accountId: gate.actor.userId });
-  } catch {
-    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  // Counted right before the agent is called (testConnector's beforeReach):
+  // a refused test (not found, wrong site) is neither counted nor written.
+  let retryAfterSec: number | null = null;
+  const outcome = await testConnector(gate.actor, id, b.language as string | undefined, async () => {
+    let verdict: RateLimitResult;
+    try {
+      verdict = await consumeRateLimit({ ...AGENT_REACH_LIMIT, accountId: gate.actor.userId });
+    } catch {
+      return { ok: false, status: 503, body: { error: "unavailable" } };
+    }
+    if (verdict.ok) return null;
+    retryAfterSec = verdict.retryAfterSec;
+    return { ok: false, status: 429, body: { error: "rate_limited" } };
+  });
+  if (retryAfterSec !== null) {
+    return NextResponse.json(outcome.body, { status: outcome.status, headers: { "Retry-After": String(retryAfterSec) } });
   }
-  if (!verdict.ok) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(verdict.retryAfterSec) } });
-  }
-  return respond(await testConnector(gate.actor, id, b.language as string | undefined));
+  return respond(outcome);
 }
