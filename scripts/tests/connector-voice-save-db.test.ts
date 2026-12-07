@@ -1,0 +1,369 @@
+// The « Voix et style » SAVE end to end, against a THROWAWAY Postgres: the
+// vox handler with the REAL database deps (lib/voice/connector-voice-deps.ts;
+// only the session is the test's) → the stored connectors.voice_config → the
+// REAL inbound payload (buildInboundConfig, what the worker is served).
+//   1. THE rule: a save changes ONLY what was edited (an unedited control
+//      stays ABSENT); the first save (ifMatch = the NULL constant) creates the
+//      agent's own whole voice from the account's; the 200 = a fresh GET;
+//      a rename / a number change never changes ifMatch;
+//   2. every refusal on real rows, NOTHING written (every connector's
+//      voice_config + updated_at compared): invalid_body (unknown key,
+//      > 4 KB), invalid_profile, 404 (deleted, another account's, a
+//      reception account), 409 engine_changed / stale (two tabs) /
+//      engine_unresolved with { error, view } = a fresh GET, 503 (injected
+//      write throw), 429 on the real DB limiter (31st save);
+//   3. an agent on "auto" on a Grok account: the resolved engine's view (no
+//      speed: refused), a voice save stores no style stop, engine kept "auto";
+//   4. per engine: an ADMIN saves warmth / emotion « en test »; a TENANT with
+//      the same payload is refused while closed, accepted once the REAL
+//      switch (flipStyleOpened) opens that engine × key, same bytes;
+//   5. CLOSE: the stored warmth stop still reaches the call (its sentence in
+//      the served speakingStyle); a tenant saving ANOTHER control keeps the
+//      hidden stop byte-for-byte, and the call still carries it;
+//   6. an ADMIN changes the ACCOUNT voice (PUT /api/admin/configs): the agent
+//      WITH its own voice does not move, the agent WITHOUT one follows;
+//   7. a switched-OFF agent saves (200); switched ON, its next call speaks
+//      the saved voice and language (effectiveLanguage); a deleted one stays 404;
+//   8. a v1 writer over the stored v2 voice: 409 voice_v2_stored, nothing written.
+// Provoked DB states (all in the throwaway database): rows inserted / updated
+// / soft-deleted directly; the style switch flipped open and closed; the
+// account voice changed through the admin route.
+// Plain `npm test` skips it. Run it with:  bash scripts/connector-voice-save-db.sh
+// Only a 127.0.0.1/localhost URL; mock data only (example.com, +1555).
+
+import assert from "node:assert/strict";
+
+import type { WorkerPayload } from "./fixtures/connector-voice-engine/worker-oracle";
+
+const url = process.env.CONNECTOR_VOICE_SAVE_DB_TEST_URL;
+if (!url) {
+  console.log("skip: connector voice save DB part (no CONNECTOR_VOICE_SAVE_DB_TEST_URL — see scripts/connector-voice-save-db.sh)");
+  process.exit(0);
+}
+const host = new URL(url).hostname;
+if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
+if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE)|OPENAI|REALTIME_API_KEY|XAI|EMAIL_FROM|TAMARAVOX|AGENT_WEBHOOK/i.test(k))) {
+  throw new Error("refusing to run with provider env set");
+}
+if (!(globalThis as { __connectorsWriteHooks?: boolean }).__connectorsWriteHooks) throw new Error("module hooks missing: run through scripts/connector-voice-save-db.sh");
+process.env.DATABASE_URL = url;
+process.env.INTERNAL_SECRET = "mock-internal-secret";
+process.env.CLIENT_AGENT = "all";
+// A MOCK sealing key (32 bytes of 0x07), this process only.
+process.env.SECRETS_KEY = Buffer.alloc(32, 7).toString("base64");
+process.env.SECRETS_KEY_ID = "mockvs";
+
+globalThis.fetch = (async (input: string | URL | Request) => {
+  throw new Error(`test: no network (${typeof input === "string" ? input : input instanceof URL ? input.href : input.url})`);
+}) as typeof fetch;
+
+type Engine = "openai" | "gemini" | "xai";
+const ENGINES: Engine[] = ["openai", "gemini", "xai"];
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const ADMIN = id(0xad);
+const A = id(0xa1); // vox, OpenAI (NULL provider)
+const B = id(0xb1); // vox, another account
+const R = id(0xc1); // reception
+const U = id(0xd1); // vox, no agent settings
+const L = id(0xe1); // vox, the limiter's account
+const E: Record<Engine, string> = { openai: id(0xf1), gemini: id(0xf2), xai: id(0xf3) };
+const K = {
+  own: id(0x1001), follow: id(0x1002), off: id(0x1003), del: id(0x1004), b: id(0x1005), r: id(0x1006), u: id(0x1007), l: id(0x1008),
+};
+const KE = (e: Engine, i: 1 | 2 | 3) => id(0x2000 + ENGINES.indexOf(e) * 16 + i);
+const e164 = (n: number) => `+1555${(8000000 + n).toString()}`;
+const HOOK = "https://bot.example.com/hook";
+const g = globalThis as { __campgateSession?: { user: { id: string; email?: string } } | null };
+
+async function main() {
+  const { sql } = await import("drizzle-orm");
+  const { NextRequest } = await import("next/server");
+  const { db } = await import("../../lib/db");
+  const { sealSecret } = await import("../../lib/crypto/secret-box");
+  const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
+  const { choiceEngineDeps } = await import("../../lib/voice/choice-load");
+  const { connectorVoiceDbDeps, voiceAccountSite } = await import("../../lib/voice/connector-voice-deps");
+  const { getConnectorVoice, saveConnectorVoice, voxConnectorVoice, SAVE_LIMIT } = await import("../../lib/voice/connector-voice-save");
+  const { NULL_VOICE_CONFIG_IF_MATCH } = await import("../../lib/voice/connector-voice-view");
+  const { flipStyleOpened, getStyleOpened } = await import("../../lib/voice/style-opened");
+  const { patchConnector } = await import("../../lib/connectors/write");
+  const { STYLE_SENTENCES } = await import("tamara-voice/engine");
+  const { workerSpeaks } = await import("./fixtures/connector-voice-engine/worker-oracle");
+  const adminConfig = await import("../../app/api/admin/configs/[userId]/route");
+  // The decision's fail-open alert is never sent from a test.
+  choiceEngineDeps.alert = async () => true;
+
+  const rows = async <T>(q: ReturnType<typeof sql>) => {
+    const r = (await db.execute(q)) as unknown;
+    return (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as T[];
+  };
+
+  // ── Seed (mock only) ─────────────────────────────────────────────────
+  const tools = JSON.stringify({
+    version: 1,
+    booking: { enabled: true, defaultDurationMinutes: null, minNoticeMinutes: null },
+    contacts: { enabled: true },
+    transfer: { enabled: false, when: "always" },
+    orders: { enabled: false, ask: "" },
+    clientAgent: { enabled: false, url: "", mode: "lead", secret: null },
+  });
+  const sealed = sealSecret("mock-connector-secret");
+  let numbers = 0;
+  const user = async (uid: string, site: string, engine: Engine | null | "none", role = "user") => {
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, display_name, role, subscription_plan, subscription_status, email_verified, site)
+      VALUES (${uid}, ${`${uid.slice(-4)}@voice-save.example.com`}, 'x', 'Mock', ${role}, 'premium', 'active', true, ${site})`);
+    if (engine !== "none")
+      await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, agent_name, voice, primary_language, tools_config, realtime_provider)
+        VALUES (${uid}, 'Mock instructions.', 'Hello, Mock here.', 'Mock', 'marin', 'fr', ${tools}::jsonb, ${engine === "openai" ? null : engine})`);
+  };
+  /** A connector; with a number unless `numberless`. Returns its dialed number. */
+  const connector = async (cid: string, uid: string, o: { enabled?: boolean; deleted?: boolean; numberless?: boolean } = {}) => {
+    let pid: string | null = null;
+    const phone = e164(++numbers);
+    if (!o.numberless) [{ id: pid }] = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${uid}, ${phone}) RETURNING id`);
+    await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, secret, phone_number_id, enabled, voice_config, deleted_at)
+      VALUES (${cid}, ${uid}, 'Mock bot', ${HOOK}, 'voice', ${sealed}, ${pid}, ${o.enabled ?? true}, NULL, ${o.deleted ? sql`now()` : null})`);
+    return phone;
+  };
+  await user(ADMIN, "reception", "openai", "admin");
+  await user(A, "vox", "openai");
+  await user(B, "vox", "openai");
+  await user(R, "reception", "openai");
+  await user(U, "vox", "none");
+  await user(L, "vox", "openai");
+  for (const e of ENGINES) await user(E[e], "vox", e);
+  const phoneOwn = await connector(K.own, A);
+  const phoneFollow = await connector(K.follow, A);
+  const phoneOff = await connector(K.off, A, { enabled: false });
+  await connector(K.del, A, { deleted: true, numberless: true });
+  await connector(K.b, B);
+  await connector(K.r, R);
+  await connector(K.u, U, { numberless: true });
+  await connector(K.l, L);
+  const phoneE: Record<Engine, string> = { openai: "", gemini: "", xai: "" };
+  for (const e of ENGINES) {
+    phoneE[e] = await connector(KE(e, 1), E[e]);
+    await connector(KE(e, 2), E[e]);
+    await connector(KE(e, 3), E[e]);
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────────────
+  let session: string | null = A;
+  const deps = { ...connectorVoiceDbDeps, session: async () => (session ? { userId: session } : null), accountSite: voiceAccountSite };
+  const req = (body: unknown) =>
+    new Request("http://localhost/api/vox/connectors/x/voice", { method: "PATCH", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json" } });
+  type View = { profile: Record<string, unknown> | null; engine: string | null; ifMatch: string; display: { controls: Array<{ key: string; inTest: boolean }> } };
+  const getAs = async (uid: string, cid: string) => {
+    session = uid;
+    const r = await voxConnectorVoice(new Request("http://localhost/x"), "GET", cid, deps);
+    return { status: r.status, body: r.status === 200 ? ((await r.json()) as View) : null };
+  };
+  const view = async (uid: string, cid: string) => {
+    const v = await getAs(uid, cid);
+    assert.equal(v.status, 200, `GET ${cid}`);
+    return v.body!;
+  };
+  const patchAs = async (uid: string, cid: string, body: unknown) => {
+    session = uid;
+    return voxConnectorVoice(req(body), "PATCH", cid, deps);
+  };
+  const adminView = async (uid: string, cid: string) => (await (await getConnectorVoice({ userId: uid, connectorId: cid, viewer: "admin" }, connectorVoiceDbDeps)).json()) as View;
+  const adminPatch = (uid: string, cid: string, body: unknown) => saveConnectorVoice(req(body), { userId: uid, connectorId: cid, viewer: "admin" }, connectorVoiceDbDeps);
+  /** A body built from what the screen shows NOW (the GET). */
+  const fromScreen = async (uid: string, cid: string, profile: unknown, viewer: "tenant" | "admin" = "tenant") => {
+    const v = viewer === "admin" ? await adminView(uid, cid) : await view(uid, cid);
+    return { profile, engine: v.engine, ifMatch: v.ifMatch };
+  };
+  const storedText = async (cid: string) => (await rows<{ v: string | null }>(sql`SELECT voice_config::text AS v FROM connectors WHERE id = ${cid}`))[0].v;
+  const stored = async (cid: string) => {
+    const t = await storedText(cid);
+    return t === null ? null : (JSON.parse(t) as Record<string, unknown> & { style?: Record<string, number> });
+  };
+  const snapshot = async () => JSON.stringify(await rows(sql`SELECT id, voice_config::text AS v, updated_at::text AS u FROM connectors ORDER BY id`));
+  const fx = { ...DRY_INBOUND_EFFECTS, alertAdmins: async () => true, urlCheck: { resolver: async () => [{ address: "93.184.216.34", family: 4 as const }] } };
+  const payload = async (phone: string) => {
+    const res = await buildInboundConfig(new URLSearchParams({ phone }), fx);
+    assert.equal(res.status, 200);
+    return (await res.json()) as WorkerPayload & { clientAgent?: { url: string } | null; primaryLanguage: string; voiceProfile: { speakingStyle: string } };
+  };
+  const setOpen = async (engine: Engine, key: "warmth" | "emotion", open: boolean) => {
+    await flipStyleOpened({ engine, key, open }, ADMIN);
+  };
+
+  // ── 1. THE rule + the first save + ifMatch ─────────────────────────────
+  const v0 = await view(A, K.own);
+  assert.equal(v0.ifMatch, NULL_VOICE_CONFIG_IF_MATCH, "no own voice yet: the NULL constant");
+  assert.equal(v0.engine, "openai");
+  assert.deepEqual(v0.display.controls.map((c) => c.key), ["speed"], "a tenant on OpenAI: speed only (nothing opened)");
+  let res = await patchAs(A, K.own, await fromScreen(A, K.own, { style: { speed: 3 } }));
+  assert.equal(res.status, 200, "the first save");
+  const s1 = (await stored(K.own))!;
+  assert.equal(s1.version, 2, "stored as v2");
+  assert.deepEqual(s1.style, { speed: 3 }, "THE rule: only the edited control is stored; warmth / emotion ABSENT");
+  assert.equal(s1.voiceId, "marin", "the account's voice: the agent's own whole voice");
+  const after1 = (await res.json()) as View;
+  assert.deepEqual(after1, await view(A, K.own), "200 = a fresh GET (the saved state)");
+  // A rename and a number change never change ifMatch: the screen's ifMatch still saves.
+  await db.execute(sql`UPDATE connectors SET name = 'Mock renamed', url = 'https://bot.example.com/other', updated_at = now() WHERE id = ${K.own}`);
+  const [{ id: spare }] = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${A}, ${e164(900)}) RETURNING id`);
+  const [{ id: ownNumber }] = await rows<{ id: string }>(sql`SELECT phone_number_id AS id FROM connectors WHERE id = ${K.own}`);
+  await db.execute(sql`UPDATE connectors SET phone_number_id = ${spare} WHERE id = ${K.own}`);
+  assert.equal((await view(A, K.own)).ifMatch, after1.ifMatch, "rename + number change: ifMatch unchanged");
+  await db.execute(sql`UPDATE connectors SET phone_number_id = ${ownNumber}, url = ${HOOK} WHERE id = ${K.own}`);
+  res = await patchAs(A, K.own, { profile: { voiceId: "cedar" }, engine: "openai", ifMatch: after1.ifMatch });
+  assert.equal(res.status, 200, "the ifMatch read before the rename still saves");
+  const s2 = (await stored(K.own))!;
+  assert.equal(s2.voiceId, "cedar");
+  assert.deepEqual(s2.style, { speed: 3 }, "a voice save leaves the speed as stored, nothing added");
+  console.log("ok: 1. only the edited control stored; first save = the account's + the edit; ifMatch ignores name / number");
+
+  // ── 2. Refusals on real rows: nothing written ──────────────────────────
+  const nothing = async (label: string, r: Response, status: number, error: string | null, before: string) => {
+    assert.equal(r.status, status, `${label}: status`);
+    if (error === null) assert.equal(await r.text(), "", `${label}: empty body`);
+    else {
+      const b = (await r.json()) as { error: string; view?: unknown };
+      assert.equal(b.error, error, `${label}: code`);
+      if (status === 409) assert.deepEqual(b.view, await view(session!, label.startsWith("U:") ? K.u : K.own), `${label}: view = a fresh GET`);
+    }
+    assert.equal(await snapshot(), before, `${label}: NOTHING written`);
+  };
+  let before = await snapshot();
+  const cur = await view(A, K.own);
+  const good = { profile: { style: { speed: 1 } }, engine: "openai", ifMatch: cur.ifMatch };
+  await nothing("unknown key", await patchAs(A, K.own, { ...good, opened: { openai: ["warmth"] } }), 400, "invalid_body", before);
+  await nothing("over 4 KB", await patchAs(A, K.own, { ...good, profile: { voiceId: "x".repeat(5000) } }), 400, "invalid_body", before);
+  await nothing("not JSON", await patchAs(A, K.own, "{nope"), 400, "invalid_body", before);
+  await nothing("warmth while closed", await patchAs(A, K.own, { ...good, profile: { style: { warmth: 4 } } }), 400, "invalid_profile", before);
+  await nothing("an admin key", await patchAs(A, K.own, { ...good, profile: { patience: 1 } }), 400, "invalid_profile", before);
+  await nothing("engine changed", await patchAs(A, K.own, { ...good, engine: "gemini" }), 409, "engine_changed", before);
+  await nothing("stale", await patchAs(A, K.own, { ...good, ifMatch: NULL_VOICE_CONFIG_IF_MATCH }), 409, "stale", before);
+  await nothing("deleted", await patchAs(A, K.del, good), 404, null, before);
+  assert.equal((await getAs(A, K.del)).status, 404, "GET deleted: 404");
+  await nothing("another account's", await patchAs(B, K.own, good), 404, null, before);
+  await nothing("a reception account", await patchAs(R, K.r, { ...good, ifMatch: NULL_VOICE_CONFIG_IF_MATCH }), 404, null, before);
+  assert.equal((await getAs(R, K.r)).status, 404, "GET on a reception account: 404");
+  session = U;
+  await nothing("U: engine unresolved", await patchAs(U, K.u, { ...good, ifMatch: NULL_VOICE_CONFIG_IF_MATCH }), 409, "engine_unresolved", before);
+  const throwing = { ...deps, session: async () => ({ userId: A }), write: async () => { throw new Error("mock db down"); } };
+  await nothing("injected write throw", await voxConnectorVoice(req(good), "PATCH", K.own, throwing), 503, "unavailable", before);
+  // Two tabs: both read the same screen; the first saves, the second is stale.
+  const tab1 = await fromScreen(A, K.own, { style: { speed: 4 } });
+  const tab2 = await fromScreen(A, K.own, { style: { speed: 0 } });
+  assert.equal((await patchAs(A, K.own, tab1)).status, 200, "tab 1 saves");
+  before = await snapshot();
+  await nothing("tab 2", await patchAs(A, K.own, tab2), 409, "stale", before);
+  assert.equal((await stored(K.own))!.style!.speed, 4, "tab 1's speed stands");
+  // The real DB limiter: SAVE_LIMIT.perAccount saves pass, the next is 429.
+  for (let i = 0; i < SAVE_LIMIT.perAccount; i++) {
+    const r = await patchAs(L, K.l, await fromScreen(L, K.l, { style: { speed: i % 2 ? 1 : 3 } }));
+    assert.equal(r.status, 200, `save ${i + 1}`);
+  }
+  before = await snapshot();
+  res = await patchAs(L, K.l, await fromScreen(L, K.l, { style: { speed: 4 } }));
+  assert.ok(Number(res.headers.get("Retry-After")) > 0, "Retry-After");
+  await nothing("the 31st save", res, 429, "rate_limited", before);
+  assert.equal((await patchAs(A, K.follow, { ...good, ifMatch: "0" })).status, 409, "another account's budget untouched");
+  console.log("ok: 2. every refusal on real rows, nothing written; 409s carry a fresh view; 429 after 30 saves");
+
+  // ── 3. "auto" on a Grok account ───────────────────────────────────────
+  const vx = await view(E.xai, KE("xai", 3));
+  assert.equal(vx.engine, "xai", "the resolved engine");
+  assert.deepEqual(vx.display.controls, [], "a tenant on Grok: no control");
+  before = await snapshot();
+  session = E.xai;
+  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { style: { speed: 3 } }, engine: "xai", ifMatch: vx.ifMatch })).status, 400, "speed hidden on Grok: refused");
+  assert.equal(await snapshot(), before, "nothing written");
+  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { voiceId: "cedar" }, engine: "xai", ifMatch: vx.ifMatch })).status, 200);
+  const sx = (await stored(KE("xai", 3)))!;
+  assert.equal(sx.style, undefined, "no style stop stored on Grok");
+  assert.equal(sx.engine, "auto", "still follows the account's engine");
+  console.log("ok: 3. auto on Grok: the resolved engine's view, never a hidden control");
+
+  // ── 4 + 5. Admin « en test », tenant gated per engine × key, CLOSE ─────
+  assert.deepEqual(await getStyleOpened(), {}, "nothing opened at start");
+  for (const e of ENGINES) {
+    // The admin's screen: warmth / emotion « en test ».
+    const av = await adminView(E[e], KE(e, 1));
+    assert.ok(av.display.controls.some((c) => c.key === "warmth" && c.inTest), `${e}: warmth « en test » for an admin`);
+    for (const key of ["warmth", "emotion"] as const) {
+      const profile = { style: { [key]: 4 } };
+      // A tenant: refused while closed.
+      before = await snapshot();
+      assert.equal((await patchAs(E[e], KE(e, 2), await fromScreen(E[e], KE(e, 2), profile))).status, 400, `${e} ${key}: a tenant refused while closed`);
+      assert.equal(await snapshot(), before, `${e} ${key}: nothing written`);
+      await setOpen(e, key, true);
+      assert.ok((await view(E[e], KE(e, 2))).display.controls.some((c) => c.key === key && !c.inTest), `${e} ${key}: shown to the tenant once opened`);
+      assert.equal((await patchAs(E[e], KE(e, 2), await fromScreen(E[e], KE(e, 2), profile))).status, 200, `${e} ${key}: a tenant accepted once opened`);
+      await setOpen(e, key, false);
+    }
+    // The admin, every engine, closed: both saved.
+    for (const key of ["warmth", "emotion"] as const) {
+      assert.equal((await adminPatch(E[e], KE(e, 1), await fromScreen(E[e], KE(e, 1), { style: { [key]: 4 } }, "admin"))).status, 200, `${e} ${key}: an admin saves « en test »`);
+    }
+    assert.equal(await storedText(KE(e, 1)), await storedText(KE(e, 2)), `${e}: the admin's and the opened tenant's saves are the same bytes`);
+    const se = (await stored(KE(e, 1)))!;
+    assert.equal(se.style!.warmth, 4);
+    assert.equal(se.style!.emotion, 4);
+    // CLOSE (everything closed now): the stored warmth stop still reaches the call.
+    let p = await payload(phoneE[e]);
+    assert.equal(p.clientAgent?.url, HOOK, `${e}: the call routes to the agent`);
+    assert.ok(p.voiceProfile.speakingStyle.includes(STYLE_SENTENCES.warmth[4]), `${e}: closed, the warmth sentence still served\n${p.voiceProfile.speakingStyle}`);
+    // A tenant saves ANOTHER control: the hidden stops kept byte-for-byte.
+    const hidden = JSON.stringify({ warmth: se.style!.warmth, emotion: se.style!.emotion });
+    const other = e === "openai" ? { style: { speed: 1 } } : { voiceId: "sage" };
+    assert.equal((await patchAs(E[e], KE(e, 1), await fromScreen(E[e], KE(e, 1), other))).status, 200, `${e}: a tenant saves another control`);
+    const after = (await stored(KE(e, 1)))!;
+    assert.equal(JSON.stringify({ warmth: after.style!.warmth, emotion: after.style!.emotion }), hidden, `${e}: the hidden stops kept byte-for-byte`);
+    p = await payload(phoneE[e]);
+    assert.ok(p.voiceProfile.speakingStyle.includes(STYLE_SENTENCES.warmth[4]), `${e}: the call still carries the warmth sentence`);
+    if (e !== "openai") assert.equal(workerSpeaks(p).engine, e);
+  }
+  console.log("ok: 4. admin « en test » on every engine; tenant refused closed, accepted opened (same bytes)");
+  console.log("ok: 5. CLOSE: the stored stop still reaches the call; another control's save keeps it byte-for-byte");
+
+  // ── 6. The ACCOUNT voice changes (admin): own voice stays, NULL follows ──
+  assert.equal((await stored(K.follow)), null, "the follower has no own voice");
+  assert.equal(workerSpeaks(await payload(phoneOwn)).voice, "cedar", "the agent with its own voice: cedar");
+  assert.equal(workerSpeaks(await payload(phoneFollow)).voice, "marin", "the follower: the account's marin");
+  g.__campgateSession = { user: { id: ADMIN, email: "ad@voice-save.example.com" } };
+  res = await adminConfig.PUT(
+    new NextRequest(`http://localhost/api/admin/configs/${A}`, { method: "PUT", body: JSON.stringify({ voice: "ash" }), headers: { "content-type": "application/json" } }),
+    { params: Promise.resolve({ userId: A }) },
+  );
+  g.__campgateSession = null;
+  assert.equal(res.status, 200, "the admin changes the account voice");
+  assert.equal(workerSpeaks(await payload(phoneOwn)).voice, "cedar", "own voice: does NOT move");
+  assert.equal(workerSpeaks(await payload(phoneFollow)).voice, "ash", "no own voice: FOLLOWS the account");
+  console.log("ok: 6. the account voice changes: the agent with its own voice stays, the one without follows");
+
+  // ── 7. A switched-OFF agent saves; ON, its call speaks it ──────────────
+  res = await patchAs(A, K.off, await fromScreen(A, K.off, { voiceId: "sage", language: { preferred: "he" } }));
+  assert.equal(res.status, 200, "an OFF agent: saved");
+  assert.equal((await stored(K.off))!.voiceId, "sage");
+  assert.notEqual((await payload(phoneOff)).clientAgent?.url, HOOK, "off: the call does not reach the agent");
+  await db.execute(sql`UPDATE connectors SET enabled = true WHERE id = ${K.off}`);
+  const on = await payload(phoneOff);
+  assert.equal(on.clientAgent?.url, HOOK, "on: the call reaches the agent");
+  assert.equal(workerSpeaks(on).voice, "sage", "on: the saved voice");
+  assert.equal(on.primaryLanguage, "he", "on: the saved language (effectiveLanguage; the account's is fr)");
+  assert.ok(/Start the call in Hebrew/.test(on.voiceProfile.speakingStyle), "on: the v2 language sentence");
+  assert.equal((await getAs(A, K.del)).status, 404, "a deleted agent stays 404");
+  console.log("ok: 7. off agent saved, its next call (on) speaks the saved voice and language; deleted stays 404");
+
+  // ── 8. A v1 writer over the stored v2 voice ───────────────────────────
+  before = await snapshot();
+  const v1 = await patchConnector({ userId: A, sessionIsAdmin: false, viaAsUserId: false }, K.own, { rotateSecret: false, acknowledgeLegacyConversion: false, voiceConfig: { voiceId: "sage" } } as Parameters<typeof patchConnector>[2]);
+  assert.equal(v1.status, 409);
+  assert.equal((v1.body as { error: string }).error, "voice_v2_stored");
+  assert.equal(await snapshot(), before, "nothing written");
+  console.log("ok: 8. a v1 writer over the saved v2 voice: 409 voice_v2_stored");
+
+  console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");
+  process.exit(0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
