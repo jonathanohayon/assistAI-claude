@@ -6,6 +6,7 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import type { DashboardStats } from "@/app/[locale]/dashboard/config/types";
 import { bookingRate, callSecondsSql } from "@/lib/call-stats";
 import { db } from "@/lib/db";
+import { realCallOnly } from "@/lib/calls/is-test";
 import { calls, events } from "@/lib/db/schema";
 
 /**
@@ -15,6 +16,8 @@ import { calls, events } from "@/lib/db/schema";
  * prod calls). Conversion = bookings ÷ calls. `rdvSince` = first attributed
  * booking, so the UI can say "since <date>": attribution starts at deploy,
  * older bookings can't be tied to a tenant.
+ * Test sessions (calls.is_test): never a call (calls today, conversion,
+ * average duration); their minutes count in minutesThisMonth.
  */
 export async function computeDashboardStats(userId: string): Promise<DashboardStats> {
   const startOfToday = new Date();
@@ -25,7 +28,7 @@ export async function computeDashboardStats(userId: string): Promise<DashboardSt
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(calls)
-      .where(and(eq(calls.userId, userId), gte(calls.createdAt, startOfToday))),
+      .where(and(eq(calls.userId, userId), gte(calls.createdAt, startOfToday), realCallOnly())),
     db
       .select({ totalSeconds: sql<number>`coalesce(sum(${callSecondsSql}), 0)::int` })
       .from(calls)
@@ -36,7 +39,7 @@ export async function computeDashboardStats(userId: string): Promise<DashboardSt
         avgSeconds: sql<number>`coalesce(avg(${callSecondsSql}), 0)::float`,
       })
       .from(calls)
-      .where(eq(calls.userId, userId)),
+      .where(and(eq(calls.userId, userId), realCallOnly())),
     db
       .select({
         count: sql<number>`count(*)::int`,

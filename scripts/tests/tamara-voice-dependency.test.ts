@@ -1,8 +1,7 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
-// it from ONE file only: lib/voice/style-opened-policy.ts (the style switch,
-// type-only: OpenedStyles / StyleEngine / StyleKey). A new importer updates
-// the source guard below.
+// it only from the files listed in ALLOWED_IMPORTERS below (a new importer
+// is added there consciously), never from a client component.
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -110,10 +109,27 @@ for (const no of [
   assert.ok(!IMPORT_RE.test(stripComments(no)), `matcher ignores: ${no}`);
 }
 
-assert.deepEqual(
-  importers(ROOT, ["app", "lib", "components", "i18n"]),
-  ["lib/voice/style-opened-policy.ts"],
-  "only the style switch's policy module imports tamara-voice (type-only)",
-);
+// The web's importers, EXPLICIT: a new importer must be added here consciously.
+// #582 (the v2 reader): lib/voice/read.ts (the stored-voice reader) and
+// lib/voice/engine.ts (the style / language applier), both server-side.
+// #584 (the style switch): lib/voice/style-opened-policy.ts, type-only
+// (OpenedStyles / StyleEngine / StyleKey from tamara-voice/ui-core/voice-style).
+const ALLOWED_IMPORTERS = ["lib/voice/engine.ts", "lib/voice/read.ts", "lib/voice/style-opened-policy.ts"];
+const found = importers(ROOT, ["app", "lib", "components", "i18n"]);
+assert.deepEqual(found, ALLOWED_IMPORTERS, "the web imports tamara-voice from exactly the listed files");
+// A client component never imports a server entry (the root, /catalogue, /engine name engine voices).
+const SERVER_ENTRY_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']tamara-voice(?:\/(?:catalogue|engine))?["']/;
+for (const f of found) {
+  const src = stripComments(readFileSync(path.join(ROOT, f), "utf8"));
+  assert.ok(!/^\s*["']use client["']/.test(src), `${f}: a tamara-voice importer is never a client component`);
+}
+assert.ok(SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/engine";`) && !SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/public";`), "server-entry matcher");
+// Tree-wide: no client component imports a server entry (ui-core / public stay allowed for them).
+for (const d of ["app", "lib", "components"]) {
+  for (const f of walk(path.join(ROOT, d), [])) {
+    const src = stripComments(readFileSync(f, "utf8"));
+    if (/^\s*["']use client["']/.test(src)) assert.ok(!SERVER_ENTRY_RE.test(src), `${path.relative(ROOT, f)}: a client component imports a tamara-voice server entry`);
+  }
+}
 
 console.log("ALL TAMARA-VOICE DEPENDENCY TESTS PASSED");
