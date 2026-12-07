@@ -1,6 +1,8 @@
 // scripts/migrate.mjs logs WHICH migrations a startup applied: one
 // "[migrate] applied <tag> (when <ISO>)" line per newly applied migration, in
-// journal order, or "[migrate] up to date (last: <tag>)", then "[migrate] ok".
+// journal order, then ONE "[migrate] applied N migration(s) in <n> ms" line
+// for the batch (drizzle has no per-migration hook, so no per-migration
+// number), or "[migrate] up to date (last: <tag>)", then "[migrate] ok".
 // The log is fail-open: an error in it prints one "[migrate] log unavailable"
 // line and the migration still succeeds with exit 0. A journal entry drizzle
 // did not apply (its silent skip) prints "[migrate] WARNING not applied".
@@ -26,6 +28,9 @@ const JOURNAL_RAW = JSON.parse(readFileSync(join(ROOT, "drizzle/meta/_journal.js
 const JOURNAL: Entry[] = JOURNAL_RAW.entries;
 const LAST = JOURNAL[JOURNAL.length - 1];
 const appliedLine = (e: Entry) => `[migrate] applied ${e.tag} (when ${new Date(e.when).toISOString()})`;
+/** The batch-duration line with its (variable) ms replaced by "<ms>". */
+const TOTAL_RE = /^\[migrate\] applied (\d+) migration\(s\) in (\d+) ms$/;
+const totalLine = (n: number) => `[migrate] applied ${n} migration(s) in <ms> ms`;
 
 // ── Pure checks ─────────────────────────────────────────────────────────
 {
@@ -44,6 +49,17 @@ const appliedLine = (e: Entry) => `[migrate] applied ${e.tag} (when ${new Date(e
   ]);
   const all = new Set(["1000", "2000", "3000"]);
   assert.deepEqual(migrationLogLines(j, all, all), ["[migrate] up to date (last: 0002_c)"]);
+  // The batch duration: ONE total line after the applied ones, rounded ms,
+  // only when something was applied and a duration was measured.
+  assert.deepEqual(migrationLogLines(j, new Set(["1000"]), new Set(["1000", "2000", "3000"]), 12.6), [
+    "[migrate] applied 0001_b (when 1970-01-01T00:00:02.000Z)",
+    "[migrate] applied 0002_c (when 1970-01-01T00:00:03.000Z)",
+    "[migrate] applied 2 migration(s) in 13 ms",
+  ]);
+  assert.deepEqual(migrationLogLines(j, all, all, 40), ["[migrate] up to date (last: 0002_c)"], "no duration line when nothing applied");
+  assert.deepEqual(migrationLogLines(j, new Set(), new Set(["1000"]), Number.NaN), [
+    "[migrate] applied 0000_a (when 1970-01-01T00:00:01.000Z)",
+  ], "no duration line without a finite duration");
   assert.deepEqual(migrationLogLines(j, new Set(), new Set(["9999"])), [
     "[migrate] log unavailable: 1 new bookkeeping row(s) match no journal entry",
   ]);
@@ -116,7 +132,12 @@ function runMigrate(name: string, extra: Record<string, string> = {}, cwd = ROOT
   assert.doesNotMatch(out, /\[seed\]/, "no admin sync");
   return { status: r.status, lines: r.stdout.split("\n").filter(Boolean), stderr: r.stderr };
 }
-const migrateLines = (lines: string[]) => lines.filter((l) => l.startsWith("[migrate]"));
+/** The [migrate] lines, the batch-duration line's ms normalised to "<ms>" (format asserted). */
+const migrateLines = (lines: string[]) =>
+  lines.filter((l) => l.startsWith("[migrate]")).map((l) => {
+    const m = TOTAL_RE.exec(l);
+    return m ? totalLine(Number(m[1])) : l;
+  });
 const print = (label: string, lines: string[]) => {
   const shown = lines.length > 6 ? [...lines.slice(0, 2), `  … ${lines.length - 4} more …`, ...lines.slice(-2)] : lines;
   console.log(`  ${label}:\n${shown.map((l) => `    ${l}`).join("\n")}`);
@@ -141,8 +162,9 @@ async function main() {
     const r = runMigrate("fresh");
     assert.equal(r.status, 0, r.stderr);
     const lines = migrateLines(r.lines);
-    assert.deepEqual(lines, [...JOURNAL.map(appliedLine), "[migrate] ok"]);
-    assert.equal(lines.filter((l) => l.startsWith("[migrate] applied ")).length, JOURNAL.length);
+    assert.deepEqual(lines, [...JOURNAL.map(appliedLine), totalLine(JOURNAL.length), "[migrate] ok"]);
+    assert.equal(lines.filter((l) => l.startsWith("[migrate] applied 0")).length, JOURNAL.length);
+    assert.equal(r.lines.filter((l) => TOTAL_RE.test(l)).length, 1, "exactly one duration line, ms an integer");
     assert.deepEqual(await bookkeeping("fresh"), whens(JOURNAL), "created_at = journal when (the mapping)");
     print(`1 fresh (${JOURNAL.length} journal entries)`, lines);
   }
@@ -186,13 +208,13 @@ async function main() {
     writeFileSync(join(m, "drizzle/meta/_journal.json"), JSON.stringify({ ...JOURNAL_RAW, entries: head }, null, 2));
     const pre = runMigrate("upto", {}, m);
     assert.equal(pre.status, 0, pre.stderr);
-    assert.deepEqual(migrateLines(pre.lines), [...head.map(appliedLine), "[migrate] ok"]);
+    assert.deepEqual(migrateLines(pre.lines), [...head.map(appliedLine), totalLine(head.length), "[migrate] ok"]);
     assert.deepEqual(await bookkeeping("upto"), whens(head));
 
     const r = runMigrate("upto");
     assert.equal(r.status, 0, r.stderr);
     const lines = migrateLines(r.lines);
-    assert.deepEqual(lines, [appliedLine(LAST), "[migrate] ok"]);
+    assert.deepEqual(lines, [appliedLine(LAST), totalLine(1), "[migrate] ok"]);
     assert.deepEqual(await bookkeeping("upto"), whens(JOURNAL));
     print("3 at N-1", lines);
   }
