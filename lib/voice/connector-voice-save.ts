@@ -11,9 +11,9 @@
 // client).
 //
 // What the BROWSER receives (the GET, every PATCH 200 and every 409 `view`)
-// is toBrowserView(view): no engine, no model, no supplier word; the engine
-// the screen was built for travels as an opaque `engineTag` (engineTagFor:
-// sha256 of the resolved engine + model, not a secret).
+// is #583's toBrowserView(view): no engine, no model, no supplier word; the
+// engine the screen was built for travels as an opaque `engineTag`
+// (engineTagFor: sha256 of the resolved engine + model, not a secret).
 //
 // PATCH body EXACTLY { profile, engineTag, ifMatch } (JSON, at most 4 KB):
 //   profile    the tenant keys being edited: voiceId (our catalogue id), style,
@@ -47,19 +47,23 @@
 //   - the profile is applied over the SAVED voice: the agent's own when the
 //     stored-voice reader reads it, else the account's (what the screen
 //     showed): the FIRST save (ifMatch = the NULL constant) creates the
-//     agent's own whole voice = the account's (engine "auto": it keeps
-//     following the account's engine, never pinned by a tenant save) + the edit;
+//     agent's own whole voice = the account's (engine "auto", model null: it
+//     keeps following the account's engine and model, never pinned by a
+//     tenant save) + the edit;
 //   - the write is a compare-and-set on the stored voice_config: a save that
 //     raced another lands as 409 stale, never over it.
 
 import type { VoiceV2 } from "tamara-voice";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
 
-import { createHash } from "node:crypto";
-
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
-import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
-import { NULL_VOICE_CONFIG_IF_MATCH, voiceConfigIfMatch } from "@/lib/voice/connector-voice-view";
+import {
+  engineTagFor,
+  NULL_VOICE_CONFIG_IF_MATCH,
+  toBrowserView,
+  voiceConfigIfMatch,
+  type ConnectorVoiceView,
+} from "@/lib/voice/connector-voice-view";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { applyConnectorVoiceEdit } from "@/lib/voice/voice-edit";
 
@@ -76,27 +80,6 @@ export const SAVE_LIMIT = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BODY_KEYS = ["engineTag", "ifMatch", "profile"];
 
-// ── TEMPORARY local copies: #583 (lib/voice/connector-voice-view.ts) ships
-// engineTagFor / toBrowserView / BrowserVoiceView; on that merge these are
-// DELETED in favour of its exports (never two versions).
-/** The opaque tag of the engine + model the calls run on: first 12 hex of sha256("engine:<e>|model:<m>"). */
-export function engineTagFor(engine: string, model: string): string {
-  return createHash("sha256").update(`engine:${engine}|model:${model}`).digest("hex").slice(0, 12);
-}
-/** The server's full view + the engine's tag (null = unresolved). */
-export type FullVoiceView = ConnectorVoiceView & { engineTag: string | null };
-/** What the browser receives: the view without the engine, profile.engine or profile.model. */
-export type BrowserVoiceView = Omit<FullVoiceView, "engine" | "profile"> & { profile: Omit<NonNullable<ConnectorVoiceView["profile"]>, "engine" | "model"> | null };
-export function toBrowserView(view: FullVoiceView): BrowserVoiceView {
-  const { engine: _engine, profile, ...rest } = view;
-  void _engine;
-  if (!profile) return { ...rest, profile: null };
-  const { engine: _e, model: _m, ...tenant } = profile;
-  void _e;
-  void _m;
-  return { ...rest, profile: tenant };
-}
-// ── end of the temporary copies ──
 
 export type ConnectorVoiceTarget = { userId: string; connectorId: string; viewer: StyleViewer };
 
@@ -104,7 +87,7 @@ export interface ConnectorVoiceDeps {
   /** A connector of `userId`, NOT deleted (switched off included): its stored voice_config; null = none. */
   connector(userId: string, connectorId: string): Promise<{ voiceConfig: unknown } | null>;
   /** loadConnectorVoiceView with these opened styles; null = not a live connector of the account. */
-  view(userId: string, connectorId: string, viewer: StyleViewer, opened: OpenedStyles): Promise<FullVoiceView | null>;
+  view(userId: string, connectorId: string, viewer: StyleViewer, opened: OpenedStyles): Promise<ConnectorVoiceView | null>;
   /** The account's saved voice (what an agent without its own speaks), or null without agent settings. */
   accountVoice(userId: string): Promise<unknown | null>;
   /** The style controls opened to tenants (getStyleOpened: fail-closed, never throws). */
@@ -155,14 +138,17 @@ export async function readVoiceSaveBody(req: Request): Promise<{ profile: Record
 }
 
 /**
- * The account's voice as the base of an agent's FIRST own voice: its engine
- * is "auto" (the agent keeps following the account's engine, as an agent
- * created with a voice does; the account's voice names the account's engine,
- * which would otherwise PIN the agent to it). Everything else as stored.
+ * The account's voice as the base of an agent's FIRST own voice: engine
+ * "auto" and model null, so the agent keeps FOLLOWING the account's engine
+ * and model (as an agent created with a voice does). The account's voice
+ * names the account's engine and model (built from its columns), which
+ * would otherwise PIN the agent to them. Everything else as stored.
  */
 function followingAccount(accountVoice: unknown): unknown {
   if (!accountVoice || typeof accountVoice !== "object" || Array.isArray(accountVoice)) return accountVoice ?? null;
-  return { ...(accountVoice as Record<string, unknown>), engine: "auto" };
+  const v = accountVoice as Record<string, unknown>;
+  const advanced = v.advanced && typeof v.advanced === "object" && !Array.isArray(v.advanced) ? { ...(v.advanced as Record<string, unknown>), model: null } : v.advanced;
+  return { ...v, engine: "auto", advanced };
 }
 
 /** GET: the view (404 empty when not a live connector of the account). */
@@ -200,8 +186,8 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
 
     const view = await current();
     if (!view) return notFound();
-    if (!view.engine || !view.engineTag) return conflict("engine_unresolved");
-    if (body.engineTag !== view.engineTag) return conflict("engine_changed");
+    if (!view.engine || !view.model) return conflict("engine_unresolved");
+    if (body.engineTag !== engineTagFor(view.engine, view.model)) return conflict("engine_changed");
     const stored = row.voiceConfig ?? null;
     const ifMatch = stored === null ? NULL_VOICE_CONFIG_IF_MATCH : voiceConfigIfMatch(stored);
     if (body.ifMatch !== ifMatch) return conflict("stale");

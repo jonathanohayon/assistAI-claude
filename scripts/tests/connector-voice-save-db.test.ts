@@ -216,6 +216,8 @@ async function main() {
   assert.equal(s1.version, 2, "stored as v2");
   assert.deepEqual(s1.style, { speed: 3 }, "THE rule: only the edited control is stored; warmth / emotion ABSENT");
   assert.equal(s1.voiceId, "marin", "the account's voice: the agent's own whole voice");
+  assert.equal(s1.engine, "auto", "follows the account's engine");
+  assert.equal((s1.advanced as { model: string | null }).model, null, "follows the account's model");
   const after1 = (await res.json()) as View;
   assert.deepEqual(after1, await view(A, K.own), "200 = a fresh GET (the saved state)");
   // A rename and a number change never change ifMatch: the screen's ifMatch still saves.

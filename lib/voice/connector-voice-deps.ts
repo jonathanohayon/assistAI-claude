@@ -4,14 +4,12 @@
 
 import { eq, sql } from "drizzle-orm";
 
-import { accountConfig, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
+import { liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
-import { REALTIME_PROVIDER_MODEL } from "@/lib/realtime-provider";
-import { engineTagFor, type ConnectorVoiceDeps } from "@/lib/voice/connector-voice-save";
-import { inboundOpenaiModel } from "@/lib/voice/inbound-call-voice";
+import type { ConnectorVoiceDeps } from "@/lib/voice/connector-voice-save";
 import { connectorVoiceViewDeps, loadConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { isStoredV2, readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { getStyleOpened } from "@/lib/voice/style-opened";
@@ -23,14 +21,7 @@ const rowsOf = (r: Rows): unknown[] => (Array.isArray(r) ? r : r.rows);
 export const connectorVoiceDbDeps: ConnectorVoiceDeps = {
   // Switched-off rows included (a save on an off agent is allowed); deleted ones never.
   connector: (userId, connectorId) => liveConnectorVoiceConfig(userId, connectorId),
-  view: async (userId, connectorId, viewer, opened) => {
-    const view = await loadConnectorVoiceView(userId, connectorId, viewer, { ...connectorVoiceViewDeps, opened: () => opened });
-    if (!view) return null;
-    // TEMPORARY until #583's engineTagFor: the tag of the resolved engine + its model (the view's own rule).
-    const cfg = view.engine ? await accountConfig(userId) : null;
-    const model = !view.engine || !cfg ? null : view.engine === "openai" ? inboundOpenaiModel(cfg) : REALTIME_PROVIDER_MODEL[view.engine];
-    return { ...view, engineTag: view.engine && model ? engineTagFor(view.engine, model) : null };
-  },
+  view: (userId, connectorId, viewer, opened) => loadConnectorVoiceView(userId, connectorId, viewer, { ...connectorVoiceViewDeps, opened: () => opened }),
   accountVoice: async (userId) => {
     const [cfg] = await db
       .select({
