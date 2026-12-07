@@ -13,8 +13,6 @@
 //      raw text: each fails its check.
 // Mock data only; no room, no SDK, no network.
 // Run with:  npx tsx scripts/tests/vox-mic-test.test.ts
-import "./lib/tamara-voice-resolve";
-
 import assert from "node:assert/strict";
 
 import { createElement, useEffect, type ReactElement, type ReactNode } from "react";
@@ -29,6 +27,10 @@ import { createMockMicTransport, type MockMicTransport } from "../../components/
 import { useMicTest, type MicClock, type UseMicTest } from "../../components/vox/use-mic-test";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
+
+// tamara-voice ≥ 0.4.1 carries a "default" export condition: "tamara-voice/ui-core"
+// resolves natively under tsx (CommonJS), with no resolver shim.
+assert.match(require.resolve("tamara-voice/ui-core"), /node_modules\/tamara-voice\/dist\/ui-core\/index\.js$/);
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const N = " ";
