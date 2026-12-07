@@ -22,7 +22,15 @@ import {
   voiceV1ToV2,
   type VoiceV2,
 } from "tamara-voice";
-import { callStyle, profileInstructions, resolveVoiceProfile, SPEED_STOP_FACTOR, STYLE_SENTENCES } from "tamara-voice/engine";
+import {
+  ADMIN_STYLE_MAX,
+  callStyle,
+  profileInstructions,
+  resolveVoiceProfile,
+  SPEAKING_STYLE_MAX,
+  SPEED_STOP_FACTOR,
+  STYLE_SENTENCES,
+} from "tamara-voice/engine";
 
 import { connectorServing, type ConnectorRouteRow } from "../../lib/connectors/route";
 import { connectorVoicesAfterEngineSwitch } from "../../lib/connectors/voice-engine-switch";
@@ -32,7 +40,6 @@ import { inboundLanguageDirective } from "../../lib/persona/languages";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { DEFAULT_VOICE, parseVoice, VOICE_STYLE_PRESETS, VOICE_STYLES, type Voice } from "../../lib/voice/contract";
 import {
-  ADMIN_SPEAKING_STYLE_CAP,
   END_PACE_WORDS,
   languageSentenceForCall,
   servedStyleLine,
@@ -258,7 +265,7 @@ console.log(`ok: 2. ${rule} stop combinations × engines: each of the 12 sentenc
       const lang = languageSentenceForCall(stored, { primary: "fr", spoken: [] });
       assert.ok(cs.instruction && lang, `${engine} ${label}: module text present`);
       const line = servedStyleLine(cs.instruction, lang, admin400);
-      assert.equal(line, `${cs.instruction} ${lang} ${admin400.slice(0, ADMIN_SPEAKING_STYLE_CAP)}`, `${engine} ${label}: every module sentence whole, the admin part = its first 300 characters`);
+      assert.equal(line, `${cs.instruction} ${lang} ${admin400.slice(0, ADMIN_STYLE_MAX)}`, `${engine} ${label}: every module sentence whole, the admin part = its first 300 characters`);
       for (const s of ALL_SENTENCES) if (cs.instruction.includes(s.text)) assert.ok(line.includes(s.text));
       // End to end at the stored maximum (the contract keeps 300 characters of admin text): nothing cut.
       const admin300 = admin400.slice(0, 300);
@@ -269,7 +276,40 @@ console.log(`ok: 2. ${rule} stop combinations × engines: each of the 12 sentenc
     }
   // No module text: the admin's text verbatim, as today (v1 byte-identical).
   assert.equal(servedStyleLine("", "", "  Mock admin.  "), "  Mock admin.  ");
-  console.log(`ok: 2b. ${capped} maxima: module sentences whole, the ADMIN's own text capped at ${ADMIN_SPEAKING_STYLE_CAP}`);
+  // One source: the web's cap IS the module's ADMIN_STYLE_MAX (a 1-char-longer text is cut to it).
+  assert.equal(ADMIN_STYLE_MAX, 300);
+  assert.equal(servedStyleLine("x", "", "a".repeat(ADMIN_STYLE_MAX + 1)), `x ${"a".repeat(ADMIN_STYLE_MAX)}`, "the web's admin cap === ADMIN_STYLE_MAX");
+  // The served line never exceeds what the worker keeps (SPEAKING_STYLE_MAX): every stored
+  // shape at its maximum (end stops, presetSpeed / presetTone, a kept v1 pace and its fold
+  // words, a language), with a 400-char admin text through servedStyleLine and the
+  // stored maximum (300) end to end; the worker then keeps the whole line.
+  let longestServed = 0;
+  const ends = [0, 4] as const;
+  for (const engine of PROVIDERS) {
+    const shapes: Array<Partial<VoiceV2>> = [];
+    for (const sp of [undefined, ...ends]) for (const wa of [undefined, ...ends]) for (const em of [undefined, ...ends]) {
+      const style = Object.fromEntries(Object.entries({ speed: sp, warmth: wa, emotion: em }).filter(([, x]) => x !== undefined));
+      shapes.push({ style });
+      if (sp === undefined) {
+        for (const pace of ["very_slow", "very_fast", "slow", "fast"] as const) {
+          shapes.push({ style, pace });
+          for (const presetSpeed of ["dynamic", "calm"] as const) shapes.push({ style, pace, presetSpeed });
+        }
+        for (const presetSpeed of ["dynamic", "calm"] as const) shapes.push({ style, presetSpeed });
+      }
+      if (wa === undefined && em === undefined) for (const presetTone of ["professional", "dynamic", "calm"] as const) shapes.push({ style, presetTone });
+    }
+    for (const sampleStyle of VOICE_STYLES) for (const pace of [undefined, "very_slow", "very_fast"] as const) shapes.push({ sampleStyle, ...(pace ? { pace } : {}) });
+    for (const o of shapes) {
+      const r = parseVoiceV2({ ...DEFAULT_VOICE_V2, engine, language: { preferred: "fr" }, ...o, advanced: { ...DEFAULT_VOICE_V2.advanced, speakingStyle: admin400.slice(0, 300) } });
+      if (!r.ok) continue; // a shape the contract refuses is never stored
+      const e = resolved(r.value);
+      longestServed = Math.max(longestServed, e.voiceProfile.speakingStyle.length);
+      assert.ok(e.voiceProfile.speakingStyle.length <= SPEAKING_STYLE_MAX, `${engine} ${J(o)}: ${e.voiceProfile.speakingStyle.length} > SPEAKING_STYLE_MAX ${SPEAKING_STYLE_MAX}`);
+      assert.equal(resolveVoiceProfile(e.voiceProfile).speakingStyle, e.voiceProfile.speakingStyle.trim(), `${engine} ${J(o)}: the worker keeps the whole line`);
+    }
+  }
+  console.log(`ok: 2b. ${capped} maxima: module sentences whole, the ADMIN's own text capped at ADMIN_STYLE_MAX (${ADMIN_STYLE_MAX}); longest served line ${longestServed} <= SPEAKING_STYLE_MAX (${SPEAKING_STYLE_MAX})`);
 }
 
 // ── 3. Language: never two different language statements ───────────────
@@ -436,4 +476,4 @@ for (const engine of PROVIDERS)
         const e = resolved(v2({ engine, style: { speed: sp, warmth: wa, emotion: em }, language: { preferred: "fr" } }));
         longest = Math.max(longest, e.voiceProfile.speakingStyle.length);
       }
-console.log(`info: longest served speakingStyle without the admin's text = ${longest} characters (worker slices at 300)`);
+console.log(`info: longest served speakingStyle without the admin's text = ${longest} characters (the worker keeps SPEAKING_STYLE_MAX = ${SPEAKING_STYLE_MAX})`);

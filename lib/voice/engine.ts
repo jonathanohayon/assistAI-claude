@@ -7,6 +7,8 @@
 // web keeps serving these legacy fields; they must stay byte-identical.
 
 import { VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
+import { ADMIN_STYLE_MAX } from "tamara-voice/engine";
+
 import { reportVoiceContractFallback, voiceModule, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { PACE_SPEED } from "@/lib/voice/public";
@@ -61,13 +63,10 @@ function styledSpeed(base: number, factor: number): number {
   return factor === 1 ? base : Math.round(base * factor * 1000) / 1000;
 }
 
-/** The ADMIN's own speakingStyle is capped at this many characters (what the worker keeps of it). */
-export const ADMIN_SPEAKING_STYLE_CAP = 300;
-
 /**
  * The served speaking-style line: the style text, then the language
  * sentence, then the ADMIN's own speakingStyle free text (VP: in that order,
- * inside speakingStyle). The admin's text is cut at ADMIN_SPEAKING_STYLE_CAP
+ * inside speakingStyle). The admin's text is cut at tamara-voice's ADMIN_STYLE_MAX
  * characters; the module's sentences are NEVER cut. No style and no language
  * text → the admin's text verbatim (byte-identical to today). The ONE place
  * the placement lives.
@@ -75,7 +74,7 @@ export const ADMIN_SPEAKING_STYLE_CAP = 300;
 export function servedStyleLine(styleText: string, languageSentence: string, adminSpeakingStyle: string): string {
   const ours = [styleText, languageSentence].filter(Boolean);
   return ours.length
-    ? [...ours, adminSpeakingStyle.trim().slice(0, ADMIN_SPEAKING_STYLE_CAP).trim()].filter(Boolean).join(" ")
+    ? [...ours, adminSpeakingStyle.trim().slice(0, ADMIN_STYLE_MAX).trim()].filter(Boolean).join(" ")
     : adminSpeakingStyle;
 }
 
