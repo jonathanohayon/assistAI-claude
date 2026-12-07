@@ -4,8 +4,12 @@
 // (skips without VOICE_FALLBACK_EVENT_TEST_DATABASE_URL; only a 127.0.0.1 /
 // localhost URL is accepted; DATABASE_URL from the shell is never read).
 // Mock data only. Fixed instants (the rows' created_at are the injected now).
-// DB state it provokes: one mock user (fallback-user@example.test) and the
-// voice_contract_fallback rows below, on the throwaway database only.
+// Then the REAL GET /api/dashboard/events (the tenant logs page's loader):
+// a tenant never sees a voice_contract_fallback row; the admin's view of the
+// same account does (lib/engine-visibility.ts ADMIN_ONLY_EVENT_PREFIXES).
+// DB state it provokes: two mock users (fallback-user@ / fallback-admin@
+// example.test), the voice_contract_fallback rows below and one ordinary
+// call_started row, on the throwaway database only.
 
 import assert from "node:assert/strict";
 
@@ -74,6 +78,29 @@ async function main() {
   assert.equal(await recordVoiceContractFallback(anon, deps("2026-12-08T11:00:00.000Z")), false);
   assert.equal((await count()).length, 5);
   console.log("ok: voice-fallback-event-db (one row per row × reason × UTC day, concurrent-safe)");
+
+  // ── Admin-only: the tenant's logs never show it, the admin's view does ──
+  const { NextRequest } = await import("next/server");
+  const { setTestSession } = await import("./helpers/auth-session-stub");
+  const { GET } = await import("../../app/api/dashboard/events/route");
+  const ADMIN = "00000000-0000-4000-8000-0000000000fa";
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified) VALUES (${ADMIN}, 'fallback-admin@example.test', 'x', 'admin', true)`);
+  await db.execute(sql`INSERT INTO events (user_id, level, source, event, message, metadata) VALUES (${USER}, 'info', 'agent', 'call_started', 'Appel démarré', '{}'::jsonb)`);
+  const list = async (as: string, qs = "") => {
+    setTestSession(as);
+    const res = await GET(new NextRequest(`http://localhost/api/dashboard/events${qs}`));
+    assert.equal(res.status, 200, `${as}${qs}: status`);
+    const body = await res.text();
+    return { body, names: (JSON.parse(body) as { events: Array<{ event: string }> }).events.map((e) => e.event) };
+  };
+  const tenant = await list(USER);
+  assert.ok(tenant.names.includes("call_started"), "the tenant's other events are listed");
+  assert.ok(!tenant.names.some((n) => n.startsWith("voice_contract_")), `tenant: no voice_contract_ row: ${tenant.names}`);
+  assert.ok(!tenant.body.includes("voice_contract") && !tenant.body.includes("saved voice"), "tenant: no trace in the JSON");
+  const admin = await list(ADMIN, `?asUserId=${USER}`);
+  assert.equal(admin.names.filter((n) => n === "voice_contract_fallback").length, 4, "the admin's view of the account shows them");
+  assert.ok(admin.names.includes("call_started"));
+  console.log("ok: voice_contract_fallback is admin-only on GET /api/dashboard/events (tenant hidden, admin shown)");
   process.exit(0);
 }
 

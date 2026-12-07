@@ -17,7 +17,14 @@ import {
   type FallbackRecord,
   type FallbackStore,
 } from "../../lib/voice/fallback-event";
-import { readStoredVoice, setVoiceContractFallbackSink, storedVoiceRow, type VoiceContractFallback } from "../../lib/voice/read";
+import { eventsForViewer, isAdminOnlyEvent } from "../../lib/engine-visibility";
+import {
+  readStoredVoice,
+  setVoiceContractFallbackSink,
+  storedVoiceRow,
+  VOICE_CONTRACT_FALLBACK_EVENT,
+  type VoiceContractFallback,
+} from "../../lib/voice/read";
 
 // Fixed instants. 22:30Z and 23:30Z on 7 Dec are already 8 Dec in Jerusalem (UTC+2).
 const T = {
@@ -131,6 +138,17 @@ async function main() {
     assert.deepEqual(readStoredVoice({ version: 3 }, "inbound_current", connectorA), { version: 0, v1: null, v2: null }, "the read answers at once");
     release();
     restore();
+  }
+
+  // ── 4b. Admin-only: hidden from a tenant's events list (lib/engine-visibility.ts) ──
+  {
+    const rows = [
+      { event: VOICE_CONTRACT_FALLBACK_EVENT, metadata: {}, message: "m" },
+      { event: "call_started", metadata: {}, message: "m" },
+    ];
+    assert.equal(isAdminOnlyEvent(VOICE_CONTRACT_FALLBACK_EVENT), true);
+    assert.deepEqual(eventsForViewer(rows, false).map((r) => r.event), ["call_started"], "tenant");
+    assert.deepEqual(eventsForViewer(rows, true).map((r) => r.event), [VOICE_CONTRACT_FALLBACK_EVENT, "call_started"], "admin");
   }
 
   // ── 5. A reader without a row id is keyed by its label ──

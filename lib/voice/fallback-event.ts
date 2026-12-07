@@ -109,7 +109,7 @@ export async function recordVoiceContractFallback(e: VoiceContractFallback, deps
       start,
       now,
       userId: e.row?.userId ?? null,
-      // Neutral words: tenants see their own events (no supplier, no voice content).
+      // Admin-only (lib/engine-visibility.ts "voice_contract_"); no voice content.
       message: `A saved voice could not be read (${e.reason}); the usual voice was used.`,
       metadata: {
         dedupKey: key,
