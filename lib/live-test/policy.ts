@@ -26,3 +26,43 @@ export const LIVE_TEST_WINDOW_MS = 60 * 60_000;
  */
 export const LIVE_TEST_ERRORS = ["Unauthorized", "Forbidden", "not_configured", "rate_limited", "unavailable"] as const;
 export type LiveTestError = (typeof LIVE_TEST_ERRORS)[number];
+
+// ── The vox microphone test (POST /api/vox/mic-session, voice module M4) ──
+// One session = up to 2 minutes of a real call on the account's model
+// minutes. Same shared DB limiter (rolling windows), its own buckets. The
+// numbers are a PROPOSAL (the VP sets them after the per-engine cost):
+// 5 per account per hour, 10 per account per day (the design's v1 ceiling),
+// 100 across all accounts per hour.
+
+/** Hourly bucket of the microphone test. */
+export const VOICE_TEST_BUCKET = "voice_test";
+export const VOICE_TEST_PER_ACCOUNT_LIMIT = 5;
+export const VOICE_TEST_GLOBAL_LIMIT = 100;
+export const VOICE_TEST_WINDOW_MS = 60 * 60_000;
+/** Daily bucket of the microphone test (the design's "10 sessions per account per day"). */
+export const VOICE_TEST_DAY_BUCKET = "voice_test_day";
+export const VOICE_TEST_DAY_PER_ACCOUNT_LIMIT = 10;
+/** Bounds the daily ledger's size only; the real ceiling is the hourly global. */
+export const VOICE_TEST_DAY_GLOBAL_LIMIT = 2400;
+export const VOICE_TEST_DAY_WINDOW_MS = 24 * 60 * 60_000;
+
+/** The session ends by itself at 2:00 (the worker's timer, the design). */
+export const VOICE_TEST_MAX_SECONDS = 120;
+/** The room token's life: the session plus a small margin to join (reception's is 15 min). */
+export const VOICE_TEST_TOKEN_TTL_SEC = VOICE_TEST_MAX_SECONDS + 30;
+
+/** The signed metadata source the worker honours (no recap, the minutes only). */
+export const VOICE_TEST_SOURCE = "voice_test";
+
+/** Every error string POST /api/vox/mic-session may return (neutral, no supplier name). */
+export const VOICE_TEST_ERRORS = [
+  "Unauthorized",
+  "not_found",
+  "invalid_body",
+  "invalid_profile",
+  "not_testable",
+  "not_configured",
+  "rate_limited",
+  "unavailable",
+] as const;
+export type VoiceTestError = (typeof VOICE_TEST_ERRORS)[number];

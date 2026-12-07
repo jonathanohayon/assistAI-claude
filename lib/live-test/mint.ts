@@ -4,6 +4,7 @@
 import { AccessToken, RoomAgentDispatch, RoomConfiguration } from "livekit-server-sdk";
 
 import type { LiveTestTokenResponse } from "@/lib/live-test/handler";
+import { VOICE_TEST_SOURCE, VOICE_TEST_TOKEN_TTL_SEC } from "@/lib/live-test/policy";
 
 /**
  * Name of the agent registered by the worker (`config.ts:AGENT_NAME` in the
@@ -45,4 +46,37 @@ export async function mintLiveTestToken(
 
   const token = await at.toJwt();
   return { url: creds.url, token, roomName, identity };
+}
+
+/**
+ * The vox microphone test's room token (POST /api/vox/mic-session). The
+ * metadata is built HERE, on the server, from values the route validated:
+ * the browser never supplies it and cannot change it (the token is signed
+ * with the API secret). Shape (the worker matches it exactly):
+ *   { source: "voice_test", userId, connectorId, profile }
+ * `profile` = the tenant keys only (voiceId, style, language, engine, model:
+ * tamara-voice TENANT_VOICE_KEYS), already accepted by applyTenantVoiceEdit
+ * over the saved voice; the worker re-applies it over the same saved voice.
+ * TTL = the 2-minute session plus a small join margin.
+ */
+export async function mintVoiceTestToken(
+  creds: { url: string; apiKey: string; apiSecret: string },
+  input: { userId: string; email: string | null; connectorId: string; profile: Record<string, unknown> },
+): Promise<LiveTestTokenResponse> {
+  const { userId, email, connectorId, profile } = input;
+  const sessionMeta = JSON.stringify({ source: VOICE_TEST_SOURCE, userId, connectorId, profile });
+  const roomName = `voicetest-${userId}-${Date.now().toString(36)}`;
+  const identity = `web-${userId}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const at = new AccessToken(creds.apiKey, creds.apiSecret, {
+    identity,
+    name: email ?? identity,
+    metadata: sessionMeta,
+    ttl: VOICE_TEST_TOKEN_TTL_SEC,
+  });
+  at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
+  at.roomConfig = new RoomConfiguration({
+    agents: [new RoomAgentDispatch({ agentName: WORKER_AGENT_NAME, metadata: sessionMeta })],
+  });
+  return { url: creds.url, token: await at.toJwt(), roomName, identity };
 }

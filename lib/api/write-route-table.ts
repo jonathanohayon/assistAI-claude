@@ -96,6 +96,7 @@ export const GATED: readonly GatedRoute[] = [
   { path: "/api/dashboard/forwarding-test", methods: ["POST", "DELETE"], gate: "resolveTargetUserId", writes: "places / ends a forwarding test call (billed)" },
   { path: "/api/live-test/token", methods: ["POST"], gate: "verifiedWriteGate", writes: "signs a live test call token (billed call)" },
   { path: "/api/livekit/web-token", methods: ["POST"], gate: "verifiedWriteGate", writes: "the deprecated alias of /api/live-test/token" },
+  { path: "/api/vox/mic-session", methods: ["POST"], gate: "verifiedWriteGate", writes: "signs a vox microphone test token (billed minutes)" },
   { path: "/api/dashboard/notifications/email", methods: ["PUT"], gate: "requireSession", writes: "saves the recap e-mail settings" },
   { path: "/api/dashboard/notifications/email/code", methods: ["POST"], gate: "resolveTargetUserId", writes: "sends a confirmation code e-mail" },
   { path: "/api/dashboard/notifications/email/confirm", methods: ["POST"], gate: "resolveTargetUserId", writes: "confirms the recap address" },
