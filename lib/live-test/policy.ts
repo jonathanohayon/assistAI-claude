@@ -60,6 +60,7 @@ export const VOICE_TEST_ERRORS = [
   "not_found",
   "invalid_body",
   "invalid_profile",
+  "connector_off",
   "not_testable",
   "not_configured",
   "rate_limited",

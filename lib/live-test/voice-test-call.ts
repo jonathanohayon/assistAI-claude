@@ -19,10 +19,13 @@ export async function voiceTestVoiceSafely(args: {
 }): Promise<AppliedTestProfile | null> {
   try {
     const { marker } = args;
-    // A connectorId that is not the routed connector (another account's, a
-    // deleted or disabled one): the override is ignored, the default served.
-    if (marker.connectorId && marker.connectorId !== args.routedConnectorId) return null;
-    const saved = await testProfileBase(marker.connectorId ? args.connectorVoice : null, () =>
+    // No connectorId, or one that is not the routed connector (another
+    // account's, a deleted or disabled one): the override is ignored, the
+    // saved voice served. An ACCOUNT voice is never edited by a tenant.
+    if (!marker.connectorId || marker.connectorId !== args.routedConnectorId) return null;
+    // The connector's own saved voice, else (none of its own) the account's
+    // as that connector serves it: the edit stays in the connector's slot.
+    const saved = await testProfileBase(args.connectorVoice, () =>
       currentInboundVoice(args.config.voiceConfig, args.config),
     );
     if (saved == null) return null;

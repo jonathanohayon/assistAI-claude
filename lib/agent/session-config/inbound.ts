@@ -529,10 +529,11 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // The steps are lib/voice/inbound-call-voice.ts's, the same ones the voice
   // picker composes (inboundCallVoice): the picker lists the engine served here.
   const savedConnectorVoice = route.kind === "connector" ? route.serving.voice : null;
-  // M4: the microphone test's UNSAVED profile over the SAVED voice (the tested
-  // connector's, else the account's), only when the marker is present and,
-  // with a connectorId, when the route IS that connector (owned by userId).
-  // Any failure → null → the saved voice below, unchanged. Never written.
+  // M4: the microphone test's UNSAVED profile over the tested connector's
+  // SAVED voice, only when the marker names a connectorId AND the route IS
+  // that connector (a live enabled row of userId). No connectorId, another
+  // one, any failure → null → the saved voice below, unchanged: an ACCOUNT
+  // voice is never edited by a tenant. Never written.
   const testVoice = voiceTest
     ? await voiceTestVoiceSafely({
         marker: voiceTest,
@@ -541,9 +542,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
         config: tenant.config,
       })
     : null;
-  // The test voice takes the connector's voice slot (without a connector too:
-  // served like a connector's own voice, on the account's engine); no test
-  // voice = today's line exactly.
+  // The test voice takes the tested connector's voice slot; no test voice =
+  // today's line exactly.
   const connectorVoice = testVoice ? testVoice.v1 : savedConnectorVoice;
   const todayVoice = inboundTodayVoice(tenant.config, connectorVoice);
   // Fail-open: a throw inside the decision → apply false (today's bytes) + one alert.

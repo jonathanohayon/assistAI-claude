@@ -31,7 +31,7 @@ export function voiceTestDeps(): VoiceTestDeps {
     },
     findConnector: async (connectorId, userId) => {
       const [c] = await db
-        .select({ id: connectors.id, mode: connectors.mode, voiceConfig: connectors.voiceConfig })
+        .select({ id: connectors.id, mode: connectors.mode, enabled: connectors.enabled, voiceConfig: connectors.voiceConfig })
         .from(connectors)
         .where(and(eq(connectors.id, connectorId), eq(connectors.userId, userId), isNull(connectors.deletedAt)))
         .limit(1);

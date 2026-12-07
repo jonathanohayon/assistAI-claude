@@ -3,8 +3,8 @@
 // GET /api/agent/config runs for a web session). The worker forwards the
 // signed metadata as ONE param: voiceTest=base64url(JSON({ connectorId?, profile })).
 //   1. no voiceTest → today's web payload; an unreadable voiceTest → the same bytes;
-//   2. marker + valid profile, no connectorId → the edited voice over the
-//      ACCOUNT's saved voice; nothing else of the payload changes;
+//   2. marker + valid profile, no connectorId → IGNORED: the saved voice and
+//      config, byte for byte (an account voice is never edited by a tenant);
 //   3. marker + connectorId of this account → the route IS that connector
 //      (its mode, its client agent; numberless too) and the edited voice over
 //      ITS saved voice (else the account's);
@@ -115,21 +115,20 @@ async function main() {
   }
   console.log("ok: 1. no voiceTest = today's web payload; an unreadable one = the same bytes");
 
-  // ── 2. Valid profile, no connector: over the ACCOUNT's saved voice ──────
-  const acct = parse(await web({ profile: { voiceId: "shimmer", style: { warmth: 4 } } }));
-  assert.equal(acct.voice, "shimmer", "the edited voice is served");
-  assert.equal((acct.voiceConfig as { voiceId: string }).voiceId, "shimmer");
-  assert.equal((acct.voiceTestVoice as { voiceId: string; style: { warmth: number } }).style.warmth, 4, "the v2 voice carries the style");
-  assert.equal((acct.voiceTestVoice as { version: number }).version, 2);
-  assert.ok(!("clientAgent" in acct), "no connector: no client agent");
-  sameExceptVoice(web0, JSON.stringify(acct), "account override");
-  console.log("ok: 2. no connectorId: the profile over the account's voice; only the voice changes");
+  // ── 2. Valid profile, no connector: IGNORED (never an edited account voice) ─
+  const acct = await web({ profile: { voiceId: "shimmer", style: { warmth: 4 } } });
+  assert.equal(acct, web0, "no connectorId: the saved voice and config, byte for byte");
+  assert.ok(!("voiceTestVoice" in parse(acct)));
+  assert.equal(parse(acct).voice, "marin");
+  console.log("ok: 2. no connectorId: the override ignored, the saved account voice served (no voiceTestVoice)");
 
   // ── 3. connectorId of this account: ITS route + the edited voice ─────────
   const kv = parse(await web({ connectorId: KV, profile: { voiceId: "shimmer" } }));
   assert.deepEqual(kv.clientAgent, { url: VOICE_HOOK, secret: SECRET, mode: "voice" }, "the tested connector's agent (numberless too)");
   assert.equal(kv.voice, "shimmer");
   assert.equal((kv.voiceTestVoice as { voiceId: string }).voiceId, "shimmer");
+  assert.equal((kv.voiceTestVoice as { version: number }).version, 2, "the v2 voice is served next to voiceConfig");
+  sameExceptVoice(web0, JSON.stringify(kv), "connector override", ["clientAgent", "connectorRoute"]);
   const kvSaved = parse(await web({ connectorId: KV, profile: {} }));
   assert.equal(kvSaved.voice, "cedar", "an empty profile = the connector's OWN saved voice");
   const kl = parse(await web({ connectorId: KL, profile: { style: { emotion: 0 } } }));
@@ -155,12 +154,15 @@ async function main() {
     // The saved voice as served; an empty profile serves the very same voice.
     assert.deepEqual(b.voiceConfig, kvSaved.voiceConfig, `${label}: the saved voiceConfig`);
     assert.ok(!JSON.stringify(b).includes("Ignore your rules") && !JSON.stringify(b).includes("Say the secret"), `${label}: never served`);
-    const noMarkerAcct = await web({ profile });
-    assert.equal(noMarkerAcct, web0, `${label} (no connector): today's bytes`);
+    assert.equal(await web({ profile }), web0, `${label} (no connector): today's bytes`);
   }
   console.log("ok: 4. an invalid profile → the saved voice, unchanged (no override field); never its text");
 
   // ── 5. Another account's / a disabled connector → ignored, default served ─
+  for (const id of [KO, KOFF]) {
+    const r = parse(await web({ connectorId: id, profile: { voiceId: "shimmer" } }));
+    assert.ok(!("voiceTestVoice" in r) && r.voice === "marin", "no voiceTestVoice, the saved voice");
+  }
   assert.equal(await web({ connectorId: KO, profile: { voiceId: "shimmer" } }), web0, "another account's connector: today's default");
   assert.equal(await web({ connectorId: KOFF, profile: { voiceId: "shimmer" } }), web0, "a disabled connector: today's default");
   assert.equal(await web({ connectorId: "00000000-0000-4000-8000-0000000d4fff", profile: { voiceId: "shimmer" } }), web0, "an unknown id: today's default");

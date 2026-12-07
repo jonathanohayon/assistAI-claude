@@ -48,14 +48,18 @@ const VOICE_CONN = "00000000-0000-4000-8000-00000000c0a1";
 const LEAD_CONN = "00000000-0000-4000-8000-00000000c0a2";
 const OTHER_CONN = "00000000-0000-4000-8000-00000000c0b2";
 const BARE_CONN = "00000000-0000-4000-8000-00000000c0a3"; // no own voice: the account's
+const OFF_CONN = "00000000-0000-4000-8000-00000000c0a4"; // switched off
+const DELETED_CONN = "00000000-0000-4000-8000-00000000c0a5"; // soft-deleted: findConnector (deleted_at IS NULL) never returns it
 const SITES: Record<string, string> = { [TENANT]: "vox", [OTHER]: "vox", [RECEPTION]: "reception" };
-let CONNECTORS: { id: string; userId: string; mode: string; voiceConfig: unknown }[] = [];
+let CONNECTORS: { id: string; userId: string; mode: string; enabled: boolean; deleted?: boolean; voiceConfig: unknown }[] = [];
 let ACCOUNT_VOICE: VoiceV2;
 const fixtures = () => [
-  { id: VOICE_CONN, userId: TENANT, mode: "voice", voiceConfig: DEFAULT_VOICE_V2 as unknown },
-  { id: LEAD_CONN, userId: TENANT, mode: "lead", voiceConfig: { ...DEFAULT_VOICE_V2, voiceId: "cedar" } as unknown },
-  { id: BARE_CONN, userId: TENANT, mode: "lead", voiceConfig: null as unknown },
-  { id: OTHER_CONN, userId: OTHER, mode: "voice", voiceConfig: DEFAULT_VOICE_V2 as unknown },
+  { id: VOICE_CONN, userId: TENANT, mode: "voice", enabled: true, voiceConfig: DEFAULT_VOICE_V2 as unknown },
+  { id: LEAD_CONN, userId: TENANT, mode: "lead", enabled: true, voiceConfig: { ...DEFAULT_VOICE_V2, voiceId: "cedar" } as unknown },
+  { id: BARE_CONN, userId: TENANT, mode: "lead", enabled: true, voiceConfig: null as unknown },
+  { id: OFF_CONN, userId: TENANT, mode: "voice", enabled: false, voiceConfig: DEFAULT_VOICE_V2 as unknown },
+  { id: DELETED_CONN, userId: TENANT, mode: "voice", enabled: true, deleted: true, voiceConfig: DEFAULT_VOICE_V2 as unknown },
+  { id: OTHER_CONN, userId: OTHER, mode: "voice", enabled: true, voiceConfig: DEFAULT_VOICE_V2 as unknown },
 ];
 
 const VALID = { voiceId: "shimmer", style: { speed: 3, warmth: 4 }, language: { preferred: "es" }, engine: "openai", model: null };
@@ -80,7 +84,7 @@ function makeWorld(opts: { env?: Record<string, string | undefined>; configured?
     env: opts.env ?? { VOX_MIC_TEST: "on" },
     session: async () => (session ? { userId: session, email: `${session}@example.com` } : null),
     accountSite: async (u) => SITES[u] ?? null,
-    findConnector: async (id, u) => CONNECTORS.find((c) => c.id === id && c.userId === u) ?? null,
+    findConnector: async (id, u) => CONNECTORS.find((c) => c.id === id && c.userId === u && !c.deleted) ?? null,
     accountVoice: async (u) => (u === TENANT || u === OTHER ? ACCOUNT_VOICE : null),
     configured: () => opts.configured ?? true,
     consume: opts.consume ?? consume,
@@ -238,6 +242,29 @@ async function main() {
     const rec = makeWorld();
     rec.as(RECEPTION);
     assert.equal((await rec.post({ connectorId: VOICE_CONN, profile: VALID })).status, 404);
+  });
+
+  await test("the mint is the first guard: no connectorId 400, not the tenant's / deleted 404, disabled 409 connector_off; no token, nothing counted", async () => {
+    const cases: Array<[string, unknown, number, string]> = [
+      ["missing connectorId", { profile: VALID }, 400, "invalid_body"],
+      ["null connectorId", { connectorId: null, profile: VALID }, 400, "invalid_body"],
+      ["another tenant's", { connectorId: OTHER_CONN, profile: VALID }, 404, "not_found"],
+      ["a deleted (not live) row", { connectorId: DELETED_CONN, profile: VALID }, 404, "not_found"],
+      ["an unknown id", { connectorId: "00000000-0000-4000-8000-00000000ffff", profile: VALID }, 404, "not_found"],
+      ["a disabled connector", { connectorId: OFF_CONN, profile: VALID }, 409, "connector_off"],
+    ];
+    for (const [label, body, status, error] of cases) {
+      const w = makeWorld();
+      const r = await w.post(body);
+      assert.equal(r.status, status, label);
+      assert.deepEqual(r.json, { error }, label);
+      assert.equal(w.minted.length, 0, `${label}: no token`);
+      assert.equal(w.consumed.length, 0, `${label}: nothing counted`);
+    }
+    // The real lookup reads live rows only, with the enabled flag.
+    const wiring = read("lib/live-test/voice-test-deps.ts");
+    assert.match(wiring, /isNull\(connectors\.deletedAt\)/);
+    assert.match(wiring, /enabled: connectors\.enabled/);
   });
 
   await test("another tenant's connector → 404, nothing counted, no token", async () => {

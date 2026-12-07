@@ -22,6 +22,8 @@
 //                                        contract (unknown or admin key, free
 //                                        text, a voice or model outside the
 //                                        lists, a wrong type): NO token
+//   409 { error: "connector_off" }       the connector is switched off (a call
+//                                        would not reach it): no token, nothing counted
 //   409 { error: "not_testable" }        the account has no agent settings
 //   500 { error: "not_configured" }      signer not configured
 //   429 { error: "rate_limited", scope: "account" | "global" } + Retry-After
@@ -90,7 +92,7 @@ export interface VoiceTestDeps {
   /** users.site of the session's account, or null. */
   accountSite(userId: string): Promise<string | null>;
   /** A LIVE connector of `userId` (deleted_at null), else null. */
-  findConnector(connectorId: string, userId: string): Promise<{ id: string; mode: string; voiceConfig: unknown } | null>;
+  findConnector(connectorId: string, userId: string): Promise<{ id: string; mode: string; enabled: boolean; voiceConfig: unknown } | null>;
   /** The account's saved voice (what a connector without its own voice uses), or null without agent settings. */
   accountVoice(userId: string): Promise<unknown | null>;
   configured(): boolean;
@@ -147,6 +149,9 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
   // The tenant's OWN live connector: another account's id reads as absent.
   const connector = await deps.findConnector(body.connectorId, userId);
   if (!connector) return fail("not_found", 404);
+  // The FIRST guard (the call config ignores the override for it too): a
+  // switched-off connector is never tested.
+  if (!connector.enabled) return fail("connector_off", 409);
 
   // The saved voice the profile is applied over: the connector's own when it
   // has one the contract reads, else the account's (the SAME helper the call
