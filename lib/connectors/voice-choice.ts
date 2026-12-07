@@ -24,7 +24,7 @@ import { callVoiceForChoice, voiceChoiceFor, voiceChoiceOn } from "@/lib/voice/c
 import type { ChoiceAccountRow } from "@/lib/voice/choice-load";
 import type { Voice } from "@/lib/voice/contract";
 import { inboundCallLanguage } from "@/lib/voice/inbound-call-voice";
-import { readStoredVoice, storedVoiceRow, type VoiceV2 } from "@/lib/voice/read";
+import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 
 import { connectorVoiceForCall } from "./voice-engine";
 
@@ -51,28 +51,17 @@ export async function liveConnectorVoiceConfig(userId: string, connectorId: stri
 }
 
 /**
- * A stored connectors.voice_config through the stored-voice reader (v1 or
- * v2; the fallback event names the row). null = no own voice (NULL or
- * unreadable): its calls speak the account's voice.
- */
-export function connectorOwnVoice(voiceConfig: unknown, ids: { id: string; userId: string }): { v1: Voice; v2: VoiceV2 | null } | null {
-  if (voiceConfig == null) return null;
-  const read = readStoredVoice(voiceConfig, "connector_voice_choice", storedVoiceRow("connector", null, ids));
-  return read.v1 ? { v1: read.v1, v2: read.v2 } : null;
-}
-
-/**
  * The voice a connector's calls are served when it has its own (stored
  * voice_config the v1/v2 reader reads): the call path's pipeline, the
  * decision throwing → today's (connectorVoiceForCall on the account's
  * engine). null = no own voice: its calls speak the account's voice.
  */
 export async function connectorServedVoice(cfg: ChoiceAccountRow, connectorId: string, voiceConfig: unknown): Promise<Voice | null> {
-  const read = connectorOwnVoice(voiceConfig, { id: connectorId, userId: cfg.userId });
-  if (!read) return null;
-  const own = read.v1;
-  // The agent's stored v2 voice: its language is the call's (the engine guard).
-  const agentV2 = read.v2;
+  const read = voiceConfig == null ? null : readStoredVoice(voiceConfig, "connector_voice_choice", storedVoiceRow("connector", null, { id: connectorId, userId: cfg.userId }));
+  const own = read?.v1 ?? null;
+  if (!own) return null;
+  // The agent's stored language is the call's (#587: the engine guard + the samples' language).
+  const agentV2 = read?.v2 ?? null;
   return (await callVoiceForChoice(cfg, own, agentV2)) ?? connectorVoiceForCall(own, effectiveRealtimeProvider(cfg.realtimeProvider));
 }
 
@@ -82,9 +71,11 @@ export async function connectorVoiceChoice(userId: string, connectorId: string |
   if (!cfg) return null;
   if (!connectorId) return voiceChoiceFor(cfg, isAdmin);
   const row = await liveConnectorVoiceConfig(userId, connectorId);
-  const served = await connectorServedVoice(cfg, connectorId, row?.voiceConfig);
-  if (!served) return voiceChoiceFor(cfg, isAdmin);
+  const read = row?.voiceConfig == null ? null : readStoredVoice(row.voiceConfig, "connector_voice_choice", storedVoiceRow("connector", null, { id: connectorId, userId }));
+  const own = read?.v1 ?? null;
+  if (!own) return voiceChoiceFor(cfg, isAdmin);
   // The agent's stored language is the call's (the engine guard + the samples' language).
-  const agentV2 = connectorOwnVoice(row?.voiceConfig, { id: connectorId, userId })?.v2 ?? null;
+  const agentV2 = read?.v2 ?? null;
+  const served = (await callVoiceForChoice(cfg, own, agentV2)) ?? connectorVoiceForCall(own, effectiveRealtimeProvider(cfg.realtimeProvider));
   return voiceChoiceOn(served, voiceEngineOf(served), inboundCallLanguage(cfg, agentV2), isAdmin);
 }
