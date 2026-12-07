@@ -1,4 +1,4 @@
-// Build-time proof: tamara-voice is installed from the v0.3.0 release asset
+// Build-time proof: tamara-voice is installed from the v0.4.0 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
 // NOTHING from it yet. The later "consume" PR updates the source guard below.
 // Checks the installed package and the lock, never its runtime code.
@@ -13,7 +13,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const rootRequire = createRequire(path.join(ROOT, "package.json"));
 
 const ASSET_URL =
-  "https://github.com/jonathanohayon/tamara-voice/releases/download/v0.3.0/tamara-voice-0.3.0.tgz";
+  "https://github.com/jonathanohayon/tamara-voice/releases/download/v0.4.0/tamara-voice-0.4.0.tgz";
 
 // ── The installed package ───────────────────────────────────────────────
 const pkgPath = rootRequire.resolve("tamara-voice/package.json");
@@ -24,7 +24,7 @@ const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
   exports: Record<string, { import?: string } | string>;
 };
 assert.equal(pkg.name, "tamara-voice");
-assert.equal(pkg.version, "0.3.0");
+assert.equal(pkg.version, "0.4.0");
 
 // Its dist entry ships in the tarball (no build step on install).
 const rootExport = pkg.exports["."];
@@ -49,9 +49,9 @@ const lock = JSON.parse(lockText) as {
 assert.equal(lock.packages[""].dependencies?.["tamara-voice"], ASSET_URL, "root dependency is the release asset");
 const locked = lock.packages["node_modules/tamara-voice"];
 assert.ok(locked, "lock has node_modules/tamara-voice");
-assert.equal(locked.version, "0.3.0");
+assert.equal(locked.version, "0.4.0");
 assert.equal(locked.resolved, ASSET_URL);
-assert.match(locked.integrity ?? "", /^sha512-m\/0UjI2GnBQbuxEyss3GJEz/);
+assert.match(locked.integrity ?? "", /^sha512-AaSuDffBhEPvPhusLDFjZZK/);
 assert.equal(lock.packages["node_modules/tamara-voice/node_modules/zod"], undefined, "no nested zod copy");
 assert.ok(!lockText.includes("git+ssh"), "no git+ssh anywhere in the lock");
 assert.ok(!/"resolved":\s*"git\+/.test(lockText), "no git-resolved package in the lock");
