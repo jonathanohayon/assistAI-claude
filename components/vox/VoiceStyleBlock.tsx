@@ -28,7 +28,7 @@ import { ListenButton } from "./ListenButton";
 import { Panel, PanelRow } from "./Panel";
 import { StyleScale } from "./StyleScale";
 import { VoicePicker } from "./VoicePicker";
-import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
+import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
 import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales, type StyleStop, type VoiceStyleDraft } from "./voice-style-draft";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
@@ -48,7 +48,22 @@ export type VoiceStyleBlockProps = {
   micTest?: (profile: TenantVoiceProfile | null) => ReactNode;
 };
 
-type Status = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence } | null;
+export type VoiceStyleStatus = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence } | null;
+
+/** The block's state: the view on screen, the draft over it, the last answer's line. */
+export type VoiceStyleState = { view: ConnectorVoiceView; draft: VoiceStyleDraft; status: VoiceStyleStatus };
+
+/**
+ * The state after a save's answer. 200: the answer's view, the draft rebuilt
+ * from it (never the old draft), the saved line. A refusal with a view (409):
+ * that SAVED view in place, the draft reset to it, its sentence. Any other
+ * refusal: the draft is kept, its sentence.
+ */
+export function stateAfterSave(prev: VoiceStyleState, out: VoiceSaveOutcome): VoiceStyleState {
+  if (out.kind === "saved") return { view: out.view, draft: draftFromView(out.view, prev.draft.pick), status: { kind: "saved" } };
+  if (out.view) return { view: out.view, draft: draftFromView(out.view, prev.draft.savedPick), status: { kind: "error", sentence: out.sentence } };
+  return { ...prev, status: { kind: "error", sentence: out.sentence } };
+}
 
 /**
  * The browser's OWN leave warning while `dirty` (no custom modal). Returns
@@ -71,48 +86,60 @@ export function initialPick(choice: VoxVoiceChoice | null): string {
 }
 
 export function VoiceStyleBlock({ connectorId, viewer, view: initialView, voiceChoice, write, io, micTest }: VoiceStyleBlockProps) {
+  const client = useMemo(() => io ?? voiceStyleIO(), [io]);
+  const [state, setState] = useState<VoiceStyleState>(() => ({ view: initialView, draft: draftFromView(initialView, initialPick(voiceChoice)), status: null }));
+  const [busy, setBusy] = useState(false);
+  const dirty = write && draftDirty(state.view, state.draft);
+
+  useEffect(() => mountLeaveWarning(window, dirty), [dirty]);
+
+  const save = async () => {
+    const body = saveBody(state.view, state.draft);
+    if (!body || busy) return;
+    setBusy(true);
+    setState((s) => ({ ...s, status: null }));
+    const out = await runVoiceSave(client, connectorId, body);
+    setBusy(false);
+    setState((s) => stateAfterSave(s, out));
+  };
+
+  return (
+    <VoiceStyleBlockView
+      state={state}
+      viewer={viewer}
+      voiceChoice={voiceChoice}
+      write={write}
+      busy={busy}
+      micTest={micTest}
+      onDraft={(draft) => setState((s) => ({ ...s, draft, status: null }))}
+      onSave={() => void save()}
+    />
+  );
+}
+
+export type VoiceStyleBlockViewProps = {
+  state: VoiceStyleState;
+  viewer: StyleViewer;
+  voiceChoice: VoxVoiceChoice | null;
+  write: boolean;
+  busy: boolean;
+  micTest?: VoiceStyleBlockProps["micTest"];
+  onDraft: (draft: VoiceStyleDraft) => void;
+  onSave: () => void;
+};
+
+/** What the block draws for a state (pure: the suite renders it for each answer). */
+export function VoiceStyleBlockView({ state, viewer, voiceChoice, write, busy, micTest, onDraft, onSave }: VoiceStyleBlockViewProps) {
   const t = useTranslations("Vox");
   const ids = useId();
-  const client = useMemo(() => io ?? voiceStyleIO(), [io]);
-  const [view, setView] = useState<ConnectorVoiceView>(initialView);
-  const [draft, setDraft] = useState<VoiceStyleDraft>(() => draftFromView(initialView, initialPick(voiceChoice)));
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<Status>(null);
-
+  const { view, draft, status } = state;
   const voices = voxPickableVoices(voiceChoice);
   const outside = voxCurrentOutsideList(voiceChoice);
   const scales = shownScales(view, draft);
   const languages = view.display.languages;
   const dirty = write && draftDirty(view, draft);
-
-  useEffect(() => mountLeaveWarning(window, dirty), [dirty]);
-
-  const edit = (next: VoiceStyleDraft) => {
-    setDraft(next);
-    setStatus(null);
-  };
-
-  const save = async () => {
-    const body = saveBody(view, draft);
-    if (!body || busy) return;
-    setBusy(true);
-    setStatus(null);
-    const out = await runVoiceSave(client, connectorId, body);
-    setBusy(false);
-    if (out.kind === "saved") {
-      // Re-render from the answer's view; the picked voice becomes the saved one.
-      setView(out.view);
-      setDraft(draftFromView(out.view, draft.pick));
-      setStatus({ kind: "saved" });
-      return;
-    }
-    if (out.view) {
-      // A 409: the SAVED values, in place; the draft resets to them.
-      setView(out.view);
-      setDraft(draftFromView(out.view, draft.savedPick));
-    }
-    setStatus({ kind: "error", sentence: out.sentence });
-  };
+  const edit = onDraft;
+  const save = onSave;
 
   const langName = (code: string) => t(`account.voiceStyle.languages.${code}`);
   const voiceLabelId = `${ids}-voice-label`;
@@ -198,7 +225,7 @@ export function VoiceStyleBlock({ connectorId, viewer, view: initialView, voiceC
       {micTest ? micTest(draftProfile(view, draft)) : null}
       {write ? (
         <div className="vx-editor__actions">
-          <Button onClick={() => void save()} disabled={!dirty || busy} data-voice-save>
+          <Button onClick={save} disabled={!dirty || busy} data-voice-save>
             {busy ? t("account.voiceStyle.saving") : t("account.agent.save")}
           </Button>
           {dirty && !busy ? (
