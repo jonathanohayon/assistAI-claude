@@ -31,7 +31,15 @@ import { inboundTodayVoice } from "../../lib/voice/inbound-call-voice";
 import { inboundLanguageDirective } from "../../lib/persona/languages";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { DEFAULT_VOICE, parseVoice, VOICE_STYLE_PRESETS, VOICE_STYLES, type Voice } from "../../lib/voice/contract";
-import { END_PACE_WORDS, toEngineSettings, type EngineContext, type EngineSettings } from "../../lib/voice/engine";
+import {
+  ADMIN_SPEAKING_STYLE_CAP,
+  END_PACE_WORDS,
+  languageSentenceForCall,
+  servedStyleLine,
+  toEngineSettings,
+  type EngineContext,
+  type EngineSettings,
+} from "../../lib/voice/engine";
 import { PACE_SPEED } from "../../lib/voice/public";
 import {
   readStoredVoice,
@@ -232,6 +240,38 @@ for (const engine of PROVIDERS) {
 assert.deepEqual(take(), [], "no event for readable v2 voices");
 console.log(`ok: 2. ${rule} stop combinations × engines: each of the 12 sentences exactly when its stop is stored; presetSpeed / presetTone / kept pace; one speed form`);
 
+// ── 2b. The ADMIN's own text capped at 300 characters; module sentences never cut ─
+{
+  const admin400 = Array.from({ length: 40 }, (_, i) => `Mock${String(i).padStart(2, "0")} ok.`).join("").padEnd(400, "x");
+  assert.equal(admin400.length, 400);
+  const maxima: Array<[string, Partial<VoiceV2>]> = [
+    ["three ends (slow)", { style: { speed: 0, warmth: 4, emotion: 4 } }],
+    ["three ends (fast)", { style: { speed: 4, warmth: 0, emotion: 0 } }],
+    ["presetSpeed + tone ends", { presetSpeed: "calm", style: { warmth: 4, emotion: 4 } }],
+    ["presetTone + speed end", { presetTone: "dynamic", style: { speed: 0 } }],
+  ];
+  let capped = 0;
+  for (const engine of PROVIDERS)
+    for (const [label, o] of maxima) {
+      const stored = v2({ engine, language: { preferred: "fr" }, ...o });
+      const cs = callStyle(stored, engine);
+      const lang = languageSentenceForCall(stored, { primary: "fr", spoken: [] });
+      assert.ok(cs.instruction && lang, `${engine} ${label}: module text present`);
+      const line = servedStyleLine(cs.instruction, lang, admin400);
+      assert.equal(line, `${cs.instruction} ${lang} ${admin400.slice(0, ADMIN_SPEAKING_STYLE_CAP)}`, `${engine} ${label}: every module sentence whole, the admin part = its first 300 characters`);
+      for (const s of ALL_SENTENCES) if (cs.instruction.includes(s.text)) assert.ok(line.includes(s.text));
+      // End to end at the stored maximum (the contract keeps 300 characters of admin text): nothing cut.
+      const admin300 = admin400.slice(0, 300);
+      const full = v2({ engine, language: { preferred: "fr" }, ...o, advanced: { ...DEFAULT_VOICE_V2.advanced, speakingStyle: admin300 } });
+      const e = resolved(full);
+      assert.equal(e.voiceProfile.speakingStyle, `${cs.instruction} ${lang} ${admin300}`, `${engine} ${label}: served whole`);
+      capped++;
+    }
+  // No module text: the admin's text verbatim, as today (v1 byte-identical).
+  assert.equal(servedStyleLine("", "", "  Mock admin.  "), "  Mock admin.  ");
+  console.log(`ok: 2b. ${capped} maxima: module sentences whole, the ADMIN's own text capped at ${ADMIN_SPEAKING_STYLE_CAP}`);
+}
+
 // ── 3. Language: never two different language statements ───────────────
 // primaryLanguage enters the prompt at lib/agent/session-instructions.ts
 // (inboundLanguageDirective(config.primaryLanguage ?? "fr", spoken)), and the
@@ -355,10 +395,10 @@ assert.deepEqual(outboundLegacyVoiceFields(outRow, { voice: "coral" }), {}, "out
 assert.ok("voiceConfig" in inboundLegacyVoiceUpdates({ ...CONFIG, voiceConfig: DEFAULT_VOICE }, { voice: "cedar" }));
 assert.ok("voiceConfig" in outboundLegacyVoiceFields({ ...outRow, voiceConfig: DEFAULT_VOICE }, { voice: "coral" }));
 // Connector writes.
-assert.equal(connectorVoiceToStore(stored2, {}, true, "openai"), CONNECTOR_KEEP_STORED_VOICE, "connector no-op: kept");
-assert.throws(() => connectorVoiceToStore(stored2, { patience: 2 }, true, "openai"), (e: { outcome?: { status: number; body: { error: string } } }) => e.outcome?.status === 409 && e.outcome.body.error === "voice_v2_stored");
-assert.equal(connectorVoiceToStore(stored2, null, true, "openai"), null, "an explicit 'use the account's voice' still clears it");
-assert.equal(J(connectorVoiceToStore(DEFAULT_VOICE, { patience: 2 }, true, "openai")), J({ ...DEFAULT_VOICE, patience: 2 }), "v1: today's");
+assert.equal(connectorVoiceToStore(stored2, {}, true, undefined, "openai"), CONNECTOR_KEEP_STORED_VOICE, "connector no-op: kept");
+assert.throws(() => connectorVoiceToStore(stored2, { patience: 2 }, true, undefined, "openai"), (e: { outcome?: { status: number; body: { error: string } } }) => e.outcome?.status === 409 && e.outcome.body.error === "voice_v2_stored");
+assert.equal(connectorVoiceToStore(stored2, null, true, undefined, "openai"), null, "an explicit 'use the account's voice' still clears it");
+assert.equal(J(connectorVoiceToStore(DEFAULT_VOICE, { patience: 2 }, true, undefined, "openai")), J({ ...DEFAULT_VOICE, patience: 2 }), "v1: today's");
 // The account engine switch skips a v2 connector voice (a fake transaction, no DB).
 async function engineSwitchSkipsV2() {
   const updates: unknown[] = [];

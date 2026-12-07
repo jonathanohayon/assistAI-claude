@@ -8,7 +8,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { connectors } from "@/lib/db/schema";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
-import { readStoredVoice } from "@/lib/voice/read";
+import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 
 /** A live connector whose engine an admin pinned; `model` = its voice's own model (null = the account's). */
 export type PinnedConnectorEngine = { id: string; engine: RealtimeProvider; model: string | null };
@@ -21,7 +21,7 @@ export async function loadPinnedConnectorEngines(userId: string): Promise<Pinned
   const out: PinnedConnectorEngine[] = [];
   for (const r of rows) {
     if (r.voiceConfig == null) continue;
-    const v = readStoredVoice(r.voiceConfig, "connector_pinned_engines").v1;
+    const v = readStoredVoice(r.voiceConfig, "connector_pinned_engines", storedVoiceRow("connector", r, { userId })).v1;
     if (!v || v.engine === "auto") continue;
     out.push({ id: r.id, engine: v.engine, model: v.advanced.model });
   }

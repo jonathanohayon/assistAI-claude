@@ -16,6 +16,7 @@ import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
 import { toEngineSettings } from "@/lib/voice/engine";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
+import { storedVoiceRow } from "@/lib/voice/read";
 import { decideEngineSafely, decideInboundEngine, inboundToday, type DecideDeps } from "@/lib/engine-override-load";
 import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
 import {
@@ -555,6 +556,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   const engine = toEngineSettings(voiceConfig, {
     defaultModel: tenant.config.model || "gpt-realtime-2",
     stored: route.kind === "connector" && connectorVoice ? (route.serving.voiceV2 ?? null) : null,
+    ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),
     callLanguage: { primary: config.primaryLanguage ?? "fr", spoken: effectiveSpokenLanguages(config.personaConfig) },
   });
 

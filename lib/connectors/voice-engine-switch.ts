@@ -16,7 +16,7 @@ import { db } from "@/lib/db";
 import { agentConfigs, connectors } from "@/lib/db/schema";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
 import { voiceAfterEngineSwitch } from "@/lib/voice/choice";
-import { isStoredV2, readStoredVoice } from "@/lib/voice/read";
+import { isStoredV2, readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = Tx | typeof db;
@@ -40,7 +40,7 @@ export async function connectorVoicesAfterEngineSwitch(tx: Reader, userId: strin
     .where(and(eq(connectors.userId, userId), isNull(connectors.deletedAt), isNotNull(connectors.voiceConfig)));
   let moved = 0;
   for (const row of rows) {
-    const read = readStoredVoice(row.voiceConfig, "connector_engine_switch");
+    const read = readStoredVoice(row.voiceConfig, "connector_engine_switch", storedVoiceRow("connector", row, { userId }));
     if (!read.v1 || isStoredV2(read) || read.v1.engine !== "auto") continue;
     const next = voiceAfterEngineSwitch(read.v1, from, to);
     if (JSON.stringify(next) === JSON.stringify(read.v1)) continue;

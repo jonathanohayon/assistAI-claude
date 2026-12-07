@@ -24,7 +24,7 @@
 
 import { CLIENT_AGENT_MODES, type ClientAgentMode, type ClientAgentStored } from "../tools/contract";
 import type { Voice } from "../voice/contract";
-import { readStoredVoice, type VoiceV2 } from "../voice/read";
+import { readStoredVoice, storedVoiceRow, type VoiceV2 } from "../voice/read";
 import type { RealtimeProvider } from "../realtime-provider";
 import { connectorVoiceForCall } from "./voice-engine";
 
@@ -103,7 +103,7 @@ export function connectorServing(row: ConnectorRouteRow): ConnectorServing {
   let voice: Voice | null = null;
   let voiceV2: VoiceV2 | null = null;
   if (row.voiceConfig !== null && row.voiceConfig !== undefined) {
-    const v = readStoredVoice(row.voiceConfig, "connector_route");
+    const v = readStoredVoice(row.voiceConfig, "connector_route", storedVoiceRow("connector", row));
     if (!v.v1) throw new Error("connector row: bad voice_config");
     voice = v.v1;
     voiceV2 = v.v2;

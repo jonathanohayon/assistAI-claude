@@ -7,7 +7,7 @@
 // web keeps serving these legacy fields; they must stay byte-identical.
 
 import { VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
-import { reportVoiceContractFallback, voiceModule, type VoiceV2 } from "@/lib/voice/read";
+import { reportVoiceContractFallback, voiceModule, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { PACE_SPEED } from "@/lib/voice/public";
 import { DEFAULT_VOICE_PROFILE, type VoiceProfile } from "@/lib/voice-profile";
@@ -37,6 +37,8 @@ export interface EngineContext {
    * applies v2, the worker applies nothing of it).
    */
   stored?: VoiceV2 | null;
+  /** The row `stored` was read from (the fallback event's once-a-day identity). */
+  storedRow?: StoredVoiceRow;
   /**
    * The call's language rules already in the prompt: the effective
    * primaryLanguage and the persona's spoken languages. The v2 language
@@ -59,15 +61,22 @@ function styledSpeed(base: number, factor: number): number {
   return factor === 1 ? base : Math.round(base * factor * 1000) / 1000;
 }
 
+/** The ADMIN's own speakingStyle is capped at this many characters (what the worker keeps of it). */
+export const ADMIN_SPEAKING_STYLE_CAP = 300;
+
 /**
  * The served speaking-style line: the style text, then the language
  * sentence, then the ADMIN's own speakingStyle free text (VP: in that order,
- * inside speakingStyle). No style and no language text → the admin's text
- * verbatim (byte-identical to today). The ONE place the placement lives.
+ * inside speakingStyle). The admin's text is cut at ADMIN_SPEAKING_STYLE_CAP
+ * characters; the module's sentences are NEVER cut. No style and no language
+ * text → the admin's text verbatim (byte-identical to today). The ONE place
+ * the placement lives.
  */
 export function servedStyleLine(styleText: string, languageSentence: string, adminSpeakingStyle: string): string {
   const ours = [styleText, languageSentence].filter(Boolean);
-  return ours.length ? [...ours, adminSpeakingStyle.trim()].filter(Boolean).join(" ") : adminSpeakingStyle;
+  return ours.length
+    ? [...ours, adminSpeakingStyle.trim().slice(0, ADMIN_SPEAKING_STYLE_CAP).trim()].filter(Boolean).join(" ")
+    : adminSpeakingStyle;
 }
 
 /**
@@ -139,6 +148,7 @@ export function toEngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
       reason: e instanceof StoredMismatch ? "stored_mismatch" : "module_threw",
       version: typeof ctx.stored.version === "number" ? ctx.stored.version : null,
       where: "engine_settings",
+      ...(ctx.storedRow ? { row: ctx.storedRow } : {}),
     });
     return v1EngineSettings(v, ctx);
   }

@@ -42,7 +42,7 @@ import { parseTools } from "@/lib/tools/store";
 import { WRONG_SITE } from "@/lib/site-offers";
 import { newResourceRefused } from "@/lib/sites-live";
 import { DEFAULT_VOICE, type Voice } from "@/lib/voice/contract";
-import { readStoredVoice } from "@/lib/voice/read";
+import { readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { planVoiceWrite, v1WriteOverStored, VOICE_V2_STORED_ERROR } from "@/lib/voice/store";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
@@ -225,9 +225,16 @@ function unacknowledged(numberE164: string | null): never {
  * any change is refused 409 voice_v2_stored (this v1 write would drop its v2 keys).
  */
 const KEEP_STORED = Symbol("keep the stored voice");
-function voiceToStore(current: unknown, patch: Record<string, unknown> | null, isAdmin: boolean, engineOfAccount: RealtimeProvider): Voice | null | typeof KEEP_STORED {
+function voiceToStore(
+  current: unknown,
+  patch: Record<string, unknown> | null,
+  isAdmin: boolean,
+  /** The stored row (its identity for the fallback event); undefined on a create. */
+  voiceRow: StoredVoiceRow | undefined,
+  engineOfAccount: RealtimeProvider,
+): Voice | null | typeof KEEP_STORED {
   if (patch === null) return null;
-  const base = readStoredVoice(current, "connector_write").v1 ?? DEFAULT_VOICE;
+  const base = readStoredVoice(current, "connector_write", voiceRow).v1 ?? DEFAULT_VOICE;
   const plan = planVoiceWrite(base, patch, isAdmin);
   if (!plan.ok) return refuse(plan.status, { error: plan.error, fields: plan.fields });
   let next = plan.voice;
@@ -235,7 +242,7 @@ function voiceToStore(current: unknown, patch: Record<string, unknown> | null, i
     const engine = connectorEngine(plan.voice, engineOfAccount);
     next = pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
   }
-  const over = v1WriteOverStored(current, "connector_write", next);
+  const over = v1WriteOverStored(current, "connector_write", next, voiceRow);
   if (over === "keep") return KEEP_STORED;
   if (over === "refuse") return refuse(409, { error: VOICE_V2_STORED_ERROR });
   return next;
@@ -251,14 +258,14 @@ export { voiceToStore as connectorVoiceToStore, KEEP_STORED as CONNECTOR_KEEP_ST
  * engine_language_unsupported, the transaction rolled back. "auto" is never
  * refused; an unchanged pinned engine passes (lib/engine-language-save.ts).
  */
-async function refusePinnedEngineLanguage(tx: Tx, userId: string, stored: unknown, next: Voice | null): Promise<void> {
+async function refusePinnedEngineLanguage(tx: Tx, userId: string, stored: unknown, next: Voice | null, voiceRow?: StoredVoiceRow): Promise<void> {
   if (!next || next.engine === "auto") return;
   const [cfg] = await tx
     .select({ primaryLanguage: agentConfigs.primaryLanguage, model: agentConfigs.model })
     .from(agentConfigs)
     .where(eq(agentConfigs.userId, userId))
     .limit(1);
-  const before = stored == null ? null : readStoredVoice(stored, "connector_write_language").v1;
+  const before = stored == null ? null : readStoredVoice(stored, "connector_write_language", voiceRow).v1;
   const r = await connectorEngineLanguageRefusal(before, next, { primaryLanguage: cfg?.primaryLanguage, model: cfg?.model });
   if (r) refuse(r.status, r.body);
 }
@@ -454,7 +461,7 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
       const { legacy, num } = await planCreate(tx, { lock: true, vox: checked }, a, input, limits);
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
-      const planned = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+      const planned = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, undefined, await accountEngine(tx, a.userId));
       // A create has no stored voice: never KEEP_STORED.
       const voice = planned === KEEP_STORED ? null : planned;
       await refusePinnedEngineLanguage(tx, a.userId, null, voice);
@@ -559,9 +566,10 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       }
       if (patch.enabled !== undefined) set.enabled = patch.enabled;
       if (patch.voiceConfig !== undefined) {
-        const voice = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+        const voiceRow = storedVoiceRow("connector", row, { userId: a.userId });
+        const voice = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, voiceRow, await accountEngine(tx, a.userId));
         if (voice !== KEEP_STORED) {
-          await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice);
+          await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice, voiceRow);
           set.voiceConfig = voice;
         }
       }

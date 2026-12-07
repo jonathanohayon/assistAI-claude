@@ -18,7 +18,7 @@ import {
   type OutboundVoiceColumns,
 } from "@/lib/voice/adapters";
 import { mergeVoice, STYLE_SELECTOR_TENANT_VISIBLE, type Voice } from "@/lib/voice/contract";
-import { isStoredV2, readStoredVoice } from "@/lib/voice/read";
+import { isStoredV2, readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
 import { toEngineSettings } from "@/lib/voice/engine";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import type { VoiceProfile } from "@/lib/voice-profile";
@@ -69,8 +69,8 @@ export type VoiceWrite =
  * nothing written ("refuse"). A v1 / absent / unreadable row → "v1" (today's path).
  */
 export const VOICE_V2_STORED_ERROR = "voice_v2_stored";
-export function v1WriteOverStored(stored: unknown, where: string, next: Voice): "v1" | "keep" | "refuse" {
-  const read = readStoredVoice(stored, where);
+export function v1WriteOverStored(stored: unknown, where: string, next: Voice, row?: StoredVoiceRow): "v1" | "keep" | "refuse" {
+  const read = readStoredVoice(stored, where, row);
   if (!isStoredV2(read)) return "v1";
   return same(read.v1, next) ? "keep" : "refuse";
 }
@@ -92,10 +92,10 @@ export function planVoiceWrite(current: Voice, patch: unknown, isAdmin: boolean)
 
 /** The stored voice if valid, else derived from the legacy columns. */
 export function currentInboundVoice(stored: unknown, row: InboundVoiceColumns): Voice {
-  return readStoredVoice(stored, "inbound_current").v1 ?? fromInboundColumns(row);
+  return readStoredVoice(stored, "inbound_current", storedVoiceRow("agent_config", row)).v1 ?? fromInboundColumns(row);
 }
 export function currentOutboundVoice(stored: unknown, row: OutboundVoiceColumns): Voice {
-  return readStoredVoice(stored, "outbound_current").v1 ?? fromOutboundColumns(row);
+  return readStoredVoice(stored, "outbound_current", storedVoiceRow("outbound_agent", row)).v1 ?? fromOutboundColumns(row);
 }
 
 // ── voice → legacy columns (a voiceConfig write) ───────────────────────
@@ -153,7 +153,7 @@ export function outboundColumnsFromVoice(
 /** After a legacy inbound write: the voice re-derived, the stored style kept. */
 export function inboundVoiceAfterLegacyWrite(stored: unknown, row: InboundVoiceColumns): Voice {
   const derived = fromInboundColumns(row);
-  const s = readStoredVoice(stored, "inbound_after_legacy").v1;
+  const s = readStoredVoice(stored, "inbound_after_legacy", storedVoiceRow("agent_config", row)).v1;
   return s ? { ...derived, style: s.style } : derived;
 }
 
@@ -163,7 +163,7 @@ export function inboundVoiceAfterLegacyWrite(stored: unknown, row: InboundVoiceC
  */
 export function outboundVoiceAfterLegacyWrite(stored: unknown, row: OutboundVoiceColumns): Voice {
   const derived = fromOutboundColumns(row);
-  const s = readStoredVoice(stored, "outbound_after_legacy").v1;
+  const s = readStoredVoice(stored, "outbound_after_legacy", storedVoiceRow("outbound_agent", row)).v1;
   if (!s) return derived;
   return {
     ...s,

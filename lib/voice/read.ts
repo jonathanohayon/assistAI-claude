@@ -31,28 +31,37 @@ export const voiceModule = { parseVoiceV2, toVoiceV1, voiceV1ToV2, callStyle, la
 
 export type VoiceContractFallbackReason = "unreadable" | "future_version" | "module_threw" | "stored_mismatch";
 
+/** The stored row a voice was read from: its kind and id (the dedup identity), and its account. */
+export type StoredVoiceRow = { kind: "agent_config" | "outbound_agent" | "connector"; id: string | null; userId: string | null };
+
+/** A row's identity from any row object (its `id` / `userId` when they are strings). */
+export function storedVoiceRow(kind: StoredVoiceRow["kind"], r: unknown, ids: { id?: string | null; userId?: string | null } = {}): StoredVoiceRow {
+  const o = r && typeof r === "object" ? (r as { id?: unknown; userId?: unknown }) : {};
+  const str = (x: unknown) => (typeof x === "string" && x ? x : null);
+  return { kind, id: ids.id ?? str(o.id), userId: ids.userId ?? str(o.userId) };
+}
+
 export type VoiceContractFallback = {
   reason: VoiceContractFallbackReason;
   /** The stored `version` when it is a number, else null. */
   version: number | null;
   /** Which reader fell back (a fixed code label, e.g. "connector_route"). */
   where: string;
+  /** The row read, when the reader knows it (the once-a-day dedup identity). */
+  row?: StoredVoiceRow;
 };
 
 export const VOICE_CONTRACT_FALLBACK_EVENT = "voice_contract_fallback";
 
-/** Default sink: one events row via the project's logger, fire-and-forget, never throws. */
+/**
+ * Default sink: the events row, at most once per (row, reason) per UTC day
+ * (lib/voice/fallback-event.ts). Fire-and-forget: never awaited, never throws.
+ */
 function logFallback(e: VoiceContractFallback): void {
   void (async () => {
     try {
-      const { logEvent } = await import("@/lib/logger");
-      await logEvent({
-        source: "web",
-        event: VOICE_CONTRACT_FALLBACK_EVENT,
-        message: `Stored voice served as today's (${e.reason}, version ${e.version ?? "none"}, ${e.where})`,
-        level: "warn",
-        metadata: { reason: e.reason, version: e.version, where: e.where },
-      });
+      const { recordVoiceContractFallback } = await import("@/lib/voice/fallback-event");
+      await recordVoiceContractFallback(e);
     } catch {
       // Fail-open: the event never changes nor fails the caller.
     }
@@ -94,19 +103,21 @@ function todayV1(raw: unknown): Voice | null {
 }
 
 /** The stored voice as v1 + v2. Never throws. See the top of this file. */
-export function readStoredVoice(raw: unknown, where: string): StoredVoiceRead {
+export function readStoredVoice(raw: unknown, where: string, row?: StoredVoiceRow): StoredVoiceRead {
+  const report = (reason: VoiceContractFallbackReason, version: number | null) =>
+    reportVoiceContractFallback({ reason, version, where, ...(row ? { row } : {}) });
   if (raw === null || raw === undefined) return NONE;
   const version = storedVersion(raw);
   if (version === 1) {
     const v1 = todayV1(raw);
     if (!v1) {
-      reportVoiceContractFallback({ reason: "unreadable", version, where });
+      report("unreadable", version);
       return NONE;
     }
     try {
       return { version: 1, v1, v2: voiceModule.voiceV1ToV2(v1) };
     } catch {
-      reportVoiceContractFallback({ reason: "module_threw", version, where });
+      report("module_threw", version);
       return { version: 1, v1, v2: null };
     }
   }
@@ -118,7 +129,7 @@ export function readStoredVoice(raw: unknown, where: string): StoredVoiceRead {
   } catch {
     reason = "module_threw";
   }
-  reportVoiceContractFallback({ reason, version, where });
+  report(reason, version);
   const v1 = todayV1(raw);
   return v1 ? { version: 1, v1, v2: null } : NONE;
 }
