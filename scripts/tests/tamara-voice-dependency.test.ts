@@ -1,6 +1,8 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
-// NOTHING from it yet. The later "consume" PR updates the source guard below.
+// it from ONE file only: lib/voice/style-opened-policy.ts (the style switch,
+// type-only: OpenedStyles / StyleEngine / StyleKey). A new importer updates
+// the source guard below.
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -111,7 +113,8 @@ for (const no of [
 // The web's importers, EXPLICIT: a new importer must be added here consciously.
 // #582 (the v2 reader): lib/voice/read.ts (the stored-voice reader) and
 // lib/voice/engine.ts (the style / language applier), both server-side.
-const ALLOWED_IMPORTERS = ["lib/voice/engine.ts", "lib/voice/read.ts"];
+// #584 (the style switch): lib/voice/style-opened-policy.ts (type-only).
+const ALLOWED_IMPORTERS = ["lib/voice/engine.ts", "lib/voice/read.ts", "lib/voice/style-opened-policy.ts"];
 const found = importers(ROOT, ["app", "lib", "components", "i18n"]);
 assert.deepEqual(found, ALLOWED_IMPORTERS, "the web imports tamara-voice from exactly the listed files");
 // A client component never imports a server entry (the root, /catalogue, /engine name engine voices).
