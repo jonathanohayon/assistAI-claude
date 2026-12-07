@@ -201,6 +201,7 @@ const SITE4_SITE_READERS = new Set([
   "lib/minutes-admin-alerts-deps.ts", // #534: the minutes admin alert covers vox accounts only (users.site = 'vox')
   "lib/google.ts", // F4: the calendar caller reads the site with time_zone (a vox zone is display-only on the call path)
   "app/api/account/time-zone/route.ts", // F4: the display time zone is editable on a vox account only (reception / leads: the booking zone, admin-only)
+  "lib/voice/connector-voice-deps.ts", // the « Voix et style » GET / save (/api/vox/connectors/[id]/voice) opens for a vox account only
   "lib/live-test/voice-test-deps.ts", // M4: the microphone test (POST /api/vox/mic-session) opens for a vox account only
 ]);
 // SITE_HOSTS: lib/site-resolve.ts; SITE11 (VP rule 9) adds the narrowing's
