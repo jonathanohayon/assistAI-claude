@@ -258,7 +258,7 @@ export function WebsiteScanWizard({
       if (!res.ok || !res.body) {
         // Our sentence for the status, never the body (a 429 is the
         // per-account scan limit).
-        setFatalError(res.ok ? t("errorGeneric") : scanErrorText(res, t));
+        setFatalError(scanErrorText(res, t));
         setStep("input");
         return;
       }
