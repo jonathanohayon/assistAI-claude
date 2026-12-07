@@ -72,9 +72,12 @@ export async function connectorServedVoice(
   voiceConfig: unknown,
   ids: { id: string; userId: string } = { id: "", userId: cfg.userId },
 ): Promise<Voice | null> {
-  const own = connectorOwnVoice(voiceConfig, ids);
-  if (!own) return null;
-  return (await callVoiceForChoice(cfg, own.v1, own.v2)) ?? connectorVoiceForCall(own.v1, effectiveRealtimeProvider(cfg.realtimeProvider));
+  const read = connectorOwnVoice(voiceConfig, ids);
+  if (!read) return null;
+  const own = read.v1;
+  // The agent's stored v2 voice: its language is the call's (the engine guard).
+  const agentV2 = read.v2;
+  return (await callVoiceForChoice(cfg, own, agentV2)) ?? connectorVoiceForCall(own, effectiveRealtimeProvider(cfg.realtimeProvider));
 }
 
 /** One connector's choice. `connectorId` must be a LIVE row of this account (the caller checked it), or "legacy". */
@@ -83,9 +86,10 @@ export async function connectorVoiceChoice(userId: string, connectorId: string |
   if (!cfg) return null;
   if (!connectorId) return voiceChoiceFor(cfg, isAdmin);
   const row = await liveConnectorVoiceConfig(userId, connectorId);
-  const own = connectorOwnVoice(row?.voiceConfig, { id: connectorId, userId });
-  if (!own) return voiceChoiceFor(cfg, isAdmin);
-  const served = (await callVoiceForChoice(cfg, own.v1, own.v2)) ?? connectorVoiceForCall(own.v1, effectiveRealtimeProvider(cfg.realtimeProvider));
+  const ids = { id: connectorId, userId };
+  const served = await connectorServedVoice(cfg, row?.voiceConfig, ids);
+  if (!served) return voiceChoiceFor(cfg, isAdmin);
   // The agent's stored language is the call's (the engine guard + the samples' language).
-  return voiceChoiceOn(served, voiceEngineOf(served), inboundCallLanguage(cfg, own.v2), isAdmin);
+  const agentV2 = connectorOwnVoice(row?.voiceConfig, ids)?.v2 ?? null;
+  return voiceChoiceOn(served, voiceEngineOf(served), inboundCallLanguage(cfg, agentV2), isAdmin);
 }
