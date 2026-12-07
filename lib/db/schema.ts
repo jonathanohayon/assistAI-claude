@@ -1086,6 +1086,10 @@ export const events = pgTable("events", {
   byCallId: index("events_call_id_idx")
     .on(sql`(${t.metadata}->>'callId')`)
     .where(sql`${t.metadata} ? 'callId'`),
+  // Per-tenant event lookups: the call-end WhatsApp dedup (user_id + source +
+  // event IN (...) + created_at window) and the call-me cooldown (user_id +
+  // event, latest created_at). Without it both are a sequential scan.
+  byUserEvent: index("events_user_event_created_idx").on(t.userId, t.event, t.createdAt),
 }));
 
 // Singleton key-value store for app-wide settings (system prompt that
