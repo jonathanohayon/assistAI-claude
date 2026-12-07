@@ -166,5 +166,6 @@ assert.match(src("lib/voice/inbound-call-voice.ts"), /servedConnectorVoice\(conn
 const vc = src("lib/connectors/voice-choice.ts");
 assert.match(vc, /import \{ callVoiceForChoice, voiceChoiceFor, voiceChoiceOn \} from "@\/lib\/voice\/choice-load";/, "the connector choice reuses the receptionist's loader");
 assert.ok(!/samples\.find|availableSampleKeys|tenantVoiceChoice\(/.test(vc), "no copy of the sample lookup");
-assert.match(src("lib/voice/choice-load.ts"), /receptionistChoiceVoice\(currentInboundVoice\(row\.voiceConfig, row\), effectiveRealtimeProvider\(row\.realtimeProvider\), served\);\s+return voiceChoiceOn\(voice, engine, row\.primaryLanguage, isAdmin\);/, "the receptionist's choice goes through the same function");
+assert.match(src("lib/voice/choice-load.ts"), /return receptionistChoiceVoice\(currentInboundVoice\(row\.voiceConfig, row\), effectiveRealtimeProvider\(row\.realtimeProvider\), served\);/, "the receptionist's (voice, engine) goes through the same function");
+assert.match(src("lib/voice/choice-load.ts"), /const \{ voice, engine \} = await receptionistServedChoice\(row\);\s+return voiceChoiceOn\(voice, engine, row\.primaryLanguage, isAdmin\);/, "the receptionist's choice is that (voice, engine)");
 console.log("ok: 5. source guards (reuse, gate first, both writes, transaction, served on the account's engine)");
