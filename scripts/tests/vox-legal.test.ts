@@ -2,11 +2,15 @@
 //   - one content file (content/vox-legal.ts); while a text is not supplied
 //     the page shows ONLY the placeholder sentence, per locale, noindex;
 //   - a supplied (mock) text renders as plain text, the placeholder gone;
+//   - the texts are the VP's FR drafts (verbatim, sentences pinned) + their EN
+//     translation; the drafts' bracketed fields come ONLY from the publisher
+//     config (lib/vox-legal-config.ts): while ANY field a page needs is unset
+//     that page is the placeholder; all set → the full text, never a bracket;
 //   - the launch gate (scripts/gates/vox-launch-gates.ts) reports every
 //     placeholder and draft marker, passes on a complete mock; it is NOT a
 //     failure here (CI stays green while the texts are drafted): this test
 //     prints it as "pending", and `npm run gate:vox` is the one that fails.
-// Mock text only (never a real legal text). Run with:
+// Mock publisher data only (never a real company). Run with:
 //   npx tsx scripts/tests/vox-legal.test.ts
 import "./lib/site-render-harness";
 
@@ -22,7 +26,19 @@ import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { VOX_PATHS } from "../../components/vox/routes";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
-import { VOX_LEGAL, VOX_LEGAL_PAGES, type VoxLegalContent } from "../../content/vox-legal";
+import {
+  VOX_LEGAL,
+  VOX_LEGAL_FIELDS,
+  VOX_LEGAL_PAGES,
+  VOX_LEGAL_TEXTS,
+  voxLegalContent,
+  voxLegalPageText,
+  voxLegalStrings,
+  type VoxLegalContent,
+  type VoxLegalField,
+  type VoxLegalTemplates,
+} from "../../content/vox-legal";
+import { VOX_LEGAL_CONFIG, type VoxLegalConfig } from "../../lib/vox-legal-config";
 import { voxSupportEmail } from "../../lib/vox-support-email";
 import { voxLaunchGates, voxLegalGate, voxSupportGate } from "../gates/vox-launch-gates";
 
@@ -80,6 +96,164 @@ for (const p of VOX_LEGAL_PAGES) {
   }
 }
 console.log("  ✓ legal pages: placeholder-only until supplied, text when supplied, per locale");
+
+// ── The real texts: the publisher config (lib/vox-legal-config.ts) ────────
+const MOCK: VoxLegalConfig = {
+  publisherName: "Société Exemple SAS",
+  legalForm: "société par actions simplifiée (exemple)",
+  registrationNumber: "RCS Exemple 000 000 000",
+  address: "1 rue de l'Exemple, 75000 Paris",
+  publicationDirector: "Jeanne Exemple",
+  governingLaw: { fr: "exemplien", en: "Examplish" },
+  courtsCity: "Exempleville",
+  lastUpdated: "2026-12-10",
+};
+const FIELDS = Object.keys(MOCK) as VoxLegalField[];
+type Page = (typeof VOX_LEGAL_PAGES)[number];
+const visible = (html: string) =>
+  html
+    .slice(html.indexOf("</h1>"))
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
+const unset = (field: VoxLegalField, value: unknown = null): VoxLegalConfig => ({ ...MOCK, [field]: value });
+// The rule, re-derived independently: a needed field unset → no text; all set → a text, no bracket.
+const fieldSet = (c: VoxLegalConfig, f: VoxLegalField, l: VoxLocale) => {
+  const v = f === "governingLaw" ? c.governingLaw?.[l] : c[f];
+  return typeof v === "string" && v.trim() !== "" && !/[[\]]/.test(v);
+};
+const violations = (content: VoxLegalContent, config: VoxLegalConfig): string[] => {
+  const out: string[] = [];
+  for (const p of VOX_LEGAL_PAGES)
+    for (const l of VOX_LOCALES) {
+      const text = content[p][l];
+      const ready = VOX_LEGAL_FIELDS[p].every((f) => fieldSet(config, f, l));
+      if (text && !ready) out.push(`${p} ${l}: text with a field unset`);
+      if (!text && ready) out.push(`${p} ${l}: placeholder with every field set`);
+      if (text && voxLegalStrings(text).some((x) => /[[\]]/.test(x))) out.push(`${p} ${l}: bracket left`);
+    }
+  return out;
+};
+
+// Today: every field unset → each page, FR + EN, is exactly the placeholder (the real default content).
+for (const f of FIELDS) assert.equal(VOX_LEGAL_CONFIG[f], null, `config ${f} unset today`);
+assert.deepEqual(VOX_LEGAL, voxLegalContent(VOX_LEGAL_CONFIG));
+assert.deepEqual(violations(VOX_LEGAL, VOX_LEGAL_CONFIG), []);
+for (const p of VOX_LEGAL_PAGES) {
+  for (const l of VOX_LOCALES) {
+    assert.equal(VOX_LEGAL[p][l], null, `${p} ${l}: null today`);
+    const html = renderToStaticMarkup(h(VoxIntlProvider, { locale: l, messages: voxMessages(l) }, h(LegalContent, { locale: l, page: p })));
+    assert.match(html, /data-legal-state="placeholder"/);
+    assert.deepEqual(visible(html).trim().split(/\s{2,}/).filter(Boolean), [placeholder(l)], `${p} ${l}: today = only the placeholder`);
+  }
+}
+
+// A complete (mock) config → each page shows its text, the mock values, no bracket, no placeholder.
+const MOCK_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
+  legal: {
+    fr: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris", "Jeanne Exemple"],
+    en: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris", "Jeanne Exemple"],
+  },
+  privacy: { fr: ["Société Exemple SAS", "10 décembre 2026"], en: ["Société Exemple SAS", "10 December 2026"] },
+  terms: { fr: ["10 décembre 2026", "au droit exemplien", "tribunaux de Exempleville"], en: ["10 December 2026", "Examplish law", "courts of Exempleville"] },
+};
+const mockContent = voxLegalContent(MOCK);
+assert.deepEqual(violations(mockContent, MOCK), []);
+assert.deepEqual(voxLegalGate(mockContent, PLACEHOLDERS), [], "the real texts carry no draft marker (the launch gate passes on a complete config)");
+for (const p of VOX_LEGAL_PAGES) {
+  for (const l of VOX_LOCALES) {
+    const html = render(l, p, mockContent);
+    const text = visible(html);
+    assert.match(html, /data-legal-state="text"/, `${p} ${l}: text`);
+    assert.ok(!/[[\]]/.test(text), `${p} ${l}: no bracket on the page`);
+    assert.ok(!text.includes(placeholder(l)), `${p} ${l}: no placeholder`);
+    for (const v of MOCK_VALUES[p][l]) assert.ok(text.includes(v), `${p} ${l}: shows "${v}"`);
+  }
+  // EN is the same structure as FR (sections, paragraphs, list items).
+  const shape = (l: VoxLocale) => mockContent[p][l]!.sections.map((s) => [Boolean(s.heading), s.paragraphs.length, s.items?.length ?? 0]);
+  assert.deepEqual(shape("en"), shape("fr"), `${p}: EN mirrors FR`);
+  // Each page's declared fields suffice: only those set → the text (no hidden bracket).
+  const only = Object.fromEntries(FIELDS.map((f) => [f, VOX_LEGAL_FIELDS[p].includes(f) ? MOCK[f] : null])) as VoxLegalConfig;
+  for (const l of VOX_LOCALES) assert.ok(voxLegalPageText(only, p, l), `${p} ${l}: its own fields are enough`);
+}
+console.log("  ✓ publisher config: all unset today → placeholder; complete mock → full text, mock values, no bracket");
+
+// One field unset (null, blank, or itself a bracket) → every page needing it falls back; the others keep their text.
+for (const f of FIELDS) {
+  for (const bad of [null, "   ", "[À COMPLÉTER]"]) {
+    const config = f === "governingLaw" ? unset(f, bad === null ? null : { fr: bad, en: bad }) : unset(f, bad);
+    const content = voxLegalContent(config);
+    assert.deepEqual(violations(content, config), [], `${f}=${JSON.stringify(bad)}`);
+    for (const p of VOX_LEGAL_PAGES) {
+      for (const l of VOX_LOCALES) {
+        const needs = VOX_LEGAL_FIELDS[p].includes(f);
+        assert.equal(content[p][l] === null, needs, `${f}=${JSON.stringify(bad)}: ${p} ${l} ${needs ? "placeholder" : "text"}`);
+        if (needs) assert.match(render(l, p, content), /data-legal-state="placeholder"/);
+      }
+    }
+  }
+}
+assert.ok(FIELDS.every((f) => VOX_LEGAL_PAGES.some((p) => VOX_LEGAL_FIELDS[p].includes(f))), "every config field is used by a page");
+// A malformed date is unset; a governing law set in one locale only → that locale only.
+for (const d of ["10/12/2026", "2026-02-30", "2026-12-1"]) assert.equal(voxLegalContent({ ...MOCK, lastUpdated: d }).terms.fr, null, `date "${d}" unset`);
+{
+  const c = voxLegalContent({ ...MOCK, governingLaw: { fr: "exemplien", en: null } });
+  assert.ok(c.terms.fr && c.terms.en === null, "governing law per locale");
+}
+console.log("  ✓ one field unset (null / blank / bracket / bad date) → the pages needing it show the placeholder");
+
+// The FR text is the VP's draft, verbatim (a few exact sentences per page).
+const frText = (p: Page) => voxLegalStrings(mockContent[p].fr!).join("\n");
+const PINNED: Record<Page, string[]> = {
+  legal: [
+    "Le site vox.aitamara.com (« Vox Tamara ») est édité par Société Exemple SAS, société par actions simplifiée (exemple), immatriculée sous le numéro RCS Exemple 000 000 000, dont le siège est situé 1 rue de l'Exemple, 75000 Paris.",
+    "Le site et sa base de données sont hébergés par Railway Corporation, sur des serveurs situés dans l'Union européenne (Pays-Bas).",
+    "Votre agent, son code et ses contenus restent les vôtres.",
+  ],
+  privacy: [
+    "Les mots de passe ne sont jamais stockés en clair : ils sont hachés. Les secrets de vos agents sont chiffrés au repos.",
+    "À ce jour : Railway (hébergement du site, du moteur d'appels et de la base de données, aux Pays-Bas) ;",
+    "Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
+    "Il n'utilise ni cookie publicitaire ni outil de mesure d'audience tiers.",
+    "Dernière mise à jour : 10 décembre 2026.",
+  ],
+  terms: [
+    "Un essai de 14 jours ou de 100 minutes d'appel, au premier des deux atteint, avec un agent et son numéro, sans carte bancaire.",
+    "49 € par mois pour le premier agent et son numéro ; 19 € par mois pour chaque agent supplémentaire, numéro compris.",
+    "Le service est fourni en l'état.",
+    "Ces conditions sont soumises au droit exemplien, et les litiges relèvent des tribunaux de Exempleville, sous réserve des règles impératives qui vous protègent.",
+  ],
+};
+for (const p of VOX_LEGAL_PAGES) for (const sentence of PINNED[p]) assert.ok(frText(p).includes(sentence), `${p} FR verbatim: "${sentence.slice(0, 50)}…"`);
+assert.ok(voxLegalStrings(mockContent.privacy.en!).join("\n").includes("Your agents' secrets are encrypted at rest."), "EN keeps the claim as is");
+console.log("  ✓ FR text = the drafts' wording (pinned sentences), EN keeps the claims");
+
+// Mutants: each is caught.
+{
+  // 1. A bracket left in a template, every field set → the page refuses it (placeholder); the rule check flags it too.
+  const leaky: VoxLegalTemplates = {
+    ...VOX_LEGAL_TEXTS,
+    legal: { ...VOX_LEGAL_TEXTS.legal, fr: (f) => ({ sections: [{ paragraphs: [`Édité par [DÉNOMINATION] (${f.publisherName}).`] }] }) },
+  };
+  assert.equal(voxLegalPageText(MOCK, "legal", "fr", leaky), null, "mutant: bracket left → placeholder");
+  const bracketed = voxLegalContent(MOCK);
+  bracketed.legal.fr = { sections: [{ paragraphs: ["Édité par [DÉNOMINATION]."] }] };
+  assert.ok(violations(bracketed, MOCK).some((v) => v.includes("bracket")), "mutant caught: a bracket on a set page");
+  // 2. A page showing text with a field unset: the rule check flags it; and a fields list that forgets a
+  //    field the text uses still never renders (the forgotten value reads as a bracket → placeholder).
+  const config = unset("publisherName");
+  const shown = voxLegalContent(config);
+  shown.privacy.fr = mockContent.privacy.fr;
+  assert.ok(violations(shown, config).some((v) => v.includes("field unset")), "mutant caught: text with a field unset");
+  const forgetful = { ...VOX_LEGAL_FIELDS, legal: VOX_LEGAL_FIELDS.legal.filter((f) => f !== "publisherName") };
+  assert.equal(voxLegalPageText(config, "legal", "fr", VOX_LEGAL_TEXTS, forgetful), null, "mutant: forgotten field → placeholder");
+  // 3. A text withheld although every field is set is flagged too.
+  const hidden = voxLegalContent(MOCK);
+  hidden.terms.en = null;
+  assert.ok(violations(hidden, MOCK).some((v) => v.includes("placeholder with every field set")), "mutant caught: text withheld");
+}
+console.log("  ✓ mutants: a bracket on a set page, a text with a field unset, a text withheld");
 
 // ── The launch gate ──────────────────────────────────────────────────────────
 assert.equal(voxLegalGate(empty(), PLACEHOLDERS).length, VOX_LEGAL_PAGES.length * VOX_LOCALES.length, "every empty text is pending");
