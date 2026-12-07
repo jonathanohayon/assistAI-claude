@@ -4,8 +4,12 @@
 //   2. VP's rule on the RESOLVED payload: a setting changes on a call only when
 //      its own control was edited (the 12 stop sentences, presetSpeed /
 //      presetTone, one speed form only);
-//   3. language: the v2 sentence never contradicts the prompt's own language
-//      rules (primaryLanguage × preferred × languageLock × spoken languages);
+//   3. language: ONE language per call = effectiveLanguage (the connector
+//      agent's stored preferred when a start language, else the account's
+//      primaryLanguage, else "fr"), named by the directive, the served
+//      primaryLanguage (the worker's lock line) and the v2 sentence alike
+//      (agent preferred × account primaryLanguage × languageLock × spoken
+//      languages × engine); no v1 voice ever has an agent language;
 //   4. fail soft: unreadable / version 3 / a throw → today's v1 + ONE event;
 //   5. every v1 write path over a stored v2 voice: kept or refused, never downgraded.
 // Run with:  npx tsx scripts/tests/voice-v2-reader.test.ts
@@ -36,10 +40,11 @@ import { connectorServing, type ConnectorRouteRow } from "../../lib/connectors/r
 import { connectorVoicesAfterEngineSwitch } from "../../lib/connectors/voice-engine-switch";
 import { connectorVoiceToStore, CONNECTOR_KEEP_STORED_VOICE } from "../../lib/connectors/write";
 import { inboundTodayVoice } from "../../lib/voice/inbound-call-voice";
-import { inboundLanguageDirective } from "../../lib/persona/languages";
+import { callSpokenLanguages, inboundLanguageDirective } from "../../lib/persona/languages";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { DEFAULT_VOICE, parseVoice, VOICE_STYLE_PRESETS, VOICE_STYLES, type Voice } from "../../lib/voice/contract";
 import {
+  effectiveCallLanguage,
   END_PACE_WORDS,
   languageSentenceForCall,
   servedStyleLine,
@@ -61,6 +66,7 @@ import {
   outboundVoiceConfigUpdates,
 } from "../../lib/voice/route-writes";
 import { DEFAULT_VOICE_PROFILE, PACES } from "../../lib/voice-profile";
+import { languageStatements } from "./fixtures/call-language-statements";
 
 // ── The event sink: every fallback recorded here (no DB) ────────────────
 const events: VoiceContractFallback[] = [];
@@ -137,6 +143,10 @@ for (const style of VOICE_STYLES)
             assert.equal(J(read.v1), J(today.value), "reader v1 view = today's parseVoice");
             assert.equal(read.version, 1);
             assert.equal(J(read.v2), J(voiceV1ToV2(v)));
+            // No v1 voice carries an agent language: the account's language, today's.
+            for (const p of ["fr", "he", "en", null]) {
+              assert.deepEqual(effectiveCallLanguage(read.v2, p), { language: p ?? "fr", fromAgent: false }, "v1: the account's language");
+            }
             for (const applyStyle of [undefined, true, false]) {
               const ref = J(mainToEngineSettings(v, { defaultModel: MODEL, applyStyle }));
               assert.equal(J(toEngineSettings(v, { defaultModel: MODEL, applyStyle })), ref, "no stored voice = main");
@@ -312,41 +322,70 @@ console.log(`ok: 2. ${rule} stop combinations × engines: each of the 12 sentenc
   console.log(`ok: 2b. ${capped} maxima: module sentences whole, the ADMIN's own text capped at ADMIN_STYLE_MAX (${ADMIN_STYLE_MAX}); longest served line ${longestServed} <= SPEAKING_STYLE_MAX (${SPEAKING_STYLE_MAX})`);
 }
 
-// ── 3. Language: never two different language statements ───────────────
-// primaryLanguage enters the prompt at lib/agent/session-instructions.ts
-// (inboundLanguageDirective(config.primaryLanguage ?? "fr", spoken)), and the
-// worker's own lock line (tamara-voice profileInstructions: "- Always answer
-// in <L>", L = languageHint or primaryLanguage). Its closing rule follows the
-// CALLER's language (names none). The greeting is a text, not a rule.
-const LABEL_CODE: Record<string, string> = { français: "fr", hébreu: "he", "anglais (US)": "en" };
-const NAME_CODE: Record<string, string> = { French: "fr", English: "en", Hebrew: "he", Spanish: "es", Arabic: "ar", Russian: "ru" };
-function languageStatements(prompt: string): string[] {
-  const out: string[] = [];
-  for (const m of prompt.matchAll(/LANGUE PAR DÉFAUT DU TENANT : (.+?) \(code:/g)) out.push(LABEL_CODE[m[1]] ?? m[1]);
-  for (const m of prompt.matchAll(/réponds poliment en ([^.]+)\./g)) out.push(LABEL_CODE[m[1]] ?? m[1]);
-  for (const m of prompt.matchAll(/Start the call in (\w+)/g)) out.push(NAME_CODE[m[1]]);
-  for (const m of prompt.matchAll(/Always answer in (\w+)/g)) out.push(NAME_CODE[m[1]]);
-  return out;
+// ── 3. Language: ONE language per call, the effective one ──────────────
+// effectiveLanguage = the agent's stored preferred (a CALL_START_LANGUAGES
+// value) ?? the account's primaryLanguage ?? "fr". inbound.ts serves it as the
+// call's primaryLanguage (the instructions' directive, lib/persona/languages.ts
+// inboundLanguageDirective; the worker's primaryLanguage, read by its lock
+// line "- Always answer in <L>", L = languageHint or primaryLanguage) and
+// passes it to the v2 sentence. An agent without a preferred, or with one
+// outside the start set (es / ar / ru) → the account's language, the payload
+// exactly #582's.
+const START = ["fr", "he", "en"];
+
+/** inbound.ts's steps for a connector call (connectorServing → effectiveCallLanguage → the directive + toEngineSettings + the served primaryLanguage). */
+function resolvedCall(stored: unknown, accountPrimary: string | null, personaList: string[]) {
+  const config = { ...CONFIG, primaryLanguage: accountPrimary as string };
+  const serving = connectorServing(row(stored));
+  const call = effectiveCallLanguage(serving.voice ? serving.voiceV2 : null, accountPrimary);
+  const servedPrimary = call.fromAgent ? call.language : accountPrimary;
+  const spoken = callSpokenLanguages(personaList as never, accountPrimary ?? "fr", call.language);
+  const voice = inboundTodayVoice(config, serving.voice);
+  const e = toEngineSettings(voice, { defaultModel: MODEL, stored: serving.voiceV2 ?? null, callLanguage: { primary: call.language, spoken } });
+  // session-instructions.ts: inboundLanguageDirective(primaryLanguage ?? "fr", spoken).
+  const directive = inboundLanguageDirective(servedPrimary ?? "fr", spoken as never);
+  return { call, servedPrimary, e, directive };
 }
+
 let lang = 0;
 for (const primaryLanguage of ["fr", "he", "en", null])
   for (const preferred of [...CALL_LANGUAGES, undefined])
     for (const languageLock of [false, true])
       for (const others of [false, true])
         for (const engine of PROVIDERS) {
-          const primary = primaryLanguage ?? "fr";
-          const spoken = others ? [primary, primary === "en" ? "he" : "en"] : [];
+          const accountPrimary = primaryLanguage ?? "fr";
+          // The account's spoken list (persona languages: never its own primary).
+          const personaList = others ? [accountPrimary === "en" ? "he" : "en"] : [];
           const stored = v2({ engine, languageLock, ...(preferred ? { language: { preferred } } : {}) });
-          const e = resolved(stored, { primary, spoken }, { ...CONFIG, primaryLanguage: primaryLanguage as string });
-          const prompt = [inboundLanguageDirective(primary, spoken as never), workerLines(e, primaryLanguage)].join("\n\n");
-          const label = `primary ${primaryLanguage} × preferred ${preferred} × lock ${languageLock} × others ${others} × ${engine}`;
-          assert.equal(new Set(languageStatements(prompt)).size, 1, `${label}: one language named\n${prompt}`);
-          const sentence = /Start the call in/.test(e.voiceProfile.speakingStyle);
-          assert.equal(sentence, preferred === primary && !languageLock && !others, `${label}: the sentence only when it restates primaryLanguage`);
+          const label = `account ${primaryLanguage} × agent ${preferred} × lock ${languageLock} × spoken ${others} × ${engine}`;
+          // Computed here, not through the function under test.
+          const fromAgent = preferred !== undefined && START.includes(preferred);
+          const effective = fromAgent ? (preferred as string) : accountPrimary;
+          const r = resolvedCall(stored, primaryLanguage, personaList);
+          assert.deepEqual(r.call, { language: effective, fromAgent }, `${label}: effectiveLanguage`);
+          // The worker reads the served primaryLanguage (absent / null → "fr").
+          assert.equal(r.servedPrimary ?? "fr", effective, `${label}: served primaryLanguage`);
+          const prompt = [r.directive, workerLines(r.e, r.servedPrimary)].join("\n\n");
+          assert.deepEqual([...new Set(languageStatements(prompt))], [effective], `${label}: exactly one language, effectiveLanguage\n${prompt}`);
+          const sentence = /Start the call in/.test(r.e.voiceProfile.speakingStyle);
+          // The sentence: only when the agent's language won, never under the lock, never with a spoken list.
+          assert.equal(sentence, fromAgent && !languageLock && !others, `${label}: the sentence only from the agent's language`);
+          if (others) {
+            // The account's list never restricts the agent's language: the
+            // directive allows effective + the account's language + its list.
+            for (const l of new Set([effective, accountPrimary, ...personaList])) assert.ok(r.directive.includes(`(${l})`), `${label}: ${l} allowed`);
+          }
+          if (!fromAgent) {
+            // #582's path, unchanged: the account's language in every place.
+            assert.equal(r.servedPrimary, primaryLanguage, `${label}: the stored primaryLanguage served as is`);
+            assert.equal(J(r.e), J(resolved(stored, { primary: accountPrimary, spoken: personaList }, { ...CONFIG, primaryLanguage: primaryLanguage as string })), `${label}: #582's engine settings`);
+            assert.equal(r.directive, inboundLanguageDirective(accountPrimary, personaList as never), `${label}: #582's directive`);
+          }
           lang++;
         }
+assert.equal(lang, 336);
 assert.deepEqual(take(), []);
-console.log(`ok: 3. ${lang} language combinations: never two different language statements`);
+console.log(`ok: 3. ${lang} language combinations: one language per call, the effective one`);
 
 // ── 4. Fail soft: today's v1 + exactly one event ───────────────────────
 const v1Raw = { ...DEFAULT_VOICE, style: "calm" as const, engine: "gemini" as const };

@@ -11,6 +11,12 @@
 //      (userId) none either;
 //   3. the connector OFF → no clientAgent on B (= the call on A, byte for byte);
 //   4. its voice_config served when set (voiceConfig + the legacy voice fields);
+//  4b. the call's ONE language: a v2 voice's preferred language (a start
+//      language) → served primaryLanguage, the instructions' directive, the
+//      worker's lock line and the sentence all name it; no preferred / es /
+//      ar / ru → the account's language, instructions = the receptionist's
+//      (agent preferred × account primaryLanguage fr/he/en × lock × spoken ×
+//      engine = 252 calls);
 //   5. a secret that can't be opened → not served (reported); no secret → not
 //      served + the deduped alert; an unsafe url → not served;
 //   6. throw injection at each read / a bad row → the response is
@@ -70,6 +76,10 @@ async function main() {
   const { connectorRouteFailedAlertKey, connectorNoSecretAlertKey } = await import("../../lib/connectors/route-load");
   const { servedConnectorVoice } = await import("../../lib/connectors/route");
   const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+  const { CALL_LANGUAGES, DEFAULT_VOICE_V2, parseVoiceV2 } = await import("tamara-voice");
+  const { profileInstructions, resolveVoiceProfile } = await import("tamara-voice/engine");
+  const { DEFAULT_PERSONA } = await import("../../lib/persona/contract");
+  const { languageStatements } = await import("./fixtures/call-language-statements");
   type Effects = typeof DRY_INBOUND_EFFECTS;
 
   // ── Fixture: one account, two numbers, the account-level agent ON ──────
@@ -222,6 +232,61 @@ async function main() {
   await setRow(sql`voice_config = NULL`);
   assert.equal(await call(onB), connB, "voice_config NULL = the account's voice again");
   console.log("ok: 4. voice_config served when set (voiceConfig + legacy fields); NULL = the account's");
+
+  // ── 4b. The call's ONE language ──────────────────────────────────────
+  // DB state provoked (restored below): agent_configs.primary_language and
+  // persona_config of the mock account, the connector's voice_config.
+  {
+    const START = ["fr", "he", "en"];
+    const [orig] = (await db.execute(sql`SELECT primary_language, persona_config FROM agent_configs WHERE user_id = ${ACC}`)) as unknown as Array<{
+      primary_language: string | null;
+      persona_config: unknown;
+    }>;
+    let n = 0;
+    // primary_language is NOT NULL in the database: "unset" is covered by voice-v2-reader.test.ts.
+    for (const primaryLanguage of ["fr", "he", "en"])
+      for (const others of [false, true]) {
+        const accountPrimary = primaryLanguage ?? "fr";
+        const other = accountPrimary === "en" ? "he" : "en";
+        const persona = others ? JSON.stringify({ ...DEFAULT_PERSONA, primaryLanguage: accountPrimary, languages: [other] }) : null;
+        await db.execute(sql`UPDATE agent_configs SET primary_language = ${primaryLanguage}, persona_config = ${persona}::jsonb WHERE user_id = ${ACC}`);
+        // The receptionist on A (no connector): the reference instructions.
+        const rec = parse(await call(onA));
+        assert.equal(rec.primaryLanguage, primaryLanguage, "receptionist: the stored primaryLanguage, as is");
+        for (const preferred of [...CALL_LANGUAGES, undefined])
+          for (const languageLock of [false, true])
+            for (const engine of ["openai", "gemini", "xai"] as const) {
+              const r = parseVoiceV2({ ...DEFAULT_VOICE_V2, engine, languageLock, ...(preferred ? { language: { preferred } } : {}) });
+              assert.ok(r.ok);
+              await setRow(sql`voice_config = ${JSON.stringify(r.value)}::jsonb`);
+              const p = parse(await call(onB));
+              const label = `account ${primaryLanguage} × agent ${preferred} × lock ${languageLock} × spoken ${others} × ${engine}`;
+              const fromAgent = preferred !== undefined && START.includes(preferred);
+              const effective = fromAgent ? (preferred as string) : accountPrimary;
+              assert.equal(p.primaryLanguage, fromAgent ? effective : primaryLanguage, `${label}: served primaryLanguage`);
+              const prof = p.voiceProfile as Parameters<typeof resolveVoiceProfile>[0];
+              // The worker's prompt lines (config-fetcher keeps a start language, else "fr").
+              const worker = profileInstructions(resolveVoiceProfile(prof), p.realtimeProvider as "openai", {
+                model: p.model as string,
+                speed: p.speed as number,
+                primaryLanguage: (p.primaryLanguage as string | null) ?? undefined,
+                webhookMode: false,
+              });
+              const prompt = [p.instructions as string, worker].join("\n\n");
+              assert.deepEqual([...new Set(languageStatements(prompt))], [effective], `${label}: exactly one language, effectiveLanguage\n${prompt}`);
+              const sentence = /Start the call in/.test((prof as { speakingStyle: string }).speakingStyle);
+              assert.equal(sentence, fromAgent && !languageLock && !others, `${label}: the sentence only from the agent's language`);
+              if (!fromAgent) assert.equal(p.instructions, rec.instructions, `${label}: the receptionist's instructions, byte for byte`);
+              n++;
+            }
+      }
+    assert.equal(n, 252);
+    await setRow(sql`voice_config = NULL`);
+    await db.execute(sql`UPDATE agent_configs SET primary_language = ${orig.primary_language}, persona_config = ${orig.persona_config === null ? null : JSON.stringify(orig.persona_config)}::jsonb WHERE user_id = ${ACC}`);
+    assert.equal(await call(onB), connB, "4b restored: the connector call is section 2's again");
+    reset();
+    console.log(`ok: 4b. ${n} combinations through buildInboundConfig: one language per call, the effective one`);
+  }
 
   // ── 5. Safety rules ────────────────────────────────────────────────────
   // A secret sealed with another key can't be opened → not served (reported).

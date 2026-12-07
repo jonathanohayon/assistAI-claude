@@ -14,8 +14,8 @@ import { reportTenantFallback } from "@/lib/tenant-fallback";
 import { resolveInboundTenantWith } from "@/lib/tenant-resolution";
 import { workerRuntimeConfig } from "@/lib/agent/worker-runtime-config";
 import { inboundSessionInstructions } from "@/lib/agent/session-instructions";
-import { toEngineSettings } from "@/lib/voice/engine";
-import { effectiveSpokenLanguages } from "@/lib/persona/languages";
+import { effectiveCallLanguage, toEngineSettings } from "@/lib/voice/engine";
+import { callSpokenLanguages, effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { storedVoiceRow } from "@/lib/voice/read";
 import { decideEngineSafely, decideInboundEngine, inboundToday, type DecideDeps } from "@/lib/engine-override-load";
 import { guardCallLanguageSafely } from "@/lib/engine-language-guard-load";
@@ -342,11 +342,28 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // Template "capacités" éditable par plan depuis /admin.
   const capabilitiesByPlan = await getCapabilitiesDirectiveByPlan();
 
+  // The call's ONE language: a connector agent's stored preferred language
+  // (a start language) else the account's primaryLanguage else "fr". It feeds
+  // the instructions' language directive, the primaryLanguage served to the
+  // worker (greeting, per-call context, lock line) and the v2 sentence.
+  // fromAgent false (the receptionist, an agent without one) → the served
+  // runtime untouched and the spoken list as is: today's bytes.
+  const callLanguage = effectiveCallLanguage(
+    route.kind === "connector" && route.serving.voice ? route.serving.voiceV2 : null,
+    config.primaryLanguage,
+  );
+  const callSpoken = callSpokenLanguages(
+    effectiveSpokenLanguages(config.personaConfig),
+    config.primaryLanguage ?? "fr",
+    callLanguage.language,
+  );
+
   // The session instructions: ONE pure function (also used by the prompt
   // preview). Block order, admin blocks (blanked when inheritAdminGlobals is
   // false), knowledge, language, capabilities.
   const mergedInstructions = inboundSessionInstructions({
     config,
+    callLanguage: { primary: callLanguage.language, spoken: callSpoken },
     planKey,
     directives: {
       globalByPlan,
@@ -367,6 +384,9 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // The hidden columns (ids, personaConfig, Tools store, owner recap email)
   // live in ONE list: lib/agent/worker-runtime-config.ts.
   const { updatedAt, ...runtime } = workerRuntimeConfig(config);
+  // The call's ONE language served as primaryLanguage (same key position;
+  // `runtime` is a fresh object). The account's own call → the row's value.
+  if (callLanguage.fromAgent) runtime.primaryLanguage = callLanguage.language;
   // Greeting fallback per-plan : utilisé par le worker quand
   // agent_configs.greeting_instructions est vide. Placeholder
   // `{agent_name}` substitué côté worker (cf. agent.ts).
@@ -557,7 +577,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     defaultModel: tenant.config.model || "gpt-realtime-2",
     stored: route.kind === "connector" && connectorVoice ? (route.serving.voiceV2 ?? null) : null,
     ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),
-    callLanguage: { primary: config.primaryLanguage ?? "fr", spoken: effectiveSpokenLanguages(config.personaConfig) },
+    callLanguage: { primary: callLanguage.language, spoken: callSpoken },
   });
 
   return NextResponse.json({
