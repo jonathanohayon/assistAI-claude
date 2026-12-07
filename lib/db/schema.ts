@@ -413,6 +413,12 @@ export const calls = pgTable("calls", {
   // Served to the account's call detail ONLY for kind "agent"; kind
   // "latency" is analysis only (admin sessions). Never served to the worker.
   turnMetrics: jsonb("turn_metrics"),
+  // A test session (migration 0076, worker's calls/end `isTest: true`): the
+  // row exists so its MINUTES and COST count (trial gate, products usage,
+  // finance, usage warnings), but it is never a CALL: every reader that
+  // counts or lists calls filters `is_test = false` (the reader table in
+  // lib/calls/is-test.ts). Empty transcript and summary, no recap.
+  isTest: boolean("is_test").notNull().default(false),
 
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
