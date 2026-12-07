@@ -1,7 +1,8 @@
 // The « Voix et style » READ of one connector: what the screen shows and what
 // a later GET / PATCH 200 serves. SERVER-ONLY, UNMOUNTED (no page or route
 // uses it yet). Returns
-//   { profile, engine, ifMatch, display: { controls, languages } }
+//   { profile, engine, model, ifMatch, display: { controls, languages } }
+// and, for the browser, toBrowserView (no engine / model: an opaque engineTag).
 // or null when `connectorId` is not a LIVE connector of `userId` (the
 // caller answers 404).
 //
@@ -12,8 +13,9 @@
 //     run lib/voice/inbound-call-voice.ts). "auto" is never returned
 //     (voiceEngineOf resolves it); no agent config or a resolution that
 //     throws → null, and nothing to display.
-//   - profile: the stored voice (the connector's own when the contract reads
-//     it, else the account's: what its calls speak) as tamara-voice v2,
+//   - profile: the stored voice, read by lib/voice/read.ts readStoredVoice
+//     (the connector's own when readable, else the account's: what its
+//     calls speak) as tamara-voice v2,
 //     TENANT keys only (voiceId, style, language.preferred, engine, model).
 //   - ifMatch: the first 16 hex of sha256(canonical JSON of the stored
 //     connectors.voice_config); NULL → the hash of "null". Only the voice
@@ -29,7 +31,7 @@
 
 import { createHash } from "node:crypto";
 
-import { CALL_LANGUAGES, parseVoiceV2, VOICE_IDS, type CallLanguage, type VoiceStyleStops } from "tamara-voice";
+import { CALL_LANGUAGES, VOICE_IDS, type CallLanguage, type VoiceStyleStops, type VoiceV2 } from "tamara-voice";
 import { GEMINI_VOICES, GROK_VOICES } from "tamara-voice/catalogue";
 // OpenedStyles is exported by ui-core/voice-style only (0.4.1's "tamara-voice/ui-core" index exports the mic).
 import { callLanguages, scaleState, styleControls, type OpenedStyles, type StyleKey, type StyleViewer, type VoiceLanguageCatalogue } from "tamara-voice/ui-core/voice-style";
@@ -41,6 +43,7 @@ import { effectiveEngineVoiceName, voiceEngineOf } from "@/lib/voice/choice";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 import type { Voice } from "@/lib/voice/contract";
 import { inboundOpenaiModel } from "@/lib/voice/inbound-call-voice";
+import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { currentInboundVoice } from "@/lib/voice/store";
 
 /** The tenant keys of a stored voice (tamara-voice TENANT_VOICE_KEYS: voiceId, style, language, engine, model). */
@@ -66,6 +69,8 @@ export type VoiceViewLanguage = { code: CallLanguage; isDefault: boolean };
 export type ConnectorVoiceView = {
   profile: TenantVoiceProfile | null;
   engine: RealtimeProvider | null;
+  /** The model the calls run on (server-side only: toBrowserView drops it); null with the engine. */
+  model: string | null;
   ifMatch: string;
   display: { controls: VoiceViewControl[]; languages: VoiceViewLanguage[] };
 };
@@ -125,31 +130,41 @@ export function voiceConfigIfMatch(voiceConfig: unknown): string {
 /** The If-Match of a NULL voice_config (the hash of the literal string "null"). */
 export const NULL_VOICE_CONFIG_IF_MATCH = createHash("sha256").update("null").digest("hex").slice(0, 16);
 
-/** The stored voice's tenant keys, through the contract v2 reader; null = unreadable. */
-export function tenantVoiceProfile(stored: unknown): TenantVoiceProfile | null {
-  // TODO: swap parseVoiceV2 for readStoredVoice(raw, where) from lib/voice/read.ts once that reader is on main.
-  const r = parseVoiceV2(stored);
-  if (!r.ok) return null;
-  const v = r.value;
+/** The reader label of this view (lib/voice/read.ts `where`). */
+const WHERE = "connector_voice_view";
+
+/** A v2 voice's tenant keys. */
+function profileOf(v: VoiceV2): TenantVoiceProfile {
   const profile: TenantVoiceProfile = { voiceId: v.voiceId, engine: v.engine, model: v.advanced.model ?? null };
   if (v.style && Object.keys(v.style).length > 0) profile.style = { ...v.style };
   if (v.language?.preferred) profile.language = { preferred: v.language.preferred };
   return profile;
 }
 
-/** The model the engine runs on (OpenAI: the account's model; Gemini / Grok: the worker's). */
-function engineModel(engine: RealtimeProvider, cfg: ChoiceAccountRow): string {
-  return engine === "openai" ? inboundOpenaiModel(cfg) : REALTIME_PROVIDER_MODEL[engine];
+/** The stored voice's tenant keys, through the ONE stored-voice reader (v1 or v2); null = absent / unreadable. */
+export function tenantVoiceProfile(stored: unknown): TenantVoiceProfile | null {
+  const v2 = readStoredVoice(stored, WHERE).v2;
+  return v2 ? profileOf(v2) : null;
+}
+
+/**
+ * The model the call runs on: OpenAI = the model the call path serves (the
+ * served voice's model, set by the same pipeline: the override's model, a
+ * pinned one, else the account's, inboundOpenaiModel); Gemini / Grok = the
+ * worker's model (REALTIME_PROVIDER_MODEL, as engineForCall's runningModel).
+ */
+function engineModel(engine: RealtimeProvider, cfg: ChoiceAccountRow, served: Voice): string {
+  return engine === "openai" ? served.advanced.model || inboundOpenaiModel(cfg) : REALTIME_PROVIDER_MODEL[engine];
 }
 
 /**
  * The engine the connector's calls run on and the voice served there,
  * through the shared resolution. null = not resolvable.
  */
-async function resolveEngine(cfg: ChoiceAccountRow | null, voiceConfig: unknown): Promise<{ engine: RealtimeProvider; voice: Voice } | null> {
+async function resolveEngine(cfg: ChoiceAccountRow | null, connectorId: string, voiceConfig: unknown): Promise<{ engine: RealtimeProvider; voice: Voice } | null> {
   if (!cfg) return null;
   try {
-    const served = await connectorServedVoice(cfg, voiceConfig);
+    const served = await connectorServedVoice(cfg, connectorId, voiceConfig);
     return served ? { engine: voiceEngineOf(served), voice: served } : await receptionistServedChoice(cfg);
   } catch (e) {
     console.warn(`[voice-view] engine resolution failed (${e instanceof Error ? e.constructor?.name || "Error" : typeof e})`);
@@ -171,14 +186,21 @@ export async function loadConnectorVoiceView(
   const ifMatch = voiceConfig === null ? NULL_VOICE_CONFIG_IF_MATCH : voiceConfigIfMatch(voiceConfig);
 
   const cfg = await deps.account(userId);
-  // The stored voice the calls speak: the connector's own when the contract reads it, else the account's.
-  const own = voiceConfig !== null && parseVoiceV2(voiceConfig).ok ? voiceConfig : null;
-  const stored: unknown = own ?? (cfg ? currentInboundVoice(cfg.voiceConfig, cfg) : null);
-  const profile = tenantVoiceProfile(stored);
+  // The stored voice the calls speak, as v2 (lib/voice/read.ts): the
+  // connector's own when readable, else the account's (its stored voice, else
+  // the one derived from its legacy columns).
+  const own = readStoredVoice(voiceConfig, WHERE, storedVoiceRow("connector", null, { id: connectorId, userId })).v2;
+  const stored: VoiceV2 | null =
+    own ??
+    (cfg
+      ? (readStoredVoice(cfg.voiceConfig, WHERE, storedVoiceRow("agent_config", cfg)).v2 ?? readStoredVoice(currentInboundVoice(cfg.voiceConfig, cfg), WHERE).v2)
+      : null);
+  const profile = stored ? profileOf(stored) : null;
 
-  const resolved = await resolveEngine(cfg, voiceConfig);
+  const resolved = await resolveEngine(cfg, connectorId, voiceConfig);
   const engine = resolved?.engine ?? null;
-  if (!resolved || !engine || !cfg || !profile) return { profile, engine, ifMatch, display: { controls: [], languages: [] } };
+  const model = resolved && cfg ? engineModel(resolved.engine, cfg, resolved.voice) : null;
+  if (!resolved || !engine || !model || !cfg || !stored || !profile) return { profile, engine, model, ifMatch, display: { controls: [], languages: [] } };
 
   const opened = await deps.opened();
   const controls: VoiceViewControl[] = [];
@@ -189,7 +211,7 @@ export async function loadConnectorVoiceView(
 
   const table = await deps.engineLanguages();
   const catalogue: VoiceLanguageCatalogue = {
-    engines: { [engine]: [...engineLanguagesFor(engine, engineModel(engine, cfg), table)] },
+    engines: { [engine]: [...engineLanguagesFor(engine, model, table)] },
     voices: deps.voiceLanguages(engine),
   };
   // The voice the calls speak on that engine (the worker's name: an override,
@@ -198,5 +220,39 @@ export async function loadConnectorVoiceView(
   const choice = callLanguages(engine, spoken, catalogue, cfg.primaryLanguage);
   const languages = choice.offered.map((code) => ({ code, isDefault: code === choice.defaultLanguage }));
 
-  return { profile, engine, ifMatch, display: { controls, languages } };
+  return { profile, engine, model, ifMatch, display: { controls, languages } };
+}
+
+// ── What the BROWSER may see ───────────────────────────────────────────────
+
+/**
+ * An opaque tag of the (engine, model) the calls run on, for the browser (it
+ * never names either): the first 12 hex of sha256("engine:" + engine +
+ * "|model:" + model). An admin engine or model change changes it.
+ */
+export function engineTagFor(engine: RealtimeProvider, model: string): string {
+  return createHash("sha256").update(`engine:${engine}|model:${model}`).digest("hex").slice(0, 12);
+}
+
+/** The browser's profile: the tenant keys minus the engine and the model. */
+export type BrowserVoiceProfile = Omit<TenantVoiceProfile, "engine" | "model">;
+
+/** The view a browser may receive: no engine, no model; the pair as an opaque tag (null = unresolved). */
+export type BrowserVoiceView = {
+  profile: BrowserVoiceProfile | null;
+  engineTag: string | null;
+  ifMatch: string;
+  display: ConnectorVoiceView["display"];
+};
+
+export function toBrowserView(view: ConnectorVoiceView): BrowserVoiceView {
+  let profile: BrowserVoiceProfile | null = null;
+  if (view.profile) {
+    const { engine: _engine, model: _model, ...rest } = view.profile;
+    void _engine;
+    void _model;
+    profile = rest;
+  }
+  const engineTag = view.engine && view.model ? engineTagFor(view.engine, view.model) : null;
+  return { profile, engineTag, ifMatch: view.ifMatch, display: view.display };
 }

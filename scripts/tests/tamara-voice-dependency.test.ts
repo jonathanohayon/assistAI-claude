@@ -1,6 +1,6 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
-// (resolved over https, integrity pinned, no git or ssh), and only the files
-// listed in ALLOWED_IMPORTERS (by exact path, with their entries) import it.
+// (resolved over https, integrity pinned, no git or ssh), and the web imports
+// NOTHING from it yet. The later "consume" PR updates the source guard below.
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -56,7 +56,7 @@ assert.equal(lock.packages["node_modules/tamara-voice/node_modules/zod"], undefi
 assert.ok(!lockText.includes("git+ssh"), "no git+ssh anywhere in the lock");
 assert.ok(!/"resolved":\s*"git\+/.test(lockText), "no git-resolved package in the lock");
 
-// ── Source guard: only the allowed files import tamara-voice ───────────
+// ── Source guard: nothing imports tamara-voice yet ──────────────────────
 // Any static import, export-from, dynamic import or require of the bare
 // specifier or a subpath. Comments mentioning the name do not count.
 const IMPORT_RE =

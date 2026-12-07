@@ -63,16 +63,12 @@ export function connectorOwnVoice(voiceConfig: unknown, ids: { id: string; userI
 
 /**
  * The voice a connector's calls are served when it has its own (stored
- * voice_config the reader reads): the call path's pipeline, the decision
- * throwing → today's (connectorVoiceForCall on the account's engine).
- * null = no own voice: its calls speak the account's voice.
+ * voice_config the v1/v2 reader reads): the call path's pipeline, the
+ * decision throwing → today's (connectorVoiceForCall on the account's
+ * engine). null = no own voice: its calls speak the account's voice.
  */
-export async function connectorServedVoice(
-  cfg: ChoiceAccountRow,
-  voiceConfig: unknown,
-  ids: { id: string; userId: string } = { id: "", userId: cfg.userId },
-): Promise<Voice | null> {
-  const read = connectorOwnVoice(voiceConfig, ids);
+export async function connectorServedVoice(cfg: ChoiceAccountRow, connectorId: string, voiceConfig: unknown): Promise<Voice | null> {
+  const read = connectorOwnVoice(voiceConfig, { id: connectorId, userId: cfg.userId });
   if (!read) return null;
   const own = read.v1;
   // The agent's stored v2 voice: its language is the call's (the engine guard).
@@ -86,10 +82,9 @@ export async function connectorVoiceChoice(userId: string, connectorId: string |
   if (!cfg) return null;
   if (!connectorId) return voiceChoiceFor(cfg, isAdmin);
   const row = await liveConnectorVoiceConfig(userId, connectorId);
-  const ids = { id: connectorId, userId };
-  const served = await connectorServedVoice(cfg, row?.voiceConfig, ids);
+  const served = await connectorServedVoice(cfg, connectorId, row?.voiceConfig);
   if (!served) return voiceChoiceFor(cfg, isAdmin);
   // The agent's stored language is the call's (the engine guard + the samples' language).
-  const agentV2 = connectorOwnVoice(row?.voiceConfig, ids)?.v2 ?? null;
+  const agentV2 = connectorOwnVoice(row?.voiceConfig, { id: connectorId, userId })?.v2 ?? null;
   return voiceChoiceOn(served, voiceEngineOf(served), inboundCallLanguage(cfg, agentV2), isAdmin);
 }
