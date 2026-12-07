@@ -72,6 +72,10 @@ async function renderAll(e: Email, site: Site): Promise<void> {
 }
 
 async function main() {
+  // The fixture was recorded with the trial e-mails' button: checkout OPEN
+  // (VP 07/12: leads follows PLAN_CHECKOUT like reception; closed → no button,
+  // scripts/tests/readiness-trial-emails.test.ts).
+  process.env.PLAN_CHECKOUT = "on";
   process.env.SITE_HOSTS = SITE_HOSTS;
   delete process.env.APP_URL;
   delete process.env.EMAIL_FROM_VOX;

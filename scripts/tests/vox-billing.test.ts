@@ -569,10 +569,13 @@ async function main() {
 
   // ── The page's notice: shown only when numberReleasedAtPause is true (FR + EN) ──
   {
+    // VP 07/12: the first sentence; « Écrivez-nous pour poursuivre. » is the
+    // support mailto's text, only when VOX_SUPPORT_EMAIL is set.
     const SENTENCE = {
-      fr: "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.",
-      en: "Your agent's number was released at the end of the trial. A new number will be assigned when you activate your plan.",
+      fr: "Le numéro de votre agent a été libéré à la fin de l'essai.",
+      en: "Your agent's number was released at the end of the trial.",
     } as const;
+    const WRITE = { fr: "Écrivez-nous pour poursuivre.", en: "Write to us to continue." } as const;
     const html = async (l: VoxLocale, loader?: VoxBillingDeps["loadNumberReleasedAtPause"], account: VoxBillingAccount = PAUSED) =>
       page(l, { ...deps({ account }), ...(loader ? { loadNumberReleasedAtPause: loader } : {}) });
     const noticeEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;");
@@ -586,6 +589,15 @@ async function main() {
         assert.ok(!hidden.includes("data-number-released") && !hidden.includes(noticeEsc(SENTENCE[l])), `${l}: ${why} → nothing`);
       }
       assert.ok(!(await html(l, async () => true, PAID)).includes("data-number-released"), `${l}: an active account → nothing`);
+      assert.equal(VOX_MESSAGES[l].Vox.account.billing.plan.numberReleasedWrite, WRITE[l], `${l}: the VP's second sentence`);
+      assert.ok(!shown.includes(WRITE[l]) && !shown.match(/data-number-released="true">[^<]*<a/), `${l}: no contact → no « write to us »`);
+      // T1: the link is the support WhatsApp (lib/support-contact.ts), never the VOX_SUPPORT_EMAIL mailto.
+      const waUrl = supportWhatsappUrl("vox", l, { SUPPORT_WHATSAPP: "15550000000" })!;
+      const mailOnly = await page(l, { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true, supportEmail: "support@example.test" });
+      assert.ok(!mailOnly.match(/data-number-released="true">[^<]*<a/), `${l}: an address alone → still no link in the notice`);
+      const withWa = await page(l, { ...deps({ account: PAUSED }), loadNumberReleasedAtPause: async () => true, supportUrl: waUrl, supportEmail: "support@example.test" });
+      const link = `<a class="vx-lnk" href="${noticeEsc(waUrl)}" target="_blank" rel="noopener noreferrer" data-support-wa="true">${noticeEsc(WRITE[l])}</a>`;
+      assert.ok(withWa.includes(`data-number-released="true">${noticeEsc(SENTENCE[l])} ${link}</p>`), `${l}: WhatsApp set → the link « ${WRITE[l]} »`);
     }
   }
   console.log("  ✓ page: the released-number notice only when true (FR + EN)");

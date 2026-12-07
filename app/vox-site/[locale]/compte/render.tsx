@@ -44,6 +44,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
           numberReleased={numberReleasedAtPause === true}
           paused={trialPaused === true}
           trialReused={voxTrialReused(account)}
+          supportUrl={supportWhatsappUrl("vox", l, deps.env)}
         />
       </div>
     </>

@@ -869,7 +869,11 @@ async function main() {
   // trial_limit refusals (« …fait partie de l'offre »), and a returning account's
   // billing (account.trialReused.lede « L'offre et ce qu'elle comprend. » ←
   // « L'offre que vous pouvez activer… », account.trialReused.offerTitle
-  // « L'offre » ← « L'offre à activer »).
+  // « L'offre » ← « L'offre à activer »), and the released number (VP 07/12:
+  // vox account.billing.plan.numberReleased + numberReleasedWrite and
+  // reception's Email.trialDeleted.numberReleasedLine « …libéré à la fin de
+  // l'essai. Écrivez-nous pour poursuivre. » ← « Un nouveau numéro vous sera
+  // attribué quand vous activerez votre offre. »).
   const ACTIVATE_ALLOWED: readonly string[] = [];
   const ACTIVATE_FR = /(?<!\bvous\s)\b(?:r[ée])?activez\b/i;
   const ACTIVATE_EN = /(?:^|[.!?:;]\s+|\bplease\s+)(?:re)?activate\b/i;
@@ -896,7 +900,7 @@ async function main() {
   const VARIANT_KEYS = VOX_WRITE_TO_US_KEYS.flatMap((k) => VOX_WRITE_TO_US_VARIANTS.map((v) => ({ key: `${k}${v.suffix}`, mail: v.mail, wa: v.wa })));
   const writeOffenders = (flatL: Record<string, string>, pending: readonly string[] = []): string[] => {
     const out: string[] = [];
-    const allowed = new Set<string>([...VARIANT_KEYS.map((v) => v.key), "activate.write", ...pending]);
+    const allowed = new Set<string>([...VARIANT_KEYS.map((v) => v.key), "activate.write", "account.billing.plan.numberReleasedWrite", ...pending]);
     for (const [k, v] of Object.entries(flatL)) if (WRITE.test(v) && !allowed.has(k)) out.push(`${k}: « écrivez-nous » without a link`);
     for (const v of VARIANT_KEYS) {
       const msg = flatL[v.key];
@@ -913,7 +917,9 @@ async function main() {
     // Keys allowed to say it: the contact-carrying variants (rendered by
     // voxSupportSentence: <key> = the address, <key>Wa = WhatsApp, <key>Both =
     // both; null while neither is set), and activate.write, the LINK text of
-    // ActivationLine (rendered only inside its mailto).
+    // ActivationLine (rendered only inside its mailto), and
+    // account.billing.plan.numberReleasedWrite, the LINK text of
+    // NumberReleasedNotice (VP 07/12, only inside its WhatsApp link).
     // PENDING: lines that still say it without a link. EMPTY; it may only
     // shrink, never grow.
     const PENDING: string[] = [];
@@ -944,6 +950,10 @@ async function main() {
     }
     assert.match(read("components/vox/ActivationLine.tsx"), /<a className="vx-lnk" href=\{mailHref\} data-support>\s*\{waLink \? t\("activate\.email"\) : t\("activate\.write"\)\}/, "activate.write is the mailto's own text");
     assert.match(read("components/vox/SupportSentence.tsx"), /if \(!mailHref && !waHref\) return null;/);
+    const released = read("components/vox/NumberReleasedNotice.tsx");
+    assert.match(released, /\{waUrl \? \(\s*<>\s*\{" "\}\s*<a className="vx-lnk" href=\{waUrl\} target="_blank" rel="noopener noreferrer" data-support-wa>\s*\{t\("account\.billing\.plan\.numberReleasedWrite"\)\}/, "numberReleasedWrite is the WhatsApp link's own text, only with a contact");
+    assert.equal(released.match(/"account\.billing\.plan\.numberReleasedWrite"/g)?.length, 1, "numberReleasedWrite read once");
+    for (const [f, src] of sources) assert.doesNotMatch(src, /numberReleasedWrite/, `${f}: numberReleasedWrite only in NumberReleasedNotice`);
   });
 
   if (failed) {

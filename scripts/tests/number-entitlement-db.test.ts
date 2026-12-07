@@ -386,8 +386,12 @@ async function main() {
   assert.equal(mailOf(DEAD)?.numberReleasedAtPause, true, "the paused e-mail: with a number released → told");
   assert.equal(mailOf(NONUM)?.numberReleasedAtPause, false, "without a number → not told");
   assert.deepEqual([await numberReleasedAtPause(DEAD), await numberReleasedAtPause(NONUM), await numberReleasedAtPause(PAID)], [true, false, false], "the predicate: paused + released only");
-  const FR = "Le numéro de votre agent a été libéré à la fin de l'essai. Un nouveau numéro vous sera attribué quand vous activerez votre offre.";
-  for (const [locale, line] of [["fr", FR], ["en", "Your agent's number was released at the end of the trial. A new number will be assigned to you when you activate your plan."]] as const) {
+  // #575: on vox the checkout is always closed, so the paused e-mail states the
+  // release as a FACT (numberReleasedFact) and the closed-checkout sentence
+  // carries the e-mail's only « écrivez-nous ». The old « Un nouveau numéro vous
+  // sera attribué… » wording returns only with PLAN_CHECKOUT.
+  const FR = "Le numéro de votre agent a été libéré à la fin de l'essai.";
+  for (const [locale, line] of [["fr", FR], ["en", "Your agent's number was released at the end of the trial."]] as const) {
     const withNum = await trialPausedEmailContent({ locale, site: "vox", numberReleasedAtPause: true });
     const without = await trialPausedEmailContent({ locale, site: "vox", numberReleasedAtPause: false });
     assert.ok(withNum.text.includes(line) && withNum.html.includes(line), `${locale}: the sentence, with a number released`);

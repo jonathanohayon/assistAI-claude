@@ -71,6 +71,11 @@ async function renderAll(e: Email, site: Site): Promise<void> {
 }
 
 async function main() {
+  // The fixture was recorded with the trial e-mails' button: reception with
+  // checkout OPEN (VP 07/12: closed → no button; vox is ALWAYS closed and its
+  // warning says the number is released at the pause:
+  // scripts/tests/readiness-trial-emails.test.ts).
+  process.env.PLAN_CHECKOUT = "on";
   delete process.env.SITE_HOSTS;
   delete process.env.APP_URL;
   delete process.env.EMAIL_FROM_VOX;
@@ -141,6 +146,13 @@ async function main() {
   for (let i = 0; i < 33; i++) {
     const got = JSON.stringify({ ...sentEmails[i], from: "-" });
     slots += got.split("\u27e6BRAND\u27e7").length - 1;
+    // The trial warning (#1) and paused (#2) e-mails differ on vox by design
+    // (VP 07/12): checkout always closed, the number released at the pause.
+    if (i % 11 === 1 || i % 11 === 2) {
+      assert.ok(!got.includes("Activer mon plan") && !got.includes("Activate my plan"), `vox #${i}: no Activate button`);
+      assert.doesNotMatch(got, /conservé|is kept|kept for|נשמר למשך/, `vox #${i}: the number is never « kept » (warning and paused)`);
+      continue;
+    }
     // The vox account paths (lib/site-paths.ts) map back to reception's:
     // the vox locale is the account's when vox speaks it (fr, en), else fr.
     const locale = (["fr", "he", "en"] as const)[Math.floor(i / 11)];
