@@ -32,6 +32,9 @@ export const ADMIN_ONLY_EVENT_PREFIXES = [
   "provider_refusal_",
   // A stored voice served as today's (lib/voice/fallback-event.ts): ops only.
   "voice_contract_",
+  // The admin style switch's audit (voice_style_opened_changed,
+  // lib/voice/style-opened.ts) names the engines and who flipped them.
+  "voice_style_",
 ] as const;
 
 /** True when a tenant must never receive this event. */
