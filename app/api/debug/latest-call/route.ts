@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
+import { realCallOnly } from "@/lib/calls/is-test";
 import { calls, events } from "@/lib/db/schema";
 
 // Outil de diag : dernier appel + summary + events liés. Gated INTERNAL_SECRET.
@@ -21,6 +22,8 @@ export async function GET(req: NextRequest) {
   const [latest] = await db
     .select()
     .from(calls)
+    // The latest REAL call: a test session is never "the last call".
+    .where(realCallOnly())
     .orderBy(desc(calls.createdAt))
     .limit(1);
 
