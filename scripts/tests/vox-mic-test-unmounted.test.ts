@@ -6,7 +6,9 @@
 //   - nothing reachable is, or imports, components/vox/MicTest or
 //     components/vox/use-mic-test;
 //   - the agent page DOES reach components/vox/VoiceStyleBlock and the server
-//     read lib/voice/connector-voice-view (the block is allowed there).
+//     read lib/voice/connector-voice-view (the block is allowed there);
+//   - the « Voix et style » API routes (GET / PATCH /api/vox/connectors/[id]/voice
+//     and its admin twin) reach the server read and NO UI piece.
 // Run with:  npx tsx scripts/tests/vox-mic-test-unmounted.test.ts
 
 import assert from "node:assert/strict";
@@ -94,5 +96,17 @@ assert.ok(rels.has("lib/voice/connector-voice-view.ts"), "the agent page reads t
 const tmpOffenders: string[] = [];
 for (const spec of specsOf(agentPage).concat(["@/components/vox/MicTest"])) if (UNMOUNTED.test(spec)) tmpOffenders.push(spec);
 assert.deepEqual(tmpOffenders, ["@/components/vox/MicTest"], "mutant: an app/ import of MicTest is an offender");
+
+// The voice API routes: the server read, never a UI piece (the block, a scale, the mic).
+const VOICE_ROUTES = ["app/api/vox/connectors/[id]/voice/route.ts", "app/api/admin/users/[userId]/connectors/[id]/voice/route.ts"];
+const UI_PIECE = /(?:^|\/)(?:MicTest|use-mic-test|VoiceStyleBlock|StyleScale)(?:\.[a-z]+)?$/;
+for (const route of VOICE_ROUTES) {
+  const file = path.join(ROOT, route);
+  assert.ok(existsSync(file), `${route} exists`);
+  const rels = [...reach([file]).seen].map((f) => path.relative(ROOT, f).replace(/\\/g, "/"));
+  assert.ok(rels.includes("lib/voice/connector-voice-view.ts"), `${route} serves the server read`);
+  assert.deepEqual(rels.filter((r) => UI_PIECE.test(r)), [], `${route}: no UI piece`);
+}
+assert.ok(UI_PIECE.test("components/vox/VoiceStyleBlock.tsx") && !UI_PIECE.test("lib/voice/connector-voice-view.ts"), "UI matcher self-check");
 
 console.log(`ALL VOX-MIC-TEST-UNMOUNTED TESTS PASSED (${all.seen.size} files reachable from app/)`);
