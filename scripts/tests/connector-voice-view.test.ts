@@ -292,6 +292,52 @@ async function main() {
   assert.deepEqual(v?.display.languages.map((l) => l.code), ["fr", "en"]);
   console.log("ok: 7. languages fr / en / he only");
 
+  // ── 8. The voice → languages catalogue: the resolved engine's voices ──
+  // The account's OWN engine is `e` (no override decision): the call serves
+  // the connector's voice on it, its override for `e` kept as the spoken name.
+  const overridden = (e: RealtimeProvider, name: string) =>
+    voice({ advanced: { ...DEFAULT_VOICE.advanced, voiceOverrides: { [e]: name } } });
+  const onOwnEngine = (e: RealtimeProvider, name: string) => {
+    reset(overridden(e, name));
+    cfg = account(e === "openai" ? null : e);
+    decideEngine = "openai"; // no override: today's path on the account's engine
+  };
+  // A catalogue voice of the resolved engine → that engine's languages.
+  for (const [e, name, want] of [
+    ["openai", "coral", ["fr", "en", "he"]],
+    ["xai", "luna", ["fr", "en"]],
+    ["gemini", "Kore", ["fr", "en"]],
+  ] as const) {
+    onOwnEngine(e, name);
+    v = await view(C_OWN);
+    assert.equal(v?.engine, e);
+    assert.deepEqual(v?.display.languages.map((l) => l.code), want, `${e}/${name}: a catalogue voice → the engine's languages`);
+  }
+  // An unknown voice (not in any catalogue) → no language row.
+  for (const e of ["openai", "xai", "gemini"] as const) {
+    onOwnEngine(e, "mock-custom-voice");
+    v = await view(C_OWN);
+    assert.equal(v?.engine, e);
+    assert.deepEqual(v?.display.languages, [], `${e}: an unknown voice → []`);
+  }
+  // A voice of ANOTHER engine's catalogue, spoken on this engine → [].
+  for (const [e, name] of [
+    ["xai", "Kore"],
+    ["gemini", "eve"],
+    ["openai", "Sulafat"],
+  ] as const) {
+    onOwnEngine(e, name);
+    v = await view(C_OWN);
+    assert.equal(v?.engine, e);
+    assert.deepEqual(v?.display.languages, [], `${e}/${name}: another engine's voice → []`);
+  }
+  // The default deps list exactly each engine's catalogue voices.
+  assert.ok("marin" in connectorVoiceViewDeps.voiceLanguages("openai"));
+  assert.ok(!("marin" in connectorVoiceViewDeps.voiceLanguages("xai")), "an OpenAI voice is not in Grok's list");
+  assert.ok("eve" in connectorVoiceViewDeps.voiceLanguages("xai"));
+  assert.ok("Kore" in connectorVoiceViewDeps.voiceLanguages("gemini"));
+  console.log("ok: 8. languages per the resolved engine's catalogue voices; unknown / other engine → []");
+
   console.log("ALL CONNECTOR-VOICE-VIEW TESTS PASSED");
 }
 

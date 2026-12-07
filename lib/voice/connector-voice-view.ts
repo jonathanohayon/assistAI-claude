@@ -20,22 +20,26 @@
 //     column is hashed, so a name / number edit never changes it.
 //   - display.controls: ui-core styleControls(engine, viewer, opened), each
 //     with its own `inTest` flag and scaleState(stored, key).
-//   - display.languages: ui-core callLanguages(engine, voiceId, catalogue,
-//     account language): only call-start languages (fr / he / en), never the
-//     account's spoken-languages list.
+//   - display.languages: ui-core callLanguages(engine, the voice the calls
+//     speak there, catalogue, account language): the engine's catalogue
+//     voices (tamara-voice) each speak every call language, so the engine /
+//     model table decides; a voice outside that engine's list → none. Only
+//     call-start languages (fr / he / en), never the account's
+//     spoken-languages list.
 
 import { createHash } from "node:crypto";
 
-import { CALL_LANGUAGES, parseVoiceV2, type CallLanguage, type VoiceStyleStops } from "tamara-voice";
+import { CALL_LANGUAGES, parseVoiceV2, VOICE_IDS, type CallLanguage, type VoiceStyleStops } from "tamara-voice";
+import { GEMINI_VOICES, GROK_VOICES } from "tamara-voice/catalogue";
 // OpenedStyles is exported by ui-core/voice-style only (0.4.1's "tamara-voice/ui-core" index exports the mic).
 import { callLanguages, scaleState, styleControls, type OpenedStyles, type StyleKey, type StyleViewer, type VoiceLanguageCatalogue } from "tamara-voice/ui-core/voice-style";
 
 import { accountConfig, connectorServedVoice, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
 import { engineLanguagesFor, type EngineLanguages } from "@/lib/engine-languages";
 import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "@/lib/realtime-provider";
-import { voiceEngineOf } from "@/lib/voice/choice";
+import { effectiveEngineVoiceName, voiceEngineOf } from "@/lib/voice/choice";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
-import { VOICE_IDS } from "@/lib/voice/contract";
+import type { Voice } from "@/lib/voice/contract";
 import { inboundOpenaiModel } from "@/lib/voice/inbound-call-voice";
 import { currentInboundVoice } from "@/lib/voice/store";
 
@@ -78,8 +82,20 @@ export type ConnectorVoiceViewDeps = {
    * that switch lands.
    */
   opened: () => Promise<OpenedStyles> | OpenedStyles;
-  /** Which call languages each voice speaks: no per-voice restriction today (the engine limits). */
-  voiceLanguages: () => VoiceLanguageCatalogue["voices"];
+  /**
+   * Which call languages each voice of `engine` speaks. No per-voice table
+   * exists: every voice of the engine's catalogue list → every call
+   * language (the engine / model table decides); a voice outside that list
+   * → none (ui-core: no language row).
+   */
+  voiceLanguages: (engine: RealtimeProvider) => VoiceLanguageCatalogue["voices"];
+};
+
+/** Each engine's catalogue voice list (tamara-voice): the voice names a call on that engine can speak. */
+export const ENGINE_CATALOGUE_VOICES: Readonly<Record<RealtimeProvider, readonly string[]>> = {
+  openai: [...VOICE_IDS],
+  gemini: [...GEMINI_VOICES],
+  xai: [...GROK_VOICES],
 };
 
 export const connectorVoiceViewDeps: ConnectorVoiceViewDeps = {
@@ -87,7 +103,7 @@ export const connectorVoiceViewDeps: ConnectorVoiceViewDeps = {
   connector: (userId, connectorId) => liveConnectorVoiceConfig(userId, connectorId),
   engineLanguages: () => choiceEngineDeps.languages(),
   opened: () => ({}),
-  voiceLanguages: () => Object.fromEntries(VOICE_IDS.map((id) => [id, [...CALL_LANGUAGES]])),
+  voiceLanguages: (engine) => Object.fromEntries(ENGINE_CATALOGUE_VOICES[engine].map((id) => [id, [...CALL_LANGUAGES]])),
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -127,14 +143,14 @@ function engineModel(engine: RealtimeProvider, cfg: ChoiceAccountRow): string {
 }
 
 /**
- * The engine the connector's calls run on and the stored voice they speak,
- * through the shared resolution. null engine = not resolvable.
+ * The engine the connector's calls run on and the voice served there,
+ * through the shared resolution. null = not resolvable.
  */
-async function resolveEngine(cfg: ChoiceAccountRow | null, voiceConfig: unknown): Promise<RealtimeProvider | null> {
+async function resolveEngine(cfg: ChoiceAccountRow | null, voiceConfig: unknown): Promise<{ engine: RealtimeProvider; voice: Voice } | null> {
   if (!cfg) return null;
   try {
     const served = await connectorServedVoice(cfg, voiceConfig);
-    return served ? voiceEngineOf(served) : (await receptionistServedChoice(cfg)).engine;
+    return served ? { engine: voiceEngineOf(served), voice: served } : await receptionistServedChoice(cfg);
   } catch (e) {
     console.warn(`[voice-view] engine resolution failed (${e instanceof Error ? e.constructor?.name || "Error" : typeof e})`);
     return null;
@@ -160,8 +176,9 @@ export async function loadConnectorVoiceView(
   const stored: unknown = own ?? (cfg ? currentInboundVoice(cfg.voiceConfig, cfg) : null);
   const profile = tenantVoiceProfile(stored);
 
-  const engine = await resolveEngine(cfg, voiceConfig);
-  if (!engine || !cfg || !profile) return { profile, engine, ifMatch, display: { controls: [], languages: [] } };
+  const resolved = await resolveEngine(cfg, voiceConfig);
+  const engine = resolved?.engine ?? null;
+  if (!resolved || !engine || !cfg || !profile) return { profile, engine, ifMatch, display: { controls: [], languages: [] } };
 
   const opened = await deps.opened();
   const controls: VoiceViewControl[] = [];
@@ -173,9 +190,12 @@ export async function loadConnectorVoiceView(
   const table = await deps.engineLanguages();
   const catalogue: VoiceLanguageCatalogue = {
     engines: { [engine]: [...engineLanguagesFor(engine, engineModel(engine, cfg), table)] },
-    voices: deps.voiceLanguages(),
+    voices: deps.voiceLanguages(engine),
   };
-  const choice = callLanguages(engine, profile.voiceId, catalogue, cfg.primaryLanguage);
+  // The voice the calls speak on that engine (the worker's name: an override,
+  // the mapping or its gender default), never shown, only looked up.
+  const spoken = effectiveEngineVoiceName(resolved.voice, engine);
+  const choice = callLanguages(engine, spoken, catalogue, cfg.primaryLanguage);
   const languages = choice.offered.map((code) => ({ code, isDefault: code === choice.defaultLanguage }));
 
   return { profile, engine, ifMatch, display: { controls, languages } };

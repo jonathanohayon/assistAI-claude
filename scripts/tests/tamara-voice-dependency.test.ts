@@ -111,8 +111,8 @@ for (const no of [
 // The web sources allowed to import tamara-voice, BY EXACT PATH, with the
 // exact specifiers each imports. Any other importer, or a new specifier, fails.
 const ALLOWED_IMPORTERS: Record<string, string[]> = {
-  // The « Voix et style » read (unmounted): the v2 reader + ui-core.
-  "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
+  // The « Voix et style » read (unmounted): the v2 reader, the engines' voice lists, ui-core.
+  "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/ui-core/voice-style"],
 };
 
 const SPEC_RE =
