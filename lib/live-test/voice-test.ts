@@ -21,7 +21,8 @@
 //   400 { error: "invalid_profile" }     the profile refused by the module's
 //                                        contract (unknown or admin key, free
 //                                        text, a voice or model outside the
-//                                        lists, a wrong type): NO token
+//                                        lists, a wrong type, a style control
+//                                        hidden on the edit's engine): NO token
 //   409 { error: "connector_off" }       the connector is switched off (a call
 //                                        would not reach it): no token, nothing counted
 //   409 { error: "not_testable" }        the account has no agent settings
@@ -56,6 +57,7 @@ import {
 import { applyTestProfile, testProfileBase } from "@/lib/live-test/voice-test-profile";
 import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import type { RealtimeProvider } from "@/lib/realtime-provider";
 
 export const VOICE_TEST_MAX_BODY_BYTES = 4096;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,6 +97,8 @@ export interface VoiceTestDeps {
   findConnector(connectorId: string, userId: string): Promise<{ id: string; mode: string; enabled: boolean; voiceConfig: unknown } | null>;
   /** The account's saved voice (what a connector without its own voice uses), or null without agent settings. */
   accountVoice(userId: string): Promise<unknown | null>;
+  /** The engine the account's calls run on ("auto" resolved: effectiveRealtimeProvider). */
+  accountEngine(userId: string): Promise<RealtimeProvider>;
   configured(): boolean;
   /** consumeRateLimit (lib/rate-limit-db.ts). */
   consume(args: VoiceTestConsumeArgs): Promise<RateLimitResult>;
@@ -160,7 +164,7 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
   if (stored == null) return fail("not_testable", 409);
 
   // The module's contract decides; its message is not sent (neutral code only).
-  const applied = await applyTestProfile(stored, body.profile);
+  const applied = await applyTestProfile(stored, body.profile, await deps.accountEngine(userId));
   if (!applied) return fail("invalid_profile", 400);
 
   if (!deps.configured()) return fail("not_configured", 500);

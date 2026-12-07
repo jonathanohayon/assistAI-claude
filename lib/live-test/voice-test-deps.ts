@@ -9,6 +9,7 @@ import { mintVoiceTestToken } from "@/lib/live-test/mint";
 import type { VoiceTestDeps } from "@/lib/live-test/voice-test";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
+import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import { currentInboundVoice } from "@/lib/voice/store";
 
 const creds = () => {
@@ -52,6 +53,14 @@ export function voiceTestDeps(): VoiceTestDeps {
         .where(eq(agentConfigs.userId, userId))
         .limit(1);
       return cfg ? currentInboundVoice(cfg.voiceConfig, cfg) : null;
+    },
+    accountEngine: async (userId) => {
+      const [cfg] = await db
+        .select({ realtimeProvider: agentConfigs.realtimeProvider })
+        .from(agentConfigs)
+        .where(eq(agentConfigs.userId, userId))
+        .limit(1);
+      return effectiveRealtimeProvider(cfg?.realtimeProvider);
     },
     configured: () => creds() !== null,
     consume: (args) => consumeRateLimit(args),

@@ -7,6 +7,7 @@ import { applyTestProfile, testProfileBase } from "@/lib/live-test/voice-test-pr
 import type { Voice } from "@/lib/voice/contract";
 import { currentInboundVoice } from "@/lib/voice/store";
 import type { InboundVoiceColumns } from "@/lib/voice/adapters";
+import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 
 export async function voiceTestVoiceSafely(args: {
   marker: VoiceTestMarker;
@@ -29,7 +30,7 @@ export async function voiceTestVoiceSafely(args: {
       currentInboundVoice(args.config.voiceConfig, args.config),
     );
     if (saved == null) return null;
-    return await applyTestProfile(saved, marker.profile);
+    return await applyTestProfile(saved, marker.profile, effectiveRealtimeProvider(args.config.realtimeProvider));
   } catch {
     return null;
   }

@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { AccessToken, TokenVerifier } from "livekit-server-sdk";
-import type { VoiceV2 } from "tamara-voice";
+import { applyTenantVoiceEdit, DEFAULT_VOICE_V2, type VoiceV2 } from "tamara-voice";
 
 import { AGENT_REACH_LIMIT } from "../../lib/connectors/agent-reach-policy";
 import { WORKER_AGENT_NAME, mintVoiceTestToken } from "../../lib/live-test/mint";
@@ -37,9 +37,6 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 const SUPPLIER = new RegExp((PATTERN as RegExp).source, "i");
 const DUMMY = { url: "wss://mock.invalid", apiKey: "mock_key", apiSecret: "mock_secret_0123456789abcdef0123456789" };
 
-// tamara-voice exports an "import" condition only: loaded dynamically under tsx (CJS).
-let applyTenantVoiceEdit: typeof import("tamara-voice").applyTenantVoiceEdit;
-let DEFAULT_VOICE_V2: VoiceV2;
 
 const TENANT = "00000000-0000-4000-8000-0000000000a1";
 const OTHER = "00000000-0000-4000-8000-0000000000b2";
@@ -62,11 +59,14 @@ const fixtures = () => [
   { id: OTHER_CONN, userId: OTHER, mode: "voice", enabled: true, voiceConfig: DEFAULT_VOICE_V2 as unknown },
 ];
 
-const VALID = { voiceId: "shimmer", style: { speed: 3, warmth: 4 }, language: { preferred: "es" }, engine: "openai", model: null };
+// A tenant edits only the controls its screen shows on the edit's engine (0.4.1: OpenAI = speed).
+const VALID = { voiceId: "shimmer", style: { speed: 3 }, language: { preferred: "es" }, engine: "openai", model: null };
 
 type Ledgers = Record<string, RateLimitLedger>;
 
-function makeWorld(opts: { env?: Record<string, string | undefined>; configured?: boolean; consume?: VoiceTestDeps["consume"]; ledgers?: Ledgers } = {}) {
+function makeWorld(
+  opts: { env?: Record<string, string | undefined>; configured?: boolean; consume?: VoiceTestDeps["consume"]; ledgers?: Ledgers; engine?: "openai" | "gemini" | "xai" } = {},
+) {
   const ledgers: Ledgers = opts.ledgers ?? {};
   let clock = 1_800_000_000_000;
   const consumed: string[] = [];
@@ -86,6 +86,7 @@ function makeWorld(opts: { env?: Record<string, string | undefined>; configured?
     accountSite: async (u) => SITES[u] ?? null,
     findConnector: async (id, u) => CONNECTORS.find((c) => c.id === id && c.userId === u && !c.deleted) ?? null,
     accountVoice: async (u) => (u === TENANT || u === OTHER ? ACCOUNT_VOICE : null),
+    accountEngine: async () => opts.engine ?? "openai",
     configured: () => opts.configured ?? true,
     consume: opts.consume ?? consume,
     mint: async (input) => {
@@ -121,7 +122,6 @@ const verify = (jwt: string) => new TokenVerifier(DUMMY.apiKey, DUMMY.apiSecret)
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
 async function main() {
-  ({ applyTenantVoiceEdit, DEFAULT_VOICE_V2 } = await import("tamara-voice"));
   CONNECTORS = fixtures();
   ACCOUNT_VOICE = { ...DEFAULT_VOICE_V2, voiceId: "coral" };
   await test("valid profile → 200 + a token whose signed metadata is the voice_test source + the accepted profile", async () => {
@@ -151,9 +151,9 @@ async function main() {
 
   await test("a connector without its own voice: the profile is applied over the ACCOUNT's saved voice", async () => {
     const w = makeWorld();
-    const r = await w.post({ connectorId: BARE_CONN, profile: { style: { emotion: 0 } } });
+    const r = await w.post({ connectorId: BARE_CONN, profile: { style: { speed: 0 } } });
     assert.equal(r.status, 200, r.text);
-    assert.deepEqual(w.minted[0].profile, { style: { emotion: 0 } });
+    assert.deepEqual(w.minted[0].profile, { style: { speed: 0 } });
   });
 
   await test("the token's life is the 2-minute session + margin (150 s), not reception's 15 min", async () => {
@@ -189,6 +189,23 @@ async function main() {
       assert.equal(w.minted.length, 0, `${label}: no token`);
       assert.equal(w.consumed.length, 0, `${label}: nothing counted`);
     }
+  });
+
+  await test("0.4.1: only the controls a tenant SEES on the RESOLVED engine are accepted", async () => {
+    const ok = async (profile: unknown, engine?: "openai" | "gemini" | "xai") => (await makeWorld({ engine }).post({ connectorId: VOICE_CONN, profile })).status;
+    // OpenAI (explicit or "auto" on an OpenAI account): speed is shown, warmth / emotion are not opened.
+    assert.equal(await ok({ style: { speed: 4 } }), 200, "speed on the account's OpenAI (stored engine auto)");
+    assert.equal(await ok({ engine: "openai", style: { speed: 1 } }, "gemini"), 200, "speed when the edit names OpenAI");
+    assert.equal(await ok({ style: { warmth: 4 } }), 400, "warmth hidden for a tenant");
+    assert.equal(await ok({ style: { emotion: 0 } }), 400, "emotion hidden for a tenant");
+    // "auto" resolves to the ACCOUNT's engine: on Gemini / Grok no style control is shown.
+    assert.equal(await ok({ style: { speed: 4 } }, "gemini"), 400, "auto on a Gemini account: speed hidden");
+    assert.equal(await ok({ engine: "xai", style: { speed: 4 } }), 400, "speed on Grok: hidden");
+    // Everything else stays editable on any engine.
+    assert.equal(await ok({ voiceId: "shimmer" }, "gemini"), 200);
+    const src = read("lib/live-test/voice-test-profile.ts");
+    assert.match(src, /draft\.value\.engine === "auto" \? accountEngine : draft\.value\.engine/, "the edit's engine is resolved before styleControls");
+    assert.match(src, /styleControls\(engine, "tenant"\)/);
   });
 
   await test("a malformed body / a client-supplied metadata → 400 invalid_body, never reaches the token", async () => {

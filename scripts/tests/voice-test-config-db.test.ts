@@ -131,10 +131,13 @@ async function main() {
   sameExceptVoice(web0, JSON.stringify(kv), "connector override", ["clientAgent", "connectorRoute"]);
   const kvSaved = parse(await web({ connectorId: KV, profile: {} }));
   assert.equal(kvSaved.voice, "cedar", "an empty profile = the connector's OWN saved voice");
-  const kl = parse(await web({ connectorId: KL, profile: { style: { emotion: 0 } } }));
+  const kl = parse(await web({ connectorId: KL, profile: { style: { speed: 0 } } }));
   assert.deepEqual(kl.clientAgent, { url: LEAD_HOOK, secret: SECRET, mode: "lead" }, "a lead connector's agent and mode");
   assert.equal(kl.voice, "marin", "no voice of its own: the account's saved voice");
-  assert.equal((kl.voiceTestVoice as { style: { emotion: number } }).style.emotion, 0);
+  assert.equal((kl.voiceTestVoice as { style: { speed: number } }).style.speed, 0);
+  // 0.4.1: a control hidden on the resolved engine (warmth for a tenant) → the saved voice.
+  const hidden = parse(await web({ connectorId: KL, profile: { style: { warmth: 4 } } }));
+  assert.ok(!("voiceTestVoice" in hidden) && hidden.voice === "marin", "a hidden control: the saved voice");
   console.log("ok: 3. connectorId: that connector's route (mode, agent) + the profile over its voice (else the account's)");
 
   // ── 4. Invalid profiles → the saved voice, unchanged ─────────────────────

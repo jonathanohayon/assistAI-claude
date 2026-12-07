@@ -108,10 +108,15 @@ for (const no of [
   assert.ok(!IMPORT_RE.test(stripComments(no)), `matcher ignores: ${no}`);
 }
 
+// The web sources allowed to import it, BY PATH (each consume PR adds its own).
+const ALLOWED_IMPORTERS = [
+  // B3: the vox microphone test's profile (the token route + the call config's voiceTest).
+  "lib/live-test/voice-test-profile.ts",
+];
 assert.deepEqual(
   importers(ROOT, ["app", "lib", "components", "i18n"]),
-  [],
-  "no web source imports tamara-voice yet (the consume PR updates this guard)",
+  ALLOWED_IMPORTERS,
+  "only the listed web sources import tamara-voice (a consume PR adds its files here by path)",
 );
 
 console.log("ALL TAMARA-VOICE DEPENDENCY TESTS PASSED");

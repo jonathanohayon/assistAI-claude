@@ -9,15 +9,22 @@
 // serves); nothing else from the profile can reach the session: only the
 // tenant keys (voiceId, style, language, engine, model) are accepted.
 //
-// tamara-voice v0.3.0 exports an "import" condition only: a static import
-// cannot be required by the web's tsx (CJS) test runner, so it is loaded
-// with a dynamic import (the bundler resolves it the same way).
+// The style controls a tenant may edit are the ones their screen SHOWS on the
+// edit's RESOLVED engine (tamara-voice 0.4.1: ui-core styleControls(engine,
+// "tenant"), passed as applyTenantVoiceEdit's visibleControls). "auto" is
+// resolved to the account's engine first; a hidden control is refused.
+//
+// tamara-voice is loaded with a dynamic import on purpose: this module sits on
+// the CALL path (the call config), where a module that fails to load must
+// cost only the test voice (fail-safe: the saved voice), never the call.
 
 import type { VoiceV2 } from "tamara-voice";
 
+import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 
 const voiceModule = () => import("tamara-voice");
+const uiCoreModule = () => import("tamara-voice/ui-core/voice-style");
 
 /** The worker's query parameter: base64url(JSON.stringify({ connectorId?, profile })), at most 2 048 JSON bytes. */
 export const VOICE_TEST_PARAM = "voiceTest";
@@ -74,11 +81,21 @@ export type AppliedTestProfile = {
   tenantKeys: Record<string, unknown>;
 };
 
-/** `profile` over `saved`, or null when refused (unknown / admin key, free text, wrong type, unreadable saved voice). */
-export async function applyTestProfile(saved: unknown, profile: unknown): Promise<AppliedTestProfile | null> {
+/**
+ * `profile` over `saved`, or null when refused (unknown / admin key, free
+ * text, wrong type, a style control the tenant's screen hides on the edit's
+ * engine, unreadable saved voice). `accountEngine` resolves "auto".
+ */
+export async function applyTestProfile(saved: unknown, profile: unknown, accountEngine: RealtimeProvider): Promise<AppliedTestProfile | null> {
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
   const { applyTenantVoiceEdit, toVoiceV1, TENANT_VOICE_KEYS } = await voiceModule();
-  const r = applyTenantVoiceEdit(saved, profile);
+  const { styleControls } = await uiCoreModule();
+  // The edit's engine: the one the result names, "auto" = the account's.
+  const draft = applyTenantVoiceEdit(saved, profile);
+  if (!draft.ok) return null;
+  const engine: RealtimeProvider = draft.value.engine === "auto" ? accountEngine : draft.value.engine;
+  const visibleControls = styleControls(engine, "tenant").map((c) => c.key);
+  const r = applyTenantVoiceEdit(saved, profile, { visibleControls });
   if (!r.ok) return null;
   const v1 = parseVoice(toVoiceV1(r.value));
   if (!v1.ok) return null;
