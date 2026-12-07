@@ -24,6 +24,7 @@ import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime
 import { tenantVoiceChoice, voiceEngineOf, type TenantVoiceChoice } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import { inboundCallVoice, type InboundCallConfig } from "@/lib/voice/inbound-call-voice";
+import type { VoiceV2 } from "@/lib/voice/read";
 import { SAMPLE_LANGUAGES, sampleVisible, versionedSampleUrl, type SampleLanguage } from "@/lib/voice/samples";
 import { sampleAllowed } from "@/lib/voice/sample-plans";
 import { availableSampleKeys } from "@/lib/voice/samples-store";
@@ -59,15 +60,16 @@ function errorClass(e: unknown): string {
 
 /**
  * The voice the account's inbound calls are served (`connectorVoice` = a
- * connector's stored voice, null = the receptionist's), through the call
- * path's pipeline. null = the decision threw (fail-open: the caller shows
+ * connector's stored voice, null = the receptionist's; `connectorVoiceV2` =
+ * the same read as v2, whose preferred language is the call's), through the
+ * call path's pipeline. null = the decision threw (fail-open: the caller shows
  * today's choice; one alert per account per day).
  */
-export async function callVoiceForChoice(row: ChoiceAccountRow, connectorVoice: Voice | null): Promise<Voice | null> {
+export async function callVoiceForChoice(row: ChoiceAccountRow, connectorVoice: Voice | null, connectorVoiceV2: VoiceV2 | null = null): Promise<Voice | null> {
   try {
     const { decision } = await choiceEngineDeps.decide(row.userId, row);
     const languages = await choiceEngineDeps.languages();
-    return inboundCallVoice({ config: row, connectorVoice, decision, languages }).voice;
+    return inboundCallVoice({ config: row, connectorVoice, connectorVoiceV2, decision, languages }).voice;
   } catch (e) {
     const cls = errorClass(e);
     console.warn(`[voice-choice] engine decision failed (${cls}); the choice shows the account's engine`);
