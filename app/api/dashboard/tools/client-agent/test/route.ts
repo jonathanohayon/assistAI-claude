@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
 import { db } from "@/lib/db";
@@ -38,6 +39,10 @@ export async function POST(req: NextRequest) {
   if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const userId = r.userId;
+  // Reception-only (lib/api/site-guard.ts): a vox / leads account gets 404,
+  // whatever CLIENT_AGENT says, before the body is read; nothing is fetched.
+  const siteRefusal = await receptionOnlyRefusal(userId);
+  if (siteRefusal) return siteRefusal;
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown> | null;
   const b = body && typeof body === "object" && !Array.isArray(body) ? body : null;
