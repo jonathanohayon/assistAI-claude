@@ -26,8 +26,10 @@
 //     id (e.g. "voice-302"); the voice id becomes its OpenAI equivalent and
 //     advanced.voiceOverrides[engine] the engine's own voice (Gemini / Grok).
 //     The overrides are written onto the SAVED voice (server-side, never from
-//     the body), then the tenant edit runs with the resolved voice id. An id
-//     neither ours nor in the OpenAI table → refused by the contract.
+//     the body), then the tenant edit runs with the resolved voice id. Only a
+//     voice the screen OFFERS is accepted: lib/voice/catalogue.ts
+//     voiceSpeakableLive (one of our ids, of the edit's engine, speakable on
+//     a live call), the picker's own filter; anything else is refused.
 //
 // tamara-voice is loaded with a dynamic import on purpose (as the microphone
 // test's): a caller on the CALL path must lose only the edit, never the call,
@@ -38,6 +40,7 @@ import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style
 
 import { connectorEngine, pinEngineVoice } from "@/lib/connectors/voice-engine";
 import { REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
+import { voiceSpeakableLive } from "@/lib/voice/catalogue";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 import { planVoiceWrite } from "@/lib/voice/store";
@@ -79,6 +82,8 @@ export async function resolveProfileVoice(
   const plan = planVoiceWrite(base.value, patch, viewer === "admin");
   if (!plan.ok) return null;
   const engine = connectorEngine({ ...plan.voice, engine: named as Voice["engine"] }, resolvedEngine);
+  // Only a voice the screen offers: one the call can speak live on that engine.
+  if (!voiceSpeakableLive(profile.voiceId, engine)) return null;
   const next = pinEngineVoice(resolveVoiceChoice(base.value, plan.voice, patch, engine), engine);
   const overrides = next.advanced.voiceOverrides;
   const same = JSON.stringify(overrides) === JSON.stringify(stored.value.advanced.voiceOverrides);

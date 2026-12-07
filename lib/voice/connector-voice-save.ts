@@ -29,7 +29,9 @@
 //   401 { error: "Unauthorized" }             no session (vox route)
 //   403 { error: "email_unverified" }         the verified gate (route.ts, before anything is read)
 //   404 (empty body)                          not a vox account / not this account's agent / deleted / unknown
-//   409 { error, view }                       error = "engine_unresolved" | "engine_changed" | "stale";
+//   409 { error, view }                       error = "unreadable" | "engine_unresolved" | "engine_changed" | "stale";
+//                                             unreadable = the stored own voice can't be read (garbage, a
+//                                             future version): never overwritten, the fallback event reported;
 //                                             view = the CURRENT saved state (the GET's body);
 //                                             engine_changed = the engine OR its model changed
 //   429 { error: "rate_limited" } + Retry-After   SAVE_LIMIT per account (DB limiter)
@@ -44,8 +46,8 @@
 //     engine_unresolved; its tag ≠ the body's → 409 engine_changed (the
 //     screen showed another engine's / model's controls);
 //   - ifMatch ≠ the stored voice_config's → 409 stale (another tab saved);
-//   - the profile is applied over the SAVED voice: the agent's own when the
-//     stored-voice reader reads it, else the account's (what the screen
+//   - the profile is applied over the SAVED voice: the agent's own (a stored
+//     one the reader cannot read → 409 unreadable), else the account's (what the screen
 //     showed): the FIRST save (ifMatch = the NULL constant) creates the
 //     agent's own whole voice = the account's (engine "auto", model null: it
 //     keeps following the account's engine and model, never pinned by a
@@ -64,7 +66,7 @@ import {
   voiceConfigIfMatch,
   type ConnectorVoiceView,
 } from "@/lib/voice/connector-voice-view";
-import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
+import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
 import { applyConnectorVoiceEdit } from "@/lib/voice/voice-edit";
 
 export const CONNECTOR_VOICE_MAX_BODY_BYTES = 4096;
@@ -179,23 +181,27 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
     // One snapshot of the opened styles for the view AND the edit.
     const opened = await deps.opened();
     const current = () => deps.view(t.userId, t.connectorId, t.viewer, opened);
-    const conflict = async (error: "engine_unresolved" | "engine_changed" | "stale") => {
+    const conflict = async (error: "unreadable" | "engine_unresolved" | "engine_changed" | "stale") => {
       const view = await current();
       return view ? json({ error, view: toBrowserView(view) }, 409) : notFound();
     };
 
     const view = await current();
     if (!view) return notFound();
+    // A stored own voice the reader cannot read (garbage, a future version, a
+    // v2 that fails its contract): never overwritten (VP 07/12). The reader
+    // reports it (the deduped admin-only voice_contract_fallback event).
+    const stored = row.voiceConfig ?? null;
+    const read = stored === null ? null : readStoredVoice(stored, "connector_voice_save", storedVoiceRow("connector", null, { id: t.connectorId, userId: t.userId }));
+    if (read && !(isStoredV2(read) || (read.version === 1 && read.v1 !== null && storedVersion(stored) === 1))) return conflict("unreadable");
     if (!view.engine || !view.model) return conflict("engine_unresolved");
     if (body.engineTag !== engineTagFor(view.engine, view.model)) return conflict("engine_changed");
-    const stored = row.voiceConfig ?? null;
     const ifMatch = stored === null ? NULL_VOICE_CONFIG_IF_MATCH : voiceConfigIfMatch(stored);
     if (body.ifMatch !== ifMatch) return conflict("stale");
 
     // The saved voice the edit applies over: the agent's own when the reader
     // reads it, else the account's (what its calls speak, what the screen showed).
-    const own = stored !== null && readStoredVoice(stored, "connector_voice_save", storedVoiceRow("connector", null, { id: t.connectorId, userId: t.userId })).v1 !== null;
-    const saved = own ? stored : followingAccount(await deps.accountVoice(t.userId));
+    const saved = read ? stored : followingAccount(await deps.accountVoice(t.userId));
     if (saved == null) return conflict("engine_unresolved");
 
     const edit = await applyConnectorVoiceEdit(saved, body.profile, view.engine, t.viewer, opened);

@@ -32,7 +32,12 @@
 //  11. after the FIRST save (engine "auto", model null) the agent's tag is the
 //      ACCOUNT's (its resolved engine + model); an ADMIN changes the account's
 //      model, then its engine: the agent's tag follows each time, and a PATCH
-//      with the OLD tag → 409 engine_changed with a fresh view, nothing written.
+//      with the OLD tag → 409 engine_changed with a fresh view, nothing written;
+//  12. a stored voice that can't be read (garbage, a future version) → 409
+//      unreadable with a fresh view, the row byte-identical, exactly ONE
+//      voice_contract_fallback event per row and reason per UTC day;
+//  13. a voice the screen does not offer (not speakable live, another
+//      engine's) → 400 invalid_profile, nothing written.
 // Provoked DB states (all in the throwaway database): rows inserted / updated
 // / soft-deleted directly; the style switch flipped open and closed; the
 // account voice changed through the admin route.
@@ -232,7 +237,7 @@ async function main() {
   await db.execute(sql`UPDATE connectors SET phone_number_id = ${spare} WHERE id = ${K.own}`);
   assert.equal((await view(A, K.own)).ifMatch, after1.ifMatch, "rename + number change: ifMatch unchanged");
   await db.execute(sql`UPDATE connectors SET phone_number_id = ${ownNumber}, url = ${HOOK} WHERE id = ${K.own}`);
-  res = await patchAs(A, K.own, { profile: { voiceId: "cedar" }, engineTag: after1.engineTag, ifMatch: after1.ifMatch });
+  res = await patchAs(A, K.own, { profile: { voiceId: "voice-102" }, engineTag: after1.engineTag, ifMatch: after1.ifMatch });
   assert.equal(res.status, 200, "the ifMatch read before the rename still saves");
   const s2 = (await stored(K.own))!;
   assert.equal(s2.voiceId, "cedar");
@@ -306,7 +311,7 @@ async function main() {
   session = E.xai;
   assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { style: { speed: 3 } }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 400, "speed hidden on Grok: refused");
   assert.equal(await snapshot(), before, "nothing written");
-  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { voiceId: "cedar" }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 200);
+  assert.equal((await patchAs(E.xai, KE("xai", 3), { profile: { voiceId: "voice-302" }, engineTag: vx.engineTag, ifMatch: vx.ifMatch })).status, 200);
   const sx = (await stored(KE("xai", 3)))!;
   assert.equal(sx.style, undefined, "no style stop stored on Grok");
   assert.equal(sx.engine, "auto", "still follows the account's engine");
@@ -343,7 +348,7 @@ async function main() {
     assert.ok(p.voiceProfile.speakingStyle.includes(STYLE_SENTENCES.warmth[4]), `${e}: closed, the warmth sentence still served\n${p.voiceProfile.speakingStyle}`);
     // A tenant saves ANOTHER control: the hidden stops kept byte-for-byte.
     const hidden = JSON.stringify({ warmth: se.style!.warmth, emotion: se.style!.emotion });
-    const other = e === "openai" ? { style: { speed: 1 } } : { voiceId: "sage" };
+    const other = e === "openai" ? { style: { speed: 1 } } : { voiceId: e === "gemini" ? "voice-206" : "voice-302" };
     assert.equal((await patchAs(E[e], KE(e, 1), await fromScreen(E[e], KE(e, 1), other))).status, 200, `${e}: a tenant saves another control`);
     const after = (await stored(KE(e, 1)))!;
     assert.equal(JSON.stringify({ warmth: after.style!.warmth, emotion: after.style!.emotion }), hidden, `${e}: the hidden stops kept byte-for-byte`);
@@ -370,7 +375,7 @@ async function main() {
   console.log("ok: 6. the account voice changes: the agent with its own voice stays, the one without follows");
 
   // ── 7. A switched-OFF agent saves; ON, its call speaks it ──────────────
-  res = await patchAs(A, K.off, await fromScreen(A, K.off, { voiceId: "sage", language: { preferred: "he" } }));
+  res = await patchAs(A, K.off, await fromScreen(A, K.off, { voiceId: "voice-104", language: { preferred: "he" } }));
   assert.equal(res.status, 200, "an OFF agent: saved");
   assert.equal((await stored(K.off))!.voiceId, "sage");
   assert.notEqual((await payload(phoneOff)).clientAgent?.url, HOOK, "off: the call does not reach the agent");
@@ -487,6 +492,51 @@ async function main() {
     }
     assert.equal((await fullView(S, KS)).engine, "gemini", "the agent now runs on the account's new engine");
     console.log("ok: 11. a first save follows the account's engine + model; an admin change moves the tag, the old tag → 409 engine_changed");
+  }
+
+  // ── 12. A stored voice that can't be read: never overwritten ──────────
+  {
+    const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+    const { VOICE_CONTRACT_FALLBACK_EVENT } = await import("../../lib/voice/read");
+    for (const [label, bad] of [
+      ["garbage", { mock: "not a voice" }],
+      ["a future version", { ...DEFAULT_VOICE, version: 3 }],
+    ] as const) {
+      await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(bad)}::jsonb WHERE id = ${K.follow}`);
+      const eventsFor = async () =>
+        (await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM events WHERE event = ${VOICE_CONTRACT_FALLBACK_EVENT} AND metadata::text LIKE ${"%" + K.follow + "%"} AND metadata::text LIKE ${"%" + (label === "garbage" ? "unreadable" : "future_version") + "%"}`))[0].n;
+      before = await snapshot();
+      const rowBefore = await storedText(K.follow);
+      for (const attempt of [1, 2]) {
+        const v = await view(A, K.follow);
+        const r = await patchAs(A, K.follow, { profile: { style: { speed: 3 } }, engineTag: v.engineTag, ifMatch: v.ifMatch });
+        assert.equal(r.status, 409, `${label} #${attempt}: 409`);
+        const b = (await r.json()) as { error: string; view: unknown };
+        assert.equal(b.error, "unreadable", `${label} #${attempt}: unreadable`);
+        assert.deepEqual(b.view, await view(A, K.follow), `${label} #${attempt}: view = a fresh GET`);
+        assert.equal(await storedText(K.follow), rowBefore, `${label} #${attempt}: the row byte-identical`);
+        assert.equal(await snapshot(), before, `${label} #${attempt}: nothing written`);
+        // Let the fire-and-forget event sink settle.
+        for (let i = 0; i < 50 && (await eventsFor()) === 0; i++) await new Promise((ok) => setTimeout(ok, 20));
+        assert.equal(await eventsFor(), 1, `${label} #${attempt}: exactly ONE fallback event for the row today`);
+      }
+    }
+    await db.execute(sql`UPDATE connectors SET voice_config = NULL WHERE id = ${K.follow}`);
+    console.log("ok: 12. an unreadable / future stored voice: 409 unreadable, the row untouched, one fallback event per day");
+  }
+
+  // ── 13. Only a voice the screen offers ────────────────────────────────
+  {
+    const { tenantVoiceChoice } = await import("../../lib/voice/choice");
+    const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+    const offered = new Set(tenantVoiceChoice(DEFAULT_VOICE, "openai").options.map((o) => o.id));
+    for (const voiceId of ["voice-109" /* fable: not live */, "voice-206" /* a Gemini voice on OpenAI */, "marin" /* an engine name, not our id */]) {
+      assert.equal(offered.has(voiceId), false, `${voiceId} is not offered on OpenAI`);
+      before = await snapshot();
+      await nothing(`not offered: ${voiceId}`, await patchAs(A, K.own, await fromScreen(A, K.own, { voiceId })), 400, "invalid_profile", before);
+    }
+    assert.equal((await patchAs(A, K.own, await fromScreen(A, K.own, { voiceId: [...offered][0] }))).status, 200, "an offered voice saves");
+    console.log("ok: 13. a voice the screen does not offer → 400 invalid_profile, nothing written");
   }
 
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");

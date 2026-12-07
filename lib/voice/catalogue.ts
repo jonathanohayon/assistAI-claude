@@ -98,6 +98,17 @@ export function catalogueVoice(id: string): CatalogueVoice | null {
   return BY_ID.get(id) ?? null;
 }
 
+/**
+ * THE one rule for "a voice the call can speak live": one of OUR ids, of the
+ * engine the calls run on, usable on a live call (`available`). The picker's
+ * options (lib/voice/choice.ts tenantVoiceChoice) list exactly these, and the
+ * « Voix et style » save (lib/voice/voice-edit.ts) accepts exactly these.
+ */
+export function voiceSpeakableLive(voiceId: string, engine: RealtimeProvider): boolean {
+  const v = catalogueVoice(voiceId);
+  return v !== null && v.engine === engine && v.available;
+}
+
 export function engineVoices(engine: RealtimeProvider): CatalogueVoice[] {
   return VOICE_CATALOGUE.filter((v) => v.engine === engine);
 }

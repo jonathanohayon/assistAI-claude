@@ -32,6 +32,7 @@ import {
   type VoxConnectorVoiceDeps,
 } from "../../lib/voice/connector-voice-save";
 import { engineTagFor, NULL_VOICE_CONFIG_IF_MATCH, voiceConfigIfMatch, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
+import { engineVoices } from "../../lib/voice/catalogue";
 import { applyConnectorVoiceEdit, resolveProfileVoice } from "../../lib/voice/voice-edit";
 
 globalThis.fetch = (async () => {
@@ -128,7 +129,7 @@ async function main() {
   let accepted = 0;
   let direct = 0;
   for (const [label, saved] of SAVED)
-    for (const profile of [...PROFILES, { voiceId: "voice-302" }, { voiceId: "voice-206", style: { speed: 3 } }, { voiceId: "voice-999" }])
+    for (const profile of [...PROFILES, { voiceId: "voice-102" }, { voiceId: "voice-302" }, { voiceId: "voice-206", style: { speed: 3 } }, { voiceId: "voice-999" }])
       for (const engine of ENGINES) {
         const what = `${label} × ${JSON.stringify(profile)} × ${engine}`;
         const p = profile && typeof profile === "object" && !Array.isArray(profile) ? (profile as Record<string, unknown>) : null;
@@ -155,8 +156,9 @@ async function main() {
   // Today's microphone validator does NOT resolve our catalogue ids (it refuses
   // them); the core does: once the mic imports the core, both accept them.
   for (const engine of ENGINES) {
-    assert.equal(await referenceApplyTestProfile(DEFAULT_VOICE, { voiceId: "voice-302" }, engine), null, `${engine}: the mic today refuses a catalogue id`);
-    assert.ok((await applyConnectorVoiceEdit(DEFAULT_VOICE, { voiceId: "voice-302" }, engine, "tenant", {})).ok, `${engine}: the core accepts it`);
+    const offered = engineVoices(engine).find((v) => v.available && v.engine === engine && v.name !== "marin")!.id;
+    if (engine !== "openai") assert.equal(await referenceApplyTestProfile(DEFAULT_VOICE, { voiceId: offered }, engine), null, `${engine}: the mic today refuses a catalogue id`);
+    assert.ok((await applyConnectorVoiceEdit(DEFAULT_VOICE, { voiceId: offered }, engine, "tenant", {})).ok, `${engine}: the core accepts it`);
   }
   console.log(`ok: 1. the save's core ⇔ the microphone validator, ${n} cases (${accepted} accepted, ${direct} without a voiceId: byte-identical)`);
 
@@ -164,26 +166,40 @@ async function main() {
   {
     const { connectorVoiceToStore } = await import("../../lib/connectors/write");
     const { toVoiceV1 } = await import("tamara-voice");
-    const { VOICE_CATALOGUE } = await import("../../lib/voice/catalogue");
-    const ids = [...VOICE_CATALOGUE.filter((v) => v.available).map((v) => v.id), "marin", "cedar", "ash"];
+    const { VOICE_CATALOGUE, voiceSpeakableLive } = await import("../../lib/voice/catalogue");
+    const { tenantVoiceChoice } = await import("../../lib/voice/choice");
+    // Every catalogue id + OpenAI names × 3 engines × 3 bases: an OFFERED voice
+    // (the picker's options for that engine) is stored as the connector PATCH
+    // stores it; any other is refused (VP 07/12: only what the call can speak).
+    const ids = [...VOICE_CATALOGUE.map((v) => v.id), "marin", "cedar", "ash"];
     let m = 0;
+    let refusedN = 0;
     for (const base of [DEFAULT_VOICE, { ...DEFAULT_VOICE, voiceId: "cedar" }, { ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, voiceOverrides: { gemini: "Puck" } } }])
-      for (const engine of ENGINES)
+      for (const engine of ENGINES) {
+        const offeredIds = new Set(tenantVoiceChoice(base, engine).options.map((o) => o.id));
         for (const voiceId of ids) {
-          const theirs = connectorVoiceToStore(base, { voiceId }, false, undefined, engine);
           const mine = await applyConnectorVoiceEdit(base, { voiceId }, engine, "tenant", {});
-          assert.ok(mine.ok, `${engine} ${voiceId}: accepted`);
+          assert.equal(voiceSpeakableLive(voiceId, engine), offeredIds.has(voiceId), `${engine} ${voiceId}: ONE predicate = the picker's list`);
+          if (!offeredIds.has(voiceId)) {
+            assert.equal(mine.ok, false, `${engine} ${voiceId}: not offered → refused`);
+            refusedN++;
+            continue;
+          }
+          const theirs = connectorVoiceToStore(base, { voiceId }, false, undefined, engine);
+          assert.ok(mine.ok, `${engine} ${voiceId}: offered → accepted`);
           const read = parseVoice(toVoiceV1(mine.value.v2));
           assert.ok(read.ok);
           assert.equal(JSON.stringify(read.value), JSON.stringify(theirs), `${engine} ${voiceId}: byte-for-byte the connector PATCH's voice`);
           m++;
         }
+      }
+    assert.ok(m > 100 && refusedN > 100, `${m} offered accepted, ${refusedN} not offered refused`);
     for (const engine of ENGINES) {
       for (const bad of ["voice-999", "voice-0", "Puck", "mock-voice"]) {
         assert.equal((await applyConnectorVoiceEdit(DEFAULT_VOICE, { voiceId: bad }, engine, "tenant", {})).ok, false, `${engine} ${bad}: refused`);
       }
     }
-    console.log(`ok: 1b. ${m} chosen voices (catalogue ids × 3 engines × 3 bases) stored as the connector PATCH stores them; unknown ids refused`);
+    console.log(`ok: 1b. every voice the screen offers is accepted (${m}, the connector PATCH's bytes); every voice it does not offer is refused (${refusedN})`);
   }
 
   // ── 2. viewer / opened ──────────────────────────────────────────────────
@@ -226,7 +242,7 @@ async function main() {
   const only = await applyConnectorVoiceEdit(DEFAULT_VOICE, { style: { speed: 3 } }, "openai", "tenant", {});
   assert.ok(only.ok);
   assert.deepEqual(only.value.v2.style, { speed: 3 }, "only the edited control is stored");
-  const voiceOnly = await applyConnectorVoiceEdit(DEFAULT_VOICE, { voiceId: "cedar" }, "openai", "tenant", {});
+  const voiceOnly = await applyConnectorVoiceEdit(DEFAULT_VOICE, { voiceId: "voice-102" }, "openai", "tenant", {});
   assert.ok(voiceOnly.ok);
   assert.equal(voiceOnly.value.v2.style, undefined, "a voice-only save stores no style stop");
   // An "auto" voice on xai: the speed is hidden by the engine → refused.
@@ -421,6 +437,17 @@ async function main() {
   };
   await conflict("race at the write", await patch(ok()), "stale");
   deps.write = realWrite;
+  // A stored own voice that cannot be read (garbage, a future version): 409 unreadable, never overwritten.
+  for (const [label, bad] of [
+    ["garbage", { mock: true }],
+    ["a future version", { ...DEFAULT_VOICE, version: 3 }],
+    ["a v2 failing its contract", { version: 2, voiceId: "marin", mock: 1 }],
+  ] as const) {
+    reset(bad);
+    const before409 = stored();
+    await conflict(`unreadable: ${label}`, await patch({ ...ok(), ifMatch: voiceConfigIfMatch(bad) }), "unreadable");
+    assert.equal(stored(), before409, `${label}: the row untouched`);
+  }
   // 429 + Retry-After, nothing written.
   reset();
   state.limited = 42;
