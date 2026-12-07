@@ -34,12 +34,14 @@ import { Panel, PanelRow } from "./Panel";
 import { createListenSession, type ListenSession } from "./sample-player";
 import { StyleScale } from "./StyleScale";
 import { VoicePicker } from "./VoicePicker";
-import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
+import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
 import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales, type StyleStop, type VoiceStyleDraft } from "./voice-style-draft";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
 export type VoiceStyleBlockProps = {
   connectorId: string;
+  /** The route the block reads / saves through: the tenant's, or the admin twin for an admin session. */
+  target: VoiceRouteTarget;
   /** The server's view at render time. */
   view: BrowserVoiceView;
   /** The voices the picker lists (the server's voiceChoice); null = no voice row. */
@@ -96,8 +98,10 @@ export function listenUrl(samples: VoiceSampleUrls, voiceId: string, language: s
   return language ? (samples[voiceId]?.[language] ?? null) : null;
 }
 
-export function VoiceStyleBlock({ connectorId, view: initialView, voiceChoice, samples, write, io, micTest }: VoiceStyleBlockProps) {
-  const client = useMemo(() => io ?? voiceStyleIO(), [io]);
+export function VoiceStyleBlock({ connectorId, target, view: initialView, voiceChoice, samples, write, io, micTest }: VoiceStyleBlockProps) {
+  const targetKey = target.viewer === "admin" ? `admin:${target.userId}` : "tenant";
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the target is keyed by its value
+  const client = useMemo(() => io ?? voiceStyleIO(target), [io, targetKey]);
   const [state, setState] = useState<VoiceStyleState>(() => ({ view: initialView, draft: draftFromView(initialView, initialPick(voiceChoice)), status: null }));
   const [busy, setBusy] = useState(false);
   const dirty = write && draftDirty(state.view, state.draft);

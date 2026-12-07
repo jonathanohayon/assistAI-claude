@@ -158,7 +158,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={block ? null : voiceChoice}
-          voiceStyle={block ? <VoiceStyleBlock connectorId={agent.id} view={toBrowserView(block)} voiceChoice={voiceChoice} samples={samples} write={canWrite} /> : undefined}
+          voiceStyle={block ? <VoiceStyleBlock connectorId={agent.id} target={isAdmin ? { viewer: "admin", userId } : { viewer: "tenant" }} view={toBrowserView(block)} voiceChoice={voiceChoice} samples={samples} write={canWrite} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}
         {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}

@@ -41,7 +41,7 @@ import { renderAgentPage } from "../../app/vox-site/[locale]/compte/render";
 import { voxMessages } from "../../components/vox/i18n";
 import type { VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
-import { runVoiceSave, VOX_VOICE_SAVE_PATH, voiceStyleIO, type VoiceAnswer, type VoiceStyleIO } from "../../components/vox/voice-style-client";
+import { runVoiceSave, voiceRoutePath, voiceStyleIO, type VoiceAnswer, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales } from "../../components/vox/voice-style-draft";
 import { initialPick, listenUrl, saveVoiceStyle, stateAfterSave, VoiceStyleBlockView, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
 import { createListenSession, createSamplePlayer } from "../../components/vox/sample-player";
@@ -237,12 +237,28 @@ async function main() {
     const out = await runVoiceSave(io, "x", { ...big, profile: { ...big.profile, voiceId: "v".repeat(5000) } });
     assert.equal(sent.length, 1, "an oversized body is never sent");
     assert.deepEqual(out, { kind: "refused", sentence: { kind: "error", key: "invalid" }, view: null });
-    assert.equal(VOX_VOICE_SAVE_PATH("abc"), "/api/vox/connectors/abc/voice");
+    assert.equal(voiceRoutePath({ viewer: "tenant" }, "abc"), "/api/vox/connectors/abc/voice");
+  });
+
+  await test("the route per viewer: a tenant → /api/vox/…, an admin → the admin twin /api/admin/users/{userId}/…", async () => {
+    const o = viewOf(OPENAI_STORED, "openai", "tenant");
+    const body = saveBody(o, { ...draftFromView(o, ""), language: "en" })!;
+    for (const [target, want] of [
+      [{ viewer: "tenant" as const }, "/api/vox/connectors/c-1/voice"],
+      [{ viewer: "admin" as const, userId: "u-9" }, "/api/admin/users/u-9/connectors/c-1/voice"],
+    ] as const) {
+      const urls: string[] = [];
+      const io = voiceStyleIO(target, async (url, init) => (urls.push(`${init?.method} ${url}`), new Response(JSON.stringify(toBrowserView(fullViewOf(OPENAI_STORED, "openai", "tenant"))), { status: 200 })));
+      await io.saveVoice("c-1", body);
+      await io.fetchVoiceView("c-1");
+      assert.deepEqual(urls, [`PATCH ${want}`, `GET ${want}`], `${target.viewer}: ${want}`);
+    }
+    assert.equal(voiceRoutePath({ viewer: "admin", userId: "a/b" }, "c?d"), "/api/admin/users/a%2Fb/connectors/c%3Fd/voice", "ids are encoded");
   });
 
   await test("the real client: PATCH then GET on the one path, JSON body", async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
-    const io = voiceStyleIO(async (url, init) => (calls.push({ url, init }), new Response(JSON.stringify({ error: "stale" }), { status: 409 })));
+    const io = voiceStyleIO({ viewer: "tenant" }, async (url, init) => (calls.push({ url, init }), new Response(JSON.stringify({ error: "stale" }), { status: 409 })));
     const o = viewOf(OPENAI_STORED, "openai", "tenant");
     await io.saveVoice("abc", saveBody(o, { ...draftFromView(o, ""), language: "en" })!);
     await io.fetchVoiceView("abc");
@@ -770,6 +786,16 @@ async function main() {
     assert.deepEqual(order, ["stop", "save(playing=null)"], "« Enregistrer la voix » stops playback before the request");
     assert.ok(c.audios[0].paused);
     assert.equal(next?.status?.kind, "saved");
+  });
+
+  await test("the page: an admin session → the admin twin target with the account's id; a tenant → the tenant route", async () => {
+    // The page: an admin session hands the block the admin target with the account's id; a tenant the tenant one.
+    for (const admin of [false, true]) {
+      const c = connector();
+      const tree = await renderAgentPage("fr", c.id, pageDeps(c, admin, [], fullViewOf(OPENAI_STORED, "openai", admin ? "admin" : "tenant")));
+      const json = propsJson(tree);
+      assert.ok(json.includes(admin ? '"target":{"viewer":"admin","userId":"user-mock"}' : '"target":{"viewer":"tenant"}'), `${admin ? "admin" : "tenant"} target`);
+    }
   });
 
   await test("a switched-off agent: the block saves like any other", async () => {

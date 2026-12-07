@@ -2,7 +2,9 @@
 // over an injected fetch so the unit suite drives every branch
 // (scripts/tests/vox-voice-style-block.test.ts).
 //
-// The ONE route (tamaraVlad's): `/api/vox/connectors/${id}/voice`
+// The route, one per viewer (tamaraVlad's; same bodies, same answers):
+//   a tenant: `/api/vox/connectors/${id}/voice`;
+//   an admin viewing the account's agent (its ADMIN TWIN): `/api/admin/users/${userId}/connectors/${id}/voice`.
 //   PATCH { profile, engineTag, ifMatch } → 200 a NEW view (toBrowserView's shape: no engine, no model)
 //     400 { error: "invalid_body" | "invalid_profile" } · 401 · 403 (verified-e-mail gate)
 //     404 (empty) · 409 { error, view } (engine_changed | stale | engine_unresolved | unreadable;
@@ -15,8 +17,14 @@ import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 
 import type { VoiceSaveBody } from "./voice-style-draft";
 
-/** The save / read route of one connector's voice (one constant: the route's owner names it). */
-export const VOX_VOICE_SAVE_PATH = (connectorId: string) => `/api/vox/connectors/${encodeURIComponent(connectorId)}/voice`;
+/** Who the block saves as: a tenant, or an admin viewing the account `userId` (the admin twin route). */
+export type VoiceRouteTarget = { viewer: "tenant" } | { viewer: "admin"; userId: string };
+
+/** The save / read route of one connector's voice, for that viewer (the ONE place both paths are written). */
+export function voiceRoutePath(target: VoiceRouteTarget, connectorId: string): string {
+  const id = encodeURIComponent(connectorId);
+  return target.viewer === "admin" ? `/api/admin/users/${encodeURIComponent(target.userId)}/connectors/${id}/voice` : `/api/vox/connectors/${id}/voice`;
+}
 
 /** The body cap the route enforces (4 KB): a larger body is never sent. */
 export const VOICE_SAVE_MAX_BYTES = 4096;
@@ -40,10 +48,10 @@ async function readJson(res: Response): Promise<unknown> {
   }
 }
 
-export function voiceStyleIO(fetchImpl: VoxFetch = (i, init) => fetch(i, init)): VoiceStyleIO {
+export function voiceStyleIO(target: VoiceRouteTarget, fetchImpl: VoxFetch = (i, init) => fetch(i, init)): VoiceStyleIO {
   return {
     saveVoice: async (connectorId, body) => {
-      const res = await fetchImpl(VOX_VOICE_SAVE_PATH(connectorId), {
+      const res = await fetchImpl(voiceRoutePath(target, connectorId), {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -52,7 +60,7 @@ export function voiceStyleIO(fetchImpl: VoxFetch = (i, init) => fetch(i, init)):
       return { status: res.status, body: await readJson(res) };
     },
     fetchVoiceView: async (connectorId) => {
-      const res = await fetchImpl(VOX_VOICE_SAVE_PATH(connectorId), { method: "GET", credentials: "same-origin", cache: "no-store" });
+      const res = await fetchImpl(voiceRoutePath(target, connectorId), { method: "GET", credentials: "same-origin", cache: "no-store" });
       return { status: res.status, body: await readJson(res) };
     },
   };
