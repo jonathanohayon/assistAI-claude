@@ -2,14 +2,21 @@
 // content file (content/vox-legal.ts) and is EMPTY-STATE SAFE: a text not
 // supplied yet (null: a publisher field it needs is unset in
 // lib/vox-legal-config.ts; or nothing but blank paragraphs) shows only the
-// placeholder sentence. Plain text only (headings, paragraphs, lists). The placeholder is noindex always;
-// a real text follows SITE_INDEXABLE (voxLegalMetadata).
+// placeholder sentence. Plain text only (headings, paragraphs, lists). The
+// placeholder is noindex always; a real text follows SITE_INDEXABLE
+// (voxLegalMetadata). The one link: « Nous écrire » in a `contact` section,
+// to the LIVE support contact (lib/support-contact.ts, the WhatsApp; the
+// e-mail too where the section allows it), plain text while none is set.
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 
 import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { PageHead } from "@/components/vox/Section";
-import { VOX_LEGAL, type VoxLegalContent, type VoxLegalPage, type VoxLegalText } from "@/content/vox-legal";
+import { voxSupportHref, type VoxSupportContacts } from "@/components/vox/support";
+import { VOX_LEGAL, VOX_LEGAL_CONTACT_LABEL, type VoxLegalContent, type VoxLegalPage, type VoxLegalSection, type VoxLegalText } from "@/content/vox-legal";
+import { supportWhatsappUrl } from "@/lib/support-contact";
+import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "./guard";
 import { voxPageMetadata, voxPublicPageMetadata } from "./page-metadata";
@@ -23,14 +30,62 @@ export function voxLegalText(content: VoxLegalContent, page: VoxLegalPage, local
       heading: s.heading?.trim() || undefined,
       paragraphs: s.paragraphs.map((p) => p.trim()).filter(Boolean),
       items: (s.items ?? []).filter((i) => (i.lead + i.text).trim()),
+      contact: s.contact,
     }))
     .filter((s) => s.paragraphs.length > 0 || s.items.length > 0);
   return sections.length ? { sections } : null;
 }
 
-export function LegalContent({ locale, page, content = VOX_LEGAL }: { locale: VoxLocale; page: VoxLegalPage; content?: VoxLegalContent }) {
+const NO_CONTACT: VoxSupportContacts = { email: null, waUrl: null };
+
+type ContactLink = { href: string; whatsapp: boolean };
+
+/** A section's « Nous écrire » link (the WhatsApp first), or null (no link) while its contact is unset. */
+export function voxLegalContactLink(kind: VoxLegalSection["contact"], contact: VoxSupportContacts, subject: string): ContactLink | null {
+  if (!kind) return null;
+  if (contact.waUrl) return { href: contact.waUrl, whatsapp: true };
+  const mail = kind === "any" ? voxSupportHref(subject, contact.email) : null;
+  return mail ? { href: mail, whatsapp: false } : null;
+}
+
+/** A paragraph, its quoted « Nous écrire » label turned into the link when there is one. */
+function withContact(p: string, locale: VoxLocale, link: ContactLink | null): ReactNode {
+  const { open, words, close } = VOX_LEGAL_CONTACT_LABEL[locale];
+  const at = link ? p.indexOf(open + words + close) : -1;
+  if (!link || at < 0) return p;
+  const { href } = link;
+  return (
+    <>
+      {p.slice(0, at + open.length)}
+      {link.whatsapp ? (
+        <a className="vx-lnk" href={href} target="_blank" rel="noopener noreferrer" data-support-wa>
+          {words}
+        </a>
+      ) : (
+        <a className="vx-lnk" href={href} data-support>
+          {words}
+        </a>
+      )}
+      {p.slice(at + open.length + words.length)}
+    </>
+  );
+}
+
+export function LegalContent({
+  locale,
+  page,
+  content = VOX_LEGAL,
+  contact = NO_CONTACT,
+}: {
+  locale: VoxLocale;
+  page: VoxLegalPage;
+  content?: VoxLegalContent;
+  /** The live support contacts (the page's server builds them); none → no link. */
+  contact?: VoxSupportContacts;
+}) {
   const t = voxT(locale);
   const text = voxLegalText(content, page, locale);
+  const subject = t("start.ask.subject");
   return (
     <div data-vox-legal={page} data-legal-state={text ? "text" : "placeholder"}>
       <PageHead label={t(`shell.footer.legalLabel`)} title={t(`legal.pages.${page}.h1`)} />
@@ -42,7 +97,7 @@ export function LegalContent({ locale, page, content = VOX_LEGAL }: { locale: Vo
                 {s.heading ? <h2 className="vx:text-h3 vx:m-0 vx:mb-4">{s.heading}</h2> : null}
                 {s.paragraphs.map((p, j) => (
                   <p key={j} className="vx:m-0 vx:mt-4 vx:first:mt-0">
-                    {p}
+                    {withContact(p, locale, voxLegalContactLink(s.contact, contact, subject))}
                   </p>
                 ))}
                 {s.items?.length ? (
@@ -92,6 +147,6 @@ export function legalMetadata(page: VoxLegalPage) {
 export function legalPage(page: VoxLegalPage) {
   return async function VoxLegalRoute({ params }: { params: Promise<{ locale: string }> }) {
     const locale = await requireVox((await params).locale);
-    return <LegalContent locale={locale} page={page} />;
+    return <LegalContent locale={locale} page={page} contact={{ email: voxSupportEmail(), waUrl: supportWhatsappUrl("vox", locale) }} />;
   };
 }

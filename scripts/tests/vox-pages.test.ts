@@ -39,6 +39,8 @@ import { HowSection, PricingSection, PricingShortSection, SettingsSection } from
 import { Hero } from "../../components/vox/skin";
 import { voxSupportHref } from "../../components/vox/support";
 import { voxSupportEmail } from "../../lib/vox-support-email";
+import { VOX_LEGAL, VOX_LEGAL_PAGES, voxLegalStrings, type VoxLegalPage } from "../../content/vox-legal";
+import { VOX_LEGAL_CONFIG } from "../../lib/vox-legal-config";
 
 const esc2 = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
 import { DEFAULT_CONNECTOR_LIMITS } from "../../lib/connectors/limits";
@@ -76,6 +78,24 @@ function textOf(html: string): string {
     .replace(/\s+/g, " ");
 }
 const OTHER_SITES = /aitamara|leads\.|\bleads site|réception|reception|centre d'appels|call cent(?:er|re)|outbound|appels sortants/i;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/**
+ * Does a vox page name another site? The ONE exception (VP 07/12): on the
+ * three LEGAL pages, the publisher's name (VOX_LEGAL_CONFIG.publisherName) and
+ * the site's own address « vox.aitamara.com » as the drafts write it, exactly
+ * as many times as the legal text carries "aitamara"; anywhere else on vox, or
+ * once more on a legal page, "aitamara" is an offence.
+ */
+function namesOtherSites(name: string, locale: VoxLocale, html: string): boolean {
+  let rest = html;
+  if ((VOX_LEGAL_PAGES as readonly string[]).includes(name)) {
+    const text = VOX_LEGAL[name as VoxLegalPage][locale];
+    let allowed = text ? (voxLegalStrings(text).join("\n").match(/aitamara/gi) ?? []).length : 0;
+    const publisher = VOX_LEGAL_CONFIG.publisherName ? `|\\b${escapeRe(VOX_LEGAL_CONFIG.publisherName)}\\b` : "";
+    rest = html.replace(new RegExp(`vox\\.aitamara\\.com${publisher}`, "g"), (m) => (allowed-- > 0 ? "" : m));
+  }
+  return OTHER_SITES.test(rest);
+}
 const isNotFound = async (fn: () => Promise<unknown>) => {
   try {
     await fn();
@@ -103,6 +123,14 @@ const renderPage = async (page: Page, locale: string) =>
 const inIntl = (locale: VoxLocale, node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node));
 
 async function main() {
+  // The "aitamara" exception is the legal pages' publisher only (mutants on mock HTML, no render).
+  {
+    const legalFr = voxLegalStrings(VOX_LEGAL.legal.fr!).join(" ");
+    assert.ok(/aitamara/.test(legalFr) && !namesOtherSites("legal", "fr", legalFr), "the legal text itself is allowed");
+    assert.ok(namesOtherSites("legal", "fr", `${legalFr} <footer>aitamara</footer>`), "mutant caught: one more aitamara on a legal page");
+    assert.ok(namesOtherSites("home", "fr", "<p>Édité par aitamara.</p>"), "mutant caught: aitamara on another vox page");
+    assert.ok(namesOtherSites("help", "en", "see vox.aitamara.com"), "mutant caught: the address on a non-legal page");
+  }
   // The support address is the VOX_SUPPORT_EMAIL env: unset for every render below but § 5's.
   delete process.env.VOX_SUPPORT_EMAIL;
   // ── 1. Copy: launch gate 5 and no typed price ────────────────────────────
@@ -249,14 +277,24 @@ async function main() {
       assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1, `${name} ${locale}: one h1`);
       assert.match(html, new RegExp(`^<html lang="${locale}" dir="ltr" data-site="vox"`), `${name} ${locale}: vox root`);
       assert.doesNotMatch(html, /MISSING_MESSAGE|Vox\.[a-z]+\.[a-zA-Z.]+/, `${name} ${locale}: no missing message`);
-      assert.doesNotMatch(html, OTHER_SITES, `${name} ${locale}: never names the other sites`);
+      assert.ok(!namesOtherSites(name, locale, html), `${name} ${locale}: never names the other sites (legal pages: the publisher only)`);
       assert.doesNotMatch(text, /\b(?:ms|p50|p95)\b|%/, `${name} ${locale}: no measured figure`);
       const secs = [...new Set([...text.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((x) => x[0]))].sort();
       // V10: /aide also shows the test's EXAMPLE time ("par exemple", help.test.pass), built by the screens' formatter.
       const example = name === "help" ? [formatTestSeconds(EXAMPLE_TEST_MS, locale)!.replace(/\s/g, " ")] : [];
       for (const s of secs) assert.ok([...(locale === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"]), ...example].includes(s.replace(/\s/g, " ")), `${name} ${locale}: duration ${s} is not a limit`);
       // No DB in this test: the pages show the price placeholder, never a default amount.
-      assert.doesNotMatch(text, /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${name} ${locale}: no amount without the source`);
+      // The one exception: the terms' prices, typed in the VP's legal text (content/vox-legal.ts;
+      // vox-legal.test.ts pins them to the default catalogue), exactly as often as the text carries them.
+      const legalText = (VOX_LEGAL_PAGES as readonly string[]).includes(name) ? VOX_LEGAL[name as VoxLegalPage][locale] : null;
+      const typed: string[] = legalText ? [...(voxLegalStrings(legalText).join(" ").match(/\d+(?:[.,]\d+)?\s?€|€\s?\d+/g) ?? [])] : [];
+      const unsourced = text.replace(/\d+(?:[.,]\d+)?\s?€|€\s?\d+/g, (m) => {
+        const i = typed.indexOf(m);
+        if (i < 0) return m;
+        typed.splice(i, 1);
+        return "";
+      });
+      assert.doesNotMatch(unsourced, /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${name} ${locale}: no amount without the source`);
       // CTAs: sign-up and sign-in paths (V4).
       assert.ok(html.includes(`href="/${locale}/inscription"`), `${name} ${locale}: sign-up CTA`);
       const md = await meta({ params: params(locale) });
@@ -442,7 +480,14 @@ async function main() {
     const builders = files.filter((f) => /\.tsx?$/.test(f) && /supportWhatsappUrl\(/.test(readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f)).sort();
     assert.deepEqual(
       builders,
-      ["app/vox-site/[locale]/aide/demarrer/page.tsx", "app/vox-site/[locale]/aide/page.tsx", "app/vox-site/[locale]/compte/billing-source.ts", "app/vox-site/[locale]/compte/render.tsx", "app/vox-site/[locale]/tarifs/page.tsx"],
+      [
+        "app/vox-site/[locale]/aide/demarrer/page.tsx",
+        "app/vox-site/[locale]/aide/page.tsx",
+        "app/vox-site/[locale]/compte/billing-source.ts",
+        "app/vox-site/[locale]/compte/render.tsx",
+        "app/vox-site/[locale]/legal-page.tsx",
+        "app/vox-site/[locale]/tarifs/page.tsx",
+      ],
       "only the server places ask lib/support-contact.ts for the link",
     );
     const WA_KEYS = /^(?:activate\.whatsapp|help\.test\.genericRepeat(?:Wa|Both)|start\.ask\.us(?:Wa|Both)|account\.wizard\.number\.wrongSiteWrite(?:Wa|Both))$/;
@@ -498,6 +543,9 @@ async function main() {
       ["/tarifs", PricingPage],
       ["/aide", HelpPage],
       ["/aide/demarrer", StartPage],
+      // The legal pages' « Nous écrire » link (the terms carry none).
+      ["legal", LegalNoticePage],
+      ["privacy", PrivacyPage],
     ] as const;
     const mainOf = (html: string) => html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     setRequestHeaders({ [SITE_HEADER]: "vox" });
@@ -516,7 +564,7 @@ async function main() {
         const set = mainOf(await renderPage(page, locale));
         const href = esc2(`https://wa.me/${WA}?text=${encodeURIComponent(greeting)}`);
         assert.ok(set.includes(`href="${href}"`), `${locale} ${name}: set → the WhatsApp link with the vox greeting`);
-        assert.doesNotMatch(set, /aitamara/i, `${locale} ${name}: never aitamara`);
+        assert.ok(!namesOtherSites(name, locale, set), `${locale} ${name}: never aitamara (legal pages: the publisher only)`);
         assert.doesNotMatch(set, /mailto:/, `${locale} ${name}: no mailto without an address`);
       }
     }
@@ -524,7 +572,7 @@ async function main() {
   }
   if (savedWa.a !== undefined) process.env.SUPPORT_WHATSAPP = savedWa.a;
   if (savedWa.b !== undefined) process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP = savedWa.b;
-  console.log("  ✓ support WhatsApp: the env, read per request; unset / invalid = no link, set = the WhatsApp link on /tarifs, /aide, /aide/demarrer");
+  console.log("  ✓ support WhatsApp: the env, read per request; unset / invalid = no link, set = the WhatsApp link on /tarifs, /aide, /aide/demarrer, /mentions-legales, /confidentialite");
 
   // Off the vox site, or in Hebrew: 404, metadata too.
   for (const header of [{} as Record<string, string>, { [SITE_HEADER]: "reception" }]) {

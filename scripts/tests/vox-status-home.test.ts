@@ -227,12 +227,10 @@ async function main() {
   const { generateMetadata: resetMeta } = (await import(
     path.join(ROOT, "app", "vox-site", "[locale]", RESET_PASSWORD_PATH.vox("fr").split("/")[2], "page")
   )) as { generateMetadata: (p: { params: Promise<{ locale: string }> }) => Promise<{ robots?: unknown }> };
-  const PUBLIC = { home: homeMeta, how: howMeta, pricing: pricingMeta, help: helpMeta, start: startMeta };
+  // The legal pages carry their real text (07/12, lib/vox-legal-config.ts): public pages
+  // (vox-legal.test.ts covers the placeholder case, noindex always).
+  const PUBLIC = { home: homeMeta, how: howMeta, pricing: pricingMeta, help: helpMeta, start: startMeta, legal: legalNoticeMeta, privacy: privacyMeta, terms: termsMeta };
   const PRIVATE = {
-    // V11: the legal shells while their text is the placeholder (vox-legal.test.ts covers a real text).
-    legal: legalNoticeMeta,
-    privacy: privacyMeta,
-    terms: termsMeta,
     agents: agentsMeta,
     wizard: wizardMeta,
     agent: (p: { params: Promise<{ locale: string }> }) => agentMeta({ params: p.params.then((x) => ({ ...x, id: "x" })) }),

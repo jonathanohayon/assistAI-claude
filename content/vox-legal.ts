@@ -6,8 +6,8 @@
 // reword a claim here without a new draft. The EN text is its faithful
 // translation (same structure, same claims), for the VP's review.
 //
-// The draft's bracketed fields ("[DÉNOMINATION]"…) are Jonathan's facts and
-// come ONLY from lib/vox-legal-config.ts. THE RULE: while any field a page
+// The draft's variable fields (publisher, status, director, law, date) are
+// Jonathan's facts and come ONLY from lib/vox-legal-config.ts. THE RULE: while any field a page
 // needs (VOX_LEGAL_FIELDS) is unset, that page's entry is `null` and the page
 // shows only the placeholder ("Texte en cours de rédaction." / "Text being
 // drafted."), none of its text. A page whose fields are all set shows the
@@ -15,11 +15,14 @@
 // is refused too). `npm run gate:vox` FAILS while any entry is the placeholder
 // (scripts/gates/vox-launch-gates.ts, the launch gate).
 //
-// Plain text only (no HTML, no Markdown: the page renders it as text).
+// Plain text only (no HTML, no Markdown: the page renders it as text). The one
+// link: « Nous écrire » / "Write to us" in a section marked `contact`, linked
+// by the page to the live support contact (lib/support-contact.ts), plain text
+// while no contact is set.
 // It lives outside components/vox and messages/vox on purpose: legal text
 // carries figures (company numbers, dates, amounts) that the vox copy gates
 // (contract limits only, no typed price) would rightly refuse there.
-import { VOX_LEGAL_CONFIG, type VoxLegalConfig } from "../lib/vox-legal-config";
+import { VOX_LEGAL_CONFIG, type VoxLegalConfig, type VoxPublisherStatus } from "../lib/vox-legal-config";
 
 export const VOX_LEGAL_PAGES = ["legal", "privacy", "terms"] as const;
 export type VoxLegalPage = (typeof VOX_LEGAL_PAGES)[number];
@@ -27,32 +30,68 @@ export type VoxLegalPage = (typeof VOX_LEGAL_PAGES)[number];
 /** A list item: an emphasised lead, then its text (the separator included). */
 export type VoxLegalItem = { lead: string; text: string };
 
-export type VoxLegalText = {
-  sections: readonly { heading?: string; paragraphs: readonly string[]; items?: readonly VoxLegalItem[] }[];
+export type VoxLegalSection = {
+  heading?: string;
+  paragraphs: readonly string[];
+  items?: readonly VoxLegalItem[];
+  /**
+   * The section names the « Nous écrire » link (VOX_LEGAL_CONTACT_LABEL): the
+   * page links that label to the WhatsApp support ("whatsapp": the sentence
+   * says WhatsApp) or to WhatsApp, else the e-mail ("any").
+   */
+  contact?: "whatsapp" | "any";
 };
+
+export type VoxLegalText = { sections: readonly VoxLegalSection[] };
+
+/** The quoted label the page turns into the support link, per locale: the quotes stay text, the words are the link. */
+export const VOX_LEGAL_CONTACT_LABEL = {
+  fr: { open: "« ", words: "Nous écrire", close: " »" },
+  en: { open: '"', words: "Write to us", close: '"' },
+} as const;
 
 export type VoxLegalContent = Record<VoxLegalPage, Record<"fr" | "en", VoxLegalText | null>>;
 
 type Locale = "fr" | "en";
 export type VoxLegalField = keyof VoxLegalConfig;
 
-/** The config fields each page needs: one unset → that page is the placeholder. */
-export const VOX_LEGAL_FIELDS: Record<VoxLegalPage, readonly VoxLegalField[]> = {
-  legal: ["publisherName", "legalForm", "registrationNumber", "address", "publicationDirector"],
-  privacy: ["publisherName", "lastUpdated"],
-  terms: ["lastUpdated", "governingLaw", "courtsCity"],
+export type VoxLegalFields = Record<VoxLegalPage, Record<VoxPublisherStatus, readonly VoxLegalField[]>>;
+
+/**
+ * The config fields each page needs, per publisher status: one unset → that
+ * page is the placeholder. "registered" adds the form, number and address.
+ * An unset status counts as "in_formation", whose lists require the status.
+ */
+export const VOX_LEGAL_FIELDS: VoxLegalFields = {
+  legal: {
+    in_formation: ["publisherName", "publisherStatus", "publicationDirector"],
+    registered: ["publisherName", "publisherStatus", "publicationDirector", "legalForm", "registrationNumber", "address"],
+  },
+  privacy: {
+    in_formation: ["publisherName", "publisherStatus", "lastUpdated"],
+    registered: ["publisherName", "publisherStatus", "lastUpdated"],
+  },
+  terms: {
+    in_formation: ["lastUpdated", "governingLaw"],
+    registered: ["lastUpdated", "governingLaw"],
+  },
 };
+
+/** The fields a page needs under a config's status. */
+export function voxLegalFieldsFor(config: VoxLegalConfig, page: VoxLegalPage, fields: VoxLegalFields = VOX_LEGAL_FIELDS): readonly VoxLegalField[] {
+  return fields[page][config.publisherStatus === "registered" ? "registered" : "in_formation"];
+}
 
 /** The resolved values a text is written with (every one set, no bracket). */
 export type VoxLegalFacts = Facts;
 type Facts = {
   publisherName: string;
+  publisherStatus: VoxPublisherStatus;
   legalForm: string;
   registrationNumber: string;
   address: string;
   publicationDirector: string;
   governingLaw: string;
-  courtsCity: string;
   lastUpdated: string;
 };
 
@@ -69,6 +108,7 @@ export function voxLegalDate(iso: string | null, locale: Locale): string | null 
 /** One field's value in a locale, or null when unset (null, blank, malformed or carrying a bracket). */
 function fieldValue(config: VoxLegalConfig, field: VoxLegalField, locale: Locale): string | null {
   if (field === "lastUpdated") return voxLegalDate(config.lastUpdated, locale);
+  if (field === "publisherStatus") return config.publisherStatus === "in_formation" || config.publisherStatus === "registered" ? config.publisherStatus : null;
   if (field === "governingLaw") {
     const v = config.governingLaw?.[locale];
     return usable(v) ? v.trim() : null;
@@ -85,13 +125,16 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Éditeur du site",
         paragraphs: [
-          `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, ${f.legalForm}, immatriculée sous le numéro ${f.registrationNumber}, dont le siège est situé ${f.address}.`,
+          f.publisherStatus === "registered"
+            ? `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, ${f.legalForm}, immatriculée sous le numéro ${f.registrationNumber}, dont le siège est situé ${f.address}.`
+            : `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, société en cours de constitution. Son numéro d'immatriculation et l'adresse de son siège seront indiqués ici dès qu'elle sera immatriculée.`,
         ],
       },
       { heading: "Directeur de la publication", paragraphs: [`${f.publicationDirector}.`] },
       {
         heading: "Contact",
-        paragraphs: ["Vous pouvez nous écrire par WhatsApp depuis le lien « Nous écrire » présent sur le site, ou par courrier à l'adresse du siège."],
+        paragraphs: ["Vous pouvez nous écrire par WhatsApp depuis le lien « Nous écrire » présent sur le site."],
+        contact: "whatsapp",
       },
       {
         heading: "Hébergement",
@@ -110,13 +153,16 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Publisher",
         paragraphs: [
-          `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, ${f.legalForm}, registered under number ${f.registrationNumber}, whose registered office is located at ${f.address}.`,
+          f.publisherStatus === "registered"
+            ? `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, ${f.legalForm}, registered under number ${f.registrationNumber}, whose registered office is located at ${f.address}.`
+            : `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, a company being incorporated. Its registration number and the address of its registered office will be given here as soon as it is registered.`,
         ],
       },
       { heading: "Publication director", paragraphs: [`${f.publicationDirector}.`] },
       {
         heading: "Contact",
-        paragraphs: ["You can write to us on WhatsApp from the \"Write to us\" link on the website, or by post to the registered office address."],
+        paragraphs: ["You can write to us on WhatsApp from the \"Write to us\" link on the website."],
+        contact: "whatsapp",
       },
       {
         heading: "Hosting",
@@ -139,8 +185,11 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Qui traite vos données",
         paragraphs: [
-          `${f.publisherName}, éditeur de Vox Tamara, est responsable des données décrites ici. Pour toute question ou demande : le lien « Nous écrire » du site, ou un courrier à l'adresse du siège.`,
+          f.publisherStatus === "registered"
+            ? `${f.publisherName}, éditeur de Vox Tamara, est responsable des données décrites ici. Pour toute question ou demande : le lien « Nous écrire » du site.`
+            : `${f.publisherName}, société en cours de constitution et éditeur de Vox Tamara, est responsable des données décrites ici. Pour toute question ou demande : le lien « Nous écrire » du site.`,
         ],
+        contact: "any",
       },
       {
         heading: "Ce que fait le service",
@@ -205,6 +254,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
         paragraphs: [
           "Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, la limitation ou l'opposition à leur traitement, et leur portabilité. Vous pouvez supprimer votre compte vous-même depuis « Paramètres ». Pour toute autre demande, écrivez-nous par le lien « Nous écrire ». Vous pouvez aussi saisir l'autorité de protection des données de votre pays.",
         ],
+        contact: "any",
       },
       {
         heading: "Sécurité",
@@ -220,8 +270,11 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Who processes your data",
         paragraphs: [
-          `${f.publisherName}, publisher of Vox Tamara, is responsible for the data described here. For any question or request: the "Write to us" link on the website, or a letter to the registered office address.`,
+          f.publisherStatus === "registered"
+            ? `${f.publisherName}, publisher of Vox Tamara, is responsible for the data described here. For any question or request: the "Write to us" link on the website.`
+            : `${f.publisherName}, a company being incorporated and publisher of Vox Tamara, is responsible for the data described here. For any question or request: the "Write to us" link on the website.`,
         ],
+        contact: "any",
       },
       {
         heading: "What the service does",
@@ -286,6 +339,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
         paragraphs: [
           "You can request access to your data, its rectification, its erasure, the restriction of or objection to its processing, and its portability. You can delete your account yourself from \"Settings\". For any other request, write to us through the \"Write to us\" link. You can also lodge a complaint with the data protection authority of your country.",
         ],
+        contact: "any",
       },
       {
         heading: "Security",
@@ -370,7 +424,7 @@ const TERMS: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "12. Droit applicable",
         paragraphs: [
-          `Ces conditions sont soumises au droit ${f.governingLaw}, et les litiges relèvent des tribunaux de ${f.courtsCity}, sous réserve des règles impératives qui vous protègent.`,
+          `Ces conditions sont soumises ${f.governingLaw}, et les litiges relèvent des tribunaux français compétents, sous réserve des règles impératives qui vous protègent.`,
         ],
       },
     ],
@@ -447,7 +501,7 @@ const TERMS: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "12. Governing law",
         paragraphs: [
-          `These terms are governed by ${f.governingLaw} law, and disputes fall within the jurisdiction of the courts of ${f.courtsCity}, subject to the mandatory rules that protect you.`,
+          `These terms are governed by ${f.governingLaw}, and disputes fall within the jurisdiction of the competent French courts, subject to the mandatory rules that protect you.`,
         ],
       },
     ],
@@ -473,16 +527,16 @@ export function voxLegalPageText(
   page: VoxLegalPage,
   locale: Locale,
   texts: VoxLegalTemplates = VOX_LEGAL_TEXTS,
-  fields: Record<VoxLegalPage, readonly VoxLegalField[]> = VOX_LEGAL_FIELDS,
+  fields: VoxLegalFields = VOX_LEGAL_FIELDS,
 ): VoxLegalText | null {
-  const facts: Partial<Facts> = {};
-  for (const field of fields[page]) {
+  const facts: Record<string, string> = {};
+  for (const field of voxLegalFieldsFor(config, page, fields)) {
     const v = fieldValue(config, field, locale);
     if (v === null) return null;
     facts[field] = v;
   }
   // A field the page does not declare reads as a bracket: caught just below.
-  const text = texts[page][locale](new Proxy(facts, { get: (t, k: string) => (t as Record<string, string>)[k] ?? `[${k}]` }) as Facts);
+  const text = texts[page][locale](new Proxy(facts, { get: (t, k: string) => t[k] ?? `[${k}]` }) as unknown as Facts);
   return voxLegalStrings(text).some((s) => /[[\]]/.test(s)) ? null : text;
 }
 
