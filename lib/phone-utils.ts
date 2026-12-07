@@ -17,8 +17,8 @@
  *    toute saisie utilisateur brute (CSV de campagne, formulaires).
  *
  * 3. `normalizePhoneForDedup` — clé de dédoublonnage (digits only).
- *    Réduit le numéro à ses chiffres pour matcher "0585001007" et
- *    "058 500 10 07" comme la même clé. N'altère JAMAIS la valeur
+ *    Réduit le numéro à ses chiffres pour matcher "0500000123" et
+ *    "0500000123" comme la même clé. N'altère JAMAIS la valeur
  *    stockée — uniquement pour la comparaison (Google Sheets, CRM).
  *
  * Fichier CLIENT-SAFE : aucune dépendance serveur (db, env…), il peut
@@ -60,8 +60,8 @@ export function normalizePhoneStrict(raw: string): string | null {
 
 /**
  * Normalise un numéro pour le dédoublonnage (digits only). N'altère PAS la
- * valeur stockée — sert uniquement à matcher "0585001007" et
- * "058 500 10 07" comme la même clé.
+ * valeur stockée — sert uniquement à matcher "0500000123" et
+ * "0500000123" comme la même clé.
  */
 export const normalizePhoneForDedup = (phone: string): string =>
   (phone ?? "").replace(/[^\d]/g, "");

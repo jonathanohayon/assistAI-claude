@@ -107,11 +107,11 @@ for (const l of ["fr", "en", "he"]) {
   assert.doesNotMatch(hint, /\+97258/, `${l}: no plausible real number`);
 }
 
-// …and not as an example in front-end copy or placeholders. (The public support
-// button uses a real support number ON PURPOSE — components/marketing/SupportFab.tsx —
-// and API error strings are server-side; neither is an "example".)
+// …and not as an example in front-end copy or placeholders. (The support
+// WhatsApp number lives in the SUPPORT_WHATSAPP env, never in the repo:
+// scripts/tests/support-whatsapp.test.ts.)
 {
-  const hits = execSync("git grep -n 972585001007 -- messages 'app/[[]locale]' app/admin ':!app/api' || true", { cwd: new URL("../../", import.meta.url).pathname }).toString().trim();
+  const hits = execSync("git grep -nE '(972|0)58[0-9]{7}' -- messages 'app/[[]locale]' app/admin ':!app/api' || true", { cwd: new URL("../../", import.meta.url).pathname }).toString().trim();
   assert.equal(hits, "", `no plausible real example number left:\n${hits}`);
 }
 

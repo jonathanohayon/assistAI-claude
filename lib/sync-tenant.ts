@@ -51,7 +51,7 @@ export interface SyncTenantResult {
  * book_appointment écrit le summary "RDV Jérusalem — Sarah" et la description :
  *   Soin du visage
  *   Centre : Jérusalem
- *   Tel : 0585001007
+ *   Tel : 0500000123
  *   Email : sarah@...
  *
  * On parse :

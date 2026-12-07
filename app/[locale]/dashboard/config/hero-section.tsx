@@ -17,7 +17,7 @@ import { splitDuration } from "./stat-format";
 import { formatPhone } from "@/lib/format-phone";
 import { useVoiceLabel } from "@/lib/use-voice-label";
 import { Link } from "@/i18n/navigation";
-import { supportHref } from "@/components/marketing/SupportFab";
+import { supportHref } from "@/lib/support-href";
 import { heroLiveState } from "./hero-live-state";
 
 // The status line's action link keeps a 44 px touch target.
@@ -47,6 +47,7 @@ export function HeroSection({
   voice,
   currentLangLabel,
   adminView = false,
+  supportPhone,
 }: {
   primaryPhone: string | null;
   stats?: DashboardStats;
@@ -59,10 +60,13 @@ export function HeroSection({
   /** An admin looking at a tenant (ConfigForm's asUserId): the status line
    *  stays, but its plans / support links are the tenant's to follow. */
   adminView?: boolean;
+  /** The support WhatsApp number, read on the server (lib/support-whatsapp.ts); null → no "contact the team" link. */
+  supportPhone: string | null;
 }) {
   const t = useTranslations("DashboardConfig");
   const tSetup = useTranslations("DashboardSetup");
   const tSupport = useTranslations("Support");
+  const supportLink = supportHref(tSupport("waGreeting"), supportPhone);
   const voiceLabel = useVoiceLabel();
   const locale = useLocale();
   // The server's agentState decides; without it, the number-based rule
@@ -175,9 +179,9 @@ export function HeroSection({
                 {t("heroSeePlans")}
               </Link>
             )}
-            {!adminView && liveState.action === "support" && (
+            {!adminView && liveState.action === "support" && supportLink && (
               <a
-                href={supportHref(tSupport("waGreeting"))}
+                href={supportLink}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={INLINE_STATUS_LINK}

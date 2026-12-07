@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
 
 import { HomePage } from "@/components/marketing/HomePage";
+import { supportWhatsapp } from "@/lib/support-whatsapp";
 import { buildSalesContent, salesMeta } from "@/lib/marketing/landings/sales";
 import { asLandingLocale } from "@/lib/marketing/landings/switches";
 
@@ -23,5 +24,5 @@ export default async function SalesLanding({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  return <HomePage content={buildSalesContent(asLandingLocale(locale))} />;
+  return <HomePage content={buildSalesContent(asLandingLocale(locale))} supportPhone={supportWhatsapp()} />;
 }

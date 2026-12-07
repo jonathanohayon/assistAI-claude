@@ -35,8 +35,10 @@ import { TryDemo } from "./TryDemo";
  *  two shapes (the home's baked component, or a landing page's copy) picks
  *  its component from the shape; the home's shape renders exactly what it
  *  did before. */
+type SlotContext = { supportPhone: string | null };
+
 const RENDERERS: {
-  [K in HomeSlotId]: (slot: NonNullable<HomeContent[K]>) => ReactNode;
+  [K in HomeSlotId]: (slot: NonNullable<HomeContent[K]>, ctx: SlotContext) => ReactNode;
 } = {
   // The home keeps its video hero; a landing page gets its own door (DoorHero).
   hero: (slot) => (slot.media === "video" ? <Hero stats={slot.stats} copy={slot.copy} /> : <DoorHero {...slot} />),
@@ -51,7 +53,7 @@ const RENDERERS: {
   proof: () => <Proof />,
   // Prices are fetched on the client (the page is prerendered).
   pricing: () => <Pricing />,
-  talk: (slot) => <TalkToUs {...slot} />,
+  talk: (slot, ctx) => <TalkToUs {...slot} phone={ctx.supportPhone} />,
   trust: () => <TrustStrip />,
   faq: (slot) => ("items" in slot ? <FAQ heading={slot} items={slot.items} /> : <FAQ faqKeys={slot.keys} />),
   cta: (slot) => ("copy" in slot ? <CTA copy={slot.copy} /> : <CTA />),
@@ -64,26 +66,29 @@ function heroIsLight(content: HomeContent): boolean {
   return !!hero && hero.media !== "video" && DOOR_TONE[hero.media] === "light";
 }
 
-function renderSlot<K extends HomeSlotId>(id: K, content: HomeContent) {
+function renderSlot<K extends HomeSlotId>(id: K, content: HomeContent, ctx: SlotContext) {
   const slot = content[id];
   if (!slot) return null;
-  return <Fragment key={id}>{RENDERERS[id](slot as NonNullable<HomeContent[K]>)}</Fragment>;
+  return <Fragment key={id}>{RENDERERS[id](slot as NonNullable<HomeContent[K]>, ctx)}</Fragment>;
 }
 
 /**
  * The public home page, rendered from a content object: Nav, the filled
  * slots in HOME_SLOT_ORDER, then Footer and the support button. The unlisted
  * landing pages (/sales, /connect) are other content objects on this same
- * skeleton.
+ * skeleton. `supportPhone` is the support WhatsApp number, read on the
+ * server by the page (lib/support-whatsapp.ts); null → no support button and
+ * no "Let's talk" section.
  */
-export function HomePage({ content }: { content: HomeContent }) {
+export function HomePage({ content, supportPhone }: { content: HomeContent; supportPhone: string | null }) {
+  const ctx: SlotContext = { supportPhone };
   return (
     <RespectReducedMotion>
       <main className="noise-grain relative flex flex-col overflow-x-hidden">
         <Nav nav={content.nav} overLight={heroIsLight(content)} />
-        {HOME_SLOT_ORDER.map((id) => renderSlot(id, content))}
+        {HOME_SLOT_ORDER.map((id) => renderSlot(id, content, ctx))}
         <Footer anchorBase={content.nav ? "/" : ""} tagline={content.footerTagline} />
-        <SupportFab />
+        <SupportFab phone={supportPhone} />
       </main>
     </RespectReducedMotion>
   );

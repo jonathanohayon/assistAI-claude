@@ -93,13 +93,15 @@ export function renewTarget<P extends string>(
 /**
  * The view while the plan checkout is closed (PLAN_CHECKOUT, decided on the
  * server): no "Renew" button, and the "renew before that date" line becomes
- * "your plan is active until {date}. To extend it, write to us". Every other
- * line is unchanged. When the checkout is open the view is used as is.
+ * "your plan is active until {date}. To extend it, write to us" when the
+ * page shows a support link (`canWriteToUs`), else the plain "active until
+ * {date}" (no "write to us" without a way to). Every other line is unchanged.
+ * When the checkout is open the view is used as is.
  */
-export function closedCheckoutView(view: RenewalView): RenewalView {
+export function closedCheckoutView(view: RenewalView, canWriteToUs = true): RenewalView {
   const dateLine =
     view.dateLine?.key === "activeUntilRenewBefore"
-      ? { key: "activeUntilClosed" as const, date: view.dateLine.date }
+      ? { key: canWriteToUs ? ("activeUntilClosed" as const) : ("accessUntil" as const), date: view.dateLine.date }
       : view.dateLine;
   return { ...view, dateLine, renewButton: false };
 }
