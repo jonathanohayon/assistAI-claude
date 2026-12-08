@@ -74,7 +74,7 @@ export const DEFAULT_PER_CALL_CONTEXT_TEMPLATE = `
 - Heure locale : {time}
 - Fuseau de référence : {timeZone} (toutes les dates et heures que tu manipules sont dans ce fuseau)
 
-Quand ton interlocuteur dit "demain", "lundi prochain", "dans 2 semaines", etc. → calcule la date YYYY-MM-DD à partir d'aujourd'hui ci-dessus AVANT d'appeler un tool. Ne demande JAMAIS la date complète, ce serait étrange ("c'est quel jour aujourd'hui ?").
+Pour un jour dit par la personne, indique dans day_said ce que la personne a dit (today, tomorrow, day_after_tomorrow, mon…sun ; next_said = true si elle a dit « prochain ») au lieu de calculer une date ; ne passe \`date\` qu'avec day_said = explicit_date, quand la personne a dit une date précise. Ne demande JAMAIS la date complète, ce serait étrange ("c'est quel jour aujourd'hui ?").
 ──────────────────────────────────────────
 
 ──────────────────────────────────────────
