@@ -27,7 +27,13 @@ import path from "node:path";
 
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { DEFAULT_VOICE_ID } from "../../lib/voice/public";
-import { readStoredVoice, readStoredVoiceCore, setVoiceContractFallbackSink, voiceModule } from "../../lib/voice/read";
+import {
+  readStoredVoice,
+  readStoredVoiceCore,
+  reportVoiceContractFallback,
+  setVoiceContractFallbackSink,
+  voiceModule,
+} from "../../lib/voice/read";
 import { columnVoiceId, countVoices, personaDiffers, type VoiceCountRow } from "../../lib/admin/voice-counts";
 import { personaFromInbound, type InboundPersonaColumns } from "../../lib/persona/adapters";
 import type { Persona } from "../../lib/persona/contract";
@@ -40,7 +46,13 @@ const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
 const v1 = (over: Partial<Voice> = {}): Voice => ({ ...DEFAULT_VOICE, ...over });
 const json = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const v2 = (over: Partial<Voice> = {}) => json(voiceModule.voiceV1ToV2(v1(over)));
-const { style: _dropped, ...noStyle } = v1({ voiceId: "cedar" });
+/** A copy of `o` without `key`. */
+const without = (o: object, key: string): Record<string, unknown> => {
+  const c: Record<string, unknown> = { ...o };
+  delete c[key];
+  return c;
+};
+const noStyle = without(v1({ voiceId: "cedar" }), "style");
 
 // ── 1. The reader split: wrapper == pure core + the event ────────────────
 const inputs: Array<[string, unknown]> = [
@@ -55,13 +67,16 @@ const inputs: Array<[string, unknown]> = [
   ["v2 dynamic", v2({ style: "dynamic", voiceId: "ash" })],
   ["v2 broken", { ...v2(), voiceId: 7 }],
   ["future version", { ...json(v1()), version: 3 }],
-  ["no version", (({ version: _v, ...r }) => r)(json(v1()))],
+  ["no version", without(json(v1()), "version")],
   ["string", "marin"],
   ["array", [1, 2]],
 ];
 const events: unknown[] = [];
 const restore = setVoiceContractFallbackSink((e) => events.push(e));
 const ROW = { kind: "agent_config" as const, id: "row-1", userId: "user-1" };
+// SENSOR PROOF: the capture sees a real event before any "reports nothing".
+reportVoiceContractFallback({ reason: "unreadable", version: 1, where: "sensor" });
+assert.deepEqual(events, [{ reason: "unreadable", version: 1, where: "sensor" }], "sensor: the sink records a real event");
 const check = (label: string, raw: unknown, withRow: boolean) => {
   events.length = 0;
   const core = readStoredVoiceCore(raw);
@@ -98,6 +113,10 @@ try {
   }
   assert.ok(fellBack >= 5, `the fallback inputs really fall back (${fellBack})`);
   // The counts read with the core: no event, even on unreadable rows.
+  // Sensor first: the same capture sees the wrapper's event on such a row.
+  events.length = 0;
+  readStoredVoice(json(noStyle), "sensor");
+  assert.equal(events.length, 1, "sensor: an unreadable row through the wrapper is seen");
   events.length = 0;
   countVoices(
     inputs.map(([, raw], i) => ({

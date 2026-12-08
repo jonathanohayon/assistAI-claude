@@ -13,7 +13,9 @@
 //      integer; no seeded account id, e-mail, name or voice id appears in it;
 //   4. nothing is written: every public table's md5 is identical before and
 //      after all the calls (events included: the unreadable row raises no
-//      voice_contract_fallback event), agent_configs.updated_at unchanged.
+//      voice_contract_fallback event), agent_configs.updated_at unchanged —
+//      each of these sensors first PROVEN to see a real write (a fallback
+//      event through the real reader + sink, an updated_at bump).
 // Provoked DB states (declared): agent_configs rows with a NULL voice_config,
 // a '' voice column, a v1 voice_config without `style` (unreadable), a v2
 // voice_config, a persona_config differing from its columns, an unreadable
@@ -51,7 +53,7 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
   const { DEFAULT_VOICE_ID } = await import("../../lib/voice/public");
-  const { voiceModule } = await import("../../lib/voice/read");
+  const { readStoredVoice, voiceModule } = await import("../../lib/voice/read");
   const { personaFromInbound } = await import("../../lib/persona/adapters");
   const { VOICE_COUNT_KEYS } = await import("../../lib/admin/voice-counts-policy");
   const route = await import("../../app/api/admin/voice-counts/route");
@@ -61,7 +63,8 @@ async function main() {
 
   // ── Seed ────────────────────────────────────────────────────────────────
   const v1 = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_VOICE, ...over });
-  const { style: _s, ...noStyle } = v1({ voiceId: "cedar" });
+  const noStyle: Record<string, unknown> = { ...v1({ voiceId: "cedar" }) };
+  delete noStyle.style;
   const v2Calm = voiceModule.voiceV1ToV2(v1({ style: "calm" }) as typeof DEFAULT_VOICE);
   // The persona the seeded columns read as (agent_name '', fr, the mock
   // greeting, disclosure on with no text).
@@ -126,8 +129,33 @@ async function main() {
     return out;
   };
   const updatedAt = () => rows(sql`SELECT id, updated_at::text AS u FROM agent_configs ORDER BY id`);
-  const before = await snapshot();
+  // SENSOR PROOF (an absence check first proves it sees a presence): two real
+  // writes through the paths the "nothing written" checks watch, and each
+  // check DOES change; the baseline is taken after them.
+  //   a) the call path's reader (readStoredVoice, its DEFAULT fire-and-forget
+  //      sink → events) on an unreadable voice, under a sensor row identity
+  //      (not a seeded row's: a leak by the counts would not be deduplicated
+  //      away), then the same 300 ms wait as below;
+  //   b) an agent_configs.updated_at bump.
+  const fallbackCount = async () =>
+    Number((await rows(sql`SELECT count(*)::int AS n FROM events WHERE event = 'voice_contract_fallback'`))[0]!.n);
+  const s0 = await snapshot();
+  const u0 = await updatedAt();
+  assert.equal(await fallbackCount(), 0);
+  readStoredVoice(noStyle, "voice_counts_sensor", { kind: "agent_config", id: id(0x7ff), userId: TENANT });
+  await new Promise((res) => setTimeout(res, 300));
+  assert.equal(await fallbackCount(), 1, "sensor: the reader's fallback event lands within the wait");
+  await db.execute(sql`UPDATE agent_configs SET updated_at = updated_at + interval '1 second'
+    WHERE user_id = ${id(0x7d1)}`);
+  const s1 = await snapshot();
+  assert.notEqual(s1.events, s0.events, "sensor: the events md5 sees a write");
+  assert.notEqual(s1.agent_configs, s0.agent_configs, "sensor: the agent_configs md5 sees a write");
+  assert.notDeepEqual(await updatedAt(), u0, "sensor: the updated_at check sees a write");
+  console.log("ok: sensors see a presence (fallback event, events md5, agent_configs md5, updated_at)");
+
+  const before = s1;
   const beforeUpdated = await updatedAt();
+  const beforeFallbacks = await fallbackCount();
 
   const as = (userId: string | null) => {
     g.__campgateSession = userId ? { user: { id: userId } } : null;
@@ -167,8 +195,7 @@ async function main() {
   await new Promise((res) => setTimeout(res, 300)); // a fire-and-forget event would land by now
   assert.deepEqual(await snapshot(), before, "every table identical (events included)");
   assert.deepEqual(await updatedAt(), beforeUpdated, "agent_configs.updated_at unchanged");
-  const fallbacks = await rows(sql`SELECT count(*)::int AS n FROM events WHERE event = 'voice_contract_fallback'`);
-  assert.equal(fallbacks[0]!.n, 0, "no voice_contract_fallback event for the unreadable row");
+  assert.equal(await fallbackCount(), beforeFallbacks, "no voice_contract_fallback event for the unreadable row");
   console.log(`ok: nothing written (${tables.length} tables identical)`);
 }
 
