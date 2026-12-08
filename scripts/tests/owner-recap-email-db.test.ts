@@ -2,7 +2,7 @@
 // idempotent), the save path the dashboard route calls (tenant + admin via
 // ?asUserId, absent ≠ empty) and /api/calls/end itself, with the email sender
 // INJECTED: 0 emails for accounts that did not switch it on, response bytes
-// identical to origin/main's route for every account, one email when ON, and
+// identical to the pinned pre-#297 route for every account, one email when ON, and
 // a sender failure that changes nothing but logs an event.
 // Mock data only (+1555 numbers, example.com, "Demo Salon"); every outbound
 // fetch is mocked (the summary) or refused.
@@ -11,7 +11,7 @@
 // database (it deletes users/events); otherwise it is skipped, so plain
 // `npm test` never touches a database. main's route is copied (git show
 // OWNER_RECAP_EMAIL_MAIN_REF, which owner-recap-email-db.sh pins to the parent
-// of #297's merge; default origin/main when run by hand) into a git-ignored
+// of #297's merge; no default: unset fails) into a git-ignored
 // scripts/tests/.owner-recap-main-ref-* folder, removed on exit.
 
 import assert from "node:assert/strict";
@@ -64,7 +64,10 @@ async function main() {
   ownerRecapEmailDeps.senderConfigured = () => true;
 
   const root = path.resolve(new URL("../..", import.meta.url).pathname);
-  const ref = process.env.OWNER_RECAP_EMAIL_MAIN_REF || "origin/main";
+  const ref = process.env.OWNER_RECAP_EMAIL_MAIN_REF;
+  if (!ref) {
+    throw new Error("OWNER_RECAP_EMAIL_MAIN_REF is unset: run this suite through scripts/owner-recap-email-db.sh (npm run test:db -- --only owner-recap-email), which pins the pre-#297 route");
+  }
   const refDir = mkdtempSync(path.join(root, "scripts/tests/.owner-recap-main-ref-"));
   process.on("exit", () => rmSync(refDir, { recursive: true, force: true }));
   writeFileSync(

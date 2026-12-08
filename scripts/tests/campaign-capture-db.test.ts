@@ -2,7 +2,7 @@
 // handler, against a THROWAWAY Postgres. Plain `npm test` skips it. Run it with:
 //   bash scripts/campaign-capture-db.sh
 // Phases (CAPTURE_DB_PHASE):
-//   main   — run from an origin/main tree: POST, then the cron tick
+//   main   — run from the PINNED base tree (see the .sh): POST, then the cron tick
 //            (dispatch off and dry) with a call after() missed; snapshot the
 //            response bytes and the md5 of campaign_calls (minus id/created_at).
 //   branch — this branch: OFF gives the same bytes and md5, zero LLM calls,
@@ -13,7 +13,7 @@
 // The dispatch tick runs only with CAMPAIGN_DISPATCH off or dry: it never dials.
 // Only a 127.0.0.1/localhost URL is accepted; DATABASE_URL is never read from
 // the shell. The LLM is injected: no network call. All data is mock.
-// Only dynamic imports, so the `main` phase runs on origin/main's code.
+// Only dynamic imports, so the `main` phase runs on the pinned base's code.
 
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -114,7 +114,7 @@ async function main() {
     await reset();
     const cron = await cronScenario();
     writeFileSync(SNAPSHOT, JSON.stringify({ ...post, cron }));
-    console.log("ok: origin/main snapshot written");
+    console.log("ok: pinned-base snapshot written");
     return;
   }
 
@@ -149,15 +149,15 @@ async function main() {
     else process.env.CAMPAIGN_CAPTURE = v;
     await reset();
     const off = await scenario();
-    assert.deepEqual(off.responses, main.responses, "OFF: response bytes identical to origin/main");
-    assert.equal(off.md5, main.md5, "OFF: campaign_calls md5 identical to origin/main");
+    assert.deepEqual(off.responses, main.responses, "OFF: response bytes identical to the pinned base");
+    assert.equal(off.md5, main.md5, "OFF: campaign_calls md5 identical to the pinned base");
     assert.equal(tasks.length, 0, "OFF: nothing scheduled");
     await flush();
     assert.equal(llmCalls, 0, "OFF: zero LLM calls");
     assert.equal(await md5Calls(), main.md5, "OFF: md5 unchanged after the response");
     for (const k of [K1, K2]) assert.deepEqual((await extractedOf(k))[0]!.extracted, {});
   }
-  console.log(`ok: OFF: response bytes + campaign_calls md5 identical to origin/main (${main.md5}), 0 LLM calls, extracted {}`);
+  console.log(`ok: OFF: response bytes + campaign_calls md5 identical to the pinned base (${main.md5}), 0 LLM calls, extracted {}`);
 
   // OFF: the cron tick (dispatch off, then dry) over a missed call is byte-identical to main and captures nothing
   for (const v of [undefined, "true"]) {
@@ -165,14 +165,14 @@ async function main() {
     else process.env.CAMPAIGN_CAPTURE = v;
     await reset();
     const off = await cronScenario();
-    assert.deepEqual(off.responses, main.cron.responses, "OFF: cron response bytes identical to origin/main");
-    assert.equal(off.md5, main.cron.md5, "OFF: campaign_calls md5 identical to origin/main after the ticks");
+    assert.deepEqual(off.responses, main.cron.responses, "OFF: cron response bytes identical to the pinned base");
+    assert.equal(off.md5, main.cron.md5, "OFF: campaign_calls md5 identical to the pinned base after the ticks");
     assert.equal(off.contacts, main.cron.contacts, "OFF: campaign_contacts unchanged (nothing dialled)");
     assert.equal(llmCalls, 0, "OFF: zero LLM calls on the tick");
     const evs = (await exec(sql`SELECT count(*)::int AS n FROM events WHERE event LIKE 'campaign_capture%'`)) as unknown as Array<{ n: number }>;
     assert.equal(evs[0]!.n, 0, "OFF: no capture event at all");
   }
-  console.log(`ok: OFF: cron tick (dispatch off + dry) bytes + md5 identical to origin/main (${main.cron.md5}), 0 LLM calls, no event`);
+  console.log(`ok: OFF: cron tick (dispatch off + dry) bytes + md5 identical to the pinned base (${main.cron.md5}), 0 LLM calls, no event`);
 
   // ON: same response bytes; capture runs after the response, into that row only
   process.env.CAMPAIGN_CAPTURE = "on";
