@@ -201,6 +201,8 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   provider_language_warning: "admin", // worker
   provider_numbers_reconcile_failed: "tenant", // web
   provider_numbers_reconciled: "tenant", // web
+  provider_numbers_stale_check_skipped: "admin", // web; NEW admin: platform-wide reverse check of the provider's numbers (orphan rows)
+  provider_numbers_stale_checked: "admin", // web; NEW admin: platform-wide reverse check of the provider's numbers (orphan rows)
   provider_probe_recovered: "admin", // worker; NEW admin: supplier key probe (platform-wide)
   provider_probe_unreachable: "admin", // worker; NEW admin: supplier key probe (platform-wide)
   provider_refusal_message_played: "admin", // worker

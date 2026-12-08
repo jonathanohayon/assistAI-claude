@@ -17,6 +17,16 @@
 // A number of a RELEASED claim still listed at the provider IS unknown (it
 // should be gone): alerted.
 //
+// THE REVERSE CHECK (orphan phone rows, VP 09/12; lib/connectors/stale-numbers.ts):
+// on the same list, the phone_numbers rows whose number the provider NO LONGER
+// lists → a `stale` count, the admin event provider_numbers_stale_checked and
+// a STATE-BASED admin alert (on a change, one daily reminder, one « back to
+// zero »). READ-ONLY: never a deletion. The list is complete or it throws
+// (lib/twilio-numbers.ts listIncomingNumbers): when it fails, or the provider
+// isn't the real one, or the rows can't be read, the check reports NOTHING
+// for that run (event provider_numbers_stale_check_skipped « stale check
+// skipped: <reason> », `stale: null`, the alert state kept).
+//
 // Hooked to the daily-digest cron (app/api/cron/daily-digest, 07:05 Israel),
 // fail-open: a failing list never fails the digest (logged + returned).
 // The provider is reached lazily (lib/connectors/numbers-provider.ts): no
@@ -29,17 +39,109 @@ import { db } from "@/lib/db";
 import { connectorNumberClaims, phoneNumbers } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 
+import type { OwnedNumber } from "@/lib/phone/provider";
+
 import { failedUnreleasedSql } from "./number-claims";
 import { israelDay } from "./number-cap";
 import { numberProvider } from "./numbers-provider";
+import {
+  dbStaleStore,
+  decideStaleAlert,
+  findStaleRows,
+  nextCheckedState,
+  nextSkippedState,
+  readPhoneRows,
+  staleAlert,
+  type StaleState,
+} from "./stale-numbers";
 
 /** Side effects, swappable by the tests (production never reassigns them). */
 export const reconcileDeps = {
   provider: () => numberProvider("twilio"),
   alert: alertAdmins,
+  log: logEvent,
+  known: () => knownNumbers(),
+  phoneRows: readPhoneRows,
+  staleStore: dbStaleStore,
 };
 
-export type ReconcileSummary = { listed: number; unknown: number };
+/** stale: null = the reverse check was skipped this run (never a count built on a partial list). */
+export type ReconcileSummary = { listed: number; unknown: number; stale: number | null };
+
+/** Why the reverse check reported nothing this run (the event's `<reason>`). */
+export type StaleSkipReason = "list_failed" | "list_timeout" | "list_invalid" | "provider_not_real" | "rows_read_failed";
+
+function listFailureReason(e: unknown): StaleSkipReason {
+  const name = e instanceof Error ? e.name : "";
+  return name === "TimeoutError" || name === "AbortError" ? "list_timeout" : "list_failed";
+}
+
+async function readStaleState(): Promise<StaleState | null> {
+  try {
+    return await reconcileDeps.staleStore.read();
+  } catch {
+    return null;
+  }
+}
+
+async function writeStaleState(state: StaleState): Promise<void> {
+  try {
+    await reconcileDeps.staleStore.write(state);
+  } catch (e) {
+    console.error("[number-reconcile] stale state write failed:", e instanceof Error ? e.message : "error");
+  }
+}
+
+/** The reverse check reports NOTHING this run: the event, the state's last-run fields; no alert. Never throws. */
+async function staleCheckSkipped(reason: StaleSkipReason, now: Date): Promise<void> {
+  try {
+    const prev = await readStaleState();
+    await writeStaleState(nextSkippedState(prev, reason, now.getTime()));
+    await reconcileDeps.log({
+      source: "web",
+      event: "provider_numbers_stale_check_skipped",
+      message: `stale check skipped: ${reason}`,
+      level: "warn",
+      metadata: { reason },
+    });
+  } catch {
+    // Never fail the cron.
+  }
+}
+
+/** The reverse check on a COMPLETE list. Returns the stale count, or null when it was skipped. Never throws. */
+async function checkStaleRows(listed: OwnedNumber[], ignore: Set<string>, now: Date): Promise<number | null> {
+  let rows;
+  try {
+    rows = await reconcileDeps.phoneRows();
+  } catch {
+    await staleCheckSkipped("rows_read_failed", now);
+    return null;
+  }
+  const stale = findStaleRows(rows, listed, ignore);
+  const t = now.getTime();
+  const prev = await readStaleState();
+  const decision = decideStaleAlert(prev, stale, t);
+  let sent = false;
+  if (decision) {
+    try {
+      sent = await reconcileDeps.alert(staleAlert(decision, stale, prev, t));
+    } catch {
+      // alertAdmins never throws; a swapped dep might. Never fail the cron.
+    }
+  }
+  await writeStaleState(nextCheckedState(prev, stale, decision, sent, t));
+  await reconcileDeps
+    .log({
+      source: "web",
+      event: "provider_numbers_stale_checked",
+      message: `Numéros enregistrés chez nous que l'opérateur ne liste plus : ${stale.length}`,
+      level: stale.length ? "warn" : "info",
+      metadata: { stale: stale.length, alert: decision, sent },
+    })
+    .catch(() => undefined);
+  return stale.length;
+}
 
 /** PROVIDER_NUMBERS_RECONCILE_IGNORE → the set of E.164 numbers / SIDs held on purpose outside the app. */
 export function reconcileIgnoreList(raw: string | undefined = process.env.PROVIDER_NUMBERS_RECONCILE_IGNORE): Set<string> {
@@ -86,12 +188,30 @@ export function unknownNumbersAlert(numbers: Array<{ sid: string; phoneNumber: s
   };
 }
 
-/** Lists the provider's numbers (read-only) and alerts once a day per number we don't know. Throws if the list fails. */
+/**
+ * Lists the provider's numbers (read-only), alerts once a day per number we
+ * don't know, and runs the reverse check (stale phone rows) on the same list.
+ * Throws if the list fails (the reverse check recorded as skipped first).
+ */
 export async function reconcileProviderNumbers(now: Date = new Date()): Promise<ReconcileSummary> {
-  const provider = await reconcileDeps.provider();
-  const listed = await provider.listOwned();
-  const known = await knownNumbers();
+  let provider;
+  let listed: OwnedNumber[];
+  try {
+    provider = await reconcileDeps.provider();
+    listed = await provider.listOwned();
+  } catch (e) {
+    await staleCheckSkipped(listFailureReason(e), now);
+    throw e;
+  }
   const ignore = reconcileIgnoreList();
+  // The reverse check first, on its own failure path: the unknown check below
+  // throwing never leaves it unrecorded.
+  let stale: number | null = null;
+  if (!Array.isArray(listed)) await staleCheckSkipped("list_invalid", now);
+  // The dry provider holds nothing by design: every row would look stale.
+  else if (provider.kind !== "twilio") await staleCheckSkipped("provider_not_real", now);
+  else stale = await checkStaleRows(listed, ignore, now);
+  const known = await reconcileDeps.known();
   const day = israelDay(now);
   const unknownNumbers = listed.filter((n) => !(known.has(n.sid) || known.has(n.phoneNumber) || ignore.has(n.sid) || ignore.has(n.phoneNumber)));
   const unknown = unknownNumbers.length;
@@ -102,14 +222,14 @@ export async function reconcileProviderNumbers(now: Date = new Date()): Promise<
       // alertAdmins never throws; a swapped dep might. Never fail the cron.
     }
   }
-  await logEvent({
+  await reconcileDeps.log({
     source: "web",
     event: "provider_numbers_reconciled",
     message: `Numéros chez l'opérateur : ${listed.length} listés, ${unknown} inconnus`,
     level: unknown ? "warn" : "info",
     metadata: { listed: listed.length, unknown },
   });
-  return { listed: listed.length, unknown };
+  return { listed: listed.length, unknown, stale };
 }
 
 /** The daily cron's call: never throws (fail-open), the error class logged and returned. */
@@ -118,7 +238,7 @@ export async function runProviderReconcileSafe(now: Date = new Date()): Promise<
     return await reconcileProviderNumbers(now);
   } catch (e) {
     const error = (e instanceof Error ? e.message : String(e)).slice(0, 200);
-    await logEvent({ source: "web", event: "provider_numbers_reconcile_failed", message: "Rapprochement des numéros chez l'opérateur échoué", level: "error", metadata: { error } }).catch(() => undefined);
+    await reconcileDeps.log({ source: "web", event: "provider_numbers_reconcile_failed", message: "Rapprochement des numéros chez l'opérateur échoué", level: "error", metadata: { error } }).catch(() => undefined);
     try {
       await reconcileDeps.alert({
         key: `provider_numbers_reconcile_failed:${israelDay(now)}`,
