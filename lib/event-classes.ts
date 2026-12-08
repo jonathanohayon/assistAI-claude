@@ -302,7 +302,6 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   voice_contract_fallback: "admin", // web
   voice_contract_precedence_failed: "admin", // web
   voice_contract_unknown_model: "admin", // web
-  voice_style_opened_changed: "admin", // web
   voice_test_global_cap: "tenant", // web
   voice_test_rate_limit_failed: "tenant", // web
   webhook_agent_turn_failed: "tenant", // worker
@@ -323,9 +322,25 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   worker_event_unclassified: "admin", // web; NEW admin: intake wrapper for a worker name the table does not know (original name in metadata.originalEvent)
 };
 
-/** The class of a name, or undefined when the table does not know it. */
+/**
+ * Name families that are admin by construction (they name the supplier, or
+ * are ops-only): any name starting with one is "admin", listed or not
+ * (voice_style_opened_changed lives only in lib/voice/style-opened.ts, by
+ * that module's own rule). lib/engine-visibility.ts reads them from here.
+ */
+export const ADMIN_EVENT_PREFIXES = [
+  "realtime_provider_",
+  "provider_refusal_",
+  // A stored voice served as today's (lib/voice/fallback-event.ts): ops only.
+  "voice_contract_",
+  // The admin style switch's audit (voice_style_opened_changed, lib/voice/style-opened.ts).
+  "voice_style_",
+] as const;
+
+/** The class of a name (the table, then the admin prefix families), or undefined when unknown. */
 export function eventClass(name: string, classes: Record<string, EventClass> = EVENT_CLASSES): EventClass | undefined {
-  return Object.prototype.hasOwnProperty.call(classes, name) ? classes[name] : undefined;
+  if (Object.prototype.hasOwnProperty.call(classes, name)) return classes[name];
+  return ADMIN_EVENT_PREFIXES.some((p) => name.startsWith(p)) ? "admin" : undefined;
 }
 
 /** Every name classified "admin". */
