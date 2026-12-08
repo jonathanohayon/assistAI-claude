@@ -45,7 +45,11 @@
 //      ONE speed form; (b) OpenAI with warmth OPENED: the first warmth edit
 //      writes both tone stops, no presetTone; (c) Gemini / Grok, warmth
 //      opened: a warmth edit keeps presetSpeed, the call keeps the preset's
-//      speed words.
+//      speed words;
+//  15. the SERVED engine: a Hebrew agent pinned to Grok (served on OpenAI by
+//      the language fallback): the view's engine, the picker's list and the
+//      save agree (offered ⇔ accepted over the catalogue); an OpenAI pick is
+//      spoken, a Grok-only voice → 400 invalid_profile, nothing written.
 // Provoked DB states (all in the throwaway database): rows inserted / updated
 // / soft-deleted directly; the style switch flipped open and closed; the
 // account voice changed through the admin route.
@@ -636,6 +640,67 @@ async function main() {
     }
     assert.deepEqual(await getStyleOpened(), {}, "everything closed again");
     console.log("ok: 14c. Gemini / Grok, warmth opened: presetSpeed kept, the call keeps the preset's speed words");
+  }
+
+  // ── 15. The served engine: a Hebrew agent pinned to Grok ───────────────
+  // Grok does not speak Hebrew: the call is SERVED on OpenAI (the ENGINE ×
+  // LANGUAGE fallback). The screen (the view's engine, its tag, the picker's
+  // list) is built for OpenAI; the save checks the voice against that same
+  // engine (as the connector PATCH, #596), never against the stored pin.
+  {
+    const { parseVoiceV2, applyTenantVoiceEdit, DEFAULT_VOICE_V2 } = await import("tamara-voice");
+    const { connectorVoiceChoice } = await import("../../lib/connectors/voice-choice");
+    const { catalogueIdFor, catalogueVoice, VOICE_CATALOGUE, voiceSpeakableLive } = await import("../../lib/voice/catalogue");
+    const H = id(0xa9);
+    const KH = id(0x4001);
+    await user(H, "vox", "xai");
+    const phoneH = await connector(KH, H);
+    const base = applyTenantVoiceEdit(DEFAULT_VOICE_V2, {});
+    assert.ok(base.ok);
+    const pinned = parseVoiceV2({ ...base.value, engine: "xai", language: { preferred: "he" } });
+    assert.ok(pinned.ok, pinned.ok ? "" : pinned.error);
+    // PROVOKED DB STATE: a Hebrew agent pinned to Grok (the save refuses such a pin
+    // since #491: one stored before it), reset before every case below.
+    const reset = () => db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(pinned.value)}::jsonb WHERE id = ${KH}`);
+    // PROVOKED: the save limiter's ledger cleared before every save (81 saves on one account).
+    const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
+    await reset();
+    const fv = await fullView(H, KH);
+    assert.equal(fv.engine, "openai", "the view's engine = the served one (the fallback), not the pin");
+    assert.equal(workerSpeaks(await payload(phoneH)).engine, "openai", "the call is served on OpenAI");
+    const choice = (await connectorVoiceChoice(H, KH, false))!;
+    const offered = new Set(choice.options.map((o) => o.id));
+    assert.ok(offered.size === 10 && [...offered].every((o) => catalogueVoice(o)!.engine === "openai"), "the screen offers the OpenAI voices");
+    let ok15 = 0;
+    let no15 = 0;
+    for (const voiceId of [...VOICE_CATALOGUE.map((v) => v.id), "marin", "eve", "Puck", "voice-999"]) {
+      await reset();
+      await unlimit();
+      assert.equal(voiceSpeakableLive(voiceId, "openai"), offered.has(voiceId), `${voiceId}: ONE predicate = the picker's list`);
+      before = await snapshot();
+      const r = await patchAs(H, KH, await fromScreen(H, KH, { voiceId }));
+      if (offered.has(voiceId)) {
+        assert.equal(r.status, 200, `fallback ${voiceId}: offered → accepted`);
+        ok15++;
+      } else {
+        await nothing(`fallback ${voiceId}: not offered`, r, 400, "invalid_profile", before);
+        no15++;
+      }
+    }
+    assert.deepEqual([ok15, no15], [10, VOICE_CATALOGUE.length + 4 - 10]);
+    // By name: an OpenAI voice is accepted and the call speaks it; a Grok-only voice is refused.
+    await reset();
+    await unlimit();
+    assert.equal((await patchAs(H, KH, await fromScreen(H, KH, { voiceId: catalogueIdFor("openai", "cedar")! }))).status, 200, "an OpenAI voice: accepted");
+    assert.equal((await stored(KH))!.engine, "xai", "the pin itself is kept (the save never changes the engine)");
+    const spoken = workerSpeaks(await payload(phoneH));
+    assert.deepEqual([spoken.engine, spoken.voice], ["openai", "cedar"], "the call (on OpenAI) speaks the pick");
+    await reset();
+    await unlimit();
+    before = await snapshot();
+    await nothing("a Grok-only voice", await patchAs(H, KH, await fromScreen(H, KH, { voiceId: catalogueIdFor("xai", "eve")! })), 400, "invalid_profile", before);
+    await unlimit();
+    console.log(`ok: 15. a Hebrew agent pinned to Grok (served on OpenAI): the view's engine, the picker's list and the save agree: ${ok15} offered → 200, ${no15} → 400 nothing written; an OpenAI pick is spoken`);
   }
 
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");
