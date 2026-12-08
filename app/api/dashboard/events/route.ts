@@ -5,7 +5,8 @@ import { getTranslations } from "next-intl/server";
 import { requireAdmin, resolveTargetUserId } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { eventRowsForBrowser } from "@/lib/event-display";
-import { eventsForViewer, REFUSAL_PLAYED_EVENT } from "@/lib/engine-visibility";
+import { eventsForViewer, isConsoleErrorEvent, REFUSAL_PLAYED_EVENT } from "@/lib/engine-visibility";
+import { CONSOLE_INTERNAL_KEY, SAFE_ERRORS_NAMESPACE } from "@/lib/safe-error-codes";
 import { db } from "@/lib/db";
 import { resolveRequestLocale } from "@/lib/request-locale";
 import { events } from "@/lib/db/schema";
@@ -76,11 +77,24 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // An error event shows a tenant ONE fixed sentence in the viewer's
+  // language instead of its stored text (W1, lib/engine-visibility.ts
+  // isConsoleErrorEvent). Same fail-open rule: on any error, the (fr) default.
+  let internalErrorMessage: string | undefined;
+  if (!viewerIsAdmin && filtered.some((r) => isConsoleErrorEvent(r))) {
+    try {
+      const t = await getTranslations({ locale: await resolveRequestLocale(), namespace: SAFE_ERRORS_NAMESPACE });
+      internalErrorMessage = t(CONSOLE_INTERNAL_KEY);
+    } catch {
+      internalErrorMessage = undefined;
+    }
+  }
+
   return NextResponse.json({
     // Server-side PII mask on every row, old and new, before the JSON leaves
     // (lib/event-display.ts): no caller number, email or `*Hash` reaches the
     // browser, even in devtools. Read-time only: stored rows are unchanged.
-    events: eventRowsForBrowser(eventsForViewer(filtered, viewerIsAdmin, { unavailableMessage })),
+    events: eventRowsForBrowser(eventsForViewer(filtered, viewerIsAdmin, { unavailableMessage, internalErrorMessage })),
     serverTime: new Date().toISOString(),
   });
 }

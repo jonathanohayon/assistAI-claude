@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { EmailUnverifiedGuard } from "@/components/EmailUnverifiedGuard";
+import { GoogleConnectNoticeFromUrl } from "@/components/GoogleConnectNotice";
 import { isVoxLocale } from "@/components/vox/locales";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
@@ -126,6 +127,10 @@ export default async function OnboardingPage(props: {
       />
 
       <div className="w-full max-w-2xl">
+        {/* ?google=error from the OAuth callback: our sentence, never Google's text (W1). */}
+        <Suspense fallback={null}>
+          <GoogleConnectNoticeFromUrl className="mb-4" />
+        </Suspense>
         {welcome ?? (
           <>
             <OnboardingHeader

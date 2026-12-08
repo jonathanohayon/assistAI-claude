@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
+import { SAFE_ERRORS_NAMESPACE, safeErrorKey } from "@/lib/safe-error-codes";
 import { JERUSALEM_TZ } from "@/lib/tz";
 
 interface CalendarEvent {
@@ -50,6 +51,8 @@ export function CalendarTable({
 }) {
   const qs = asUserId ? `?asUserId=${encodeURIComponent(asUserId)}` : "";
   const t = useTranslations("DashboardCalendar");
+  // Failed calls show OUR sentence for the response's code, never its text.
+  const tErr = useTranslations(SAFE_ERRORS_NAMESPACE);
   const locale = useLocale();
   const dateLocale = locale === "he" ? "he-IL" : locale === "en" ? "en-US" : "fr-FR";
 
@@ -137,7 +140,7 @@ export function CalendarTable({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data?.error ?? t("errSaveFallback"));
+        setError(tErr(safeErrorKey(data, "calendar_unavailable")));
         return;
       }
       setEvents((prev) =>
@@ -169,7 +172,7 @@ export function CalendarTable({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data?.error ?? t("errSaveFallback"));
+        setError(tErr(safeErrorKey(data, "calendar_unavailable")));
         return;
       }
       setEvents((prev) => prev.filter((e) => e.id !== eventId));

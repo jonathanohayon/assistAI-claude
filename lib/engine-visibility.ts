@@ -4,6 +4,8 @@
 // before sending: a UI-only gate would still leak it in the JSON.
 // Unit-tested in scripts/tests/engine-visibility.test.ts.
 
+import { CONSOLE_INTERNAL_FR } from "@/lib/safe-error-codes";
+
 /** Events whose name or message reveals the engine or supplier. */
 export const ADMIN_ONLY_EVENTS = new Set([
   "realtime_provider", // "Realtime provider: xai"
@@ -22,6 +24,9 @@ export const ADMIN_ONLY_EVENTS = new Set([
   "realtime_session_shutdown",
   "gemini_silent_gen",
   "infra_region_probe", // names OpenAI Realtime
+  // The scrubbed raw detail behind a fixed wire code (lib/api/safe-error.ts
+  // SAFE_ERROR_DETAIL_EVENT): supplier text, env names, SQL. Admin-only.
+  "safe_error_detail",
 ]);
 
 /** Event-name families that name the supplier by construction: any event
@@ -49,6 +54,29 @@ export const TENANT_UNAVAILABLE_EVENT = "assistant_unavailable";
 /** Default (fr) text; the events route passes the viewer's language. */
 export const TENANT_UNAVAILABLE_MESSAGE_FR = "L'assistant vocal a été momentanément indisponible.";
 
+/**
+ * Developer console, tenant view (W1): an "error event" shows ONE fixed
+ * sentence instead of its stored message, and no metadata (the stored text
+ * and metadata may carry supplier text, env names, SQL). An error event is:
+ *   - any row with level "error", or
+ *   - a warn row in CONSOLE_RAW_DETAIL_WARN_EVENTS (warn events whose message
+ *     or metadata carries an upstream / exception text).
+ * The admin viewer (also of a tenant, ?asUserId) keeps the raw row.
+ */
+export const CONSOLE_RAW_DETAIL_WARN_EVENTS = new Set([
+  "welcome_email_failed", // res.error (the e-mail supplier's text)
+  "manual_sync_failed", // metadata.errors[] (Google text)
+  "tenant_sync_errors", // errors[0] in the message (Google text)
+  "google_oauth_denied", // Google's `error` parameter
+]);
+
+export function isConsoleErrorEvent(r: { level?: unknown; event: string }): boolean {
+  return r.level === "error" || CONSOLE_RAW_DETAIL_WARN_EVENTS.has(r.event);
+}
+
+/** Default (fr) console sentence; the events route passes the viewer's language. */
+export const TENANT_CONSOLE_INTERNAL_FR = CONSOLE_INTERNAL_FR;
+
 type Meta = Record<string, unknown> | null | undefined;
 
 /** Metadata with engine, model and supplier topology removed. */
@@ -71,10 +99,10 @@ export function stripEngineFromMetadata(metadata: Meta): Meta {
 /** The events list as a tenant may see it (admins see everything). A
  *  `provider_refusal_message_played` row becomes one neutral
  *  `assistant_unavailable` row (same id / time / level, empty metadata). */
-export function eventsForViewer<E extends { event: string; metadata: unknown; message?: string }>(
+export function eventsForViewer<E extends { event: string; metadata: unknown; message?: string; level?: unknown }>(
   rows: E[],
   isAdmin: boolean,
-  opts: { unavailableMessage?: string } = {},
+  opts: { unavailableMessage?: string; internalErrorMessage?: string } = {},
 ): E[] {
   if (isAdmin) return rows;
   const out: E[] = [];
@@ -89,6 +117,10 @@ export function eventsForViewer<E extends { event: string; metadata: unknown; me
       continue;
     }
     if (isAdminOnlyEvent(r.event)) continue;
+    if (isConsoleErrorEvent(r)) {
+      out.push({ ...r, message: opts.internalErrorMessage || TENANT_CONSOLE_INTERNAL_FR, metadata: {} });
+      continue;
+    }
     out.push({ ...r, metadata: stripEngineFromMetadata(r.metadata as Meta) });
   }
   return out;
