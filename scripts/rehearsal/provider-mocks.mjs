@@ -92,14 +92,13 @@
 //     sendVerificationEmail) and returns ok; lib/verification-limits/issue.ts
 //     logs the code as metadata.devCode. (EMAIL_FROM_VOX unset would REFUSE
 //     the sign-up instead: lib/site-email.ts senderForSite.)
-//   admin alerts (number purchased, vox_check_not_configured, …): e-mail →
+//   admin alerts (number purchased, …): e-mail →
 //     the same console fallback; WhatsApp → with WHATSAPP_* unset,
 //     lib/whatsapp.ts answers "non configuré" without any request. Keep
 //     WHATSAPP_* and ADMIN_ALERT_WHATSAPP unset (else graph.facebook.com is BLOCKED).
 //   wizard step 1 (create): the agent's host is resolved (safe-url DNS) →
 //     MOCKED for agent.rehearsal.example.com; any other host → BLOCKED →
-//     400 unsafe_url. tamaravox: a numberless create asks nothing
-//     (lib/connectors/write.ts voxCheck([])); TAMARAVOX_URL is not needed.
+//     400 unsafe_url.
 //   wizard step 2 (test): one HTTPS POST to the agent → MOCKED.
 //   wizard step 3: propose → Twilio search → MOCKED; claim → Twilio purchase
 //     + LiveKit ListSIPInboundTrunk / UpdateSIPInboundTrunk → MOCKED.
@@ -111,8 +110,8 @@
 //     switches, PLAN_CHECKOUT / PRODUCT_ORDERS / the payment base, may refuse
 //     earlier with their own codes); with them
 //     set, icom.yaad.net is BLOCKED → 500. Payment cannot be rehearsed locally.
-//   anything else (OpenAI summaries, xAI / Google voices, Google OAuth,
-//     tamaravox) is not on this path; if it is reached, it is BLOCKED and
+//   anything else (OpenAI summaries, xAI / Google voices, Google OAuth)
+//     is not on this path; if it is reached, it is BLOCKED and
 //     shows in the summary.
 
 import dns from "node:dns";

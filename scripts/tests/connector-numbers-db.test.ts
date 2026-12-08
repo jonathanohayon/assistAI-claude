@@ -152,14 +152,12 @@ async function main() {
     Object.fromEntries(
       (await rows<{ event: string; c: string | null }>(sql`SELECT event, metadata->>'connectorId' AS c FROM events WHERE metadata->>'claimId' = ${claimId} ORDER BY created_at`)).map((r) => [r.event, r.c]),
     );
-  const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
 
   const alerts: Array<{ key: string; subject: string; body: string }> = [];
   numberClaimDeps.alert = async (a) => {
     alerts.push({ key: a.key, subject: a.subject, body: a.body });
     return true;
   };
-  voxCheckDeps.alert = async () => true;
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown;

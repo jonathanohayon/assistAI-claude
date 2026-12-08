@@ -9,7 +9,8 @@
 import { useTranslations } from "next-intl";
 
 import { ListenButton } from "./ListenButton";
-import { voxPickableVoices, type VoxVoiceChoice } from "./voices";
+import { ListenToggle, type ListenControl } from "./ListenToggle";
+import { voxPickableVoices, type VoxVoiceChoice, type VoxVoiceOption } from "./voices";
 
 export type VoicePickerProps = {
   idPrefix: string;
@@ -21,9 +22,11 @@ export type VoicePickerProps = {
   labelledBy: string;
   describedBy?: string;
   invalid?: boolean;
+  /** « Voix et style »: each row's « Écouter » driven by the block's player (absent = the option's own sampleUrl). */
+  listen?: (voice: VoxVoiceOption) => ListenControl;
 };
 
-export function VoicePicker({ idPrefix, choice, value, onChange, disabled, labelledBy, describedBy, invalid }: VoicePickerProps) {
+export function VoicePicker({ idPrefix, choice, value, onChange, disabled, labelledBy, describedBy, invalid, listen }: VoicePickerProps) {
   const t = useTranslations("Vox");
   const voices = voxPickableVoices(choice);
   const label = (n: number, g: "f" | "m") => t("account.wizard.details.voiceOption", { n, gender: t(`account.wizard.details.gender.${g}`) });
@@ -35,7 +38,7 @@ export function VoicePicker({ idPrefix, choice, value, onChange, disabled, label
             <input type="radio" name={`${idPrefix}-voice`} value={String(v.number)} checked={value === v.id} disabled={disabled} onChange={() => onChange(v.id)} />
             <span>{label(v.number, v.gender)}</span>
           </label>
-          <ListenButton voice={v} />
+          {listen ? <ListenToggle number={v.number} control={listen(v)} /> : <ListenButton voice={v} />}
         </div>
       ))}
     </div>

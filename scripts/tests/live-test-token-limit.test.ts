@@ -7,7 +7,9 @@
 // Run with:  npx tsx scripts/tests/live-test-token-limit.test.ts
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
+import { TokenVerifier } from "livekit-server-sdk";
 import { NextRequest, NextResponse } from "next/server";
 
 import { handleLiveTestToken, type LiveTestDeps } from "../../lib/live-test/handler";
@@ -135,7 +137,22 @@ async function main() {
     assert.equal(c.name, "owner@example.com");
     assert.equal(c.metadata, meta);
     assert.equal(Number(c.exp) - Number(c.nbf), 15 * 60, "15-minute TTL");
-    assert.deepEqual(c.video, { roomJoin: true, room: r.json.roomName, canPublish: true, canSubscribe: true, canPublishData: true });
+    // The worker trusts `source` from the participant's metadata and takes
+    // published text as typed input: no metadata rewrite, no data publish.
+    // Audio in (the microphone) and everything received stay granted.
+    assert.deepEqual(c.video, {
+      roomJoin: true,
+      room: r.json.roomName,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: false,
+      canUpdateOwnMetadata: false,
+    });
+    assert.ok(!("attributes" in c), "no attributes in the token");
+    // Minted at a FIXED past instant (frozen Date above): verify the signature with a clock tolerance.
+    const verified = await new TokenVerifier(DUMMY.apiKey, DUMMY.apiSecret).verify(String(r.json.token), 10 * 365 * 86_400);
+    assert.equal(verified.video?.canUpdateOwnMetadata, false, "signed with the dummy key: canUpdateOwnMetadata false");
+    assert.equal(verified.metadata, meta);
     const agents = (c.roomConfig as { agents: { agentName: string; metadata: string }[] }).agents;
     assert.equal(agents.length, 1);
     assert.equal(agents[0].agentName, WORKER_AGENT_NAME);
@@ -145,11 +162,23 @@ async function main() {
 
     // Outbound agent of the tenant → outbound_test metadata; someone else's → inbound.
     const o = await w.post({ agentId: AGENT });
-    assert.equal(decode(String(o.json.token)).metadata, JSON.stringify({ source: "outbound_test", agentId: AGENT, userId: TENANT }));
+    const oc = decode(String(o.json.token));
+    assert.equal(oc.metadata, JSON.stringify({ source: "outbound_test", agentId: AGENT, userId: TENANT }));
+    assert.equal((oc.video as { canUpdateOwnMetadata?: boolean }).canUpdateOwnMetadata, false, "outbound test: no metadata rewrite");
+    assert.equal((oc.video as { canPublishData?: boolean }).canPublishData, false, "outbound test: no data publish");
+    assert.equal((oc.roomConfig as { agents: { metadata: string }[] }).agents[0].metadata, oc.metadata, "dispatch metadata = participant metadata");
     w.as(OTHER);
     const x = await w.post({ agentId: AGENT });
     assert.equal(decode(String(x.json.token)).metadata, JSON.stringify({ source: "web", userId: OTHER }));
     assert.deepEqual(w.claims, [TENANT, TENANT, OTHER]);
+
+    // The browser client publishes ONLY the microphone and only listens to data
+    // (transcripts arrive through RoomEvent.DataReceived, which needs no
+    // publish grant): a canPublishData false token breaks nothing it does.
+    const client = readFileSync(new URL("../../components/live-test/connect-test-room.ts", import.meta.url), "utf8");
+    assert.match(client, /room\.on\(RoomEvent\.DataReceived,/, "the client receives transcripts as data");
+    assert.match(client, /setMicrophoneEnabled\(true\)/, "the client publishes the microphone");
+    assert.doesNotMatch(client, /publishData|sendText|streamText|sendBytes|sendChatMessage|setMetadata|setAttributes|publishTrack/, "the client publishes no data, no metadata");
   }
 
   // ── The 21st in an hour → 429 scope account; another account unaffected ────

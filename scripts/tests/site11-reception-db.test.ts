@@ -16,7 +16,7 @@
 //      and leaves the same campaign_contacts in all 4 combinations;
 //   3. vox + leads live, the dashboard routes: R1's connector is listed and
 //      still editable (PATCH 200), canAdd says wrong_site, a NEW connector
-//      → 409 wrong_site (nothing written, before any URL / tamaravox check);
+//      → 409 wrong_site (nothing written, before any URL check);
 //      R2 / R3: no legacy card, GET / PATCH / test "legacy" → 404, the
 //      account-level agent's PUT /api/dashboard/tools clientAgent and its
 //      test → 409 wrong_site (nothing written), other tools still save; the
@@ -46,7 +46,7 @@
 // dispatcher runs.
 // The session (@/auth), the dial and the plan features are module doubles
 // (fixtures/campaigns-plan-gate/hooks.mjs); the dispatcher also gets an
-// injected dialer. No DNS, no tamaravox, no Twilio / LiveKit / HYP / e-mail.
+// injected dialer. No DNS, no Twilio / LiveKit / HYP / e-mail.
 // Plain `npm test` skips it. Run it with:  bash scripts/site11-reception-db.sh
 // Only a 127.0.0.1/localhost URL is accepted. Mock data only (example.com, +1555).
 

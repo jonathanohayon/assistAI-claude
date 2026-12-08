@@ -3,8 +3,8 @@
 // specifier, everywhere in the app graph:
 //   @/auth                              → a session the test sets
 //   @/lib/tools/client-agent-test       → records the test call, never reaches a URL
-// The tamaravox number check is NOT swapped: the real module runs against a
-// local fake tamaravox HTTP server the test starts (127.0.0.1, free port).
+// The test also starts a local recorder standing in for the decommissioned
+// tamaravox host (127.0.0.1, free port): the web must send it nothing.
 import { registerHooks } from "node:module";
 
 const here = (f) => new URL(f, import.meta.url).href;

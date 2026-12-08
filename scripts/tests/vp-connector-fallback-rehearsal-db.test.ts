@@ -94,7 +94,7 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const { db } = await import("../../lib/db");
   const { createConnector } = await import("../../lib/connectors/write");
-  const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
+  const { catalogueIdFor } = await import("../../lib/voice/catalogue");
   const { buildInboundConfig, LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { resolveCallRouteSafely } = await import("../../lib/connectors/route-load");
   const { engineLanguageFallbackAlertKey } = await import("../../lib/engine-language-guard-load");
@@ -102,9 +102,6 @@ async function main() {
   const adminConfig = await import("../../app/api/admin/configs/[userId]/route");
   const connectorRoute = await import("../../app/api/dashboard/connectors/[id]/route");
   const engineRoute = await import("../../app/api/admin/users/[userId]/engine/route");
-  // TAMARAVOX unset → the number check is skipped; its "not configured" alert recorded, never sent.
-  voxCheckDeps.alert = async () => true;
-  voxCheckDeps.log = () => {};
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown;
@@ -132,7 +129,8 @@ async function main() {
   const [{ id: pid }] = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${ADMIN}, ${NUMBER}) RETURNING id`);
   const created = await createConnector({ userId: ADMIN, sessionIsAdmin: true, viaAsUserId: true }, {
     name: "Agent de démonstration", url: HOOK, mode: "lead", phoneNumberId: pid, enabled: false, acknowledgeLegacyConversion: false,
-    voiceConfig: { voiceId: "ballad" },
+    // ballad as the picker sends it on this xai account: the option id of its xai voice (leo).
+    voiceConfig: { voiceId: catalogueIdFor("xai", "leo")! },
   }, check);
   assert.equal(created.status, 201, `seed connector: ${JSON.stringify(created.body)}`);
   const CID = (created.body.connector as { id: string }).id;
@@ -321,10 +319,10 @@ async function main() {
     };
     const n = async () => (await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM connectors WHERE user_id = ${ADMIN}`))[0].n;
     const count0 = await n();
-    const refused = await post("B2 refused", { voiceId: "ballad", engine: "xai" });
+    const refused = await post("B2 refused", { voiceId: catalogueIdFor("xai", "leo")!, engine: "xai" });
     assert.deepEqual([refused.status, refused.body.error], [409, "engine_language_unsupported"], "B2: a create pinned to xai on a he account");
     assert.equal(await n(), count0, "B2: nothing written");
-    const ok = await post("B2 allowed", { voiceId: "ballad", engine: "openai" });
+    const ok = await post("B2 allowed", { voiceId: catalogueIdFor("openai", "ballad")!, engine: "openai" });
     assert.equal(ok.status, 201, "B2: pinned OpenAI allowed");
     await db.execute(sql`DELETE FROM connectors WHERE id = ${(ok.body.connector as { id: string }).id}`);
     await db.execute(sql`DELETE FROM phone_numbers WHERE id = ${pid2}`);

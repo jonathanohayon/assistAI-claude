@@ -9,6 +9,7 @@
 //   - the Node example runs for real (offline, 127.0.0.1);
 //   - mutation proofs: each check fails on a mutant.
 // Mock data only, no network. Run with:  npx tsx scripts/tests/vox-help.test.ts
+import { AGENT_REACH_LIMIT } from "../../lib/connectors/agent-reach-policy";
 import { supportWhatsappUrl } from "../../lib/support-contact";
 import "./lib/site-render-harness";
 
@@ -250,10 +251,10 @@ async function main() {
   });
 
   await test("the Tester rate limit is the route's", () => {
+    // The route consumes the ONE agent budget (shared with the vox microphone test).
     const src = read("app/api/dashboard/connectors/[id]/test/route.ts");
-    const m = src.match(/createRateLimiter\(\{ limit: (\d+), windowMs: (\d+) \* 60_000 \}\)/);
-    assert.ok(m, "the route's limiter line");
-    assert.deepEqual({ count: Number(m![1]), minutes: Number(m![2]) }, TEST_RATE_LIMIT);
+    assert.match(src, /verdict = await consumeRateLimit\(\{ \.\.\.AGENT_REACH_LIMIT, accountId: gate\.actor\.userId \}\)/, "the route's limiter line");
+    assert.deepEqual({ count: AGENT_REACH_LIMIT.perAccount, minutes: AGENT_REACH_LIMIT.windowMs / 60_000 }, TEST_RATE_LIMIT);
     // The test signs with the agent's secret (lib/connectors/write.ts testConnector).
     assert.match(read("lib/connectors/write.ts"), /runClientAgentTest\(\{ url, secret: openStoredSecret\("client_agent", stored\), language: lang, mode \}\)/);
   });

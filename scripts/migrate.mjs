@@ -45,11 +45,15 @@ try {
   logUnavailable(e);
 }
 try {
+  // One total for the batch: drizzle has no per-migration hook (see
+  // migrationLogLines in scripts/lib/migrate-log.mjs).
+  const startedAt = performance.now();
   await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
+  const migrateMs = performance.now() - startedAt;
   try {
     const after = await readAppliedMillis(client, "after");
     const journal = readJournal(MIGRATIONS_FOLDER);
-    if (appliedBefore) for (const line of migrationLogLines(journal, appliedBefore, after)) console.log(line);
+    if (appliedBefore) for (const line of migrationLogLines(journal, appliedBefore, after, migrateMs)) console.log(line);
     // drizzle's silent skip (lib/migration-drift.mjs); the monitor cron
     // raises the critical alert (lib/migration-monitor.ts). A tag with a
     // VERIFIED equivalence (lib/migration-equivalence.mjs, read-only) prints

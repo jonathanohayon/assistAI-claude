@@ -177,7 +177,8 @@ const key = (r: EngineCost) => `${r.provider}|${r.model ?? ""}|${r.rateBasis}`;
   const importers = scan.files.filter((f) => MODULE.test(scan.text.get(f) ?? ""));
   for (const f of importers) assert.ok(f.startsWith("app/admin/"), `${f} imports an admin finance module`);
   const tableImporters = scan.files.filter((f) => /["'][^"']*\/EngineCostTable["']/.test(scan.text.get(f) ?? ""));
-  assert.deepEqual(tableImporters, ["app/admin/finance/FinanceDashboard.tsx"]);
+  // RealCostTable (admin-only too) reuses its providerLabel.
+  assert.deepEqual(tableImporters, ["app/admin/finance/FinanceDashboard.tsx", "app/admin/finance/RealCostTable.tsx"]);
   assert.ok(importers.includes("app/admin/users/[userId]/finance/page.tsx"), "guard sees the @/app/admin/finance import");
 }
 

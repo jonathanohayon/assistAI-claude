@@ -28,7 +28,6 @@ import { agentConfigs, connectors, phoneNumbers, users } from "@/lib/db/schema";
 import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
 import { sealForStorage } from "@/lib/crypto/secret-box";
 import { firstConnectorId } from "@/lib/connectors/first-connector";
-import { isTamaravoxNumber, type VoxCheck } from "@/lib/connectors/tamaravox-numbers";
 import { logEvent } from "@/lib/logger";
 import { connectorEngineLanguageRefusal } from "@/lib/engine-language-save";
 import { checkAgentUrl, SAFE_URL_MESSAGE, type CheckOptions } from "@/lib/net/safe-url";
@@ -41,9 +40,11 @@ import { runClientAgentTest, type ConnectorAgentTestResult } from "@/lib/tools/c
 import { parseTools } from "@/lib/tools/store";
 import { WRONG_SITE } from "@/lib/site-offers";
 import { newResourceRefused } from "@/lib/sites-live";
-import { DEFAULT_VOICE, parseVoice, type Voice } from "@/lib/voice/contract";
+import { DEFAULT_VOICE, type Voice } from "@/lib/voice/contract";
+import { readStoredVoice, storedVoiceRow, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
+import { voiceSpeakableLive } from "@/lib/voice/catalogue";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
-import { planVoiceWrite } from "@/lib/voice/store";
+import { planVoiceWrite, v1WriteOverStored, VOICE_V2_STORED_ERROR } from "@/lib/voice/store";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 
 import { connectorDeletable, connectProductActive } from "./deletable";
@@ -52,8 +53,8 @@ import { canAddConnector } from "./entitlement";
 import { LEGACY_CONNECTOR_ID, legacyCardOffered } from "./legacy";
 import { defaultConnectorLimits } from "./limits";
 import { legacyMaterialization, type LegacyRow } from "./materialize";
-import { numberConflict } from "./number-exclusivity";
 import { connectorEngine, pinEngineVoice } from "./voice-engine";
+import { accountConfig, connectorCallEngine } from "./voice-choice";
 import { accountEngine } from "./voice-engine-switch";
 import { loadConnectorsPage } from "./page";
 import type { ConnectorCreate, ConnectorPatch } from "./validate";
@@ -219,17 +220,92 @@ function unacknowledged(numberE164: string | null): never {
  * exactly as the receptionist's (lib/voice/choice.ts resolveVoiceChoice), with
  * that engine's override written explicitly (pinEngineVoice). A patch without
  * a voiceId stores exactly what planVoiceWrite gives (byte-identical).
+ * Over a stored v2 voice (lib/voice/store.ts v1WriteOverStored): a write that
+ * changes nothing keeps it as stored (KEEP_STORED: voice_config not written),
+ * any change is refused 409 voice_v2_stored (this v1 write would drop its v2 keys).
  */
-function voiceToStore(current: unknown, patch: Record<string, unknown> | null, isAdmin: boolean, engineOfAccount: RealtimeProvider): Voice | null {
-  if (patch === null) return null;
-  const parsed = parseVoice(current);
-  const base = parsed.ok ? parsed.value : DEFAULT_VOICE;
+const KEEP_STORED = Symbol("keep the stored voice");
+type VoiceStep = {
+  /** What to store: the voice, null = the account's voice, KEEP_STORED = voice_config not written. */
+  store: Voice | null | typeof KEEP_STORED;
+  /**
+   * A voice CHOSEN by its voiceId (the trimmed id as sent) and the voice the
+   * write merges BEFORE the choice is resolved (its engine = the one the
+   * patch leaves: "auto" or an admin's pin); null = no voiceId sent.
+   */
+  chosen: { voiceId: string; candidate: Voice; storedV2: VoiceV2 | null } | null;
+};
+function voiceStep(
+  current: unknown,
+  patch: Record<string, unknown> | null,
+  isAdmin: boolean,
+  voiceRow: StoredVoiceRow | undefined,
+  engineOfAccount: RealtimeProvider,
+): VoiceStep {
+  if (patch === null) return { store: null, chosen: null };
+  const read = readStoredVoice(current, "connector_write", voiceRow);
+  const base = read.v1 ?? DEFAULT_VOICE;
   const plan = planVoiceWrite(base, patch, isAdmin);
   if (!plan.ok) return refuse(plan.status, { error: plan.error, fields: plan.fields });
-  if (typeof patch.voiceId !== "string" || !patch.voiceId.trim()) return plan.voice;
-  const engine = connectorEngine(plan.voice, engineOfAccount);
-  return pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
+  let next = plan.voice;
+  const voiceId = typeof patch.voiceId === "string" ? patch.voiceId.trim() : "";
+  if (voiceId) {
+    const engine = connectorEngine(plan.voice, engineOfAccount);
+    next = pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
+  }
+  const chosen = voiceId ? { voiceId, candidate: plan.voice, storedV2: read.v1 ? read.v2 : null } : null;
+  const over = v1WriteOverStored(current, "connector_write", next, voiceRow);
+  if (over === "keep") return { store: KEEP_STORED, chosen };
+  if (over === "refuse") return refuse(409, { error: VOICE_V2_STORED_ERROR });
+  return { store: next, chosen };
 }
+function voiceToStore(
+  current: unknown,
+  patch: Record<string, unknown> | null,
+  isAdmin: boolean,
+  /** The stored row (its identity for the fallback event); undefined on a create. */
+  voiceRow: StoredVoiceRow | undefined,
+  engineOfAccount: RealtimeProvider,
+): Voice | null | typeof KEEP_STORED {
+  return voiceStep(current, patch, isAdmin, voiceRow, engineOfAccount).store;
+}
+
+/** Tests: the voice step of a connector write, and its "keep the stored voice" result. */
+export { voiceToStore as connectorVoiceToStore, KEEP_STORED as CONNECTOR_KEEP_STORED_VOICE };
+
+/** The refusal of a voice the call can't speak live: the PATCH's existing voice error code. */
+export const VOICE_NOT_LIVE_REFUSAL = { error: "invalid_voice_config", fields: ["voiceId: not speakable live"] } as const;
+
+/**
+ * A voice CHOSEN by its voiceId must be one the call can speak live, on the
+ * engine the connector's calls will run on with the voice about to be
+ * stored (lib/connectors/voice-choice.ts connectorCallEngine: the save
+ * route's and the picker's resolution, the engine override and the ENGINE ×
+ * LANGUAGE fallback included): lib/voice/catalogue.ts voiceSpeakableLive,
+ * THE predicate the picker's options and the « Voix et style » save use.
+ * Anything else (another engine's voice, an unavailable one such as
+ * voice-109, a raw engine name, an unknown id) → 400 invalid_voice_config,
+ * the transaction rolled back (nothing written). Admins too: an admin's write
+ * is the same call. A write without a voiceId is never checked (a rename, a
+ * number, another voice field: never blocked by a stored voice that is no
+ * longer live). Async I/O only when a voiceId is sent.
+ */
+export async function connectorVoiceLiveRefusal(
+  userId: string,
+  chosen: VoiceStep["chosen"],
+  engineOfAccount: RealtimeProvider,
+): Promise<typeof VOICE_NOT_LIVE_REFUSAL | null> {
+  if (!chosen) return null;
+  // The account row the picker reads (lib/connectors/voice-choice.ts accountConfig).
+  const engine = await connectorCallEngine(await accountConfig(userId), chosen.candidate, chosen.storedV2, engineOfAccount);
+  return voiceSpeakableLive(chosen.voiceId, engine) ? null : VOICE_NOT_LIVE_REFUSAL;
+}
+
+async function refuseVoiceNotLive(userId: string, chosen: VoiceStep["chosen"], engineOfAccount: RealtimeProvider): Promise<void> {
+  const refusal = await connectorVoiceLiveRefusal(userId, chosen, engineOfAccount);
+  if (refusal) refuse(400, { ...refusal, fields: [...refusal.fields] });
+}
+
 
 /**
  * ENGINE × LANGUAGE at save time (VP rule): the voice about to be stored pins
@@ -237,15 +313,15 @@ function voiceToStore(current: unknown, patch: Record<string, unknown> | null, i
  * engine_language_unsupported, the transaction rolled back. "auto" is never
  * refused; an unchanged pinned engine passes (lib/engine-language-save.ts).
  */
-async function refusePinnedEngineLanguage(tx: Tx, userId: string, stored: unknown, next: Voice | null): Promise<void> {
+async function refusePinnedEngineLanguage(tx: Tx, userId: string, stored: unknown, next: Voice | null, voiceRow?: StoredVoiceRow): Promise<void> {
   if (!next || next.engine === "auto") return;
   const [cfg] = await tx
     .select({ primaryLanguage: agentConfigs.primaryLanguage, model: agentConfigs.model })
     .from(agentConfigs)
     .where(eq(agentConfigs.userId, userId))
     .limit(1);
-  const before = stored == null ? null : parseVoice(stored);
-  const r = await connectorEngineLanguageRefusal(before?.ok ? before.value : null, next, { primaryLanguage: cfg?.primaryLanguage, model: cfg?.model });
+  const before = stored == null ? null : readStoredVoice(stored, "connector_write_language", voiceRow).v1;
+  const r = await connectorEngineLanguageRefusal(before, next, { primaryLanguage: cfg?.primaryLanguage, model: cfg?.model });
   if (r) refuse(r.status, r.body);
 }
 
@@ -255,12 +331,6 @@ async function urlRefusal(url: string | undefined, check?: CheckOptions): Promis
   return r.ok ? null : { ok: false, status: 400, body: { error: "unsafe_url", message: SAFE_URL_MESSAGE, fields: ["url"] } };
 }
 
-const VOX_UNAVAILABLE: Extract<WriteOutcome, { ok: false }> = {
-  ok: false,
-  status: 503,
-  body: { error: "vox_check_unavailable", message: "Réessayez dans un instant." },
-};
-
 // ── Connect owned: a create needs the connect product ───────────────────
 // The TARGET account (an admin's ?asUserId: the tenant's own entitlement and
 // role) must OWN connect: the connect page's own rule (lib/connect-ownership.ts
@@ -268,7 +338,7 @@ const VOX_UNAVAILABLE: Extract<WriteOutcome, { ok: false }> = {
 // entitlement lists connect: the product itself, a paid connect add-on, or an
 // ACTIVE connect trial; a grandfathered account does not) AND CLIENT_AGENT is
 // open for it ("all", or "admin" for an admin-role account). Without it:
-// 409 connect_not_owned, nothing written, no URL / DNS / tamaravox step.
+// 409 connect_not_owned, nothing written, no URL / DNS step.
 // Only the CREATE asks: PATCH / DELETE / test on existing rows are unchanged
 // (an account that lost connect still manages / deletes what it has).
 
@@ -296,8 +366,6 @@ type CreatePlan = {
   legacy: { row: LegacyRow; numberE164: string | null } | null;
   /** null = a numberless connector. */
   num: { id: string; phoneNumber: string } | null;
-  /** The numbers this create puts on a connector: the requested one, and the converted legacy card's. */
-  numbers: string[];
 };
 
 /**
@@ -306,21 +374,17 @@ type CreatePlan = {
  * acknowledgement 409, number_not_found 404 (only THIS account's number),
  * number_in_use 409 (both skipped for a numberless create: phoneNumberId null), the B5 claim checks (another user's claim 404
  * number_not_found, another site's 409 number_wrong_site, a release under way
- * 409 number_releasing), the limits 409, then tamaravox_number 409 (last).
+ * 409 number_releasing), then the limits 409.
  *
  * Run twice:
- *   1. lock: false, vox: null — UNLOCKED reads on the pool, the tamaravox step
- *      skipped. A refusal here answers with no tamaravox call: tamaravox is
- *      only ever asked about numbers the caller owns, on a request that would
- *      otherwise succeed (no oracle on another account's numbers).
- *   2. lock: true, vox: the answers — inside the transaction, the account row
- *      locked FOR UPDATE: the same checks again (a race ends in the same
- *      codes), plus tamaravox. A number that was not checked in between (a
- *      concurrent change) → 503.
+ *   1. lock: false — UNLOCKED reads on the pool (an early refusal before the
+ *      transaction).
+ *   2. lock: true — inside the transaction, the account row locked FOR
+ *      UPDATE: the same checks again (a race ends in the same codes).
  */
 async function planCreate(
   r: Reader,
-  opts: { lock: boolean; vox: Map<string, VoxCheck> | null },
+  opts: { lock: boolean },
   a: ConnectorActor,
   input: ConnectorCreate,
   limits: ReturnType<typeof defaultConnectorLimits>,
@@ -348,8 +412,6 @@ async function planCreate(
     const [held] = await r.select({ id: connectors.id }).from(connectors).where(eq(connectors.phoneNumberId, num!.id)).limit(1);
     if (held || legacy?.row.phoneNumberId === num!.id) refuse(409, { error: "number_in_use" });
   }
-  // The legacy number is this account's oldest (pendingLegacy reads it by user id).
-  const numbers = [...new Set([num?.phoneNumber, legacy?.numberE164].filter((x): x is string => !!x))];
   // B5: a number bought through a claim only serves its claimer, on its site,
   // and never while it is being released.
   const claimRefusal = await claimAttachRefusal(r, { userId: a.userId, site: account!.site }, [num?.id, legacy?.row.phoneNumberId].filter((x): x is string => !!x));
@@ -360,25 +422,7 @@ async function planCreate(
   // exceed the limits.
   const can = canAddConnector({ subscriptionStatus: account!.subscriptionStatus, role: account!.role }, rows + (legacy ? 1 : 0), limits);
   if (!can.ok) refuse(409, { error: can.reason! });
-
-  // Last, so tamaravox's answer is only ever seen on a request that would
-  // otherwise succeed: the requested number, and the converted legacy card's
-  // (the same rule).
-  if (opts.vox) {
-    const checked = opts.vox;
-    if (numbers.some((e) => !checked.has(e))) refuse(503, VOX_UNAVAILABLE.body);
-    const vox = numbers.filter((e) => checked.get(e) === "vox");
-    if (num && numberConflict({ e164: num.phoneNumber, connectorNumbers: [], tamaravoxNumbers: vox })) refuse(409, { error: "tamaravox_number" });
-    if (legacy?.numberE164 && vox.includes(legacy.numberE164)) refuse(409, { error: "tamaravox_number" });
-  }
-  return { rows, legacy, num, numbers };
-}
-
-/** The tamaravox answers for `numbers`, or null when one is "unavailable" (→ 503, FAIL-CLOSED). */
-async function voxCheck(numbers: string[]): Promise<Map<string, VoxCheck> | null> {
-  const outcomes = await Promise.all(numbers.map((e) => isTamaravoxNumber(e)));
-  if (outcomes.includes("unavailable")) return null;
-  return new Map(numbers.map((e, i) => [e, outcomes[i]]));
+  return { rows, legacy, num };
 }
 
 async function run(fn: () => Promise<WriteOutcome>): Promise<WriteOutcome> {
@@ -421,27 +465,27 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
   if (unsafe) return unsafe;
   const catalogue = await getCatalogueRow();
   const limits = catalogue.connectorLimits ?? defaultConnectorLimits();
-  // 1. Every refusal, unlocked, BEFORE tamaravox is asked (see planCreate).
-  let pre: CreatePlan | null = null;
+  // 1. Every refusal, unlocked (see planCreate).
   const refused = await run(async () => {
-    pre = await planCreate(db, { lock: false, vox: null }, a, input, limits);
+    await planCreate(db, { lock: false }, a, input, limits);
     return { ok: true, status: 200, body: {} };
   });
   if (!refused.ok) return refused;
-  // 2. tamaravox, with no DB lock held during the HTTP call.
-  const checked = await voxCheck((pre as CreatePlan | null)!.numbers);
-  if (!checked) return VOX_UNAVAILABLE;
   const secret = generateConnectorSecret();
   let converted: { id: string; phoneNumberId: string | null } | null = null;
   let createdId = "";
-  // 3. The locked transaction: the same checks again, plus tamaravox's answers.
+  // 2. The locked transaction: the same checks again.
   const out = await run(async () => {
     await db.transaction(async (tx) => {
-      const { legacy, num } = await planCreate(tx, { lock: true, vox: checked }, a, input, limits);
+      const { legacy, num } = await planCreate(tx, { lock: true }, a, input, limits);
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
-      const voice = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
+      const engineOfAccount = await accountEngine(tx, a.userId);
+      const step = input.voiceConfig === undefined ? null : voiceStep(null, input.voiceConfig, a.sessionIsAdmin, undefined, engineOfAccount);
+      // A create has no stored voice: never KEEP_STORED.
+      const voice = !step || step.store === KEEP_STORED ? null : step.store;
       await refusePinnedEngineLanguage(tx, a.userId, null, voice);
+      await refuseVoiceNotLive(a.userId, step?.chosen ?? null, engineOfAccount);
       const [ins] = await tx
         .insert(connectors)
         .values({
@@ -543,9 +587,15 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       }
       if (patch.enabled !== undefined) set.enabled = patch.enabled;
       if (patch.voiceConfig !== undefined) {
-        const voice = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, await accountEngine(tx, a.userId));
-        await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice);
-        set.voiceConfig = voice;
+        const voiceRow = storedVoiceRow("connector", row, { userId: a.userId });
+        const engineOfAccount = await accountEngine(tx, a.userId);
+        const step = voiceStep(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, voiceRow, engineOfAccount);
+        const voice = step.store;
+        if (voice !== KEEP_STORED) {
+          await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice, voiceRow);
+          set.voiceConfig = voice;
+        }
+        await refuseVoiceNotLive(a.userId, step.chosen, engineOfAccount);
       }
       if (secret) set.secret = sealForStorage(secret);
       changed.push(
@@ -662,8 +712,16 @@ const LANGUAGES = ["fr", "he", "en"];
  * but sets its time budget (voice 2 s, lead 2.5 s: the worker's own, from
  * lib/tools/client-agent-budgets.ts). The answer carries the mode, its
  * budgetMs and the measured ms (on a failure too, when one was measured).
+ * `beforeReach` runs once, right before the agent is called (after every
+ * refusal): the route counts the account's agent budget there, so a refused
+ * test is neither counted nor written; a non-null outcome is returned as is.
  */
-export async function testConnector(a: ConnectorActor, id: string, language: string | undefined): Promise<WriteOutcome> {
+export async function testConnector(
+  a: ConnectorActor,
+  id: string,
+  language: string | undefined,
+  beforeReach?: () => Promise<WriteOutcome | null>,
+): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
   const legacyGone = await siteRefusal(a.userId, id);
   if (legacyGone) return legacyGone;
@@ -697,6 +755,8 @@ export async function testConnector(a: ConnectorActor, id: string, language: str
     stored = row.secret;
     mode = row.mode;
   }
+  const held = beforeReach ? await beforeReach() : null;
+  if (held) return held;
   // E1: the stored secret opened; unreadable = absent (reported).
   const result: ConnectorAgentTestResult = await runClientAgentTest({ url, secret: openStoredSecret("client_agent", stored), language: lang, mode });
   let lastTestAt: string | null = null;

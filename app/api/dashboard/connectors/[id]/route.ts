@@ -8,6 +8,7 @@ import { connectorVoiceChoice } from "@/lib/connectors/voice-choice";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { parseConnectorPatch } from "@/lib/connectors/validate";
 import { deleteConnector, patchConnector } from "@/lib/connectors/write";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -45,10 +46,17 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 //
 // PATCH { name?, url?, mode?, voiceConfig?, enabled?, rotateSecret?, acknowledgeLegacyConversion? }
 //   omitted = kept; the number can't be changed (400 number_not_editable).
+//   A voiceConfig.voiceId the call can't speak live (not one of the picker's
+//   options: lib/voice/catalogue.ts voiceSpeakableLive) → 400
+//   { error: "invalid_voice_config", fields: ["voiceId: not speakable live"] },
+//   nothing written, admins too; a PATCH without a voiceId is never checked.
 //   → 200 { connector, generatedSecret? (rotateSecret only), legacyConvertedId?, page }.
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const gate = await connectorsWriteGate(req);
   if (!gate.ok) return gate.response;
+  // Site guard (lib/api/site-guard.ts, reception + vox only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(gate.actor.userId, ["reception", "vox"]);
+  if (siteRefusal) return siteRefusal;
   const { id } = await ctx.params;
   const parsed = parseConnectorPatch(await jsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error, fields: parsed.fields }, { status: 400 });
@@ -67,6 +75,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const gate = await connectorsWriteGate(req);
   if (!gate.ok) return gate.response;
+  // Site guard (lib/api/site-guard.ts, reception + vox only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(gate.actor.userId, ["reception", "vox"]);
+  if (siteRefusal) return siteRefusal;
   const { id } = await ctx.params;
   return respond(await deleteConnector(gate.actor, id));
 }

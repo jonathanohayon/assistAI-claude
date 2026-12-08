@@ -11,6 +11,7 @@ import { Hero } from "@/components/vox/skin";
 import { requireVox } from "./guard";
 import { voxHeroFlags } from "./hero-flags";
 import { loadVoxPricing } from "./pricing-source";
+import { withVoxAlternates } from "./indexed-metadata";
 import { voxPublicPageMetadata } from "./page-metadata";
 
 // J1: the vox landing in the F4 look (mockup vox-F4.html). Promise first:
@@ -27,7 +28,7 @@ import { voxPublicPageMetadata } from "./page-metadata";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPublicPageMetadata(t("meta.title"), t("meta.description"));
+  return withVoxAlternates(voxPublicPageMetadata("home", t("meta.title"), t("meta.description")), "home", locale);
 }
 
 export default async function VoxHome({ params }: { params: Promise<{ locale: string }> }) {

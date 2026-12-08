@@ -33,6 +33,7 @@ import { VoxMessagesScope } from "../../components/vox/MessagesScope";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
+import { UNROUTED_ACCOUNT } from "./lib/vox-class-spaces";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -170,7 +171,9 @@ async function main() {
   );
   assert.ok(PUBLIC.some((f) => f.endsWith("not-found.tsx")) && PUBLIC.some((f) => f.endsWith("error.tsx")), "the 404 and error pages are public route files");
   const AUTH = [path.join(SITE, "auth-render.tsx")];
-  const ACCOUNT = files.filter((f) => f.startsWith(path.join(SITE, "compte") + path.sep));
+  // + the reviewed account components no route renders yet (lib/vox-class-spaces
+  // UNROUTED_ACCOUNT): checked against the account scope they will ship in.
+  const ACCOUNT = [...files.filter((f) => f.startsWith(path.join(SITE, "compte") + path.sep)), ...UNROUTED_ACCOUNT.map((f) => path.join(ROOT, f))];
   const reached = { public: reach(PUBLIC), auth: reach(AUTH), account: reach(ACCOUNT) };
   const clientFiles = files.filter((f) => namespacesOf(readFileSync(f, "utf8")).length > 0);
   assert.ok(clientFiles.length >= 15, "the check sees the client components");

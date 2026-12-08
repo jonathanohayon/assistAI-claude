@@ -255,7 +255,7 @@ async function main() {
       for (const [name, meta] of Object.entries(PUBLIC)) {
         const m = await meta({ params: params(l) });
         assert.deepEqual(m.robots, indexable ? { index: true, follow: true } : NOINDEX, `${JSON.stringify(env)} ${l} ${name}`);
-        assert.ok(m.title && !("alternates" in m) && !("metadataBase" in m), `${name}: no canonical, no metadataBase`);
+        assert.ok(m.title && !("alternates" in m) && !("metadataBase" in m), `${name}: no canonical without a vox origin (SITE_HOSTS has no vox host here; vox-hreflang.test.ts covers it), no metadataBase`);
       }
       for (const [name, meta] of Object.entries(PRIVATE)) assert.deepEqual((await meta({ params: params(l) })).robots, NOINDEX, `${JSON.stringify(env)} ${l} ${name}: noindex always`);
       // 404 and error pages: noindex in their own markup, whatever the switch.
@@ -264,7 +264,7 @@ async function main() {
     assert.deepEqual(layoutMeta.robots, NOINDEX, "the layout's default stays noindex");
   }
   for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  assert.deepEqual(voxPublicPageMetadata("t", "d", { SITE_INDEXABLE: "vox" }).robots, { index: true, follow: true });
+  assert.deepEqual(voxPublicPageMetadata("home", "t", "d", { SITE_INDEXABLE: "vox" }).robots, { index: true, follow: true });
   // Read on the server only: no client file names the switch or its reader.
   const clientFiles = walk(path.join(ROOT, "components")).concat(walk(path.join(ROOT, "app"))).filter((f) => /\.tsx?$/.test(f) && /^["']use client["'];/.test(readFileSync(f, "utf8")));
   assert.ok(clientFiles.length > 10);

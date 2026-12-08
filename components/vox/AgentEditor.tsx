@@ -19,7 +19,7 @@
 // A test says whether the agent answered and, on a pass, this try's time
 // (V10, built client-side from the route's ms: the server HTML holds none);
 // a mode saved after a test says "run it again" and drops the old time.
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
@@ -30,6 +30,7 @@ import { CONNECTOR_NAME_MAX } from "@/lib/connectors/validate";
 import { formatPhone } from "@/lib/format-phone";
 
 import { voxDeleteNumberKept, type VoxAgent } from "./agents";
+import { useLeaveWarning } from "./leave-warning";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Input, Select } from "./Field";
@@ -61,6 +62,8 @@ export type AgentEditorProps = {
   savedUrl: string | null;
   /** #483: this agent's voice choice (its own, or the account's); null = no picker. */
   voiceChoice: VoxVoiceChoice | null;
+  /** « Voix et style » (the page's VoiceStyleBlock), drawn under the settings and above the delete action. */
+  voiceStyle?: ReactNode;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -80,7 +83,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -105,6 +108,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
     },
   });
   const c = e.connector;
+  // The browser's own leave warning while THIS panel has unsaved changes (the voice block registers its own).
+  useLeaveWarning(canWrite && e.dirty);
   const st = statusKey(e.status);
   const lastTestShown = lastTestRowText(agent.lastTestAt, lastTestText, c.lastTestAt, locale, timeZone);
   const number = agent.number ?? agent.mainNumber;
@@ -259,7 +264,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         ) : null}
         <PanelRow label={t("settings.engine")} hint={t("account.agent.engineNote")}>
           <span className="vx-editor__value" data-account-fact="engine">
-            {t("settings.engineValue")}, {t("settings.engineNote")}
+            {t("settings.engineValue")}
           </span>
         </PanelRow>
         <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
@@ -301,11 +306,18 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           <Button onClick={() => void e.save()} disabled={!e.dirty || e.busy}>
             {e.busy ? t("account.agent.saving") : t("account.agent.save")}
           </Button>
+          {e.dirty && !e.busy ? (
+            <span className="vx-note" data-unsaved>
+              {t("account.agent.unsaved")}
+            </span>
+          ) : null}
         </div>
       ) : null}
       <p className={e.status?.kind === "refused" ? "vx-editor__status vx-editor__status--error" : "vx-editor__status"} role="status" data-status={st ?? ""}>
         {st ? t(`account.agent.${st}`) : ""}
       </p>
+
+      {voiceStyle ?? null}
 
       {/* Deleting sits apart, at the bottom, as a red text action (VP, V5 review); it opens the same Dialog. */}
       {canWrite && agent.deletable ? (

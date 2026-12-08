@@ -11,6 +11,7 @@ import {
 import EngineCostTable from "./EngineCostTable";
 import KpiCards from "./KpiCards";
 import RateCardForm from "./RateCardForm";
+import RealCostSection from "./RealCostSection";
 import TenantsTable from "./TenantsTable";
 import UsageStrip from "./UsageStrip";
 import type { FinanceStats, Granularity } from "./types";
@@ -292,6 +293,9 @@ export default function FinanceDashboard({ userId }: { userId?: string }) {
                   openaiTotal={stats.totals.openai}
                 />
               </div>
+
+              {/* Coût réel par minute, 30 jours (global uniquement) */}
+              {isGlobal ? <RealCostSection /> : null}
 
               {/* Tenants (global uniquement) */}
               {isGlobal ? (

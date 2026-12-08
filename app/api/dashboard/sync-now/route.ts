@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import { syncTenantCalendarToSheet } from "@/lib/sync-tenant";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 // POST /api/dashboard/sync-now[?asUserId=<uuid>]
 // Déclenche immédiatement un sync Calendar → Sheet Clients pour le user
@@ -24,6 +25,9 @@ export async function POST(req: NextRequest) {
   if ("forbidden" in scope) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(scope.userId);
+  if (siteRefusal) return siteRefusal;
 
   const [target] = await db
     .select({ id: users.id, email: users.email })

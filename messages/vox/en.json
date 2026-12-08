@@ -804,14 +804,14 @@
         "voice": "Voice",
         "voiceAccount": "Your account's voice",
         "voiceCurrent": "Current voice: Voice {n}",
-        "engineNote": "account setting",
+        "engineNote": "account setting; may change with the call language",
         "lastTest": "Last test",
         "lastTestOk": "passed, {when}",
         "lastTestFailed": "failed, {when}",
         "noTest": "Not tested yet",
         "test": "Test",
         "lastCall": "Last call",
-        "save": "Save",
+        "save": "Save settings",
         "saving": "Saving…",
         "saved": "Settings saved.",
         "refused": {
@@ -833,7 +833,8 @@
         "deleteTitle": "Delete {name}?",
         "kept": "The number {number} stays on your account.",
         "released": "The number {number} will be released: it can't be recovered.",
-        "deleteConfirm": "Delete"
+        "deleteConfirm": "Delete",
+        "unsaved": "Unsaved changes"
       },
       "wizard": {
         "meta": {
@@ -1147,6 +1148,85 @@
       "zone": {
         "shown": "Times shown in:",
         "datesShown": "Dates shown in:"
+      },
+      "voiceStyle": {
+        "title": "Voice and style",
+        "voice": "Voice",
+        "voiceHint": "“Listen” plays the voice on its own.",
+        "closestVoice": "Equivalent voice for this language. Listen to it, or choose another.",
+        "closestVoiceNoSample": "Equivalent voice for this language. You can choose another.",
+        "chooseVoice": "Choose a voice for this language.",
+        "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
+        "listenStop": "Stop",
+        "listenStopLabel": "Stop voice {n}",
+        "stop": "{label}: {n} of {total}",
+        "speed": "Pace",
+        "speedLow": "steady",
+        "speedHigh": "brisk",
+        "warmth": "Warmth",
+        "warmthLow": "neutral",
+        "warmthHigh": "warm",
+        "emotion": "Expressiveness",
+        "emotionLow": "restrained",
+        "emotionHigh": "expressive",
+        "default": "default",
+        "stopDefault": "{label}: default",
+        "inTest": "in test",
+        "inTestHint": "in test: visible to admins only, not offered to customers yet",
+        "languageLabel": "Call language",
+        "languages": {
+          "fr": "French",
+          "en": "English",
+          "he": "Hebrew"
+        },
+        "unsaved": "Unsaved changes",
+        "save": "Save voice",
+        "saving": "Saving…",
+        "saved": "Voice and style saved. They apply from the next call.",
+        "errors": {
+          "stale": "These settings were just changed elsewhere. The saved values are shown; your changes need to be made again.",
+          "changed": "The available settings changed. The saved values are shown; your changes need to be made again.",
+          "invalid": "These settings couldn't be saved. Check them, then try again.",
+          "notFound": "This agent can't be found. Go back to your agents.",
+          "rateLimited": "Too many changes in a row. Try again in a few minutes.",
+          "failed": "Saving didn't go through. Try again in a moment."
+        },
+        "mic": {
+          "title": "Test with your microphone",
+          "rowLabel": "Before you save",
+          "rowHint": "With the settings above, no number needed.",
+          "lede": "Talk to your agent from this browser and hear it as your callers will.",
+          "lines": {
+            "autoStop": "A test stops by itself after {minutes, plural, one {# minute} other {# minutes}}.",
+            "counted": "Test minutes count toward your call minutes.",
+            "relay": "Tamara will send your questions to your agent.",
+            "notRecorded": "The test is not recorded and does not appear in your calls."
+          },
+          "idle": "Test with your microphone",
+          "asking": "Allow the microphone in your browser's prompt.",
+          "connecting": "Connecting to your agent…",
+          "live": "Speak: your agent is listening.",
+          "levelLabel": "Microphone level",
+          "timerLabel": "Test duration",
+          "stop": "End the test",
+          "again": "Test again",
+          "duration": {
+            "seconds": "{seconds} s",
+            "minutes": "{minutes} min",
+            "both": "{minutes} min {seconds} s"
+          },
+          "ended": {
+            "user": "Test ended: {duration}, counted in your call minutes.",
+            "timeLimit": "Test ended: {duration}, counted in your call minutes."
+          },
+          "error": {
+            "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
+            "noMicrophone": "No microphone was found. Plug one in, then try again.",
+            "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again.",
+            "connectorOff": "This agent is off. Switch it on to test it by microphone.",
+            "startFailed": "The test couldn't start. Try again in a moment."
+          }
+        }
       }
     },
     "testResult": {

@@ -7,6 +7,7 @@ import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { resolveDoor } from "@/lib/door";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 // Account display preferences. Tenant-editable; an admin with ?asUserId=
 // reads/writes that tenant's values (same scope rule as the other dashboard
@@ -38,6 +39,9 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const s = await scope(req);
   if ("error" in s) return s.error;
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(s.userId, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
   const parsed = parseAccountBody(await req.json().catch(() => null));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const [u] = await db

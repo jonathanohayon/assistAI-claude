@@ -2,7 +2,7 @@
 // catalogue row additive key + the admin write gate cases (omitted =
 // unchanged), the entitlement table (trial 1, paid 5, clamp, orders_closed),
 // the legacy card derivation, the row view (no secret), the page assembly,
-// the number-exclusivity rule, and source guards (client-safe types, no
+// and source guards (client-safe types, no
 // secret selected, no call path reads connectors yet). C1b: the
 // extra-connector price key (parser, absent = identical bytes, admin gate
 // cases), canAdd.price per case, the deletable rule. Mock data only.
@@ -26,7 +26,6 @@ import {
   nextConnectorPrice,
   parseConnectorExtraMonthly,
 } from "../../lib/connectors/price";
-import { numberConflict } from "../../lib/connectors/number-exclusivity";
 import { connectorsPageView } from "../../lib/connectors/page";
 import { defaultProductCatalogue } from "../../lib/product-catalogue";
 import { catalogueRowWrite, parseCatalogueRow, serializeCatalogueRow, type CatalogueRow } from "../../lib/product-catalogue-row";
@@ -354,12 +353,6 @@ const aTable: Array<[string, ReturnType<typeof ent>, boolean]> = [
 for (const [label, input, want] of aTable) assert.equal(connectProductActive(input, false, true), want, label);
 console.log(`ok: deletable (${dTable.length} rule rows, ${aTable.length} product-active rows)`);
 
-// ── Number exclusivity (pure rule; hooked in B4/B5) ─────────────────────
-assert.equal(numberConflict({ e164: "+15550000103", connectorNumbers: [], tamaravoxNumbers: [] }), null);
-assert.equal(numberConflict({ e164: "+1 555 000 0103", connectorNumbers: ["+15550000103"], tamaravoxNumbers: [] }), "connector_number");
-assert.equal(numberConflict({ e164: "+15550000103", connectorNumbers: [], tamaravoxNumbers: ["+1-555-000-0103"] }), "tamaravox_number");
-console.log("ok: number exclusivity");
-
 // ── Source guards ───────────────────────────────────────────────────────
 const typesSrc = src("lib/connectors/types.ts");
 assert.doesNotMatch(typesSrc, /^\s*import\s/m, "lib/connectors/types.ts has zero imports (client-safe)");
@@ -401,10 +394,16 @@ const allowed = new Set([
   "lib/connectors/pinned-engines.ts",
   // The language-fallback admin alert names the connector (name only, never served).
   "lib/connectors/alert-name.ts",
+  // M4: the vox microphone test finds the account's own live connector (id, mode, enabled, voice_config only).
+  "lib/live-test/voice-test-deps.ts",
 ]);
+assert.doesNotMatch(src("lib/live-test/voice-test-deps.ts"), /connectors\.(secret|url|name|phoneNumberId)\b|\.select\(\)/, "the microphone test: id, mode, enabled and voice only");
 assert.doesNotMatch(src("lib/connectors/pinned-engines.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the pinned engines: id and voice only");
 assert.doesNotMatch(src("lib/connectors/alert-name.ts"), /connectors\.(secret|url|voiceConfig|mode|phoneNumberId)\b|\.select\(\)/, "the alert label: the name only");
 assert.doesNotMatch(src("lib/connectors/voice-choice.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.from\(connectors\)[^;]*\.select\(\)/, "the voice choice reads a connector's voice only");
+// The « Voix et style » save: reads through voice-choice.ts, writes voice_config only (raw SQL, no table import).
+assert.doesNotMatch(src("lib/voice/connector-voice-deps.ts"), /\b(secret|url|name|mode|phone_number_id|enabled)\s*=/, "the voice save writes voice_config (and updated_at) only");
+assert.match(src("lib/voice/connector-voice-deps.ts"), /UPDATE connectors SET voice_config = \$\{[^}]+\}::jsonb, updated_at = now\(\)\n/, "the voice save's one write");
 assert.doesNotMatch(src("lib/connectors/voice-engine-switch.ts"), /connectors\.(secret|url|name|mode|phoneNumberId)\b|\.select\(\)/, "the engine switch reads a connector's id and voice only");
 assert.doesNotMatch(src("lib/connectors/number-claims.ts"), /connectors\.(secret|url|name|voiceConfig|mode|id)\b/, "the claims read a connector's number and deleted_at only");
 assert.doesNotMatch(src("lib/connectors/route-load.ts"), /\.select\(\)/, "the call-path reader: explicit picks only");

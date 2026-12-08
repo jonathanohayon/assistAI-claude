@@ -11,6 +11,7 @@ import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../../guard";
+import { withVoxAlternates } from "../../indexed-metadata";
 import { voxPublicPageMetadata } from "../../page-metadata";
 import { formatSeconds } from "../help-contract";
 
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
   // A PUBLIC page (Task G): SITE_INDEXABLE decides.
-  return voxPublicPageMetadata(t("start.meta.title"), t("start.meta.description"));
+  return withVoxAlternates(voxPublicPageMetadata("start", t("start.meta.title"), t("start.meta.description")), "start", locale);
 }
 
 export default async function VoxStartPage({ params }: { params: Promise<{ locale: string }> }) {

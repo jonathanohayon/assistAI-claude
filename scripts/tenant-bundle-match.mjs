@@ -65,6 +65,16 @@ export const INSTRUCTION_MARKERS = [
   "very first sentence must be in",
   "ne le tutoie jamais",
 ];
+// Admin-only markers (the style switch, lib/voice/style-opened.ts +
+// app/admin/voice-style-opened-form.tsx): its setting / event / route names
+// and the admin form's copy, where the last flip shows the admin's e-mail.
+// Only /admin may load them. ASCII-only, matched case-insensitively, anywhere.
+export const ADMIN_ONLY_MARKERS = [
+  "voice_style_opened",
+  "voice-style-opened",
+  "ouvert aux clients",
+  "Dernier changement",
+];
 // Supplier names that are the start of an ordinary word get a guard:
 // recharts ships "cartesian" in every chart chunk.
 export const SUPPLIER_GUARDS = { cartesia: "(?!n)" };
@@ -75,7 +85,7 @@ export const MODEL_IDS = ["gpt-[0-9a-z]"];
 // markers match anywhere.
 const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const PATTERN = new RegExp(
-  `${INSTRUCTION_MARKERS.map(escapeRe).join("|")}|${supplierAlternatives.join("|")}|\\b(?:${MODEL_IDS.join("|")})|\\b(?:${TOOL_NAMES.join("|")})\\b`,
+  `${[...INSTRUCTION_MARKERS, ...ADMIN_ONLY_MARKERS].map(escapeRe).join("|")}|${supplierAlternatives.join("|")}|\\b(?:${MODEL_IDS.join("|")})|\\b(?:${TOOL_NAMES.join("|")})\\b`,
   "gi",
 );
 

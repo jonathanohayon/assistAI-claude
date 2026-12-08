@@ -20,6 +20,7 @@ import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { patchPresetGateInput, presetGateRefusal } from "@/lib/campaigns/preset-gate";
 import { outboundBookingActive } from "@/lib/campaigns/preset-gate-load";
 import { campaignCallPublicColumns, campaignDetailCalls } from "@/lib/campaigns/campaign-call-row";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -111,6 +112,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(r.userId, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
   if (planGate) return planGate;
@@ -201,6 +205,9 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
     return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(r.userId, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
   if (planGate) return planGate;

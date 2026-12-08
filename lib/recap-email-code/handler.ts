@@ -63,6 +63,12 @@ export interface RecapEmailCodeDeps {
   senderConfigured(site: Site): boolean | Promise<boolean>;
   /** The scoped account's site (users.site). Absent = reception (today's check). */
   siteOf?(userId: string): Promise<Site>;
+  /**
+   * The site guard (lib/api/site-guard.ts) for the scoped account: a refusal
+   * to answer as is (404), or null. Called right after the scope is resolved,
+   * before anything else. Absent = no site check (today's behaviour).
+   */
+  siteRefusal?(userId: string): Promise<Response | null>;
   loadContact(userId: string, kind: ContactKind): Promise<ContactForCode | null>;
   /** Counts the send (account + global, then the address), BEFORE sending. */
   claim(userId: string, valueKey: string): Promise<CodeClaim>;
@@ -83,16 +89,18 @@ const fail = (error: RecapEmailCodeError, status: number, scope?: RecapEmailCode
     headers: retryAfterSec ? { "Retry-After": String(retryAfterSec) } : undefined,
   });
 
-type Target = { userId: string } | { response: NextResponse };
+type Target = { userId: string } | { response: Response };
 async function target(req: NextRequest, deps: RecapEmailCodeDeps): Promise<Target> {
   const t = await deps.resolveTarget(req);
   if ("unauthorized" in t) return { response: fail("unauthorized", 401) };
   if ("unverified" in t) return { response: unverifiedRefusal() };
   if ("forbidden" in t) return { response: fail("forbidden", 403) };
+  const siteRefusal = deps.siteRefusal ? await deps.siteRefusal(t.userId) : null;
+  if (siteRefusal) return { response: siteRefusal };
   return { userId: t.userId };
 }
 
-export async function handleSendRecapEmailCode(req: NextRequest, deps: RecapEmailCodeDeps): Promise<NextResponse> {
+export async function handleSendRecapEmailCode(req: NextRequest, deps: RecapEmailCodeDeps): Promise<Response> {
   const t = await target(req, deps);
   if ("response" in t) return t.response;
   const userId = t.userId;
@@ -161,7 +169,7 @@ export async function handleSendRecapEmailCode(req: NextRequest, deps: RecapEmai
   return NextResponse.json({ ok: true, expiresInSec: CODE_TTL_MS / 1000 });
 }
 
-export async function handleConfirmRecapEmailCode(req: NextRequest, deps: RecapEmailCodeDeps): Promise<NextResponse> {
+export async function handleConfirmRecapEmailCode(req: NextRequest, deps: RecapEmailCodeDeps): Promise<Response> {
   const t = await target(req, deps);
   if ("response" in t) return t.response;
   const userId = t.userId;

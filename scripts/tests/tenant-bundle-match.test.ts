@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 import { anonymousDemoInstructions } from "../../lib/demo-instructions";
 import { REALTIME_INSTRUCTIONS } from "../../lib/realtime";
-import { hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun } from "../tenant-bundle-match.mjs";
+import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun } from "../tenant-bundle-match.mjs";
 
 const found = (text: string) => [...(hits(text) as Map<string, string[]>).keys()];
 
@@ -42,6 +42,14 @@ for (const m of INSTRUCTION_MARKERS as string[]) {
   assert.ok(prompts.some((p) => p.toLowerCase().includes(m.toLowerCase())), `marker not in any prompt: ${m}`);
 }
 for (const p of prompts) assert.ok(found(p).filter((k) => k.includes(" ")).length >= 2, "demo prompt caught by markers");
+// The style switch is admin-only: its names and the admin form's copy (the
+// last flip shows the admin's e-mail) are caught in a tenant chunk.
+assert.deepEqual(found('fetch("/api/admin/voice-style-opened",{method:"PUT"})'), ["voice-style-opened"]);
+assert.deepEqual(found('event:"voice_style_opened_changed"'), ["voice_style_opened"]);
+assert.deepEqual(found('k="voice_style_opened_v1"'), ["voice_style_opened"]);
+assert.deepEqual(found('"Dernier changement : ","ouvert aux clients"'), ["dernier changement", "ouvert aux clients"]);
+assert.deepEqual(found("Votre voix · chaleur et expressivité"), [], "tenant style copy is not the admin form");
+assert.equal((ADMIN_ONLY_MARKERS as string[]).length, 4);
 // Marketing copy about the product is not instruction text.
 assert.deepEqual(found("Tamara accueille vos clients, chaleureuse et concise, 24h/24"), []);
 // Plain words in copy are fine.

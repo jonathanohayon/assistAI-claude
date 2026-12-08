@@ -16,14 +16,13 @@
 // The caller (lib/connectors/route-load.ts) also gates everything on the
 // CLIENT_AGENT site switch: switch off for the account = "legacy", no lookup.
 //
-// Vox exclusivity: a number is never both a connector number and a tamaravox
-// number (refused at creation by B4 / B5, lib/connectors/number-exclusivity.ts).
-// Even if it were, the worker gives a tamaravox config (voxAgentId) precedence
-// over the served clientAgent (worker src/brain-mode.ts), so nothing here has
-// to arbitrate it.
+// A tamaravox config (voxAgentId) on the same number: the worker gives it
+// precedence over the served clientAgent (worker src/brain-mode.ts), so
+// nothing here has to arbitrate it.
 
 import { CLIENT_AGENT_MODES, type ClientAgentMode, type ClientAgentStored } from "../tools/contract";
-import { parseVoice, type Voice } from "../voice/contract";
+import type { Voice } from "../voice/contract";
+import { readStoredVoice, storedVoiceRow, type VoiceV2 } from "../voice/read";
 import type { RealtimeProvider } from "../realtime-provider";
 import { connectorVoiceForCall } from "./voice-engine";
 
@@ -83,7 +82,12 @@ export function routeForCall(args: {
 }
 
 /** What a connector row serves: its agent (as the Tools contract stores it) and its voice. */
-export type ConnectorServing = { clientAgent: ClientAgentStored; voice: Voice | null };
+/**
+ * `voice` is the v1 view every step of the call path uses; `voiceV2` the same
+ * stored voice read as v2 (its style and language, applied by
+ * lib/voice/engine.ts toEngineSettings). Absent / null = no stored voice.
+ */
+export type ConnectorServing = { clientAgent: ClientAgentStored; voice: Voice | null; voiceV2?: VoiceV2 | null };
 
 /**
  * The matched row → what it serves. THROWS on a row it can't trust (bad mode,
@@ -95,14 +99,17 @@ export function connectorServing(row: ConnectorRouteRow): ConnectorServing {
   if (typeof row.url !== "string") throw new Error("connector row: bad url");
   if (row.secret !== null && typeof row.secret !== "string") throw new Error("connector row: bad secret");
   let voice: Voice | null = null;
+  let voiceV2: VoiceV2 | null = null;
   if (row.voiceConfig !== null && row.voiceConfig !== undefined) {
-    const v = parseVoice(row.voiceConfig);
-    if (!v.ok) throw new Error("connector row: bad voice_config");
-    voice = v.value;
+    const v = readStoredVoice(row.voiceConfig, "connector_route", storedVoiceRow("connector", row));
+    if (!v.v1) throw new Error("connector row: bad voice_config");
+    voice = v.v1;
+    voiceV2 = v.v2;
   }
   return {
     clientAgent: { enabled: true, url: row.url, mode: row.mode as ClientAgentMode, secret: row.secret },
     voice,
+    ...(voiceV2 ? { voiceV2 } : {}),
   };
 }
 

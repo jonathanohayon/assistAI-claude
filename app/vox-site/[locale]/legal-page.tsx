@@ -146,15 +146,11 @@ export function voxLegalMetadata(page: VoxLegalPage, locale: VoxLocale, content:
   const t = voxT(locale);
   const title = t(`legal.pages.${page}.title`);
   const description = t(`legal.pages.${page}.description`);
-  return voxLegalText(content, page, locale) ? voxPublicPageMetadata(title, description, env) : voxPageMetadata(title, description);
+  return voxLegalText(content, page, locale) ? voxPublicPageMetadata(page, title, description, env) : voxPageMetadata(title, description);
 }
 
-export function legalMetadata(page: VoxLegalPage) {
-  return async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-    const locale = await requireVox((await params).locale);
-    return voxLegalMetadata(page, locale);
-  };
-}
+// The legal pages' generateMetadata (with the canonical + alternates):
+// ./indexed-metadata.ts legalMetadata.
 
 /**
  * A legal page's route. The terms read the SAME price source as /tarifs

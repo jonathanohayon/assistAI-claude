@@ -6,6 +6,7 @@ import { loadConnectorsPage } from "@/lib/connectors/page";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { parseConnectorCreate } from "@/lib/connectors/validate";
 import { createConnector } from "@/lib/connectors/write";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +34,16 @@ export async function GET(req: NextRequest) {
 //   phoneNumberId absent / null → a numberless connector (it counts toward
 //   the limits); its number is attached later by POST …/numbers/claim.
 //   → 201 { connector, generatedSecret (ONCE), legacyConvertedId?, page }.
-// Refusals: lib/connectors/write.ts createConnector (codes in the PR / below).
+// Refusals: lib/connectors/write.ts createConnector (codes in the PR / below);
+//   a voiceConfig.voiceId the call can't speak live (not one of the picker's
+//   options: lib/voice/catalogue.ts voiceSpeakableLive) → 400
+//   { error: "invalid_voice_config", fields: ["voiceId: not speakable live"] }, admins too.
 export async function POST(req: NextRequest) {
   const gate = await connectorsWriteGate(req);
   if (!gate.ok) return gate.response;
+  // Site guard (lib/api/site-guard.ts, reception + vox only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(gate.actor.userId, ["reception", "vox"]);
+  if (siteRefusal) return siteRefusal;
   const parsed = parseConnectorCreate(await jsonBody(req));
   if (!parsed.ok) return NextResponse.json({ error: parsed.error, fields: parsed.fields }, { status: 400 });
   return respond(await createConnector(gate.actor, parsed.value));

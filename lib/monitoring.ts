@@ -8,6 +8,7 @@ import { countEnabledLegacyBrains } from "@/lib/agent-brain";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { reportLogFailures } from "@/lib/log-failure-monitor";
+import { realCallCountSql } from "@/lib/calls/is-test";
 import { calls, events } from "@/lib/db/schema";
 import { checkMigrationsApplied } from "@/lib/migration-monitor";
 import {
@@ -16,6 +17,7 @@ import {
   heartbeatProblem,
 } from "@/lib/monitoring-rules";
 import { deliverPendingRecoveries } from "@/lib/provider-refused-alert";
+import { deliverStyleOpenedPendingRecovery } from "@/lib/voice/style-opened";
 import { getSetting, setSetting } from "@/lib/settings";
 import { checkTrialEmailKey } from "@/lib/trial-history";
 
@@ -45,7 +47,10 @@ export type MonitorTickDeps = {
 const defaultTickDeps: MonitorTickDeps = {
   readHeartbeat,
   alert: alertAdmins,
-  deliverRecoveries: (now, alert) => deliverPendingRecoveries(now, { alert }),
+  // Both deferred « OK again » kinds: the provider ones and the style switch's
+  // « readable again » (lib/voice/style-opened.ts). Each never throws.
+  deliverRecoveries: async (now, alert) =>
+    (await deliverPendingRecoveries(now, { alert })) + (await deliverStyleOpenedPendingRecovery(now, { alert })),
 };
 
 /**
@@ -103,16 +108,26 @@ async function synthetic(): Promise<{ config: number | "error"; greeting: number
   return { config: await get("/api/agent/config"), greeting: await get("/api/agent/greeting-audio") };
 }
 
-/** Daily: synthetic check of the call path + digest to the founder. */
-export async function runDailyDigest(now = Date.now()) {
-  const since = new Date(now - 24 * HOUR);
+/**
+ * The founder digest's call figures since `since`: `n` counts the real calls
+ * only (a test session is never a call), `secs` sums every row's seconds,
+ * test sessions included (lib/calls/is-test.ts). One statement.
+ */
+export async function digestCallFigures(since: Date): Promise<{ n: number; secs: number } | undefined> {
   const [c] = await db
     .select({
-      n: sql<number>`count(*)::int`,
+      n: realCallCountSql(),
       secs: sql<number>`coalesce(sum(${calls.durationSeconds}),0)::int`,
     })
     .from(calls)
     .where(gte(calls.createdAt, since));
+  return c;
+}
+
+/** Daily: synthetic check of the call path + digest to the founder. */
+export async function runDailyDigest(now = Date.now()) {
+  const since = new Date(now - 24 * HOUR);
+  const c = await digestCallFigures(since);
   const [b] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(events)

@@ -11,10 +11,15 @@ import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { voxTrialReused } from "@/components/vox/trial-reused";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
-import { voxVoiceChoiceView } from "@/components/vox/voices";
+import { VoiceStyleBlock } from "@/components/vox/VoiceStyleBlock";
+import { VoiceStyleWithMic } from "@/components/vox/VoiceStyleWithMic";
+import { voxVoiceChoiceView, type VoxVoiceChoice } from "@/components/vox/voices";
+import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
+import { toBrowserView, type ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
+import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
@@ -114,17 +119,60 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
   );
 }
 
+/**
+ * « Écouter »'s sample map for the block (SERVER ONLY): per call language of
+ * the view, that language's offered voices on the engine a call in it is
+ * served on; plus, as before, the server voiceChoice's voices on the current
+ * engine. Merged voiceId → language → url. A failed read → none (no button).
+ */
+export async function voiceSamplesForView(
+  view: ConnectorVoiceView,
+  voiceChoice: VoxVoiceChoice | null,
+  isAdmin: boolean,
+  load: NonNullable<VoxAccountDeps["loadVoiceSamples"]>,
+): Promise<VoiceSampleUrls> {
+  const reads: Promise<VoiceSampleUrls>[] = [];
+  if (voiceChoice) reads.push(load(view.engine, voiceChoice.options.map((o) => o.id), view.display.languages.map((l) => l.code), isAdmin));
+  for (const [lang, entry] of Object.entries(view.byLanguage ?? {})) {
+    const served = view.served?.[lang as keyof NonNullable<ConnectorVoiceView["served"]>];
+    if (entry && served) reads.push(load(served.engine, entry.voices.map((v) => v.id), [lang], isAdmin));
+  }
+  const out: VoiceSampleUrls = {};
+  for (const r of await Promise.all(reads.map((p) => p.catch(() => ({}) as VoiceSampleUrls)))) {
+    for (const [id, urls] of Object.entries(r)) out[id] = { ...out[id], ...urls };
+  }
+  return out;
+}
+
 export async function renderAgentPage(locale: string, id: string, deps: VoxAccountDeps) {
   const l = await requireVox(locale);
   const t = voxT(l);
-  const { view, access, userId, timeZone } = await loadVoxAccount(l, deps);
+  const { view, access, userId, timeZone, isAdmin } = await loadVoxAccount(l, deps);
   const agent = view.agents.find((a) => a.id === id);
   if (!agent) notFound();
   // B7 + #483, read on the server: the saved address and this agent's voice choice.
-  const [detail, choice] = await Promise.all([
+  // « Voix et style »: the connector's voice view (a real connector only; a legacy card has none).
+  const viewer = isAdmin ? "admin" : "tenant";
+  const [detail, choice, voiceView] = await Promise.all([
     deps.loadDetail ? deps.loadDetail(userId, agent.id) : null,
     deps.loadVoiceChoice ? deps.loadVoiceChoice(userId, agent.derived ? null : agent.id) : null,
+    deps.loadVoiceView && !agent.derived ? deps.loadVoiceView(userId, agent.id, viewer).catch(() => null) : null,
   ]);
+  const voiceChoice = voxVoiceChoiceView(choice);
+  // The block owns the voice when it shows (one voice picker per page); otherwise the editor keeps its row.
+  const block = voiceView && voiceView.profile ? voiceView : null;
+  // « Écouter »: the listed voices' samples, per offered call language, on the engine a call in THAT language
+  // is served on (#598: view.byLanguage[lang].voices on view.served[lang]); URLs only. The full view
+  // (engines, models) stays HERE: the block receives toBrowserView(view) only.
+  const samples = block && deps.loadVoiceSamples ? await voiceSamplesForView(block, voiceChoice, isAdmin, deps.loadVoiceSamples) : {};
+  const canWrite = access.write && !(agent.derived && !agent.enabled);
+  // « Tester au micro » (the mic route, POST /api/vox/mic-session): ONLY behind the server switch
+  // VOX_MIC_TEST=on (the route's own reader: ONE source), for the tenant's own session that may write (the route serves the session's own
+  // connectors; an admin viewing a tenant has no mic route). Switch unset → the plain block, as before.
+  const mic = block && voxMicTestEnabled(deps.env) && !isAdmin && canWrite;
+  const blockProps = block
+    ? { connectorId: agent.id, target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const), view: toBrowserView(block), voiceChoice, samples, write: canWrite }
+    : null;
   return (
     <>
       <div className="vx-wrap vx-account__back">
@@ -140,7 +188,8 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastCallText={agent.lastCallAt ? voxDate(agent.lastCallAt, l, timeZone) : null}
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
-          voiceChoice={voxVoiceChoiceView(choice)}
+          voiceChoice={block ? null : voiceChoice}
+          voiceStyle={blockProps ? mic ? <VoiceStyleWithMic {...blockProps} mode={agent.mode} /> : <VoiceStyleBlock {...blockProps} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}
         {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}

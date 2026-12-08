@@ -6,6 +6,7 @@
 import { and, desc, eq, gte, lte } from "drizzle-orm";
 
 import { type CallSubject, deriveSubject } from "@/lib/call-subject";
+import { realCallOnly } from "@/lib/calls/is-test";
 import { db } from "@/lib/db";
 import {
   agentConfigs,
@@ -65,7 +66,8 @@ export async function queryTranscripts(
   const items: TranscriptItem[] = [];
 
   if (opts.direction !== "outbound") {
-    const conds = [eq(calls.userId, userId)];
+    // Real calls only: a test session has no transcript and is not a call.
+    const conds = [eq(calls.userId, userId), realCallOnly()];
     if (opts.from) conds.push(gte(calls.createdAt, opts.from));
     if (opts.to) conds.push(lte(calls.createdAt, opts.to));
     const rows = await db

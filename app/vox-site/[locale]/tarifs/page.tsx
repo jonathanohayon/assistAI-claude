@@ -7,6 +7,7 @@ import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../guard";
+import { withVoxAlternates } from "../indexed-metadata";
 import { voxPublicPageMetadata } from "../page-metadata";
 import { loadVoxPricing, voxOrdersOn } from "../pricing-source";
 
@@ -17,7 +18,7 @@ import { loadVoxPricing, voxOrdersOn } from "../pricing-source";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPublicPageMetadata(t("pages.pricing.title"), t("pages.pricing.description"));
+  return withVoxAlternates(voxPublicPageMetadata("pricing", t("pages.pricing.title"), t("pages.pricing.description")), "pricing", locale);
 }
 
 export default async function VoxPricingPage({ params }: { params: Promise<{ locale: string }> }) {

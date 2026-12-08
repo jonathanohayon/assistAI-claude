@@ -20,14 +20,24 @@ import { useDeveloperMode } from "@/components/bricks/use-developer-mode";
  * developer mode is on (admins always see it, same rule as every brick).
  * Off means the card is not in the DOM and the status is never fetched.
  */
-export function AgentUrlCard({ isAdmin }: { isAdmin: boolean }) {
+export function AgentUrlCard({ isAdmin, site }: { isAdmin: boolean; site?: string | null }) {
   const dev = useDeveloperMode();
-  return <AgentUrlCardGate isAdmin={isAdmin} developerMode={dev.on} />;
+  return <AgentUrlCardGate isAdmin={isAdmin} developerMode={dev.on} site={site} />;
+}
+
+/**
+ * Whether the card exists for an account of this users.site: never for a
+ * leads account (its POST / DELETE answer 404, lib/api/site-route-table.ts:
+ * a leads account has no inbound agent to expose).
+ */
+export function agentUrlCardForSite(site: string | null | undefined): boolean {
+  return site !== "leads";
 }
 
 /** The gate itself, without the store (rendered as-is by the tests). */
-export function AgentUrlCardGate({ isAdmin, developerMode }: { isAdmin: boolean; developerMode: boolean }) {
+export function AgentUrlCardGate({ isAdmin, developerMode, site }: { isAdmin: boolean; developerMode: boolean; site?: string | null }) {
   const t = useTranslations("AgentUrl");
+  if (!agentUrlCardForSite(site)) return null;
   if (!showLevel3({ isAdmin, developerMode })) return null;
   return (
     <section

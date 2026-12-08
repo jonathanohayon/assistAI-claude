@@ -1,6 +1,7 @@
 // The public agent URL card ("API : utiliser l'agent Tamara depuis votre
 // propre téléphonie") on /dashboard/settings is level-3
 // content: rendered only in developer mode, admins always (showLevel3).
+// Never for a leads account (its routes answer 404), reception and vox keep it.
 // Renders the REAL gate to static HTML in fr/en/he. Mock data only.
 // Run with:  npx tsx scripts/tests/agent-url-dev-mode.test.ts
 
@@ -12,7 +13,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AgentUrlCardGate } from "../../app/[locale]/dashboard/settings/agent-url-section";
+import { AgentUrlCardGate, agentUrlCardForSite } from "../../app/[locale]/dashboard/settings/agent-url-section";
 import { showLevel3 } from "../../components/bricks/level3";
 import { showLevel3 as voiceShowLevel3 } from "../../components/bricks/voice/voice-ui";
 
@@ -24,12 +25,12 @@ const messages = (l: string) => JSON.parse(read(`messages/${l}.json`));
 const LOCALES = ["fr", "en", "he"] as const;
 const esc = (s: string) => s.replace(/'/g, "&#x27;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const render = (locale: string, isAdmin: boolean, developerMode: boolean) =>
+const render = (locale: string, isAdmin: boolean, developerMode: boolean, site?: string | null) =>
   renderToStaticMarkup(
     createElement(
       NextIntlClientProvider,
       { locale, messages: messages(locale), timeZone: "UTC" } as ProviderProps,
-      createElement(AgentUrlCardGate, { isAdmin, developerMode }),
+      createElement(AgentUrlCardGate, { isAdmin, developerMode, site }),
     ),
   );
 
@@ -74,7 +75,7 @@ for (const l of LOCALES) {
   }
   // The settings page renders the gated card (same isAdmin as the API key), never the bare section.
   assert.match(page, /import \{ AgentUrlCard \} from "\.\/agent-url-section";/);
-  assert.match(page, /<ApiKeyCard isAdmin=\{isAdmin\} \/>[\s\S]*?<AgentUrlCard isAdmin=\{isAdmin\} \/>/, "next to the API key, the level-3 group");
+  assert.match(page, /<ApiKeyCard isAdmin=\{isAdmin\} \/>[\s\S]*?<AgentUrlCard isAdmin=\{isAdmin\} site=\{me\.site\} \/>/, "next to the API key, the level-3 group");
   assert.match(page, /const isAdmin = me\.role === "admin";/);
   assert.doesNotMatch(page, /<AgentUrlSection/);
   // Its anchor, for any link to it.
@@ -100,5 +101,22 @@ for (const l of LOCALES) {
   for (const k of keys.filter((k) => k !== "urlPlaceholder"))
     assert.match(messages("he").AgentUrl[k], /[֐-׿]/, `he.${k}: Hebrew`);
 }
+
+// The site: a leads account never gets the card (its POST / DELETE answer
+// 404, lib/api/site-route-table.ts), even in developer mode; reception, vox
+// and a missing site keep it.
+for (const l of LOCALES) {
+  const title = esc(messages(l).AgentUrl.title);
+  for (const [isAdmin, dev] of [[false, true], [true, false], [true, true], [false, false]] as const) {
+    assert.equal(render(l, isAdmin, dev, "leads"), "", `${l} leads admin=${isAdmin} dev=${dev}: no card`);
+  }
+  for (const site of ["reception", "vox", null, undefined]) {
+    assert.ok(render(l, false, true, site).includes(title), `${l} ${String(site)} dev on: the card`);
+    assert.equal(render(l, false, false, site), "", `${l} ${String(site)} dev off: nothing (level 3)`);
+  }
+}
+assert.deepEqual(["reception", "vox", "leads", null].map(agentUrlCardForSite), [true, true, false, true]);
+// The settings page hands the account's own site to the card.
+assert.match(read("app/[locale]/dashboard/settings/page.tsx"), /<AgentUrlCard isAdmin=\{isAdmin\} site=\{me\.site\} \/>/, "settings page passes me.site");
 
 console.log("agent-url-dev-mode: ok");

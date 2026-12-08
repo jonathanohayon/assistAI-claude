@@ -13,7 +13,7 @@
 // A save that doesn't choose a voice changes nothing here (byte-identical).
 
 import type { RealtimeProvider } from "@/lib/realtime-provider";
-import { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice } from "@/lib/voice/catalogue";
+import { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice, voiceSpeakableLive } from "@/lib/voice/catalogue";
 import type { Voice } from "@/lib/voice/contract";
 import { VOICE_GENDER, VOICE_ORDER, type VoiceGender } from "@/lib/voice/public";
 
@@ -106,7 +106,7 @@ export function tenantVoiceChoice(voice: Voice, engine: RealtimeProvider, sample
   return {
     current: catalogueIdFor(engine, effectiveEngineVoiceName(voice, engine)),
     options: engineVoices(engine)
-      .filter((v) => v.available)
+      .filter((v) => voiceSpeakableLive(v.id, engine))
       .map((v) => {
         const url = sample(v);
         return { id: v.id, number: voiceNumber(v), gender: v.gender, recommended: v.recommendedRank !== null, ...(url ? { sampleUrl: url } : {}) };

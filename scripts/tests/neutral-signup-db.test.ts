@@ -9,7 +9,8 @@
 //      no alert at sign-up; no row and no code for an existing address; a
 //      legacy row's password is wiped;
 //   2. the owner notice at most once per address per day (HMAC key);
-//   3. timing: a new and an existing address answer in the same class;
+//   3. timing: a new and an existing address do the same work before the
+//      answer (dep calls traced, no lookup on the response path);
 //   4. the whole flow: sign-up → code → abandon → sign-up again (immediately,
 //      after the TTL) → a fresh code (the old one void) → verify → setup (no
 //      cookie, still unverified) → set-password → verified + password +
@@ -202,28 +203,51 @@ async function main() {
   console.log("ok 2. owner notice at most once per address per day (HMAC-keyed ledger)");
 
   // ── 3. Timing: the answer comes before the lookup ───────────────────────
+  // Compares the WORK on the response path, not milliseconds (a wall-clock
+  // window flaked under machine load). Every dep is wrapped by a recorder;
+  // defer records the task and does not run it (production: after()). The
+  // property: a new and an existing address make the SAME dep calls before
+  // the answer, and none of them touches the address (no findUser /
+  // provision / createCode / send / sendOwnerNotice) — so the response time
+  // cannot depend on whether the address exists.
   {
-    // Measured with the deferral in force (production: after()).
-    const deferred = { ...signupD, defer: () => true };
-    const time = async (email: () => string) => {
-      const ts: number[] = [];
-      for (let i = 0; i < 7; i++) {
-        await resetLimits();
-        const t0 = performance.now();
-        await signupWithEmail({ email: email(), locale: "fr", ip: nextIp() }, deferred);
-        ts.push(performance.now() - t0);
-      }
-      return ts.sort((a, b) => a - b)[3];
+    const ADDRESS_WORK = ["findUser", "provision", "createCode", "send", "sendOwnerNotice", "wipeUnverifiedPassword"];
+    const traced = () => {
+      const calls: string[] = [];
+      const tasks: Array<() => Promise<void>> = [];
+      const d = Object.fromEntries(
+        Object.entries(signupD).map(([k, v]) => [k, typeof v === "function" ? (...a: unknown[]) => (calls.push(k), (v as (...x: unknown[]) => unknown)(...a)) : v]),
+      ) as typeof signupD;
+      d.defer = (task) => (calls.push("defer"), tasks.push(task), true);
+      return { calls, tasks, d };
+    };
+    const responsePath = async (email: string) => {
+      await resetLimits();
+      const t = traced();
+      const out = await signupWithEmail({ email, locale: "fr", ip: nextIp() }, t.d);
+      assert.deepEqual(out, { ok: true, next: "check_inbox", email }, email);
+      return t;
     };
     let n = 0;
-    await time(() => `warm-${n++}@example.com`);
-    const tNew = await time(() => `timing-new-${n++}@example.com`);
-    const tExisting = await time(() => "verified@example.com");
-    console.log(`   median ms: new ${tNew.toFixed(1)}, existing ${tExisting.toFixed(1)}`);
-    assert.ok(Math.abs(tNew - tExisting) < 15, "the same work before the answer");
+    const traces = new Set<string>();
+    for (let i = 0; i < 3; i++) {
+      for (const email of [`timing-new-${n++}@example.com`, "verified@example.com", "google@example.com", "pending@example.com"]) {
+        const t = await responsePath(email);
+        assert.deepEqual(t.calls, ["consume", "site", "defer"], `${email}: the response path is the limiter, the site, the deferral`);
+        assert.ok(!t.calls.some((c) => ADDRESS_WORK.includes(c)), `${email}: no address work before the answer`);
+        assert.equal(t.tasks.length, 1, `${email}: one deferred task`);
+        traces.add(JSON.stringify(t.calls));
+      }
+    }
+    assert.equal(traces.size, 1, `the same work before the answer: ${[...traces].join(" | ")}`);
     assert.equal(await userOf("timing-new-1@example.com"), undefined, "nothing was looked up or created on the response path");
+    // The address work exists: it is the deferred task (run here, it looks the address up and provisions).
+    const later = await responsePath("timing-deferred@example.com");
+    await later.tasks[0]();
+    assert.deepEqual(later.calls.slice(3, 5), ["findUser", "provision"], "the lookup and the branch run in the deferred task");
+    assert.ok(await userOf("timing-deferred@example.com"), "the deferred task created the account");
   }
-  console.log("ok 3. a new and an existing address answer in the same timing class (no lookup on the response path)");
+  console.log("ok 3. a new and an existing address do the same work before the answer (no lookup on the response path)");
 
   // ── 4. The whole flow, with an abandon ──────────────────────────────────
   {
