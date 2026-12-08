@@ -31,17 +31,19 @@
 
 import { createHash } from "node:crypto";
 
-import { CALL_LANGUAGES, VOICE_IDS, type CallLanguage, type VoiceStyleStops, type VoiceV2 } from "tamara-voice";
-import { GEMINI_VOICES, GROK_VOICES } from "tamara-voice/catalogue";
+import { applyTenantVoiceEdit, CALL_LANGUAGES, toVoiceV1, VOICE_IDS, type CallLanguage, type VoiceStyleStops, type VoiceV2 } from "tamara-voice";
+import { CALL_START_LANGUAGES, GEMINI_VOICES, GROK_VOICES, isCallStartLanguage } from "tamara-voice/catalogue";
 // OpenedStyles is exported by ui-core/voice-style only (0.4.1's "tamara-voice/ui-core" index exports the mic).
 import { callLanguages, scaleState, styleControls, type OpenedStyles, type StyleKey, type StyleViewer, type VoiceLanguageCatalogue } from "tamara-voice/ui-core/voice-style";
 
-import { accountConfig, connectorServedVoice, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
+import { accountConfig, connectorCallVoice, connectorServedVoice, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
+import { speaksOn } from "@/lib/engine-language-guard";
 import { engineLanguagesFor, type EngineLanguages } from "@/lib/engine-languages";
-import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "@/lib/realtime-provider";
-import { effectiveEngineVoiceName, voiceEngineOf } from "@/lib/voice/choice";
+import { effectiveRealtimeProvider, REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "@/lib/realtime-provider";
+import { catalogueIdFor, equivalentVoice } from "@/lib/voice/catalogue";
+import { effectiveEngineVoiceName, tenantVoiceChoice, voiceEngineOf } from "@/lib/voice/choice";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
-import type { Voice } from "@/lib/voice/contract";
+import { parseVoice, type Voice } from "@/lib/voice/contract";
 import { inboundOpenaiModel } from "@/lib/voice/inbound-call-voice";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { currentInboundVoice } from "@/lib/voice/store";
@@ -66,6 +68,33 @@ export type VoiceViewControl = {
 
 export type VoiceViewLanguage = { code: CallLanguage; isDefault: boolean };
 
+/** A voice the picker offers (VoxVoiceOption's shape without a sample: our catalogue id, never a supplier name). */
+export type LanguageVoiceOption = { id: string; number: number; gender: "f" | "m"; recommended: boolean };
+
+/**
+ * What the screen shows for ONE call language, on the engine a call in that
+ * language is SERVED on (the call's own resolution with that language: the
+ * engine override and the ENGINE × LANGUAGE fallback included).
+ */
+export type VoiceLanguageEntry = {
+  /** engineTagFor(that engine, its model): what a save of that language sends. */
+  engineTag: string;
+  /** The voices offered on that engine (tenantVoiceChoice's options: live voices only). */
+  voices: LanguageVoiceOption[];
+  /** scaleState of the STORED voice per control visible on that engine (display.controls' shape). */
+  controls: VoiceViewControl[];
+  /**
+   * Every voice id of any language's `voices` (plus the stored voice's id) →
+   * its catalogue equivalent on that engine (lib/voice/catalogue.ts
+   * equivalentVoice, the call path's mapping); itself when offered there;
+   * null = none, or not offered (not live) there.
+   */
+  equivalentOf: Record<string, string | null>;
+};
+
+/** The (engine, model) a call is served on with a given saved language. SERVER-ONLY (never sent). */
+export type ServedOnLanguage = { engine: RealtimeProvider; model: string };
+
 export type ConnectorVoiceView = {
   profile: TenantVoiceProfile | null;
   engine: RealtimeProvider | null;
@@ -73,6 +102,17 @@ export type ConnectorVoiceView = {
   model: string | null;
   ifMatch: string;
   display: { controls: VoiceViewControl[]; languages: VoiceViewLanguage[] };
+  /** One entry per display.languages code. Absent = none (an unresolved view). */
+  byLanguage?: Partial<Record<CallLanguage, VoiceLanguageEntry>>;
+  /**
+   * SERVER-ONLY (toBrowserView drops it): the (engine, model) per saved
+   * language, for the save's tag check (lib/voice/voice-edit.ts
+   * engineForEdit): the call-start languages + "auto" (no preferred
+   * language: the account's) ONLY, filtered at the source; a profile naming
+   * another language (es / ar / ru) is served as "auto" (effectiveCallLanguage),
+   * which engineForEdit maps with isCallStartLanguage.
+   */
+  served?: Partial<Record<CallLanguage | "auto", ServedOnLanguage>>;
 };
 
 export type ConnectorVoiceViewDeps = {
@@ -172,6 +212,43 @@ async function resolveEngine(cfg: ChoiceAccountRow | null, connectorId: string, 
   }
 }
 
+/**
+ * The account's voice as the base of an agent's FIRST own voice: engine
+ * "auto" and model null, so the agent keeps FOLLOWING the account's engine
+ * and model (as an agent created with a voice does). The account's voice
+ * names the account's engine and model (built from its columns), which
+ * would otherwise PIN the agent to them. Everything else as stored.
+ */
+export function followingAccount(accountVoice: unknown): unknown {
+  if (!accountVoice || typeof accountVoice !== "object" || Array.isArray(accountVoice)) return accountVoice ?? null;
+  const v = accountVoice as Record<string, unknown>;
+  const advanced = v.advanced && typeof v.advanced === "object" && !Array.isArray(v.advanced) ? { ...(v.advanced as Record<string, unknown>), model: null } : v.advanced;
+  return { ...v, engine: "auto", advanced };
+}
+
+
+/** The `served` key of a saved language: a call-start language as is, any other (or none) → "auto". */
+export function servedKey(language: unknown): CallLanguage | "auto" {
+  return isCallStartLanguage(language) ? (language as CallLanguage) : "auto";
+}
+
+/**
+ * The voice a call is served when the agent's saved voice is `base` with its
+ * preferred language set to `language` ("auto" = none): the call's own
+ * pipeline (lib/connectors/voice-choice.ts connectorCallVoice, as the
+ * connector PATCH's check), never a second resolution. null = `base` can't
+ * take that language.
+ */
+async function servedOnLanguage(cfg: ChoiceAccountRow, base: unknown, language: CallLanguage | "auto"): Promise<{ engine: RealtimeProvider; model: string; voice: Voice } | null> {
+  const cand = applyTenantVoiceEdit(base, { language: { preferred: language } });
+  if (!cand.ok) return null;
+  const v1 = parseVoice(toVoiceV1(cand.value));
+  if (!v1.ok) return null;
+  const voice = await connectorCallVoice(cfg, v1.value, cand.value, effectiveRealtimeProvider(cfg.realtimeProvider));
+  const engine = voiceEngineOf(voice);
+  return { engine, model: engineModel(engine, cfg, voice), voice };
+}
+
 export async function loadConnectorVoiceView(
   userId: string,
   connectorId: string,
@@ -203,24 +280,75 @@ export async function loadConnectorVoiceView(
   if (!resolved || !engine || !model || !cfg || !stored || !profile) return { profile, engine, model, ifMatch, display: { controls: [], languages: [] } };
 
   const opened = await deps.opened();
-  const controls: VoiceViewControl[] = [];
-  for (const c of styleControls(engine, viewer, opened)) {
-    const s = scaleState(stored, c.key);
-    if (s) controls.push({ key: c.key, inTest: c.inTest, stop: s.stop, isDefault: s.isDefault, fromPreset: s.fromPreset });
-  }
+  const controlsOn = (e: RealtimeProvider): VoiceViewControl[] => {
+    const out: VoiceViewControl[] = [];
+    for (const c of styleControls(e, viewer, opened)) {
+      const s = scaleState(stored, c.key);
+      if (s) out.push({ key: c.key, inTest: c.inTest, stop: s.stop, isDefault: s.isDefault, fromPreset: s.fromPreset });
+    }
+    return out;
+  };
+  const controls = controlsOn(engine);
 
   const table = await deps.engineLanguages();
-  const catalogue: VoiceLanguageCatalogue = {
-    engines: { [engine]: [...engineLanguagesFor(engine, model, table)] },
-    voices: deps.voiceLanguages(engine),
+  /** The call languages `voice` speaks on `e` (ui-core callLanguages over our engine × language table). */
+  const languagesOn = (e: RealtimeProvider, m: string, voice: Voice) => {
+    const catalogue: VoiceLanguageCatalogue = { engines: { [e]: [...engineLanguagesFor(e, m, table)] }, voices: deps.voiceLanguages(e) };
+    // The voice the calls speak on that engine (the worker's name: an override,
+    // the mapping or its gender default), never shown, only looked up.
+    return callLanguages(e, effectiveEngineVoiceName(voice, e), catalogue, cfg.primaryLanguage).offered;
   };
-  // The voice the calls speak on that engine (the worker's name: an override,
-  // the mapping or its gender default), never shown, only looked up.
   const spoken = effectiveEngineVoiceName(resolved.voice, engine);
-  const choice = callLanguages(engine, spoken, catalogue, cfg.primaryLanguage);
-  const languages = choice.offered.map((code) => ({ code, isDefault: code === choice.defaultLanguage }));
 
-  return { profile, engine, model, ifMatch, display: { controls, languages } };
+  // Per saved language: the engine a call in that language is SERVED on (the
+  // call's own resolution with that language, the fallback included), over the
+  // base the save edits (the agent's own voice, else the account's, following it).
+  const base = own ?? followingAccount(stored);
+  const served: Partial<Record<CallLanguage | "auto", { engine: RealtimeProvider; model: string; voice: Voice }>> = {};
+  for (const key of [...CALL_START_LANGUAGES, "auto"] as const) {
+    try {
+      const r = await servedOnLanguage(cfg, base, key);
+      if (r) served[key] = r;
+    } catch (e) {
+      console.warn(`[voice-view] language resolution failed (${e instanceof Error ? e.constructor?.name || "Error" : typeof e})`);
+    }
+  }
+  // The languages offered: every call-start language a call can be SERVED in
+  // (its served engine speaks it, and offers it for the voice), the union over
+  // the engines the fallback routes to; plus the agent's saved language when
+  // it no longer is (what its calls still start in).
+  const saved = own?.language?.preferred;
+  const offered = CALL_LANGUAGES.filter((l) => {
+    if (!isCallStartLanguage(l)) return false;
+    const s = served[l as CallLanguage];
+    if (s && speaksOn(s.engine, s.model, l, table) && languagesOn(s.engine, s.model, s.voice).includes(l)) return true;
+    return l === saved && !!s;
+  });
+  const defaultLanguage = offered.find((l) => l === cfg.primaryLanguage) ?? offered[0] ?? null;
+  const languages = offered.map((code) => ({ code, isDefault: code === defaultLanguage }));
+
+  const byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>> = {};
+  const lists = new Map<CallLanguage, { s: ServedOnLanguage; voices: LanguageVoiceOption[] }>();
+  for (const l of offered) {
+    const s = served[l]!;
+    const voices = tenantVoiceChoice(s.voice, s.engine).options.map((o) => ({ id: o.id, number: o.number, gender: o.gender, recommended: o.recommended }));
+    lists.set(l, { s, voices });
+  }
+  const storedId = catalogueIdFor(engine, spoken);
+  const keys = [...new Set([...[...lists.values()].flatMap((x) => x.voices.map((v) => v.id)), ...(storedId ? [storedId] : [])])];
+  for (const [l, { s, voices }] of lists) {
+    const live = new Set(voices.map((v) => v.id));
+    const equivalentOf: Record<string, string | null> = {};
+    for (const k of keys) {
+      const eq = equivalentVoice(k, s.engine);
+      equivalentOf[k] = eq && live.has(eq.id) ? eq.id : null;
+    }
+    byLanguage[l] = { engineTag: engineTagFor(s.engine, s.model), voices, controls: controlsOn(s.engine), equivalentOf };
+  }
+  const servedOut: Partial<Record<CallLanguage | "auto", ServedOnLanguage>> = {};
+  for (const [k, v] of Object.entries(served)) servedOut[k as CallLanguage | "auto"] = { engine: v!.engine, model: v!.model };
+
+  return { profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut };
 }
 
 // ── What the BROWSER may see ───────────────────────────────────────────────
@@ -243,6 +371,8 @@ export type BrowserVoiceView = {
   engineTag: string | null;
   ifMatch: string;
   display: ConnectorVoiceView["display"];
+  /** Per display.languages code: what the screen shows for that language (catalogue ids and opaque tags only). */
+  byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>>;
 };
 
 export function toBrowserView(view: ConnectorVoiceView): BrowserVoiceView {
@@ -254,5 +384,5 @@ export function toBrowserView(view: ConnectorVoiceView): BrowserVoiceView {
     profile = rest;
   }
   const engineTag = view.engine && view.model ? engineTagFor(view.engine, view.model) : null;
-  return { profile, engineTag, ifMatch: view.ifMatch, display: view.display };
+  return { profile, engineTag, ifMatch: view.ifMatch, display: view.display, byLanguage: view.byLanguage ?? {} };
 }

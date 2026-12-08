@@ -20,10 +20,10 @@
 
 import type { OpenedStyles } from "tamara-voice/ui-core/voice-style";
 
-import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { followingAccount } from "@/lib/voice/connector-voice-save";
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
-import { applyConnectorVoiceEdit, type ConnectorVoiceEdit } from "@/lib/voice/voice-edit";
+import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
+import { applyConnectorVoiceEdit, engineForEdit, type ConnectorVoiceEdit } from "@/lib/voice/voice-edit";
 
 /** The worker's query parameter: base64url(JSON.stringify({ connectorId?, profile })), at most 2 048 JSON bytes. */
 export const VOICE_TEST_PARAM = "voiceTest";
@@ -61,8 +61,13 @@ export type AppliedTestProfile = ConnectorVoiceEdit;
 
 /** The inputs of a test edit, injected (production: lib/live-test/voice-test-edit-deps.ts). */
 export interface TestEditDeps {
-  /** The engine the connector's calls run on (loadConnectorVoiceView), null = not resolvable. */
-  engine(userId: string, connectorId: string, opened: OpenedStyles): Promise<RealtimeProvider | null>;
+  /**
+   * The connector's « Voix et style » view (loadConnectorVoiceView): the
+   * engine its calls run on, the model, and the served engine per saved
+   * language; null = not a live connector. The test's engine is picked from
+   * it by THE save's function (voice-edit.ts engineForEdit).
+   */
+  view(userId: string, connectorId: string, opened: OpenedStyles): Promise<Pick<ConnectorVoiceView, "engine" | "model" | "served"> | null>;
   /** The account's saved voice, as the save reads it; null without agent settings. */
   accountVoice(userId: string): Promise<unknown | null>;
   /** getStyleOpened (fail-closed, never throws). */
@@ -95,8 +100,11 @@ export async function testVoiceEdit(
   const saved = read ? stored : followingAccount(await deps.accountVoice(userId));
   if (saved == null) return { ok: false, reason: "not_testable" };
   const opened = await deps.opened();
-  const engine = await deps.engine(userId, connectorId, opened);
-  if (!engine) return { ok: false, reason: "not_testable" };
-  const edit = await (deps.edit ?? applyConnectorVoiceEdit)(saved, profile, engine, "tenant", opened);
+  // The engine the NEXT call runs on once this draft is saved (the draft's
+  // language's served engine, else today's): exactly the save's choice.
+  const view = await deps.view(userId, connectorId, opened);
+  const target = view ? engineForEdit(view, profile) : null;
+  if (!target) return { ok: false, reason: "not_testable" };
+  const edit = await (deps.edit ?? applyConnectorVoiceEdit)(saved, profile, target.engine, "tenant", opened);
   return edit.ok ? { ok: true, value: edit.value } : { ok: false, reason: "invalid_profile" };
 }

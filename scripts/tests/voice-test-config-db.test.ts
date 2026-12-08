@@ -18,7 +18,10 @@
 //      tenant, getStyleOpened() = {}) on the agent; the tenant's mic edits
 //      only speed (or nothing) → the served test config CARRIES those
 //      sentences; a tenant profile that sets warmth → the saved voice, which
-//      still carries them.
+//      still carries them;
+//   8. fail-open (#598): no marker → the test-voice resolution is never
+//      called (a throwing stub) and today's bytes are served; a marker and the
+//      resolution throwing → the saved voice on the tested route, byte for byte.
 // No DNS (injected resolver), no provider call. Plain `npm test` skips it.
 // Run it with:  bash scripts/voice-test-config-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com).
@@ -223,6 +226,32 @@ async function main() {
   assert.equal(kv.greetingInstructions, p0.greetingInstructions);
   assert.equal(await tables(), before, "nothing written: connectors and agent_configs unchanged");
   console.log("ok: 6. the profile changes the voice only; nothing written");
+
+  // ── 8. FAIL-OPEN (#598: the test voice is resolved before the language) ─
+  {
+    let calls = 0;
+    const throwing = async () => {
+      calls++;
+      throw new Error("mock resolution failure");
+    };
+    const callWith = async (q: Record<string, string>, voiceTest: typeof throwing) => {
+      const res = await buildInboundConfig(new URLSearchParams(q), { ...fx, voiceTest });
+      assert.equal(res.status, 200, "never a failed config");
+      return (await res.text()).replace(/"updatedAt":"[^"]+"/g, '"updatedAt":"*"').replace(/"connectorRoute":"[^"]+"/g, '"connectorRoute":"*"');
+    };
+    // (a) No marker: the resolution is never entered; today's bytes.
+    assert.equal(await callWith({ userId: ACC }, throwing), web0, "no marker: today's config, byte for byte");
+    assert.equal(calls, 0, "no marker: the test-voice resolution never called");
+    // (b) A marker and the resolution throwing: the tested connector's route
+    // with its SAVED voice (as a refused profile serves it), never a failure.
+    const savedRoute = await web({ connectorId: KV, profile: { mock: 1 } });
+    assert.ok(!("voiceTestVoice" in parse(savedRoute)) && parse(savedRoute).voice === "cedar");
+    const thrown = await callWith({ userId: ACC, [VOICE_TEST_PARAM]: b64({ connectorId: KV, profile: { voiceId: SHIMMER_ID } }) }, throwing);
+    assert.equal(calls, 1, "a marker: the resolution entered");
+    assert.equal(thrown, savedRoute, "a throwing resolution: the saved voice on the tested route, byte for byte");
+    assert.equal(await tables(), before, "nothing written");
+    console.log("ok: 8. fail-open: no marker → the resolution never called, today's bytes; a marker + a throw → the saved voice served");
+  }
 
   for (const id of [ACC, OTHER]) await db.execute(sql`DELETE FROM users WHERE id = ${id}`);
   console.log("ALL VOICE TEST CONFIG DB TESTS PASSED");

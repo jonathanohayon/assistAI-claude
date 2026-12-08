@@ -13,10 +13,12 @@
 //     it, and a style control that was not edited stays as stored (absent
 //     stays absent: THE rule of v2);
 //   - the style controls the editor may change are those its screen SHOWS on
-//     the edit's RESOLVED engine: ui-core styleControls(engine, viewer,
-//     opened), passed as visibleControls. "auto" (the stored or edited
-//     engine) is the engine the calls run on (`resolvedEngine`, resolved by
-//     the caller with the call path's own resolution). A hidden control is
+//     the engine the call is SERVED on: ui-core styleControls(engine, viewer,
+//     opened), passed as visibleControls. That engine is `resolvedEngine`
+//     (resolved by the caller with the call path's own resolution: an admin
+//     pin, the engine override and the ENGINE × LANGUAGE fallback included;
+//     the save passes the POST-edit one, the edited language's), unless the
+//     edit itself changes the engine (editServedEngine). A hidden control is
 //     refused; a hidden stored stop is kept byte-for-byte.
 //   - the result must read back as a v1-compatible voice (the call path's
 //     contract), else refused.
@@ -28,14 +30,17 @@
 //     The overrides are written onto the SAVED voice (server-side, never from
 //     the body), then the tenant edit runs with the resolved voice id. Only a
 //     voice the screen OFFERS is accepted: lib/voice/catalogue.ts
-//     voiceSpeakableLive (one of our ids, of the edit's engine, speakable on
-//     a live call), the picker's own filter; anything else is refused.
+//     voiceSpeakableLive (one of our ids, of the engine the call is SERVED
+//     on, speakable on a live call: the picker's own filter and the connector
+//     PATCH's check); anything else is refused. The resolution itself stays on
+//     the edit's engine (an admin pin kept), as the connector PATCH stores it.
 //
 // tamara-voice is loaded with a dynamic import on purpose (as the microphone
 // test's): a caller on the CALL path must lose only the edit, never the call,
 // if the module fails to load.
 
 import type { VoiceV2 } from "tamara-voice";
+import { isCallStartLanguage } from "tamara-voice/catalogue";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
 
 import { connectorEngine, pinEngineVoice } from "@/lib/connectors/voice-engine";
@@ -43,10 +48,54 @@ import { REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provid
 import { voiceSpeakableLive } from "@/lib/voice/catalogue";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
+import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { planVoiceWrite } from "@/lib/voice/store";
 
 const voiceModule = () => import("tamara-voice");
 const uiCoreModule = () => import("tamara-voice/ui-core/voice-style");
+
+/**
+ * The engine an edit's call is SERVED on: the engine the screen was built
+ * for and the call runs on (`resolvedEngine`, the view's: lib/connectors/voice-choice.ts
+ * connectorServedVoice, the resolution of connectorCallEngine, which the
+ * connector PATCH checks against: an admin pin AND the ENGINE × LANGUAGE
+ * fallback included), unless the edit itself changes the engine (never from
+ * the routes: engine / model are refused in their bodies) → the edited one
+ * ("auto" = `resolvedEngine`). A stored admin pin the language moves to a
+ * fallback engine is NOT the engine checked: the call speaks the fallback's
+ * voices, the ones the screen offers.
+ */
+export function editServedEngine(storedEngine: string, editedEngine: string, resolvedEngine: RealtimeProvider): RealtimeProvider {
+  if (editedEngine === storedEngine || editedEngine === "auto") return resolvedEngine;
+  return editedEngine as RealtimeProvider;
+}
+
+/**
+ * THE engine an edit is checked and applied on: the (engine, model) the NEXT
+ * call runs on once `profile` is saved. A profile that edits the language
+ * (`language.preferred`) → that language's served engine (view.served: the
+ * call's own resolution with it, the ENGINE × LANGUAGE fallback included):
+ * a call-start language → its entry; any other value → "auto"'s (the call
+ * serves a non-start language as the account's); no language edit, or a view
+ * without `served` → the view's own. The
+ * save (lib/voice/connector-voice-save.ts) and the microphone test call this
+ * one function. null = the view's engine is unresolved.
+ */
+export function engineForEdit(
+  view: Pick<ConnectorVoiceView, "engine" | "model" | "served">,
+  profile: unknown,
+): { engine: RealtimeProvider; model: string } | null {
+  if (!view.engine || !view.model) return null;
+  const today = { engine: view.engine, model: view.model };
+  if (!profile || typeof profile !== "object" || Array.isArray(profile)) return today;
+  const language = (profile as Record<string, unknown>).language;
+  if (!language || typeof language !== "object" || Array.isArray(language)) return today;
+  const preferred = (language as Record<string, unknown>).preferred;
+  if (typeof preferred !== "string") return today;
+  // The call's own rule (effectiveCallLanguage): a language that is not a
+  // call-start one (es / ar / ru, "auto") → the account's, served as "auto".
+  return (isCallStartLanguage(preferred) ? view.served?.[preferred] : view.served?.auto) ?? today;
+}
 
 export type ConnectorVoiceEdit = {
   /** The voice to store (v2), what the module accepted. */
@@ -82,8 +131,9 @@ export async function resolveProfileVoice(
   const plan = planVoiceWrite(base.value, patch, viewer === "admin");
   if (!plan.ok) return null;
   const engine = connectorEngine({ ...plan.voice, engine: named as Voice["engine"] }, resolvedEngine);
-  // Only a voice the screen offers: one the call can speak live on that engine.
-  if (!voiceSpeakableLive(profile.voiceId, engine)) return null;
+  // Only a voice the screen offers: one the call can speak live on the engine
+  // the call is SERVED on (the language fallback included), as the connector PATCH.
+  if (!voiceSpeakableLive(profile.voiceId, editServedEngine(stored.value.engine, named, resolvedEngine))) return null;
   const next = pinEngineVoice(resolveVoiceChoice(base.value, plan.voice, patch, engine), engine);
   const overrides = next.advanced.voiceOverrides;
   const same = JSON.stringify(overrides) === JSON.stringify(stored.value.advanced.voiceOverrides);
@@ -112,17 +162,20 @@ export async function applyConnectorVoiceEdit(
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return { ok: false };
   if (viewer !== "tenant" && viewer !== "admin") return { ok: false };
   try {
-    const { applyTenantVoiceEdit, toVoiceV1, TENANT_VOICE_KEYS } = await voiceModule();
+    const { applyTenantVoiceEdit, parseVoiceV2, toVoiceV1, TENANT_VOICE_KEYS } = await voiceModule();
     const { styleControls } = await uiCoreModule();
     const original = profile as Record<string, unknown>;
     const resolved = await resolveProfileVoice(saved, original, resolvedEngine, viewer);
     if (!resolved) return { ok: false };
     saved = resolved.saved;
     profile = resolved.profile;
-    // The edit's engine: the one the result names, "auto" = the calls' engine.
+    // The controls the screen shows: those of the engine the call is SERVED on
+    // (editServedEngine: the view's, the voice check's, the microphone's).
     const draft = applyTenantVoiceEdit(saved, profile);
     if (!draft.ok) return { ok: false };
-    const engine: RealtimeProvider = draft.value.engine === "auto" ? resolvedEngine : draft.value.engine;
+    const before = parseVoiceV2(saved);
+    if (!before.ok) return { ok: false };
+    const engine = editServedEngine(before.value.engine, draft.value.engine, resolvedEngine);
     const visibleControls = styleControls(engine, viewer, opened).map((c) => c.key);
     const r = applyTenantVoiceEdit(saved, profile, { visibleControls });
     if (!r.ok) return { ok: false };

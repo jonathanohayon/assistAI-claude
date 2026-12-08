@@ -164,7 +164,9 @@ async function main() {
     assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, engineDecision\);/);
     assert.match(inbound, /remap: inboundFallbackRemap\(tenant\.config, connectorVoice, decidedVoice\),/);
     assert.match(inbound, /language: inboundCallLanguage\(tenant\.config, agentVoiceV2\),\s+openaiModel: inboundOpenaiModel\(tenant\.config\),/);
-    assert.match(inbound, /const agentVoiceV2 = route\.kind === "connector" && route\.serving\.voice \? \(route\.serving\.voiceV2 \?\? null\) : null;/);
+    // The agent's stored v2 (its language is the call's); a microphone test's edited v2 in its place (#598).
+    assert.match(inbound, /const savedAgentVoiceV2 = route\.kind === "connector" && route\.serving\.voice \? \(route\.serving\.voiceV2 \?\? null\) : null;/);
+    assert.match(inbound, /const agentVoiceV2 = testVoice \? testVoice\.v2 : savedAgentVoiceV2;/);
     assert.match(inbound, /const callLanguage = effectiveCallLanguage\(agentVoiceV2, config\.primaryLanguage\);/);
     assert.doesNotMatch(inbound, /voiceOnEngine\(|VoiceOnFallback\(|servedConnectorVoice\(|servedInboundVoice\(/, "no inline copy of a step in the handler");
     const guardLoad = code("lib/engine-language-guard-load.ts");

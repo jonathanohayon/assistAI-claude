@@ -53,7 +53,7 @@ import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connector
 import { connectorRouteField } from "@/lib/connectors/route-token";
 import { clientAgentSecretMissing } from "@/lib/connectors/serving-checks";
 import { CLIENT_AGENT_OFF } from "@/lib/tools/contract";
-import { voiceTestVoiceSafely } from "@/lib/live-test/voice-test-call";
+import { inboundTestVoice, type VoiceTestResolution } from "@/lib/live-test/voice-test-call";
 import { parseVoiceTestParam, VOICE_TEST_PARAM } from "@/lib/live-test/voice-test-profile";
 import {
   getCapabilitiesDirectiveByPlan,
@@ -115,6 +115,12 @@ export interface InboundEffects {
    * ones; null = routing bypassed (tests: the pre-B2 path, no lookup).
    */
   connectorDeps?: ConnectorRouteDeps | null;
+  /**
+   * M4: the microphone test's voice resolution (tests inject a spy / a
+   * throw); unset = the real one (voiceTestVoiceSafely). Only ever called
+   * for a session carrying a test marker (inboundTestVoice).
+   */
+  voiceTest?: VoiceTestResolution;
 }
 
 /** The real effects: what the worker's call gets. */
@@ -356,8 +362,22 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // worker (greeting, per-call context, lock line) and the v2 sentence.
   // fromAgent false (the receptionist, an agent without one) → the served
   // runtime untouched and the spoken list as is: the bytes of today.
-  // The stored voice of the routed connector read as v2 (null: no connector / no voice).
-  const agentVoiceV2 = route.kind === "connector" && route.serving.voice ? (route.serving.voiceV2 ?? null) : null;
+  // M4: the microphone test's UNSAVED profile over the tested connector's
+  // SAVED voice, only when the marker names a connectorId AND the route IS
+  // that connector (a live enabled row of userId). No connectorId, another
+  // one, any failure → null → the saved voice below, unchanged: an ACCOUNT
+  // voice is never edited by a tenant. Never written. Resolved HERE, before
+  // the call's language: a test of a draft language runs in that language
+  // (its engine, the fallback included, as the save would serve it: #598).
+  const testVoice = await inboundTestVoice(
+    voiceTest,
+    { userId: tenant.user.id, routedConnectorId: route.kind === "connector" ? route.connectorId : null },
+    fx.voiceTest,
+  );
+  // The stored voice of the routed connector read as v2 (null: no connector /
+  // no voice); a microphone test's edited v2 in its place (no test: today's).
+  const savedAgentVoiceV2 = route.kind === "connector" && route.serving.voice ? (route.serving.voiceV2 ?? null) : null;
+  const agentVoiceV2 = testVoice ? testVoice.v2 : savedAgentVoiceV2;
   const callLanguage = effectiveCallLanguage(agentVoiceV2, config.primaryLanguage);
   const callSpoken = callSpokenLanguages(
     effectiveSpokenLanguages(config.personaConfig),
@@ -550,18 +570,6 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // The steps are lib/voice/inbound-call-voice.ts's, the same ones the voice
   // picker composes (inboundCallVoice): the picker lists the engine served here.
   const savedConnectorVoice = route.kind === "connector" ? route.serving.voice : null;
-  // M4: the microphone test's UNSAVED profile over the tested connector's
-  // SAVED voice, only when the marker names a connectorId AND the route IS
-  // that connector (a live enabled row of userId). No connectorId, another
-  // one, any failure → null → the saved voice below, unchanged: an ACCOUNT
-  // voice is never edited by a tenant. Never written.
-  const testVoice = voiceTest
-    ? await voiceTestVoiceSafely({
-        marker: voiceTest,
-        userId: tenant.user.id,
-        routedConnectorId: route.kind === "connector" ? route.connectorId : null,
-      })
-    : null;
   // The test voice takes the tested connector's voice slot; no test voice =
   // today's line exactly.
   const connectorVoice = testVoice ? testVoice.v1 : savedConnectorVoice;

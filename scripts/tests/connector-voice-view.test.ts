@@ -10,7 +10,10 @@
 //   4. profile: tenant keys only, even from an admin-keyed voice;
 //   5. presets and kept preset markers: the preset's stops, fromPreset;
 //   6. admin viewer: warmth / emotion « en test » on every engine; opened;
-//   7. languages: fr / en / he only, never es / ar / ru.
+//   7. languages: fr / en / he only, never es / ar / ru;
+//  11. (#598) every engine × default / pinned × stored language: the browser's
+//      languages ⊆ CALL_START_LANGUAGES, byLanguage keys = them, `served`
+//      server-side only and without es / ar / ru.
 // Run with:  npx tsx scripts/tests/connector-voice-view.test.ts
 
 import assert from "node:assert/strict";
@@ -294,11 +297,12 @@ async function main() {
   cfg = account(null, "he");
   v = await view(C_OWN);
   assert.deepEqual(v?.display.languages.find((l) => l.isDefault), { code: "he", isDefault: true });
-  // Grok: the engine's own call languages (the default table: fr / en).
+  // Grok: every language a call can be SERVED in (#598, VP 08/12): Grok's own
+  // (the default table: fr / en) + he, which the ENGINE × LANGUAGE fallback serves on OpenAI.
   reset(withEs);
   decideEngine = "xai";
   v = await view(C_OWN);
-  assert.deepEqual(v?.display.languages.map((l) => l.code), ["fr", "en"]);
+  assert.deepEqual(v?.display.languages.map((l) => l.code), ["fr", "en", "he"]);
   console.log("ok: 7. languages fr / en / he only");
 
   // ── 8. The voice → languages catalogue: the resolved engine's voices ──
@@ -314,20 +318,23 @@ async function main() {
   // A catalogue voice of the resolved engine → that engine's languages.
   for (const [e, name, want] of [
     ["openai", "coral", ["fr", "en", "he"]],
-    ["xai", "luna", ["fr", "en"]],
-    ["gemini", "Kore", ["fr", "en"]],
+    // + he: served on OpenAI by the fallback (#598).
+    ["xai", "luna", ["fr", "en", "he"]],
+    ["gemini", "Kore", ["fr", "en", "he"]],
   ] as const) {
     onOwnEngine(e, name);
     v = await view(C_OWN);
     assert.equal(v?.engine, e);
     assert.deepEqual(v?.display.languages.map((l) => l.code), want, `${e}/${name}: a catalogue voice → the engine's languages`);
   }
-  // An unknown voice (not in any catalogue) → no language row.
+  // An unknown voice (not in any catalogue) → no language row on its own
+  // engine; on Gemini / Grok, he stays offered: its calls are served on OpenAI
+  // (the fallback), with the catalogue voice the fallback maps it to (#598).
   for (const e of ["openai", "xai", "gemini"] as const) {
     onOwnEngine(e, "mock-custom-voice");
     v = await view(C_OWN);
     assert.equal(v?.engine, e);
-    assert.deepEqual(v?.display.languages, [], `${e}: an unknown voice → []`);
+    assert.deepEqual(v?.display.languages, e === "openai" ? [] : [{ code: "he", isDefault: true }], `${e}: an unknown voice → its engine's languages none`);
   }
   // A voice of ANOTHER engine's catalogue, spoken on this engine → [].
   for (const [e, name] of [
@@ -338,7 +345,7 @@ async function main() {
     onOwnEngine(e, name);
     v = await view(C_OWN);
     assert.equal(v?.engine, e);
-    assert.deepEqual(v?.display.languages, [], `${e}/${name}: another engine's voice → []`);
+    assert.deepEqual(v?.display.languages, e === "openai" ? [] : [{ code: "he", isDefault: true }], `${e}/${name}: another engine's voice → none of its engine's (he: served on OpenAI)`);
   }
   // The default deps list exactly each engine's catalogue voices.
   assert.ok("marin" in connectorVoiceViewDeps.voiceLanguages("openai"));
@@ -381,7 +388,11 @@ async function main() {
     assert.equal(server.model, e === "openai" ? "gpt-realtime-2" : REALTIME_PROVIDER_MODEL[e], `${e}: the model the call runs on`);
     assert.ok(leaks(server), `${e}: the server view does name the engine (the matcher works)`);
     const b = toBrowserView(server);
-    assert.deepEqual(Object.keys(b).sort(), ["display", "engineTag", "ifMatch", "profile"]);
+    // #598: byLanguage is ADDITIVE; the server-only `served` never reaches the browser.
+    assert.deepEqual(Object.keys(b).sort(), ["byLanguage", "display", "engineTag", "ifMatch", "profile"]);
+    assert.ok(server.served && !("served" in b), `${e}: served stays server-side`);
+    assert.deepEqual(Object.keys(b.byLanguage), b.display.languages.map((l) => l.code), `${e}: one entry per offered language`);
+    assert.equal(b.byLanguage.fr?.engineTag, b.engineTag, `${e}: the call's own language (fr) → today's tag`);
     assert.equal(b.engineTag, engineTagFor(e, server.model!));
     assert.deepEqual(b.profile, { voiceId: "marin" }, `${e}: no profile.engine / model`);
     assert.deepEqual(b.display, server.display);
@@ -412,6 +423,43 @@ async function main() {
   assert.deepEqual(bn.display, { controls: [], languages: [] });
   assert.equal(leaks(bn), null);
   console.log("ok: 10. model, engine tag, browser view");
+
+  // ── 11. Languages filtered AT THE SOURCE (#598) ─────────────────────────
+  // Every engine, default (the account's) and pinned (the agent's own), ×
+  // every stored agent language: the browser's languages are call-start ones
+  // only, byLanguage has exactly those keys, `served` never reaches a browser
+  // and the server's own map carries no es / ar / ru.
+  {
+    const { CALL_START_LANGUAGES } = await import("tamara-voice/catalogue");
+    const start = new Set<string>(CALL_START_LANGUAGES);
+    let n = 0;
+    for (const e of ["openai", "gemini", "xai"] as const) {
+      for (const mode of ["default", "pinned"] as const) {
+        for (const lang of [null, "fr", "he", "en", "es", "ar", "ru"] as const) {
+          const what = `${e} ${mode} × ${lang ?? "no language"}`;
+          const v2 = voiceV1ToV2(voice(mode === "pinned" ? { engine: e } : {}));
+          reset(lang ? { ...v2, language: { preferred: lang } } : v2);
+          cfg = account(mode === "default" && e !== "openai" ? e : null);
+          const server = (await view(C_OWN))!;
+          const b = toBrowserView(server);
+          const codes = b.display.languages.map((l) => l.code);
+          assert.ok(codes.length > 0 && codes.every((c) => start.has(c)), `${what}: display.languages ⊆ the call-start languages (${codes})`);
+          assert.deepEqual(Object.keys(b.byLanguage), codes, `${what}: byLanguage keys = display.languages codes`);
+          const body = JSON.stringify(b);
+          assert.ok(!("served" in b) && !body.includes('"served"'), `${what}: served never in a browser body`);
+          assert.deepEqual(Object.keys(server.served ?? {}).filter((k) => k !== "auto" && !start.has(k)), [], `${what}: the server's served map has no es / ar / ru key`);
+          n++;
+        }
+      }
+    }
+    // The two accounts by name: a default Grok one offers fr / en AND he; an OpenAI one fr / en / he.
+    for (const [e, want] of [["xai", ["fr", "en", "he"]], ["openai", ["fr", "en", "he"]]] as const) {
+      reset();
+      cfg = account(e === "openai" ? null : e);
+      assert.deepEqual(toBrowserView((await view(C_OWN))!).display.languages.map((l) => l.code), want, `a default ${e} account`);
+    }
+    console.log(`ok: 11. ${n} engine × pin × stored-language cases: call-start languages only, byLanguage keys = them, served server-side only, no es / ar / ru`);
+  }
 
   console.log("ALL CONNECTOR-VOICE-VIEW TESTS PASSED");
 }

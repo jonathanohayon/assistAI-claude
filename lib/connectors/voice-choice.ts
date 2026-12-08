@@ -94,7 +94,22 @@ export async function connectorCallEngine(
   storedV2: VoiceV2 | null,
   accountEngine: RealtimeProvider,
 ): Promise<RealtimeProvider> {
-  return voiceEngineOf(cfg ? await servedOwnVoice(cfg, voice, storedV2) : connectorVoiceForCall(voice, accountEngine));
+  return voiceEngineOf(await connectorCallVoice(cfg, voice, storedV2, accountEngine));
+}
+
+/**
+ * The VOICE a connector's calls are served with `voice` as its own voice
+ * (connectorCallEngine's resolution, the voice itself): the « Voix et style »
+ * view runs it once per call language (lib/voice/connector-voice-view.ts
+ * byLanguage), the call's own pipeline with that language.
+ */
+export async function connectorCallVoice(
+  cfg: ChoiceAccountRow | null,
+  voice: Voice,
+  storedV2: VoiceV2 | null,
+  accountEngine: RealtimeProvider,
+): Promise<Voice> {
+  return cfg ? await servedOwnVoice(cfg, voice, storedV2) : connectorVoiceForCall(voice, accountEngine);
 }
 
 /** One connector's choice. `connectorId` must be a LIVE row of this account (the caller checked it), or "legacy". */

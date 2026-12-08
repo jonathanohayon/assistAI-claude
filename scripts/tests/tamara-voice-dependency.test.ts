@@ -122,7 +122,8 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // #583 the « Voix et style » read: the v2 reader, the engines' voice lists, ui-core.
   "lib/voice/connector-voice-view.ts": ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/ui-core/voice-style"],
   // The « Voix et style » save: the shared tenant edit (dynamic imports) and the save's types.
-  "lib/voice/voice-edit.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
+  // #598: + catalogue's isCallStartLanguage (engineForEdit: a non-start language → "auto", the call's own rule).
+  "lib/voice/voice-edit.ts": ["tamara-voice", "tamara-voice/catalogue", "tamara-voice/ui-core/voice-style"],
   "lib/voice/connector-voice-save.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
   // #581 (B3): the vox microphone test's adapter over the shared edit (lib/voice/voice-edit.ts): type-only.
   "lib/live-test/voice-test-profile.ts": ["tamara-voice/ui-core/voice-style"],

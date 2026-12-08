@@ -47,14 +47,19 @@ globalThis.fetch = (async () => {
 type AppliedTestProfile = { v2: VoiceV2; v1: Voice; tenantKeys: Record<string, unknown> };
 const voiceModule = () => import("tamara-voice");
 const uiCoreModule = () => import("tamara-voice/ui-core/voice-style");
-async function referenceApplyTestProfile(saved: unknown, profile: unknown, accountEngine: RealtimeProvider): Promise<AppliedTestProfile | null> {
+// ONE documented divergence (#598, VP 08/12): when the saved voice is pinned
+// to an engine the call is NOT served on (the language fallback) and the edit
+// keeps that pin, the controls are those of the SERVED engine (`servedEngine`),
+// as the view shows them. The verbatim copy takes it as an extra argument,
+// passed ONLY in that case (fallbackDivergence below).
+async function referenceApplyTestProfile(saved: unknown, profile: unknown, accountEngine: RealtimeProvider, servedEngine?: RealtimeProvider): Promise<AppliedTestProfile | null> {
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
   const { applyTenantVoiceEdit, toVoiceV1, TENANT_VOICE_KEYS } = await voiceModule();
   const { styleControls } = await uiCoreModule();
   // The edit's engine: the one the result names, "auto" = the account's.
   const draft = applyTenantVoiceEdit(saved, profile);
   if (!draft.ok) return null;
-  const engine: RealtimeProvider = draft.value.engine === "auto" ? accountEngine : draft.value.engine;
+  const engine: RealtimeProvider = servedEngine ?? (draft.value.engine === "auto" ? accountEngine : draft.value.engine);
   const visibleControls = styleControls(engine, "tenant").map((c) => c.key);
   const r = applyTenantVoiceEdit(saved, profile, { visibleControls });
   if (!r.ok) return null;
@@ -69,6 +74,16 @@ async function referenceApplyTestProfile(saved: unknown, profile: unknown, accou
 }
 
 const ENGINES: RealtimeProvider[] = ["openai", "gemini", "xai"];
+
+/** The documented divergence: a pin the edit keeps, the call served on another engine. */
+async function fallbackDivergence(saved: unknown, profile: unknown, served: RealtimeProvider): Promise<boolean> {
+  if (!profile || typeof profile !== "object" || Array.isArray(profile)) return false;
+  const { applyTenantVoiceEdit, parseVoiceV2 } = await voiceModule();
+  const before = parseVoiceV2(saved);
+  const draft = applyTenantVoiceEdit(saved, profile);
+  if (!before.ok || !draft.ok) return false;
+  return draft.value.engine !== "auto" && draft.value.engine === before.value.engine && draft.value.engine !== served;
+}
 const UID = "00000000-0000-4000-8000-00000000a001";
 const CID = "00000000-0000-4000-8000-00000000c001";
 
@@ -128,18 +143,21 @@ async function main() {
   let n = 0;
   let accepted = 0;
   let direct = 0;
+  let divergent = 0;
   for (const [label, saved] of SAVED)
     for (const profile of [...PROFILES, { voiceId: "voice-102" }, { voiceId: "voice-302" }, { voiceId: "voice-206", style: { speed: 3 } }, { voiceId: "voice-999" }])
       for (const engine of ENGINES) {
         const what = `${label} × ${JSON.stringify(profile)} × ${engine}`;
         const p = profile && typeof profile === "object" && !Array.isArray(profile) ? (profile as Record<string, unknown>) : null;
         const resolved = p ? await resolveProfileVoice(saved, p, engine, "tenant") : null;
-        const ref = resolved ? await referenceApplyTestProfile(resolved.saved, resolved.profile, engine) : null;
+        const diverges = resolved ? await fallbackDivergence(resolved.saved, resolved.profile, engine) : false;
+        if (diverges) divergent++;
+        const ref = resolved ? await referenceApplyTestProfile(resolved.saved, resolved.profile, engine, diverges ? engine : undefined) : null;
         const core = await applyConnectorVoiceEdit(saved, profile, engine, "tenant", {});
         assert.equal(core.ok, ref !== null, `${what}: accept ⇔ the microphone test accepts (after the resolution)`);
         if (p && !("voiceId" in p)) {
           assert.equal(resolved?.saved, saved, `${what}: no voiceId → no resolution`);
-          const plain = await referenceApplyTestProfile(saved, profile, engine);
+          const plain = await referenceApplyTestProfile(saved, profile, engine, diverges ? engine : undefined);
           assert.equal(core.ok, plain !== null, `${what}: no voiceId → exactly the microphone validator`);
           if (core.ok && plain) assert.equal(JSON.stringify(core.value.v2), JSON.stringify(plain.v2), `${what}: no voiceId → the same bytes`);
           direct++;
@@ -153,6 +171,7 @@ async function main() {
         n++;
       }
   assert.ok(accepted > 50 && accepted < n && direct > 300, `both accepts and refusals are covered (${accepted}/${n}, ${direct} without a voiceId)`);
+  assert.ok(divergent > 0 && divergent < n / 4, `the documented divergence is exercised, and only it (${divergent}/${n})`);
   // Today's microphone validator does NOT resolve our catalogue ids (it refuses
   // them); the core does: once the mic imports the core, both accept them.
   for (const engine of ENGINES) {
@@ -511,6 +530,86 @@ async function main() {
     "the admin save is role-gated (requireAdmin)",
   );
   console.log("ok: 5. the write-route table names both routes");
+
+  // ── 6. ONE engine per edit: the save and the microphone test (#598) ─────
+  // The same view + profile → the same engine, through the save handler (its
+  // tag check) and the microphone's testVoiceEdit (the engine it hands the
+  // core), the fallback cases included. Expected engines written out by hand.
+  {
+    const { engineForEdit } = await import("../../lib/voice/voice-edit");
+    const { testVoiceEdit } = await import("../../lib/live-test/voice-test-profile");
+    type V = Pick<ConnectorVoiceView, "engine" | "model" | "served">;
+    const MODEL: Record<RealtimeProvider, string> = { openai: "gpt-realtime-2", gemini: "gemini-3.8-live", xai: "grok-voice-3.0" };
+    const at = (e: RealtimeProvider) => ({ engine: e, model: MODEL[e] });
+    // As the view builds it: the call-start languages + "auto" only (es / ar / ru resolve to "auto").
+    const all = (fr: RealtimeProvider, en: RealtimeProvider, he: RealtimeProvider, auto: RealtimeProvider) => ({ fr: at(fr), en: at(en), he: at(he), auto: at(auto) });
+    const PROFILES: Array<[string, unknown]> = [
+      ["no key", {}],
+      ["style", { style: { speed: 3 } }],
+      ["voice", { voiceId: "voice-102" }],
+      ["fr", { language: { preferred: "fr" } }],
+      ["en", { language: { preferred: "en" } }],
+      ["he", { language: { preferred: "he" }, voiceId: "voice-102" }],
+      ["es (not a start language)", { language: { preferred: "es" } }],
+      ["auto", { language: { preferred: "auto" } }],
+      ["xx (outside the list)", { language: { preferred: "xx" } }],
+      ["language without preferred", { language: {} }],
+    ];
+    // Per view: [its label, the view, the expected engine per profile, in PROFILES order].
+    const ROWS: Array<[string, V, RealtimeProvider[]]> = [
+      ["OpenAI, every language", { ...at("openai"), served: all("openai", "openai", "openai", "openai") }, Array(10).fill("openai")],
+      ["Grok account in fr (he → OpenAI)", { ...at("xai"), served: all("xai", "xai", "openai", "xai") },
+        ["xai", "xai", "xai", "xai", "xai", "openai", "xai", "xai", "xai", "xai"]],
+      ["Hebrew agent pinned to Grok (served on OpenAI)", { ...at("openai"), served: all("xai", "xai", "openai", "xai") },
+        // xx: not a call-start language → "auto" (the core then refuses the value itself).
+        ["openai", "openai", "openai", "xai", "xai", "openai", "xai", "xai", "xai", "openai"]],
+      ["a view without served", { ...at("gemini") }, Array(10).fill("gemini")],
+    ];
+    let checked = 0;
+    for (const [vl, v, want] of ROWS) {
+      for (const [i, [pl, profile]] of PROFILES.entries()) {
+        const what = `${vl} × ${pl}`;
+        const expected = want[i];
+        assert.equal(engineForEdit(v, profile)?.engine, expected, `${what}: engineForEdit`);
+        // The save: the tag of `expected` passes the engine check; any other engine's → 409 engine_changed.
+        const saveDeps: ConnectorVoiceDeps = {
+          connector: async () => ({ voiceConfig: null }),
+          view: async () => ({ ...v, profile: null, ifMatch: NULL_VOICE_CONFIG_IF_MATCH, display: { controls: [], languages: [] } }),
+          accountVoice: async () => DEFAULT_VOICE,
+          opened: async () => ({}),
+          consume: async () => ({ ok: true }),
+          write: async () => false,
+          logError: async () => {},
+        };
+        const t = { userId: UID, connectorId: CID, viewer: "tenant" as const };
+        const body = (e: RealtimeProvider) => req({ profile, engineTag: engineTagFor(e, MODEL[e]), ifMatch: NULL_VOICE_CONFIG_IF_MATCH });
+        const right = await saveConnectorVoice(body(expected), t, saveDeps);
+        assert.notEqual(right.status === 409 ? ((await right.json()) as { error: string }).error : "", "engine_changed", `${what}: the save takes ${expected}`);
+        for (const other of ENGINES.filter((e) => e !== expected)) {
+          const wrong = await saveConnectorVoice(body(other), t, saveDeps);
+          assert.equal(wrong.status, 409, `${what}: the save refuses ${other}'s tag`);
+          assert.equal(((await wrong.json()) as { error: string }).error, "engine_changed");
+        }
+        // The microphone: the engine it hands the shared core.
+        let micEngine: RealtimeProvider | null = null;
+        await testVoiceEdit(UID, CID, null, profile, {
+          view: async () => v,
+          accountVoice: async () => DEFAULT_VOICE,
+          opened: async () => ({}),
+          edit: async (_saved, _profile, engine) => {
+            micEngine = engine;
+            return { ok: false };
+          },
+        });
+        assert.equal(micEngine, expected, `${what}: the microphone test gets the save's engine`);
+        checked++;
+      }
+    }
+    // An unresolved view: neither tests (the save 409 engine_unresolved; the mic not testable).
+    assert.equal(engineForEdit({ engine: null, model: null }, {}), null);
+    assert.deepEqual(await testVoiceEdit(UID, CID, null, {}, { view: async () => ({ engine: null, model: null }), accountVoice: async () => DEFAULT_VOICE, opened: async () => ({}) }), { ok: false, reason: "not_testable" });
+    console.log(`ok: 6. one engine per edit: the save and the microphone test agree on ${checked} (view, profile) pairs, the fallback cases included`);
+  }
 
   console.log("ALL CONNECTOR-VOICE-SAVE TESTS PASSED");
 }
