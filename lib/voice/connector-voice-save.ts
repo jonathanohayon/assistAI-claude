@@ -21,6 +21,13 @@
 //              omitted = the stored values kept)
 //   engineTag  the view's `engineTag` (the engine + model the screen showed)
 //   ifMatch    the view's `ifMatch` (NULL_VOICE_CONFIG_IF_MATCH: no own voice yet)
+// M3, ONLY with VOX_ENGINE_CHOICE=on (lib/voice/engine-choice-switch.ts) on a
+// vox account (else a 4th key is invalid_body, as before):
+//   engineOption?  an option key of view.engineChoice.options, or "auto"
+//                  (omitted = unchanged); the tag is then
+//                  byOption[engineOption].byLanguage[saved language].engineTag;
+//                  rules: engineOptionEdit below (409 engine_changed /
+//                  language_unsupported_by_engine, 400 invalid_profile)
 // Responses (neutral strings only; NOTHING is written on any non-200):
 //   200 BrowserVoiceView                      the saved state (a fresh read)
 //   400 { error: "invalid_body" }             not JSON, a missing / unknown key, a wrong type, over 4 KB,
@@ -29,7 +36,8 @@
 //   401 { error: "Unauthorized" }             no session (vox route)
 //   403 { error: "email_unverified" }         the verified gate (route.ts, before anything is read)
 //   404 (empty body)                          not a vox account / not this account's agent / deleted / unknown
-//   409 { error, view }                       error = "unreadable" | "engine_unresolved" | "engine_changed" | "stale";
+//   409 { error, view }                       error = "unreadable" | "engine_unresolved" | "engine_changed" | "stale"
+//                                             | "language_unsupported_by_engine" (M3, switch on only);
 //                                             unreadable = the stored own voice can't be read (garbage, a
 //                                             future version): never overwritten, the fallback event reported;
 //                                             view = the CURRENT saved state (the GET's body);
@@ -58,16 +66,21 @@
 import type { VoiceV2 } from "tamara-voice";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
 
+import type { CallLanguage } from "tamara-voice";
+
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import type { RealtimeProvider } from "@/lib/realtime-provider";
 import {
   engineTagFor,
   followingAccount,
   NULL_VOICE_CONFIG_IF_MATCH,
+  servedKey,
   toBrowserView,
   voiceConfigIfMatch,
   type ConnectorVoiceView,
 } from "@/lib/voice/connector-voice-view";
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
+import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { applyConnectorVoiceEdit, engineForEdit } from "@/lib/voice/voice-edit";
 
 export const CONNECTOR_VOICE_MAX_BODY_BYTES = 4096;
@@ -82,9 +95,21 @@ export const SAVE_LIMIT = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BODY_KEYS = ["engineTag", "ifMatch", "profile"];
+/** M3 (VOX_ENGINE_CHOICE on, a vox account): the optional 4th key. */
+const BODY_KEYS_WITH_OPTION = ["engineOption", "engineTag", "ifMatch", "profile"];
+const OPTION_MAX = 64;
 
 
-export type ConnectorVoiceTarget = { userId: string; connectorId: string; viewer: StyleViewer };
+export type ConnectorVoiceTarget = {
+  userId: string;
+  connectorId: string;
+  viewer: StyleViewer;
+  /**
+   * The ACCOUNT's site (users.site): the M3 fields reach a browser and
+   * `engineOption` is accepted on "vox" only (toBrowserView). Absent = not vox.
+   */
+  site?: string | null;
+};
 
 export interface ConnectorVoiceDeps {
   /** A connector of `userId`, NOT deleted (switched off included): its stored voice_config; null = none. */
@@ -104,6 +129,8 @@ export interface ConnectorVoiceDeps {
    */
   write(userId: string, connectorId: string, expected: unknown, next: VoiceV2): Promise<boolean>;
   logError(userId: string, e: unknown): Promise<void>;
+  /** M3's switch (default: voxEngineChoiceEnabled, read at request time). */
+  engineChoiceOn?: () => boolean;
 }
 
 const NO_STORE = { "cache-control": "no-store" };
@@ -112,8 +139,15 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 export const notFound = () => new Response(null, { status: 404, headers: NO_STORE });
 const unavailable = () => json({ error: "unavailable" }, 503);
 
-/** The body, or null (→ 400 invalid_body). */
-export async function readVoiceSaveBody(req: Request): Promise<{ profile: Record<string, unknown>; engineTag: string; ifMatch: string } | null> {
+export type VoiceSaveBody = { profile: Record<string, unknown>; engineTag: string; ifMatch: string; engineOption?: string };
+
+/**
+ * The body, or null (→ 400 invalid_body). `allowEngineOption` (M3: the
+ * switch on AND a vox account): the optional 4th key `engineOption` (an
+ * option key or "auto", a string of 1..64 chars); otherwise a 4th key is
+ * refused exactly as today.
+ */
+export async function readVoiceSaveBody(req: Request, allowEngineOption = false): Promise<VoiceSaveBody | null> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > CONNECTOR_VOICE_MAX_BODY_BYTES) return null;
   let text: string;
@@ -131,13 +165,78 @@ export async function readVoiceSaveBody(req: Request): Promise<{ profile: Record
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const b = v as Record<string, unknown>;
-  if (Object.keys(b).sort().join(",") !== BODY_KEYS.join(",")) return null;
+  const keys = Object.keys(b).sort().join(",");
+  const withOption = allowEngineOption && keys === BODY_KEYS_WITH_OPTION.join(",");
+  if (keys !== BODY_KEYS.join(",") && !withOption) return null;
   const { profile, engineTag, ifMatch } = b;
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
   // The engine and the model never come from the browser.
   if ("engine" in profile || "model" in profile) return null;
   if (typeof engineTag !== "string" || typeof ifMatch !== "string") return null;
+  if (withOption) {
+    const o = b.engineOption;
+    if (typeof o !== "string" || o.length < 1 || o.length > OPTION_MAX) return null;
+    return { profile: profile as Record<string, unknown>, engineTag, ifMatch, engineOption: o };
+  }
   return { profile: profile as Record<string, unknown>, engineTag, ifMatch };
+}
+
+type EngineOptionEdit =
+  | { ok: true; post: { engine: RealtimeProvider; model: string } | null; keys: Record<string, unknown> }
+  | { ok: false; error: "engine_changed" | "language_unsupported_by_engine" | "invalid_profile" };
+
+/** The saved language's key in the view's served maps (the call's own rule: a non-start language → "auto"). */
+function savedLanguageKey(view: Partial<Pick<ConnectorVoiceView, "profile">>, profile: Record<string, unknown>): CallLanguage | "auto" {
+  const language = profile.language;
+  if (language && typeof language === "object" && !Array.isArray(language) && typeof (language as Record<string, unknown>).preferred === "string") {
+    return servedKey((language as Record<string, unknown>).preferred);
+  }
+  return servedKey(view.profile?.language?.preferred);
+}
+
+/**
+ * M3: the save's engine option (switch on, a vox account). `engineOption`
+ * omitted = the agent's current option (unchanged; nothing added to the
+ * profile), checked only when the save edits the language of an EXPLICIT
+ * engine (decision 6's backstop). Otherwise:
+ *   - an unknown option key (a stale screen) → 409 engine_changed;
+ *   - decision 6: an explicit option that can't speak the saved language
+ *     (the edited one, else the stored one, else the account's) → 409
+ *     language_unsupported_by_engine, nothing written;
+ *   - decision 7: a CHANGE to an explicit option without a voiceId → 400
+ *     invalid_profile (the screen pre-selects the equivalent; a voice not
+ *     offered on that engine is refused by the shared edit, 400 too);
+ *   - post = the (engine, model) that option serves the saved language on
+ *     (byOption[chosen].byLanguage[lang].engineTag is the tag to send);
+ *   - keys: "auto" → engine "auto", model null (follows the account again);
+ *     an explicit option → its engine + model; the current option → none.
+ */
+export function engineOptionEdit(
+  view: Partial<Pick<ConnectorVoiceView, "profile" | "engineChoice" | "servedByOption" | "optionPairs">>,
+  body: VoiceSaveBody,
+): EngineOptionEdit {
+  const ec = view.engineChoice;
+  const byOption = view.servedByOption;
+  if (!ec || !byOption) return body.engineOption === undefined ? { ok: true, post: null, keys: {} } : { ok: false, error: "engine_changed" };
+  const lang = savedLanguageKey(view, body.profile);
+  const chosen = body.engineOption ?? ec.current;
+  if (chosen !== "auto" && !view.optionPairs?.[chosen]) return { ok: false, error: "engine_changed" };
+  const served = byOption[chosen];
+  if (!served) return { ok: false, error: "engine_changed" };
+  if (body.engineOption === undefined) {
+    // Unchanged option: a language edit on an explicit engine that can't speak it is refused.
+    const editsLanguage = "language" in body.profile;
+    if (chosen !== "auto" && editsLanguage && !served[lang]) return { ok: false, error: "language_unsupported_by_engine" };
+    return { ok: true, post: null, keys: {} };
+  }
+  if (chosen !== "auto" && !served[lang]) return { ok: false, error: "language_unsupported_by_engine" };
+  const post = served[lang] ?? served.auto;
+  if (!post) return { ok: false, error: "engine_changed" };
+  if (chosen === ec.current) return { ok: true, post, keys: {} };
+  if (chosen === "auto") return { ok: true, post, keys: { engine: "auto", model: null } };
+  if (typeof body.profile.voiceId !== "string") return { ok: false, error: "invalid_profile" };
+  const pair = view.optionPairs![chosen];
+  return { ok: true, post, keys: { engine: pair.engine, model: pair.model } };
 }
 
 // followingAccount lives with the view (it builds byLanguage over the same base the save edits).
@@ -148,7 +247,7 @@ export async function getConnectorVoice(t: ConnectorVoiceTarget, deps: Connector
   if (!UUID.test(t.userId) || !UUID.test(t.connectorId)) return notFound();
   try {
     const view = await deps.view(t.userId, t.connectorId, t.viewer, await deps.opened());
-    return view ? json(toBrowserView(view)) : notFound();
+    return view ? json(toBrowserView(view, t.site)) : notFound();
   } catch (e) {
     await deps.logError(t.userId, e).catch(() => {});
     return unavailable();
@@ -157,7 +256,8 @@ export async function getConnectorVoice(t: ConnectorVoiceTarget, deps: Connector
 
 /** PATCH: the save (see the header). */
 export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, deps: ConnectorVoiceDeps): Promise<Response> {
-  const body = await readVoiceSaveBody(req);
+  const choiceOn = (deps.engineChoiceOn ?? voxEngineChoiceEnabled)();
+  const body = await readVoiceSaveBody(req, choiceOn && t.site === "vox");
   if (!body) return json({ error: "invalid_body" }, 400);
   if (!UUID.test(t.userId) || !UUID.test(t.connectorId)) return notFound();
   try {
@@ -171,9 +271,9 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
     // One snapshot of the opened styles for the view AND the edit.
     const opened = await deps.opened();
     const current = () => deps.view(t.userId, t.connectorId, t.viewer, opened);
-    const conflict = async (error: "unreadable" | "engine_unresolved" | "engine_changed" | "stale") => {
+    const conflict = async (error: "unreadable" | "engine_unresolved" | "engine_changed" | "stale" | "language_unsupported_by_engine") => {
       const view = await current();
-      return view ? json({ error, view: toBrowserView(view) }, 409) : notFound();
+      return view ? json({ error, view: toBrowserView(view, t.site) }, 409) : notFound();
     };
 
     const view = await current();
@@ -189,7 +289,13 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
     // (view.served: the call's own resolution per saved language), else
     // today's. The body's tag is the one the screen showed FOR THAT language
     // (byLanguage[language].engineTag; = engineTag when the language isn't edited).
-    const post = engineForEdit(view, body.profile)!;
+    // M3: the engine option (switch on, vox): which option the save lands on and its profile keys.
+    const choice = body.engineOption !== undefined || (choiceOn && t.site === "vox") ? engineOptionEdit(view, body) : null;
+    if (choice && !choice.ok) {
+      if (choice.error === "invalid_profile") return json({ error: "invalid_profile" }, 400);
+      return conflict(choice.error);
+    }
+    const post = choice?.ok && choice.post ? choice.post : engineForEdit(view, body.profile)!;
     if (body.engineTag !== engineTagFor(post.engine, post.model)) return conflict("engine_changed");
     const ifMatch = stored === null ? NULL_VOICE_CONFIG_IF_MATCH : voiceConfigIfMatch(stored);
     if (body.ifMatch !== ifMatch) return conflict("stale");
@@ -199,12 +305,13 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
     const saved = read ? stored : followingAccount(await deps.accountVoice(t.userId));
     if (saved == null) return conflict("engine_unresolved");
 
-    const edit = await applyConnectorVoiceEdit(saved, body.profile, post.engine, t.viewer, opened);
+    const profile = choice?.ok ? { ...body.profile, ...choice.keys } : body.profile;
+    const edit = await applyConnectorVoiceEdit(saved, profile, post.engine, t.viewer, opened);
     if (!edit.ok) return json({ error: "invalid_profile" }, 400);
 
     if (!(await deps.write(t.userId, t.connectorId, stored, edit.value.v2))) return conflict("stale");
     const after = await current();
-    return after ? json(toBrowserView(after)) : notFound();
+    return after ? json(toBrowserView(after, t.site)) : notFound();
   } catch (e) {
     await deps.logError(t.userId, e).catch(() => {});
     return unavailable();
@@ -230,6 +337,6 @@ export async function voxConnectorVoice(req: Request, method: "GET" | "PATCH", c
     await deps.logError("", e).catch(() => {});
     return unavailable();
   }
-  const t: ConnectorVoiceTarget = { userId, connectorId: connectorId.toLowerCase(), viewer: "tenant" };
+  const t: ConnectorVoiceTarget = { userId, connectorId: connectorId.toLowerCase(), viewer: "tenant", site: "vox" };
   return method === "GET" ? getConnectorVoice(t, deps) : saveConnectorVoice(req, t, deps);
 }

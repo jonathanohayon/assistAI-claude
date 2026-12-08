@@ -16,6 +16,7 @@ import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { createElement, type ReactNode } from "react";
@@ -41,9 +42,10 @@ import {
   type VoxLegalTemplates,
 } from "../../content/vox-legal";
 import { VOX_LEGAL_CONFIG, type VoxLegalConfig } from "../../lib/vox-legal-config";
-import { DEFAULT_CONNECTOR_EXTRA_MONTHLY } from "../../lib/connectors/price";
-import { DEFAULT_PRODUCT_CATALOGUE } from "../../lib/product-catalogue";
+import { formatVoxMoney, voxPricing, type VoxPricing, type VoxPricingRow } from "../../components/vox/pricing";
+import { defaultProductCatalogue } from "../../lib/product-catalogue";
 import { TRIAL_COPY_VALUES } from "../../lib/trial-copy";
+import { typedPriceOffenders } from "./lib/vox-source-rules";
 import { supportWhatsapp } from "../../lib/support-whatsapp";
 import { voxSupportEmail } from "../../lib/vox-support-email";
 import { voxLaunchGates, voxLegalGate, voxSupportGate } from "../gates/vox-launch-gates";
@@ -343,9 +345,8 @@ const PINNED: Record<Page, string[]> = {
     "Il n'utilise ni cookie publicitaire ni outil de mesure d'audience tiers.",
     "Dernière mise à jour : 7 décembre 2026.",
   ],
+  // § 3 / § 4's sentences carry the price source's figures: pinned below, on a mock catalogue.
   terms: [
-    "Un essai de 14 jours ou de 100 minutes d'appel, au premier des deux atteint, avec un agent et son numéro, sans carte bancaire.",
-    "49 € par mois pour le premier agent et son numéro ; 19 € par mois pour chaque agent supplémentaire, numéro compris.",
     "Le service est fourni en l'état.",
     "Ces conditions sont soumises au droit français, et les litiges relèvent des tribunaux français compétents, sous réserve des règles impératives qui vous protègent.",
   ],
@@ -353,12 +354,69 @@ const PINNED: Record<Page, string[]> = {
 for (const p of VOX_LEGAL_PAGES) for (const sentence of PINNED[p]) assert.ok(frText(p).includes(sentence), `${p} FR verbatim: "${sentence.slice(0, 50)}…"`);
 assert.ok(!/courrier|by post|a letter/.test(voxLegalStrings(VOX_LEGAL.legal.fr!).concat(voxLegalStrings(VOX_LEGAL.privacy.fr!), voxLegalStrings(VOX_LEGAL.legal.en!), voxLegalStrings(VOX_LEGAL.privacy.en!)).join(" ")), "no postal contact (07/12)");
 assert.ok(voxLegalStrings(VOX_LEGAL.privacy.en!).join("\n").includes("Your agents' secrets are encrypted at rest."), "EN keeps the claim as is");
-// The figures typed in the terms are today's defaults (a change there must change the terms too).
+// The terms' figures come from the /tarifs price source (components/vox/pricing.ts), never typed:
+// a mock catalogue with OTHER prices (59 € / 23 €) and a mock trial (9 days / 37 minutes) → the terms show those.
+const ns = (s: string) => s.replace(/\s/g, " ");
+const AMOUNT = /\d+(?:[.,]\d+)?\s?€|€\s?\d+(?:[.,]\d+)?/g;
+const amountsOf = (s: string) => (ns(s).match(AMOUNT) ?? []).sort();
+const termsText = (l: VoxLocale, pricing: VoxPricing | null, texts: VoxLegalTemplates = VOX_LEGAL_TEXTS) =>
+  visible(render(l, "terms", voxLegalContent(MOCK, texts, pricing)));
+// The mock catalogue row, through the same voxPricing /tarifs uses (vox-pages runs the terms ROUTE on it, and on a failed read).
+const MOCK_ROW: VoxPricingRow = (() => {
+  const catalogue = defaultProductCatalogue();
+  catalogue.connect.EUR = { ...catalogue.connect.EUR, monthly: 59 };
+  return { catalogue, connectorExtraMonthly: { EUR: 23, ILS: 91 } };
+})();
+const MOCK_TRIAL = { days: 9, minutes: 37 };
 {
-  const connect = DEFAULT_PRODUCT_CATALOGUE.connect.EUR;
-  assert.equal(connect.monthly, 49, "terms: 49 € = the vox base price");
-  assert.equal(DEFAULT_CONNECTOR_EXTRA_MONTHLY.EUR, 19, "terms: 19 € = the extra agent price");
-  assert.deepEqual([TRIAL_COPY_VALUES.days, TRIAL_COPY_VALUES.minutes], [14, 100], "terms: 14 days / 100 minutes = the trial");
+  const loaded = voxPricing(MOCK_ROW)!;
+  const pricing: VoxPricing = { ...loaded, trial: { ...loaded.trial, ...MOCK_TRIAL } };
+  assert.deepEqual([pricing.base, pricing.extra], [59, 23], "the mock catalogue reaches the price source");
+  const EXPECTED: Record<VoxLocale, string[]> = {
+    fr: [
+      "Un essai de 9 jours ou de 37 minutes d'appel, au premier des deux atteint, avec un agent et son numéro, sans carte bancaire. Un seul essai par adresse e-mail.",
+      "59 € par mois pour le premier agent et son numéro ; 23 € par mois pour chaque agent supplémentaire, numéro compris. Les minutes incluses sont partagées entre vos agents. Le paiement en ligne n'est pas encore ouvert : aucune somme n'est prélevée tant qu'il ne l'est pas, et vous en serez informé avant tout prélèvement.",
+    ],
+    en: [
+      "A trial of 9 days or 37 call minutes, whichever is reached first, with one agent and its number, with no bank card.",
+      "€59 per month for the first agent and its number; €23 per month for each additional agent, number included. The included minutes are shared between your agents.",
+    ],
+  };
+  for (const l of VOX_LOCALES) {
+    const text = ns(termsText(l, pricing));
+    for (const sentence of EXPECTED[l]) assert.ok(text.includes(sentence), `terms ${l}: "${sentence.slice(0, 60)}…" (the source's figures)`);
+    // Formatted exactly like /tarifs (formatVoxMoney), and no other amount.
+    assert.deepEqual(amountsOf(text), [formatVoxMoney(59, l), formatVoxMoney(23, l)].map(ns).sort(), `terms ${l}: the source's two amounts, nothing else`);
+    assert.ok(!/\b(?:14|100|49|19)\b/.test(text.replace(/\d{4}/g, "")), `terms ${l}: no default figure left`);
+    assert.doesNotMatch(text, new RegExp(VOX_MESSAGES[l].Vox.pricing.unavailable), `terms ${l}: no « unavailable » next to the prices`);
+  }
+  // The price source failing (a failed read → null, as /tarifs) → § 4 says /tarifs' « unavailable » sentence, no amount.
+  const failed = voxPricing(null);
+  assert.equal(failed, null);
+  for (const l of VOX_LOCALES) {
+    const text = ns(termsText(l, failed));
+    const rest = l === "fr" ? " Les minutes incluses sont partagées entre vos agents." : " The included minutes are shared between your agents.";
+    assert.ok(text.includes(VOX_MESSAGES[l].Vox.pricing.unavailable + rest), `terms ${l}: § 4 = the « unavailable » sentence, then the text`);
+    assert.deepEqual(amountsOf(text), [], `terms ${l}: no amount without the source`);
+    // § 3: the trial is lib/trial.ts itself (no DB read behind it).
+    assert.ok(text.includes(l === "fr" ? `Un essai de ${TRIAL_COPY_VALUES.days} jours ou de ${TRIAL_COPY_VALUES.minutes} minutes` : `A trial of ${TRIAL_COPY_VALUES.days} days or ${TRIAL_COPY_VALUES.minutes} call minutes`));
+  }
+  // The static texts (no source handed) are the « unavailable » ones too.
+  for (const l of VOX_LOCALES) assert.deepEqual(amountsOf(voxLegalStrings(VOX_LEGAL.terms[l]!).join(" ")), [], `VOX_LEGAL.terms.${l}: no amount without the source`);
+  // No price typed anywhere in the content file.
+  const src = readFileSync(path.join(ROOT, "content/vox-legal.ts"), "utf8");
+  assert.deepEqual(typedPriceOffenders([{ file: "content/vox-legal.ts", src }]), [], "content/vox-legal.ts types no price");
+  // Mutant: a typed « 49 € » back in § 4 → caught by the page check and by the source check.
+  const typed: VoxLegalTemplates = {
+    ...VOX_LEGAL_TEXTS,
+    terms: {
+      ...VOX_LEGAL_TEXTS.terms,
+      fr: (f, p) => ({ sections: [...VOX_LEGAL_TEXTS.terms.fr(f, p).sections, { heading: "4. Le prix", paragraphs: ["49 € par mois pour le premier agent et son numéro."] }] }),
+    },
+  };
+  assert.notDeepEqual(amountsOf(ns(termsText("fr", pricing, typed))), [formatVoxMoney(59, "fr"), formatVoxMoney(23, "fr")].map(ns).sort(), "mutant caught: a typed 49 € next to the source's prices");
+  assert.notDeepEqual(amountsOf(ns(termsText("fr", null, typed))), [], "mutant caught: a typed 49 € without the source");
+  assert.equal(typedPriceOffenders([{ file: "content/vox-legal.ts", src: `${src}\nconst typed = "49 € par mois";\n` }]).length, 1, "mutant caught: 49 € typed in the content file");
 }
 // The templates name "aitamara" only in the site's address: the publisher's name comes from the config (vox-pages pins the exception).
 for (const p of VOX_LEGAL_PAGES)
@@ -366,7 +424,7 @@ for (const p of VOX_LEGAL_PAGES)
     const s = voxLegalStrings(voxLegalContent({ ...MOCK_FORMING, publisherName: "Éditeur Mock" })[p][l]!).join(" ");
     assert.equal((s.match(/aitamara/gi) ?? []).length, (s.match(/vox\.aitamara\.com/g) ?? []).length, `${p} ${l}: aitamara only in vox.aitamara.com`);
   }
-console.log("  ✓ FR text = the drafts' wording (pinned sentences), EN keeps the claims, terms' figures = the defaults");
+console.log("  ✓ FR text = the drafts' wording (pinned sentences), EN keeps the claims, terms' figures = the /tarifs source (mock 59 € / 23 €, 9 days / 37 minutes; source down → unavailable)");
 
 // Mutants: each is caught.
 {

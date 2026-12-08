@@ -6,8 +6,10 @@ import { ProductTrialNote } from "@/components/dashboard/ProductTrialNote";
 import { sessionIsAdmin } from "@/lib/api/auth-guards";
 import { connectPageView } from "@/lib/connect-page-view";
 import { loadConnectorsMount } from "@/lib/connectors/mount";
+import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { loadProductPage, productPageMoved } from "@/lib/product-gates";
 import { movedOfferOrigin } from "@/lib/sites-live";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 import { ConnectPageContent } from "./connect-view";
@@ -64,6 +66,8 @@ export default async function ConnectPage(props: { params: Promise<{ locale: str
         trialTerms={trialTerms}
         connectors={connectors}
         voxOrigin={moved.includes("connect") ? movedOfferOrigin("connect") : null}
+        // PLAN_CHECKOUT decided here, like the dashboard layout (the viewer's role).
+        checkout={{ open: planCheckoutAllowed(planCheckoutMode(), isAdmin), supportUrl: supportWhatsappUrl("reception", locale) }}
       />
     </main>
   );

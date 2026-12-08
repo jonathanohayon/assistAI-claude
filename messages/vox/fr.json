@@ -376,6 +376,7 @@
       "engine": "Moteur vocal",
       "engineValue": "moteur vocal temps réel, de voix à voix",
       "engineNote": "le même pour tous les agents du compte",
+      "engineNoteChoice": "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte.",
       "hold": "Phrase d'attente",
       "holdValue": "dite par Tamara dans la langue de l'appel",
       "holdNote": "si votre agent n'a pas encore répondu après 1,5 s",
@@ -867,6 +868,7 @@
           "roleHelp": "Tamara mène la conversation et interroge votre agent quand il le faut, ou bien elle prête seulement sa voix à ses réponses.",
           "voice": "Voix de l'agent",
           "voiceHelp": "Chaque agent a sa voix. Le moteur vocal reste celui de votre compte.",
+          "voiceHelpChoice": "Vous pourrez choisir le moteur vocal de cet agent sur sa page, une fois l'agent créé. Par défaut, il suit celui du compte.",
           "voiceLater": "Vous pourrez changer de voix plus tard, sur la page de l'agent.",
           "voiceOption": "Voix {n}, {gender}",
           "gender": {

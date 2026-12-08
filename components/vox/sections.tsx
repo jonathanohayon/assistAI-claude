@@ -15,7 +15,7 @@ import { VOX_ANCHORS } from "./anchors";
 import { Band } from "./Band";
 import { Button, TextLink } from "./Button";
 import { CodeBlock } from "./CodeBlock";
-import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, VOX_LIMITS, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
+import { VOX_CONTRACT, voxEnginePerAgent, VOX_LIMITS, voxRequestExample, voxResponseExample, voxVerifySnippet } from "./contract-facts";
 import { FigureCaption } from "./FigureCaption";
 import { VOX_MESSAGES, voxT } from "./i18n";
 import { LimitNote } from "./LimitNote";
@@ -170,7 +170,7 @@ export function HowSection({ locale, n, flush }: Props) {
 
 
 // ── § Réglages par agent ────────────────────────────────────────────────────
-export function SettingsSection({ locale, n, tabl, flush = true }: Props & { tabl: number }) {
+export function SettingsSection({ locale, n, tabl, flush = true, enginePerAgent = voxEnginePerAgent() }: Props & { tabl: number; enginePerAgent?: boolean }) {
   const t = voxT(locale);
   const or = <span className="vx-or">{t("settings.or")}</span>;
   const bar = <span className="vx-or">|</span>;
@@ -179,8 +179,8 @@ export function SettingsSection({ locale, n, tabl, flush = true }: Props & { tab
     { key: t("settings.role"), value: <>{t("roles.lead")}{or}{t("roles.voice")}</>, meta: per },
     { key: t("settings.voice"), value: t("settings.voiceValue"), meta: per },
     { key: t("settings.language"), value: <><span dir="ltr">fr{bar}he{bar}en</span> <em>{t("settings.languageNote")}</em></>, meta: per },
-    // The engine is an ACCOUNT setting (plus an admin override): a connector has its own voice, no engine.
-    { key: t("settings.engine"), value: <>{t("settings.engineValue")} <em>{t("settings.engineNote")}</em></>, meta: VOX_ENGINE_PER_AGENT ? per : t("settings.perAccount") },
+    // Off (default): the engine is an ACCOUNT setting (plus an admin override). M3 on (VOX_ENGINE_CHOICE): chosen per agent.
+    { key: t("settings.engine"), value: <>{t("settings.engineValue")} <em>{t(enginePerAgent ? "settings.engineNoteChoice" : "settings.engineNote")}</em></>, meta: enginePerAgent ? per : t("settings.perAccount") },
     { key: t("settings.hold"), value: <>{t("settings.holdValue")} <em>{t("settings.holdNote")}</em></>, meta: t("settings.fixed"), fixed: true },
     {
       key: t("settings.limit"),

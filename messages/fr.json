@@ -2495,6 +2495,7 @@
     "listen": "Écouter",
     "stop": "Arrêter",
     "invalid": "Cette valeur ne peut pas être enregistrée. Vérifiez le champ et réessayez.",
+    "ownVoiceAgentsNote": "Les agents qui ont leur propre voix ne suivent pas ce changement.",
     "paceLabel": "Rythme de parole",
     "paceReset": "Réinitialiser",
     "speedFollowsPace": "Suit le rythme",
@@ -3047,6 +3048,8 @@
       "price": "+ {price}/mois par agent, numéro inclus",
       "noPrice": "Numéro inclus",
       "trial": "{max, plural, one {# agent} other {# agents}} pendant l'essai. Activez votre offre pour en ajouter.",
+      "trialClosed": "{max, plural, one {# agent} other {# agents}} pendant l'essai. Pour en ajouter, <contact>écrivez-nous</contact>.",
+      "trialClosedNoContact": "{max, plural, one {# agent} other {# agents}} pendant l'essai.",
       "soon": "Bientôt",
       "soonLine": "Les nouveaux agents se connectent sur Vox Tamara.",
       "max": "{max, plural, one {# agent au maximum} other {# agents au maximum}} sur votre compte."

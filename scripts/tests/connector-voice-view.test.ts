@@ -24,7 +24,8 @@ import { STYLE_PRESET_STOPS, voiceV1ToV2 } from "tamara-voice";
 import { defaultEngineLanguages } from "../../lib/engine-languages";
 import type { EngineForCall } from "../../lib/engine-override";
 import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "../../lib/realtime-provider";
-import { latestOpenaiModel } from "../../lib/openai-latest-model";
+import { LEGACY_DEFAULT_OPENAI_MODEL, latestOpenaiModel } from "../../lib/openai-latest-model";
+import { inboundCallVoice } from "../../lib/voice/inbound-call-voice";
 import { choiceEngineDeps, type ChoiceAccountRow } from "../../lib/voice/choice-load";
 import { setVoiceContractFallbackSink } from "../../lib/voice/read";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
@@ -463,6 +464,38 @@ async function main() {
     }
     console.log(`ok: 11. ${n} engine × pin × stored-language cases: call-start languages only, byLanguage keys = them, served server-side only, no es / ar / ru`);
   }
+
+  // ── 12. An OpenAI-served DEFAULT agent: the view names the model the call sends = the latest ──
+  {
+    const latest = latestOpenaiModel();
+    const defaults: Array<[string, Voice]> = [
+      ["follows the account (auto)", voice()],
+      ["explicit OpenAI, no model", voice({ engine: "openai" })],
+      ["explicit OpenAI, the legacy default id", voice({ engine: "openai", advanced: { ...DEFAULT_VOICE.advanced, model: LEGACY_DEFAULT_OPENAI_MODEL } })],
+    ];
+    for (const [label, own] of defaults) {
+      reset(own);
+      // The call: the same pipeline as buildInboundConfig (decision 5 + the guard + the served-engine step).
+      const call = inboundCallVoice({ config: cfg!, connectorVoice: own, decision: decisionOn("openai"), languages: defaultEngineLanguages() }).voice;
+      assert.equal(call.advanced.model, latest, `${label}: the call sends the latest offered model`);
+      for (const choiceOn of [false, true]) {
+        const v = (await loadConnectorVoiceView(USER, C_OWN, "admin", { ...deps, engineChoiceOn: () => choiceOn }))!;
+        assert.equal(v.engine, "openai");
+        assert.equal(v.model, call.advanced.model, `${label} (switch ${choiceOn}): view.model = the call's model`);
+        const served = Object.values(v.served ?? {});
+        assert.ok(served.length > 0, `${label}: served per language`);
+        for (const sv of served) assert.deepEqual(sv, { engine: "openai", model: latest }, `${label} (switch ${choiceOn}): served = the call's model`);
+        assert.equal(toBrowserView(v).engineTag, engineTagFor("openai", latest), `${label}: the tag is the call's model's`);
+        if (choiceOn) {
+          // M3: the served display per option names what the call sends; no option names the legacy id.
+          for (const sv of Object.values(v.servedByOption!.auto)) assert.equal(sv!.model, latest, `${label}: auto option served`);
+          for (const [, pair] of Object.entries(v.optionPairs ?? {})) assert.notEqual(pair.model, LEGACY_DEFAULT_OPENAI_MODEL, `${label}: no option pair names the legacy id`);
+          for (const e of Object.values(v.byOption!.auto.byLanguage)) assert.equal(e!.served?.raw, latest, `${label}: the auto entries' served display = the latest`);
+        }
+      }
+    }
+  }
+  console.log("ok: 12. an OpenAI-served default agent: view.served = the call's model = the latest offered");
 
   console.log("ALL CONNECTOR-VOICE-VIEW TESTS PASSED");
 }

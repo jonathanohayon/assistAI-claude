@@ -129,6 +129,9 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   "lib/live-test/voice-test-profile.ts": ["tamara-voice/ui-core/voice-style"],
   // OpenAI's default model = the supplier's latest offered one (offeredModels("openai")[0]), SERVER-ONLY.
   "lib/openai-latest-model.ts": ["tamara-voice/catalogue"],
+  // M3 (v0.4.3): the engine options and the served model's public name, SERVER-ONLY
+  // (MODEL_DISPLAY / modelDisplay / offeredModels); the browser gets the computed fields, never the catalogue.
+  "lib/voice/engine-choice.ts": ["tamara-voice/catalogue"],
   // B4: the vox test microphone, the mic state machine (ui-core only; client components, see CLIENT_IMPORTERS).
   "components/vox/MicTest.tsx": ["tamara-voice/ui-core"],
   "components/vox/use-mic-test.ts": ["tamara-voice/ui-core"],

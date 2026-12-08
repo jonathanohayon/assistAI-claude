@@ -2495,6 +2495,7 @@
     "listen": "האזנה",
     "stop": "עצירה",
     "invalid": "לא ניתן לשמור את הערך הזה. בדקו את השדה ונסו שוב.",
+    "ownVoiceAgentsNote": "סוכנים עם קול משלהם אינם מושפעים מהשינוי הזה.",
     "paceLabel": "קצב דיבור",
     "paceReset": "איפוס",
     "speedFollowsPace": "לפי הקצב",
@@ -3047,6 +3048,8 @@
       "price": "+ {price} לחודש לכל סוכן, כולל מספר",
       "noPrice": "כולל מספר",
       "trial": "{max, plural, one {סוכן אחד} other {# סוכנים}} בתקופת הניסיון. הפעילו את המנוי כדי להוסיף עוד.",
+      "trialClosed": "{max, plural, one {סוכן אחד} other {# סוכנים}} בתקופת הניסיון. כדי להוסיף עוד, <contact>כתבו לנו</contact>.",
+      "trialClosedNoContact": "{max, plural, one {סוכן אחד} other {# סוכנים}} בתקופת הניסיון.",
       "soon": "בקרוב",
       "soonLine": "סוכנים חדשים מתחברים ב-Vox Tamara.",
       "max": "{max, plural, one {סוכן אחד לכל היותר} other {עד # סוכנים}} בחשבון שלכם."

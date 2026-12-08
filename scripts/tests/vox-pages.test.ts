@@ -14,7 +14,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { createElement, type ReactElement, type ReactNode } from "react";
@@ -27,10 +27,11 @@ import PrivacyPage, { generateMetadata as privacyMeta } from "../../app/vox-site
 import LegalNoticePage, { generateMetadata as legalNoticeMeta } from "../../app/vox-site/[locale]/mentions-legales/page";
 import HowPage, { generateMetadata as howMeta } from "../../app/vox-site/[locale]/fonctionnement/page";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
+import { LegalContent, legalPage } from "../../app/vox-site/[locale]/legal-page";
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
 import { loadVoxPricing, voxOrdersOn } from "../../app/vox-site/[locale]/pricing-source";
 import PricingPage, { generateMetadata as pricingMeta } from "../../app/vox-site/[locale]/tarifs/page";
-import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { VOX_CONTRACT, voxEnginePerAgent, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { limitPosition, LimitRule } from "../../components/vox/LimitRule";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -39,7 +40,7 @@ import { HowSection, PricingSection, PricingShortSection, SettingsSection } from
 import { Hero } from "../../components/vox/skin";
 import { voxSupportHref } from "../../components/vox/support";
 import { voxSupportEmail } from "../../lib/vox-support-email";
-import { VOX_LEGAL, VOX_LEGAL_PAGES, voxLegalStrings, type VoxLegalPage } from "../../content/vox-legal";
+import { VOX_LEGAL, VOX_LEGAL_PAGES, VOX_LEGAL_TEXTS, voxLegalContent, voxLegalStrings, type VoxLegalPage, type VoxLegalTemplates } from "../../content/vox-legal";
 import { VOX_LEGAL_CONFIG } from "../../lib/vox-legal-config";
 
 const esc2 = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
@@ -55,7 +56,7 @@ import { serializeCatalogueRow } from "../../lib/product-catalogue-row";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
 import { voxSources } from "./lib/vox-import-guard";
-import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim, typedPriceOffenders } from "./lib/vox-source-rules";
+import { copyFigureOffenders, EDITABLE_HOLD, ENGINE_CHOICE_ON_KEYS, perAgentEngineClaim, typedPriceOffenders, withoutEngineChoiceOnKeys } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -121,6 +122,8 @@ const PAGES: { name: string; page: Page; meta: typeof homeMeta }[] = [
 const renderPage = async (page: Page, locale: string) =>
   renderToStaticMarkup((await VoxRootLayout({ children: (await page({ params: params(locale) })) as ReactElement, params: params(locale) })) as ReactElement);
 const inIntl = (locale: VoxLocale, node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node));
+/** Every amount a page shows. With no price source (no DB here) a page shows none: no page is exempt. */
+const amountsWithoutSource = (text: string) => text.match(/\d+(?:[.,]\d+)?\s?€|€\s?\d+(?:[.,]\d+)?/g) ?? [];
 
 async function main() {
   // The "aitamara" exception is the legal pages' publisher only (mutants on mock HTML, no render).
@@ -283,18 +286,9 @@ async function main() {
       // V10: /aide also shows the test's EXAMPLE time ("par exemple", help.test.pass), built by the screens' formatter.
       const example = name === "help" ? [formatTestSeconds(EXAMPLE_TEST_MS, locale)!.replace(/\s/g, " ")] : [];
       for (const s of secs) assert.ok([...(locale === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"]), ...example].includes(s.replace(/\s/g, " ")), `${name} ${locale}: duration ${s} is not a limit`);
-      // No DB in this test: the pages show the price placeholder, never a default amount.
-      // The one exception: the terms' prices, typed in the VP's legal text (content/vox-legal.ts;
-      // vox-legal.test.ts pins them to the default catalogue), exactly as often as the text carries them.
-      const legalText = (VOX_LEGAL_PAGES as readonly string[]).includes(name) ? VOX_LEGAL[name as VoxLegalPage][locale] : null;
-      const typed: string[] = legalText ? [...(voxLegalStrings(legalText).join(" ").match(/\d+(?:[.,]\d+)?\s?€|€\s?\d+/g) ?? [])] : [];
-      const unsourced = text.replace(/\d+(?:[.,]\d+)?\s?€|€\s?\d+/g, (m) => {
-        const i = typed.indexOf(m);
-        if (i < 0) return m;
-        typed.splice(i, 1);
-        return "";
-      });
-      assert.doesNotMatch(unsourced, /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${name} ${locale}: no amount without the source`);
+      // No DB in this test: the pages show the price placeholder, never a default amount. No exception:
+      // the terms read the same price source as /tarifs (their § 4 says « unavailable » here).
+      assert.deepEqual(amountsWithoutSource(text), [], `${name} ${locale}: no amount without the source`);
       // CTAs: sign-up and sign-in paths (V4).
       assert.ok(html.includes(`href="/${locale}/inscription"`), `${name} ${locale}: sign-up CTA`);
       const md = await meta({ params: params(locale) });
@@ -304,6 +298,38 @@ async function main() {
     }
   }
   assert.equal(titles.size, PAGES.length * VOX_LOCALES.length, "every page has its own title per locale");
+  // The terms ROUTE reads the /tarifs price source: a mock catalogue with OTHER prices (59 € / 23 €)
+  // and a mock trial (9 days / 37 minutes) → its § 3 / § 4 show those; the source failing → /tarifs' sentence, no amount.
+  {
+    const cat = defaultProductCatalogue();
+    cat.connect.EUR = { ...cat.connect.EUR, monthly: 59 };
+    const stored = serializeCatalogueRow(cat, undefined, undefined, { EUR: 23, ILS: 91 });
+    const fromSource = async () => {
+      const p = (await loadVoxPricing({ read: async () => stored, onInvalid: () => {} }))!;
+      return { ...p, trial: { ...p.trial, days: 9, minutes: 37 } };
+    };
+    const down = () => loadVoxPricing({ read: async () => { throw new Error("db down"); }, onInvalid: () => {} });
+    for (const locale of VOX_LOCALES) {
+      const ok = textOf(await renderPage(legalPage("terms", fromSource), locale)).replace(/\s/g, " ");
+      const money = (n: number) => formatVoxMoney(n, locale).replace(/\s/g, " ");
+      assert.deepEqual(amountsWithoutSource(ok).map((m) => m.replace(/\s/g, " ")).sort(), [money(59), money(23)].sort(), `terms ${locale}: the source's amounts`);
+      assert.ok(ok.includes(locale === "fr" ? "Un essai de 9 jours ou de 37 minutes d" : "A trial of 9 days or 37 call minutes"), `terms ${locale}: the source's trial`);
+      assert.ok(ok.includes(locale === "fr" ? `${money(59)} par mois pour le premier agent` : `${money(59)} per month for the first agent`), `terms ${locale}: § 4 base`);
+      assert.ok(!ok.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `terms ${locale}: no « unavailable » with a source`);
+      const off = textOf(await renderPage(legalPage("terms", down), locale));
+      assert.deepEqual(amountsWithoutSource(off), [], `terms ${locale}: source down → no amount`);
+      assert.ok(off.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `terms ${locale}: source down → /tarifs' « unavailable » sentence`);
+      // The default route (no DB here) is that same failed read.
+      assert.ok(textOf(await renderPage(TermsPage, locale)).includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `terms ${locale}: no DB → « unavailable »`);
+    }
+    // Mutant: a typed « 49 € » back in the terms' content → the guard (no exception any more) catches it.
+    const typed: VoxLegalTemplates = {
+      ...VOX_LEGAL_TEXTS,
+      terms: { ...VOX_LEGAL_TEXTS.terms, fr: (f, p) => ({ sections: [...VOX_LEGAL_TEXTS.terms.fr(f, p).sections, { paragraphs: ["49 € par mois pour le premier agent et son numéro."] }] }) },
+    };
+    const mutant = textOf(inIntl("fr", h(LegalContent, { locale: "fr", page: "terms", content: voxLegalContent(VOX_LEGAL_CONFIG, typed, null) })));
+    assert.equal(amountsWithoutSource(mutant).length, 1, "mutant caught: a typed 49 € on the terms");
+  }
   // Landing (J1, F4): promise first, then the meeting and the steps; the
   // developer material lower, each section SHORT (the full ones live on the sub-pages).
   const home = await renderPage(HomePage, "fr");
@@ -371,15 +397,56 @@ async function main() {
   // The checker itself catches a duplicated block.
   assert.equal(shared(new Set(["a long enough paragraph that repeats itself on two pages"]), new Set(["a long enough paragraph that repeats itself on two pages"])).length, 1);
 
-  // ── 5b. Engine: per account today; the copy may not claim a per-agent engine ──
+  // ── 5b. Engine: per account while VOX_ENGINE_CHOICE is off (M3); the copy flips WITH the switch ──
   const perAgentEngine = perAgentEngineClaim;
-  assert.equal(VOX_ENGINE_PER_AGENT, false, "a connector has a voice, not an engine");
+  // The ONE reader: unset / anything but "on" = off.
+  assert.deepEqual(["on", " ON ", "off", "", undefined, "yes", "admin"].map((v) => voxEnginePerAgent({ VOX_ENGINE_CHOICE: v })), [true, true, false, false, false, false, false]);
+  assert.equal(voxEnginePerAgent({}), false, "off by default: a connector's engine follows the account");
+  const prevSwitch = process.env.VOX_ENGINE_CHOICE;
   for (const l of VOX_LOCALES) {
-    const offenders = flatValues(VOX_MESSAGES[l]).filter(perAgentEngine);
-    assert.deepEqual(VOX_ENGINE_PER_AGENT ? [] : offenders, [], `${l}: no per-agent engine claim`);
-    const R4 = inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })).match(/<tr><td class="vx-spec__ref">R4<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
+    // Off: no message but the switch-on keys claims a per-agent engine.
+    const offenders = flatValues(withoutEngineChoiceOnKeys(VOX_MESSAGES[l])).filter(perAgentEngine);
+    assert.deepEqual(offenders, [], `${l}: no per-agent engine claim outside the switch-on keys`);
+    const S = VOX_MESSAGES[l].Vox.settings;
+    const row4 = (html: string) => html.match(/<tr><td class="vx-spec__ref">R4<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
+    // Off (the env unset; the section reads the ONE reader at render time).
+    delete process.env.VOX_ENGINE_CHOICE;
+    const R4 = row4(inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })));
     assert.ok(R4.includes(`>${VOX_MESSAGES[l].Vox.settings.perAccount}</td></tr>`), `${l}: R4 engine reads per account`);
+    assert.ok(R4.includes(esc2(S.engineNote)) && !R4.includes(esc2(S.engineNoteChoice)), `${l}: off → the « one engine per account » note`);
+    // On: per agent, the switch-on note, never the « same for every agent » one.
+    process.env.VOX_ENGINE_CHOICE = "on";
+    const R4on = row4(inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })));
+    assert.ok(R4on.includes(`>${S.perAgent}</td></tr>`), `${l}: on → R4 engine reads per agent`);
+    assert.ok(R4on.includes(esc2(S.engineNoteChoice)) && !R4on.includes(esc2(S.engineNote)), `${l}: on → the per-agent note only`);
+    // The VP's wording (08/12), verbatim.
+    assert.equal(
+      S.engineNoteChoice,
+      l === "fr"
+        ? "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte."
+        : "The voice engine is chosen per agent, in 'Voice and style'. By default, an agent follows the account's engine.",
+      `${l}: the approved settings-row wording`,
+    );
     assert.ok(VOX_MESSAGES[l].Vox.tech.intro.includes(l === "fr" ? "La voix se choisit agent par agent." : "The voice is chosen agent by agent."), `${l}: the voice is per agent`);
+  }
+  if (prevSwitch === undefined) delete process.env.VOX_ENGINE_CHOICE;
+  else process.env.VOX_ENGINE_CHOICE = prevSwitch;
+  assert.equal(ENGINE_CHOICE_ON_KEYS.length, 2, "the switch-on keys: the settings note and the wizard help (the agent hint is not flipped)");
+  // No VP placeholder left anywhere in the sources or the messages.
+  {
+    const PLACEHOLDER = /\[VP à valider\]|\[VP to approve\]/;
+    const offenders: string[] = [];
+    const scan = (dir: string) => {
+      for (const e of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+        if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+        const rel = path.join(dir, e.name);
+        if (e.isDirectory()) scan(rel);
+        else if (/\.(tsx?|json|mjs)$/.test(e.name) && PLACEHOLDER.test(readFileSync(path.join(ROOT, rel), "utf8"))) offenders.push(rel);
+      }
+    };
+    for (const d of ["messages", "components", "app", "lib"]) scan(d);
+    assert.deepEqual(offenders, [], "no « [VP à valider] » / [VP to approve] placeholder remains");
+    assert.ok(PLACEHOLDER.test("x [VP à valider] y") && PLACEHOLDER.test("[VP to approve] z"), "placeholder matcher sanity");
   }
   for (const bad of ["Le moteur se choisit agent par agent, parmi plusieurs fournisseurs temps réel.", "voix à voix, au choix par agent — moteur", "The engine is chosen agent by agent.", "One engine per agent"]) {
     assert.ok(perAgentEngine(bad), `engine mutant caught: ${bad}`);

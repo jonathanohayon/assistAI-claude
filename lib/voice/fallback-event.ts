@@ -39,6 +39,8 @@ export type FallbackRecord = {
   userId: string | null;
   message: string;
   metadata: Record<string, unknown>;
+  /** The event name (default: voice_contract_fallback; M3's unknown-model warning reuses this store). */
+  event?: string;
 };
 
 /** Writes the event unless one with the same key exists since `start`. true = written. */
@@ -58,7 +60,7 @@ export const LIVE_FALLBACK_STORE: FallbackStore = {
         .where(
           and(
             r.userId ? eq(events.userId, r.userId) : isNull(events.userId),
-            eq(events.event, VOICE_CONTRACT_FALLBACK_EVENT),
+            eq(events.event, r.event ?? VOICE_CONTRACT_FALLBACK_EVENT),
             gte(events.createdAt, r.start),
             sql`${events.metadata}->>'dedupKey' = ${r.key}`,
           ),
@@ -68,7 +70,7 @@ export const LIVE_FALLBACK_STORE: FallbackStore = {
       await tx.insert(events).values({
         level: "warn",
         source: "web",
-        event: VOICE_CONTRACT_FALLBACK_EVENT,
+        event: r.event ?? VOICE_CONTRACT_FALLBACK_EVENT,
         message: r.message,
         userId: r.userId,
         metadata: r.metadata,

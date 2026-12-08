@@ -56,6 +56,8 @@ export type AgentWizardProps = {
   supportUrl: string | null;
   /** The server's voiceChoice (the account's, or the resumed agent's own); null = no picker. */
   voiceChoice: VoxVoiceChoice | null;
+  /** M3: the server switch VOX_ENGINE_CHOICE (voxEngineChoiceEnabled, read by the page): the engine is chosen per agent. */
+  engineChoice?: boolean;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -64,7 +66,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -176,7 +178,7 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               invalid={!!voiceErr}
             />
             <p className="vx-field__help" id={`${ids}-voice-help`}>
-              {t("account.wizard.details.voiceHelp")}
+              {t(engineChoice ? "account.wizard.details.voiceHelpChoice" : "account.wizard.details.voiceHelp")}
             </p>
             <p className="vx-field__help" id={`${ids}-voice-later`} data-voice-later>
               {t("account.wizard.details.voiceLater")}

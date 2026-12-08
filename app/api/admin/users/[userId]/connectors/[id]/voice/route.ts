@@ -4,8 +4,9 @@
 // before they open to tenants). Same contract, codes and limits as the vox
 // route (lib/voice/connector-voice-save.ts); 401 / 403 from requireAdmin.
 import { requireAdmin } from "@/lib/api/auth-guards";
-import { connectorVoiceDbDeps } from "@/lib/voice/connector-voice-deps";
+import { connectorVoiceDbDeps, voiceAccountSite } from "@/lib/voice/connector-voice-deps";
 import { getConnectorVoice, saveConnectorVoice } from "@/lib/voice/connector-voice-save";
+import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 
 export const dynamic = "force-dynamic";
 
@@ -13,16 +14,19 @@ interface Ctx {
   params: Promise<{ userId: string; id: string }>;
 }
 
+/** M3: the account's site (the engine choice is vox only); read only with the switch on (off = today's route, no read). */
+const siteOf = async (userId: string) => (voxEngineChoiceEnabled() ? voiceAccountSite(userId.toLowerCase()).catch(() => null) : null);
+
 export async function GET(_req: Request, ctx: Ctx) {
   const guard = await requireAdmin();
   if (!guard.ok) return guard.response;
   const { userId, id } = await ctx.params;
-  return getConnectorVoice({ userId: userId.toLowerCase(), connectorId: id.toLowerCase(), viewer: "admin" }, connectorVoiceDbDeps);
+  return getConnectorVoice({ userId: userId.toLowerCase(), connectorId: id.toLowerCase(), viewer: "admin", site: await siteOf(userId) }, connectorVoiceDbDeps);
 }
 
 export async function PATCH(req: Request, ctx: Ctx) {
   const guard = await requireAdmin();
   if (!guard.ok) return guard.response;
   const { userId, id } = await ctx.params;
-  return saveConnectorVoice(req, { userId: userId.toLowerCase(), connectorId: id.toLowerCase(), viewer: "admin" }, connectorVoiceDbDeps);
+  return saveConnectorVoice(req, { userId: userId.toLowerCase(), connectorId: id.toLowerCase(), viewer: "admin", site: await siteOf(userId) }, connectorVoiceDbDeps);
 }

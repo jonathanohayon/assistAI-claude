@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { ProductPreviewHeader, type TrialTerms } from "@/components/dashboard/ProductPreviewHeader";
 import { ConnectPreview } from "@/components/preview/ConnectPreview";
 import type { ConnectPageView } from "@/lib/connect-page-view";
+import type { AddCheckout } from "@/lib/connectors/list-view";
 import type { ConnectorsMount } from "@/lib/connectors/mount";
 import type { TrialCtaTrial } from "@/lib/trial-cta";
 
@@ -34,6 +35,8 @@ export type ConnectPageContentProps = {
    * server page) = "Cette fonction est maintenant sur Vox Tamara" linking there.
    */
   voxOrigin?: string | null;
+  /** The plan checkout state for this account + the support link (server page); absent = open. */
+  checkout?: AddCheckout;
 };
 
 /**
@@ -53,10 +56,11 @@ export function ConnectPageContent({
   connectors = null,
   showAdminLabel = false,
   voxOrigin = null,
+  checkout,
 }: ConnectPageContentProps) {
   const t = useTranslations("DashboardNav");
   if (view.kind === "brick")
-    return <ConnectOwnedView title={title} trialNote={trialNote} showClientAgent asUserId={asUserId} connectors={connectors} showAdminLabel={showAdminLabel} />;
+    return <ConnectOwnedView title={title} trialNote={trialNote} showClientAgent asUserId={asUserId} connectors={connectors} showAdminLabel={showAdminLabel} checkout={checkout} />;
   return (
     <>
       <ProductPreviewHeader

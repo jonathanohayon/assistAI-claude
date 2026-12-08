@@ -15,12 +15,19 @@
 //   - the viewer is always "tenant";
 //   - the profile carries edited keys only, never engine / model (the save's
 //     body rule): either → refused.
+//   - M3 (VOX_ENGINE_CHOICE on only): the profile may carry the DRAFT engine
+//     option as `engineOption` (an option key or "auto", the save's
+//     `engineOption`), resolved by THE save's own function
+//     (connector-voice-save.ts engineOptionEdit, then engineForEdit): the mic
+//     runs on the engine the save would store. Switch off → that key is
+//     refused like any unknown key (invalid_profile).
 // The core resolves a catalogue voice id exactly as the connector PATCH and
 // validates the style controls shown on the resolved engine.
 
 import type { OpenedStyles } from "tamara-voice/ui-core/voice-style";
 
-import { followingAccount } from "@/lib/voice/connector-voice-save";
+import { engineOptionEdit, followingAccount } from "@/lib/voice/connector-voice-save";
+import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { isStoredV2, readStoredVoice, storedVersion, storedVoiceRow } from "@/lib/voice/read";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { applyConnectorVoiceEdit, engineForEdit, type ConnectorVoiceEdit } from "@/lib/voice/voice-edit";
@@ -57,7 +64,16 @@ export function parseVoiceTestParam(raw: string | null | undefined): VoiceTestMa
   return { connectorId: typeof o.connectorId === "string" ? o.connectorId.toLowerCase() : null, profile: p as Record<string, unknown> };
 }
 
-export type AppliedTestProfile = ConnectorVoiceEdit;
+/** The edit, plus the draft engine option it ran on (M3; absent = none). */
+export type AppliedTestProfile = ConnectorVoiceEdit & { engineOption?: string };
+
+/** The marker's profile for the mint: the tenant keys as sent (never engine / model) + the draft engine option. */
+export function testMarkerProfile(applied: AppliedTestProfile): Record<string, unknown> {
+  const { engine: _e, model: _m, ...keys } = applied.tenantKeys;
+  void _e;
+  void _m;
+  return applied.engineOption !== undefined ? { ...keys, engineOption: applied.engineOption } : applied.tenantKeys;
+}
 
 /** The inputs of a test edit, injected (production: lib/live-test/voice-test-edit-deps.ts). */
 export interface TestEditDeps {
@@ -67,7 +83,11 @@ export interface TestEditDeps {
    * language; null = not a live connector. The test's engine is picked from
    * it by THE save's function (voice-edit.ts engineForEdit).
    */
-  view(userId: string, connectorId: string, opened: OpenedStyles): Promise<Pick<ConnectorVoiceView, "engine" | "model" | "served"> | null>;
+  view(
+    userId: string,
+    connectorId: string,
+    opened: OpenedStyles,
+  ): Promise<(Pick<ConnectorVoiceView, "engine" | "model" | "served"> & Partial<Pick<ConnectorVoiceView, "profile" | "engineChoice" | "servedByOption" | "optionPairs">>) | null>;
   /** The account's saved voice, as the save reads it; null without agent settings. */
   accountVoice(userId: string): Promise<unknown | null>;
   /** getStyleOpened (fail-closed, never throws). */
@@ -91,8 +111,16 @@ export async function testVoiceEdit(
   deps: TestEditDeps,
 ): Promise<TestEditResult> {
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return { ok: false, reason: "invalid_profile" };
+  // M3: the draft engine option (switch on only; off → the key is refused below by the shared edit).
+  let engineOption: string | undefined;
+  if ("engineOption" in profile && voxEngineChoiceEnabled()) {
+    const { engineOption: o, ...rest } = profile as Record<string, unknown>;
+    if (typeof o !== "string" || o.length < 1 || o.length > 64) return { ok: false, reason: "invalid_profile" };
+    engineOption = o;
+    profile = rest;
+  }
   // The engine and the model never come from the browser (the save's body rule).
-  if ("engine" in profile || "model" in profile) return { ok: false, reason: "invalid_profile" };
+  if ("engine" in (profile as object) || "model" in (profile as object)) return { ok: false, reason: "invalid_profile" };
   const stored = storedVoiceConfig ?? null;
   const read = stored === null ? null : readStoredVoice(stored, "voice_test", storedVoiceRow("connector", null, { id: connectorId, userId }));
   // The save's rule: an own voice the reader can't read is never edited.
@@ -103,8 +131,15 @@ export async function testVoiceEdit(
   // The engine the NEXT call runs on once this draft is saved (the draft's
   // language's served engine, else today's): exactly the save's choice.
   const view = await deps.view(userId, connectorId, opened);
-  const target = view ? engineForEdit(view, profile) : null;
+  if (!view) return { ok: false, reason: "not_testable" };
+  // THE save's engine option rule (one resolution with the save), when the view carries the choice.
+  const p = profile as Record<string, unknown>;
+  const choice = engineOption !== undefined || view.engineChoice ? engineOptionEdit(view, { profile: p, engineTag: "", ifMatch: "", engineOption }) : null;
+  if (choice && !choice.ok) return { ok: false, reason: choice.error === "engine_changed" ? "not_testable" : "invalid_profile" };
+  const target = (choice?.ok ? choice.post : null) ?? engineForEdit(view, profile);
   if (!target) return { ok: false, reason: "not_testable" };
-  const edit = await (deps.edit ?? applyConnectorVoiceEdit)(saved, profile, target.engine, "tenant", opened);
-  return edit.ok ? { ok: true, value: edit.value } : { ok: false, reason: "invalid_profile" };
+  const edited = choice?.ok ? { ...p, ...choice.keys } : profile;
+  const edit = await (deps.edit ?? applyConnectorVoiceEdit)(saved, edited, target.engine, "tenant", opened);
+  if (!edit.ok) return { ok: false, reason: "invalid_profile" };
+  return { ok: true, value: engineOption !== undefined ? { ...edit.value, engineOption } : edit.value };
 }
