@@ -152,6 +152,16 @@ export type AddCardView =
   | { kind: "max"; max: number }
   | { kind: "soon" };
 
+/**
+ * Whether the plan checkout is open for this account (decided by the server
+ * page), and the support WhatsApp link (lib/support-contact.ts, built on the
+ * server; null = none set). Closed: the trial lock line says "write to us" (a
+ * link to supportUrl), or stops at the trial fact when no contact is set
+ * (never an instruction that leads nowhere). Open: "Activez votre offre pour
+ * en ajouter.", unchanged.
+ */
+export type AddCheckout = { open: boolean; supportUrl: string | null };
+
 /** The empty card's offer line. */
 export type EmptyOfferView = { kind: "trial" } | { kind: "price"; price: ConnectorBasePrice } | null;
 

@@ -36,7 +36,7 @@ import { ClientAgentBrick } from "@/components/bricks/client-agent/ClientAgentBr
 import { FOCUS } from "@/components/bricks/controls";
 import { ConnectorsList, type CardActions } from "@/components/connectors/ConnectorsList";
 import { useConnectors, type ConnectorsNote as Note } from "@/components/connectors/use-connectors";
-import type { ConnectorBasePrice, ConnectorCardView, ConnectorExtraPrice } from "@/lib/connectors/list-view";
+import type { AddCheckout, ConnectorBasePrice, ConnectorCardView, ConnectorExtraPrice } from "@/lib/connectors/list-view";
 import type { ConnectorsPageView } from "@/lib/connectors/types";
 
 // The rules and the requests live in the headless hook (./use-connectors.ts);
@@ -55,11 +55,13 @@ export type ConnectorsPanelProps = {
   initialEditorOpen?: boolean;
   /** Admin tenant view only (set by its server page): show the admin-written number label. */
   showAdminLabel?: boolean;
+  /** The plan checkout state for this account + the support link (server page); absent = open. */
+  checkout?: AddCheckout;
 };
 
 const CLOSE = `inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-sm font-semibold text-[#0e7490] underline-offset-2 hover:underline ${FOCUS}`;
 
-export function ConnectorsPanel({ page: initial, extraPrice, basePrice, asUserId = null, now, initialEditorOpen = false, showAdminLabel = false }: ConnectorsPanelProps) {
+export function ConnectorsPanel({ page: initial, extraPrice, basePrice, asUserId = null, now, initialEditorOpen = false, showAdminLabel = false, checkout }: ConnectorsPanelProps) {
   const t = useTranslations("ConnectorsList");
   const tAgent = useTranslations("ToolsBrick.agent");
   const tTools = useTranslations("ToolsBrick");
@@ -101,6 +103,7 @@ export function ConnectorsPanel({ page: initial, extraPrice, basePrice, asUserId
         actionsFor={actionsFor}
         addSoon
         showAdminLabel={showAdminLabel}
+        checkout={checkout}
         onToggle={(id, v) => void toggle(id, v)}
         onTest={(id) => void test(id)}
         onEdit={edit}

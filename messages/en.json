@@ -3048,6 +3048,8 @@
       "price": "+ {price}/month per agent, number included",
       "noPrice": "Number included",
       "trial": "{max, plural, one {# agent} other {# agents}} during the trial. Activate your plan to add more.",
+      "trialClosed": "{max, plural, one {# agent} other {# agents}} during the trial. To add more, <contact>write to us</contact>.",
+      "trialClosedNoContact": "{max, plural, one {# agent} other {# agents}} during the trial.",
       "soon": "Soon",
       "soonLine": "New agents connect on Vox Tamara.",
       "max": "Up to {max, plural, one {# agent} other {# agents}} on your account."

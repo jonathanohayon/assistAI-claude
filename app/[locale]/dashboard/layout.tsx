@@ -37,6 +37,7 @@ import { UserMenu } from "./user-menu";
 import { TrialExpiredGate } from "./billing/trial-expired-gate";
 import { billingPlanCards } from "./billing/plan-cards";
 import { TrialSupportLink } from "./trial-support-link";
+import { WhatsappPlanBanner } from "./whatsapp-plan-banner";
 import { supportWhatsappUrl } from "@/lib/support-contact";
 import { ConnectGoogleLink } from "@/components/ConnectGoogleLink";
 import { FullMessagesProvider } from "@/components/i18n/FullMessagesProvider";
@@ -286,24 +287,8 @@ async function DashboardShell({
         </div>
       )}
 
-      {me?.subscriptionPlan === "whatsapp" && (
-        <div className="relative z-10 mx-auto w-full max-w-5xl px-6 pt-4">
-          <div className="flex flex-col items-start gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)]/50 px-4 py-2.5 text-xs text-[var(--color-muted-foreground)] sm:flex-row sm:items-center sm:justify-between sm:text-sm">
-            <span>
-              <strong className="text-[var(--color-foreground)]">
-                {t("whatsappPlanLabel")}
-              </strong>{" "}
-              {t("whatsappPlanDesc")}
-            </span>
-            <Link
-              href="/dashboard/billing"
-              className="whitespace-nowrap rounded-full bg-gradient-to-br from-[#be185d] to-[#be185d] px-3 py-1 text-[11px] font-medium text-white"
-            >
-              {t("upgradeLink")}
-            </Link>
-          </div>
-        </div>
-      )}
+      {/* Checkout closed: the banner without its upgrade link (whatsapp-plan-banner.tsx). */}
+      {me?.subscriptionPlan === "whatsapp" && <WhatsappPlanBanner planCheckoutOpen={planCheckoutOpen} />}
 
       {trial != null && (
         <div
