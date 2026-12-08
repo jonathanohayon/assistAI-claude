@@ -20,6 +20,7 @@ import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
 import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
 import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
+import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
@@ -113,7 +114,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {head}
       <div className="vx-wrap vx-account__wrap">
         {reused ? <TrialReusedLine t={t} locale={l} /> : null}
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} />
       </div>
     </>
   );
@@ -171,7 +172,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   // connectors; an admin viewing a tenant has no mic route). Switch unset → the plain block, as before.
   const mic = block && voxMicTestEnabled(deps.env) && !isAdmin && canWrite;
   const blockProps = block
-    ? { connectorId: agent.id, target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const), view: toBrowserView(block), voiceChoice, samples, write: canWrite }
+    ? { connectorId: agent.id, target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const), view: toBrowserView(block, "vox"), voiceChoice, samples, write: canWrite }
     : null;
   return (
     <>
@@ -189,6 +190,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={block ? null : voiceChoice}
+          engineChoice={voxEngineChoiceEnabled(deps.env)}
           voiceStyle={blockProps ? mic ? <VoiceStyleWithMic {...blockProps} mode={agent.mode} /> : <VoiceStyleBlock {...blockProps} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}

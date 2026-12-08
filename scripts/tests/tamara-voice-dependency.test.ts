@@ -127,6 +127,9 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   "lib/voice/connector-voice-save.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
   // #581 (B3): the vox microphone test's adapter over the shared edit (lib/voice/voice-edit.ts): type-only.
   "lib/live-test/voice-test-profile.ts": ["tamara-voice/ui-core/voice-style"],
+  // M3 (v0.4.3): the engine options and the served model's public name, SERVER-ONLY
+  // (MODEL_DISPLAY / modelDisplay / offeredModels); the browser gets the computed fields, never the catalogue.
+  "lib/voice/engine-choice.ts": ["tamara-voice/catalogue"],
   // B4: the vox test microphone, the mic state machine (ui-core only; client components, see CLIENT_IMPORTERS).
   "components/vox/MicTest.tsx": ["tamara-voice/ui-core"],
   "components/vox/use-mic-test.ts": ["tamara-voice/ui-core"],

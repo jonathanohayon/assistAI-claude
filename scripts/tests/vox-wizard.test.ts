@@ -65,7 +65,7 @@ import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/typ
 import { ALLOWED_PORTS, checkAgentUrlShape } from "../../lib/net/safe-url";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
-import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim } from "./lib/vox-source-rules";
+import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim, withoutEngineChoiceOnKeys } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -891,7 +891,8 @@ async function main() {
   // ── 8. Copy rules + the voice list ──────────────────────────────────────
   for (const l of VOX_LOCALES) {
     const W = VOX_MESSAGES[l].Vox.account.wizard;
-    const values = [...flatValues(W), VOX_MESSAGES[l].Vox.account.agents.setup.no_number, VOX_MESSAGES[l].Vox.account.agents.resume];
+    // M3: the switch-on key (VOX_ENGINE_CHOICE=on) is the one wizard line allowed to claim a per-agent engine.
+    const values = [...flatValues(withoutEngineChoiceOnKeys(W, "Vox.account.wizard")), VOX_MESSAGES[l].Vox.account.agents.setup.no_number, VOX_MESSAGES[l].Vox.account.agents.resume];
     assert.deepEqual(copyFigureOffenders(l, values), [], `${l}: no figure in the wizard copy`);
     for (const raw of values) {
       const v = raw.replace(/\{[a-zA-Z]+\}/g, "");
@@ -902,6 +903,16 @@ async function main() {
       assert.doesNotMatch(v, /latence|latency|\bms\b|secondes?|seconds?/i, `${l}: no latency: ${v}`);
     }
     assert.ok(perAgentEngineClaim("Le moteur se choisit par agent."), "checker sanity: a per-agent engine claim is caught");
+    // The help line flips WITH the switch (the page passes voxEngineChoiceEnabled(deps.env) as engineChoice).
+    {
+      const D = W.details;
+      const wiz = (engineChoice: boolean) => wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE, engineChoice }));
+      const escq = (s: string) => s.replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
+      const off = wiz(false);
+      const on = wiz(true);
+      assert.ok(off.includes(escq(D.voiceHelp)) && !off.includes(escq(D.voiceHelpChoice)), `${l}: switch off → the account-engine help`);
+      assert.ok(on.includes(escq(D.voiceHelpChoice)) && !on.includes(escq(D.voiceHelp)), `${l}: switch on → the per-agent help only`);
+    }
     const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);
     for (const v of voxPickableVoices(CHOICE)) {

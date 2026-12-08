@@ -120,7 +120,31 @@ export function typedPriceOffenders(files: readonly { file: string; src: string 
  */
 export const EDITABLE_HOLD = /modifiable|réglable|personnalis|votre texte|your text|editable|adjustable|changeable|customi[sz]|(?<!moteur de voix est |voice engine is )configur/i;
 
-/** A claim that the voice ENGINE is chosen per agent (VOX_ENGINE_PER_AGENT is false). */
+/**
+ * M3 (VOX_ENGINE_CHOICE, components/vox/contract-facts.ts voxEnginePerAgent):
+ * the messages shown ONLY with the switch on (the per-agent engine copy) and
+ * their « one engine per account » twins shown ONLY with it off. Paths from
+ * the messages root. Flipped together: with the switch off no OTHER message
+ * may claim a per-agent engine (perAgentEngineClaim); the pages render the ON
+ * keys only when on and the OFF keys only when off (vox-pages / vox-account).
+ */
+export const ENGINE_CHOICE_ON_KEYS = ["Vox.settings.engineNoteChoice", "Vox.account.agent.engineNoteChoice", "Vox.account.wizard.details.voiceHelpChoice"] as const;
+export const ENGINE_CHOICE_OFF_KEYS = ["Vox.settings.engineNote", "Vox.account.agent.engineNote", "Vox.account.wizard.details.voiceHelp"] as const;
+
+/** A deep copy of `messages` (rooted at `root`, e.g. "Vox.account") without the switch-on keys. */
+export function withoutEngineChoiceOnKeys<T>(messages: T, root = ""): T {
+  const copy = JSON.parse(JSON.stringify(messages)) as Record<string, unknown>;
+  for (const full of ENGINE_CHOICE_ON_KEYS) {
+    if (root && !full.startsWith(`${root}.`)) continue;
+    const parts = (root ? full.slice(root.length + 1) : full).split(".");
+    let o: Record<string, unknown> | undefined = copy;
+    for (const k of parts.slice(0, -1)) o = o && typeof o[k] === "object" ? (o[k] as Record<string, unknown>) : undefined;
+    if (o) delete o[parts[parts.length - 1]];
+  }
+  return copy as T;
+}
+
+/** A claim that the voice ENGINE is chosen per agent (allowed only in ENGINE_CHOICE_ON_KEYS, shown with the switch on). */
 export function perAgentEngineClaim(v: string): boolean {
   return /(?:moteur|engine)[^.;:]{0,60}(?:par agent|per agent|au choix|agent par agent|agent by agent|chosen per|choisi)|(?:par agent|per agent|agent par agent|agent by agent|au choix)[^.;:]{0,60}(?:moteur|engine)/i.test(v);
 }

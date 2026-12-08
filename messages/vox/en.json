@@ -376,6 +376,7 @@
       "engine": "Voice engine",
       "engineValue": "real-time voice engine, voice to voice",
       "engineNote": "the same for every agent of the account",
+      "engineNoteChoice": "[VP to approve] chosen agent by agent, or as the account",
       "hold": "Holding line",
       "holdValue": "said by Tamara in the call's language",
       "holdNote": "if your agent has not answered after 1.5 s",
@@ -805,6 +806,7 @@
         "voiceAccount": "Your account's voice",
         "voiceCurrent": "Current voice: Voice {n}",
         "engineNote": "account setting; may change with the call language",
+        "engineNoteChoice": "[VP to approve] chosen for this agent; may change with the call language",
         "lastTest": "Last test",
         "lastTestOk": "passed, {when}",
         "lastTestFailed": "failed, {when}",
@@ -867,6 +869,7 @@
           "roleHelp": "Tamara leads the conversation and asks your agent when needed, or she only lends her voice to its answers.",
           "voice": "Agent voice",
           "voiceHelp": "Each agent has its own voice. The voice engine stays your account's.",
+          "voiceHelpChoice": "[VP to approve] Each agent has its own voice. The voice engine is then chosen on the agent's page.",
           "voiceLater": "You can change the voice later on the agent's page.",
           "voiceOption": "Voice {n}, {gender}",
           "gender": {

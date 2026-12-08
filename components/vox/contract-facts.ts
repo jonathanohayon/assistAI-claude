@@ -7,6 +7,7 @@
 // The three limits shown everywhere are the contract's, never measurements
 // (launch gate 5); the copy carries their formatted text and a test pins the
 // copy to these numbers.
+import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import {
   CLIENT_AGENT_REQUEST_FIELDS,
   EXAMPLE_AGENT_URL,
@@ -54,12 +55,16 @@ export const VOX_LIMITS = {
 } as const;
 
 /**
- * Whether the voice ENGINE can be chosen per agent. False today: a connector
- * carries its own voice (connectors.voice_config) but no engine field; the
- * engine is an account setting plus an admin override. The copy may only
- * claim a per-agent engine when this is true (test-enforced).
+ * Whether the voice ENGINE can be chosen per agent: M3's server switch
+ * (VOX_ENGINE_CHOICE=on, lib/voice/engine-choice-switch.ts, the ONE reader,
+ * read at request time). Off (the default): the engine is an account setting
+ * plus an admin override, and the copy may not claim a per-agent engine; on:
+ * the per-agent copy (the ENGINE_CHOICE_ON_KEYS messages) replaces the
+ * « one engine per account » copy. Both test-enforced, flipped together.
  */
-export const VOX_ENGINE_PER_AGENT = false;
+export function voxEnginePerAgent(env: Record<string, string | undefined> = process.env): boolean {
+  return voxEngineChoiceEnabled(env);
+}
 
 export const VOX_CONTRACT = {
   header: helpFacts.header,
