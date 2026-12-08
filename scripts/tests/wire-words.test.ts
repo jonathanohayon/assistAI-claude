@@ -637,6 +637,39 @@ async function child() {
     results.push("ok   catalog: signed out 401, tenant 403 (no word), admin 200");
   }
 
+  // ── Worker intake (app/api/events): an unknown name is stored admin-only ──
+  {
+    const { POST } = await import("../../app/api/events/route");
+    const { GET } = await import("../../app/api/dashboard/events/route");
+    as(null);
+    useDb();
+    const post = (event: string) =>
+      withEnv({ INTERNAL_SECRET: "mock-internal-secret" }, () =>
+        POST(req("/api/events", { method: "POST", headers: { "x-internal-secret": "mock-internal-secret" }, body: { source: "agent", event, message: "m", userId: TENANT, metadata: { callId: "c1" } } })),
+      );
+    assert.equal((await post("worker_brand_new_thing")).status, 200);
+    assert.equal((await post("call_started")).status, 200);
+    const inserted = fakeDb
+      .fakeDbOps()
+      .filter((o) => o.kind === "insert" && o.table === "events")
+      .map((o) => o.values as { event: string; metadata: Record<string, unknown> });
+    assert.deepEqual(inserted.map((v) => v.event), ["worker_event_unclassified", "call_started"], "unknown → the admin-only wrapper; known → as posted");
+    assert.equal(inserted[0].metadata.originalEvent, "worker_brand_new_thing", "the original name kept for the admin");
+    // Read back through the real events route.
+    const rows = inserted.map((v, i) => ({ id: `w${i}`, level: "info", source: "agent", event: v.event, message: "m", metadata: v.metadata, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }));
+    const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? rows.map((r) => ({ ...r })) : undefined);
+    as(TENANT);
+    useDb(answer);
+    const t = (await (await GET(req("/api/dashboard/events"))).json()) as { events: Array<{ event: string }> };
+    assert.deepEqual(t.events.map((e) => e.event), ["call_started"], "tenant: the unknown worker event never returned");
+    as(ADMIN);
+    useDb(answer);
+    const a = await (await GET(req(`/api/dashboard/events?asUserId=${TENANT}`))).text();
+    assert.match(a, /worker_event_unclassified/);
+    assert.match(a, /worker_brand_new_thing/, "admin: sees it with the original name");
+    results.push("ok   intake: unknown worker name stored as worker_event_unclassified (admin sees it, tenant never)");
+  }
+
   for (const r of results) console.log(r);
   assert.equal(failures, 0, `${failures} wire path(s) failed`);
   const counts = { fixed: WIRE_INVENTORY.filter((e) => e.status === "fixed").length, known: WIRE_INVENTORY.filter((e) => e.status === "known_failure").length };

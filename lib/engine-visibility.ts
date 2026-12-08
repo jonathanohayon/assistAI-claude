@@ -5,30 +5,16 @@
 // Unit-tested in scripts/tests/engine-visibility.test.ts.
 
 import { theirsView } from "@/lib/console-theirs-events";
+import { ADMIN_EVENT_NAMES } from "@/lib/event-classes";
 import { CONSOLE_INTERNAL_FR } from "@/lib/safe-error-codes";
 
-/** Events whose name or message reveals the engine or supplier. */
-export const ADMIN_ONLY_EVENTS = new Set([
-  "realtime_provider", // "Realtime provider: xai"
-  "realtime_provider_refused", // "Realtime provider xai refused: status 429…" + metadata.provider
-  "realtime_provider_fallback", // "…xai refused… retries once on openai" + metadata { from, to }
-  "realtime_provider_fallback_failed", // "The fallback from xai to openai…" + metadata { from, to }
-  "provider_refusal_message_played", // "Provider xai refused: …" + metadata.provider
-  "provider_key_missing",
-  "provider_language_warning",
-  "config_loaded", // "Config chargée : <model> / <voice>"
-  "openai_usage",
-  "realtime_fatal_error", // "OpenAI Realtime fatal…", "Gemini Live fatal…"
-  "realtime_server_warning",
-  "realtime_server_error",
-  "realtime_zombie_detected",
-  "realtime_session_shutdown",
-  "gemini_silent_gen",
-  "infra_region_probe", // names OpenAI Realtime
-  // The scrubbed raw detail behind a fixed wire code (lib/api/safe-error.ts
-  // SAFE_ERROR_DETAIL_EVENT): supplier text, env names, SQL. Admin-only.
-  "safe_error_detail",
-]);
+/**
+ * Events a tenant never receives: DERIVED from the one class table
+ * (lib/event-classes.ts, every name classified "admin"). The engine /
+ * supplier names, the scrubbed error detail (lib/api/safe-error.ts), the
+ * intake wrapper for unknown worker names, … Add a name THERE, never here.
+ */
+export const ADMIN_ONLY_EVENTS: ReadonlySet<string> = new Set(ADMIN_EVENT_NAMES);
 
 /** Event-name families that name the supplier by construction: any event
  *  starting with one of these is admin-only, even one not listed above
