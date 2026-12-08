@@ -1,33 +1,28 @@
 // « Voix et style » (voice module, mount): the block's LOCAL DRAFT, pure and
-// client-safe. It imports NOTHING from tamara-voice (the package's modules
-// name the engines and their models; a tenant's browser bundle must not):
-// the server's view (lib/voice/connector-voice-view.ts, type import only)
-// (toBrowserView: no engine, no model, the pair as an opaque engineTag)
-// already carries what each visible scale shows, so the draft needs only
-// the stop logic of ui-core editScale on VISIBLE scales, below; the server
-// applies the contract's own write (applyTenantVoiceEdit / mergeVoiceV2) on
-// save. scripts/tests/vox-voice-style-block.test.ts proves editDraftScale
-// equal to editScale + scaleState on every visible scale, for every old
-// preset, viewer, engine, key and stop.
+// client-safe. The slider rule is the PACKAGE's: tamara-voice/ui-core/scale
+// (0.4.2's supplier-free entry: style keys only, no engine, no catalogue)
+// editScale(styleVoice, key, stop, visibleControls) and scaleStateOf. The
+// browser view (lib/voice/connector-voice-view.ts toBrowserView, type import
+// only) carries no stored voice, only what each VISIBLE scale shows, so the
+// draft rebuilds the style keys those scales show (seedStyleVoice: the stops,
+// and the old preset they come from) and lets the package move them; the
+// visible controls are the view's display.controls (the server's
+// styleControls). The server applies the contract's own write on save.
 //
-//   - editDraftScale: the edited scale takes the stop; the preset rule (the
-//     first edit on an old preset writes every shown stop and drops the
-//     preset) leaves the other scales' stops as shown and ends their
-//     « from the preset » state; a warmth / emotion edit ends a kept preset
-//     tone on the other one;
+//   - editDraftScale: the package's editScale on the visible controls, then
+//     scaleStateOf for every visible scale;
 //   - draftProfile: the whole profile on screen (the save AND the mic test send
 //     editedProfile, the edited keys only):
 //     tenant keys only, every HIDDEN key omitted (an omitted key keeps the
 //     stored value): the style carries the visible scales only, the language
 //     only when a language row exists.
+import { DEFAULT_VOICE_STYLE, editScale, readStyleVoice, scaleStateOf, STYLE_MIDDLE_STOP, STYLE_PRESET_STOPS, type StyleVoice, type VoiceStyle, type VoiceStyleStops } from "tamara-voice/ui-core/scale";
+
 import type { BrowserVoiceProfile, BrowserVoiceView, VoiceViewControl } from "@/lib/voice/connector-voice-view";
 
 export type StyleStop = 0 | 1 | 2 | 3 | 4;
 type StyleKey = VoiceViewControl["key"];
 type CallLanguage = NonNullable<BrowserVoiceProfile["language"]>["preferred"];
-
-/** The middle stop: today's behaviour, « par défaut » when not from a preset. */
-const MIDDLE = 2;
 
 /** One scale as the draft shows it: the view's row, its stop and state from the draft. */
 export type ShownScale = VoiceViewControl;
@@ -41,6 +36,8 @@ export type VoiceStyleDraft = {
   language: CallLanguage | null;
   /** The visible scales, in the view's order. */
   scales: ShownScale[];
+  /** The style keys the visible scales show (what the package's editScale moves); null = nothing editable. */
+  styleVoice: StyleVoice | null;
 };
 
 /** The language a call starts in: the stored preference when offered, else the view's default. */
@@ -52,36 +49,73 @@ export function effectiveLanguage(view: BrowserVoiceView): CallLanguage | null {
   return (offered.find((l) => l.isDefault) ?? offered[0]).code;
 }
 
+/** The style keys as a stored v2 voice (the package reads a stored voice: its version tag first). */
+const asStored = (v: Partial<StyleVoice>) => ({ version: 2 as const, ...v });
+
+/** The old presets a view's scales can come from (the default is never a preset). */
+const PRESETS = (Object.keys(STYLE_PRESET_STOPS) as VoiceStyle[]).filter((p) => p !== DEFAULT_VOICE_STYLE);
+
+/**
+ * The style keys the visible scales show, rebuilt from the view alone:
+ *   - EVERY visible scale from an old preset: the account is on that preset
+ *     (any preset matching the shown stops gives the same visible result:
+ *     hidden stops are never sent); a speed the preset does not carry is
+ *     stored explicitly (preset mode allows it);
+ *   - only some: kept preset markers (presetTone for warmth / emotion,
+ *     presetSpeed for the speed), the other scales their own stops.
+ * null = the package refuses the rebuilt keys (nothing editable).
+ */
+export function seedStyleVoice(controls: readonly VoiceViewControl[]): StyleVoice | null {
+  const fromPreset = controls.filter((c) => c.fromPreset);
+  const matching = (keys: readonly VoiceViewControl[]) => PRESETS.filter((p) => keys.every((c) => STYLE_PRESET_STOPS[p][c.key] === c.stop));
+  const style: VoiceStyleStops = {};
+  const keys: Partial<StyleVoice> = { sampleStyle: DEFAULT_VOICE_STYLE };
+  if (fromPreset.length && fromPreset.length === controls.length) {
+    const tone = fromPreset.filter((c) => c.key !== "speed");
+    const preset = matching(fromPreset)[0] ?? matching(tone)[0] ?? null;
+    if (preset) {
+      keys.sampleStyle = preset;
+      const speed = controls.find((c) => c.key === "speed");
+      if (speed && speed.stop !== STYLE_PRESET_STOPS[preset].speed) style.speed = speed.stop as StyleStop;
+    }
+  } else {
+    const tone = fromPreset.filter((c) => c.key !== "speed");
+    const speed = fromPreset.find((c) => c.key === "speed");
+    if (tone.length) keys.presetTone = matching(tone)[0];
+    if (speed) keys.presetSpeed = matching([speed])[0];
+    for (const c of controls) if (!c.fromPreset && c.stop !== STYLE_MIDDLE_STOP) style[c.key] = c.stop as StyleStop;
+  }
+  if (keys.sampleStyle === DEFAULT_VOICE_STYLE && !keys.presetTone && !keys.presetSpeed) {
+    for (const c of controls) if (c.stop !== STYLE_MIDDLE_STOP) style[c.key] = c.stop as StyleStop;
+  }
+  const r = readStyleVoice(asStored({ ...keys, ...(Object.keys(style).length ? { style } : {}) }));
+  return r.ok ? r.value : null;
+}
+
 /** A fresh draft = the saved view (after a render, a 200 or a 409's view). */
 export function draftFromView(view: BrowserVoiceView, pick: string): VoiceStyleDraft {
-  return { pick, savedPick: pick, language: effectiveLanguage(view), scales: view.display.controls.map((c) => ({ ...c })) };
+  return { pick, savedPick: pick, language: effectiveLanguage(view), scales: view.display.controls.map((c) => ({ ...c })), styleVoice: seedStyleVoice(view.display.controls) };
 }
 
 export function shownScales(_view: BrowserVoiceView, draft: VoiceStyleDraft): ShownScale[] {
   return draft.scales;
 }
 
-const TONE: readonly StyleKey[] = ["warmth", "emotion"];
-const own = (s: ShownScale, stop: number): ShownScale => ({ ...s, stop, isDefault: stop === MIDDLE, fromPreset: false });
-
 /**
- * Moves one VISIBLE scale (editScale's stop logic on the visible scales). A
- * hidden key, a stop outside 0..4, no profile or no engine: refused, the
- * draft is returned as it is. A stop equal to what the scale shows: no edit.
+ * Moves one VISIBLE scale through the package's editScale (visibleControls =
+ * the view's display.controls). A hidden key, a stop outside 0..4, no profile
+ * or no engine, a refused edit: the draft is returned as it is.
  */
 export function editDraftScale(view: BrowserVoiceView, draft: VoiceStyleDraft, key: StyleKey, stop: StyleStop): VoiceStyleDraft {
-  if (!view.profile || !view.engineTag) return draft;
-  if (!Number.isInteger(stop) || stop < 0 || stop > 4) return draft;
-  const target = draft.scales.find((s) => s.key === key);
-  if (!target || target.stop === stop) return draft;
-  // Every visible scale still on the old preset: the preset rule drops it for all of them.
-  const presetMode = draft.scales.every((s) => s.fromPreset);
+  if (!view.profile || !view.engineTag || !draft.styleVoice) return draft;
+  const visible = view.display.controls.map((c) => c.key);
+  const next = editScale(asStored(draft.styleVoice), key, stop, visible);
+  if (!next) return draft;
   const scales = draft.scales.map((s) => {
-    if (s.key === key) return own(s, stop);
-    if (s.fromPreset && (presetMode || (TONE.includes(key) && TONE.includes(s.key)))) return own(s, s.stop);
-    return s;
+    const st = scaleStateOf(next, s.key);
+    return st ? { ...s, stop: st.stop, isDefault: st.isDefault, fromPreset: st.fromPreset } : s;
   });
-  return { ...draft, scales };
+  return { ...draft, scales, styleVoice: next };
 }
 
 /**
