@@ -251,7 +251,20 @@ function adminRoute(request: NextRequest, resolved: ResolvedSite): NextResponse 
 // not-found page). Real files and /_next/* are served as before.
 function voxFileRoute(pathname: string, resolved: ResolvedSite): NextResponse | null {
   if (resolved.site !== "vox" || !FILE_PATH.test(pathname)) return null;
-  return isServedFilePath(pathname) ? null : notFound();
+  return isServedFilePath(pathname) || pathname === VOX_SITEMAP_PATH ? null : notFound();
+}
+
+// On the VOX site, /sitemap.xml (exactly) is the vox sitemap
+// (app/vox-site/sitemap.ts, entries from app/vox-site/sitemap-source.ts),
+// reached by a rewrite carrying the downstream headers (the site header it
+// checks). Reception and leads never match: their /sitemap.xml is unchanged
+// (no app-root sitemap: Next's own 404). A direct /vox-site/sitemap.xml is
+// the VOX_TREE 404 like every /vox-site path.
+export const VOX_SITEMAP_PATH = "/sitemap.xml";
+function voxSitemapRoute(request: NextRequest, resolved: ResolvedSite): NextResponse | null {
+  if (resolved.site !== "vox" || request.nextUrl.pathname !== VOX_SITEMAP_PATH) return null;
+  const target = new URL(`${VOX_TREE}${VOX_SITEMAP_PATH}`, request.url);
+  return applySecurityHeaders(NextResponse.rewrite(target, { request: { headers: downstreamHeaders(request, resolved) } }));
 }
 
 // SITE7: the password-reset page (a live token in its URL fragment) gets
@@ -321,6 +334,8 @@ function route(request: NextRequest): NextResponse {
   if (file) return file;
   const moved = site5Redirect(request, resolved);
   if (moved) return moved;
+  const sitemap = voxSitemapRoute(request, resolved);
+  if (sitemap) return sitemap;
   const headers = downstreamHeaders(request, resolved);
   // next-intl copies request.headers into its own override, so it gets the
   // cleaned set through a request clone (same URL, same cookies).

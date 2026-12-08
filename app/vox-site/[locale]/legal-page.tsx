@@ -134,7 +134,7 @@ export function voxLegalMetadata(page: VoxLegalPage, locale: VoxLocale, content:
   const t = voxT(locale);
   const title = t(`legal.pages.${page}.title`);
   const description = t(`legal.pages.${page}.description`);
-  return voxLegalText(content, page, locale) ? voxPublicPageMetadata(title, description, env) : voxPageMetadata(title, description);
+  return voxLegalText(content, page, locale) ? voxPublicPageMetadata(page, title, description, env) : voxPageMetadata(title, description);
 }
 
 export function legalMetadata(page: VoxLegalPage) {

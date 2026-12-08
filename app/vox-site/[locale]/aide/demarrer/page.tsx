@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
   // A PUBLIC page (Task G): SITE_INDEXABLE decides.
-  return voxPublicPageMetadata(t("start.meta.title"), t("start.meta.description"));
+  return voxPublicPageMetadata("start", t("start.meta.title"), t("start.meta.description"));
 }
 
 export default async function VoxStartPage({ params }: { params: Promise<{ locale: string }> }) {

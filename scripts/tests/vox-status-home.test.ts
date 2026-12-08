@@ -264,7 +264,7 @@ async function main() {
     assert.deepEqual(layoutMeta.robots, NOINDEX, "the layout's default stays noindex");
   }
   for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  assert.deepEqual(voxPublicPageMetadata("t", "d", { SITE_INDEXABLE: "vox" }).robots, { index: true, follow: true });
+  assert.deepEqual(voxPublicPageMetadata("home", "t", "d", { SITE_INDEXABLE: "vox" }).robots, { index: true, follow: true });
   // Read on the server only: no client file names the switch or its reader.
   const clientFiles = walk(path.join(ROOT, "components")).concat(walk(path.join(ROOT, "app"))).filter((f) => /\.tsx?$/.test(f) && /^["']use client["'];/.test(readFileSync(f, "utf8")));
   assert.ok(clientFiles.length > 10);
