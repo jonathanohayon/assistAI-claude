@@ -6,9 +6,13 @@
 //   2. countVoices: warm / calm / NULL / a voiceId drift / a '' column
 //      defaulting to the default voice / a v1 row with no style / a v2 row;
 //      per account (distinct user_id);
-//   3. the admin line: the FR copy is VERBATIM, EN + HE carry the same three
+//   2b. personaDiffers / personaDrift: "stored and different" — NULL and
+//      unreadable personas count nowhere; the columns are read with
+//      personaFromInbound's defaulting (an unknown language → fr); fields
+//      with no column (languages, an auto greeting's kept text) are ignored;
+//   3. the admin line: the FR copy is VERBATIM, EN + HE carry the same four
 //      placeholders, and the formatter fills them; isVoiceCounts accepts only
-//      the three integer keys;
+//      the four integer keys;
 //   4. the import graph: only admin entries reach the server module (with the
 //      database), no "use client" module does, and the admin line is a client
 //      module reaching only the import-free policy.
@@ -22,7 +26,9 @@ import path from "node:path";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { DEFAULT_VOICE_ID } from "../../lib/voice/public";
 import { readStoredVoice, setVoiceContractFallbackSink, voiceModule } from "../../lib/voice/read";
-import { columnVoiceId, countVoices, storedVoiceV1, type VoiceCountRow } from "../../lib/admin/voice-counts";
+import { columnVoiceId, countVoices, personaDiffers, storedVoiceV1, type VoiceCountRow } from "../../lib/admin/voice-counts";
+import { personaFromInbound, type InboundPersonaColumns } from "../../lib/persona/adapters";
+import type { Persona } from "../../lib/persona/contract";
 import { formatVoiceCountsLine, isVoiceCounts, VOICE_COUNT_KEYS } from "../../lib/admin/voice-counts-policy";
 import { ADMIN_ONLY_NAMESPACES } from "../../i18n/public-namespaces";
 
@@ -75,7 +81,16 @@ assert.equal(columnVoiceId(""), DEFAULT_VOICE_ID);
 assert.equal(columnVoiceId(null), DEFAULT_VOICE_ID);
 assert.equal(columnVoiceId("cedar"), "cedar");
 const u = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-const rows: VoiceCountRow[] = [
+const COLS: InboundPersonaColumns = {
+  agentName: "Mock Agent",
+  primaryLanguage: "fr",
+  greetingInstructions: "Bonjour, mock.",
+  aiDisclosureEnabled: true,
+  aiDisclosureText: "",
+};
+const same = (c: InboundPersonaColumns = COLS): Persona => json(personaFromInbound(c));
+const base = (r: Pick<VoiceCountRow, "userId" | "voice" | "voiceConfig">): VoiceCountRow => ({ ...COLS, personaConfig: null, ...r });
+const voiceRows: Array<Pick<VoiceCountRow, "userId" | "voice" | "voiceConfig">> = [
   { userId: u(1), voice: "marin", voiceConfig: json(v1()) }, // warm, same voice: nothing
   { userId: u(2), voice: "marin", voiceConfig: json(v1({ style: "calm" })) }, // (a)
   { userId: u(3), voice: "marin", voiceConfig: null }, // (b)
@@ -86,14 +101,35 @@ const rows: VoiceCountRow[] = [
   { userId: u(8), voice: "ash", voiceConfig: v2({ style: "dynamic", voiceId: "ash" }) }, // v2 (a)
   { userId: u(2), voice: "marin", voiceConfig: json(v1({ style: "professional" })) }, // same account again
 ];
+// Persona cases on the same accounts: [account, persona_config, column overrides, differs?]
+const personaCases: Array<[number, unknown, Partial<InboundPersonaColumns>, boolean]> = [
+  [1, null, {}, false], // NULL: nowhere
+  [2, same(), {}, false], // stored = columns
+  [3, { ...same(), greeting: { mode: "custom", text: "Autre phrase." } }, {}, true], // greeting differs
+  [4, { ...same(), greeting: { mode: "auto", text: "kept sentence" } }, { greetingInstructions: "" }, false], // auto: '' both sides
+  [5, { ...same(), primaryLanguage: "fr" }, { primaryLanguage: "xx" }, false], // unknown column language → fr
+  [6, { ...same(), primaryLanguage: "he" }, { primaryLanguage: "xx" }, true], // he ≠ fr
+  [7, { not: "a persona" }, {}, false], // unreadable: nowhere
+  [8, { ...same(), languages: ["en"] }, {}, false], // no column for languages
+  [9, { ...same(), name: "Other" }, {}, true], // agentName
+  [10, { ...same(), aiDisclosure: { enabled: false, text: "" } }, {}, true], // disclosure
+];
+for (const [n, cfg, over, differs] of personaCases) {
+  assert.equal(personaDiffers(cfg, { ...COLS, ...over }), differs, `persona case ${n}`);
+}
+const rows: VoiceCountRow[] = [
+  ...voiceRows.map(base),
+  ...personaCases.map(([n, cfg, over]) => ({ ...base({ userId: u(0x100 + n), voice: "marin", voiceConfig: json(v1()) }), ...over, personaConfig: cfg })),
+  { ...base({ userId: u(0x103), voice: "marin", voiceConfig: json(v1()) }), personaConfig: { ...same(), name: "Again" } }, // same account again
+];
 const counts = countVoices(rows);
-assert.deepEqual(counts, { nonWarmStyle: 2, noStoredVoice: 1, voiceIdDrift: 2 });
-assert.deepEqual(countVoices([]), { nonWarmStyle: 0, noStoredVoice: 0, voiceIdDrift: 0 });
-console.log("ok: countVoices — warm, calm, NULL, drift, '' defaulting, no-style v1, v2, per account");
+assert.deepEqual(counts, { nonWarmStyle: 2, noStoredVoice: 1, voiceIdDrift: 2, personaDrift: 4 });
+assert.deepEqual(countVoices([]), { nonWarmStyle: 0, noStoredVoice: 0, voiceIdDrift: 0, personaDrift: 0 });
+console.log("ok: countVoices — warm, calm, NULL, drift, '' defaulting, no-style v1, v2, persona drift, per account");
 
 // ── 3. The admin line + the response shape ──────────────────────────────
 const FR_LINE =
-  "Voix : {a} comptes avec un style non chaleureux · {b} sans voix enregistrée · {c} où la voix enregistrée diffère de la colonne";
+  "Voix : {a} comptes avec un style non chaleureux · {b} sans voix enregistrée · {c} où la voix enregistrée diffère de la colonne · {d} où le persona enregistré diffère des colonnes";
 const msgs = Object.fromEntries(
   ["fr", "en", "he"].map((l) => [l, JSON.parse(readFileSync(path.join(ROOT, `messages/${l}.json`), "utf8")) as Record<string, Record<string, string>>]),
 );
@@ -101,20 +137,20 @@ assert.equal(msgs.fr!.AdminVoiceCounts!.line, FR_LINE, "FR copy verbatim");
 for (const l of ["fr", "en", "he"]) {
   const ns = msgs[l]!.AdminVoiceCounts!;
   assert.deepEqual(Object.keys(ns).sort(), ["error", "line", "loading"], `${l} keys`);
-  assert.deepEqual(ns.line!.match(/\{[a-z]+\}/g), ["{a}", "{b}", "{c}"], `${l} placeholders`);
+  assert.deepEqual(ns.line!.match(/\{[a-z]+\}/g), ["{a}", "{b}", "{c}", "{d}"], `${l} placeholders`);
   assert.ok(!/תמרה/.test(JSON.stringify(ns)), `${l}: no Hebrew-script brand`);
 }
 assert.ok(ADMIN_ONLY_NAMESPACES.includes("AdminVoiceCounts"), "admin-only namespace");
 assert.equal(
   formatVoiceCountsLine(FR_LINE, counts),
-  "Voix : 2 comptes avec un style non chaleureux · 1 sans voix enregistrée · 2 où la voix enregistrée diffère de la colonne",
+  "Voix : 2 comptes avec un style non chaleureux · 1 sans voix enregistrée · 2 où la voix enregistrée diffère de la colonne · 4 où le persona enregistré diffère des colonnes",
 );
 assert.ok(isVoiceCounts(counts));
 assert.deepEqual(Object.keys(counts).sort(), [...VOICE_COUNT_KEYS].sort());
 for (const bad of [
   null,
   [],
-  { nonWarmStyle: 1, noStoredVoice: 2 },
+  { nonWarmStyle: 1, noStoredVoice: 2, voiceIdDrift: 3 },
   { ...counts, ids: [] },
   { ...counts, nonWarmStyle: 1.5 },
   { ...counts, voiceIdDrift: "2" },

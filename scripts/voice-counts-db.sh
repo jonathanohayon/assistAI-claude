@@ -3,8 +3,9 @@
 # /api/admin/voice-counts) against a THROWAWAY Postgres (127.0.0.1:<free
 # port>, data in the git-ignored .tmp/ folder), then stops it:
 # scripts/tests/voice-counts-db.test.ts through the REAL route and the REAL
-# query: seeded agent_configs rows give exactly the expected three counts;
-# signed out 401, a tenant 403; the body is the three integer counts only (no
+# query: seeded agent_configs rows give exactly the expected four counts
+# (voice style / no voice / voice id drift / persona drift);
+# signed out 401, a tenant 403; the body is the four integer counts only (no
 # account id, e-mail, name or voice id); nothing is written (every table's
 # md5 identical, agent_configs.updated_at unchanged, no event — not even for
 # an unreadable stored voice). No migration. Never uses DATABASE_URL from

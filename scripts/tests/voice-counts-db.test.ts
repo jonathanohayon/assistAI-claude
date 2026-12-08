@@ -4,16 +4,20 @@
 //   2. seeded agent_configs rows → exactly the expected counts: warm, calm,
 //      NULL, a voiceId drift, a '' column defaulting to the default voice
 //      (no drift) and to a different stored voice (drift), a v1 row with no
-//      style (unreadable: counted nowhere), a v2 calm row;
-//   3. the body is STRUCTURALLY the three counts: exactly the keys
-//      nonWarmStyle / noStoredVoice / voiceIdDrift, each an integer; no
-//      seeded account id, e-mail, name or voice id appears in it;
+//      style (unreadable: counted nowhere), a v2 calm row; personas: NULL
+//      (nowhere), stored = columns, a different greeting, an unreadable one
+//      (nowhere), an unknown column language defaulting to fr (no drift), a
+//      different name;
+//   3. the body is STRUCTURALLY the four counts: exactly the keys
+//      nonWarmStyle / noStoredVoice / voiceIdDrift / personaDrift, each an
+//      integer; no seeded account id, e-mail, name or voice id appears in it;
 //   4. nothing is written: every public table's md5 is identical before and
 //      after all the calls (events included: the unreadable row raises no
 //      voice_contract_fallback event), agent_configs.updated_at unchanged.
 // Provoked DB states (declared): agent_configs rows with a NULL voice_config,
 // a '' voice column, a v1 voice_config without `style` (unreadable), a v2
-// voice_config (mock). The session is a module double. Plain `npm test`
+// voice_config, a persona_config differing from its columns, an unreadable
+// persona_config, a primary_language 'xx' (mock). The session is a module double. Plain `npm test`
 // skips it. Run it with:  bash scripts/voice-counts-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com).
 
@@ -48,6 +52,7 @@ async function main() {
   const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
   const { DEFAULT_VOICE_ID } = await import("../../lib/voice/public");
   const { voiceModule } = await import("../../lib/voice/read");
+  const { personaFromInbound } = await import("../../lib/persona/adapters");
   const { VOICE_COUNT_KEYS } = await import("../../lib/admin/voice-counts-policy");
   const route = await import("../../app/api/admin/voice-counts/route");
 
@@ -58,24 +63,33 @@ async function main() {
   const v1 = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_VOICE, ...over });
   const { style: _s, ...noStyle } = v1({ voiceId: "cedar" });
   const v2Calm = voiceModule.voiceV1ToV2(v1({ style: "calm" }) as typeof DEFAULT_VOICE);
-  // [account n, voice column, voice_config (null = NULL)]
-  const cases: Array<[number, string, unknown]> = [
-    [1, "marin", v1()], // warm, same voice: counted nowhere
-    [2, "marin", v1({ style: "calm" })], // (a)
-    [3, "marin", null], // (b)
-    [4, "marin", v1({ voiceId: "cedar" })], // (c)
-    [5, "", v1({ voiceId: DEFAULT_VOICE_ID })], // '' → default = stored: nothing
-    [6, "", v1({ voiceId: "ash" })], // '' → default ≠ ash: (c)
-    [7, "marin", noStyle], // v1 without style: unreadable, counted nowhere
-    [8, "marin", v2Calm], // v2 calm: (a)
+  // The persona the seeded columns read as (agent_name '', fr, the mock
+  // greeting, disclosure on with no text).
+  const same = personaFromInbound({
+    agentName: "",
+    primaryLanguage: "fr",
+    greetingInstructions: "Mock greeting.",
+    aiDisclosureEnabled: true,
+    aiDisclosureText: "",
+  });
+  // [account n, voice column, voice_config (null = NULL), persona_config (null = NULL), primary_language]
+  const cases: Array<[number, string, unknown, unknown, string]> = [
+    [1, "marin", v1(), null, "fr"], // warm, same voice, NULL persona: counted nowhere
+    [2, "marin", v1({ style: "calm" }), same, "fr"], // (a); persona = columns
+    [3, "marin", null, { ...same, greeting: { mode: "custom", text: "Other mock greeting." } }, "fr"], // (b) + (d)
+    [4, "marin", v1({ voiceId: "cedar" }), { not: "a persona" }, "fr"], // (c); unreadable persona: nowhere
+    [5, "", v1({ voiceId: DEFAULT_VOICE_ID }), same, "xx"], // '' → default = stored; 'xx' → fr = stored: nothing
+    [6, "", v1({ voiceId: "ash" }), { ...same, name: "Mock Other" }, "fr"], // (c) + (d)
+    [7, "marin", noStyle, null, "fr"], // v1 without style: unreadable, counted nowhere
+    [8, "marin", v2Calm, null, "fr"], // v2 calm: (a)
   ];
-  const expected = { nonWarmStyle: 2, noStoredVoice: 1, voiceIdDrift: 2 };
+  const expected = { nonWarmStyle: 2, noStoredVoice: 1, voiceIdDrift: 2, personaDrift: 2 };
   const emails: string[] = ["counts-admin@example.com", "counts-tenant@example.com"];
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, display_name) VALUES
     (${ADMIN}, ${emails[0]}, 'x', 'admin', true, 'Counts Admin'),
     (${TENANT}, ${emails[1]}, 'x', 'user', true, 'Counts Tenant')`);
   const names: string[] = ["Counts Admin", "Counts Tenant"];
-  for (const [n, voice, cfg] of cases) {
+  for (const [n, voice, cfg, persona, language] of cases) {
     const uid = id(0x7d0 + n);
     const email = `counts-${n}@example.com`;
     const name = `Counts Account ${n}`;
@@ -83,14 +97,18 @@ async function main() {
     names.push(name);
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, display_name)
       VALUES (${uid}, ${email}, 'x', 'user', true, ${name})`);
-    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, voice, voice_config)
+    await db.execute(sql`INSERT INTO agent_configs
+        (user_id, instructions, greeting_instructions, voice, voice_config, persona_config, primary_language)
       VALUES (${uid}, 'Mock persona.', 'Mock greeting.', ${voice},
-              ${cfg === null ? null : JSON.stringify(cfg)}::jsonb)`);
+              ${cfg === null ? null : JSON.stringify(cfg)}::jsonb,
+              ${persona === null ? null : JSON.stringify(persona)}::jsonb, ${language})`);
   }
   const seeded = await rows(sql`SELECT id, user_id, voice, voice_config FROM agent_configs`);
   assert.equal(seeded.length, cases.length);
   assert.equal(seeded.filter((r) => r.voice === "").length, 2, "two '' voice columns stored");
   assert.equal(seeded.filter((r) => r.voice_config === null).length, 1, "one NULL voice_config stored");
+  const stored = await rows(sql`SELECT count(*)::int AS n FROM agent_configs WHERE persona_config IS NOT NULL`);
+  assert.equal(stored[0]!.n, 5, "five persona_config rows stored");
 
   // ── The "nothing written" snapshot ──────────────────────────────────────
   const tables = (await rows(sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`)).map(
@@ -137,13 +155,13 @@ async function main() {
   const body = JSON.parse(r.text) as Record<string, unknown>;
   assert.equal(typeof body, "object");
   assert.ok(!Array.isArray(body));
-  assert.deepEqual(Object.keys(body).sort(), [...VOICE_COUNT_KEYS].sort(), "only the three count keys");
+  assert.deepEqual(Object.keys(body).sort(), [...VOICE_COUNT_KEYS].sort(), "only the four count keys");
   for (const k of VOICE_COUNT_KEYS) assert.ok(Number.isInteger(body[k]), `${k} is an integer`);
   assert.deepEqual(body, expected);
-  const leaks = [ADMIN, TENANT, ...cases.map(([n]) => id(0x7d0 + n)), ...seeded.map((s) => String(s.id)), ...emails, ...names, "cedar", "ash", "marin"]
+  const leaks = [ADMIN, TENANT, ...cases.map(([n]) => id(0x7d0 + n)), ...seeded.map((s) => String(s.id)), ...emails, ...names, "cedar", "ash", "marin", "Mock", "greeting"]
     .filter((s) => r.text.includes(s));
   assert.deepEqual(leaks, [], "no id / e-mail / name / voice id in the body");
-  console.log(`ok: admin 200 ${r.text} — exactly the expected counts, three integer keys only`);
+  console.log(`ok: admin 200 ${r.text} — exactly the expected counts, four integer keys only`);
 
   // ── 4. Nothing written ──────────────────────────────────────────────────
   await new Promise((res) => setTimeout(res, 300)); // a fire-and-forget event would land by now
