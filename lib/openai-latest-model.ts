@@ -100,11 +100,22 @@ function reportUnavailable(e: unknown): void {
  * default for a default value) + one deduplicated admin alert. Never throws.
  */
 export function servedOpenaiModel(stored: string | null | undefined): string {
+  return servedOpenaiModelOr(stored, isDefaultOpenaiModel(stored) ? LEGACY_DEFAULT_OPENAI_MODEL : (stored as string));
+}
+
+/**
+ * servedOpenaiModel with the caller's own "today's value" for the fail-open:
+ * tamara-voice's resolveOpenaiModel, or `today` + the same deduplicated admin
+ * alert if it throws. For a path whose pre-change value is not the legacy
+ * column default (the landing demo: an empty model ran the env default).
+ * Never throws.
+ */
+export function servedOpenaiModelOr(stored: string | null | undefined, today: string): string {
   try {
     return resolve(stored);
   } catch (e) {
     reportUnavailable(e);
-    return isDefaultOpenaiModel(stored) ? LEGACY_DEFAULT_OPENAI_MODEL : (stored as string);
+    return today;
   }
 }
 

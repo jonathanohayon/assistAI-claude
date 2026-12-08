@@ -31,6 +31,7 @@ import {
   openaiServedVoice,
   servedModelOn,
   servedOpenaiModel,
+  servedOpenaiModelOr,
   setOpenaiCatalogueForTests,
 } from "../../lib/openai-latest-model";
 import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
@@ -151,6 +152,27 @@ async function main() {
       assert.throws(() => setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK) }), /refused in production/);
     } finally {
       env.NODE_ENV = prev;
+    }
+  }
+  {
+    // servedOpenaiModelOr (the landing demo): the caller's own today's value on a throw, the same one alert.
+    const ok = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
+    try {
+      assert.equal(servedOpenaiModelOr(null, "mock-today"), MOCK, "a default → the latest");
+      assert.equal(servedOpenaiModelOr(CLIENT_DEFAULT_MODEL, "mock-today"), MOCK);
+      assert.equal(servedOpenaiModelOr("gpt-realtime-mini", "mock-today"), "gpt-realtime-mini", "an explicit id kept");
+    } finally {
+      ok();
+    }
+    const s = sink();
+    const restore = setOpenaiCatalogueForTests({ resolve: () => { throw new Error("mock catalogue failure"); }, alert: s.alert });
+    try {
+      for (let i = 0; i < 3; i++) assert.equal(servedOpenaiModelOr("", "mock-today"), "mock-today", "today's value of the caller");
+      assert.equal(servedOpenaiModel(""), CLIENT_DEFAULT_MODEL, "servedOpenaiModel keeps the column default as today's value");
+      assert.equal(s.calls.length, 1, "ONE alert");
+      assert.equal(s.calls[0].key, OPENAI_LATEST_MODEL_ALERT_KEY);
+    } finally {
+      restore();
     }
   }
   console.log("ok: 2. fail-open: today's model + one alert, never a throw");
