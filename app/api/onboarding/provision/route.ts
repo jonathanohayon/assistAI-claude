@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { verifiedWriteGate } from "@/lib/api/auth-guards";
 import { safeErrorResponse } from "@/lib/api/safe-error";
 import { db } from "@/lib/db";
+import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/email";
 import { logEvent } from "@/lib/logger";
@@ -141,11 +142,19 @@ export async function POST(req: NextRequest) {
       // Persist primary language preference on the agent config (if one exists).
       // The migrate script creates the row before onboarding, so this is just
       // an UPDATE — silently skipped if no config row yet.
-      if (body.primaryLanguage && ["fr", "he", "en"].includes(body.primaryLanguage)) {
-        await db
-          .update(agentConfigs)
-          .set({ primaryLanguage: body.primaryLanguage, updatedAt: new Date() })
-          .where(eq(agentConfigs.userId, userId));
+      // The language is a persona column: persona_config (and voice_config)
+      // are refreshed in the same update (lib/agent-config-contracts.ts), from
+      // the row read in the same transaction (locked).
+      const primaryLanguage = body.primaryLanguage;
+      if (primaryLanguage && ["fr", "he", "en"].includes(primaryLanguage)) {
+        await db.transaction(async (tx) => {
+          const [cur] = await tx.select().from(agentConfigs).where(eq(agentConfigs.userId, userId)).for("update");
+          if (!cur) return;
+          await tx
+            .update(agentConfigs)
+            .set({ primaryLanguage, ...inboundContractRefresh(cur, { primaryLanguage }), updatedAt: new Date() })
+            .where(eq(agentConfigs.userId, userId));
+        });
       }
 
       // Refresh trial start so onboarding ⇒ first day of trial.
