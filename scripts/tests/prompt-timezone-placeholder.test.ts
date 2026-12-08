@@ -54,12 +54,12 @@ assert.deepEqual(changed, ["DEFAULT_PER_CALL_CONTEXT_TEMPLATE"], "one leaf chang
   const nums = defaults.DEFAULT_SPOKEN_PHONE_DIRECTIVE.replace(/[\s.-]/g, "").match(/\d{9,}/g) ?? [];
   assert.ok(nums.length > 0 && nums.every((n) => n === "0500000123"), `the spoken-phone example is the fictional 050 000 0123 only: ${nums.join(",")}`);
 }
-// The date instruction line changed once (worker #83's day resolver: the model passes `day`
+// The date instruction line changed once (worker #83 / #84: the model states `day_said`
 // instead of computing a date). The fixture holds the template from before that change.
 const OLD_DATE_LINE =
   'Quand ton interlocuteur dit "demain", "lundi prochain", "dans 2 semaines", etc. → calcule la date YYYY-MM-DD à partir d\'aujourd\'hui ci-dessus AVANT d\'appeler un tool. Ne demande JAMAIS la date complète, ce serait étrange ("c\'est quel jour aujourd\'hui ?").';
 const NEW_DATE_LINE =
-  "Pour un jour dit par la personne (aujourd'hui, demain, un jour de la semaine), passe `day` au tool au lieu de calculer une date ; ne passe `date` que si la personne a dit une date précise. Ne demande JAMAIS la date complète, ce serait étrange (\"c'est quel jour aujourd'hui ?\").";
+  "Pour un jour dit par la personne, indique dans day_said ce que la personne a dit (today, tomorrow, day_after_tomorrow, mon…sun ; next_said = true si elle a dit « prochain ») au lieu de calculer une date ; ne passe `date` qu'avec day_said = explicit_date, quand la personne a dit une date précise. Ne demande JAMAIS la date complète, ce serait étrange (\"c'est quel jour aujourd'hui ?\").";
 assert.equal(count(DEFAULT_PER_CALL_CONTEXT_TEMPLATE, NEW_DATE_LINE), 1, "the default carries the new date line once");
 assert.equal(count(DEFAULT_PER_CALL_CONTEXT_TEMPLATE, "calcule la date"), 0, "the old date line is gone");
 const mainTemplate = DEFAULT_PER_CALL_CONTEXT_TEMPLATE.replaceAll("{timeZone}", JLM);

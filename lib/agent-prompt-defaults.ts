@@ -74,7 +74,7 @@ export const DEFAULT_PER_CALL_CONTEXT_TEMPLATE = `
 - Heure locale : {time}
 - Fuseau de référence : {timeZone} (toutes les dates et heures que tu manipules sont dans ce fuseau)
 
-Pour un jour dit par la personne (aujourd'hui, demain, un jour de la semaine), passe \`day\` au tool au lieu de calculer une date ; ne passe \`date\` que si la personne a dit une date précise. Ne demande JAMAIS la date complète, ce serait étrange ("c'est quel jour aujourd'hui ?").
+Pour un jour dit par la personne, indique dans day_said ce que la personne a dit (today, tomorrow, day_after_tomorrow, mon…sun ; next_said = true si elle a dit « prochain ») au lieu de calculer une date ; ne passe \`date\` qu'avec day_said = explicit_date, quand la personne a dit une date précise. Ne demande JAMAIS la date complète, ce serait étrange ("c'est quel jour aujourd'hui ?").
 ──────────────────────────────────────────
 
 ──────────────────────────────────────────
