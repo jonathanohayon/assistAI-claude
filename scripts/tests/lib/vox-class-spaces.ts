@@ -129,8 +129,7 @@ export const UNROUTED_KIT: readonly string[] = [
 /** Account components no route renders yet (reviewed list): they count as
  *  account; the test fails once a route reaches one (the list must then shrink). */
 export const UNROUTED_ACCOUNT: readonly string[] = [
-  // B4: « Tester au micro », on the mock transport; M2 puts it on the agent pages.
-  "components/vox/MicTest.tsx",
+  // (B4's MicTest left this list when the agent page mounted it, behind VOX_MIC_TEST.)
 ];
 
 /** Whether any vox route file reaches `file` through runtime imports. */

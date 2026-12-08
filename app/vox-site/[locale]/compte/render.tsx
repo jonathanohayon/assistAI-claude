@@ -12,6 +12,7 @@ import { voxHref } from "@/components/vox/routes";
 import { voxTrialReused } from "@/components/vox/trial-reused";
 import { TrialReusedLine } from "@/components/vox/TrialReusedLine";
 import { VoiceStyleBlock } from "@/components/vox/VoiceStyleBlock";
+import { VoiceStyleWithMic } from "@/components/vox/VoiceStyleWithMic";
 import { voxVoiceChoiceView } from "@/components/vox/voices";
 import { toBrowserView } from "@/lib/voice/connector-voice-view";
 import { PageHead } from "@/components/vox/Section";
@@ -22,6 +23,7 @@ import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../guard";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
+import { voxMicTestOn } from "./mic-switch";
 import { loadVoxWizard } from "./wizard-source";
 
 export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
@@ -142,6 +144,13 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           .catch(() => ({}))
       : {};
   const canWrite = access.write && !(agent.derived && !agent.enabled);
+  // « Tester au micro » (the mic route, POST /api/vox/mic-session): ONLY behind the server switch
+  // VOX_MIC_TEST=on, for the tenant's own session that may write (the route serves the session's own
+  // connectors; an admin viewing a tenant has no mic route). Switch unset → the plain block, as before.
+  const mic = block && voxMicTestOn(deps.env) && !isAdmin && canWrite;
+  const blockProps = block
+    ? { connectorId: agent.id, target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const), view: toBrowserView(block), voiceChoice, samples, write: canWrite }
+    : null;
   return (
     <>
       <div className="vx-wrap vx-account__back">
@@ -158,7 +167,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={block ? null : voiceChoice}
-          voiceStyle={block ? <VoiceStyleBlock connectorId={agent.id} target={isAdmin ? { viewer: "admin", userId } : { viewer: "tenant" }} view={toBrowserView(block)} voiceChoice={voiceChoice} samples={samples} write={canWrite} /> : undefined}
+          voiceStyle={blockProps ? mic ? <VoiceStyleWithMic {...blockProps} mode={agent.mode} /> : <VoiceStyleBlock {...blockProps} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}
         {agent.lastCallAt || agent.lastTestAt ? <ZoneLine zone={timeZone} t={t} /> : null}

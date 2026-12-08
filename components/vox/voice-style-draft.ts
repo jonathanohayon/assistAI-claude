@@ -15,7 +15,8 @@
 //     preset) leaves the other scales' stops as shown and ends their
 //     « from the preset » state; a warmth / emotion edit ends a kept preset
 //     tone on the other one;
-//   - draftProfile: the profile the block sends (and the mic test will send):
+//   - draftProfile: the whole profile on screen (the save AND the mic test send
+//     editedProfile, the edited keys only):
 //     tenant keys only, every HIDDEN key omitted (an omitted key keeps the
 //     stored value): the style carries the visible scales only, the language
 //     only when a language row exists.

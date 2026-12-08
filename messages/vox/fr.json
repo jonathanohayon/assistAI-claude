@@ -1153,6 +1153,7 @@
         "title": "Voix et style",
         "voice": "Voix",
         "voiceHint": "« Écouter » fait entendre la voix seule.",
+        "voiceHintMic": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
         "listenStop": "Arrêter",
         "listenStopLabel": "Arrêter la voix {n}",
         "stop": "{label} : {n} sur {total}",
@@ -1218,7 +1219,9 @@
           "error": {
             "refused": "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
             "noMicrophone": "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
-            "connectionLost": "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez."
+            "connectionLost": "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.",
+            "connectorOff": "Cet agent est éteint. Allumez-le pour le tester au micro.",
+            "startFailed": "Le test n'a pas pu démarrer. Réessayez dans un instant."
           }
         }
       }

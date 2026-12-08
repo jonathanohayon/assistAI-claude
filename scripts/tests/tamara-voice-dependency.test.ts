@@ -1,7 +1,9 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
 // it only from the files listed in ALLOWED_IMPORTERS below (a new importer
-// is added there consciously), never from a client component.
+// is added there consciously). A client component imports it only when listed
+// in CLIENT_IMPORTERS, and then the light, import-free "tamara-voice/ui-core"
+// entry only (the mic state machine: no catalogue, no engine, no contract).
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -122,10 +124,16 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   // The « Voix et style » save: the shared tenant edit (dynamic imports) and the save's types.
   "lib/voice/voice-edit.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
   "lib/voice/connector-voice-save.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
-  // B4: the vox test microphone, the mic state machine (ui-core only).
+  // B4: the vox test microphone, the mic state machine (ui-core only; client components, see CLIENT_IMPORTERS).
   "components/vox/MicTest.tsx": ["tamara-voice/ui-core"],
   "components/vox/use-mic-test.ts": ["tamara-voice/ui-core"],
 };
+
+// The ONLY client components allowed to import tamara-voice, BY EXACT PATH:
+// the mic test (B4), whose state machine runs in the browser. Each imports
+// "tamara-voice/ui-core" and nothing else (checked below).
+const CLIENT_IMPORTERS = ["components/vox/MicTest.tsx", "components/vox/use-mic-test.ts"];
+const CLIENT_ENTRY = "tamara-voice/ui-core";
 
 const SPEC_RE =
   /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](tamara-voice(?:\/[^"']*)?)["']/g;
@@ -143,7 +151,21 @@ for (const f of found) {
 const SERVER_ENTRY_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']tamara-voice(?:\/(?:catalogue|engine))?["']/;
 for (const f of found) {
   const src = stripComments(readFileSync(path.join(ROOT, f), "utf8"));
-  assert.ok(!/^\s*["']use client["']/.test(src), `${f}: a tamara-voice importer is never a client component`);
+  if (!/^\s*["']use client["']/.test(src)) continue;
+  assert.ok(CLIENT_IMPORTERS.includes(f), `${f}: a tamara-voice importer is never a client component (unless listed in CLIENT_IMPORTERS)`);
+  assert.deepEqual(specifiers(f), [CLIENT_ENTRY], `${f}: a client importer imports ${CLIENT_ENTRY} only`);
+}
+// The light entry stays import-free (what makes it safe in a client bundle).
+{
+  const uiCore = readFileSync(path.join(path.dirname(pkgPath), (pkg.exports["./ui-core"] as { import: string }).import), "utf8");
+  for (const m of stripComments(uiCore).matchAll(/\bfrom\s*["']([^"']+)["']/g)) assert.ok(m[1].startsWith("./"), `ui-core re-exports its own files only (${m[1]})`);
+}
+// Mutants: an unlisted client importer, and a listed one reaching for another entry, both fail.
+{
+  const clientCheck = (f: string, specs: string[]) => CLIENT_IMPORTERS.includes(f) && specs.length === 1 && specs[0] === CLIENT_ENTRY;
+  assert.ok(clientCheck("components/vox/MicTest.tsx", ["tamara-voice/ui-core"]));
+  assert.ok(!clientCheck("components/vox/VoiceStyleBlock.tsx", ["tamara-voice/ui-core"]), "mutant: an unlisted client importer");
+  assert.ok(!clientCheck("components/vox/MicTest.tsx", ["tamara-voice/ui-core/voice-style"]), "mutant: a client importer of another entry");
 }
 assert.ok(SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/engine";`) && !SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/public";`), "server-entry matcher");
 // Tree-wide: no client component imports a server entry (ui-core / public stay allowed for them).

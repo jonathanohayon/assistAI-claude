@@ -35,7 +35,13 @@ export type UseMicTest = {
   state: MicState;
   start: () => Promise<void>;
   stop: () => void;
+  /** Why the last session could not START (the machine reads it as a lost
+   *  connection; the screen words it apart): null otherwise. */
+  startFailure: MicStartFailure | null;
 };
+
+/** A start the server or the room refused (the 429 has its own state). */
+export type MicStartFailure = "connector_off" | "start_failed";
 
 export function useMicTest<P>({
   transport,
@@ -49,6 +55,7 @@ export function useMicTest<P>({
   clock?: MicClock;
 }): UseMicTest {
   const [state, setState] = useState<MicState>(() => createMicState(limitMs));
+  const [startFailure, setStartFailure] = useState<MicStartFailure | null>(null);
   // The machine's current state, ahead of the render (two quick clicks see it).
   const current = useRef<MicState>(state);
   const session = useRef<MicSession | null>(null);
@@ -78,6 +85,7 @@ export function useMicTest<P>({
     const mine = ++run.current;
     const alive = () => mine === run.current;
     dispatch({ type: "start" });
+    setStartFailure(null);
     try {
       await transport.askMicrophone();
     } catch (e) {
@@ -103,7 +111,12 @@ export function useMicTest<P>({
     } catch (e) {
       if (!alive()) return;
       const f = micFailureKind(e, "connect");
-      dispatch(f.kind === "limited" ? { type: "limited", retryAfterMinutes: f.retryAfterMinutes } : { type: "connect_failed" });
+      if (f.kind === "limited") {
+        dispatch({ type: "limited", retryAfterMinutes: f.retryAfterMinutes });
+        return;
+      }
+      setStartFailure(f.kind === "connector_off" ? "connector_off" : "start_failed");
+      dispatch({ type: "connect_failed" });
       return;
     }
     if (!alive()) {
@@ -146,5 +159,5 @@ export function useMicTest<P>({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount / unmount only
   }, []);
 
-  return { state, start, stop };
+  return { state, start, stop, startFailure };
 }

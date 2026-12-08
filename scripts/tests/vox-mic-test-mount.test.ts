@@ -1,0 +1,159 @@
+// The microphone test's MOUNT (renamed from vox-mic-test-unmounted: B4 mounts
+// it into « Voix et style » on the agent page, behind VOX_MIC_TEST=on).
+// Walks the import graph from every file under app/ (relative and "@/"
+// specifiers, static and dynamic, transitively):
+//   - the mic's files (MicTest, use-mic-test, mic-transport, mic-room,
+//     mic-room-core) are reachable from app/ ONLY through
+//     components/vox/VoiceStyleWithMic, and VoiceStyleWithMic is imported ONLY
+//     by the agent page's renderer (app/vox-site/[locale]/compte/render.tsx),
+//     which the agent page reaches;
+//   - VoiceStyleBlock itself imports no mic file (the slot is filled from
+//     outside);
+//   - the « Voix et style » API routes (GET / PATCH /api/vox/connectors/[id]/voice
+//     and its admin twin) reach the server read and NO UI piece;
+//   - the switch: the renderer reads VOX_MIC_TEST through mic-switch.ts (a
+//     server boolean; no NEXT_PUBLIC); the RENDER tests (switch off → no mic
+//     markup and the short hint; on → the panel and the full hint; an admin
+//     session → no mic) live with the page's fixtures in
+//     vox-voice-style-block.test.ts ("the agent page: the mic …").
+//   - each rule fails on a mutant.
+// Run with:  npx tsx scripts/tests/vox-mic-test-mount.test.ts
+
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+
+import { voxMicTestOn } from "../../app/vox-site/[locale]/compte/mic-switch";
+
+const ROOT = path.resolve(__dirname, "..", "..");
+const EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs"];
+
+// A specifier (or a file path) naming a mic file.
+const MIC = /(?:^|\/)(?:MicTest|use-mic-test|mic-transport|mic-room|mic-room-core)(?:\.[a-z]+)?$/;
+const WITH_MIC = "components/vox/VoiceStyleWithMic.tsx";
+const RENDERER = "app/vox-site/[locale]/compte/render.tsx";
+
+const SPEC_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["']([^"']+)["']/g;
+function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+}
+
+function walk(dir: string, out: string[]): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules" || name.startsWith(".")) continue;
+    const p = path.join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (EXT.includes(path.extname(name))) out.push(p);
+  }
+  return out;
+}
+
+function resolveFile(base: string): string | null {
+  if (existsSync(base) && statSync(base).isFile()) return base;
+  for (const e of EXT) if (existsSync(base + e)) return base + e;
+  for (const e of EXT) if (existsSync(path.join(base, "index" + e))) return path.join(base, "index" + e);
+  return null;
+}
+
+function resolveSpec(spec: string, from: string): string | null {
+  if (spec.startsWith("@/")) return resolveFile(path.join(ROOT, spec.slice(2)));
+  if (spec.startsWith(".")) return resolveFile(path.resolve(path.dirname(from), spec));
+  return null;
+}
+
+const rel = (f: string) => path.relative(ROOT, f).replace(/\\/g, "/");
+const specsOf = (file: string, src = readFileSync(file, "utf8")) => [...stripComments(src).matchAll(SPEC_RE)].map((m) => m[1]);
+
+/** Every file reachable from `roots`, and every edge (importer → imported) of the walk. */
+function reach(roots: string[], read: (f: string) => string = (f) => readFileSync(f, "utf8")): { seen: Set<string>; edges: [string, string][] } {
+  const seen = new Set<string>();
+  const edges: [string, string][] = [];
+  const queue = [...roots];
+  while (queue.length) {
+    const f = queue.pop()!;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const spec of specsOf(f, read(f))) {
+      const r = resolveSpec(spec, f);
+      if (!r) continue;
+      edges.push([rel(f), rel(r)]);
+      if (!seen.has(r)) queue.push(r);
+    }
+  }
+  return { seen, edges };
+}
+
+/** The offenders: a mic file imported by anything but the mic's own files or
+ *  VoiceStyleWithMic; VoiceStyleWithMic imported by anything but the renderer. */
+function offenders(edges: [string, string][]): string[] {
+  const out: string[] = [];
+  for (const [from, to] of edges) {
+    if (MIC.test(to) && !MIC.test(from) && from !== WITH_MIC) out.push(`${from} imports ${to}`);
+    if (to === WITH_MIC && from !== RENDERER) out.push(`${from} imports ${to}`);
+  }
+  return [...new Set(out)].sort();
+}
+
+// Self-check of the matcher.
+for (const yes of ["@/components/vox/MicTest", "./MicTest", "./use-mic-test", "./mic-transport", "./mic-room", "components/vox/mic-room-core.ts"]) {
+  assert.ok(MIC.test(yes), `matcher catches ${yes}`);
+}
+for (const no of ["@/components/vox/MicTestNote", "@/components/vox/AgentTester", "@/components/vox/VoiceStyleBlock", "@/lib/voice/connector-voice-view", "./mic-switch"]) {
+  assert.ok(!MIC.test(no), `matcher ignores ${no}`);
+}
+
+const roots = walk(path.join(ROOT, "app"), []);
+assert.ok(roots.length > 50, "app/ sources found");
+const all = reach(roots);
+assert.ok(all.seen.size > roots.length, "the walk followed imports beyond app/");
+assert.deepEqual(offenders(all.edges), [], "the mic is reachable from app/ only through VoiceStyleWithMic, imported only by the agent page's renderer");
+
+// The agent page reaches the block, the mount and the mic; the block itself imports no mic file.
+const agentPage = path.join(ROOT, "app", "vox-site", "[locale]", "compte", "agents", "[id]", "page.tsx");
+const fromAgent = new Set([...reach([agentPage]).seen].map(rel));
+for (const f of ["components/vox/VoiceStyleBlock.tsx", "lib/voice/connector-voice-view.ts", WITH_MIC, "components/vox/MicTest.tsx", "components/vox/mic-transport.ts", "components/vox/mic-room.ts"]) {
+  assert.ok(fromAgent.has(f), `the agent page reaches ${f}`);
+}
+assert.deepEqual(specsOf(path.join(ROOT, "components/vox/VoiceStyleBlock.tsx")).filter((s) => MIC.test(s) || /VoiceStyleWithMic/.test(s)), [], "VoiceStyleBlock imports no mic file");
+// The mic reaches the room SDK only through the dynamic import in mic-transport.
+const transportSrc = stripComments(readFileSync(path.join(ROOT, "components/vox/mic-transport.ts"), "utf8"));
+assert.ok(/\bimport\(\s*["']\.\/mic-room["']\s*\)/.test(transportSrc), "mic-transport loads ./mic-room with a dynamic import()");
+assert.ok(!/^\s*import\s[^;]*["']\.\/mic-room["']/m.test(transportSrc), "no static import of ./mic-room");
+for (const f of ["components/vox/MicTest.tsx", "components/vox/use-mic-test.ts", "components/vox/mic-transport.ts", "components/vox/mic-room-core.ts", WITH_MIC]) {
+  assert.ok(!/livekit/i.test(stripComments(readFileSync(path.join(ROOT, f), "utf8"))), `${f}: no SDK import (only mic-room binds it)`);
+}
+
+// Mutants: another page importing the mic, the block importing it, a second
+// importer of the mount: each is an offender.
+const page = path.join(ROOT, "app", "vox-site", "[locale]", "compte", "page.tsx");
+assert.deepEqual(offenders([[rel(page), "components/vox/MicTest.tsx"]]), ["app/vox-site/[locale]/compte/page.tsx imports components/vox/MicTest.tsx"], "mutant: another page importing MicTest");
+assert.deepEqual(offenders([["components/vox/VoiceStyleBlock.tsx", "components/vox/use-mic-test.ts"]]).length, 1, "mutant: the block importing the mic");
+assert.deepEqual(offenders([["components/vox/AgentEditor.tsx", WITH_MIC]]).length, 1, "mutant: a second importer of the mount");
+assert.deepEqual(offenders([[WITH_MIC, "components/vox/MicTest.tsx"], [RENDERER, WITH_MIC], ["components/vox/mic-transport.ts", "components/vox/mic-room.ts"]]), [], "the allowed edges");
+
+// The switch: a server boolean, "on" in any case; unset / anything else = off.
+assert.equal(voxMicTestOn({}), false);
+assert.equal(voxMicTestOn({ VOX_MIC_TEST: "" }), false);
+assert.equal(voxMicTestOn({ VOX_MIC_TEST: "off" }), false);
+assert.equal(voxMicTestOn({ VOX_MIC_TEST: "1" }), false);
+assert.equal(voxMicTestOn({ VOX_MIC_TEST: "on" }), true);
+assert.equal(voxMicTestOn({ VOX_MIC_TEST: " ON " }), true);
+const rendererSrc = stripComments(readFileSync(path.join(ROOT, RENDERER), "utf8"));
+assert.ok(/voxMicTestOn\(deps\.env\)/.test(rendererSrc), "the renderer reads the switch from its injected env");
+for (const f of [...fromAgent].filter((f) => /^(?:components|app|lib)\//.test(f))) {
+  assert.ok(!/NEXT_PUBLIC_VOX_MIC/.test(readFileSync(path.join(ROOT, f), "utf8")), `${f}: no NEXT_PUBLIC mic switch`);
+}
+
+// The voice API routes: the server read, never a UI piece (the block, a scale, the mic).
+const VOICE_ROUTES = ["app/api/vox/connectors/[id]/voice/route.ts", "app/api/admin/users/[userId]/connectors/[id]/voice/route.ts"];
+const UI_PIECE = /(?:^|\/)(?:MicTest|use-mic-test|mic-transport|mic-room|VoiceStyleBlock|VoiceStyleWithMic|StyleScale)(?:\.[a-z]+)?$/;
+for (const route of VOICE_ROUTES) {
+  const file = path.join(ROOT, route);
+  assert.ok(existsSync(file), `${route} exists`);
+  const rels = [...reach([file]).seen].map(rel);
+  assert.ok(rels.includes("lib/voice/connector-voice-view.ts"), `${route} serves the server read`);
+  assert.deepEqual(rels.filter((r) => UI_PIECE.test(r)), [], `${route}: no UI piece`);
+}
+assert.ok(UI_PIECE.test("components/vox/VoiceStyleBlock.tsx") && !UI_PIECE.test("lib/voice/connector-voice-view.ts"), "UI matcher self-check");
+
+console.log(`ALL VOX-MIC-TEST-MOUNT TESTS PASSED (${all.seen.size} files reachable from app/)`);

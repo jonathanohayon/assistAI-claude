@@ -18,12 +18,15 @@
 // re-renders from the answer's view, never from the draft. While the draft
 // differs from the saved view, the browser's own leave warning is on.
 //
-// The microphone test mounts here LATER (`micTest`): no slot is drawn and
-// nothing is rendered for it until then.
+// The microphone test mounts through `micTest` (./VoiceStyleWithMic, behind the
+// server switch VOX_MIC_TEST=on): it gets the profile the save would send (the
+// EDITED keys only, never engine / model) and the voice hint takes its full
+// form. Without it, no slot is drawn and the hint stays short.
+// This file imports no mic code.
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
-import type { BrowserVoiceProfile, BrowserVoiceView } from "@/lib/voice/connector-voice-view";
+import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 
 import { Button } from "./Button";
@@ -35,7 +38,7 @@ import { createListenSession, type ListenSession } from "./sample-player";
 import { StyleScale } from "./StyleScale";
 import { VoicePicker } from "./VoicePicker";
 import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
-import { draftDirty, draftFromView, draftProfile, editDraftScale, saveBody, shownScales, type StyleStop, type VoiceStyleDraft } from "./voice-style-draft";
+import { draftDirty, draftFromView, editDraftScale, editedProfile, saveBody, shownScales, type StyleStop, type VoiceEditProfile, type VoiceStyleDraft } from "./voice-style-draft";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
 export type VoiceStyleBlockProps = {
@@ -52,8 +55,9 @@ export type VoiceStyleBlockProps = {
   write: boolean;
   /** The I/O (tests inject fakes); default: same-origin fetch. */
   io?: VoiceStyleIO;
-  /** The microphone test's mount point (a later PR): given the profile the block would send. Absent = nothing. */
-  micTest?: (profile: BrowserVoiceProfile | null) => ReactNode;
+  /** The microphone test's mount point: given the profile « Enregistrer la voix » would send
+   *  (the edited keys; {} = the saved voice). Absent = nothing. */
+  micTest?: (profile: VoiceEditProfile) => ReactNode;
 };
 
 export type VoiceStyleStatus = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence } | null;
@@ -201,7 +205,7 @@ export function VoiceStyleBlockView({ state, voiceChoice, samples, playing, onLi
         }
       >
         {voices.length ? (
-          <PanelRow label={<span id={voiceLabelId}>{t("account.voiceStyle.voice")}</span>} hint={anySample ? t("account.voiceStyle.voiceHint") : undefined}>
+          <PanelRow label={<span id={voiceLabelId}>{t("account.voiceStyle.voice")}</span>} hint={anySample ? t(micTest ? "account.voiceStyle.voiceHintMic" : "account.voiceStyle.voiceHint") : undefined}>
             <div className="vx-acct-voice__col">
               {outside ? (
                 <div className="vx-editor__line" data-voice-outside-row>
@@ -275,7 +279,7 @@ export function VoiceStyleBlockView({ state, voiceChoice, samples, playing, onLi
           </PanelRow>
         ) : null}
       </Panel>
-      {micTest ? micTest(draftProfile(view, draft)) : null}
+      {micTest ? micTest(editedProfile(view, draft) ?? {}) : null}
       {write ? (
         <div className="vx-editor__actions">
           <Button onClick={save} disabled={!dirty || busy} data-voice-save>

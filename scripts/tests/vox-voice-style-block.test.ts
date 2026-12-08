@@ -233,7 +233,7 @@ async function main() {
     const io: VoiceStyleIO = { saveVoice: async (id, body) => (sent.push({ id, body }), { status: 200, body: o }), fetchVoiceView: async () => assert.fail("no GET") };
     await runVoiceSave(io, "11111111-2222-4333-8444-555555555555", saveBody(o, d)!);
     assert.deepEqual(sent[0].body, { profile: { style: { speed: 4 } }, engineTag: o.engineTag, ifMatch: o.ifMatch });
-    assert.deepEqual(draftProfile(o, d), { voiceId: "marin", style: { speed: 4 }, language: { preferred: "fr" } }, "the whole shown profile stays the mic test's");
+    assert.deepEqual(draftProfile(o, d), { voiceId: "marin", style: { speed: 4 }, language: { preferred: "fr" } }, "draftProfile: the whole shown profile (the mic sends the EDITED keys: vox-mic-test-mount)");
     const big = saveBody(o, d)!;
     const out = await runVoiceSave(io, "x", { ...big, profile: { ...big.profile, voiceId: "v".repeat(5000) } });
     assert.equal(sent.length, 1, "an oversized body is never sent");
@@ -661,6 +661,54 @@ async function main() {
     // A failing read → no block, the page renders.
     const failing = { ...pageDeps(c, false, [], null), loadVoiceView: async () => Promise.reject(new Error("mock read failure")) };
     assert.ok(!wrap("fr", await renderAgentPage("fr", c.id, failing)).includes("data-voice-style"));
+  });
+
+  await test("the agent page: the mic only behind VOX_MIC_TEST=on, for the tenant's own session (vox-mic-test-mount)", async () => {
+    const page = async (env: Record<string, string>, over: { admin?: boolean; mode?: "lead" | "voice" } = {}) => {
+      const admin = over.admin ?? false;
+      const c = connector({ mode: over.mode ?? "voice" });
+      const deps = pageDeps(c, admin, [], fullViewOf(OPENAI_STORED, "openai", admin ? "admin" : "tenant"));
+      return wrap("fr", await renderAgentPage("fr", c.id, { ...deps, env: { ...deps.env, ...env } }));
+    };
+    const SHORT = "«\u202fÉcouter\u202f» fait entendre la voix seule.";
+    const FULL = "«\u202fÉcouter\u202f» fait entendre la voix seule\u202f; le style s'entend au micro.";
+    const hasMic = (html: string) => html.includes("vx-acct-mic") || html.includes("data-vx-mic");
+    // Switch unset (today's prod), off, or any other value: NOTHING for the mic, the short hint.
+    for (const env of [{}, { VOX_MIC_TEST: "off" }, { VOX_MIC_TEST: "yes" }] as Record<string, string>[]) {
+      const html = await page(env);
+      assert.ok(html.includes("data-voice-style"), "the block");
+      assert.ok(!hasMic(html) && !text(html).includes("Tester au micro"), `switch ${JSON.stringify(env)}: no mic markup`);
+      assert.ok(text(html).includes(SHORT) && !text(html).includes(FULL), "the short hint");
+    }
+    // On: the panel (idle), its lines, the full hint.
+    const on = await page({ VOX_MIC_TEST: "on" });
+    assert.ok(on.includes('data-vx-mic="idle"'), "the mic panel, idle");
+    for (const s of ["Tester au micro", "Un test s'arrête seul après 2 minutes.", "Tamara enverra vos questions à votre agent.", FULL]) assert.ok(text(on).includes(s), `on: « ${s} »`);
+    assert.ok(!text(on).includes(SHORT), "the full hint replaces the short one");
+    // The relay line only when Tamara lends her voice.
+    assert.ok(!text(await page({ VOX_MIC_TEST: "on" }, { mode: "lead" })).includes("Tamara enverra vos questions"), "lead: no relay line");
+    // An admin viewing the account: no mic (the mic route serves the session's own connectors).
+    assert.ok(!hasMic(await page({ VOX_MIC_TEST: "on" }, { admin: true })), "admin: no mic");
+    // The mic's markup holds no internal word either.
+    assert.deepEqual([...on.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word with the mic");
+  });
+
+  await test("the mic slot gets what « Enregistrer la voix » would send: the edited keys only ({} = the saved voice)", () => {
+    const o = viewOf(OPENAI_STORED, "openai", "tenant");
+    const seen: unknown[] = [];
+    const slot = (profile: unknown) => (seen.push(profile), h("p", null, "MIC-SLOT"));
+    const renderWith = (state: VoiceStyleState) =>
+      wrap("fr", h(VoiceStyleBlockView, { state, voiceChoice: OPENAI_CHOICE, samples: {}, playing: null, onListen() {}, write: true, busy: false, micTest: slot, onDraft() {}, onSave() {} }));
+    assert.ok(renderWith(stateOf(o)).includes("MIC-SLOT"));
+    assert.deepEqual(seen.pop(), {}, "nothing edited → {} (the saved voice)");
+    const edited = { ...stateOf(o), draft: editDraftScale(o, draftFromView(o, "voice-101"), "speed", 4) };
+    renderWith(edited);
+    const sent = seen.pop();
+    assert.deepEqual(sent, saveBody(o, edited.draft)!.profile, "the mic's profile = the save's profile");
+    assert.deepEqual(sent, { style: { speed: 4 } });
+    assert.ok(!JSON.stringify(sent).includes("engine") && !JSON.stringify(sent).includes(MODEL), "no engine / model");
+    // Without the slot: nothing drawn for it.
+    assert.ok(!render("fr", stateOf(o)).includes("MIC-SLOT"));
   });
 
   await test("the agent page: « Écouter » from the server's selection; no internal word in the block's HTML", async () => {

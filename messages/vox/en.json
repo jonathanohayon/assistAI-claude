@@ -1153,6 +1153,7 @@
         "title": "Voice and style",
         "voice": "Voice",
         "voiceHint": "“Listen” plays the voice on its own.",
+        "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
         "listenStop": "Stop",
         "listenStopLabel": "Stop voice {n}",
         "stop": "{label}: {n} of {total}",
@@ -1218,7 +1219,9 @@
           "error": {
             "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
             "noMicrophone": "No microphone was found. Plug one in, then try again.",
-            "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again."
+            "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again.",
+            "connectorOff": "This agent is off. Switch it on to test it by microphone.",
+            "startFailed": "The test could not start. Try again in a moment."
           }
         }
       }

@@ -1,19 +1,21 @@
 // B4: the transport behind « Tester au micro ». The component talks to THIS
-// interface only; it never imports a room SDK. Two steps, so the screen can
-// show « asking » and « connecting » apart:
+// interface only. Two steps, so the screen can show « asking » and
+// « connecting » apart:
 //   1. askMicrophone(): the browser's microphone prompt. Called AT THE CLICK
 //      (never at load). Rejects with a MicTransportError "refused" or
 //      "no_microphone".
 //   2. connect(profile, listeners): the session token + the room. Resolves to
-//      a session (stop() disconnects at once); rejects with "connection"
-//      or "limited" (the rate limit, with its Retry-After in minutes).
+//      a session (stop() disconnects at once); rejects with "connector_off",
+//      "limited" (the rate limit) or "start_failed" (anything else).
 // While live, the transport reports the input level (0..1) and a dropped
 // session through the listeners.
-// The mock (./mic-transport-mock.ts) drives every state in tests; the real
-// transport (the room SDK behind a dynamic import, like
-// components/live-test/connect-test-room.ts) is a later step (M2).
+// The mock (./mic-transport-mock.ts) drives every state in tests. The live
+// transport (createLiveMicTransport, below) asks the server for a token
+// (POST /api/vox/mic-session) and joins the room through ./mic-room, loaded
+// with a dynamic import() at the click: the room SDK (and its vendor's
+// names) never sits in the page's chunks.
 
-export type MicTransportFailure = "refused" | "no_microphone" | "connection" | "limited";
+export type MicTransportFailure = "refused" | "no_microphone" | "connector_off" | "limited" | "start_failed";
 
 export class MicTransportError extends Error {
   readonly kind: MicTransportFailure;
@@ -52,5 +54,97 @@ export function micFailureKind(error: unknown, step: "permission" | "connect"): 
   if (step === "permission") {
     return { kind: name === "NotFoundError" || name === "OverconstrainedError" ? "no_microphone" : "refused", retryAfterMinutes: null };
   }
-  return { kind: "connection", retryAfterMinutes: null };
+  return { kind: "start_failed", retryAfterMinutes: null };
+}
+
+// ── The live transport ──────────────────────────────────────────────────────
+
+/** The server's 200 (#581: lib/live-test/voice-test.ts). */
+export type MicSessionToken = { url: string; token: string; roomName: string; identity: string; maxSeconds: number };
+
+export const MIC_SESSION_PATH = "/api/vox/mic-session";
+
+/** A non-200 answer of POST /api/vox/mic-session → the failure shown. Only the
+ *  status, the `error` code and Retry-After are read; no server text is kept. */
+export function micSessionFailure(status: number, body: unknown, retryAfter: string | null): MicTransportError {
+  const code = body && typeof body === "object" && "error" in body ? (body as { error: unknown }).error : null;
+  if (status === 429) {
+    const sec = Number(retryAfter);
+    return new MicTransportError("limited", Number.isFinite(sec) && sec > 0 ? Math.ceil(sec / 60) : null);
+  }
+  if (status === 409 && code === "connector_off") return new MicTransportError("connector_off");
+  return new MicTransportError("start_failed");
+}
+
+/** The 200's shape, checked (a malformed answer is a failed start). */
+export function readMicSessionToken(body: unknown): MicSessionToken | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  if (typeof b.url !== "string" || typeof b.token !== "string" || !b.url || !b.token) return null;
+  return {
+    url: b.url,
+    token: b.token,
+    roomName: typeof b.roomName === "string" ? b.roomName : "",
+    identity: typeof b.identity === "string" ? b.identity : "",
+    maxSeconds: typeof b.maxSeconds === "number" ? b.maxSeconds : 0,
+  };
+}
+
+/** The room step (./mic-room joinMicRoom): url + token in, a session out. */
+export type MicRoomJoin = (token: MicSessionToken, listeners: MicListeners) => Promise<MicSession>;
+
+export type LiveMicDeps = {
+  fetch: typeof fetch;
+  /** The browser's prompt (navigator.mediaDevices.getUserMedia). */
+  getUserMedia: (c: MediaStreamConstraints) => Promise<MediaStream>;
+  /** The room step, loaded at the click (a dynamic import of ./mic-room). */
+  loadRoom: () => Promise<MicRoomJoin>;
+};
+
+const browserDeps = (): LiveMicDeps => ({
+  fetch: (...a) => fetch(...a),
+  getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c),
+  loadRoom: () => import("./mic-room").then((m) => m.joinMicRoomWithSdk),
+});
+
+/**
+ * The live transport for one connector: the profile sent is what the
+ * « Voix et style » save would send (the EDITED keys only; never engine or
+ * model), as { connectorId, profile } exactly.
+ */
+export function createLiveMicTransport<P extends object>(connectorId: string, deps: LiveMicDeps = browserDeps()): MicTransport<P> {
+  return {
+    async askMicrophone() {
+      // The prompt only: the stream is released at once; the room opens its own.
+      const stream = await deps.getUserMedia({ audio: true });
+      for (const t of stream.getTracks()) t.stop();
+    },
+    async connect(profile, listeners) {
+      let res: Response;
+      try {
+        res = await deps.fetch(MIC_SESSION_PATH, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ connectorId, profile }),
+        });
+      } catch {
+        throw new MicTransportError("start_failed");
+      }
+      const body: unknown = await res.json().catch(() => null);
+      if (!res.ok) throw micSessionFailure(res.status, body, res.headers.get("Retry-After"));
+      const token = readMicSessionToken(body);
+      if (!token) throw new MicTransportError("start_failed");
+      let join: MicRoomJoin;
+      try {
+        join = await deps.loadRoom();
+      } catch {
+        throw new MicTransportError("start_failed");
+      }
+      try {
+        return await join(token, listeners);
+      } catch {
+        throw new MicTransportError("start_failed");
+      }
+    },
+  };
 }

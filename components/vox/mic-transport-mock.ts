@@ -1,7 +1,7 @@
 // B4: a mock MicTransport for tests (and, until M2, the only transport). Each
 // step stays pending until the test settles it, so every phase can be seen:
 //   grant() / refuse() / noMicrophone()          the browser's prompt
-//   connected() / connectFails() / limited(min)  the session
+//   connected() / connectFails() / connectorOff() / limited(min)  the session
 //   level(v) / drop()                            while live
 // It records every call (asked, connects, stops), so a test can prove the
 // microphone was never asked before a click and that leaving stopped the
@@ -18,6 +18,7 @@ export type MockMicTransport<P> = {
   noMicrophone: () => void;
   connected: () => void;
   connectFails: () => void;
+  connectorOff: () => void;
   limited: (retryAfterMinutes?: number | null) => void;
   /** A raw, non-transport error (an SDK's own text): must never reach the screen. */
   connectThrowsRaw: (message: string) => void;
@@ -76,7 +77,8 @@ export function createMockMicTransport<P = unknown>(): MockMicTransport<P> {
           },
         });
       }),
-    connectFails: () => settleConnect((p) => p.reject(new MicTransportError("connection"))),
+    connectFails: () => settleConnect((p) => p.reject(new MicTransportError("start_failed"))),
+    connectorOff: () => settleConnect((p) => p.reject(new MicTransportError("connector_off"))),
     limited: (min = null) => settleConnect((p) => p.reject(new MicTransportError("limited", min))),
     connectThrowsRaw: (message) => settleConnect((p) => p.reject(new Error(message))),
     level: (v) => listeners?.level(v),

@@ -6,14 +6,15 @@
 // voiceStyle.mic.*): a transport's or a browser's own text never reaches the
 // screen. Errors are calm role="alert" lines. Nothing runs at load: the
 // microphone is asked at the click.
-// Not on a page yet (M2 wires it, with the real transport).
+// Mounted into « Voix et style » by ./VoiceStyleWithMic (the agent page,
+// behind the server switch VOX_MIC_TEST=on), on the live transport.
 import { useTranslations } from "next-intl";
 import { micClock, micMessage, type MicState } from "tamara-voice/ui-core";
 
 import { Button } from "./Button";
 import type { MicTransport } from "./mic-transport";
 import { Panel, PanelRow } from "./Panel";
-import { useMicTest, type MicClock } from "./use-mic-test";
+import { useMicTest, type MicClock, type MicStartFailure } from "./use-mic-test";
 
 /** "voice": Tamara lends her voice to the customer's agent (the relay line shows). */
 export type MicTestMode = "voice" | "lead";
@@ -39,16 +40,19 @@ export function MicTest<P>({
   clock?: MicClock;
 }) {
   const mic = useMicTest({ transport, profile, limitMs, clock });
-  return <MicTestView state={mic.state} mode={mode} onStart={() => void mic.start()} onStop={mic.stop} />;
+  return <MicTestView state={mic.state} startFailure={mic.startFailure} mode={mode} onStart={() => void mic.start()} onStop={mic.stop} />;
 }
 
 export function MicTestView({
   state,
+  startFailure = null,
   mode,
   onStart,
   onStop,
 }: {
   state: MicState;
+  /** Why the session could not start (use-mic-test), worded apart from a drop. */
+  startFailure?: MicStartFailure | null;
   mode: MicTestMode;
   onStart: () => void;
   onStop: () => void;
@@ -67,7 +71,7 @@ export function MicTestView({
             <li>{t("mic.lines.notRecorded")}</li>
           </ul>
           <div className="vx-acct-mic__stage" data-vx-mic={state.phase}>
-            <MicStage state={state} onStart={onStart} onStop={onStop} />
+            <MicStage state={state} startFailure={startFailure} onStart={onStart} onStop={onStop} />
           </div>
         </div>
       </PanelRow>
@@ -75,7 +79,16 @@ export function MicTestView({
   );
 }
 
-function MicStage({ state, onStart, onStop }: { state: MicState; onStart: () => void; onStop: () => void }) {
+/** The error line's message key: the 429 = the agent test's sentence; a start the
+ *  server or the room refused = its own sentence; else the machine's key. */
+export function micErrorKey(state: Extract<MicState, { phase: "error" }>, startFailure: MicStartFailure | null): { ns: "account" | "voiceStyle"; key: string } {
+  if (state.code === "limit") return { ns: "account", key: AGENT_TEST_429 };
+  if (state.code === "connection_lost" && startFailure === "connector_off") return { ns: "voiceStyle", key: "mic.error.connectorOff" };
+  if (state.code === "connection_lost" && startFailure === "start_failed") return { ns: "voiceStyle", key: "mic.error.startFailed" };
+  return { ns: "voiceStyle", key: micMessage(state).key };
+}
+
+function MicStage({ state, startFailure, onStart, onStop }: { state: MicState; startFailure: MicStartFailure | null; onStart: () => void; onStop: () => void }) {
   const t = useTranslations("Vox.account.voiceStyle");
   const tAccount = useTranslations("Vox.account");
   const msg = micMessage(state);
@@ -132,16 +145,18 @@ function MicStage({ state, onStart, onStop }: { state: MicState; onStart: () => 
           </Button>
         </>
       );
-    case "error":
+    case "error": {
+      const line = micErrorKey(state, startFailure);
       return (
         <>
           <p className="vx-acct-mic__line vx-acct-mic__line--err" role="alert">
-            {state.code === "limit" ? tAccount(AGENT_TEST_429) : t(msg.key)}
+            {line.ns === "account" ? tAccount(line.key) : t(line.key)}
           </p>
           <Button variant="secondary" size="sm" onClick={onStart}>
             {t("mic.again")}
           </Button>
         </>
       );
+    }
   }
 }

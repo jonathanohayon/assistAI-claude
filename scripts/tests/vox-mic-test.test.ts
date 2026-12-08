@@ -24,7 +24,7 @@ import { VOX_MESSAGES } from "../../components/vox/i18n";
 import type { VoxLocale } from "../../components/vox/locales";
 import { MicTestView, type MicTestMode } from "../../components/vox/MicTest";
 import { createMockMicTransport, type MockMicTransport } from "../../components/vox/mic-transport-mock";
-import { useMicTest, type MicClock, type UseMicTest } from "../../components/vox/use-mic-test";
+import { useMicTest, type MicClock, type MicStartFailure, type UseMicTest } from "../../components/vox/use-mic-test";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import { createRuntime, settle } from "./fixtures/headless-hooks/hook-runtime";
 
@@ -53,9 +53,9 @@ const decode = (s: string) =>
 const text = (html: string) => decode(html.replace(/<[^>]+>/g, " ")).replace(/[ \t\n]+/g, " ").trim();
 const alertsOf = (html: string) => [...html.matchAll(/<p[^>]*role="alert"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => text(m[1]));
 
-function view(locale: VoxLocale, state: MicState, mode: MicTestMode = "voice") {
+function view(locale: VoxLocale, state: MicState, mode: MicTestMode = "voice", startFailure: MicStartFailure | null = null) {
   return renderToStaticMarkup(
-    h(VoxIntlProvider, { locale, timeZone: "UTC", messages: voxClientMessages(locale, "account") }, h(MicTestView, { state, mode, onStart() {}, onStop() {} })),
+    h(VoxIntlProvider, { locale, timeZone: "UTC", messages: voxClientMessages(locale, "account") }, h(MicTestView, { state, startFailure, mode, onStart() {}, onStop() {} })),
   );
 }
 
@@ -86,6 +86,8 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     noMicrophone: ["Aucun micro n'a été trouvé. Branchez-en un, puis réessayez."],
     connectionLost: ["La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez."],
     limit: ["Trop de tests d'affilée. Réessayez dans quelques minutes."],
+    startFailed: ["Le test n'a pas pu démarrer. Réessayez dans un instant."],
+    connectorOff: ["Cet agent est éteint. Allumez-le pour le tester au micro."],
   },
   en: {
     idle: ["Test with your microphone"],
@@ -97,6 +99,8 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     noMicrophone: ["No microphone was found. Plug one in, then try again."],
     connectionLost: ["The connection dropped. Only the elapsed time is counted. Try again."],
     limit: ["Too many tests in a row. Try again in a few minutes."],
+    startFailed: ["The test could not start. Try again in a moment."],
+    connectorOff: ["This agent is off. Switch it on to test it by microphone."],
   },
 };
 const LINES: Record<VoxLocale, { stated: string[]; relay: string }> = {
@@ -311,10 +315,11 @@ async function main() {
   const errorCases: [string, (m: Mounted) => Promise<void>, string][] = [
     ["refused", async (m) => step(m.mock.refuse), "refused"],
     ["noMicrophone", async (m) => step(m.mock.noMicrophone), "noMicrophone"],
-    ["connect fails", async (m) => (await step(m.mock.grant), step(m.mock.connectFails)), "connectionLost"],
+    ["connect fails", async (m) => (await step(m.mock.grant), step(m.mock.connectFails)), "startFailed"],
+    ["connector off (409)", async (m) => (await step(m.mock.grant), step(m.mock.connectorOff)), "connectorOff"],
     ["limit 20 min", async (m) => (await step(m.mock.grant), step(() => m.mock.limited(20))), "limit"],
     ["dropped while live", async (m) => (await step(m.mock.grant), await step(m.mock.connected), await step(() => m.clock.advance(5_000)), step(m.mock.drop)), "connectionLost"],
-    ["an SDK's raw error", async (m) => (await step(m.mock.grant), step(() => m.mock.connectThrowsRaw("ECONNRESET wss://sdk.example internal"))), "connectionLost"],
+    ["an SDK's raw error", async (m) => (await step(m.mock.grant), step(() => m.mock.connectThrowsRaw("ECONNRESET wss://sdk.example internal"))), "startFailed"],
   ];
   for (const [label, act, expected] of errorCases) {
     const m = await mountMic();
@@ -322,13 +327,14 @@ async function main() {
     await act(m);
     assert.equal(phase(m), "error", `${label}: error`);
     for (const locale of ["fr", "en"] as const) {
-      const html = view(locale, m.result.state);
+      const html = view(locale, m.result.state, "voice", m.result.startFailure);
       checkError(html, EXPECT[locale][expected][0]);
       assert.ok(!html.includes("ECONNRESET") && !html.includes("sdk.example"), `${label}: no raw text`);
     }
     // Back to a fresh attempt from the error.
     await click(m, "start");
     assert.equal(phase(m), "asking", `${label}: « Tester encore » asks again`);
+    assert.equal(m.result.startFailure, null, `${label}: a new attempt forgets the last start's failure`);
     m.unmount();
   }
   // The auto-end at 2:00, on the hook's own clock.
