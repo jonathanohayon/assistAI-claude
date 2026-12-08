@@ -294,12 +294,13 @@ async function main() {
     assert.ok(off.includes(esc(A.agent.urlKept)), `${l}: address shown as saved`);
     for (const word of [A.agent.save, A.agent.test, A.agent.delete, A.agent.regenerateConfirm]) assert.ok(!off.includes(`>${esc(word)}<`), `${l}: write off → no "${word}"`);
 
-    // M3: the engine hint flips WITH the switch (the page reads voxEngineChoiceEnabled(deps.env)).
+    // M3: the agent's engine hint is NOT flipped (VP 08/12): with the switch on it reads exactly as off
+    // (the FE mount removes the read-only row itself).
     {
-      const hintOff = off.includes(esc(A.agent.engineNote)) && !off.includes(esc(A.agent.engineNoteChoice));
-      assert.ok(hintOff, `${l}: switch off → the account-setting engine hint`);
       const onPage = editorHtml(await agentPage(l, first.id, deps(pageFour, { ...PROD, VOX_ENGINE_CHOICE: "on" })));
-      assert.ok(onPage.includes(esc(A.agent.engineNoteChoice)) && !onPage.includes(esc(A.agent.engineNote)), `${l}: switch on → the per-agent engine hint only`);
+      const hint = (html: string) => html.match(/<dt>[^<]*<small>[^<]*<\/small><\/dt><dd><span class="vx-editor__value" data-account-fact="engine">/)?.[0] ?? "";
+      assert.ok(hint(off).includes(esc(A.agent.engineNote)), `${l}: switch off → today's engine hint`);
+      assert.equal(hint(onPage), hint(off), `${l}: switch on → the same engine hint, unchanged`);
     }
     for (const [env, admin] of [[WRITE_ON, false], [{ ...PROD, CONNECTORS_WRITE: "admin" }, true]] as const) {
       const on = editorHtml(await agentPage(l, first.id, deps(pageFour, env, { admin })));

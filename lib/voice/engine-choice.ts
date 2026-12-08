@@ -16,9 +16,9 @@
 
 import { createHash } from "node:crypto";
 
-import { MODEL_DISPLAY, modelDisplay, offeredModels } from "tamara-voice/catalogue";
+import { MODEL_DISPLAY, modelDisplay, OFFERED_MODELS, offeredModels } from "tamara-voice/catalogue";
 
-import { REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
+import { ADMIN_ENGINE_OPTIONS, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
 
 /** An offered (engine, model) pair. */
 export type EnginePair = { engine: RealtimeProvider; model: string };
@@ -39,6 +39,37 @@ export function groupKeyFor(engine: RealtimeProvider): string {
 /** The offered pairs, in REALTIME_PROVIDERS order (openai, gemini, xai), each engine's models in catalogue order. */
 export function offeredEnginePairs(): EnginePair[] {
   return REALTIME_PROVIDERS.flatMap((engine) => offeredModels(engine).map((model) => ({ engine, model })));
+}
+
+/**
+ * The pairs an ADMIN may pin (lib/realtime-provider.ts ADMIN_ENGINE_OPTIONS,
+ * the admin engine picker's entries; Gemini / Grok = the worker's model), in
+ * that order. Those not offered are listed with `adminOnly: true` (the FE
+ * words the suffix « (réglage administrateur) »).
+ */
+export function adminEnginePairs(): EnginePair[] {
+  return ADMIN_ENGINE_OPTIONS.map((o) => {
+    const engine = o.realtimeProvider ?? "openai";
+    return { engine, model: o.model ?? REALTIME_PROVIDER_MODEL[engine] };
+  });
+}
+
+/** Is this pair one of OFFERED_MODELS (what a tenant may pick)? */
+export function isOfferedPair(p: EnginePair): boolean {
+  return offeredModels(p.engine).includes(p.model);
+}
+
+/**
+ * The models the shared tenant edit accepts per engine (tamara-voice
+ * applyTenantVoiceEdit options.models): OFFERED_MODELS; an admin also the
+ * admin picker's models. Only reached when an engine option names a model.
+ */
+export function editModels(viewer: string): Partial<Record<RealtimeProvider, readonly string[]>> {
+  if (viewer !== "admin") return OFFERED_MODELS;
+  const out: Partial<Record<RealtimeProvider, string[]>> = {};
+  for (const e of REALTIME_PROVIDERS) out[e] = [...OFFERED_MODELS[e]];
+  for (const p of adminEnginePairs()) if (!out[p.engine]!.includes(p.model)) out[p.engine]!.push(p.model);
+  return out;
 }
 
 /** Tests: the unknown-model sink (default: the deduped admin-only event). */

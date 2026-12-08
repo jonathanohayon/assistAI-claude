@@ -26,11 +26,29 @@
 //      raw, known false, ONE voice_contract_unknown_model event per day;
 //   H. the allow-list: every vox body passes payloadHits for the engine
 //      select and has words without it; a RECEPTION account's (admin) view
-//      never carries the M3 fields and gives words = [].
+//      never carries the M3 fields and gives words = [];
+//   I. decision 5 (behind the switch): a product override (xai) on the
+//      accounts' reception products; switch UNSET → every payload as today
+//      (the explicit agent overridden too); switch SET → every agent with NO
+//      explicit choice byte-identical, the explicit openai agent on openai;
+//      a throw injected in the precedence → today's payload + ONE
+//      voice_contract_precedence_failed event (deduped), through the real
+//      buildInboundConfig;
+//   J. the MIC: the real token handler (fake signer) mints the draft
+//      engineOption; the real session config with that marker runs on xai
+//      with the picked voice (an OpenAI account); draft "auto" → today's;
+//      nothing written;
+//   K. the ADMIN twin: options carry the admin pairs (gpt-realtime-2.1,
+//      gemini) with adminOnly; an admin pins gpt-realtime-2.1 on a v2 agent
+//      (served as the call's model); the tenant then sees it as current,
+//      adminOnly, can re-save, can't pick another admin-only pair; decision 6
+//      holds for the admin.
 // Provoked DB states (all in the throwaway database): rows inserted
 // directly; a Hebrew agent pinned to Grok stored by SQL (F); the account's
 // realtime_provider updated by SQL (D, the admin switch) and the account's
-// OpenAI model set to a mock id (G); the save limiter's ledger cleared.
+// OpenAI model set to a mock id (G); the save limiter's ledger cleared;
+// I: the product catalogue's engine overrides written (setProductCatalogue)
+// then cleared, and the precedence hook replaced by a throwing one.
 // Plain `npm test` skips it. Run it with:  bash scripts/engine-choice-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.com, +1555).
 
@@ -187,10 +205,22 @@ async function main() {
   const snapshot = async () => JSON.stringify(await rows(sql`SELECT id, voice_config::text AS v, updated_at::text AS u FROM connectors ORDER BY id`));
   const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
   const fx = { ...DRY_INBOUND_EFFECTS, alertAdmins: async () => true, urlCheck: { resolver: async () => [{ address: "93.184.216.34", family: 4 as const }] } };
+  /**
+   * A payload's signed tokens carry `iat` (seconds): two builds a second apart
+   * differ there only. Each JWT → its header + claims without iat / exp (the
+   * signature dropped), so a byte comparison is about the config, not the clock.
+   */
+  const stableJwts = (t: string) =>
+    t.replace(/eyJ[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+/g, (_m, body: string) => {
+      const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Record<string, unknown>;
+      delete claims.iat;
+      delete claims.exp;
+      return `jwt:${JSON.stringify(claims).replace(/"/g, "'")}`;
+    });
   const payloadText = async (p: string) => {
     const res = await buildInboundConfig(new URLSearchParams({ phone: p }), fx);
     assert.equal(res.status, 200);
-    return res.text();
+    return stableJwts(await res.text());
   };
   const payload = async (p: string) => JSON.parse(await payloadText(p)) as WorkerPayload & { primaryLanguage: string };
   const strip = (t: string) => {
@@ -230,7 +260,14 @@ async function main() {
   for (const [n, uid, cid] of ALL) {
     const t = await getText(uid, cid);
     assert.equal(strip(t), off[n], `${n}: the OFF fields are byte-identical with the switch on`);
-    assert.equal(await payloadText(phone[n]), offPayload[n], `${n}: the call payload is identical on / off`);
+    const onPayload = await payloadText(phone[n]);
+    if (onPayload !== offPayload[n]) {
+      // Diagnostics: the first differing region (never a provider value: mock data only).
+      let i = 0;
+      while (i < onPayload.length && onPayload[i] === offPayload[n][i]) i++;
+      console.error(`DIFF ${n} at ${i}: off=…${offPayload[n].slice(Math.max(0, i - 80), i + 80)}… on=…${onPayload.slice(Math.max(0, i - 80), i + 80)}…`);
+    }
+    assert.equal(onPayload, offPayload[n], `${n}: the call payload is identical on / off`);
     on[n] = JSON.parse(t) as View;
   }
   const g = on.g1;
@@ -388,6 +425,169 @@ async function main() {
     assert.ok(gv.engineChoice && gv.byOption, "admin twin on vox: the M3 fields");
   }
   console.log("ok: H. allow-list: every vox body clean for the engine select only; reception: no M3 field, words = []");
+
+  // ── J. The MIC tests the chosen engine before saving ───────────────────
+  {
+    const { handleVoiceTestSession } = await import("../../lib/live-test/voice-test");
+    const { voiceTestDeps } = await import("../../lib/live-test/voice-test-deps");
+    const { VOICE_TEST_PARAM } = await import("../../lib/live-test/voice-test-profile");
+    setSwitch(true);
+    await unlimit();
+    const minted: Array<Record<string, unknown>> = [];
+    const micDeps = {
+      ...voiceTestDeps(),
+      env: { VOX_MIC_TEST: "on" },
+      session: async () => ({ userId: O, email: null }),
+      configured: () => true,
+      consume: async () => ({ ok: true as const }),
+      mint: async (input: { profile: Record<string, unknown> }) => {
+        minted.push(input.profile);
+        return { url: "wss://mock.example.com", token: "mock", roomName: "mock-room", identity: "mock" };
+      },
+    };
+    const micReq = (profile: unknown) => new Request("http://localhost/api/vox/mic-session", { method: "POST", body: JSON.stringify({ connectorId: K.o2, profile }) });
+    const b64 = (o: unknown) => Buffer.from(JSON.stringify(o), "utf8").toString("base64url");
+    const session = async (marker: unknown) => {
+      const res = await buildInboundConfig(new URLSearchParams({ userId: O, [VOICE_TEST_PARAM]: b64(marker) }), fx);
+      assert.equal(res.status, 200);
+      return JSON.parse(stableJwts(await res.text())) as WorkerPayload & { primaryLanguage: string };
+    };
+    const v = await view(O, K.o2);
+    const pick = v.byOption![XAI_KEY].byLanguage.fr.equivalentOf[storedId]!;
+    const rowBefore = JSON.stringify(await stored(K.o2));
+    const res = await handleVoiceTestSession(micReq({ voiceId: pick, language: { preferred: "fr" }, engineOption: XAI_KEY }), micDeps as never);
+    assert.equal(res.status, 200, `mic token (${await res.clone().text()})`);
+    assert.deepEqual(minted.pop(), { voiceId: pick, language: { preferred: "fr" }, engineOption: XAI_KEY }, "the marker: the draft option, never engine / model");
+    const ms = await session({ connectorId: K.o2, profile: { voiceId: pick, language: { preferred: "fr" }, engineOption: XAI_KEY } });
+    assert.deepEqual([workerSpeaks(ms).engine, workerSpeaks(ms).voice], ["xai", catalogueVoice(pick)!.name], "the mic session runs on xai with that voice");
+    // Draft "auto" → today's (an auto agent on an OpenAI account).
+    const today = await session({ connectorId: K.o2, profile: { language: { preferred: "fr" } } });
+    const auto = await session({ connectorId: K.o2, profile: { language: { preferred: "fr" }, engineOption: "auto" } });
+    assert.deepEqual(auto, today, "draft auto = today's session config");
+    assert.equal(workerSpeaks(auto).engine, "openai");
+    // Decision 6 in the mic: xai + he → 400 invalid_profile, no token.
+    const refused = await handleVoiceTestSession(micReq({ voiceId: pick, language: { preferred: "he" }, engineOption: XAI_KEY }), micDeps as never);
+    assert.equal(refused.status, 400);
+    // Switch off: the option key is refused like any unknown key.
+    setSwitch(false);
+    const off = await handleVoiceTestSession(micReq({ voiceId: pick, language: { preferred: "fr" }, engineOption: XAI_KEY }), micDeps as never);
+    assert.equal(off.status, 400, "switch off: engineOption in the mic profile → 400");
+    setSwitch(true);
+    assert.equal(JSON.stringify(await stored(K.o2)), rowBefore, "a mic test writes nothing");
+  }
+  console.log("ok: J. the mic: draft xai + fr → minted option, session on xai with that voice; draft auto = today's; he refused; off → 400");
+
+  // ── K. The ADMIN twin: admin pairs, adminOnly, pin a v2 agent ──────────
+  {
+    const { saveConnectorVoice } = await import("../../lib/voice/connector-voice-save");
+    setSwitch(true);
+    await unlimit();
+    const site = await voiceAccountSite(O);
+    const aGet = async () => JSON.parse(await (await getConnectorVoice({ userId: O, connectorId: K.o2, viewer: "admin", site }, connectorVoiceDbDeps)).text()) as View;
+    const aPatch = async (body: unknown) => {
+      const r = await saveConnectorVoice(new Request("http://localhost/x", { method: "PATCH", body: JSON.stringify(body) }), { userId: O, connectorId: K.o2, viewer: "admin", site }, connectorVoiceDbDeps);
+      const t = await r.text();
+      bodies.push(t);
+      return { status: r.status, body: JSON.parse(t) as View & { error?: string; view?: View } };
+    };
+    // Make K.o2 a v2 agent first (a tenant save), then the admin pins it.
+    let tv = await view(O, K.o2);
+    assert.equal((await patch(O, K.o2, { profile: { style: { speed: 3 } }, engineTag: tv.engineTag, ifMatch: tv.ifMatch })).status, 200);
+    assert.equal((await stored(K.o2))!.engine, "auto");
+    let av = await aGet();
+    const K21 = optionKeyFor("openai", "gpt-realtime-2.1");
+    const KGEM = optionKeyFor("gemini", "gemini-3.8-live");
+    assert.deepEqual(av.engineChoice!.options.map((o) => [o.key, (o as { adminOnly?: boolean }).adminOnly ?? false]), [[OPENAI_KEY, false], [XAI_KEY, false], [K21, true], [KGEM, true]], "admin: the offered pairs + the admin picker's, adminOnly");
+    assert.deepEqual(tv.engineChoice!.options.map((o) => o.key), [OPENAI_KEY, XAI_KEY], "tenant: the offered pairs only");
+    const e21 = av.byOption![K21].byLanguage.fr;
+    let r = await aPatch({ profile: { voiceId: e21.equivalentOf[storedId] ?? storedId, language: { preferred: "fr" } }, engineTag: e21.engineTag, ifMatch: av.ifMatch, engineOption: K21 });
+    assert.equal(r.status, 200, `admin pins 2.1 on a v2 agent (${r.body.error})`);
+    const pinnedRow = (await stored(K.o2))!;
+    assert.deepEqual([pinnedRow.engine, pinnedRow.advanced.model], ["openai", "gpt-realtime-2.1"], "stored: openai + gpt-realtime-2.1");
+    const pp = (await payload(phone.o2)) as WorkerPayload & { model?: string };
+    assert.deepEqual([pp.realtimeProvider ?? "openai", pp.model], ["openai", "gpt-realtime-2.1"], "the call sends gpt-realtime-2.1");
+    // The tenant: current = that pair, adminOnly; a re-save keeps it; another admin-only pair is refused.
+    await unlimit();
+    tv = await view(O, K.o2);
+    assert.equal(tv.engineChoice!.current, K21);
+    assert.equal((tv.engineChoice!.options.find((o) => o.key === K21) as { adminOnly?: boolean }).adminOnly, true, "tenant: the pin listed, adminOnly");
+    let tr = await patch(O, K.o2, { profile: { style: { speed: 1 } }, engineTag: tv.byOption![K21].byLanguage.fr.engineTag, ifMatch: tv.ifMatch, engineOption: K21 });
+    assert.equal(tr.status, 200, `tenant re-saves on the pin (${tr.body?.error})`);
+    assert.equal((await stored(K.o2))!.advanced.model, "gpt-realtime-2.1", "the pin kept");
+    tv = await view(O, K.o2);
+    const before = await snapshot();
+    tr = await patch(O, K.o2, { profile: {}, engineTag: tv.engineTag, ifMatch: tv.ifMatch, engineOption: KGEM });
+    assert.deepEqual([tr.status, tr.body?.error], [409, "engine_changed"], "tenant: an admin-only pair → refused");
+    // Decision 6 for the admin too.
+    av = await aGet();
+    r = await aPatch({ profile: { voiceId: av.byOption![XAI_KEY].byLanguage.fr.equivalentOf[storedId]!, language: { preferred: "he" } }, engineTag: av.byOption![XAI_KEY].byLanguage.fr.engineTag, ifMatch: av.ifMatch, engineOption: XAI_KEY });
+    assert.deepEqual([r.status, r.body.error], [409, "language_unsupported_by_engine"]);
+    assert.ok(r.body.view, "the 409 carries view");
+    assert.equal(await snapshot(), before, "refusals: nothing written");
+  }
+  console.log("ok: K. admin twin: admin pairs adminOnly; 2.1 pinned on a v2 agent and served; tenant sees it adminOnly, keeps it, can't pick another admin pair; decision 6");
+
+  // ── I. Decision 5: agent choice > product override (LAST: it sets an override) ──
+  {
+    const { setProductCatalogue } = await import("../../lib/products");
+    const { DEFAULT_PRODUCT_CATALOGUE } = await import("../../lib/product-catalogue");
+    const { noEngineOverrides } = await import("../../lib/engine-override");
+    const { precedenceHooks, PRECEDENCE_FAILED_EVENT } = await import("../../lib/voice/agent-choice-precedence");
+    const P = id(0xa6);
+    const KP = { never: id(0x1101), explicit: id(0x1102) };
+    await user(P, "vox", "openai");
+    const pn = await connector(KP.never, P);
+    const pe = await connector(KP.explicit, P);
+    // The explicit agent: an OpenAI engine choice, stored as a save stores it (before the override exists).
+    setSwitch(true);
+    await unlimit();
+    const pv = await view(P, KP.explicit);
+    const oFr = pv.byOption![OPENAI_KEY].byLanguage.fr;
+    const rr = await patch(P, KP.explicit, { profile: { voiceId: oFr.equivalentOf[storedId] ?? storedId, language: { preferred: "fr" } }, engineTag: oFr.engineTag, ifMatch: pv.ifMatch, engineOption: OPENAI_KEY });
+    assert.equal(rr.status, 200, `explicit openai (${rr.body?.error})`);
+    // The legacy row pinned to xai: an explicit choice too (H); re-pin H's language to fr? no: kept as is.
+    // PROVOKED: a product override (xai) on the reception products every seeded account is entitled to.
+    await setProductCatalogue(DEFAULT_PRODUCT_CATALOGUE, { ...noEngineOverrides(), reception: { engine: "xai", model: null }, reception_multi: { engine: "xai", model: null } });
+    const phones: Array<[string, string]> = [["never", pn], ["explicit", pe], ["o2", phone.o2], ["g1", phone.g1], ["m", phone.m], ["o1", phone.o1]];
+    setSwitch(false);
+    const offP: Record<string, string> = {};
+    for (const [n, ph] of phones) offP[n] = await payloadText(ph);
+    assert.equal(workerSpeaks(JSON.parse(offP.never)).engine, "xai", "switch unset: the override applies to a never-chosen agent");
+    assert.equal(workerSpeaks(JSON.parse(offP.explicit)).engine, "xai", "switch unset: the override beats the explicit agent (today)");
+    setSwitch(true);
+    for (const [n, ph] of phones) {
+      const t = await payloadText(ph);
+      if (n === "explicit" || n === "o2") continue;
+      assert.equal(t, offP[n], `${n}: no explicit choice → byte-identical with the switch set`);
+    }
+    assert.equal(workerSpeaks(JSON.parse(await payloadText(pe))).engine, "openai", "switch set: the explicit choice beats the override");
+    // o2 holds the admin's 2.1 pin (K): explicit too → its own engine.
+    assert.equal(workerSpeaks(JSON.parse(await payloadText(phone.o2))).engine, "openai", "the admin pin (explicit) beats the override");
+    // The view agrees with the call: the explicit agent's top-level tag is OpenAI's.
+    assert.equal((await view(P, KP.explicit)).engineChoice!.current, OPENAI_KEY);
+    // FAIL-OPEN: a throw inside the precedence → today's payload + ONE deduped event.
+    const real = precedenceHooks.explicitChoice;
+    precedenceHooks.explicitChoice = () => {
+      throw new Error("mock precedence failure");
+    };
+    try {
+      assert.equal(await payloadText(pe), offP.explicit, "a throw → TODAY's resolution (the override), never a failed config");
+      assert.equal(await payloadText(pe), offP.explicit);
+    } finally {
+      precedenceHooks.explicitChoice = real;
+    }
+    let n = 0;
+    for (let i = 0; i < 40; i++) {
+      [{ n }] = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM events WHERE event = ${PRECEDENCE_FAILED_EVENT} AND user_id = ${P}`);
+      if (n > 0) break;
+      await new Promise((res) => setTimeout(res, 50));
+    }
+    await new Promise((res) => setTimeout(res, 200));
+    [{ n }] = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM events WHERE event = ${PRECEDENCE_FAILED_EVENT} AND user_id = ${P}`);
+    assert.equal(n, 1, "ONE admin-only event for the account today");
+    await setProductCatalogue(DEFAULT_PRODUCT_CATALOGUE, noEngineOverrides());
+  }
+  console.log("ok: I. decision 5: unset → today; set → no-choice agents byte-identical, explicit beats the override; a throw → today + one event");
 
   setSwitch(false);
   console.log("ALL ENGINE-CHOICE DB TESTS PASSED");

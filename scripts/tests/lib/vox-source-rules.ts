@@ -128,8 +128,8 @@ export const EDITABLE_HOLD = /modifiable|réglable|personnalis|votre texte|your 
  * may claim a per-agent engine (perAgentEngineClaim); the pages render the ON
  * keys only when on and the OFF keys only when off (vox-pages / vox-account).
  */
-export const ENGINE_CHOICE_ON_KEYS = ["Vox.settings.engineNoteChoice", "Vox.account.agent.engineNoteChoice", "Vox.account.wizard.details.voiceHelpChoice"] as const;
-export const ENGINE_CHOICE_OFF_KEYS = ["Vox.settings.engineNote", "Vox.account.agent.engineNote", "Vox.account.wizard.details.voiceHelp"] as const;
+export const ENGINE_CHOICE_ON_KEYS = ["Vox.settings.engineNoteChoice", "Vox.account.wizard.details.voiceHelpChoice"] as const;
+export const ENGINE_CHOICE_OFF_KEYS = ["Vox.settings.engineNote", "Vox.account.wizard.details.voiceHelp"] as const;
 
 /** A deep copy of `messages` (rooted at `root`, e.g. "Vox.account") without the switch-on keys. */
 export function withoutEngineChoiceOnKeys<T>(messages: T, root = ""): T {

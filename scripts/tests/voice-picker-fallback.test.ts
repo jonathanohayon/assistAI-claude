@@ -161,7 +161,10 @@ async function main() {
   {
     const inbound = code("lib/agent/session-config/inbound.ts");
     assert.match(inbound, /const todayVoice = inboundTodayVoice\(tenant\.config, connectorVoice\);/);
-    assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, engineDecision\);/);
+    // M3 decision 5 (VOX_ENGINE_CHOICE on only): the agent's explicit engine beats the override, through
+    // ONE function shared with the picker's composition (lib/voice/agent-choice-precedence.ts).
+    assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, agentChoiceDecision\(engineDecision, connectorVoice, tenant\.user\.id\)\);/);
+    assert.match(code("lib/voice/inbound-call-voice.ts"), /agentChoiceDecision\(input\.decision, input\.connectorVoice, input\.config\.userId\)/);
     assert.match(inbound, /remap: inboundFallbackRemap\(tenant\.config, connectorVoice, decidedVoice\),/);
     assert.match(inbound, /language: inboundCallLanguage\(tenant\.config, agentVoiceV2\),\s+openaiModel: inboundOpenaiModel\(tenant\.config\),/);
     // The agent's stored v2 (its language is the call's); a microphone test's edited v2 in its place (#598).
@@ -173,7 +176,7 @@ async function main() {
     assert.match(guardLoad, /languageGuardedVoice\(\{ \.\.\.input, languages \}\)/, "the call's guard runs the shared pure core");
     assert.doesNotMatch(guardLoad, /languageGuard\(/, "no second copy of the decision");
     const steps = code("lib/voice/inbound-call-voice.ts");
-    assert.match(steps, /inboundDecidedVoice\(inboundTodayVoice\(input\.config, input\.connectorVoice\), input\.decision\)/);
+    assert.match(steps, /inboundDecidedVoice\(inboundTodayVoice\(input\.config, input\.connectorVoice\), decision\)/); // decision = agentChoiceDecision(input.decision, …) (M3)
     assert.match(steps, /remap: inboundFallbackRemap\(input\.config, input\.connectorVoice, decided\)/);
     assert.match(steps, /return languageGuardedVoice\(\{/);
     assert.match(steps, /language: inboundCallLanguage\(input\.config, input\.connectorVoice \? input\.connectorVoiceV2 : null\),/);

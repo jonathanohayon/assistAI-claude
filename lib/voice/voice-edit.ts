@@ -40,12 +40,13 @@
 // if the module fails to load.
 
 import type { VoiceV2 } from "tamara-voice";
-import { isCallStartLanguage, OFFERED_MODELS } from "tamara-voice/catalogue";
+import { isCallStartLanguage } from "tamara-voice/catalogue";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
 
 import { connectorEngine, pinEngineVoice } from "@/lib/connectors/voice-engine";
 import { REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
 import { voiceSpeakableLive } from "@/lib/voice/catalogue";
+import { editModels } from "@/lib/voice/engine-choice";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
@@ -173,7 +174,8 @@ export async function applyConnectorVoiceEdit(
     // (editServedEngine: the view's, the voice check's, the microphone's).
     // models: the offered models per engine (M3: an engine option stores its model; the
     // routes' bodies never carry one otherwise, so this changes nothing without M3).
-    const models = OFFERED_MODELS;
+    // An admin may also pin the admin picker's models (M3 (iii), the admin twin route).
+    const models = editModels(viewer);
     const draft = applyTenantVoiceEdit(saved, profile, { models });
     if (!draft.ok) return { ok: false };
     const before = parseVoiceV2(saved);

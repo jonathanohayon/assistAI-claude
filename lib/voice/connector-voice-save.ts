@@ -186,7 +186,7 @@ type EngineOptionEdit =
   | { ok: false; error: "engine_changed" | "language_unsupported_by_engine" | "invalid_profile" };
 
 /** The saved language's key in the view's served maps (the call's own rule: a non-start language → "auto"). */
-function savedLanguageKey(view: ConnectorVoiceView, profile: Record<string, unknown>): CallLanguage | "auto" {
+function savedLanguageKey(view: Partial<Pick<ConnectorVoiceView, "profile">>, profile: Record<string, unknown>): CallLanguage | "auto" {
   const language = profile.language;
   if (language && typeof language === "object" && !Array.isArray(language) && typeof (language as Record<string, unknown>).preferred === "string") {
     return servedKey((language as Record<string, unknown>).preferred);
@@ -211,7 +211,10 @@ function savedLanguageKey(view: ConnectorVoiceView, profile: Record<string, unkn
  *   - keys: "auto" → engine "auto", model null (follows the account again);
  *     an explicit option → its engine + model; the current option → none.
  */
-export function engineOptionEdit(view: ConnectorVoiceView, body: VoiceSaveBody): EngineOptionEdit {
+export function engineOptionEdit(
+  view: Partial<Pick<ConnectorVoiceView, "profile" | "engineChoice" | "servedByOption" | "optionPairs">>,
+  body: VoiceSaveBody,
+): EngineOptionEdit {
   const ec = view.engineChoice;
   const byOption = view.servedByOption;
   if (!ec || !byOption) return body.engineOption === undefined ? { ok: true, post: null, keys: {} } : { ok: false, error: "engine_changed" };
