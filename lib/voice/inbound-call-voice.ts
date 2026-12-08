@@ -28,6 +28,7 @@ import type { EngineForCall } from "@/lib/engine-override";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { languageGuardedVoice, type GuardedVoice } from "@/lib/engine-language-voice";
 import { servedConnectorVoice } from "@/lib/connectors/route";
+import { agentChoiceDecision } from "@/lib/voice/agent-choice-precedence";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import type { InboundVoiceColumns } from "@/lib/voice/adapters";
 import { voiceEngineOf } from "@/lib/voice/choice";
@@ -40,7 +41,7 @@ import { servedInboundVoice } from "@/lib/voice/serve";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 
 /** The account's columns an inbound call's voice is built from. */
-export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string | null };
+export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string | null; userId?: string };
 
 /** The OpenAI model of an inbound call (the account's model column, else OpenAI's default). */
 export function inboundOpenaiModel(config: Pick<InboundCallConfig, "model">): string {
@@ -90,7 +91,9 @@ export type InboundCallVoiceInput = {
 
 /** The composition: the voice the call is served (steps 1-3), and the language guard's verdict. */
 export function inboundCallVoice(input: InboundCallVoiceInput): GuardedVoice {
-  const decided = inboundDecidedVoice(inboundTodayVoice(input.config, input.connectorVoice), input.decision);
+  // M3 decision 5 (VOX_ENGINE_CHOICE on): an agent's explicit engine beats the product override (the call path's own function).
+  const decision = input.config.userId ? agentChoiceDecision(input.decision, input.connectorVoice, input.config.userId) : input.decision;
+  const decided = inboundDecidedVoice(inboundTodayVoice(input.config, input.connectorVoice), decision);
   return languageGuardedVoice({
     path: "inbound",
     voice: decided,

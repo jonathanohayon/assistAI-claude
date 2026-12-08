@@ -14,7 +14,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { createElement, type ReactElement, type ReactNode } from "react";
@@ -393,12 +393,35 @@ async function main() {
     const R4on = row4(inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })));
     assert.ok(R4on.includes(`>${S.perAgent}</td></tr>`), `${l}: on → R4 engine reads per agent`);
     assert.ok(R4on.includes(esc2(S.engineNoteChoice)) && !R4on.includes(esc2(S.engineNote)), `${l}: on → the per-agent note only`);
-    assert.ok(S.engineNoteChoice.startsWith(l === "fr" ? "[VP à valider]" : "[VP to approve]"), `${l}: the switch-on copy is a marked placeholder until the VP approves it`);
+    // The VP's wording (08/12), verbatim.
+    assert.equal(
+      S.engineNoteChoice,
+      l === "fr"
+        ? "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte."
+        : "The voice engine is chosen per agent, in 'Voice and style'. By default, an agent follows the account's engine.",
+      `${l}: the approved settings-row wording`,
+    );
     assert.ok(VOX_MESSAGES[l].Vox.tech.intro.includes(l === "fr" ? "La voix se choisit agent par agent." : "The voice is chosen agent by agent."), `${l}: the voice is per agent`);
   }
   if (prevSwitch === undefined) delete process.env.VOX_ENGINE_CHOICE;
   else process.env.VOX_ENGINE_CHOICE = prevSwitch;
-  assert.equal(ENGINE_CHOICE_ON_KEYS.length, 3, "the switch-on keys: settings note, agent hint, wizard help");
+  assert.equal(ENGINE_CHOICE_ON_KEYS.length, 2, "the switch-on keys: the settings note and the wizard help (the agent hint is not flipped)");
+  // No VP placeholder left anywhere in the sources or the messages.
+  {
+    const PLACEHOLDER = /\[VP à valider\]|\[VP to approve\]/;
+    const offenders: string[] = [];
+    const scan = (dir: string) => {
+      for (const e of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+        if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+        const rel = path.join(dir, e.name);
+        if (e.isDirectory()) scan(rel);
+        else if (/\.(tsx?|json|mjs)$/.test(e.name) && PLACEHOLDER.test(readFileSync(path.join(ROOT, rel), "utf8"))) offenders.push(rel);
+      }
+    };
+    for (const d of ["messages", "components", "app", "lib"]) scan(d);
+    assert.deepEqual(offenders, [], "no « [VP à valider] » / [VP to approve] placeholder remains");
+    assert.ok(PLACEHOLDER.test("x [VP à valider] y") && PLACEHOLDER.test("[VP to approve] z"), "placeholder matcher sanity");
+  }
   for (const bad of ["Le moteur se choisit agent par agent, parmi plusieurs fournisseurs temps réel.", "voix à voix, au choix par agent — moteur", "The engine is chosen agent by agent.", "One engine per agent"]) {
     assert.ok(perAgentEngine(bad), `engine mutant caught: ${bad}`);
   }

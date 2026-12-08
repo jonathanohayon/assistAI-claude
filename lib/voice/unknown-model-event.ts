@@ -19,7 +19,7 @@ export function unknownModelDedupKey(model: string, day: string): string {
 let memoDay = "";
 const memo = new Set<string>();
 
-/** Tests only: forget what this process recorded. */
+/** Tests only: forget what this process recorded (every M3 daily event). */
 export function resetUnknownModelMemo(): void {
   memoDay = "";
   memo.clear();
@@ -27,14 +27,19 @@ export function resetUnknownModelMemo(): void {
 
 const LIVE: FallbackEventDeps = { now: () => new Date(), store: LIVE_FALLBACK_STORE };
 
-/** Never throws. Resolves true when this call wrote the day's event. */
-export async function recordUnknownModel(model: string, deps: FallbackEventDeps = LIVE): Promise<boolean> {
+/**
+ * ONE admin-only event per `key(day)` per UTC day (the fallback-event store:
+ * advisory lock + check + insert; an in-process memo). Never throws; true =
+ * this call wrote the day's event.
+ */
+export async function recordDailyAdminEvent(
+  e: { event: string; key: (day: string) => string; message: string; metadata: Record<string, unknown>; userId?: string | null },
+  deps: FallbackEventDeps = LIVE,
+): Promise<boolean> {
   try {
     const now = deps.now();
     const { day, start } = utcDayOf(now);
-    // The id is bounded so a stored garbage value can't bloat the key.
-    const id = String(model).slice(0, 80);
-    const key = unknownModelDedupKey(id, day);
+    const key = e.key(day);
     if (memoDay !== day) {
       memoDay = day;
       memo.clear();
@@ -45,14 +50,29 @@ export async function recordUnknownModel(model: string, deps: FallbackEventDeps 
       key,
       start,
       now,
-      userId: null,
-      event: UNKNOWN_MODEL_EVENT,
-      message: "A served model has no display name in the voice catalogue; its raw id is shown.",
-      metadata: { dedupKey: key, day, model: id },
+      userId: e.userId ?? null,
+      event: e.event,
+      message: e.message,
+      metadata: { dedupKey: key, day, ...e.metadata },
     });
-    if (written) console.warn(`[voice] ${UNKNOWN_MODEL_EVENT} ${key}`);
+    if (written) console.warn(`[voice] ${e.event} ${key}`);
     return written;
   } catch {
     return false;
   }
+}
+
+/** Never throws. Resolves true when this call wrote the day's event. */
+export async function recordUnknownModel(model: string, deps: FallbackEventDeps = LIVE): Promise<boolean> {
+  // The id is bounded so a stored garbage value can't bloat the key.
+  const id = String(model).slice(0, 80);
+  return recordDailyAdminEvent(
+    {
+      event: UNKNOWN_MODEL_EVENT,
+      key: (day) => unknownModelDedupKey(id, day),
+      message: "A served model has no display name in the voice catalogue; its raw id is shown.",
+      metadata: { model: id },
+    },
+    deps,
+  );
 }

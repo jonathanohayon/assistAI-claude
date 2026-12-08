@@ -912,6 +912,13 @@ async function main() {
       const on = wiz(true);
       assert.ok(off.includes(escq(D.voiceHelp)) && !off.includes(escq(D.voiceHelpChoice)), `${l}: switch off → the account-engine help`);
       assert.ok(on.includes(escq(D.voiceHelpChoice)) && !on.includes(escq(D.voiceHelp)), `${l}: switch on → the per-agent help only`);
+      // The VP's wording (08/12), verbatim.
+      assert.equal(
+        D.voiceHelpChoice,
+        l === "fr"
+          ? "Vous pourrez choisir le moteur vocal de cet agent sur sa page, une fois l'agent créé. Par défaut, il suit celui du compte."
+          : "You can choose this agent's voice engine on its page once the agent is created. By default, it follows the account's.",
+      );
     }
     const html = wrap(l, h(AgentWizard, { locale: l, numbersOpen: true, allowedPorts: ALLOWED_PORTS, resume: null, supportEmail: null, supportUrl: null, voiceChoice: CHOICE }));
     assert.doesNotMatch(html, /\b(?:marin|cedar|coral|ballad|sage|ash|openai|gemini|grok|xai)\b/i, `${l}: no supplier or engine name in the page`);

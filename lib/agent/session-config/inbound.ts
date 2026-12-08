@@ -55,6 +55,7 @@ import { clientAgentSecretMissing } from "@/lib/connectors/serving-checks";
 import { CLIENT_AGENT_OFF } from "@/lib/tools/contract";
 import { inboundTestVoice, type VoiceTestResolution } from "@/lib/live-test/voice-test-call";
 import { parseVoiceTestParam, VOICE_TEST_PARAM } from "@/lib/live-test/voice-test-profile";
+import { agentChoiceDecision } from "@/lib/voice/agent-choice-precedence";
 import {
   getCapabilitiesDirectiveByPlan,
   getConfigBlocksDirectiveByPlan,
@@ -579,7 +580,9 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     () => decideInboundEngine(tenant.user.id, tenant.config, fx.alertAdmins, fx.engineDeps),
     { path: "inbound", alert: fx.alertAdmins, today: inboundToday(tenant.config) },
   );
-  const decidedVoice = inboundDecidedVoice(todayVoice, engineDecision);
+  // M3 decision 5 (VOX_ENGINE_CHOICE on only): the agent's EXPLICIT engine beats the
+  // product override; switch unset, or no explicit choice → the decision as is. Fail-open inside.
+  const decidedVoice = inboundDecidedVoice(todayVoice, agentChoiceDecision(engineDecision, connectorVoice, tenant.user.id));
   // ENGINE × LANGUAGE guard (VP rule): the resolved engine does not speak the
   // language of the call (that of the connector agent when it wins, else that
   // of the account) → the first engine of the fixed order that does, the
