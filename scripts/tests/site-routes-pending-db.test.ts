@@ -139,6 +139,8 @@ async function main() {
     { path: "dashboard/forwarding-test", method: "DELETE", handler: (await mod("dashboard/forwarding-test")).DELETE },
     { path: "dashboard/company-sheet", method: "PUT", handler: (await mod("dashboard/company-sheet")).PUT, body: { companySheet: { identity: { name: "Mock Co" } } } },
     { path: "dashboard/tools", method: "PUT", handler: (await mod("dashboard/tools")).PUT, body: { tools: { booking: { enabled: false } } } },
+    { path: "dashboard/agent-url", method: "POST", handler: (await mod("dashboard/agent-url")).POST, ownOnly: true },
+    { path: "dashboard/agent-url", method: "DELETE", handler: (await mod("dashboard/agent-url")).DELETE, ownOnly: true },
     { path: "dashboard/agent-brain", method: "PUT", handler: (await mod("dashboard/agent-brain")).PUT, body: { enabled: false }, ownOnly: true },
     { path: "dashboard/notifications/email", method: "PUT", handler: (await mod("dashboard/notifications/email")).PUT, body: { ownerRecapEmail: "owner@example.com" } },
     { path: "dashboard/notifications/email/code", method: "POST", handler: (await mod("dashboard/notifications/email/code")).POST, body: {} },

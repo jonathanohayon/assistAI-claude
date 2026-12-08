@@ -72,11 +72,11 @@ export const SITE_ROUTES: readonly SiteRoute[] = [
   // agent-brain: who answers the account's INBOUND calls
   // (lib/agent/session-config/inbound.ts:8); no dashboard screen calls it.
   r("/api/dashboard/agent-brain", "PUT", "allowed", "refused"),
-  // agent-url: the card is rendered on /dashboard/settings for every account
-  // in developer mode (settings/page.tsx:179), but the URL serves the account's
-  // inbound persona as a webhook (app/api/v1/agent/[token]): leads undecided.
-  r("/api/dashboard/agent-url", "POST", "allowed", "pending"),
-  r("/api/dashboard/agent-url", "DELETE", "allowed", "pending"),
+  // agent-url: the URL serves the account's inbound persona as a webhook
+  // (app/api/v1/agent/[token]); a leads account has no inbound agent (VP,
+  // 2026-12-08: refused; its settings card is hidden for leads).
+  r("/api/dashboard/agent-url", "POST", "allowed", "refused"),
+  r("/api/dashboard/agent-url", "DELETE", "allowed", "refused"),
   // api-key: the v1 API key card on /dashboard/settings (page.tsx:173), every
   // account; the key reads the account's call transcripts (app/api/v1/transcripts).
   r("/api/dashboard/api-key", "POST", "allowed", "allowed"),

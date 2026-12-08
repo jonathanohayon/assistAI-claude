@@ -120,6 +120,8 @@ const EFFECTS = [
   "claimNumber(",
   "onboardingProvisionFor(",
   "setAgentBrain(",
+  "generateAgentToken(",
+  "revokeAgentToken(",
 ];
 const refused = SITE_ROUTES.filter((r) => r.vox === "refused" || r.leads === "refused");
 // Routes whose handler resolves its own scope: the guard is a dep, called
@@ -181,12 +183,9 @@ assert.notDeepEqual(guardCall('siteOnlyRefusal(r.userId, ["reception", "vox"])')
 
 // ── 3. Pending may only shrink ───────────────────────────────────────────
 // PINNED on 2026-12-07 (#585: vox 24, leads 27), shrunk on 2026-12-08 to what
-// remains. Remove a line when its route leaves "pending"; never add one.
+// remains (none: the VP decided leads agent-url, refused). Remove a line when its route leaves "pending"; never add one.
 const PINNED_PENDING_VOX: string[] = [];
-const PINNED_PENDING_LEADS = [
-  "/api/dashboard/agent-url DELETE",
-  "/api/dashboard/agent-url POST",
-];
+const PINNED_PENDING_LEADS: string[] = [];
 const pendingOf = (site: "vox" | "leads") => SITE_ROUTES.filter((r) => r[site] === "pending").map(key).sort();
 const grew = (site: "vox" | "leads", pinned: string[]) => pendingOf(site).filter((k) => !pinned.includes(k));
 assert.deepEqual(grew("vox", PINNED_PENDING_VOX), [], "vox pending list grew: pending may only shrink");
