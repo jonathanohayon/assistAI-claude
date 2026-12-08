@@ -811,7 +811,7 @@
         "noTest": "Not tested yet",
         "test": "Test",
         "lastCall": "Last call",
-        "save": "Save",
+        "save": "Save settings",
         "saving": "Saving…",
         "saved": "Settings saved.",
         "refused": {
@@ -833,7 +833,8 @@
         "deleteTitle": "Delete {name}?",
         "kept": "The number {number} stays on your account.",
         "released": "The number {number} will be released: it can't be recovered.",
-        "deleteConfirm": "Delete"
+        "deleteConfirm": "Delete",
+        "unsaved": "Unsaved changes"
       },
       "wizard": {
         "meta": {
@@ -1149,6 +1150,43 @@
         "datesShown": "Dates shown in:"
       },
       "voiceStyle": {
+        "title": "Voice and style",
+        "voice": "Voice",
+        "voiceHint": "“Listen” plays the voice on its own.",
+        "listenStop": "Stop",
+        "listenStopLabel": "Stop voice {n}",
+        "stop": "{label}: {n} of {total}",
+        "speed": "Pace",
+        "speedLow": "steady",
+        "speedHigh": "brisk",
+        "warmth": "Warmth",
+        "warmthLow": "neutral",
+        "warmthHigh": "warm",
+        "emotion": "Expressiveness",
+        "emotionLow": "restrained",
+        "emotionHigh": "expressive",
+        "default": "default",
+        "stopDefault": "{label}: default",
+        "inTest": "in test",
+        "inTestHint": "in test: visible to admins only, not offered to customers yet",
+        "languageLabel": "Call language",
+        "languages": {
+          "fr": "French",
+          "en": "English",
+          "he": "Hebrew"
+        },
+        "unsaved": "Unsaved changes",
+        "save": "Save voice",
+        "saving": "Saving…",
+        "saved": "Voice and style saved. They apply from the next call.",
+        "errors": {
+          "stale": "These settings were just changed elsewhere. The saved values are shown; your changes need to be made again.",
+          "changed": "The available settings changed. The saved values are shown; your changes need to be made again.",
+          "invalid": "These settings couldn't be saved. Check them, then try again.",
+          "notFound": "This agent can't be found. Go back to your agents.",
+          "rateLimited": "Too many changes in a row. Try again in a few minutes.",
+          "failed": "Saving didn't go through. Try again in a moment."
+        },
         "mic": {
           "title": "Test with your microphone",
           "rowLabel": "Before you save",

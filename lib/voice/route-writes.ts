@@ -13,13 +13,28 @@ import {
   outboundColumnsFromVoice,
   outboundVoiceAfterLegacyWrite,
   planVoiceWrite,
+  v1WriteOverStored,
+  VOICE_V2_STORED_ERROR,
 } from "@/lib/voice/store";
+import { isStoredV2, readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
 import { resolveVoiceChoice, voiceAfterEngineSwitch, voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { AgentPersonality } from "@/lib/voice-tuning";
 
-export type RouteVoiceError = { status: 400 | 403; body: { error: string; fields?: string[] } };
+export type RouteVoiceError = { status: 400 | 403 | 409; body: { error: string; fields?: string[] } };
+
+/**
+ * A voiceConfig write over a stored v2 voice: no change → nothing written
+ * (the stored v2 voice kept); a change → 409 voice_v2_stored (a v1 write
+ * would drop its v2 keys). null = a v1 / absent row: today's path.
+ */
+function overStoredV2(stored: unknown, where: string, next: Voice, row: StoredVoiceRow): { error: RouteVoiceError } | { updates: Record<string, unknown>; voice: Voice } | null {
+  const over = v1WriteOverStored(stored, where, next, row);
+  if (over === "keep") return { updates: {}, voice: next };
+  if (over === "refuse") return { error: { status: 409, body: { error: VOICE_V2_STORED_ERROR } } };
+  return null;
+}
 
 /**
  * Inbound: a `voiceConfig` patch → the legacy columns + voiceConfig to write.
@@ -55,6 +70,8 @@ export function inboundVoiceConfigUpdates(
   if (!allowedVoices(cols.model).includes(cols.voice)) {
     return { error: { status: 400, body: { error: "invalid_voice_config", fields: ["voice.voiceId: not supported by this model"] } } };
   }
+  const v2 = overStoredV2(row.voiceConfig, "inbound_write", voice, storedVoiceRow("agent_config", row));
+  if (v2) return v2;
   return { updates: { ...cols, voiceConfig: voice }, voice };
 }
 
@@ -84,12 +101,16 @@ export function inboundLegacyVoiceUpdates(
   updates: Partial<InboundVoiceColumns>,
 ): Record<string, unknown> {
   const stored = inboundVoiceAfterLegacyWrite(row.voiceConfig, { ...row, ...updates });
+  // A stored v2 voice is PRESERVED (never rewritten by this v1 refresh, which
+  // would drop its v2 keys): voiceConfig is left out of the updates; the
+  // columns follow exactly as today.
+  const keepV2 = isStoredV2(readStoredVoice(row.voiceConfig, "inbound_legacy_write", storedVoiceRow("agent_config", row)));
   const from = effectiveRealtimeProvider(row.realtimeProvider);
   const to = effectiveRealtimeProvider("realtimeProvider" in updates ? updates.realtimeProvider : row.realtimeProvider);
-  if (from === to) return { voiceConfig: stored };
+  if (from === to) return keepV2 ? {} : { voiceConfig: stored };
   const voice = voiceAfterEngineSwitch(stored, from, to);
   const cols = inboundColumnsFromVoice(voice, (updates.model as string | undefined) ?? row.model);
-  return { voice: cols.voice, voiceProfile: cols.voiceProfile, voiceConfig: voice };
+  return keepV2 ? { voice: cols.voice, voiceProfile: cols.voiceProfile } : { voice: cols.voice, voiceProfile: cols.voiceProfile, voiceConfig: voice };
 }
 
 /** Outbound: a `voiceConfig` patch → legacy columns + voiceConfig; null if absent. */
@@ -114,13 +135,27 @@ export function outboundVoiceConfigUpdates(
   const voice = speedWritten ? plan.voice : { ...plan.voice, advanced: { ...plan.voice.advanced, speed: current.advanced.speed } };
   const cols = outboundColumnsFromVoice(voice, personality);
   if (!speedWritten && personality?.vitesse !== undefined) cols.personality = { ...cols.personality, vitesse: personality.vitesse };
+  const v2 = overStoredV2(row.voiceConfig, "outbound_write", voice, storedVoiceRow("outbound_agent", row));
+  if (v2) return v2;
   return { updates: { ...cols, voiceConfig: voice }, voice };
 }
 
-/** Outbound legacy write: the voice to store next to the merged row. */
+/** Outbound legacy write: the voice to store next to the merged row (a v1 voice; see outboundLegacyVoiceFields). */
 export function outboundVoiceConfigAfterLegacy(
   row: OutboundVoiceColumns & { voiceConfig: unknown },
   updates: Partial<OutboundVoiceColumns>,
 ): Voice {
   return outboundVoiceAfterLegacyWrite(row.voiceConfig, { ...row, ...updates });
+}
+
+/**
+ * The voiceConfig update of an outbound legacy write. A stored v2 voice is
+ * PRESERVED: no voiceConfig key (this v1 refresh would drop its v2 keys).
+ */
+export function outboundLegacyVoiceFields(
+  row: OutboundVoiceColumns & { voiceConfig: unknown },
+  updates: Partial<OutboundVoiceColumns>,
+): { voiceConfig?: Voice } {
+  if (isStoredV2(readStoredVoice(row.voiceConfig, "outbound_legacy_write", storedVoiceRow("outbound_agent", row)))) return {};
+  return { voiceConfig: outboundVoiceConfigAfterLegacy(row, updates) };
 }

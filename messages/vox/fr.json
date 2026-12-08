@@ -811,7 +811,7 @@
         "noTest": "Pas encore testé",
         "test": "Tester",
         "lastCall": "Dernier appel",
-        "save": "Enregistrer",
+        "save": "Enregistrer les réglages",
         "saving": "Enregistrement…",
         "saved": "Réglages enregistrés.",
         "refused": {
@@ -833,7 +833,8 @@
         "deleteTitle": "Supprimer {name} ?",
         "kept": "Le numéro {number} reste sur votre compte.",
         "released": "Le numéro {number} sera libéré : il ne pourra pas être récupéré.",
-        "deleteConfirm": "Supprimer"
+        "deleteConfirm": "Supprimer",
+        "unsaved": "Modifications non enregistrées"
       },
       "wizard": {
         "meta": {
@@ -1149,6 +1150,43 @@
         "datesShown": "Dates affichées :"
       },
       "voiceStyle": {
+        "title": "Voix et style",
+        "voice": "Voix",
+        "voiceHint": "« Écouter » fait entendre la voix seule.",
+        "listenStop": "Arrêter",
+        "listenStopLabel": "Arrêter la voix {n}",
+        "stop": "{label} : {n} sur {total}",
+        "speed": "Débit",
+        "speedLow": "posé",
+        "speedHigh": "rapide",
+        "warmth": "Chaleur",
+        "warmthLow": "neutre",
+        "warmthHigh": "chaleureuse",
+        "emotion": "Expressivité",
+        "emotionLow": "sobre",
+        "emotionHigh": "expressive",
+        "default": "par défaut",
+        "stopDefault": "{label} : par défaut",
+        "inTest": "en test",
+        "inTestHint": "en test : visible par les administrateurs uniquement, pas encore proposé aux clients",
+        "languageLabel": "Langue de l'appel",
+        "languages": {
+          "fr": "Français",
+          "en": "Anglais",
+          "he": "Hébreu"
+        },
+        "unsaved": "Modifications non enregistrées",
+        "save": "Enregistrer la voix",
+        "saving": "Enregistrement…",
+        "saved": "Voix et style enregistrés. Ils s'appliquent dès le prochain appel.",
+        "errors": {
+          "stale": "Ces réglages viennent d'être modifiés ailleurs. Les valeurs enregistrées sont affichées ; vos modifications sont à refaire.",
+          "changed": "Les réglages disponibles ont changé. Les valeurs enregistrées sont affichées ; vos modifications sont à refaire.",
+          "invalid": "Ces réglages n'ont pas pu être enregistrés. Vérifiez-les, puis réessayez.",
+          "notFound": "Cet agent est introuvable. Revenez à la liste de vos agents.",
+          "rateLimited": "Trop de modifications d'affilée. Réessayez dans quelques minutes.",
+          "failed": "L'enregistrement n'a pas abouti. Réessayez dans un instant."
+        },
         "mic": {
           "title": "Tester au micro",
           "rowLabel": "Avant d'enregistrer",

@@ -17,6 +17,22 @@ export function effectiveSpokenLanguages(personaConfig: unknown): PersonaLanguag
   return p.ok ? p.value.languages : [];
 }
 
+/**
+ * The spoken list of a call whose ONE language is `callPrimary` (lib/voice/
+ * engine.ts effectiveCallLanguage). The account's list never restricts the
+ * call's language (VP); when the call's language is not the account's, the
+ * account's own language joins the list so it stays allowed. Empty list →
+ * [] (no list block); callPrimary = the account's → the list as is (today).
+ */
+export function callSpokenLanguages(
+  languages: readonly PersonaLanguage[],
+  accountPrimary: string,
+  callPrimary: string,
+): PersonaLanguage[] {
+  if (!languages.length || callPrimary === accountPrimary) return [...languages];
+  return [accountPrimary as PersonaLanguage, ...languages].filter((l, i, all) => all.indexOf(l) === i);
+}
+
 /** Today's receptionist directive, verbatim (moved from /api/agent/config). */
 function todayInbound(primary: string): string {
   return `LANGUE PAR DÉFAUT DU TENANT : ${LABEL[primary as PersonaLanguage] ?? "français"} (code: ${primary}).
