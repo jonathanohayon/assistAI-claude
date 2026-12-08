@@ -4,6 +4,7 @@ import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
 import { connectorsWriteGate, jsonBody, respond } from "@/lib/connectors/route-gate";
 import { testConnector } from "@/lib/connectors/write";
 import { consumeRateLimit, type RateLimitResult } from "@/lib/rate-limit-db";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,9 @@ interface Ctx {
 export async function POST(req: NextRequest, ctx: Ctx) {
   const gate = await connectorsWriteGate(req);
   if (!gate.ok) return gate.response;
+  // Site guard (lib/api/site-guard.ts, reception + vox only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(gate.actor.userId, ["reception", "vox"]);
+  if (siteRefusal) return siteRefusal;
   const { id } = await ctx.params;
   const body = await jsonBody(req);
   const b = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : body === undefined ? {} : null;

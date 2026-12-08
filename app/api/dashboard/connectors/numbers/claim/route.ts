@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectorNumbersGate } from "@/lib/connectors/numbers-gate";
 import { claimNumber, parseClaim } from "@/lib/connectors/numbers";
 import { jsonBody } from "@/lib/connectors/route-gate";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,9 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const gate = await connectorNumbersGate(req);
   if (!gate.ok) return gate.response;
+  // Site guard (lib/api/site-guard.ts, reception + vox only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(gate.actor.userId, ["reception", "vox"]);
+  if (siteRefusal) return siteRefusal;
   const parsed = parseClaim(await jsonBody(req));
   const o = parsed.ok ? await claimNumber(gate.actor, gate.kind, parsed.value) : parsed.outcome;
   return NextResponse.json(o.body, { status: o.status });

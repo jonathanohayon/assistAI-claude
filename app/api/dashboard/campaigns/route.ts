@@ -23,6 +23,7 @@ import {
   normalizeRetryRules,
 } from "@/lib/campaigns/validate";
 import { planCreateExtractionSchema } from "@/lib/campaigns/extraction-cap";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 // Valide qu'un agentId fourni appartient bien au tenant. Renvoie l'id si OK,
 // sinon null (campagne sans agent → le worker retombera sur la persona
@@ -105,6 +106,9 @@ export async function POST(req: NextRequest) {
     return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(r.userId, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
   if (planGate) return planGate;

@@ -11,6 +11,7 @@ import { getSheetsFor } from "@/lib/google";
 import { listSpreadsheets, type DriveFile } from "@/lib/google-drive";
 import { ensureSheet } from "@/lib/sheets-helpers";
 import { getOrdersSheetId, setOrdersSheetId } from "@/lib/tenant-sheets";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -113,6 +114,9 @@ export async function POST(req: NextRequest) {
     return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
 
   const parsed = await parseJsonBody<{
     type?: string;
