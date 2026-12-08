@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { recordSafeErrorDetail } from "@/lib/api/safe-error";
 import { getAppOrigin } from "@/lib/app-origin";
 import { sealForStorage } from "@/lib/crypto/unreadable-secret";
 import { db } from "@/lib/db";
@@ -119,15 +120,17 @@ export async function GET(req: NextRequest) {
 
     return redirectTo(backWith("google=connected"));
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "oauth failed";
+    // No detail in the redirect (address bar, history, Referer): the page
+    // shows our own sentence for google=error (GoogleConnectNotice). The raw
+    // text goes, scrubbed, to the log + the admin-only event (lib/api/safe-error.ts).
     await logEvent({
       source: "auth",
       event: "google_oauth_failed",
-      message: `Google OAuth échoué : ${msg.slice(0, 200)}`,
+      message: "Google OAuth échoué",
       level: "error",
       userId: session.user.id,
-      metadata: { error: msg },
     });
-    return redirectTo(backWith(`google=error&msg=${encodeURIComponent(msg)}`));
+    await recordSafeErrorDetail({ code: "internal", route: "onboarding/google/callback", error: e, userId: session.user.id, source: "auth" });
+    return redirectTo(backWith("google=error"));
   }
 }

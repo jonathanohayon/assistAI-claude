@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { verifiedWriteGate } from "@/lib/api/auth-guards";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
@@ -70,7 +71,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "profile update failed";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    // A drizzle "Failed query: <SQL> params: …" never reaches the browser:
+    // code only (lib/api/safe-error.ts), the detail goes to the admin event.
+    return safeErrorResponse({ code: "internal", route: "onboarding/profile", error: e, userId: session.user.id });
   }
 }

@@ -19,6 +19,11 @@
  * `centresTruncated` (true when the site lists more NEW locations than the
  * room left under the cap, against the stored ones); the proposal then adds
  * only the first ones that fit and never removes an existing location.
+ *
+ * Errors carry CODES only (lib/website-scan/scan-error-codes.ts): 400
+ * invalid_url / invalid_json, 429 rate_limited, and a stream
+ * `{ type: "error", code }` for a failed scan; the wizard maps each code to
+ * its translated hint. The detail is logged server-side.
  */
 
 import { eq } from "drizzle-orm";
@@ -34,6 +39,7 @@ import { agentConfigs, users } from "@/lib/db/schema";
 import { extractSheetDraft, type ScanEvent } from "@/lib/knowledge/learn";
 import { scanResultWithCap } from "@/lib/locations-cap";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
+import type { ScanErrorCode } from "@/lib/website-scan/scan-error-codes";
 import { WEBSITE_SCAN_LIMITS } from "@/lib/website-scan/scan-limits";
 
 // Node runtime (cheerio + dns + fetch streaming). Jamais caché (POST).
@@ -58,7 +64,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.ok) return parsed.response;
   const url = (parsed.data.url ?? "").trim();
   if (!url) {
-    return Response.json({ error: "URL manquante" }, { status: 400 });
+    // A code, never text (lib/website-scan/scan-error-codes.ts).
+    return Response.json({ error: "invalid_url" satisfies ScanErrorCode }, { status: 400 });
   }
 
   // 5 scans per TARGET account per hour, for every account (admins acting
@@ -73,7 +80,7 @@ export async function POST(req: NextRequest) {
   });
   if (!limit.ok) {
     return Response.json(
-      { error: "rate_limited", scope: limit.scope },
+      { error: "rate_limited" satisfies ScanErrorCode, scope: limit.scope },
       { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(limit.retryAfterSec))) } },
     );
   }

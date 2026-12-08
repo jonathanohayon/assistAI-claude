@@ -33,6 +33,7 @@ import { summarizeCall, summarySignature } from "@/lib/summarize";
 import { accountSite } from "@/lib/site-url";
 import { resolveTenant, resolveTenantByUserId } from "@/lib/tenant";
 import { checkTwilioMessageStatus } from "@/lib/whatsapp";
+import { familyEvent } from "@/lib/event-classes";
 
 const APPELS_SHEET_TITLE = "Appels";
 const APPELS_HEADERS = [
@@ -69,7 +70,7 @@ async function verifyDelivery(
   if (!ok) {
     await logEvent({
       source: "whatsapp",
-      event: `whatsapp_undelivered_${recipient}`,
+      event: familyEvent("whatsapp_undelivered", recipient),
       message: `WhatsApp ${recipient} non livré (status=${status.status}${
         status.errorCode ? ` code=${status.errorCode}` : ""
       })${status.errorMessage ? ` : ${status.errorMessage.slice(0, 150)}` : ""}`,

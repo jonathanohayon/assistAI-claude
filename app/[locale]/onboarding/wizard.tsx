@@ -4,6 +4,8 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
+import { safeErrorKey } from "@/lib/safe-error-codes";
+
 interface AvailableNumber {
   phoneNumber: string;
   friendlyName: string;
@@ -32,6 +34,8 @@ export function OnboardingWizard({
   defaultCountry: Country;
 }) {
   const t = useTranslations("Onboarding");
+  // Failed calls show OUR sentence for the response's code, never its text.
+  const tErr = useTranslations("SafeErrors");
   const router = useRouter();
 
   const [stage, setStage] = useState<Stage>("activity");
@@ -202,7 +206,7 @@ export function OnboardingWizard({
         const res = await fetch(`/api/onboarding/search?${params}`);
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          setError(data?.error ?? t("errSearchFailed"));
+          setError(tErr(safeErrorKey(data, "number_search_failed")));
           setNumberState("error");
           return;
         }
@@ -217,7 +221,7 @@ export function OnboardingWizard({
         setNumberState("review");
       });
     },
-    [t],
+    [t, tErr],
   );
 
   // Lance la recherche automatiquement dès l'entrée dans l'étape "number".
@@ -276,7 +280,7 @@ export function OnboardingWizard({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data?.error ?? t("errProvisionFailed"));
+        setError(tErr(safeErrorKey(data, "number_unavailable")));
         setNumberState("error");
         return;
       }

@@ -13,6 +13,8 @@
 import { promises as dns } from "node:dns";
 import { isIP } from "node:net";
 
+import type { ScanErrorCode } from "./scan-error-codes";
+
 export interface ScannedPage {
   url: string;
   title: string;
@@ -93,7 +95,34 @@ const LINK_KEYWORDS: { kw: string; weight: number }[] = [
   { kw: "boutique", weight: 2 },
 ];
 
-export class ScanError extends Error {}
+/**
+ * A scan failure: `code` is what reaches the browser (scan-error-codes.ts),
+ * the message is the server-side detail (logged, never sent).
+ */
+export class ScanError extends Error {
+  constructor(
+    readonly code: ScanErrorCode,
+    detail: string,
+  ) {
+    super(detail);
+    this.name = "ScanError";
+  }
+}
+
+/**
+ * The crawler's network: fetch + DNS lookup. Injected so tests can force a
+ * DNS / timeout / 403 failure without the network; production uses the real
+ * ones.
+ */
+export interface CrawlNet {
+  fetch: (input: string, init?: RequestInit) => Promise<Response>;
+  lookup: (hostname: string) => Promise<{ address: string }[]>;
+}
+
+const defaultNet: CrawlNet = {
+  fetch: (input, init) => fetch(input, init),
+  lookup: (hostname) => dns.lookup(hostname, { all: true }),
+};
 
 // ─── Garde anti-SSRF ────────────────────────────────────────────────────────
 
@@ -125,7 +154,7 @@ const isPrivateIp = (ip: string): boolean => {
 };
 
 /** Vérifie qu'un hostname ne résout pas vers une IP privée/loopback. */
-async function assertPublicHost(hostname: string): Promise<void> {
+async function assertPublicHost(hostname: string, net: CrawlNet): Promise<void> {
   // URL.hostname garde les crochets sur une IPv6 littérale ("[::1]") — on les
   // retire pour que isIP/isPrivateIp voient l'adresse réelle.
   hostname = hostname.replace(/^\[|\]$/g, "");
@@ -136,37 +165,37 @@ async function assertPublicHost(hostname: string): Promise<void> {
     lower.endsWith(".local") ||
     lower.endsWith(".internal")
   ) {
-    throw new ScanError("URL non autorisée (hôte local).");
+    throw new ScanError("not_allowed", "URL non autorisée (hôte local).");
   }
   // Si c'est déjà une IP littérale, on la teste directement.
   if (isIP(hostname)) {
     if (isPrivateIp(hostname)) {
-      throw new ScanError("URL non autorisée (IP privée).");
+      throw new ScanError("not_allowed", "URL non autorisée (IP privée).");
     }
     return;
   }
   let records: { address: string }[];
   try {
-    records = await dns.lookup(hostname, { all: true });
+    records = await net.lookup(hostname);
   } catch {
-    throw new ScanError("Domaine introuvable (DNS).");
+    throw new ScanError("dns_not_found", "Domaine introuvable (DNS).");
   }
   if (records.length === 0 || records.some((r) => isPrivateIp(r.address))) {
-    throw new ScanError("URL non autorisée (résolution privée).");
+    throw new ScanError("not_allowed", "URL non autorisée (résolution privée).");
   }
 }
 
 /** Normalise + valide l'URL racine fournie par l'utilisateur. */
 export function normalizeRootUrl(raw: string): URL {
   const trimmed = (raw ?? "").trim();
-  if (!trimmed) throw new ScanError("URL manquante.");
+  if (!trimmed) throw new ScanError("invalid_url", "URL manquante.");
   let candidate = trimmed;
   const schemeMatch = candidate.match(/^([a-z][a-z0-9+.-]*):\/\//i);
   if (schemeMatch) {
     // Schéma explicite présent : rejeter tout ce qui n'est pas http(s).
     const scheme = schemeMatch[1].toLowerCase();
     if (scheme !== "http" && scheme !== "https") {
-      throw new ScanError("Seuls http(s) sont supportés.");
+      throw new ScanError("invalid_url", "Seuls http(s) sont supportés.");
     }
   } else {
     // Pas de schéma → on force https sur le domaine nu.
@@ -176,10 +205,10 @@ export function normalizeRootUrl(raw: string): URL {
   try {
     url = new URL(candidate);
   } catch {
-    throw new ScanError("URL invalide.");
+    throw new ScanError("invalid_url", "URL invalide.");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new ScanError("Seuls http(s) sont supportés.");
+    throw new ScanError("invalid_url", "Seuls http(s) sont supportés.");
   }
   return url;
 }
@@ -188,15 +217,15 @@ export function normalizeRootUrl(raw: string): URL {
  * fetch sécurisé : suit les redirections manuellement en re-validant l'hôte
  * de chaque Location (anti-SSRF par rebind / redirect interne).
  */
-async function safeFetch(startUrl: URL): Promise<Response> {
+async function safeFetch(startUrl: URL, net: CrawlNet): Promise<Response> {
   let current = startUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    await assertPublicHost(current.hostname);
+    await assertPublicHost(current.hostname, net);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PER_PAGE_TIMEOUT_MS);
     let res: Response;
     try {
-      res = await fetch(current.toString(), {
+      res = await net.fetch(current.toString(), {
         method: "GET",
         redirect: "manual",
         signal: controller.signal,
@@ -215,32 +244,50 @@ async function safeFetch(startUrl: URL): Promise<Response> {
       if (!loc) return res;
       current = new URL(loc, current);
       if (current.protocol !== "http:" && current.protocol !== "https:") {
-        throw new ScanError("Redirection vers un protocole non supporté.");
+        throw new ScanError("bad_redirect", "Redirection vers un protocole non supporté.");
       }
       continue;
     }
     return res;
   }
-  throw new ScanError("Trop de redirections.");
+  throw new ScanError("bad_redirect", "Trop de redirections.");
 }
 
 // ─── Extraction texte / liens (cheerio chargé dynamiquement) ────────────────
 
+/** Why a page could not be read as HTML (the home page's failure code). */
+type HtmlFailure = Extract<ScanErrorCode, "timeout" | "unreachable" | "blocked_by_site" | "page_not_found" | "not_html">;
+
+/** The failure code of a non-OK answer: the site's refusal, a missing page, or anything else. */
+function statusFailure(status: number): HtmlFailure {
+  if (status === 401 || status === 403 || status === 429 || status === 451) return "blocked_by_site";
+  if (status === 404 || status === 410) return "page_not_found";
+  return "unreachable";
+}
+
 /** Fetch sécurisé d'une page HTML, lecture bornée à MAX_BYTES — null si non-HTML/erreur réseau. */
-async function fetchHtml(url: URL): Promise<string | null> {
+async function fetchHtml(url: URL, net: CrawlNet): Promise<string | null> {
+  const r = await fetchHtmlOrFailure(url, net);
+  return "html" in r ? r.html : null;
+}
+
+/** Same as fetchHtml, but says WHY the page could not be read (timeout, 403, non-HTML ...). */
+async function fetchHtmlOrFailure(url: URL, net: CrawlNet): Promise<{ html: string } | { failure: HtmlFailure }> {
   let res: Response;
   try {
-    res = await safeFetch(url);
+    res = await safeFetch(url, net);
   } catch (e) {
     if (e instanceof ScanError) throw e;
-    return null; // timeout / réseau → page ignorée
+    // timeout / réseau → page ignorée
+    const aborted = e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError");
+    return { failure: aborted ? "timeout" : "unreachable" };
   }
-  if (!res.ok) return null;
+  if (!res.ok) return { failure: statusFailure(res.status) };
   const ctype = res.headers.get("content-type") ?? "";
-  if (!ctype.includes("html")) return null;
+  if (!ctype.includes("html")) return { failure: "not_html" };
   // Lecture bornée en taille.
   const reader = res.body?.getReader();
-  if (!reader) return (await res.text()).slice(0, MAX_BYTES);
+  if (!reader) return { html: (await res.text()).slice(0, MAX_BYTES) };
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -255,9 +302,9 @@ async function fetchHtml(url: URL): Promise<string | null> {
       }
     }
   }
-  return new TextDecoder("utf-8", { fatal: false }).decode(
-    concatChunks(chunks, Math.min(total, MAX_BYTES)),
-  );
+  return {
+    html: new TextDecoder("utf-8", { fatal: false }).decode(concatChunks(chunks, Math.min(total, MAX_BYTES))),
+  };
 }
 
 /** Concatène des chunks de stream en un seul buffer, tronqué à `size` octets. */
@@ -399,6 +446,7 @@ function composePageText(parsed: ParsedPage): string {
 /** Récupère une page via r.jina.ai (rendu JS côté Jina) — null si vide/erreur/timeout. */
 async function fetchViaReader(
   target: URL,
+  net: CrawlNet,
 ): Promise<{ text: string; links: { href: string; label: string }[] } | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), READER_TIMEOUT_MS);
@@ -409,7 +457,7 @@ async function fetchViaReader(
     };
     if (process.env.JINA_API_KEY)
       headers.Authorization = `Bearer ${process.env.JINA_API_KEY}`;
-    const res = await fetch(READER_BASE + target.toString(), {
+    const res = await net.fetch(READER_BASE + target.toString(), {
       signal: controller.signal,
       headers,
     });
@@ -439,12 +487,13 @@ async function fetchViaReader(
 async function buildPage(
   u: URL,
   html: string,
+  net: CrawlNet,
 ): Promise<{ page: ScannedPage; parsed: ParsedPage }> {
   const parsed = await parseHtml(html);
   let text = composePageText(parsed);
   const links = parsed.links;
   if (parsed.text.length < READER_FALLBACK_CHARS) {
-    const reader = await fetchViaReader(u);
+    const reader = await fetchViaReader(u, net);
     if (reader && reader.text.length > parsed.text.length) {
       text = parsed.structured
         ? `[DONNÉES STRUCTURÉES schema.org]\n${parsed.structured}\n\n${reader.text}`
@@ -484,17 +533,17 @@ function pageFromReader(
 
 /** Fetch + parse une URL en page scannée (null si injoignable/vide). Si le
  *  fetch direct échoue (bloqué/erreur), tente Jina Reader avant d'abandonner. */
-async function fetchPage(u: URL): Promise<{ page: ScannedPage; parsed: ParsedPage } | null> {
+async function fetchPage(u: URL, net: CrawlNet): Promise<{ page: ScannedPage; parsed: ParsedPage } | null> {
   try {
-    const html = await fetchHtml(u);
+    const html = await fetchHtml(u, net);
     if (html == null) {
       // Fetch direct bloqué (ex. protection bot Wix/CDN sur IP datacenter) →
       // on tente Jina Reader qui récupère depuis sa propre infra.
-      const reader = await fetchViaReader(u);
+      const reader = await fetchViaReader(u, net);
       if (!reader || !reader.text) return null;
       return pageFromReader(u, reader);
     }
-    const r = await buildPage(u, html);
+    const r = await buildPage(u, html, net);
     if (!r.page.text) return null;
     return r;
   } catch {
@@ -507,7 +556,7 @@ async function fetchPage(u: URL): Promise<{ page: ScannedPage; parsed: ParsedPag
  * découvrir les pages produit/catalogue quand la nav est rendue en JS.
  * Gère le sitemap index (récupère quelques sous-sitemaps). Best-effort.
  */
-async function fetchSitemapUrls(root: URL): Promise<URL[]> {
+async function fetchSitemapUrls(root: URL, net: CrawlNet): Promise<URL[]> {
   const sameOrigin = (s: string): URL | null => {
     try {
       const u = new URL(s.trim());
@@ -522,7 +571,7 @@ async function fetchSitemapUrls(root: URL): Promise<URL[]> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PER_PAGE_TIMEOUT_MS);
     try {
-      const res = await fetch(u.toString(), {
+      const res = await net.fetch(u.toString(), {
         signal: controller.signal,
         headers: { "User-Agent": USER_AGENT },
       });
@@ -572,7 +621,7 @@ async function fetchSitemapUrls(root: URL): Promise<URL[]> {
  * DNS (ou l'inverse) → sans ce fallback, le crawl échoue dès la résolution.
  * Si aucune variante ne résout, on relaie l'erreur DNS d'origine.
  */
-async function reachableRoot(root: URL): Promise<URL> {
+async function reachableRoot(root: URL, net: CrawlNet): Promise<URL> {
   const candidates: URL[] = [root];
   const alt = new URL(root.toString());
   alt.hostname = root.hostname.startsWith("www.")
@@ -581,14 +630,14 @@ async function reachableRoot(root: URL): Promise<URL> {
   candidates.push(alt);
   for (const c of candidates) {
     try {
-      await assertPublicHost(c.hostname);
+      await assertPublicHost(c.hostname, net);
       return c;
     } catch {
       /* variante injoignable → on tente la suivante */
     }
   }
   // Aucune variante ne résout : relaie l'erreur DNS de l'hôte d'origine.
-  await assertPublicHost(root.hostname);
+  await assertPublicHost(root.hostname, net);
   return root;
 }
 
@@ -598,21 +647,24 @@ async function reachableRoot(root: URL): Promise<URL> {
  * Chaque niveau crawlé en parallèle. Priorisé par score, borné à MAX_PAGES.
  * Lève ScanError si la home est injoignable ; sinon renvoie ≥ la home.
  */
-export async function crawlSite(rootRaw: string): Promise<ScannedPage[]> {
-  const root = await reachableRoot(normalizeRootUrl(rootRaw));
-  const homeHtml = await fetchHtml(root);
+export async function crawlSite(rootRaw: string, net: CrawlNet = defaultNet): Promise<ScannedPage[]> {
+  const root = await reachableRoot(normalizeRootUrl(rootRaw), net);
+  const home = await fetchHtmlOrFailure(root, net);
+  const homeHtml = "html" in home ? home.html : null;
   // Home : si le fetch direct est bloqué (protection bot / IP datacenter →
   // fréquent sur Wix/Cloudflare en prod), on bascule entièrement sur Jina
   // Reader. Sinon build normal (avec fallback Reader si coquille JS).
   let homeBuilt: { page: ScannedPage; parsed: ParsedPage };
   if (homeHtml == null) {
-    const reader = await fetchViaReader(root);
+    const reader = await fetchViaReader(root, net);
     if (!reader || !reader.text) {
-      throw new ScanError("Impossible de charger la page d'accueil du site.");
+      // The direct fetch's reason (timeout, 403, non-HTML ...) is the code.
+      const failure = "failure" in home ? home.failure : "unreachable";
+      throw new ScanError(failure, `Impossible de charger la page d'accueil du site (${failure}).`);
     }
     homeBuilt = pageFromReader(root, reader);
   } else {
-    homeBuilt = await buildPage(root, homeHtml);
+    homeBuilt = await buildPage(root, homeHtml, net);
   }
   const pages: ScannedPage[] = [homeBuilt.page];
   const visited = new Set<string>([root.toString()]);
@@ -620,7 +672,7 @@ export async function crawlSite(rootRaw: string): Promise<ScannedPage[]> {
   // Liens candidats : ceux de la home (cheerio + reader) + le sitemap.xml
   // (découvre les pages produit/catalogue même quand la nav est en JS).
   const homeLinks = [...homeBuilt.parsed.links];
-  const sitemapUrls = await fetchSitemapUrls(root);
+  const sitemapUrls = await fetchSitemapUrls(root, net);
   for (const u of sitemapUrls) homeLinks.push({ href: u.toString(), label: "" });
 
   // ── Niveau 1 : meilleures pages liées depuis la home ────────────────────
@@ -629,7 +681,7 @@ export async function crawlSite(rootRaw: string): Promise<ScannedPage[]> {
     .filter((u) => !visited.has(u.toString()))
     .slice(0, L1_BUDGET);
   l1.forEach((u) => visited.add(u.toString()));
-  const l1Results = await Promise.all(l1.map(fetchPage));
+  const l1Results = await Promise.all(l1.map((u) => fetchPage(u, net)));
   for (const r of l1Results) if (r) pages.push(r.page);
 
   // ── Niveau 2 : sous-pages clés découvertes depuis les pages niveau 1 ─────
@@ -650,7 +702,7 @@ export async function crawlSite(rootRaw: string): Promise<ScannedPage[]> {
       .slice(0, remaining)
       .map((e) => e.u);
     l2.forEach((u) => visited.add(u.toString()));
-    const l2Results = await Promise.all(l2.map(fetchPage));
+    const l2Results = await Promise.all(l2.map((u) => fetchPage(u, net)));
     for (const r of l2Results) if (r) pages.push(r.page);
   }
 
