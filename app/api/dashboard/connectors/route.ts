@@ -34,7 +34,10 @@ export async function GET(req: NextRequest) {
 //   phoneNumberId absent / null → a numberless connector (it counts toward
 //   the limits); its number is attached later by POST …/numbers/claim.
 //   → 201 { connector, generatedSecret (ONCE), legacyConvertedId?, page }.
-// Refusals: lib/connectors/write.ts createConnector (codes in the PR / below).
+// Refusals: lib/connectors/write.ts createConnector (codes in the PR / below);
+//   a voiceConfig.voiceId the call can't speak live (not one of the picker's
+//   options: lib/voice/catalogue.ts voiceSpeakableLive) → 400
+//   { error: "invalid_voice_config", fields: ["voiceId: not speakable live"] }, admins too.
 export async function POST(req: NextRequest) {
   const gate = await connectorsWriteGate(req);
   if (!gate.ok) return gate.response;

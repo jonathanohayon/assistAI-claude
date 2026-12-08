@@ -46,6 +46,10 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 //
 // PATCH { name?, url?, mode?, voiceConfig?, enabled?, rotateSecret?, acknowledgeLegacyConversion? }
 //   omitted = kept; the number can't be changed (400 number_not_editable).
+//   A voiceConfig.voiceId the call can't speak live (not one of the picker's
+//   options: lib/voice/catalogue.ts voiceSpeakableLive) → 400
+//   { error: "invalid_voice_config", fields: ["voiceId: not speakable live"] },
+//   nothing written, admins too; a PATCH without a voiceId is never checked.
 //   → 200 { connector, generatedSecret? (rotateSecret only), legacyConvertedId?, page }.
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   const gate = await connectorsWriteGate(req);
