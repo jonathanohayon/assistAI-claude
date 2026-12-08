@@ -182,7 +182,7 @@ async function child() {
     if (op.kind === "execute") return [{ value: "{}", now_ms: Date.now() }];
     return [];
   };
-  const useDb = (answer: Answer = () => undefined) => {
+  const installFakeDb = (answer: Answer = () => undefined) => {
     fakeDb.resetFakeDbOps();
     fakeDb.setFakeDb((op) => {
       const o = op as import("./helpers/fake-db").FakeOp & { where: string[] };
@@ -231,7 +231,7 @@ async function child() {
     // #1 website scan: NDJSON; no OpenAI key → each agent's error, then the crawl's fake site.
     1: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       fakeFetch = (url) => {
         if (url.startsWith("http://salon-mock.example")) {
           return new Response("<html><head><title>Salon</title></head><body><h1>Salon Mock</h1><p>Ouvert du lundi au vendredi.</p></body></html>", {
@@ -248,7 +248,7 @@ async function child() {
     // #2 realtime session: signed-in verified tenant, no provider key.
     2: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       const { POST } = await import("../../app/api/session/route");
       const res = await POST(req("/api/session", { method: "POST", body: {} }));
       return { captures: [await capture("session POST", res)], forced: [`status ${res.status}`] };
@@ -256,7 +256,7 @@ async function child() {
     // #3 agent calendar route (tenant session): Google answers 403.
     3: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/calendar/find/route");
       const res = await POST(req("/api/calendar/find", { method: "POST", body: { phone: "+972500000000" } }));
@@ -265,7 +265,7 @@ async function child() {
     // #4 dashboard calendar PUT / DELETE: Google answers 403.
     4: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       fakeFetch = googleFetch;
       const mod = await import("../../app/api/dashboard/calendar/route");
       const put = await mod.PUT(req("/api/dashboard/calendar", { method: "PUT", body: { eventId: "evt-mock", summary: "RDV" } }));
@@ -280,7 +280,7 @@ async function child() {
     // #5 the calendar list: Google answers 403.
     5: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       fakeFetch = googleFetch;
       const { GET } = await import("../../app/api/google/calendars/route");
       const res = await GET(req("/api/google/calendars"));
@@ -289,7 +289,7 @@ async function child() {
     // #6 sheet create: Google answers 403.
     6: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/dashboard/sheets/route");
       const res = await POST(req("/api/dashboard/sheets", { method: "POST", body: { type: "customers", action: "create", name: "Clients" } }));
@@ -298,7 +298,7 @@ async function child() {
     // #7 sync now: Google answers 403 to the calendar read.
     7: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/dashboard/sync-now/route");
       const res = await POST(req("/api/dashboard/sync-now", { method: "POST", body: {} }));
@@ -308,7 +308,7 @@ async function child() {
     8: async () => {
       as(TENANT);
       let usersSelects = 0;
-      useDb((op) => {
+      installFakeDb((op) => {
         if (op.kind === "select" && op.table === "users" && ++usersSelects > 1) {
           throw fakeDb.drizzleQueryError('select "id", "email", "locale" from "users" where "users"."id" = $1', [TENANT]);
         }
@@ -324,7 +324,7 @@ async function child() {
     // #9 campaign test call: LiveKit env missing at dial time.
     9: async () => {
       as(TENANT);
-      useDb((op) => {
+      installFakeDb((op) => {
         if (op.kind === "select" && op.table === "campaigns") return [{ id: CAMPAIGN, userId: TENANT, fromNumber: null, status: "draft" }];
         if (op.kind === "select" && op.table === "phone_numbers") return [{ phoneNumber: "+972500000001", label: "Main" }];
         if (op.kind === "insert" && op.table === "campaign_contacts") return [{ id: "44444444-4444-4444-8444-444444444444" }];
@@ -341,7 +341,7 @@ async function child() {
     // #10 campaign import from a sheet: Google answers 403.
     10: async () => {
       as(TENANT);
-      useDb((op) => (op.kind === "select" && op.table === "campaigns" ? [{ id: CAMPAIGN }] : undefined));
+      installFakeDb((op) => (op.kind === "select" && op.table === "campaigns" ? [{ id: CAMPAIGN }] : undefined));
       fakeFetch = googleFetch;
       userOverrides = { site: "leads", products: ["sales"] };
       const { POST } = await import("../../app/api/dashboard/campaigns/[id]/import/route");
@@ -361,7 +361,7 @@ async function child() {
     // #12 number search: Twilio env missing.
     12: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       const { GET } = await import("../../app/api/onboarding/search/route");
       const res = await GET(req("/api/onboarding/search?country=FR&limit=5"));
       const c = await capture("onboarding/search GET", res);
@@ -375,7 +375,7 @@ async function child() {
     // #13 provision: (a) search fails (Twilio env), (b) the purchase fails (Twilio env), (c) the rollback (LiveKit env).
     13: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       const { POST } = await import("../../app/api/onboarding/provision/route");
       const caps: Capture[] = [];
       const a = await POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "FR" } }));
@@ -414,7 +414,7 @@ async function child() {
     // #14 profile: a drizzle "Failed query" from the update.
     14: async () => {
       as(TENANT);
-      useDb((op) => {
+      installFakeDb((op) => {
         if (op.kind === "update" && op.table === "users") {
           throw fakeDb.drizzleQueryError('update "users" set "display_name" = $1 where "users"."id" = $2', ["Salon Mock", TENANT]);
         }
@@ -433,7 +433,7 @@ async function child() {
     // #15 Google OAuth callback: the code exchange fails (Google error) → redirect.
     15: async () => {
       as(TENANT);
-      useDb();
+      installFakeDb();
       fakeFetch = (url) => {
         if (url.includes("oauth2.googleapis.com/token")) {
           return Response.json(
@@ -471,7 +471,7 @@ async function child() {
       const { GET } = await import("../../app/api/dashboard/events/route");
       const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? rows.map((r) => ({ ...r, createdAt: new Date(r.createdAt) })) : undefined);
       as(TENANT);
-      useDb(answer);
+      installFakeDb(answer);
       const tenant = await GET(req("/api/dashboard/events"));
       const tc = await capture("events GET (tenant)", tenant);
       const tBody = JSON.parse(tc.bytes.slice(tc.bytes.indexOf("\n") + 1)) as { events: Array<{ id: string; message: string; metadata: unknown }> };
@@ -484,7 +484,7 @@ async function child() {
       assert.equal(byId.get("e5")?.message, "Appel démarré", "an info row is unchanged");
       // The admin viewing the same tenant keeps the raw text.
       as(ADMIN);
-      useDb(answer);
+      installFakeDb(answer);
       const admin = await GET(req(`/api/dashboard/events?asUserId=${TENANT}`));
       const ab = await admin.text();
       assert.match(ab, /OPENAI_API_KEY manquante/, "admin: raw message kept");
@@ -503,14 +503,14 @@ async function child() {
     const stored = [{ ...row, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }];
     const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? stored.map((r) => ({ ...r })) : undefined);
     as(TENANT);
-    useDb(answer);
+    installFakeDb(answer);
     const c = await capture(`events GET (tenant, ${row.event})`, await GET(req("/api/dashboard/events")));
     const body = JSON.parse(c.bytes.slice(c.bytes.indexOf("\n") + 1)) as { events: Array<{ id: string; message: string; metadata: unknown }> };
     assert.equal(body.events.length, 1);
     assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${row.event}: the fixed sentence`);
     assert.deepEqual(body.events[0].metadata, {}, `${row.event}: no metadata`);
     as(ADMIN);
-    useDb(answer);
+    installFakeDb(answer);
     const admin = await (await GET(req(`/api/dashboard/events?asUserId=${TENANT}`))).text();
     assert.ok(admin.includes(JSON.stringify(row.message).slice(1, 30)), `${row.event}: the admin keeps the raw text`);
     return { captures: [c], forced: [`stored ${row.event} with upstream text`] };
@@ -616,12 +616,12 @@ async function child() {
       throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
     };
     as(null);
-    useDb();
+    installFakeDb();
     const out = await GET();
     assert.equal(out.status, 401, "catalog: signed out → 401");
     assert.deepEqual(await out.json(), { error: "unauthorized" });
     as(TENANT);
-    useDb();
+    installFakeDb();
     const ten = await GET();
     assert.equal(ten.status, 403, "catalog: tenant → 403");
     const tenBytes = await ten.text();
@@ -629,7 +629,7 @@ async function child() {
     assert.deepEqual(wireWords(tenBytes), []);
     assert.equal(openaiCalls, 0, "catalog: nothing fetched for a refused caller");
     as(ADMIN);
-    useDb();
+    installFakeDb();
     const adm = await GET();
     assert.equal(adm.status, 200, "catalog: admin → 200");
     const body = (await adm.json()) as { models: Array<{ provider: string }>; source: string };
@@ -642,7 +642,7 @@ async function child() {
     const { POST } = await import("../../app/api/events/route");
     const { GET } = await import("../../app/api/dashboard/events/route");
     as(null);
-    useDb();
+    installFakeDb();
     const post = (event: string) =>
       withEnv({ INTERNAL_SECRET: "mock-internal-secret" }, () =>
         POST(req("/api/events", { method: "POST", headers: { "x-internal-secret": "mock-internal-secret" }, body: { source: "agent", event, message: "m", userId: TENANT, metadata: { callId: "c1" } } })),
@@ -659,11 +659,11 @@ async function child() {
     const rows = inserted.map((v, i) => ({ id: `w${i}`, level: "info", source: "agent", event: v.event, message: "m", metadata: v.metadata, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }));
     const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? rows.map((r) => ({ ...r })) : undefined);
     as(TENANT);
-    useDb(answer);
+    installFakeDb(answer);
     const t = (await (await GET(req("/api/dashboard/events"))).json()) as { events: Array<{ event: string }> };
     assert.deepEqual(t.events.map((e) => e.event), ["call_started"], "tenant: the unknown worker event never returned");
     as(ADMIN);
-    useDb(answer);
+    installFakeDb(answer);
     const a = await (await GET(req(`/api/dashboard/events?asUserId=${TENANT}`))).text();
     assert.match(a, /worker_event_unclassified/);
     assert.match(a, /worker_brand_new_thing/, "admin: sees it with the original name");

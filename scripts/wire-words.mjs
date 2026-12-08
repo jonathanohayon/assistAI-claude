@@ -87,7 +87,12 @@ export function wireTexts(rawInput) {
   const walk = (v) => {
     if (typeof v === "string") strings.push(v);
     else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) (strings.push(k), walk(x));
+    else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        strings.push(k);
+        walk(x);
+      }
+    }
   };
   for (const line of raw.split("\n")) {
     const l = line.replace(/^data:\s*/, "").trim();
