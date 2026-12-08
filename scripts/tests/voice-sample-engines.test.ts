@@ -39,6 +39,6 @@ assert.deepEqual([s.openai.unrenderable, s.gemini.unrenderable, s.xai.unrenderab
 // NEVER a value in the response (any part of any key).
 const json = JSON.stringify(s);
 for (const v of [SECRET, `${SECRET}-g`, "SUPER-SECRET", "sk-"]) assert.ok(!json.includes(v), `leaks ${v}`);
-for (const e of Object.values(s)) assert.deepEqual(Object.keys(e).sort(), ["env", "keySet", "orphaned", "ready", "total", "unrenderable"]);
+for (const e of Object.values(s)) assert.deepEqual(Object.keys(e).sort(), ["env", "keySet", "orphaned", "ready", "stale", "total", "unrenderable"]);
 
 console.log("ALL VOICE-SAMPLE-ENGINES TESTS PASSED");

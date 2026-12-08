@@ -2406,6 +2406,7 @@
     "samplesTitle": "Extraits « Écouter »",
     "samplesMissingKey": "Clé manquante : définissez <k>{env}</k> sur le service web.",
     "samplesCount": "{done} sur {total} prêts",
+    "samplesStale": "{count} rendus sur un autre modèle",
     "samplesGenerate": "Générer les extraits de voix",
     "samplesRunning": "Génération…",
     "samplesDone": "tous prêts",

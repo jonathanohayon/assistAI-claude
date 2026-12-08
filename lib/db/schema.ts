@@ -962,6 +962,10 @@ export const voiceSamples = pgTable(
     version: integer("version").notNull(),
     audioPcm: bytea("audio_pcm").notNull(),
     sampleRate: integer("sample_rate").notNull().default(24000),
+    // The model that rendered it (OpenAI samples: the offered latest at render
+    // time, lib/voice/sample-model.ts). NULL = rendered before this column
+    // (an unknown / older model) or a Gemini / Grok sample (TTS, not keyed).
+    renderModel: text("render_model"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`now()`),

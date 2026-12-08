@@ -29,7 +29,7 @@ import type { ClientVoice } from "./voice-client";
 import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice-admin";
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
-import { DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
+import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
 import { defaultEngineSamplePlan } from "@/lib/voice/sample-plans";
 import { useVoiceLabel } from "@/lib/use-voice-label";
 
@@ -242,11 +242,13 @@ const SAMPLE_ENGINES: readonly SampleEngine[] = ["openai", "gemini", "xai"];
 /**
  * Samples per engine under the DEFAULT engine language table, the fallback
  * when the server does not say (the server's `total` follows the stored
- * table). OpenAI: 6 voices × 4 styles × fr/he/en (72). Gemini and Grok
+ * table and the samples' render model, read server-side). The default table
+ * lists OpenAI under ANY_MODEL only, so the model does not change this count.
+ * OpenAI: 6 voices × 4 styles × fr/he/en (72). Gemini and Grok
  * (V8c): the six recommended voices, "warm" only, fr/en (12 each) — mirror
  * of lib/voice/engine-samples.ts (server-only), pinned by a test.
  */
-export const SAMPLE_TOTALS: Record<SampleEngine, number> = { openai: defaultEngineSamplePlan(DEFAULT_ENGINE_LANGUAGES).length, gemini: 12, xai: 12 };
+export const SAMPLE_TOTALS: Record<SampleEngine, number> = { openai: defaultEngineSamplePlan(DEFAULT_ENGINE_LANGUAGES, ANY_MODEL).length, gemini: 12, xai: 12 };
 /** Which engine a listed sample belongs to: our ids 2xx = Gemini, 3xx = Grok; OpenAI keys are voice names. */
 export const sampleEngineOf = (voiceId: string): SampleEngine =>
   voiceId.startsWith("voice-2") ? "gemini" : voiceId.startsWith("voice-3") ? "xai" : "openai";
@@ -310,8 +312,11 @@ function GenerateSamples({
   const [refusedEnv, setRefusedEnv] = useState<string | null>(null);
   const running = busy === engine;
   const total = keyInfo?.total ?? SAMPLE_TOTALS[engine];
-  const keysOf = (keys: Iterable<string>) => new Set([...keys].filter((k) => sampleEngineOf(k.split("/")[0]) === engine));
-  const existing = progress?.done ?? keysOf(samples.byKey.keys()).size;
+  // Ready = listed AND rendered on today's model: a stale sample (another model) still plays but is to re-render.
+  const keysOf = (s: { byKey: ReadonlyMap<string, string>; stale: ReadonlySet<string> }) =>
+    new Set([...s.byKey.keys()].filter((k) => sampleEngineOf(k.split("/")[0]) === engine && !s.stale.has(k)));
+  const staleCount = [...samples.stale].filter((k) => sampleEngineOf(k.split("/")[0]) === engine).length;
+  const existing = progress?.done ?? keysOf(samples).size;
   const missingKey = keyInfo && !keyInfo.keySet ? keyInfo.env : refusedEnv;
 
   const run = async () => {
@@ -322,7 +327,7 @@ function GenerateSamples({
         total,
         existing: async () => {
           await loadSamples(fetch, true);
-          return keysOf(getSamples().byKey.keys());
+          return keysOf(getSamples());
         },
         post: async () => {
           // OpenAI is the endpoint's default (no engine parameter).
@@ -349,6 +354,7 @@ function GenerateSamples({
           </p>
           <p className="mt-0.5 text-xs text-[#475569]" aria-live="polite">
             {tP("samplesCount", { done: existing, total })}
+            {staleCount > 0 && ` · ${tP("samplesStale", { count: staleCount })}`}
             {progress?.status === "done" && ` · ${tP("samplesDone")}`}
             {progress?.status === "stuck" && ` · ${tP("samplesStuck")}`}
             {progress?.status === "error" && ` · ${tP("samplesError", { error: progress.error ?? "" })}`}

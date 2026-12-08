@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 
 import { DEFAULT_ENGINE_LANGUAGES, defaultEngineLanguages, engineSpeaks, type EngineLanguages } from "../../lib/engine-languages";
+import { LEGACY_DEFAULT_OPENAI_MODEL, latestOpenaiModel } from "../../lib/openai-latest-model";
 import { REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
 import { recommendedVoices } from "../../lib/voice/catalogue";
 import { SAMPLE_TTS_LANGUAGES } from "../../lib/voice/engine-samples";
@@ -18,6 +19,9 @@ import { enginePlan, SAMPLE_RENDER_ENGINES, sampleEngineStatus, sampleKeyEngine,
 import { sampleLanguagesFor } from "../../lib/voice/sample-plans";
 
 const T = DEFAULT_ENGINE_LANGUAGES;
+// OpenAI samples render on the offered latest model, READ from the catalogue (never typed).
+const OPENAI_RENDER = latestOpenaiModel();
+const modelOf = (e: (typeof SAMPLE_RENDER_ENGINES)[number]) => (e === "openai" ? OPENAI_RENDER : REALTIME_PROVIDER_MODEL[e]);
 const edit = (patch: Partial<EngineLanguages>): EngineLanguages => ({ ...defaultEngineLanguages(), ...patch });
 
 const TABLES: Record<string, EngineLanguages> = {
@@ -27,18 +31,18 @@ const TABLES: Record<string, EngineLanguages> = {
   "xai speaks he (TTS cannot)": edit({ xai: { "*": ["fr", "en", "he"] } }),
   "english only everywhere": { openai: { "*": ["en"] }, gemini: { "*": ["en"] }, xai: { "*": ["en"] } },
   "nothing at all": { openai: { "*": [] }, gemini: { "*": [] }, xai: { "*": [] } },
-  // A per-model entry for the model the calls run on REPLACES "*".
-  "openai default model fr only": edit({ openai: { "*": ["fr", "en", "he"], [REALTIME_PROVIDER_MODEL.openai]: ["fr"] } }),
+  // A per-model entry for the model the samples render on (the offered latest) REPLACES "*".
+  "openai default model fr only": edit({ openai: { "*": ["fr", "en", "he"], [OPENAI_RENDER]: ["fr"] } }),
   "gemini live model adds he": edit({ gemini: { "*": ["fr"], [REALTIME_PROVIDER_MODEL.gemini]: ["fr", "en", "he"] } }),
   // An entry for ANOTHER model does not change the samples (not the model the calls use by default).
-  "openai other model only": edit({ openai: { "*": ["fr", "en", "he"], "gpt-realtime-2.1": ["fr"] } }),
+  "openai other model only": edit({ openai: { "*": ["fr", "en", "he"], "gpt-realtime-mock-other": ["fr"] } }),
 };
 
 // 1. The invariant: every planned key's pair is spoken; every refused pair is absent.
 for (const [name, table] of Object.entries(TABLES)) {
   for (const e of SAMPLE_RENDER_ENGINES) {
     const plan = enginePlan(e, table);
-    const model = REALTIME_PROVIDER_MODEL[e];
+    const model = modelOf(e);
     for (const l of SAMPLE_LANGUAGES) {
       const speaks = engineSpeaks(e, model, l, table);
       const planned = plan.filter((k) => k.language === l);
@@ -65,6 +69,11 @@ assert.deepEqual([...new Set(enginePlan("gemini", T).map((k) => k.voiceId))].sor
 assert.equal(enginePlan("openai", TABLES["openai without he"]).length, 48);
 assert.equal(enginePlan("openai", TABLES["openai default model fr only"]).length, 24);
 assert.equal(enginePlan("openai", TABLES["openai other model only"]).length, 72);
+// The legacy typed id is not the render model: an entry for it does not change the samples
+// (only meaningful while the catalogue's latest differs from the legacy id).
+if (OPENAI_RENDER !== LEGACY_DEFAULT_OPENAI_MODEL) {
+  assert.equal(enginePlan("openai", edit({ openai: { "*": ["fr", "en", "he"], [LEGACY_DEFAULT_OPENAI_MODEL]: ["fr"] } })).length, 72);
+}
 assert.equal(enginePlan("gemini", TABLES["gemini speaks he"]).length, 18);
 assert.equal(enginePlan("gemini", TABLES["gemini live model adds he"]).length, 18);
 assert.equal(enginePlan("xai", TABLES["xai speaks he (TTS cannot)"]).length, 12);

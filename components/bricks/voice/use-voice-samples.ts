@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { getSamples, loadSamples, sampleFor, subscribeSamples } from "./voice-samples-store";
 
-const SERVER = { byKey: new Map<string, string>(), loaded: false };
+const SERVER = { byKey: new Map<string, string>(), stale: new Set<string>(), loaded: false };
 
 /** `(voiceId, style) → url | null` for the agent's language; re-renders on changes. */
 export function useVoiceSample(language: string) {

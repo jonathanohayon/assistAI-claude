@@ -27,6 +27,7 @@ import { inboundCallVoice, type InboundCallConfig } from "@/lib/voice/inbound-ca
 import type { VoiceV2 } from "@/lib/voice/read";
 import { SAMPLE_LANGUAGES, sampleVisible, versionedSampleUrl, type SampleLanguage } from "@/lib/voice/samples";
 import { sampleAllowed } from "@/lib/voice/sample-plans";
+import { sampleRenderModel } from "@/lib/voice/sample-model";
 import { availableSampleKeys } from "@/lib/voice/samples-store";
 import { currentInboundVoice } from "@/lib/voice/store";
 
@@ -133,8 +134,10 @@ export async function voiceChoiceOn(voice: Voice, engine: RealtimeProvider, prim
   const samples = await availableSampleKeys();
   // The table the calls read (stored, else the defaults).
   const table = await choiceEngineDeps.languages();
+  // OpenAI: the table is asked about the samples' render model (the offered latest, read).
+  const renderModel = sampleRenderModel();
   return tenantVoiceChoice(voice, engine, (v) => {
-    if (!sampleAllowed(v.engine, language, table)) return null;
+    if (!sampleAllowed(v.engine, language, table, renderModel)) return null;
     // OpenAI recordings are keyed by voice name, Gemini / Grok ones by our id.
     const key = v.engine === "openai" ? v.name : v.id;
     const k = samples.find((x) => x.voiceId === key && x.style === style && x.language === language);

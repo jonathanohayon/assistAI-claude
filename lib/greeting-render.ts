@@ -30,6 +30,47 @@ export interface RenderOptions {
 }
 
 /**
+ * The token usage a Realtime session reports on `response.done`
+ * (response.usage): totals + the text / audio breakdown when present.
+ * Numbers only: never a prompt, never a header.
+ */
+export interface RenderUsage {
+  totalTokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  input?: { textTokens?: number; audioTokens?: number; cachedTokens?: number };
+  output?: { textTokens?: number; audioTokens?: number };
+}
+
+export interface RenderResult {
+  pcm: Buffer;
+  sampleRate: number;
+  /** response.done's usage; absent when the event carries none. */
+  usage?: RenderUsage;
+}
+
+const num = (x: unknown): number | undefined => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : undefined);
+const compact = <T extends object>(o: T): T | undefined => {
+  const out = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+  return Object.keys(out).length ? out : undefined;
+};
+
+/** The usage of a `response.done` event (numbers only), or undefined. */
+export function usageOfResponseDone(ev: unknown): RenderUsage | undefined {
+  const u = (ev as { response?: { usage?: Record<string, unknown> } } | null)?.response?.usage;
+  if (!u || typeof u !== "object") return undefined;
+  const inD = (u.input_token_details ?? {}) as Record<string, unknown>;
+  const outD = (u.output_token_details ?? {}) as Record<string, unknown>;
+  return compact<RenderUsage>({
+    totalTokens: num(u.total_tokens),
+    inputTokens: num(u.input_tokens),
+    outputTokens: num(u.output_tokens),
+    input: compact({ textTokens: num(inD.text_tokens), audioTokens: num(inD.audio_tokens), cachedTokens: num(inD.cached_tokens) }),
+    output: compact({ textTokens: num(outD.text_tokens), audioTokens: num(outD.audio_tokens) }),
+  });
+}
+
+/**
  * The session.update sent to the Realtime API. Without `tone`/`speed` it is
  * byte-identical to the opener's (tested): the greeting is unaffected.
  */
@@ -52,7 +93,7 @@ export function renderSessionUpdate(opts: RenderOptions): Record<string, unknown
   };
 }
 
-export async function renderOpenerAudio(opts: RenderOptions): Promise<{ pcm: Buffer; sampleRate: number }> {
+export async function renderOpenerAudio(opts: RenderOptions): Promise<RenderResult> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY manquant");
 
@@ -108,10 +149,12 @@ export async function renderOpenerAudio(opts: RenderOptions): Promise<{ pcm: Buf
         chunks.push(Buffer.from(ev.delta, "base64"));
       } else if (ev.type === "response.done") {
         if (!chunks.length) return fail(new Error("aucun audio généré"));
+        const usage = usageOfResponseDone(ev);
         done(() =>
           resolve({
             pcm: normalizeLoudness(Buffer.concat(chunks)),
             sampleRate: SAMPLE_RATE,
+            ...(usage ? { usage } : {}),
           }),
         );
       } else if (ev.type === "error") {

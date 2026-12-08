@@ -540,6 +540,13 @@
       "when": 1796667723067,
       "tag": "0076_calls_is_test",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796744353728,
+      "tag": "0077_voice_samples_render_model",
+      "breakpoints": true
     }
   ]
 }
