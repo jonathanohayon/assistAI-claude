@@ -8,7 +8,9 @@
 #      one alert); the view names the call's model;
 #   2. payload SNAPSHOTS main vs branch (scripts/openai-latest-model-snapshot.ts
 #      on fresh databases seeded with scripts/fixtures/openai-latest-model-seed.sql;
-#      main = a throwaway `git worktree` of origin/main, removed on exit),
+#      "main" = a throwaway `git worktree` of the PINNED pre-change commit
+#      BASE_SHA (the main just before this change landed), removed on exit;
+#      never origin/main: a DB suite must not depend on what main holds today),
 #      signed tokens normalised (scripts/tests/fixtures/openai-latest-model/compare.mjs):
 #      (a) the branch on the REAL catalogue: identical to main when the latest
 #          IS the column default; else only `model` leaves differ, column
@@ -49,7 +51,10 @@ fresh_db dbtest
 "${CLEAN[@]}" OPENAI_LATEST_MODEL_DB_TEST_URL="$BASE/dbtest" npx tsx --import "./$HOOKS" scripts/tests/openai-latest-model-db.test.ts
 
 # ── 2. Payload snapshots, main vs branch ───────────────────────────────────
-MAIN_SHA="$(git rev-parse origin/main)"
+# The baseline is PINNED to the last main before the OpenAI-latest change
+# (#606): comparing with origin/main stopped meaning anything once #606 landed.
+BASE_SHA="4f59e3871e7629840529bc66ed24f864fcde6101"
+MAIN_SHA="$(git rev-parse --verify "${BASE_SHA}^{commit}")"
 git worktree add --detach "$MAIN_WT" "$MAIN_SHA" >/dev/null 2>&1
 ln -s "$PWD/node_modules" "$MAIN_WT/node_modules"
 cp scripts/openai-latest-model-snapshot.ts "$MAIN_WT/scripts/"
