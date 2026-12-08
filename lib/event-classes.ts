@@ -32,13 +32,13 @@ export function familyEvent<F extends EventFamily>(family: F, member: (typeof EV
 export const WORKER_EVENT_UNCLASSIFIED = "worker_event_unclassified";
 
 export const EVENT_CLASSES: Record<string, EventClass> = {
-  admin_alert_sent: "tenant", // web
-  admin_config_updated: "tenant", // web
-  admin_cost_rates_updated: "tenant", // web
-  admin_demo_user_set: "tenant", // web
-  admin_engine_languages_updated: "tenant", // web
-  admin_settings_updated: "tenant", // web
-  admin_subscription_set: "tenant", // web
+  admin_alert_sent: "admin", // web; NEW admin: written on the admin's own row (PM)
+  admin_config_updated: "admin", // web; NEW admin: written on the admin's own row (PM)
+  admin_cost_rates_updated: "admin", // web; NEW admin: written on the admin's own row (PM)
+  admin_demo_user_set: "admin", // web; NEW admin: written on the admin's own row (PM)
+  admin_engine_languages_updated: "admin", // web; NEW admin: written on the admin's own row (PM)
+  admin_settings_updated: "admin", // web; NEW admin: written on the admin's own row (PM)
+  admin_subscription_set: "admin", // web; NEW admin: written on the admin's own row (PM)
   agent_brain_external: "tenant", // web
   agent_brain_refused: "tenant", // web
   agent_brain_updated: "tenant", // web

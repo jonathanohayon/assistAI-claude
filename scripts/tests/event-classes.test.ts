@@ -149,6 +149,24 @@ console.log(`ok: 2. ${WORKER_NAMES.length} worker names classified`);
   console.log("ok: 3. ADMIN_ONLY_EVENTS derived from the table; main's admin-only names kept; #611 names admin");
 }
 
+// ── 3b. The admin_* audit events are admin (PM): a tenant read of each returns nothing ──
+{
+  const ADMIN_AUDIT = ["admin_alert_sent", "admin_config_updated", "admin_cost_rates_updated", "admin_demo_user_set", "admin_engine_languages_updated", "admin_settings_updated", "admin_subscription_set"];
+  assert.deepEqual(Object.keys(EVENT_CLASSES).filter((n) => n.startsWith("admin_")).sort(), ADMIN_AUDIT, "exactly the 7 admin_* names");
+  const ME = "22222222-2222-4222-8222-222222222222";
+  for (const n of ADMIN_AUDIT) {
+    assert.equal(eventClass(n), "admin", `${n}: admin`);
+    const row = { id: n, level: "info", event: n, message: "m", metadata: { by: ME }, userId: ME };
+    assert.deepEqual(eventsForViewer([row], false), [], `${n}: a tenant read of its own row returns nothing`);
+    assert.deepEqual(eventsForViewer([row], true), [row], `${n}: the admin read returns it`);
+  }
+  // VP Q1: the supplier / platform names are admin.
+  for (const n of ["failover_openai_model_fallback", "provider_probe_unreachable", "provider_probe_recovered", "livekit_trunk_remove_failed", "twilio_number_release_failed", "twilio_number_released", "twilio_signature_invalid", "twilio_signature_valid"]) {
+    assert.equal(eventClass(n), "admin", `${n}: admin (VP Q1)`);
+  }
+  console.log("ok: 3b. admin_* audit events and the 8 supplier / platform names are admin");
+}
+
 // ── 4. Intake of an unknown worker name ─────────────────────────────────
 {
   const U = "11111111-1111-4111-8111-111111111111";
