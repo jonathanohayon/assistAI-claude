@@ -18,8 +18,12 @@
 // 3. The leads rows that became "allowed" (account PUT, api-key POST /
 //    DELETE, company-sheet PUT, tools PUT): a leads tenant gets today's
 //    answer (the same as with the guard bypassed) and the write happens.
+// 4. A vox tenant still saves its time zone (PATCH /api/account/time-zone,
+//    what the vox settings page calls instead of account PUT).
 // Test data the suite PROVOKES (declared): every account / config / number is
-// seeded by SQL; section 2 / 3 requests write on purpose (an admin's own
+// seeded by SQL; products/notify and products/trial rows are DELETEd between
+// the guarded and the bypassed run of the same request (a create is not
+// idempotent); section 2 / 3 requests write on purpose (an admin's own
 // campaign or outbound agent, a reception / leads tile, sheet, tools, account
 // and API key rows), each sent twice (guard, then bypass).
 // The session and every external effect are module doubles
@@ -69,6 +73,8 @@ type Case = {
   params?: Record<string, string>;
   /** No ?asUserId (session-only route). */
   ownOnly?: boolean;
+  /** A create that is not idempotent: undone between the guarded and the bypassed run (declared). */
+  reset?: () => Promise<void>;
 };
 
 async function main() {
@@ -139,6 +145,12 @@ async function main() {
     { path: "dashboard/forwarding-test", method: "DELETE", handler: (await mod("dashboard/forwarding-test")).DELETE },
     { path: "dashboard/company-sheet", method: "PUT", handler: (await mod("dashboard/company-sheet")).PUT, body: { companySheet: { identity: { name: "Mock Co" } } } },
     { path: "dashboard/tools", method: "PUT", handler: (await mod("dashboard/tools")).PUT, body: { tools: { booking: { enabled: false } } } },
+    { path: "dashboard/account", method: "PUT", handler: (await mod("dashboard/account")).PUT, body: { developerMode: true } },
+    { path: "dashboard/api-key", method: "POST", handler: (await mod("dashboard/api-key")).POST, ownOnly: true },
+    { path: "dashboard/api-key", method: "DELETE", handler: (await mod("dashboard/api-key")).DELETE, ownOnly: true },
+    { path: "dashboard/products/notify", method: "POST", handler: (await mod("dashboard/products/notify")).POST, body: { product: "sales" }, reset: async () => void (await db.execute(sql`DELETE FROM product_notify_requests`)) },
+    { path: "dashboard/products/trial", method: "POST", handler: (await mod("dashboard/products/trial")).POST, body: { product: "connect" }, reset: async () => void (await db.execute(sql`DELETE FROM account_product_trials`)) },
+    { path: "onboarding/profile", method: "POST", handler: (await mod("onboarding/profile")).POST, body: { displayName: "Mock Name", primaryLanguage: "en" }, ownOnly: true },
     { path: "dashboard/agent-url", method: "POST", handler: (await mod("dashboard/agent-url")).POST, ownOnly: true },
     { path: "dashboard/agent-url", method: "DELETE", handler: (await mod("dashboard/agent-url")).DELETE, ownOnly: true },
     { path: "dashboard/agent-brain", method: "PUT", handler: (await mod("dashboard/agent-brain")).PUT, body: { enabled: false }, ownOnly: true },
@@ -197,6 +209,7 @@ async function main() {
     g.__siteGuardBypass = false;
     const withGuard = await send(c, query);
     assert.ok(!isGuard404(withGuard), `${who}: never the guard's 404`);
+    if (c.reset) await c.reset();
     g.__siteGuardBypass = true;
     const before = await send(c, query);
     g.__siteGuardBypass = false;
@@ -297,6 +310,22 @@ async function main() {
     await c.check();
   }
   console.log("ok: leads keeps account PUT, api-key POST / DELETE, company-sheet PUT, tools PUT (today's answers, written)");
+
+  // ── 4. What the vox site DOES write keeps working ──
+  // The vox settings page changes the time zone through PATCH
+  // /api/account/time-zone (components/vox/time-zone-client.ts:14), never
+  // account PUT (now refused for vox).
+  {
+    const tz = await import("../../app/api/account/time-zone/route");
+    as(VOX);
+    const res = await tz.PATCH(
+      new NextRequest(`${B}/api/account/time-zone`, { method: "PATCH", body: JSON.stringify({ timeZone: "Asia/Jerusalem" }), headers: { "content-type": "application/json" } }),
+    );
+    assert.equal(res.status, 200, "vox tenant: PATCH /api/account/time-zone → 200");
+    assert.deepEqual(await res.json(), { timeZone: "Asia/Jerusalem", effective: "Asia/Jerusalem" });
+    assert.equal((await rows(sql`SELECT time_zone FROM users WHERE id = ${VOX}`))[0].time_zone, "Asia/Jerusalem", "written");
+    console.log("ok: a vox tenant still saves its time zone (PATCH /api/account/time-zone)");
+  }
 
   console.log(`site-routes-pending-db: ${refusals} refusals (nothing done), ${unchanged} unchanged answers`);
   process.exit(0);

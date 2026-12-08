@@ -9,7 +9,7 @@ import { ownerRecapEmailView } from "@/lib/owner-recap-email";
 import { loadOwnerRecapEmail, saveOwnerRecapEmail } from "@/lib/owner-recap-email-store";
 import { loadContactForCode } from "@/lib/contact-code-store";
 import { RECAP_EMAIL_KIND, recapEmailConfirmationView } from "@/lib/recap-email-code/policy";
-import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 // GET /api/dashboard/notifications/email[?asUserId=<uuid>]
 // PUT /api/dashboard/notifications/email[?asUserId=<uuid>]
@@ -62,8 +62,8 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const s = await scope(req);
   if ("response" in s) return s.response;
-  // Site guard (lib/api/site-guard.ts, reception + vox only): any other site's account → 404, before anything else.
-  const siteRefusal = await siteOnlyRefusal(s.userId, ["reception", "vox"]);
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(s.userId);
   if (siteRefusal) return siteRefusal;
   const parsed = await parseJsonBody<Record<string, unknown>>(req);
   if (!parsed.ok) return parsed.response;

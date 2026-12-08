@@ -42,22 +42,29 @@ export const SITE_ROUTES: readonly SiteRoute[] = [
   r("/api/dashboard/call-me", "POST", "refused", "refused"), // outbound SIP call
   r("/api/dashboard/tools/client-agent/test", "POST", "refused", "refused"), // POST to a client URL
 
-  // ── Account actions (site-neutral) ──
+  // ── Account actions ──
+  // VP 2026-12-08: a route no vox screen calls is refused for vox. The vox
+  // site calls set-password (components/vox/settings-client.ts:15) and
+  // delete-account (components/vox/delete-account-client.ts:12); its time
+  // zone is PATCH /api/account/time-zone and its language the locale links.
   // account PUT: the developer-mode switch of /dashboard/settings (page.tsx:119
   // DeveloperModeSwitch → components/bricks/developer-mode-store.ts:34), a page
   // in the leads menu (lib/dashboard-nav.ts:111 LEADS_NAV.shared "settings").
-  r("/api/dashboard/account", "PUT", "allowed", "allowed"),
+  r("/api/dashboard/account", "PUT", "refused", "allowed"),
   r("/api/dashboard/delete-account", "POST", "allowed", "allowed"),
   r("/api/dashboard/set-password", "POST", "allowed", "allowed"),
-  r("/api/onboarding/profile", "POST", "allowed", "allowed"),
+  // onboarding/profile: the reception / leads onboarding (app/[locale]/onboarding).
+  r("/api/onboarding/profile", "POST", "refused", "allowed"),
   // provision: reception buys its number; leads has its short path
   // (lib/onboarding-site.ts); vox takes its number with its first agent.
   r("/api/onboarding/provision", "POST", "refused", "allowed"),
 
-  // ── Payments, plans, products (site-aware grant rules) ──
+  // ── Payments, plans, products (site-aware grant rules; VP 2026-12-08:
+  //    payment and subscription stay open to vox behind their own switches,
+  //    PRODUCT_ORDERS / PLAN_CHECKOUT; the product menu routes are not vox's) ──
   r("/api/dashboard/hyp/create-payment", "POST", "allowed", "allowed"),
-  r("/api/dashboard/products/notify", "POST", "allowed", "allowed"),
-  r("/api/dashboard/products/trial", "POST", "allowed", "allowed"),
+  r("/api/dashboard/products/notify", "POST", "refused", "allowed"),
+  r("/api/dashboard/products/trial", "POST", "refused", "allowed"),
   r("/api/dashboard/subscription/cancel", "POST", "allowed", "allowed"),
   r("/api/dashboard/subscription/resume", "POST", "allowed", "allowed"),
   r("/api/dashboard/subscription/schedule-change", "POST", "allowed", "allowed"),
@@ -69,26 +76,27 @@ export const SITE_ROUTES: readonly SiteRoute[] = [
   r("/api/dashboard/connectors/[id]", "DELETE", "allowed", "refused"),
   r("/api/dashboard/connectors/[id]/test", "POST", "allowed", "refused"),
   r("/api/dashboard/connectors/numbers/claim", "POST", "allowed", "refused"),
+  // ── Reception's settings cards (no vox screen calls them; VP 2026-12-08) ──
   // agent-brain: who answers the account's INBOUND calls
   // (lib/agent/session-config/inbound.ts:8); no dashboard screen calls it.
-  r("/api/dashboard/agent-brain", "PUT", "allowed", "refused"),
+  r("/api/dashboard/agent-brain", "PUT", "refused", "refused"),
   // agent-url: the URL serves the account's inbound persona as a webhook
   // (app/api/v1/agent/[token]); a leads account has no inbound agent (VP,
   // 2026-12-08: refused; its settings card is hidden for leads).
-  r("/api/dashboard/agent-url", "POST", "allowed", "refused"),
-  r("/api/dashboard/agent-url", "DELETE", "allowed", "refused"),
-  // api-key: the v1 API key card on /dashboard/settings (page.tsx:173), every
-  // account; the key reads the account's call transcripts (app/api/v1/transcripts).
-  r("/api/dashboard/api-key", "POST", "allowed", "allowed"),
-  r("/api/dashboard/api-key", "DELETE", "allowed", "allowed"),
+  r("/api/dashboard/agent-url", "POST", "refused", "refused"),
+  r("/api/dashboard/agent-url", "DELETE", "refused", "refused"),
+  // api-key: the v1 API key card on /dashboard/settings (page.tsx:173), a page
+  // in the leads menu; the key reads the account's call transcripts (app/api/v1/transcripts).
+  r("/api/dashboard/api-key", "POST", "refused", "allowed"),
+  r("/api/dashboard/api-key", "DELETE", "refused", "allowed"),
 
   // ── The post-call recap by e-mail: set on the receptionist's config page
-  //    (dashboard/config/owner-email.ts, owner-email-confirm.ts), which is not
-  //    in the leads menu ──
-  r("/api/dashboard/notifications/email", "PUT", "allowed", "refused"),
-  r("/api/dashboard/notifications/email/code", "POST", "allowed", "refused"),
-  r("/api/dashboard/notifications/email/confirm", "POST", "allowed", "refused"),
-  r("/api/dashboard/notifications/email-test", "POST", "allowed", "refused"),
+  //    (dashboard/config/owner-email.ts, owner-email-confirm.ts), which is
+  //    neither in the leads menu nor on the vox site ──
+  r("/api/dashboard/notifications/email", "PUT", "refused", "refused"),
+  r("/api/dashboard/notifications/email/code", "POST", "refused", "refused"),
+  r("/api/dashboard/notifications/email/confirm", "POST", "refused", "refused"),
+  r("/api/dashboard/notifications/email-test", "POST", "refused", "refused"),
 
   // ── Leads' product: campaigns and outbound agents (the campaigns
   //    workspace, dashboard/campaigns/**); vox has no campaigns ──

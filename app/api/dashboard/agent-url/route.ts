@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { verifiedWriteGate } from "@/lib/api/auth-guards";
-import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 import {
   generateAgentToken,
   getAgentTokenStatus,
@@ -40,8 +40,8 @@ export async function POST() {
   // Verified e-mail before any write (lib/api/verified-gate.ts).
   const unverified = await verifiedWriteGate();
   if (unverified) return unverified;
-  // Site guard (lib/api/site-guard.ts, reception + vox only): any other site's account → 404, before anything else.
-  const siteRefusal = await siteOnlyRefusal(session.user.id, ["reception", "vox"]);
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(session.user.id);
   if (siteRefusal) return siteRefusal;
   const { token, createdAt, hint } = await generateAgentToken(session.user.id);
   await logEvent({
@@ -61,8 +61,8 @@ export async function DELETE() {
   // Verified e-mail before any write (lib/api/verified-gate.ts).
   const unverified = await verifiedWriteGate();
   if (unverified) return unverified;
-  // Site guard (lib/api/site-guard.ts, reception + vox only): any other site's account → 404, before anything else.
-  const siteRefusal = await siteOnlyRefusal(session.user.id, ["reception", "vox"]);
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(session.user.id);
   if (siteRefusal) return siteRefusal;
   await revokeAgentToken(session.user.id);
   await logEvent({

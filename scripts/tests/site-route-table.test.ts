@@ -121,6 +121,8 @@ const EFFECTS = [
   "onboardingProvisionFor(",
   "setAgentBrain(",
   "generateAgentToken(",
+  "generateApiKey(",
+  "revokeApiKey(",
   "revokeAgentToken(",
 ];
 const refused = SITE_ROUTES.filter((r) => r.vox === "refused" || r.leads === "refused");

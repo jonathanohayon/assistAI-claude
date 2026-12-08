@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 // ?asUserId=<tenant> for admins (sends to that tenant's own address).
 // Locale: ?locale=fr|he|en, else Accept-Language, else fr.
 export async function POST(req: NextRequest) {
-  // Site guard (lib/api/site-guard.ts, reception + vox only): a leads account
+  // Site guard (lib/api/site-guard.ts, reception-only): a vox / leads account
   // → 404 right after the handler resolves its scope, before anything else
   // (no code, no e-mail sent). Every other answer is the handler's, as before.
-  return handleEmailTest(req, { ...emailTestDeps, siteRefusal: (userId) => siteOnlyRefusal(userId, ["reception", "vox"]) });
+  return handleEmailTest(req, { ...emailTestDeps, siteRefusal: (userId) => siteOnlyRefusal(userId, ["reception"]) });
 }
