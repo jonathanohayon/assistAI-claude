@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/api/auth-guards";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { searchAvailableNumbers } from "@/lib/twilio-numbers";
 
 // GET /api/onboarding/search?country=US&area=212&limit=5
@@ -25,9 +26,8 @@ export async function GET(req: NextRequest) {
     });
     return NextResponse.json({ numbers, countryCode: country });
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "search failed" },
-      { status: 500 },
-    );
+    // Code only on the wire (lib/api/safe-error.ts): the supplier's text and
+    // env names go to the scrubbed log + the admin-only event.
+    return safeErrorResponse({ code: "number_search_failed", route: "onboarding/search", error: e, userId: guard.userId });
   }
 }

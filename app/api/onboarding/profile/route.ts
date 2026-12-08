@@ -3,7 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { verifiedWriteGate } from "@/lib/api/auth-guards";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { db } from "@/lib/db";
+import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
@@ -48,13 +50,9 @@ export async function POST(req: NextRequest) {
       // ENGINE × LANGUAGE (VP rule): a language the account's effective
       // engine can't speak → 409 language_unsupported_by_engine (no engine
       // name: a tenant route), nothing written.
+      // The whole row: the stored contracts are refreshed from it below.
       const [cur] = await db
-        .select({
-          realtimeProvider: agentConfigs.realtimeProvider,
-          model: agentConfigs.model,
-          primaryLanguage: agentConfigs.primaryLanguage,
-          voiceProfile: agentConfigs.voiceProfile,
-        })
+        .select()
         .from(agentConfigs)
         .where(eq(agentConfigs.userId, session.user.id))
         .limit(1);
@@ -62,15 +60,23 @@ export async function POST(req: NextRequest) {
         const refusal = await engineLanguageSaveRefusal(session.user.id, cur, { ...cur, primaryLanguage: body.primaryLanguage }, false);
         if (refusal) return NextResponse.json(refusal.body, { status: refusal.status });
       }
+      // The language is a persona column: persona_config (and voice_config)
+      // are refreshed in the same update (lib/agent-config-contracts.ts). No
+      // row → the update matches nothing, as before.
       await db
         .update(agentConfigs)
-        .set({ primaryLanguage: body.primaryLanguage, updatedAt: new Date() })
+        .set({
+          primaryLanguage: body.primaryLanguage,
+          ...(cur ? inboundContractRefresh(cur, { primaryLanguage: body.primaryLanguage }) : {}),
+          updatedAt: new Date(),
+        })
         .where(eq(agentConfigs.userId, session.user.id));
     }
 
     return NextResponse.json({ ok: true });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "profile update failed";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    // A drizzle "Failed query: <SQL> params: …" never reaches the browser:
+    // code only (lib/api/safe-error.ts), the detail goes to the admin event.
+    return safeErrorResponse({ code: "internal", route: "onboarding/profile", error: e, userId: session.user.id });
   }
 }

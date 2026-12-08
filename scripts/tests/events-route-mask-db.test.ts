@@ -95,6 +95,26 @@ async function main() {
   const rows = (Array.isArray(stored) ? stored : (stored as { rows: unknown[] }).rows) as Array<{ n: number }>;
   assert.equal(rows[0].n, 2, "rows are not rewritten");
 
+  // The website scan's failure events carry a (scrubbed) provider detail that
+  // can name the supplier or an env var: admin-only (lib/engine-visibility.ts).
+  // PLANTED mock details; a tenant's read never returns them, an admin's does.
+  const scanEvents = [
+    ["website_scan_failed", { url: "https://shop.example", code: "internal", detail: "OpenAI scan: status=500 excerpt=mock" }],
+    ["website_scan_agent_failed", { url: "https://shop.example", agent: "hours", detail: "OPENAI_API_KEY manquante pour le scan." }],
+  ] as const;
+  for (const [event, metadata] of scanEvents) {
+    await exec(sql`INSERT INTO events (user_id, level, source, event, message, metadata, created_at)
+                   VALUES (${TENANT}, 'warn', 'web', ${event}, 'Scan site web en échec (mock)',
+                           ${JSON.stringify(metadata)}::jsonb, now())`);
+  }
+  const names = (body: string) => (JSON.parse(body) as { events: Array<{ event: string }> }).events.map((e) => e.event);
+  const tenantBody = await call(TENANT);
+  for (const [event] of scanEvents) assert.ok(!names(tenantBody).includes(event), `tenant: ${event} is hidden`);
+  assert.ok(!/openai/i.test(tenantBody), `tenant: no supplier name in the response: ${tenantBody}`);
+  assert.equal(names(tenantBody).length, 2, "tenant: the other rows are still returned");
+  const adminBody = await call(ADMIN, `?asUserId=${TENANT}`);
+  for (const [event] of scanEvents) assert.ok(names(adminBody).includes(event), `admin ?asUserId: ${event} is shown`);
+
   console.log("events-route-mask-db: OK");
   process.exit(0);
 }

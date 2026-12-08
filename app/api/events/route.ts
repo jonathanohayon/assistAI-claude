@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { alertAdmins } from "@/lib/alerts";
+import { intakeEventName } from "@/lib/event-classes";
 import { EVENT_ALERTS } from "@/lib/monitoring-rules";
 import { logEvent, resolveEventUserId, type LogLevel, type LogSource } from "@/lib/logger";
 import {
@@ -39,13 +40,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Classified at INTAKE (lib/event-classes.ts): a name the table does not
+  // know is stored under the admin-only worker_event_unclassified, the
+  // original name in metadata.originalEvent, so it never reaches a tenant,
+  // even after that name is classified "tenant" later. The alerts below
+  // still read the posted name.
+  const stored = intakeEventName({ event: body.event, metadata: body.metadata });
   await logEvent({
     source: body.source as LogSource,
-    event: body.event,
+    event: stored.event,
     message: body.message,
     level: (body.level as LogLevel) ?? "info",
     userId: body.userId ?? null,
-    metadata: body.metadata,
+    metadata: stored.metadata,
   });
 
   // A realtime provider refused the worker's key (xAI incident 04/12): one

@@ -3,7 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { verifiedWriteGate } from "@/lib/api/auth-guards";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { db } from "@/lib/db";
+import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { sendWelcomeEmail } from "@/lib/email";
 import { logEvent } from "@/lib/logger";
@@ -106,16 +108,17 @@ export async function POST(req: NextRequest) {
       }
       phoneToBuy = available[0].phoneNumber;
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "search failed";
+      // The tenant's event says what failed; the raw detail is admin-only
+      // (lib/api/safe-error.ts), and the wire carries the code only.
       await logEvent({
         source: "web",
         event: "provision_search_failed",
-        message: `Recherche numéro échouée : ${msg.slice(0, 200)}`,
+        message: "Recherche numéro échouée",
         level: "error",
         userId: session.user.id,
-        metadata: { countryCode, areaCode, error: msg },
+        metadata: { countryCode, areaCode },
       });
-      return NextResponse.json({ error: msg }, { status: 500 });
+      return safeErrorResponse({ code: "number_unavailable", route: "onboarding/provision:search", error: e, userId: session.user.id });
     }
   }
 
@@ -139,11 +142,19 @@ export async function POST(req: NextRequest) {
       // Persist primary language preference on the agent config (if one exists).
       // The migrate script creates the row before onboarding, so this is just
       // an UPDATE — silently skipped if no config row yet.
-      if (body.primaryLanguage && ["fr", "he", "en"].includes(body.primaryLanguage)) {
-        await db
-          .update(agentConfigs)
-          .set({ primaryLanguage: body.primaryLanguage, updatedAt: new Date() })
-          .where(eq(agentConfigs.userId, userId));
+      // The language is a persona column: persona_config (and voice_config)
+      // are refreshed in the same update (lib/agent-config-contracts.ts), from
+      // the row read in the same transaction (locked).
+      const primaryLanguage = body.primaryLanguage;
+      if (primaryLanguage && ["fr", "he", "en"].includes(primaryLanguage)) {
+        await db.transaction(async (tx) => {
+          const [cur] = await tx.select().from(agentConfigs).where(eq(agentConfigs.userId, userId)).for("update");
+          if (!cur) return;
+          await tx
+            .update(agentConfigs)
+            .set({ primaryLanguage, ...inboundContractRefresh(cur, { primaryLanguage }), updatedAt: new Date() })
+            .where(eq(agentConfigs.userId, userId));
+        });
       }
 
       // Refresh trial start so onboarding ⇒ first day of trial.
@@ -237,33 +248,30 @@ export async function POST(req: NextRequest) {
   });
 
   if (!provisioned.ok && provisioned.stage === "purchase") {
-    const msg = provisioned.error;
     await logEvent({
       source: "web",
       event: "provision_purchase_failed",
-      message: `Achat numéro échoué : ${msg.slice(0, 200)}`,
+      message: "Achat numéro échoué",
       level: "error",
       userId,
-      metadata: { tenantLine: phoneToBuy, error: msg },
+      metadata: { tenantLine: phoneToBuy },
     });
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return safeErrorResponse({ code: "number_unavailable", route: "onboarding/provision:purchase", error: provisioned.error, userId });
   }
   if (!provisioned.ok) {
     // The number was already released (best effort) by provisionNumber.
-    const msg = provisioned.error;
     await logEvent({
       source: "web",
       event: "provision_rollback",
-      message: `Provision rollback : ${msg.slice(0, 200)}`,
+      message: "Provision rollback",
       level: "error",
       userId,
       metadata: {
         tenantLine: provisioned.purchased.phoneNumber,
         twilioSid: provisioned.purchased.sid,
-        error: msg,
       },
     });
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return safeErrorResponse({ code: "number_unavailable", route: "onboarding/provision:rollback", error: provisioned.error, userId });
   }
 
   const { purchased } = provisioned;

@@ -89,8 +89,9 @@ async function main() {
     assert.match(String(url), /\/models$/);
     return new Response(JSON.stringify({ data: live.map((id) => ({ id, object: "model" })) }), { status: 200 });
   }) as typeof fetch;
-  const { GET } = await import("../../app/api/realtime/catalog/route");
-  const body = (await (await GET()).json()) as Catalog;
+  // The catalogue logic behind the admin-only route (the route = requireAdmin + this call).
+  const { realtimeCatalogResponse } = await import("../../lib/realtime-catalog");
+  const body = (await (await realtimeCatalogResponse()).json()) as Catalog;
   const openai = body.models.filter((m) => m.provider === "openai").map((m) => m.id);
   // What main's route lists from the same response: every id containing "realtime".
   const mainLists = [...new Set(live.filter((id) => /realtime/i.test(id)))];

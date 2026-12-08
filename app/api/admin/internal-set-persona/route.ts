@@ -5,6 +5,7 @@ import { internalSiteParam, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
+import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
 
@@ -108,9 +109,21 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Voice (V5) and persona (P3) contracts, write-alongside: voice_config and
+  // persona_config are refreshed from the merged columns in the same update,
+  // through the dashboard's helper pair (lib/agent-config-contracts.ts).
+  const [current] = await db.select().from(agentConfigs).where(eq(agentConfigs.userId, userId)).limit(1);
+  if (!current) {
+    return NextResponse.json(
+      { error: "agent_config introuvable pour ce user" },
+      { status: 404 },
+    );
+  }
+  const contracts = inboundContractRefresh(current, updates);
+
   const [updated] = await db
     .update(agentConfigs)
-    .set(updates)
+    .set({ ...updates, ...contracts })
     .where(eq(agentConfigs.userId, userId))
     .returning();
 

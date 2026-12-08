@@ -679,9 +679,7 @@
     "pickNumber": "Choisissez un numéro",
     "purchasing": "Provisionnement en cours…",
     "confirmButton": "Confirmer et activer ce numéro",
-    "errSearchFailed": "Recherche échouée",
     "errNoNumbers": "Aucun numéro disponible pour ce pays pour le moment. Réessayez dans quelques minutes ou choisissez un autre pays.",
-    "errProvisionFailed": "Provisioning échoué",
     "doneTitle": "Votre agent est en ligne !",
     "doneDesc": "Appelez ce numéro maintenant pour entendre votre agent en direct.",
     "callButton": "Appeler mon agent",
@@ -1220,6 +1218,18 @@
     "errorGeneric": "Le scan a échoué. Vérifiez l'URL et réessayez.",
     "errorRateLimited": "Trop d'analyses d'affilée. Réessayez dans quelques minutes.",
     "errorScanFailed": "L'analyse n'a pas abouti. Vérifiez l'adresse du site et réessayez.",
+    "errors": {
+      "invalid_url": "Cette adresse n'est pas valide. Saisissez l'adresse de votre site et réessayez.",
+      "not_allowed": "Cette adresse ne peut pas être analysée. Saisissez l'adresse publique de votre site.",
+      "dns_not_found": "Ce site est introuvable. Vérifiez l'orthographe de l'adresse et réessayez.",
+      "unreachable": "Le site ne répond pas. Vérifiez qu'il s'ouvre dans votre navigateur, puis réessayez.",
+      "timeout": "Le site a mis trop de temps à répondre. Réessayez dans quelques minutes.",
+      "blocked_by_site": "Ce site bloque les visites automatiques. Vous pouvez <manual>saisir vos informations à la main</manual>.",
+      "page_not_found": "La page d'accueil de ce site est introuvable. Vérifiez l'adresse et réessayez.",
+      "not_html": "Cette adresse ne mène pas à une page web. Saisissez l'adresse de la page d'accueil de votre site.",
+      "bad_redirect": "Ce site redirige vers une adresse que nous ne pouvons pas suivre. Saisissez l'adresse exacte de votre page d'accueil.",
+      "internal": "Un problème est survenu de notre côté. Réessayez dans quelques minutes."
+    },
     "crawlTitle": "Pages analysées",
     "crawlPending": "Chargement du site…",
     "agentsTitle": "Lecture de votre site",
@@ -1674,7 +1684,6 @@
     "syncing": "Synchronisation…",
     "syncButton": "Synchroniser vers votre tableau Google",
     "confirmCancelAppointment": "Annuler ce rendez-vous ?",
-    "errSaveFallback": "Erreur",
     "noUpcomingAppointments": "Aucun rendez-vous dans les 30 prochains jours.",
     "titlePlaceholder": "Titre",
     "startLabel": "Début",
@@ -3147,5 +3156,22 @@
     "reception": "Réception",
     "vox": "Vox Tamara",
     "leads": "Leads"
+  },
+  "SafeErrors": {
+    "internal": "Un problème est survenu de notre côté. Réessayez dans quelques minutes.",
+    "number_unavailable": "Nous n'avons pas pu réserver ce numéro. Réessayez, ou choisissez-en un autre.",
+    "number_search_failed": "La recherche de numéros n'a pas abouti. Réessayez dans un instant.",
+    "calendar_unavailable": "L'agenda n'a pas répondu. Réessayez dans un instant.",
+    "console_internal": "Erreur interne (détail réservé à l'administration)",
+    "google_connect_failed": "La connexion à Google n'a pas abouti. Réessayez."
+  },
+  "ConsoleEvents": {
+    "manual_sync": "Synchronisation de l'agenda effectuée",
+    "manual_sync_admin": "Synchronisation de l'agenda effectuée par l'administration",
+    "calendar_selected": "Agenda sélectionné : {name}",
+    "calendar_selected_admin": "Agenda sélectionné : {name} par l'administration",
+    "trial_override_granted": "Un nouvel essai a été accordé par l'administration",
+    "calendar_selected_unnamed": "Agenda sélectionné",
+    "calendar_selected_unnamed_admin": "Agenda sélectionné par l'administration"
   }
 }

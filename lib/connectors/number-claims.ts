@@ -38,6 +38,7 @@ import { and, eq, inArray, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { connectorNumberClaims, connectors, events, phoneNumbers, users } from "@/lib/db/schema";
+import { scrubbedEventRow } from "@/lib/event-pii";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 
@@ -326,14 +327,16 @@ export async function recordTrialEndRelease(userId: string, claimId: string): Pr
         .where(and(eq(events.userId, userId), eq(events.event, TRIAL_END_RELEASE_EVENT)))
         .limit(1);
       if (prior) return false;
-      await tx.insert(events).values({
-        level: "info",
-        source: "web",
-        event: TRIAL_END_RELEASE_EVENT,
-        message: "Essai terminé : le numéro de l'agent a été libéré",
-        userId,
-        metadata: { claimId },
-      });
+      await tx.insert(events).values(
+        scrubbedEventRow({
+          level: "info",
+          source: "web",
+          event: TRIAL_END_RELEASE_EVENT,
+          message: "Essai terminé : le numéro de l'agent a été libéré",
+          userId,
+          metadata: { claimId },
+        }),
+      );
       return true;
     });
   } catch {
