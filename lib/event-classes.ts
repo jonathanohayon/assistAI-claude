@@ -73,7 +73,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   call_log_failed: "tenant", // web
   call_me_failed: "tenant", // web
   call_me_started: "tenant", // web
-  call_metrics: "tenant", // worker; W2 kept tenant: the call's tokens / cost the logs view shows (engine fields stripped; "cost kept", engine-visibility.test)
+  call_metrics: "tenant", // worker; W2: durations / response times only, through an allow-list (lib/console-theirs-events.ts CALL_METRICS_TENANT_KEYS); tokens / cost / provider / model dropped (VP)
   call_received: "tenant", // web
   call_refused: "admin", // worker; W2 admin: the worker refused a call on platform config (W1: ours)
   call_skipped_empty: "tenant", // web

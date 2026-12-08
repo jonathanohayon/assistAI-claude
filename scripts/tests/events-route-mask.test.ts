@@ -106,14 +106,17 @@ const NEW_RECEIVED = row(
     assert.equal(calls[0].events.length, 2);
     assert.deepEqual(calls[0].sip, { last4: "0123", to: "+1 555-010-0999" }, `${label}: SIP label`);
   }
-  // Web sessions and usage figures are untouched.
+  // Web sessions are untouched; usage figures (OUR supplier cost) reach the admin only (W2, VP).
   const web = row("call_started", { roomName: "livetest-1", origin: { kind: "web", userId: "u1" } });
   const metrics = row("call_metrics", { usage: { totalTokens: 1200, costUsd: 0.04 } });
+  const [ga] = groupEventsByCall(response([web, metrics], true).events, null);
+  assert.equal(ga.totalTokens, 1200, "admin: tokens");
+  assert.equal(ga.costUsd, 0.04, "admin: cost");
   const [g] = groupEventsByCall(response([web, metrics]).events, null);
   assert.equal(g.origin, "web");
   assert.equal(g.label, "Web LiveTest");
-  assert.equal(g.totalTokens, 1200);
-  assert.equal(g.costUsd, 0.04);
+  assert.equal(g.totalTokens, undefined, "tenant: no tokens");
+  assert.equal(g.costUsd, undefined, "tenant: no cost");
 }
 
 // 4. Every other field unchanged (id, createdAt, event, level, source, userId)

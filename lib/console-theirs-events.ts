@@ -100,6 +100,62 @@ export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
 };
 export const consoleTextFr: ConsoleText = (key, values) => CONSOLE_EVENTS_FR[key].replace("{name}", values?.name ?? "");
 
+/**
+ * call_metrics (W2, VP 09/12): the worker's per-call measures. The tenant
+ * keeps ONLY the durations / response times below; the usage tokens, the USD
+ * cost (OUR supplier cost: tokens × the provider's published rates, worker
+ * src/pricing.ts), the pricing mode, the provider, the model, the engine, the
+ * prompt-cache token counts, the infra topology, the transfer detail and the
+ * numbers are dropped. Keys = worker agent.ts call_metrics (origin/main eb36f05).
+ */
+export const CALL_METRICS_STATS_KEYS = [
+  "ttfaMs", // time to first audio, per response
+  "responseDurationMs", // response durations
+  "serverTranscriptionDelayMs", // transcription delays
+  "serverEouDelayMs", // end-of-utterance delays
+  "serverFirstAudioDelayMs", // response start → first audio
+  "endOfUtteranceDelayMs", // legacy SDK end-of-utterance delays
+  "transcriptionDelayMs", // legacy SDK transcription delays
+  "wallclockTurnLatenciesMs", // turn latencies
+] as const;
+/** { count, mean, p50, p95, max } in ms: count = the number of turns / responses measured. */
+const STATS_FIELDS = ["count", "mean", "p50", "p95", "max"] as const;
+export const CALL_METRICS_SETUP_KEYS = ["connect", "sipWait", "configFetch", "sessionStart", "total"] as const;
+export const CALL_METRICS_RAW_KEYS = ["rawTtftMs", "rawServerEouMs", "rawServerTransMs", "rawServerFirstAudioMs"] as const;
+/** Every metadata key a tenant may receive on call_metrics. */
+export const CALL_METRICS_TENANT_KEYS = [...CALL_METRICS_STATS_KEYS, "greetingMs", "setupMs", ...CALL_METRICS_RAW_KEYS] as const;
+
+const ms = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e8 ? Math.round(v) : undefined);
+const msOrNull = (v: unknown): number | null | undefined => (v === null ? null : ms(v));
+function statsOf(v: unknown): Meta | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const o = v as Meta;
+  const out = defined(Object.fromEntries(STATS_FIELDS.map((k) => [k, k === "count" ? count(o[k]) : msOrNull(o[k])])));
+  return Object.keys(out).length ? out : undefined;
+}
+function callMetricsPick(m: Meta): Meta {
+  const out: Meta = {};
+  for (const k of CALL_METRICS_STATS_KEYS) {
+    const st = statsOf(m[k]);
+    if (st) out[k] = st;
+  }
+  const greeting = ms(m.greetingMs);
+  if (greeting !== undefined) out.greetingMs = greeting;
+  if (m.setupMs && typeof m.setupMs === "object" && !Array.isArray(m.setupMs)) {
+    const s = m.setupMs as Meta;
+    const setup = defined(Object.fromEntries(CALL_METRICS_SETUP_KEYS.map((k) => [k, ms(s[k])])));
+    if (Object.keys(setup).length) out.setupMs = setup;
+  }
+  for (const k of CALL_METRICS_RAW_KEYS) {
+    const a = m[k];
+    if (Array.isArray(a)) out[k] = a.slice(0, 500).map(ms).filter((x): x is number => x !== undefined);
+  }
+  return out;
+}
+const fmtMs = (v: unknown) => (typeof v === "number" ? `${v}ms` : "?");
+const fmtS = (v: unknown) => (typeof v === "number" ? `${(v / 1000).toFixed(2)}s` : "?");
+const statMean = (p: Meta, k: string) => (p[k] as Meta | undefined)?.mean;
+
 /** `{ outcome }` when the row's outcome is the customer's side, else null (the row stays "ours"). */
 const theirsOutcome = (m: Meta): Meta | null =>
   typeof m.outcome === "string" && (GOOGLE_THEIRS_OUTCOMES as readonly string[]).includes(m.outcome) ? { outcome: m.outcome } : null;
@@ -213,6 +269,22 @@ export const THEIRS_EVENTS: Record<string, Spec> = {
   tenant_sync_failed: {
     pick: theirsOutcome,
     message: (p, r) => `Sync${userSuffix(r)} crashed : ${p.outcome}`,
+  },
+  // Durations and response times only (see CALL_METRICS_TENANT_KEYS); the line
+  // is rebuilt from them (the stored one names tokens and the USD cost).
+  call_metrics: {
+    pick: (m) => callMetricsPick(m),
+    message: (p) => {
+      const ttfa = (p.ttfaMs ?? {}) as Meta;
+      const setup = (p.setupMs ?? {}) as Meta;
+      return (
+        `⏱️ TTFA: ${fmtMs(ttfa.mean)} mean · ${fmtMs(ttfa.p95)} p95 (${typeof ttfa.count === "number" ? ttfa.count : 0} resp) · ` +
+        `Greeting: ${fmtS(p.greetingMs)} · Setup: ${fmtMs(setup.total)} · ` +
+        `Trans: ${fmtMs(statMean(p, "serverTranscriptionDelayMs") ?? statMean(p, "transcriptionDelayMs"))} · ` +
+        `EOU: ${fmtMs(statMean(p, "serverEouDelayMs") ?? statMean(p, "endOfUtteranceDelayMs"))} · ` +
+        `FirstAudio: ${fmtMs(statMean(p, "serverFirstAudioDelayMs"))}`
+      );
+    },
   },
   // Warn, stays visible: the customer's endpoint failing (class, HTTP status, time).
   // It carries no agent name today (worker agent.ts:1027-1033), so none is listed.

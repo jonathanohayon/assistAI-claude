@@ -36,14 +36,17 @@ const rows = [
 // admin: everything, untouched
 assert.deepEqual(eventsForViewer(rows, true), rows);
 
-// tenant: supplier events dropped, engine/model/topology stripped, cost kept
+// tenant: supplier events dropped; call_metrics through its allow-list (W2, VP):
+// durations kept, the cost / tokens / pricing / engine / topology dropped (REVERSED:
+// the cost is OUR supplier cost, a tenant never sees it).
 const tenant = eventsForViewer(rows, false);
 assert.deepEqual(tenant.map((r) => r.id), [1, 4]);
 const metrics = tenant.find((r) => r.id === 4)!.metadata as Record<string, unknown>;
 assert.equal("engine" in metrics, false);
 assert.equal("topology" in metrics, false);
-assert.deepEqual(metrics.usage, { costUsd: 0.12, pricing: "per_minute" });
+assert.equal("usage" in metrics, false, "no usage (cost / tokens / pricing) for a tenant");
 assert.deepEqual(metrics.ttfaMs, { mean: 434 });
+assert.doesNotMatch(tenant.find((r) => r.id === 4)!.message ?? "", /\$|token|xai|grok/i, "the rebuilt line names no cost / token / engine");
 // no supplier string anywhere in what a tenant receives
 const json = JSON.stringify(tenant);
 for (const s of ["grok", "xai", "gemini", "openai", "gpt-realtime"]) {
