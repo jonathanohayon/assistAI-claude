@@ -51,6 +51,7 @@ async function main() {
   const { SETTING_KEYS, getSetting, setSetting } = await import("../../lib/settings");
   const { LEDGER_SETTING } = await import("../../lib/alert-ledger");
   const { shouldDeliver } = await import("../../lib/monitoring-rules");
+  const { LEGACY_DEFAULT_OPENAI_MODEL, latestOpenaiModel } = await import("../../lib/openai-latest-model");
   const { buildInboundConfig, LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { handleCampaignConfig } = await import("../../lib/agent/session-config/campaign");
   const { handleOutboundTestConfig } = await import("../../lib/agent/session-config/outbound-test");
@@ -124,7 +125,19 @@ async function main() {
       delete c.voiceProfile.voiceOverrides;
       return c;
     };
-    assert.deepEqual(strip(p), strip(before), "only the engine / voice leaves change");
+    // The fallback is SERVED ON OpenAI with the default model: the model leaves move from today's
+    // value (Grok-served: the legacy column default, byte-identical) to the latest offered (VP 2026-12-08).
+    const pv = p as { model: string; voiceConfig: { advanced: { model: string } } };
+    const bv = before as { model: string; voiceConfig: { advanced: { model: string } } };
+    assert.deepEqual([bv.model, bv.voiceConfig.advanced.model], [LEGACY_DEFAULT_OPENAI_MODEL, LEGACY_DEFAULT_OPENAI_MODEL], "Grok-served today: today's value");
+    assert.deepEqual([pv.model, pv.voiceConfig.advanced.model], [latestOpenaiModel(), latestOpenaiModel()], "OpenAI-served fallback: the latest offered");
+    const withTodayModel = (x: Record<string, unknown>) => {
+      const c = structuredClone(x) as Record<string, unknown> & { voiceConfig: { advanced: Record<string, unknown> } };
+      c.model = LEGACY_DEFAULT_OPENAI_MODEL;
+      c.voiceConfig.advanced.model = LEGACY_DEFAULT_OPENAI_MODEL;
+      return c;
+    };
+    assert.deepEqual(strip(withTodayModel(p)), strip(before), "only the engine / voice leaves change (and the model, above)");
     assert.equal(await inbound(B), todayB, "b (OpenAI, he) speaks: byte-identical");
     assert.equal(await campaign("d1", "e1"), todayCampaign, "sales on OpenAI (fr): byte-identical");
     await new Promise((r) => setTimeout(r, 200));
@@ -279,9 +292,12 @@ async function main() {
 
   // ── 3. wouldFallBack ───────────────────────────────────────────────────
   {
-    // gpt-realtime-2 without Hebrew (per-model entry): b (he, OpenAI default model) falls back.
+    // OpenAI's DEFAULT model without Hebrew (per-model entry): b (he, OpenAI default model) falls back.
+    // OpenAI's default = the latest offered (VP 2026-12-08; was gpt-realtime-2): the table keys it.
     await clearSettings();
-    await setTable({ openai: { "*": ["fr", "en", "he"], "gpt-realtime-2": ["fr", "en"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } });
+    const latest = latestOpenaiModel();
+    const table3 = { openai: { "*": ["fr", "en", "he"], [latest]: ["fr", "en"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } };
+    await setTable(table3);
     const cat = async (method: "GET" | "PUT", body?: unknown) => {
       g.__campgateSession = { user: { id: ADMIN } };
       const res = method === "GET" ? await catalogueRoute.GET() : await catalogueRoute.PUT(new NextRequest("http://localhost/api/admin/product-catalogue", { method, body: JSON.stringify(body), headers: { "content-type": "application/json" } }));
@@ -293,7 +309,9 @@ async function main() {
     // b and the admin account (he, default model) fall back; a (Grok fr) and c (en) don't.
     assert.equal(g0.body.wouldFallBack, 2, "GET: the accounts falling back with the stored overrides");
     // An override that speaks he on reception_multi (every seed account's product) → b no longer falls back.
-    const p1 = await cat("PUT", { catalogue: { reception_multi: { engineOverride: { engine: "openai", model: "gpt-realtime-2.1" } } } });
+    // An explicit OpenAI model OTHER than the default (mini, under "*": speaks he). Was 2.1: 2.1 is now the
+    // latest offered, i.e. the default model this table makes mute in Hebrew.
+    const p1 = await cat("PUT", { catalogue: { reception_multi: { engineOverride: { engine: "openai", model: "gpt-realtime-mini" } } } });
     assert.equal(p1.status, 200, "a default engine change is NOT refused");
     assert.equal(p1.body.wouldFallBack, 0, "PUT: computed with the NEW override (b and the admin account, both reception_multi, now covered)");
     const p2 = await cat("PUT", { catalogue: { reception_multi: { engineOverride: null } } });
@@ -301,18 +319,18 @@ async function main() {
     const p3 = await cat("PUT", { catalogue: {} });
     assert.equal(p3.body.wouldFallBack, undefined, "a body without engineOverride: no new key");
     assert.equal(await getSetting(LEDGER_SETTING), ledger, "computed: no alert");
-    assert.equal(await getSetting(LANG_KEY), JSON.stringify({ openai: { "*": ["fr", "en", "he"], "gpt-realtime-2": ["fr", "en"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } }), "the table untouched");
+    assert.equal(await getSetting(LANG_KEY), JSON.stringify(table3), "the table untouched");
     // 4. The banner: b's reception row shows the fallback (none here: no engine speaks he) with ignored.reason "language".
     g.__campgateSession = { user: { id: ADMIN } };
     const bRes = await engineRoute.GET(new Request(`http://localhost/api/admin/users/${B}/engine`), { params: Promise.resolve({ userId: B }) });
     const bRow = (await bRes.json()).products[0];
-    assert.deepEqual(bRow.ignored, { reason: "language", wanted: { source: "default", engine: "openai", model: "gpt-realtime-2" } });
+    assert.deepEqual(bRow.ignored, { reason: "language", wanted: { source: "default", engine: "openai", model: latest } });
     assert.equal(bRow.languageFallback, "none", "no engine of the order speaks he: today's kept");
     // Grok without French: a's banner shows OpenAI, the call's engine.
     await setTable({ openai: { "*": ["fr", "en", "he"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["en"] } });
     const aRes = await engineRoute.GET(new Request(`http://localhost/api/admin/users/${A}/engine`), { params: Promise.resolve({ userId: A }) });
     const aRow = (await aRes.json()).products[0];
-    assert.deepEqual(aRow.resolved, { engine: "openai", model: "gpt-realtime-2", source: "client" });
+    assert.deepEqual(aRow.resolved, { engine: "openai", model: latest, source: "client" }, "the OpenAI-served fallback: the latest offered");
     assert.deepEqual(aRow.ignored, { reason: "language", wanted: { source: "client", engine: "xai", model: "grok-voice-3.0" } });
     assert.equal(aRow.languageFallback, "applied");
   }

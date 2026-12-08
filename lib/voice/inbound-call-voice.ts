@@ -22,7 +22,11 @@
 //      connector agent's stored language, else the account's) → the first engine of
 //      the fixed order that does, the voice following it via
 //      inboundFallbackRemap (receptionist: the equivalence table; connector:
-//      #483's mapping onto the FALLBACK engine).
+//      #483's mapping onto the FALLBACK engine);
+//   4. (inside step 3's languageGuardedVoice, path "inbound": servedOn) the
+//      model by the SERVED engine: on OpenAI, the default model → the
+//      supplier's latest offered one; Gemini / Grok or an explicit model →
+//      untouched (lib/openai-latest-model.ts).
 
 import type { EngineForCall } from "@/lib/engine-override";
 import type { EngineLanguages } from "@/lib/engine-languages";
@@ -39,13 +43,29 @@ import { voiceOnEngine } from "@/lib/voice/override-voice";
 import type { VoiceV2 } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
+import { LEGACY_DEFAULT_OPENAI_MODEL, servedOpenaiModel } from "@/lib/openai-latest-model";
 
 /** The account's columns an inbound call's voice is built from. */
 export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string | null; userId?: string };
 
-/** The OpenAI model of an inbound call (the account's model column, else OpenAI's default). */
+/**
+ * Today's model value of the account (the column, else the column default):
+ * what the voice is built with before the served engine is known (steps 1-3).
+ * A call served on Gemini / Grok keeps it (today's bytes); step 4 resolves it
+ * on OpenAI.
+ */
+export function inboundTodayModel(config: Pick<InboundCallConfig, "model">): string {
+  return config.model || LEGACY_DEFAULT_OPENAI_MODEL;
+}
+
+/**
+ * The OpenAI model an inbound call is served ON OpenAI: the account's
+ * explicit model, else (empty / the column default) the supplier's latest
+ * offered model (lib/openai-latest-model.ts; fail-open to today's model).
+ * The language fallback's first OpenAI candidate.
+ */
 export function inboundOpenaiModel(config: Pick<InboundCallConfig, "model">): string {
-  return config.model || "gpt-realtime-2";
+  return servedOpenaiModel(config.model);
 }
 
 /**
@@ -63,8 +83,8 @@ export function inboundCallLanguage(config: Pick<InboundCallConfig, "primaryLang
 /** Step 1: today's voice. `connectorVoice` = the routed connector's STORED voice (null = none / not a connector). */
 export function inboundTodayVoice(config: InboundCallConfig, connectorVoice: Voice | null): Voice {
   return connectorVoice
-    ? servedConnectorVoice(connectorVoice, inboundOpenaiModel(config), effectiveRealtimeProvider(config.realtimeProvider))
-    : servedInboundVoice(config, inboundOpenaiModel(config));
+    ? servedConnectorVoice(connectorVoice, inboundTodayModel(config), effectiveRealtimeProvider(config.realtimeProvider))
+    : servedInboundVoice(config, inboundTodayModel(config));
 }
 
 /** Step 2: the engine override, when it applies (otherwise today's voice untouched). */
@@ -74,7 +94,7 @@ export function inboundDecidedVoice(today: Voice, decision: Pick<EngineForCall, 
 
 /** Step 3's voice on the fallback engine. */
 export function inboundFallbackRemap(config: InboundCallConfig, connectorVoice: Voice | null, decided: Voice): (fb: LanguageFallbackTarget) => Voice {
-  return (fb) => (connectorVoice ? connectorVoiceOnFallback(connectorVoice, fb, inboundOpenaiModel(config)) : receptionistVoiceOnFallback(decided, fb));
+  return (fb) => (connectorVoice ? connectorVoiceOnFallback(connectorVoice, fb, inboundTodayModel(config)) : receptionistVoiceOnFallback(decided, fb));
 }
 
 export type InboundCallVoiceInput = {
@@ -89,7 +109,7 @@ export type InboundCallVoiceInput = {
   languages: EngineLanguages;
 };
 
-/** The composition: the voice the call is served (steps 1-3), and the language guard's verdict. */
+/** The composition: the voice the call is served (steps 1-4), and the language guard's verdict. */
 export function inboundCallVoice(input: InboundCallVoiceInput): GuardedVoice {
   // M3 decision 5 (VOX_ENGINE_CHOICE on): an agent's explicit engine beats the product override (the call path's own function).
   const decision = input.config.userId ? agentChoiceDecision(input.decision, input.connectorVoice, input.config.userId) : input.decision;

@@ -205,7 +205,9 @@ async function main() {
   await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-2.1" } } } });
   {
     const b = (await banner(ADMIN, B)).body.products[0];
-    assert.deepEqual(b.resolved, { engine: "openai", model: "gpt-realtime-2", source: "default" });
+    // b (OpenAI, column default, he) keeps OpenAI: SERVED on OpenAI with the default model → the latest
+    // offered (VP 2026-12-08, lib/openai-latest-model.ts; was the legacy gpt-realtime-2).
+    assert.deepEqual(b.resolved, { engine: "openai", model: (await import("../../lib/openai-latest-model")).latestOpenaiModel(), source: "default" });
     assert.deepEqual(b.ignored, { reason: "language", wanted: { source: "product", engine: "xai", model: null } });
     assert.equal(b.language, "he");
     const c = (await banner(ADMIN, C)).body.products[0];

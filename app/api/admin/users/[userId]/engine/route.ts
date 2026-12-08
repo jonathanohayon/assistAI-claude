@@ -7,6 +7,7 @@ import { agentConfigs, outboundAgents, users } from "@/lib/db/schema";
 import { decideInboundEngine, decideSalesEngine, getClientSalesOverride, NO_ENGINE_ALERT } from "@/lib/engine-override-load";
 import { parseEngineOverride, salesOverrideWrite, type EngineForCall } from "@/lib/engine-override";
 import { languageGuard } from "@/lib/engine-language-guard";
+import { fallbackOpenaiDefault } from "@/lib/engine-language-voice";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { honouredOptions } from "@/lib/engine-resolve";
 import { perMinuteUsdFor } from "@/lib/finance/rates";
@@ -14,6 +15,7 @@ import { getCostRates } from "@/lib/finance/rates-storage";
 import { accountProducts } from "@/lib/products";
 import { entryOf, type Product, type ProductEntry } from "@/lib/product-values";
 import { outboundModel } from "@/lib/voice/serve";
+import { LEGACY_DEFAULT_OPENAI_MODEL, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
 
 // GET /api/admin/users/[userId]/engine — ADMIN ONLY. The engine each of the
 // account's products runs on, for the tenant banner, plus the account's own
@@ -62,9 +64,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
   // doesn't speak the language → the fallback engine is shown, with
   // `ignored.reason: "language"` (noLanguageFallback: no engine speaks it).
   const row = (language: string, d: EngineForCall, product: Product, openaiModel: string): Row => {
-    const g = languageGuard({ engine: d.engine, model: d.model, openaiModel, language, languages, honoured: honouredOptions(product) });
+    // The model by the SERVED engine: on OpenAI the default marker is the latest offered (as the
+    // inbound call). Sales: today's values (sales is not in this change, as the call path).
+    const sales = product === "sales";
+    const dModel = sales ? d.model : servedModelOn(d.engine, d.model);
+    const g = languageGuard({ engine: d.engine, model: dModel, openaiModel, openaiDefaultModel: fallbackOpenaiDefault(sales ? "campaign" : "inbound"), language, languages, honoured: honouredOptions(product) });
     const engine = g.kind === "fallback" ? g.engine : d.engine;
-    const model = g.kind === "fallback" ? g.model : d.model;
+    const model = g.kind === "fallback" ? g.model : dModel;
     return {
       language,
       resolved: { engine, model, source: d.source },
@@ -89,9 +95,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ userId:
         .from(agentConfigs)
         .where(eq(agentConfigs.userId, userId))
         .limit(1);
-      const config = cfg ?? { realtimeProvider: null, model: "gpt-realtime-2", primaryLanguage: "fr" };
+      // No row: the column default (served as OpenAI's default = the latest offered).
+      const config = cfg ?? { realtimeProvider: null, model: LEGACY_DEFAULT_OPENAI_MODEL, primaryLanguage: "fr" };
       const { decision } = await decideInboundEngine(userId, config, NO_ENGINE_ALERT);
-      out.push({ entry, product, ...row(config.primaryLanguage || "fr", decision, product, config.model || "gpt-realtime-2") });
+      out.push({ entry, product, ...row(config.primaryLanguage || "fr", decision, product, servedOpenaiModel(config.model)) });
     } else if (product === "sales") {
       // The call path uses each agent's language (fallback "fr", as campaign.ts).
       const agents = await db.select({ language: outboundAgents.language }).from(outboundAgents).where(eq(outboundAgents.userId, userId));

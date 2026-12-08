@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 
 import { MODEL_DISPLAY, modelDisplay, OFFERED_MODELS, offeredModels } from "tamara-voice/catalogue";
 
+import { defaultOpenaiModel } from "@/lib/openai-latest-model";
 import { ADMIN_ENGINE_OPTIONS, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
 
 /** An offered (engine, model) pair. */
@@ -45,13 +46,19 @@ export function offeredEnginePairs(): EnginePair[] {
  * The pairs an ADMIN may pin (lib/realtime-provider.ts ADMIN_ENGINE_OPTIONS,
  * the admin engine picker's entries; Gemini / Grok = the worker's model), in
  * that order. Those not offered are listed with `adminOnly: true` (the FE
- * words the suffix « (réglage administrateur) »).
+ * words the suffix « (réglage administrateur) »). OpenAI's default option
+ * (model null) is the model the call sends: the latest offered
+ * (lib/openai-latest-model.ts), never the legacy id; a pair equal to an
+ * earlier one (the default = a pinned 2.1 when 2.1 is the latest) is listed once.
  */
 export function adminEnginePairs(): EnginePair[] {
-  return ADMIN_ENGINE_OPTIONS.map((o) => {
+  const out: EnginePair[] = [];
+  for (const o of ADMIN_ENGINE_OPTIONS) {
     const engine = o.realtimeProvider ?? "openai";
-    return { engine, model: o.model ?? REALTIME_PROVIDER_MODEL[engine] };
-  });
+    const model = o.model ?? (engine === "openai" ? defaultOpenaiModel() : REALTIME_PROVIDER_MODEL[engine]);
+    if (!out.some((p) => p.engine === engine && p.model === model)) out.push({ engine, model });
+  }
+  return out;
 }
 
 /** Is this pair one of OFFERED_MODELS (what a tenant may pick)? */

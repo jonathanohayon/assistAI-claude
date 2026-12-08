@@ -19,7 +19,7 @@
 import type { CallPath } from "@/lib/engine-override";
 import type { DecideDeps, EngineAlert } from "@/lib/engine-override-load";
 import type { LanguageGuard } from "@/lib/engine-language-guard";
-import { languageGuardedVoice } from "@/lib/engine-language-voice";
+import { languageGuardedVoice, servedOn } from "@/lib/engine-language-voice";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import type { Voice } from "@/lib/voice/contract";
 import type { LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
@@ -150,6 +150,7 @@ export async function guardCallLanguageSafely(input: CallLanguageGuardInput): Pr
     } catch (alertErr) {
       console.warn(`[engine-language] guard-failed alert failed (${errorClass(alertErr)})`);
     }
-    return { voice: input.voice, guard: { kind: "failed" } };
+    // Today's engine; its model by the SERVED engine as on every inbound call (servedOn never throws).
+    return { voice: servedOn(input.path, input.voice), guard: { kind: "failed" } };
   }
 }

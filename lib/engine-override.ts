@@ -43,6 +43,7 @@ import {
 import { perMinuteUsdFor, type CostRates } from "./finance/rates";
 import { PRODUCTS, type Product } from "./product-values";
 import { REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "./realtime-provider";
+import { defaultOpenaiModel, isDefaultOpenaiModel } from "./openai-latest-model";
 
 // ── Shape + validation ─────────────────────────────────────────────────────
 
@@ -154,7 +155,7 @@ function runningModel(engine: RealtimeProvider, model: string): string {
 
 export function engineForCall(input: EngineForCallInput): EngineForCall {
   const { path, product, client, overrides, language, languages, today } = input;
-  const todaySource: EngineSourceForCall = path === "inbound" && clientSettingSet(client) ? "client" : "default";
+  const todaySource: EngineSourceForCall = path === "inbound" && clientSettingSet(client, isDefaultOpenaiModel) ? "client" : "default";
   const todayResult = (ignored?: IgnoredChoice): EngineForCall => ({
     apply: false,
     engine: today.engine,
@@ -187,6 +188,8 @@ export function engineForCall(input: EngineForCallInput): EngineForCall {
       language,
       languages,
       honoured: honouredOptions(product),
+      openaiDefaultModel: defaultOpenaiModel(),
+      isDefaultOpenaiModel,
     });
     if (r.source !== "product") {
       if (!ignored && r.ignored) ignored = { ...r.ignored, wanted: { ...r.ignored.wanted, source: c.source } };
@@ -239,8 +242,13 @@ export type EngineOptionCoverage = {
   languages: string[];
 };
 
-/** Known OpenAI model ids worth offering (the admin picker's), plus the table's own model keys. */
-const OPENAI_OPTION_MODELS = ["gpt-realtime-2", "gpt-realtime-2.1"];
+/**
+ * Known OpenAI model ids worth offering as an explicit pin (the admin
+ * picker's), plus the table's own model keys. OpenAI's default is the
+ * `model: null` option (the latest offered model); the column default marker
+ * (gpt-realtime-2) is never offered as a pin (VP 2026-12-08).
+ */
+const OPENAI_OPTION_MODELS = ["gpt-realtime-2.1"];
 
 /**
  * Per product, every option the admin form can offer (engine × model), with
@@ -253,7 +261,7 @@ export function engineOptionCoverage(product: Product, languages: EngineLanguage
   for (const engine of REALTIME_PROVIDERS) {
     const tableModels = Object.keys(languages[engine] ?? {}).filter((k) => k !== ANY_MODEL);
     const own = engine === "openai" ? OPENAI_OPTION_MODELS : [REALTIME_PROVIDER_MODEL[engine]];
-    const models = [...new Set([...own, ...tableModels])];
+    const models = [...new Set([...own, ...tableModels])].filter((m) => engine !== "openai" || !isDefaultOpenaiModel(m));
     out.push({ engine, model: null, honoured: isHonoured(h, engine, null), languages: [...engineLanguagesFor(engine, null, languages)] });
     for (const model of models) {
       out.push({ engine, model, honoured: isHonoured(h, engine, model), languages: [...engineLanguagesFor(engine, model, languages)] });
@@ -272,21 +280,25 @@ export type EngineOptionWithCost = EngineOptionCoverage & {
  * The per-minute cost of an option, computed exactly as the tenant engine
  * banner does (GET /api/admin/users/[userId]/engine): perMinuteUsdFor over the
  * stored rates, on the model the call would really run on (engineForCall's
- * `model`): OpenAI = the forced model, else the engine default
- * (REALTIME_PROVIDER_MODEL.openai); Gemini / Grok = the worker's env model.
+ * `model`): OpenAI = the forced model, else OpenAI's default
+ * (`openaiDefaultModel`, default: the latest offered model,
+ * lib/openai-latest-model.ts); Gemini / Grok = the worker's env model.
  */
 export function engineOptionCostPerMinUsd(
   rates: Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">,
   engine: RealtimeProvider,
   model: string | null,
+  openaiDefaultModel: string = defaultOpenaiModel(),
 ): number | null {
-  return perMinuteUsdFor(rates, engine, runningModel(engine, model ?? REALTIME_PROVIDER_MODEL[engine]));
+  const fallback = engine === "openai" ? openaiDefaultModel : REALTIME_PROVIDER_MODEL[engine];
+  return perMinuteUsdFor(rates, engine, runningModel(engine, model ?? fallback));
 }
 
 /** Additive: every option keeps its fields and values, plus costPerMinUsd. */
 export function withOptionCosts(
   options: EngineOptionCoverage[],
   rates: Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">,
+  openaiDefaultModel?: string,
 ): EngineOptionWithCost[] {
-  return options.map((o) => ({ ...o, costPerMinUsd: engineOptionCostPerMinUsd(rates, o.engine, o.model) }));
+  return options.map((o) => ({ ...o, costPerMinUsd: engineOptionCostPerMinUsd(rates, o.engine, o.model, openaiDefaultModel) }));
 }

@@ -39,15 +39,20 @@ import { loadPinnedConnectorEngines, type PinnedConnectorEngine } from "@/lib/co
 import { runningModelOf, speaksOn } from "@/lib/engine-language-guard";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { decideInboundEngine, NO_ENGINE_ALERT, type DecideDeps } from "@/lib/engine-override-load";
-import { effectiveRealtimeProvider, REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "@/lib/realtime-provider";
+import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
+import { isDefaultOpenaiModel, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
 import type { Voice } from "@/lib/voice/contract";
 
 /** The save check's reads: the engine decision's, plus the account's pinned connectors (tests inject them). */
 export type LanguageSaveDeps = DecideDeps & { pinnedConnectors?: (userId: string) => Promise<PinnedConnectorEngine[]> };
 
-/** The model a pinned connector engine runs on: OpenAI = its own model, else the account's; Gemini / Grok = the worker's env model. */
+/**
+ * The model a pinned connector engine runs on: OpenAI = its own explicit
+ * model, else the account's served one (the default = the latest offered);
+ * Gemini / Grok = the worker's env model.
+ */
 const pinnedModel = (engine: RealtimeProvider, model: string | null, accountModel: string | null | undefined) =>
-  runningModelOf(engine, (model ?? "").trim() || (accountModel ?? "").trim() || REALTIME_PROVIDER_MODEL.openai);
+  runningModelOf(engine, isDefaultOpenaiModel(model) ? servedOpenaiModel(accountModel) : (model as string).trim());
 
 /** The account columns the check compares, before and after the save. */
 export type LanguageSaveState = {
@@ -123,9 +128,11 @@ export async function engineLanguageSaveRefusal(
     deps,
   );
   const languages = await (deps.languages ?? (() => getEngineLanguages()))();
-  if (!speaksOn(decision.engine, decision.model, language, languages)) {
+  // The model by the SERVED engine (as the call): on OpenAI the default marker is the latest offered.
+  const decidedModel = servedModelOn(decision.engine, decision.model);
+  if (!speaksOn(decision.engine, decidedModel, language, languages)) {
     if (engineChanged) {
-      return { status: 409, body: { error: "engine_language_unsupported", language, engine: decision.engine, model: decision.model } };
+      return { status: 409, body: { error: "engine_language_unsupported", language, engine: decision.engine, model: decidedModel } };
     }
     return { status: 409, body: { error: "language_unsupported_by_engine", language, ...(isAdmin ? { engine: decision.engine } : {}) } };
   }

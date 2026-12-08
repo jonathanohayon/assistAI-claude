@@ -21,6 +21,7 @@ import { mergeVoice, STYLE_SELECTOR_TENANT_VISIBLE, type Voice } from "@/lib/voi
 import { isStoredV2, readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
 import { toEngineSettings } from "@/lib/voice/engine";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
+import { isDefaultOpenaiModel } from "@/lib/openai-latest-model";
 import type { VoiceProfile } from "@/lib/voice-profile";
 import { clamp10, uiFromSpeed, type AgentPersonality } from "@/lib/voice-tuning";
 
@@ -184,7 +185,11 @@ export type VoiceForTenant = Omit<Voice, "engine" | "advanced"> & {
 };
 
 export function voiceForViewer(v: Voice, isAdmin: boolean): Voice | VoiceForTenant {
-  if (isAdmin) return v;
+  // An admin sees OpenAI's default as null (tamara-voice isDefaultOpenaiModel:
+  // the legacy column default is "the default", served as the latest offered
+  // model): the admin picker shows "OpenAI (latest model, default)", never a
+  // model id that would silently run another one.
+  if (isAdmin) return v.advanced.model !== null && isDefaultOpenaiModel(v.advanced.model) ? { ...v, advanced: { ...v.advanced, model: null } } : v;
   const { engine: _e, advanced, ...rest } = v;
   void _e;
   const {

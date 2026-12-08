@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { PROVIDERS, REALTIME_MODELS as FALLBACK_MODELS } from "@/lib/realtime";
+import { isDefaultOpenaiModel } from "@/lib/openai-latest-model";
 
 // Returns the list of realtime models + voices the dashboard pickers should
 // show. Models are fetched LIVE from OpenAI's /v1/models endpoint and
@@ -89,13 +90,18 @@ export async function GET() {
   const startedAt = Date.now();
   const liveOpenAi = await fetchOpenAIRealtimeModels();
 
-  const openaiModels: CatalogModel[] = liveOpenAi
-    ? liveOpenAi.map((id) => ({ id, provider: "openai" as const, live: true }))
-    : FALLBACK_MODELS.filter((m) => m.provider === "openai").map((m) => ({
-        id: m.id,
-        provider: "openai" as const,
-        live: false,
-      }));
+  // The legacy default id (tamara-voice isDefaultOpenaiModel) is never a pick
+  // in the admin model select: "none" = OpenAI's default, the latest offered
+  // model; a pick of that id would silently run another model (VP 2026-12-08).
+  const openaiModels: CatalogModel[] = (
+    liveOpenAi
+      ? liveOpenAi.map((id) => ({ id, provider: "openai" as const, live: true }))
+      : FALLBACK_MODELS.filter((m) => m.provider === "openai").map((m) => ({
+          id: m.id,
+          provider: "openai" as const,
+          live: false,
+        }))
+  ).filter((m) => !isDefaultOpenaiModel(m.id));
 
   // xAI : pas d'endpoint public pour lister les modèles realtime — fallback only.
   const xaiModels: CatalogModel[] = FALLBACK_MODELS.filter(

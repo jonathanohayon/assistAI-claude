@@ -12,12 +12,14 @@
 import { db } from "@/lib/db";
 import { agentConfigs, outboundAgents } from "@/lib/db/schema";
 import { languageGuard } from "@/lib/engine-language-guard";
+import { fallbackOpenaiDefault } from "@/lib/engine-language-voice";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import type { EngineOverrides } from "@/lib/engine-override";
 import { decideInboundEngine, decideSalesEngine, NO_ENGINE_ALERT, type DecideDeps } from "@/lib/engine-override-load";
 import { honouredOptions } from "@/lib/engine-resolve";
 import { outboundModel } from "@/lib/voice/serve";
+import { defaultOpenaiModel, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
 
 export type FallbackAccount = {
   userId: string;
@@ -56,8 +58,9 @@ export async function accountWouldFallBack(
     const { decision } = await decideInboundEngine(acc.userId, acc.config, NO_ENGINE_ALERT, d);
     const g = languageGuard({
       engine: decision.engine,
-      model: decision.model,
-      openaiModel: acc.config.model || "gpt-realtime-2",
+      model: servedModelOn(decision.engine, decision.model),
+      openaiModel: servedOpenaiModel(acc.config.model),
+      openaiDefaultModel: defaultOpenaiModel(),
       language,
       languages,
       honoured: honouredOptions("reception"),
@@ -67,7 +70,7 @@ export async function accountWouldFallBack(
   const today = { engine: "openai" as const, model: outboundModel() };
   for (const language of acc.agentLanguages) {
     const { decision } = await decideSalesEngine("campaign", acc.userId, language, today, NO_ENGINE_ALERT, d);
-    const g = languageGuard({ engine: decision.engine, model: decision.model, openaiModel: today.model, language, languages, honoured: honouredOptions("sales") });
+    const g = languageGuard({ engine: decision.engine, model: decision.model, openaiModel: today.model, openaiDefaultModel: fallbackOpenaiDefault("campaign"), language, languages, honoured: honouredOptions("sales") });
     if (g.kind !== "speaks") return true;
   }
   return false;

@@ -124,8 +124,12 @@ async function main() {
   const { adminEnginePairs, isOfferedPair } = await import("../../lib/voice/engine-choice");
   // Model ids are READ from the catalogue / the code, never typed (v0.4.4 moved the offered OpenAI model).
   const OAI = offeredModels("openai")[0];
-  /** The account's default OpenAI model ("auto" on an OpenAI account; the Hebrew fallback's model). */
-  const ACCT = REALTIME_PROVIDER_MODEL.openai;
+  /**
+   * The model an OpenAI-SERVED default call sends ("auto" on an OpenAI account with the column
+   * default; the Hebrew fallback's model): the latest offered (VP 2026-12-08, lib/openai-latest-model.ts;
+   * was REALTIME_PROVIDER_MODEL.openai = the legacy gpt-realtime-2).
+   */
+  const ACCT = (await import("../../lib/openai-latest-model")).latestOpenaiModel();
   const shown = (m: string) => ({ supplier: MODEL_DISPLAY[m].supplier, name: MODEL_DISPLAY[m].name, version: MODEL_DISPLAY[m].version, known: true, raw: m });
   const { applyTenantVoiceEdit, parseVoiceV2, DEFAULT_VOICE_V2 } = await import("tamara-voice");
   const { ENGINE_DISPLAY_COMPONENT, payloadHits } = await import("../tenant-bundle-match.mjs");
@@ -521,8 +525,12 @@ async function main() {
     assert.equal((await patch(O, K.o2, { profile: { style: { speed: 3 } }, engineTag: tv.engineTag, ifMatch: tv.ifMatch })).status, 200);
     assert.equal((await stored(K.o2))!.engine, "auto");
     let av = await aGet();
-    // The admin-only OpenAI pair (an admin picker model not offered) and Gemini.
-    const PIN = adminEnginePairs().find((p) => p.engine === "openai" && !isOfferedPair(p))!.model;
+    // The admin-only OpenAI pair (an admin picker model not offered) and Gemini. Since VP 2026-12-08
+    // (gpt-realtime-2 left the admin pickers; OpenAI's default = the latest offered) the admin picker
+    // has NO non-offered OpenAI model: the stored non-offered OpenAI pin (the v0.4.4 trap) is then
+    // PROVOKED by SQL below (an agent stored on gpt-realtime-mini, as the admin raw model select can).
+    const adminOpenaiPin = adminEnginePairs().find((p) => p.engine === "openai" && !isOfferedPair(p));
+    const PIN = adminOpenaiPin?.model ?? "gpt-realtime-mini";
     const K21 = optionKeyFor("openai", PIN);
     const KGEM = optionKeyFor("gemini", REALTIME_PROVIDER_MODEL.gemini);
     const expected = [
@@ -530,11 +538,21 @@ async function main() {
       ...adminEnginePairs().filter((p) => !isOfferedPair(p)).map((p) => [optionKeyFor(p.engine, p.model), true]),
     ];
     assert.deepEqual(av.engineChoice!.options.map((o) => [o.key, (o as { adminOnly?: boolean }).adminOnly ?? false]), expected, "admin: the offered pairs + the admin picker's, adminOnly");
-    assert.ok(expected.some(([k]) => k === K21) && expected.some(([k]) => k === KGEM));
+    assert.ok(expected.some(([k]) => k === KGEM));
+    if (adminOpenaiPin) assert.ok(expected.some(([k]) => k === K21));
+    else assert.ok(!expected.some(([k]) => k === K21), "no admin-only OpenAI pair in the admin picker (VP 2026-12-08)");
     assert.deepEqual(tv.engineChoice!.options.map((o) => o.key), [OPENAI_KEY, XAI_KEY], "tenant: the offered pairs only");
-    const e21 = av.byOption![K21].byLanguage.fr;
-    let r = await aPatch({ profile: { voiceId: e21.equivalentOf[storedId] ?? storedId, language: { preferred: "fr" } }, engineTag: e21.engineTag, ifMatch: av.ifMatch, engineOption: K21 });
-    assert.equal(r.status, 200, `admin pins the admin-only OpenAI model on a v2 agent (${r.body.error})`);
+    let r: Awaited<ReturnType<typeof aPatch>>;
+    if (adminOpenaiPin) {
+      const e21 = av.byOption![K21].byLanguage.fr;
+      r = await aPatch({ profile: { voiceId: e21.equivalentOf[storedId] ?? storedId, language: { preferred: "fr" } }, engineTag: e21.engineTag, ifMatch: av.ifMatch, engineOption: K21 });
+      assert.equal(r.status, 200, `admin pins the admin-only OpenAI model on a v2 agent (${r.body.error})`);
+    } else {
+      // PROVOKED DB STATE: the v2 agent stored on OpenAI + the non-offered PIN, language fr.
+      const cur = (await stored(K.o2))!;
+      const pinned = { ...cur, engine: "openai", language: { preferred: "fr" }, advanced: { ...cur.advanced, model: PIN } };
+      await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(pinned)}::jsonb WHERE id = ${K.o2}`);
+    }
     const pinnedRow = (await stored(K.o2))!;
     assert.deepEqual([pinnedRow.engine, pinnedRow.advanced.model], ["openai", PIN], "stored: openai + the pin");
     const pp = (await payload(phone.o2)) as WorkerPayload & { model?: string };
@@ -573,7 +591,7 @@ async function main() {
     assert.ok(r.body.view, "the 409 carries view");
     assert.equal(await snapshot(), before, "refusals: nothing written");
   }
-  console.log("ok: K. admin twin: admin pairs adminOnly; 2.1 pinned on a v2 agent and served; tenant sees it adminOnly, keeps it, can't pick another admin pair; decision 6");
+  console.log("ok: K. admin twin: admin pairs adminOnly; a non-offered OpenAI pin (admin-pinned, else provoked by SQL) on a v2 agent and served; tenant sees it adminOnly, keeps it, can't pick another admin pair; decision 6");
 
   // ── I. Decision 5: agent choice > product override (LAST: it sets an override) ──
   {

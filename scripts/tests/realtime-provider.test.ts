@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import {
   ADMIN_ENGINE_OPTIONS,
   REALTIME_PROVIDER_MODEL,
-  currentEngineOption,
   adminOnlyProviderUpdate,
   effectiveRealtimeProvider,
   parseRealtimeProvider,
@@ -59,7 +58,7 @@ assert.deepEqual(REALTIME_PROVIDER_MODEL, {
 assert.deepEqual(
   ADMIN_ENGINE_OPTIONS.map((o) => o.label),
   [
-    "OpenAI gpt-realtime-2 (default)",
+    "OpenAI (latest model, default)",
     "OpenAI gpt-realtime-2.1",
     "Gemini 3.8 Live (experimental)",
     "Grok Voice 3.0 (no Hebrew)",
@@ -67,14 +66,10 @@ assert.deepEqual(
 );
 // every entry's provider passes the admin validation
 for (const o of ADMIN_ENGINE_OPTIONS) assert.equal(parseRealtimeProvider(o.realtimeProvider).ok, true);
-// tenants as they are today map to the default entry
-assert.equal(currentEngineOption({ realtimeProvider: null, model: "gpt-realtime-2" }), "openai-2");
-assert.equal(currentEngineOption({}), "openai-2");
-assert.equal(currentEngineOption({ realtimeProvider: null, model: "gpt-realtime-2.1" }), "openai-2.1");
-assert.equal(currentEngineOption({ realtimeProvider: "gemini", model: "gpt-realtime-2.1" }), "gemini");
-assert.equal(currentEngineOption({ realtimeProvider: "xai", model: "gpt-realtime-2" }), "xai");
-// a model picked through the admin raw select is never shown as the default
-assert.equal(currentEngineOption({ realtimeProvider: null, model: "gpt-realtime-mini" }), "custom");
-assert.equal(currentEngineOption({ realtimeProvider: null, model: "  " }), "openai-2");
+// (currentEngineOption removed 2026-12-08: unused, and it held a copy of the
+// default rule; the admin picker reads engineOptionOf on the admin's voice,
+// scripts/tests/openai-latest-model.test.ts.)
+// The column default marker is never an option's own model (VP 2026-12-08).
+assert.ok(ADMIN_ENGINE_OPTIONS.every((o) => (o.model as string | null | undefined) !== "gpt-realtime-2"), "no admin option names gpt-realtime-2");
 
 console.log("ALL REALTIME-PROVIDER TESTS PASSED");

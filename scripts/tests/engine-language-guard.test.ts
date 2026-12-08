@@ -28,6 +28,7 @@ import { join } from "node:path";
 import { servedConnectorVoice } from "../../lib/connectors/route";
 import { pinEngineVoice } from "../../lib/connectors/voice-engine";
 import { LANGUAGE_FALLBACK_ORDER, fallbackCandidates, languageGuard } from "../../lib/engine-language-guard";
+import { latestOpenaiModel } from "../../lib/openai-latest-model";
 import {
   engineLanguageFallbackAlertKey,
   engineLanguageGuardFailedAlertKey,
@@ -85,15 +86,15 @@ const recorder = (fail = false) => {
 async function main() {
   // ── 1. The pure decision ──────────────────────────────────────────────
   assert.deepEqual([...LANGUAGE_FALLBACK_ORDER], ["openai", "gemini", "xai"], "the fixed order");
-  assert.deepEqual(fallbackCandidates("gpt-realtime-2.1"), [
+  assert.deepEqual(fallbackCandidates("gpt-realtime-2.1", "gpt-realtime-2"), [
     { engine: "openai", model: "gpt-realtime-2.1" },
     { engine: "openai", model: "gpt-realtime-2" },
     { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
     { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
   ]);
-  assert.deepEqual(fallbackCandidates("gpt-realtime-2").length, 3, "the default OpenAI model is not tried twice");
+  assert.deepEqual(fallbackCandidates("gpt-realtime-2", "gpt-realtime-2").length, 3, "the default OpenAI model is not tried twice");
   const g = (engine: RealtimeProvider, language: string, languages: EngineLanguages, honoured = IN, model = "gpt-realtime-2") =>
-    languageGuard({ engine, model, openaiModel: model, language, languages, honoured });
+    languageGuard({ engine, model, openaiModel: model, openaiDefaultModel: "gpt-realtime-2", language, languages, honoured });
   for (const e of ENGINES) for (const l of ["fr", "en"]) assert.deepEqual(g(e, l, DEFAULT_ENGINE_LANGUAGES), { kind: "speaks" }, `${e} speaks ${l} by default`);
   assert.deepEqual(g("openai", "he", DEFAULT_ENGINE_LANGUAGES), { kind: "speaks" });
   // Default table: Grok / Gemini speak no Hebrew → OpenAI (first of the order).
@@ -181,7 +182,9 @@ async function main() {
   console.log(`ok: 2. 6 engine pairs × 6 recommended voices, receptionist + connector, through the payload to the worker oracle:\n  ${lines.join("\n  ")}`);
 
   // ── 3. The wrapper ────────────────────────────────────────────────────
-  const marin: Voice = { ...DEFAULT_VOICE, voiceId: "marin", advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-realtime-2" } };
+  // An EXPLICIT model: the guard hands back the same object. (The column default marker on
+  // an inbound OpenAI voice is served as the latest offered model: checked right below.)
+  const marin: Voice = { ...DEFAULT_VOICE, voiceId: "marin", advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-realtime-mini" } };
   const base = (over: Partial<CallLanguageGuardInput> = {}): CallLanguageGuardInput => ({
     path: "inbound",
     userId: USER,
@@ -197,6 +200,11 @@ async function main() {
     const { calls, alert } = recorder();
     const r = await guardCallLanguageSafely(base({ path, alert }));
     assert.equal(r.voice, marin, `${path}: speaks → the SAME voice object (today's bytes)`);
+    // The column default marker on OpenAI: inbound serves the latest offered model; sales untouched.
+    const marker: Voice = { ...marin, advanced: { ...marin.advanced, model: "gpt-realtime-2" } };
+    const m = await guardCallLanguageSafely(base({ path, voice: marker, alert: async () => true }));
+    if (path === "inbound") assert.equal(m.voice.advanced.model, latestOpenaiModel(), "inbound: the marker → the latest offered");
+    else assert.equal(m.voice, marker, `${path}: untouched`);
     assert.deepEqual(r.guard, { kind: "speaks" });
     assert.equal(calls.length, 0, `${path}: speaks → no alert`);
   }

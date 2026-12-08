@@ -32,6 +32,7 @@ import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import type { Product } from "@/lib/product-values";
 import { accountProducts, getEngineOverrides } from "@/lib/products";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
 
 /** The alert sink (inbound: fx.alertAdmins, so the dry run stays silent). */
 export type EngineAlert = (args: Parameters<typeof alertAdmins>[0]) => Promise<unknown>;
@@ -74,9 +75,14 @@ async function alertIgnored(alert: EngineAlert, userId: string, product: Product
   }
 }
 
-/** Inbound "today" values: the effective provider + the tenant's model (as the handler serves them). */
+/**
+ * Inbound "today" values: the effective provider + the tenant's model value
+ * (the column, else its default marker). The model by the SERVED engine is
+ * resolved after the decision (lib/voice/inbound-call-voice.ts step 4): on
+ * OpenAI the marker serves the latest offered model.
+ */
 export function inboundToday(config: ClientEngineColumns): EngineChoice {
-  return { engine: effectiveRealtimeProvider(config.realtimeProvider), model: config.model || "gpt-realtime-2" };
+  return { engine: effectiveRealtimeProvider(config.realtimeProvider), model: config.model || LEGACY_DEFAULT_OPENAI_MODEL };
 }
 
 export type DecideDeps = {

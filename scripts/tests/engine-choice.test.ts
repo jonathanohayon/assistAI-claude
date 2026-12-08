@@ -14,6 +14,7 @@
 //      field path; every other place still gives words.
 // Mock data only. Run with:  npx tsx scripts/tests/engine-choice.test.ts
 
+import { LEGACY_DEFAULT_OPENAI_MODEL, latestOpenaiModel } from "../../lib/openai-latest-model";
 import assert from "node:assert/strict";
 
 import { DEFAULT_GROK_VOICE_MODEL, MODEL_DISPLAY, OFFERED_MODELS, offeredModels } from "tamara-voice/catalogue";
@@ -315,11 +316,30 @@ async function main() {
   // ── 11. Admin pairs ────────────────────────────────────────────────────
   {
     const admin = adminEnginePairs();
+    // OpenAI's default option (model null) is the model the call sends: the latest offered
+    // (lib/openai-latest-model.ts), never the legacy id; an equal pair is listed once.
+    const want: Array<{ engine: string; model: string }> = [];
+    for (const o of ADMIN_ENGINE_OPTIONS) {
+      const engine = o.realtimeProvider ?? "openai";
+      const model = o.model ?? (engine === "openai" ? latestOpenaiModel() : REALTIME_PROVIDER_MODEL[engine]);
+      if (!want.some((p) => p.engine === engine && p.model === model)) want.push({ engine, model });
+    }
+    assert.deepEqual(admin, want, "the admin picker's pairs, in its order");
+    assert.ok(!admin.some((p) => p.engine === "openai" && p.model === LEGACY_DEFAULT_OPENAI_MODEL), "no admin pair names the legacy default id");
+    assert.ok(admin.some((p) => p.engine === "openai" && p.model === latestOpenaiModel()), "OpenAI's default pair = the latest offered");
+    // PINNED: exactly these pairs, in this order, no duplicate (a wider removal, or the legacy id coming back, fails).
+    // OpenAI's id is read from the catalogue; Gemini / Grok = the worker's models (REALTIME_PROVIDER_MODEL).
     assert.deepEqual(
       admin,
-      ADMIN_ENGINE_OPTIONS.map((o) => ({ engine: o.realtimeProvider ?? "openai", model: o.model ?? REALTIME_PROVIDER_MODEL[o.realtimeProvider ?? "openai"] })),
-      "the admin picker's pairs, in its order",
+      [
+        { engine: "openai", model: offeredModels("openai")[0] },
+        { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
+        { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
+      ],
+      "the vox admin pairs, pinned",
     );
+    assert.equal(new Set(admin.map((p) => `${p.engine}|${p.model}`)).size, admin.length, "no duplicate pair");
+    assert.ok(!admin.some((p) => p.model === LEGACY_DEFAULT_OPENAI_MODEL), "never the legacy default id");
     assert.deepEqual(admin.map(isOfferedPair), admin.map((p) => offeredModels(p.engine).includes(p.model)), "offered = OFFERED_MODELS, the rest admin-only");
     assert.equal(isOfferedPair({ engine: "openai", model: OAI }), true, "the offered OpenAI model is NOT admin-only");
     assert.equal(admin.some((p) => !isOfferedPair(p)), true, "at least one admin-only pair (gemini)");
@@ -336,7 +356,9 @@ async function main() {
   // is kept; picking it fresh stays refused; an admin can still set it.
   {
     const { DEFAULT_VOICE_V2, applyTenantVoiceEdit } = await import("tamara-voice");
-    const pinnedModel = adminEnginePairs().find((p) => p.engine === "openai" && !isOfferedPair(p))?.model ?? ACCT;
+    // A stored non-offered OpenAI pin: an admin option's when one exists, else one stored through the
+    // admin raw model select (gpt-realtime-2 is no longer a pin: it means the default, VP 2026-12-08).
+    const pinnedModel = adminEnginePairs().find((p) => p.engine === "openai" && !isOfferedPair(p))?.model ?? "gpt-realtime-mini";
     assert.equal(isOfferedPair({ engine: "openai", model: pinnedModel }), false, "the pin is not offered");
     const base = applyTenantVoiceEdit(DEFAULT_VOICE_V2, {});
     assert.ok(base.ok);
@@ -361,7 +383,8 @@ async function main() {
     const fresh = await applyConnectorVoiceEdit(base.value, { engine: "openai", model: pinnedModel }, "openai", "tenant", {});
     assert.equal(fresh.ok, false, "a tenant naming the non-offered model: refused");
     const admin = await applyConnectorVoiceEdit(base.value, { engine: "openai", model: pinnedModel }, "openai", "admin", {});
-    assert.equal(admin.ok, true, "an admin can still set it");
+    // An admin sets it fresh only when an admin option names it (the vox admin twin's pairs).
+    assert.equal(admin.ok, editModels("admin").openai!.includes(pinnedModel), "an admin can set it iff an admin option names it");
   }
   console.log("ok: 12. the trap: a stored non-offered OpenAI pin re-saves (tenant), is refused fresh (tenant), settable (admin)");
 

@@ -34,7 +34,7 @@ import { defaultEngineSamplePlan } from "@/lib/voice/sample-plans";
 import { useVoiceLabel } from "@/lib/use-voice-label";
 
 const OPTION_KEY: Record<string, string> = {
-  "openai-2": "optionOpenai2",
+  "openai-default": "optionOpenaiDefault",
   "openai-2.1": "optionOpenai21",
   gemini: "optionGemini",
   xai: "optionXai",
@@ -96,6 +96,8 @@ export function VoiceAdminFields({
           onChange={(model) => adv({ model: model || null })}
           options={[
             { id: "", label: tP("none") },
+            // "none" = OpenAI's default (the latest offered model); the legacy default id is
+            // never listed (filtered server-side, app/api/realtime/catalog).
             ...catalogModels.filter((m) => m.provider === "openai").map((m) => ({ id: m.id, label: m.id })),
           ]}
         />

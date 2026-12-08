@@ -47,7 +47,8 @@ import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 import { effectiveCallLanguage } from "@/lib/voice/engine";
-import { inboundOpenaiModel } from "@/lib/voice/inbound-call-voice";
+import { inboundTodayModel } from "@/lib/voice/inbound-call-voice";
+import { servedModelOn } from "@/lib/openai-latest-model";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { currentInboundVoice } from "@/lib/voice/store";
 
@@ -231,7 +232,8 @@ export function tenantVoiceProfile(stored: unknown): TenantVoiceProfile | null {
  * worker's model (REALTIME_PROVIDER_MODEL, as engineForCall's runningModel).
  */
 function engineModel(engine: RealtimeProvider, cfg: ChoiceAccountRow, served: Voice): string {
-  return engine === "openai" ? served.advanced.model || inboundOpenaiModel(cfg) : REALTIME_PROVIDER_MODEL[engine];
+  // On OpenAI the model the call SENDS: a default (null / the legacy id) is the latest offered.
+  return engine === "openai" ? servedModelOn("openai", served.advanced.model || inboundTodayModel(cfg)) : REALTIME_PROVIDER_MODEL[engine];
 }
 
 /**
@@ -428,7 +430,7 @@ export async function loadConnectorVoiceView(
   const ownEngine = own && (REALTIME_PROVIDERS as readonly string[]).includes(own.engine) ? (own.engine as RealtimeProvider) : null;
   // The pair an explicit agent runs on: its engine, and OpenAI's stored model (else the account's); Gemini / Grok = the worker's.
   const currentPair: EnginePair | null = ownEngine
-    ? { engine: ownEngine, model: ownEngine === "openai" ? own!.advanced.model || inboundOpenaiModel(cfg) : REALTIME_PROVIDER_MODEL[ownEngine] }
+    ? { engine: ownEngine, model: ownEngine === "openai" ? servedModelOn("openai", own!.advanced.model || inboundTodayModel(cfg)) : REALTIME_PROVIDER_MODEL[ownEngine] }
     : null;
   // What a call without a preferred language starts in (effectiveCallLanguage: the account's, else fr).
   const accountLanguage = effectiveCallLanguage(null, cfg.primaryLanguage).language;

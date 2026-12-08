@@ -65,7 +65,7 @@ assert.equal(showLevel3({ isAdmin: false, developerMode: true }), true);
 }
 
 // admin engine mapping round trips
-for (const id of ["openai-2", "openai-2.1", "gemini", "xai"] as const) {
+for (const id of ["openai-default", "openai-2.1", "gemini", "xai"] as const) {
   const r = mergeVoice(DEFAULT_VOICE, engineOptionPatch(id));
   assert.ok(r.ok);
   assert.equal(engineOptionOf(r.ok ? r.value : DEFAULT_VOICE), id);

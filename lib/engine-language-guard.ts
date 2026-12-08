@@ -9,9 +9,10 @@
 // (lib/engine-languages.ts, admin-editable). Unknown / missing = NOT spoken.
 //
 // THE FIXED FALLBACK ORDER (documented, never configurable per account):
-//   1. openai  — the call's own OpenAI model (the account's model column on
+//   1. openai  — the call's own OpenAI model (the account's served model on
 //                inbound, the env model on sales), then OpenAI's default
-//                model (gpt-realtime-2) if that one is different;
+//                model (the supplier's latest offered one, passed in by the
+//                server caller: lib/openai-latest-model.ts) if different;
 //   2. gemini  — the worker's env model (gemini-3.8-live);
 //   3. xai     — the worker's env model (grok-voice-3.0).
 // The first candidate that (a) is not the engine/model the call already
@@ -51,6 +52,11 @@ export type LanguageGuardInput = {
   model: string;
   /** The OpenAI model the call would serve on OpenAI (inbound: the account's model column; sales: the env model). */
   openaiModel: string;
+  /**
+   * OpenAI's default model, the fallback's second OpenAI candidate: the
+   * supplier's latest offered model (server callers: defaultOpenaiModel()).
+   */
+  openaiDefaultModel: string;
   /** The account's language (inbound: primaryLanguage; sales: the agent's). */
   language: string;
   languages: EngineLanguages;
@@ -62,12 +68,12 @@ export function runningModelOf(engine: RealtimeProvider, model: string): string 
   return engine === "openai" ? model : REALTIME_PROVIDER_MODEL[engine];
 }
 
-/** The candidates of the fixed order, in order: (engine, model). */
-export function fallbackCandidates(openaiModel: string): Array<{ engine: RealtimeProvider; model: string }> {
+/** The candidates of the fixed order, in order: (engine, model). `openaiDefaultModel` = OpenAI's default (the latest offered). */
+export function fallbackCandidates(openaiModel: string, openaiDefaultModel: string): Array<{ engine: RealtimeProvider; model: string }> {
   const out: Array<{ engine: RealtimeProvider; model: string }> = [];
   for (const engine of LANGUAGE_FALLBACK_ORDER) {
     if (engine === "openai") {
-      const models = [...new Set([openaiModel.trim() || REALTIME_PROVIDER_MODEL.openai, REALTIME_PROVIDER_MODEL.openai])];
+      const models = [...new Set([openaiModel.trim() || openaiDefaultModel, openaiDefaultModel])];
       for (const model of models) out.push({ engine, model });
     } else {
       out.push({ engine, model: REALTIME_PROVIDER_MODEL[engine] });
@@ -81,7 +87,7 @@ export function languageGuard(input: LanguageGuardInput): LanguageGuard {
   const model = runningModelOf(engine, input.model);
   if (engineSpeaks(engine, model, language, languages)) return { kind: "speaks" };
   const ignored: LanguageIgnored = { reason: "language", wanted: { engine, model } };
-  for (const c of fallbackCandidates(input.openaiModel)) {
+  for (const c of fallbackCandidates(input.openaiModel, input.openaiDefaultModel)) {
     if (c.engine === engine && c.model === model) continue;
     // Gemini / Grok run their env model only: asked as "the engine's default".
     if (!isHonoured(honoured, c.engine, c.engine === "openai" ? c.model : null)) continue;

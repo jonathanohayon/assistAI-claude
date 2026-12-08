@@ -32,6 +32,7 @@ import {
   type EngineOverrides,
 } from "../../lib/engine-override";
 import { DEFAULT_COST_RATES, perMinuteUsdFor } from "../../lib/finance/rates";
+import { latestOpenaiModel } from "../../lib/openai-latest-model";
 import { DEFAULT_PRODUCT_CATALOGUE } from "../../lib/product-catalogue";
 import { catalogueRowWrite, parseCatalogueRow, serializeCatalogueRow } from "../../lib/product-catalogue-row";
 import { PRODUCTS, type Product } from "../../lib/product-values";
@@ -296,7 +297,9 @@ console.log("ok: option coverage");
   assert.equal(find("xai", null).costPerMinUsd, 0.08, "xai default: the known rate");
   assert.equal(find("xai", REALTIME_PROVIDER_MODEL.xai).costPerMinUsd, 0.08, "xai env model: the known rate");
   // OpenAI: no per-model entry → the flat openaiUsdPerMinute placeholder, as the banner.
-  for (const m of [null, "gpt-realtime-2", "gpt-realtime-2.1"]) {
+  // The column default marker (gpt-realtime-2) is never offered as a pin (VP 2026-12-08).
+  assert.equal(rec.find((o) => o.engine === "openai" && o.model === "gpt-realtime-2"), undefined, "no gpt-realtime-2 option");
+  for (const m of [null, "gpt-realtime-2.1"]) {
     assert.equal(find("openai", m).costPerMinUsd, R.openaiUsdPerMinute, `openai ${m}: flat placeholder fallback`);
   }
   // Gemini: no rate anywhere → null (unknown, never guessed).
@@ -304,7 +307,11 @@ console.log("ok: option coverage");
   // A per-model entry is honoured for the option's running model.
   const custom = { ...R, perMinuteUsd: { ...R.perMinuteUsd, openai: { "gpt-realtime-2.1": 0.5, "gpt-realtime-2": 0.3 } } };
   assert.equal(engineOptionCostPerMinUsd(custom, "openai", "gpt-realtime-2.1"), 0.5);
-  assert.equal(engineOptionCostPerMinUsd(custom, "openai", null), 0.3, "openai default = gpt-realtime-2");
+  // OpenAI's default option is priced on the latest offered model (tamara-voice), not the legacy id.
+  assert.equal(engineOptionCostPerMinUsd(custom, "openai", null), (custom.perMinuteUsd.openai as Record<string, number>)[latestOpenaiModel()], "openai default = the latest offered");
+  assert.equal(engineOptionCostPerMinUsd(custom, "openai", null, "gpt-realtime-2"), 0.3, "an explicit default model passed in is priced on it");
+  // The server passes OpenAI's default (the latest offered model): the default option is priced on it.
+  assert.equal(engineOptionCostPerMinUsd(custom, "openai", null, "gpt-realtime-2.1"), 0.5, "openai default = the model passed");
 }
 // The banner and the catalogue give the SAME number for the same engine/model:
 // the banner prices engineForCall's decision (engine, model) with perMinuteUsdFor.
@@ -370,8 +377,11 @@ console.log("ok: voice follows the engine through the equivalence table");
   assert.match(inbound, /const connectorVoice = testVoice \? testVoice\.v1 : savedConnectorVoice;\s+const todayVoice = inboundTodayVoice\(tenant\.config, connectorVoice\);/);
   // The steps (lib/voice/inbound-call-voice.ts, shared with the voice picker): today's expressions, moved.
   const steps = code("lib/voice/inbound-call-voice.ts");
-  assert.match(steps, /return connectorVoice\s+\? servedConnectorVoice\(connectorVoice, inboundOpenaiModel\(config\), effectiveRealtimeProvider\(config\.realtimeProvider\)\)\s+: servedInboundVoice\(config, inboundOpenaiModel\(config\)\);/);
-  assert.match(steps, /return config\.model \|\| "gpt-realtime-2";/);
+  assert.match(steps, /return connectorVoice\s+\? servedConnectorVoice\(connectorVoice, inboundTodayModel\(config\), effectiveRealtimeProvider\(config\.realtimeProvider\)\)\s+: servedInboundVoice\(config, inboundTodayModel\(config\)\);/);
+  // OpenAI's default = the supplier's latest offered model (lib/openai-latest-model.ts, behaviour in openai-latest-model*.test.ts).
+  assert.match(steps, /return servedOpenaiModel\(config\.model\);/);
+  // Today's value until the served engine is known; step 4 resolves it on OpenAI only.
+  assert.match(steps, /return config\.model \|\| LEGACY_DEFAULT_OPENAI_MODEL;/);
   assert.match(steps, /return decision\.apply \? voiceOnEngine\(today, decision\) : today;/);
   // M3 decision 5 (VOX_ENGINE_CHOICE on only): the agent's explicit engine beats the override, through
     // ONE function shared with the picker's composition (lib/voice/agent-choice-precedence.ts).
@@ -381,7 +391,7 @@ console.log("ok: voice follows the engine through the equivalence table");
   assert.match(inbound, /\{ path: "inbound", alert: fx\.alertAdmins, today: inboundToday\(tenant\.config\) \}/, "the fail-open alert goes through fx too");
   // Today's default model; the v2 style + language of a connector's stored voice (scripts/tests/voice-v2-reader.test.ts).
   // M4 (#581): a microphone test's edited v2 voice (voiceTest marker only) takes the stored one's place.
-  assert.match(inbound, /const engine = toEngineSettings\(voiceConfig, \{\s+defaultModel: tenant\.config\.model \|\| "gpt-realtime-2",\s+(?:\/\/[^\n]*\n\s+)?stored: route\.kind === "connector" && connectorVoice \? \(testVoice\?\.v2 \?\? route\.serving\.voiceV2 \?\? null\) : null,/, "today's toEngineSettings call + the connector's stored v2 voice");
+  assert.match(inbound, /const engine = toEngineSettings\(voiceConfig, \{\s+defaultModel: inboundTodayModel\(tenant\.config\),\s+(?:\/\/[^\n]*\n\s+)?stored: route\.kind === "connector" && connectorVoice \? \(testVoice\?\.v2 \?\? route\.serving\.voiceV2 \?\? null\) : null,/, "today's toEngineSettings call + the connector's stored v2 voice");
   for (const [f, path, uid] of [["lib/agent/session-config/campaign.ts", "campaign", "campaign.userId"], ["lib/agent/session-config/outbound-test.ts", "outbound_test", "agent.userId"]]) {
     const c = code(f);
     assert.match(c, /const decidedVoice = engineDecision\.apply \? voiceOnEngine\(todayVoice, engineDecision\) : todayVoice;/, f);

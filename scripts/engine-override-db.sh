@@ -142,18 +142,34 @@ T=$'\t'
 # The seed's three accounts are "trialing" → entitled to reception_multi
 # (lib/product-entitlement.ts); a is client set (its own Grok), b (he) and c
 # (en) are not.
-# reception_multi → OpenAI gpt-realtime-2.1: b and c change their model only;
-# a (client set), campaigns, outbound tests and previews don't move.
-check multi-openai '{"reception_multi":{"engine":"openai","model":"gpt-realtime-2.1"}}' "$(printf '%s\n' \
+# reception_multi → an explicit OpenAI model (mini): b and c change their model only;
+# a (client set), campaigns, outbound tests and previews don't move. (Was 2.1: 2.1 is now the
+# latest offered, i.e. what b and c already serve on OpenAI's default since VP 2026-12-08, so a
+# 2.1 override moves nothing; mini keeps the check meaningful.)
+check multi-openai '{"reception_multi":{"engine":"openai","model":"gpt-realtime-mini"}}' "$(printf '%s\n' \
   "config phone c${T}model" "config phone c${T}voiceConfig.advanced.model" \
   "config web b${T}model" "config web b${T}voiceConfig.advanced.model" \
   "session phone c${T}model" "session phone c${T}voiceConfig.advanced.model" \
   "session web b${T}model" "session web b${T}voiceConfig.advanced.model")"
 # reception_multi → Grok: c (en) moves engine + voice (equivalence table); b (he:
 # Grok speaks no Hebrew) is ignored → today's bytes (+ an admin alert).
+# The model leaves move too: c's baseline is SERVED ON OpenAI with the default model (the latest
+# offered, VP 2026-12-08); served on Grok it keeps today's value (the legacy column default, as main
+# serves it): checked by value below.
 check multi-xai '{"reception_multi":{"engine":"xai","model":null}}' "$(printf '%s\n' \
-  "config phone c${T}realtimeProvider" "config phone c${T}voiceConfig.advanced.voiceOverrides.xai" "config phone c${T}voiceConfig.engine" "config phone c${T}voiceProfile.voiceOverrides.xai" \
-  "session phone c${T}realtimeProvider" "session phone c${T}voiceConfig.advanced.voiceOverrides.xai" "session phone c${T}voiceConfig.engine" "session phone c${T}voiceProfile.voiceOverrides.xai")"
+  "config phone c${T}model" "config phone c${T}realtimeProvider" "config phone c${T}voiceConfig.advanced.model" "config phone c${T}voiceConfig.advanced.voiceOverrides.xai" "config phone c${T}voiceConfig.engine" "config phone c${T}voiceProfile.voiceOverrides.xai" \
+  "session phone c${T}model" "session phone c${T}realtimeProvider" "session phone c${T}voiceConfig.advanced.model" "session phone c${T}voiceConfig.advanced.voiceOverrides.xai" "session phone c${T}voiceConfig.engine" "session phone c${T}voiceProfile.voiceOverrides.xai")"
+MODELS="$("${CLEAN[@]}" npx tsx scripts/tests/fixtures/openai-latest-model/models.ts)"
+node -e '
+  const [today, latest] = process.argv[3].split("\n");
+  const fs = require("fs");
+  const base = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  const grok = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+  for (const k of ["config phone c", "session phone c"]) {
+    const b = JSON.parse(base[k].text), g = JSON.parse(grok[k].text);
+    if (b.model !== latest || b.voiceConfig.advanced.model !== latest) { console.error(k, "OpenAI-served default: not the latest", b.model); process.exit(1); }
+    if (g.realtimeProvider !== "xai" || g.model !== today || g.voiceConfig.advanced.model !== today) { console.error(k, "Grok-served: not today\u0027s value", g.model); process.exit(1); }
+  }' "$TMP/absent.json" "$TMP/c-multi-xai.json" "$MODELS"
 # reception (a product none of them has) → nothing moves.
 check reception-unowned '{"reception":{"engine":"openai","model":"gpt-realtime-2.1"}}' ""
 # sales → OpenAI gpt-realtime-2.1: every campaign / outbound test changes its

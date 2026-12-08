@@ -76,6 +76,7 @@ async function main() {
   const { sealSecret } = await import("../../lib/crypto/secret-box");
   const { connectorRouteFailedAlertKey, connectorNoSecretAlertKey } = await import("../../lib/connectors/route-load");
   const { servedConnectorVoice } = await import("../../lib/connectors/route");
+  const { LEGACY_DEFAULT_OPENAI_MODEL, latestOpenaiModel } = await import("../../lib/openai-latest-model");
   const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
   const { CALL_LANGUAGES, DEFAULT_VOICE_V2, parseVoiceV2 } = await import("tamara-voice");
   const { profileInstructions, resolveVoiceProfile } = await import("tamara-voice/engine");
@@ -223,7 +224,10 @@ async function main() {
   const v = { ...DEFAULT_VOICE, voiceId: "cedar", patience: 2 };
   await setRow(sql`voice_config = ${JSON.stringify(v)}::jsonb`);
   const voiced = parse(await call(onB));
-  assert.deepEqual(voiced.voiceConfig, servedConnectorVoice(v, "gpt-realtime-2"), "voiceConfig = the connector's voice");
+  // OpenAI-SERVED with the default model (account OpenAI, column default; connector "auto", no model):
+  // today's voice with ONLY the model → the latest offered (VP 2026-12-08, lib/openai-latest-model.ts).
+  const todayVoice = servedConnectorVoice(v, LEGACY_DEFAULT_OPENAI_MODEL);
+  assert.deepEqual(voiced.voiceConfig, { ...todayVoice, advanced: { ...todayVoice.advanced, model: latestOpenaiModel() } }, "voiceConfig = the connector's voice");
   assert.equal(voiced.voice, "cedar", "legacy voice field from the connector's voice");
   assert.equal((voiced.voiceProfile as { turnSensitivity: number }).turnSensitivity, 2);
   assert.notEqual(parse(zeroA).voice, "cedar", "the account's voice differs (the test is meaningful)");

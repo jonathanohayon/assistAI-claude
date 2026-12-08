@@ -25,12 +25,15 @@ import type { Product } from "./product-values";
 
 // ── "Client setting set" ──────────────────────────────────────────────────
 
-/**
- * The agent_configs.model column default (lib/db/schema.ts, migration 0012
- * `SET DEFAULT 'gpt-realtime-2'`, which also rewrote every row still on the
- * old 'gpt-realtime-mini' default). Every tenant that nobody touched holds it.
- */
-export const CLIENT_DEFAULT_MODEL = "gpt-realtime-2";
+// "The default" is tamara-voice's rule (isDefaultOpenaiModel: null, blank, or
+// exactly LEGACY_DEFAULT_OPENAI_MODEL, the agent_configs.model column default).
+// This module stays client-safe (the admin voice samples reach it through
+// lib/engine-language-guard.ts): the rule and OpenAI's default model are
+// INJECTED by the server callers (lib/engine-override.ts, from
+// lib/openai-latest-model.ts), never imported here.
+
+/** tamara-voice's isDefaultOpenaiModel, injected (lib/openai-latest-model.ts). */
+export type IsDefaultOpenaiModel = (id: string | null | undefined) => boolean;
 
 export type ClientEngineColumns = {
   /** agent_configs.realtime_provider: NULL (= openai) for almost every tenant. */
@@ -45,8 +48,9 @@ export type ClientEngineColumns = {
  * A client counts as having its OWN engine setting iff EITHER
  *   (a) realtime_provider names a non-OpenAI engine ("gemini" | "xai"); or
  *   (b) the engine is OpenAI (realtime_provider NULL, "openai", or unknown —
- *       effectiveRealtimeProvider) AND model, trimmed, is non-empty and
- *       DIFFERENT from the column default 'gpt-realtime-2'.
+ *       effectiveRealtimeProvider) AND model does NOT mean the default
+ *       (tamara-voice isDefaultOpenaiModel: null, blank, or exactly the
+ *       column default).
  * Otherwise (NULL provider + default/empty model) the client is NOT set and
  * the product override applies.
  *
@@ -61,13 +65,13 @@ export type ClientEngineColumns = {
  * default, so following the product override is the expected reading).
  * Case and whitespace: the provider is read through effectiveRealtimeProvider
  * (exact "gemini" / "xai", as parseRealtimeProvider stores them); the model
- * is trimmed before comparing.
+ * through isDefaultOpenaiModel (blank = default; the column default matched
+ * exactly).
  */
-export function clientSettingSet(c: ClientEngineColumns | null | undefined): boolean {
+export function clientSettingSet(c: ClientEngineColumns | null | undefined, isDefaultOpenaiModel: IsDefaultOpenaiModel): boolean {
   if (!c) return false;
   if (effectiveRealtimeProvider(c.realtimeProvider) !== "openai") return true;
-  const m = (c.model ?? "").trim();
-  return m !== "" && m !== CLIENT_DEFAULT_MODEL;
+  return !isDefaultOpenaiModel(c.model);
 }
 
 // ── Honoured options (VP (ii)) ────────────────────────────────────────────
@@ -142,6 +146,10 @@ export type ResolveEngineInput = {
   language: string;
   languages: EngineLanguages;
   honoured: HonouredOptions;
+  /** OpenAI's own default model (the latest offered: server callers pass defaultOpenaiModel()). */
+  openaiDefaultModel: string;
+  /** tamara-voice's rule, injected (server callers pass isDefaultOpenaiModel). */
+  isDefaultOpenaiModel: IsDefaultOpenaiModel;
 };
 
 export type ResolvedEngine = EngineChoice & {
@@ -153,9 +161,11 @@ export type ResolvedEngine = EngineChoice & {
 };
 
 /** The model a choice runs on: the forced one, else the engine's default. */
-function modelOf(engine: RealtimeProvider, forced: string | null, globalDefault: EngineChoice): string {
+function modelOf(engine: RealtimeProvider, forced: string | null, globalDefault: EngineChoice, openaiDefaultModel: string): string {
   if (forced) return forced;
-  return engine === globalDefault.engine ? globalDefault.model : REALTIME_PROVIDER_MODEL[engine];
+  if (engine === globalDefault.engine) return globalDefault.model;
+  // OpenAI's own default = the latest offered model (injected); Gemini / Grok = the worker's env model.
+  return engine === "openai" ? openaiDefaultModel : REALTIME_PROVIDER_MODEL[engine];
 }
 
 /**
@@ -173,13 +183,13 @@ function clientChoice(c: ClientEngineColumns): { engine: RealtimeProvider; model
 export function resolveEngine(input: ResolveEngineInput): ResolvedEngine {
   const { client, productOverride, globalDefault, language, languages, honoured } = input;
   const candidates: Array<{ source: Exclude<EngineSource, "default">; engine: RealtimeProvider; model: string | null }> = [];
-  if (client && clientSettingSet(client)) candidates.push({ source: "client", ...clientChoice(client) });
+  if (client && clientSettingSet(client, input.isDefaultOpenaiModel)) candidates.push({ source: "client", ...clientChoice(client) });
   if (productOverride) {
     candidates.push({ source: "product", engine: productOverride.engine, model: productOverride.model?.trim() || null });
   }
   const ignoredAll: IgnoredChoice[] = [];
   for (const c of candidates) {
-    const model = modelOf(c.engine, c.model, globalDefault);
+    const model = modelOf(c.engine, c.model, globalDefault, input.openaiDefaultModel);
     let reason: IgnoredChoice["reason"] | null = null;
     // A forced model equal to the engine's honoured default is no forcing.
     if (!isHonoured(honoured, c.engine, c.model === null ? null : model)) reason = "not_honoured";
