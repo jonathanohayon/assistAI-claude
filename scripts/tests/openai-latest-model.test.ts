@@ -174,6 +174,26 @@ async function main() {
     } finally {
       restore();
     }
+    // The console line names the value ACTUALLY served (the caller's today), not a fixed id.
+    const logged: string[] = [];
+    const warn = console.warn;
+    console.warn = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+    const s2 = sink();
+    const restore2 = setOpenaiCatalogueForTests({ resolve: () => { throw new Error("mock catalogue failure"); }, alert: s2.alert });
+    try {
+      assert.equal(servedOpenaiModelOr("", "gpt-realtime"), "gpt-realtime");
+    } finally {
+      restore2();
+      console.warn = warn;
+    }
+    assert.equal(logged.length, 1, "one console line");
+    assert.match(logged[0], /serving gpt-realtime$/, `the served id is logged: ${logged[0]}`);
+    assert.equal(s2.calls.length, 1);
+    assert.equal(
+      s2.calls[0].body,
+      `The voice catalogue offers no usable OpenAI model (Error). Calls on the OpenAI default keep running on ${CLIENT_DEFAULT_MODEL} until this is fixed.`,
+      "the alert text is unchanged",
+    );
   }
   console.log("ok: 2. fail-open: today's model + one alert, never a throw");
 

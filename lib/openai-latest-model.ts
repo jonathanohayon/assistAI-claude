@@ -72,12 +72,13 @@ export function latestOpenaiModel(): string {
   return resolve(null);
 }
 
-function reportUnavailable(e: unknown): void {
+function reportUnavailable(e: unknown, served: string): void {
   const now = Date.now();
   if (now - lastAlertAt < THROTTLE_MS) return;
   lastAlertAt = now;
   const cls = errorClass(e);
-  console.warn(`[openai-latest-model] no OpenAI model offered (${cls}); serving ${LEGACY_DEFAULT_OPENAI_MODEL}`);
+  // The value actually served (the caller's today value), not a fixed id.
+  console.warn(`[openai-latest-model] no OpenAI model offered (${cls}); serving ${served}`);
   try {
     void Promise.resolve(
       alertSink({
@@ -114,7 +115,7 @@ export function servedOpenaiModelOr(stored: string | null | undefined, today: st
   try {
     return resolve(stored);
   } catch (e) {
-    reportUnavailable(e);
+    reportUnavailable(e, today);
     return today;
   }
 }
