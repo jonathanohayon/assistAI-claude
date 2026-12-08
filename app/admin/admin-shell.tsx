@@ -31,6 +31,7 @@ import FinanceDashboard from "./finance/FinanceDashboard";
 import { GlobalInstructionsForm } from "./global-instructions-form";
 import { PlanFeaturesForm } from "./plan-features-form";
 import { VoiceStyleOpenedForm } from "./voice-style-opened-form";
+import { VoiceCountsLine, type VoiceCountsCopy } from "./voice-counts-line";
 import { PlanPricingForm } from "./plan-pricing-form";
 import { ProductCatalogueAdmin } from "./engine-override/ProductCatalogueForm";
 import { ProductPricesAdmin } from "./engine-override/ProductPricesForm";
@@ -94,6 +95,7 @@ export interface AdminShellProps {
   /** The style switch (lib/voice/style-opened.ts): what is opened + each box's last flip. */
   styleOpened: OpenedStyles;
   styleOpenedLastFlips: StyleOpenedLastFlips;
+  voiceCountsCopy: VoiceCountsCopy;
   currentUserEmail: string | null;
   planPricing: PlanPricingMap;
   /** Every account (tile summary, transcripts explorer). */
@@ -510,6 +512,7 @@ export function AdminShell(props: AdminShellProps) {
                   initialLastFlips={props.styleOpenedLastFlips}
                   currentAdmin={{ id: props.currentUserId, email: props.currentUserEmail }}
                 />
+                <VoiceCountsLine copy={props.voiceCountsCopy} />
               </div>
             )}
             {active === "campaign-prompts" && <CampaignFramingsForm />}
