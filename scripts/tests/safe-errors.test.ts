@@ -10,7 +10,7 @@
 //      sentence for google=error and nothing otherwise.
 //   3. The console rule (lib/engine-visibility.ts): a tenant sees the fixed
 //      sentence on error events, the admin keeps the raw row.
-//   4. The server helper: scrubForLog, the wire body.
+//   4. The server helper: the log detail (scrubSecrets + PII mask), the wire body.
 // Mock data only. Run with:  npx tsx scripts/tests/safe-errors.test.ts
 
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ import { createTranslator } from "use-intl/core";
 import { GoogleConnectNotice } from "../../components/GoogleConnectNotice";
 import { CONSOLE_EVENTS_FR, CONSOLE_EVENTS_NAMESPACE } from "../../lib/console-theirs-events";
 import { PUBLIC_NAMESPACES } from "../../i18n/public-namespaces";
-import { scrubForLog, errorText, SAFE_ERROR_DETAIL_EVENT, SCRUB_MAX_CHARS } from "../../lib/api/safe-error";
+import { detailForLog, errorText, SAFE_ERROR_DETAIL_EVENT, DETAIL_MAX_CHARS } from "../../lib/api/safe-error";
 import { ADMIN_ONLY_EVENTS, eventsForViewer, isConsoleErrorEvent } from "../../lib/engine-visibility";
 import {
   CONSOLE_INTERNAL_FR,
@@ -333,12 +333,16 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
 {
   const raw =
     "Incorrect API key provided: sk-proj-AbCdEf0123456789xyz. Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abc.def owner jane.doe@example.com +972 50-123-4567 token 0123456789abcdef0123456789abcdef";
-  const s = scrubForLog(raw);
+  // The safe-error path's log detail: the codebase's ONE secret scrub (scrubSecrets,
+  // tested in scrub-secrets.test.ts) after the PII mask, capped: no second scrub helper.
+  const s = detailForLog(raw);
   for (const secret of ["sk-proj-AbCdEf0123456789xyz", "eyJhbGciOiJIUzI1NiJ9", "jane.doe@example.com", "50-123-4567", "0123456789abcdef0123456789abcdef"]) {
     assert.ok(!s.includes(secret), `scrubbed: ${secret} (${s})`);
   }
   assert.match(s, /Incorrect API key provided/, "the useful words stay");
-  assert.ok(scrubForLog("x".repeat(5000)).length <= SCRUB_MAX_CHARS + 1, "capped");
+  assert.ok(detailForLog("x y ".repeat(5000)).length <= DETAIL_MAX_CHARS, "capped");
+  assert.match(read("lib/api/safe-error.ts"), /scrubbedExcerpt\(maskPii\(text\), DETAIL_MAX_CHARS\)/, "goes through lib/security/scrub-secrets.ts");
+  assert.doesNotMatch(read("lib/api/safe-error.ts"), /function scrubForLog|\.replace\(\//, "no local scrub left");
   const e = new Error("outer");
   (e as { cause?: unknown }).cause = new Error("inner");
   assert.equal(errorText(e), "outer (cause: inner)");
@@ -351,6 +355,6 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
   for (const f of ["app/[locale]/onboarding/wizard.tsx", "app/[locale]/dashboard/calendar/calendar-table.tsx", "components/GoogleConnectNotice.tsx"]) {
     assert.doesNotMatch(read(f), /lib\/api\/safe-error/, `${f}: never imports the server helper`);
   }
-  console.log("ok: 4. scrubForLog + errorText; code-only body");
+  console.log("ok: 4. detailForLog (scrubSecrets + PII mask, capped) + errorText; code-only body");
 }
 console.log("safe-errors: ok");

@@ -24,7 +24,8 @@ export type WireEntry = {
 };
 
 export const WIRE_INVENTORY: WireEntry[] = [
-  { n: 1, status: "known_failure", where: "app/api/dashboard/scan-website/route.ts:93-99 + lib/knowledge/learn.ts:59,85-86", files: ["app/api/dashboard/scan-website/route.ts"] },
+  // Fixed by #611 (scan-hints, main a4481c45): the stream now carries scan error codes only.
+  { n: 1, status: "fixed", where: "app/api/dashboard/scan-website/route.ts:93-99 + lib/knowledge/learn.ts:59,85-86 (fixed by #611)", files: ["app/api/dashboard/scan-website/route.ts"] },
   { n: 2, status: "known_failure", where: "app/api/session/route.ts:141-146; :283, :288 → sessionError :327-328", files: ["app/api/session/route.ts"] },
   {
     n: 3,
