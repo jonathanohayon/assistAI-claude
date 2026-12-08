@@ -1,0 +1,231 @@
+// M3 (MOCK, unmounted): the vox « Moteur vocal » row (components/vox/EngineSelect.tsx)
+// and what an engine change does to « Voix et style » (components/vox/engine-change.ts).
+//   - the select: « Comme le compte (recommandé) » FIRST, then the options
+//     grouped by engine (one option = one row; several = listed together),
+//     each « {supplier} · {name} {version} » (raw as is when unknown);
+//     Gemini hidden (absent from options);
+//   - the hint, ONLY with « Comme le compte »: the model calls use WITH THE
+//     DRAFT LANGUAGE (it changes with the language), no-wrap;
+//   - supplier / model words ONLY through the props: none in the component's
+//     source, and a render with renamed names shows the renamed ones;
+//   - « Moteur vocal » FIRST inside « Voix et style », one save;
+//   - decision 7 through the block's OWN rule (mapVoiceTo); the line follows
+//     its cause (engine / language / both → engine);
+//   - decision 6 + NO language fallback on an explicit option;
+//   - the LEGACY state (storedMismatch): loads with the language empty, the
+//     line, the save disabled, no draft; « Français » or « Comme le compte »
+//     make it savable;
+//   - the PATCH body with engineOption + that option's engineTag.
+// Mock data only. Run with:  npx tsx scripts/tests/vox-engine-select.test.ts
+import "./lib/site-render-harness";
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { changeEngine, engineSaveBody, initialEngineState, viewForOption, type EngineState } from "../../components/vox/engine-change";
+import { engineGroups, MOCK_BY_OPTION, MOCK_ENGINE_CHOICE, MOCK_LEGACY_CHOICE, optionText, servedNow, type EngineChoice, type EngineName } from "../../components/vox/engine-choice";
+import { EngineSelect } from "../../components/vox/EngineSelect";
+import { voxMessages } from "../../components/vox/i18n";
+import type { VoxLocale } from "../../components/vox/locales";
+import { changeLanguage, draftDirty, draftFromView, editDraftScale, mapVoiceTo, type VoiceStyleDraft } from "../../components/vox/voice-style-draft";
+import { VoiceStyleBlockView } from "../../components/vox/VoiceStyleBlock";
+import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import type { BrowserVoiceView } from "../../lib/voice/connector-voice-view";
+import { PATTERN as INTERNAL_WORDS } from "../tenant-bundle-match.mjs";
+
+const ROOT = path.resolve(__dirname, "..", "..");
+const NB = " ";
+const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
+const wrap = (locale: VoxLocale, node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node));
+const text = (html: string) => html.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/[ \t\n\r]+/g, " ");
+
+let passed = 0;
+function test(name: string, fn: () => void) {
+  fn();
+  passed++;
+  console.log(`  ✓ ${name}`);
+}
+
+const BASE: BrowserVoiceView = {
+  profile: { voiceId: "marin" },
+  engineTag: "tag-a1",
+  ifMatch: "0123456789abcdef",
+  display: { controls: [{ key: "speed", inTest: false, stop: 2, isDefault: true, fromPreset: false }], languages: (["fr", "en", "he"] as const).map((code) => ({ code, isDefault: code === "fr" })) },
+  // An agent saved on the explicit OpenAI option's screen data (fr / en / he, the speed scale).
+  byLanguage: MOCK_BY_OPTION["opt-a1"].byLanguage as BrowserVoiceView["byLanguage"],
+};
+const start = (language: "fr" | "he" = "fr"): EngineState => {
+  const d = draftFromView(BASE, "voice-101");
+  return { option: "auto", savedOption: "auto", draft: language === "fr" ? d : changeLanguage(BASE, d, language) };
+};
+const select = (locale: VoxLocale, choice: EngineChoice, value = "auto", served: EngineName | null = servedNow(MOCK_BY_OPTION, "fr"), mismatchOpen = false) =>
+  wrap(locale, h(EngineSelect, { engineChoice: choice, value, onChange() {}, servedNow: served, mismatchOpen }));
+const block = (locale: VoxLocale, view: BrowserVoiceView, draft: VoiceStyleDraft, engineRow?: ReactNode) =>
+  wrap(locale, h(VoiceStyleBlockView, { state: { view, draft, status: null }, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, engineRow, onDraft() {}, onSave() {} }));
+const SAMPLES_HE = (id: string) => ({ [id]: { fr: "/mock/fr", en: "/mock/en", he: "/mock/he" } });
+
+console.log("vox engine row (M3 mock)");
+
+test("the options: « Comme le compte (recommandé) » FIRST, then « {supplier} · {name} {version} »; Gemini absent", () => {
+  for (const [l, auto] of [["fr", "Comme le compte (recommandé)"], ["en", "As the account (recommended)"]] as const) {
+    const opts = [...select(l, MOCK_ENGINE_CHOICE).matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
+    assert.deepEqual(opts, [["auto", auto], ["opt-a1", "OpenAI · GPT Realtime 2"], ["opt-b1", "xAI · Grok Voice 3.0"]], `${l}: order + labels`);
+    assert.ok(!/gemini/i.test(select(l, MOCK_ENGINE_CHOICE)), `${l}: Gemini hidden`);
+  }
+  const unknown: EngineChoice = { ...MOCK_ENGINE_CHOICE, options: [{ ...MOCK_ENGINE_CHOICE.options[0], known: false, raw: "model-raw-id-7" }] };
+  assert.ok(select("fr", unknown).includes(">model-raw-id-7</option>"), "known:false → raw as is");
+});
+
+test("the hint: ONLY with « Comme le compte »; the model for the DRAFT language; it changes with the language; no-wrap", () => {
+  const fr = select("fr", MOCK_ENGINE_CHOICE, "auto", servedNow(MOCK_BY_OPTION, "fr"));
+  assert.ok(text(fr).includes("Avec cette langue, les appels utilisent actuellement xAI · Grok Voice 3.0."), "fr (a Grok account): xAI");
+  assert.match(fr, /<span class="vx-acct-engine-name">xAI · Grok Voice 3.0<\/span>/, "no-wrap name");
+  const he = select("fr", MOCK_ENGINE_CHOICE, "auto", servedNow(MOCK_BY_OPTION, "he"));
+  assert.ok(text(he).includes("Avec cette langue, les appels utilisent actuellement OpenAI · GPT Realtime 2."), "he: the fallback's model");
+  assert.ok(text(select("en", MOCK_ENGINE_CHOICE, "auto", servedNow(MOCK_BY_OPTION, "fr"))).includes("With this language, calls currently use xAI · Grok Voice 3.0."));
+  for (const k of ["opt-a1", "opt-b1"]) assert.ok(!select("fr", MOCK_ENGINE_CHOICE, k).includes("data-engine-auto-means"), `${k} → no hint`);
+  assert.ok(!select("fr", MOCK_ENGINE_CHOICE, "auto", null).includes("data-engine-auto-means"), "no language → no hint");
+  // « Comme le compte » keeps the fallback: Hebrew offered there (an explicit xAI option doesn't offer it).
+  const auto = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, "auto", "opt-a1");
+  assert.deepEqual(auto.display.languages.map((l) => l.code), ["fr", "en", "he"]);
+  assert.match(readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8"), /\.vx-acct-engine-name \{\s*white-space: nowrap;\s*\}/);
+});
+
+test("grouped by engine: two options in ONE group are listed together; one = one row", () => {
+  const n = (key: string, group: string, supplier: string, name: string, version: string) => ({ key, group, supplier, name, version, known: true, raw: `raw-${key}`, languages: ["fr"] });
+  const two: EngineChoice = { ...MOCK_ENGINE_CHOICE, autoMeans: "k1", options: [n("k1", "g1", "SupplierA", "Model", "1"), n("k2", "g1", "SupplierA", "Model", "2"), n("k3", "g2", "SupplierB", "Other", "9")] };
+  assert.deepEqual(engineGroups(two).map((g) => [g.group, g.options.length]), [["g1", 2], ["g2", 1]]);
+  assert.match(select("fr", two), /<optgroup label="SupplierA" data-engine-group="g1"><option value="k1">Model 1<\/option><option value="k2">Model 2<\/option><\/optgroup><option value="k3">SupplierB · Other 9<\/option>/);
+});
+
+test("supplier words ONLY through the props: none in EngineSelect.tsx; renamed names render renamed", () => {
+  const src = readFileSync(path.join(ROOT, "components/vox/EngineSelect.tsx"), "utf8");
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
+  assert.deepEqual([...code.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word in the component");
+  const nm = (key: string, supplier: string) => ({ key, group: key, supplier, name: "PublicName", version: "v1", known: true, raw: "raw", languages: ["fr"] });
+  const neutral: EngineChoice = { current: "auto", autoMeans: "x1", storedMismatch: null, options: [nm("x1", "LabelOne"), nm("y1", "LabelTwo")] };
+  const html = select("fr", neutral, "auto", { supplier: "LabelThree", name: "N", version: "3", known: true, raw: "r" });
+  assert.ok(html.includes("LabelOne · PublicName v1") && html.includes("LabelThree · N 3"), "the names are the props'");
+  assert.deepEqual([...html.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "with neutral names, no supplier word renders");
+  assert.equal(optionText(neutral.options[0]), "LabelOne · PublicName v1");
+});
+
+test("the order: « Moteur vocal » FIRST inside « Voix et style », then language, voices, scales; one save", () => {
+  const html = block("fr", BASE, start("fr").draft, h(EngineSelect, { engineChoice: MOCK_ENGINE_CHOICE, value: "auto", onChange() {}, servedNow: servedNow(MOCK_BY_OPTION, "fr") }));
+  const at = (n: string) => html.indexOf(n);
+  assert.ok(at("Voix et style") > 0 && at("data-engine-select") > at("Voix et style"), "inside the panel");
+  assert.ok(at("data-engine-select") < at("data-language-select") && at("data-language-select") < at('class="vx-voices"') && at('class="vx-voices"') < at("data-scale="), "engine → language → voices → scales");
+  assert.equal((html.match(/data-voice-save/g) ?? []).length, 1, "one save");
+});
+
+test("decision 7 through the block's OWN rule: the equivalent pre-selected, the controls swap, the languages update", () => {
+  const s = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, start("fr"), "opt-b1");
+  assert.equal(s.draft.pick, "voice-309");
+  assert.deepEqual(s.draft.scales, []);
+  const view = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, "opt-b1", "auto");
+  assert.deepEqual(view.display.languages.map((l) => l.code), ["fr", "en"]);
+  const direct = mapVoiceTo(MOCK_BY_OPTION["opt-b1"].byLanguage.fr!, { ...start("fr").draft, engineChanged: true }, false);
+  assert.deepEqual([direct.pick, direct.voiceNote], [s.draft.pick, s.draft.voiceNote]);
+  assert.match(readFileSync(path.join(ROOT, "components/vox/engine-change.ts"), "utf8"), /mapVoiceTo\(to\.byLanguage\?\.\[lang\] \?\? null, next, onSaved\)/);
+  assert.match(readFileSync(path.join(ROOT, "components/vox/voice-style-draft.ts"), "utf8"), /return mapVoiceTo\(languageEntry\(view, lang\), next, saved\);/);
+  assert.deepEqual(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s), { profile: { voiceId: "voice-309" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: "opt-b1" });
+  const back = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, s, "auto");
+  assert.equal(back.draft.pick, "voice-101");
+  assert.equal(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, back), null);
+  assert.equal(draftDirty(BASE, back.draft), false);
+});
+
+test("the line follows its cause: engine → « …pour ce moteur… »; language → « …pour cette langue… »; both → the engine form", () => {
+  const eng = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, start("fr"), "opt-b1");
+  assert.equal(eng.draft.voiceNote, "closestEngine");
+  const engView = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, "opt-b1", "auto");
+  const withS = wrap("fr", h(VoiceStyleBlockView, { state: { view: engView, draft: eng.draft, status: null }, voiceChoice: null, samples: SAMPLES_HE("voice-309"), playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+  assert.ok(text(withS).includes("Voix équivalente pour ce moteur. Écoutez-la, ou choisissez-en une autre."), "engine, with a sample");
+  assert.ok(text(block("fr", engView, eng.draft)).includes("Voix équivalente pour ce moteur. Vous pouvez en choisir une autre."), "engine, no sample");
+  assert.ok(text(block("en", engView, eng.draft)).includes("Equivalent voice for this engine. You can choose another."));
+  // A language change (no engine change): the language form.
+  const twoLang: BrowserVoiceView = { ...BASE, byLanguage: { ...BASE.byLanguage, he: MOCK_BY_OPTION["opt-b1"].byLanguage.fr as never } };
+  const lang = changeLanguage(twoLang, draftFromView(twoLang, "voice-101"), "he");
+  assert.equal(lang.voiceNote, "closest");
+  assert.ok(text(block("fr", twoLang, lang)).includes("Voix équivalente pour cette langue."), "language form");
+  // Both in the same draft: the engine form.
+  const both = changeLanguage(engView, { ...eng.draft, pick: "voice-101", pickAuto: false }, "en");
+  assert.equal(both.voiceNote, "closestEngine", "engine changed earlier in this draft → the engine form");
+});
+
+test("NO language fallback on an explicit option: the select offers only its languages (Hebrew ABSENT); (d) only on an engine change", () => {
+  const s = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, start("fr"), "opt-b1");
+  const view = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, "opt-b1", "auto");
+  const html = block("fr", view, s.draft);
+  assert.ok(html.includes('<option value="fr" selected="">') && html.includes('value="en"') && !html.includes('value="he"'), "fr / en only, he absent");
+  assert.equal(s.draft.languageNote ?? null, null, "fr is spoken: no (d)");
+  const d = changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, start("he"), "opt-b1");
+  assert.equal(d.draft.languageNote, "choose", "(d): the engine changed while « Hébreu » was selected");
+  assert.equal(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, d), null);
+  const dh = block("fr", view, d.draft);
+  assert.ok(text(dh).includes("Choisissez une langue pour ce moteur.") && !dh.includes('value="he"'));
+  assert.match(dh, /disabled=""[^>]*data-voice-save|data-voice-save="true"[^>]*disabled/);
+  const picked = { ...d, draft: changeLanguage(view, d.draft, "fr") };
+  assert.equal(picked.draft.pick, "voice-309");
+  assert.deepEqual(engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, picked), { profile: { voiceId: "voice-309" }, engineTag: "tag-b1", ifMatch: BASE.ifMatch, engineOption: "opt-b1" });
+});
+
+test("a moved stop on a control the new engine hides is dropped", () => {
+  const moved = { ...start("fr"), draft: editDraftScale(BASE, start("fr").draft, "speed", 4) };
+  const body = engineSaveBody(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, changeEngine(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, moved, "opt-b1"))!;
+  assert.ok(!("style" in body.profile));
+  assert.equal(body.engineOption, "opt-b1");
+});
+
+// ── The LEGACY state (storedMismatch) ──
+const LEGACY_BASE: BrowserVoiceView = {
+  profile: { voiceId: "eve", language: { preferred: "he" } },
+  engineTag: "tag-b1",
+  ifMatch: "fedcba9876543210",
+  display: { controls: [], languages: (["fr", "en"] as const).map((code) => ({ code, isDefault: code === "fr" })) },
+  byLanguage: MOCK_BY_OPTION["opt-b1"].byLanguage as BrowserVoiceView["byLanguage"],
+};
+
+test("legacy: loads with the option selected, the language EMPTY, ONE line, the save disabled, no draft", () => {
+  const s = initialEngineState(LEGACY_BASE, MOCK_LEGACY_CHOICE, "voice-309");
+  assert.equal(s.option, "opt-b1");
+  assert.equal(s.draft.language, null);
+  assert.equal(s.draft.languageNote, "mismatch");
+  assert.equal(engineSaveBody(LEGACY_BASE, MOCK_LEGACY_CHOICE, MOCK_BY_OPTION, s), null, "nothing savable");
+  assert.equal(draftDirty(LEGACY_BASE, s.draft), false, "no draft at load: no unsaved marker");
+  const row = h(EngineSelect, { engineChoice: MOCK_LEGACY_CHOICE, value: s.option, onChange() {}, servedNow: null, mismatchOpen: true });
+  for (const [l, line] of [
+    ["fr", `La langue enregistrée (Hébreu) n'est pas parlée par ce moteur${NB}: les appels utilisent actuellement OpenAI · GPT Realtime 2. Choisissez une langue, ou «${NB}Comme le compte${NB}».`],
+    ["en", "The saved language (Hebrew) is not spoken by this engine: calls currently use OpenAI · GPT Realtime 2. Choose a language, or “As the account”."],
+  ] as const) {
+    const html = block(l, LEGACY_BASE, s.draft, row);
+    assert.ok(text(html).includes(line), `${l}: the line`);
+    assert.equal((html.match(/data-engine-mismatch/g) ?? []).length, 1, `${l}: ONE line`);
+    assert.match(html, /<option value="opt-b1" selected="">/, `${l}: the option selected`);
+    assert.match(html, /<option value="" selected=""><\/option><option value="fr">[^<]*<\/option><option value="en">/, `${l}: the language empty, only fr / en`);
+    assert.ok(!html.includes('value="he"'), `${l}: Hebrew absent`);
+    assert.match(html, /disabled=""[^>]*data-voice-save|data-voice-save="true"[^>]*disabled/, `${l}: save disabled`);
+    assert.ok(!html.includes("data-unsaved"), `${l}: no unsaved marker`);
+  }
+  assert.match(block("fr", LEGACY_BASE, s.draft, row), /<span class="vx-acct-engine-name">OpenAI · GPT Realtime 2<\/span>/, "the model no-wrap");
+});
+
+test("legacy: « Français » makes the pair consistent (savable, language sent); « Comme le compte » too (the fallback applies again)", () => {
+  const s = initialEngineState(LEGACY_BASE, MOCK_LEGACY_CHOICE, "voice-309");
+  const fr = { ...s, draft: changeLanguage(LEGACY_BASE, s.draft, "fr") };
+  assert.equal(fr.draft.languageNote, null);
+  assert.deepEqual(engineSaveBody(LEGACY_BASE, MOCK_LEGACY_CHOICE, MOCK_BY_OPTION, fr), { profile: { language: { preferred: "fr" } }, engineTag: "tag-b1", ifMatch: LEGACY_BASE.ifMatch });
+  const auto = changeEngine(LEGACY_BASE, MOCK_LEGACY_CHOICE, MOCK_BY_OPTION, s, "auto");
+  assert.equal(auto.draft.language, "he", "the stored language back on « Comme le compte »");
+  assert.equal(auto.draft.languageNote, null);
+  const body = engineSaveBody(LEGACY_BASE, MOCK_LEGACY_CHOICE, MOCK_BY_OPTION, auto)!;
+  assert.equal(body.engineOption, "auto");
+  assert.equal(body.engineTag, "tag-a1", "he's tag « as the account »");
+  assert.ok(!("language" in body.profile), "the stored « he » is not re-sent");
+});
+
+console.log(`vox-engine-select: ${passed} passed`);
