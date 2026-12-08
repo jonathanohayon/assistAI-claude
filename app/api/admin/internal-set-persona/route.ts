@@ -5,10 +5,9 @@ import { internalSiteParam, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
+import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
-import { inboundPersonaAfterLegacy } from "@/lib/persona/store";
-import { inboundLegacyVoiceUpdates } from "@/lib/voice/route-writes";
 
 // Internal-only setter pour piloter agent_configs.instructions /
 // greetingInstructions / voice / primaryLanguage d'un tenant sans passer
@@ -110,13 +109,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Voice (V5) and persona (P3) contracts, write-alongside, same writers as
-  // the dashboard and admin config routes: the stored voice (voice_config)
-  // and persona (persona_config) are refreshed from the merged columns in the
-  // same update, so they never drift from `voice` / `greetingInstructions` /
-  // `primaryLanguage`. Voice: the stored style is kept, a stored v2 voice is
-  // left as stored. Persona: what the columns can't hold (an "auto"
-  // greeting's sentence, `languages`) is kept from the stored persona.
+  // Voice (V5) and persona (P3) contracts, write-alongside: voice_config and
+  // persona_config are refreshed from the merged columns in the same update,
+  // through the dashboard's helper pair (lib/agent-config-contracts.ts).
   const [current] = await db.select().from(agentConfigs).where(eq(agentConfigs.userId, userId)).limit(1);
   if (!current) {
     return NextResponse.json(
@@ -124,12 +119,11 @@ export async function POST(req: NextRequest) {
       { status: 404 },
     );
   }
-  const voiceFields = inboundLegacyVoiceUpdates(current, updates);
-  const personaConfig = inboundPersonaAfterLegacy(current, updates);
+  const contracts = inboundContractRefresh(current, updates);
 
   const [updated] = await db
     .update(agentConfigs)
-    .set({ ...updates, ...voiceFields, personaConfig })
+    .set({ ...updates, ...contracts })
     .where(eq(agentConfigs.userId, userId))
     .returning();
 
