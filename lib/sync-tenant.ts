@@ -25,6 +25,7 @@ import {
   upsertByKey,
 } from "@/lib/sheets-helpers";
 import { getTenantGoogleClients } from "@/lib/google";
+import { classifyGoogleFailure, type GoogleOutcome, type GoogleResource } from "@/lib/google-failure";
 
 const CLIENTS_SHEET_TITLE = "Clients";
 const CLIENTS_HEADERS = [
@@ -44,6 +45,18 @@ export interface SyncTenantResult {
   updated: number;
   skipped: number;
   errors: string[];
+  /**
+   * W2: the FIRST Google failure, classified from its status / reason code
+   * (lib/google-failure.ts), never from errors[]' text. The tenant console
+   * shows it when it is the customer's side (sheet_not_found, …).
+   */
+  outcome?: GoogleOutcome;
+}
+
+/** Records one failure: its text in errors[] (admin only), the first one's outcome. */
+function fail(result: SyncTenantResult, step: string, e: unknown, resource: GoogleResource) {
+  result.errors.push(`${step}: ${(e as Error).message}`);
+  if (!result.outcome) result.outcome = classifyGoogleFailure(e, resource);
 }
 
 /**
@@ -134,7 +147,7 @@ export async function syncTenantCalendarToSheet(
     });
     events = res.data.items ?? [];
   } catch (e) {
-    result.errors.push(`events.list: ${(e as Error).message}`);
+    fail(result, "events.list", e, "calendar");
     result.reason = "calendar_fetch_failed";
     return result;
   }
@@ -148,7 +161,7 @@ export async function syncTenantCalendarToSheet(
       headers: CLIENTS_HEADERS,
     });
   } catch (e) {
-    result.errors.push(`ensureSheet: ${(e as Error).message}`);
+    fail(result, "ensureSheet", e, "sheet");
     return result;
   }
 
@@ -198,7 +211,7 @@ export async function syncTenantCalendarToSheet(
       if (upsert.action === "inserted") result.inserted++;
       else result.updated++;
     } catch (e) {
-      result.errors.push(`upsert: ${(e as Error).message}`);
+      fail(result, "upsert", e, "sheet");
     }
   }
 

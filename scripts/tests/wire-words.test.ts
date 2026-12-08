@@ -727,6 +727,59 @@ async function child() {
     results.push("ok   intake: unknown worker name stored as worker_event_unclassified (admin sees it, tenant never)");
   }
 
+  // ── W2 c: a mixed Google event classified AT THE SOURCE (cron sync-tenants) ──
+  // The calendar read fails with a structured Google error; the stored
+  // tenant_sync_errors row carries `outcome` from its status / reason code, and
+  // the tenant's read shows only that (planted words in Google's message never
+  // reach it). The API disabled in OUR project → "unknown" → the fixed sentence.
+  {
+    const { GET: cron } = await import("../../app/api/cron/sync-tenants/route");
+    const { GET } = await import("../../app/api/dashboard/events/route");
+    const googleError = (status: number, reason: string, apiStatus: string): FakeFetch => (url) => {
+      if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "ya29.mock-access", expires_in: 3600, token_type: "Bearer" });
+      if (url.includes("googleapis.com")) {
+        return Response.json(
+          { error: { code: status, status: apiStatus, message: "Requested entity was not found. GOOGLE_CLIENT_SECRET quota invalid_grant", errors: [{ reason, message: "planted" }] } },
+          { status },
+        );
+      }
+      throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
+    };
+    for (const [label, ff, outcome, theirs] of [
+      ["deleted calendar (404 notFound)", googleError(404, "notFound", "NOT_FOUND"), "calendar_not_found", true],
+      ["API disabled in our project (403 accessNotConfigured)", googleError(403, "accessNotConfigured", "PERMISSION_DENIED"), "unknown", false],
+    ] as const) {
+      as(null);
+      installFakeDb((op) => (op.kind === "select" && op.table === "users" && op.where.length === 0 ? [{ id: TENANT, email: "tenant@example.test" }] : undefined));
+      fakeFetch = ff;
+      const res = await withEnv({ INTERNAL_SECRET: "mock-internal-secret" }, () => cron(req("/api/cron/sync-tenants", { headers: { "x-internal-secret": "mock-internal-secret" } })));
+      assert.equal(res.status, 200, `cron sync-tenants (${label})`);
+      const stored = fakeDb
+        .fakeDbOps()
+        .filter((o) => o.kind === "insert" && o.table === "events")
+        .map((o) => o.values as { event: string; level: string; message: string; metadata: Record<string, unknown>; userId: string })
+        .filter((v) => v.event === "tenant_sync_errors");
+      assert.equal(stored.length, 1, `${label}: one tenant_sync_errors row (got ${stored.length})`);
+      assert.equal(stored[0].metadata.outcome, outcome, `${label}: outcome classified at the source`);
+      const rows = stored.map((v, i) => ({ id: `s${i}`, level: v.level, source: "sync", event: v.event, message: v.message, metadata: v.metadata, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }));
+      const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? rows.map((r) => ({ ...r })) : undefined);
+      as(TENANT);
+      installFakeDb(answer);
+      const c = await capture(`events GET (tenant, tenant_sync_errors ${outcome})`, await GET(req("/api/dashboard/events")));
+      const body = JSON.parse(c.bytes.slice(c.bytes.indexOf("\n") + 1)) as { events: Array<{ message: string; metadata: unknown }> };
+      assert.equal(body.events.length, 1);
+      if (theirs) {
+        assert.deepEqual(body.events[0].metadata, { outcome }, `${label}: the tenant gets outcome only`);
+        assert.ok(body.events[0].message.endsWith(outcome), `${label}: the rebuilt line: ${body.events[0].message}`);
+      } else {
+        assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${label}: ours → the fixed sentence`);
+        assert.deepEqual(body.events[0].metadata, {});
+      }
+      assert.deepEqual(wireWords(c.bytes), [], `${label}: no listed word on the tenant's wire`);
+      results.push(`ok   W2 c: tenant_sync_errors (${label}) → outcome ${outcome}, tenant ${theirs ? "sees { outcome }" : "sees the fixed sentence"}`);
+    }
+  }
+
   for (const r of results) console.log(r);
   assert.equal(failures, 0, `${failures} wire path(s) failed`);
   const counts = { fixed: WIRE_INVENTORY.filter((e) => e.status === "fixed").length, known: WIRE_INVENTORY.filter((e) => e.status === "known_failure").length };

@@ -14,6 +14,7 @@ import { attributionFromToken } from "@/lib/connectors/call-attribution";
 import { db } from "@/lib/db";
 import { calls, events } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
+import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { callReceivedEvent } from "@/lib/call-received-event";
 import { phoneFields } from "@/lib/event-pii";
@@ -533,7 +534,8 @@ export async function POST(req: NextRequest) {
       message: `Push Appels échoué : ${msg.slice(0, 200)}`,
       level: "error",
       userId: user.id,
-      metadata: { callId: callRow.id, error: msg },
+      // outcome (W2): classified from the status / reason code of the error, never its text.
+      metadata: { callId: callRow.id, error: msg, outcome: classifyGoogleFailure(e, "sheet") },
     });
   }
 

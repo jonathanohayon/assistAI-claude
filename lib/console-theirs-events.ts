@@ -11,7 +11,8 @@
 // client_agent_no_secret, client_agent_unsafe); the worker's src/client-agent.ts
 // (client_agent_unsafe_url), src/agent-webhook.ts (agent_webhook_unsafe_url)
 // and agent.ts (webhook_agent_turn_failed); app/api/onboarding/google/callback
-// (google_oauth_denied); app/api/dashboard/sync-now (manual_sync_failed).
+// (google_oauth_denied); app/api/dashboard/sync-now (manual_sync_failed);
+// W2: the mixed Google events (GOOGLE_MIXED_EVENTS), "theirs" by `outcome` only.
 
 type Meta = Record<string, unknown>;
 type Row = { event: string; metadata: unknown; message?: string; userId?: unknown };
@@ -46,6 +47,15 @@ export const OAUTH_ERROR_CODES = [
 export const MANUAL_SYNC_REASONS = ["no_google_credentials", "no_sheet_id", "calendar_fetch_failed"] as const;
 /** The worker's webhook turn failure classes (src/agent-webhook.ts WebhookResult.failure). */
 export const WEBHOOK_FAILURES = ["timeout", "http", "shape", "network", "unsafe_url"] as const;
+
+/**
+ * The Google failure outcomes on the CUSTOMER's side (lib/google-failure.ts
+ * GOOGLE_THEIRS_OUTCOMES, copied here: this module stays import-free; a test
+ * pins the two lists equal). Any other outcome keeps the row "ours".
+ */
+export const GOOGLE_THEIRS_OUTCOMES = ["sheet_not_found", "calendar_not_found", "permission_denied"] as const;
+/** The mixed Google events (W2 c): "theirs" only when `outcome` is one of GOOGLE_THEIRS_OUTCOMES. */
+export const GOOGLE_MIXED_EVENTS = ["call_log_failed", "order_failed", "tenant_sync_errors", "appointment_reminders_tenant_failed", "tenant_sync_failed"] as const;
 
 /** The value shown for anything outside a known list. */
 export const OTHER = "other";
@@ -89,6 +99,11 @@ export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
   trial_override_granted: "Un nouvel essai a été accordé par l'administration",
 };
 export const consoleTextFr: ConsoleText = (key, values) => CONSOLE_EVENTS_FR[key].replace("{name}", values?.name ?? "");
+
+/** `{ outcome }` when the row's outcome is the customer's side, else null (the row stays "ours"). */
+const theirsOutcome = (m: Meta): Meta | null =>
+  typeof m.outcome === "string" && (GOOGLE_THEIRS_OUTCOMES as readonly string[]).includes(m.outcome) ? { outcome: m.outcome } : null;
+const userSuffix = (r: Row) => (uuid(r.userId) ? ` ${uuid(r.userId)}` : "");
 
 /** A calendar shown by name only when stored in a safe, clear form: "primary" or a short plain id (never a uuid, never an address / hash). */
 const CALENDAR_NAME = /^[A-Za-z0-9._-]{1,64}$/;
@@ -175,6 +190,29 @@ export const THEIRS_EVENTS: Record<string, Spec> = {
   trial_override_granted: {
     pick: (m) => defined({ trialEndsAt: typeof m.trialEndsAt === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(m.trialEndsAt) ? m.trialEndsAt : undefined }),
     message: (_p, _r, text) => text("trial_override_granted"),
+  },
+  // W2 c: the mixed Google events. `outcome` is classified at the source from
+  // the googleapis error's status / reason code (lib/google-failure.ts); the
+  // message is rebuilt with today's wording, the outcome in place of Google's text.
+  call_log_failed: {
+    pick: theirsOutcome,
+    message: (p) => `Push Appels échoué : ${p.outcome}`,
+  },
+  order_failed: {
+    pick: theirsOutcome,
+    message: (p) => `Enregistrement commande échoué : ${p.outcome}`,
+  },
+  tenant_sync_errors: {
+    pick: theirsOutcome,
+    message: (p, r) => `Sync${userSuffix(r)} : erreur — ${p.outcome}`,
+  },
+  appointment_reminders_tenant_failed: {
+    pick: theirsOutcome,
+    message: (p, r) => `Rappels J-1 crash${forUser(r)} : ${p.outcome}`,
+  },
+  tenant_sync_failed: {
+    pick: theirsOutcome,
+    message: (p, r) => `Sync${userSuffix(r)} crashed : ${p.outcome}`,
   },
   // Warn, stays visible: the customer's endpoint failing (class, HTTP status, time).
   // It carries no agent name today (worker agent.ts:1027-1033), so none is listed.

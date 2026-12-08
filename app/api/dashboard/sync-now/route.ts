@@ -69,6 +69,8 @@ export async function POST(req: NextRequest) {
   if (r.errors.length > 0) {
     await recordSafeErrorDetail({ code: "calendar_unavailable", route: "dashboard/sync-now", error: r.errors.join(" | "), userId: target.id });
   }
-  const { errors, ...counts } = r;
+  // The outcome stays in the events (the console reads it there), off the wire.
+  const { errors, outcome: _outcome, ...counts } = r;
+  void _outcome;
   return NextResponse.json({ ...counts, errorCount: errors.length, elapsedMs });
 }

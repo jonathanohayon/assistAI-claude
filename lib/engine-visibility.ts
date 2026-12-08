@@ -4,7 +4,7 @@
 // before sending: a UI-only gate would still leak it in the JSON.
 // Unit-tested in scripts/tests/engine-visibility.test.ts.
 
-import { theirsView, type ConsoleText } from "@/lib/console-theirs-events";
+import { GOOGLE_MIXED_EVENTS, theirsView, type ConsoleText } from "@/lib/console-theirs-events";
 import { ADMIN_EVENT_NAMES, ADMIN_EVENT_PREFIXES } from "@/lib/event-classes";
 import { CONSOLE_INTERNAL_FR } from "@/lib/safe-error-codes";
 
@@ -56,6 +56,8 @@ export const CALL_TRANSFER_EVENT = "call_transfer";
 export function isConsoleErrorEvent(r: { level?: unknown; event: string; metadata?: unknown; message?: string; userId?: unknown }): boolean {
   if (theirsView({ event: r.event, metadata: r.metadata, message: r.message, userId: r.userId })) return false;
   if (r.event === CALL_TRANSFER_EVENT) return r.level === "warn" || r.level === "error";
+  // W2 c: a mixed Google event that is not the customer's side is "ours" at ANY level.
+  if ((GOOGLE_MIXED_EVENTS as readonly string[]).includes(r.event)) return true;
   return r.level === "error" || CONSOLE_RAW_DETAIL_WARN_EVENTS.has(r.event);
 }
 
