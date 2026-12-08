@@ -9,7 +9,7 @@ import { connectorVoiceDbDeps } from "@/lib/voice/connector-voice-deps";
 import { getStyleOpened } from "@/lib/voice/style-opened";
 
 export const testEditDbDeps: TestEditDeps = {
-  engine: async (userId, connectorId, opened) => (await connectorVoiceDbDeps.view(userId, connectorId, "tenant", opened))?.engine ?? null,
+  view: (userId, connectorId, opened) => connectorVoiceDbDeps.view(userId, connectorId, "tenant", opened),
   accountVoice: (userId) => connectorVoiceDbDeps.accountVoice(userId),
   opened: () => getStyleOpened(),
 };

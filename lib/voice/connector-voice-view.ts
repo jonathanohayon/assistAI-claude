@@ -106,9 +106,10 @@ export type ConnectorVoiceView = {
   byLanguage?: Partial<Record<CallLanguage, VoiceLanguageEntry>>;
   /**
    * SERVER-ONLY (toBrowserView drops it): the (engine, model) per saved
-   * language, for the save's tag check: every call-start language + "auto"
-   * (no preferred language: the account's). A language outside the start
-   * set is served as "auto" (effectiveCallLanguage).
+   * language, for the save's tag check (lib/voice/voice-edit.ts
+   * engineForEdit): every call language + "auto" (no preferred language: the
+   * account's); a language outside the start set = "auto"'s entry
+   * (effectiveCallLanguage).
    */
   served?: Partial<Record<CallLanguage | "auto", ServedOnLanguage>>;
 };
@@ -345,6 +346,8 @@ export async function loadConnectorVoiceView(
   }
   const servedOut: Partial<Record<CallLanguage | "auto", ServedOnLanguage>> = {};
   for (const [k, v] of Object.entries(served)) servedOut[k as CallLanguage | "auto"] = { engine: v!.engine, model: v!.model };
+  // A saved language outside the start set is served as "auto" (effectiveCallLanguage).
+  for (const l of CALL_LANGUAGES) if (!servedOut[l] && servedOut.auto) servedOut[l] = { ...servedOut.auto };
 
   return { profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut };
 }

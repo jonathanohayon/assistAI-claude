@@ -47,6 +47,7 @@ import { REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provid
 import { voiceSpeakableLive } from "@/lib/voice/catalogue";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
+import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { planVoiceWrite } from "@/lib/voice/store";
 
 const voiceModule = () => import("tamara-voice");
@@ -66,6 +67,30 @@ const uiCoreModule = () => import("tamara-voice/ui-core/voice-style");
 export function editServedEngine(storedEngine: string, editedEngine: string, resolvedEngine: RealtimeProvider): RealtimeProvider {
   if (editedEngine === storedEngine || editedEngine === "auto") return resolvedEngine;
   return editedEngine as RealtimeProvider;
+}
+
+/**
+ * THE engine an edit is checked and applied on: the (engine, model) the NEXT
+ * call runs on once `profile` is saved. A profile that edits the language
+ * (`language.preferred`: a call language or "auto") → that language's served
+ * engine (view.served: the call's own resolution with it, the ENGINE ×
+ * LANGUAGE fallback included); otherwise, a value outside the language list
+ * (the core refuses it), or a view without `served` → the view's own. The
+ * save (lib/voice/connector-voice-save.ts) and the microphone test call this
+ * one function. null = the view's engine is unresolved.
+ */
+export function engineForEdit(
+  view: Pick<ConnectorVoiceView, "engine" | "model" | "served">,
+  profile: unknown,
+): { engine: RealtimeProvider; model: string } | null {
+  if (!view.engine || !view.model) return null;
+  const today = { engine: view.engine, model: view.model };
+  if (!profile || typeof profile !== "object" || Array.isArray(profile)) return today;
+  const language = (profile as Record<string, unknown>).language;
+  if (!language || typeof language !== "object" || Array.isArray(language)) return today;
+  const preferred = (language as Record<string, unknown>).preferred;
+  if (typeof preferred !== "string" || !Object.prototype.hasOwnProperty.call(view.served ?? {}, preferred)) return today;
+  return view.served![preferred as keyof NonNullable<ConnectorVoiceView["served"]>] ?? today;
 }
 
 export type ConnectorVoiceEdit = {
