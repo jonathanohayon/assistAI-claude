@@ -21,6 +21,21 @@ export const SAFE_ERROR_CODES = [
 ] as const;
 export type SafeErrorCode = (typeof SAFE_ERROR_CODES)[number];
 
+/**
+ * Fixed codes some routes already sent before W1 and keep for their readers
+ * (W2): each reader shows its OWN fixed text for any failure, so they carry
+ * no SafeErrors sentence. Only the `detail` that used to travel beside them
+ * is gone from the wire.
+ *   dial_failed  → campaigns/[id]/test-call (campaign-launch.tsx: testCallError)
+ *   parse_failed → campaigns/[id]/import (contacts-import-step.tsx: createError)
+ *   scan_error   → campaigns/learn (KnowledgeBrick.tsx: its error flag)
+ */
+export const ROUTE_ERROR_CODES = ["dial_failed", "parse_failed", "scan_error"] as const;
+export type RouteErrorCode = (typeof ROUTE_ERROR_CODES)[number];
+
+/** Any fixed code a route may put in `{ error: <code> }` through lib/api/safe-error.ts. */
+export type WireErrorCode = SafeErrorCode | RouteErrorCode;
+
 /** Screen-only keys (no wire code): the console line and the Google notice. */
 export const CONSOLE_INTERNAL_KEY = "console_internal";
 export const GOOGLE_CONNECT_FAILED_KEY = "google_connect_failed";

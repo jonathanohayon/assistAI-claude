@@ -199,6 +199,16 @@ async function child() {
       .map((o) => o.values as { event: string; message: string; metadata: Record<string, unknown> })
       .filter((v) => v.event === "safe_error_detail");
 
+  /** W2: a fixed path answers exactly `{"error":<code>}` and writes ONE admin-only detail event per failure for `route`. */
+  const expectCode = (c: Capture, code: string, routes: string[], detailRe?: RegExp) => {
+    assert.equal(c.bytes.trim(), JSON.stringify({ error: code }), `${c.label}: the code only`);
+    const ev = detailEvents();
+    assert.deepEqual(ev.map((e) => e.metadata.route), routes, `${c.label}: one admin-only detail event per failure`);
+    for (const e of ev) assert.equal(e.metadata.code, code, `${c.label}: the event names the wire code`);
+    if (detailRe) for (const e of ev) assert.match(String(e.metadata.detail), detailRe, `${c.label}: the admin event keeps the detail`);
+    return ev.map((e) => String(e.metadata.route));
+  };
+
   /** Runs `f` with extra env (restored after): a switch a real tenant meets in prod. */
   const withEnv = async <T>(extra: Record<string, string>, f: () => Promise<T>): Promise<T> => {
     const saved = Object.fromEntries(Object.keys(extra).map((k) => [k, process.env[k]]));
@@ -251,7 +261,9 @@ async function child() {
       installFakeDb();
       const { POST } = await import("../../app/api/session/route");
       const res = await POST(req("/api/session", { method: "POST", body: {} }));
-      return { captures: [await capture("session POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("session POST", res);
+      assert.equal(res.status, 500);
+      return { captures: [c], forced: expectCode(c, "internal", ["session"], /no API key for provider/) };
     },
     // #3 agent calendar route (tenant session): Google answers 403.
     3: async () => {
@@ -260,7 +272,9 @@ async function child() {
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/calendar/find/route");
       const res = await POST(req("/api/calendar/find", { method: "POST", body: { phone: "+972500000000" } }));
-      return { captures: [await capture("calendar/find POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("calendar/find POST", res);
+      assert.equal(res.status, 500);
+      return { captures: [c], forced: expectCode(c, "calendar_unavailable", ["calendar/find"], /Calendar API has not been used/) };
     },
     // #4 dashboard calendar PUT / DELETE: Google answers 403.
     4: async () => {
@@ -284,7 +298,23 @@ async function child() {
       fakeFetch = googleFetch;
       const { GET } = await import("../../app/api/google/calendars/route");
       const res = await GET(req("/api/google/calendars"));
-      return { captures: [await capture("google/calendars GET", res)], forced: [`status ${res.status}`] };
+      const c = await capture("google/calendars GET", res);
+      // The picker (calendar-settings.tsx) reads `reason`, a fixed code.
+      assert.equal(c.bytes.trim(), '{"ok":false,"reason":"fetch_failed"}', "google/calendars: the reason code only");
+      const ev = detailEvents();
+      assert.deepEqual(ev.map((e) => e.metadata.route), ["google/calendars:fetch_failed"]);
+      assert.match(String(ev[0].metadata.detail), /Calendar API has not been used/);
+      // A dead refresh token: the reason the picker reads is "reconnect_required"
+      // (from the token endpoint's code), never Google's word.
+      installFakeDb();
+      fakeFetch = (url) =>
+        url.includes("oauth2.googleapis.com/token")
+          ? Response.json({ error: "invalid_grant", error_description: "Token has been expired or revoked." }, { status: 400 })
+          : googleFetch(url);
+      const dead = await capture("google/calendars GET (dead token)", await GET(req("/api/google/calendars")));
+      assert.equal(dead.bytes.trim(), '{"ok":false,"reason":"reconnect_required"}', "google/calendars: dead token → reconnect_required");
+      assert.deepEqual(detailEvents().map((e) => e.metadata.route), ["google/calendars:reconnect_required"]);
+      return { captures: [c, dead], forced: [...ev.map((e) => String(e.metadata.route)), "google/calendars:reconnect_required"] };
     },
     // #6 sheet create: Google answers 403.
     6: async () => {
@@ -293,7 +323,9 @@ async function child() {
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/dashboard/sheets/route");
       const res = await POST(req("/api/dashboard/sheets", { method: "POST", body: { type: "customers", action: "create", name: "Clients" } }));
-      return { captures: [await capture("sheets POST create", res)], forced: [`status ${res.status}`] };
+      const c = await capture("sheets POST create", res);
+      assert.equal(res.status, 502);
+      return { captures: [c], forced: expectCode(c, "internal", ["dashboard/sheets:create"], /Calendar API has not been used/) };
     },
     // #7 sync now: Google answers 403 to the calendar read.
     7: async () => {
@@ -302,7 +334,17 @@ async function child() {
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/dashboard/sync-now/route");
       const res = await POST(req("/api/dashboard/sync-now", { method: "POST", body: {} }));
-      return { captures: [await capture("sync-now POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("sync-now POST", res);
+      const b = JSON.parse(c.bytes.slice(c.bytes.indexOf("\n") + 1)) as Record<string, unknown>;
+      // The button (sync-button.tsx) reads ok / reason / the counts: errors[] is gone, its count stays.
+      assert.equal(b.ok, false);
+      assert.equal(b.reason, "calendar_fetch_failed");
+      assert.equal("errors" in b, false, "sync-now: no errors[] on the wire");
+      assert.equal(b.errorCount, 1);
+      const ev = detailEvents();
+      assert.deepEqual(ev.map((e) => e.metadata.route), ["dashboard/sync-now"]);
+      assert.match(String(ev[0].metadata.detail), /events\.list: .*Calendar API has not been used/);
+      return { captures: [c], forced: ev.map((e) => String(e.metadata.route)) };
     },
     // #8 HYP payment: a drizzle query error inside the try.
     8: async () => {
@@ -319,7 +361,9 @@ async function child() {
       const res = await withEnv({ PLAN_CHECKOUT: "on" }, () =>
         POST(req("/api/dashboard/hyp/create-payment", { method: "POST", body: { plan: "global", period: "monthly" } })),
       );
-      return { captures: [await capture("hyp/create-payment POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("hyp/create-payment POST", res);
+      assert.equal(res.status, 500);
+      return { captures: [c], forced: expectCode(c, "internal", ["hyp/create-payment"], /Failed query: select/) };
     },
     // #9 campaign test call: LiveKit env missing at dial time.
     9: async () => {
@@ -336,7 +380,9 @@ async function child() {
       const res = await withEnv({ SITES_LIVE: "vox,leads" }, () => POST(req(`/api/dashboard/campaigns/${CAMPAIGN}/test-call`, { method: "POST", body: { phoneNumber: "+972500000002" } }), {
         params: Promise.resolve({ id: CAMPAIGN }),
       }));
-      return { captures: [await capture("campaigns test-call POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("campaigns test-call POST", res);
+      assert.equal(res.status, 502);
+      return { captures: [c], forced: expectCode(c, "dial_failed", ["campaigns/test-call"], /LIVEKIT|manquant/i) };
     },
     // #10 campaign import from a sheet: Google answers 403.
     10: async () => {
@@ -350,7 +396,9 @@ async function child() {
           params: Promise.resolve({ id: CAMPAIGN }),
         }),
       );
-      return { captures: [await capture("campaigns import POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("campaigns import POST", res);
+      assert.equal(res.status, 422);
+      return { captures: [c], forced: expectCode(c, "parse_failed", ["campaigns/import"], /Calendar API has not been used/) };
     },
     // #11 campaign learn: distillKnowledge catches everything itself, so the
     // route's catch is unreachable through a real failure (inventory: "practically
@@ -519,8 +567,14 @@ async function child() {
   // Paths whose error branch no real failure reaches (the route's catch is
   // dead code today): pinned by their source instead. Still a known failure:
   // the leaking expression is there; when it goes, this pin fails.
-  const SOURCE_PINNED: Record<number, { file: string; leak: RegExp }> = {
-    11: { file: "app/api/dashboard/campaigns/learn/route.ts", leak: /detail:\s*e instanceof Error \? e\.message/ },
+  // `fixedShape` (W2): the fixed route must send its code through
+  // lib/api/safe-error.ts; when that line goes, the pin fails.
+  const SOURCE_PINNED: Record<number, { file: string; leak: RegExp; fixedShape: RegExp }> = {
+    11: {
+      file: "app/api/dashboard/campaigns/learn/route.ts",
+      leak: /detail:\s*e instanceof Error \? e\.message/,
+      fixedShape: /return safeErrorResponse\(\{ code: "scan_error", route: "campaigns\/learn", error: e,/,
+    },
   };
 
   const { readFileSync } = await import("node:fs");
@@ -558,8 +612,9 @@ async function child() {
     assert.deepEqual(seventeenth, [], `a tenant-reachable route sends exception / upstream text and is not in the wire inventory: ${seventeenth.map((f) => `${f}${flagged.get(f)}`).join("; ")}`);
     const fixedButFlagged = [...flagged.keys()].filter((f) => inventoryFiles.get(f)?.status === "fixed");
     assert.deepEqual(fixedButFlagged, [], `a FIXED path sends exception text again: ${fixedButFlagged.map((f) => `${f}${flagged.get(f)}`).join("; ")}`);
-    // Sensitivity on the real tree: today's known failures it can see by shape are seen.
-    for (const f of ["app/api/calendar/find/route.ts", "app/api/dashboard/campaigns/[id]/test-call/route.ts", "app/api/dashboard/sheets/route.ts"]) {
+    // Sensitivity on the real tree: every known failure it can see by shape is
+    // seen (an empty list since W2; the synthetic shapes above prove the sensor).
+    for (const f of WIRE_INVENTORY.filter((e) => e.status === "known_failure").flatMap((e) => e.files)) {
       assert.ok(flagged.has(f), `the scanner still sees the known failure ${f}`);
     }
     console.log(`ok   source scan: ${scan.files.length} route files, ${flagged.size} flagged, all in the inventory; no 17th path`);
@@ -573,8 +628,10 @@ async function child() {
     let detail = "";
     try {
       if (pinned) {
-        const leaks = pinned.leak.test(readFileSync(path.join(ROOT, pinned.file), "utf8"));
+        const src = readFileSync(path.join(ROOT, pinned.file), "utf8");
+        const leaks = pinned.leak.test(src);
         words = leaks ? ["(source) e.message in the response"] : [];
+        if (entry.status === "fixed") assert.match(src, pinned.fixedShape, `#${entry.n}: the fixed shape is in ${pinned.file}`);
         detail = "source-pinned";
       } else {
         fakeFetch = (url) => {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { computeFreeSlots } from "@/lib/calendar-conflict";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { noteIgnoredCenter, oldWorkerLabel, resolvePlace } from "@/lib/booking-place";
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
       ...(slots.length === 0 ? { reason: `Plus de créneau disponible pour le ${date}.` } : {}),
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Erreur calendrier";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    // W2: a fixed code on the wire; the detail to the log + the admin-only event.
+    return safeErrorResponse({ code: "calendar_unavailable", route: "calendar/availability", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
   }
 }

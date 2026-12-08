@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { resolveScopeUserId } from "@/lib/admin-impersonate";
 import { requireSession } from "@/lib/api/auth-guards";
+import { recordSafeErrorDetail } from "@/lib/api/safe-error";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
@@ -62,5 +63,12 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ ...r, elapsedMs });
+  // W2: errors[] holds Google's raw text: it stays in the admin's event
+  // metadata and the admin-only detail event, never on the wire. The button
+  // (calendar/sync-button.tsx) reads ok / reason (a fixed code) / the counts.
+  if (r.errors.length > 0) {
+    await recordSafeErrorDetail({ code: "calendar_unavailable", route: "dashboard/sync-now", error: r.errors.join(" | "), userId: target.id });
+  }
+  const { errors, ...counts } = r;
+  return NextResponse.json({ ...counts, errorCount: errors.length, elapsedMs });
 }

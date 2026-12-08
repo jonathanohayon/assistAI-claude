@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { logEvent } from "@/lib/logger";
 import { callIdMeta } from "@/lib/call-id";
@@ -71,6 +72,7 @@ export async function POST(req: NextRequest) {
       level: "error",
       metadata: { eventId, error: msg },
     });
-    return NextResponse.json({ error: msg }, { status: 500 });
+    // W2: a fixed code on the wire; the detail to the log + the admin-only event.
+    return safeErrorResponse({ code: "calendar_unavailable", route: "calendar/cancel", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
   }
 }

@@ -15,7 +15,7 @@ import { NextResponse } from "next/server";
 import { logEvent, type LogSource } from "@/lib/logger";
 import { maskPii } from "@/lib/pii-mask";
 import { scrubbedExcerpt } from "@/lib/security/scrub-secrets";
-import type { SafeErrorCode } from "@/lib/safe-error-codes";
+import type { WireErrorCode } from "@/lib/safe-error-codes";
 
 /** The admin-only event that carries the scrubbed detail. */
 export const SAFE_ERROR_DETAIL_EVENT = "safe_error_detail";
@@ -52,7 +52,7 @@ export function errorText(error: unknown): string {
 
 export type SafeErrorDetail = {
   /** The fixed code the route sends. */
-  code: SafeErrorCode;
+  code: WireErrorCode;
   /** Where it happened, e.g. "onboarding/search" (no user data). */
   route: string;
   /** What was caught, or the upstream body. Only its scrubbed text is kept. */
