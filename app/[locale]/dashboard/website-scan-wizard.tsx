@@ -14,11 +14,11 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { capScannedLocations, locationKey } from "@/lib/locations-cap";
 
-import { scanErrorKey, scanErrorText, scanStreamErrorKey } from "./website-scan-error";
+import { MANUAL_ENTRY_HINT_KEY, scanErrorKey, scanErrorText, scanStreamErrorKey } from "./website-scan-error";
 
 import type {
   BusinessConfig,
@@ -110,6 +110,7 @@ export function WebsiteScanWizard({
   initialUrl,
   asUserId,
   onDraft,
+  onManual,
 }: {
   open: boolean;
   onClose: () => void;
@@ -125,13 +126,18 @@ export function WebsiteScanWizard({
    * (the Knowledge brick shows its own proposal: what changes, Apply/Cancel).
    */
   onDraft?: (draft: BusinessConfig, suggestedLanguage: string | null, url: string, locationCap?: number) => void;
+  /**
+   * Given: the "fill in by hand" offer of the blocked_by_site hint is a link
+   * that closes the wizard and opens the company sheet for manual entry.
+   */
+  onManual?: () => void;
 }) {
   const t = useTranslations("WebsiteScan");
   const tDays = useTranslations("DashboardConfig");
 
   const [step, setStep] = useState<Step>("input");
   const [url, setUrl] = useState("");
-  const [fatalError, setFatalError] = useState<string | null>(null);
+  const [fatalError, setFatalError] = useState<ReactNode | null>(null);
 
   const [pages, setPages] = useState<{ url: string; title: string }[]>([]);
   const [agentStatus, setAgentStatus] = useState<Record<AgentKey, AgentStatus>>(
@@ -224,12 +230,39 @@ export function WebsiteScanWizard({
         // la config business existante est vide ou non.
         break;
       }
-      case "error":
+      case "error": {
         // Our hint for the event's code; never the code itself.
-        setFatalError(t(scanStreamErrorKey(ev.code)));
+        const key = scanStreamErrorKey(ev.code);
+        if (key === MANUAL_ENTRY_HINT_KEY) {
+          // The offer to fill in by hand links to the manual entry (the
+          // company sheet behind this dialog); plain text without a target.
+          setFatalError(
+            t.rich(MANUAL_ENTRY_HINT_KEY, {
+              manual: (chunks) =>
+                onManual ? (
+                  <button
+                    type="button"
+                    data-scan-manual-entry
+                    onClick={() => {
+                      close();
+                      onManual();
+                    }}
+                    className="font-semibold underline underline-offset-2"
+                  >
+                    {chunks}
+                  </button>
+                ) : (
+                  chunks
+                ),
+            }),
+          );
+        } else {
+          setFatalError(t(key));
+        }
         break;
+      }
     }
-  }, [t]);
+  }, [t, onManual, close]);
 
   const startScan = useCallback(async (target: string = url) => {
     if (!target.trim()) return;
@@ -558,7 +591,7 @@ function InputStep({
   url: string;
   setUrl: (v: string) => void;
   onStart: () => void;
-  error: string | null;
+  error: ReactNode | null;
   t: ReturnType<typeof useTranslations<"WebsiteScan">>;
 }) {
   return (

@@ -1226,7 +1226,7 @@
       "dns_not_found": "We couldn't find this website. Check the spelling of the address and try again.",
       "unreachable": "The website isn't responding. Check that it opens in your browser, then try again.",
       "timeout": "The website took too long to respond. Try again in a few minutes.",
-      "blocked_by_site": "This website blocks automated visits. Fill in your details by hand.",
+      "blocked_by_site": "This site blocks automated visits. You can <manual>enter your details by hand</manual>.",
       "page_not_found": "This website's home page wasn't found. Check the address and try again.",
       "not_html": "This address doesn't lead to a web page. Enter your website's home page address.",
       "bad_redirect": "This website redirects to an address we can't follow. Enter the exact address of your home page.",

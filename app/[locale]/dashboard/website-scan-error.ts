@@ -11,6 +11,13 @@ export type ScanHintCode = Exclude<ScanErrorCode, "rate_limited">;
 
 export type ScanErrorKey = "errorRateLimited" | "errorScanFailed" | `errors.${ScanHintCode}`;
 
+/**
+ * The hint that offers manual entry: its message wraps the offer in
+ * <manual>…</manual>, rendered with t.rich as a link to the company sheet
+ * (never with plain t, which cannot format a tag).
+ */
+export const MANUAL_ENTRY_HINT_KEY = "errors.blocked_by_site" as const satisfies ScanErrorKey;
+
 /** A failed scan request (non-OK status or network failure) → its sentence key. */
 export function scanErrorKey(status: number | "network"): ScanErrorKey {
   return status === 429 ? "errorRateLimited" : "errorScanFailed";

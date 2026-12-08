@@ -10,6 +10,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  MANUAL_ENTRY_HINT_KEY,
   scanErrorKey,
   scanErrorText,
   scanStreamErrorKey,
@@ -56,9 +57,22 @@ type ScanMessages = Record<string, string> & { errors?: Record<string, string> }
 const scanMessages = (locale: string) =>
   (JSON.parse(read(`messages/${locale}.json`)) as { WebsiteScan: ScanMessages }).WebsiteScan;
 
-/** Resolves a ScanErrorKey ("errors.<code>" included) like next-intl's t. */
-const resolve = (messages: ScanMessages, key: ScanErrorKey): string | undefined =>
+/** The raw message of a ScanErrorKey ("errors.<code>" included). */
+const rawMessage = (messages: ScanMessages, key: ScanErrorKey): string | undefined =>
   key.startsWith("errors.") ? messages.errors?.[key.slice("errors.".length)] : messages[key];
+/** The text on screen: the <manual> tag (rendered by t.rich as a link) keeps only its words. */
+const resolve = (messages: ScanMessages, key: ScanErrorKey): string | undefined =>
+  rawMessage(messages, key)?.replace(/<\/?manual>/g, "");
+
+// The VP's approved blocked_by_site hint (an offer, not an order), as shown on screen.
+const APPROVED_BLOCKED: Record<Locale, { text: string; link: string }> = {
+  fr: {
+    text: "Ce site bloque les visites automatiques. Vous pouvez saisir vos informations à la main.",
+    link: "saisir vos informations à la main",
+  },
+  en: { text: "This site blocks automated visits. You can enter your details by hand.", link: "enter your details by hand" },
+  he: { text: "האתר הזה חוסם ביקורים אוטומטיים. אפשר להזין את הפרטים שלכם ידנית.", link: "להזין את הפרטים שלכם ידנית" },
+};
 
 const SUPPLIER_WORDS = /jina|openai|gpt|realtime|xai|grok|twilio|cloudflare/i;
 
@@ -100,6 +114,19 @@ async function main() {
         assert.ok(text.length <= 140, `${locale}/${code}: hint too long (${text.length})`);
       });
     }
+    await test(`${locale}: blocked_by_site is the approved offer, its manual-entry words wrapped in <manual>`, () => {
+      assert.equal(MANUAL_ENTRY_HINT_KEY, "errors.blocked_by_site");
+      assert.equal(resolve(messages, MANUAL_ENTRY_HINT_KEY), APPROVED_BLOCKED[locale].text);
+      const raw = rawMessage(messages, MANUAL_ENTRY_HINT_KEY) ?? "";
+      assert.deepEqual([...raw.matchAll(/<manual>(.*?)<\/manual>/g)].map((m) => m[1]), [APPROVED_BLOCKED[locale].link]);
+    });
+    await test(`${locale}: no other scan sentence carries a tag (plain t cannot format one)`, () => {
+      for (const code of SCAN_ERROR_CODES) {
+        const key = scanStreamErrorKey(code);
+        if (key === MANUAL_ENTRY_HINT_KEY) continue;
+        assert.doesNotMatch(rawMessage(messages, key) ?? "", /[<>]/, `${locale}/${code}`);
+      }
+    });
     await test(`${locale}: WebsiteScan.errors has no hint for a code the server cannot send`, () => {
       const known: readonly string[] = SCAN_ERROR_CODES;
       assert.deepEqual(Object.keys(messages.errors ?? {}).filter((k) => !known.includes(k)), []);
@@ -147,7 +174,9 @@ async function main() {
   await test("the wizard shows the mapped sentences and never reads the response body", () => {
     const src = read("app/[locale]/dashboard/website-scan-wizard.tsx");
     assert.match(src, /scanErrorText\(res, t\)/);
-    assert.match(src, /t\(scanStreamErrorKey\(ev\.code\)\)/);
+    assert.match(src, /const key = scanStreamErrorKey\(ev\.code\);/);
+    assert.match(src, /t\.rich\(MANUAL_ENTRY_HINT_KEY,/);
+    assert.match(src, /setFatalError\(t\(key\)\)/);
     assert.doesNotMatch(src, /setFatalError\(ev\.code\)/);
     assert.doesNotMatch(src, /ev\.message/);
     assert.match(src, /t\(scanErrorKey\("network"\)\)/);

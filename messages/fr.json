@@ -1226,7 +1226,7 @@
       "dns_not_found": "Ce site est introuvable. Vérifiez l'orthographe de l'adresse et réessayez.",
       "unreachable": "Le site ne répond pas. Vérifiez qu'il s'ouvre dans votre navigateur, puis réessayez.",
       "timeout": "Le site a mis trop de temps à répondre. Réessayez dans quelques minutes.",
-      "blocked_by_site": "Ce site bloque les visites automatiques. Remplissez vos informations à la main.",
+      "blocked_by_site": "Ce site bloque les visites automatiques. Vous pouvez <manual>saisir vos informations à la main</manual>.",
       "page_not_found": "La page d'accueil de ce site est introuvable. Vérifiez l'adresse et réessayez.",
       "not_html": "Cette adresse ne mène pas à une page web. Saisissez l'adresse de la page d'accueil de votre site.",
       "bad_redirect": "Ce site redirige vers une adresse que nous ne pouvons pas suivre. Saisissez l'adresse exacte de votre page d'accueil.",
