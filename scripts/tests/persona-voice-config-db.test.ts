@@ -43,9 +43,11 @@
 //      fetch) on one timeline; none happens between BEGIN and COMMIT; the
 //      purchase + trunk come before, the welcome e-mail after;
 //   L. a FAILURE inside that transaction (a trigger makes the update throw):
-//      the response has main's form (pinned: status 500, { error } = the
-//      query error), the number is released, the agent_configs row and the
-//      users row are untouched, the transaction rolled back.
+//      the response is W1's fixed code, byte-equal to the pinned fixture
+//      (500 {"error":"number_unavailable"}); no SQL, "Failed query", param or
+//      trigger text reaches the client; the number is released, the
+//      agent_configs row and the users row are untouched, the transaction
+//      rolled back.
 // No data step: rows already out of step are not rewritten by this change.
 // PROVOKED DB STATES (written by SQL, never by the app): the stored v1 voice
 // of A (style "calm"), the stored v2 voice of D, the stored persona of F and
@@ -421,11 +423,13 @@ async function main() {
       await db.execute(sql.raw(`DROP TRIGGER pvc_fail ON agent_configs`));
       await db.execute(sql.raw(`DROP FUNCTION pvc_fail()`));
     }
-    const pin = pinned.provisionUpdateFails as unknown as { status: number; keys: string[]; errorPattern: string };
-    assert.equal(res.status, pin.status, "L: status as on main");
-    const body = (await res.json()) as Record<string, unknown>;
-    assert.deepEqual(Object.keys(body), pin.keys, "L: the body's keys as on main");
-    assert.match(String(body.error), new RegExp(pin.errorPattern), `L: the error's form as on main (${String(body.error).slice(0, 200)})`);
+    const pin = pinned.provisionUpdateFails;
+    assert.equal(res.status, pin.status, "L: status pinned");
+    const wire = await res.text();
+    assert.equal(wire, pin.body, "L: body byte-equal to the pinned fixture (W1's fixed code)");
+    for (const leak of [/failed query/i, /agent_configs/i, /\bupdate\b/i, /params/i, /primary_language/i, /mock update failure/i, /\+1555/, new RegExp(uid)]) {
+      assert.doesNotMatch(wire, leak, `L: nothing of the failure reaches the client (${leak})`);
+    }
     assert.equal(res.headers.get("location"), null, "L: no redirect");
     const t = spy.__spyLog ?? [];
     assert.ok(t.some((e) => e.startsWith("provider:release")), `L: the number released, as on main (${t.join(" | ")})`);
