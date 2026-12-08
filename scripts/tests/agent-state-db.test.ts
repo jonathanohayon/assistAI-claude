@@ -8,7 +8,7 @@
 //     (events, app_settings incl. the alert ledger, agent_configs forwarding
 //     columns…), no fetch, no DNS lookup — while the LIVE handler on the same
 //     number does write (proves the dry effects are what prevents it);
-//   - the hero's other fields byte-identical to origin/main's
+//   - the hero's other fields byte-identical to main's (committed fixture)
 //     computeDashboardStats for the same accounts;
 //   - timing of the dry run (printed).
 // Skipped in a plain `npm test`. Run with:  bash scripts/agent-state-db.sh
@@ -178,7 +178,7 @@ async function main() {
     const [fwd] = rows<{ v: string | null }>(await exec(sql`SELECT forwarding_verified_at AS v FROM agent_configs WHERE user_id = ${B}`));
     assert.equal(fwd.v, null, "the dry run never verifies forwarding");
 
-    // Hero: other fields byte-identical to origin/main.
+    // Hero: other fields byte-identical to main's committed copy (fixture).
     for (const [uid] of accounts) {
       const hero = await computeHeroStats(uid);
       const { agentState, ...rest } = hero;
@@ -188,7 +188,7 @@ async function main() {
     }
     const bStats = await computeHeroStats(B);
     assert.equal(bStats.rdv, 2, "seeded bookings are counted (the comparison is not over empty stats)");
-    console.log(`heartbeat ${sc.name}: state table ok, every table identical, 0 fetch, 0 DNS, hero fields byte-identical to origin/main for ${accounts.length} accounts`);
+    console.log(`heartbeat ${sc.name}: state table ok, every table identical, 0 fetch, 0 DNS, hero fields byte-identical to main's fixture for ${accounts.length} accounts`);
   }
   // Timing and contrast below run with a fresh heartbeat (check 4 runs in full).
   await setHeartbeat(heartbeatRow(2 * MIN));

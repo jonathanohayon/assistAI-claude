@@ -15,9 +15,12 @@
 //    now(), clock_timestamp(), a DEFAULT now() column and a database created
 //    afterwards the pinned time, unqualified CREATEs still land in public,
 //    and a Node process started with `env -i "${DB_CLOCK_ENV[@]}"` agrees.
+//    Two such runs at the same time (both servers up together, by a barrier)
+//    get distinct ports from the shared helper and never collide: the guard
+//    holds no fixed port of its own.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { discoverDbSuites } from "../lib/test-discovery.mjs";
@@ -141,50 +144,90 @@ console.log("ok: test-clock.sh computes the offset once, rejects a bad DB_TEST_A
 
 // ── 5. A real throwaway Postgres under the clock ───────────────────────
 const has = (b: string) => spawnSync("bash", ["-c", `command -v ${b}`]).status === 0;
-if (has("initdb") && has("pg_ctl") && has("psql")) {
-  const work = mkdtempSync(path.join(os.tmpdir(), "db-clock-test-"));
-  try {
-    const AT = "2026-11-25T11:00:00+02:00";
-    const body = [
-      "set -euo pipefail",
-      `source "${HELPER}"`,
-      "pick_free_port",
-      'pg_layout() { DIR="$WORK/pg-${PORT}"; URL="postgres://postgres@127.0.0.1:${PORT}/postgres"; rm -rf "$DIR" && mkdir -p "$DIR"; }',
-      "pg_layout",
-      `pg_on_exit 'pg_ctl -D "$DIR" -m fast stop >/dev/null 2>&1 || true; rm -rf "$DIR" "$DIR.log"'`,
-      "pg_start_throwaway clock-guard",
-      `[ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ]`,
-      'q() { psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }',
-      `q "$URL" -c "CREATE TABLE t (id int, at timestamptz NOT NULL DEFAULT now()); INSERT INTO t (id) VALUES (1)"`,
-      `echo "now=$(q "$URL" -c "SELECT extract(epoch FROM now()) * 1000")"`,
-      `echo "clock=$(q "$URL" -c "SELECT extract(epoch FROM clock_timestamp()) * 1000")"`,
-      `echo "default=$(q "$URL" -c "SELECT extract(epoch FROM at) * 1000 FROM t")"`,
-      `echo "schema=$(q "$URL" -c "SELECT table_schema FROM information_schema.tables WHERE table_name = 't'")"`,
-      `echo "coldefault=$(q "$URL" -c "SELECT column_default FROM information_schema.columns WHERE table_name = 't' AND column_name = 'at'")"`,
-      `q "$URL" -c "CREATE DATABASE later"`,
-      `echo "later=$(q "\${URL%/postgres}/later" -c "SELECT extract(epoch FROM now()) * 1000")"`,
-      `echo "node=$(env -i "\${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" node -e 'console.log(Date.now())')"`,
-    ].join("\n");
-    const t0 = Date.now();
-    const r = spawnSync("bash", ["-c", body], {
-      encoding: "utf8",
-      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", LANG: "en_US.UTF-8", WORK: work, DB_TEST_AT: AT, PG_START_KEEP_DIR: work } as unknown as NodeJS.ProcessEnv,
-    });
-    assert.equal(r.status, 0, r.stderr);
-    const out = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
-    // The clock starts at AT when the suite starts and advances in real time.
-    const span = Date.now() - t0 + 2000;
-    for (const k of ["now", "clock", "default", "later", "node"]) {
-      const v = Number(out[k]) - Date.parse(AT);
-      assert.ok(v > -2000 && v < span, `${k}: ${out[k]} is not ~${AT} (delta ${v} ms)`);
-    }
-    assert.equal(out.schema, "public", "unqualified CREATE lands in public");
-    assert.equal(out.coldefault, "now()", "column default reads now()");
-    assert.deepEqual(readdirSync(work).filter((f) => f.startsWith("pg-")), [], "throwaway DIR removed");
-    console.log(`ok: real Postgres under DB_TEST_AT=${AT}: now(), clock_timestamp(), DEFAULT now(), a later database and an env -i Node process agree`);
-  } finally {
-    rmSync(work, { recursive: true, force: true });
+// Async (two runs in parallel): the clock case runs in main().
+async function main() {
+  if (!(has("initdb") && has("pg_ctl") && has("psql"))) {
+    console.log("skip: no initdb/pg_ctl/psql on PATH, real-Postgres clock case not run");
+    return;
   }
-} else {
-  console.log("skip: no initdb/pg_ctl/psql on PATH, real-Postgres clock case not run");
+  {
+    const work = mkdtempSync(path.join(os.tmpdir(), "db-clock-test-"));
+    try {
+      const AT = "2026-11-25T11:00:00+02:00";
+      const body = [
+        "set -euo pipefail",
+        `source "${HELPER}"`,
+        "pick_free_port",
+        'pg_layout() { DIR="$WORK/pg-${PORT}"; URL="postgres://postgres@127.0.0.1:${PORT}/postgres"; rm -rf "$DIR" && mkdir -p "$DIR"; }',
+        "pg_layout",
+        `pg_on_exit 'pg_ctl -D "$DIR" -m fast stop >/dev/null 2>&1 || true; rm -rf "$DIR" "$DIR.log"'`,
+        "pg_start_throwaway clock-guard",
+        `[ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ]`,
+        'q() { psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }',
+        `q "$URL" -c "CREATE TABLE t (id int, at timestamptz NOT NULL DEFAULT now()); INSERT INTO t (id) VALUES (1)"`,
+        `echo "now=$(q "$URL" -c "SELECT extract(epoch FROM now()) * 1000")"`,
+        `echo "clock=$(q "$URL" -c "SELECT extract(epoch FROM clock_timestamp()) * 1000")"`,
+        `echo "default=$(q "$URL" -c "SELECT extract(epoch FROM at) * 1000 FROM t")"`,
+        `echo "schema=$(q "$URL" -c "SELECT table_schema FROM information_schema.tables WHERE table_name = 't'")"`,
+        `echo "coldefault=$(q "$URL" -c "SELECT column_default FROM information_schema.columns WHERE table_name = 't' AND column_name = 'at'")"`,
+        `q "$URL" -c "CREATE DATABASE later"`,
+        `echo "later=$(q "\${URL%/postgres}/later" -c "SELECT extract(epoch FROM now()) * 1000")"`,
+        `echo "node=$(env -i "\${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" node -e 'console.log(Date.now())')"`,
+        `echo "port=$PORT"`,
+        // Barrier: keep this server (and its port lock) up until every run
+        // started at the same time has its own server up too.
+        `touch "$WORK/up-$RUN"`,
+        `for _ in $(seq 1 600); do [ "$(ls "$WORK" | grep -c '^up-')" -ge "$RUNS" ] && exit 0; sleep 0.1; done`,
+        `echo "barrier: the other run never came up" >&2; exit 1`,
+      ].join("\n");
+      const parse = (stdout: string) =>
+        Object.fromEntries(stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])) as Record<string, string>;
+      const baseEnv = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", LANG: "en_US.UTF-8", WORK: work, DB_TEST_AT: AT, PG_START_KEEP_DIR: work };
+      const t0 = Date.now();
+      const r = spawnSync("bash", ["-c", body], {
+        encoding: "utf8",
+        env: { ...baseEnv, RUN: "solo", RUNS: "1" } as unknown as NodeJS.ProcessEnv,
+      });
+      assert.equal(r.status, 0, r.stderr);
+      const out = parse(r.stdout);
+      // The clock starts at AT when the suite starts and advances in real time.
+      const span = Date.now() - t0 + 2000;
+      for (const k of ["now", "clock", "default", "later", "node"]) {
+        const v = Number(out[k]) - Date.parse(AT);
+        assert.ok(v > -2000 && v < span, `${k}: ${out[k]} is not ~${AT} (delta ${v} ms)`);
+      }
+      assert.equal(out.schema, "public", "unqualified CREATE lands in public");
+      assert.equal(out.coldefault, "now()", "column default reads now()");
+      assert.deepEqual(readdirSync(work).filter((f) => f.startsWith("pg-")), [], "throwaway DIR removed");
+      console.log(`ok: real Postgres under DB_TEST_AT=${AT}: now(), clock_timestamp(), DEFAULT now(), a later database and an env -i Node process agree`);
+
+      // Two runs in parallel: both servers are up at the same time (barrier),
+      // so a fixed or shared port would make one of them fail; each must get its
+      // own port from pick_free_port and find its own server on it.
+      for (const f of readdirSync(work)) if (f.startsWith("up-")) rmSync(path.join(work, f));
+      const runBg = (run: string) =>
+        new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
+          const c = spawn("bash", ["-c", body], { env: { ...baseEnv, RUN: run, RUNS: "2" } as unknown as NodeJS.ProcessEnv });
+          let stdout = "";
+          let stderr = "";
+          c.stdout.on("data", (d) => (stdout += d));
+          c.stderr.on("data", (d) => (stderr += d));
+          c.on("close", (status) => resolve({ status, stdout, stderr }));
+        });
+      const both = await Promise.all([runBg("a"), runBg("b")]);
+      for (const [i, b] of both.entries()) assert.equal(b.status, 0, `parallel run ${i}: ${b.stderr}`);
+      const ports = both.map((b) => parse(b.stdout).port);
+      assert.ok(ports.every((p) => /^\d+$/.test(p)), `parallel runs report their ports (${ports.join(", ")})`);
+      assert.notEqual(ports[0], ports[1], `two parallel runs got the same port ${ports[0]}`);
+      assert.deepEqual(readdirSync(work).filter((f) => f.startsWith("pg-")), [], "both throwaway DIRs removed");
+      for (const p of ports) assert.equal(existsSync(`/tmp/aitamara-pg-port-${p}.lock`), false, `port lock ${p} released`);
+      console.log(`ok: two parallel real-Postgres runs, both up at once, got distinct ports ${ports.join(" / ")} and released their locks`);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
 }
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
