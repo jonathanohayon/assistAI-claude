@@ -52,6 +52,7 @@ export const LIVE_FALLBACK_STORE: FallbackStore = {
   async recordOnce(r) {
     const { db } = await import("@/lib/db");
     const { events } = await import("@/lib/db/schema");
+    const { scrubbedEventRow } = await import("@/lib/event-pii");
     return db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${r.key}))`);
       const [hit] = await tx
@@ -67,15 +68,17 @@ export const LIVE_FALLBACK_STORE: FallbackStore = {
         )
         .limit(1);
       if (hit) return false;
-      await tx.insert(events).values({
-        level: "warn",
-        source: "web",
-        event: r.event ?? VOICE_CONTRACT_FALLBACK_EVENT,
-        message: r.message,
-        userId: r.userId,
-        metadata: r.metadata,
-        createdAt: r.now,
-      });
+      await tx.insert(events).values(
+        scrubbedEventRow({
+          level: "warn",
+          source: "web",
+          event: r.event ?? VOICE_CONTRACT_FALLBACK_EVENT,
+          message: r.message,
+          userId: r.userId,
+          metadata: r.metadata,
+          createdAt: r.now,
+        }),
+      );
       return true;
     });
   },

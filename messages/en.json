@@ -679,9 +679,7 @@
     "pickNumber": "Pick a number",
     "purchasing": "Provisioning…",
     "confirmButton": "Confirm and activate this number",
-    "errSearchFailed": "Search failed",
     "errNoNumbers": "No numbers available for this country right now. Try again in a few minutes or pick another country.",
-    "errProvisionFailed": "Provisioning failed",
     "doneTitle": "Your agent is live!",
     "doneDesc": "Call this number now to hear your agent live.",
     "callButton": "Call my agent",
@@ -1686,7 +1684,6 @@
     "syncing": "Syncing…",
     "syncButton": "Sync to your Google spreadsheet",
     "confirmCancelAppointment": "Cancel this appointment?",
-    "errSaveFallback": "Error",
     "noUpcomingAppointments": "No appointments in the next 30 days.",
     "titlePlaceholder": "Title",
     "startLabel": "Start",
@@ -3159,5 +3156,22 @@
     "reception": "Reception",
     "vox": "Vox Tamara",
     "leads": "Leads"
+  },
+  "SafeErrors": {
+    "internal": "Something went wrong on our side. Try again in a few minutes.",
+    "number_unavailable": "We couldn't reserve this number. Try again, or choose another one.",
+    "number_search_failed": "The number search didn't go through. Try again in a moment.",
+    "calendar_unavailable": "The calendar didn't respond. Try again in a moment.",
+    "console_internal": "Internal error (details visible to administrators only)",
+    "google_connect_failed": "The Google connection didn't go through. Try again."
+  },
+  "ConsoleEvents": {
+    "manual_sync": "Calendar sync completed",
+    "manual_sync_admin": "Calendar sync completed by the administration",
+    "calendar_selected": "Calendar selected: {name}",
+    "calendar_selected_admin": "Calendar selected: {name} by the administration",
+    "trial_override_granted": "A new trial was granted by the administration",
+    "calendar_selected_unnamed": "Calendar selected",
+    "calendar_selected_unnamed_admin": "Calendar selected by the administration"
   }
 }

@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 
@@ -40,6 +41,7 @@ import { TrialSupportLink } from "./trial-support-link";
 import { WhatsappPlanBanner } from "./whatsapp-plan-banner";
 import { supportWhatsappUrl } from "@/lib/support-contact";
 import { ConnectGoogleLink } from "@/components/ConnectGoogleLink";
+import { GoogleConnectNoticeFromUrl } from "@/components/GoogleConnectNotice";
 import { FullMessagesProvider } from "@/components/i18n/FullMessagesProvider";
 
 /**
@@ -276,6 +278,10 @@ async function DashboardShell({
       <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col lg:flex-row lg:gap-6 lg:px-6">
         <DashboardSidebar blocks={menuBlocks} />
         <div className="min-w-0 flex-1">
+      {/* ?google=error from the OAuth callback: our sentence, never Google's text (W1). */}
+      <Suspense fallback={null}>
+        <GoogleConnectNoticeFromUrl className="relative z-10 mx-auto w-full max-w-5xl px-6 pt-4" />
+      </Suspense>
       {!googleConnected && me?.subscriptionPlan !== "whatsapp" && (
         <div className="relative z-10 mx-auto w-full max-w-5xl px-6 pt-4">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 sm:text-sm">

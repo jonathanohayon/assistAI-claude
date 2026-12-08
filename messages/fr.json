@@ -679,9 +679,7 @@
     "pickNumber": "Choisissez un numéro",
     "purchasing": "Provisionnement en cours…",
     "confirmButton": "Confirmer et activer ce numéro",
-    "errSearchFailed": "Recherche échouée",
     "errNoNumbers": "Aucun numéro disponible pour ce pays pour le moment. Réessayez dans quelques minutes ou choisissez un autre pays.",
-    "errProvisionFailed": "Provisioning échoué",
     "doneTitle": "Votre agent est en ligne !",
     "doneDesc": "Appelez ce numéro maintenant pour entendre votre agent en direct.",
     "callButton": "Appeler mon agent",
@@ -1686,7 +1684,6 @@
     "syncing": "Synchronisation…",
     "syncButton": "Synchroniser vers votre tableau Google",
     "confirmCancelAppointment": "Annuler ce rendez-vous ?",
-    "errSaveFallback": "Erreur",
     "noUpcomingAppointments": "Aucun rendez-vous dans les 30 prochains jours.",
     "titlePlaceholder": "Titre",
     "startLabel": "Début",
@@ -3159,5 +3156,22 @@
     "reception": "Réception",
     "vox": "Vox Tamara",
     "leads": "Leads"
+  },
+  "SafeErrors": {
+    "internal": "Un problème est survenu de notre côté. Réessayez dans quelques minutes.",
+    "number_unavailable": "Nous n'avons pas pu réserver ce numéro. Réessayez, ou choisissez-en un autre.",
+    "number_search_failed": "La recherche de numéros n'a pas abouti. Réessayez dans un instant.",
+    "calendar_unavailable": "L'agenda n'a pas répondu. Réessayez dans un instant.",
+    "console_internal": "Erreur interne (détail réservé à l'administration)",
+    "google_connect_failed": "La connexion à Google n'a pas abouti. Réessayez."
+  },
+  "ConsoleEvents": {
+    "manual_sync": "Synchronisation de l'agenda effectuée",
+    "manual_sync_admin": "Synchronisation de l'agenda effectuée par l'administration",
+    "calendar_selected": "Agenda sélectionné : {name}",
+    "calendar_selected_admin": "Agenda sélectionné : {name} par l'administration",
+    "trial_override_granted": "Un nouvel essai a été accordé par l'administration",
+    "calendar_selected_unnamed": "Agenda sélectionné",
+    "calendar_selected_unnamed_admin": "Agenda sélectionné par l'administration"
   }
 }

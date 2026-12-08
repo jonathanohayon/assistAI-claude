@@ -12,6 +12,11 @@ import { dispatchDueJobs } from "@/lib/campaigns/dispatch";
 import type { DispatchMode } from "@/lib/campaigns/dispatch-mode";
 import type { CampaignStatus } from "@/lib/campaigns/constants";
 import { siteOnlyRefusal } from "@/lib/api/site-guard";
+import { EVENT_FAMILIES, familyEvent } from "@/lib/event-classes";
+
+// The actions are the campaign_<action> event family (lib/event-classes.ts): one list.
+type CampaignAction = (typeof EVENT_FAMILIES)["campaign"][number];
+const isCampaignAction = (a: string): a is CampaignAction => (EVENT_FAMILIES.campaign as readonly string[]).includes(a);
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -19,7 +24,7 @@ interface Ctx {
 
 // Transitions autorisées par action. `start` accepte aussi une campagne
 // terminée/archivée → relance (les contacts non aboutis sont re-mis en file).
-const TRANSITIONS: Record<string, { from: CampaignStatus[]; to: CampaignStatus }> = {
+const TRANSITIONS: Record<CampaignAction, { from: CampaignStatus[]; to: CampaignStatus }> = {
   start: { from: ["draft", "paused", "completed", "archived"], to: "running" },
   pause: { from: ["running"], to: "paused" },
   complete: { from: ["running", "paused", "draft"], to: "completed" },
@@ -47,8 +52,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
   const action = body.action ?? "";
-  const rule = TRANSITIONS[action];
-  if (!rule)
+  const rule = isCampaignAction(action) ? TRANSITIONS[action] : undefined;
+  if (!rule || !isCampaignAction(action))
     return NextResponse.json({ error: "invalid_action" }, { status: 400 });
 
   const [campaign] = await db
@@ -99,7 +104,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
   await logEvent({
     source: "web",
-    event: `campaign_${action}`,
+    event: familyEvent("campaign", action),
     message: `Campagne ${campaign.name} → ${rule.to}`,
     userId: r.userId,
     metadata: { campaignId: id, action, status: rule.to },

@@ -679,9 +679,7 @@
     "pickNumber": "בחרי מספר",
     "purchasing": "מקצה את המספר…",
     "confirmButton": "אישור והפעלת המספר",
-    "errSearchFailed": "החיפוש נכשל",
     "errNoNumbers": "אין מספרים זמינים במדינה הזו כרגע. נסי שוב בעוד כמה דקות או בחרי מדינה אחרת.",
-    "errProvisionFailed": "ההקצאה נכשלה",
     "doneTitle": "הסוכן שלכם באוויר !",
     "doneDesc": "התקשרו למספר הזה עכשיו כדי לשמוע את הסוכן שלכם בזמן אמת.",
     "callButton": "התקשרו לסוכן שלי",
@@ -1686,7 +1684,6 @@
     "syncing": "מסנכרן…",
     "syncButton": "סנכרון לגיליון Google שלך",
     "confirmCancelAppointment": "לבטל את הפגישה הזו ?",
-    "errSaveFallback": "שגיאה",
     "noUpcomingAppointments": "אין פגישות ב-30 הימים הקרובים.",
     "titlePlaceholder": "כותרת",
     "startLabel": "התחלה",
@@ -3159,5 +3156,22 @@
     "reception": "קבלה",
     "vox": "Vox Tamara",
     "leads": "לידים"
+  },
+  "SafeErrors": {
+    "internal": "משהו השתבש אצלנו. נסו שוב בעוד כמה דקות.",
+    "number_unavailable": "לא הצלחנו לשריין את המספר הזה. נסו שוב, או בחרו מספר אחר.",
+    "number_search_failed": "חיפוש המספרים לא הצליח. נסו שוב בעוד רגע.",
+    "calendar_unavailable": "היומן לא הגיב. נסו שוב בעוד רגע.",
+    "console_internal": "שגיאה פנימית (הפרטים גלויים למנהלי המערכת בלבד)",
+    "google_connect_failed": "ההתחברות ל-Google לא הצליחה. נסו שוב."
+  },
+  "ConsoleEvents": {
+    "manual_sync": "סנכרון היומן הושלם",
+    "manual_sync_admin": "סנכרון היומן הושלם על ידי מנהלי המערכת",
+    "calendar_selected": "נבחר היומן: {name}",
+    "calendar_selected_admin": "מנהלי המערכת בחרו את היומן: {name}",
+    "trial_override_granted": "מנהלי המערכת העניקו תקופת ניסיון חדשה",
+    "calendar_selected_unnamed": "נבחר היומן",
+    "calendar_selected_unnamed_admin": "מנהלי המערכת בחרו את היומן"
   }
 }
