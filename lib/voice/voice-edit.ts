@@ -40,6 +40,7 @@
 // if the module fails to load.
 
 import type { VoiceV2 } from "tamara-voice";
+import { isCallStartLanguage } from "tamara-voice/catalogue";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
 
 import { connectorEngine, pinEngineVoice } from "@/lib/connectors/voice-engine";
@@ -72,10 +73,11 @@ export function editServedEngine(storedEngine: string, editedEngine: string, res
 /**
  * THE engine an edit is checked and applied on: the (engine, model) the NEXT
  * call runs on once `profile` is saved. A profile that edits the language
- * (`language.preferred`: a call language or "auto") → that language's served
- * engine (view.served: the call's own resolution with it, the ENGINE ×
- * LANGUAGE fallback included); otherwise, a value outside the language list
- * (the core refuses it), or a view without `served` → the view's own. The
+ * (`language.preferred`) → that language's served engine (view.served: the
+ * call's own resolution with it, the ENGINE × LANGUAGE fallback included):
+ * a call-start language → its entry; any other value → "auto"'s (the call
+ * serves a non-start language as the account's); no language edit, or a view
+ * without `served` → the view's own. The
  * save (lib/voice/connector-voice-save.ts) and the microphone test call this
  * one function. null = the view's engine is unresolved.
  */
@@ -89,8 +91,10 @@ export function engineForEdit(
   const language = (profile as Record<string, unknown>).language;
   if (!language || typeof language !== "object" || Array.isArray(language)) return today;
   const preferred = (language as Record<string, unknown>).preferred;
-  if (typeof preferred !== "string" || !Object.prototype.hasOwnProperty.call(view.served ?? {}, preferred)) return today;
-  return view.served![preferred as keyof NonNullable<ConnectorVoiceView["served"]>] ?? today;
+  if (typeof preferred !== "string") return today;
+  // The call's own rule (effectiveCallLanguage): a language that is not a
+  // call-start one (es / ar / ru, "auto") → the account's, served as "auto".
+  return (isCallStartLanguage(preferred) ? view.served?.[preferred] : view.served?.auto) ?? today;
 }
 
 export type ConnectorVoiceEdit = {

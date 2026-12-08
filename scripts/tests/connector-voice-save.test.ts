@@ -541,9 +541,8 @@ async function main() {
     type V = Pick<ConnectorVoiceView, "engine" | "model" | "served">;
     const MODEL: Record<RealtimeProvider, string> = { openai: "gpt-realtime-2", gemini: "gemini-3.8-live", xai: "grok-voice-3.0" };
     const at = (e: RealtimeProvider) => ({ engine: e, model: MODEL[e] });
-    const all = (fr: RealtimeProvider, en: RealtimeProvider, he: RealtimeProvider, auto: RealtimeProvider) => ({
-      fr: at(fr), en: at(en), he: at(he), auto: at(auto), es: at(auto), ar: at(auto), ru: at(auto),
-    });
+    // As the view builds it: the call-start languages + "auto" only (es / ar / ru resolve to "auto").
+    const all = (fr: RealtimeProvider, en: RealtimeProvider, he: RealtimeProvider, auto: RealtimeProvider) => ({ fr: at(fr), en: at(en), he: at(he), auto: at(auto) });
     const PROFILES: Array<[string, unknown]> = [
       ["no key", {}],
       ["style", { style: { speed: 3 } }],
@@ -562,7 +561,8 @@ async function main() {
       ["Grok account in fr (he → OpenAI)", { ...at("xai"), served: all("xai", "xai", "openai", "xai") },
         ["xai", "xai", "xai", "xai", "xai", "openai", "xai", "xai", "xai", "xai"]],
       ["Hebrew agent pinned to Grok (served on OpenAI)", { ...at("openai"), served: all("xai", "xai", "openai", "xai") },
-        ["openai", "openai", "openai", "xai", "xai", "openai", "xai", "xai", "openai", "openai"]],
+        // xx: not a call-start language → "auto" (the core then refuses the value itself).
+        ["openai", "openai", "openai", "xai", "xai", "openai", "xai", "xai", "xai", "openai"]],
       ["a view without served", { ...at("gemini") }, Array(10).fill("gemini")],
     ];
     let checked = 0;
