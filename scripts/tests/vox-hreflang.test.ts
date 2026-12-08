@@ -198,8 +198,9 @@ async function main() {
     assert.ok(u.has(`${ORIGIN}/fr/verification`) && u.has(`${ORIGIN}/en/verification`), "mutant: in the sitemap");
     for (const locale of VOX_LOCALES) {
       const m = withVoxAlternates(voxPublicPageMetadata("verify" as never, "t", "d", ENV), "verify" as never, locale, ENV);
+      const canonical = (m.alternates as Meta["alternates"])?.canonical;
       assert.deepEqual(m.alternates, expectedAlternates(u, "verify", locale), `mutant ${locale}: alternates = its sitemap URLs`);
-      assert.equal(m.alternates?.canonical, `${ORIGIN}/${locale}/verification`);
+      assert.equal(canonical, `${ORIGIN}/${locale}/verification`);
     }
   } finally {
     list.pop();
