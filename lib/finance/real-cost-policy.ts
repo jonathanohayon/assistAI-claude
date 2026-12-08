@@ -18,11 +18,11 @@ export const LOW_SAMPLE_LABEL = "échantillon faible";
 /**
  * The token rates the worker priced OpenAI / Gemini calls with. Shown next to
  * every token-priced figure, never next to a per-minute (xAI) one. The ONE
- * place this label lives: it flips to « tarifs vérifiés le … » here once the
- * worker's pricing rows are confirmed (scripts/tests/real-cost-per-minute-ui.test.ts
- * pins that the tile reads it from here).
+ * place this label lives. The worker's rates (src/pricing.ts) were verified
+ * against the published price pages on 2026-12-08 (worker #80);
+ * scripts/tests/real-cost-per-minute-ui.test.ts pins that the tile reads it from here.
  */
-export const TOKEN_RATES_LABEL = "tarifs du 2026-06";
+export const TOKEN_RATES_LABEL = "tarifs vérifiés le 08/12/2026";
 
 /** Engines the worker prices by tokens (the others, xAI, by the minute). */
 const TOKEN_PRICED_PROVIDERS: readonly string[] = ["openai", "gemini"];

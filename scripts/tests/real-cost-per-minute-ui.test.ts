@@ -59,7 +59,7 @@ const data = (rows: RealCostRow[]): RealCostResponse => ({
 
 // ── 1. Rates label: next to OpenAI / Gemini figures, never next to xAI ────
 {
-  assert.equal(TOKEN_RATES_LABEL, "tarifs du 2026-06");
+  assert.equal(TOKEN_RATES_LABEL, "tarifs vérifiés le 08/12/2026");
   assert.equal(isTokenPriced("openai"), true);
   assert.equal(isTokenPriced("gemini"), true);
   assert.equal(isTokenPriced("xai"), false);
@@ -131,7 +131,7 @@ const data = (rows: RealCostRow[]): RealCostResponse => ({
     minFiles: 300,
     sentinels: ["lib/finance/real-cost-policy.ts", "app/admin/finance/RealCostTable.tsx", "app/admin/finance/FinanceDashboard.tsx"],
   });
-  const literal = scan.files.filter((f) => (scan.text.get(f) ?? "").includes("tarifs du 2026-06"));
+  const literal = scan.files.filter((f) => (scan.text.get(f) ?? "").includes("tarifs vérifiés le 08/12/2026"));
   assert.deepEqual(literal, ["lib/finance/real-cost-policy.ts"], "the label's text lives in one place");
   const readers = scan.files.filter((f) => /\bTOKEN_RATES_LABEL\b/.test(scan.text.get(f) ?? ""));
   assert.deepEqual(readers, ["app/admin/finance/RealCostTable.tsx", "lib/finance/real-cost-policy.ts"]);
