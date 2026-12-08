@@ -72,13 +72,9 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const { db } = await import("../../lib/db");
   const { createConnector, patchConnector } = await import("../../lib/connectors/write");
-  const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { catalogueIdFor, equivalentVoice } = await import("../../lib/voice/catalogue");
   const adminConfig = await import("../../app/api/admin/configs/[userId]/route");
-  // TAMARAVOX unset → the check is skipped; its "not configured" alert recorded, never sent.
-  voxCheckDeps.alert = async () => true;
-  voxCheckDeps.log = () => {};
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown;

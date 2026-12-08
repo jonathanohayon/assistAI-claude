@@ -355,9 +355,8 @@ for (const [label, input, want] of aTable) assert.equal(connectProductActive(inp
 console.log(`ok: deletable (${dTable.length} rule rows, ${aTable.length} product-active rows)`);
 
 // ── Number exclusivity (pure rule; hooked in B4/B5) ─────────────────────
-assert.equal(numberConflict({ e164: "+15550000103", connectorNumbers: [], tamaravoxNumbers: [] }), null);
-assert.equal(numberConflict({ e164: "+1 555 000 0103", connectorNumbers: ["+15550000103"], tamaravoxNumbers: [] }), "connector_number");
-assert.equal(numberConflict({ e164: "+15550000103", connectorNumbers: [], tamaravoxNumbers: ["+1-555-000-0103"] }), "tamaravox_number");
+assert.equal(numberConflict({ e164: "+15550000103", connectorNumbers: [] }), null);
+assert.equal(numberConflict({ e164: "+1 555 000 0103", connectorNumbers: ["+15550000103"] }), "connector_number");
 console.log("ok: number exclusivity");
 
 // ── Source guards ───────────────────────────────────────────────────────

@@ -28,7 +28,6 @@ import { agentConfigs, connectors, phoneNumbers, users } from "@/lib/db/schema";
 import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
 import { sealForStorage } from "@/lib/crypto/secret-box";
 import { firstConnectorId } from "@/lib/connectors/first-connector";
-import { isTamaravoxNumber, type VoxCheck } from "@/lib/connectors/tamaravox-numbers";
 import { logEvent } from "@/lib/logger";
 import { connectorEngineLanguageRefusal } from "@/lib/engine-language-save";
 import { checkAgentUrl, SAFE_URL_MESSAGE, type CheckOptions } from "@/lib/net/safe-url";
@@ -53,7 +52,6 @@ import { canAddConnector } from "./entitlement";
 import { LEGACY_CONNECTOR_ID, legacyCardOffered } from "./legacy";
 import { defaultConnectorLimits } from "./limits";
 import { legacyMaterialization, type LegacyRow } from "./materialize";
-import { numberConflict } from "./number-exclusivity";
 import { connectorEngine, pinEngineVoice } from "./voice-engine";
 import { accountEngine } from "./voice-engine-switch";
 import { loadConnectorsPage } from "./page";
@@ -276,12 +274,6 @@ async function urlRefusal(url: string | undefined, check?: CheckOptions): Promis
   return r.ok ? null : { ok: false, status: 400, body: { error: "unsafe_url", message: SAFE_URL_MESSAGE, fields: ["url"] } };
 }
 
-const VOX_UNAVAILABLE: Extract<WriteOutcome, { ok: false }> = {
-  ok: false,
-  status: 503,
-  body: { error: "vox_check_unavailable", message: "Réessayez dans un instant." },
-};
-
 // ── Connect owned: a create needs the connect product ───────────────────
 // The TARGET account (an admin's ?asUserId: the tenant's own entitlement and
 // role) must OWN connect: the connect page's own rule (lib/connect-ownership.ts
@@ -289,7 +281,7 @@ const VOX_UNAVAILABLE: Extract<WriteOutcome, { ok: false }> = {
 // entitlement lists connect: the product itself, a paid connect add-on, or an
 // ACTIVE connect trial; a grandfathered account does not) AND CLIENT_AGENT is
 // open for it ("all", or "admin" for an admin-role account). Without it:
-// 409 connect_not_owned, nothing written, no URL / DNS / tamaravox step.
+// 409 connect_not_owned, nothing written, no URL / DNS step.
 // Only the CREATE asks: PATCH / DELETE / test on existing rows are unchanged
 // (an account that lost connect still manages / deletes what it has).
 
@@ -317,8 +309,6 @@ type CreatePlan = {
   legacy: { row: LegacyRow; numberE164: string | null } | null;
   /** null = a numberless connector. */
   num: { id: string; phoneNumber: string } | null;
-  /** The numbers this create puts on a connector: the requested one, and the converted legacy card's. */
-  numbers: string[];
 };
 
 /**
@@ -327,21 +317,17 @@ type CreatePlan = {
  * acknowledgement 409, number_not_found 404 (only THIS account's number),
  * number_in_use 409 (both skipped for a numberless create: phoneNumberId null), the B5 claim checks (another user's claim 404
  * number_not_found, another site's 409 number_wrong_site, a release under way
- * 409 number_releasing), the limits 409, then tamaravox_number 409 (last).
+ * 409 number_releasing), then the limits 409.
  *
  * Run twice:
- *   1. lock: false, vox: null — UNLOCKED reads on the pool, the tamaravox step
- *      skipped. A refusal here answers with no tamaravox call: tamaravox is
- *      only ever asked about numbers the caller owns, on a request that would
- *      otherwise succeed (no oracle on another account's numbers).
- *   2. lock: true, vox: the answers — inside the transaction, the account row
- *      locked FOR UPDATE: the same checks again (a race ends in the same
- *      codes), plus tamaravox. A number that was not checked in between (a
- *      concurrent change) → 503.
+ *   1. lock: false — UNLOCKED reads on the pool (an early refusal before the
+ *      transaction).
+ *   2. lock: true — inside the transaction, the account row locked FOR
+ *      UPDATE: the same checks again (a race ends in the same codes).
  */
 async function planCreate(
   r: Reader,
-  opts: { lock: boolean; vox: Map<string, VoxCheck> | null },
+  opts: { lock: boolean },
   a: ConnectorActor,
   input: ConnectorCreate,
   limits: ReturnType<typeof defaultConnectorLimits>,
@@ -369,8 +355,6 @@ async function planCreate(
     const [held] = await r.select({ id: connectors.id }).from(connectors).where(eq(connectors.phoneNumberId, num!.id)).limit(1);
     if (held || legacy?.row.phoneNumberId === num!.id) refuse(409, { error: "number_in_use" });
   }
-  // The legacy number is this account's oldest (pendingLegacy reads it by user id).
-  const numbers = [...new Set([num?.phoneNumber, legacy?.numberE164].filter((x): x is string => !!x))];
   // B5: a number bought through a claim only serves its claimer, on its site,
   // and never while it is being released.
   const claimRefusal = await claimAttachRefusal(r, { userId: a.userId, site: account!.site }, [num?.id, legacy?.row.phoneNumberId].filter((x): x is string => !!x));
@@ -381,25 +365,7 @@ async function planCreate(
   // exceed the limits.
   const can = canAddConnector({ subscriptionStatus: account!.subscriptionStatus, role: account!.role }, rows + (legacy ? 1 : 0), limits);
   if (!can.ok) refuse(409, { error: can.reason! });
-
-  // Last, so tamaravox's answer is only ever seen on a request that would
-  // otherwise succeed: the requested number, and the converted legacy card's
-  // (the same rule).
-  if (opts.vox) {
-    const checked = opts.vox;
-    if (numbers.some((e) => !checked.has(e))) refuse(503, VOX_UNAVAILABLE.body);
-    const vox = numbers.filter((e) => checked.get(e) === "vox");
-    if (num && numberConflict({ e164: num.phoneNumber, connectorNumbers: [], tamaravoxNumbers: vox })) refuse(409, { error: "tamaravox_number" });
-    if (legacy?.numberE164 && vox.includes(legacy.numberE164)) refuse(409, { error: "tamaravox_number" });
-  }
-  return { rows, legacy, num, numbers };
-}
-
-/** The tamaravox answers for `numbers`, or null when one is "unavailable" (→ 503, FAIL-CLOSED). */
-async function voxCheck(numbers: string[]): Promise<Map<string, VoxCheck> | null> {
-  const outcomes = await Promise.all(numbers.map((e) => isTamaravoxNumber(e)));
-  if (outcomes.includes("unavailable")) return null;
-  return new Map(numbers.map((e, i) => [e, outcomes[i]]));
+  return { rows, legacy, num };
 }
 
 async function run(fn: () => Promise<WriteOutcome>): Promise<WriteOutcome> {
@@ -442,23 +408,19 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
   if (unsafe) return unsafe;
   const catalogue = await getCatalogueRow();
   const limits = catalogue.connectorLimits ?? defaultConnectorLimits();
-  // 1. Every refusal, unlocked, BEFORE tamaravox is asked (see planCreate).
-  let pre: CreatePlan | null = null;
+  // 1. Every refusal, unlocked (see planCreate).
   const refused = await run(async () => {
-    pre = await planCreate(db, { lock: false, vox: null }, a, input, limits);
+    await planCreate(db, { lock: false }, a, input, limits);
     return { ok: true, status: 200, body: {} };
   });
   if (!refused.ok) return refused;
-  // 2. tamaravox, with no DB lock held during the HTTP call.
-  const checked = await voxCheck((pre as CreatePlan | null)!.numbers);
-  if (!checked) return VOX_UNAVAILABLE;
   const secret = generateConnectorSecret();
   let converted: { id: string; phoneNumberId: string | null } | null = null;
   let createdId = "";
-  // 3. The locked transaction: the same checks again, plus tamaravox's answers.
+  // 2. The locked transaction: the same checks again.
   const out = await run(async () => {
     await db.transaction(async (tx) => {
-      const { legacy, num } = await planCreate(tx, { lock: true, vox: checked }, a, input, limits);
+      const { legacy, num } = await planCreate(tx, { lock: true }, a, input, limits);
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
       const planned = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, undefined, await accountEngine(tx, a.userId));

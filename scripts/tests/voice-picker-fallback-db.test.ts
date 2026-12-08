@@ -76,7 +76,6 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { agentConfigs } = await import("../../lib/db/schema");
   const { createConnector, patchConnector } = await import("../../lib/connectors/write");
-  const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { catalogueIdFor, catalogueVoice, engineVoices } = await import("../../lib/voice/catalogue");
   const { VOICE_SAMPLE_VERSION } = await import("../../lib/voice/samples");
@@ -93,8 +92,6 @@ async function main() {
   const dashConfig = await import("../../app/api/dashboard/config/route");
   const detailRoute = await import("../../app/api/dashboard/connectors/[id]/route");
   const wizardRoute = await import("../../app/api/dashboard/connectors/voice-choice/route");
-  voxCheckDeps.alert = async () => true;
-  voxCheckDeps.log = () => {};
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown;

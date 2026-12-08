@@ -94,7 +94,6 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const { db } = await import("../../lib/db");
   const { createConnector } = await import("../../lib/connectors/write");
-  const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
   const { buildInboundConfig, LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
   const { resolveCallRouteSafely } = await import("../../lib/connectors/route-load");
   const { engineLanguageFallbackAlertKey } = await import("../../lib/engine-language-guard-load");
@@ -102,9 +101,6 @@ async function main() {
   const adminConfig = await import("../../app/api/admin/configs/[userId]/route");
   const connectorRoute = await import("../../app/api/dashboard/connectors/[id]/route");
   const engineRoute = await import("../../app/api/admin/users/[userId]/engine/route");
-  // TAMARAVOX unset → the number check is skipped; its "not configured" alert recorded, never sent.
-  voxCheckDeps.alert = async () => true;
-  voxCheckDeps.log = () => {};
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown;
