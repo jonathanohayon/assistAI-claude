@@ -43,7 +43,8 @@ async function main() {
   process.env.SITE_HOSTS = HOSTS;
   process.env.SITE_PROXY_SECRET = SECRET;
   for (const [label, host, extra] of [["vox", "vox.aitamara.example.com", {}], ["relayed vox", "aitamara.example.com", RELAY]] as const) {
-    for (const p of ["/fr/x.png", "/fr/robots.txt", "/en/a/b.js", "/fr/compte/agents/x.json", "/robots.txt", "/x.txt", "/he/x.png", "/FR/X.PNG", "/fr/icon.svg"]) {
+    // /robots.txt and /sitemap.xml themselves are the vox files (scripts/tests/vox-sitemap.test.ts).
+    for (const p of ["/fr/x.png", "/fr/robots.txt", "/en/a/b.js", "/fr/compte/agents/x.json", "/x.txt", "/ROBOTS.TXT", "/robots.txt.bak", "/he/x.png", "/FR/X.PNG", "/fr/icon.svg"]) {
       const res = await call(p, host, extra);
       assert.equal(res.status, 404, `${label} ${p}: 404`);
       assert.ok(!isRewrite(res), `${label} ${p}: no rewrite`);

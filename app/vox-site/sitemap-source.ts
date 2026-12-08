@@ -1,5 +1,7 @@
 // The vox site's sitemap entries (served at vox /sitemap.xml: proxy.ts
-// rewrites it to app/vox-site/sitemap.ts). Built from the SAME list and the
+// rewrites it to app/vox-site/sitemap.ts) and its robots.txt body (vox
+// /robots.txt → app/vox-site/robots.txt/route.ts), on ONE origin
+// (voxSiteOrigin). The sitemap is built from the SAME list and the
 // SAME verdict as the pages' metadata, never a second list:
 //   - the pages: [locale]/page-metadata.ts VOX_PUBLIC_PAGES, plus the legal
 //     pages (content/vox-legal.ts VOX_LEGAL_PAGES);
@@ -17,6 +19,7 @@ import { VOX_LOCALES } from "@/components/vox/locales";
 import { voxHref } from "@/components/vox/routes";
 import { VOX_LEGAL, VOX_LEGAL_PAGES, type VoxLegalContent } from "@/content/vox-legal";
 import { siteHostMap } from "@/lib/site-resolve";
+import { VOX_SITEMAP_FILE } from "@/lib/vox-metadata-files";
 import { siteOrigin, type Site } from "@/lib/sites";
 
 import { voxLegalMetadata } from "./[locale]/legal-page";
@@ -28,10 +31,26 @@ function indexed(robots: unknown): boolean {
   return typeof robots === "object" && robots !== null && (robots as { index?: unknown }).index === true;
 }
 
+/** The vox canonical origin ("https://<first vox host>"), or null: the one base of the sitemap URLs and of robots.txt's Sitemap line. */
+export function voxSiteOrigin(env: Env = process.env): string | null {
+  return siteOrigin("vox", siteHostMap(env));
+}
+
+/**
+ * The vox robots.txt body for a request resolved to `site`, or null (not
+ * vox: the route answers 404). Allow all; the Sitemap line points at the
+ * sitemap on the same origin, omitted while there is no vox origin.
+ */
+export function voxRobotsTxt(site: Site, env: Env = process.env): string | null {
+  if (site !== "vox") return null;
+  const origin = voxSiteOrigin(env);
+  return ["User-agent: *", "Allow: /", ...(origin ? [`Sitemap: ${origin}${VOX_SITEMAP_FILE}`] : [])].join("\n") + "\n";
+}
+
 /** The sitemap of the vox site for a request resolved to `site`. Pure over its arguments. */
 export function voxSitemapEntries(site: Site, env: Env = process.env, content: VoxLegalContent = VOX_LEGAL): MetadataRoute.Sitemap {
   if (site !== "vox") return [];
-  const origin = siteOrigin("vox", siteHostMap(env));
+  const origin = voxSiteOrigin(env);
   if (!origin) return [];
   const out: MetadataRoute.Sitemap = [];
   for (const locale of VOX_LOCALES) {

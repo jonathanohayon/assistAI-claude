@@ -2,8 +2,9 @@
 // locales, from the SAME list and verdict as the pages' metadata
 // (app/vox-site/[locale]/page-metadata.ts VOX_PUBLIC_PAGES + the legal pages
 // with their text), on the vox canonical origin; never an account, auth or
-// noindex page. The REAL proxy.ts rewrites a vox-host /sitemap.xml to it;
-// reception's /sitemap.xml is unchanged (no app-root sitemap, passes through).
+// noindex page. Its robots.txt points at it on the same origin. The REAL
+// proxy.ts rewrites a vox-host /sitemap.xml and /robots.txt to the vox tree;
+// reception's are unchanged (no app-root sitemap / robots, pass through).
 // Mock hosts only.
 // Run with:  npx tsx scripts/tests/vox-sitemap.test.ts
 import assert from "node:assert/strict";
@@ -125,15 +126,30 @@ async function main() {
   assert.equal([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).sort().join("\n"), expected(VOX_LEGAL).join("\n"), "the XML <loc>s");
   console.log("ok: serialised XML lists the same URLs");
 
-  // 6. The route file sits in the vox tree, not at the app root (reception
+  // 6. robots.txt: the body exactly; its Sitemap line is the sitemap's own
+  // origin (voxSiteOrigin, the base of every sitemap URL).
+  const { voxRobotsTxt, voxSiteOrigin } = await import("../../app/vox-site/sitemap-source");
+  assert.equal(voxRobotsTxt("vox", ENV), `User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n`, "robots.txt body");
+  const sitemapOrigins = new Set(voxSitemapEntries("vox", ENV).map((e) => new URL(e.url).origin));
+  assert.deepEqual([...sitemapOrigins], [voxSiteOrigin(ENV)], "the sitemap's URLs are on voxSiteOrigin");
+  const sitemapLine = /^Sitemap: (.+)$/m.exec(voxRobotsTxt("vox", ENV)!)![1];
+  assert.equal(new URL(sitemapLine).origin, voxSiteOrigin(ENV), "the Sitemap line = the sitemap's origin");
+  const other = { SITE_HOSTS: "reception=aitamara.example.com;vox=vox2.example.com" };
+  assert.equal(voxRobotsTxt("vox", other), "User-agent: *\nAllow: /\nSitemap: https://vox2.example.com/sitemap.xml\n", "follows SITE_HOSTS");
+  assert.equal(voxRobotsTxt("vox", {}), "User-agent: *\nAllow: /\n", "no vox origin: no Sitemap line");
+  assert.equal(voxRobotsTxt("reception", ENV), null, "reception request: 404");
+  assert.equal(voxRobotsTxt("leads", ENV), null, "leads request: 404");
+  console.log("ok: robots.txt body exact; Sitemap line on the sitemap's origin");
+
+  // 7. The route files sit in the vox tree, not at the app root (reception
   // has no sitemap / robots, unchanged).
   assert.ok(existsSync(join(ROOT, "app/vox-site/sitemap.ts")), "app/vox-site/sitemap.ts");
+  assert.ok(existsSync(join(ROOT, "app/vox-site/robots.txt/route.ts")), "app/vox-site/robots.txt/route.ts");
   for (const n of readdirSync(join(ROOT, "app"))) assert.ok(!/^(sitemap|robots)\./.test(n), `app/${n}: no app-root sitemap / robots`);
-  assert.ok(!walk(join(ROOT, "app/vox-site")).some((p) => /\/robots\.(ts|js|txt)$/.test(p)), "no vox robots route");
-  console.log("ok: route in the vox tree; no app-root sitemap / robots");
+  console.log("ok: routes in the vox tree; no app-root sitemap / robots");
 
-  // 7. The REAL proxy: the vox host answers /sitemap.xml (rewrite to the vox
-  // tree with the vox site header); reception unchanged.
+  // 8. The REAL proxy: the vox host answers /sitemap.xml and /robots.txt
+  // (rewrite to the vox tree with the vox site header); reception unchanged.
   const { NextRequest } = await import("next/server");
   const { isRewrite, getRewrittenUrl } = await import("next/experimental/testing/server");
   const proxy = (await import("../../proxy")).default;
@@ -145,39 +161,46 @@ async function main() {
     const h = [...res.headers.entries()].filter(([k]) => k !== "date").sort(([a], [b]) => a.localeCompare(b));
     return JSON.stringify({ status: res.status, rewrite: isRewrite(res as Res) ? getRewrittenUrl(res as Res) : null, h });
   };
+  const FILES = ["/sitemap.xml", "/robots.txt"];
 
   process.env.SITE_HOSTS = HOSTS;
   process.env.SITE_PROXY_SECRET = SECRET;
   for (const [label, host, extra] of [["vox", VOX_HOST, {}], ["relayed vox", "aitamara.example.com", RELAY]] as const) {
-    const res = (await call("/sitemap.xml", host, extra)) as Res;
-    assert.ok(isRewrite(res), `${label} /sitemap.xml: rewritten`);
-    assert.equal(new URL(getRewrittenUrl(res)!).pathname, "/vox-site/sitemap.xml", `${label}: to the vox tree`);
-    assert.equal(res.headers.get("x-middleware-request-x-tamara-site"), "vox", `${label}: the vox site header reaches it`);
-    assert.equal(res.headers.get("location"), null, `${label}: no redirect`);
-    for (const p of ["/fr/sitemap.xml", "/SITEMAP.XML", "/sitemap.xml.gz", "/sitemap-0.xml"]) {
-      assert.equal((await call(p, host, extra)).status, 404, `${label} ${p}: 404 as before`);
+    for (const f of FILES) {
+      const res = (await call(f, host, extra)) as Res;
+      assert.ok(isRewrite(res), `${label} ${f}: rewritten`);
+      assert.equal(new URL(getRewrittenUrl(res)!).pathname, `/vox-site${f}`, `${label} ${f}: to the vox tree`);
+      assert.equal(res.headers.get("x-middleware-request-x-tamara-site"), "vox", `${label} ${f}: the vox site header reaches it`);
+      assert.equal(res.headers.get("location"), null, `${label} ${f}: no redirect`);
+    }
+    // Every other file-looking path keeps the vox file-route 404.
+    for (const p of ["/fr/sitemap.xml", "/SITEMAP.XML", "/sitemap.xml.gz", "/sitemap-0.xml", "/fr/robots.txt", "/ROBOTS.TXT", "/robots.txt.bak", "/x.txt", "/humans.txt", "/en/robots.txt"]) {
+      const res = await call(p, host, extra);
+      assert.equal(res.status, 404, `${label} ${p}: 404 as before`);
+      assert.ok(!isRewrite(res as Res), `${label} ${p}: no rewrite`);
     }
   }
-  assert.equal((await call("/vox-site/sitemap.xml", VOX_HOST)).status, 404, "direct /vox-site/sitemap.xml: 404");
-  assert.equal((await call("/vox-site/sitemap.xml", "aitamara.example.com")).status, 404, "direct /vox-site/sitemap.xml on reception: 404");
-  console.log("ok: the vox host answers /sitemap.xml from the vox tree");
+  for (const f of FILES) {
+    assert.equal((await call(`/vox-site${f}`, VOX_HOST)).status, 404, `direct /vox-site${f}: 404`);
+    assert.equal((await call(`/vox-site${f}`, "aitamara.example.com")).status, 404, `direct /vox-site${f} on reception: 404`);
+  }
+  console.log("ok: the vox host answers /sitemap.xml and /robots.txt from the vox tree; other files 404");
 
-  // Reception (and SITE_HOSTS unset): /sitemap.xml passes through exactly as
-  // any other unknown file path does (Next's own 404), same payload.
-  for (const host of ["aitamara.example.com", "www.aitamara.example.com"]) {
-    const res = await call("/sitemap.xml", host);
-    if (host.startsWith("www.")) {
-      assert.equal(res.status, 308, "reception www: the first-host redirect, as before");
-      continue;
-    }
-    assert.ok(passesThrough(res), "reception /sitemap.xml: passes through");
-    assert.equal(snapshot(res), snapshot(await call("/unknown-file.xml", host)), "reception /sitemap.xml = any unknown file path");
+  // Reception (and SITE_HOSTS unset): both pass through exactly as any other
+  // unknown file path does (no app-root file: Next's own 404), same payload.
+  for (const f of FILES) {
+    const res = await call(f, "aitamara.example.com");
+    assert.ok(passesThrough(res), `reception ${f}: passes through (404 from Next)`);
+    assert.equal(snapshot(res), snapshot(await call("/unknown-file.xml", "aitamara.example.com")), `reception ${f} = any unknown file path`);
+    assert.equal((await call(f, "www.aitamara.example.com")).status, 308, `reception www ${f}: the first-host redirect, as before`);
+    assert.equal((await call(f, "leads.aitamara.example.com")).status, 404, `leads ${f}: inert 404`);
   }
-  assert.ok(passesThrough(await call("/sitemap.xml", "leads.aitamara.example.com")) === false, "leads stays inert (404)");
   delete process.env.SITE_HOSTS;
-  assert.ok(passesThrough(await call("/sitemap.xml", VOX_HOST)), "SITE_HOSTS unset: passes through as before");
-  assert.ok(passesThrough(await call("/sitemap.xml", "aitamara.example.com")), "SITE_HOSTS unset reception: passes through");
-  console.log("ok: reception's /sitemap.xml unchanged");
+  for (const f of FILES) {
+    assert.ok(passesThrough(await call(f, VOX_HOST)), `SITE_HOSTS unset ${f}: passes through as before`);
+    assert.ok(passesThrough(await call(f, "aitamara.example.com")), `SITE_HOSTS unset reception ${f}: passes through`);
+  }
+  console.log("ok: reception's /sitemap.xml and /robots.txt unchanged");
   console.log("ALL VOX SITEMAP TESTS PASSED");
 }
 
