@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { ClientAgentBrick } from "@/components/bricks/client-agent/ClientAgentBrick";
 import { ConnectorsPanel } from "@/components/connectors/ConnectorsPanel";
+import type { AddCheckout } from "@/lib/connectors/list-view";
 import type { ConnectorsMount } from "@/lib/connectors/mount";
 
 export type ConnectOwnedViewProps = {
@@ -19,6 +20,8 @@ export type ConnectOwnedViewProps = {
   connectors?: ConnectorsMount | null;
   /** Admin tenant view only: the cards show the admin-written number label. */
   showAdminLabel?: boolean;
+  /** The plan checkout state for this account + the support link, decided by the server page; absent = open. */
+  checkout?: AddCheckout;
 };
 
 /**
@@ -31,7 +34,7 @@ export type ConnectOwnedViewProps = {
  * only through ConnectPageContent (connect-view.tsx), which mounts it only
  * when the brick can show (lib/connect-page-view.ts).
  */
-export function ConnectOwnedView({ title, trialNote, showClientAgent, asUserId = null, connectors = null, showAdminLabel = false }: ConnectOwnedViewProps) {
+export function ConnectOwnedView({ title, trialNote, showClientAgent, asUserId = null, connectors = null, showAdminLabel = false, checkout }: ConnectOwnedViewProps) {
   return (
     <section className="mb-8 space-y-5">
       <h1 className="font-display text-2xl tracking-tight text-[var(--color-foreground)] sm:text-3xl">{title}</h1>
@@ -44,6 +47,7 @@ export function ConnectOwnedView({ title, trialNote, showClientAgent, asUserId =
             basePrice={connectors.basePrice}
             now={connectors.now}
             showAdminLabel={showAdminLabel}
+            checkout={checkout}
             asUserId={asUserId}
           />
         ) : (

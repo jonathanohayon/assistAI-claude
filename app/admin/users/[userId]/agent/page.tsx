@@ -8,8 +8,10 @@ import { connectPageView } from "@/lib/connect-page-view";
 import { loadConnectorsMount } from "@/lib/connectors/mount";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { planCheckoutAllowed, planCheckoutMode } from "@/lib/plan-checkout-switch";
 import { loadProductPage } from "@/lib/product-gates";
 import { movedOfferOrigin } from "@/lib/sites-live";
+import { supportWhatsappUrl } from "@/lib/support-contact";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +50,8 @@ export default async function AdminTenantConnectPage(props: { params: Promise<{ 
         connectors={connectors}
         showAdminLabel
         voxOrigin={moved.includes("connect") ? movedOfferOrigin("connect") : null}
+        // What the TENANT sees: PLAN_CHECKOUT for the tenant's role; the admin's French support link.
+        checkout={{ open: planCheckoutAllowed(planCheckoutMode(), target.role === "admin"), supportUrl: supportWhatsappUrl("reception", "fr") }}
       />
     </main>
   );

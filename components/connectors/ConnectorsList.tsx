@@ -18,6 +18,7 @@ import {
   connectorsListView,
   formatConnectorPrice,
   type AddCardView,
+  type AddCheckout,
   type CardPill,
   type ConnectorBasePrice,
   type ConnectorCardView,
@@ -64,7 +65,15 @@ export type ConnectorsListProps = ConnectorsListCallbacks & {
   addSoon?: boolean;
   /** Admin tenant view only (set by its server page): show the admin-written number label. */
   showAdminLabel?: boolean;
+  /**
+   * Whether the plan checkout is open (a boolean decided by the server page).
+   * Absent = open (today's words).
+   */
+  checkout?: AddCheckout;
 };
+
+// Absent checkout = open: today's words (lib/connectors/list-view.ts AddCheckout).
+const CHECKOUT_OPEN: AddCheckout = { open: true, supportUrl: null };
 
 const CARD = "rounded-2xl border border-[var(--color-border)] bg-white p-5 shadow-sm sm:p-6";
 const BUTTON = `inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-[#e2e8f0] bg-white px-4 text-sm font-semibold text-[#18181b] hover:border-[#be185d]/40 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
@@ -90,12 +99,22 @@ const DOT: Record<CardPill, string> = {
   unknown: "bg-[#94a3b8]",
 };
 
-export function ConnectorsList({ page, extraPrice, basePrice, now, actionsFor, addSoon = false, showAdminLabel = false, ...cb }: ConnectorsListProps) {
+export function ConnectorsList({
+  page,
+  extraPrice,
+  basePrice,
+  now,
+  actionsFor,
+  addSoon = false,
+  showAdminLabel = false,
+  checkout = CHECKOUT_OPEN,
+  ...cb
+}: ConnectorsListProps) {
   const t = useTranslations("ConnectorsList");
   const view = connectorsListView({ page, extraPrice, basePrice, showAdminLabel });
   const [deleting, setDeleting] = useState<ConnectorCardView | null>(null);
 
-  if (view.kind === "empty") return <EmptyConnectorsCard add={view.add} offer={view.offer} onAdd={cb.onAdd} />;
+  if (view.kind === "empty") return <EmptyConnectorsCard add={view.add} offer={view.offer} onAdd={cb.onAdd} checkout={checkout} />;
 
   return (
     <section aria-label={t("listLabel")}>
@@ -115,7 +134,7 @@ export function ConnectorsList({ page, extraPrice, basePrice, now, actionsFor, a
           );
         })}
         <li className="min-w-0">
-          <AddConnectorCard add={view.add} onAdd={cb.onAdd} soon={addSoon} />
+          <AddConnectorCard add={view.add} onAdd={cb.onAdd} soon={addSoon} checkout={checkout} />
         </li>
       </ul>
       {deleting && (
@@ -402,13 +421,36 @@ function Switch({
 }
 
 /** The line a locked add card (or the empty card) shows instead of its action. */
-function LockLine({ add }: { add: Exclude<AddCardView, { kind: "add" }> }) {
+function LockLine({ add, checkout }: { add: Exclude<AddCardView, { kind: "add" }>; checkout: AddCheckout }) {
   const t = useTranslations("ConnectorsList");
   if (add.kind === "soon") {
     return (
       <span className="inline-flex rounded-full bg-[#f1f5f9] px-2.5 py-1 text-xs font-semibold text-[#475569]" data-add-lock="soon">
         {t("add.soon")}
       </span>
+    );
+  }
+  if (add.kind === "trial" && !checkout.open) {
+    const href = checkout.supportUrl;
+    return (
+      <p className="text-sm text-[#475569]" data-add-lock="trial" data-add-closed>
+        {href
+          ? t.rich("add.trialClosed", {
+              max: add.max,
+              contact: (chunks) => (
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`font-semibold text-[#0e7490] underline underline-offset-2 ${FOCUS}`}
+                  data-add-contact
+                >
+                  {chunks}
+                </a>
+              ),
+            })
+          : t("add.trialClosedNoContact", { max: add.max })}
+      </p>
     );
   }
   return (
@@ -418,7 +460,17 @@ function LockLine({ add }: { add: Exclude<AddCardView, { kind: "add" }> }) {
   );
 }
 
-export function AddConnectorCard({ add, onAdd, soon = false }: { add: AddCardView; onAdd?: () => void; soon?: boolean }) {
+export function AddConnectorCard({
+  add,
+  onAdd,
+  soon = false,
+  checkout = CHECKOUT_OPEN,
+}: {
+  add: AddCardView;
+  onAdd?: () => void;
+  soon?: boolean;
+  checkout?: AddCheckout;
+}) {
   const t = useTranslations("ConnectorsList");
   const locale = useLocale();
   // Pre-C2: the open add card's words, but nothing to click (no hover, no handler).
@@ -462,12 +514,22 @@ export function AddConnectorCard({ add, onAdd, soon = false }: { add: AddCardVie
       data-add-card={add.kind}
     >
       <span className="font-display text-lg text-[#64748b]">{t("add.title")}</span>
-      <LockLine add={add} />
+      <LockLine add={add} checkout={checkout} />
     </div>
   );
 }
 
-export function EmptyConnectorsCard({ add, offer, onAdd }: { add: AddCardView; offer: EmptyOfferView; onAdd?: () => void }) {
+export function EmptyConnectorsCard({
+  add,
+  offer,
+  onAdd,
+  checkout = CHECKOUT_OPEN,
+}: {
+  add: AddCardView;
+  offer: EmptyOfferView;
+  onAdd?: () => void;
+  checkout?: AddCheckout;
+}) {
   const t = useTranslations("ConnectorsList");
   const locale = useLocale();
   return (
@@ -486,7 +548,7 @@ export function EmptyConnectorsCard({ add, offer, onAdd }: { add: AddCardView; o
           {t("empty.cta")}
         </button>
       ) : (
-        <LockLine add={add} />
+        <LockLine add={add} checkout={checkout} />
       )}
     </section>
   );
