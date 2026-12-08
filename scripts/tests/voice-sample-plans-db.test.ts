@@ -12,7 +12,18 @@
 //   4. Grok's TTS limit: a language the table allows but the TTS cannot
 //      render is skipped and reported (`unrenderable`);
 //   5. ZERO provider calls: the renderers are injected fakes
-//      (sampleRenderDeps), fetch is blocked, `ws` is a counting double.
+//      (sampleRenderDeps), fetch is blocked, `ws` is a counting double;
+//   6. OpenAI samples are KEYED BY THE RENDER MODEL (the offered latest,
+//      read): each render records it; a row on another model or NULL is
+//      stale (admin `stale: true` + count, still played to everyone); reads
+//      never render; the admin's generate run replaces a stale row; each
+//      completed render records ONE usage event (the fake's tokens + the
+//      model); a throwing / rejecting logger never fails a render; a newer
+//      offered model (mock catalogue) makes every row stale and the next
+//      render uses it.
+// PROVOKED DB STATES (section 6, throwaway DB only): render_model set to
+// NULL / an older mock id on a few rows by UPDATE, to stand for rows
+// rendered before the column / on an older model.
 // The session is a test double (fixtures/voice-sample-plans/hooks.mjs).
 // Plain `npm test` skips it. Run it with:  bash scripts/voice-sample-plans-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.test).
@@ -66,11 +77,18 @@ async function main() {
   const list = await import("../../app/api/voice/samples/route");
   const audio = await import("../../app/api/voice/samples/[voiceId]/[style]/[language]/route");
 
-  // Fake renderers: record every key, return 4 bytes of mock PCM.
+  const { voiceSamples, events } = await import("../../lib/db/schema");
+  const { latestOpenaiModel, mockLatestResolver, setOpenaiCatalogueForTests } = await import("../../lib/openai-latest-model");
+  const { SAMPLE_RENDER_USAGE_EVENT } = await import("../../lib/voice/samples-store");
+  const { connectorVoiceSamples } = await import("../../lib/voice/connector-voice-samples");
+
+  // Fake renderers: record every key (and the model asked for), return 4 bytes of mock PCM.
   const renderedOpenai: Key[] = [];
+  const openaiModels: string[] = [];
   const renderedEngine: Key[] = [];
   sampleRenderDeps.openai = async (opts) => {
     renderedOpenai.push({ voiceId: opts.voice, style: "?", language: "?" });
+    openaiModels.push(opts.model);
     return { pcm: Buffer.from([1, 2, 3, 4]), sampleRate: 24000 };
   };
   sampleRenderDeps.engine = async (k) => {
@@ -93,11 +111,11 @@ async function main() {
     const res = await generate.POST(new NextRequest(`http://localhost/api/admin/voice-samples/generate?${qs}`, { method: "POST" }));
     return { status: res.status, body: (await res.json()) as { generated: number; remaining: number; failed: unknown[]; error?: string } };
   };
-  type Status = { keySet: boolean; env: string; ready: number; total: number; orphaned: number; unrenderable: string[] };
+  type Status = { keySet: boolean; env: string; ready: number; total: number; orphaned: number; unrenderable: string[]; stale: number };
   const listed = async () => {
     const res = await list.GET(new Request("http://test.local/api/voice/samples"));
     assert.equal(res.status, 200);
-    return (await res.json()) as { samples: Array<Key & { url: string }>; admin?: { engines: Record<string, Status> } };
+    return (await res.json()) as { samples: Array<Key & { url: string; stale?: boolean }>; admin?: { engines: Record<string, Status> } };
   };
   const play = async (k: Key) => {
     const res = await audio.GET(new NextRequest(`http://localhost/api/voice/samples/${k.voiceId}/${k.style}/${k.language}`), { params: Promise.resolve(k) });
@@ -194,6 +212,127 @@ async function main() {
     const x = (await listed()).admin!.engines.xai;
     assert.deepEqual([x.ready, x.total, x.orphaned, x.unrenderable], [12, 12, 0, ["he"]]);
     await setTable(null);
+  }
+
+  // 6. Keyed by the render model; stale rows; reads never render; usage events.
+  {
+    as(ADMIN);
+    const LATEST = latestOpenaiModel();
+    const { and, eq: eq2, isNotNull, isNull, sql } = await import("drizzle-orm");
+    const openaiRows = () => db.select().from(voiceSamples).where(sql`${voiceSamples.voiceId} NOT LIKE 'voice-%'`);
+    const usageEvents = () => db.select().from(events).where(eq2(events.event, SAMPLE_RENDER_USAGE_EVENT));
+    const at = (k: Key) => and(eq2(voiceSamples.voiceId, k.voiceId), eq2(voiceSamples.style, k.style), eq2(voiceSamples.language, k.language));
+
+    // Every OpenAI render so far asked for the read latest and recorded it; Gemini / Grok rows record none.
+    assert.equal(openaiModels.length, 19);
+    assert.ok(openaiModels.every((m) => m === LATEST), "the fake was asked for the offered latest");
+    const rows0 = await openaiRows();
+    assert.equal(rows0.length, 19);
+    assert.ok(rows0.every((r) => r.renderModel === LATEST), "each OpenAI row records its render model");
+    assert.equal((await db.select().from(voiceSamples).where(and(sql`${voiceSamples.voiceId} LIKE 'voice-%'`, isNotNull(voiceSamples.renderModel)))).length, 0, "Gemini / Grok rows: no model");
+    // One usage event per completed OpenAI render (the earlier fake reported no usage → null).
+    const ev0 = await usageEvents();
+    assert.equal(ev0.length, 19);
+    assert.ok(ev0.every((e) => e.userId === null && e.source === "admin" && (e.metadata as { model?: string }).model === LATEST));
+    assert.ok(ev0.every((e) => (e.metadata as { usage?: unknown }).usage === null));
+    assert.equal((await listed()).admin!.engines.openai.stale, 0, "all fresh");
+
+    // PROVOKED: one row on an unknown model (NULL), one on an older mock model.
+    const marinFr: Key = { voiceId: "marin", style: "warm", language: "fr" };
+    const cedarFr: Key = { voiceId: "cedar", style: "warm", language: "fr" };
+    await db.update(voiceSamples).set({ renderModel: null }).where(at(marinFr));
+    await db.update(voiceSamples).set({ renderModel: "gpt-realtime-mock-old" }).where(at(cedarFr));
+    const urlBefore = (await listed()).samples.find((s) => keyOf(s) === keyOf(marinFr))!.url;
+
+    // Reads never render: every renderer throws and counts.
+    let renderCalls = 0;
+    const saved = { ...sampleRenderDeps };
+    sampleRenderDeps.openai = async () => {
+      renderCalls++;
+      throw new Error("test: a read rendered");
+    };
+    sampleRenderDeps.engine = async () => {
+      renderCalls++;
+      throw new Error("test: a read rendered");
+    };
+    {
+      const a = await listed();
+      assert.deepEqual(a.samples.filter((s) => s.stale).map(keyOf).sort(), [keyOf(cedarFr), keyOf(marinFr)].sort(), "admin: the two stale rows are marked");
+      assert.equal(a.admin!.engines.openai.stale, 2);
+      assert.equal(a.admin!.engines.openai.ready, 19, "still stored");
+      as(TENANT);
+      const t = await listed();
+      assert.ok(t.samples.some((s) => keyOf(s) === keyOf(marinFr)), "tenant: a stale sample is still listed");
+      assert.ok(t.samples.every((s) => !("stale" in s)), "tenant: no stale flag");
+      assert.equal(await play(marinFr), 200, "tenant: a stale sample still plays");
+      assert.equal(await play(cedarFr), 200);
+      assert.ok((await voiceChoiceOn(DEFAULT_VOICE, "openai", "fr", false)).options.some((o) => o.sampleUrl), "picker: still offered");
+      const urls = await connectorVoiceSamples("openai", recommendedVoices("openai").map((v) => v.id), ["fr"], false);
+      assert.ok(Object.keys(urls).length > 0, "connector « Écouter »: still offered");
+      as(ADMIN);
+      assert.equal(await play(marinFr), 200);
+      await voiceChoiceOn(DEFAULT_VOICE, "openai", "fr", true);
+    }
+    assert.equal(renderCalls, 0, "no read rendered anything");
+    assert.equal((await db.select().from(voiceSamples).where(isNull(voiceSamples.renderModel))).filter((r) => !r.voiceId.startsWith("voice-")).length, 1, "the read left the stale row as is");
+
+    // The admin's explicit run replaces stale rows; ONE usage event per render, the fake's tokens.
+    const USAGE = { totalTokens: 310, inputTokens: 120, outputTokens: 190, input: { textTokens: 120, audioTokens: 0 }, output: { textTokens: 30, audioTokens: 160 } };
+    const models: string[] = [];
+    sampleRenderDeps.openai = async (opts) => {
+      models.push(opts.model);
+      return { pcm: Buffer.from([9, 9, 9, 9]), sampleRate: 24000, usage: USAGE };
+    };
+    sampleRenderDeps.engine = saved.engine;
+    {
+      const before = (await usageEvents()).length;
+      const r = await post("styles=warm&limit=1");
+      assert.deepEqual(r.body, { generated: 1, failed: [], remaining: 1 }, "2 stale warm rows: one replaced, one left");
+      const evs = await usageEvents();
+      assert.equal(evs.length, before + 1, "exactly one usage event for one render");
+      const last = evs.find((e) => !ev0.some((x) => x.id === e.id))!;
+      const meta = last.metadata as { model: string; usage: unknown; sample: string };
+      assert.deepEqual(meta.usage, USAGE, "the fake's token counts");
+      assert.equal(meta.model, LATEST);
+      assert.ok([keyOf(marinFr), keyOf(cedarFr)].includes(meta.sample), "the sample key");
+      assert.ok(!JSON.stringify(last).includes("Lis ceci") && !JSON.stringify(last).includes("mock-openai"), "no prompt text, no key");
+    }
+    // A throwing (then a rejecting) logger never fails the render.
+    sampleRenderDeps.logUsage = () => {
+      throw new Error("test: logger down");
+    };
+    {
+      const r = await post("styles=warm&limit=1");
+      assert.deepEqual(r.body, { generated: 1, failed: [], remaining: 0 }, "the render succeeded");
+      assert.equal((await listed()).admin!.engines.openai.stale, 0, "both stale rows replaced");
+      const row = (await db.select().from(voiceSamples).where(at(marinFr)))[0];
+      assert.equal(row.renderModel, LATEST);
+      assert.deepEqual([...row.audioPcm], [9, 9, 9, 9], "the audio was replaced");
+      const urlAfter = (await listed()).samples.find((s) => keyOf(s) === keyOf(marinFr))!.url;
+      assert.notEqual(urlAfter, urlBefore, "a replaced sample gets a new listed URL (cache)");
+    }
+    sampleRenderDeps.logUsage = async () => Promise.reject(new Error("test: logger rejects"));
+    {
+      await db.update(voiceSamples).set({ renderModel: null }).where(at(marinFr));
+      const r = await post("styles=warm&limit=1");
+      assert.deepEqual(r.body, { generated: 1, failed: [], remaining: 0 }, "a rejecting logger: the render succeeded");
+    }
+    sampleRenderDeps.logUsage = saved.logUsage;
+
+    // A newer offered model (mock catalogue): every OpenAI row is stale, the next render uses it.
+    const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver("gpt-realtime-mock-9"), alert: async () => undefined });
+    try {
+      assert.equal((await listed()).admin!.engines.openai.stale, 19, "every OpenAI row is on another model");
+      assert.equal((await listed()).admin!.engines.gemini.stale, 0, "Gemini rows: never stale");
+      const r = await post("styles=warm&limit=1");
+      assert.equal(r.body.generated, 1);
+      assert.equal(models.at(-1), "gpt-realtime-mock-9", "the render asked for the new model");
+      assert.equal((await openaiRows()).filter((x) => x.renderModel === "gpt-realtime-mock-9").length, 1, "and recorded it");
+      assert.equal((await listed()).admin!.engines.openai.stale, 18);
+    } finally {
+      restore();
+    }
+    sampleRenderDeps.openai = saved.openai;
   }
 
   // 5. ZERO provider calls: only the fakes rendered.
