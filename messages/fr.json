@@ -1218,6 +1218,8 @@
     "inputNote": "Aucune donnée n'est enregistrée avant votre validation.",
     "errorNoResult": "Le scan n'a renvoyé aucun résultat. Réessayez.",
     "errorGeneric": "Le scan a échoué. Vérifiez l'URL et réessayez.",
+    "errorRateLimited": "Trop d'analyses d'affilée. Réessayez dans quelques minutes.",
+    "errorScanFailed": "L'analyse n'a pas abouti. Vérifiez l'adresse du site et réessayez.",
     "crawlTitle": "Pages analysées",
     "crawlPending": "Chargement du site…",
     "agentsTitle": "Lecture de votre site",
