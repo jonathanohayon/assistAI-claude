@@ -2495,6 +2495,7 @@
     "listen": "Listen",
     "stop": "Stop",
     "invalid": "This value can't be saved. Check the field and try again.",
+    "ownVoiceAgentsNote": "Agents that have their own voice do not follow this change.",
     "paceLabel": "Speaking pace",
     "paceReset": "Reset",
     "speedFollowsPace": "Follows the pace",
