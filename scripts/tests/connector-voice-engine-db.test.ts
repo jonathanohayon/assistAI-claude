@@ -83,6 +83,9 @@ async function main() {
   const check = { resolver: async () => [{ address: "93.184.216.34", family: 4 as const }] };
   const fx = { ...DRY_INBOUND_EFFECTS, urlCheck: check };
   const want = (pick: string, engine: Engine) => equivalentVoice(catalogueIdFor("openai", pick)!, engine)!.name;
+  // What the picker sends for a pick: its option id on the engine the calls run on
+  // (the connector writes refuse a raw engine name or another engine's id).
+  const on = (pick: string, engine: Engine) => equivalentVoice(catalogueIdFor("openai", pick)!, engine)!.id;
   const payload = async (phone: string) => {
     const res = await buildInboundConfig(new URLSearchParams({ phone }), fx);
     assert.equal(res.status, 200);
@@ -131,7 +134,7 @@ async function main() {
     for (const [pi, pick] of PICKS.entries()) {
       const uid = acc(ei, pi);
       const pid = await seed(uid, "user", engine, ei * 16 + pi);
-      cids[engine].push(await create(uid, pid, { voiceId: pick }));
+      cids[engine].push(await create(uid, pid, { voiceId: on(pick, engine) }));
       const p = await payload(e164(ei * 16 + pi));
       const s = workerSpeaks(p);
       const w = want(pick, engine);
@@ -157,7 +160,7 @@ async function main() {
     const uid = acc(ei, 0);
     const cid = cids[engine][0];
     for (const pick of [...PICKS.slice(1), PICKS[0]]) {
-      const r = await patchConnector(tenant(uid), cid, P({ voiceConfig: { voiceId: pick } }), check);
+      const r = await patchConnector(tenant(uid), cid, P({ voiceConfig: { voiceId: on(pick, engine) } }), check);
       assert.equal(r.status, 200);
       const s = await spoken(e164(ei * 16));
       assert.deepEqual([s.engine, s.voice], [engine, want(pick, engine)], `patch ${pick} on ${engine}`);
@@ -284,7 +287,7 @@ async function main() {
   const NL = id(0xc7a0);
   await seed(NL, "user", "xai", 700);
   const nlCreate = await createConnector({ userId: NL, sessionIsAdmin: false, viaAsUserId: false }, {
-    name: "Mock bot", url: HOOK, mode: "lead", phoneNumberId: null, enabled: true, acknowledgeLegacyConversion: false, voiceConfig: { voiceId: "ballad" },
+    name: "Mock bot", url: HOOK, mode: "lead", phoneNumberId: null, enabled: true, acknowledgeLegacyConversion: false, voiceConfig: { voiceId: on("ballad", "xai") },
   }, check);
   assert.equal(nlCreate.status, 201, `numberless create: ${JSON.stringify(nlCreate.body)}`);
   const nlId = (nlCreate.body.connector as { id: string }).id;
@@ -300,13 +303,13 @@ async function main() {
   process.env.PRODUCT_ORDERS = "on"; // several connectors on one account (this process only)
   const SW = id(0xc5f0);
   const pOwn = await seed(SW, "user", "openai", 500);
-  const own = await create(SW, pOwn, { voiceId: "sage" });
+  const own = await create(SW, pOwn, { voiceId: on("sage", "openai") });
   const pNull = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${SW}, ${e164(501)}) RETURNING id`);
   const nul = await create(SW, pNull[0].id, undefined);
   const pPin = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${SW}, ${e164(502)}) RETURNING id`);
-  const pin = await create(SW, pPin[0].id, { engine: "openai", voiceId: "ash" }, true);
+  const pin = await create(SW, pPin[0].id, { engine: "openai", voiceId: on("ash", "openai") }, true);
   const pDel = await rows<{ id: string }>(sql`INSERT INTO phone_numbers (user_id, phone_number) VALUES (${SW}, ${e164(503)}) RETURNING id`);
-  const del = await create(SW, pDel[0].id, { voiceId: "coral" });
+  const del = await create(SW, pDel[0].id, { voiceId: on("coral", "openai") });
   await db.execute(sql`UPDATE connectors SET deleted_at = now(), phone_number_id = NULL WHERE id = ${del}`);
   const pinBefore = await voiceText(pin);
   const delBefore = await voiceText(del);

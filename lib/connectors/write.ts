@@ -41,7 +41,8 @@ import { parseTools } from "@/lib/tools/store";
 import { WRONG_SITE } from "@/lib/site-offers";
 import { newResourceRefused } from "@/lib/sites-live";
 import { DEFAULT_VOICE, type Voice } from "@/lib/voice/contract";
-import { readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
+import { readStoredVoice, storedVoiceRow, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
+import { voiceSpeakableLive } from "@/lib/voice/catalogue";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { planVoiceWrite, v1WriteOverStored, VOICE_V2_STORED_ERROR } from "@/lib/voice/store";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
@@ -53,6 +54,7 @@ import { LEGACY_CONNECTOR_ID, legacyCardOffered } from "./legacy";
 import { defaultConnectorLimits } from "./limits";
 import { legacyMaterialization, type LegacyRow } from "./materialize";
 import { connectorEngine, pinEngineVoice } from "./voice-engine";
+import { accountConfig, connectorCallEngine } from "./voice-choice";
 import { accountEngine } from "./voice-engine-switch";
 import { loadConnectorsPage } from "./page";
 import type { ConnectorCreate, ConnectorPatch } from "./validate";
@@ -223,6 +225,40 @@ function unacknowledged(numberE164: string | null): never {
  * any change is refused 409 voice_v2_stored (this v1 write would drop its v2 keys).
  */
 const KEEP_STORED = Symbol("keep the stored voice");
+type VoiceStep = {
+  /** What to store: the voice, null = the account's voice, KEEP_STORED = voice_config not written. */
+  store: Voice | null | typeof KEEP_STORED;
+  /**
+   * A voice CHOSEN by its voiceId (the trimmed id as sent) and the voice the
+   * write merges BEFORE the choice is resolved (its engine = the one the
+   * patch leaves: "auto" or an admin's pin); null = no voiceId sent.
+   */
+  chosen: { voiceId: string; candidate: Voice; storedV2: VoiceV2 | null } | null;
+};
+function voiceStep(
+  current: unknown,
+  patch: Record<string, unknown> | null,
+  isAdmin: boolean,
+  voiceRow: StoredVoiceRow | undefined,
+  engineOfAccount: RealtimeProvider,
+): VoiceStep {
+  if (patch === null) return { store: null, chosen: null };
+  const read = readStoredVoice(current, "connector_write", voiceRow);
+  const base = read.v1 ?? DEFAULT_VOICE;
+  const plan = planVoiceWrite(base, patch, isAdmin);
+  if (!plan.ok) return refuse(plan.status, { error: plan.error, fields: plan.fields });
+  let next = plan.voice;
+  const voiceId = typeof patch.voiceId === "string" ? patch.voiceId.trim() : "";
+  if (voiceId) {
+    const engine = connectorEngine(plan.voice, engineOfAccount);
+    next = pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
+  }
+  const chosen = voiceId ? { voiceId, candidate: plan.voice, storedV2: read.v1 ? read.v2 : null } : null;
+  const over = v1WriteOverStored(current, "connector_write", next, voiceRow);
+  if (over === "keep") return { store: KEEP_STORED, chosen };
+  if (over === "refuse") return refuse(409, { error: VOICE_V2_STORED_ERROR });
+  return { store: next, chosen };
+}
 function voiceToStore(
   current: unknown,
   patch: Record<string, unknown> | null,
@@ -231,23 +267,44 @@ function voiceToStore(
   voiceRow: StoredVoiceRow | undefined,
   engineOfAccount: RealtimeProvider,
 ): Voice | null | typeof KEEP_STORED {
-  if (patch === null) return null;
-  const base = readStoredVoice(current, "connector_write", voiceRow).v1 ?? DEFAULT_VOICE;
-  const plan = planVoiceWrite(base, patch, isAdmin);
-  if (!plan.ok) return refuse(plan.status, { error: plan.error, fields: plan.fields });
-  let next = plan.voice;
-  if (typeof patch.voiceId === "string" && patch.voiceId.trim()) {
-    const engine = connectorEngine(plan.voice, engineOfAccount);
-    next = pinEngineVoice(resolveVoiceChoice(base, plan.voice, patch, engine), engine);
-  }
-  const over = v1WriteOverStored(current, "connector_write", next, voiceRow);
-  if (over === "keep") return KEEP_STORED;
-  if (over === "refuse") return refuse(409, { error: VOICE_V2_STORED_ERROR });
-  return next;
+  return voiceStep(current, patch, isAdmin, voiceRow, engineOfAccount).store;
 }
 
 /** Tests: the voice step of a connector write, and its "keep the stored voice" result. */
 export { voiceToStore as connectorVoiceToStore, KEEP_STORED as CONNECTOR_KEEP_STORED_VOICE };
+
+/** The refusal of a voice the call can't speak live: the PATCH's existing voice error code. */
+export const VOICE_NOT_LIVE_REFUSAL = { error: "invalid_voice_config", fields: ["voiceId: not speakable live"] } as const;
+
+/**
+ * A voice CHOSEN by its voiceId must be one the call can speak live, on the
+ * engine the connector's calls will run on with the voice about to be
+ * stored (lib/connectors/voice-choice.ts connectorCallEngine: the save
+ * route's and the picker's resolution, the engine override and the ENGINE ×
+ * LANGUAGE fallback included): lib/voice/catalogue.ts voiceSpeakableLive,
+ * THE predicate the picker's options and the « Voix et style » save use.
+ * Anything else (another engine's voice, an unavailable one such as
+ * voice-109, a raw engine name, an unknown id) → 400 invalid_voice_config,
+ * the transaction rolled back (nothing written). Admins too: an admin's write
+ * is the same call. A write without a voiceId is never checked (a rename, a
+ * number, another voice field: never blocked by a stored voice that is no
+ * longer live). Async I/O only when a voiceId is sent.
+ */
+export async function connectorVoiceLiveRefusal(
+  userId: string,
+  chosen: VoiceStep["chosen"],
+  engineOfAccount: RealtimeProvider,
+): Promise<typeof VOICE_NOT_LIVE_REFUSAL | null> {
+  if (!chosen) return null;
+  // The account row the picker reads (lib/connectors/voice-choice.ts accountConfig).
+  const engine = await connectorCallEngine(await accountConfig(userId), chosen.candidate, chosen.storedV2, engineOfAccount);
+  return voiceSpeakableLive(chosen.voiceId, engine) ? null : VOICE_NOT_LIVE_REFUSAL;
+}
+
+async function refuseVoiceNotLive(userId: string, chosen: VoiceStep["chosen"], engineOfAccount: RealtimeProvider): Promise<void> {
+  const refusal = await connectorVoiceLiveRefusal(userId, chosen, engineOfAccount);
+  if (refusal) refuse(400, { ...refusal, fields: [...refusal.fields] });
+}
 
 
 /**
@@ -423,10 +480,12 @@ export async function createConnector(a: ConnectorActor, input: ConnectorCreate,
       const { legacy, num } = await planCreate(tx, { lock: true }, a, input, limits);
 
       if (legacy) converted = { id: await insertLegacy(tx, a.userId, legacy.row), phoneNumberId: legacy.row.phoneNumberId };
-      const planned = input.voiceConfig === undefined ? null : voiceToStore(null, input.voiceConfig, a.sessionIsAdmin, undefined, await accountEngine(tx, a.userId));
+      const engineOfAccount = await accountEngine(tx, a.userId);
+      const step = input.voiceConfig === undefined ? null : voiceStep(null, input.voiceConfig, a.sessionIsAdmin, undefined, engineOfAccount);
       // A create has no stored voice: never KEEP_STORED.
-      const voice = planned === KEEP_STORED ? null : planned;
+      const voice = !step || step.store === KEEP_STORED ? null : step.store;
       await refusePinnedEngineLanguage(tx, a.userId, null, voice);
+      await refuseVoiceNotLive(a.userId, step?.chosen ?? null, engineOfAccount);
       const [ins] = await tx
         .insert(connectors)
         .values({
@@ -529,11 +588,14 @@ export async function patchConnector(a: ConnectorActor, id: string, patch: Conne
       if (patch.enabled !== undefined) set.enabled = patch.enabled;
       if (patch.voiceConfig !== undefined) {
         const voiceRow = storedVoiceRow("connector", row, { userId: a.userId });
-        const voice = voiceToStore(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, voiceRow, await accountEngine(tx, a.userId));
+        const engineOfAccount = await accountEngine(tx, a.userId);
+        const step = voiceStep(row!.voiceConfig, patch.voiceConfig, a.sessionIsAdmin, voiceRow, engineOfAccount);
+        const voice = step.store;
         if (voice !== KEEP_STORED) {
           await refusePinnedEngineLanguage(tx, a.userId, row!.voiceConfig, voice, voiceRow);
           set.voiceConfig = voice;
         }
+        await refuseVoiceNotLive(a.userId, step.chosen, engineOfAccount);
       }
       if (secret) set.secret = sealForStorage(secret);
       changed.push(
