@@ -22,6 +22,11 @@ export const ADMIN_ONLY_EVENTS = new Set([
   "realtime_session_shutdown",
   "gemini_silent_gen",
   "infra_region_probe", // names OpenAI Realtime
+  // The website scan's failures (lib/knowledge/learn.ts): metadata.detail is a
+  // scrubbed provider excerpt that can still name the supplier or an env var
+  // ("OpenAI scan: status=401 …", "OPENAI_API_KEY manquante…").
+  "website_scan_failed",
+  "website_scan_agent_failed",
 ]);
 
 /** Event-name families that name the supplier by construction: any event

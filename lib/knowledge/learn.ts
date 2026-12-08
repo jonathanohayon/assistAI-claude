@@ -15,23 +15,43 @@ import {
   servicesAgent,
   type AgentKey,
 } from "@/lib/website-scan/agents";
-import { ScanError, crawlSite, pagesToContext } from "@/lib/website-scan/crawl";
+import { ScanError, crawlSite, pagesToContext, type CrawlNet } from "@/lib/website-scan/crawl";
+import { scrubbedExcerpt } from "@/lib/security/scrub-secrets";
 import { assembleDraft, type AgentOutputs } from "@/lib/website-scan/merge";
+import type { ScanErrorCode } from "@/lib/website-scan/scan-error-codes";
 
 // ── Draft of the company sheet (receptionist scan) ──────────────────────
 
 export type ScanEvent = Record<string, unknown>;
 
+/** Injected in tests only: the crawler's network and the event logger. */
+export interface ExtractDeps {
+  net?: CrawlNet;
+  log?: typeof logEvent;
+}
+
 /**
  * Crawl one site, run the extraction agents in parallel and assemble the
  * draft. Progress goes to `send` (crawl start/done, each agent
  * running/done/error, then the result, or an error).
+ *
+ * What reaches the browser on a failure is a CODE only
+ * (lib/website-scan/scan-error-codes.ts): `{ type: "error", code }` for the
+ * scan, `{ type: "agent", status: "error" }` for one agent. The detail
+ * (French ScanError text, exception message, supplier status) is logged
+ * server-side and never sent.
  */
-export async function extractSheetDraft(url: string, userId: string, send: (e: ScanEvent) => void): Promise<void> {
+export async function extractSheetDraft(
+  url: string,
+  userId: string,
+  send: (e: ScanEvent) => void,
+  deps: ExtractDeps = {},
+): Promise<void> {
+  const log = deps.log ?? logEvent;
   try {
     // 1. Crawl
     send({ type: "crawl", status: "start" });
-    const pages = await crawlSite(url);
+    const pages = await crawlSite(url, deps.net);
     const pageMeta = pages.map((p) => ({ url: p.url, title: p.title }));
     send({ type: "crawl", status: "done", pages: pageMeta });
 
@@ -52,12 +72,15 @@ export async function extractSheetDraft(url: string, userId: string, send: (e: S
           confidence: (result as { confidence?: number })?.confidence ?? 0,
         });
       } catch (e) {
-        send({
-          type: "agent",
-          agent: key,
-          status: "error",
-          error: e instanceof Error ? e.message : "Erreur agent",
+        void log({
+          source: "web",
+          event: "website_scan_agent_failed",
+          level: "warn",
+          message: `Scan site web : agent ${key} en échec`,
+          userId,
+          metadata: { url, agent: key, detail: scrubbedExcerpt(e instanceof Error ? e.message : String(e)) },
         });
+        send({ type: "agent", agent: key, status: "error" });
       }
     };
 
@@ -74,7 +97,7 @@ export async function extractSheetDraft(url: string, userId: string, send: (e: S
     const draft = assembleDraft(outputs, pageMeta);
     send({ type: "result", ...draft });
 
-    void logEvent({
+    void log({
       source: "web",
       event: "website_scanned",
       message: `Scan site web (${pageMeta.length} pages)`,
@@ -82,8 +105,17 @@ export async function extractSheetDraft(url: string, userId: string, send: (e: S
       metadata: { url, pages: pageMeta.length, confidence: draft.confidence },
     });
   } catch (e) {
-    const message = e instanceof ScanError ? e.message : e instanceof Error ? e.message : "Échec du scan.";
-    send({ type: "error", message });
+    // A known failure keeps its code; anything unexpected is `internal`.
+    const code: ScanErrorCode = e instanceof ScanError ? e.code : "internal";
+    void log({
+      source: "web",
+      event: "website_scan_failed",
+      level: "warn",
+      message: `Scan site web en échec (${code})`,
+      userId,
+      metadata: { url, code, detail: scrubbedExcerpt(e instanceof Error ? e.message : String(e)) },
+    });
+    send({ type: "error", code });
   }
 }
 
