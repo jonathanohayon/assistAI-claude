@@ -67,8 +67,8 @@ function account(provider: string | null, lang: string, model: string) {
 async function main() {
   // ── 0. DRIFT: the catalogue is the source ─────────────────────────────
   assert.equal(latestOpenaiModel(), offeredModels("openai")[0], "the resolver = offeredModels(\"openai\")[0]");
-  // DRIFT (update at each tamara-voice bump): v0.4.3 offers gpt-realtime-2.
-  assert.equal(latestOpenaiModel(), "gpt-realtime-2", "DRIFT: tamara-voice v0.4.3's latest OpenAI model");
+  // DRIFT (update at each tamara-voice bump): v0.4.4 offers gpt-realtime-2.1.
+  assert.equal(latestOpenaiModel(), "gpt-realtime-2.1", "DRIFT: tamara-voice v0.4.4's latest OpenAI model");
   console.log("ok: 0. the resolver reads the catalogue");
 
   // ── 1. The rule (a mock catalogue: no typed model) ────────────────────

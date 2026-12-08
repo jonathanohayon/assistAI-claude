@@ -24,6 +24,7 @@ import { STYLE_PRESET_STOPS, voiceV1ToV2 } from "tamara-voice";
 import { defaultEngineLanguages } from "../../lib/engine-languages";
 import type { EngineForCall } from "../../lib/engine-override";
 import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "../../lib/realtime-provider";
+import { latestOpenaiModel } from "../../lib/openai-latest-model";
 import { choiceEngineDeps, type ChoiceAccountRow } from "../../lib/voice/choice-load";
 import { setVoiceContractFallbackSink } from "../../lib/voice/read";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
@@ -385,7 +386,8 @@ async function main() {
     reset();
     decideEngine = e;
     const server = (await view(C_OWN, "admin"))!;
-    assert.equal(server.model, e === "openai" ? "gpt-realtime-2" : REALTIME_PROVIDER_MODEL[e], `${e}: the model the call runs on`);
+    // OpenAI on the column default = the supplier's latest offered model (lib/openai-latest-model.ts).
+    assert.equal(server.model, e === "openai" ? latestOpenaiModel() : REALTIME_PROVIDER_MODEL[e], `${e}: the model the call runs on`);
     assert.ok(leaks(server), `${e}: the server view does name the engine (the matcher works)`);
     const b = toBrowserView(server);
     // #598: byLanguage is ADDITIVE; the server-only `served` never reaches the browser.
@@ -405,9 +407,10 @@ async function main() {
   reset();
   const t2 = toBrowserView((await view(C_OWN))!).engineTag;
   assert.equal(toBrowserView((await view(C_OWN))!).engineTag, t2, "stable");
-  cfg = { ...account(null), model: "gpt-realtime-2.1" };
+  // (A model other than the latest offered one: the column default now serves the latest.)
+  cfg = { ...account(null), model: "gpt-realtime-mini" };
   const v21 = (await view(C_OWN))!;
-  assert.equal(v21.model, "gpt-realtime-2.1");
+  assert.equal(v21.model, "gpt-realtime-mini");
   assert.notEqual(toBrowserView(v21).engineTag, t2, "model change → tag change");
   // A connector pinned to a model (admin): that model.
   reset(voice({ advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-realtime-2.1" } }));
