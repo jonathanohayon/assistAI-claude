@@ -545,8 +545,8 @@ async function child() {
     16: async () => {
       const now = new Date("2030-01-01T10:00:00Z");
       const rows = [
-        { id: "e1", level: "error", source: "summary", event: "call_summary_failed", message: "Résumé échoué : OPENAI_API_KEY manquante pour le résumé", metadata: { error: "OpenAI summary: 401 Incorrect API key provided: sk-proj-abc" }, userId: TENANT, createdAt: now },
-        { id: "e2", level: "error", source: "web", event: "provision_rollback", message: "Provision rollback : Vérifie LIVEKIT_INBOUND_TRUNK_SID", metadata: { error: "LIVEKIT_URL manquant" }, userId: TENANT, createdAt: now },
+        { id: "e1", level: "error", source: "summary", event: "summary_failed", message: "Résumé échoué : OPENAI_API_KEY manquante pour le résumé", metadata: { error: "OpenAI summary: 401 Incorrect API key provided: sk-proj-abc" }, userId: TENANT, createdAt: now },
+        { id: "e2", level: "error", source: "calendar", event: "book_failed", message: "Provision rollback : Vérifie LIVEKIT_INBOUND_TRUNK_SID", metadata: { error: "LIVEKIT_URL manquant" }, userId: TENANT, createdAt: now },
         { id: "e3", level: "warn", source: "web", event: "welcome_email_failed", message: "Envoi welcome email échoué : resend: invalid api key", metadata: { error: "Resend API key invalid" }, userId: TENANT, createdAt: now },
         { id: "e4", level: "error", source: "web", event: "safe_error_detail", message: "onboarding/profile: internal — Failed query: update \"users\" set …", metadata: { detail: "Failed query: update \"users\"" }, userId: TENANT, createdAt: now },
         { id: "e5", level: "info", source: "agent", event: "call_started", message: "Appel démarré", metadata: { roomName: "room-1" }, userId: TENANT, createdAt: now },
@@ -559,10 +559,12 @@ async function child() {
       const tc = await capture("events GET (tenant)", tenant);
       const tBody = JSON.parse(tc.bytes.slice(tc.bytes.indexOf("\n") + 1)) as { events: Array<{ id: string; message: string; metadata: unknown }> };
       const byId = new Map(tBody.events.map((e) => [e.id, e]));
-      for (const id of ["e1", "e2", "e3"]) {
+      for (const id of ["e1", "e2"]) {
         assert.equal(byId.get(id)?.message, "Erreur interne (détail réservé à l'administration)", `${id}: the tenant sees the fixed sentence`);
         assert.deepEqual(byId.get(id)?.metadata, {}, `${id}: no metadata for the tenant`);
       }
+      // W2 b: welcome_email_failed is admin since the allow-list review (our e-mail supplier): not returned at all.
+      assert.equal(byId.has("e3"), false, "e3 (admin since W2): never reaches the tenant");
       assert.equal(byId.has("e4"), false, "the admin-only detail event never reaches the tenant");
       assert.equal(byId.get("e5")?.message, "Appel démarré", "an info row is unchanged");
       // The admin viewing the same tenant keeps the raw text.
@@ -581,6 +583,7 @@ async function child() {
   };
 
   /** One stored "ours" event read through the real events route: tenant → the fixed sentence, admin → raw. */
+  const { isAdminOnlyEvent } = await import("../../lib/engine-visibility");
   async function storedOurs(row: { id: string; level: string; source: string; event: string; message: string; metadata: Record<string, unknown> }): Promise<Outcome> {
     const { GET } = await import("../../app/api/dashboard/events/route");
     const stored = [{ ...row, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }];
@@ -589,9 +592,14 @@ async function child() {
     installFakeDb(answer);
     const c = await capture(`events GET (tenant, ${row.event})`, await GET(req("/api/dashboard/events")));
     const body = JSON.parse(c.bytes.slice(c.bytes.indexOf("\n") + 1)) as { events: Array<{ id: string; message: string; metadata: unknown }> };
-    assert.equal(body.events.length, 1);
-    assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${row.event}: the fixed sentence`);
-    assert.deepEqual(body.events[0].metadata, {}, `${row.event}: no metadata`);
+    if (isAdminOnlyEvent(row.event)) {
+      // W2 b: admin since the allow-list review: the tenant's read does not return it at all.
+      assert.equal(body.events.length, 0, `${row.event}: admin, never returned to the tenant`);
+    } else {
+      assert.equal(body.events.length, 1);
+      assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${row.event}: the fixed sentence`);
+      assert.deepEqual(body.events[0].metadata, {}, `${row.event}: no metadata`);
+    }
     as(ADMIN);
     installFakeDb(answer);
     const admin = await (await GET(req(`/api/dashboard/events?asUserId=${TENANT}`))).text();
@@ -777,7 +785,34 @@ async function child() {
     results.push("ok   intake: unknown worker name stored as worker_event_unclassified (admin sees it, tenant never)");
   }
 
-  // ── W2 c: a mixed Google event classified AT THE SOURCE (cron sync-tenants) ──
+  // ── W2 b: the tenant's events read is an ALLOW-LIST (real route) ───────
+  // Rows planted on the tenant's own account: a name never seen, admin names
+  // (one moved by W2's review, one from W1), and tenant names. Only the
+  // tenant names come back; the admin reading the same account gets all.
+  {
+    const { GET } = await import("../../app/api/dashboard/events/route");
+    const at = new Date("2030-01-01T10:00:00Z");
+    const stored = [
+      { id: "b1", level: "info", source: "web", event: "brand_new_web_event", message: "never classified", metadata: {}, userId: TENANT, createdAt: at },
+      { id: "b2", level: "info", source: "agent", event: "chatctx_snapshot", message: "ChatCtx", metadata: { systemPrompt: "instructions" }, userId: TENANT, createdAt: at },
+      { id: "b3", level: "error", source: "web", event: "safe_error_detail", message: "x", metadata: {}, userId: TENANT, createdAt: at },
+      { id: "b4", level: "info", source: "calendar", event: "book_success", message: "RDV créé", metadata: {}, userId: TENANT, createdAt: at },
+      { id: "b5", level: "info", source: "agent", event: "call_started", message: "Appel démarré", metadata: {}, userId: TENANT, createdAt: at },
+    ];
+    const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? stored.map((r) => ({ ...r })) : undefined);
+    as(TENANT);
+    installFakeDb(answer);
+    const t = (await (await GET(req("/api/dashboard/events"))).json()) as { events: Array<{ id: string }> };
+    // Probe first: the tenant names planted ARE returned by the same read.
+    assert.deepEqual(t.events.map((e) => e.id).sort(), ["b4", "b5"], "tenant: only the names classified tenant");
+    as(ADMIN);
+    installFakeDb(answer);
+    const a = (await (await GET(req(`/api/dashboard/events?asUserId=${TENANT}`))).json()) as { events: Array<{ id: string }> };
+    assert.deepEqual(a.events.map((e) => e.id).sort(), ["b1", "b2", "b3", "b4", "b5"], "admin: every row");
+    results.push("ok   W2 b: events read is an allow-list (unknown / admin names never reach the tenant; the admin sees all)");
+  }
+
+
   // The calendar read fails with a structured Google error; the stored
   // tenant_sync_errors row carries `outcome` from its status / reason code, and
   // the tenant's read shows only that (planted words in Google's message never

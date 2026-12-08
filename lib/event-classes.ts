@@ -6,10 +6,14 @@
 // scripts/tests/event-classes.test.ts fails on any logged name not listed here.
 // Import-free.
 //
-// The read is still a deny-list (admin names dropped, plus the prefix families
-// in lib/engine-visibility.ts); W2 turns it into a full allow-list. "tenant"
-// below keeps today's visibility for every name that was visible on main;
-// the NEW admin entries are marked.
+// W2: the tenant's read is an ALLOW-LIST (default-deny, like #597's route
+// table): app/api/dashboard/events returns a tenant ONLY the names classified
+// "tenant" here; every other name, including one never seen, is admin-only
+// (lib/engine-visibility.ts isAdminOnlyEvent). The ~250 names W1 kept "tenant"
+// because tenants saw them on main were reviewed one by one: "tenant" = the
+// tenant's own business activity or a useful fact about their account;
+// internal / platform / supplier → "admin" (marked "W2 admin: <reason>").
+// W1's NEW admin entries are marked "NEW admin".
 //
 // Dynamic names: only through familyEvent(family, member), whose members are
 // enumerated in EVENT_FAMILIES (and listed in the table).
@@ -39,13 +43,13 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   admin_engine_languages_updated: "admin", // web; NEW admin: written on the admin's own row (PM)
   admin_settings_updated: "admin", // web; NEW admin: written on the admin's own row (PM)
   admin_subscription_set: "admin", // web; NEW admin: written on the admin's own row (PM)
-  agent_brain_external: "tenant", // web
+  agent_brain_external: "admin", // web; W2 admin: per-call config telemetry; its message names the brain URL / our env override
   agent_brain_refused: "tenant", // web
   agent_brain_updated: "tenant", // web
-  agent_config_loaded: "tenant", // web
+  agent_config_loaded: "admin", // web; W2 admin: per-call config-load telemetry (platform)
   agent_url_revoked: "tenant", // web
   agent_url_rotated: "tenant", // web
-  agent_webhook_rate_limit_failed: "tenant", // web
+  agent_webhook_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   agent_webhook_unsafe: "tenant", // web
   agent_webhook_unsafe_url: "tenant", // worker
   api_key_generated: "tenant", // web
@@ -62,31 +66,31 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   book_outside_hours: "tenant", // web
   book_past: "tenant", // web
   book_success: "tenant", // web
-  business_tools_registered: "tenant", // worker
+  business_tools_registered: "admin", // worker; W2 admin: worker telemetry: the tool names registered (internal)
   calendar_selected: "tenant", // web
   call_ended: "tenant", // worker
   call_log_added: "tenant", // web
   call_log_failed: "tenant", // web
   call_me_failed: "tenant", // web
   call_me_started: "tenant", // web
-  call_metrics: "tenant", // worker
+  call_metrics: "tenant", // worker; W2 kept tenant: the call's tokens / cost the logs view shows (engine fields stripped; "cost kept", engine-visibility.test)
   call_received: "tenant", // web
-  call_refused: "tenant", // worker
+  call_refused: "admin", // worker; W2 admin: the worker refused a call on platform config (W1: ours)
   call_skipped_empty: "tenant", // web
   call_started: "tenant", // worker
   call_transfer: "tenant", // worker
-  calls_end_forbidden: "tenant", // web
-  campaign_analysis_auth_failed: "tenant", // web (lib/campaigns/analysis.ts deps.log)
-  campaign_analysis_catchup: "tenant", // web
-  campaign_analysis_failed: "tenant", // web (lib/campaigns/analysis.ts deps.log)
+  calls_end_forbidden: "admin", // web; W2 admin: internal auth refusal on the worker's post-call hook
+  campaign_analysis_auth_failed: "admin", // web (lib/campaigns/analysis.ts deps.log); W2 admin: our AI analysis key / auth failing
+  campaign_analysis_catchup: "admin", // web; W2 admin: cron catch-up bookkeeping
+  campaign_analysis_failed: "admin", // web (lib/campaigns/analysis.ts deps.log); W2 admin: our AI analysis step failing (internal detail)
   campaign_archive: "tenant", // web family
   campaign_call_done: "tenant", // web
   campaign_call_progress: "tenant", // web
   campaign_call_window_changed: "tenant", // web
   campaign_caller_id_fallback: "tenant", // web
-  campaign_capture_catchup: "tenant", // web
+  campaign_capture_catchup: "admin", // web; W2 admin: cron catch-up bookkeeping
   campaign_capture_done: "tenant", // web (lib/campaigns/capture.ts deps.log)
-  campaign_capture_failed: "tenant", // web (lib/campaigns/capture.ts deps.log)
+  campaign_capture_failed: "admin", // web (lib/campaigns/capture.ts deps.log); W2 admin: our capture step failing (internal detail)
   campaign_complete: "tenant", // web family
   campaign_contacts_added: "tenant", // web
   campaign_created: "tenant", // web
@@ -99,10 +103,10 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   campaign_test_call: "tenant", // web
   cancel_failed: "tenant", // web
   cancel_success: "tenant", // web
-  chatctx_snapshot: "tenant", // worker
+  chatctx_snapshot: "admin", // worker; W2 admin: full system prompt / chat context dump (instructions, tools)
   client_added: "tenant", // web
   client_agent_no_secret: "tenant", // web
-  client_agent_overrides_legacy_webhook: "tenant", // worker
+  client_agent_overrides_legacy_webhook: "admin", // worker; W2 admin: worker config-precedence telemetry
   client_agent_test: "tenant", // web
   client_agent_unsafe: "tenant", // web
   client_agent_unsafe_url: "tenant", // worker
@@ -110,72 +114,72 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   company_sheet_reset: "tenant", // web
   company_sheet_reset_undone: "tenant", // web
   company_sheet_updated: "tenant", // web
-  config_fallback_used: "tenant", // worker
+  config_fallback_used: "admin", // worker; W2 admin: the worker fell back to the neutral config (platform)
   config_loaded: "admin", // worker
   config_updated: "tenant", // web
-  connect_phases: "tenant", // worker
+  connect_phases: "admin", // worker; W2 admin: call connection timing breakdown (platform)
   connector_created: "tenant", // web
   connector_deleted: "tenant", // web
   connector_legacy_converted: "tenant", // web
   connector_number_claimed: "tenant", // web
-  connector_number_lookup_failed: "tenant", // web
-  connector_number_pending_settled: "tenant", // web (lib/connectors/numbers.ts cleanupLog)
-  connector_number_pending_unknown: "tenant", // web (lib/connectors/numbers.ts cleanupLog)
+  connector_number_lookup_failed: "admin", // web; W2 admin: carrier lookup failure (supplier ops)
+  connector_number_pending_settled: "admin", // web (lib/connectors/numbers.ts cleanupLog); W2 admin: number-cleanup bookkeeping (supplier ops)
+  connector_number_pending_unknown: "admin", // web (lib/connectors/numbers.ts cleanupLog); W2 admin: number-cleanup bookkeeping (supplier ops)
   connector_number_purchase_failed: "tenant", // web
-  connector_number_purchase_unknown: "tenant", // web
-  connector_number_release_failed: "tenant", // web
-  connector_number_release_queued: "tenant", // web
+  connector_number_purchase_unknown: "admin", // web; W2 admin: carrier purchase without answer (supplier ops)
+  connector_number_release_failed: "admin", // web; W2 admin: carrier release failure (supplier ops)
+  connector_number_release_queued: "admin", // web; W2 admin: release retry queue (ops); its reader queries the DB directly
   connector_number_released: "tenant", // web
   connector_number_released_trial_end: "tenant", // web
-  connector_number_rollback: "tenant", // web
-  connector_number_search_failed: "tenant", // web
-  connector_number_unknown_attached: "tenant", // web (lib/connectors/numbers.ts cleanupLog)
-  connector_number_unknown_nothing: "tenant", // web (lib/connectors/numbers.ts cleanupLog)
-  connector_number_unknown_released: "tenant", // web (lib/connectors/numbers.ts cleanupLog)
-  connector_route: "tenant", // web
+  connector_number_rollback: "admin", // web; W2 admin: carrier rollback after a failed attach (supplier ops)
+  connector_number_search_failed: "admin", // web; W2 admin: carrier search failure (supplier ops)
+  connector_number_unknown_attached: "admin", // web (lib/connectors/numbers.ts cleanupLog); W2 admin: number-cleanup verdict (ops)
+  connector_number_unknown_nothing: "admin", // web (lib/connectors/numbers.ts cleanupLog); W2 admin: number-cleanup verdict (ops)
+  connector_number_unknown_released: "admin", // web (lib/connectors/numbers.ts cleanupLog); W2 admin: number-cleanup verdict (ops)
+  connector_route: "admin", // web; W2 admin: a voice-read tag, not a tenant activity
   connector_tested: "tenant", // web
   connector_updated: "tenant", // web
-  connector_voice_save_failed: "tenant", // web
+  connector_voice_save_failed: "admin", // web; W2 admin: internal save failure
   contact_confirmed_by_admin: "tenant", // web
   contact_failed: "tenant", // web
   contact_misconfigured: "tenant", // web
-  dispatch_tick: "tenant", // web
-  drive_list_error: "tenant", // web
-  drive_list_failed: "tenant", // web
+  dispatch_tick: "admin", // web; W2 admin: campaign dispatcher internals (the live console has its own route)
+  drive_list_error: "admin", // web; W2 admin: Google Drive API internals
+  drive_list_failed: "admin", // web; W2 admin: Google Drive API internals
   email_failed_owner: "tenant", // web
   email_sent_owner: "tenant", // web
   email_skipped_owner_dedup: "tenant", // web
-  email_skipped_owner_not_configured: "tenant", // web
+  email_skipped_owner_not_configured: "admin", // web; W2 admin: OUR site sender is not configured (platform config)
   email_test_failed: "tenant", // web
-  email_test_not_configured: "tenant", // web
-  email_test_rate_limit_failed: "tenant", // web
+  email_test_not_configured: "admin", // web; W2 admin: OUR e-mail sender is not configured (platform config)
+  email_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   email_test_sent: "tenant", // web
   failover_openai_model_fallback: "admin", // worker; NEW admin: names the supplier (OpenAI model failover)
   forwarding_verified: "tenant", // web
   gemini_silent_gen: "admin", // worker
-  google_events_list_error: "tenant", // web
-  google_events_list_latency: "tenant", // web
+  google_events_list_error: "admin", // web; W2 admin: Google API internals (raw error)
+  google_events_list_latency: "admin", // web; W2 admin: Google API latency telemetry
   google_link_cleared_password: "tenant", // web
   google_oauth_connected: "tenant", // web
   google_oauth_denied: "tenant", // web
   google_oauth_failed: "tenant", // web
   google_oauth_no_refresh: "tenant", // web
-  greeting_prerender_failed: "tenant", // worker
+  greeting_prerender_failed: "admin", // worker; W2 admin: worker TTS internals (W1: ours)
   infra_region_probe: "admin", // worker
-  live_test_rate_limit_failed: "tenant", // web
+  live_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   livekit_trunk_remove_failed: "admin", // web; NEW admin: names the supplier (LiveKit trunk)
   login_failed: "tenant", // web
-  login_limiter_unavailable: "tenant", // web
+  login_limiter_unavailable: "admin", // web; W2 admin: our rate limiter failing (infra)
   login_no_password: "tenant", // web
   login_rate_limited: "tenant", // web
   login_success: "tenant", // web
   login_unverified: "tenant", // web
   loyalty_backfill_done: "tenant", // web
-  loyalty_sync_failed: "tenant", // web
+  loyalty_sync_failed: "admin", // web; W2 admin: our sync failing; the detail is exception / Google text
   manual_sync: "tenant", // web
   manual_sync_failed: "tenant", // web
-  minutes_over_alert_failed: "tenant", // web
-  minutes_over_alert_sent: "tenant", // web
+  minutes_over_alert_failed: "admin", // web; W2 admin: the admins' minutes alert (platform)
+  minutes_over_alert_sent: "admin", // web; W2 admin: the admins' minutes alert (platform)
   notify_failed: "tenant", // web
   notify_sent: "tenant", // web
   openai_usage: "admin", // web
@@ -183,15 +187,15 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   order_recorded: "tenant", // web
   outbound_agent_created: "tenant", // web
   outbound_agent_deleted: "tenant", // web
-  owner_channel: "tenant", // worker
+  owner_channel: "admin", // worker; W2 admin: worker telemetry of the owner channel
   owner_digest_failed: "tenant", // web
   owner_digest_sent: "tenant", // web
   owner_recap_email_updated: "tenant", // web
   owner_unconfigured: "tenant", // web
   password_reset_completed: "tenant", // web
-  password_reset_limiter_failed: "tenant", // web
+  password_reset_limiter_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   password_reset_refused: "tenant", // web
-  password_reset_send_failed: "tenant", // web
+  password_reset_send_failed: "admin", // web; W2 admin: our e-mail supplier failing
   password_reset_sent: "tenant", // web
   password_set: "tenant", // web
   password_set_refused: "tenant", // web
@@ -199,14 +203,14 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   persona_reset_undone: "tenant", // web
   provider_key_missing: "admin", // worker
   provider_language_warning: "admin", // worker
-  provider_numbers_reconcile_failed: "tenant", // web
-  provider_numbers_reconciled: "tenant", // web
+  provider_numbers_reconcile_failed: "admin", // web; W2 admin: carrier reconciliation (platform ops)
+  provider_numbers_reconciled: "admin", // web; W2 admin: carrier reconciliation (platform ops)
   provider_probe_recovered: "admin", // worker; NEW admin: supplier key probe (platform-wide)
   provider_probe_unreachable: "admin", // worker; NEW admin: supplier key probe (platform-wide)
   provider_refusal_message_played: "admin", // worker
-  provision_purchase_failed: "tenant", // web
-  provision_rollback: "tenant", // web
-  provision_search_failed: "tenant", // web
+  provision_purchase_failed: "admin", // web; W2 admin: carrier purchase failure (supplier detail)
+  provision_rollback: "admin", // web; W2 admin: carrier / trunk rollback (supplier detail)
+  provision_search_failed: "admin", // web; W2 admin: carrier search failure (supplier detail)
   provision_success: "tenant", // web
   realtime_fatal_error: "admin", // worker
   realtime_provider: "admin", // worker
@@ -218,98 +222,98 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   realtime_server_warning: "admin", // worker
   realtime_session_shutdown: "admin", // worker
   realtime_zombie_detected: "admin", // worker
-  recap_email_code_not_configured: "tenant", // web
-  recap_email_code_rate_limit_failed: "tenant", // web
+  recap_email_code_not_configured: "admin", // web; W2 admin: OUR e-mail sender is not configured
+  recap_email_code_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   recap_email_code_refused: "tenant", // web
-  recap_email_code_send_failed: "tenant", // web
+  recap_email_code_send_failed: "admin", // web; W2 admin: our e-mail supplier failing
   recap_email_code_sent: "tenant", // web
   recap_email_confirmed: "tenant", // web
   reminders_capped: "tenant", // web
-  renewal_reminder_failed: "tenant", // web
-  renewal_reminder_phase_failed: "tenant", // web
+  renewal_reminder_failed: "admin", // web; W2 admin: our e-mail supplier failing
+  renewal_reminder_phase_failed: "admin", // web; W2 admin: billing cron internals
   renewal_reminder_sent: "tenant", // web
   reschedule_past: "tenant", // web
   reschedule_success: "tenant", // web
   safe_error_detail: "admin", // web
   self_account_deleted: "tenant", // web
-  session_start_failed: "tenant", // worker
-  set_password_limiter_failed: "tenant", // web
+  session_start_failed: "admin", // worker; W2 admin: worker session start failure (W1: ours)
+  set_password_limiter_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   set_password_refused: "tenant", // web
-  signup_concurrent: "tenant", // web
-  signup_failed: "tenant", // web
+  signup_concurrent: "admin", // web; W2 admin: sign-up race bookkeeping
+  signup_failed: "admin", // web; W2 admin: sign-up deferred work failing (internal)
   signup_google: "tenant", // web
   signup_google_exists: "tenant", // web
-  signup_limiter_failed: "tenant", // web
-  signup_owner_notice_capped: "tenant", // web
-  signup_owner_notice_failed: "tenant", // web
-  signup_owner_notice_no_key: "tenant", // web
-  signup_owner_notice_sent: "tenant", // web
-  signup_rate_limited: "tenant", // web
-  signup_sender_missing: "tenant", // web
-  signup_unverified_reused: "tenant", // web
+  signup_limiter_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
+  signup_owner_notice_capped: "admin", // web; W2 admin: the notice to the PLATFORM owner
+  signup_owner_notice_failed: "admin", // web; W2 admin: the notice to the PLATFORM owner
+  signup_owner_notice_no_key: "admin", // web; W2 admin: the notice to the PLATFORM owner (our key)
+  signup_owner_notice_sent: "admin", // web; W2 admin: the notice to the PLATFORM owner
+  signup_rate_limited: "admin", // web; W2 admin: anti-abuse limiter verdict
+  signup_sender_missing: "admin", // web; W2 admin: OUR sender not configured
+  signup_unverified_reused: "admin", // web; W2 admin: anti-abuse bookkeeping
   signup_verified: "tenant", // web
   subscription_cancelled: "tenant", // web
   subscription_checkout_started: "tenant", // web
   subscription_downgrade_applied: "tenant", // web
   subscription_downgrade_scheduled: "tenant", // web
-  subscription_email_failed: "tenant", // web
+  subscription_email_failed: "admin", // web; W2 admin: our e-mail supplier failing
   subscription_expired: "tenant", // web
   subscription_paid: "tenant", // web
-  subscription_payment_duplicate: "tenant", // web
+  subscription_payment_duplicate: "admin", // web; W2 admin: payment callback idempotency (internal)
   subscription_payment_failed: "tenant", // web
   subscription_payment_rejected: "tenant", // web
   subscription_resumed: "tenant", // web
   subscription_schedule_cleared: "tenant", // web
   summary_failed: "tenant", // web
   summary_generated: "tenant", // web
-  tenant_deleted: "tenant", // web
-  tenant_fallback_used: "tenant", // web
-  tenant_not_found: "tenant", // web
+  tenant_deleted: "admin", // web; W2 admin: an admin deletion audit
+  tenant_fallback_used: "admin", // web; W2 admin: platform call routing fallback
+  tenant_not_found: "admin", // web; W2 admin: platform call routing miss
   tenant_sync_errors: "tenant", // web
   tenant_sync_failed: "tenant", // web
   tenant_synced: "tenant", // web
   test_session_recorded: "tenant", // web
   tools_updated: "tenant", // web
   trial_exhausted_block: "tenant", // web
-  trial_number_release_failed: "tenant", // web
+  trial_number_release_failed: "admin", // web; W2 admin: carrier release failure (supplier ops)
   trial_number_released: "tenant", // web
   trial_override_granted: "tenant", // web
   trial_paused: "tenant", // web
-  trial_paused_email_failed: "tenant", // web
+  trial_paused_email_failed: "admin", // web; W2 admin: our e-mail supplier failing
   trial_paused_email_sent: "tenant", // web
-  trial_reused: "tenant", // web
-  trial_warning_failed: "tenant", // web
+  trial_reused: "admin", // web; W2 admin: anti-abuse audit (one trial per e-mail)
+  trial_warning_failed: "admin", // web; W2 admin: our e-mail supplier failing
   trial_warning_sent: "tenant", // web
-  turn_metrics_mismatch: "tenant", // web
+  turn_metrics_mismatch: "admin", // web; W2 admin: metrics consistency check (internal)
   twilio_number_release_failed: "admin", // web; NEW admin: names the supplier (Twilio)
   twilio_number_released: "admin", // web; NEW admin: names the supplier (Twilio)
   twilio_signature_invalid: "admin", // web; NEW admin: names the supplier (Twilio webhook signature)
   twilio_signature_valid: "admin", // web; NEW admin: names the supplier (Twilio webhook signature)
-  unknown_dialed_number: "tenant", // web
-  usage_warning_failed: "tenant", // web
+  unknown_dialed_number: "admin", // web; W2 admin: platform routing miss
+  usage_warning_failed: "admin", // web; W2 admin: our e-mail supplier failing
   usage_warning_sent: "tenant", // web
-  verification_code_capped: "tenant", // web
-  verification_code_failed: "tenant", // web
-  verification_code_no_key: "tenant", // web
-  verification_email_failed: "tenant", // web
+  verification_code_capped: "admin", // web; W2 admin: anti-abuse cap (platform)
+  verification_code_failed: "admin", // web; W2 admin: code issue failing (internal)
+  verification_code_no_key: "admin", // web; W2 admin: OUR key missing
+  verification_email_failed: "admin", // web; W2 admin: our e-mail supplier failing
   verification_email_sent: "tenant", // web
-  verification_resend_ceiling: "tenant", // web
-  verification_resend_limiter_failed: "tenant", // web
+  verification_resend_ceiling: "admin", // web; W2 admin: anti-abuse ceiling (platform)
+  verification_resend_limiter_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   verification_resent: "tenant", // web
   verify_failed: "tenant", // web
-  verify_limiter_failed: "tenant", // web
+  verify_limiter_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   verify_success: "tenant", // web
   voice_contract_fallback: "admin", // web
   voice_contract_precedence_failed: "admin", // web
   voice_contract_unknown_model: "admin", // web
-  voice_test_global_cap: "tenant", // web
-  voice_test_rate_limit_failed: "tenant", // web
+  voice_test_global_cap: "admin", // web; W2 admin: platform-wide cap
+  voice_test_rate_limit_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
   webhook_agent_turn_failed: "tenant", // worker
   website_scan_agent_failed: "admin", // web; NEW admin: #611 scan-hints: an extraction agent's internal detail
   website_scan_failed: "admin", // web; NEW admin: #611 scan-hints: the scan's internal detail
   website_scanned: "tenant", // web
-  welcome_email_crashed: "tenant", // web
-  welcome_email_failed: "tenant", // web
+  welcome_email_crashed: "admin", // web; W2 admin: our e-mail supplier failing
+  welcome_email_failed: "admin", // web; W2 admin: our e-mail supplier failing
   welcome_email_sent: "tenant", // web
   whatsapp_failed_client: "tenant", // web
   whatsapp_failed_owner: "tenant", // web

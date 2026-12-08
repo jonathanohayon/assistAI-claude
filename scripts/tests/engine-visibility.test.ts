@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { eventRowsForBrowser } from "../../lib/event-display";
+import { eventClass } from "../../lib/event-classes";
 import {
   eventsForViewer,
   isAdminOnlyEvent,
@@ -83,7 +84,9 @@ const unknownRows = [
 assert.deepEqual(eventRowsForBrowser(eventsForViewer(unknownRows, false)), [], "unknown prefixed events never reach a tenant");
 assert.deepEqual(eventRowsForBrowser(eventsForViewer(unknownRows, true)).map((r) => r.id), ["u1", "u2", "u3"]);
 assert.equal(isAdminOnlyEvent("realtime_provider"), true);
-assert.equal(isAdminOnlyEvent("realtime_providerx"), false, "the prefix includes the underscore");
+assert.equal(eventClass("realtime_providerx"), undefined, "the prefix includes the underscore");
+// W2: the read is default-deny: a name the table does not know is admin-only.
+assert.equal(isAdminOnlyEvent("realtime_providerx"), true, "an unknown name is admin-only (allow-list)");
 assert.equal(isAdminOnlyEvent("call_started"), false);
 
 // A call that ended on the refusal message: the tenant sees exactly the neutral
