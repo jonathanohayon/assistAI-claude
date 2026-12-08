@@ -145,18 +145,16 @@ async function main() {
     assert.deepEqual(await ledgerKeys("engine_language_fallback:"), delivered ? [engineLanguageFallbackAlertKey(A)] : [], "one ledger entry, for a only");
     assert.equal(await sentCount(engineLanguageFallbackAlertKey(A)), delivered ? 1 : 0, "ONE alert for 3 calls (24 h dedup)");
   }
-  // Sales: OpenAI's env model lacks French, OpenAI's DEFAULT model has it → that model, model leaves only.
-  // OpenAI's default = the fallback's second candidate = the latest offered (VP 2026-12-08, was gpt-realtime-2).
+  // Sales: OpenAI's env model lacks French, gpt-realtime-2 has it → that model, model leaves only.
   await clearSettings();
-  const latest = latestOpenaiModel();
-  await setTable({ openai: { "*": ["en", "he"], [latest]: ["fr", "en", "he"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } });
+  await setTable({ openai: { "*": ["en", "he"], "gpt-realtime-2": ["fr", "en", "he"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } });
   {
     const t = await campaign("d1", "e1");
     assert.notEqual(t, todayCampaign);
-    assert.equal(t.replaceAll(`"${latest}"`, '"gpt-realtime"'), todayCampaign, "campaign: only the model leaves move (to OpenAI's default, the latest)");
+    assert.equal(t.replaceAll('"gpt-realtime-2"', '"gpt-realtime"'), todayCampaign, "campaign: only the model leaves move (to gpt-realtime-2)");
     assert.doesNotMatch(t, /realtimeProvider/, "no new served field on sales payloads");
     const o = await otest("c1");
-    assert.equal(o.replaceAll(`"${latest}"`, '"gpt-realtime"'), todayOtest, "outbound test: same");
+    assert.equal(o.replaceAll('"gpt-realtime-2"', '"gpt-realtime"'), todayOtest, "outbound test: same");
   }
   // Sales: no OpenAI model speaks French → today's bytes (never a failed call) + the alert.
   await clearSettings();

@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 
 import { isDefaultOpenaiModel as tvIsDefault, offeredModels, resolveOpenaiModel as tvResolve } from "tamara-voice/catalogue";
 
-import { ADMIN_ENGINE_OPTIONS } from "../../lib/realtime-provider";
+import { ADMIN_ENGINE_OPTIONS, REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
 import { clientSettingSet } from "../../lib/engine-resolve";
 import { voiceForViewer } from "../../lib/voice/store";
 import {
@@ -37,7 +37,8 @@ import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import type { EngineForCall } from "../../lib/engine-override";
 import { engineForCall, engineOptionCoverage, noEngineOverrides } from "../../lib/engine-override";
 import { inboundToday } from "../../lib/engine-override-load";
-import { languageGuardedVoice } from "../../lib/engine-language-voice";
+import { fallbackOpenaiDefault, languageGuardedVoice } from "../../lib/engine-language-voice";
+import { fallbackCandidates } from "../../lib/engine-language-guard";
 import { inboundCallVoice, inboundOpenaiModel } from "../../lib/voice/inbound-call-voice";
 import { servedInboundVoice } from "../../lib/voice/serve";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
@@ -233,6 +234,43 @@ async function main() {
     }
   }
   console.log("ok: 3. inbound model, today's choice, served voice, language fallback follow the catalogue");
+
+  // ── 3b. SALES keeps today's fallback (VP: sales is not in this change) ──
+  {
+    // main 4f59e38: fallbackCandidates(openaiModel) with REALTIME_PROVIDER_MODEL.openai = "gpt-realtime-2"
+    // (lib/realtime-provider.ts:14, lib/engine-language-guard.ts:66-71), reproduced as a fixture.
+    const MAIN_DEFAULT = "gpt-realtime-2";
+    const mainCandidates = (openaiModel: string) => [
+      ...[...new Set([openaiModel.trim() || MAIN_DEFAULT, MAIN_DEFAULT])].map((model) => ({ engine: "openai", model })),
+      { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
+      { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
+    ];
+    const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
+    try {
+      for (const path of ["campaign", "outbound_test"] as const) {
+        assert.equal(fallbackOpenaiDefault(path), "gpt-realtime-2", `${path}: today's default candidate, never the resolver`);
+        for (const env of ["gpt-realtime", "gpt-realtime-2", "gpt-realtime-2.1", "gpt-realtime-mini", "", "  ", "gpt-mock-env"]) {
+          assert.deepEqual(fallbackCandidates(env, fallbackOpenaiDefault(path)), mainCandidates(env), `${path} env ${JSON.stringify(env)}: main's candidates`);
+        }
+        // Behavioural: the env model lacks French, only gpt-realtime-2 has it → that model (main's), not the latest.
+        const table = { ...DEFAULT_ENGINE_LANGUAGES, openai: { "*": ["en", "he"], "gpt-realtime-2": ["fr", "en", "he"], [MOCK]: ["fr", "en", "he"] } };
+        const g = languageGuardedVoice({
+          path,
+          voice: { ...DEFAULT_VOICE, engine: "auto", advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-realtime" } },
+          language: "fr",
+          openaiModel: "gpt-realtime",
+          languages: table,
+          remap: (fb) => ({ ...DEFAULT_VOICE, engine: fb.engine, advanced: { ...DEFAULT_VOICE.advanced, model: fb.model } }),
+        });
+        assert.deepEqual(g.guard.kind === "fallback" ? [g.guard.engine, g.guard.model] : g.guard.kind, ["openai", "gpt-realtime-2"], `${path}: today's fallback model`);
+        assert.equal(g.voice.advanced.model, "gpt-realtime-2", `${path}: the served voice untouched by the served-engine step`);
+      }
+      assert.equal(fallbackOpenaiDefault("inbound"), MOCK, "inbound: the latest offered");
+    } finally {
+      restore();
+    }
+  }
+  console.log("ok: 3b. sales: the fallback candidates are main's for every env model; inbound: the latest");
 
   // ── 4. The admin picker ───────────────────────────────────────────────
   {

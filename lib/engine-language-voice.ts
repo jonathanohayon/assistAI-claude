@@ -9,7 +9,7 @@ import type { CallPath } from "@/lib/engine-override";
 import { languageGuard, type LanguageGuard } from "@/lib/engine-language-guard";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { honouredOptions } from "@/lib/engine-resolve";
-import { defaultOpenaiModel, openaiServedVoice, servedModelOn } from "@/lib/openai-latest-model";
+import { defaultOpenaiModel, LEGACY_DEFAULT_OPENAI_MODEL, openaiServedVoice, servedModelOn } from "@/lib/openai-latest-model";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
@@ -34,13 +34,23 @@ export function languageGuardedVoice(input: GuardedVoiceInput): GuardedVoice {
     // The model the call would really run on: on OpenAI the default marker is the latest offered.
     model: servedModelOn(engine, input.voice.advanced.model ?? input.openaiModel),
     openaiModel: input.openaiModel,
-    openaiDefaultModel: defaultOpenaiModel(),
+    openaiDefaultModel: fallbackOpenaiDefault(input.path),
     language: input.language,
     languages: input.languages,
     honoured: honouredOptions(input.path === "inbound" ? "reception" : "sales"),
   });
   if (guard.kind !== "fallback") return { voice: servedOn(input.path, input.voice), guard };
   return { voice: servedOn(input.path, input.remap({ engine: guard.engine, model: guard.model })), guard };
+}
+
+/**
+ * OpenAI's default model as the ENGINE × LANGUAGE fallback's second OpenAI
+ * candidate: inbound = the latest offered (lib/openai-latest-model.ts);
+ * SALES (campaign / outbound_test) = TODAY's value, the legacy id, as main
+ * (VP: sales / campaigns are not in this change, they go out with sales).
+ */
+export function fallbackOpenaiDefault(path: CallPath): string {
+  return path === "inbound" ? defaultOpenaiModel() : LEGACY_DEFAULT_OPENAI_MODEL;
 }
 
 /**

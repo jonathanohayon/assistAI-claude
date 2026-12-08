@@ -12,6 +12,7 @@
 import { db } from "@/lib/db";
 import { agentConfigs, outboundAgents } from "@/lib/db/schema";
 import { languageGuard } from "@/lib/engine-language-guard";
+import { fallbackOpenaiDefault } from "@/lib/engine-language-voice";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import type { EngineOverrides } from "@/lib/engine-override";
@@ -69,7 +70,7 @@ export async function accountWouldFallBack(
   const today = { engine: "openai" as const, model: outboundModel() };
   for (const language of acc.agentLanguages) {
     const { decision } = await decideSalesEngine("campaign", acc.userId, language, today, NO_ENGINE_ALERT, d);
-    const g = languageGuard({ engine: decision.engine, model: decision.model, openaiModel: today.model, openaiDefaultModel: defaultOpenaiModel(), language, languages, honoured: honouredOptions("sales") });
+    const g = languageGuard({ engine: decision.engine, model: decision.model, openaiModel: today.model, openaiDefaultModel: fallbackOpenaiDefault("campaign"), language, languages, honoured: honouredOptions("sales") });
     if (g.kind !== "speaks") return true;
   }
   return false;
