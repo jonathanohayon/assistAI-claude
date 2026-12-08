@@ -616,6 +616,15 @@ async function main() {
   assert.equal(rOk.status, 201, `a number the old host lists → 201: ${rOk.text.slice(0, 120)}`);
   assert.deepEqual((await rowsOf(OTHER)).map((r) => r.phone_number_id), [num(40)], "written on its number");
   voxSet.delete(e164(40));
+  // The same number (now hosting OTHER's connector) through a DIFFERENT
+  // account: 404 number_not_found (the number lookup is scoped to the
+  // caller's own phone_numbers rows), nothing written.
+  as(PAID);
+  const crossBefore = await snapshot();
+  const cross = await post(create(40));
+  assert.deepEqual([cross.status, cross.body], [404, { error: "number_not_found" }], "another account's number already on a connector → 404 number_not_found");
+  assert.equal(await snapshot(), crossBefore, "the cross-account attempt wrote nothing");
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM connectors WHERE phone_number_id = ${num(40)} AND deleted_at IS NULL`), 1, "still ONE connector on that number");
   // Every former outage (the old 503 vox_check_unavailable): created.
   as(ADMIN);
   for (const [k, mode, vars, label] of [
