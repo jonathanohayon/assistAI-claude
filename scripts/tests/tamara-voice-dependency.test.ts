@@ -137,9 +137,12 @@ const CLIENT_ENTRY = "tamara-voice/ui-core";
 
 const SPEC_RE =
   /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](tamara-voice(?:\/[^"']*)?)["']/g;
-function specifiers(file: string): string[] {
-  const src = stripComments(readFileSync(path.join(ROOT, file), "utf8"));
+function specifiersOf(source: string): string[] {
+  const src = stripComments(source);
   return [...new Set([...src.matchAll(SPEC_RE)].map((m) => m[1]))].sort();
+}
+function specifiers(file: string): string[] {
+  return specifiersOf(readFileSync(path.join(ROOT, file), "utf8"));
 }
 
 const found = importers(ROOT, ["app", "lib", "components", "i18n"]);
@@ -149,23 +152,35 @@ for (const f of found) {
 }
 // A client component never imports a server entry (the root, /catalogue, /engine name engine voices).
 const SERVER_ENTRY_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']tamara-voice(?:\/(?:catalogue|engine))?["']/;
-for (const f of found) {
-  const src = stripComments(readFileSync(path.join(ROOT, f), "utf8"));
-  if (!/^\s*["']use client["']/.test(src)) continue;
-  assert.ok(CLIENT_IMPORTERS.includes(f), `${f}: a tamara-voice importer is never a client component (unless listed in CLIENT_IMPORTERS)`);
-  assert.deepEqual(specifiers(f), [CLIENT_ENTRY], `${f}: a client importer imports ${CLIENT_ENTRY} only`);
+/** A client component's problems with tamara-voice: unlisted, or any specifier other than
+ *  EXACTLY "tamara-voice/ui-core" BY NAME (never the root, never "/ui-core/voice-style"). */
+function clientOffenders(f: string, source: string): string[] {
+  if (!/^\s*["']use client["']/.test(stripComments(source))) return [];
+  const specs = specifiersOf(source);
+  if (!specs.length) return [];
+  const out: string[] = [];
+  if (!CLIENT_IMPORTERS.includes(f)) out.push(`${f}: a tamara-voice importer is never a client component (unless listed in CLIENT_IMPORTERS)`);
+  for (const s of specs) if (s !== CLIENT_ENTRY) out.push(`${f}: a client importer imports ${CLIENT_ENTRY} only, not ${s}`);
+  return out;
 }
+for (const f of found) assert.deepEqual(clientOffenders(f, readFileSync(path.join(ROOT, f), "utf8")), [], `${f}: client import rule`);
+for (const f of CLIENT_IMPORTERS) assert.deepEqual(specifiers(f), [CLIENT_ENTRY], `${f}: imports exactly ${CLIENT_ENTRY}`);
 // The light entry stays import-free (what makes it safe in a client bundle).
 {
   const uiCore = readFileSync(path.join(path.dirname(pkgPath), (pkg.exports["./ui-core"] as { import: string }).import), "utf8");
   for (const m of stripComments(uiCore).matchAll(/\bfrom\s*["']([^"']+)["']/g)) assert.ok(m[1].startsWith("./"), `ui-core re-exports its own files only (${m[1]})`);
 }
-// Mutants: an unlisted client importer, and a listed one reaching for another entry, both fail.
+// Mutants on the REAL MicTest source: importing "tamara-voice/ui-core/voice-style" or the
+// root "tamara-voice" fails; the same import from an unlisted client file fails.
 {
-  const clientCheck = (f: string, specs: string[]) => CLIENT_IMPORTERS.includes(f) && specs.length === 1 && specs[0] === CLIENT_ENTRY;
-  assert.ok(clientCheck("components/vox/MicTest.tsx", ["tamara-voice/ui-core"]));
-  assert.ok(!clientCheck("components/vox/VoiceStyleBlock.tsx", ["tamara-voice/ui-core"]), "mutant: an unlisted client importer");
-  assert.ok(!clientCheck("components/vox/MicTest.tsx", ["tamara-voice/ui-core/voice-style"]), "mutant: a client importer of another entry");
+  const MIC = "components/vox/MicTest.tsx";
+  const mic = readFileSync(path.join(ROOT, MIC), "utf8");
+  assert.deepEqual(clientOffenders(MIC, mic), [], "the real MicTest passes");
+  const withImport = (spec: string) => mic.replace(/^(import [^\n]*\n)/m, `$1import { x } from "${spec}";\n`);
+  assert.ok(withImport("tamara-voice/ui-core/voice-style").includes('"tamara-voice/ui-core/voice-style"'), "the mutant source holds the import");
+  assert.deepEqual(clientOffenders(MIC, withImport("tamara-voice/ui-core/voice-style")), [`${MIC}: a client importer imports ${CLIENT_ENTRY} only, not tamara-voice/ui-core/voice-style`], "mutant: MicTest importing tamara-voice/ui-core/voice-style fails");
+  assert.deepEqual(clientOffenders(MIC, withImport("tamara-voice")), [`${MIC}: a client importer imports ${CLIENT_ENTRY} only, not tamara-voice`], "mutant: MicTest importing the root fails");
+  assert.equal(clientOffenders("components/vox/VoiceStyleBlock.tsx", mic).length, 1, "mutant: an unlisted client importer fails");
 }
 assert.ok(SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/engine";`) && !SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/public";`), "server-entry matcher");
 // Tree-wide: no client component imports a server entry (ui-core / public stay allowed for them).

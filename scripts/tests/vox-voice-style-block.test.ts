@@ -687,8 +687,13 @@ async function main() {
     assert.ok(!text(on).includes(SHORT), "the full hint replaces the short one");
     // The relay line only when Tamara lends her voice.
     assert.ok(!text(await page({ VOX_MIC_TEST: "on" }, { mode: "lead" })).includes("Tamara enverra vos questions"), "lead: no relay line");
-    // An admin viewing the account: no mic (the mic route serves the session's own connectors).
-    assert.ok(!hasMic(await page({ VOX_MIC_TEST: "on" }, { admin: true })), "admin: no mic");
+    // An admin viewing a tenant, switch ON: the PLAIN block (VP 08/12: the mic is tenant-only).
+    for (const env of [{ VOX_MIC_TEST: "on" }, {}] as Record<string, string>[]) {
+      const admin = await page(env, { admin: true });
+      assert.ok(admin.includes("data-voice-style"), `admin ${JSON.stringify(env)}: the block`);
+      assert.ok(!hasMic(admin) && !text(admin).includes("Tester au micro"), `admin ${JSON.stringify(env)}: no mic markup`);
+      assert.ok(text(admin).includes(SHORT) && !text(admin).includes(FULL), `admin ${JSON.stringify(env)}: the short hint`);
+    }
     // The mic's markup holds no internal word either.
     assert.deepEqual([...on.matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], "no supplier / model word with the mic");
   });

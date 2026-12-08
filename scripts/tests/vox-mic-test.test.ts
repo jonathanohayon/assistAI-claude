@@ -99,7 +99,7 @@ const EXPECT: Record<VoxLocale, Record<string, string[]>> = {
     noMicrophone: ["No microphone was found. Plug one in, then try again."],
     connectionLost: ["The connection dropped. Only the elapsed time is counted. Try again."],
     limit: ["Too many tests in a row. Try again in a few minutes."],
-    startFailed: ["The test could not start. Try again in a moment."],
+    startFailed: ["The test couldn't start. Try again in a moment."],
     connectorOff: ["This agent is off. Switch it on to test it by microphone."],
   },
 };
