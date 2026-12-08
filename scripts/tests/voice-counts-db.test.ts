@@ -1,0 +1,162 @@
+// The receptionist voice counts against a THROWAWAY Postgres, through the
+// real route (GET /api/admin/voice-counts) and the real query:
+//   1. the gate: signed out 401, a tenant 403 (the repo's requireAdmin);
+//   2. seeded agent_configs rows → exactly the expected counts: warm, calm,
+//      NULL, a voiceId drift, a '' column defaulting to the default voice
+//      (no drift) and to a different stored voice (drift), a v1 row with no
+//      style (unreadable: counted nowhere), a v2 calm row;
+//   3. the body is STRUCTURALLY the three counts: exactly the keys
+//      nonWarmStyle / noStoredVoice / voiceIdDrift, each an integer; no
+//      seeded account id, e-mail, name or voice id appears in it;
+//   4. nothing is written: every public table's md5 is identical before and
+//      after all the calls (events included: the unreadable row raises no
+//      voice_contract_fallback event), agent_configs.updated_at unchanged.
+// Provoked DB states (declared): agent_configs rows with a NULL voice_config,
+// a '' voice column, a v1 voice_config without `style` (unreadable), a v2
+// voice_config (mock). The session is a module double. Plain `npm test`
+// skips it. Run it with:  bash scripts/voice-counts-db.sh
+// Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com).
+
+import assert from "node:assert/strict";
+
+const url = process.env.VOICE_COUNTS_DB_TEST_URL;
+if (!url) {
+  console.log("skip: voice counts DB part (no VOICE_COUNTS_DB_TEST_URL — see scripts/voice-counts-db.sh)");
+  process.exit(0);
+}
+const host = new URL(url).hostname;
+if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-local database host ${host}`);
+if (!(globalThis as { __voiceCountsHooks?: boolean }).__voiceCountsHooks) {
+  throw new Error("module hooks missing: run through scripts/voice-counts-db.sh");
+}
+process.env.DATABASE_URL = url;
+for (const k of Object.keys(process.env)) {
+  if (/^(RESEND|TWILIO|WHATSAPP|ADMIN_ALERT)/.test(k)) delete process.env[k];
+}
+globalThis.fetch = (async (input: unknown) => {
+  throw new Error(`network disabled in voice-counts-db: ${String(input)}`);
+}) as typeof fetch;
+
+const g = globalThis as { __campgateSession?: { user: { id: string } } | null };
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const ADMIN = id(0x7c0);
+const TENANT = id(0x7c1);
+
+async function main() {
+  const { sql } = await import("drizzle-orm");
+  const { db } = await import("../../lib/db");
+  const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+  const { DEFAULT_VOICE_ID } = await import("../../lib/voice/public");
+  const { voiceModule } = await import("../../lib/voice/read");
+  const { VOICE_COUNT_KEYS } = await import("../../lib/admin/voice-counts-policy");
+  const route = await import("../../app/api/admin/voice-counts/route");
+
+  type Row = Record<string, unknown>;
+  const rows = async (q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as Row[];
+
+  // ── Seed ────────────────────────────────────────────────────────────────
+  const v1 = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_VOICE, ...over });
+  const { style: _s, ...noStyle } = v1({ voiceId: "cedar" });
+  const v2Calm = voiceModule.voiceV1ToV2(v1({ style: "calm" }) as typeof DEFAULT_VOICE);
+  // [account n, voice column, voice_config (null = NULL)]
+  const cases: Array<[number, string, unknown]> = [
+    [1, "marin", v1()], // warm, same voice: counted nowhere
+    [2, "marin", v1({ style: "calm" })], // (a)
+    [3, "marin", null], // (b)
+    [4, "marin", v1({ voiceId: "cedar" })], // (c)
+    [5, "", v1({ voiceId: DEFAULT_VOICE_ID })], // '' → default = stored: nothing
+    [6, "", v1({ voiceId: "ash" })], // '' → default ≠ ash: (c)
+    [7, "marin", noStyle], // v1 without style: unreadable, counted nowhere
+    [8, "marin", v2Calm], // v2 calm: (a)
+  ];
+  const expected = { nonWarmStyle: 2, noStoredVoice: 1, voiceIdDrift: 2 };
+  const emails: string[] = ["counts-admin@example.com", "counts-tenant@example.com"];
+  await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, display_name) VALUES
+    (${ADMIN}, ${emails[0]}, 'x', 'admin', true, 'Counts Admin'),
+    (${TENANT}, ${emails[1]}, 'x', 'user', true, 'Counts Tenant')`);
+  const names: string[] = ["Counts Admin", "Counts Tenant"];
+  for (const [n, voice, cfg] of cases) {
+    const uid = id(0x7d0 + n);
+    const email = `counts-${n}@example.com`;
+    const name = `Counts Account ${n}`;
+    emails.push(email);
+    names.push(name);
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, display_name)
+      VALUES (${uid}, ${email}, 'x', 'user', true, ${name})`);
+    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, voice, voice_config)
+      VALUES (${uid}, 'Mock persona.', 'Mock greeting.', ${voice},
+              ${cfg === null ? null : JSON.stringify(cfg)}::jsonb)`);
+  }
+  const seeded = await rows(sql`SELECT id, user_id, voice, voice_config FROM agent_configs`);
+  assert.equal(seeded.length, cases.length);
+  assert.equal(seeded.filter((r) => r.voice === "").length, 2, "two '' voice columns stored");
+  assert.equal(seeded.filter((r) => r.voice_config === null).length, 1, "one NULL voice_config stored");
+
+  // ── The "nothing written" snapshot ──────────────────────────────────────
+  const tables = (await rows(sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`)).map(
+    (r) => String(r.tablename),
+  );
+  assert.ok(tables.includes("agent_configs") && tables.includes("events"));
+  const snapshot = async () => {
+    const out: Record<string, string> = {};
+    for (const t of tables) {
+      const [r] = await rows(
+        sql.raw(`SELECT count(*)::text || ':' || coalesce(md5(string_agg(x::text, ',' ORDER BY x::text)), '') AS h FROM "${t}" x`),
+      );
+      out[t] = String(r!.h);
+    }
+    return out;
+  };
+  const updatedAt = () => rows(sql`SELECT id, updated_at::text AS u FROM agent_configs ORDER BY id`);
+  const before = await snapshot();
+  const beforeUpdated = await updatedAt();
+
+  const as = (userId: string | null) => {
+    g.__campgateSession = userId ? { user: { id: userId } } : null;
+  };
+  const get = async () => {
+    const res = await route.GET();
+    return { status: res.status, text: await res.text() };
+  };
+
+  // ── 1. The gate ─────────────────────────────────────────────────────────
+  as(null);
+  assert.equal((await get()).status, 401, "signed out → 401");
+  for (const n of [0, 2]) {
+    as(n === 0 ? TENANT : id(0x7d0 + n));
+    const r = await get();
+    assert.equal(r.status, 403, "a tenant → 403");
+    assert.ok(!r.text.includes("nonWarmStyle"), "a refusal carries no count");
+  }
+  console.log("ok: signed out 401, tenants 403");
+
+  // ── 2 + 3. The counts, structurally ─────────────────────────────────────
+  as(ADMIN);
+  const r = await get();
+  assert.equal(r.status, 200);
+  const body = JSON.parse(r.text) as Record<string, unknown>;
+  assert.equal(typeof body, "object");
+  assert.ok(!Array.isArray(body));
+  assert.deepEqual(Object.keys(body).sort(), [...VOICE_COUNT_KEYS].sort(), "only the three count keys");
+  for (const k of VOICE_COUNT_KEYS) assert.ok(Number.isInteger(body[k]), `${k} is an integer`);
+  assert.deepEqual(body, expected);
+  const leaks = [ADMIN, TENANT, ...cases.map(([n]) => id(0x7d0 + n)), ...seeded.map((s) => String(s.id)), ...emails, ...names, "cedar", "ash", "marin"]
+    .filter((s) => r.text.includes(s));
+  assert.deepEqual(leaks, [], "no id / e-mail / name / voice id in the body");
+  console.log(`ok: admin 200 ${r.text} — exactly the expected counts, three integer keys only`);
+
+  // ── 4. Nothing written ──────────────────────────────────────────────────
+  await new Promise((res) => setTimeout(res, 300)); // a fire-and-forget event would land by now
+  assert.deepEqual(await snapshot(), before, "every table identical (events included)");
+  assert.deepEqual(await updatedAt(), beforeUpdated, "agent_configs.updated_at unchanged");
+  const fallbacks = await rows(sql`SELECT count(*)::int AS n FROM events WHERE event = 'voice_contract_fallback'`);
+  assert.equal(fallbacks[0]!.n, 0, "no voice_contract_fallback event for the unreadable row");
+  console.log(`ok: nothing written (${tables.length} tables identical)`);
+}
+
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
