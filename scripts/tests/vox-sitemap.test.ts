@@ -37,6 +37,7 @@ async function main() {
   const { VOX_LOCALES } = await import("../../components/vox/locales");
   const { VOX_LEGAL, VOX_LEGAL_PAGES } = await import("../../content/vox-legal");
   const { voxLegalText } = await import("../../app/vox-site/[locale]/legal-page");
+  const { RESET_PASSWORD_PATH } = await import("../../lib/password-reset/policy");
   type Content = typeof VOX_LEGAL;
 
   // 1. The list IS the metadata's: every page that declares itself public
@@ -99,7 +100,7 @@ async function main() {
   console.log("ok: mutants on VOX_PUBLIC_PAGES show up in the sitemap");
 
   // 4. Never an account, auth or noindex page.
-  const forbidden = ["/compte", "/connexion", "/inscription", "/mot-de-passe-oublie", "/verification", "/reset-password", "/login", "/signup", "/admin"];
+  const forbidden = ["/compte", "/connexion", "/inscription", "/mot-de-passe-oublie", "/verification", RESET_PASSWORD_PATH.reception, "/login", "/signup", "/admin"];
   for (const u of urls(all)) {
     const path = new URL(u).pathname;
     for (const bad of forbidden) assert.ok(!path.slice(3).startsWith(bad), `${u}: not ${bad}`);
