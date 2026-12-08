@@ -126,7 +126,7 @@ export function ConfigForm({
   supportUrl = null,
   hasOwnVoiceAgents = false,
 }: {
-  /** Admin tenant view only (lib/connectors/own-voice-agents.ts, server):
+  /** Admin tenant view only (lib/connectors/pinned-engines.ts, server):
    *  the account has a live agent with its own voice. Forwarded to the
    *  voice brick, which shows a line only for an admin acting on a tenant. */
   hasOwnVoiceAgents?: boolean;

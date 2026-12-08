@@ -115,7 +115,7 @@ export interface VoiceBrickProps {
   showPace?: boolean;
   /**
    * Admin tenant view only (computed on the server,
-   * lib/connectors/own-voice-agents.ts): the account has a live agent with
+   * lib/connectors/pinned-engines.ts): the account has a live agent with
    * its own voice, which won't follow this change. Shown only when isAdmin
    * and asUserId are set too; the tenant's own pages never pass it.
    */

@@ -2,7 +2,7 @@
 
 // ADMIN VIEW ONLY: one line under the account's voice control when the
 // account has a live agent with its own voice (it won't follow this change).
-// The fact is computed on the server (lib/connectors/own-voice-agents.ts)
+// The fact is computed on the server (lib/connectors/pinned-engines.ts, accountHasOwnVoiceAgents)
 // and handed down by the admin tenant page only; the tenant's own dashboard
 // never passes it, and the gate also requires "admin acting on a tenant".
 

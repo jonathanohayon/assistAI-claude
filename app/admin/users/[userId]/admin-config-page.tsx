@@ -16,7 +16,7 @@ import { accountTimeZone } from "@/lib/account-timezone";
 import { buildAgentPromptPreview } from "@/lib/agent-prompt-preview";
 import { renderCapabilitiesDirective } from "@/lib/capabilities";
 import { computeHeroStats } from "@/lib/dashboard-hero";
-import { accountHasOwnVoiceAgents } from "@/lib/connectors/own-voice-agents";
+import { accountHasOwnVoiceAgents } from "@/lib/connectors/pinned-engines";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { resolveDoor } from "@/lib/door";

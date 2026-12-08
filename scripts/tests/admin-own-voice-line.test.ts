@@ -13,7 +13,7 @@ import { createElement, type ComponentType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { OwnVoiceAgentsNote, showOwnVoiceAgentsNote } from "../../components/bricks/voice/OwnVoiceAgentsNote";
-import { accountHasOwnVoiceAgents, ownVoiceAgentsSelect } from "../../lib/connectors/own-voice-agents";
+import { accountHasOwnVoiceAgents, ownVoiceAgentsSelect } from "../../lib/connectors/pinned-engines";
 
 // The db proxy reads this URL on first use (not at import); postgres()
 // connects lazily, so building and compiling a query never opens a connection.
@@ -91,7 +91,7 @@ async function main() {
   // …and the tenant pages never compute nor pass the fact; only the admin page does.
   for (const f of ["app/[locale]/dashboard/config/config-page.tsx", "app/[locale]/dashboard-preview/page.tsx"]) {
     const src = read(f);
-    assert.doesNotMatch(src, /hasOwnVoiceAgents|own-voice-agents/, `${f}: the tenant page never passes the own-voice fact`);
+    assert.doesNotMatch(src, /hasOwnVoiceAgents|accountHasOwnVoiceAgents/, `${f}: the tenant page never passes the own-voice fact`);
   }
   {
     const admin = read("app/admin/users/[userId]/admin-config-page.tsx");
