@@ -17,7 +17,7 @@ import { loadVoxPricing, voxOrdersOn } from "../pricing-source";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPublicPageMetadata(t("pages.pricing.title"), t("pages.pricing.description"));
+  return voxPublicPageMetadata("pricing", t("pages.pricing.title"), t("pages.pricing.description"));
 }
 
 export default async function VoxPricingPage({ params }: { params: Promise<{ locale: string }> }) {

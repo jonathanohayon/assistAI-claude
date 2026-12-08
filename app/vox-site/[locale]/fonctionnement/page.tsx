@@ -14,7 +14,7 @@ import { voxPublicPageMetadata } from "../page-metadata";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
-  return voxPublicPageMetadata(t("pages.how.title"), t("pages.how.description"));
+  return voxPublicPageMetadata("how", t("pages.how.title"), t("pages.how.description"));
 }
 
 export default async function VoxHowItWorks({ params }: { params: Promise<{ locale: string }> }) {
