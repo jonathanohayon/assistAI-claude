@@ -32,6 +32,12 @@ type Finding = { file: string; line: number; why: string };
 /** Every pinned baseline under scripts/: the file, the full SHA, the PR, what it proves. */
 const ALLOW: Allow[] = [
   {
+    file: "scripts/agent-routes-worker-bytes-record.sh",
+    sha: "37188698c70b4c8dd00c88331c90980ba93342f7",
+    pr: "W2 (fix/safe-errors-wire-w2)",
+    proves: "W2's branch base (the #613 merge): the worker's (INTERNAL_SECRET) calendar / sheets responses, success and every error case, byte-identical after W2",
+  },
+  {
     file: "scripts/openai-latest-model-db.sh",
     sha: "4f59e3871e7629840529bc66ed24f864fcde6101",
     pr: "#606",

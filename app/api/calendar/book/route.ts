@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { safeErrorResponse } from "@/lib/api/safe-error";
+import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { parseBookingRequest } from "@/lib/booking-request";
 import { computeFreeSlots, findConflicts } from "@/lib/calendar-conflict";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle, type AgentCallerGoogle } from "@/lib/google";
@@ -168,8 +168,9 @@ export async function POST(req: NextRequest) {
       level: "error",
       metadata: { name, ...phoneFields("phone", phone), date, time, duration, error: msg },
     });
-    // W2: a fixed code on the wire; the detail to the log + the admin-only event.
-    return safeErrorResponse({ code: "calendar_unavailable", route: "calendar/book:conflict-check", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 502 });
+    // W2: a tenant session gets a fixed code (detail to the log + the admin-only
+    // event); the worker keeps today's body byte-identical (call path).
+    return agentRouteErrorResponse(req, { error: `Impossible de vérifier la disponibilité : ${msg}` }, { code: "calendar_unavailable", route: "calendar/book:conflict-check", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 502 });
   }
 
   try {
@@ -227,7 +228,8 @@ export async function POST(req: NextRequest) {
       level: "error",
       metadata: { name, ...phoneFields("phone", phone), date, time, error: msg },
     });
-    // W2: a fixed code on the wire; the detail to the log + the admin-only event.
-    return safeErrorResponse({ code: "calendar_unavailable", route: "calendar/book", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
+    // W2: a tenant session gets a fixed code (detail to the log + the admin-only
+    // event); the worker keeps today's body byte-identical (call path).
+    return agentRouteErrorResponse(req, { error: msg }, { code: "calendar_unavailable", route: "calendar/book", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
   }
 }

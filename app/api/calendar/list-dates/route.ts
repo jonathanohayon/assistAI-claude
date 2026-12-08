@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { safeErrorResponse } from "@/lib/api/safe-error";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { datedEntry, noteIgnoredCenter, oldWorkerLabel, resolvePlace } from "@/lib/booking-place";
@@ -100,7 +99,7 @@ export async function POST(req: NextRequest) {
         : {}),
     });
   } catch (err) {
-    // W2: a fixed code on the wire; the detail to the log + the admin-only event.
-    return safeErrorResponse({ code: "calendar_unavailable", route: "calendar/list-dates", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
+    const msg = err instanceof Error ? err.message : "Erreur calendrier";
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

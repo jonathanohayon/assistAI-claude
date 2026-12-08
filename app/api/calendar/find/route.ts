@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { safeErrorResponse } from "@/lib/api/safe-error";
+import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle } from "@/lib/google";
 import { invalidDateError, isRealIsoDate } from "@/lib/iso-date";
 import { callerTimeZone } from "@/lib/booking-hours-load";
@@ -79,7 +79,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ events });
   } catch (err) {
-    // W2: a fixed code on the wire; the detail to the log + the admin-only event.
-    return safeErrorResponse({ code: "calendar_unavailable", route: "calendar/find", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
+    const msg = err instanceof Error ? err.message : "Erreur calendrier";
+    // W2: a tenant session gets a fixed code (detail to the log + the admin-only
+    // event); the worker keeps today's body byte-identical (call path).
+    return agentRouteErrorResponse(req, { error: msg }, { code: "calendar_unavailable", route: "calendar/find", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
   }
 }

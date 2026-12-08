@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { safeErrorResponse } from "@/lib/api/safe-error";
+import { agentRouteErrorResponse } from "@/lib/api/safe-error";
 import { computeFreeSlots, findConflicts } from "@/lib/calendar-conflict";
 import { AGENT_CALLER_UNAUTHORIZED_BODY, requireAgentCaller, resolveAgentCallerGoogle, type AgentCallerGoogle } from "@/lib/google";
 import { logEvent } from "@/lib/logger";
@@ -203,7 +203,9 @@ export async function POST(req: NextRequest) {
       summary: `RDV déplacé au ${newDate} à ${newTime}${place.label ? ` (${place.label})` : ""}.`,
     });
   } catch (err) {
-    // W2: a fixed code on the wire; the detail to the log + the admin-only event.
-    return safeErrorResponse({ code: "calendar_unavailable", route: "calendar/reschedule", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
+    const msg = err instanceof Error ? err.message : "Erreur reschedule";
+    // W2: a tenant session gets a fixed code (detail to the log + the admin-only
+    // event); the worker keeps today's body byte-identical (call path).
+    return agentRouteErrorResponse(req, { error: msg }, { code: "calendar_unavailable", route: "calendar/reschedule", error: err, userId: caller.mode === "tenant" ? caller.userId : null, status: 500 });
   }
 }
