@@ -61,7 +61,7 @@ const start = (language: "fr" | "he" = "fr"): EngineState => {
 console.log("vox engine row (M3 mock)");
 
 test("the options: « Comme le compte (recommandé) » FIRST, then one per option; Gemini absent; the « Actuellement » line", () => {
-  for (const [l, auto, now] of [["fr", "Comme le compte (recommandé)", `Actuellement${NB}: OpenAI gpt-realtime-2 (2026-11)`], ["en", "As the account (recommended)", "Currently: OpenAI gpt-realtime-2 (2026-11)"]] as const) {
+  for (const [l, auto, now] of [["fr", "Comme le compte (recommandé)", "Le compte utilise actuellement OpenAI gpt-realtime-2 (2026-11)."], ["en", "As the account (recommended)", "The account currently uses OpenAI gpt-realtime-2 (2026-11)."]] as const) {
     const html = select(l, MOCK_ENGINE_CHOICE);
     const opts = [...html.matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
     assert.deepEqual(opts, [["auto", auto], ["opt-a1", "OpenAI gpt-realtime-2 (2026-11)"], ["opt-b1", "xAI grok-voice-2 (2026-10)"]], `${l}: order`);
@@ -70,6 +70,37 @@ test("the options: « Comme le compte (recommandé) » FIRST, then one per optio
   }
   const unknown: EngineChoice = { ...MOCK_ENGINE_CHOICE, options: [{ ...MOCK_ENGINE_CHOICE.options[0], known: false, label: "model-raw-id-7" }] };
   assert.ok(select("fr", unknown).includes(">model-raw-id-7</option>"), "known:false → the label as is");
+});
+
+test("the hint ONLY while « Comme le compte » is selected; none with another option", () => {
+  for (const l of ["fr", "en"] as const) {
+    assert.ok(select(l, MOCK_ENGINE_CHOICE, "auto").includes("data-engine-auto-means"), `${l}: auto → the hint`);
+    for (const k of ["opt-a1", "opt-b1"]) assert.ok(!select(l, MOCK_ENGINE_CHOICE, k).includes("data-engine-auto-means"), `${l}: ${k} → no hint`);
+  }
+});
+
+test("the order: « Moteur vocal » FIRST inside « Voix et style », then the language, the voices, the scales; one save", () => {
+  const view = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, "auto", "auto");
+  const html = wrap(
+    "fr",
+    h(VoiceStyleBlockView, {
+      state: { view, draft: start("fr").draft, status: null },
+      voiceChoice: null,
+      samples: {},
+      playing: null,
+      onListen() {},
+      write: true,
+      busy: false,
+      engineRow: h(EngineSelect, { engineChoice: MOCK_ENGINE_CHOICE, value: "auto", onChange() {} }),
+      onDraft() {},
+      onSave() {},
+    }),
+  );
+  const at = (n: string) => html.indexOf(n);
+  assert.ok(at("Voix et style") > 0 && at("data-engine-select") > at("Voix et style"), "inside the panel");
+  assert.ok(at("data-engine-select") < at("data-language-select") && at("data-language-select") < at('class="vx-voices"') && at('class="vx-voices"') < at("data-scale="), "engine → language → voices → scales");
+  assert.equal((html.match(/data-voice-save/g) ?? []).length, 1, "one save");
+  assert.ok(!html.includes("data-account-fact"), "no read-only engine row in the block");
 });
 
 test("grouped by engine: two options in ONE group are listed together (an optgroup); one = one row", () => {

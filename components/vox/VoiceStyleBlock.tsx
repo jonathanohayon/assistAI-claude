@@ -159,6 +159,8 @@ export type VoiceStyleBlockViewProps = {
   write: boolean;
   busy: boolean;
   micTest?: VoiceStyleBlockProps["micTest"];
+  /** M3: the « Moteur vocal » row (EngineSelect), the FIRST row of the panel (engine → language → voice → scales). Absent = none. */
+  engineRow?: ReactNode;
   onDraft: (draft: VoiceStyleDraft) => void;
   onSave: () => void;
 };
@@ -176,7 +178,7 @@ export function voiceChoiceFor(view: BrowserVoiceView, draft: VoiceStyleDraft, v
 }
 
 /** What the block draws for a state (pure: the suite renders it for each answer). */
-export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples, playing, onListen, write, busy, micTest, onDraft, onSave }: VoiceStyleBlockViewProps) {
+export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples, playing, onListen, write, busy, micTest, engineRow, onDraft, onSave }: VoiceStyleBlockViewProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   const { view, draft, status } = state;
@@ -219,7 +221,8 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
           )
         }
       >
-        {/* The cause above its effect (VP, #598): the call language first, then the voice, then the scales. */}
+        {/* The cause above its effect (VP, #598 / M3): the engine (when shown), the call language, then the voice, then the scales. */}
+        {engineRow ?? null}
         {languages.length >= 2 && (draft.language || draft.languageNote === "choose") ? (
           <PanelRow label={write ? <label htmlFor={langId}>{t("account.voiceStyle.languageLabel")}</label> : t("account.voiceStyle.languageLabel")}>
             <div className="vx-acct-voice__col">

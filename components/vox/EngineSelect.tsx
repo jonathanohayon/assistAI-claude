@@ -1,9 +1,10 @@
 "use client";
 // M3, the vox « Moteur vocal » row (MOCK, UNMOUNTED: no page renders it yet).
-// A select, first « Comme le compte (recommandé) », then the engine options
-// GROUPED by engine (a group of one = one option, as today; several = listed
-// together under the group). Under it, one line names what « Comme le
-// compte » means today. Every supplier / model word comes ONLY from the
+// The FIRST row of « Voix et style » (VoiceStyleBlockView's engineRow: engine →
+// language → voice → scales, one save). A select, first « Comme le compte
+// (recommandé) », then the engine options GROUPED by engine (a group of one =
+// one option, as today; several = listed together under the group). ONLY
+// while « Comme le compte » is selected, one line names what it means today. Every supplier / model word comes ONLY from the
 // `engineChoice` prop (options[].label / .version): this file holds none, so
 // the bundle allow-list can admit names for this component and those two
 // keys only (components/vox/engine-choice.ts documents the shape).
@@ -48,7 +49,7 @@ export function EngineSelect({ engineChoice, value, onChange, disabled }: Engine
             )}
           </select>
         </span>
-        {auto ? (
+        {auto && value === "auto" ? (
           <p className="vx-note" data-engine-auto-means>
             {t("account.engineSelect.autoMeans", { engine: optionText(auto) })}
           </p>
