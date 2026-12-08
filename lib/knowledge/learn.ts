@@ -16,6 +16,7 @@ import {
   type AgentKey,
 } from "@/lib/website-scan/agents";
 import { ScanError, crawlSite, pagesToContext, type CrawlNet } from "@/lib/website-scan/crawl";
+import { scrubbedExcerpt } from "@/lib/security/scrub-secrets";
 import { assembleDraft, type AgentOutputs } from "@/lib/website-scan/merge";
 import type { ScanErrorCode } from "@/lib/website-scan/scan-error-codes";
 
@@ -77,7 +78,7 @@ export async function extractSheetDraft(
           level: "warn",
           message: `Scan site web : agent ${key} en échec`,
           userId,
-          metadata: { url, agent: key, detail: e instanceof Error ? e.message : String(e) },
+          metadata: { url, agent: key, detail: scrubbedExcerpt(e instanceof Error ? e.message : String(e)) },
         });
         send({ type: "agent", agent: key, status: "error" });
       }
@@ -112,7 +113,7 @@ export async function extractSheetDraft(
       level: "warn",
       message: `Scan site web en échec (${code})`,
       userId,
-      metadata: { url, code, detail: e instanceof Error ? e.message : String(e) },
+      metadata: { url, code, detail: scrubbedExcerpt(e instanceof Error ? e.message : String(e)) },
     });
     send({ type: "error", code });
   }

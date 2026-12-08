@@ -235,6 +235,44 @@ async function main() {
     assert.ok(events.some((e) => e.type === "result"), "the scan still ends with a result");
   });
 
+  await test("a provider 401 echoing a masked key: the logged detail is scrubbed (status + code kept)", async () => {
+    // MOCK key and MOCK body only. The extraction agents call the model with
+    // the global fetch: stub it for the model URL, for this test only.
+    const realFetch = globalThis.fetch;
+    process.env.OPENAI_API_KEY = "mock-not-a-key";
+    const body = JSON.stringify({
+      error: {
+        message: "Incorrect API key provided: sk-proj-********************MOCK. You can find your API key at https://platform.example.com/account/api-keys.",
+        type: "invalid_request_error",
+        param: null,
+        code: "invalid_api_key",
+      },
+    });
+    globalThis.fetch = (async () =>
+      new Response(body, { status: 401, headers: { "content-type": "application/json" } })) as typeof fetch;
+    try {
+      const { events, logs } = await run(
+        "https://shop.example",
+        net({ site: () => html(`<html><head><title>Mock shop</title></head><body>${"Mock text. ".repeat(200)}</body></html>`) }),
+      );
+      const agentLogs = logs.filter((l) => l.event === "website_scan_agent_failed");
+      assert.equal(agentLogs.length, 6, JSON.stringify(logs));
+      for (const l of agentLogs) {
+        const detail = String(l.metadata?.detail);
+        assert.match(detail, /status=401/);
+        assert.match(detail, /code=invalid_api_key/);
+        for (const fragment of ["sk-proj", "MOCK", "****", "mock-not-a-key"]) {
+          assert.ok(!detail.includes(fragment), `log detail contains ${fragment}: ${detail}`);
+        }
+      }
+      const wire = events.map((e) => JSON.stringify(e)).join("\n");
+      assert.ok(!/sk-proj|MOCK|401|invalid_api_key/.test(wire), "nothing of the provider answer on the wire");
+    } finally {
+      globalThis.fetch = realFetch;
+      delete process.env.OPENAI_API_KEY;
+    }
+  });
+
   console.log("website-scan-error-codes: all passed");
 }
 
