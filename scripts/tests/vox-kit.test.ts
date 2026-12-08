@@ -185,13 +185,8 @@ assert.deepEqual(readdirSync(at("messages/vox/calls")).sort(), ["en.json", "fr.j
 assert.deepEqual(flatKeys(VOX_MESSAGES.en).sort(), flatKeys(VOX_MESSAGES.fr).sort(), "fr/en key parity");
 for (const l of VOX_LOCALES) for (const v of flatValues(VOX_MESSAGES[l])) assert.ok(v.trim().length > 0, `${l}: empty string`);
 // Launch gate: the only durations are the contract's limits; no superlative.
-// ONE exact exemption (#598, VP-approved copy): « Voix la plus proche pour cette langue. » names the
-// catalogue's nearest equivalent voice (a fact of the mapping, not a claim); its exact text only.
-const SUPERLATIVE_EXEMPT: Record<string, string> = { fr: VOX_MESSAGES.fr.Vox.account.voiceStyle.closestVoice, en: VOX_MESSAGES.en.Vox.account.voiceStyle.closestVoice };
-assert.equal(SUPERLATIVE_EXEMPT.fr, "Voix la plus proche pour cette langue. Écoutez-la, ou choisissez-en une autre.", "the exemption is pinned to the approved text");
-assert.equal(SUPERLATIVE_EXEMPT.en, "Closest voice for this language. Listen to it, or choose another.", "the exemption is pinned to the approved text");
 for (const l of VOX_LOCALES) {
-  const all = flatValues(VOX_MESSAGES[l]).filter((v) => v !== SUPERLATIVE_EXEMPT[l]).join("\n");
+  const all = flatValues(VOX_MESSAGES[l]).join("\n");
   const secs = [...all.matchAll(/\d+(?:[.,]\d+)?\s?s\b/g)].map((m) => m[0].replace(/\s/g, " "));
   assert.deepEqual([...new Set(secs)].sort(), l === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"], `${l}: limits only`);
   assert.doesNotMatch(all, /\b(ms|millisecond)/i);

@@ -1153,7 +1153,7 @@
         "title": "Voice and style",
         "voice": "Voice",
         "voiceHint": "“Listen” plays the voice on its own.",
-        "closestVoice": "Closest voice for this language. Listen to it, or choose another.",
+        "closestVoice": "Equivalent voice for this language. Listen to it, or choose another.",
         "chooseVoice": "Choose a voice for this language.",
         "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
         "listenStop": "Stop",

@@ -148,7 +148,7 @@ async function main() {
     assert.equal(he.voiceNote, "closest");
     assert.deepEqual(saveBody(grok, he), { profile: { voiceId: eq, language: { preferred: "he" } }, engineTag: TAG("openai"), ifMatch: grok.ifMatch });
     assert.equal(draftDirty(grok, he), true);
-    for (const [l, line] of [["fr", "Voix la plus proche pour cette langue. Écoutez-la, ou choisissez-en une autre."], ["en", "Closest voice for this language. Listen to it, or choose another."]] as const) {
+    for (const [l, line] of [["fr", "Voix équivalente pour cette langue. Écoutez-la, ou choisissez-en une autre."], ["en", "Equivalent voice for this language. Listen to it, or choose another."]] as const) {
       const html = render(l, { view: grok, draft: he, status: null }, GROK_CHOICE);
       assert.ok(text(html).includes(line), `${l}: the closest line`);
       assert.match(html, /data-voice-save="true"(?![^>]*disabled)/, `${l}: « Enregistrer la voix » enabled`);
