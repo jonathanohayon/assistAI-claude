@@ -15,7 +15,8 @@
 #          invariant);
 #      (c) a stored table where Grok speaks no French → ONLY account a's
 #          inbound cases (a = Grok + fr) change, on the pinned leaves (the
-#          engine; the voice follows by the equivalence table); every other
+#          engine; the voice follows by the equivalence table; served on
+#          OpenAI, the model leaves: today's value → the latest offered); every other
 #          case, every campaign / outbound test and the previews don't move.
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
@@ -75,8 +76,10 @@ set_table '{"openai":{"*":["fr","en","he"]},"gemini":{"*":["fr","en"]},"xai":{"*
 snapshot c-xai-no-fr.json
 node "$DIFF" "$TMP/absent.json" "$TMP/c-xai-no-fr.json" > "$TMP/c.diff"
 WANT=""
+# The fallback is SERVED ON OpenAI with the default model: its model leaves move too, from today's
+# value (the legacy column default) to the latest offered (VP 2026-12-08); checked below by value.
 for c in "config phone a" "config web a" "session call_me a" "session phone a" "session web a"; do
-  WANT+="${c}${T}realtimeProvider"$'\n'"${c}${T}voiceConfig.engine"$'\n'
+  WANT+="${c}${T}realtimeProvider"$'\n'"${c}${T}voiceConfig.engine"$'\n'"${c}${T}model"$'\n'"${c}${T}voiceConfig.advanced.model"$'\n'
 done
 WANT="$(printf '%s' "$WANT" | LC_ALL=C sort)"
 if [ "$(cat "$TMP/c.diff")" != "$WANT" ]; then
@@ -84,11 +87,17 @@ if [ "$(cat "$TMP/c.diff")" != "$WANT" ]; then
   diff -u <(printf '%s\n' "$WANT") "$TMP/c.diff" >&2 || true
   exit 1
 fi
+MODELS="$("${CLEAN[@]}" npx tsx scripts/tests/fixtures/openai-latest-model/models.ts)"
 node -e '
+  const [today, latest] = process.argv[3].split("\n");
   const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  const before = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
   for (const k of ["config phone a", "config web a", "session call_me a", "session phone a", "session web a"]) {
     const p = JSON.parse(s[k].text);
+    const b = JSON.parse(before[k].text);
     if (p.realtimeProvider !== "openai") { console.error(k, "not on the fallback engine"); process.exit(1); }
-  }' "$TMP/c-xai-no-fr.json"
+    if (b.model !== today || b.voiceConfig.advanced.model !== today) { console.error(k, "Grok-served today: not today\u0027s model", b.model); process.exit(1); }
+    if (p.model !== latest || p.voiceConfig.advanced.model !== latest) { console.error(k, "OpenAI-served fallback: not the latest", p.model); process.exit(1); }
+  }' "$TMP/c-xai-no-fr.json" "$TMP/absent.json" "$MODELS"
 echo "(c) Grok without French: $(grep -c . "$TMP/c.diff") changed leaves, as pinned (account a: Grok → OpenAI, the voice by the equivalence table); every other case unchanged (md5 $(md5of "$TMP/c-xai-no-fr.json"))"
 reset

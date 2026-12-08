@@ -356,7 +356,10 @@ async function main() {
     assert.deepEqual([s.route, s.p.realtimeProvider], ["connector", "openai"], "B4: the pinned xai can't speak he → openai");
     const body = s.bodies[s.alerts.indexOf(FALLBACK_KEY)];
     out("B4 alert body", body);
-    assert.equal(body, `The connector Agent de démonstration of account ${ADMIN} is pinned to xai grok-voice-3.0, which does not speak its language (he); its calls run on openai gpt-realtime-2 instead.`);
+    // The fallback is SERVED ON OpenAI with the account's default model: the latest offered
+    // (VP 2026-12-08, lib/openai-latest-model.ts; was the legacy gpt-realtime-2). Only that id moves.
+    const latest = (await import("../../lib/openai-latest-model")).latestOpenaiModel();
+    assert.equal(body, `The connector Agent de démonstration of account ${ADMIN} is pinned to xai grok-voice-3.0, which does not speak its language (he); its calls run on openai ${latest} instead.`);
     // The name reaches the alert ONLY: a distinctive mock name never appears in
     // the session-config body (no key, no value), while the alert text has it.
     const ODD = "Zq9-demo-name";
@@ -380,7 +383,8 @@ async function main() {
     assert.equal(r.route, "reception");
     const rb = r.bodies[r.alerts.indexOf(FALLBACK_KEY)];
     out("B4 receptionist alert body", rb);
-    assert.equal(rb, `The engine xai grok-voice-3.0 of account ${ADMIN} does not speak its language (he). Its inbound calls run on openai gpt-realtime-2 instead until this is fixed.`);
+    // Grok + he → the fallback SERVED ON OpenAI with the default model: the latest offered (only that id moves).
+    assert.equal(rb, `The engine xai grok-voice-3.0 of account ${ADMIN} does not speak its language (he). Its inbound calls run on openai ${(await import("../../lib/openai-latest-model")).latestOpenaiModel()} instead until this is fixed.`);
   }
   g.__campgateSession = null;
   console.log("ok: B. save-time gates (connector PATCH / POST, the reverse primaryLanguage refusal; 4 cases each) and the alert texts (connector / receptionist)");

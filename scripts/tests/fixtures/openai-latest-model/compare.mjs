@@ -42,6 +42,14 @@ const body = (t) => {
   }
 };
 
+/** The differing leaf paths (mock data only), for the failure message. */
+function leafDiff(p, u, v) {
+  if (JSON.stringify(u) === JSON.stringify(v)) return [];
+  const obj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  if (obj(u) && obj(v)) return [...new Set([...Object.keys(u), ...Object.keys(v)])].flatMap((key) => leafDiff(`${p}.${key}`, u[key], v[key]));
+  return [`${p || "<root>"} (${JSON.stringify(u)?.slice(0, 60)} → ${JSON.stringify(v)?.slice(0, 60)})`];
+}
+
 const a = load(mainFile);
 const b = load(branchFile);
 const problems = [];
@@ -86,7 +94,7 @@ for (const k of Object.keys(a).sort()) {
   try {
     assert.deepEqual(sy, sx);
   } catch {
-    problems.push(`${k}: differs beyond the model id`);
+    problems.push(`${k}: differs beyond the model id: ${leafDiff("", sx, sy).slice(0, 8).join(", ")}`);
   }
   for (const [p, u, v] of diffs) {
     if (u !== today || v !== latest) problems.push(`${k}${p}: ${u} → ${v} (want ${today} → ${latest})`);

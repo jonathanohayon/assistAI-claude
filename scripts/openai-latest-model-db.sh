@@ -60,9 +60,12 @@ snap() { # <db> <out> <tree> [mock]
 snap snapmain main.json "$MAIN_WT"
 snap snapreal real.json "$PWD"
 snap snapmock mock.json "$PWD" gpt-mock-latest
-# Today's value = tamara-voice LEGACY_DEFAULT_OPENAI_MODEL (the column default), read, never typed.
-TODAY="$("${CLEAN[@]}" npx tsx -e 'import("./lib/openai-latest-model.ts").then((m) => console.log(m.LEGACY_DEFAULT_OPENAI_MODEL))')"
-LATEST="$("${CLEAN[@]}" npx tsx -e 'import("./lib/openai-latest-model.ts").then((m) => console.log(m.latestOpenaiModel()))')"
+# Today's value (tamara-voice LEGACY_DEFAULT_OPENAI_MODEL, the column default) and the latest
+# offered model, read through the web's resolver, never typed.
+MODELS="$("${CLEAN[@]}" npx tsx scripts/tests/fixtures/openai-latest-model/models.ts)"
+TODAY="$(printf '%s\n' "$MODELS" | sed -n 1p)"
+LATEST="$(printf '%s\n' "$MODELS" | sed -n 2p)"
+[ -n "$TODAY" ] && [ -n "$LATEST" ] || { echo "could not read the models: $MODELS" >&2; exit 1; }
 # Served on OpenAI with the default model (the Grok + he cases fall back to OpenAI); Grok + fr is served on Grok: byte-identical.
 DEFAULT_CASES="web default,phone default,call_me default,web empty-model,web grok-he,phone grok-he"
 echo "main ${MAIN_SHA:0:8} vs branch $(git rev-parse --short HEAD) (+ working tree); catalogue latest = ${LATEST}"
