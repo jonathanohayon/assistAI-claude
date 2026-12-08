@@ -9,6 +9,8 @@
 // known failures must still carry one (a known failure that stops leaking is
 // red until it is moved to "fixed"). A source scan fails on a route file that
 // sends exception text and is not in the inventory (a 17th path).
+// PROBE FIRST (W2): before every absence verdict the same capture is rebuilt
+// with a planted word and must be caught, so a blind sensor goes red.
 //
 // No database, no network: the test re-runs itself under a test tsconfig that
 // maps "@/auth" to scripts/tests/helpers/auth-session-stub.ts, "@/lib/db" to
@@ -234,6 +236,39 @@ async function child() {
     const loc = res.headers.get("location") ?? "";
     const body = await res.text();
     return { label, status: res.status, bytes: `${loc}\n${body}` };
+  };
+
+  // ── PROBE FIRST (W2 e) ────────────────────────────────────────────────
+  // An absence check proves nothing unless its sensor sees a presence. Before
+  // every "no listed word on the wire" verdict, the SAME capture (a Response
+  // of the same shape: status, content type, redirect Location, JSON / NDJSON
+  // body) is rebuilt with a known word planted, captured by `capture`, and
+  // must be caught by the word list. One planted word per form the wire takes.
+  const PLANTED = { text: "GOOGLE_CLIENT_SECRET missing", label: "env var" } as const;
+  let probes = 0;
+  const probeCapture = async (c: Capture) => {
+    const nl = c.bytes.indexOf("\n");
+    const loc = c.bytes.slice(0, nl);
+    const body = c.bytes.slice(nl + 1);
+    const headers = new Headers();
+    let plantedBody = body;
+    if (loc) {
+      // A redirect: the word rides in the Location (percent-encoded, as a route would build it).
+      const u = new URL(loc, "http://localhost:3000");
+      u.searchParams.set("msg", PLANTED.text);
+      headers.set("location", u.toString());
+    } else if (/^\s*[[{]/.test(body) && body.includes("\n{")) {
+      plantedBody = `${body.trimEnd()}\n${JSON.stringify({ type: "error", message: PLANTED.text })}\n`; // NDJSON: one more line
+    } else if (/^\s*\{/.test(body)) {
+      const parsed = JSON.parse(body) as Record<string, unknown>;
+      plantedBody = JSON.stringify({ ...parsed, detail: PLANTED.text }); // a JSON body: one more field
+    } else {
+      plantedBody = `${body}${PLANTED.text}`;
+    }
+    const planted = await capture(`${c.label} (probe)`, new Response(plantedBody, { status: c.status, headers }));
+    const caught = wireWords(planted.bytes) as string[];
+    assert.ok(caught.includes(PLANTED.label), `probe: the sensor misses a planted word on "${c.label}" (got ${caught.join(", ") || "nothing"})`);
+    probes++;
   };
 
   // ── The 19 paths ──────────────────────────────────────────────────────
@@ -620,6 +655,19 @@ async function child() {
     console.log(`ok   source scan: ${scan.files.length} route files, ${flagged.size} flagged, all in the inventory; no 17th path`);
   }
 
+  // PROBE FIRST for the stored-event paths (#16-#19, W2 c): through the REAL
+  // events route, a planted word on a row the tenant reads unchanged (an
+  // info-level call_started) IS on the tenant's wire and IS caught.
+  {
+    const { GET } = await import("../../app/api/dashboard/events/route");
+    const stored = [{ id: "p1", level: "info", source: "agent", event: "call_started", message: `Appel démarré ${PLANTED.text}`, metadata: {}, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }];
+    as(TENANT);
+    installFakeDb((op) => (op.kind === "select" && op.table === "events" ? stored.map((r) => ({ ...r })) : undefined));
+    const c = await capture("events GET (tenant, probe)", await GET(req("/api/dashboard/events")));
+    assert.ok((wireWords(c.bytes) as string[]).includes(PLANTED.label), `probe: the events read carries a planted word to the sensor: ${c.bytes.slice(0, 200)}`);
+    probes++;
+  }
+
   const results: string[] = [];
   let failures = 0;
   for (const entry of WIRE_INVENTORY) {
@@ -642,6 +690,7 @@ async function child() {
         const out = await RUN[entry.n]();
         assert.ok(out.captures.length > 0, `#${entry.n}: nothing captured`);
         for (const c of out.captures) {
+          await probeCapture(c);
           const w = wireWords(c.bytes) as string[];
           words.push(...w.map((x) => `${c.label}: ${x}`));
         }
@@ -683,6 +732,7 @@ async function child() {
     assert.equal(ten.status, 403, "catalog: tenant → 403");
     const tenBytes = await ten.text();
     assert.equal(tenBytes, '{"error":"forbidden"}', "catalog: the tenant gets no supplier / model word");
+    await probeCapture({ label: "catalog (tenant)", status: ten.status, bytes: `\n${tenBytes}` });
     assert.deepEqual(wireWords(tenBytes), []);
     assert.equal(openaiCalls, 0, "catalog: nothing fetched for a refused caller");
     as(ADMIN);
@@ -775,6 +825,7 @@ async function child() {
         assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${label}: ours → the fixed sentence`);
         assert.deepEqual(body.events[0].metadata, {});
       }
+      await probeCapture(c);
       assert.deepEqual(wireWords(c.bytes), [], `${label}: no listed word on the tenant's wire`);
       results.push(`ok   W2 c: tenant_sync_errors (${label}) → outcome ${outcome}, tenant ${theirs ? "sees { outcome }" : "sees the fixed sentence"}`);
     }
@@ -784,7 +835,8 @@ async function child() {
   assert.equal(failures, 0, `${failures} wire path(s) failed`);
   const counts = { fixed: WIRE_INVENTORY.filter((e) => e.status === "fixed").length, known: WIRE_INVENTORY.filter((e) => e.status === "known_failure").length };
   assert.equal(WIRE_INVENTORY.length, 19, "the inventory lists 19 paths");
-  console.log(`wire-words: ${counts.fixed} fixed, ${counts.known} known failures, ${blocked.length} blocked outbound request(s)`);
+  assert.ok(probes >= 25, `only ${probes} probes ran`);
+  console.log(`wire-words: ${counts.fixed} fixed, ${counts.known} known failures, ${probes} probes caught their planted word, ${blocked.length} blocked outbound request(s)`);
   // Every upstream went through the in-memory fakes: no socket was ever asked for.
   assert.deepEqual(blocked.filter((b) => !b.startsWith("fetch:")), [], "no http(s) socket opened outside the fakes");
 }

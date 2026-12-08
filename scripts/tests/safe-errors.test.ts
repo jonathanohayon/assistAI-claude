@@ -75,6 +75,8 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
     assert.deepEqual(ns, APPROVED[l], `${l}: verbatim the approved copy`);
     // No sentence names a supplier, an env var, SQL…: the wire word list, minus
     // "google" in the ONE sentence about connecting Google (the product the tenant connects).
+    // Probe first (W2 e): the same check on a sentence carrying a planted word is caught.
+    assert.ok(wireWords(`${Object.values(ns)[0]} GOOGLE_CLIENT_SECRET`).includes("env var"), `${l}: probe: the word list sees a planted word in a sentence`);
     for (const [k, v] of Object.entries(ns)) {
       const words = wireWords(v).filter((w: string) => !(k === "google_connect_failed" && w === "google"));
       assert.deepEqual(words, [], `${l}.${k}: no internal word`);
@@ -221,6 +223,8 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
     for (const w of ["OpenAI", "TWILIO_AUTH_TOKEN", "sk-proj-planted", "extra", "error_detail"]) assert.ok(!bytes.includes(w), `${event}: planted "${w}" is gone (${bytes})`);
     // Today's wording of google_oauth_denied names "Google OAuth" (wording pass later, VP): only those two words are tolerated there.
     const tolerated = event === "google_oauth_denied" ? ["google", "OAuth"] : [];
+    // Probe first (W2 e): the planted row itself, serialized the same way, IS caught.
+    assert.ok(wireWords(JSON.stringify(planted)).filter((w: string) => !tolerated.includes(w)).length > 0, `${event}: probe: the planted row is seen by the word list`);
     assert.deepEqual(wireWords(bytes).filter((w: string) => !tolerated.includes(w)), [], `${event}: no listed word`);
     // A planted value where a listed field lives is replaced by "other" (codes) or dropped (numbers / ids).
     for (const [k, val] of Object.entries(pv.metadata as Record<string, unknown>)) assert.ok(val === "other" || typeof val !== "string" || !val.includes("Open"), `${event}.${k}`);
