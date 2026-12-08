@@ -1230,7 +1230,7 @@
       },
       "engineSelect": {
         "auto": "As the account (recommended)",
-        "autoMeans": "The account currently uses {engine}.",
+        "autoMeans": "The account currently uses <engine>{name}</engine>.",
         "chooseLanguage": "Choose a language for this engine."
       }
     },

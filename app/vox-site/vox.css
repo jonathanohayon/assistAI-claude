@@ -3902,6 +3902,10 @@
   .vx-acct-listen > span:not([data-shown]) {
     visibility: hidden;
   }
+  /* M3: an engine's « label version » never breaks inside itself. */
+  .vx-acct-engine-name {
+    white-space: nowrap;
+  }
   .vx-acct-voice__titlehint {
     display: block;
     margin-top: var(--vx-space-1);

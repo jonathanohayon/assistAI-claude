@@ -51,7 +51,8 @@ export function EngineSelect({ engineChoice, value, onChange, disabled }: Engine
         </span>
         {auto && value === "auto" ? (
           <p className="vx-note" data-engine-auto-means>
-            {t("account.engineSelect.autoMeans", { engine: optionText(auto) })}
+            {/* The engine's name never breaks inside itself (the line still wraps around it). Native <option> text can't carry markup (and doesn't wrap). */}
+            {t.rich("account.engineSelect.autoMeans", { name: optionText(auto), engine: (chunks) => <span className="vx-acct-engine-name">{chunks}</span> })}
           </p>
         ) : null}
       </div>

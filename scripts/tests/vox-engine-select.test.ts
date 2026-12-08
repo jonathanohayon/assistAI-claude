@@ -35,7 +35,7 @@ import { PATTERN as INTERNAL_WORDS } from "../tenant-bundle-match.mjs";
 const ROOT = path.resolve(__dirname, "..", "..");
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const wrap = (locale: VoxLocale, node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node));
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/[ \t\n\r]+/g, " ");
+const text = (html: string) => html.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/[ \t\n\r]+/g, " ");
 const select = (locale: VoxLocale, choice: EngineChoice, value = "auto") => wrap(locale, h(EngineSelect, { engineChoice: choice, value, onChange() {} }));
 
 let passed = 0;
@@ -69,6 +69,12 @@ test("the options: « Comme le compte (recommandé) » FIRST, then one per optio
   }
   const unknown: EngineChoice = { ...MOCK_ENGINE_CHOICE, options: [{ ...MOCK_ENGINE_CHOICE.options[0], known: false, label: "model-raw-id-7" }] };
   assert.ok(select("fr", unknown).includes(">model-raw-id-7</option>"), "known:false → the label as is");
+});
+
+test("the engine's name in the hint never breaks inside itself (a nowrap span, the vox class)", () => {
+  const html = select("fr", MOCK_ENGINE_CHOICE, "auto");
+  assert.match(html, /Le compte utilise actuellement <span class="vx-acct-engine-name">OpenAI gpt-realtime-2 \(2026-11\)<\/span>\./);
+  assert.match(readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8"), /\.vx-acct-engine-name \{\s*white-space: nowrap;\s*\}/);
 });
 
 test("the hint ONLY while « Comme le compte » is selected; none with another option", () => {
