@@ -206,17 +206,37 @@ async function main() {
   const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
   const fx = { ...DRY_INBOUND_EFFECTS, alertAdmins: async () => true, urlCheck: { resolver: async () => [{ address: "93.184.216.34", family: 4 as const }] } };
   /**
-   * A payload's signed tokens carry `iat` (seconds): two builds a second apart
-   * differ there only. Each JWT → its header + claims without iat / exp (the
-   * signature dropped), so a byte comparison is about the config, not the clock.
+   * THE one normalizer of every payload this suite compares: a payload's
+   * signed tokens carry `iat` (seconds), so two builds a second apart differ
+   * there only. Any token-shaped string (base64url JSON "eyJ…" + one or two
+   * more dot-separated parts: a JWT header.claims.signature, or the connector
+   * route token claims.signature, lib/connectors/route-token.ts) → its decoded
+   * JSON parts (header + claims) without iat / exp, the signature dropped.
+   * Everything else is compared byte for byte.
    */
   const stableJwts = (t: string) =>
-    t.replace(/eyJ[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+/g, (_m, body: string) => {
-      const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Record<string, unknown>;
-      delete claims.iat;
-      delete claims.exp;
-      return `jwt:${JSON.stringify(claims).replace(/"/g, "'")}`;
+    t.replace(/eyJ[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){1,2}/g, (token) => {
+      const parts = token.split(".");
+      const decoded = parts.slice(0, -1).map((part) => {
+        const o = JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<string, unknown>;
+        delete o.iat;
+        delete o.exp;
+        return o;
+      });
+      return `token:${JSON.stringify(decoded).replace(/"/g, "'")}`;
     });
+  // The normalizer's own proof: two route tokens a second apart → equal; other claims → different.
+  {
+    const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const a = `{"connectorRoute":"${enc({ v: 1, accountId: "a", iat: 1796630402 })}.sigA"}`;
+    const b = `{"connectorRoute":"${enc({ v: 1, accountId: "a", iat: 1796630403 })}.sigB"}`;
+    const c = `{"connectorRoute":"${enc({ v: 1, accountId: "b", iat: 1796630402 })}.sigA"}`;
+    assert.equal(stableJwts(a), stableJwts(b), "a route token differing only in iat / signature → equal");
+    assert.notEqual(stableJwts(a), stableJwts(c), "another account in the claims → different");
+    const jwt = (iat: number) => `${enc({ alg: "HS256", typ: "JWT" })}.${enc({ sub: "x", iat, exp: iat + 60 })}.sig${iat}`;
+    assert.equal(stableJwts(`"${jwt(1)}"`), stableJwts(`"${jwt(2)}"`), "a 3-part JWT differing only in iat / exp / signature → equal");
+    assert.ok(JSON.parse(stableJwts(a)), "still valid JSON");
+  }
   const payloadText = async (p: string) => {
     const res = await buildInboundConfig(new URLSearchParams({ phone: p }), fx);
     assert.equal(res.status, 200);
