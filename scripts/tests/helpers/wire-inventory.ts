@@ -1,6 +1,6 @@
 // The wire inventory (W1): every tenant-reachable path that sent exception /
-// upstream text, as found on web main a46687d (wire step 1 inventory), with
-// its status. scripts/tests/wire-words.test.ts drives each one through its
+// upstream text, as found on web main a46687d (wire step 1 inventory: #1-#16;
+// #17-#19 added by W1 point 3), with its status. scripts/tests/wire-words.test.ts drives each one through its
 // error path and checks the bytes on the wire against scripts/wire-words.mjs.
 //
 //   fixed          → its wire bytes must carry NO listed word (green).
@@ -52,4 +52,8 @@ export const WIRE_INVENTORY: WireEntry[] = [
   { n: 14, status: "fixed", where: "app/api/onboarding/profile/route.ts:72-74", files: ["app/api/onboarding/profile/route.ts"] },
   { n: 15, status: "fixed", where: "app/api/onboarding/google/callback/route.ts:121-131", files: ["app/api/onboarding/google/callback/route.ts"] },
   { n: 16, status: "fixed", where: "app/api/dashboard/events/route.ts:21-106 → app/[locale]/dashboard/logs/logs-view.tsx (stored events)", files: ["app/api/dashboard/events/route.ts"] },
+  // W1 point 3: warn events the tenant read RAW in the console (stored, then served by #16's route).
+  { n: 17, status: "fixed", where: "loyalty_sync_failed: app/api/cron/sync-tenants/route.ts:129-137 (reason = exception / Google text) → console", files: [] },
+  { n: 18, status: "fixed", where: "greeting_prerender_failed: worker agent.ts:1612 (e.message) → console", files: [] },
+  { n: 19, status: "fixed", where: "call_transfer (failure, warn): worker agent.ts:1443-1448 (`Call transfer failed: ${r.error}`, metadata.error) → console", files: [] },
 ];

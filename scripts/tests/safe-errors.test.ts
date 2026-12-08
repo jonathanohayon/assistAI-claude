@@ -177,6 +177,75 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
   console.log("ok: 3. console: tenant sees the fixed sentence on error events, admin the raw text");
 }
 
+// ── 3b. "theirs" events: allow-list per event (tenant only) ─────────────
+{
+  const U = "11111111-1111-4111-8111-111111111111";
+  const C = "33333333-3333-4333-8333-333333333333";
+  const PLANT = "OpenAI TWILIO_AUTH_TOKEN sk-proj-planted";
+  type R = { id: string; level: string; event: string; message: string; metadata: Record<string, unknown>; userId: string };
+  const view = (r: R) => eventsForViewer([r], false, { internalErrorMessage: CONSOLE_INTERNAL_FR })[0];
+  const admin = (r: R) => eventsForViewer([r], true)[0];
+  // [event, level, clean metadata, the allow-listed result, today's message for the clean row]
+  const CASES: Array<[string, string, Record<string, unknown>, Record<string, unknown>, string]> = [
+    ["agent_webhook_unsafe", "error", { via: "tenant_setting", code: "not_https" }, { code: "not_https" }, `Cerveau externe ignoré pour ${U} : adresse refusée (not_https)`],
+    ["client_agent_no_secret", "error", { connectorId: C }, { connectorId: C }, `Agent du client ignoré pour ${U} : connecteur sans secret`],
+    ["client_agent_no_secret", "error", {}, {}, `Agent du client ignoré pour ${U} : activé sans secret`],
+    ["client_agent_unsafe", "error", { code: "blocked_address" }, { code: "blocked_address" }, `Agent du client ignoré pour ${U} : adresse refusée (blocked_address)`],
+    ["client_agent_unsafe_url", "error", { reason: "internal_hostname", origin: { calledNumber: "+972500000000" }, callId: "c1" }, { reason: "internal_hostname" }, "Client agent URL refused (internal_hostname); no request sent"],
+    ["agent_webhook_unsafe_url", "error", { reason: "dns_failure", callId: "c1" }, { reason: "dns_failure" }, "Agent webhook URL refused (dns_failure); no request sent"],
+    ["google_oauth_denied", "warn", { error: "access_denied" }, { error: "access_denied" }, "Google OAuth refusé : access_denied"],
+    [
+      "manual_sync_failed",
+      "warn",
+      { ok: false, reason: "calendar_fetch_failed", scanned: 0, inserted: 0, updated: 0, skipped: 0, errors: ["events.list: Google API error"], triggeredBy: U },
+      { reason: "calendar_fetch_failed", scanned: 0, inserted: 0, updated: 0, skipped: 0, ok: false },
+      `Sync manuel ${U} échoué : calendar_fetch_failed`,
+    ],
+    ["webhook_agent_turn_failed", "warn", { turnId: "t-1", failure: "http", status: 502 }, { failure: "http", status: 502, elapsedMs: 2300 }, "Agent client injoignable ou hors contrat (http, 2300ms)"],
+  ];
+  for (const [event, level, clean, listed, todayMsg] of CASES) {
+    const base: R = { id: "x", level, event, message: event === "webhook_agent_turn_failed" ? "Agent client injoignable ou hors contrat (http, 2300ms)" : todayMsg, metadata: clean, userId: U };
+    // Clean row: today's text, the listed fields byte-equal, nothing else.
+    const v = view(base);
+    assert.equal(v.message, todayMsg, `${event}: today's message kept`);
+    assert.equal(JSON.stringify(v.metadata), JSON.stringify(listed), `${event}: exactly the allow-listed fields, byte-equal`);
+    // Planted: in a NON-listed field, in the stored message (the free-text slot), and in every listed slot.
+    const planted: R = {
+      ...base,
+      message: `${base.message} ${PLANT}`,
+      metadata: { ...clean, extra: PLANT, error_detail: PLANT, ...Object.fromEntries(Object.keys(listed).map((k) => [k, PLANT])) },
+    };
+    const pv = view(planted);
+    const bytes = JSON.stringify(pv);
+    for (const w of ["OpenAI", "TWILIO_AUTH_TOKEN", "sk-proj-planted", "extra", "error_detail"]) assert.ok(!bytes.includes(w), `${event}: planted "${w}" is gone (${bytes})`);
+    // Today's wording of google_oauth_denied names "Google OAuth" (wording pass later, VP): only those two words are tolerated there.
+    const tolerated = event === "google_oauth_denied" ? ["google", "OAuth"] : [];
+    assert.deepEqual(wireWords(bytes).filter((w: string) => !tolerated.includes(w)), [], `${event}: no listed word`);
+    // A planted value where a listed field lives is replaced by "other" (codes) or dropped (numbers / ids).
+    for (const [k, val] of Object.entries(pv.metadata as Record<string, unknown>)) assert.ok(val === "other" || typeof val !== "string" || !val.includes("Open"), `${event}.${k}`);
+    // The admin keeps the raw row.
+    assert.deepEqual(admin(planted), planted, `${event}: the admin keeps the raw row`);
+  }
+  // google_oauth_denied: an unknown `error` → "other" (and the message too).
+  const g = view({ id: "g", level: "warn", event: "google_oauth_denied", message: "Google OAuth refusé : <script>", metadata: { error: "admin_policy_enforced: see https://x" }, userId: U });
+  assert.deepEqual(g.metadata, { error: "other" });
+  assert.equal(g.message, "Google OAuth refusé : other");
+  // agent_webhook_unsafe via=env_override → "ours": the fixed sentence, empty metadata.
+  const env = view({ id: "e", level: "error", event: "agent_webhook_unsafe", message: "Cerveau externe ignoré : adresse refusée (not_https)", metadata: { via: "env_override", code: "not_https" }, userId: U });
+  assert.equal(env.message, CONSOLE_INTERNAL_FR);
+  assert.deepEqual(env.metadata, {});
+  // The new "ours" warn events (W1 point 3, (2)): the fixed sentence, empty metadata.
+  for (const [event, extra] of [["loyalty_sync_failed", {}], ["greeting_prerender_failed", {}], ["call_transfer", { ok: false, error: PLANT }]] as const) {
+    const o = view({ id: "o", level: "warn", event, message: `failed: ${PLANT}`, metadata: { ...extra, reason: PLANT }, userId: U });
+    assert.equal(o.message, CONSOLE_INTERNAL_FR, `${event}: fixed sentence`);
+    assert.deepEqual(o.metadata, {}, `${event}: no metadata`);
+  }
+  // A successful transfer (info) stays as it is.
+  const ok = view({ id: "k", level: "info", event: "call_transfer", message: "Call transferred to the business", metadata: { ok: true, reason: "asked" }, userId: U });
+  assert.equal(ok.message, "Call transferred to the business");
+  console.log("ok: 3b. theirs events: allow-list per event, planted words gone, listed fields byte-equal; new ours events");
+}
+
 // ── 4. Server helper ────────────────────────────────────────────────────
 {
   const raw =

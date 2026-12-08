@@ -1,6 +1,6 @@
 // Wire-test harness (W1, "safe errors on the wire"). Reusable.
 //
-// For EVERY path of the wire inventory (scripts/tests/helpers/wire-inventory.ts)
+// For EVERY path of the wire inventory (19) (scripts/tests/helpers/wire-inventory.ts)
 // it forces the error path through the REAL route handler (missing Twilio /
 // LiveKit / HYP / OpenAI env, a Google API error, a drizzle query error, a
 // stored event carrying an upstream text), captures the BYTES on the wire
@@ -226,7 +226,7 @@ async function child() {
     return { label, status: res.status, bytes: `${loc}\n${body}` };
   };
 
-  // ── The 16 paths ──────────────────────────────────────────────────────
+  // ── The 19 paths ──────────────────────────────────────────────────────
   const RUN: Record<number, () => Promise<Outcome>> = {
     // #1 website scan: NDJSON; no OpenAI key → each agent's error, then the crawl's fake site.
     1: async () => {
@@ -491,7 +491,30 @@ async function child() {
       assert.match(ab, /safe_error_detail/, "admin: the detail event is listed");
       return { captures: [tc], forced: ["tenant read of stored error events"] };
     },
+    // #17-#19: warn events stored with upstream / exception text, read by the tenant.
+    17: () => storedOurs({ id: "l1", level: "warn", source: "sync", event: "loyalty_sync_failed", message: "Loyalty sync x: Google Sheets API error: The caller does not have permission (GOOGLE_CLIENT_SECRET)", metadata: { ok: false, reason: "Google Sheets API error: TWILIO_AUTH_TOKEN" } }),
+    18: () => storedOurs({ id: "g1", level: "warn", source: "agent", event: "greeting_prerender_failed", message: "Lecture opener pré-généré échouée : OpenAI TTS 500 at /app/lib/tts.ts:12", metadata: {} }),
+    19: () => storedOurs({ id: "t1", level: "warn", source: "agent", event: "call_transfer", message: "Call transfer failed: LiveKit SIP REFER 503 (LIVEKIT_OUTBOUND_TRUNK_SID)", metadata: { ok: false, reason: "caller asked", error: "LiveKit SIP REFER 503 twilio" } }),
   };
+
+  /** One stored "ours" event read through the real events route: tenant → the fixed sentence, admin → raw. */
+  async function storedOurs(row: { id: string; level: string; source: string; event: string; message: string; metadata: Record<string, unknown> }): Promise<Outcome> {
+    const { GET } = await import("../../app/api/dashboard/events/route");
+    const stored = [{ ...row, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }];
+    const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? stored.map((r) => ({ ...r })) : undefined);
+    as(TENANT);
+    useDb(answer);
+    const c = await capture(`events GET (tenant, ${row.event})`, await GET(req("/api/dashboard/events")));
+    const body = JSON.parse(c.bytes.slice(c.bytes.indexOf("\n") + 1)) as { events: Array<{ id: string; message: string; metadata: unknown }> };
+    assert.equal(body.events.length, 1);
+    assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${row.event}: the fixed sentence`);
+    assert.deepEqual(body.events[0].metadata, {}, `${row.event}: no metadata`);
+    as(ADMIN);
+    useDb(answer);
+    const admin = await (await GET(req(`/api/dashboard/events?asUserId=${TENANT}`))).text();
+    assert.ok(admin.includes(JSON.stringify(row.message).slice(1, 30)), `${row.event}: the admin keeps the raw text`);
+    return { captures: [c], forced: [`stored ${row.event} with upstream text`] };
+  }
 
   // Paths whose error branch no real failure reaches (the route's catch is
   // dead code today): pinned by their source instead. Still a known failure:
@@ -617,7 +640,7 @@ async function child() {
   for (const r of results) console.log(r);
   assert.equal(failures, 0, `${failures} wire path(s) failed`);
   const counts = { fixed: WIRE_INVENTORY.filter((e) => e.status === "fixed").length, known: WIRE_INVENTORY.filter((e) => e.status === "known_failure").length };
-  assert.equal(WIRE_INVENTORY.length, 16, "the inventory lists 16 paths");
+  assert.equal(WIRE_INVENTORY.length, 19, "the inventory lists 19 paths");
   console.log(`wire-words: ${counts.fixed} fixed, ${counts.known} known failures, ${blocked.length} blocked outbound request(s)`);
   // Every upstream went through the in-memory fakes: no socket was ever asked for.
   assert.deepEqual(blocked.filter((b) => !b.startsWith("fetch:")), [], "no http(s) socket opened outside the fakes");

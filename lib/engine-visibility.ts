@@ -4,6 +4,7 @@
 // before sending: a UI-only gate would still leak it in the JSON.
 // Unit-tested in scripts/tests/engine-visibility.test.ts.
 
+import { theirsView } from "@/lib/console-theirs-events";
 import { CONSOLE_INTERNAL_FR } from "@/lib/safe-error-codes";
 
 /** Events whose name or message reveals the engine or supplier. */
@@ -55,22 +56,30 @@ export const TENANT_UNAVAILABLE_EVENT = "assistant_unavailable";
 export const TENANT_UNAVAILABLE_MESSAGE_FR = "L'assistant vocal a été momentanément indisponible.";
 
 /**
- * Developer console, tenant view (W1): an "error event" shows ONE fixed
- * sentence instead of its stored message, and no metadata (the stored text
- * and metadata may carry supplier text, env names, SQL). An error event is:
- *   - any row with level "error", or
- *   - a warn row in CONSOLE_RAW_DETAIL_WARN_EVENTS (warn events whose message
- *     or metadata carries an upstream / exception text).
- * The admin viewer (also of a tenant, ?asUserId) keeps the raw row.
+ * Developer console, tenant view (W1). Three kinds of rows:
+ *   - "theirs" (lib/console-theirs-events.ts THEIRS_EVENTS): a fact about the
+ *     customer's own setup. The tenant sees an ALLOW-LIST of validated fields
+ *     and a message rebuilt from them (theirsView). agent_webhook_unsafe with
+ *     via=env_override is "ours" (our env var).
+ *   - "ours" error events: any OTHER row with level "error", plus the warn
+ *     events below (their message / metadata carry upstream or exception
+ *     text) and a failed call transfer (call_transfer at warn). The tenant
+ *     sees ONE fixed sentence and no metadata.
+ *   - everything else: unchanged (engine fields stripped).
+ * The admin viewer (also of a tenant, ?asUserId) keeps every raw row.
  */
 export const CONSOLE_RAW_DETAIL_WARN_EVENTS = new Set([
   "welcome_email_failed", // res.error (the e-mail supplier's text)
-  "manual_sync_failed", // metadata.errors[] (Google text)
   "tenant_sync_errors", // errors[0] in the message (Google text)
-  "google_oauth_denied", // Google's `error` parameter
+  "loyalty_sync_failed", // reason = an exception / Google text (cron sync-tenants)
+  "greeting_prerender_failed", // the worker's e.message (agent.ts:1612)
 ]);
+/** The worker's transfer event (agent.ts:1443): a failure is level warn, `Call transfer failed: ${r.error}`. */
+export const CALL_TRANSFER_EVENT = "call_transfer";
 
-export function isConsoleErrorEvent(r: { level?: unknown; event: string }): boolean {
+export function isConsoleErrorEvent(r: { level?: unknown; event: string; metadata?: unknown; message?: string; userId?: unknown }): boolean {
+  if (theirsView({ event: r.event, metadata: r.metadata, message: r.message, userId: r.userId })) return false;
+  if (r.event === CALL_TRANSFER_EVENT) return r.level === "warn" || r.level === "error";
   return r.level === "error" || CONSOLE_RAW_DETAIL_WARN_EVENTS.has(r.event);
 }
 
@@ -117,6 +126,11 @@ export function eventsForViewer<E extends { event: string; metadata: unknown; me
       continue;
     }
     if (isAdminOnlyEvent(r.event)) continue;
+    const theirs = theirsView(r as { event: string; metadata: unknown; message?: string; userId?: unknown });
+    if (theirs) {
+      out.push({ ...r, message: theirs.message, metadata: theirs.metadata });
+      continue;
+    }
     if (isConsoleErrorEvent(r)) {
       out.push({ ...r, message: opts.internalErrorMessage || TENANT_CONSOLE_INTERNAL_FR, metadata: {} });
       continue;
