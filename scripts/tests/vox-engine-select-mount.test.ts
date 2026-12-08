@@ -24,6 +24,7 @@ import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-
 import { renderAgentPage } from "../../app/vox-site/[locale]/compte/render";
 import { voxMessages } from "../../components/vox/i18n";
 import type { VoxLocale } from "../../components/vox/locales";
+import { Panel, PanelRow } from "../../components/vox/Panel";
 import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { changeLanguage } from "../../components/vox/voice-style-draft";
@@ -209,6 +210,40 @@ async function main() {
     assert.ok(!html.includes("data-vx-engine-select"));
     const withRow = wrap("fr", h(VoiceStyleBlock, { connectorId: connector.id, target: { viewer: "tenant" }, view: on, voiceChoice: null, samples: {}, write: true, engineChoiceOn: true }));
     assert.ok(withRow.includes("data-vx-engine-select"));
+  });
+
+  await test("the kit's PanelRow data-* pass-through changes NO other row's markup (byte-identical without data-*)", async () => {
+    // origin/main's PanelRow, verbatim (components/vox/Panel.tsx before the pass-through): the reference.
+    function MainPanelRow({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+      return h("div", { className: "vx-panel__row" }, h("dt", null, label, hint ? h("small", null, hint) : null), h("dd", null, children));
+    }
+    // A representative set of the shapes every vox panel passes (AgentEditor, AccountSettings, AgentWizard,
+    // billing, help, « Voix et style », MicTest): a string / a <label> / a fragment label, with and without a
+    // hint (string or element), text / element / several children.
+    const shapes: { label: ReactNode; hint?: ReactNode; children: ReactNode }[] = [
+      { label: "Nom", children: "agent-commandes" },
+      { label: h("label", { htmlFor: "x-name" }, "Nom"), children: h("input", { id: "x-name", defaultValue: "a" }) },
+      { label: "Moteur vocal", hint: "réglage du compte", children: h("span", { className: "vx-editor__value" }, "moteur vocal temps réel") },
+      { label: h("span", { id: "v-label" }, "Voix"), hint: h("span", null, "« Écouter »"), children: [h("p", { key: 1 }, "a"), h("div", { key: 2 }, "b")] },
+      { label: h("span", null, "Chaleur", h("span", { className: "vx-acct-voice__intest" }, " en test")), hint: undefined, children: null },
+      { label: "Dernier appel", hint: "", children: "Aucun appel" },
+    ];
+    for (const sh of shapes) {
+      const mine = renderToStaticMarkup(h(PanelRow, sh));
+      const main = renderToStaticMarkup(h(MainPanelRow, sh));
+      assert.equal(mine, main, `byte-identical: ${main.slice(0, 60)}`);
+    }
+    // The real panels: every row's root is exactly today's <div class="vx-panel__row">, but the engine row's (switch on).
+    for (const switchOn of [false, true]) {
+      const html = wrap("fr", await renderAgentPage("fr", connector.id, deps(switchOn, fullView(switchOn))));
+      const roots = [...html.matchAll(/<div class="vx-panel__row"[^>]*>/g)].map((m) => m[0]);
+      assert.ok(roots.length >= 8, `rows found (${roots.length})`);
+      const other = roots.filter((r) => r !== '<div class="vx-panel__row">');
+      assert.deepEqual(other, switchOn ? ['<div class="vx-panel__row" data-vx-engine-select="true">'] : [], `switch ${switchOn ? "on" : "off"}: only the engine row differs`);
+    }
+    // And a Panel with rows renders as before.
+    const panel = (Row: typeof PanelRow | typeof MainPanelRow) => renderToStaticMarkup(h(Panel, { title: "Réglages" }, h(Row, { label: "A", hint: "h", children: "1" }), h(Row, { label: "B", children: "2" })));
+    assert.equal(panel(PanelRow).replace(/_R_[^"]*_/g, "ID"), panel(MainPanelRow).replace(/_R_[^"]*_/g, "ID"));
   });
 
   console.log(`vox-engine-select-mount: ${passed} passed`);
