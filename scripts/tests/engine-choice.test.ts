@@ -21,7 +21,10 @@ import { DEFAULT_GROK_VOICE_MODEL } from "tamara-voice/catalogue";
 import { REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
 import { engineOptionEdit, readVoiceSaveBody, type VoiceSaveBody } from "../../lib/voice/connector-voice-save";
 import { engineTagFor, toBrowserView, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
-import { groupKeyFor, offeredEnginePairs, optionKeyFor, servedDisplay, setUnknownModelSink } from "../../lib/voice/engine-choice";
+import { adminEnginePairs, editModels, groupKeyFor, isOfferedPair, offeredEnginePairs, optionKeyFor, servedDisplay, setUnknownModelSink } from "../../lib/voice/engine-choice";
+import { agentChoiceDecision, precedenceHooks, setPrecedenceFailureSink } from "../../lib/voice/agent-choice-precedence";
+import { testMarkerProfile, testVoiceEdit, type TestEditDeps } from "../../lib/live-test/voice-test-profile";
+import type { Voice } from "../../lib/voice/contract";
 import { voxEngineChoiceEnabled } from "../../lib/voice/engine-choice-switch";
 import type { FallbackRecord, FallbackStore } from "../../lib/voice/fallback-event";
 import { recordUnknownModel, resetUnknownModelMemo, UNKNOWN_MODEL_EVENT } from "../../lib/voice/unknown-model-event";
@@ -236,6 +239,86 @@ async function main() {
   const outside = html.replace("<p>after</p>", "<p>via xAI</p>");
   assert.deepEqual(words(hits(outsideEngineSelect(outside, { component: ENGINE_DISPLAY_COMPONENT }))), ["xai"], "a word OUTSIDE the select is caught");
   console.log("ok: 8. the allow-list: component AND field path; everything else still gives words");
+
+  // ── 9. Decision 5: agent choice > product override (behind the switch) ──
+  {
+    const decision = { apply: true, engine: "gemini" as const, servedModel: "gpt-realtime-2" };
+    const explicit = { engine: "openai" } as unknown as Voice;
+    const auto = { engine: "auto" } as unknown as Voice;
+    const ON = { VOX_ENGINE_CHOICE: "on" };
+    assert.equal(agentChoiceDecision(decision, explicit, "u1", {}), decision, "switch unset: the SAME decision object (no code path)");
+    assert.equal(agentChoiceDecision(decision, auto, "u1", ON), decision, "on, an agent on auto: unchanged");
+    assert.equal(agentChoiceDecision(decision, null, "u1", ON), decision, "on, the account's voice: unchanged");
+    assert.deepEqual(agentChoiceDecision(decision, explicit, "u1", ON), { ...decision, apply: false }, "on, an explicit agent: the override yields");
+    const noApply = { ...decision, apply: false };
+    assert.equal(agentChoiceDecision(noApply, explicit, "u1", ON), noApply, "no override applying: unchanged");
+    const failures: string[] = [];
+    const restoreSink = setPrecedenceFailureSink((u) => failures.push(u));
+    const real = precedenceHooks.explicitChoice;
+    precedenceHooks.explicitChoice = () => {
+      throw new Error("mock precedence failure");
+    };
+    try {
+      assert.equal(agentChoiceDecision(decision, explicit, "u1", ON), decision, "a throw → today's decision");
+      assert.equal(agentChoiceDecision(decision, explicit, "u1", {}), decision, "switch off: the hook is never reached");
+      assert.deepEqual(failures, ["u1"], "one failure reported (the sink dedups per account per day)");
+    } finally {
+      precedenceHooks.explicitChoice = real;
+      restoreSink();
+    }
+  }
+  console.log("ok: 9. decision 5: off → same object; no explicit choice → unchanged; explicit → override yields; a throw → today + one report");
+
+  // ── 10. The microphone: the draft engine option, one resolution with the save ──
+  {
+    const edits: Array<{ profile: unknown; engine: string }> = [];
+    const editDeps = (view: Awaited<ReturnType<TestEditDeps["view"]>>): TestEditDeps => ({
+      view: async () => view,
+      accountVoice: async () => ({ version: 2 }),
+      opened: async () => ({}),
+      edit: async (_saved, profile, engine) => {
+        edits.push({ profile, engine });
+        return { ok: true, value: { v2: {} as never, v1: {} as never, tenantKeys: { ...(profile as Record<string, unknown>) } } };
+      },
+    });
+    const prev = process.env.VOX_ENGINE_CHOICE;
+    delete process.env.VOX_ENGINE_CHOICE;
+    const draft = { voiceId: "voice-301", language: { preferred: "fr" }, engineOption: X };
+    // Switch off: the key goes to the shared edit unchanged (which refuses an unknown key); the engine is today's.
+    await testVoiceEdit("u", "c", null, draft, editDeps(m3));
+    assert.deepEqual(edits.pop(), { profile: draft, engine: "openai" }, "off: no option resolution");
+    process.env.VOX_ENGINE_CHOICE = "on";
+    const r = await testVoiceEdit("u", "c", null, draft, editDeps(m3));
+    assert.ok(r.ok);
+    assert.deepEqual(edits.pop(), { profile: { voiceId: "voice-301", language: { preferred: "fr" }, engine: "xai", model: DEFAULT_GROK_VOICE_MODEL }, engine: "xai" }, "on: the save's keys, on xai");
+    assert.deepEqual(testMarkerProfile(r.value), { voiceId: "voice-301", language: { preferred: "fr" }, engineOption: X }, "the minted marker: the option, never engine / model");
+    const a = await testVoiceEdit("u", "c", null, { language: { preferred: "fr" }, engineOption: "auto" }, editDeps(m3));
+    assert.ok(a.ok);
+    assert.deepEqual(edits.pop(), { profile: { language: { preferred: "fr" } }, engine: "openai" }, "draft auto on an auto agent: today's");
+    assert.deepEqual(await testVoiceEdit("u", "c", null, { voiceId: "voice-301", language: { preferred: "he" }, engineOption: X }, editDeps(m3)), { ok: false, reason: "invalid_profile" }, "decision 6 in the mic");
+    assert.deepEqual(await testVoiceEdit("u", "c", null, { language: { preferred: "fr" }, engineOption: 3 }, editDeps(m3)), { ok: false, reason: "invalid_profile" });
+    assert.deepEqual(await testVoiceEdit("u", "c", null, { engineOption: "o000000000000" }, editDeps(m3)), { ok: false, reason: "not_testable" }, "a stale option key");
+    if (prev === undefined) delete process.env.VOX_ENGINE_CHOICE;
+    else process.env.VOX_ENGINE_CHOICE = prev;
+    const plainApplied = { v2: {} as never, v1: {} as never, tenantKeys: { voiceId: "voice-1" } };
+    assert.equal(testMarkerProfile(plainApplied), plainApplied.tenantKeys, "no option: today's tenant keys, same object");
+  }
+  console.log("ok: 10. the mic: draft engineOption → the save's engine + keys; the marker carries the option only");
+
+  // ── 11. Admin pairs ────────────────────────────────────────────────────
+  {
+    const admin = adminEnginePairs();
+    assert.deepEqual(admin, [
+      { engine: "openai", model: "gpt-realtime-2" },
+      { engine: "openai", model: "gpt-realtime-2.1" },
+      { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
+      { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
+    ]);
+    assert.deepEqual(admin.map(isOfferedPair), [true, false, false, true], "2.1 and gemini are admin-only");
+    assert.deepEqual(editModels("tenant").openai, ["gpt-realtime-2"]);
+    assert.deepEqual(editModels("admin").openai, ["gpt-realtime-2", "gpt-realtime-2.1"]);
+  }
+  console.log("ok: 11. admin pairs: the admin picker's, the non-offered ones admin-only; the edit's models per viewer");
 
   console.log("ALL ENGINE-CHOICE TESTS PASSED");
 }

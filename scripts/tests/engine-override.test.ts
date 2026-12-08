@@ -373,7 +373,10 @@ console.log("ok: voice follows the engine through the equivalence table");
   assert.match(steps, /return connectorVoice\s+\? servedConnectorVoice\(connectorVoice, inboundOpenaiModel\(config\), effectiveRealtimeProvider\(config\.realtimeProvider\)\)\s+: servedInboundVoice\(config, inboundOpenaiModel\(config\)\);/);
   assert.match(steps, /return config\.model \|\| "gpt-realtime-2";/);
   assert.match(steps, /return decision\.apply \? voiceOnEngine\(today, decision\) : today;/);
-  assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, engineDecision\);/);
+  // M3 decision 5 (VOX_ENGINE_CHOICE on only): the agent's explicit engine beats the override, through
+    // ONE function shared with the picker's composition (lib/voice/agent-choice-precedence.ts).
+    assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, agentChoiceDecision\(engineDecision, connectorVoice, tenant\.user\.id\)\);/);
+    assert.match(code("lib/voice/inbound-call-voice.ts"), /agentChoiceDecision\(input\.decision, input\.connectorVoice, input\.config\.userId\)/);
   assert.match(inbound, /decideInboundEngine\(tenant\.user\.id, tenant\.config, fx\.alertAdmins, fx\.engineDeps\)/, "inbound alerts through fx (dry run silent)");
   assert.match(inbound, /\{ path: "inbound", alert: fx\.alertAdmins, today: inboundToday\(tenant\.config\) \}/, "the fail-open alert goes through fx too");
   // Today's default model; the v2 style + language of a connector's stored voice (scripts/tests/voice-v2-reader.test.ts).

@@ -58,7 +58,7 @@ import {
   VOICE_TEST_WINDOW_MS,
   type VoiceTestError,
 } from "@/lib/live-test/policy";
-import { testVoiceEdit, type TestEditDeps } from "@/lib/live-test/voice-test-profile";
+import { testMarkerProfile, testVoiceEdit, type TestEditDeps } from "@/lib/live-test/voice-test-profile";
 import { AGENT_REACH_LIMIT } from "@/lib/connectors/agent-reach-policy";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
 
@@ -187,6 +187,7 @@ export async function handleVoiceTestSession(req: Request, deps: VoiceTestDeps):
     return fail("unavailable", 503);
   }
 
-  const minted = await deps.mint({ userId, email: session.email, connectorId: connector.id, profile: applied.tenantKeys });
+  // M3: the marker carries the draft engine option (never engine / model); no option → today's tenant keys.
+  const minted = await deps.mint({ userId, email: session.email, connectorId: connector.id, profile: testMarkerProfile(applied) });
   return Response.json({ ...minted, maxSeconds: VOICE_TEST_MAX_SECONDS }, { headers: { "cache-control": "no-store" } });
 }

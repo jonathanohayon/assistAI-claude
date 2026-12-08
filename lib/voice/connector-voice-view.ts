@@ -42,7 +42,7 @@ import { engineLanguagesFor, type EngineLanguages } from "@/lib/engine-languages
 import { effectiveRealtimeProvider, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
 import { catalogueIdFor, equivalentVoice } from "@/lib/voice/catalogue";
 import { effectiveEngineVoiceName, tenantVoiceChoice, voiceEngineOf } from "@/lib/voice/choice";
-import { groupKeyFor, offeredEnginePairs, optionKeyFor, servedDisplay, type EnginePair, type ServedDisplay } from "@/lib/voice/engine-choice";
+import { adminEnginePairs, groupKeyFor, isOfferedPair, offeredEnginePairs, optionKeyFor, servedDisplay, type EnginePair, type ServedDisplay } from "@/lib/voice/engine-choice";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
@@ -102,7 +102,11 @@ export type VoiceLanguageEntry = {
 };
 
 /** M3: one engine option the developer can pick (vox only; supplier / name / version / raw from the catalogue). */
-export type EngineOptionView = { key: string; group: string } & ServedDisplay & { languages: CallLanguage[] };
+export type EngineOptionView = { key: string; group: string } & ServedDisplay & {
+  languages: CallLanguage[];
+  /** Present (true) only on a pair a tenant is NOT offered: an admin pin, or listed to an admin viewer. */
+  adminOnly?: true;
+};
 
 /** M3: the engine choice of an agent (vox only, switch on). */
 export type EngineChoiceView = {
@@ -429,8 +433,11 @@ export async function loadConnectorVoiceView(
   // What a call without a preferred language starts in (effectiveCallLanguage: the account's, else fr).
   const accountLanguage = effectiveCallLanguage(null, cfg.primaryLanguage).language;
   const pairs = offeredEnginePairs();
+  const listed = (q: EnginePair) => pairs.some((p) => p.engine === q.engine && p.model === q.model);
+  // An admin (the admin twin route) may pin the admin picker's pairs too (M3 (iii)).
+  if (viewer === "admin") for (const p of adminEnginePairs()) if (!listed(p)) pairs.push(p);
   // An explicit pair that is not offered (an admin pin): listed, so the screen can show what the agent runs on.
-  if (currentPair && !pairs.some((p) => p.engine === currentPair.engine && p.model === currentPair.model)) pairs.push(currentPair);
+  if (currentPair && !listed(currentPair)) pairs.push(currentPair);
 
   const byOption: Record<string, { byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>> }> = {};
   const servedByOption: Record<string, Partial<Record<CallLanguage | "auto", ServedOnLanguage>>> = {};
@@ -447,7 +454,7 @@ export async function loadConnectorVoiceView(
     const speaks = (l: string) => speaksOn(p.engine, p.model, l, table);
     const b = await buildLanguages(withEngine(base, p.engine, p.model), speaks, true);
     const key = optionKeyFor(p.engine, p.model);
-    options.push({ key, group: groupKeyFor(p.engine), ...servedDisplay(p.model), languages: b.offered });
+    options.push({ key, group: groupKeyFor(p.engine), ...servedDisplay(p.model), languages: b.offered, ...(isOfferedPair(p) ? {} : { adminOnly: true as const }) });
     byOption[key] = { byLanguage: b.byLanguage };
     // Server-side: the served pair per saved language the option speaks ("auto" = the account's language).
     const sv: Partial<Record<CallLanguage | "auto", Served>> = {};
