@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/api/auth-guards";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { warmGreetingAudioForUser } from "@/lib/greeting-warm";
@@ -65,6 +66,10 @@ export async function GET(req: Request) {
 export async function PUT(req: NextRequest) {
   const guard = await requireSession(req);
   if (!guard.ok) return guard.response;
+  // Reception-only (lib/api/site-guard.ts): a vox / leads account gets 404
+  // before the body is read, anything written or the greeting rendered.
+  const siteRefusal = await receptionOnlyRefusal(guard.userId);
+  if (siteRefusal) return siteRefusal;
 
   // body optionnel : tous les champs sont facultatifs, un body vide est un
   // no-op valide (seul updatedAt bouge).

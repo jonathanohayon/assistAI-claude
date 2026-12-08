@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId, sessionIsAdmin } from "@/lib/api/auth-guards";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { callMeAccess, callMeAllowed, callMeMode, callMeTarget } from "@/lib/call-me";
 import { callMeRoomName, dialCallMe } from "@/lib/campaigns/dial";
@@ -29,6 +30,10 @@ export async function POST(req: NextRequest) {
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Reception-only (lib/api/site-guard.ts): a vox / leads account gets 404,
+  // whatever CALL_ME says, nothing dialled.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
   // Server-side switch, OFF for everyone by default (lib/call-me.ts).
   const mode = callMeMode();
   const denied = callMeAccess(mode, mode === "admin" ? await sessionIsAdmin() : false);
