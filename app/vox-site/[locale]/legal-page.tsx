@@ -137,12 +137,8 @@ export function voxLegalMetadata(page: VoxLegalPage, locale: VoxLocale, content:
   return voxLegalText(content, page, locale) ? voxPublicPageMetadata(page, title, description, env) : voxPageMetadata(title, description);
 }
 
-export function legalMetadata(page: VoxLegalPage) {
-  return async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-    const locale = await requireVox((await params).locale);
-    return voxLegalMetadata(page, locale);
-  };
-}
+// The legal pages' generateMetadata (with the canonical + alternates):
+// ./indexed-metadata.ts legalMetadata.
 
 export function legalPage(page: VoxLegalPage) {
   return async function VoxLegalRoute({ params }: { params: Promise<{ locale: string }> }) {

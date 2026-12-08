@@ -70,7 +70,7 @@ async function main() {
   assert.deepEqual(urls(), expected(VOX_LEGAL), "today's content: public pages × locales");
   assert.ok(urls().includes(`${ORIGIN}/fr`) && urls().includes(`${ORIGIN}/en/tarifs`) && urls().includes(`${ORIGIN}/en/aide/demarrer`), "sample URLs present");
   assert.equal(new Set(urls()).size, urls().length, "no duplicate URL");
-  for (const e of voxSitemapEntries("vox", ENV)) assert.deepEqual(Object.keys(e), ["url"], "no alternates: the pages expose no hreflang");
+  for (const e of voxSitemapEntries("vox", ENV)) assert.deepEqual(Object.keys(e), ["url"], "<loc> only: the hreflang lives in each page's <head> (vox-hreflang.test.ts)");
 
   // Legal pages follow their text per locale: all texts, none, one locale only.
   const text = { sections: [{ paragraphs: ["Mock text."] }] };
