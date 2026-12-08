@@ -220,21 +220,26 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
         }
       >
         {/* The cause above its effect (VP, #598): the call language first, then the voice, then the scales. */}
-        {languages.length >= 2 && draft.language ? (
+        {languages.length >= 2 && (draft.language || draft.languageNote === "choose") ? (
           <PanelRow label={write ? <label htmlFor={langId}>{t("account.voiceStyle.languageLabel")}</label> : t("account.voiceStyle.languageLabel")}>
             <div className="vx-acct-voice__col">
               {write ? (
                 <Select
                   id={langId}
-                  value={draft.language}
+                  value={draft.language ?? ""}
                   disabled={busy}
                   onChange={(e) => edit(changeLanguage(view, draft, e.target.value as NonNullable<VoiceStyleDraft["language"]>))}
-                  options={languages.map((l) => ({ value: l.code, label: langName(l.code) }))}
+                  options={[...(draft.language ? [] : [{ value: "", label: "" }]), ...languages.map((l) => ({ value: l.code, label: langName(l.code) }))]}
                   data-language-select
                 />
               ) : (
-                <span className="vx-editor__value">{langName(draft.language)}</span>
+                <span className="vx-editor__value">{draft.language ? langName(draft.language) : ""}</span>
               )}
+              {draft.languageNote === "choose" ? (
+                <p className="vx-note" data-language-note="choose">
+                  {t("account.engineSelect.chooseLanguage")}
+                </p>
+              ) : null}
             </div>
           </PanelRow>
         ) : null}

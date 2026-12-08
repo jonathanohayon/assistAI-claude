@@ -50,6 +50,12 @@ export type VoiceStyleDraft = {
   pickAuto: boolean;
   /** The line under « Voix » after a language change: the closest voice pre-selected, or choose one. */
   voiceNote: "closest" | "choose" | null;
+  /**
+   * M3 (engine change, decision 6): the draft language is not spoken by the
+   * chosen engine, so it was CLEARED (never silently swapped): « choose a
+   * language » until one is picked; nothing savable meanwhile.
+   */
+  languageNote?: "choose" | null;
 };
 
 /** What the screen shows for a call language (view.byLanguage[lang]); null = none (an older or unresolved view). */
@@ -152,17 +158,28 @@ export function changeLanguage(view: BrowserVoiceView, draft: VoiceStyleDraft, l
     const m = moved.find(([k]) => k === key);
     if (m && visible.has(key)) next = editDraftScale(view, next, key, m[1] as StyleStop);
   }
+  next = { ...next, languageNote: null };
   // The voice.
   const saved = lang === effectiveLanguage(view);
   if (saved && draft.pickAuto) return { ...next, pick: draft.savedPick, pickAuto: false, voiceNote: null };
-  const entry = languageEntry(view, lang);
-  if (!entry) return next;
+  return mapVoiceTo(languageEntry(view, lang), next, saved);
+}
+
+/**
+ * THE voice rule of a change that offers another voice list (a language, #598,
+ * or an engine, M3 decision 7): the picked voice kept when offered there;
+ * else its equivalent pre-selected (an unsaved change, « closest »); else
+ * cleared (« choose », nothing savable until a pick). `onSaved`: the list is
+ * the saved one (the saved voice pre-selected again reads clean).
+ */
+export function mapVoiceTo(entry: { voices: readonly { id: string }[]; equivalentOf: Record<string, string | null> } | null, draft: VoiceStyleDraft, onSaved: boolean): VoiceStyleDraft {
+  if (!entry) return draft;
   const offered = new Set(entry.voices.map((v) => v.id));
-  if (draft.pick && offered.has(draft.pick)) return next;
+  if (draft.pick && offered.has(draft.pick)) return draft;
   const from = draft.pick || draft.savedPick;
   const eq = from ? (entry.equivalentOf[from] ?? null) : null;
-  if (eq && offered.has(eq)) return { ...next, pick: eq, pickAuto: true, voiceNote: saved && eq === draft.savedPick ? null : "closest" };
-  return { ...next, pick: "", pickAuto: true, voiceNote: "choose" };
+  if (eq && offered.has(eq)) return { ...draft, pick: eq, pickAuto: true, voiceNote: onSaved && eq === draft.savedPick ? null : "closest" };
+  return { ...draft, pick: "", pickAuto: true, voiceNote: "choose" };
 }
 
 export function shownScales(_view: BrowserVoiceView, draft: VoiceStyleDraft): ShownScale[] {
@@ -237,6 +254,8 @@ export type VoiceSaveBody = { profile: VoiceEditProfile; engineTag: string; ifMa
 export function saveBody(view: BrowserVoiceView, draft: VoiceStyleDraft): VoiceSaveBody | null {
   const engineTag = engineTagFor(view, draft.language);
   if (!engineTag) return null;
+  // A language row with no language chosen (M3 decision 6): nothing savable.
+  if (view.display.languages.length && !draft.language) return null;
   if (draft.pickAuto && !draft.pick) return null;
   const profile = editedProfile(view, draft);
   return profile && Object.keys(profile).length ? { profile, engineTag, ifMatch: view.ifMatch } : null;
@@ -249,5 +268,5 @@ export function needsVoice(draft: VoiceStyleDraft): boolean {
 
 /** Something was edited (drives the save button, « Modifications non enregistrées » and the leave warning). */
 export function draftDirty(view: BrowserVoiceView, draft: VoiceStyleDraft): boolean {
-  return saveBody(view, draft) !== null || needsVoice(draft);
+  return saveBody(view, draft) !== null || needsVoice(draft) || draft.languageNote === "choose";
 }

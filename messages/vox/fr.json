@@ -1227,6 +1227,11 @@
             "startFailed": "Le test n'a pas pu démarrer. Réessayez dans un instant."
           }
         }
+      },
+      "engineSelect": {
+        "auto": "Comme le compte (recommandé)",
+        "autoMeans": "Actuellement : {engine}",
+        "chooseLanguage": "Choisissez une langue pour ce moteur."
       }
     },
     "testResult": {

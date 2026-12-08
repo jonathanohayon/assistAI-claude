@@ -1227,6 +1227,11 @@
             "startFailed": "The test couldn't start. Try again in a moment."
           }
         }
+      },
+      "engineSelect": {
+        "auto": "As the account (recommended)",
+        "autoMeans": "Currently: {engine}",
+        "chooseLanguage": "Choose a language for this engine."
       }
     },
     "testResult": {
