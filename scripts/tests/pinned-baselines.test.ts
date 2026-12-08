@@ -169,7 +169,9 @@ function scan(rel: string, text: string, allow: Allow[], display: DisplayOnly[])
   const found: Finding[] = [];
   const lines = codeLines(rel, text);
   const isSh = rel.endsWith(".sh");
-  const flag = (line: number, why: string) => found.push({ file: rel, line, why });
+  const flag = (line: number, why: string): void => {
+    found.push({ file: rel, line, why });
+  };
 
   const checkSha = (sha: string, n: number) => {
     const e = allow.find((a) => a.file === rel && a.sha === sha);
@@ -262,7 +264,7 @@ function walk(dir: string): string[] {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "pinned-baselines-"));
   try {
     const sha = "1111111111111111111111111111111111111111";
-    const ok: Allow = { file: "scripts/fake-db.sh", sha, pr: "#999", proves: "mock behaviour" };
+    const ok: Allow = { file: "scripts/fake-suite.sh", sha, pr: "#999", proves: "mock behaviour" };
     const run = (name: string, body: string, allow: Allow[] = [ok], display: DisplayOnly[] = []) => {
       const file = path.join(tmp, name);
       writeFileSync(file, body);
@@ -272,29 +274,29 @@ function walk(dir: string): string[] {
       const allowBad = checkAllow(allow, display, (r) => (r === rel ? text : null)).filter((why) => !why.includes("stale entry"));
       return [...scan(rel, text, allow, display), ...allowBad.map((why) => ({ file: rel, line: 0, why }))];
     };
-    assert.ok(run("fake-db.sh", "MAIN=$(git rev-parse origin/main)\n").length > 0, "git rev-parse origin/main → red");
-    assert.deepEqual(run("fake-db.sh", `MAIN=$(git rev-parse ${sha})\n`), [], "the same pinned to an allow-listed full SHA → green");
-    assert.deepEqual(run("fake-db.sh", `BASE="\${FAKE_BASE_REF:-${sha}}"\ngit archive "$BASE" | tar -x -C "$M"\n`), [], "an env override defaulting to the allow-listed SHA → green");
-    assert.ok(run("fake-db.sh", `git archive ${sha} | tar -x\n`, [{ ...ok, pr: "" }]).length > 0, "allow-listed SHA without pr → red");
-    assert.ok(run("fake-db.sh", `git archive ${sha} | tar -x\n`, [{ ...ok, proves: "" }]).length > 0, "allow-listed SHA without proves → red");
-    assert.ok(run("fake-db.sh", `REF="\${REF:-origin/main}"\ngit archive "$REF" | tar -x\n`).length > 0, "${REF:-origin/main} default → red");
-    assert.ok(run("fake-db.sh", 'git archive origin/main | tar -x -C "$MAIN"\n').length > 0, "git archive origin/main → red");
-    assert.ok(run("fake-db.sh", "git archive main | tar -x\n").length > 0, "git archive main → red");
-    assert.ok(run("fake-db.sh", 'git show "main:lib/x.ts"\n').length > 0, "git show main:… → red");
-    assert.ok(run("fake-db.sh", "BASE=416ca763\ngit show \"${BASE}:lib/x.ts\"\n").length > 0, "a short SHA → red");
-    assert.ok(run("fake-db.sh", `git archive ${"2".repeat(40)} | tar -x\n`).length > 0, "a full SHA not in ALLOW → red");
-    assert.ok(run("fake-db.sh", "B=$(git merge-base HEAD origin/main)\n").length > 0, "$(git merge-base …) → red");
-    assert.ok(run("fake-db.sh", "git diff HEAD~1 --stat\n").length > 0, "HEAD~ → red");
-    assert.ok(run("fake-db.sh", "git show FETCH_HEAD:x\n").length > 0, "FETCH_HEAD → red");
-    assert.ok(run("fake-db.sh", "git rev-parse @{u}\n").length > 0, "@{u} → red");
-    assert.ok(run("fake-db.sh", 'git worktree add --detach "$WT" main\n').length > 0, "git worktree add … main → red");
-    assert.ok(run("fake-db.sh", "echo $(git rev-parse --short HEAD)\n").length > 0, "rev-parse HEAD not display-listed → red");
+    assert.ok(run("fake-suite.sh", "MAIN=$(git rev-parse origin/main)\n").length > 0, "git rev-parse origin/main → red");
+    assert.deepEqual(run("fake-suite.sh", `MAIN=$(git rev-parse ${sha})\n`), [], "the same pinned to an allow-listed full SHA → green");
+    assert.deepEqual(run("fake-suite.sh", `BASE="\${FAKE_BASE_REF:-${sha}}"\ngit archive "$BASE" | tar -x -C "$M"\n`), [], "an env override defaulting to the allow-listed SHA → green");
+    assert.ok(run("fake-suite.sh", `git archive ${sha} | tar -x\n`, [{ ...ok, pr: "" }]).length > 0, "allow-listed SHA without pr → red");
+    assert.ok(run("fake-suite.sh", `git archive ${sha} | tar -x\n`, [{ ...ok, proves: "" }]).length > 0, "allow-listed SHA without proves → red");
+    assert.ok(run("fake-suite.sh", `REF="\${REF:-origin/main}"\ngit archive "$REF" | tar -x\n`).length > 0, "${REF:-origin/main} default → red");
+    assert.ok(run("fake-suite.sh", 'git archive origin/main | tar -x -C "$MAIN"\n').length > 0, "git archive origin/main → red");
+    assert.ok(run("fake-suite.sh", "git archive main | tar -x\n").length > 0, "git archive main → red");
+    assert.ok(run("fake-suite.sh", 'git show "main:lib/x.ts"\n').length > 0, "git show main:… → red");
+    assert.ok(run("fake-suite.sh", "BASE=416ca763\ngit show \"${BASE}:lib/x.ts\"\n").length > 0, "a short SHA → red");
+    assert.ok(run("fake-suite.sh", `git archive ${"2".repeat(40)} | tar -x\n`).length > 0, "a full SHA not in ALLOW → red");
+    assert.ok(run("fake-suite.sh", "B=$(git merge-base HEAD origin/main)\n").length > 0, "$(git merge-base …) → red");
+    assert.ok(run("fake-suite.sh", "git diff HEAD~1 --stat\n").length > 0, "HEAD~ → red");
+    assert.ok(run("fake-suite.sh", "git show FETCH_HEAD:x\n").length > 0, "FETCH_HEAD → red");
+    assert.ok(run("fake-suite.sh", "git rev-parse @{u}\n").length > 0, "@{u} → red");
+    assert.ok(run("fake-suite.sh", 'git worktree add --detach "$WT" main\n').length > 0, "git worktree add … main → red");
+    assert.ok(run("fake-suite.sh", "echo $(git rev-parse --short HEAD)\n").length > 0, "rev-parse HEAD not display-listed → red");
     assert.deepEqual(
-      run("fake-db.sh", "echo $(git rev-parse --short HEAD)\n", [ok], [{ file: "scripts/fake-db.sh", line: 1, reason: "display" }]),
+      run("fake-suite.sh", "echo $(git rev-parse --short HEAD)\n", [ok], [{ file: "scripts/fake-suite.sh", line: 1, reason: "display" }]),
       [],
       "rev-parse --short HEAD display-listed by file:line → green",
     );
-    assert.deepEqual(run("fake-db.sh", "# compared with origin/main before; now pinned\n"), [], "a comment is not a ref");
+    assert.deepEqual(run("fake-suite.sh", "# compared with origin/main before; now pinned\n"), [], "a comment is not a ref");
     assert.ok(run("fake.test.ts", 'const ref = process.env.REF || "origin/main";\n').length > 0, 'TS `|| "origin/main"` → red');
     assert.ok(
       run("fake.test.ts", 'execFileSync("git", ["show", `origin/main:x.json`], { encoding: "utf8" });\n').length > 0,
