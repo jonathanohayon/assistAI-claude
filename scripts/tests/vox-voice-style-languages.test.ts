@@ -39,7 +39,7 @@ import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { catalogueVoice, equivalentVoice } from "../../lib/voice/catalogue";
 import { voiceNumber } from "../../lib/voice/choice";
-import { connectorVoiceSamples } from "../../lib/voice/connector-voice-samples";
+import { connectorVoiceSamples, type VoiceSampleUrls } from "../../lib/voice/connector-voice-samples";
 import { defaultEngineLanguages } from "../../lib/engine-languages";
 import { engineTagFor, toBrowserView, type ConnectorVoiceView, type VoiceLanguageEntry, type VoiceViewControl } from "../../lib/voice/connector-voice-view";
 import { PATTERN as INTERNAL_WORDS } from "../tenant-bundle-match.mjs";
@@ -96,8 +96,8 @@ function hebrewFull(): ConnectorVoiceView {
 const GROK_CHOICE: VoxVoiceChoice = { current: "voice-309", options: XAI.map(opt) };
 const HE_CHOICE: VoxVoiceChoice = { current: "voice-101", options: OAI.map(opt) };
 
-const render = (locale: VoxLocale, state: VoiceStyleState, choice: VoxVoiceChoice) =>
-  wrap(locale, h(VoiceStyleBlockView, { state, voiceChoice: choice, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+const render = (locale: VoxLocale, state: VoiceStyleState, choice: VoxVoiceChoice, samples: VoiceSampleUrls = {}) =>
+  wrap(locale, h(VoiceStyleBlockView, { state, voiceChoice: choice, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
 
 async function main() {
   setRequestHeaders({ [SITE_HEADER]: "vox" });
@@ -133,6 +133,21 @@ async function main() {
     assert.equal(kept.scales[0].stop, 0, "a control shown on both engines keeps the moved stop");
   });
 
+  await test("the order (VP): « Langue de l'appel » first, then « Voix », then the scales; the one-language row too", () => {
+    const he = changeLanguage(grok, draftFromView(grok, "voice-309"), "he");
+    for (const l of ["fr", "en"] as const) {
+      const html = render(l, { view: grok, draft: he, status: null }, GROK_CHOICE);
+      const at = (needle: string) => html.indexOf(needle);
+      const lang = at("data-language-select");
+      const voice = at('class="vx-voices"');
+      const scale = at("data-scale=");
+      assert.ok(lang > 0 && voice > lang && scale > voice, `${l}: language < voice < scales (${lang}, ${voice}, ${scale})`);
+    }
+    const one = toBrowserView({ ...grokFull(), display: { controls: [], languages: [{ code: "fr", isDefault: true }] }, byLanguage: { fr: entry("xai", XAI, []) } });
+    const html = render("fr", { view: one, draft: draftFromView(one, "voice-309"), status: null }, GROK_CHOICE);
+    assert.ok(html.indexOf("data-language-text") > 0 && html.indexOf("data-language-text") < html.indexOf('class="vx-voices"'), "the one-language row first too");
+  });
+
   await test("2. the picked voice is kept when the new language offers it", () => {
     const en = changeLanguage(grok, draftFromView(grok, "voice-309"), "en");
     assert.equal(en.pick, "voice-309");
@@ -148,9 +163,18 @@ async function main() {
     assert.equal(he.voiceNote, "closest");
     assert.deepEqual(saveBody(grok, he), { profile: { voiceId: eq, language: { preferred: "he" } }, engineTag: TAG("openai"), ifMatch: grok.ifMatch });
     assert.equal(draftDirty(grok, he), true);
-    for (const [l, line] of [["fr", "Voix équivalente pour cette langue. Écoutez-la, ou choisissez-en une autre."], ["en", "Equivalent voice for this language. Listen to it, or choose another."]] as const) {
+    // The line depends on a sample of the pre-selected voice in that language (VP): with one, « Écoutez-la… »; without, « Vous pouvez en choisir une autre. ».
+    const withSample: VoiceSampleUrls = { [eq]: { he: "/api/voice/samples/marin/warm/he?v=1.1" } };
+    for (const [l, listen, noSample] of [
+      ["fr", "Voix équivalente pour cette langue. Écoutez-la, ou choisissez-en une autre.", "Voix équivalente pour cette langue. Vous pouvez en choisir une autre."],
+      ["en", "Equivalent voice for this language. Listen to it, or choose another.", "Equivalent voice for this language. You can choose another."],
+    ] as const) {
+      const sampled = text(render(l, { view: grok, draft: he, status: null }, GROK_CHOICE, withSample));
+      assert.ok(sampled.includes(listen) && !sampled.includes(noSample), `${l}: with a sample → « ${listen} »`);
       const html = render(l, { view: grok, draft: he, status: null }, GROK_CHOICE);
-      assert.ok(text(html).includes(line), `${l}: the closest line`);
+      assert.ok(text(html).includes(noSample) && !text(html).includes(listen), `${l}: no sample in that language → « ${noSample} »`);
+      const otherLang = text(render(l, { view: grok, draft: he, status: null }, GROK_CHOICE, { [eq]: { fr: "/api/voice/samples/marin/warm/fr?v=1.1" } }));
+      assert.ok(otherLang.includes(noSample), `${l}: a sample in ANOTHER language does not count`);
       assert.match(html, /data-voice-save="true"(?![^>]*disabled)/, `${l}: « Enregistrer la voix » enabled`);
       assert.match(html, new RegExp(`value="${opt(eq).number}"[^>]*checked=""|checked=""[^>]*value="${opt(eq).number}"`), `${l}: the equivalent is checked`);
     }
@@ -257,6 +281,11 @@ async function main() {
         env: { CLIENT_AGENT: "all", CONNECTORS_WRITE: "on" },
       };
       const tree = await renderAgentPage("fr", c.id, deps);
+      // « Moteur vocal » (VP, #598): the value without « le même pour tous les agents », the hint names the language.
+      const pageHtml = wrap("fr", tree);
+      const fact = pageHtml.slice(pageHtml.lastIndexOf("<dt>", pageHtml.indexOf(`data-account-fact="engine"`)), pageHtml.indexOf("</dd>", pageHtml.indexOf(`data-account-fact="engine"`)));
+      assert.ok(text(fact).includes("moteur vocal temps réel, de voix à voix") && !text(fact).includes("le même pour tous"), "the engine value");
+      assert.ok(text(fact).includes("réglage du compte\u202f; peut changer selon la langue de l'appel"), "the engine hint");
       const seen = new Set<unknown>();
       const props: unknown[] = [];
       const walk = (n: unknown) => {

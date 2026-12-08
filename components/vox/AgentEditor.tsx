@@ -264,7 +264,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
         ) : null}
         <PanelRow label={t("settings.engine")} hint={t("account.agent.engineNote")}>
           <span className="vx-editor__value" data-account-fact="engine">
-            {t("settings.engineValue")}, {t("settings.engineNote")}
+            {t("settings.engineValue")}
           </span>
         </PanelRow>
         <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
