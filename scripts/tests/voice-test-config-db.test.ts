@@ -13,7 +13,12 @@
 //   5. marker + another account's / a disabled connector → the override is
 //      ignored: the account's default web payload, byte for byte;
 //   6. the profile can't change anything but the voice (instructions,
-//      greeting, tools: the default's bytes) and nothing is written.
+//      greeting, tools: the default's bytes) and nothing is written;
+//   7. the BY-EAR path: an admin saved warmth / emotion (gate-hidden for the
+//      tenant, getStyleOpened() = {}) on the agent; the tenant's mic edits
+//      only speed (or nothing) → the served test config CARRIES those
+//      sentences; a tenant profile that sets warmth → the saved voice, which
+//      still carries them.
 // No DNS (injected resolver), no provider call. Plain `npm test` skips it.
 // Run it with:  bash scripts/voice-test-config-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com).
@@ -77,6 +82,12 @@ async function main() {
   const KL = await insert(ACC, "Mock lead bot", LEAD_HOOK, "lead", null);
   const KOFF = await insert(ACC, "Mock disabled bot", VOICE_HOOK, "voice", connectorVoice, false);
   const KO = await insert(OTHER, "Mock other bot", OTHER_HOOK, "voice", null);
+  // 7. As the admin voice route stores it: a v2 voice with warmth / emotion stops.
+  const { DEFAULT_VOICE_V2, mergeVoiceV2 } = await import("tamara-voice");
+  const { callStyle } = await import("tamara-voice/engine");
+  const adminSaved = mergeVoiceV2(DEFAULT_VOICE_V2, { style: { warmth: 4, emotion: 0 } });
+  assert.ok(adminSaved.ok);
+  const KW = await insert(ACC, "Mock admin-styled bot", VOICE_HOOK, "voice", adminSaved.value);
 
   const fx = {
     ...DRY_INBOUND_EFFECTS,
@@ -180,6 +191,31 @@ async function main() {
   assert.equal(await web({ connectorId: KOFF, profile: { voiceId: SHIMMER_ID } }), web0, "a disabled connector: today's default");
   assert.equal(await web({ connectorId: "00000000-0000-4000-8000-0000000d4fff", profile: { voiceId: SHIMMER_ID } }), web0, "an unknown id: today's default");
   console.log("ok: 5. a connector not of this account (or disabled, unknown) → the override ignored, the default served");
+
+  // ── 7. The by-ear path: admin-saved warmth / emotion reach the tenant's test ─
+  {
+    const { getStyleOpened } = await import("../../lib/voice/style-opened");
+    assert.deepEqual(await getStyleOpened(), {}, "nothing opened to tenants: warmth / emotion hidden for them");
+    const sentence = callStyle(adminSaved.value, "openai").instruction;
+    assert.ok(/warm/i.test(sentence), `the admin's warmth / emotion sentence: ${sentence}`);
+    const spoken = (p: Record<string, unknown>) => (p.voiceProfile as { speakingStyle: string }).speakingStyle;
+    for (const [label, profile] of [
+      ["speed only", { style: { speed: 1 } }],
+      ["nothing", {}],
+    ] as const) {
+      const r = parse(await web({ connectorId: KW, profile }));
+      assert.ok(r.voiceTestVoice, `${label}: the tenant's test applies`);
+      assert.deepEqual((r.voiceTestVoice as { style: Record<string, number> }).style, { warmth: 4, emotion: 0, ...(label === "speed only" ? { speed: 1 } : {}) });
+      assert.ok(spoken(r).includes(sentence), `${label}: the served speakingStyle carries the admin's warmth / emotion`);
+    }
+    // A tenant profile that SETS warmth / emotion: refused → the saved voice, still carrying them.
+    for (const profile of [{ style: { warmth: 0 } }, { style: { emotion: 4 } }]) {
+      const r = parse(await web({ connectorId: KW, profile }));
+      assert.ok(!("voiceTestVoice" in r), `${JSON.stringify(profile)}: no test voice`);
+      assert.ok(spoken(r).includes(sentence), `${JSON.stringify(profile)}: the saved voice's sentences`);
+    }
+    console.log("ok: 7. by ear: admin-saved warmth / emotion are served in the tenant's test; a tenant edit of them → the saved voice");
+  }
 
   // ── 6. Only the voice; nothing written ───────────────────────────────────
   sameExceptVoice(JSON.stringify(kvSaved), JSON.stringify(kv), "connector override");

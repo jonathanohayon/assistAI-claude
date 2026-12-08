@@ -12,7 +12,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { AccessToken, TokenVerifier } from "livekit-server-sdk";
-import { DEFAULT_VOICE_V2, type VoiceV2 } from "tamara-voice";
+import { DEFAULT_VOICE_V2, mergeVoiceV2, type VoiceV2 } from "tamara-voice";
+import { callStyle } from "tamara-voice/engine";
 import type { OpenedStyles } from "tamara-voice/ui-core/voice-style";
 
 import { AGENT_REACH_LIMIT } from "../../lib/connectors/agent-reach-policy";
@@ -54,12 +55,17 @@ const RECEPTION = "00000000-0000-4000-8000-0000000000c9";
 const VOICE_CONN = "00000000-0000-4000-8000-00000000c0a1";
 const LEAD_CONN = "00000000-0000-4000-8000-00000000c0a2";
 const OTHER_CONN = "00000000-0000-4000-8000-00000000c0b2";
+const STYLED_CONN = "00000000-0000-4000-8000-00000000c0a6"; // an admin saved warmth / emotion (gate-hidden for the tenant)
 const BARE_CONN = "00000000-0000-4000-8000-00000000c0a3"; // no own voice: the account's
 const OFF_CONN = "00000000-0000-4000-8000-00000000c0a4"; // switched off
 const DELETED_CONN = "00000000-0000-4000-8000-00000000c0a5"; // soft-deleted: findConnector (deleted_at IS NULL) never returns it
 const SITES: Record<string, string> = { [TENANT]: "vox", [OTHER]: "vox", [RECEPTION]: "reception" };
 let CONNECTORS: { id: string; userId: string; mode: string; enabled: boolean; deleted?: boolean; voiceConfig: unknown }[] = [];
 let ACCOUNT_VOICE: VoiceV2;
+// As the admin voice route stores it: warmth / emotion stops « en test ».
+const adminStyled = mergeVoiceV2(DEFAULT_VOICE_V2, { style: { warmth: 4, emotion: 0 } });
+if (!adminStyled.ok) throw new Error("fixture");
+const ADMIN_STYLED: VoiceV2 = adminStyled.value;
 const fixtures = () => [
   { id: VOICE_CONN, userId: TENANT, mode: "voice", enabled: true, voiceConfig: DEFAULT_VOICE_V2 as unknown },
   { id: LEAD_CONN, userId: TENANT, mode: "lead", enabled: true, voiceConfig: { ...DEFAULT_VOICE_V2, voiceId: "cedar" } as unknown },
@@ -67,6 +73,7 @@ const fixtures = () => [
   { id: OFF_CONN, userId: TENANT, mode: "voice", enabled: false, voiceConfig: DEFAULT_VOICE_V2 as unknown },
   { id: DELETED_CONN, userId: TENANT, mode: "voice", enabled: true, deleted: true, voiceConfig: DEFAULT_VOICE_V2 as unknown },
   { id: OTHER_CONN, userId: OTHER, mode: "voice", enabled: true, voiceConfig: DEFAULT_VOICE_V2 as unknown },
+  { id: STYLED_CONN, userId: TENANT, mode: "voice", enabled: true, voiceConfig: ADMIN_STYLED as unknown },
 ];
 
 // As the « Voix et style » block sends it: edited keys only, OUR catalogue id,
@@ -304,6 +311,30 @@ async function main() {
       assert.equal(result.value.v1.voiceId, stored.voiceId, `${engine}: the voice column the PATCH stores`);
       assert.deepEqual(result.value.v1.advanced.voiceOverrides, stored.advanced.voiceOverrides, `${engine}: the engine override the PATCH stores`);
       assert.deepEqual(w.minted[0].profile, { voiceId: id }, "our id is what is signed (re-resolved by the call config)");
+    }
+  });
+
+  await test("by ear: an admin's gate-hidden warmth / emotion are KEPT under the tenant's edit; setting them → 400", async () => {
+    const sentence = callStyle(ADMIN_STYLED, "openai").instruction;
+    assert.ok(/warm/i.test(sentence));
+    for (const profile of [{ style: { speed: 1 } }, {}]) {
+      const w = makeWorld({ opened: {} });
+      const r = await w.post({ connectorId: STYLED_CONN, profile });
+      assert.equal(r.status, 200, `${JSON.stringify(profile)}: ${r.text}`);
+      const result = w.core.calls[0].result;
+      assert.ok(result.ok);
+      assert.equal(result.value.v2.style?.warmth, 4, "the admin's warmth kept");
+      assert.equal(result.value.v2.style?.emotion, 0, "the admin's emotion kept");
+      assert.equal(callStyle(result.value.v2, "openai").instruction, sentence, "the call's warmth / emotion sentences");
+      assert.deepEqual(w.minted[0].profile, profile, "only the tenant's own keys are signed");
+    }
+    // (Re-sending the stored stop unchanged is not an edit: the core accepts it, the voice is the same.)
+    for (const profile of [{ style: { warmth: 0 } }, { style: { emotion: 4 } }, { style: { speed: 1, warmth: 2 } }]) {
+      const w = makeWorld({ opened: {} });
+      const r = await w.post({ connectorId: STYLED_CONN, profile });
+      assert.equal(r.status, 400, JSON.stringify(profile));
+      assert.deepEqual(r.json, { error: "invalid_profile" });
+      assert.equal(w.consumed.length + w.minted.length, 0, "nothing counted, no token");
     }
   });
 
