@@ -7,6 +7,7 @@ import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
+import { inboundLegacyVoiceUpdates } from "@/lib/voice/route-writes";
 
 // Internal-only setter pour piloter agent_configs.instructions /
 // greetingInstructions / voice / primaryLanguage d'un tenant sans passer
@@ -108,9 +109,22 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Voice contract (V5, write-alongside), same writer as the dashboard and
+  // admin config routes: the stored voice (voice_config) is refreshed from the
+  // merged columns in the same update, so it never drifts from `voice`. The
+  // stored style is kept; a stored v2 voice is left as stored.
+  const [current] = await db.select().from(agentConfigs).where(eq(agentConfigs.userId, userId)).limit(1);
+  if (!current) {
+    return NextResponse.json(
+      { error: "agent_config introuvable pour ce user" },
+      { status: 404 },
+    );
+  }
+  const voiceFields = inboundLegacyVoiceUpdates(current, updates);
+
   const [updated] = await db
     .update(agentConfigs)
-    .set(updates)
+    .set({ ...updates, ...voiceFields })
     .where(eq(agentConfigs.userId, userId))
     .returning();
 
