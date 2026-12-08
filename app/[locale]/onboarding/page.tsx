@@ -28,6 +28,7 @@ type Language = "fr" | "he" | "en";
 
 export default async function OnboardingPage(props: {
   params: Promise<{ locale: string }>;
+  searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { locale } = await props.params;
   const session = await auth();
@@ -61,7 +62,11 @@ export default async function OnboardingPage(props: {
     .limit(1);
 
   if (existing) {
-    redirect("/dashboard");
+    // The Google OAuth callback's default return is /onboarding: keep its
+    // failure status (our fixed value only) so the dashboard says what
+    // happened (components/GoogleConnectNotice.tsx).
+    const google = (await props.searchParams)?.google;
+    redirect(google === "error" ? "/dashboard?google=error" : "/dashboard");
   }
 
   // Préremplissage : nom affiché (entreprise) + langue principale de l'agent.
