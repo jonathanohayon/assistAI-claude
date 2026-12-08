@@ -13,8 +13,9 @@
 //     and its admin twin) reach the server read and NO UI piece;
 //   - #581's mic server routes (the mint, the call config, session-config) run
 //     the shared voice edit and MAY reach the server read, and reach NO UI piece;
-//   - the switch: the renderer reads VOX_MIC_TEST through mic-switch.ts (a
-//     server boolean; no NEXT_PUBLIC); the RENDER tests (switch off → no mic
+//   - the switch: the renderer reads VOX_MIC_TEST through the mic route's own
+//     reader (lib/live-test/voice-test.ts voxMicTestEnabled: ONE source, a
+//     server boolean, no NEXT_PUBLIC); no other file reads it; the RENDER tests (switch off → no mic
 //     markup and the short hint; on → the panel and the full hint; an admin
 //     session → no mic) live with the page's fixtures in
 //     vox-voice-style-block.test.ts ("the agent page: the mic …").
@@ -25,7 +26,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { voxMicTestOn } from "../../app/vox-site/[locale]/compte/mic-switch";
+import { voxMicTestEnabled } from "../../lib/live-test/voice-test";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs"];
@@ -134,14 +135,19 @@ assert.deepEqual(offenders([["components/vox/AgentEditor.tsx", WITH_MIC]]).lengt
 assert.deepEqual(offenders([[WITH_MIC, "components/vox/MicTest.tsx"], [RENDERER, WITH_MIC], ["components/vox/mic-transport.ts", "components/vox/mic-room.ts"]]), [], "the allowed edges");
 
 // The switch: a server boolean, "on" in any case; unset / anything else = off.
-assert.equal(voxMicTestOn({}), false);
-assert.equal(voxMicTestOn({ VOX_MIC_TEST: "" }), false);
-assert.equal(voxMicTestOn({ VOX_MIC_TEST: "off" }), false);
-assert.equal(voxMicTestOn({ VOX_MIC_TEST: "1" }), false);
-assert.equal(voxMicTestOn({ VOX_MIC_TEST: "on" }), true);
-assert.equal(voxMicTestOn({ VOX_MIC_TEST: " ON " }), true);
+assert.equal(voxMicTestEnabled({}), false);
+assert.equal(voxMicTestEnabled({ VOX_MIC_TEST: "" }), false);
+assert.equal(voxMicTestEnabled({ VOX_MIC_TEST: "off" }), false);
+assert.equal(voxMicTestEnabled({ VOX_MIC_TEST: "1" }), false);
+assert.equal(voxMicTestEnabled({ VOX_MIC_TEST: "on" }), true);
+assert.equal(voxMicTestEnabled({ VOX_MIC_TEST: " ON " }), true);
 const rendererSrc = stripComments(readFileSync(path.join(ROOT, RENDERER), "utf8"));
-assert.ok(/voxMicTestOn\(deps\.env\)/.test(rendererSrc), "the renderer reads the switch from its injected env");
+assert.ok(/voxMicTestEnabled\(deps\.env\)/.test(rendererSrc), "the renderer reads the switch from its injected env, through the route's reader");
+// ONE source: no other file under app/ lib/ components/ reads VOX_MIC_TEST (comments aside).
+{
+  const readers = ["app", "lib", "components"].flatMap((d) => walk(path.join(ROOT, d), [])).filter((f) => /\bVOX_MIC_TEST\b/.test(stripComments(readFileSync(f, "utf8")))).map(rel);
+  assert.deepEqual(readers, ["lib/live-test/voice-test.ts"], "one reader of VOX_MIC_TEST");
+}
 for (const f of [...fromAgent].filter((f) => /^(?:components|app|lib)\//.test(f))) {
   assert.ok(!/NEXT_PUBLIC_VOX_MIC/.test(readFileSync(path.join(ROOT, f), "utf8")), `${f}: no NEXT_PUBLIC mic switch`);
 }
