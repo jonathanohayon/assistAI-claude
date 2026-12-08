@@ -34,7 +34,6 @@ import { PATTERN as INTERNAL_WORDS } from "../tenant-bundle-match.mjs";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
-const NB = " ";
 const wrap = (locale: VoxLocale, node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node));
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/[ \t\n\r]+/g, " ");
 const select = (locale: VoxLocale, choice: EngineChoice, value = "auto") => wrap(locale, h(EngineSelect, { engineChoice: choice, value, onChange() {} }));
