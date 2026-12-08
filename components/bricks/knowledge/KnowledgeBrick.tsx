@@ -149,7 +149,8 @@ export function KnowledgeBrick({
       />
 
       {(!empty || manual) && (
-        <div ref={sheetRef} data-company-sheet className="scroll-mt-4">
+        // scroll-mt clears the sticky site header (the link scrolls the sheet into view).
+        <div ref={sheetRef} data-company-sheet className="scroll-mt-24">
           <SheetCard sheet={sheet} onChange={onSheetChange} note={note} />
         </div>
       )}
