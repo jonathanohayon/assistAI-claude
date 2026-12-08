@@ -5,6 +5,7 @@ import { internalSiteParam, siteEmailMatch } from "@/lib/auth/account-lookup";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
+import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { seedForNewAccount } from "@/lib/neutral-seed";
 import { PLANS, type PlanKey } from "@/lib/plans";
@@ -61,11 +62,9 @@ export async function POST(req: NextRequest) {
   }
   userId = resolvedUser.id;
 
+  // The whole row: the stored contracts are refreshed from it below.
   const [before] = await db
-    .select({
-      id: agentConfigs.id,
-      lenBefore: agentConfigs.instructions,
-    })
+    .select()
     .from(agentConfigs)
     .where(eq(agentConfigs.userId, userId))
     .limit(1);
@@ -83,11 +82,14 @@ export async function POST(req: NextRequest) {
     : PLANS[0].key;
   const [templatesByPlan, greetingsByPlan] = await Promise.all([getOnboardingTemplateByPlan(), getOnboardingGreetingByPlan()]);
   const defaults = seedForNewAccount(plan, resolvedUser.locale, templatesByPlan, greetingsByPlan);
+  // The greeting is a persona column: persona_config (and voice_config) are
+  // refreshed in the same update (lib/agent-config-contracts.ts).
   const [updated] = await db
     .update(agentConfigs)
     .set({
       instructions: defaults.instructions,
       greetingInstructions: defaults.greeting,
+      ...inboundContractRefresh(before, { greetingInstructions: defaults.greeting }),
       updatedAt: new Date(),
     })
     .where(eq(agentConfigs.userId, userId))
@@ -102,7 +104,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     userId,
-    lenBefore: before.lenBefore.length,
+    lenBefore: before.instructions.length,
     lenAfter: updated.instructions.length,
     globalCleared,
   });

@@ -1,0 +1,15 @@
+{
+  "_comment": "PINNED sign-up responses, written from the code before this change. provision / profile: from main a46687d3; provisionUpdateFails: from main ba18b71 (W1 #612, safe errors): the update failing inside persist → provisionNumber releases the number → safeErrorResponse answers the fixed code (app/api/onboarding/provision/route.ts rollback branch, lib/api/safe-error.ts). Every body is compared BYTE for byte. Mock data only.",
+  "provision": {
+    "status": 200,
+    "body": "{\"ok\":true,\"phoneNumber\":\"+15550199001\",\"twilioSid\":\"PNmock000000000000000000000000001\",\"countryCode\":\"US\"}"
+  },
+  "profile": {
+    "status": 200,
+    "body": "{\"ok\":true}"
+  },
+  "provisionUpdateFails": {
+    "status": 500,
+    "body": "{\"error\":\"number_unavailable\"}"
+  }
+}
