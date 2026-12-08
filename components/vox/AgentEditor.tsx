@@ -64,6 +64,8 @@ export type AgentEditorProps = {
   voiceChoice: VoxVoiceChoice | null;
   /** « Voix et style » (the page's VoiceStyleBlock), drawn under the settings and above the delete action. */
   voiceStyle?: ReactNode;
+  /** M3: « Voix et style » carries the « Moteur vocal » row (switch on + the view's engine choice): no read-only engine row here. */
+  engineInVoiceStyle?: boolean;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -83,7 +85,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -262,11 +264,13 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             )}
           </PanelRow>
         ) : null}
-        <PanelRow label={t("settings.engine")} hint={t("account.agent.engineNote")}>
-          <span className="vx-editor__value" data-account-fact="engine">
-            {t("settings.engineValue")}
-          </span>
-        </PanelRow>
+        {engineInVoiceStyle ? null : (
+          <PanelRow label={t("settings.engine")} hint={t("account.agent.engineNote")}>
+            <span className="vx-editor__value" data-account-fact="engine">
+              {t("settings.engineValue")}
+            </span>
+          </PanelRow>
+        )}
         <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
           <span className="vx-editor__value" data-fixed="hold">
             {t("settings.holdValue")} <span className="vx-editor__fixed">{t("settings.fixed")}</span>

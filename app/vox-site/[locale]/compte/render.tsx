@@ -123,8 +123,9 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
 /**
  * « Écouter »'s sample map for the block (SERVER ONLY): per call language of
  * the view, that language's offered voices on the engine a call in it is
- * served on; plus, as before, the server voiceChoice's voices on the current
- * engine. Merged voiceId → language → url. A failed read → none (no button).
+ * served on; M3, the same for every engine option (byOption); plus, as
+ * before, the server voiceChoice's voices on the current engine. Merged
+ * voiceId → language → url. A failed read → none (no button).
  */
 export async function voiceSamplesForView(
   view: ConnectorVoiceView,
@@ -137,6 +138,15 @@ export async function voiceSamplesForView(
   for (const [lang, entry] of Object.entries(view.byLanguage ?? {})) {
     const served = view.served?.[lang as keyof NonNullable<ConnectorVoiceView["served"]>];
     if (entry && served) reads.push(load(served.engine, entry.voices.map((v) => v.id), [lang], isAdmin));
+  }
+  // M3: every engine option's voices × that option's languages, on the engine that option serves the language on
+  // (servedByOption, server-only), so « Écouter » works after an engine switch. Catalogue ids are per engine, so the
+  // one voiceId → language → url map holds them all.
+  for (const [key, option] of Object.entries(view.byOption ?? {})) {
+    for (const [lang, entry] of Object.entries(option.byLanguage ?? {})) {
+      const served = view.servedByOption?.[key]?.[lang as keyof NonNullable<ConnectorVoiceView["served"]>];
+      if (entry && served) reads.push(load(served.engine, entry.voices.map((v) => v.id), [lang], isAdmin));
+    }
   }
   const out: VoiceSampleUrls = {};
   for (const r of await Promise.all(reads.map((p) => p.catch(() => ({}) as VoiceSampleUrls)))) {
@@ -171,8 +181,20 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   // VOX_MIC_TEST=on (the route's own reader: ONE source), for the tenant's own session that may write (the route serves the session's own
   // connectors; an admin viewing a tenant has no mic route). Switch unset → the plain block, as before.
   const mic = block && voxMicTestEnabled(deps.env) && !isAdmin && canWrite;
+  // M3: the « Moteur vocal » row mounts as the FIRST row of « Voix et style » ONLY with VOX_ENGINE_CHOICE=on (the ONE
+  // reader) AND a view carrying the engine choice; off, the props are exactly today's (no engineChoiceOn key).
+  const browserView = block ? toBrowserView(block, "vox") : null;
+  const engineRow = !!browserView?.engineChoice && !!browserView.byOption && voxEngineChoiceEnabled(deps.env);
   const blockProps = block
-    ? { connectorId: agent.id, target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const), view: toBrowserView(block, "vox"), voiceChoice, samples, write: canWrite }
+    ? {
+        connectorId: agent.id,
+        target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const),
+        view: browserView!,
+        voiceChoice,
+        samples,
+        write: canWrite,
+        ...(engineRow ? { engineChoiceOn: true as const } : {}),
+      }
     : null;
   return (
     <>
@@ -190,6 +212,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           lastTestText={agent.lastTestAt ? voxDate(agent.lastTestAt, l, timeZone) : null}
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={block ? null : voiceChoice}
+          {...(engineRow ? { engineInVoiceStyle: true } : {})}
           voiceStyle={blockProps ? mic ? <VoiceStyleWithMic {...blockProps} mode={agent.mode} /> : <VoiceStyleBlock {...blockProps} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}

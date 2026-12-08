@@ -29,9 +29,9 @@ export function Panel({
   );
 }
 
-export function PanelRow({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+export function PanelRow({ label, hint, children, ...data }: { label: ReactNode; hint?: ReactNode; children: ReactNode } & { [k: `data-${string}`]: string | boolean | undefined }) {
   return (
-    <div className="vx-panel__row">
+    <div className="vx-panel__row" {...data}>
       <dt>
         {label}
         {hint ? <small>{hint}</small> : null}

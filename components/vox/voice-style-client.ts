@@ -17,6 +17,7 @@
 // existing vox sentence for 401 / 403).
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 
+import type { EngineSaveBody } from "./engine-change";
 import type { VoiceSaveBody } from "./voice-style-draft";
 
 /** Who the block saves as: a tenant, or an admin viewing the account `userId` (the admin twin route). */
@@ -38,7 +39,7 @@ export type VoiceAnswer = { status: number; body: unknown };
 
 /** The injectable I/O: the block's tests pass fakes, the page the real fetch. */
 export type VoiceStyleIO = {
-  saveVoice: (connectorId: string, body: VoiceSaveBody) => Promise<VoiceAnswer>;
+  saveVoice: (connectorId: string, body: VoiceSaveBody | EngineSaveBody) => Promise<VoiceAnswer>;
   fetchVoiceView: (connectorId: string) => Promise<VoiceAnswer>;
 };
 
@@ -91,7 +92,7 @@ export function isVoiceView(v: unknown): v is BrowserVoiceView {
 }
 
 /** The sentence keys of the block's own errors (Vox.account.voiceStyle.errors.*). */
-export type VoiceStyleError = "stale" | "changed" | "invalid" | "notFound" | "rateLimited" | "failed";
+export type VoiceStyleError = "stale" | "changed" | "invalid" | "notFound" | "rateLimited" | "failed" | "languageForEngine";
 /** A sentence: the block's own error, or an existing vox sentence for 401 / 403. */
 export type VoiceStyleSentence = { kind: "error"; key: VoiceStyleError } | { kind: "signedOut" } | { kind: "forbidden" };
 
@@ -101,7 +102,8 @@ export type VoiceSaveOutcome =
   | { kind: "refused"; sentence: VoiceStyleSentence; view: BrowserVoiceView | null };
 
 // unreadable: the stored voice can't be read; the saved view is shown with the plain « failed » sentence.
-const KNOWN_409: Record<string, VoiceStyleError> = { stale: "stale", engine_changed: "changed", engine_unresolved: "changed", unreadable: "failed" };
+// language_unsupported_by_engine (M3, decision 6's backstop): the engine doesn't speak the language: the view + « choose a language ».
+const KNOWN_409: Record<string, VoiceStyleError> = { stale: "stale", engine_changed: "changed", engine_unresolved: "changed", unreadable: "failed", language_unsupported_by_engine: "languageForEngine" };
 
 const err = (key: VoiceStyleError): VoiceStyleSentence => ({ kind: "error", key });
 
@@ -109,7 +111,7 @@ const err = (key: VoiceStyleError): VoiceStyleSentence => ({ kind: "error", key 
  * One save, start to end: the PATCH, then (a 409 whose `view` is missing or
  * malformed, with a known code) ONE GET for the saved view. Never throws.
  */
-export async function runVoiceSave(io: VoiceStyleIO, connectorId: string, body: VoiceSaveBody): Promise<VoiceSaveOutcome> {
+export async function runVoiceSave(io: VoiceStyleIO, connectorId: string, body: VoiceSaveBody | EngineSaveBody): Promise<VoiceSaveOutcome> {
   if (new TextEncoder().encode(JSON.stringify(body)).length > VOICE_SAVE_MAX_BYTES) return { kind: "refused", sentence: err("invalid"), view: null };
   let a: VoiceAnswer;
   try {
@@ -144,5 +146,6 @@ export async function runVoiceSave(io: VoiceStyleIO, connectorId: string, body: 
 export function sentenceKey(s: VoiceStyleSentence): string {
   if (s.kind === "signedOut") return "account.settings.timeZone.errors.signed_out";
   if (s.kind === "forbidden") return "account.agent.refused.generic";
+  if (s.key === "languageForEngine") return "account.engineSelect.chooseLanguage";
   return `account.voiceStyle.errors.${s.key}`;
 }

@@ -1,0 +1,345 @@
+// M3 MOUNT: « Moteur vocal » (components/vox/EngineSelect.tsx) as the FIRST row of
+// « Voix et style » on the vox agent page, ONLY with VOX_ENGINE_CHOICE=on
+// (lib/voice/engine-choice-switch.ts voxEngineChoiceEnabled, the ONE reader)
+// AND a view carrying the engine choice.
+//   - switch OFF: the block's props are today's (no engineChoiceOn), the
+//     Réglages engine row and its hint exactly as today, no engine row,
+//     zero supplier / model word anywhere (props + markup);
+//   - switch ON: the engine row first (engine → language → voices → scales),
+//     the Réglages read-only engine row gone; the legacy state; decisions 6 / 7;
+//     the PATCH body with engineOption; the 409 language_unsupported_by_engine;
+//   - THE BUNDLE RULE: names ONLY at (b)'s allowed field paths for the engine
+//     select component (payloadHits) and only inside its subtree
+//     (outsideEngineSelect); a 409's `view.` too.
+// Mock data only. Run with:  npx tsx scripts/tests/vox-engine-select-mount.test.ts
+import { setRequestHeaders } from "./lib/site-render-harness";
+
+import assert from "node:assert/strict";
+
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
+import { renderAgentPage, voiceSamplesForView } from "../../app/vox-site/[locale]/compte/render";
+import { voxMessages } from "../../components/vox/i18n";
+import type { VoxLocale } from "../../components/vox/locales";
+import { Panel, PanelRow } from "../../components/vox/Panel";
+import { ToastProvider } from "../../components/vox/Toast";
+import { runVoiceSave, type VoiceStyleIO } from "../../components/vox/voice-style-client";
+import { changeLanguage } from "../../components/vox/voice-style-draft";
+import { bodyFor, micProfileFor, shownView, saveVoiceStyle, stateAfterSave, stateDirty, stateForView, VoiceStyleBlock, VoiceStyleBlockView, withEngine, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
+import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
+import { SITE_HEADER } from "../../lib/site-from-headers";
+import { toBrowserView, type BrowserVoiceView, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
+import { ENGINE_DISPLAY_COMPONENT, hits, outsideEngineSelect, payloadHits } from "../tenant-bundle-match.mjs";
+import { MOCK_BY_OPTION, MOCK_ENGINE_CHOICE, MOCK_LEGACY_CHOICE, OPT_A, OPT_B } from "./fixtures/engine-choice-mock";
+
+const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
+const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+const wrap = (locale: VoxLocale, node: ReactNode) =>
+  renderToStaticMarkup(h(AppRouterContext.Provider, { value: ROUTER }, h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, h(ToastProvider, null, node))));
+const text = (html: string) => html.replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/[ \t\n\r]+/g, " ");
+const words = (m: Map<string, string[]>) => [...m.keys()];
+
+let passed = 0;
+async function test(name: string, fn: () => void | Promise<void>) {
+  await fn();
+  passed++;
+  console.log(`  ✓ ${name}`);
+}
+
+// ── A vox view as loadConnectorVoiceView builds it (a Grok account, « Comme le compte »), switch ON / OFF ──
+const LANGS = (codes: ("fr" | "en" | "he")[]) => codes.map((code) => ({ code, isDefault: code === "fr" }));
+const strip = <T extends object>(m: T) => Object.fromEntries(Object.entries(m).map(([l, e]) => [l, (({ served: _s, ...rest }) => (void _s, rest))(e as { served?: unknown })])) as T;
+function fullView(on: boolean, legacy = false): ConnectorVoiceView {
+  const base: ConnectorVoiceView = legacy
+    ? { profile: { voiceId: "eve", engine: "xai", model: "grok-voice-3.0", language: { preferred: "he" } }, engine: "xai", model: "grok-voice-3.0", ifMatch: "fedcba9876543210", display: { controls: [], languages: LANGS(["fr", "en"]) }, byLanguage: strip(MOCK_BY_OPTION[OPT_B].byLanguage) }
+    : { profile: { voiceId: "marin", engine: "xai", model: "grok-voice-3.0" }, engine: "xai", model: "grok-voice-3.0", ifMatch: "0123456789abcdef", display: { controls: [], languages: LANGS(["fr", "en", "he"]) }, byLanguage: strip(MOCK_BY_OPTION.auto.byLanguage) };
+  return on ? { ...base, engineChoice: legacy ? MOCK_LEGACY_CHOICE : MOCK_ENGINE_CHOICE, byOption: MOCK_BY_OPTION } : base;
+}
+const connector: ConnectorView = { id: "00000000-0000-4000-8000-0000000000e1", name: "agent-a", numberE164: "+33100000009", numberLabel: "LABEL-MOCK", mode: "lead", enabled: true, derived: false, state: "online", lastCallAt: null, lastTestAt: null, lastTestOk: null, secretSet: true, deletable: true };
+const page: ConnectorsPageView = { connectors: [connector], limits: { max: 5, used: 1, inTrial: false }, canAdd: { ok: true, price: { monthly: 23, currency: "EUR" } }, legacyConversion: { willConvert: false, numberE164: null } };
+const deps = (switchOn: boolean, view: ConnectorVoiceView, admin = false): VoxAccountDeps => ({
+  userId: async () => "user-mock",
+  isAdmin: async () => admin,
+  loadPage: async () => page,
+  loadVoiceChoice: async () => ({ current: "voice-309", options: ["voice-309", "voice-322"].map((id, i) => ({ id, number: i ? 22 : 9, gender: i ? ("m" as const) : ("f" as const), recommended: true })) }),
+  loadVoiceView: async () => view,
+  loadVoiceSamples: async () => ({}),
+  env: { CLIENT_AGENT: "all", CONNECTORS_WRITE: "on", ...(switchOn ? { VOX_ENGINE_CHOICE: "on" } : {}) },
+});
+/** Every React element's props in the page tree (what the RSC payload carries), with the element's type name. */
+function elements(node: unknown): { type: string; props: Record<string, unknown> }[] {
+  const out: { type: string; props: Record<string, unknown> }[] = [];
+  const seen = new Set<unknown>();
+  const walk = (n: unknown) => {
+    if (!n || typeof n !== "object" || seen.has(n)) return;
+    seen.add(n);
+    if (Array.isArray(n)) return n.forEach(walk);
+    const el = n as { type?: unknown; props?: Record<string, unknown> };
+    if (el.props && typeof el.props === "object") {
+      const t = typeof el.type === "function" ? (el.type as { name?: string }).name ?? "?" : String(el.type);
+      out.push({ type: t, props: el.props });
+      for (const v of Object.values(el.props)) walk(v);
+    }
+  };
+  walk(node);
+  return out;
+}
+const shownViewOf = (s: VoiceStyleState) => shownView(s);
+const json = (v: unknown) => JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "function" ? undefined : x)));
+
+async function main() {
+  setRequestHeaders({ [SITE_HEADER]: "vox" });
+  console.log("vox engine row MOUNT (M3)");
+
+  await test("switch OFF: the block's props are today's, the Réglages engine row + hint as today, no engine row, ZERO names", async () => {
+    for (const viewOn of [false, true]) {
+      // viewOn: a view that (wrongly) carries the choice: the page switch still keeps the row out.
+      const tree = await renderAgentPage("fr", connector.id, deps(false, fullView(viewOn)));
+      const els = elements(tree);
+      const block = els.find((e) => e.type === "VoiceStyleBlock")!;
+      assert.deepEqual(Object.keys(block.props).sort(), ["connectorId", "samples", "target", "view", "voiceChoice", "write"], "no engineChoiceOn key");
+      const editor = els.find((e) => e.type === "AgentEditor")!;
+      assert.ok(!("engineInVoiceStyle" in editor.props), "AgentEditor: today's props");
+      const html = wrap("fr", tree);
+      assert.ok(!html.includes("data-vx-engine-select") && !html.includes("data-engine-select"), "no engine row");
+      assert.match(html, /<dt>Moteur vocal<small>réglage du compte ; peut changer selon la langue de l&#x27;appel<\/small><\/dt><dd><span class="vx-editor__value" data-account-fact="engine">moteur vocal temps réel, de voix à voix<\/span><\/dd>/, "the Réglages engine row exactly as today");
+      if (!viewOn) {
+        assert.deepEqual(words(payloadHits(json(els.map((e) => e.props)))), [], "no name in any prop");
+        assert.deepEqual(words(hits(html)), [], "no name in the markup");
+      }
+    }
+  });
+
+  await test("switch ON: « Moteur vocal » FIRST in « Voix et style » (engine → language → voices), the Réglages engine row gone", async () => {
+    const tree = await renderAgentPage("fr", connector.id, deps(true, fullView(true)));
+    const els = elements(tree);
+    assert.equal(els.find((e) => e.type === "VoiceStyleBlock")!.props.engineChoiceOn, true);
+    assert.equal(els.find((e) => e.type === "AgentEditor")!.props.engineInVoiceStyle, true);
+    const html = wrap("fr", tree);
+    assert.ok(!html.includes('data-account-fact="engine"'), "the Réglages read-only engine row is not rendered");
+    const block = html.slice(html.indexOf("data-voice-style"));
+    const at = (n: string) => block.indexOf(n);
+    assert.ok(at("data-vx-engine-select") > 0 && at("data-vx-engine-select") < at("data-language-select") && at("data-language-select") < at('class="vx-voices"'), "engine → language → voices");
+    assert.ok(text(block).includes("Avec cette langue, les appels utilisent actuellement xAI · Grok Voice 3.0."), "the hint for fr (« Comme le compte »)");
+    // On with a view that carries NO choice (the server's off state): today's block.
+    const plain = elements(await renderAgentPage("fr", connector.id, deps(true, fullView(false))));
+    assert.ok(!("engineChoiceOn" in plain.find((e) => e.type === "VoiceStyleBlock")!.props), "no choice in the view → no engine row");
+  });
+
+  await test("the BUNDLE rule: names only at (b)'s allowed fields for EngineSelect, only inside its subtree; zero elsewhere", async () => {
+    const tree = await renderAgentPage("fr", connector.id, deps(true, fullView(true)));
+    const els = elements(tree);
+    const block = els.find((e) => e.type === "VoiceStyleBlock")!;
+    const view = json(block.props.view);
+    assert.ok(words(payloadHits(view)).length > 0, "the view carries the names (allow-list needed)");
+    assert.deepEqual(words(payloadHits(view, { component: ENGINE_DISPLAY_COMPONENT })), [], "allowed: only the engine-display field paths");
+    // Everything else the page hands its components: no name.
+    const theView = block.props.view;
+    const rest = JSON.parse(JSON.stringify(els.map((e) => e.props), (_k, x) => (typeof x === "function" || x === theView ? undefined : x)));
+    assert.deepEqual(words(payloadHits(rest)), [], "no name outside the view's allowed fields");
+    // A name moved to a NON-allowed field is caught.
+    const leaked = { ...view, display: { ...view.display, note: "xAI" } };
+    assert.ok(words(payloadHits(leaked, { component: ENGINE_DISPLAY_COMPONENT })).length > 0, "mutant: a name outside the allowed paths");
+    assert.ok(words(payloadHits(view, { component: "components/vox/VoiceStyleBlock.tsx" })).length > 0, "mutant: another component gets no allowance");
+    // A 409 body nests the view under `view.`.
+    assert.deepEqual(words(payloadHits({ error: "engine_changed", view }, { component: ENGINE_DISPLAY_COMPONENT })), [], "the 409 view's fields");
+    // The markup: names only inside the engine select's subtree.
+    const html = wrap("fr", tree);
+    assert.ok(words(hits(html)).length > 0, "the engine select renders names");
+    assert.deepEqual(words(hits(outsideEngineSelect(html, { component: ENGINE_DISPLAY_COMPONENT }))), [], "none outside its subtree");
+  });
+
+  // ── The block's state (switch on) ──
+  const on = toBrowserView(fullView(true), "vox");
+  const st = (v: BrowserVoiceView = on, pick = "voice-309") => stateForView(v, pick, true);
+
+  await test("decisions 6 / 7 + the PATCH body with engineOption, through the block's state", async () => {
+    // 7: a Grok account « Comme le compte » → OpenAI: the equivalent voice + the engine line.
+    const s = withEngine(st(), OPT_A);
+    assert.equal(s.engine!.option, OPT_A);
+    assert.equal(s.draft.pick, "voice-101");
+    assert.equal(s.draft.voiceNote, "closestEngine");
+    assert.equal(stateDirty(s), true);
+    const sent: unknown[] = [];
+    const io: VoiceStyleIO = { saveVoice: async (_id, body) => (sent.push(body), { status: 200, body: on }), fetchVoiceView: async () => assert.fail("no GET") };
+    await saveVoiceStyle(s, { io, connectorId: connector.id, stopPlayback() {} });
+    assert.deepEqual(sent[0], { profile: { voiceId: "voice-101" }, engineTag: "tag-a1", ifMatch: on.ifMatch, engineOption: OPT_A });
+    // 6: « Hébreu » on « Comme le compte », then xAI: the language cleared, nothing savable.
+    const he = { ...st(), draft: changeLanguage(on, st().draft, "he") };
+    const d = withEngine(he, OPT_B);
+    assert.equal(d.draft.language, null);
+    assert.equal(bodyFor(d), null);
+    const html = wrap("fr", h(VoiceStyleBlockView, { state: d, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+    assert.ok(text(html).includes("Choisissez une langue pour ce moteur."));
+    // Back to « Comme le compte » with nothing else: clean.
+    assert.equal(stateDirty(withEngine(s, "auto")), false);
+  });
+
+  await test("the legacy state on the page: xAI selected, the language empty, the line, the save disabled, no draft", async () => {
+    const html = wrap("fr", await renderAgentPage("fr", connector.id, deps(true, fullView(true, true))));
+    const block = html.slice(html.indexOf("data-voice-style"));
+    assert.ok(block.includes(`<option value="${OPT_B}" selected="">`));
+    assert.match(block, /<option value="" selected=""><\/option><option value="fr">/);
+    assert.ok(text(block).includes("La langue enregistrée (Hébreu) n'est pas parlée par ce moteur"));
+    assert.match(block, /disabled=""[^>]*data-voice-save|data-voice-save="true"[^>]*disabled/);
+    assert.ok(!block.includes("data-unsaved"), "no unsaved marker at load");
+    const legacy = toBrowserView(fullView(true, true), "vox");
+    const s = stateForView(legacy, "voice-309", true);
+    assert.equal(stateDirty(s), false);
+    assert.deepEqual(bodyFor({ ...s, draft: changeLanguage(legacy, s.draft, "fr") }), { profile: { language: { preferred: "fr" } }, engineTag: "tag-b1", ifMatch: legacy.ifMatch });
+    assert.equal((bodyFor(withEngine(s, "auto")) as { engineOption?: string }).engineOption, "auto");
+  });
+
+  await test("a 409 language_unsupported_by_engine: the returned view in place + « Choisissez une langue pour ce moteur. »", async () => {
+    const s = withEngine(st(), OPT_A);
+    const out = await runVoiceSave({ saveVoice: async () => ({ status: 409, body: { error: "language_unsupported_by_engine", view: on, detail: "RAW-MOCK" } }), fetchVoiceView: async () => assert.fail("no GET") }, connector.id, bodyFor(s)!);
+    const next: VoiceStyleState = stateAfterSave(s, out);
+    assert.equal(next.view, on);
+    assert.equal(next.engine!.option, "auto", "the draft reset to the returned view");
+    for (const [l, line] of [["fr", "Choisissez une langue pour ce moteur."], ["en", "Choose a language for this engine."]] as const) {
+      const html = wrap(l, h(VoiceStyleBlockView, { state: next, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+      assert.ok(text(html).includes(line) && !html.includes("RAW-MOCK"), `${l}: the sentence`);
+    }
+  });
+
+  await test("the stateful block: the switch prop absent → today's block (no engine row) even with a view carrying the choice", () => {
+    const html = wrap("fr", h(VoiceStyleBlock, { connectorId: connector.id, target: { viewer: "tenant" }, view: on, voiceChoice: null, samples: {}, write: true }));
+    assert.ok(!html.includes("data-vx-engine-select"));
+    const withRow = wrap("fr", h(VoiceStyleBlock, { connectorId: connector.id, target: { viewer: "tenant" }, view: on, voiceChoice: null, samples: {}, write: true, engineChoiceOn: true }));
+    assert.ok(withRow.includes("data-vx-engine-select"));
+  });
+
+  await test("the kit's PanelRow data-* pass-through changes NO other row's markup (byte-identical without data-*)", async () => {
+    // origin/main's PanelRow, verbatim (components/vox/Panel.tsx before the pass-through): the reference.
+    function MainPanelRow({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+      return h("div", { className: "vx-panel__row" }, h("dt", null, label, hint ? h("small", null, hint) : null), h("dd", null, children));
+    }
+    // A representative set of the shapes every vox panel passes (AgentEditor, AccountSettings, AgentWizard,
+    // billing, help, « Voix et style », MicTest): a string / a <label> / a fragment label, with and without a
+    // hint (string or element), text / element / several children.
+    const shapes: { label: ReactNode; hint?: ReactNode; children: ReactNode }[] = [
+      { label: "Nom", children: "agent-commandes" },
+      { label: h("label", { htmlFor: "x-name" }, "Nom"), children: h("input", { id: "x-name", defaultValue: "a" }) },
+      { label: "Moteur vocal", hint: "réglage du compte", children: h("span", { className: "vx-editor__value" }, "moteur vocal temps réel") },
+      { label: h("span", { id: "v-label" }, "Voix"), hint: h("span", null, "« Écouter »"), children: [h("p", { key: 1 }, "a"), h("div", { key: 2 }, "b")] },
+      { label: h("span", null, "Chaleur", h("span", { className: "vx-acct-voice__intest" }, " en test")), hint: undefined, children: null },
+      { label: "Dernier appel", hint: "", children: "Aucun appel" },
+    ];
+    for (const sh of shapes) {
+      const mine = renderToStaticMarkup(h(PanelRow, sh));
+      const main = renderToStaticMarkup(h(MainPanelRow, sh));
+      assert.equal(mine, main, `byte-identical: ${main.slice(0, 60)}`);
+    }
+    // The real panels: every row's root is exactly today's <div class="vx-panel__row">, but the engine row's (switch on).
+    for (const switchOn of [false, true]) {
+      const html = wrap("fr", await renderAgentPage("fr", connector.id, deps(switchOn, fullView(switchOn))));
+      const roots = [...html.matchAll(/<div class="vx-panel__row"[^>]*>/g)].map((m) => m[0]);
+      assert.ok(roots.length >= 8, `rows found (${roots.length})`);
+      const other = roots.filter((r) => r !== '<div class="vx-panel__row">');
+      assert.deepEqual(other, switchOn ? ['<div class="vx-panel__row" data-vx-engine-select="true">'] : [], `switch ${switchOn ? "on" : "off"}: only the engine row differs`);
+    }
+    // And a Panel with rows renders as before.
+    const panel = (Row: typeof PanelRow | typeof MainPanelRow) => renderToStaticMarkup(h(Panel, { title: "Réglages" }, h(Row, { label: "A", hint: "h", children: "1" }), h(Row, { label: "B", children: "2" })));
+    assert.equal(panel(PanelRow).replace(/_R_[^"]*_/g, "ID"), panel(MainPanelRow).replace(/_R_[^"]*_/g, "ID"));
+  });
+
+  await test("adminOnly: the selected pin reads its FULL label + the « (réglage administrateur) » tag under the select; other adminOnly options keep the suffix in the list; re-saved unchanged", async () => {
+    const PIN2 = "oc1c1c1c1c1c1";
+    const extra = { ...MOCK_ENGINE_CHOICE.options[0], key: PIN2, version: "mini", raw: "gpt-realtime-mini", adminOnly: true as const };
+    const pinned = { ...fullView(true), engineChoice: { ...MOCK_ENGINE_CHOICE, current: OPT_B, options: [...MOCK_ENGINE_CHOICE.options.map((o) => (o.key === OPT_B ? { ...o, adminOnly: true as const } : o)), extra] } };
+    for (const [l, suffix] of [["fr", "(réglage administrateur)"], ["en", "(admin setting)"]] as const) {
+      const html = wrap(l, await renderAgentPage(l, connector.id, deps(true, pinned)));
+      assert.ok(html.includes(`<option value="${OPT_B}" selected="">xAI · Grok Voice 3.0</option>`), `${l}: the selected pin reads its full label, no suffix (no truncation in the closed select)`);
+      assert.ok(html.includes(`<span class="vx-acct-engine-tag" data-engine-admin-only="true">${suffix}</span>`), `${l}: the marker as a tag under the select`);
+      assert.ok(html.includes(`<option value="${PIN2}">OpenAI · GPT Realtime mini ${suffix}</option>`), `${l}: another adminOnly option keeps its suffix in the list`);
+      assert.ok(html.includes(`<option value="${OPT_A}">OpenAI · GPT Realtime 2</option>`), `${l}: no suffix on an offered option`);
+    }
+    const tagless = wrap("fr", await renderAgentPage("fr", connector.id, deps(true, fullView(true))));
+    assert.ok(!tagless.includes("data-engine-admin-only"), "no tag when the selected option is not an admin's");
+    const v = toBrowserView(pinned, "vox");
+    const s = stateForView(v, "voice-309", true);
+    assert.equal(s.engine!.option, OPT_B);
+    assert.equal(stateDirty(s), false, "the pin as loaded: nothing unsaved");
+    // Re-saving with another edit keeps the pin: no engineOption in the body (unchanged).
+    const edited = { ...s, draft: changeLanguage(shownViewOf(s), s.draft, "en") };
+    const body = bodyFor(edited)!;
+    assert.ok(body && !("engineOption" in body), "the pin re-saved unchanged (engineOption omitted = kept)");
+    assert.deepEqual(body.profile, { language: { preferred: "en" } });
+  });
+
+  await test("the MIC: switch on → the DRAFT engineOption, sent as the save sends it; switch off → exactly today's profile", () => {
+    const changed = withEngine(st(), OPT_A);
+    assert.deepEqual(micProfileFor(changed), { voiceId: "voice-101", engineOption: OPT_A }, "on: the chosen engine rides with the profile");
+    assert.equal((bodyFor(changed) as { engineOption?: string }).engineOption, OPT_A, "the same value the save sends");
+    assert.ok(!("engineOption" in micProfileFor(st())), "on, unchanged: no engineOption (as the save)");
+    const off = stateForView(on, "voice-309", false);
+    const offEdited = { ...off, draft: changeLanguage(on, off.draft, "en") };
+    assert.deepEqual(micProfileFor(offEdited), { language: { preferred: "en" } }, "off: today's edited profile, no engineOption");
+    // The block hands the slot that profile.
+    const seen: unknown[] = [];
+    wrap("fr", h(VoiceStyleBlockView, { state: changed, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {}, micTest: (prof: unknown) => (seen.push(prof), null) }));
+    assert.deepEqual(seen, [{ voiceId: "voice-101", engineOption: OPT_A }]);
+  });
+
+  await test("a 409 language_unsupported_by_engine renders ITS returned view (the saved values reloaded)", async () => {
+    const s = withEngine(st(), OPT_A);
+    const returned = toBrowserView(fullView(true, true), "vox");
+    const out = await runVoiceSave({ saveVoice: async () => ({ status: 409, body: { error: "language_unsupported_by_engine", view: returned } }), fetchVoiceView: async () => assert.fail("no GET") }, connector.id, bodyFor(s)!);
+    const next = stateAfterSave(s, out);
+    assert.equal(next.view, returned, "the returned view, not the old one");
+    assert.equal(next.engine!.option, OPT_B, "its saved option on screen");
+    const html = wrap("fr", h(VoiceStyleBlockView, { state: next, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+    assert.ok(html.includes(`<option value="${OPT_B}" selected="">`) && text(html).includes("Choisissez une langue pour ce moteur."));
+  });
+
+  await test("« Écouter » after an ENGINE switch: every option's voices × its languages are in the sample map (server side, URLs only)", async () => {
+    const calls: string[] = [];
+    const load: NonNullable<VoxAccountDeps["loadVoiceSamples"]> = async (engine, ids, langs) => {
+      calls.push(`${engine}:${langs.join(",")}:${ids.length}`);
+      // The real map shape: catalogue id → language → a same-origin sample URL (OpenAI by name in the real route, mock here).
+      return Object.fromEntries(ids.map((id) => [id, Object.fromEntries(langs.map((lg) => [lg, `/api/voice/samples/${id}/warm/${lg}?v=1.1`]))]));
+    };
+    const full: ConnectorVoiceView = {
+      ...fullView(true),
+      servedByOption: {
+        auto: { fr: { engine: "xai", model: "grok-voice-3.0" }, en: { engine: "xai", model: "grok-voice-3.0" }, he: { engine: "openai", model: "gpt-realtime-2" } },
+        [OPT_A]: { fr: { engine: "openai", model: "gpt-realtime-2" }, en: { engine: "openai", model: "gpt-realtime-2" }, he: { engine: "openai", model: "gpt-realtime-2" } },
+        [OPT_B]: { fr: { engine: "xai", model: "grok-voice-3.0" }, en: { engine: "xai", model: "grok-voice-3.0" } },
+      },
+    };
+    const samples = await voiceSamplesForView(full, null, false, load);
+    assert.ok(calls.includes("openai:fr:6"), `OpenAI's voices in fr (${calls.join(" ")})`);
+    assert.deepEqual(words(payloadHits(samples)), [], "no supplier word in the map");
+    // Grok → OpenAI: each OpenAI voice has its sample in the draft language; the « Écoutez-la » form.
+    const s = withEngine(stateForView(toBrowserView(full, "vox"), "voice-309", true), OPT_A);
+    for (const v of MOCK_BY_OPTION[OPT_A].byLanguage.fr!.voices) assert.ok(samples[v.id]?.fr, `${v.id}: a sample in fr`);
+    const html = wrap("fr", h(VoiceStyleBlockView, { state: s, voiceChoice: null, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+    assert.ok(text(html).includes("Voix équivalente pour ce moteur. Écoutez-la, ou choisissez-en une autre.") && !text(html).includes("Vous pouvez en choisir une autre."));
+    assert.equal((html.match(/data-listen=/g) ?? []).length, 6, "« Écouter » on every OpenAI voice");
+  });
+
+  await test("legacy: NO voice list and no scales until a language is picked; « Français » → the voices appear", async () => {
+    const legacy = toBrowserView(fullView(true, true), "vox");
+    const choice = { current: "voice-101", options: ["voice-101", "voice-102"].map((id, i) => ({ id, number: i + 1, gender: i ? ("m" as const) : ("f" as const), recommended: true })) };
+    const s = stateForView(legacy, "voice-309", true);
+    const view = (st: VoiceStyleState) => wrap("fr", h(VoiceStyleBlockView, { state: st, voiceChoice: choice, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+    const before = view(s);
+    assert.ok(!before.includes('class="vx-voices"') && !before.includes("data-scale="), "no voice rows, no scales at load");
+    const fr = { ...s, draft: changeLanguage(legacy, s.draft, "fr") };
+    assert.ok(view(fr).includes('class="vx-voices"'), "« Français » picked: the voices appear");
+    // The page too.
+    const page = wrap("fr", await renderAgentPage("fr", connector.id, deps(true, fullView(true, true))));
+    assert.ok(!page.slice(page.indexOf("data-voice-style")).includes('class="vx-voices"'), "the page: no voice list in the legacy state");
+  });
+
+  console.log(`vox-engine-select-mount: ${passed} passed`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

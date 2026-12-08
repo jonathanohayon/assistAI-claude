@@ -130,6 +130,7 @@ export const UNROUTED_KIT: readonly string[] = [
  *  account; the test fails once a route reaches one (the list must then shrink). */
 export const UNROUTED_ACCOUNT: readonly string[] = [
   // (B4's MicTest left this list when the agent page mounted it, behind VOX_MIC_TEST.)
+  // (M3's EngineSelect left this list when « Voix et style » mounted it, behind VOX_ENGINE_CHOICE.)
 ];
 
 /** Whether any vox route file reaches `file` through runtime imports. */
