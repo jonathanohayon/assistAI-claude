@@ -163,6 +163,7 @@ export const ENGINE_DISPLAY_PATHS = [
 ];
 
 /** Is `path` (dots, [i] for arrays) one of the allowed fields for `component`? */
+/** @type {(component: string | null | undefined, path: string) => boolean} */
 export const engineDisplayAllowed = (component, path) =>
   component === ENGINE_DISPLAY_COMPONENT && ENGINE_DISPLAY_PATHS.some((re) => re.test(path));
 
@@ -171,6 +172,7 @@ export const engineDisplayAllowed = (component, path) =>
  * matched, except the strings at an allowed field when `component` is the
  * engine select. Same Map shape as hits(); the context names the path.
  */
+/** @type {(value: unknown, opts?: { component?: string | null }) => Map<string, string[]>} */
 export const payloadHits = (value, { component = null } = {}) => {
   const out = new Map();
   const add = (text, where) => {
@@ -201,6 +203,7 @@ export const payloadHits = (value, { component = null } = {}) => {
  * carries ENGINE_DISPLAY_ROOT_ATTR, to its matching close tag), when
  * `component` is the engine select; else the HTML unchanged. Run hits() on it.
  */
+/** @type {(html: string, opts?: { component?: string | null }) => string} */
 export const outsideEngineSelect = (html, { component = null } = {}) => {
   if (component !== ENGINE_DISPLAY_COMPONENT) return html;
   let rest = html;

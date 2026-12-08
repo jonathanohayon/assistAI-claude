@@ -1,0 +1,246 @@
+// M3 (the developer picks the ENGINE of an agent, vox only), the pure parts:
+//   1. the switch: ONE reader, VOX_ENGINE_CHOICE, "on" only;
+//   2. option / group keys are opaque (no supplier word), stable per pair;
+//   3. the served display: MODEL_DISPLAY's row, else the raw id + known false
+//      + the unknown-model sink; the deduped admin-only event (one per model
+//      id per UTC day, a fake store, fixed instants);
+//   4. DRIFT (PM): the web's served xai model == the worker's default,
+//      DEFAULT_GROK_VOICE_MODEL imported from tamara-voice/catalogue;
+//   5. the body: engineOption accepted only when allowed (switch on + vox);
+//   6. toBrowserView: the M3 fields on vox only; reception / leads / unknown
+//      drop them; a view without them is byte-identical whatever the site;
+//   7. engineOptionEdit: unknown key, decision 6, decision 7, auto, explicit;
+//   8. THE bundle allow-list (scripts/tenant-bundle-match.mjs): component AND
+//      field path; every other place still gives words.
+// Mock data only. Run with:  npx tsx scripts/tests/engine-choice.test.ts
+
+import assert from "node:assert/strict";
+
+import { DEFAULT_GROK_VOICE_MODEL } from "tamara-voice/catalogue";
+
+import { REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
+import { engineOptionEdit, readVoiceSaveBody, type VoiceSaveBody } from "../../lib/voice/connector-voice-save";
+import { engineTagFor, toBrowserView, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
+import { groupKeyFor, offeredEnginePairs, optionKeyFor, servedDisplay, setUnknownModelSink } from "../../lib/voice/engine-choice";
+import { voxEngineChoiceEnabled } from "../../lib/voice/engine-choice-switch";
+import type { FallbackRecord, FallbackStore } from "../../lib/voice/fallback-event";
+import { recordUnknownModel, resetUnknownModelMemo, UNKNOWN_MODEL_EVENT } from "../../lib/voice/unknown-model-event";
+import { isAdminOnlyEvent } from "../../lib/engine-visibility";
+import {
+  ENGINE_DISPLAY_COMPONENT,
+  ENGINE_DISPLAY_ROOT_ATTR,
+  engineDisplayAllowed,
+  hits,
+  outsideEngineSelect,
+  payloadHits,
+} from "../tenant-bundle-match.mjs";
+
+const words = (m: Map<string, string[]>) => [...m.keys()].sort();
+
+async function main() {
+  // ── 1. The switch ──────────────────────────────────────────────────────
+  assert.deepEqual(
+    ["on", " On ", "ON", "off", "", undefined, "true", "1", "admin", "yes"].map((v) => voxEngineChoiceEnabled({ VOX_ENGINE_CHOICE: v })),
+    [true, true, true, false, false, false, false, false, false, false],
+  );
+  assert.equal(voxEngineChoiceEnabled({}), false, "unset = off");
+  {
+    const prev = process.env.VOX_ENGINE_CHOICE;
+    process.env.VOX_ENGINE_CHOICE = "on";
+    assert.equal(voxEngineChoiceEnabled(), true, "read at request time from process.env");
+    delete process.env.VOX_ENGINE_CHOICE;
+    assert.equal(voxEngineChoiceEnabled(), false, "unset again → off, no captured value");
+    if (prev !== undefined) process.env.VOX_ENGINE_CHOICE = prev;
+  }
+  console.log("ok: 1. the switch: VOX_ENGINE_CHOICE=on only, read per call");
+
+  // ── 2. Opaque keys ─────────────────────────────────────────────────────
+  const pairs = offeredEnginePairs();
+  assert.deepEqual(pairs.map((p) => p.engine), ["openai", "xai"], "OFFERED_MODELS: openai, xai (gemini offers none: hidden)");
+  const keys = pairs.map((p) => optionKeyFor(p.engine, p.model));
+  for (const k of keys) {
+    assert.match(k, /^o[0-9a-f]{12}$/);
+    assert.deepEqual(words(hits(k)), [], `option key names no supplier: ${k}`);
+  }
+  assert.equal(new Set(keys).size, keys.length, "one key per pair");
+  assert.equal(optionKeyFor("openai", "gpt-realtime-2"), optionKeyFor("openai", "gpt-realtime-2"), "stable");
+  assert.notEqual(optionKeyFor("openai", "gpt-realtime-2"), optionKeyFor("openai", "gpt-realtime-2.1"), "per model");
+  assert.notEqual(optionKeyFor("openai", "x"), engineTagFor("openai", "x"), "never the engine tag");
+  for (const e of ["openai", "gemini", "xai"] as const) {
+    assert.match(groupKeyFor(e), /^g[0-9a-f]{12}$/);
+    assert.deepEqual(words(hits(groupKeyFor(e))), []);
+  }
+  console.log("ok: 2. option / group keys: opaque, stable, per (engine, model) / engine");
+
+  // ── 3. The served display + the deduped warning ────────────────────────
+  const seen: string[] = [];
+  const restore = setUnknownModelSink((m) => seen.push(m));
+  assert.deepEqual(servedDisplay("grok-voice-3.0"), { supplier: "xAI", name: "Grok Voice", version: "3.0", known: true, raw: "grok-voice-3.0" });
+  assert.deepEqual(servedDisplay("gpt-realtime-2"), { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2" });
+  assert.deepEqual(seen, [], "a known model raises nothing");
+  assert.deepEqual(servedDisplay("mock-model-9"), { supplier: "", name: "", version: "", known: false, raw: "mock-model-9" }, "unknown: raw, never a guessed name");
+  assert.deepEqual(seen, ["mock-model-9"], "unknown: one report to the sink");
+  restore();
+  {
+    const written: FallbackRecord[] = [];
+    const store: FallbackStore = {
+      async recordOnce(r) {
+        if (written.some((w) => w.key === r.key)) return false;
+        written.push(r);
+        return true;
+      },
+    };
+    let now = new Date("2026-12-07T08:00:00.000Z");
+    const deps = { now: () => now, store };
+    resetUnknownModelMemo();
+    assert.equal(await recordUnknownModel("mock-model-9", deps), true, "the first of the day is written");
+    assert.equal(await recordUnknownModel("mock-model-9", deps), false, "the same model the same UTC day: memo");
+    resetUnknownModelMemo();
+    assert.equal(await recordUnknownModel("mock-model-9", deps), false, "another replica the same day: the store refuses");
+    assert.equal(await recordUnknownModel("mock-model-8", deps), true, "another model id: its own event");
+    now = new Date("2026-12-08T00:00:01.000Z");
+    assert.equal(await recordUnknownModel("mock-model-9", deps), true, "the next UTC day: one more");
+    assert.equal(written.length, 3);
+    assert.deepEqual(written.map((w) => w.event), [UNKNOWN_MODEL_EVENT, UNKNOWN_MODEL_EVENT, UNKNOWN_MODEL_EVENT]);
+    assert.deepEqual(written[0].metadata, { dedupKey: "unknown_model:mock-model-9:2026-12-07", day: "2026-12-07", model: "mock-model-9" });
+    assert.equal(written[0].userId, null);
+    assert.ok(isAdminOnlyEvent(UNKNOWN_MODEL_EVENT), "admin-only (engine-visibility prefix)");
+    const failing: FallbackStore = { recordOnce: async () => { throw new Error("mock db down"); } };
+    resetUnknownModelMemo();
+    assert.equal(await recordUnknownModel("mock-model-7", { now: () => now, store: failing }), false, "never throws");
+    resetUnknownModelMemo();
+  }
+  console.log("ok: 3. served display: catalogue row, else raw + known false + ONE admin-only event per model per UTC day");
+
+  // ── 4. DRIFT ───────────────────────────────────────────────────────────
+  assert.equal(REALTIME_PROVIDER_MODEL.xai, DEFAULT_GROK_VOICE_MODEL, "the web serves the worker's default Grok model");
+  const xai = pairs.find((p) => p.engine === "xai")!;
+  assert.equal(xai.model, DEFAULT_GROK_VOICE_MODEL, "the offered xai option is the worker's default");
+  assert.equal(servedDisplay(REALTIME_PROVIDER_MODEL.xai).known, true, "and it has a display row");
+  console.log("ok: 4. drift: web xai model == tamara-voice DEFAULT_GROK_VOICE_MODEL");
+
+  // ── 5. The body ────────────────────────────────────────────────────────
+  const req = (b: unknown) => new Request("http://localhost/x", { method: "PATCH", body: JSON.stringify(b) });
+  const base = { profile: { style: { speed: 3 } }, engineTag: "000000000000", ifMatch: "0000000000000000" };
+  assert.deepEqual(await readVoiceSaveBody(req(base)), base, "3 keys: as today");
+  assert.deepEqual(await readVoiceSaveBody(req(base), true), base, "3 keys with the option allowed: unchanged");
+  assert.equal(await readVoiceSaveBody(req({ ...base, engineOption: "auto" })), null, "switch off (default): a 4th key → invalid_body");
+  assert.deepEqual(await readVoiceSaveBody(req({ ...base, engineOption: "auto" }), true), { ...base, engineOption: "auto" });
+  for (const bad of [null, 3, "", "x".repeat(65), ["auto"]]) assert.equal(await readVoiceSaveBody(req({ ...base, engineOption: bad }), true), null, `engineOption ${JSON.stringify(bad)}`);
+  assert.equal(await readVoiceSaveBody(req({ ...base, engineOption: "auto", extra: 1 }), true), null, "a 5th key");
+  assert.equal(await readVoiceSaveBody(req({ ...base, profile: { engine: "xai" }, engineOption: "auto" }), true), null, "profile.engine still refused");
+  console.log("ok: 5. the body: engineOption only when allowed, 1..64 chars; engine / model never in the profile");
+
+  // ── 6. toBrowserView: vox only ─────────────────────────────────────────
+  const entry = { engineTag: "aaaaaaaaaaaa", voices: [], controls: [], equivalentOf: {} };
+  const disp = servedDisplay("gpt-realtime-2");
+  const K = optionKeyFor("openai", "gpt-realtime-2");
+  const X = optionKeyFor("xai", DEFAULT_GROK_VOICE_MODEL);
+  const plain: ConnectorVoiceView = {
+    profile: { voiceId: "marin", engine: "auto", model: null },
+    engine: "openai",
+    model: "gpt-realtime-2",
+    ifMatch: "0000000000000000",
+    display: { controls: [], languages: [{ code: "fr", isDefault: true }] },
+    byLanguage: { fr: entry },
+    served: { fr: { engine: "openai", model: "gpt-realtime-2" }, auto: { engine: "openai", model: "gpt-realtime-2" } },
+  };
+  const m3: ConnectorVoiceView = {
+    ...plain,
+    engineChoice: {
+      current: "auto",
+      autoMeans: K,
+      options: [
+        { key: K, group: groupKeyFor("openai"), ...disp, languages: ["fr", "he", "en"] },
+        { key: X, group: groupKeyFor("xai"), ...servedDisplay(DEFAULT_GROK_VOICE_MODEL), languages: ["fr", "en"] },
+      ],
+      storedMismatch: null,
+    },
+    byOption: { auto: { byLanguage: { fr: { ...entry, served: disp } } }, [K]: { byLanguage: { fr: { ...entry, served: disp } } } },
+    servedByOption: {
+      auto: { fr: { engine: "openai", model: "gpt-realtime-2" }, auto: { engine: "openai", model: "gpt-realtime-2" } },
+      [K]: { fr: { engine: "openai", model: "gpt-realtime-2" }, he: { engine: "openai", model: "gpt-realtime-2" }, auto: { engine: "openai", model: "gpt-realtime-2" } },
+      [X]: { fr: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL }, auto: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL } },
+    },
+    optionPairs: { [K]: { engine: "openai", model: "gpt-realtime-2" }, [X]: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL } },
+  };
+  const today = JSON.stringify(toBrowserView(plain));
+  for (const site of [undefined, null, "vox", "reception", "leads"]) assert.equal(JSON.stringify(toBrowserView(plain, site)), today, `no M3 fields: identical on ${site}`);
+  const vox = toBrowserView(m3, "vox");
+  assert.deepEqual(vox.engineChoice, m3.engineChoice, "vox: engineChoice");
+  assert.deepEqual(vox.byOption, m3.byOption, "vox: byOption");
+  assert.ok(!("servedByOption" in vox) && !("optionPairs" in vox) && !("served" in vox) && !("engine" in vox) && !("model" in vox), "vox: the server-only fields never leave");
+  for (const site of [undefined, null, "reception", "leads", "VOX"]) {
+    const b = toBrowserView(m3, site);
+    assert.equal(JSON.stringify(b), today, `${site}: the M3 fields dropped, today's bytes`);
+    assert.deepEqual(words(payloadHits(b)), [], `${site}: no supplier word`);
+  }
+  assert.deepEqual(words(payloadHits(vox)), ["gpt-r", "grok", "openai", "realtime", "xai"], "vox, no component: the display words are hits");
+  assert.deepEqual(words(payloadHits(vox, { component: ENGINE_DISPLAY_COMPONENT })), [], "vox, for the engine select: allowed in the listed fields only");
+  console.log("ok: 6. toBrowserView: engineChoice / byOption on vox only; elsewhere today's bytes");
+
+  // ── 7. engineOptionEdit ────────────────────────────────────────────────
+  const body = (over: Partial<VoiceSaveBody>): VoiceSaveBody => ({ profile: {}, engineTag: "t", ifMatch: "i", ...over });
+  assert.deepEqual(engineOptionEdit(plain, body({})), { ok: true, post: null, keys: {} }, "switch-off view, no option: today");
+  assert.deepEqual(engineOptionEdit(plain, body({ engineOption: "auto" })), { ok: false, error: "engine_changed" }, "an option on a view without the choice");
+  assert.deepEqual(engineOptionEdit(m3, body({ engineOption: "o000000000000" })), { ok: false, error: "engine_changed" }, "an unknown key (stale screen)");
+  // decision 6: xai can't speak he.
+  assert.deepEqual(engineOptionEdit(m3, body({ engineOption: X, profile: { voiceId: "voice-101", language: { preferred: "he" } } })), { ok: false, error: "language_unsupported_by_engine" });
+  // decision 7: a change to an explicit option without a voice.
+  assert.deepEqual(engineOptionEdit(m3, body({ engineOption: X, profile: { language: { preferred: "fr" } } })), { ok: false, error: "invalid_profile" });
+  assert.deepEqual(
+    engineOptionEdit(m3, body({ engineOption: X, profile: { voiceId: "voice-101", language: { preferred: "fr" } } })),
+    { ok: true, post: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL }, keys: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL } },
+    "explicit xai + fr: its engine + model stored, the tag is xai's",
+  );
+  assert.deepEqual(engineOptionEdit(m3, body({ engineOption: "auto" })), { ok: true, post: { engine: "openai", model: "gpt-realtime-2" }, keys: {} }, "auto on an auto agent: nothing added");
+  const explicitNow: ConnectorVoiceView = { ...m3, engineChoice: { ...m3.engineChoice!, current: X } };
+  assert.deepEqual(engineOptionEdit(explicitNow, body({ engineOption: "auto" })), { ok: true, post: { engine: "openai", model: "gpt-realtime-2" }, keys: { engine: "auto", model: null } }, "back to auto: follows the account");
+  assert.deepEqual(engineOptionEdit(explicitNow, body({ profile: { language: { preferred: "he" } } })), { ok: false, error: "language_unsupported_by_engine" }, "no option, a language edit an explicit engine can't speak: refused");
+  assert.deepEqual(engineOptionEdit(explicitNow, body({ profile: { style: { speed: 1 } } })), { ok: true, post: null, keys: {} }, "no option, no language edit: today's path");
+  console.log("ok: 7. engineOptionEdit: stale key, decision 6, decision 7, explicit, auto");
+
+  // ── 8. THE allow-list ──────────────────────────────────────────────────
+  const F = ["supplier", "name", "version", "raw"];
+  for (const f of F) {
+    for (const p of [`engineChoice.options[0].${f}`, `byOption.${K}.byLanguage.fr.served.${f}`, `byOption.auto.byLanguage.he.served.${f}`, `engineChoice.storedMismatch.served.${f}`, `view.engineChoice.options[3].${f}`]) {
+      assert.equal(engineDisplayAllowed(ENGINE_DISPLAY_COMPONENT, p), true, p);
+      assert.equal(engineDisplayAllowed("components/vox/VoiceStyleBlock.tsx", p), false, `another component: ${p}`);
+      assert.equal(engineDisplayAllowed(null, p), false, `no component: ${p}`);
+    }
+  }
+  for (const p of [
+    "engineChoice.options[0].key",
+    "engineChoice.options[0].group",
+    "engineChoice.current",
+    "engineChoice.autoMeans",
+    "byLanguage.fr.served.supplier", // the top-level byLanguage never carries the names
+    "byOption.auto.byLanguage.fr.engineTag",
+    "byOption.auto.byLanguage.fr.voices[0].id",
+    "profile.voiceId",
+    "display.languages[0].code",
+    "error",
+    "x.engineChoice.options[0].supplier",
+    "engineChoice.options.supplier",
+  ]) {
+    assert.equal(engineDisplayAllowed(ENGINE_DISPLAY_COMPONENT, p), false, `not allowed: ${p}`);
+  }
+  const leak = { engineChoice: { current: "auto", options: [{ key: "openai", supplier: "OpenAI" }] }, profile: { voiceId: "xai" } };
+  assert.deepEqual(words(payloadHits(leak, { component: ENGINE_DISPLAY_COMPONENT })), ["openai", "xai"], "a supplier word in a key / an id is caught even for the engine select");
+  assert.deepEqual(words(payloadHits({ conflict: { error: "engine_changed", view: vox } }, { component: ENGINE_DISPLAY_COMPONENT })), ["gpt-r", "grok", "openai", "realtime", "xai"], "only the listed paths (a nested `view` under another key is not)");
+  assert.deepEqual(words(payloadHits({ error: "engine_changed", view: vox }, { component: ENGINE_DISPLAY_COMPONENT })), [], "a 409 body: the same fields under view.");
+  const html = `<main><p>Moteur vocal</p><div class="vx-row" ${ENGINE_DISPLAY_ROOT_ATTR}><select><option>OpenAI · GPT Realtime 2</option><option>xAI · Grok Voice 3.0</option></select><div>nested</div></div><p>after</p></main>`;
+  assert.deepEqual(words(hits(outsideEngineSelect(html, { component: ENGINE_DISPLAY_COMPONENT }))), [], "the select's subtree is the only exemption");
+  assert.deepEqual(words(hits(outsideEngineSelect(html))), ["grok", "openai", "realtime", "xai"], "no component: every word counts");
+  assert.ok(outsideEngineSelect(html, { component: ENGINE_DISPLAY_COMPONENT }).includes("<p>after</p>"), "the rest of the page is kept");
+  const outside = html.replace("<p>after</p>", "<p>via xAI</p>");
+  assert.deepEqual(words(hits(outsideEngineSelect(outside, { component: ENGINE_DISPLAY_COMPONENT }))), ["xai"], "a word OUTSIDE the select is caught");
+  console.log("ok: 8. the allow-list: component AND field path; everything else still gives words");
+
+  console.log("ALL ENGINE-CHOICE TESTS PASSED");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
