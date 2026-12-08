@@ -1,0 +1,633 @@
+// Wire-test harness (W1, "safe errors on the wire"). Reusable.
+//
+// For EVERY path of the wire inventory (scripts/tests/helpers/wire-inventory.ts)
+// it forces the error path through the REAL route handler (missing Twilio /
+// LiveKit / HYP / OpenAI env, a Google API error, a drizzle query error, a
+// stored event carrying an upstream text), captures the BYTES on the wire
+// (the JSON body, the NDJSON stream, the redirect Location) and runs ONE word
+// list over them (scripts/wire-words.mjs). Fixed paths must carry no word;
+// known failures must still carry one (a known failure that stops leaking is
+// red until it is moved to "fixed"). A source scan fails on a route file that
+// sends exception text and is not in the inventory (a 17th path).
+//
+// No database, no network: the test re-runs itself under a test tsconfig that
+// maps "@/auth" to scripts/tests/helpers/auth-session-stub.ts, "@/lib/db" to
+// scripts/tests/helpers/fake-db.ts (programmable, mock rows only) and
+// "next-intl/server" to its stub; every fetch / http(s) request is answered
+// by an in-memory fake or blocked; DNS lookups are answered in memory. The
+// env is cleared (no DATABASE_URL, no supplier key).
+//
+// Run with:  npx tsx scripts/tests/wire-words.test.ts
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+if (process.env.WIRE_HARNESS_CHILD !== "1") {
+  // ── Parent: write the stub tsconfig, re-run this file under it, clean up ──
+  mkdirSync(path.join(ROOT, ".tmp"), { recursive: true });
+  const tsconfig = path.join(ROOT, ".tmp", `tsconfig.wire-words-${process.pid}.json`);
+  const tmp = `${tsconfig}.tmp`;
+  writeFileSync(
+    tmp,
+    JSON.stringify({
+      extends: "../tsconfig.json",
+      compilerOptions: {
+        paths: {
+          "@/auth": ["../scripts/tests/helpers/auth-session-stub.ts"],
+          "@/lib/db": ["../scripts/tests/helpers/fake-db.ts"],
+          "next-intl/server": ["../scripts/tests/helpers/next-intl-server-stub.ts"],
+          "@/*": ["../*"],
+        },
+      },
+    }),
+  );
+  renameSync(tmp, tsconfig);
+  const cleanup = () => rmSync(tsconfig, { force: true });
+  process.on("exit", cleanup);
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => (cleanup(), process.exit(130)));
+  const r = spawnSync(process.execPath, [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), fileURLToPath(import.meta.url)], {
+    cwd: ROOT,
+    stdio: "inherit",
+    // Clean env: no DATABASE_URL, no supplier key, no switch from the shell.
+    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", TZ: "UTC", WIRE_HARNESS_CHILD: "1", TSX_TSCONFIG_PATH: tsconfig, NODE_ENV: "test", ...(process.env.WIRE_DEBUG ? { WIRE_DEBUG: "1" } : {}) },
+  });
+  cleanup();
+  process.exit(r.status ?? 1);
+}
+
+// ── Child ────────────────────────────────────────────────────────────────
+
+type Capture = { label: string; status: number; bytes: string };
+type Outcome = { captures: Capture[]; forced: string[] };
+
+async function child() {
+  const { wireWords } = await import("../wire-words.mjs");
+  const { WIRE_INVENTORY } = await import("./helpers/wire-inventory");
+  const { setTestSession } = await import("./helpers/auth-session-stub");
+  const fakeDb = await import("./helpers/fake-db");
+  const { NextRequest } = await import("next/server");
+
+  assert.equal(process.env.DATABASE_URL, undefined, "no DATABASE_URL in the harness");
+
+  // ── Network: every request answered by a fake or blocked ──────────────
+  const blocked: string[] = [];
+  const http = (await import("node:http")).default;
+  const https = (await import("node:https")).default;
+  for (const [mod, proto] of [[http, "http"], [https, "https"]] as const) {
+    const deny = ((...args: unknown[]) => {
+      blocked.push(`${proto}:${String((args[0] as { hostname?: string })?.hostname ?? args[0])}`);
+      throw new Error(`outbound ${proto} request blocked in the wire harness`);
+    }) as typeof http.request;
+    (mod as { request: unknown }).request = deny;
+    (mod as { get: unknown }).get = deny;
+  }
+  type FakeFetch = (url: string, init?: RequestInit) => Response | Promise<Response>;
+  let fakeFetch: FakeFetch = (url) => {
+    blocked.push(`fetch:${url}`);
+    throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
+  };
+  const fetchCalls: string[] = [];
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : String((input as Request).url);
+    fetchCalls.push(url);
+    return fakeFetch(url, init);
+  }) as typeof fetch;
+  // googleapis / google-auth-library go through gaxios + node-fetch: route them to the same fake.
+  // Both builds (CJS for require(), ESM for import) carry their own class: patch each.
+  const { createRequire } = await import("node:module");
+  const gaxiosClasses = [createRequire(import.meta.url)("gaxios").Gaxios, (await import("gaxios")).Gaxios];
+  for (const G of new Set(gaxiosClasses)) {
+    const gx = G.prototype as unknown as { _defaultAdapter: (c: Record<string, unknown>) => unknown };
+    const origAdapter = gx._defaultAdapter;
+    gx._defaultAdapter = function (this: unknown, config: Record<string, unknown>) {
+      config.fetchImplementation = (url: string, init: RequestInit) => globalThis.fetch(url, init);
+      return origAdapter.call(this, config);
+    };
+  }
+  // DNS (the website crawler's SSRF check): a public documentation address, in memory.
+  const dns = (await import("node:dns")).default;
+  (dns.promises as { lookup: unknown }).lookup = async () => [{ address: "93.184.216.34", family: 4 }];
+
+  /** A real Google API error body (calendar / sheets): it names Google. */
+  const GOOGLE_403 = {
+    error: {
+      code: 403,
+      message:
+        "Google Calendar API has not been used in project 123456789 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=123456789 then retry.",
+      status: "PERMISSION_DENIED",
+    },
+  };
+  const googleFetch: FakeFetch = (url) => {
+    if (url.includes("oauth2.googleapis.com/token") || url.includes("accounts.google.com")) {
+      return Response.json({ access_token: "ya29.mock-access", expires_in: 3600, token_type: "Bearer" });
+    }
+    if (url.includes("googleapis.com")) return Response.json(GOOGLE_403, { status: 403 });
+    blocked.push(`fetch:${url}`);
+    throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
+  };
+
+  // ── Accounts (mock) and the fake DB ───────────────────────────────────
+  const TENANT = "11111111-1111-4111-8111-111111111111";
+  const ADMIN = "22222222-2222-4222-8222-222222222222";
+  const CAMPAIGN = "33333333-3333-4333-8333-333333333333";
+  let userOverrides: Record<string, unknown> = {};
+  const userRow = (id: string) => ({
+    id,
+    role: id === ADMIN ? "admin" : "user",
+    email: id === ADMIN ? "admin@example.test" : "tenant@example.test",
+    emailVerified: true,
+    site: "reception",
+    subscriptionPlan: "premium",
+    locale: "fr",
+    displayName: "Salon Mock",
+    googleRefreshToken: "mock-refresh-token",
+    refreshToken: "mock-refresh-token",
+    googleCalendarId: "primary",
+    calendarId: "primary",
+    googleSheetId: "sheet-mock",
+    sheetId: "sheet-mock",
+    timeZone: null,
+    trialEndsAt: null,
+    deletionLockedUntil: null,
+    subscriptionStatus: "active",
+    products: [],
+    ...(id === TENANT ? userOverrides : {}),
+  });
+  /** The string params of a drizzle where() condition (ids, keys). */
+  const paramsOf = (v: unknown, out: string[] = [], depth = 0): string[] => {
+    if (depth > 8 || v == null) return out;
+    if (typeof v === "string") out.push(v);
+    else if (Array.isArray(v)) v.forEach((x) => paramsOf(x, out, depth + 1));
+    else if (typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      if (o.constructor?.name === "Param") paramsOf(o.value, out, depth + 1);
+      if (Array.isArray(o.queryChunks)) paramsOf(o.queryChunks, out, depth + 1);
+    }
+    return out;
+  };
+  let session: string | null = TENANT;
+  const usersRows = (where: string[]) => {
+    const ids = [TENANT, ADMIN].filter((id) => where.includes(id));
+    return (ids.length ? ids : session ? [session] : []).map(userRow);
+  };
+  type Answer = (op: import("./helpers/fake-db").FakeOp & { where: string[] }) => unknown[] | undefined;
+  /** Default answers: users by id, the rate-limit ledger, nothing else. */
+  const baseAnswer: Answer = (op) => {
+    if (op.kind === "select" && op.table === "users") return usersRows(op.where);
+    if (op.kind === "execute") return [{ value: "{}", now_ms: Date.now() }];
+    return [];
+  };
+  const useDb = (answer: Answer = () => undefined) => {
+    fakeDb.resetFakeDbOps();
+    fakeDb.setFakeDb((op) => {
+      const o = op as import("./helpers/fake-db").FakeOp & { where: string[] };
+      o.where = paramsOf(o.whereArg);
+      const a = answer(o);
+      return a !== undefined ? a : (baseAnswer(o) ?? []);
+    });
+  };
+  /** The admin-only detail events written so far (lib/api/safe-error.ts). */
+  const detailEvents = () =>
+    fakeDb
+      .fakeDbOps()
+      .filter((o) => o.kind === "insert" && o.table === "events")
+      .map((o) => o.values as { event: string; message: string; metadata: Record<string, unknown> })
+      .filter((v) => v.event === "safe_error_detail");
+
+  /** Runs `f` with extra env (restored after): a switch a real tenant meets in prod. */
+  const withEnv = async <T>(extra: Record<string, string>, f: () => Promise<T>): Promise<T> => {
+    const saved = Object.fromEntries(Object.keys(extra).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, extra);
+    try {
+      return await f();
+    } finally {
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  const as = (userId: string | null) => {
+    session = userId;
+    setTestSession(userId);
+  };
+  const req = (url: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) =>
+    new NextRequest(new URL(url, "http://localhost:3000"), {
+      method: init.method ?? "GET",
+      headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  const capture = async (label: string, res: Response): Promise<Capture> => {
+    const loc = res.headers.get("location") ?? "";
+    const body = await res.text();
+    return { label, status: res.status, bytes: `${loc}\n${body}` };
+  };
+
+  // ── The 16 paths ──────────────────────────────────────────────────────
+  const RUN: Record<number, () => Promise<Outcome>> = {
+    // #1 website scan: NDJSON; no OpenAI key → each agent's error, then the crawl's fake site.
+    1: async () => {
+      as(TENANT);
+      useDb();
+      fakeFetch = (url) => {
+        if (url.startsWith("http://salon-mock.example")) {
+          return new Response("<html><head><title>Salon</title></head><body><h1>Salon Mock</h1><p>Ouvert du lundi au vendredi.</p></body></html>", {
+            headers: { "content-type": "text/html" },
+          });
+        }
+        return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
+      };
+      const { POST } = await import("../../app/api/dashboard/scan-website/route");
+      const res = await POST(req("/api/dashboard/scan-website", { method: "POST", body: { url: "http://salon-mock.example/" } }));
+      const c = await capture("scan-website NDJSON", res);
+      return { captures: [c], forced: [/"status":"error"|"type":"error"/.test(c.bytes) ? "agent/scan error event in the stream" : "NO error event"] };
+    },
+    // #2 realtime session: signed-in verified tenant, no provider key.
+    2: async () => {
+      as(TENANT);
+      useDb();
+      const { POST } = await import("../../app/api/session/route");
+      const res = await POST(req("/api/session", { method: "POST", body: {} }));
+      return { captures: [await capture("session POST", res)], forced: [`status ${res.status}`] };
+    },
+    // #3 agent calendar route (tenant session): Google answers 403.
+    3: async () => {
+      as(TENANT);
+      useDb();
+      fakeFetch = googleFetch;
+      const { POST } = await import("../../app/api/calendar/find/route");
+      const res = await POST(req("/api/calendar/find", { method: "POST", body: { phone: "+972500000000" } }));
+      return { captures: [await capture("calendar/find POST", res)], forced: [`status ${res.status}`] };
+    },
+    // #4 dashboard calendar PUT / DELETE: Google answers 403.
+    4: async () => {
+      as(TENANT);
+      useDb();
+      fakeFetch = googleFetch;
+      const mod = await import("../../app/api/dashboard/calendar/route");
+      const put = await mod.PUT(req("/api/dashboard/calendar", { method: "PUT", body: { eventId: "evt-mock", summary: "RDV" } }));
+      const del = await mod.DELETE(req("/api/dashboard/calendar?eventId=evt-mock", { method: "DELETE" }));
+      const caps = [await capture("calendar PUT", put), await capture("calendar DELETE", del)];
+      for (const c of caps) assert.equal(c.bytes.trim(), '{"error":"calendar_unavailable"}', `${c.label}: code only`);
+      const ev = detailEvents();
+      assert.equal(ev.length, 2, "one admin-only detail event per failure");
+      for (const e of ev) assert.match(String(e.metadata.detail), /Calendar API has not been used/, "the event keeps Google's text (scrubbed)");
+      return { captures: caps, forced: ev.map((e) => String(e.metadata.route)) };
+    },
+    // #5 the calendar list: Google answers 403.
+    5: async () => {
+      as(TENANT);
+      useDb();
+      fakeFetch = googleFetch;
+      const { GET } = await import("../../app/api/google/calendars/route");
+      const res = await GET(req("/api/google/calendars"));
+      return { captures: [await capture("google/calendars GET", res)], forced: [`status ${res.status}`] };
+    },
+    // #6 sheet create: Google answers 403.
+    6: async () => {
+      as(TENANT);
+      useDb();
+      fakeFetch = googleFetch;
+      const { POST } = await import("../../app/api/dashboard/sheets/route");
+      const res = await POST(req("/api/dashboard/sheets", { method: "POST", body: { type: "customers", action: "create", name: "Clients" } }));
+      return { captures: [await capture("sheets POST create", res)], forced: [`status ${res.status}`] };
+    },
+    // #7 sync now: Google answers 403 to the calendar read.
+    7: async () => {
+      as(TENANT);
+      useDb();
+      fakeFetch = googleFetch;
+      const { POST } = await import("../../app/api/dashboard/sync-now/route");
+      const res = await POST(req("/api/dashboard/sync-now", { method: "POST", body: {} }));
+      return { captures: [await capture("sync-now POST", res)], forced: [`status ${res.status}`] };
+    },
+    // #8 HYP payment: a drizzle query error inside the try.
+    8: async () => {
+      as(TENANT);
+      let usersSelects = 0;
+      useDb((op) => {
+        if (op.kind === "select" && op.table === "users" && ++usersSelects > 1) {
+          throw fakeDb.drizzleQueryError('select "id", "email", "locale" from "users" where "users"."id" = $1', [TENANT]);
+        }
+        return undefined;
+      });
+      const { POST } = await import("../../app/api/dashboard/hyp/create-payment/route");
+      // The legacy plan checkout open to every account (PLAN_CHECKOUT=on).
+      const res = await withEnv({ PLAN_CHECKOUT: "on" }, () =>
+        POST(req("/api/dashboard/hyp/create-payment", { method: "POST", body: { plan: "global", period: "monthly" } })),
+      );
+      return { captures: [await capture("hyp/create-payment POST", res)], forced: [`status ${res.status}`] };
+    },
+    // #9 campaign test call: LiveKit env missing at dial time.
+    9: async () => {
+      as(TENANT);
+      useDb((op) => {
+        if (op.kind === "select" && op.table === "campaigns") return [{ id: CAMPAIGN, userId: TENANT, fromNumber: null, status: "draft" }];
+        if (op.kind === "select" && op.table === "phone_numbers") return [{ phoneNumber: "+972500000001", label: "Main" }];
+        if (op.kind === "insert" && op.table === "campaign_contacts") return [{ id: "44444444-4444-4444-8444-444444444444" }];
+        return undefined;
+      });
+      // A leads account holding sales (SITES_LIVE has leads): the tenant that reaches the call centre.
+      userOverrides = { site: "leads", products: ["sales"] };
+      const { POST } = await import("../../app/api/dashboard/campaigns/[id]/test-call/route");
+      const res = await withEnv({ SITES_LIVE: "vox,leads" }, () => POST(req(`/api/dashboard/campaigns/${CAMPAIGN}/test-call`, { method: "POST", body: { phoneNumber: "+972500000002" } }), {
+        params: Promise.resolve({ id: CAMPAIGN }),
+      }));
+      return { captures: [await capture("campaigns test-call POST", res)], forced: [`status ${res.status}`] };
+    },
+    // #10 campaign import from a sheet: Google answers 403.
+    10: async () => {
+      as(TENANT);
+      useDb((op) => (op.kind === "select" && op.table === "campaigns" ? [{ id: CAMPAIGN }] : undefined));
+      fakeFetch = googleFetch;
+      userOverrides = { site: "leads", products: ["sales"] };
+      const { POST } = await import("../../app/api/dashboard/campaigns/[id]/import/route");
+      const res = await withEnv({ SITES_LIVE: "vox,leads" }, () =>
+        POST(req(`/api/dashboard/campaigns/${CAMPAIGN}/import`, { method: "POST", body: { source: "sheets" } }), {
+          params: Promise.resolve({ id: CAMPAIGN }),
+        }),
+      );
+      return { captures: [await capture("campaigns import POST", res)], forced: [`status ${res.status}`] };
+    },
+    // #11 campaign learn: distillKnowledge catches everything itself, so the
+    // route's catch is unreachable through a real failure (inventory: "practically
+    // unreachable"). Forced by the only thing left that can throw there: a
+    // malformed URL list item that makes the crawl reject synchronously is
+    // caught too, so this path is source-pinned (see SOURCE_PINNED below).
+    11: async () => ({ captures: [], forced: ["source-pinned"] }),
+    // #12 number search: Twilio env missing.
+    12: async () => {
+      as(TENANT);
+      useDb();
+      const { GET } = await import("../../app/api/onboarding/search/route");
+      const res = await GET(req("/api/onboarding/search?country=FR&limit=5"));
+      const c = await capture("onboarding/search GET", res);
+      assert.equal(res.status, 500);
+      assert.equal(c.bytes.trim(), '{"error":"number_search_failed"}', "code only");
+      const ev = detailEvents();
+      assert.equal(ev.length, 1);
+      assert.match(String(ev[0].metadata.detail), /Twilio non configuré/, "the admin event keeps the detail");
+      return { captures: [c], forced: ev.map((e) => String(e.metadata.route)) };
+    },
+    // #13 provision: (a) search fails (Twilio env), (b) the purchase fails (Twilio env), (c) the rollback (LiveKit env).
+    13: async () => {
+      as(TENANT);
+      useDb();
+      const { POST } = await import("../../app/api/onboarding/provision/route");
+      const caps: Capture[] = [];
+      const a = await POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "FR" } }));
+      caps.push(await capture("provision: search", a));
+      const b = await POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "FR", phoneNumber: "+33100000000" } }));
+      caps.push(await capture("provision: purchase", b));
+      for (const c of caps) {
+        assert.equal(c.status, 500, `${c.label}: the error path`);
+        assert.equal(c.bytes.trim(), '{"error":"number_unavailable"}', `${c.label}: code only`);
+      }
+      // (c) the rollback: Twilio (faked: mock credentials, every request answered
+      // in memory) sells the number, the LiveKit trunk step fails (no LIVEKIT_*
+      // env), the number is released (faked) and the route answers.
+      const twilioCalls: string[] = [];
+      fakeFetch = (url, init) => {
+        if (url.startsWith("https://api.twilio.com/")) {
+          twilioCalls.push(`${init?.method ?? "GET"} ${url.replace(/Accounts\/[^/]+/, "Accounts/…")}`);
+          if ((init?.method ?? "GET") === "POST") return Response.json({ sid: "PNmock0000", phone_number: "+33100000000", friendly_name: "mock" }, { status: 201 });
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
+      };
+      const c = await withEnv({ TWILIO_ACCOUNT_SID: "ACmock0000", TWILIO_AUTH_TOKEN: "mock-token", TWILIO_TRUNK_SID: "TKmock0000" }, () =>
+        POST(req("/api/onboarding/provision", { method: "POST", body: { countryCode: "FR", phoneNumber: "+33100000000" } })),
+      );
+      const rbCap = await capture("provision: rollback", c);
+      assert.equal(rbCap.status, 500, "provision: rollback, the error path");
+      assert.equal(rbCap.bytes.trim(), '{"error":"number_unavailable"}', "provision: rollback, code only");
+      assert.ok(twilioCalls.some((x) => x.startsWith("POST")) && twilioCalls.some((x) => x.startsWith("DELETE")), `bought then released (faked): ${twilioCalls.join(", ")}`);
+      caps.push(rbCap);
+      const ev = detailEvents();
+      assert.deepEqual(ev.map((e) => e.metadata.route), ["onboarding/provision:search", "onboarding/provision:purchase", "onboarding/provision:rollback"]);
+      assert.match(String(ev[2].metadata.detail), /LIVEKIT|manquant/i, "the rollback detail is kept for the admin");
+      return { captures: caps, forced: ev.map((e) => String(e.metadata.route)) };
+    },
+    // #14 profile: a drizzle "Failed query" from the update.
+    14: async () => {
+      as(TENANT);
+      useDb((op) => {
+        if (op.kind === "update" && op.table === "users") {
+          throw fakeDb.drizzleQueryError('update "users" set "display_name" = $1 where "users"."id" = $2', ["Salon Mock", TENANT]);
+        }
+        return undefined;
+      });
+      const { POST } = await import("../../app/api/onboarding/profile/route");
+      const res = await POST(req("/api/onboarding/profile", { method: "POST", body: { displayName: "Salon Mock" } }));
+      const c = await capture("onboarding/profile POST", res);
+      assert.equal(res.status, 500);
+      assert.equal(c.bytes.trim(), '{"error":"internal"}', "code only");
+      const ev = detailEvents();
+      assert.equal(ev.length, 1);
+      assert.match(String(ev[0].metadata.detail), /Failed query: update "users"/, "the admin event keeps the SQL detail");
+      return { captures: [c], forced: ev.map((e) => String(e.metadata.route)) };
+    },
+    // #15 Google OAuth callback: the code exchange fails (Google error) → redirect.
+    15: async () => {
+      as(TENANT);
+      useDb();
+      fakeFetch = (url) => {
+        if (url.includes("oauth2.googleapis.com/token")) {
+          return Response.json(
+            { error: "invalid_grant", error_description: "Bad Request: the OAuth code was already redeemed (GOOGLE_CLIENT_SECRET)" },
+            { status: 400 },
+          );
+        }
+        return googleFetch(url);
+      };
+      const { GET } = await import("../../app/api/onboarding/google/callback/route");
+      const state = Buffer.from(JSON.stringify({ uid: TENANT, n: "nonce", rt: "/dashboard/clients" })).toString("base64url");
+      const res = await GET(req(`/api/onboarding/google/callback?code=mock-code&state=${state}`, { headers: { host: "localhost:3000" } }));
+      const c = await capture("google/callback GET (Location)", res);
+      const loc = res.headers.get("location") ?? "";
+      assert.ok(res.status >= 300 && res.status < 400, `a redirect (got ${res.status}: ${c.bytes.slice(0, 200)})`);
+      const u = new URL(loc);
+      assert.equal(u.searchParams.get("google"), "error", "google=error kept");
+      assert.equal(u.searchParams.get("msg"), null, "no msg parameter");
+      assert.equal(u.pathname, "/dashboard/clients");
+      const ev = detailEvents();
+      assert.equal(ev.length, 1);
+      assert.match(String(ev[0].metadata.detail), /invalid_grant/, "the admin event keeps Google's text");
+      return { captures: [c], forced: ev.map((e) => String(e.metadata.route)) };
+    },
+    // #16 the developer console: stored events carrying upstream text, read by the tenant.
+    16: async () => {
+      const now = new Date("2030-01-01T10:00:00Z");
+      const rows = [
+        { id: "e1", level: "error", source: "summary", event: "call_summary_failed", message: "Résumé échoué : OPENAI_API_KEY manquante pour le résumé", metadata: { error: "OpenAI summary: 401 Incorrect API key provided: sk-proj-abc" }, userId: TENANT, createdAt: now },
+        { id: "e2", level: "error", source: "web", event: "provision_rollback", message: "Provision rollback : Vérifie LIVEKIT_INBOUND_TRUNK_SID", metadata: { error: "LIVEKIT_URL manquant" }, userId: TENANT, createdAt: now },
+        { id: "e3", level: "warn", source: "web", event: "welcome_email_failed", message: "Envoi welcome email échoué : resend: invalid api key", metadata: { error: "Resend API key invalid" }, userId: TENANT, createdAt: now },
+        { id: "e4", level: "error", source: "web", event: "safe_error_detail", message: "onboarding/profile: internal — Failed query: update \"users\" set …", metadata: { detail: "Failed query: update \"users\"" }, userId: TENANT, createdAt: now },
+        { id: "e5", level: "info", source: "agent", event: "call_started", message: "Appel démarré", metadata: { roomName: "room-1" }, userId: TENANT, createdAt: now },
+      ];
+      const { GET } = await import("../../app/api/dashboard/events/route");
+      const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? rows.map((r) => ({ ...r, createdAt: new Date(r.createdAt) })) : undefined);
+      as(TENANT);
+      useDb(answer);
+      const tenant = await GET(req("/api/dashboard/events"));
+      const tc = await capture("events GET (tenant)", tenant);
+      const tBody = JSON.parse(tc.bytes.slice(tc.bytes.indexOf("\n") + 1)) as { events: Array<{ id: string; message: string; metadata: unknown }> };
+      const byId = new Map(tBody.events.map((e) => [e.id, e]));
+      for (const id of ["e1", "e2", "e3"]) {
+        assert.equal(byId.get(id)?.message, "Erreur interne (détail réservé à l'administration)", `${id}: the tenant sees the fixed sentence`);
+        assert.deepEqual(byId.get(id)?.metadata, {}, `${id}: no metadata for the tenant`);
+      }
+      assert.equal(byId.has("e4"), false, "the admin-only detail event never reaches the tenant");
+      assert.equal(byId.get("e5")?.message, "Appel démarré", "an info row is unchanged");
+      // The admin viewing the same tenant keeps the raw text.
+      as(ADMIN);
+      useDb(answer);
+      const admin = await GET(req(`/api/dashboard/events?asUserId=${TENANT}`));
+      const ab = await admin.text();
+      assert.match(ab, /OPENAI_API_KEY manquante/, "admin: raw message kept");
+      assert.match(ab, /safe_error_detail/, "admin: the detail event is listed");
+      return { captures: [tc], forced: ["tenant read of stored error events"] };
+    },
+  };
+
+  // Paths whose error branch no real failure reaches (the route's catch is
+  // dead code today): pinned by their source instead. Still a known failure:
+  // the leaking expression is there; when it goes, this pin fails.
+  const SOURCE_PINNED: Record<number, { file: string; leak: RegExp }> = {
+    11: { file: "app/api/dashboard/campaigns/learn/route.ts", leak: /detail:\s*e instanceof Error \? e\.message/ },
+  };
+
+  const { readFileSync } = await import("node:fs");
+
+  // ── Source scan: no 17th path ─────────────────────────────────────────
+  {
+    const { scanSources, assertScanRead } = await import("./helpers/source-scan");
+    const { leakingResponses, tenantReachable } = await import("./helpers/wire-source-scan");
+    // The scanner catches every shape the inventory found (synthetic routes).
+    const shapes: Array<[string, string]> = [
+      ["direct", "try { x() } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : 'x' }, { status: 500 }); }"],
+      ["via variable", "catch (e) { const msg = (e as Error).message; return NextResponse.json({ error: msg }); }"],
+      ["template", "catch (err) { const msg = err instanceof Error ? err.message : ''; return NextResponse.json({ error: `Échec : ${msg}` }); }"],
+      ["redirect", "catch (e) { const msg = e instanceof Error ? e.message : 'x'; return redirectTo(backWith(`google=error&msg=${encodeURIComponent(msg)}`)); }"],
+      ["upstream body", "const body = await res.text(); return Response.json({ detail: body }, { status: 502 });"],
+      ["String(e)", "catch (e) { return NextResponse.json({ error: String(e) }); }"],
+    ];
+    for (const [label, src] of shapes) assert.equal(leakingResponses(src).length, 1, `scanner catches the ${label} shape`);
+    assert.equal(leakingResponses("catch (e) { console.error(e.message); return NextResponse.json({ error: 'internal' }, { status: 500 }); }").length, 0, "a log-only message is not a hit");
+
+    const scan = scanSources(["app/api"], { ext: /^route\.ts$/ });
+    assertScanRead(scan, "wire source scan", {
+      minFiles: 100,
+      sentinels: ["app/api/onboarding/search/route.ts", "app/api/calendar/find/route.ts", "app/api/dashboard/events/route.ts"],
+    });
+    const inventoryFiles = new Map(WIRE_INVENTORY.flatMap((e) => e.files.map((f) => [f, e] as const)));
+    const flagged = new Map<string, string>();
+    for (const f of scan.files) {
+      const t = scan.text.get(f) ?? "";
+      if (!tenantReachable(f, t)) continue;
+      const hits = leakingResponses(t);
+      if (hits.length) flagged.set(f, hits.map((h) => `:${h.line} ${h.snippet}`).join(" | "));
+    }
+    const seventeenth = [...flagged.keys()].filter((f) => !inventoryFiles.has(f));
+    assert.deepEqual(seventeenth, [], `a tenant-reachable route sends exception / upstream text and is not in the wire inventory: ${seventeenth.map((f) => `${f}${flagged.get(f)}`).join("; ")}`);
+    const fixedButFlagged = [...flagged.keys()].filter((f) => inventoryFiles.get(f)?.status === "fixed");
+    assert.deepEqual(fixedButFlagged, [], `a FIXED path sends exception text again: ${fixedButFlagged.map((f) => `${f}${flagged.get(f)}`).join("; ")}`);
+    // Sensitivity on the real tree: today's known failures it can see by shape are seen.
+    for (const f of ["app/api/calendar/find/route.ts", "app/api/dashboard/campaigns/[id]/test-call/route.ts", "app/api/dashboard/sheets/route.ts"]) {
+      assert.ok(flagged.has(f), `the scanner still sees the known failure ${f}`);
+    }
+    console.log(`ok   source scan: ${scan.files.length} route files, ${flagged.size} flagged, all in the inventory; no 17th path`);
+  }
+
+  const results: string[] = [];
+  let failures = 0;
+  for (const entry of WIRE_INVENTORY) {
+    const pinned = SOURCE_PINNED[entry.n];
+    let words: string[] = [];
+    let detail = "";
+    try {
+      if (pinned) {
+        const leaks = pinned.leak.test(readFileSync(path.join(ROOT, pinned.file), "utf8"));
+        words = leaks ? ["(source) e.message in the response"] : [];
+        detail = "source-pinned";
+      } else {
+        fakeFetch = (url) => {
+          blocked.push(`fetch:${url}`);
+          throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
+        };
+        userOverrides = {};
+        const out = await RUN[entry.n]();
+        assert.ok(out.captures.length > 0, `#${entry.n}: nothing captured`);
+        for (const c of out.captures) {
+          const w = wireWords(c.bytes) as string[];
+          words.push(...w.map((x) => `${c.label}: ${x}`));
+        }
+        detail = `${out.forced.join(", ")} | ${out.captures.map((c) => `${c.label} ${c.status}`).join("; ")}`;
+        if (process.env.WIRE_DEBUG) for (const c of out.captures) console.log(`#${entry.n} ${c.label}: ${c.bytes.slice(0, 400)}`);
+      }
+      const leaks = words.length > 0;
+      if (entry.status === "fixed") {
+        assert.ok(!leaks, `#${entry.n} (fixed) leaks: ${words.join(" | ")}`);
+        results.push(`ok   #${entry.n} fixed: no listed word on the wire (${detail})`);
+      } else {
+        assert.ok(
+          leaks,
+          `#${entry.n} is a KNOWN FAILURE that no longer leaks: move it to "fixed" in scripts/tests/helpers/wire-inventory.ts (${entry.where}) [${detail}]`,
+        );
+        results.push(`known #${entry.n} still leaks (${[...new Set(words.map((w) => w.split(": ").pop()))].slice(0, 6).join(", ")}) [${detail}]`);
+      }
+    } catch (e) {
+      failures++;
+      results.push(`FAIL #${entry.n}: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+    }
+  }
+  // ── /api/realtime/catalog is admin-only (W1 (d)) ─────────────────────
+  {
+    const { GET } = await import("../../app/api/realtime/catalog/route");
+    let openaiCalls = 0;
+    fakeFetch = (url) => {
+      if (url.includes("/models")) openaiCalls++;
+      throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
+    };
+    as(null);
+    useDb();
+    const out = await GET();
+    assert.equal(out.status, 401, "catalog: signed out → 401");
+    assert.deepEqual(await out.json(), { error: "unauthorized" });
+    as(TENANT);
+    useDb();
+    const ten = await GET();
+    assert.equal(ten.status, 403, "catalog: tenant → 403");
+    const tenBytes = await ten.text();
+    assert.equal(tenBytes, '{"error":"forbidden"}', "catalog: the tenant gets no supplier / model word");
+    assert.deepEqual(wireWords(tenBytes), []);
+    assert.equal(openaiCalls, 0, "catalog: nothing fetched for a refused caller");
+    as(ADMIN);
+    useDb();
+    const adm = await GET();
+    assert.equal(adm.status, 200, "catalog: admin → 200");
+    const body = (await adm.json()) as { models: Array<{ provider: string }>; source: string };
+    assert.ok(body.models.some((m) => m.provider === "openai"), "catalog: the admin gets the models (fallback list, no key in the harness)");
+    results.push("ok   catalog: signed out 401, tenant 403 (no word), admin 200");
+  }
+
+  for (const r of results) console.log(r);
+  assert.equal(failures, 0, `${failures} wire path(s) failed`);
+  const counts = { fixed: WIRE_INVENTORY.filter((e) => e.status === "fixed").length, known: WIRE_INVENTORY.filter((e) => e.status === "known_failure").length };
+  assert.equal(WIRE_INVENTORY.length, 16, "the inventory lists 16 paths");
+  console.log(`wire-words: ${counts.fixed} fixed, ${counts.known} known failures, ${blocked.length} blocked outbound request(s)`);
+  // Every upstream went through the in-memory fakes: no socket was ever asked for.
+  assert.deepEqual(blocked.filter((b) => !b.startsWith("fetch:")), [], "no http(s) socket opened outside the fakes");
+}
+
+if (process.env.WIRE_HARNESS_CHILD === "1") {
+  child()
+    .then(() => process.exit(0))
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    });
+}
