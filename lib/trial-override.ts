@@ -19,6 +19,7 @@ import { sql } from "drizzle-orm";
 import { signupTrialProducts } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
 import { accountProductTrials, events, users } from "@/lib/db/schema";
+import { scrubbedEventRow } from "@/lib/event-pii";
 import type { Door } from "@/lib/door-values";
 import { productTrialWindow } from "@/lib/product-trials";
 import { isSite } from "@/lib/sites";
@@ -59,14 +60,18 @@ export async function grantFreshTrial(userId: string, adminId: string, env: Reco
     for (const product of signupTrialProducts(u.site, door, env)) {
       await tx.insert(accountProductTrials).values({ userId: u.id, product, ...productTrialWindow(now, product) });
     }
-    await tx.insert(events).values({
-      level: "info",
-      source: "admin",
-      event: TRIAL_OVERRIDE_EVENT,
-      message: `Admin ${adminId} granted a fresh trial to ${u.id}`,
-      userId: u.id,
-      metadata: { by: adminId, trialEndsAt: trialEndsAt.toISOString() },
-    });
+    // Inside the transaction, through the same PII scrub as logEvent (it
+    // was a direct insert that skipped it until W1).
+    await tx.insert(events).values(
+      scrubbedEventRow({
+        level: "info",
+        source: "admin",
+        event: TRIAL_OVERRIDE_EVENT,
+        message: `Admin ${adminId} granted a fresh trial to ${u.id}`,
+        userId: u.id,
+        metadata: { by: adminId, trialEndsAt: trialEndsAt.toISOString() },
+      }),
+    );
     return { status: 200, body: { ok: true, trialEndsAt: trialEndsAt.toISOString() } } as const;
   });
 }

@@ -108,6 +108,16 @@ function scrubValue(value: unknown, path: string): unknown {
   return value;
 }
 
+/**
+ * A whole events row with the same PII scrub logEvent applies (eventForStorage).
+ * The ONE way to write events directly (inside a transaction, a dedup store):
+ * scripts/tests/event-classes.test.ts fails on a direct insert(events) that
+ * does not go through it (or logEvent).
+ */
+export function scrubbedEventRow<R extends { message: string; metadata?: Record<string, unknown> | null }>(row: R): R & { metadata: Record<string, unknown> } {
+  return { ...row, ...eventForStorage({ message: row.message, metadata: row.metadata ?? {} }) };
+}
+
 /** The message + metadata as they may be stored in `events`. */
 export function eventForStorage(ev: { message: string; metadata?: Record<string, unknown> }): {
   message: string;

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { verifiedWriteGate } from "@/lib/api/auth-guards";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { db } from "@/lib/db";
 import { inboundContractRefresh } from "@/lib/agent-config-contracts";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
@@ -107,16 +108,17 @@ export async function POST(req: NextRequest) {
       }
       phoneToBuy = available[0].phoneNumber;
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "search failed";
+      // The tenant's event says what failed; the raw detail is admin-only
+      // (lib/api/safe-error.ts), and the wire carries the code only.
       await logEvent({
         source: "web",
         event: "provision_search_failed",
-        message: `Recherche numéro échouée : ${msg.slice(0, 200)}`,
+        message: "Recherche numéro échouée",
         level: "error",
         userId: session.user.id,
-        metadata: { countryCode, areaCode, error: msg },
+        metadata: { countryCode, areaCode },
       });
-      return NextResponse.json({ error: msg }, { status: 500 });
+      return safeErrorResponse({ code: "number_unavailable", route: "onboarding/provision:search", error: e, userId: session.user.id });
     }
   }
 
@@ -246,33 +248,30 @@ export async function POST(req: NextRequest) {
   });
 
   if (!provisioned.ok && provisioned.stage === "purchase") {
-    const msg = provisioned.error;
     await logEvent({
       source: "web",
       event: "provision_purchase_failed",
-      message: `Achat numéro échoué : ${msg.slice(0, 200)}`,
+      message: "Achat numéro échoué",
       level: "error",
       userId,
-      metadata: { tenantLine: phoneToBuy, error: msg },
+      metadata: { tenantLine: phoneToBuy },
     });
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return safeErrorResponse({ code: "number_unavailable", route: "onboarding/provision:purchase", error: provisioned.error, userId });
   }
   if (!provisioned.ok) {
     // The number was already released (best effort) by provisionNumber.
-    const msg = provisioned.error;
     await logEvent({
       source: "web",
       event: "provision_rollback",
-      message: `Provision rollback : ${msg.slice(0, 200)}`,
+      message: "Provision rollback",
       level: "error",
       userId,
       metadata: {
         tenantLine: provisioned.purchased.phoneNumber,
         twilioSid: provisioned.purchased.sid,
-        error: msg,
       },
     });
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return safeErrorResponse({ code: "number_unavailable", route: "onboarding/provision:rollback", error: provisioned.error, userId });
   }
 
   const { purchased } = provisioned;

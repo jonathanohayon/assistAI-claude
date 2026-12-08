@@ -25,6 +25,8 @@ export const PUBLIC_NAMESPACES = [
   "Plans",
   "Pricing",
   "PricingComparison",
+  // Our sentences for the fixed wire error codes (lib/safe-error-codes.ts): the sign-up wizard.
+  "SafeErrors",
   "Security",
   "Signup",
   "SocialProof",

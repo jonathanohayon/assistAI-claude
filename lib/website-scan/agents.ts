@@ -10,6 +10,7 @@
  */
 
 import type { WeekDay } from "@/lib/business";
+import { providerErrorSummary } from "@/lib/security/scrub-secrets";
 
 const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
 const MODEL = process.env.WEBSITE_SCAN_MODEL ?? "gpt-5.4-mini";
@@ -116,8 +117,10 @@ async function runExtractor<T>(
   });
 
   if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`OpenAI scan: ${res.status} ${err.slice(0, 200)}`);
+    // Status, error type / code and a SCRUBBED excerpt only: the raw body
+    // (which can echo a masked key) is never kept.
+    const err = await res.text().catch(() => "");
+    throw new Error(`OpenAI scan: ${providerErrorSummary(res.status, err)}`);
   }
   const data = (await res.json()) as {
     choices?: Array<{ message?: { content?: string } }>;

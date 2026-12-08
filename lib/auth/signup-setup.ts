@@ -30,6 +30,7 @@ import { getTableColumns, sql, type SQL } from "drizzle-orm";
 import { agentConfigSeed, alertNewTrialSignup, signupProductsFor, signupTrialProducts } from "@/lib/auth/provision-tenant";
 import { db } from "@/lib/db";
 import { accountProductTrials, agentConfigs, events, users } from "@/lib/db/schema";
+import { scrubbedEventRow } from "@/lib/event-pii";
 import { signupTimeZoneValue } from "@/lib/display-timezone";
 import type { Door } from "@/lib/door-values";
 import { TRIAL_PLAN_KEY } from "@/lib/plans";
@@ -164,7 +165,7 @@ export async function verifyAccountInTx(
     await tx.insert(accountProductTrials).values({ userId: row.id, product, startedAt: w.startedAt, endsAt: w.endsAt, minutesIncluded: w.minutesIncluded });
   }
   // The returning account's marker (the vox pages' trialReused), once, in this transaction.
-  if (returningEmail) await tx.insert(events).values(trialReusedEvent(row.id, site));
+  if (returningEmail) await tx.insert(events).values(scrubbedEventRow(trialReusedEvent(row.id, site)));
   return { id: row.id, email: row.email, site, locale, trialEndsAt, returningEmail };
 }
 

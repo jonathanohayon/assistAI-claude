@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { getTenantGoogleClients } from "@/lib/google";
@@ -135,10 +136,8 @@ export async function PUT(req: NextRequest) {
       },
     });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "calendar update failed" },
-      { status: 500 },
-    );
+    // Google's text never reaches the browser (lib/api/safe-error.ts).
+    return safeErrorResponse({ code: "calendar_unavailable", route: "dashboard/calendar:PUT", error: err, userId: r.userId });
   }
 }
 
@@ -172,9 +171,6 @@ export async function DELETE(req: NextRequest) {
     });
     return NextResponse.json({ ok: true });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "delete failed" },
-      { status: 500 },
-    );
+    return safeErrorResponse({ code: "calendar_unavailable", route: "dashboard/calendar:DELETE", error: err, userId: r.userId });
   }
 }
