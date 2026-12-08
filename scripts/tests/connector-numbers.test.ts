@@ -153,6 +153,50 @@ async function main() {
     }
     assert.equal(errs[0]?.[0], "[provision] rollback release failed:", "the default reporter keeps the onboarding log line");
   }
+  {
+    // discard (the onboarding route's row delete): runs in the failure path, BEFORE the release.
+    const { p, calls } = fake();
+    const r = await provisionNumber({
+      provider: p,
+      phoneNumber: N,
+      friendlyName: "f",
+      persist: async () => Promise.reject(new Error("x")),
+      discard: async (b) => void calls.push(`discard ${b.phoneNumber} ${b.sid}`),
+    });
+    assert.deepEqual(calls, [`purchase ${N} f`, `trunk+ ${N}`, `discard ${N} PNmock1`, "release PNmock1"], "failure → our row deleted, then the number released");
+    assert.deepEqual(r.ok ? null : [r.stage, "released" in r ? r.released : null, "discarded" in r ? r.discarded : null], ["rollback", true, true]);
+  }
+  {
+    // Never on success; never on a failed purchase (nothing persisted, nothing bought).
+    const ok = fake();
+    await provisionNumber({ provider: ok.p, phoneNumber: N, friendlyName: "f", persist: async () => "row", discard: async () => void ok.calls.push("discard") });
+    assert.ok(!ok.calls.includes("discard"), "success: nothing discarded");
+    const bad = fake({ purchase: true });
+    await provisionNumber({ provider: bad.p, phoneNumber: N, friendlyName: "f", persist: async () => "row", discard: async () => void bad.calls.push("discard") });
+    assert.ok(!bad.calls.includes("discard"), "failed purchase: nothing discarded");
+  }
+  {
+    // A failing discard is reported, never thrown, and the number is STILL released.
+    const { p, calls } = fake();
+    const errs: unknown[][] = [];
+    const orig = console.error;
+    console.error = (...a: unknown[]) => void errs.push(a);
+    let r: Awaited<ReturnType<typeof provisionNumber>>;
+    try {
+      r = await provisionNumber({ provider: p, phoneNumber: N, friendlyName: "f", persist: async () => Promise.reject(new Error("x")), discard: async () => Promise.reject(new Error("mock delete error")) });
+    } finally {
+      console.error = orig;
+    }
+    assert.deepEqual(r.ok ? null : [r.stage, "released" in r ? r.released : null, "discarded" in r ? r.discarded : null], ["rollback", true, false]);
+    assert.ok(calls.includes("release PNmock1"), "released although the discard failed");
+    assert.equal(errs[0]?.[0], "[provision] rollback discard failed:");
+  }
+  {
+    // No discard given (the connector claim: its row is inside persist's transaction) → discarded null.
+    const { p } = fake();
+    const r = await provisionNumber({ provider: p, phoneNumber: N, friendlyName: "f", persist: async () => Promise.reject(new Error("x")) });
+    assert.equal(r.ok ? undefined : "discarded" in r ? r.discarded : undefined, null);
+  }
   console.log("ok: provisionNumber (buy → trunk → persist; rollback releases; failed release reported)");
 
   // ── The claim parser ───────────────────────────────────────────────────
