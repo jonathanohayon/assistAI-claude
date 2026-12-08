@@ -16,6 +16,7 @@ import { accountTimeZone } from "@/lib/account-timezone";
 import { buildAgentPromptPreview } from "@/lib/agent-prompt-preview";
 import { renderCapabilitiesDirective } from "@/lib/capabilities";
 import { computeHeroStats } from "@/lib/dashboard-hero";
+import { accountHasOwnVoiceAgents } from "@/lib/connectors/pinned-engines";
 import { db } from "@/lib/db";
 import { agentConfigs, phoneNumbers, users } from "@/lib/db/schema";
 import { resolveDoor } from "@/lib/door";
@@ -153,6 +154,10 @@ export async function AdminTenantConfigPage({
     .map((b) => `═══ ${b.label} ═══\n\n${b.content}`)
     .join("\n\n");
 
+  // One line under the voice control when a live agent keeps its own voice
+  // (server-side, ONE query; the tenant's own dashboard never computes it).
+  const hasOwnVoiceAgents = await accountHasOwnVoiceAgents(userId);
+
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-20 pt-4 sm:px-6">
       <ConfigForm
@@ -202,6 +207,7 @@ export async function AdminTenantConfigPage({
         door={resolveDoor(target.door)}
         promptBlocks={promptBlocksPreview}
         fullPromptConcat={fullPromptConcat}
+        hasOwnVoiceAgents={hasOwnVoiceAgents}
       />
     </main>
   );
