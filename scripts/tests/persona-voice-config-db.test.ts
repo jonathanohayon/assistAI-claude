@@ -350,8 +350,16 @@ async function main() {
   assert.ok(calls.every((c) => !c.startsWith("release")), `no rollback (${calls.join(", ")})`);
 
   // ── K. the provision transaction holds no external call ─────────────────
-  const { PgDatabase } = await import("drizzle-orm/pg-core");
-  const proto = PgDatabase.prototype as unknown as { transaction: (fn: (tx: unknown) => Promise<unknown>, cfg?: unknown) => Promise<unknown> };
+  // The class the APP's db really is: under tsx, lib/db.ts loads drizzle's CJS
+  // build (drizzle-orm/pg-core/db.cjs) while `await import("drizzle-orm/pg-core")`
+  // here gets the ESM build: two different PgDatabase classes (measured). So
+  // the CJS copy is patched, and a probe proves the patch reaches the app's db.
+  const { createRequire } = await import("node:module");
+  const { PgDatabase } = createRequire(import.meta.url)("drizzle-orm/pg-core") as typeof import("drizzle-orm/pg-core");
+  const proto = PgDatabase.prototype as unknown as { transaction: (fn: (tx: unknown) => Promise<unknown>, cfg?: unknown) => Promise<unknown>; __spyProbe?: () => boolean };
+  proto.__spyProbe = () => true;
+  assert.equal(typeof (db as unknown as { __spyProbe?: unknown }).__spyProbe, "function", "K: the patched PgDatabase is the app db's class");
+  delete proto.__spyProbe;
   const realTransaction = proto.transaction;
   const log = (e: string) => (spy.__spyLog ??= []).push(e);
   proto.transaction = async function (this: unknown, fn: (tx: unknown) => Promise<unknown>, cfg?: unknown) {
