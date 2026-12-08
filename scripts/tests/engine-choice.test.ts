@@ -327,6 +327,19 @@ async function main() {
     assert.deepEqual(admin, want, "the admin picker's pairs, in its order");
     assert.ok(!admin.some((p) => p.engine === "openai" && p.model === LEGACY_DEFAULT_OPENAI_MODEL), "no admin pair names the legacy default id");
     assert.ok(admin.some((p) => p.engine === "openai" && p.model === latestOpenaiModel()), "OpenAI's default pair = the latest offered");
+    // PINNED: exactly these pairs, in this order, no duplicate (a wider removal, or the legacy id coming back, fails).
+    // OpenAI's id is read from the catalogue; Gemini / Grok = the worker's models (REALTIME_PROVIDER_MODEL).
+    assert.deepEqual(
+      admin,
+      [
+        { engine: "openai", model: offeredModels("openai")[0] },
+        { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
+        { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
+      ],
+      "the vox admin pairs, pinned",
+    );
+    assert.equal(new Set(admin.map((p) => `${p.engine}|${p.model}`)).size, admin.length, "no duplicate pair");
+    assert.ok(!admin.some((p) => p.model === LEGACY_DEFAULT_OPENAI_MODEL), "never the legacy default id");
     assert.deepEqual(admin.map(isOfferedPair), admin.map((p) => offeredModels(p.engine).includes(p.model)), "offered = OFFERED_MODELS, the rest admin-only");
     assert.equal(isOfferedPair({ engine: "openai", model: OAI }), true, "the offered OpenAI model is NOT admin-only");
     assert.equal(admin.some((p) => !isOfferedPair(p)), true, "at least one admin-only pair (gemini)");

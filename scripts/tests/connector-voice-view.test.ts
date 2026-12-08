@@ -497,6 +497,26 @@ async function main() {
   }
   console.log("ok: 12. an OpenAI-served default agent: view.served = the call's model = the latest offered");
 
+  // ── 13. The vox ADMIN view's option pairs, pinned ─────────────────────
+  {
+    const { offeredModels } = await import("tamara-voice/catalogue");
+    const want = [
+      { engine: "openai", model: offeredModels("openai")[0] },
+      { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
+      { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
+    ];
+    const key = (p: { engine: string; model: string }) => `${p.engine}|${p.model}`;
+    for (const own of [voice(), voice({ engine: "openai" })]) {
+      reset(own);
+      const v = (await loadConnectorVoiceView(USER, C_OWN, "admin", { ...deps, engineChoiceOn: () => true }))!;
+      const pairs = Object.values(v.optionPairs ?? {});
+      assert.equal(new Set(pairs.map(key)).size, pairs.length, "no duplicate option pair");
+      assert.deepEqual(pairs.map(key).sort(), want.map(key).sort(), `admin view (${own.engine}): exactly the offered + admin pairs`);
+      assert.ok(!pairs.some((p) => p.model === LEGACY_DEFAULT_OPENAI_MODEL), "never the legacy default id");
+    }
+  }
+  console.log("ok: 13. the vox admin view offers exactly openai (latest offered), gemini, xai");
+
   console.log("ALL CONNECTOR-VOICE-VIEW TESTS PASSED");
 }
 
