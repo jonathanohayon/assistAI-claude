@@ -1,8 +1,10 @@
 // The receptionist voice counts (lib/admin/voice-counts.ts), unit part:
-//   1. storedVoiceV1 reads EXACTLY like readStoredVoice(raw).v1 (the call
-//      path's reader) on every input below — v1, v2, unreadable, future,
-//      not-an-object — and never reports a fallback event (a count writes
-//      nothing);
+//   1. the reader split (lib/voice/read.ts): readStoredVoice == its pure core
+//      readStoredVoiceCore + exactly ONE event when the core says it fell back
+//      (same reason / version / where / row), on every input below — v1, v2,
+//      unreadable, future, not-an-object, a module that throws; the core
+//      alone reports nothing; countVoices (which reads with the core) reports
+//      nothing even on unreadable rows (a count writes nothing);
 //   2. countVoices: warm / calm / NULL / a voiceId drift / a '' column
 //      defaulting to the default voice / a v1 row with no style / a v2 row;
 //      per account (distinct user_id);
@@ -25,8 +27,8 @@ import path from "node:path";
 
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { DEFAULT_VOICE_ID } from "../../lib/voice/public";
-import { readStoredVoice, setVoiceContractFallbackSink, voiceModule } from "../../lib/voice/read";
-import { columnVoiceId, countVoices, personaDiffers, storedVoiceV1, type VoiceCountRow } from "../../lib/admin/voice-counts";
+import { readStoredVoice, readStoredVoiceCore, setVoiceContractFallbackSink, voiceModule } from "../../lib/voice/read";
+import { columnVoiceId, countVoices, personaDiffers, type VoiceCountRow } from "../../lib/admin/voice-counts";
 import { personaFromInbound, type InboundPersonaColumns } from "../../lib/persona/adapters";
 import type { Persona } from "../../lib/persona/contract";
 import { formatVoiceCountsLine, isVoiceCounts, VOICE_COUNT_KEYS } from "../../lib/admin/voice-counts-policy";
@@ -40,7 +42,7 @@ const json = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const v2 = (over: Partial<Voice> = {}) => json(voiceModule.voiceV1ToV2(v1(over)));
 const { style: _dropped, ...noStyle } = v1({ voiceId: "cedar" });
 
-// ── 1. Same reading as the call path's reader, silently ──────────────────
+// ── 1. The reader split: wrapper == pure core + the event ────────────────
 const inputs: Array<[string, unknown]> = [
   ["null", null],
   ["undefined", undefined],
@@ -59,22 +61,64 @@ const inputs: Array<[string, unknown]> = [
 ];
 const events: unknown[] = [];
 const restore = setVoiceContractFallbackSink((e) => events.push(e));
+const ROW = { kind: "agent_config" as const, id: "row-1", userId: "user-1" };
+const check = (label: string, raw: unknown, withRow: boolean) => {
+  events.length = 0;
+  const core = readStoredVoiceCore(raw);
+  assert.equal(events.length, 0, `the core reports nothing: ${label}`);
+  const read = withRow ? readStoredVoice(raw, "voice_counts_test", ROW) : readStoredVoice(raw, "voice_counts_test");
+  assert.deepEqual(read, core.read, `same reading: ${label}`);
+  assert.deepEqual(
+    events,
+    core.fallback
+      ? [{ reason: core.fallback.reason, version: core.fallback.version, where: "voice_counts_test", ...(withRow ? { row: ROW } : {}) }]
+      : [],
+    `the wrapper = the core + ONE event when it fell back: ${label}`,
+  );
+  return core;
+};
+let fellBack = 0;
 try {
   for (const [label, raw] of inputs) {
-    const expected = readStoredVoice(raw, "voice_counts_test").v1;
-    const before = events.length;
-    assert.deepEqual(storedVoiceV1(raw), expected, `same v1 view: ${label}`);
-    assert.equal(events.length, before, `storedVoiceV1 reports nothing: ${label}`);
+    if (check(label, raw, false).fallback) fellBack++;
+    check(`${label} (row)`, raw, true);
   }
-  // The reader really reports on the unreadable inputs (the sink works), so
-  // "storedVoiceV1 reports nothing" above is a real check.
-  assert.ok(events.length > 0, "readStoredVoice reported the unreadable inputs");
+  // The module throwing: each wrapped module function, once.
+  for (const fn of ["parseVoiceV2", "toVoiceV1", "voiceV1ToV2"] as const) {
+    const orig = voiceModule[fn];
+    (voiceModule as Record<string, unknown>)[fn] = () => {
+      throw new Error("boom");
+    };
+    try {
+      const core = check(`${fn} throws`, fn === "voiceV1ToV2" ? json(v1()) : v2(), true);
+      assert.equal(core.fallback?.reason, "module_threw", `${fn} throws → module_threw`);
+    } finally {
+      (voiceModule as Record<string, unknown>)[fn] = orig;
+    }
+  }
+  assert.ok(fellBack >= 5, `the fallback inputs really fall back (${fellBack})`);
+  // The counts read with the core: no event, even on unreadable rows.
+  events.length = 0;
+  countVoices(
+    inputs.map(([, raw], i) => ({
+      userId: `u${i}`,
+      voice: "marin",
+      voiceConfig: raw ?? null,
+      personaConfig: null,
+      agentName: "",
+      primaryLanguage: "fr",
+      greetingInstructions: "",
+      aiDisclosureEnabled: true,
+      aiDisclosureText: "",
+    })),
+  );
+  assert.equal(events.length, 0, "countVoices reports nothing");
 } finally {
   restore();
 }
-assert.equal(storedVoiceV1(json(noStyle)), null, "a v1 row with no style is unreadable");
-assert.equal(storedVoiceV1(v2({ style: "calm" }))?.style, "calm", "a v2 row's style = its v1 view (sampleStyle)");
-console.log(`ok: storedVoiceV1 ≡ readStoredVoice(raw).v1 on ${inputs.length} inputs, no event`);
+assert.equal(readStoredVoiceCore(json(noStyle)).read.v1, null, "a v1 row with no style is unreadable");
+assert.equal(readStoredVoiceCore(v2({ style: "calm" })).read.v1?.style, "calm", "a v2 row's style = its v1 view (sampleStyle)");
+console.log(`ok: readStoredVoice = readStoredVoiceCore + one event, on ${inputs.length} inputs × (row / no row) + 3 throwing modules; countVoices reports nothing`);
 
 // ── 2. countVoices ──────────────────────────────────────────────────────
 assert.equal(columnVoiceId(""), DEFAULT_VOICE_ID);

@@ -1,8 +1,8 @@
 // The receptionist voice (and persona) counts (agent_configs), for the ADMIN side ONLY —
 // SERVER-ONLY (lib/db). READ-ONLY: one SELECT, nothing written, not even the
 // voice_contract_fallback event the call path's reader logs on an unreadable
-// row (storedVoiceV1 below reads like lib/voice/read.ts readStoredVoice, but
-// silently). COUNTS ONLY: the account ids and voices loaded here never leave
+// row: the voices are read with lib/voice/read.ts readStoredVoiceCore (the
+// reader's pure core; readStoredVoice = the core + the event). COUNTS ONLY: the account ids and voices loaded here never leave
 // this function.
 //
 // Semantics (per account = DISTINCT agent_configs.user_id):
@@ -28,33 +28,12 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { parseVoice, type Voice } from "@/lib/voice/contract";
 import { personaFromInbound, type InboundPersonaColumns } from "@/lib/persona/adapters";
 import { personaToInboundColumns } from "@/lib/persona/columns";
 import { parsePersona } from "@/lib/persona/contract";
 import { DEFAULT_VOICE_ID, DEFAULT_VOICE_STYLE } from "@/lib/voice/public";
-import { storedVersion, voiceModule } from "@/lib/voice/read";
+import { readStoredVoiceCore } from "@/lib/voice/read";
 import type { VoiceCounts } from "@/lib/admin/voice-counts-policy";
-
-/**
- * The stored voice's v1 view exactly as readStoredVoice(raw).v1 returns it
- * (proven input by input in scripts/tests/voice-counts.test.ts), with NO
- * fallback event: a count must write nothing.
- */
-export function storedVoiceV1(raw: unknown): Voice | null {
-  if (raw === null || raw === undefined) return null;
-  const version = storedVersion(raw);
-  if (version !== 1) {
-    try {
-      const r = voiceModule.parseVoiceV2(raw);
-      if (r.ok && version === 2) return voiceModule.toVoiceV1(r.value);
-    } catch {
-      // readStoredVoice falls back to today's v1 parse below.
-    }
-  }
-  const r = parseVoice(raw);
-  return r.ok ? r.value : null;
-}
 
 /** The voice id the call uses from the column ('' / NULL → the default). */
 export function columnVoiceId(voice: string | null): string {
@@ -90,7 +69,8 @@ export function countVoices(rows: readonly VoiceCountRow[]): VoiceCounts {
       noStored.add(r.userId);
       continue;
     }
-    const v1 = storedVoiceV1(r.voiceConfig);
+    // The pure core of the call path's reader: no fallback event (a count writes nothing).
+    const v1 = readStoredVoiceCore(r.voiceConfig).read.v1;
     if (!v1) continue;
     if (v1.style !== DEFAULT_VOICE_STYLE) nonWarm.add(r.userId);
     if (v1.voiceId !== columnVoiceId(r.voice)) drift.add(r.userId);
