@@ -131,10 +131,23 @@ async function main() {
   }, "sample: tarifs");
   console.log("ok: every indexable page × locale: canonical + alternates = its sitemap URLs (x-default = the default locale's)");
 
-  // x-default follows the locale proxy.ts sends a locale-less vox URL to.
-  const proxyDefault = /const VOX_DEFAULT_LOCALE = "([a-z]+)"/.exec(readFileSync(join(REPO_ROOT, "proxy.ts"), "utf8"))?.[1];
-  assert.equal(proxyDefault, VOX_DEFAULT_LOCALE, "components/vox/locales.ts VOX_DEFAULT_LOCALE = proxy.ts's");
-  console.log("ok: x-default = proxy.ts's default vox locale");
+  // x-default = where the REAL proxy sends a vox URL without a vox locale:
+  // the unprefixed home (in a language vox does not speak) and a /he path.
+  {
+    const { NextRequest } = await import("next/server");
+    const { getRedirectUrl } = await import("next/experimental/testing/server");
+    const proxy = (await import("../../proxy")).default;
+    setEnv({ SITE_HOSTS: HOSTS });
+    const landing = async (path: string) => {
+      const res = await proxy(new NextRequest(`http://localhost:8080${path}`, { headers: { host: VOX_HOST, "accept-language": "de" } }));
+      const to = getRedirectUrl(res);
+      assert.ok(to, `${path}: redirected`);
+      return new URL(to).pathname;
+    };
+    assert.equal(await landing("/"), `/${VOX_DEFAULT_LOCALE}`, "unprefixed vox home → the shared default locale");
+    assert.equal(await landing("/he/tarifs"), `/${VOX_DEFAULT_LOCALE}/tarifs`, "vox /he → the shared default locale");
+  }
+  console.log("ok: x-default = the locale the real proxy lands a locale-less vox URL on");
 
   // 2. Noindex pages (account, auth): no alternates, whatever the switch.
   for (const env of [ENV, { SITE_HOSTS: HOSTS }]) {
