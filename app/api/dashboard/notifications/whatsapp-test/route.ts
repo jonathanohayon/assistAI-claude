@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { runWhatsAppTest } from "@/lib/notifications/whatsapp-test";
 import { whatsAppTestDeps } from "@/lib/notifications/whatsapp-test-deps";
@@ -25,6 +26,9 @@ export async function POST(req: NextRequest) {
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Reception-only (lib/api/site-guard.ts): a vox / leads account gets 404, nothing sent.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
 
   // The display name goes only in a capped template variable, and only for
   // the account's own test (an admin testing a tenant sends no name).
