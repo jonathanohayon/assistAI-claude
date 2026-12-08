@@ -15,6 +15,7 @@ import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { computeTrialEndsAt } from "@/lib/trial";
 import { searchAvailableNumbers } from "@/lib/twilio-numbers";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 interface ProvisionBody {
   countryCode?: string;
@@ -41,9 +42,13 @@ export async function POST(req: NextRequest) {
   // Verified e-mail before any write (lib/api/verified-gate.ts).
   const unverified = await verifiedWriteGate();
   if (unverified) return unverified;
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(session.user.id, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
 
   // SITE6: only a reception account buys a number at onboarding. A vox
-  // account takes its number when its first agent is added (B5): 409. A
+  // account takes its number when its first agent is added (B5): the site
+  // guard above answers it 404; the 409 below stays as a second check. A
   // leads account (SITE10) has its short path: no number, ever (it never
   // gets an inbound reception route), straight to the campaigns dashboard.
   // Both answered BEFORE any Twilio / LiveKit call or write.

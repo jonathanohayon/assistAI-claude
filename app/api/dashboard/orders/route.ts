@@ -7,6 +7,7 @@ import { parseEventContact } from "@/lib/reminders";
 import { ensureSheet } from "@/lib/sheets-helpers";
 import { getOrdersSheetId } from "@/lib/tenant-sheets";
 import { JERUSALEM_TZ } from "@/lib/tz";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -182,6 +183,9 @@ export async function POST(req: NextRequest) {
     return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
 
   const g = await getTenantGoogleClients(r.userId);
   if (!g) {

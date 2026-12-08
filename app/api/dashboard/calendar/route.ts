@@ -5,6 +5,7 @@ import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { getTenantGoogleClients } from "@/lib/google";
 import { JERUSALEM_TZ } from "@/lib/tz";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 interface CalendarEvent {
   id: string;
@@ -74,6 +75,9 @@ export async function PUT(req: NextRequest) {
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
 
   const parsed = await parseJsonBody<{
     eventId?: string;
@@ -144,6 +148,9 @@ export async function DELETE(req: NextRequest) {
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
 
   const eventId = req.nextUrl.searchParams.get("eventId");
   if (!eventId) {

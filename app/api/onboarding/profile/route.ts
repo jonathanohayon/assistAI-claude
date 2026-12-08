@@ -6,6 +6,7 @@ import { verifiedWriteGate } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { engineLanguageSaveRefusal } from "@/lib/engine-language-save";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 interface ProfileBody {
   displayName?: string;
@@ -25,6 +26,9 @@ export async function POST(req: NextRequest) {
   // Verified e-mail before any write (lib/api/verified-gate.ts).
   const unverified = await verifiedWriteGate();
   if (unverified) return unverified;
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(session.user.id, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
 
   const body = (await req.json().catch(() => ({}))) as ProfileBody;
 

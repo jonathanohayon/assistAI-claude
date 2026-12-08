@@ -144,7 +144,7 @@ console.log("ok: no import of the deleted modules anywhere");
 // ── 3. The public-URL card lives in Réglages; links go there ────────────────
 {
   const settings = code("app/[locale]/dashboard/settings/page.tsx");
-  assert.match(settings, /<AgentUrlCard isAdmin=\{isAdmin\} \/>/, "mounted in Réglages (gated: developer mode, admins always)");
+  assert.match(settings, /<AgentUrlCard isAdmin=\{isAdmin\} site=\{me\.site\} \/>/, "mounted in Réglages (gated: developer mode, admins always)");
   assert.doesNotMatch(code("app/admin/users/[userId]/agent/page.tsx"), /AgentUrl/, "not on the admin Connect view either");
   assert.equal(messages("fr").AgentUrl.title, "API : utiliser l'agent Tamara depuis votre propre téléphonie");
   // Every href / router target naming the card's anchor points at Réglages;
