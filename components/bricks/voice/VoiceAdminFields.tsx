@@ -23,6 +23,7 @@ import {
 } from "@/lib/voice-profile";
 import type { Voice } from "@/lib/voice/contract";
 import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
+import { followsLatestOpenaiModel } from "@/lib/openai-default-model";
 
 import type { ClientVoice } from "./voice-client";
 
@@ -34,7 +35,7 @@ import { defaultEngineSamplePlan } from "@/lib/voice/sample-plans";
 import { useVoiceLabel } from "@/lib/use-voice-label";
 
 const OPTION_KEY: Record<string, string> = {
-  "openai-2": "optionOpenai2",
+  "openai-default": "optionOpenaiDefault",
   "openai-2.1": "optionOpenai21",
   gemini: "optionGemini",
   xai: "optionXai",
@@ -92,11 +93,12 @@ export function VoiceAdminFields({
       {onOpenai && catalogModels.length > 0 && (
         <Select
           label={tE("advancedModel")}
-          value={a.model ?? ""}
+          value={followsLatestOpenaiModel(a.model) ? "" : (a.model ?? "")}
           onChange={(model) => adv({ model: model || null })}
           options={[
             { id: "", label: tP("none") },
-            ...catalogModels.filter((m) => m.provider === "openai").map((m) => ({ id: m.id, label: m.id })),
+            // The column default marker is never a pick: "none" = OpenAI's default (the latest offered model).
+            ...catalogModels.filter((m) => m.provider === "openai" && !followsLatestOpenaiModel(m.id)).map((m) => ({ id: m.id, label: m.id })),
           ]}
         />
       )}

@@ -9,6 +9,7 @@ import type { CallPath } from "@/lib/engine-override";
 import { languageGuard, type LanguageGuard } from "@/lib/engine-language-guard";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { honouredOptions } from "@/lib/engine-resolve";
+import { defaultOpenaiModel } from "@/lib/openai-latest-model";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
@@ -31,6 +32,7 @@ export function languageGuardedVoice(input: GuardedVoiceInput): GuardedVoice {
     engine: voiceEngineOf(input.voice),
     model: input.voice.advanced.model ?? input.openaiModel,
     openaiModel: input.openaiModel,
+    openaiDefaultModel: defaultOpenaiModel(),
     language: input.language,
     languages: input.languages,
     honoured: honouredOptions(input.path === "inbound" ? "reception" : "sales"),

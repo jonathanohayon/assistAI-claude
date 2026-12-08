@@ -18,6 +18,7 @@ import {
 } from "@/lib/voice/store";
 import { isStoredV2, readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import { CLIENT_DEFAULT_MODEL } from "@/lib/openai-default-model";
 import { resolveVoiceChoice, voiceAfterEngineSwitch, voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { AgentPersonality } from "@/lib/voice-tuning";
@@ -66,13 +67,24 @@ export function inboundVoiceConfigUpdates(
     body.voiceConfig,
     to,
   );
-  const cols = inboundColumnsFromVoice(voice, row.model);
+  // An explicit `advanced.model: null` on OpenAI (the admin's "OpenAI default"
+  // option, or "none" in the raw model select) un-pins: the column gets the
+  // default marker, served as the latest offered model. Otherwise (no model in
+  // the patch, or another engine picked) the stored column is kept, as before.
+  const unpin = to === "openai" && patchClearsModel(body.voiceConfig);
+  const cols = inboundColumnsFromVoice(voice, unpin ? CLIENT_DEFAULT_MODEL : row.model);
   if (!allowedVoices(cols.model).includes(cols.voice)) {
     return { error: { status: 400, body: { error: "invalid_voice_config", fields: ["voice.voiceId: not supported by this model"] } } };
   }
   const v2 = overStoredV2(row.voiceConfig, "inbound_write", voice, storedVoiceRow("agent_config", row));
   if (v2) return v2;
   return { updates: { ...cols, voiceConfig: voice }, voice };
+}
+
+/** Does a voiceConfig patch explicitly carry `advanced.model: null` (OpenAI's default)? */
+function patchClearsModel(patch: unknown): boolean {
+  const advanced = (patch as { advanced?: unknown } | null)?.advanced;
+  return !!advanced && typeof advanced === "object" && Object.prototype.hasOwnProperty.call(advanced, "model") && (advanced as { model?: unknown }).model === null;
 }
 
 /** Does a voiceConfig patch explicitly carry `advanced.voiceOverrides[engine]`? */

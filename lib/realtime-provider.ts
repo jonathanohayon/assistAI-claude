@@ -4,13 +4,19 @@
 // Kept apart from lib/realtime.ts `Provider`, which is the browser
 // WebRTC/WS transport for the landing demo and LiveTest.
 
+import { followsLatestOpenaiModel } from "./openai-default-model";
+
 export const REALTIME_PROVIDERS = ["openai", "gemini", "xai"] as const;
 export type RealtimeProvider = (typeof REALTIME_PROVIDERS)[number];
-
-/** Model each engine runs on the phone (the worker's defaults), for display. */
+/**
+ * Model each engine runs on the phone (the worker's defaults), for display.
+ * OpenAI: NOT the call's default any more (2026-12-08). A call on OpenAI's
+ * default runs the supplier's latest offered model, resolved server-side
+ * (lib/openai-latest-model.ts); this entry is the column default marker
+ * (lib/openai-default-model.ts), kept for the voice samples' render model and
+ * as today's model when the catalogue is unusable (fail-open).
+ */
 export const REALTIME_PROVIDER_MODEL: Record<RealtimeProvider, string> = {
-  // OpenAI uses the tenant's own `model` (gpt-realtime-2 by default; the
-  // admin can pick gpt-realtime-2.1, see ADMIN_ENGINE_OPTIONS).
   openai: "gpt-realtime-2",
   // https://ai.google.dev/gemini-api/docs/models/gemini-3.8-live
   gemini: "gemini-3.8-live",
@@ -74,15 +80,18 @@ export function adminOnlyProviderUpdate(
 
 /**
  * The admin picker's entries, as the (realtimeProvider, model) pair each one
- * writes through PUT /api/admin/configs/:userId. Tenants stay on the default
- * (gpt-realtime-2); the newer models exist only as admin options. `model:
+ * writes. "openai-default" = OpenAI's default (`model: null`, stored as the
+ * column default marker): the call runs the supplier's latest offered model
+ * (lib/openai-latest-model.ts). No entry names the marker id itself
+ * (gpt-realtime-2): a choice that silently runs another model is the
+ * anti-goal (VP 2026-12-08). "openai-2.1" PINS gpt-realtime-2.1. `model:
  * undefined` = leave the tenant's OpenAI model untouched (it is unused while
  * another engine is selected, and comes back if the admin switches back).
  * `status`: default / available / experimental (public copy names only the
  * first two, components/vox/engines.ts).
  */
 export const ADMIN_ENGINE_OPTIONS = [
-  { id: "openai-2", label: "OpenAI gpt-realtime-2 (default)", realtimeProvider: null, model: "gpt-realtime-2", status: "default" },
+  { id: "openai-default", label: "OpenAI (latest model, default)", realtimeProvider: null, model: null, status: "default" },
   { id: "openai-2.1", label: "OpenAI gpt-realtime-2.1", realtimeProvider: null, model: "gpt-realtime-2.1", status: "available" },
   { id: "gemini", label: "Gemini 3.8 Live (experimental)", realtimeProvider: "gemini", model: undefined, status: "experimental" },
   { id: "xai", label: "Grok Voice 3.0 (no Hebrew)", realtimeProvider: "xai", model: undefined, status: "available" },
@@ -90,7 +99,7 @@ export const ADMIN_ENGINE_OPTIONS = [
   id: string;
   label: string;
   realtimeProvider: RealtimeProvider | null;
-  model: string | undefined;
+  model: string | null | undefined;
   status: EngineStatus;
 }>;
 
@@ -116,8 +125,7 @@ export function currentEngineOption(config: {
 }): AdminEngineOptionId | "custom" {
   const p = effectiveRealtimeProvider(config.realtimeProvider);
   if (p === "gemini" || p === "xai") return p;
-  const model = config.model?.trim() || "gpt-realtime-2";
-  if (model === "gpt-realtime-2") return "openai-2";
-  if (model === "gpt-realtime-2.1") return "openai-2.1";
+  if (followsLatestOpenaiModel(config.model)) return "openai-default";
+  if (config.model?.trim() === "gpt-realtime-2.1") return "openai-2.1";
   return "custom";
 }

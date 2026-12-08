@@ -7,6 +7,7 @@ import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { countLanguageFallbacks } from "@/lib/engine-language-fallback-count";
 import { getCostRates } from "@/lib/finance/rates-storage";
 import { logEvent } from "@/lib/logger";
+import { defaultOpenaiModel } from "@/lib/openai-latest-model";
 import { catalogueRowWrite } from "@/lib/product-catalogue-row";
 import { PRODUCTS } from "@/lib/product-values";
 import { getCatalogueRow, setProductCatalogue } from "@/lib/products";
@@ -28,7 +29,7 @@ import { getCatalogueRow, setProductCatalogue } from "@/lib/products";
 async function engineOptions() {
   const [languages, rates] = await Promise.all([getEngineLanguages(), getCostRates()]);
   return Object.fromEntries(
-    PRODUCTS.map((p) => [p, { honoured: honouredOptions(p), options: withOptionCosts(engineOptionCoverage(p, languages), rates) }]),
+    PRODUCTS.map((p) => [p, { honoured: honouredOptions(p), options: withOptionCosts(engineOptionCoverage(p, languages), rates, defaultOpenaiModel()) }]),
   );
 }
 

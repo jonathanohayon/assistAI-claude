@@ -25,12 +25,10 @@ import type { Product } from "./product-values";
 
 // ── "Client setting set" ──────────────────────────────────────────────────
 
-/**
- * The agent_configs.model column default (lib/db/schema.ts, migration 0012
- * `SET DEFAULT 'gpt-realtime-2'`, which also rewrote every row still on the
- * old 'gpt-realtime-mini' default). Every tenant that nobody touched holds it.
- */
-export const CLIENT_DEFAULT_MODEL = "gpt-realtime-2";
+// The column default marker and its rule live in an import-free policy
+// module (client-safe, no cycle); re-exported here for existing importers.
+export { CLIENT_DEFAULT_MODEL, followsLatestOpenaiModel } from "./openai-default-model";
+import { CLIENT_DEFAULT_MODEL } from "./openai-default-model";
 
 export type ClientEngineColumns = {
   /** agent_configs.realtime_provider: NULL (= openai) for almost every tenant. */

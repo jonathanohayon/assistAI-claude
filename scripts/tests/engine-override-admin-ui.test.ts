@@ -226,7 +226,8 @@ const renderBanner = (d: EngineLineData, extra: Record<string, unknown> = {}) =>
   const w = rowOf(renderBanner(he, { initialSalesChoice: { engine: "openai", model: "gpt-realtime-2.1" } }), `${SALES} : imposé pour ce client`);
   assert.match(w, /data-language-warning[^>]*>Ce moteur ne parle pas : hébreu \(langue inconnue = non prise en charge\)\. Pour ce compte, le moteur imposé sera ignoré et une alerte admin sera levée\./);
   assert.match(w, /data-cost[^>]*>0,30 \$\/min · estimation</);
-  const ok = rowOf(renderBanner(he, { initialSalesChoice: { engine: "openai", model: "gpt-realtime-2" } }), `${SALES} : imposé pour ce client`);
+  const ok = rowOf(renderBanner(he, { initialSalesChoice: { engine: "openai", model: null } }), `${SALES} : imposé pour ce client`);
+  // OpenAI's default (model null: the latest offered model; gpt-realtime-2 is no longer a pin) speaks it.
   assert.doesNotMatch(ok, /data-language-warning/);
   // No sales product → the call path's fallback "fr".
   assert.deepEqual(salesLanguages([]), ["fr"]);

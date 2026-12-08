@@ -605,7 +605,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // rules (primaryLanguage, the spoken languages). A v1 voice, the account's
   // voice (built from the columns) → today's bytes. Fail-soft inside.
   const engine = toEngineSettings(voiceConfig, {
-    defaultModel: tenant.config.model || "gpt-realtime-2",
+    defaultModel: inboundOpenaiModel(tenant.config),
     // M4: a microphone test's edited v2 voice (its style / language) in place of the saved one.
     stored: route.kind === "connector" && connectorVoice ? (testVoice?.v2 ?? route.serving.voiceV2 ?? null) : null,
     ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),

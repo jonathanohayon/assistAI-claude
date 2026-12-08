@@ -85,15 +85,15 @@ const recorder = (fail = false) => {
 async function main() {
   // ── 1. The pure decision ──────────────────────────────────────────────
   assert.deepEqual([...LANGUAGE_FALLBACK_ORDER], ["openai", "gemini", "xai"], "the fixed order");
-  assert.deepEqual(fallbackCandidates("gpt-realtime-2.1"), [
+  assert.deepEqual(fallbackCandidates("gpt-realtime-2.1", "gpt-realtime-2"), [
     { engine: "openai", model: "gpt-realtime-2.1" },
     { engine: "openai", model: "gpt-realtime-2" },
     { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
     { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
   ]);
-  assert.deepEqual(fallbackCandidates("gpt-realtime-2").length, 3, "the default OpenAI model is not tried twice");
+  assert.deepEqual(fallbackCandidates("gpt-realtime-2", "gpt-realtime-2").length, 3, "the default OpenAI model is not tried twice");
   const g = (engine: RealtimeProvider, language: string, languages: EngineLanguages, honoured = IN, model = "gpt-realtime-2") =>
-    languageGuard({ engine, model, openaiModel: model, language, languages, honoured });
+    languageGuard({ engine, model, openaiModel: model, openaiDefaultModel: "gpt-realtime-2", language, languages, honoured });
   for (const e of ENGINES) for (const l of ["fr", "en"]) assert.deepEqual(g(e, l, DEFAULT_ENGINE_LANGUAGES), { kind: "speaks" }, `${e} speaks ${l} by default`);
   assert.deepEqual(g("openai", "he", DEFAULT_ENGINE_LANGUAGES), { kind: "speaks" });
   // Default table: Grok / Gemini speak no Hebrew → OpenAI (first of the order).
