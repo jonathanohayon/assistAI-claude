@@ -205,10 +205,22 @@ async function main() {
   const snapshot = async () => JSON.stringify(await rows(sql`SELECT id, voice_config::text AS v, updated_at::text AS u FROM connectors ORDER BY id`));
   const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
   const fx = { ...DRY_INBOUND_EFFECTS, alertAdmins: async () => true, urlCheck: { resolver: async () => [{ address: "93.184.216.34", family: 4 as const }] } };
+  /**
+   * A payload's signed tokens carry `iat` (seconds): two builds a second apart
+   * differ there only. Each JWT → its header + claims without iat / exp (the
+   * signature dropped), so a byte comparison is about the config, not the clock.
+   */
+  const stableJwts = (t: string) =>
+    t.replace(/eyJ[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+/g, (_m, body: string) => {
+      const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Record<string, unknown>;
+      delete claims.iat;
+      delete claims.exp;
+      return `jwt:${JSON.stringify(claims).replace(/"/g, "'")}`;
+    });
   const payloadText = async (p: string) => {
     const res = await buildInboundConfig(new URLSearchParams({ phone: p }), fx);
     assert.equal(res.status, 200);
-    return res.text();
+    return stableJwts(await res.text());
   };
   const payload = async (p: string) => JSON.parse(await payloadText(p)) as WorkerPayload & { primaryLanguage: string };
   const strip = (t: string) => {
@@ -248,7 +260,14 @@ async function main() {
   for (const [n, uid, cid] of ALL) {
     const t = await getText(uid, cid);
     assert.equal(strip(t), off[n], `${n}: the OFF fields are byte-identical with the switch on`);
-    assert.equal(await payloadText(phone[n]), offPayload[n], `${n}: the call payload is identical on / off`);
+    const onPayload = await payloadText(phone[n]);
+    if (onPayload !== offPayload[n]) {
+      // Diagnostics: the first differing region (never a provider value: mock data only).
+      let i = 0;
+      while (i < onPayload.length && onPayload[i] === offPayload[n][i]) i++;
+      console.error(`DIFF ${n} at ${i}: off=…${offPayload[n].slice(Math.max(0, i - 80), i + 80)}… on=…${onPayload.slice(Math.max(0, i - 80), i + 80)}…`);
+    }
+    assert.equal(onPayload, offPayload[n], `${n}: the call payload is identical on / off`);
     on[n] = JSON.parse(t) as View;
   }
   const g = on.g1;
@@ -431,7 +450,7 @@ async function main() {
     const session = async (marker: unknown) => {
       const res = await buildInboundConfig(new URLSearchParams({ userId: O, [VOICE_TEST_PARAM]: b64(marker) }), fx);
       assert.equal(res.status, 200);
-      return (await res.json()) as WorkerPayload & { primaryLanguage: string };
+      return JSON.parse(stableJwts(await res.text())) as WorkerPayload & { primaryLanguage: string };
     };
     const v = await view(O, K.o2);
     const pick = v.byOption![XAI_KEY].byLanguage.fr.equivalentOf[storedId]!;
