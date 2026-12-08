@@ -1,8 +1,9 @@
-// POST /api/admin/internal-set-persona writes the receptionist's `voice`
-// column AND its stored voice (agent_configs.voice_config) together, through
-// the SAME writer as the dashboard / admin config routes
-// (lib/voice/route-writes.ts inboundLegacyVoiceUpdates), on REAL rows (a
-// THROWAWAY Postgres) and the real routes:
+// POST /api/admin/internal-set-persona writes the receptionist's columns AND
+// their stored contracts together, in one update, through the SAME writers as
+// the dashboard / admin config routes: voice_config via
+// lib/voice/route-writes.ts inboundLegacyVoiceUpdates, persona_config via
+// lib/persona/store.ts inboundPersonaAfterLegacy. On REAL rows (a THROWAWAY
+// Postgres) and the real routes:
 //   A. a stored v1 voice with style "calm": after {voice}, the column and
 //      voice_config.voiceId match; the style and every other stored field
 //      survive (voice_config = before, voiceId changed, nothing else);
@@ -15,10 +16,20 @@
 //   D. a stored v2 voice: kept exactly as stored (the v1 refresh would drop
 //      its v2 keys), the column moves; same as the dashboard on a twin row;
 //   E. the route's gate is unchanged: no / wrong x-internal-secret → 401,
-//      nothing written; an account without agent_config → 404.
+//      nothing written (columns, voice_config, persona_config); an account
+//      without agent_config → 404, nothing created;
+//   F. a stored persona (spoken languages ["he"]): after {greetingInstructions,
+//      primaryLanguage}, persona_config = the stored one with only the written
+//      fields changed; deep-equal to the dashboard's write on a twin row;
+//   G. a NULL persona_config: after a save, written from the merged columns,
+//      deep-equal to the dashboard's write on a twin row (also in B and C);
+//   H. a stored persona of a NEWER contract version (unreadable by this
+//      tree): replaced by the persona derived from the columns, exactly as the
+//      dashboard does (keepUnstored keeps nothing it cannot parse).
 // No data step: rows already out of step are not rewritten by this change.
 // PROVOKED DB STATES (written by SQL, never by the app): the stored v1 voice
-// of A (style "calm") and the stored v2 voice of D.
+// of A (style "calm"), the stored v2 voice of D, the stored persona of F and
+// the newer-version persona of H.
 // Plain `npm test` skips it. Run it with:  bash scripts/persona-voice-config-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.test).
 
@@ -55,6 +66,7 @@ async function main() {
   const { agentConfigs } = await import("../../lib/db/schema");
   const { fromInboundColumns } = await import("../../lib/voice/adapters");
   const { DEFAULT_VOICE_STYLE } = await import("../../lib/voice/contract");
+  const { personaFromInbound } = await import("../../lib/persona/adapters");
   const { parseVoiceV2, voiceV1ToV2 } = await import("tamara-voice");
   const persona = await import("../../app/api/admin/internal-set-persona/route");
   const dashConfig = await import("../../app/api/dashboard/config/route");
@@ -124,6 +136,8 @@ async function main() {
     assert.equal(vc.style, DEFAULT_VOICE_STYLE, "B: the default style (nothing was stored)");
     assert.deepEqual(vc, fromInboundColumns(pa), "B: derived from the merged columns");
     assert.deepEqual(vc, da.voiceConfig, "B: identical to what the dashboard route writes");
+    assert.deepEqual(pa.personaConfig, personaFromInbound(pa), "B/G: NULL persona written from the columns");
+    assert.deepEqual(pa.personaConfig, da.personaConfig, "B/G: persona identical to the dashboard's");
   }
 
   // ── C. NULL voice_config, a save without `voice` ─────────────────────────
@@ -138,6 +152,8 @@ async function main() {
     assert.deepEqual(pa.voiceConfig, fromInboundColumns(pa), "C: the stored voice written from the columns");
     assert.equal((pa.voiceConfig as { voiceId: string }).voiceId, FROM);
     assert.deepEqual(pa.voiceConfig, (await cfgOf(d)).voiceConfig, "C: identical to the dashboard route");
+    assert.deepEqual(pa.personaConfig, personaFromInbound(pa), "C/G: NULL persona written from the columns");
+    assert.deepEqual(pa.personaConfig, (await cfgOf(d)).personaConfig, "C/G: persona identical to the dashboard's");
   }
 
   // ── D. stored v2 voice: kept as stored ───────────────────────────────────
@@ -174,13 +190,59 @@ async function main() {
     const after = await cfgOf(uid);
     assert.equal(after.voice, FROM, "E: nothing written (column)");
     assert.equal(after.voiceConfig, null, "E: nothing written (voice_config)");
+    assert.equal(after.personaConfig, null, "E: nothing written (persona_config)");
+    assert.equal(after.greetingInstructions, before.greetingInstructions, "E: nothing written (greeting)");
     assert.deepEqual(after.updatedAt, before.updatedAt, "E: nothing written (updatedAt)");
     // An account without agent_config: still 404, nothing created.
     const bare = id(0xa1ff);
     await db.execute(sql`INSERT INTO users (id, email, password_hash) VALUES (${bare}, 'bare@persona-voice.example.test', 'x')`);
-    const res = await setPersona({ userId: bare, voice: TO });
+    const res = await setPersona({ userId: bare, voice: TO, greetingInstructions: "Mock.", primaryLanguage: "fr" });
     assert.equal(res.status, 404, "E: no agent_config → 404");
     assert.equal(await cfgOf(bare), undefined, "E: no row created");
+  }
+
+  // ── F. stored persona: only the written fields change ───────────────────
+  const GREETING = "Bonjour, new mock greeting.";
+  {
+    const p = await seed();
+    const d = await seed();
+    const storedOf = async (uid: string) => ({ ...personaFromInbound(await cfgOf(uid)), languages: ["he"] as const });
+    for (const uid of [p, d]) {
+      await db.execute(sql`UPDATE agent_configs SET persona_config = ${JSON.stringify(await storedOf(uid))}::jsonb WHERE user_id = ${uid}`);
+    }
+    const before = (await cfgOf(p)).personaConfig as ReturnType<typeof personaFromInbound>;
+    assert.deepEqual(before.languages, ["he"], "F: the provoked stored persona");
+    const body = { greetingInstructions: GREETING, primaryLanguage: "fr" };
+    await ok(await setPersona({ userId: p, ...body }), "F persona");
+    await ok(await dashPut(d, body), "F dashboard");
+    const pa = await cfgOf(p);
+    assert.equal(pa.greetingInstructions, GREETING, "F: the column moved");
+    assert.equal(pa.primaryLanguage, "fr", "F: the column moved");
+    const derived = personaFromInbound(pa);
+    assert.deepEqual(
+      pa.personaConfig,
+      { ...before, primaryLanguage: "fr", greeting: derived.greeting },
+      "F: the stored persona kept, only the written fields changed",
+    );
+    assert.equal((pa.personaConfig as { greeting: { text: string } }).greeting.text, GREETING);
+    assert.deepEqual((pa.personaConfig as { languages: string[] }).languages, ["he"], "F: spoken languages kept");
+    assert.deepEqual(pa.personaConfig, (await cfgOf(d)).personaConfig, "F: identical to the dashboard's");
+    assert.equal(pa.voiceConfig !== null, true, "F: the voice refresh ran in the same update");
+  }
+
+  // ── H. a newer-version stored persona: replaced as the dashboard does ───
+  {
+    const p = await seed();
+    const d = await seed();
+    for (const uid of [p, d]) {
+      const newer = { ...personaFromInbound(await cfgOf(uid)), version: 2, futureField: "mock" };
+      await db.execute(sql`UPDATE agent_configs SET persona_config = ${JSON.stringify(newer)}::jsonb WHERE user_id = ${uid}`);
+    }
+    await ok(await setPersona({ userId: p, greetingInstructions: GREETING }), "H persona");
+    await ok(await dashPut(d, { greetingInstructions: GREETING }), "H dashboard");
+    const pa = await cfgOf(p);
+    assert.deepEqual(pa.personaConfig, personaFromInbound(pa), "H: replaced by the persona derived from the columns");
+    assert.deepEqual(pa.personaConfig, (await cfgOf(d)).personaConfig, "H: identical to the dashboard's");
   }
 
   console.log("persona voice_config DB test: OK");

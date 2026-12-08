@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# POST /api/admin/internal-set-persona writes `voice` and voice_config
-# together (lib/voice/route-writes.ts, the dashboard's writer), against a
+# POST /api/admin/internal-set-persona writes `voice` + voice_config and the
+# persona columns + persona_config together (the dashboard's writers), against a
 # THROWAWAY Postgres (127.0.0.1:<free port>, data in the git-ignored .tmp/
 # folder), then stops it:
 #   scripts/tests/persona-voice-config-db.test.ts: stored style and fields
 #   kept, a NULL voice_config written as the dashboard writes it, a stored v2
-#   voice kept, the INTERNAL_SECRET gate unchanged.
+#   voice kept, a stored persona kept except the written fields, a NULL or
+#   newer-version persona written as the dashboard writes it, the
+#   INTERNAL_SECRET gate unchanged.
 # Asserts the state of THIS tree only (no comparison with main).
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
