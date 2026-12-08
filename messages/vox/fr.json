@@ -1153,6 +1153,7 @@
         "title": "Voix et style",
         "voice": "Voix",
         "voiceHint": "« Écouter » fait entendre la voix seule.",
+        "voiceHintMic": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
         "listenStop": "Arrêter",
         "listenStopLabel": "Arrêter la voix {n}",
         "stop": "{label} : {n} sur {total}",
@@ -1186,6 +1187,42 @@
           "notFound": "Cet agent est introuvable. Revenez à la liste de vos agents.",
           "rateLimited": "Trop de modifications d'affilée. Réessayez dans quelques minutes.",
           "failed": "L'enregistrement n'a pas abouti. Réessayez dans un instant."
+        },
+        "mic": {
+          "title": "Tester au micro",
+          "rowLabel": "Avant d'enregistrer",
+          "rowHint": "Avec les réglages ci‑dessus, sans numéro.",
+          "lede": "Parlez à votre agent depuis ce navigateur et entendez-le tel que l'entendront vos appelants.",
+          "lines": {
+            "autoStop": "Un test s'arrête seul après {minutes, plural, one {# minute} other {# minutes}}.",
+            "counted": "Les minutes de test comptent dans vos minutes d'appel.",
+            "relay": "Tamara enverra vos questions à votre agent.",
+            "notRecorded": "Le test n'est pas enregistré et n'apparaît pas dans vos appels."
+          },
+          "idle": "Tester au micro",
+          "asking": "Autorisez le micro dans la fenêtre de votre navigateur.",
+          "connecting": "Connexion à votre agent…",
+          "live": "Parlez : votre agent vous écoute.",
+          "levelLabel": "Niveau du micro",
+          "timerLabel": "Durée du test",
+          "stop": "Terminer le test",
+          "again": "Tester encore",
+          "duration": {
+            "seconds": "{seconds} s",
+            "minutes": "{minutes} min",
+            "both": "{minutes} min {seconds} s"
+          },
+          "ended": {
+            "user": "Test terminé : {duration}, comptée dans vos minutes d'appel.",
+            "timeLimit": "Test terminé : {duration}, comptée dans vos minutes d'appel."
+          },
+          "error": {
+            "refused": "Le micro est bloqué pour ce site. Autorisez-le dans les réglages du navigateur (l'icône à gauche de l'adresse), puis réessayez.",
+            "noMicrophone": "Aucun micro n'a été trouvé. Branchez-en un, puis réessayez.",
+            "connectionLost": "La connexion s'est interrompue. Seul le temps écoulé est compté. Réessayez.",
+            "connectorOff": "Cet agent est éteint. Allumez-le pour le tester au micro.",
+            "startFailed": "Le test n'a pas pu démarrer. Réessayez dans un instant."
+          }
         }
       }
     },

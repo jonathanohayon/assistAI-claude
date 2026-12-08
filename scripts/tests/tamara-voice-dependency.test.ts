@@ -1,7 +1,9 @@
 // Build-time proof: tamara-voice is installed from the v0.4.1 release asset
 // (resolved over https, integrity pinned, no git or ssh), and the web imports
 // it only from the files listed in ALLOWED_IMPORTERS below (a new importer
-// is added there consciously), never from a client component.
+// is added there consciously). A client component imports it only when listed
+// in CLIENT_IMPORTERS, and then the light, import-free "tamara-voice/ui-core"
+// entry only (the mic state machine: no catalogue, no engine, no contract).
 // Checks the installed package and the lock, never its runtime code.
 // Run with:  npx tsx scripts/tests/tamara-voice-dependency.test.ts
 
@@ -57,7 +59,7 @@ assert.equal(lock.packages["node_modules/tamara-voice/node_modules/zod"], undefi
 assert.ok(!lockText.includes("git+ssh"), "no git+ssh anywhere in the lock");
 assert.ok(!/"resolved":\s*"git\+/.test(lockText), "no git-resolved package in the lock");
 
-// ── Source guard: nothing imports tamara-voice yet ──────────────────────
+// ── Source guard: only the listed files import tamara-voice ─────────────
 // Any static import, export-from, dynamic import or require of the bare
 // specifier or a subpath. Comments mentioning the name do not count.
 const IMPORT_RE =
@@ -124,13 +126,25 @@ const ALLOWED_IMPORTERS: Record<string, string[]> = {
   "lib/voice/connector-voice-save.ts": ["tamara-voice", "tamara-voice/ui-core/voice-style"],
   // #581 (B3): the vox microphone test's adapter over the shared edit (lib/voice/voice-edit.ts): type-only.
   "lib/live-test/voice-test-profile.ts": ["tamara-voice/ui-core/voice-style"],
+  // B4: the vox test microphone, the mic state machine (ui-core only; client components, see CLIENT_IMPORTERS).
+  "components/vox/MicTest.tsx": ["tamara-voice/ui-core"],
+  "components/vox/use-mic-test.ts": ["tamara-voice/ui-core"],
 };
+
+// The ONLY client components allowed to import tamara-voice, BY EXACT PATH:
+// the mic test (B4), whose state machine runs in the browser. Each imports
+// "tamara-voice/ui-core" and nothing else (checked below).
+const CLIENT_IMPORTERS = ["components/vox/MicTest.tsx", "components/vox/use-mic-test.ts"];
+const CLIENT_ENTRY = "tamara-voice/ui-core";
 
 const SPEC_RE =
   /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](tamara-voice(?:\/[^"']*)?)["']/g;
-function specifiers(file: string): string[] {
-  const src = stripComments(readFileSync(path.join(ROOT, file), "utf8"));
+function specifiersOf(source: string): string[] {
+  const src = stripComments(source);
   return [...new Set([...src.matchAll(SPEC_RE)].map((m) => m[1]))].sort();
+}
+function specifiers(file: string): string[] {
+  return specifiersOf(readFileSync(path.join(ROOT, file), "utf8"));
 }
 
 const found = importers(ROOT, ["app", "lib", "components", "i18n"]);
@@ -140,9 +154,35 @@ for (const f of found) {
 }
 // A client component never imports a server entry (the root, /catalogue, /engine name engine voices).
 const SERVER_ENTRY_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']tamara-voice(?:\/(?:catalogue|engine))?["']/;
-for (const f of found) {
-  const src = stripComments(readFileSync(path.join(ROOT, f), "utf8"));
-  assert.ok(!/^\s*["']use client["']/.test(src), `${f}: a tamara-voice importer is never a client component`);
+/** A client component's problems with tamara-voice: unlisted, or any specifier other than
+ *  EXACTLY "tamara-voice/ui-core" BY NAME (never the root, never "/ui-core/voice-style"). */
+function clientOffenders(f: string, source: string): string[] {
+  if (!/^\s*["']use client["']/.test(stripComments(source))) return [];
+  const specs = specifiersOf(source);
+  if (!specs.length) return [];
+  const out: string[] = [];
+  if (!CLIENT_IMPORTERS.includes(f)) out.push(`${f}: a tamara-voice importer is never a client component (unless listed in CLIENT_IMPORTERS)`);
+  for (const s of specs) if (s !== CLIENT_ENTRY) out.push(`${f}: a client importer imports ${CLIENT_ENTRY} only, not ${s}`);
+  return out;
+}
+for (const f of found) assert.deepEqual(clientOffenders(f, readFileSync(path.join(ROOT, f), "utf8")), [], `${f}: client import rule`);
+for (const f of CLIENT_IMPORTERS) assert.deepEqual(specifiers(f), [CLIENT_ENTRY], `${f}: imports exactly ${CLIENT_ENTRY}`);
+// The light entry stays import-free (what makes it safe in a client bundle).
+{
+  const uiCore = readFileSync(path.join(path.dirname(pkgPath), (pkg.exports["./ui-core"] as { import: string }).import), "utf8");
+  for (const m of stripComments(uiCore).matchAll(/\bfrom\s*["']([^"']+)["']/g)) assert.ok(m[1].startsWith("./"), `ui-core re-exports its own files only (${m[1]})`);
+}
+// Mutants on the REAL MicTest source: importing "tamara-voice/ui-core/voice-style" or the
+// root "tamara-voice" fails; the same import from an unlisted client file fails.
+{
+  const MIC = "components/vox/MicTest.tsx";
+  const mic = readFileSync(path.join(ROOT, MIC), "utf8");
+  assert.deepEqual(clientOffenders(MIC, mic), [], "the real MicTest passes");
+  const withImport = (spec: string) => mic.replace(/^(import [^\n]*\n)/m, `$1import { x } from "${spec}";\n`);
+  assert.ok(withImport("tamara-voice/ui-core/voice-style").includes('"tamara-voice/ui-core/voice-style"'), "the mutant source holds the import");
+  assert.deepEqual(clientOffenders(MIC, withImport("tamara-voice/ui-core/voice-style")), [`${MIC}: a client importer imports ${CLIENT_ENTRY} only, not tamara-voice/ui-core/voice-style`], "mutant: MicTest importing tamara-voice/ui-core/voice-style fails");
+  assert.deepEqual(clientOffenders(MIC, withImport("tamara-voice")), [`${MIC}: a client importer imports ${CLIENT_ENTRY} only, not tamara-voice`], "mutant: MicTest importing the root fails");
+  assert.equal(clientOffenders("components/vox/VoiceStyleBlock.tsx", mic).length, 1, "mutant: an unlisted client importer fails");
 }
 assert.ok(SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/engine";`) && !SERVER_ENTRY_RE.test(`import { x } from "tamara-voice/public";`), "server-entry matcher");
 // Tree-wide: no client component imports a server entry (ui-core / public stay allowed for them).

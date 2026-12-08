@@ -30,6 +30,7 @@ import {
   reachedByRoutes,
   readSource,
   regionOffenders,
+  UNROUTED_ACCOUNT,
   UNROUTED_KIT,
   VOX_CSS,
   voxSourceFiles,
@@ -47,6 +48,7 @@ const cssOffenders = (overrides: Overrides = new Map()) => {
   const unclassified = voxSourceFiles().filter((f) => f.endsWith(".tsx") && !files.has(f) && classesOf(readSource(f)).size > 0);
   assert.deepEqual(unclassified, [], "every vox .tsx that names a class is reached by a route (or is in UNROUTED_KIT)");
   for (const f of UNROUTED_KIT) assert.ok(!reachedByRoutes(f), `${f} is routed now: drop it from UNROUTED_KIT`);
+  for (const f of UNROUTED_ACCOUNT) assert.ok(!reachedByRoutes(f), `${f} is routed now: drop it from UNROUTED_ACCOUNT`);
   // Anchors: a regression in the graph (e.g. the billing page importing
   // sections.tsx again) turns the public sections into kit and hides collisions.
   const expect: [string, string][] = [
@@ -56,6 +58,7 @@ const cssOffenders = (overrides: Overrides = new Map()) => {
     ["components/vox/AccountSettings.tsx", "account"],
     ["components/vox/AccountNav.tsx", "account"],
     ["components/vox/AgentEditor.tsx", "account"],
+    ["components/vox/MicTest.tsx", "account"],
     ["app/vox-site/[locale]/compte/billing-render.tsx", "account"],
     ["components/vox/Button.tsx", "kit"],
     ["components/vox/Panel.tsx", "kit"],

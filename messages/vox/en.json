@@ -1153,6 +1153,7 @@
         "title": "Voice and style",
         "voice": "Voice",
         "voiceHint": "“Listen” plays the voice on its own.",
+        "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
         "listenStop": "Stop",
         "listenStopLabel": "Stop voice {n}",
         "stop": "{label}: {n} of {total}",
@@ -1186,6 +1187,42 @@
           "notFound": "This agent can't be found. Go back to your agents.",
           "rateLimited": "Too many changes in a row. Try again in a few minutes.",
           "failed": "Saving didn't go through. Try again in a moment."
+        },
+        "mic": {
+          "title": "Test with your microphone",
+          "rowLabel": "Before you save",
+          "rowHint": "With the settings above, no number needed.",
+          "lede": "Talk to your agent from this browser and hear it as your callers will.",
+          "lines": {
+            "autoStop": "A test stops by itself after {minutes, plural, one {# minute} other {# minutes}}.",
+            "counted": "Test minutes count toward your call minutes.",
+            "relay": "Tamara will send your questions to your agent.",
+            "notRecorded": "The test is not recorded and does not appear in your calls."
+          },
+          "idle": "Test with your microphone",
+          "asking": "Allow the microphone in your browser's prompt.",
+          "connecting": "Connecting to your agent…",
+          "live": "Speak: your agent is listening.",
+          "levelLabel": "Microphone level",
+          "timerLabel": "Test duration",
+          "stop": "End the test",
+          "again": "Test again",
+          "duration": {
+            "seconds": "{seconds} s",
+            "minutes": "{minutes} min",
+            "both": "{minutes} min {seconds} s"
+          },
+          "ended": {
+            "user": "Test ended: {duration}, counted in your call minutes.",
+            "timeLimit": "Test ended: {duration}, counted in your call minutes."
+          },
+          "error": {
+            "refused": "The microphone is blocked for this site. Allow it in the browser's settings (the icon next to the address), then try again.",
+            "noMicrophone": "No microphone was found. Plug one in, then try again.",
+            "connectionLost": "The connection dropped. Only the elapsed time is counted. Try again.",
+            "connectorOff": "This agent is off. Switch it on to test it by microphone.",
+            "startFailed": "The test couldn't start. Try again in a moment."
+          }
         }
       }
     },
