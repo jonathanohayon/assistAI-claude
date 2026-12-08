@@ -23,6 +23,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChipGroup, FOCUS, HINT, LABEL, Segmented, ToggleRow, radioKeys } from "@/components/bricks/controls";
 import { MoreSettings } from "@/components/bricks/MoreSettings";
 import { useDeveloperMode } from "@/components/bricks/use-developer-mode";
+import { OwnVoiceAgentsNote, showOwnVoiceAgentsNote } from "./OwnVoiceAgentsNote";
 import { useVoiceSample } from "./use-voice-samples";
 import { markSampleMissing } from "./voice-samples-store";
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
@@ -112,6 +113,13 @@ export interface VoiceBrickProps {
    * touches that speed.
    */
   showPace?: boolean;
+  /**
+   * Admin tenant view only (computed on the server,
+   * lib/connectors/pinned-engines.ts): the account has a live agent with
+   * its own voice, which won't follow this change. Shown only when isAdmin
+   * and asUserId are set too; the tenant's own pages never pass it.
+   */
+  hasOwnVoiceAgents?: boolean;
 }
 
 export function VoiceBrick({
@@ -125,6 +133,7 @@ export function VoiceBrick({
   primaryLanguage,
   choice,
   showPace = false,
+  hasOwnVoiceAgents = false,
 }: VoiceBrickProps) {
   const t = useTranslations("VoiceBrick");
   const dev = useDeveloperMode(asUserId);
@@ -174,6 +183,7 @@ export function VoiceBrick({
           onPick={(voiceId) => apply({ voiceId })}
         />
       )}
+      <OwnVoiceAgentsNote show={showOwnVoiceAgentsNote({ isAdmin, asUserId, hasOwnVoiceAgents })} />
 
       {styleVisible && (
         <ChipGroup

@@ -2495,6 +2495,7 @@
     "listen": "Écouter",
     "stop": "Arrêter",
     "invalid": "Cette valeur ne peut pas être enregistrée. Vérifiez le champ et réessayez.",
+    "ownVoiceAgentsNote": "Les agents qui ont leur propre voix ne suivent pas ce changement.",
     "paceLabel": "Rythme de parole",
     "paceReset": "Réinitialiser",
     "speedFollowsPace": "Suit le rythme",

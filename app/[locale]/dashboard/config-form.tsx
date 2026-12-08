@@ -124,7 +124,12 @@ export function ConfigForm({
   section,
   gridHeading = true,
   supportUrl = null,
+  hasOwnVoiceAgents = false,
 }: {
+  /** Admin tenant view only (lib/connectors/pinned-engines.ts, server):
+   *  the account has a live agent with its own voice. Forwarded to the
+   *  voice brick, which shows a line only for an admin acting on a tenant. */
+  hasOwnVoiceAgents?: boolean;
   initial: FormState;
   /** The support WhatsApp link, built on the server (lib/support-contact.ts)
    *  for the hero's "contact the team" link. Omitted/null = no link (the admin
@@ -888,6 +893,7 @@ export function ConfigForm({
                     asUserId={asUserId ?? null}
                     primaryLanguage={form.primaryLanguage}
                     choice={voiceChoice}
+                    hasOwnVoiceAgents={hasOwnVoiceAgents}
                     // The receptionist's call honours pace (V9).
                     showPace
                     // Below xl the Live Test sits above the tiles; from xl it is beside them (no link).
