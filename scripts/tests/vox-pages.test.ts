@@ -27,6 +27,7 @@ import PrivacyPage, { generateMetadata as privacyMeta } from "../../app/vox-site
 import LegalNoticePage, { generateMetadata as legalNoticeMeta } from "../../app/vox-site/[locale]/mentions-legales/page";
 import HowPage, { generateMetadata as howMeta } from "../../app/vox-site/[locale]/fonctionnement/page";
 import VoxRootLayout from "../../app/vox-site/[locale]/layout";
+import { LegalContent, legalPage } from "../../app/vox-site/[locale]/legal-page";
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
 import { loadVoxPricing, voxOrdersOn } from "../../app/vox-site/[locale]/pricing-source";
 import PricingPage, { generateMetadata as pricingMeta } from "../../app/vox-site/[locale]/tarifs/page";
@@ -39,7 +40,7 @@ import { HowSection, PricingSection, PricingShortSection, SettingsSection } from
 import { Hero } from "../../components/vox/skin";
 import { voxSupportHref } from "../../components/vox/support";
 import { voxSupportEmail } from "../../lib/vox-support-email";
-import { VOX_LEGAL, VOX_LEGAL_PAGES, voxLegalStrings, type VoxLegalPage } from "../../content/vox-legal";
+import { VOX_LEGAL, VOX_LEGAL_PAGES, VOX_LEGAL_TEXTS, voxLegalContent, voxLegalStrings, type VoxLegalPage, type VoxLegalTemplates } from "../../content/vox-legal";
 import { VOX_LEGAL_CONFIG } from "../../lib/vox-legal-config";
 
 const esc2 = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
@@ -121,6 +122,8 @@ const PAGES: { name: string; page: Page; meta: typeof homeMeta }[] = [
 const renderPage = async (page: Page, locale: string) =>
   renderToStaticMarkup((await VoxRootLayout({ children: (await page({ params: params(locale) })) as ReactElement, params: params(locale) })) as ReactElement);
 const inIntl = (locale: VoxLocale, node: ReactNode) => renderToStaticMarkup(h(VoxIntlProvider, { locale, messages: voxMessages(locale) }, node));
+/** Every amount a page shows. With no price source (no DB here) a page shows none: no page is exempt. */
+const amountsWithoutSource = (text: string) => text.match(/\d+(?:[.,]\d+)?\s?€|€\s?\d+(?:[.,]\d+)?/g) ?? [];
 
 async function main() {
   // The "aitamara" exception is the legal pages' publisher only (mutants on mock HTML, no render).
@@ -283,18 +286,9 @@ async function main() {
       // V10: /aide also shows the test's EXAMPLE time ("par exemple", help.test.pass), built by the screens' formatter.
       const example = name === "help" ? [formatTestSeconds(EXAMPLE_TEST_MS, locale)!.replace(/\s/g, " ")] : [];
       for (const s of secs) assert.ok([...(locale === "fr" ? ["1,5 s", "2 s", "2,5 s"] : ["1.5 s", "2 s", "2.5 s"]), ...example].includes(s.replace(/\s/g, " ")), `${name} ${locale}: duration ${s} is not a limit`);
-      // No DB in this test: the pages show the price placeholder, never a default amount.
-      // The one exception: the terms' prices, typed in the VP's legal text (content/vox-legal.ts;
-      // vox-legal.test.ts pins them to the default catalogue), exactly as often as the text carries them.
-      const legalText = (VOX_LEGAL_PAGES as readonly string[]).includes(name) ? VOX_LEGAL[name as VoxLegalPage][locale] : null;
-      const typed: string[] = legalText ? [...(voxLegalStrings(legalText).join(" ").match(/\d+(?:[.,]\d+)?\s?€|€\s?\d+/g) ?? [])] : [];
-      const unsourced = text.replace(/\d+(?:[.,]\d+)?\s?€|€\s?\d+/g, (m) => {
-        const i = typed.indexOf(m);
-        if (i < 0) return m;
-        typed.splice(i, 1);
-        return "";
-      });
-      assert.doesNotMatch(unsourced, /\d+(?:[.,]\d+)?\s?€|€\s?\d/, `${name} ${locale}: no amount without the source`);
+      // No DB in this test: the pages show the price placeholder, never a default amount. No exception:
+      // the terms read the same price source as /tarifs (their § 4 says « unavailable » here).
+      assert.deepEqual(amountsWithoutSource(text), [], `${name} ${locale}: no amount without the source`);
       // CTAs: sign-up and sign-in paths (V4).
       assert.ok(html.includes(`href="/${locale}/inscription"`), `${name} ${locale}: sign-up CTA`);
       const md = await meta({ params: params(locale) });
@@ -304,6 +298,38 @@ async function main() {
     }
   }
   assert.equal(titles.size, PAGES.length * VOX_LOCALES.length, "every page has its own title per locale");
+  // The terms ROUTE reads the /tarifs price source: a mock catalogue with OTHER prices (59 € / 23 €)
+  // and a mock trial (9 days / 37 minutes) → its § 3 / § 4 show those; the source failing → /tarifs' sentence, no amount.
+  {
+    const cat = defaultProductCatalogue();
+    cat.connect.EUR = { ...cat.connect.EUR, monthly: 59 };
+    const stored = serializeCatalogueRow(cat, undefined, undefined, { EUR: 23, ILS: 91 });
+    const fromSource = async () => {
+      const p = (await loadVoxPricing({ read: async () => stored, onInvalid: () => {} }))!;
+      return { ...p, trial: { ...p.trial, days: 9, minutes: 37 } };
+    };
+    const down = () => loadVoxPricing({ read: async () => { throw new Error("db down"); }, onInvalid: () => {} });
+    for (const locale of VOX_LOCALES) {
+      const ok = textOf(await renderPage(legalPage("terms", fromSource), locale)).replace(/\s/g, " ");
+      const money = (n: number) => formatVoxMoney(n, locale).replace(/\s/g, " ");
+      assert.deepEqual(amountsWithoutSource(ok).map((m) => m.replace(/\s/g, " ")).sort(), [money(59), money(23)].sort(), `terms ${locale}: the source's amounts`);
+      assert.ok(ok.includes(locale === "fr" ? "Un essai de 9 jours ou de 37 minutes d" : "A trial of 9 days or 37 call minutes"), `terms ${locale}: the source's trial`);
+      assert.ok(ok.includes(locale === "fr" ? `${money(59)} par mois pour le premier agent` : `${money(59)} per month for the first agent`), `terms ${locale}: § 4 base`);
+      assert.ok(!ok.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `terms ${locale}: no « unavailable » with a source`);
+      const off = textOf(await renderPage(legalPage("terms", down), locale));
+      assert.deepEqual(amountsWithoutSource(off), [], `terms ${locale}: source down → no amount`);
+      assert.ok(off.includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `terms ${locale}: source down → /tarifs' « unavailable » sentence`);
+      // The default route (no DB here) is that same failed read.
+      assert.ok(textOf(await renderPage(TermsPage, locale)).includes(VOX_MESSAGES[locale].Vox.pricing.unavailable), `terms ${locale}: no DB → « unavailable »`);
+    }
+    // Mutant: a typed « 49 € » back in the terms' content → the guard (no exception any more) catches it.
+    const typed: VoxLegalTemplates = {
+      ...VOX_LEGAL_TEXTS,
+      terms: { ...VOX_LEGAL_TEXTS.terms, fr: (f, p) => ({ sections: [...VOX_LEGAL_TEXTS.terms.fr(f, p).sections, { paragraphs: ["49 € par mois pour le premier agent et son numéro."] }] }) },
+    };
+    const mutant = textOf(inIntl("fr", h(LegalContent, { locale: "fr", page: "terms", content: voxLegalContent(VOX_LEGAL_CONFIG, typed, null) })));
+    assert.equal(amountsWithoutSource(mutant).length, 1, "mutant caught: a typed 49 € on the terms");
+  }
   // Landing (J1, F4): promise first, then the meeting and the steps; the
   // developer material lower, each section SHORT (the full ones live on the sub-pages).
   const home = await renderPage(HomePage, "fr");
