@@ -1,7 +1,7 @@
 "use client";
 // « Voix et style » (voice module, mounted on /compte/agents/[id]). Every row
 // comes from the server's view (lib/voice/connector-voice-view.ts
-// loadBrowserVoiceView, passed by the page; a 200 or a 409 replaces it):
+// loadConnectorVoiceView through toBrowserView, passed by the page; a 200 or a 409 replaces it):
 //   - the voice: today's VoicePicker over the server's voiceChoice, each row's
 //     « Écouter » playing that voice's sample on the resolved engine in the
 //     SELECTED call language (`samples`, chosen on the server: the browser
@@ -38,7 +38,7 @@ import { createListenSession, type ListenSession } from "./sample-player";
 import { StyleScale } from "./StyleScale";
 import { VoicePicker } from "./VoicePicker";
 import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
-import { draftDirty, draftFromView, editDraftScale, editedProfile, saveBody, shownScales, type StyleStop, type VoiceEditProfile, type VoiceStyleDraft } from "./voice-style-draft";
+import { changeLanguage, draftDirty, draftFromView, editDraftScale, editedProfile, effectiveLanguage, languageEntry, pickVoice, saveBody, shownScales, type StyleStop, type VoiceEditProfile, type VoiceStyleDraft } from "./voice-style-draft";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
 export type VoiceStyleBlockProps = {
@@ -163,16 +163,31 @@ export type VoiceStyleBlockViewProps = {
   onSave: () => void;
 };
 
+/**
+ * The voices the picker lists for the DRAFT language (#598): that language's
+ * served engine's (view.byLanguage), the saved voice as « current » only on
+ * the saved language; without an entry, the server's voiceChoice.
+ */
+export function voiceChoiceFor(view: BrowserVoiceView, draft: VoiceStyleDraft, voiceChoice: VoxVoiceChoice | null): VoxVoiceChoice | null {
+  const entry = languageEntry(view, draft.language);
+  if (!entry) return voiceChoice;
+  const onSaved = draft.language === effectiveLanguage(view);
+  return { current: onSaved ? (voiceChoice?.current ?? null) : null, options: entry.voices.map((v) => ({ ...v })) };
+}
+
 /** What the block draws for a state (pure: the suite renders it for each answer). */
-export function VoiceStyleBlockView({ state, voiceChoice, samples, playing, onListen, write, busy, micTest, onDraft, onSave }: VoiceStyleBlockViewProps) {
+export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples, playing, onListen, write, busy, micTest, onDraft, onSave }: VoiceStyleBlockViewProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   const { view, draft, status } = state;
+  const voiceChoice = voiceChoiceFor(view, draft, serverChoice);
   const voices = voxPickableVoices(voiceChoice);
   const outside = voxCurrentOutsideList(voiceChoice);
   const scales = shownScales(view, draft);
   const languages = view.display.languages;
   const dirty = write && draftDirty(view, draft);
+  // « Enregistrer la voix »: only with something to send (a language changed with no voice picked: disabled).
+  const canSave = write && saveBody(view, draft) !== null;
   const edit = onDraft;
   const save = onSave;
 
@@ -215,8 +230,13 @@ export function VoiceStyleBlockView({ state, voiceChoice, samples, playing, onLi
                   <ListenToggle number={outside.number} control={control(outside)} />
                 </div>
               ) : null}
+              {draft.voiceNote ? (
+                <p className="vx-note" data-voice-note={draft.voiceNote}>
+                  {t(draft.voiceNote === "closest" ? "account.voiceStyle.closestVoice" : "account.voiceStyle.chooseVoice")}
+                </p>
+              ) : null}
               {write ? (
-                <VoicePicker idPrefix={`${ids}-vs`} choice={voiceChoice!} value={draft.pick} onChange={(id) => edit({ ...draft, pick: id })} disabled={busy} labelledBy={voiceLabelId} listen={control} />
+                <VoicePicker idPrefix={`${ids}-vs`} choice={voiceChoice!} value={draft.pick} onChange={(id) => edit(pickVoice(draft, id))} disabled={busy} labelledBy={voiceLabelId} listen={control} />
               ) : (
                 <span className="vx-editor__value" data-voice-current>
                   {(() => {
@@ -261,7 +281,7 @@ export function VoiceStyleBlockView({ state, voiceChoice, samples, playing, onLi
                   id={langId}
                   value={draft.language}
                   disabled={busy}
-                  onChange={(e) => edit({ ...draft, language: e.target.value as VoiceStyleDraft["language"] })}
+                  onChange={(e) => edit(changeLanguage(view, draft, e.target.value as NonNullable<VoiceStyleDraft["language"]>))}
                   options={languages.map((l) => ({ value: l.code, label: langName(l.code) }))}
                   data-language-select
                 />
@@ -282,7 +302,7 @@ export function VoiceStyleBlockView({ state, voiceChoice, samples, playing, onLi
       {micTest ? micTest(editedProfile(view, draft) ?? {}) : null}
       {write ? (
         <div className="vx-editor__actions">
-          <Button onClick={save} disabled={!dirty || busy} data-voice-save>
+          <Button onClick={save} disabled={!canSave || busy} data-voice-save>
             {busy ? t("account.voiceStyle.saving") : t("account.voiceStyle.save")}
           </Button>
           {dirty && !busy ? (

@@ -1153,6 +1153,8 @@
         "title": "Voix et style",
         "voice": "Voix",
         "voiceHint": "« Écouter » fait entendre la voix seule.",
+        "closestVoice": "Voix la plus proche pour cette langue. Écoutez-la, ou choisissez-en une autre.",
+        "chooseVoice": "Choisissez une voix pour cette langue.",
         "voiceHintMic": "« Écouter » fait entendre la voix seule ; le style s'entend au micro.",
         "listenStop": "Arrêter",
         "listenStopLabel": "Arrêter la voix {n}",
