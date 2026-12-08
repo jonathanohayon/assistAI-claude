@@ -884,7 +884,7 @@ async function main() {
       return (await res.json()) as WorkerPayload & { primaryLanguage: string; voiceProfile: { speakingStyle: string }; voiceTestVoice?: { language?: { preferred?: string } } };
     };
     // (b) A default Grok account (fr): draft « he » + the pre-selected OpenAI voice.
-    const G2 = id(0xad);
+    const G2 = id(0xaf); // 0xad is ADMIN
     const KG2 = id(0x4005);
     await user(G2, "vox", "xai");
     await connector(KG2, G2);
