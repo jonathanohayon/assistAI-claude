@@ -14,7 +14,7 @@
 import type { BrowserVoiceView, VoiceViewControl } from "@/lib/voice/connector-voice-view";
 
 import { optionLanguages, type ByOption, type EngineChoice, type OptionKey } from "./engine-choice";
-import { controlsFor, editDraftScale, editedProfile, effectiveLanguage, engineTagFor, mapVoiceTo, needsVoice, seedStyleVoice, type StyleStop, type VoiceEditProfile, type VoiceStyleDraft } from "./voice-style-draft";
+import { controlsFor, draftFromView, editDraftScale, editedProfile, effectiveLanguage, engineTagFor, mapVoiceTo, needsVoice, seedStyleVoice, type StyleStop, type VoiceEditProfile, type VoiceStyleDraft } from "./voice-style-draft";
 
 export type EngineState = {
   /** The option on screen ("auto" = as the account). */
@@ -42,14 +42,29 @@ export function viewForOption(base: BrowserVoiceView, choice: EngineChoice, byOp
 
 const STYLE_ORDER = ["speed", "warmth", "emotion"] as const;
 
+/**
+ * The screen at LOAD. The legacy case (engineChoice.storedMismatch): the saved
+ * explicit option shown, the language EMPTY (languageNote "mismatch": the
+ * stored language isn't offered by that engine), nothing savable, nothing
+ * rewritten (no unsaved marker until the customer acts).
+ */
+export function initialEngineState(base: BrowserVoiceView, choice: EngineChoice, pick: string): EngineState {
+  const draft = draftFromView(base, pick);
+  const st: EngineState = { option: choice.current, savedOption: choice.current, draft };
+  if (!choice.storedMismatch) return st;
+  return { ...st, draft: { ...draft, language: null, languageNote: "mismatch", scales: [], styleVoice: null } };
+}
+
 /** The engine select changes (decisions 6-7). */
 export function changeEngine(base: BrowserVoiceView, choice: EngineChoice, byOption: ByOption, state: EngineState, key: "auto" | OptionKey): EngineState {
   if (key === state.option) return state;
   const from = viewForOption(base, choice, byOption, state.option, state.savedOption);
   const to = viewForOption(base, choice, byOption, key, state.savedOption);
-  const d = state.draft;
-  const lang = d.language;
+  const d = { ...state.draft, engineChanged: key !== state.savedOption };
+  // Legacy: the stored language comes back on an option that speaks it (« Comme le compte »: the fallback applies again).
+  const lang = d.language ?? (d.languageNote === "mismatch" ? ((choice.storedMismatch?.language ?? null) as VoiceStyleDraft["language"]) : null);
   if (!lang || !to.display.languages.some((l) => l.code === lang)) {
+    if (d.languageNote === "mismatch" && key === state.savedOption) return { ...state, option: key, draft: { ...d, engineChanged: false } };
     // Decision 6: the language is cleared, never swapped; the voice waits for a language.
     return { ...state, option: key, draft: { ...d, language: null, languageNote: "choose", scales: [], styleVoice: null, voiceNote: null } };
   }
@@ -57,7 +72,7 @@ export function changeEngine(base: BrowserVoiceView, choice: EngineChoice, byOpt
   const before = new Map(controlsFor(from, lang).map((c) => [c.key, c.stop]));
   const moved = d.scales.filter((s) => before.has(s.key) && before.get(s.key) !== s.stop).map((s) => [s.key, s.stop] as const);
   const controls = controlsFor(to, lang);
-  let next: VoiceStyleDraft = { ...d, scales: controls.map((c) => ({ ...c })), styleVoice: seedStyleVoice(controls), languageNote: null };
+  let next: VoiceStyleDraft = { ...d, language: lang, scales: controls.map((c) => ({ ...c })), styleVoice: seedStyleVoice(controls), languageNote: null };
   const shown = new Set(controls.map((c) => c.key));
   for (const k of STYLE_ORDER) {
     const m = moved.find(([x]) => x === k);

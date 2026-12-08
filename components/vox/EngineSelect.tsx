@@ -4,14 +4,15 @@
 // language → voice → scales, one save). A select, first « Comme le compte
 // (recommandé) », then the engine options GROUPED by engine (a group of one =
 // one option, as today; several = listed together under the group). ONLY
-// while « Comme le compte » is selected, one line names what it means today. Every supplier / model word comes ONLY from the
+// while « Comme le compte » is selected, one line names the model the calls
+// use today WITH THE DRAFT LANGUAGE (`servedNow`: it changes with the language). Every supplier / model word comes ONLY from the
 // `engineChoice` prop (options[].label / .version): this file holds none, so
 // the bundle allow-list can admit names for this component and those two
 // keys only (components/vox/engine-choice.ts documents the shape).
 import { useId } from "react";
 import { useTranslations } from "next-intl";
 
-import { autoMeansOption, engineGroups, optionText, type EngineChoice, type OptionKey } from "./engine-choice";
+import { engineGroups, optionText, type EngineChoice, type EngineName, type OptionKey } from "./engine-choice";
 import { PanelRow } from "./Panel";
 
 export type EngineSelectProps = {
@@ -19,13 +20,16 @@ export type EngineSelectProps = {
   /** The option on screen ("auto" = as the account). */
   value: "auto" | OptionKey;
   onChange: (key: "auto" | OptionKey) => void;
+  /** The engine a call in the DRAFT language is served on « as the account » (engine-choice.ts servedNow); null = no line. */
+  servedNow: EngineName | null;
+  /** The legacy line (engineChoice.storedMismatch) shows while the stored pair is still on screen (no language picked). */
+  mismatchOpen?: boolean;
   disabled?: boolean;
 };
 
-export function EngineSelect({ engineChoice, value, onChange, disabled }: EngineSelectProps) {
+export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatchOpen, disabled }: EngineSelectProps) {
   const t = useTranslations("Vox");
   const id = useId();
-  const auto = autoMeansOption(engineChoice);
   return (
     <PanelRow label={<label htmlFor={`${id}-engine`}>{t("settings.engine")}</label>}>
       <div className="vx-acct-voice__col">
@@ -38,10 +42,10 @@ export function EngineSelect({ engineChoice, value, onChange, disabled }: Engine
                   {optionText(g.options[0])}
                 </option>
               ) : (
-                <optgroup key={g.group} label={g.options[0].label} data-engine-group={g.group}>
+                <optgroup key={g.group} label={g.options[0].supplier} data-engine-group={g.group}>
                   {g.options.map((o) => (
                     <option key={o.key} value={o.key}>
-                      {o.known ? o.version : o.label}
+                      {o.known ? `${o.name} ${o.version}` : o.raw}
                     </option>
                   ))}
                 </optgroup>
@@ -49,10 +53,19 @@ export function EngineSelect({ engineChoice, value, onChange, disabled }: Engine
             )}
           </select>
         </span>
-        {auto && value === "auto" ? (
+        {servedNow && value === "auto" ? (
           <p className="vx-note" data-engine-auto-means>
             {/* The engine's name never breaks inside itself (the line still wraps around it). Native <option> text can't carry markup (and doesn't wrap). */}
-            {t.rich("account.engineSelect.autoMeans", { name: optionText(auto), engine: (chunks) => <span className="vx-acct-engine-name">{chunks}</span> })}
+            {t.rich("account.engineSelect.autoMeans", { name: optionText(servedNow), engine: (chunks) => <span className="vx-acct-engine-name">{chunks}</span> })}
+          </p>
+        ) : null}
+        {engineChoice.storedMismatch && mismatchOpen ? (
+          <p className="vx-note" data-engine-mismatch>
+            {t.rich("account.engineSelect.storedMismatch", {
+              language: t(`account.voiceStyle.languages.${engineChoice.storedMismatch.language}`),
+              name: optionText(engineChoice.storedMismatch.served),
+              engine: (chunks) => <span className="vx-acct-engine-name">{chunks}</span>,
+            })}
           </p>
         ) : null}
       </div>

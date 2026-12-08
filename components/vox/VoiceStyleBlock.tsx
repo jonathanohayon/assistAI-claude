@@ -223,7 +223,7 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
       >
         {/* The cause above its effect (VP, #598 / M3): the engine (when shown), the call language, then the voice, then the scales. */}
         {engineRow ?? null}
-        {languages.length >= 2 && (draft.language || draft.languageNote === "choose") ? (
+        {languages.length >= 2 && (draft.language || draft.languageNote) ? (
           <PanelRow label={write ? <label htmlFor={langId}>{t("account.voiceStyle.languageLabel")}</label> : t("account.voiceStyle.languageLabel")}>
             <div className="vx-acct-voice__col">
               {write ? (
@@ -269,9 +269,7 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
                   {t(
                     draft.voiceNote === "choose"
                       ? "account.voiceStyle.chooseVoice"
-                      : listenUrl(samples, draft.pick, draft.language)
-                        ? "account.voiceStyle.closestVoice"
-                        : "account.voiceStyle.closestVoiceNoSample",
+                      : `account.voiceStyle.${draft.voiceNote === "closestEngine" ? "closestEngineVoice" : "closestVoice"}${listenUrl(samples, draft.pick, draft.language) ? "" : "NoSample"}`,
                   )}
                 </p>
               ) : null}

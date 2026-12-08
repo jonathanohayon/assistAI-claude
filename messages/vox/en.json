@@ -1155,6 +1155,8 @@
         "voiceHint": "“Listen” plays the voice on its own.",
         "closestVoice": "Equivalent voice for this language. Listen to it, or choose another.",
         "closestVoiceNoSample": "Equivalent voice for this language. You can choose another.",
+        "closestEngineVoice": "Equivalent voice for this engine. Listen to it, or choose another.",
+        "closestEngineVoiceNoSample": "Equivalent voice for this engine. You can choose another.",
         "chooseVoice": "Choose a voice for this language.",
         "voiceHintMic": "“Listen” plays the voice on its own; the style is heard at the microphone.",
         "listenStop": "Stop",
@@ -1230,8 +1232,9 @@
       },
       "engineSelect": {
         "auto": "As the account (recommended)",
-        "autoMeans": "The account currently uses <engine>{name}</engine>.",
-        "chooseLanguage": "Choose a language for this engine."
+        "autoMeans": "With this language, calls currently use <engine>{name}</engine>.",
+        "chooseLanguage": "Choose a language for this engine.",
+        "storedMismatch": "The saved language ({language}) is not spoken by this engine: calls currently use <engine>{name}</engine>. Choose a language, or “As the account”."
       }
     },
     "testResult": {

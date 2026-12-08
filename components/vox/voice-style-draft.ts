@@ -49,13 +49,15 @@ export type VoiceStyleDraft = {
   /** The pick was set by a language change (an equivalent, or cleared), not by the customer. */
   pickAuto: boolean;
   /** The line under « Voix » after a language change: the closest voice pre-selected, or choose one. */
-  voiceNote: "closest" | "choose" | null;
+  voiceNote: "closest" | "closestEngine" | "choose" | null;
+  /** M3: the engine option differs from the saved one in this draft (the equivalent line then names the engine). */
+  engineChanged?: boolean;
   /**
    * M3 (engine change, decision 6): the draft language is not spoken by the
    * chosen engine, so it was CLEARED (never silently swapped): « choose a
    * language » until one is picked; nothing savable meanwhile.
    */
-  languageNote?: "choose" | null;
+  languageNote?: "choose" | "mismatch" | null;
 };
 
 /** What the screen shows for a call language (view.byLanguage[lang]); null = none (an older or unresolved view). */
@@ -178,7 +180,8 @@ export function mapVoiceTo(entry: { voices: readonly { id: string }[]; equivalen
   if (draft.pick && offered.has(draft.pick)) return draft;
   const from = draft.pick || draft.savedPick;
   const eq = from ? (entry.equivalentOf[from] ?? null) : null;
-  if (eq && offered.has(eq)) return { ...draft, pick: eq, pickAuto: true, voiceNote: onSaved && eq === draft.savedPick ? null : "closest" };
+  // The line follows its cause: an engine change (also when the language changed too) → the engine form.
+  if (eq && offered.has(eq)) return { ...draft, pick: eq, pickAuto: true, voiceNote: onSaved && eq === draft.savedPick ? null : draft.engineChanged ? "closestEngine" : "closest" };
   return { ...draft, pick: "", pickAuto: true, voiceNote: "choose" };
 }
 
@@ -239,7 +242,10 @@ export function editedProfile(view: BrowserVoiceView, draft: VoiceStyleDraft): V
   const style: NonNullable<BrowserVoiceProfile["style"]> = {};
   for (const s of draft.scales) if (saved.has(s.key) && saved.get(s.key) !== s.stop) style[s.key] = s.stop as StyleStop;
   if (Object.keys(style).length) out.style = style;
-  if (view.display.languages.length && draft.language && draft.language !== effectiveLanguage(view)) out.language = { preferred: draft.language };
+  // Against the STORED preference when there is one (a legacy stored language outside the offered list
+  // reads as no preference otherwise, and a pick of the default would never be sent).
+  const savedLanguage = view.profile?.language?.preferred ?? effectiveLanguage(view);
+  if (view.display.languages.length && draft.language && draft.language !== savedLanguage) out.language = { preferred: draft.language };
   return out;
 }
 
