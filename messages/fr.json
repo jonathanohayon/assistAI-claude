@@ -3170,6 +3170,8 @@
     "manual_sync_admin": "Synchronisation de l'agenda effectuée par l'administration",
     "calendar_selected": "Agenda sélectionné : {name}",
     "calendar_selected_admin": "Agenda sélectionné : {name} par l'administration",
-    "trial_override_granted": "Un nouvel essai a été accordé par l'administration"
+    "trial_override_granted": "Un nouvel essai a été accordé par l'administration",
+    "calendar_selected_unnamed": "Agenda sélectionné",
+    "calendar_selected_unnamed_admin": "Agenda sélectionné par l'administration"
   }
 }

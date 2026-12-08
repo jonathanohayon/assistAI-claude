@@ -255,6 +255,8 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
       manual_sync_admin: "Synchronisation de l'agenda effectuée par l'administration",
       calendar_selected: "Agenda sélectionné : {name}",
       calendar_selected_admin: "Agenda sélectionné : {name} par l'administration",
+      calendar_selected_unnamed: "Agenda sélectionné",
+      calendar_selected_unnamed_admin: "Agenda sélectionné par l'administration",
       trial_override_granted: "Un nouvel essai a été accordé par l'administration",
     },
     en: {
@@ -262,6 +264,8 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
       manual_sync_admin: "Calendar sync completed by the administration",
       calendar_selected: "Calendar selected: {name}",
       calendar_selected_admin: "Calendar selected: {name} by the administration",
+      calendar_selected_unnamed: "Calendar selected",
+      calendar_selected_unnamed_admin: "Calendar selected by the administration",
       trial_override_granted: "A new trial was granted by the administration",
     },
     he: {
@@ -269,6 +273,8 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
       manual_sync_admin: "סנכרון היומן הושלם על ידי מנהלי המערכת",
       calendar_selected: "נבחר היומן: {name}",
       calendar_selected_admin: "מנהלי המערכת בחרו את היומן: {name}",
+      calendar_selected_unnamed: "נבחר היומן",
+      calendar_selected_unnamed_admin: "מנהלי המערכת בחרו את היומן",
       trial_override_granted: "מנהלי המערכת העניקו תקופת ניסיון חדשה",
     },
   };
@@ -320,12 +326,20 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
       assert.deepEqual(eventsForViewer([row], true)[0], row, `${c.event}: the admin keeps the raw row`);
     }
   }
-  // A hashed / address-like calendar id is never shown: the line names no calendar.
-  for (const meta of [{ calendarIdHash: "abc123" }, { calendarId: "team@group.calendar.google.com" }, { calendarId: ADMIN_ID }]) {
-    const v = view({ id: "c", level: "info", event: "calendar_selected", message: "x", metadata: { ...meta, selectedBy: TENANT }, userId: TENANT });
-    assert.equal(v.message, "Agenda sélectionné : —");
-    assert.deepEqual(v.metadata, {});
+  // No clear, safe name (hashed, address-like, an id): the sentence simply ends, no colon, no dash,
+  // in every locale, self and admin variants.
+  for (const meta of [{ calendarIdHash: "abc123" }, { calendarId: "team@group.calendar.google.com" }, { calendarId: ADMIN_ID }, {}]) {
+    for (const [actor, key] of [[TENANT, "calendar_selected_unnamed"], [ADMIN_ID, "calendar_selected_unnamed_admin"]] as const) {
+      for (const l of LOCALES) {
+        const v = view({ id: "c", level: "info", event: "calendar_selected", message: "x", metadata: { ...meta, selectedBy: actor }, userId: TENANT }, l);
+        assert.equal(v.message, APPROVED_CE[l][key], `${l} ${key}`);
+        assert.ok(!/[:—–-]/.test(v.message), `${l} ${key}: no colon, no dash (${v.message})`);
+        assert.deepEqual(v.metadata, {});
+      }
+    }
   }
+  // With a safe name: the colon form.
+  for (const l of LOCALES) assert.match(view({ id: "c", level: "info", event: "calendar_selected", message: "x", metadata: { calendarId: "primary", selectedBy: TENANT }, userId: TENANT }, l).message, /: primary/);
   console.log("ok: 3c. admin actions on a customer row: localized line, « par l'administration » iff actor ≠ row user, no id; admin raw");
 }
 

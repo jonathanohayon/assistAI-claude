@@ -69,24 +69,34 @@ const forUser = (r: Row) => {
  * to messages/fr.json).
  */
 export const CONSOLE_EVENTS_NAMESPACE = "ConsoleEvents";
-export type ConsoleEventKey = "manual_sync" | "manual_sync_admin" | "calendar_selected" | "calendar_selected_admin" | "trial_override_granted";
+export type ConsoleEventKey =
+  | "manual_sync"
+  | "manual_sync_admin"
+  | "calendar_selected"
+  | "calendar_selected_admin"
+  | "calendar_selected_unnamed"
+  | "calendar_selected_unnamed_admin"
+  | "trial_override_granted";
 export type ConsoleText = (key: ConsoleEventKey, values?: { name?: string }) => string;
 export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
   manual_sync: "Synchronisation de l'agenda effectuée",
   manual_sync_admin: "Synchronisation de l'agenda effectuée par l'administration",
   calendar_selected: "Agenda sélectionné : {name}",
   calendar_selected_admin: "Agenda sélectionné : {name} par l'administration",
+  // No clear, safe name: the sentence simply ends (VP).
+  calendar_selected_unnamed: "Agenda sélectionné",
+  calendar_selected_unnamed_admin: "Agenda sélectionné par l'administration",
   trial_override_granted: "Un nouvel essai a été accordé par l'administration",
 };
 export const consoleTextFr: ConsoleText = (key, values) => CONSOLE_EVENTS_FR[key].replace("{name}", values?.name ?? "");
 
 /** A calendar shown by name only when stored in a safe, clear form: "primary" or a short plain id (never a uuid, never an address / hash). */
 const CALENDAR_NAME = /^[A-Za-z0-9._-]{1,64}$/;
-export const UNNAMED_CALENDAR = "—";
-function calendarName(m: Meta): string {
+/** The calendar's name when stored in a clear, safe form; else undefined (the line then ends without one). */
+function calendarName(m: Meta): string | undefined {
   const v = m.calendarId;
   if (typeof v === "string" && CALENDAR_NAME.test(v) && !UUID.test(v) && !/^[a-f0-9]{12,}$/i.test(v)) return v;
-  return UNNAMED_CALENDAR;
+  return undefined;
 }
 /** The acting account differs from the row's account (an admin acting with ?asUserId). Only compared, never shown. */
 const byOther = (actor: unknown, r: Row) => typeof actor === "string" && actor !== "" && actor !== r.userId;
@@ -154,8 +164,13 @@ export const THEIRS_EVENTS: Record<string, Spec> = {
   },
   calendar_selected: {
     // The calendar id is kept only in a safe clear form (see calendarName); a hashed one is dropped.
-    pick: (m) => defined({ calendarId: calendarName(m) === UNNAMED_CALENDAR ? undefined : calendarName(m) }),
-    message: (_p, r, text) => text(byOther(meta(r).selectedBy, r) ? "calendar_selected_admin" : "calendar_selected", { name: calendarName(meta(r)) }),
+    pick: (m) => defined({ calendarId: calendarName(m) }),
+    message: (p, r, text) => {
+      const admin = byOther(meta(r).selectedBy, r);
+      const name = typeof p.calendarId === "string" ? p.calendarId : undefined;
+      if (!name) return text(admin ? "calendar_selected_unnamed_admin" : "calendar_selected_unnamed");
+      return text(admin ? "calendar_selected_admin" : "calendar_selected", { name });
+    },
   },
   trial_override_granted: {
     pick: (m) => defined({ trialEndsAt: typeof m.trialEndsAt === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(m.trialEndsAt) ? m.trialEndsAt : undefined }),

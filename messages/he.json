@@ -3170,6 +3170,8 @@
     "manual_sync_admin": "סנכרון היומן הושלם על ידי מנהלי המערכת",
     "calendar_selected": "נבחר היומן: {name}",
     "calendar_selected_admin": "מנהלי המערכת בחרו את היומן: {name}",
-    "trial_override_granted": "מנהלי המערכת העניקו תקופת ניסיון חדשה"
+    "trial_override_granted": "מנהלי המערכת העניקו תקופת ניסיון חדשה",
+    "calendar_selected_unnamed": "נבחר היומן",
+    "calendar_selected_unnamed_admin": "מנהלי המערכת בחרו את היומן"
   }
 }
