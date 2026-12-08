@@ -56,10 +56,10 @@ type StreamEvent =
       agent: AgentKey;
       status: "running" | "done" | "error";
       confidence?: number;
-      error?: string;
     }
   | ScanResultEvent
-  | { type: "error"; message: string };
+  // `code` is one of lib/website-scan/scan-error-codes.ts (unknown → scan-failed sentence).
+  | { type: "error"; code?: unknown };
 
 const AGENT_ORDER: AgentKey[] = [
   "identity",
@@ -225,8 +225,8 @@ export function WebsiteScanWizard({
         break;
       }
       case "error":
-        // Our sentence only: the event's message is server text.
-        setFatalError(t(scanStreamErrorKey(ev.message)));
+        // Our hint for the event's code; never the code itself.
+        setFatalError(t(scanStreamErrorKey(ev.code)));
         break;
     }
   }, [t]);

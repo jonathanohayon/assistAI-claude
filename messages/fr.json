@@ -1220,6 +1220,18 @@
     "errorGeneric": "Le scan a échoué. Vérifiez l'URL et réessayez.",
     "errorRateLimited": "Trop d'analyses d'affilée. Réessayez dans quelques minutes.",
     "errorScanFailed": "L'analyse n'a pas abouti. Vérifiez l'adresse du site et réessayez.",
+    "errors": {
+      "invalid_url": "Cette adresse n'est pas valide. Saisissez l'adresse de votre site et réessayez.",
+      "not_allowed": "Cette adresse ne peut pas être analysée. Saisissez l'adresse publique de votre site.",
+      "dns_not_found": "Ce site est introuvable. Vérifiez l'orthographe de l'adresse et réessayez.",
+      "unreachable": "Le site ne répond pas. Vérifiez qu'il s'ouvre dans votre navigateur, puis réessayez.",
+      "timeout": "Le site a mis trop de temps à répondre. Réessayez dans quelques minutes.",
+      "blocked_by_site": "Ce site bloque les visites automatiques. Remplissez vos informations à la main.",
+      "page_not_found": "La page d'accueil de ce site est introuvable. Vérifiez l'adresse et réessayez.",
+      "not_html": "Cette adresse ne mène pas à une page web. Saisissez l'adresse de la page d'accueil de votre site.",
+      "bad_redirect": "Ce site redirige vers une adresse que nous ne pouvons pas suivre. Saisissez l'adresse exacte de votre page d'accueil.",
+      "internal": "Un problème est survenu de notre côté. Réessayez dans quelques minutes."
+    },
     "crawlTitle": "Pages analysées",
     "crawlPending": "Chargement du site…",
     "agentsTitle": "Lecture de votre site",
