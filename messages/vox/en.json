@@ -376,6 +376,7 @@
       "engine": "Voice engine",
       "engineValue": "real-time voice engine, voice to voice",
       "engineNote": "the same for every agent of the account",
+      "engineNoteChoice": "The voice engine is chosen per agent, in 'Voice and style'. By default, an agent follows the account's engine.",
       "hold": "Holding line",
       "holdValue": "said by Tamara in the call's language",
       "holdNote": "if your agent has not answered after 1.5 s",
@@ -867,6 +868,7 @@
           "roleHelp": "Tamara leads the conversation and asks your agent when needed, or she only lends her voice to its answers.",
           "voice": "Agent voice",
           "voiceHelp": "Each agent has its own voice. The voice engine stays your account's.",
+          "voiceHelpChoice": "You can choose this agent's voice engine on its page once the agent is created. By default, it follows the account's.",
           "voiceLater": "You can change the voice later on the agent's page.",
           "voiceOption": "Voice {n}, {gender}",
           "gender": {

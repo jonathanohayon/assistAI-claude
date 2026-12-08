@@ -46,6 +46,7 @@ import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style
 import { connectorEngine, pinEngineVoice } from "@/lib/connectors/voice-engine";
 import { REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
 import { voiceSpeakableLive } from "@/lib/voice/catalogue";
+import { editModels } from "@/lib/voice/engine-choice";
 import { resolveVoiceChoice } from "@/lib/voice/choice";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
 import type { ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
@@ -171,13 +172,17 @@ export async function applyConnectorVoiceEdit(
     profile = resolved.profile;
     // The controls the screen shows: those of the engine the call is SERVED on
     // (editServedEngine: the view's, the voice check's, the microphone's).
-    const draft = applyTenantVoiceEdit(saved, profile);
+    // models: the offered models per engine (M3: an engine option stores its model; the
+    // routes' bodies never carry one otherwise, so this changes nothing without M3).
+    // An admin may also pin the admin picker's models (M3 (iii), the admin twin route).
+    const models = editModels(viewer);
+    const draft = applyTenantVoiceEdit(saved, profile, { models });
     if (!draft.ok) return { ok: false };
     const before = parseVoiceV2(saved);
     if (!before.ok) return { ok: false };
     const engine = editServedEngine(before.value.engine, draft.value.engine, resolvedEngine);
     const visibleControls = styleControls(engine, viewer, opened).map((c) => c.key);
-    const r = applyTenantVoiceEdit(saved, profile, { visibleControls });
+    const r = applyTenantVoiceEdit(saved, profile, { visibleControls, models });
     if (!r.ok) return { ok: false };
     const v1 = parseVoice(toVoiceV1(r.value));
     if (!v1.ok) return { ok: false };

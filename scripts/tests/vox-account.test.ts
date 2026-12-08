@@ -38,7 +38,7 @@ import { renderAgentPage, renderAgentsPage } from "../../app/vox-site/[locale]/c
 import { AgentEditor } from "../../components/vox/AgentEditor";
 import { AgentList } from "../../components/vox/AgentList";
 import { VOX_ADD_FLOW_READY, voxAgentOf, voxDeleteNumberKept, voxAgentsView, voxSetupLineOf } from "../../components/vox/agents";
-import { VOX_ENGINE_PER_AGENT } from "../../components/vox/contract-facts";
+import { voxEnginePerAgent } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -52,7 +52,7 @@ import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/typ
 import { formatPhone } from "../../lib/format-phone";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
-import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim } from "./lib/vox-source-rules";
+import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim, withoutEngineChoiceOnKeys } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -294,6 +294,14 @@ async function main() {
     assert.ok(off.includes(esc(A.agent.urlKept)), `${l}: address shown as saved`);
     for (const word of [A.agent.save, A.agent.test, A.agent.delete, A.agent.regenerateConfirm]) assert.ok(!off.includes(`>${esc(word)}<`), `${l}: write off → no "${word}"`);
 
+    // M3: the agent's engine hint is NOT flipped (VP 08/12): with the switch on it reads exactly as off
+    // (the FE mount removes the read-only row itself).
+    {
+      const onPage = editorHtml(await agentPage(l, first.id, deps(pageFour, { ...PROD, VOX_ENGINE_CHOICE: "on" })));
+      const hint = (html: string) => html.match(/<dt>[^<]*<small>[^<]*<\/small><\/dt><dd><span class="vx-editor__value" data-account-fact="engine">/)?.[0] ?? "";
+      assert.ok(hint(off).includes(esc(A.agent.engineNote)), `${l}: switch off → today's engine hint`);
+      assert.equal(hint(onPage), hint(off), `${l}: switch on → the same engine hint, unchanged`);
+    }
     for (const [env, admin] of [[WRITE_ON, false], [{ ...PROD, CONNECTORS_WRITE: "admin" }, true]] as const) {
       const on = editorHtml(await agentPage(l, first.id, deps(pageFour, env, { admin })));
       assert.ok(on.includes('data-write="on"') && !on.includes("data-readonly"), `${l}: write on`);
@@ -411,7 +419,8 @@ async function main() {
     // ── 8. Claims ────────────────────────────────────────────────────────
     const values = flatValues(A);
     assert.deepEqual(copyFigureOffenders(l, values), [], `${l}: account copy, no figure`);
-    assert.deepEqual(values.filter(perAgentEngineClaim), [], `${l}: no per-agent engine claim in the account copy`);
+    // M3: only the switch-on keys (VOX_ENGINE_CHOICE=on) may claim a per-agent engine.
+    assert.deepEqual(flatValues(withoutEngineChoiceOnKeys(A, "Vox.account")).filter(perAgentEngineClaim), [], `${l}: no per-agent engine claim in the account copy`);
     for (const html of [on, off]) {
       const t = text(html);
       assert.ok(!perAgentEngineClaim(t), `${l}: no per-agent engine claim on the page`);
@@ -423,7 +432,7 @@ async function main() {
       assert.ok(html.includes('data-account-fact="engine"') && !/engine[^>]*<select|<select[^>]*engine/i.test(html), `${l}: engine read-only, account fact`);
     }
   }
-  assert.equal(VOX_ENGINE_PER_AGENT, false);
+  assert.equal(voxEnginePerAgent({}), false, "M3 switch off by default");
   console.log("  ✓ pages: states, write off/on, no label, secret, delete wording, claims (fr, en)");
 
   // ── 6b. The regenerate warning, pinned to /aide (Vox.help.signature.secret) ──

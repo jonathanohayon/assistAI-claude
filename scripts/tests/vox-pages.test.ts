@@ -14,7 +14,7 @@
 import "./lib/site-render-harness";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { createElement, type ReactElement, type ReactNode } from "react";
@@ -31,7 +31,7 @@ import { LegalContent, legalPage } from "../../app/vox-site/[locale]/legal-page"
 import HomePage, { generateMetadata as homeMeta } from "../../app/vox-site/[locale]/page";
 import { loadVoxPricing, voxOrdersOn } from "../../app/vox-site/[locale]/pricing-source";
 import PricingPage, { generateMetadata as pricingMeta } from "../../app/vox-site/[locale]/tarifs/page";
-import { VOX_CONTRACT, VOX_ENGINE_PER_AGENT, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
+import { VOX_CONTRACT, voxEnginePerAgent, VOX_HOLD_MS, VOX_LIMITS } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { limitPosition, LimitRule } from "../../components/vox/LimitRule";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -56,7 +56,7 @@ import { serializeCatalogueRow } from "../../lib/product-catalogue-row";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { setRequestHeaders } from "./lib/site-render-harness";
 import { voxSources } from "./lib/vox-import-guard";
-import { copyFigureOffenders, EDITABLE_HOLD, perAgentEngineClaim, typedPriceOffenders } from "./lib/vox-source-rules";
+import { copyFigureOffenders, EDITABLE_HOLD, ENGINE_CHOICE_ON_KEYS, perAgentEngineClaim, typedPriceOffenders, withoutEngineChoiceOnKeys } from "./lib/vox-source-rules";
 
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -397,15 +397,56 @@ async function main() {
   // The checker itself catches a duplicated block.
   assert.equal(shared(new Set(["a long enough paragraph that repeats itself on two pages"]), new Set(["a long enough paragraph that repeats itself on two pages"])).length, 1);
 
-  // ── 5b. Engine: per account today; the copy may not claim a per-agent engine ──
+  // ── 5b. Engine: per account while VOX_ENGINE_CHOICE is off (M3); the copy flips WITH the switch ──
   const perAgentEngine = perAgentEngineClaim;
-  assert.equal(VOX_ENGINE_PER_AGENT, false, "a connector has a voice, not an engine");
+  // The ONE reader: unset / anything but "on" = off.
+  assert.deepEqual(["on", " ON ", "off", "", undefined, "yes", "admin"].map((v) => voxEnginePerAgent({ VOX_ENGINE_CHOICE: v })), [true, true, false, false, false, false, false]);
+  assert.equal(voxEnginePerAgent({}), false, "off by default: a connector's engine follows the account");
+  const prevSwitch = process.env.VOX_ENGINE_CHOICE;
   for (const l of VOX_LOCALES) {
-    const offenders = flatValues(VOX_MESSAGES[l]).filter(perAgentEngine);
-    assert.deepEqual(VOX_ENGINE_PER_AGENT ? [] : offenders, [], `${l}: no per-agent engine claim`);
-    const R4 = inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })).match(/<tr><td class="vx-spec__ref">R4<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
+    // Off: no message but the switch-on keys claims a per-agent engine.
+    const offenders = flatValues(withoutEngineChoiceOnKeys(VOX_MESSAGES[l])).filter(perAgentEngine);
+    assert.deepEqual(offenders, [], `${l}: no per-agent engine claim outside the switch-on keys`);
+    const S = VOX_MESSAGES[l].Vox.settings;
+    const row4 = (html: string) => html.match(/<tr><td class="vx-spec__ref">R4<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
+    // Off (the env unset; the section reads the ONE reader at render time).
+    delete process.env.VOX_ENGINE_CHOICE;
+    const R4 = row4(inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })));
     assert.ok(R4.includes(`>${VOX_MESSAGES[l].Vox.settings.perAccount}</td></tr>`), `${l}: R4 engine reads per account`);
+    assert.ok(R4.includes(esc2(S.engineNote)) && !R4.includes(esc2(S.engineNoteChoice)), `${l}: off → the « one engine per account » note`);
+    // On: per agent, the switch-on note, never the « same for every agent » one.
+    process.env.VOX_ENGINE_CHOICE = "on";
+    const R4on = row4(inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })));
+    assert.ok(R4on.includes(`>${S.perAgent}</td></tr>`), `${l}: on → R4 engine reads per agent`);
+    assert.ok(R4on.includes(esc2(S.engineNoteChoice)) && !R4on.includes(esc2(S.engineNote)), `${l}: on → the per-agent note only`);
+    // The VP's wording (08/12), verbatim.
+    assert.equal(
+      S.engineNoteChoice,
+      l === "fr"
+        ? "Le moteur vocal se choisit pour chaque agent, dans « Voix et style ». Par défaut, un agent suit le moteur du compte."
+        : "The voice engine is chosen per agent, in 'Voice and style'. By default, an agent follows the account's engine.",
+      `${l}: the approved settings-row wording`,
+    );
     assert.ok(VOX_MESSAGES[l].Vox.tech.intro.includes(l === "fr" ? "La voix se choisit agent par agent." : "The voice is chosen agent by agent."), `${l}: the voice is per agent`);
+  }
+  if (prevSwitch === undefined) delete process.env.VOX_ENGINE_CHOICE;
+  else process.env.VOX_ENGINE_CHOICE = prevSwitch;
+  assert.equal(ENGINE_CHOICE_ON_KEYS.length, 2, "the switch-on keys: the settings note and the wizard help (the agent hint is not flipped)");
+  // No VP placeholder left anywhere in the sources or the messages.
+  {
+    const PLACEHOLDER = /\[VP à valider\]|\[VP to approve\]/;
+    const offenders: string[] = [];
+    const scan = (dir: string) => {
+      for (const e of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+        if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+        const rel = path.join(dir, e.name);
+        if (e.isDirectory()) scan(rel);
+        else if (/\.(tsx?|json|mjs)$/.test(e.name) && PLACEHOLDER.test(readFileSync(path.join(ROOT, rel), "utf8"))) offenders.push(rel);
+      }
+    };
+    for (const d of ["messages", "components", "app", "lib"]) scan(d);
+    assert.deepEqual(offenders, [], "no « [VP à valider] » / [VP to approve] placeholder remains");
+    assert.ok(PLACEHOLDER.test("x [VP à valider] y") && PLACEHOLDER.test("[VP to approve] z"), "placeholder matcher sanity");
   }
   for (const bad of ["Le moteur se choisit agent par agent, parmi plusieurs fournisseurs temps réel.", "voix à voix, au choix par agent — moteur", "The engine is chosen agent by agent.", "One engine per agent"]) {
     assert.ok(perAgentEngine(bad), `engine mutant caught: ${bad}`);

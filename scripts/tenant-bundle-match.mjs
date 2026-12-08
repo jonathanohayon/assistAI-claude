@@ -137,3 +137,94 @@ export const hits = (text) => {
   }
   return out;
 };
+
+// ── M3: THE ONE allow-list for supplier / model words (vox only) ──────────
+// On vox, the developer sees the REAL supplier and model of an agent's
+// engine (VP 08/12). Those words may appear ONLY:
+//   - in the vox engine select component (ENGINE_DISPLAY_COMPONENT; its
+//     rendered root carries ENGINE_DISPLAY_ROOT_ATTR), and
+//   - only in these view fields (the « Voix et style » view, lib/voice/
+//     connector-voice-view.ts toBrowserView, vox only, VOX_ENGINE_CHOICE=on):
+//       engineChoice.options[].{supplier,name,version,raw}
+//       byOption.<key>.byLanguage.<lang>.served.{supplier,name,version,raw}
+//       engineChoice.storedMismatch.served.{supplier,name,version,raw}
+//     (a 409 body nests the view under "view.": the same fields there).
+// Matched by component AND by field path: no blanket exemption. A JS chunk
+// never gets one (the names are data, never code); reception, leads, every
+// public page and every other vox page / payload still give words = [].
+export const ENGINE_DISPLAY_COMPONENT = "components/vox/EngineSelect.tsx";
+export const ENGINE_DISPLAY_ROOT_ATTR = "data-vx-engine-select";
+export const ENGINE_DISPLAY_FIELDS = ["supplier", "name", "version", "raw"];
+const F = `(?:${ENGINE_DISPLAY_FIELDS.join("|")})`;
+export const ENGINE_DISPLAY_PATHS = [
+  new RegExp(`^(?:view\\.)?engineChoice\\.options\\[\\d+\\]\\.${F}$`),
+  new RegExp(`^(?:view\\.)?byOption\\.[^.\\[\\]]+\\.byLanguage\\.[^.\\[\\]]+\\.served\\.${F}$`),
+  new RegExp(`^(?:view\\.)?engineChoice\\.storedMismatch\\.served\\.${F}$`),
+];
+
+/** Is `path` (dots, [i] for arrays) one of the allowed fields for `component`? */
+/** @type {(component: string | null | undefined, path: string) => boolean} */
+export const engineDisplayAllowed = (component, path) =>
+  component === ENGINE_DISPLAY_COMPONENT && ENGINE_DISPLAY_PATHS.some((re) => re.test(path));
+
+/**
+ * hits() over a JSON payload, field by field: every key and string is
+ * matched, except the strings at an allowed field when `component` is the
+ * engine select. Same Map shape as hits(); the context names the path.
+ */
+/** @type {(value: unknown, opts?: { component?: string | null }) => Map<string, string[]>} */
+export const payloadHits = (value, { component = null } = {}) => {
+  const out = new Map();
+  const add = (text, where) => {
+    for (const [k, ctx] of hits(text)) {
+      if (!out.has(k)) out.set(k, []);
+      for (const c of ctx) if (out.get(k).length < 3) out.get(k).push(`${where}: ${c}`);
+    }
+  };
+  const walk = (v, path) => {
+    if (typeof v === "string") {
+      if (!engineDisplayAllowed(component, path)) add(v, path);
+      return;
+    }
+    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        add(k, `${path}{key}`);
+        walk(x, path ? `${path}.${k}` : k);
+      }
+    }
+  };
+  walk(value, "");
+  return out;
+};
+
+/**
+ * Rendered HTML minus the engine select's own subtree(s) (the element that
+ * carries ENGINE_DISPLAY_ROOT_ATTR, to its matching close tag), when
+ * `component` is the engine select; else the HTML unchanged. Run hits() on it.
+ */
+/** @type {(html: string, opts?: { component?: string | null }) => string} */
+export const outsideEngineSelect = (html, { component = null } = {}) => {
+  if (component !== ENGINE_DISPLAY_COMPONENT) return html;
+  let rest = html;
+  let out = "";
+  for (;;) {
+    const at = rest.search(new RegExp(`<([a-zA-Z][a-zA-Z0-9-]*)\\b[^>]*\\s${ENGINE_DISPLAY_ROOT_ATTR}(?:=|[\\s>/])`));
+    if (at < 0) return out + rest;
+    const tag = /^<([a-zA-Z][a-zA-Z0-9-]*)/.exec(rest.slice(at))[1];
+    out += rest.slice(0, at);
+    const re = new RegExp(`<(/?)${tag}\\b[^>]*?(/?)>`, "gi");
+    re.lastIndex = at;
+    let depth = 0;
+    let end = rest.length;
+    for (let m; (m = re.exec(rest)); ) {
+      if (m[1]) depth--;
+      else if (!m[2]) depth++;
+      if (depth === 0) {
+        end = m.index + m[0].length;
+        break;
+      }
+    }
+    rest = rest.slice(end);
+  }
+};
