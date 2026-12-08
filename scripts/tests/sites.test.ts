@@ -203,6 +203,7 @@ const SITE4_SITE_READERS = new Set([
   "app/api/account/time-zone/route.ts", // F4: the display time zone is editable on a vox account only (reception / leads: the booking zone, admin-only)
   "lib/api/site-guard.ts", // the five reception-only routes refuse a vox / leads account (404)
   "lib/voice/connector-voice-deps.ts", // the « Voix et style » GET / save (/api/vox/connectors/[id]/voice) opens for a vox account only
+  "lib/live-test/voice-test-deps.ts", // M4: the microphone test (POST /api/vox/mic-session) opens for a vox account only
 ]);
 // SITE_HOSTS: lib/site-resolve.ts; SITE11 (VP rule 9) adds the narrowing's
 // single reader (a site live but absent from SITE_HOSTS is not live, in a

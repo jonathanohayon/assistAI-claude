@@ -53,6 +53,8 @@ import { resolveCallRouteSafely, type ConnectorRouteDeps } from "@/lib/connector
 import { connectorRouteField } from "@/lib/connectors/route-token";
 import { clientAgentSecretMissing } from "@/lib/connectors/serving-checks";
 import { CLIENT_AGENT_OFF } from "@/lib/tools/contract";
+import { voiceTestVoiceSafely } from "@/lib/live-test/voice-test-call";
+import { parseVoiceTestParam, VOICE_TEST_PARAM } from "@/lib/live-test/voice-test-profile";
 import {
   getCapabilitiesDirectiveByPlan,
   getConfigBlocksDirectiveByPlan,
@@ -223,6 +225,10 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // today's behaviour exactly. Started now, awaited before the capabilities;
   // it never rejects (fail-open: an error = Tamara alone + one admin alert).
   const clientAgentSwitchOn = clientAgentEnabled(clientAgentMode(), tenant.user.role === "admin");
+  // M4: a vox microphone test session (web, by userId): the worker forwards
+  // the metadata inside the signed LiveKit token as `voiceTest`. Absent / unreadable → null → this
+  // payload is byte-identical to today's.
+  const voiceTest = userId && !phone ? parseVoiceTestParam(params.get(VOICE_TEST_PARAM)) : null;
   const routePromise = resolveCallRouteSafely({
     accountId: tenant.user.id,
     // Resolved by userId (web LiveTest / call_me): no dialed number.
@@ -231,6 +237,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     toolsConfig: tenant.config.toolsConfig,
     deps: fx.connectorDeps,
     alert: fx.alertAdmins,
+    // M4: route to the tested connector (this account's only); else as today.
+    ...(voiceTest?.connectorId ? { testConnectorId: voiceTest.connectorId } : {}),
   });
 
   // ── Parallel DB roundtrips ─────────────────────────────────────────────
@@ -541,7 +549,22 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // B2: a connector's own voice when it has one, else the account's (today's).
   // The steps are lib/voice/inbound-call-voice.ts's, the same ones the voice
   // picker composes (inboundCallVoice): the picker lists the engine served here.
-  const connectorVoice = route.kind === "connector" ? route.serving.voice : null;
+  const savedConnectorVoice = route.kind === "connector" ? route.serving.voice : null;
+  // M4: the microphone test's UNSAVED profile over the tested connector's
+  // SAVED voice, only when the marker names a connectorId AND the route IS
+  // that connector (a live enabled row of userId). No connectorId, another
+  // one, any failure → null → the saved voice below, unchanged: an ACCOUNT
+  // voice is never edited by a tenant. Never written.
+  const testVoice = voiceTest
+    ? await voiceTestVoiceSafely({
+        marker: voiceTest,
+        userId: tenant.user.id,
+        routedConnectorId: route.kind === "connector" ? route.connectorId : null,
+      })
+    : null;
+  // The test voice takes the tested connector's voice slot; no test voice =
+  // today's line exactly.
+  const connectorVoice = testVoice ? testVoice.v1 : savedConnectorVoice;
   const todayVoice = inboundTodayVoice(tenant.config, connectorVoice);
   // Fail-open: a throw inside the decision → apply false (today's bytes) + one alert.
   const { decision: engineDecision } = await decideEngineSafely(
@@ -575,7 +598,8 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // voice (built from the columns) → today's bytes. Fail-soft inside.
   const engine = toEngineSettings(voiceConfig, {
     defaultModel: tenant.config.model || "gpt-realtime-2",
-    stored: route.kind === "connector" && connectorVoice ? (route.serving.voiceV2 ?? null) : null,
+    // M4: a microphone test's edited v2 voice (its style / language) in place of the saved one.
+    stored: route.kind === "connector" && connectorVoice ? (testVoice?.v2 ?? route.serving.voiceV2 ?? null) : null,
     ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),
     callLanguage: { primary: callLanguage.language, spoken: callSpoken },
   });
@@ -590,6 +614,9 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // voice id the live worker reads), plus the legacy engine fields built
     // THROUGH it — identical to the columns (proven by the route snapshots).
     voiceConfig,
+    // M4: the effective v2 voice of a microphone test (style, language), ONLY
+    // when the marker's profile was applied; every other payload: absent.
+    ...(testVoice ? { voiceTestVoice: testVoice.v2 } : {}),
     // The language of the agent wins over an admin languageHint (withCallLanguageHint).
     ...withCallLanguageHint(engine, callLanguage),
     // Call transfer target ('' = none): the worker registers transfer_call only if set.

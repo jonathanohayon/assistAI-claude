@@ -107,6 +107,13 @@ export async function resolveCallRouteSafely(args: {
    */
   deps?: ConnectorRouteDeps | null;
   alert: RouteAlert;
+  /**
+   * M4, the vox microphone test (`voiceTest` param): route to THIS connector,
+   * as a call to its number would, when it is a live, enabled row OF THIS
+   * ACCOUNT (numberless included). Anything else → the usual route. Unset =
+   * today's routing exactly.
+   */
+  testConnectorId?: string | null;
 }): Promise<ResolvedCallRoute> {
   if (!args.switchOn || args.deps === null) return { kind: "legacy" };
   const deps = args.deps ?? LIVE_CONNECTOR_ROUTE_DEPS;
@@ -115,6 +122,8 @@ export async function resolveCallRouteSafely(args: {
     // Never had a row → legacy, as before B2. Had one (only deleted ones left) → reception.
     const hadAny = rows.length > 0 || (await deps.hadAnyRow(args.accountId));
     if (!hadAny) return { kind: "legacy" };
+    const tested = args.testConnectorId ? rows.find((r) => r.id === args.testConnectorId && r.enabled) : undefined;
+    if (tested) return { kind: "connector", connectorId: tested.id, serving: connectorServing(tested) };
     const dialed = args.phone && rows.length ? await deps.dialedPhoneRowId(args.accountId, args.phone) : null;
     const route = routeForCall({ connectorRows: rows, dialedPhoneRowId: dialed, accountClientAgent: accountAgentOn(args.toolsConfig), hadAnyRow: true });
     if (route.kind === "connector") {
