@@ -11,8 +11,9 @@ export type RealtimeProvider = (typeof REALTIME_PROVIDERS)[number];
  * Gemini / Grok: the worker's env models. OpenAI: NOT a call default any more
  * (2026-12-08): a call on OpenAI's default runs the supplier's latest offered
  * model (tamara-voice resolveOpenaiModel, server-side through
- * lib/openai-latest-model.ts). This entry is only the voice samples' render
- * model (lib/voice/samples-store.ts, lib/voice/sample-plans.ts).
+ * lib/openai-latest-model.ts), and the voice samples render on that same
+ * read model (lib/voice/sample-model.ts). This entry is the legacy id, kept
+ * for display; nothing renders or asks the language table on it.
  */
 export const REALTIME_PROVIDER_MODEL: Record<RealtimeProvider, string> = {
   openai: "gpt-realtime-2",

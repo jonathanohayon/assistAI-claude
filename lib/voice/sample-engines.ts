@@ -9,11 +9,20 @@
 //   orphaned     stored samples of the engine for a pair the table now
 //                refuses: NEVER served (servableSamples), kept (no data step);
 //   unrenderable languages the table allows but the engine's sample TTS
-//                cannot render (Grok: Hebrew): skipped, said here.
+//                cannot render (Grok: Hebrew): skipped, said here;
+//   stale        stored OpenAI samples of the plan rendered on another model
+//                than today's render model (lib/voice/sample-model.ts), or
+//                on an unknown one (render_model NULL): still served, shown
+//                to the admin as "rendered on another model", replaced by
+//                the admin's next generate run (sampleIsStale).
+//
+// The OpenAI table question uses the samples' render model (the offered
+// latest, read: sampleRenderModel()), never a typed id.
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { catalogueVoice } from "@/lib/voice/catalogue";
 import { engineSampleLanguages, engineSamplePlan } from "@/lib/voice/engine-samples";
 import { defaultEngineSamplePlan, sampleAllowed } from "@/lib/voice/sample-plans";
+import { sampleRenderModel } from "@/lib/voice/sample-model";
 import type { SampleKey, SampleLanguage } from "@/lib/voice/samples";
 
 export type SampleRenderEngine = "openai" | "gemini" | "xai";
@@ -42,6 +51,8 @@ export interface EngineSampleStatus {
   orphaned: number;
   /** Languages the table allows but this engine's sample TTS cannot render. */
   unrenderable: SampleLanguage[];
+  /** Stored samples of the plan rendered on another (or an unknown) model: still served, to re-render. OpenAI only. */
+  stale: number;
 }
 
 export function sampleKeyStatus(engine: SampleRenderEngine, env: EnvVars = process.env): { keySet: boolean; env: string } {
@@ -50,8 +61,8 @@ export function sampleKeyStatus(engine: SampleRenderEngine, env: EnvVars = proce
   return { keySet: Boolean(set), env: set ?? names[0] };
 }
 
-export function enginePlan(engine: SampleRenderEngine, table: EngineLanguages): SampleKey[] {
-  return engine === "openai" ? defaultEngineSamplePlan(table) : engineSamplePlan(engine, table);
+export function enginePlan(engine: SampleRenderEngine, table: EngineLanguages, openaiModel: string = sampleRenderModel()): SampleKey[] {
+  return engine === "openai" ? defaultEngineSamplePlan(table, openaiModel) : engineSamplePlan(engine, table);
 }
 
 /** The engine a stored sample belongs to: Gemini / Grok samples are keyed by our id, OpenAI ones by voice name. */
@@ -60,31 +71,45 @@ export function sampleKeyEngine(voiceId: string): SampleRenderEngine {
   return e === "gemini" || e === "xai" ? e : "openai";
 }
 
+/**
+ * Is this stored sample stale against `current` (the OpenAI render model)?
+ * An OpenAI sample whose recorded model differs, or is unknown (NULL).
+ * Gemini / Grok samples: never (TTS renders, not keyed by a model).
+ */
+export function sampleIsStale(k: { voiceId: string; renderModel?: string | null }, current: string): boolean {
+  if (sampleKeyEngine(k.voiceId) !== "openai") return false;
+  return (k.renderModel ?? null) !== current;
+}
+
 /** May this stored sample be served? Only when the table allows its (engine, language) pair. */
-export function sampleServable(k: Pick<SampleKey, "voiceId" | "language">, table: EngineLanguages): boolean {
-  return sampleAllowed(sampleKeyEngine(k.voiceId), k.language, table);
+export function sampleServable(k: Pick<SampleKey, "voiceId" | "language">, table: EngineLanguages, openaiModel: string = sampleRenderModel()): boolean {
+  return sampleAllowed(sampleKeyEngine(k.voiceId), k.language, table, openaiModel);
 }
 
 /** The stored samples that may be served under `table` (orphans dropped). */
-export function servableSamples<K extends Pick<SampleKey, "voiceId" | "language">>(available: readonly K[], table: EngineLanguages): K[] {
-  return available.filter((k) => sampleServable(k, table));
+export function servableSamples<K extends Pick<SampleKey, "voiceId" | "language">>(available: readonly K[], table: EngineLanguages, openaiModel: string = sampleRenderModel()): K[] {
+  return available.filter((k) => sampleServable(k, table, openaiModel));
 }
 
 export function sampleEngineStatus(
-  available: ReadonlyArray<Pick<SampleKey, "voiceId" | "style" | "language">>,
+  available: ReadonlyArray<Pick<SampleKey, "voiceId" | "style" | "language"> & { renderModel?: string | null }>,
   table: EngineLanguages,
   env: EnvVars = process.env,
+  openaiModel: string = sampleRenderModel(),
 ): Record<SampleRenderEngine, EngineSampleStatus> {
-  const have = new Set(available.map((k) => `${k.voiceId}/${k.style}/${k.language}`));
+  const keyOf = (k: Pick<SampleKey, "voiceId" | "style" | "language">) => `${k.voiceId}/${k.style}/${k.language}`;
+  const have = new Set(available.map(keyOf));
+  const stale = new Set(available.filter((k) => sampleIsStale(k, openaiModel)).map(keyOf));
   const out = {} as Record<SampleRenderEngine, EngineSampleStatus>;
   for (const e of SAMPLE_RENDER_ENGINES) {
-    const plan = enginePlan(e, table);
+    const plan = enginePlan(e, table, openaiModel);
     out[e] = {
       ...sampleKeyStatus(e, env),
-      ready: plan.filter((k) => have.has(`${k.voiceId}/${k.style}/${k.language}`)).length,
+      ready: plan.filter((k) => have.has(keyOf(k))).length,
       total: plan.length,
-      orphaned: available.filter((k) => sampleKeyEngine(k.voiceId) === e && !sampleServable(k, table)).length,
+      orphaned: available.filter((k) => sampleKeyEngine(k.voiceId) === e && !sampleServable(k, table, openaiModel)).length,
       unrenderable: e === "openai" ? [] : engineSampleLanguages(e, table).unrenderable,
+      stale: plan.filter((k) => stale.has(keyOf(k))).length,
     };
   }
   return out;

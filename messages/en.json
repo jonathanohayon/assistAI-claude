@@ -2406,6 +2406,7 @@
     "samplesTitle": "Listen samples",
     "samplesMissingKey": "Key missing: set <k>{env}</k> on the web service.",
     "samplesCount": "{done} of {total} ready",
+    "samplesStale": "{count} rendered on another model",
     "samplesGenerate": "Generate voice samples",
     "samplesRunning": "Generating…",
     "samplesDone": "all ready",

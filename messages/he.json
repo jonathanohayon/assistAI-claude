@@ -2406,6 +2406,7 @@
     "samplesTitle": "דוגמאות האזנה",
     "samplesMissingKey": "חסר מפתח: הגדירו את <k>{env}</k> בשירות הווב.",
     "samplesCount": "{done} מתוך {total} מוכנות",
+    "samplesStale": "{count} הופקו במודל אחר",
     "samplesGenerate": "יצירת דוגמאות קול",
     "samplesRunning": "יוצר…",
     "samplesDone": "כולן מוכנות",
