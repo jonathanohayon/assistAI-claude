@@ -3,14 +3,17 @@
 # Postgres (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then stops
 # it. Needs initdb/pg_ctl on PATH. Never uses DATABASE_URL from your shell, and
 # runs with a clean env so no LLM provider credential is visible.
-# The previous route (origin/main before the shared limit, pinned below) is
+# The previous route (main before the shared limit, pinned below) is
 # copied into .tmp/ so the test can compare responses byte for byte.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/pg-free-port.sh
 pick_free_port
-# The last commit whose route had the in-memory limiter only.
-BASE=416ca763
+# #361's baseline: #357's merge (416ca76), the last main whose
+# /api/v1/agent/[token] route had the in-memory limiter only, before #361's
+# shared DB-backed limit. Proves every response under the limits is byte for
+# byte that pre-#361 route's. Full SHA, never a moving ref.
+BASE=416ca763186db88f04007fc5f345629feb0c4717
 pg_layout() {
   DIR=".tmp/pg-agent-webhook-limit-${PORT}"
   URL="postgres://postgres@127.0.0.1:${PORT}/postgres"

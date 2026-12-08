@@ -51,8 +51,7 @@ fresh_db dbtest
 "${CLEAN[@]}" OPENAI_LATEST_MODEL_DB_TEST_URL="$BASE/dbtest" npx tsx --import "./$HOOKS" scripts/tests/openai-latest-model-db.test.ts
 
 # ── 2. Payload snapshots, main vs branch ───────────────────────────────────
-# The baseline is PINNED to the last main before the OpenAI-latest change
-# (#606): comparing with origin/main stopped meaning anything once #606 landed.
+# #606's branch base (4f59e38, the #604 merge); main had also taken #605 (087dd12, vox UI only) by the time #606 merged
 BASE_SHA="4f59e3871e7629840529bc66ed24f864fcde6101"
 MAIN_SHA="$(git rev-parse --verify "${BASE_SHA}^{commit}")"
 git worktree add --detach "$MAIN_WT" "$MAIN_SHA" >/dev/null 2>&1

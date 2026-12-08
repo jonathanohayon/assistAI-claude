@@ -2,7 +2,7 @@
 // results GET, through the REAL route handlers against a THROWAWAY Postgres.
 // Plain `npm test` skips it. Run it with:  bash scripts/campaign-analysis-db.sh
 // Phases (ANALYSIS_DB_PHASE):
-//   main   — run from an origin/main tree: the results GET of a campaign whose
+//   main   — run from the PINNED base tree (see the .sh): the results GET of a campaign whose
 //            calls are all analysed, the worker's POST /api/agent/campaign-result
 //            and a cron tick (dispatch off): snapshot their bytes.
 //   branch — this branch: same bytes; the GET makes 0 LLM calls and 0 writes;
@@ -16,7 +16,7 @@
 // injected: no network call. The dispatch tick runs with CAMPAIGN_DISPATCH
 // off: it never dials. Only a 127.0.0.1/localhost URL is accepted;
 // DATABASE_URL is never read from the shell. All data is mock.
-// Only dynamic imports, so the `main` phase runs on origin/main's code.
+// Only dynamic imports, so the `main` phase runs on the pinned base's code.
 
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -122,7 +122,7 @@ async function main() {
     delete process.env.CAMPAIGN_DISPATCH;
     const cron = await tick();
     writeFileSync(SNAPSHOT, JSON.stringify({ analysed, posts, cron }));
-    console.log("ok: origin/main snapshot written");
+    console.log("ok: pinned-base snapshot written");
     return;
   }
 
@@ -212,7 +212,7 @@ async function main() {
     console.log(`  ok  ${name}`);
   };
 
-  await test("the GET of an analysed campaign is byte-identical to origin/main", async () => {
+  await test("the GET of an analysed campaign is byte-identical to the pinned base", async () => {
     await seedAnalysed();
     const now = await results(DONE);
     assert.deepEqual(now, snap.analysed);

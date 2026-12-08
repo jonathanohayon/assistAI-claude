@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Runs scripts/tests/campaign-analysis-db.test.ts against a THROWAWAY Postgres
 # (127.0.0.1:<free port>, data in the git-ignored .tmp/ folder), then stops it:
-#   1. origin/main's tree: results GET (all calls analysed), campaign-result
+#   1. the PINNED base tree (CAMPAIGN_ANALYSIS_BASE_REF, below): results GET (all calls analysed), campaign-result
 #      POST and a cron tick through main's handlers → snapshot;
 #   2. this branch: same bytes, GET read-only, analysis after the call,
 #      write-once claim, bounded catch-up, retry policy.
 # The session is a test double (module hooks); the LLM is injected; dispatch
-# stays off: nothing is dialled, no provider is called. Never uses
+# stays off: nothing is dialled, no provider is called. Never reads origin/main
+# (a moving ref: once the change merged, main == branch and the comparison
+# proved nothing). Never uses
 # DATABASE_URL from your shell; clean env (no provider key is visible).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,11 +30,18 @@ pg_on_exit 'pg_ctl -D "$DIR" -m fast stop >/dev/null 2>&1 || true; rm -rf "$TMP"
 pg_start_throwaway campaign-analysis
 [ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ]
 CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
+# #346's base (1d4362a, the #349 merge, #346's branch base = the main it was
+# proven on; its merge's first parent d545324 had also taken #350, derived
+# keys, unrelated); proves migration 0053 is add-only on the pre-#346 schema
+# and the results GET / campaign-result POST / cron tick stay byte-identical
+# to the main that still analysed inside the GET. Override with
+# CAMPAIGN_ANALYSIS_BASE_REF=<sha>.
+BASE_REF="${CAMPAIGN_ANALYSIS_BASE_REF:-1d4362a5b55e7a55da4439f2551d9eb8b699c1d4}"
 mkdir -p "$MAIN"
-git archive origin/main | tar -x -C "$MAIN"
+git archive "$BASE_REF" | tar -x -C "$MAIN"
 ln -s "$PWD/node_modules" "$MAIN/node_modules"
 
-echo "== 0. migration 0053 is add-only: table md5 before/after, on origin/main's schema"
+echo "== 0. migration 0053 is add-only: table md5 before/after, on base ${BASE_REF:0:8}'s schema"
 source scripts/lib/migrate-upto.sh
 migration_sorts_after_all_before 0053_campaign_calls_analysis_claim
 (cd "$MAIN" && "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs)
@@ -54,7 +63,7 @@ after="$(psql -At "$URL" -c "$md5q")"
 echo "ok: campaign_calls md5 identical ($after), analysis_claim NULL on every row"
 psql -q "$URL" -c "DELETE FROM users WHERE id = '00000000-0000-4000-8000-0000000000f1'"
 
-echo "== 1. origin/main handlers"
+echo "== 1. base ${BASE_REF:0:8} handlers"
 cp "$TEST" "$MAIN/scripts/tests/"
 (cd "$MAIN" && "${CLEAN[@]}" ANALYSIS_DB_TEST_URL="$URL" ANALYSIS_DB_PHASE=main \
   ANALYSIS_DB_SNAPSHOT="$SNAP" npx tsx --import "./$HOOKS" "$TEST")
