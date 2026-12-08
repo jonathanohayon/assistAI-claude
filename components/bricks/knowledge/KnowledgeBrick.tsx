@@ -19,7 +19,7 @@
  */
 
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 
 import { WebsiteScanWizard } from "@/app/[locale]/dashboard/website-scan-wizard";
 import { FOCUS, HINT, LABEL } from "@/components/bricks/controls";
@@ -99,6 +99,12 @@ export function KnowledgeBrick({
     locationsDropped: number;
   } | null>(null);
   const [manual, setManual] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  // The scan's "fill in by hand" link: show the sheet and bring it into view.
+  const openManualEntry = useCallback(() => {
+    setManual(true);
+    requestAnimationFrame(() => sheetRef.current?.scrollIntoView({ block: "start" }));
+  }, []);
   const instructionsId = useId();
   const notesId = useId();
   const rulesId = useId();
@@ -133,6 +139,7 @@ export function KnowledgeBrick({
         initialUrl={scanUrl ?? undefined}
         asUserId={asUserId}
         onClose={() => setScanUrl(null)}
+        onManual={openManualEntry}
         existingBusiness={{ identity: sheet.identity, centres: [], services: [] }}
         onApply={() => {}}
         onDraft={(draft, lang, url, locationCap) => {
@@ -141,7 +148,12 @@ export function KnowledgeBrick({
         }}
       />
 
-      {(!empty || manual) && <SheetCard sheet={sheet} onChange={onSheetChange} note={note} />}
+      {(!empty || manual) && (
+        // scroll-mt clears the sticky site header (the link scrolls the sheet into view).
+        <div ref={sheetRef} data-company-sheet className="scroll-mt-24">
+          <SheetCard sheet={sheet} onChange={onSheetChange} note={note} />
+        </div>
+      )}
       {issues.length > 0 && (
         <div role="alert" className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3 py-2.5 text-sm text-[#b91c1c]">
           <p className="font-semibold">{t("issuesTitle")}</p>
