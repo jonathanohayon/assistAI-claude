@@ -3,14 +3,14 @@
 // specifier, everywhere in the app graph:
 //   @/auth                       → a session the test sets (the campaigns-plan-gate double)
 //   @/lib/phone/twilio-provider  → a mock number provider: never reaches Twilio / LiveKit
-//   resend                       → records every e-mail, never sends
+//   resend                       → records every e-mail on the spy timeline, never sends
 import { registerHooks } from "node:module";
 
 const here = (f) => new URL(f, import.meta.url).href;
 const MAP = {
   "@/auth": here("../campaigns-plan-gate/mock-auth.ts"),
   "@/lib/phone/twilio-provider": here("./mock-twilio-provider.ts"),
-  resend: here("../hyp-orders/mock-resend.ts"),
+  resend: here("./mock-resend.ts"),
 };
 globalThis.__campgateHooks = true;
 globalThis.__personaVoiceConfigHooks = true;

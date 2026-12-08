@@ -36,11 +36,21 @@
 //      NULL): the response is byte-equal to the PINNED fixture
 //      (fixtures/persona-voice-config/signup-responses.json), no redirect;
 //      what is new in the row is EXACTLY voice_config + persona_config
-//      (derived from the columns), besides the language and updated_at.
+//      (derived from the columns), besides the language and updated_at;
+//   K. provision's transaction wraps ONLY the row read + the update: a SPY
+//      records the transaction (callback entry / exit, commit / rollback) and
+//      every external call (number provider = Twilio + LiveKit trunk, e-mail,
+//      fetch) on one timeline; none happens between BEGIN and COMMIT; the
+//      purchase + trunk come before, the welcome e-mail after;
+//   L. a FAILURE inside that transaction (a trigger makes the update throw):
+//      the response has main's form (pinned: status 500, { error } = the
+//      query error), the number is released, the agent_configs row and the
+//      users row are untouched, the transaction rolled back.
 // No data step: rows already out of step are not rewritten by this change.
 // PROVOKED DB STATES (written by SQL, never by the app): the stored v1 voice
 // of A (style "calm"), the stored v2 voice of D, the stored persona of F and
-// the newer-version persona of H, the out-of-step contracts of I.
+// the newer-version persona of H, the out-of-step contracts of I, the
+// failing trigger of L (created, then dropped).
 // Plain `npm test` skips it. Run it with:  bash scripts/persona-voice-config-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.test).
 
@@ -61,8 +71,14 @@ process.env.DATABASE_URL = url;
 const SECRET = "mock-internal-secret";
 process.env.INTERNAL_SECRET = SECRET;
 
-// Nothing leaves the process.
-globalThis.fetch = (async () => {
+// The doubles' e-mail needs a (mock) key + sender to be exercised at all.
+process.env.RESEND_API_KEY = "re_mock_persona_voice";
+process.env.EMAIL_FROM = "Mock <noreply@persona-voice.example.test>";
+
+// Nothing leaves the process; every attempt is recorded on the spy timeline.
+const spy = globalThis as { __spyLog?: string[] };
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  (spy.__spyLog ??= []).push(`fetch:${typeof input === "string" ? input : input instanceof URL ? input.href : input.url}`);
   throw new Error("test: no network");
 }) as typeof fetch;
 
@@ -91,6 +107,10 @@ async function main() {
   const { readFileSync } = await import("node:fs");
   const pinned = JSON.parse(readFileSync(new URL("./fixtures/persona-voice-config/signup-responses.json", import.meta.url), "utf8")) as Record<string, { status: number; body: string }>;
 
+  const rows = async <T>(q: ReturnType<typeof sql>) => {
+    const r = (await db.execute(q)) as unknown;
+    return (Array.isArray(r) ? r : ((r as { rows?: unknown[] }).rows ?? [])) as T[];
+  };
   const cfgOf = async (uid: string) => (await db.select().from(agentConfigs).where(eq(agentConfigs.userId, uid)).limit(1))[0];
   const paidUntil = new Date(Date.now() + 30 * 86_400_000).toISOString();
   let n = 0;
@@ -326,6 +346,102 @@ async function main() {
   }
   const calls = (globalThis as { __mockProviderCalls?: string[] }).__mockProviderCalls ?? [];
   assert.ok(calls.every((c) => !c.startsWith("release")), `no rollback (${calls.join(", ")})`);
+
+  // ── K. the provision transaction holds no external call ─────────────────
+  const { PgDatabase } = await import("drizzle-orm/pg-core");
+  const proto = PgDatabase.prototype as unknown as { transaction: (fn: (tx: unknown) => Promise<unknown>, cfg?: unknown) => Promise<unknown> };
+  const realTransaction = proto.transaction;
+  const log = (e: string) => (spy.__spyLog ??= []).push(e);
+  proto.transaction = async function (this: unknown, fn: (tx: unknown) => Promise<unknown>, cfg?: unknown) {
+    log("tx:begin");
+    try {
+      const r = await realTransaction.call(this, async (tx: unknown) => {
+        log("tx:callback-enter");
+        try {
+          return await fn(tx);
+        } finally {
+          log("tx:callback-exit");
+        }
+      }, cfg);
+      log("tx:commit");
+      return r;
+    } catch (e) {
+      log("tx:rollback");
+      throw e;
+    }
+  };
+  const isExternal = (e: string) => e.startsWith("provider:") || e.startsWith("email:") || e.startsWith("fetch:");
+  try {
+    const uid = await seed();
+    spy.__spyLog = [];
+    as(uid);
+    let res: Response;
+    try {
+      res = await provision.POST(post("/api/onboarding/provision", { phoneNumber: "+15550199002", countryCode: "US", primaryLanguage: "fr" }));
+    } finally {
+      g.__campgateSession = null;
+    }
+    await ok(res, "K provision");
+    const t = [...(spy.__spyLog ?? [])];
+    const begin = t.indexOf("tx:begin");
+    const commit = t.indexOf("tx:commit");
+    assert.ok(begin >= 0 && commit > begin, `K: the transaction ran and committed (${t.join(" | ")})`);
+    // Every transaction window of the request (BEGIN → COMMIT / ROLLBACK) holds no external call.
+    for (let i = t.indexOf("tx:begin"); i >= 0; i = t.indexOf("tx:begin", i + 1)) {
+      const end = t.findIndex((e, j) => j > i && (e === "tx:commit" || e === "tx:rollback"));
+      assert.ok(end > i, `K: transaction at ${i} ended (${t.join(" | ")})`);
+      assert.deepEqual(t.slice(i, end + 1).filter(isExternal), [], `K: no external call between BEGIN and COMMIT (${t.join(" | ")})`);
+    }
+    const at = (p: string) => t.findIndex((e) => e.startsWith(p));
+    assert.ok(at("provider:purchase") >= 0 && at("provider:purchase") < begin, `K: purchase before BEGIN (${t.join(" | ")})`);
+    assert.ok(at("provider:addToTrunk") >= 0 && at("provider:addToTrunk") < begin, `K: LiveKit trunk before BEGIN (${t.join(" | ")})`);
+    assert.ok(at("email:send") > commit, `K: the welcome e-mail after COMMIT (${t.join(" | ")})`);
+    assert.equal(at("fetch:"), -1, `K: no fetch at all (${t.join(" | ")})`);
+    assert.equal((await cfgOf(uid)).primaryLanguage, "fr", "K: the write landed");
+  } catch (e) {
+    proto.transaction = realTransaction;
+    throw e;
+  }
+
+  // ── L. a failure inside the transaction (the spy still installed) ───────
+  try {
+    const uid = await seed();
+    const before = await cfgOf(uid);
+    const [userBefore] = await rows<Record<string, unknown>>(sql`SELECT * FROM users WHERE id = ${uid}`);
+    // PROVOKED DB STATE: the update of THIS row throws (dropped below).
+    await db.execute(sql.raw(`CREATE FUNCTION pvc_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'mock update failure'; END $$`));
+    await db.execute(sql.raw(`CREATE TRIGGER pvc_fail BEFORE UPDATE ON agent_configs FOR EACH ROW WHEN (OLD.user_id = '${uid}') EXECUTE FUNCTION pvc_fail()`));
+    spy.__spyLog = [];
+    let res: Response;
+    try {
+      as(uid);
+      res = await provision.POST(post("/api/onboarding/provision", { phoneNumber: "+15550199003", countryCode: "US", primaryLanguage: "fr" }));
+    } finally {
+      g.__campgateSession = null;
+      await db.execute(sql.raw(`DROP TRIGGER pvc_fail ON agent_configs`));
+      await db.execute(sql.raw(`DROP FUNCTION pvc_fail()`));
+    }
+    const pin = pinned.provisionUpdateFails as unknown as { status: number; keys: string[]; errorPattern: string };
+    assert.equal(res.status, pin.status, "L: status as on main");
+    const body = (await res.json()) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(body), pin.keys, "L: the body's keys as on main");
+    assert.match(String(body.error), new RegExp(pin.errorPattern), `L: the error's form as on main (${String(body.error).slice(0, 200)})`);
+    assert.equal(res.headers.get("location"), null, "L: no redirect");
+    const t = spy.__spyLog ?? [];
+    assert.ok(t.some((e) => e.startsWith("provider:release")), `L: the number released, as on main (${t.join(" | ")})`);
+    assert.deepEqual(await cfgOf(uid), before, "L: agent_configs untouched (rolled back)");
+    const [userAfter] = await rows<Record<string, unknown>>(sql`SELECT * FROM users WHERE id = ${uid}`);
+    assert.deepEqual(userAfter, userBefore, "L: users untouched (persist stopped before the trial step)");
+    assert.ok(!t.some((e) => e.startsWith("email:")), "L: no welcome e-mail");
+    assert.ok(t.includes("tx:begin") && t.includes("tx:rollback") && !t.includes("tx:commit"), `L: the transaction rolled back, nothing committed (${t.join(" | ")})`);
+    // As on main (not changed here): persist's phone_numbers insert runs BEFORE
+    // the transaction and is not rolled back, so the row stays although the
+    // number was released.
+    const phones = await rows<{ phone_number: string }>(sql`SELECT phone_number FROM phone_numbers WHERE user_id = ${uid}`);
+    assert.deepEqual(phones.map((p) => p.phone_number), ["+15550199003"], "L: the phone_numbers row stays, as on main");
+  } finally {
+    proto.transaction = realTransaction;
+  }
 
   console.log("persona voice_config DB test: OK");
 }
