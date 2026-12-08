@@ -109,4 +109,21 @@ for (const route of VOICE_ROUTES) {
 }
 assert.ok(UI_PIECE.test("components/vox/VoiceStyleBlock.tsx") && !UI_PIECE.test("lib/voice/connector-voice-view.ts"), "UI matcher self-check");
 
+// #581: the mic mint + session-config run the save's core (lib/voice/voice-edit.ts
+// with the save's inputs, lib/live-test/voice-test-edit-deps.ts), so these server
+// routes are ALLOWED to reach the server read, and still reach NO UI piece.
+const MIC_SERVER_ROUTES = [
+  "app/api/vox/mic-session/route.ts", // the mic mint
+  "app/api/agent/config/route.ts", // the call config (voiceTest override)
+  "app/api/agent/session-config/route.ts", // the same handler (origin=web)
+];
+for (const route of MIC_SERVER_ROUTES) {
+  const file = path.join(ROOT, route);
+  assert.ok(existsSync(file), `${route} exists`);
+  const rels = [...reach([file]).seen].map((f) => path.relative(ROOT, f).replace(/\\/g, "/"));
+  assert.ok(rels.includes("lib/voice/voice-edit.ts"), `${route} runs the shared voice edit`);
+  assert.ok(rels.includes("lib/voice/connector-voice-view.ts"), `${route} reaches the server read (allowed)`);
+  assert.deepEqual(rels.filter((r) => UI_PIECE.test(r)), [], `${route}: no UI piece`);
+}
+
 console.log(`ALL VOX-MIC-TEST-UNMOUNTED TESTS PASSED (${all.seen.size} files reachable from app/)`);
