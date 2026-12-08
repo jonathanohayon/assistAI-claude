@@ -255,7 +255,7 @@ async function main() {
       for (const [name, meta] of Object.entries(PUBLIC)) {
         const m = await meta({ params: params(l) });
         assert.deepEqual(m.robots, indexable ? { index: true, follow: true } : NOINDEX, `${JSON.stringify(env)} ${l} ${name}`);
-        assert.ok(m.title && !("alternates" in m) && !("metadataBase" in m), `${name}: no canonical, no metadataBase`);
+        assert.ok(m.title && !("alternates" in m) && !("metadataBase" in m), `${name}: no canonical without a vox origin (SITE_HOSTS has no vox host here; vox-hreflang.test.ts covers it), no metadataBase`);
       }
       for (const [name, meta] of Object.entries(PRIVATE)) assert.deepEqual((await meta({ params: params(l) })).robots, NOINDEX, `${JSON.stringify(env)} ${l} ${name}: noindex always`);
       // 404 and error pages: noindex in their own markup, whatever the switch.

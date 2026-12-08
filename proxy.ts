@@ -1,6 +1,7 @@
 import createMiddleware from "next-intl/middleware";
 import { NextRequest, NextResponse } from "next/server";
 
+import { VOX_DEFAULT_LOCALE } from "./components/vox/locales";
 import { routing } from "./i18n/routing";
 import { renewSession } from "./lib/auth/session-renewal";
 import { isResetPagePath, RESET_PAGE_HEADERS } from "./lib/password-reset/page-headers";
@@ -21,7 +22,8 @@ const intlMiddleware = createMiddleware(routing);
 // SITE5: adding "he" here (once vox speaks Hebrew) also retires the vox
 // /he → /fr redirect below, which only fires for a locale not in this list.
 export const VOX_LOCALES = ["fr", "en"] as const;
-const VOX_DEFAULT_LOCALE = "fr";
+// The default vox locale has ONE source (components/vox/locales.ts, an
+// import-free module): the hreflang x-default of the vox pages reads it too.
 const voxIntlMiddleware = createMiddleware({
   locales: VOX_LOCALES,
   defaultLocale: VOX_DEFAULT_LOCALE,

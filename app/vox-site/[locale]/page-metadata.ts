@@ -34,7 +34,8 @@ export function voxPageMetadata(title: string, description: string): Metadata {
  * a legal page): indexable only when SITE_INDEXABLE names vox
  * (lib/site-indexable.ts, its own switch, NOT SITES_LIVE), overriding the
  * layout's noindex; noindex otherwise. Read on the server only. No
- * canonical, no metadataBase.
+ * metadataBase; the canonical + hreflang alternates are added by the page
+ * (indexed-metadata.ts withVoxAlternates, from the sitemap's own entries).
  */
 export function voxPublicPageMetadata(page: VoxPublicPage | VoxLegalPage, title: string, description: string, env: Env = process.env): Metadata {
   void page;
