@@ -85,6 +85,8 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
   assert.ok(files.length >= 3, "the messages files were read");
   for (const f of files) assert.doesNotMatch(read(`messages/${f}`), /\[COPY PENDING\]/, `messages/${f}: no "[COPY PENDING]" placeholder`);
   assert.equal(APPROVED.fr.console_internal, CONSOLE_INTERNAL_FR, "the server's fr fallback is the approved sentence");
+  // The client components name it literally (public-messages.test.ts walks literal namespaces only).
+  assert.equal(SAFE_ERRORS_NAMESPACE, "SafeErrors");
   assert.ok((PUBLIC_NAMESPACES as readonly string[]).includes(SAFE_ERRORS_NAMESPACE), "the sign-up wizard (a public page) receives the namespace");
   console.log("ok: 1. copy verbatim in fr / en / he, no placeholder, public namespace");
 }

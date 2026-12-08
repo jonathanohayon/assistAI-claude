@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
-import { SAFE_ERRORS_NAMESPACE, safeErrorKey } from "@/lib/safe-error-codes";
+import { safeErrorKey } from "@/lib/safe-error-codes";
 
 interface AvailableNumber {
   phoneNumber: string;
@@ -35,7 +35,7 @@ export function OnboardingWizard({
 }) {
   const t = useTranslations("Onboarding");
   // Failed calls show OUR sentence for the response's code, never its text.
-  const tErr = useTranslations(SAFE_ERRORS_NAMESPACE);
+  const tErr = useTranslations("SafeErrors");
   const router = useRouter();
 
   const [stage, setStage] = useState<Stage>("activity");

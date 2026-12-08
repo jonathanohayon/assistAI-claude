@@ -10,11 +10,11 @@
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
-import { GOOGLE_CONNECT_FAILED_KEY, SAFE_ERRORS_NAMESPACE } from "@/lib/safe-error-codes";
+import { GOOGLE_CONNECT_FAILED_KEY } from "@/lib/safe-error-codes";
 
 /** The notice for one `google` query value: a sentence for "error", else nothing. */
 export function GoogleConnectNotice({ status }: { status: string | null }) {
-  const t = useTranslations(SAFE_ERRORS_NAMESPACE);
+  const t = useTranslations("SafeErrors");
   if (status !== "error") return null;
   return (
     <div
