@@ -66,6 +66,8 @@ export type AgentEditorProps = {
   voiceStyle?: ReactNode;
   /** M3: the server switch VOX_ENGINE_CHOICE (voxEngineChoiceEnabled, read by the page): the engine is chosen per agent. */
   engineChoice?: boolean;
+  /** M3: « Voix et style » carries the « Moteur vocal » row (switch on + the view's engine choice): no read-only engine row here. */
+  engineInVoiceStyle?: boolean;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -85,7 +87,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineChoice = false }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineChoice = false, engineInVoiceStyle = false }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -264,11 +266,13 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             )}
           </PanelRow>
         ) : null}
-        <PanelRow label={t("settings.engine")} hint={t(engineChoice ? "account.agent.engineNoteChoice" : "account.agent.engineNote")}>
-          <span className="vx-editor__value" data-account-fact="engine">
-            {t("settings.engineValue")}
-          </span>
-        </PanelRow>
+        {engineInVoiceStyle ? null : (
+          <PanelRow label={t("settings.engine")} hint={t(engineChoice ? "account.agent.engineNoteChoice" : "account.agent.engineNote")}>
+            <span className="vx-editor__value" data-account-fact="engine">
+              {t("settings.engineValue")}
+            </span>
+          </PanelRow>
+        )}
         <PanelRow label={t("settings.hold")} hint={t("settings.holdNote")}>
           <span className="vx-editor__value" data-fixed="hold">
             {t("settings.holdValue")} <span className="vx-editor__fixed">{t("settings.fixed")}</span>

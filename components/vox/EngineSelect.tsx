@@ -1,5 +1,5 @@
 "use client";
-// M3, the vox « Moteur vocal » row (MOCK, UNMOUNTED: no page renders it yet).
+// M3, the vox « Moteur vocal » row (the agent page, behind VOX_ENGINE_CHOICE).
 // The FIRST row of « Voix et style » (VoiceStyleBlockView's engineRow: engine →
 // language → voice → scales, one save). A select, first « Comme le compte
 // (recommandé) », then the engine options GROUPED by engine (a group of one =
@@ -31,7 +31,8 @@ export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatc
   const t = useTranslations("Vox");
   const id = useId();
   return (
-    <PanelRow label={<label htmlFor={`${id}-engine`}>{t("settings.engine")}</label>}>
+    // data-vx-engine-select on the ROOT: scripts/tenant-bundle-match.mjs (outsideEngineSelect) cuts out this subtree, the ONE place names render.
+    <PanelRow label={<label htmlFor={`${id}-engine`}>{t("settings.engine")}</label>} data-vx-engine-select>
       <div className="vx-acct-voice__col">
         <span className="vx-select">
           <select id={`${id}-engine`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} data-engine-select>

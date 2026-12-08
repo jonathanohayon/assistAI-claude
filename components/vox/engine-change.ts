@@ -1,4 +1,4 @@
-// M3 (MOCK, UNMOUNTED): what an ENGINE change does to « Voix et style ». Pure,
+// M3: what an ENGINE change does to « Voix et style ». Pure,
 // client-safe; it REUSES the block's own rules (voice-style-draft.ts):
 //   - the screen for the chosen option is that option's byLanguage
 //     (byOption[key], today's shape), its languages the option's own;
@@ -27,7 +27,7 @@ export type EngineState = {
 /** The block's view for an option: its byLanguage, its languages; the base view itself for the saved option. */
 export function viewForOption(base: BrowserVoiceView, choice: EngineChoice, byOption: ByOption, key: "auto" | OptionKey, savedOption: "auto" | OptionKey): BrowserVoiceView {
   if (key === savedOption) return base;
-  const byLanguage = byOption[key]?.byLanguage ?? {};
+  const byLanguage = (byOption[key]?.byLanguage ?? {}) as Partial<Record<string, NonNullable<BrowserVoiceView["byLanguage"][keyof BrowserVoiceView["byLanguage"]]>>>;
   // « Comme le compte » keeps the account's language fallback (every language its byLanguage serves); an
   // explicit option offers ONLY its own languages (no fallback).
   const speaks = key === "auto" ? Object.keys(byLanguage) : optionLanguages(choice, key).filter((l) => byLanguage[l]);

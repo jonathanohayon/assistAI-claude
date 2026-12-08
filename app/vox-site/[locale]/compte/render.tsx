@@ -171,8 +171,20 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
   // VOX_MIC_TEST=on (the route's own reader: ONE source), for the tenant's own session that may write (the route serves the session's own
   // connectors; an admin viewing a tenant has no mic route). Switch unset → the plain block, as before.
   const mic = block && voxMicTestEnabled(deps.env) && !isAdmin && canWrite;
+  // M3: the « Moteur vocal » row mounts as the FIRST row of « Voix et style » ONLY with VOX_ENGINE_CHOICE=on (the ONE
+  // reader) AND a view carrying the engine choice; off, the props are exactly today's (no engineChoiceOn key).
+  const browserView = block ? toBrowserView(block, "vox") : null;
+  const engineRow = !!browserView?.engineChoice && !!browserView.byOption && voxEngineChoiceEnabled(deps.env);
   const blockProps = block
-    ? { connectorId: agent.id, target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const), view: toBrowserView(block, "vox"), voiceChoice, samples, write: canWrite }
+    ? {
+        connectorId: agent.id,
+        target: isAdmin ? ({ viewer: "admin", userId } as const) : ({ viewer: "tenant" } as const),
+        view: browserView!,
+        voiceChoice,
+        samples,
+        write: canWrite,
+        ...(engineRow ? { engineChoiceOn: true as const } : {}),
+      }
     : null;
   return (
     <>
@@ -191,6 +203,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={block ? null : voiceChoice}
           engineChoice={voxEngineChoiceEnabled(deps.env)}
+          {...(engineRow ? { engineInVoiceStyle: true } : {})}
           voiceStyle={blockProps ? mic ? <VoiceStyleWithMic {...blockProps} mode={agent.mode} /> : <VoiceStyleBlock {...blockProps} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}
