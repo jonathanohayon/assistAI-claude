@@ -10,7 +10,8 @@
 #      byte-identical at 0063 and at 0064 (zero connector rows);
 #   1. scripts/tests/connectors-write-db.test.ts (switch per value, CRUD,
 #      the 4 gate cases, limits, number conflicts, the soft delete, the secret
-#      once, the legacy materialization, test → last_test_*);
+#      once, the legacy materialization, test → last_test_*), twice: the
+#      former TAMARAVOX_* vars set, then unset for the whole run;
 #   2. worker payloads, an in-tree invariant (no main-vs-branch diff): with
 #      CONNECTORS_WRITE unset, scripts/config-bytes-snapshot.ts before and
 #      after calling every write route (as the seeded accounts, own scope and
@@ -101,6 +102,12 @@ echo "migration 0064: $(echo "$TABLES" | wc -w | tr -d ' ') tables, row md5 iden
 # ── 1. The DB test ──────────────────────────────────────────────────────
 "${CLEAN[@]}" DATABASE_URL="$URL" node scripts/migrate.mjs >/dev/null
 "${CLEAN[@]}" CONNECTORS_WRITE_DB_TEST_URL="$URL" npx tsx --import "./$HOOKS" scripts/tests/connectors-write-db.test.ts
+# Again on a fresh database, with the former TAMARAVOX_* vars UNSET for the
+# whole run (prod today): the same expectations hold.
+UNSET_DB="$BASE/cwunset"
+psql -X -q -v ON_ERROR_STOP=1 "$URL" -c "CREATE DATABASE cwunset"
+"${CLEAN[@]}" DATABASE_URL="$UNSET_DB" node scripts/migrate.mjs >/dev/null
+"${CLEAN[@]}" CONNECTORS_WRITE_DB_TEST_URL="$UNSET_DB" CONNECTORS_WRITE_FORMER_VOX=unset npx tsx --import "./$HOOKS" scripts/tests/connectors-write-db.test.ts
 
 # ── 2. Worker payloads: the switch off writes nothing ───────────────────
 SNAP="$BASE/snap"

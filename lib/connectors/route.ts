@@ -16,11 +16,9 @@
 // The caller (lib/connectors/route-load.ts) also gates everything on the
 // CLIENT_AGENT site switch: switch off for the account = "legacy", no lookup.
 //
-// Vox exclusivity: a number is never both a connector number and a tamaravox
-// number (refused at creation by B4 / B5, lib/connectors/number-exclusivity.ts).
-// Even if it were, the worker gives a tamaravox config (voxAgentId) precedence
-// over the served clientAgent (worker src/brain-mode.ts), so nothing here has
-// to arbitrate it.
+// A tamaravox config (voxAgentId) on the same number: the worker gives it
+// precedence over the served clientAgent (worker src/brain-mode.ts), so
+// nothing here has to arbitrate it.
 
 import { CLIENT_AGENT_MODES, type ClientAgentMode, type ClientAgentStored } from "../tools/contract";
 import type { Voice } from "../voice/contract";

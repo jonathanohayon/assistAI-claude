@@ -13,28 +13,29 @@
 //   5. limits: trial 1 → trial_limit; paid 2nd → orders_closed (PRODUCT_ORDERS
 //      off); the hard 10 → max_reached;
 //   6. number conflicts: another connector's number 409, another account's
-//      number 404, a tamaravox number 409;
+//      number 404;
 //   7. the legacy materialization: GET exposes legacyConversion; POST without
 //      the acknowledgement 409; a refused write rolls the conversion back;
 //      zero rows + legacy ON + POST on B → 2 rows (legacy on A, new on B),
 //      the events record it; PATCH "legacy" converts too; tools_config untouched;
 //   8. test → last_test_* written, the stored secret opened, no real URL;
-//   9. the tamaravox check against a LOCAL fake tamaravox server (127.0.0.1,
-//      free port; GET /api/v1/numbers/exists + x-tamaravox-exists-secret):
-//      asked ONLY on a request that would otherwise succeed (another
-//      account's number → the same 404 vox or not, invalid body / unsafe url
-//      / unacknowledged / over the limit → ZERO requests); 200 → 409
-//      tamaravox_number (the converted legacy number too), 404 → 201; 500 / a bad secret (401) / a hang past 1.5 s / the server down
-//      → 503 vox_check_unavailable, nothing written;
-//  10. TAMARAVOX_URL / TAMARAVOX_EXISTS_SECRET unset → the check is skipped:
-//      created, and exactly ONE admin alert across two creates.
+//   9. the decommissioned tamaravox number check is GONE: with
+//      TAMARAVOX_URL / TAMARAVOX_EXISTS_SECRET SET to a LOCAL recorder that
+//      answers like the old service (127.0.0.1, free port; 200 for a listed
+//      number, 500 / 401 / a hang / the port closed), a create is never
+//      refused (no 409 tamaravox_number, no 503 vox_check_unavailable) and
+//      ZERO requests reach that host (the converted legacy number too);
+//  10. the same vars UNSET (prod today) → created, no request, and no
+//      "not configured" admin alert (no ledger key, nothing printed).
+//      CONNECTORS_WRITE_FORMER_VOX=unset runs the WHOLE suite with the vars
+//      unset (scripts/connectors-write-db.sh runs it both ways).
 //  11. VP rule: once an account has EVER had a row, the legacy agent never
 //      answers again: converted then all deleted → reception on every number,
 //      the empty state, willConvert false, PATCH legacy 404, a POST never
 //      converts; never converted → today's legacy; created then deleted on
 //      an account without a legacy agent → reception.
-//  12. a create WITHOUT a number → 201 (secret once, enabled, tamaravox not
-//      asked), it counts toward the limits (a trial's 2nd create → 409
+//  12. a create WITHOUT a number → 201 (secret once, enabled, the old
+//      tamaravox host not asked), it counts toward the limits (a trial's 2nd create → 409
 //      trial_limit), the test works on it, PATCH phoneNumberId stays 400
 //      number_not_editable, it never routes.
 // Plain `npm test` skips it. Run it with:  bash scripts/connectors-write-db.sh
@@ -65,8 +66,8 @@ process.env.SECRETS_KEY_ID = "mocktest";
 // Prod's value: a create needs connect OWNED, CLIENT_AGENT included (lib/connect-ownership.ts). Section 13 flips it.
 process.env.CLIENT_AGENT = "all";
 
-// Nothing leaves the process: fetch refused except to the local fake
-// tamaravox origins (127.0.0.1, this process); DNS answers a fixed public
+// Nothing leaves the process: fetch refused except to the local recorder
+// origins (127.0.0.1, this process; the recorder must stay at zero requests); DNS answers a fixed public
 // address for *.example.com and fails everything else (recorded).
 const network = { fetch: [] as string[], dns: [] as string[] };
 const realFetch = globalThis.fetch;
@@ -78,10 +79,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   throw new Error(`test: no network (${u})`);
 }) as typeof fetch;
 
-// The fake tamaravox: GET /api/v1/numbers/exists?phone=… with the mock
-// secret → 200 (a body carrying a mock webhook secret, never to be read) if
+// A recorder standing in for the decommissioned tamaravox host, answering as
+// it did: GET /api/v1/numbers/exists?phone=… with the mock secret → 200 if
 // the phone is in `voxSet`, else 404; a wrong secret → 401; mode "500" /
-// "hang" (never answers) for the outages.
+// "hang" (never answers). Every request is recorded: the web must send none.
 const VOX_SECRET = "mock-exists-secret-0123456789";
 const voxSet = new Set<string>();
 const voxSeen: Array<{ path: string; phone: string | null; secretOk: boolean }> = [];
@@ -108,6 +109,18 @@ const setVoxEnv = (u: string | null, secret: string | null) => {
   if (secret === null) delete process.env.TAMARAVOX_EXISTS_SECRET;
   else process.env.TAMARAVOX_EXISTS_SECRET = secret;
 };
+// The vars the suite runs under outside sections 9 / 10: SET (to the
+// recorder) by default, or UNSET (prod today) with CONNECTORS_WRITE_FORMER_VOX=unset.
+const FORMER_VOX_UNSET = process.env.CONNECTORS_WRITE_FORMER_VOX === "unset";
+// Every console line, to prove no "not configured" alert / vox_check log is ever printed.
+const printed: string[] = [];
+for (const k of ["log", "info", "warn", "error"] as const) {
+  const orig = console[k].bind(console);
+  console[k] = (...args: unknown[]) => {
+    printed.push(args.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "));
+    orig(...args);
+  };
+}
 (dns.promises as { lookup: unknown }).lookup = async (hostname: string) => {
   network.dns.push(hostname);
   if (hostname === "private.example.com") return [{ address: "10.0.0.7", family: 4 }];
@@ -141,32 +154,16 @@ async function main() {
   const item = await import("../../app/api/dashboard/connectors/[id]/route");
   const testRoute = await import("../../app/api/dashboard/connectors/[id]/test/route");
   const adminCatalogue = await import("../../app/api/admin/product-catalogue/route");
-  const { voxCheckDeps } = await import("../../lib/connectors/tamaravox-numbers");
-  const { alertAdmins } = await import("../../lib/alerts");
 
-  // The fake tamaravox, and a closed port for "tamaravox down".
+  // The recorder, and a closed port for "the old host down".
   const VOX = await listen(fakeVox);
   const closed = http.createServer();
   const DOWN = await listen(closed);
   await new Promise<void>((r) => closed.close(() => r()));
   localOrigins.add(VOX).add(DOWN);
-  setVoxEnv(VOX, VOX_SECRET);
-  // Admin alerts: the real alertAdmins (its DB ledger dedups), sending
-  // replaced by a recorder; the clock at a daytime instant (no quiet hours).
-  const sentAlerts: Array<{ to: string; subject: string; body: string }> = [];
-  const noon = new Date();
-  noon.setUTCHours(10, 0, 0, 0);
-  voxCheckDeps.alert = (args) =>
-    alertAdmins(args, {
-      emailRecipients: async () => ["ops@connectors-write.example.test"],
-      whatsappRecipients: async () => [],
-      sendEmail: async (to, m) => {
-        sentAlerts.push({ to, ...m });
-        return { ok: true };
-      },
-      sendWhatsApp: async () => false,
-      now: () => noon.getTime(),
-    });
+  const defaultVox = () => (FORMER_VOX_UNSET ? setVoxEnv(null, null) : setVoxEnv(VOX, VOX_SECRET));
+  defaultVox();
+  console.log(`former tamaravox vars: ${FORMER_VOX_UNSET ? "UNSET (prod today)" : "SET to the recorder"} outside sections 9 / 10`);
 
   const rows = async <T>(q: ReturnType<typeof sql>) => {
     const r = (await db.execute(q)) as unknown;
@@ -254,7 +251,7 @@ async function main() {
   // every seeded tenant HOLDS connect (a products record that keeps its former
   // grandfathered entries and adds connect). Admin-role accounts hold it anyway.
   await db.execute(sql`UPDATE users SET products = CASE WHEN subscription_status IN ('trialing', 'trial_paused') THEN '{"base":"reception_multi","addons":["connect"]}'::jsonb ELSE '{"base":"reception_multi","addons":["sales","connect"]}'::jsonb END WHERE products IS NULL AND role <> 'admin'`);
-  // PAID: numbers 1..12 (11 is the tamaravox one); LEG: 20 (A, oldest) + 21 (B); TRIAL_LEG: 30, 31; OTHER: 40; ADMIN: 50.
+  // PAID: numbers 1..12 (11 is listed on the recorder); LEG: 20 (A, oldest) + 21 (B); TRIAL_LEG: 30, 31; OTHER: 40, 41; ADMIN: 50..56.
   const owners: Array<[number, string, string]> = [
     ...Array.from({ length: 12 }, (_, i) => [i + 1, PAID, `${i + 1} days`] as [number, string, string]),
     [20, LEG, "30 days"],
@@ -266,6 +263,10 @@ async function main() {
     [50, ADMIN, "1 day"],
     [51, ADMIN, "1 day"],
     [52, ADMIN, "1 day"],
+    [53, ADMIN, "1 day"],
+    [54, ADMIN, "1 day"],
+    [55, ADMIN, "1 day"],
+    [56, ADMIN, "1 day"],
   ];
   for (const [k, uid, age] of owners) {
     await db.execute(sql`INSERT INTO phone_numbers (id, user_id, phone_number, label, created_at) VALUES (${num(k)}, ${uid}, ${e164(k)}, '', now() - ${age}::interval)`);
@@ -429,15 +430,15 @@ async function main() {
   assert.deepEqual([foreign.status, foreign.body], [404, { error: "number_not_found" }], "another account's number → 404");
   voxSeen.length = 0;
   const vox = await post(create(11));
-  assert.deepEqual([vox.status, vox.body], [409, { error: "max_reached" }], "at the limit, a tamaravox number → the limit refusal (tamaravox is asked last)");
-  assert.equal(voxSeen.length, 0, "a request refused before the insert never asks tamaravox");
+  assert.deepEqual([vox.status, vox.body], [409, { error: "max_reached" }], "at the limit, a number listed on the old host → the limit refusal");
+  assert.equal(voxSeen.length, 0, "the old tamaravox host never asked");
   const unsafe = await post(create(12, { url: "https://private.example.com/hook" }));
   assert.deepEqual([unsafe.status, unsafe.body.error], [400, "unsafe_url"]);
   const badBody = await post({ ...create(12), secret: "mine" });
   assert.deepEqual([badBody.status, badBody.body], [400, { error: "invalid_body", fields: ["secret"] }], "a client secret is refused");
   assert.equal(await md5("connectors"), before6, "conflicts wrote nothing");
-  assert.equal(voxSeen.length, 0, "in use / foreign / unsafe url / invalid body: tamaravox never asked");
-  console.log("ok: number conflicts (connector 409, foreign 404, at the limit 409; tamaravox not asked)");
+  assert.equal(voxSeen.length, 0, "in use / foreign / unsafe url / invalid body: the old tamaravox host never asked");
+  console.log("ok: number conflicts (connector 409, foreign 404, at the limit 409; the old tamaravox host not asked)");
 
   // ── Soft delete ────────────────────────────────────────────────────────
   const ids = (await rowsOf(PAID)).map((r) => r.id);
@@ -497,19 +498,18 @@ async function main() {
   assert.deepEqual([noAck.status, noAck.body], [409, { error: "legacy_conversion_unacknowledged", legacyConversion: { willConvert: true, numberE164: e164(20) } }], "a conversion needs the acknowledgement");
   const rolledBack = await post(create(21, { acknowledgeLegacyConversion: true }));
   assert.deepEqual([rolledBack.status, rolledBack.body], [409, { error: "orders_closed" }], "paid, the legacy counts as 1: the new one is the 2nd");
-  assert.equal(voxSeen.length, 0, "unacknowledged / over the limit: tamaravox never asked");
+  assert.equal(voxSeen.length, 0, "unacknowledged / over the limit: the old tamaravox host never asked");
   assert.equal((await rowsOf(LEG)).length, 0, "a refused write rolls the conversion back");
   setEnv("PRODUCT_ORDERS", "on");
-  // The converted legacy card's number is checked too (same rule).
-  voxSet.add(e164(20));
+  // Both numbers (the new one and the converted legacy card's) listed on the
+  // old host: no tamaravox_number refusal, no request.
+  voxSet.add(e164(20)).add(e164(21));
   voxSeen.length = 0;
-  const legVox = await post(create(21, { acknowledgeLegacyConversion: true }));
-  assert.deepEqual([legVox.status, legVox.body], [409, { error: "tamaravox_number" }], "the legacy number is a tamaravox number → 409");
-  assert.deepEqual(voxSeen.map((r) => r.phone).sort(), [e164(20), e164(21)].sort(), "both numbers checked: the new one and the legacy one");
-  assert.equal((await rowsOf(LEG)).length, 0, "nothing written, no conversion");
-  voxSet.delete(e164(20));
   const conv = await post(create(21, { acknowledgeLegacyConversion: true }));
   assert.equal(conv.status, 201, "zero rows + legacy ON + POST on B → created");
+  assert.equal(voxSeen.length, 0, "the old tamaravox host never asked (new number nor legacy number)");
+  voxSet.delete(e164(20));
+  voxSet.delete(e164(21));
   const legRows = await rowsOf(LEG);
   assert.equal(legRows.length, 2, "2 rows: the legacy and the new one");
   assert.deepEqual(
@@ -594,81 +594,73 @@ async function main() {
   assert.equal((await patch(X, { name: "hijack" })).status, 404);
   console.log("ok: test (last_test_* written, the stored secret opened, mocked agent)");
 
-  // ── 9. The tamaravox check ────────────────────────────────────────────
+  // ── 9. The decommissioned tamaravox check, vars SET ────────────────
+  // TAMARAVOX_URL / TAMARAVOX_EXISTS_SECRET point at the recorder: whatever
+  // it would answer, a create is never refused for it and no request leaves.
+  setVoxEnv(VOX, VOX_SECRET);
   as(OTHER);
-  // No oracle: another account's number → the same 404 whether it is a vox
-  // number or not, and tamaravox is never asked.
   voxSeen.length = 0;
   const foreignNot = await post(create(50));
   voxSet.add(e164(50));
   const foreignVox = await post(create(50));
   voxSet.delete(e164(50));
   assert.deepEqual([foreignNot.status, foreignNot.text], [404, JSON.stringify({ error: "number_not_found" })], "another account's number → 404");
-  assert.deepEqual([foreignVox.status, foreignVox.text], [foreignNot.status, foreignNot.text], "the same response when that number is a tamaravox number");
+  assert.deepEqual([foreignVox.status, foreignVox.text], [foreignNot.status, foreignNot.text], "the same response when the old host lists that number");
   const invalid = await post({ ...create(40), name: 42 });
   assert.equal(invalid.status, 400, "an invalid body → 400");
   const unsafe9 = await post(create(40, { url: "https://private.example.com/hook" }));
   assert.deepEqual([unsafe9.status, unsafe9.body.error], [400, "unsafe_url"]);
-  assert.equal(voxSeen.length, 0, "foreign number / invalid body / unsafe url: ZERO tamaravox requests");
-  // A vox number the caller owns, on a request that would otherwise succeed.
-  voxSet.add(e164(41));
-  const own = await post(create(41));
-  assert.deepEqual([own.status, own.body], [409, { error: "tamaravox_number" }], "a tamaravox number → 409");
-  assert.deepEqual(voxSeen, [{ path: "/api/v1/numbers/exists", phone: e164(41), secretOk: true }], "asked tamaravox once: the path, the E.164, the secret header");
-  assert.equal((await rowsOf(OTHER)).length, 0, "nothing written");
-  // Outages fail closed.
-  const before9 = await snapshot();
-  const unavailable = { error: "vox_check_unavailable", message: "Réessayez dans un instant." };
-  voxMode = "500";
-  const r500 = await post(create(40));
-  assert.deepEqual([r500.status, r500.body], [503, unavailable], "tamaravox 500 → 503");
-  voxMode = "normal";
-  setVoxEnv(VOX, "mock-wrong-secret");
-  voxSeen.length = 0;
-  const r401 = await post(create(40));
-  assert.deepEqual([r401.status, r401.body], [503, unavailable], "a bad secret (401) → 503");
-  assert.deepEqual(voxSeen.map((r) => r.secretOk), [false]);
-  setVoxEnv(VOX, VOX_SECRET);
-  voxMode = "hang";
-  const t0 = Date.now();
-  const rHang = await post(create(40));
-  const took = Date.now() - t0;
-  assert.deepEqual([rHang.status, rHang.body], [503, unavailable], "tamaravox hangs → 503");
-  assert.ok(took >= 1400 && took < 4000, `the 1.5 s timeout (${took} ms)`);
-  voxMode = "normal";
-  fakeVox.closeAllConnections();
-  setVoxEnv(DOWN, VOX_SECRET);
-  const rDown = await post(create(40));
-  assert.deepEqual([rDown.status, rDown.body], [503, unavailable], "tamaravox down → 503");
-  assert.equal(await snapshot(), before9, "the outages wrote nothing (connectors, events, agent_configs, users, phone_numbers)");
-  assert.deepEqual(sentAlerts, [], "an outage is not the not-configured alert");
-  setVoxEnv(VOX, VOX_SECRET);
-  voxSeen.length = 0;
+  // A number the old host lists (it would answer 200): created, not 409 tamaravox_number.
+  voxSet.add(e164(40));
   const rOk = await post(create(40));
-  assert.equal(rOk.status, 201, "not a tamaravox number (404) → 201");
-  assert.deepEqual(voxSeen.map((r) => [r.phone, r.secretOk]), [[e164(40), true]]);
-  console.log("ok: tamaravox check (500 / 401 / hang / down → 503, nothing written; 404 → 201)");
-
-  // ── 10. Not configured → skipped, one alert a day ─────────────────────
+  assert.equal(rOk.status, 201, `a number the old host lists → 201: ${rOk.text.slice(0, 120)}`);
+  assert.deepEqual((await rowsOf(OTHER)).map((r) => r.phone_number_id), [num(40)], "written on its number");
+  voxSet.delete(e164(40));
+  // The same number (now hosting OTHER's connector) through a DIFFERENT
+  // account: 404 number_not_found (the number lookup is scoped to the
+  // caller's own phone_numbers rows), nothing written.
+  as(PAID);
+  const crossBefore = await snapshot();
+  const cross = await post(create(40));
+  assert.deepEqual([cross.status, cross.body], [404, { error: "number_not_found" }], "another account's number already on a connector → 404 number_not_found");
+  assert.equal(await snapshot(), crossBefore, "the cross-account attempt wrote nothing");
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM connectors WHERE phone_number_id = ${num(40)} AND deleted_at IS NULL`), 1, "still ONE connector on that number");
+  // Every former outage (the old 503 vox_check_unavailable): created.
   as(ADMIN);
-  voxSet.add(e164(52)); // a vox number: proves the check is skipped, not answered
-  voxSeen.length = 0;
-  for (const [vars, label] of [[[null, VOX_SECRET], "TAMARAVOX_URL unset"], [[VOX, null], "TAMARAVOX_EXISTS_SECRET unset"]] as const) {
+  for (const [k, mode, vars, label] of [
+    [53, "500", [VOX, VOX_SECRET], "the old host answers 500"],
+    [54, "normal", [VOX, "mock-wrong-secret"], "a wrong secret (the old host's 401)"],
+    [55, "hang", [VOX, VOX_SECRET], "the old host hangs"],
+    [56, "normal", [DOWN, VOX_SECRET], "the old host down"],
+  ] as const) {
+    voxMode = mode;
     setVoxEnv(vars[0], vars[1]);
-    const k = label.startsWith("TAMARAVOX_URL") ? 51 : 52;
     const r = await post(create(k));
-    assert.equal(r.status, 201, `${label} → created (check skipped)`);
+    assert.equal(r.status, 201, `${label} → 201 (never 503): ${r.text.slice(0, 120)}`);
+    assert.equal(r.body.error, undefined);
   }
-  for (let i = 0; i < 50 && sentAlerts.length === 0; i++) await new Promise((r) => setTimeout(r, 20));
+  voxMode = "normal";
+  assert.equal((await rowsOf(ADMIN)).length, 4, "the four creates written");
+  assert.deepEqual(voxSeen, [], "vars SET: ZERO requests to the old tamaravox host");
+  assert.ok(!network.fetch.some((u) => u.includes("numbers/exists")), "no numbers/exists request anywhere");
+  console.log("ok: vars SET → no request to the old tamaravox host, never refused for it (no 409 / 503)");
+
+  // ── 10. Vars UNSET (prod today): created, no request, no alert ────────
+  voxSet.add(e164(52));
+  voxSeen.length = 0;
+  setVoxEnv(null, null);
+  for (const k of [51, 52]) {
+    const r = await post(create(k));
+    assert.equal(r.status, 201, `vars unset → created (${k})`);
+  }
   await new Promise((r) => setTimeout(r, 100));
-  assert.equal(voxSeen.length, 0, "not configured: tamaravox never asked");
-  assert.equal(sentAlerts.length, 1, "exactly ONE admin alert across two creates in a day");
-  assert.equal(sentAlerts[0].subject, "Tamaravox number check not configured");
-  const ledger = await one<{ v: string }>(sql`SELECT value AS v FROM app_settings WHERE value LIKE '%vox_check_not_configured%'`);
-  assert.ok(ledger, "the alert ledger holds vox_check_not_configured (24 h dedup)");
-  assert.equal((await rowsOf(ADMIN)).length, 2);
-  setVoxEnv(VOX, VOX_SECRET);
-  console.log("ok: not configured (skipped, created, one alert across two creates)");
+  assert.equal(voxSeen.length, 0, "vars unset: the old tamaravox host never asked");
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM app_settings WHERE value LIKE '%vox_check%'`), 0, "no vox_check_not_configured alert in the ledger");
+  assert.ok(!printed.some((l) => /vox_check|Tamaravox number check/i.test(l)), "no vox_check log / not-configured alert printed");
+  assert.equal((await rowsOf(ADMIN)).length, 6);
+  voxSet.delete(e164(52));
+  defaultVox();
+  console.log("ok: vars unset (prod today): created, no request, no not-configured alert");
 
   // ── 11. Ever had a row → the legacy agent never answers again ──────────
   const { resolveCallRouteSafely } = await import("../../lib/connectors/route-load");
@@ -739,7 +731,7 @@ async function main() {
   assert.deepEqual([dRow.phone_number_id, dRow.enabled, isSealed(dRow.secret!)], [null, true, true], "numberless, enabled as today, the secret sealed");
   assert.equal((d1.body.connector as Json).numberE164, null, "the view: no number");
   assert.deepEqual([(d1.body.connector as Json).state, (d1.body.connector as Json).setupIssue], ["setup_incomplete", "no_number"], "B7: setup_incomplete / no_number, never online");
-  assert.equal(voxSeen.length, 0, "no number → tamaravox never asked");
+  assert.equal(voxSeen.length, 0, "no number → the old tamaravox host never asked");
   const d2 = await post({ ...draftBody, name: "Draft bot 2", phoneNumberId: null });
   assert.deepEqual([d2.status, d2.body], [409, { error: "trial_limit" }], "the numberless 1st counts: a trial's 2nd create → 409 trial_limit");
   assert.equal(((await get()).body.limits as unknown as Json).used, 1, "the limits count the numberless connector");
@@ -801,7 +793,7 @@ async function main() {
   assert.equal(tryCreated.status, 201, `an active connect trial, admin via ?asUserId → 201: ${tryCreated.text.slice(0, 120)}`);
   assert.deepEqual((await eventsOf(TRY, "connector_created")).map((e) => e.source), ["admin"]);
 
-  // Refused without connect: 409, NOTHING written, no URL / DNS / tamaravox step.
+  // Refused without connect: 409, NOTHING written, no URL / DNS step.
   as(NOC);
   const nocBefore = await get();
   assert.deepEqual(
@@ -834,7 +826,7 @@ async function main() {
   assert.equal(await snapshot(), snapNoc, "refused: nothing written (connectors, events, agent_configs, users, phone_numbers)");
   assert.equal(network.dns.length - dnsBefore, 0, "refused: no DNS lookup");
   assert.equal(network.fetch.length - fetchBefore, 0, "refused: no outbound fetch");
-  assert.equal(voxSeen.length, 0, "refused: tamaravox never asked");
+  assert.equal(voxSeen.length, 0, "refused: the old tamaravox host never asked");
 
   // Behavioural (VP): an account WITHOUT connect can't end up with a numberless
   // row hiding its legacy card: after the POSTs, the page still shows the card.
@@ -984,6 +976,9 @@ async function main() {
 
   const allEvents = (await rows<{ t: string }>(sql`SELECT coalesce(string_agg(message || coalesce(metadata::text, ''), ' '), '') AS t FROM events`))[0].t;
   assert.ok(!allEvents.includes(VOX_SECRET) && !allEvents.includes("mock-vox-webhook-secret") && !allEvents.includes("numbers/exists"), "events carry no vox secret, body or URL");
+  assert.deepEqual(voxSeen, [], "the whole run: ZERO requests to the old tamaravox host");
+  assert.equal(await n(sql`SELECT count(*)::int AS n FROM app_settings WHERE value LIKE '%vox_check%'`), 0, "the whole run: no vox_check alert key in the ledger");
+  assert.ok(!printed.some((l) => /vox_check|Tamaravox number check/i.test(l)), "the whole run: no vox_check log / not-configured alert printed");
   fakeVox.close();
   assert.deepEqual(network.fetch, [], "no fetch left the process");
   assert.ok(network.dns.every((h) => h.endsWith(".example.com")), "DNS only for mock example.com names");

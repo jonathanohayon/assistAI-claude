@@ -510,7 +510,7 @@ async function main() {
     [409, { error: "trial_limit" }, { field: "form", reason: "trial_limit" }],
     [409, { error: "orders_closed" }, { field: "form", reason: "orders_closed" }],
     [404, { error: "connectors_write_off" }, { field: "form", reason: "write_off" }],
-    [503, { error: "vox_check_unavailable" }, { field: "form", reason: "unavailable" }],
+    [503, { error: "unavailable" }, { field: "form", reason: "unavailable" }],
     [500, { error: "boom" }, { field: "form", reason: "generic" }],
   ] as const) {
     const f = fakeServer({ create: () => ({ status, body }) });
