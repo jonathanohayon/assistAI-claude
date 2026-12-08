@@ -5,7 +5,8 @@
 //      an admin per-plan template is set; no number, no door trial for vox;
 //      leads (SITE10, SITES_LIVE=leads) = sales only + the sales trial row +
 //      the NEUTRAL seed; leads with SITES_LIVE unset: refused, nothing written;
-//   2. POST /api/onboarding/provision: a vox account gets 409 wrong_site, a
+//   2. POST /api/onboarding/provision: a vox account gets 404 (the site
+//      guard; the 409 wrong_site stays behind it), a
 //      leads account its short path (200, no number), both with ZERO Twilio /
 //      LiveKit calls (module doubles); a reception account still reaches the
 //      number search;
@@ -193,12 +194,15 @@ async function main() {
         headers: { "content-type": "application/json" },
       }),
     );
-    return { status: res.status, body: (await res.json()) as Record<string, unknown>, calls: [...g.__site6Twilio] };
+    const text = await res.text();
+    return { status: res.status, text, body: (text ? JSON.parse(text) : null) as Record<string, unknown>, calls: [...g.__site6Twilio] };
   };
   for (const u of [vox]) {
+    // The site guard (lib/api/site-guard.ts, provision = reception + leads)
+    // answers a vox account first: 404, empty (the 409 wrong_site stays behind it).
     const r = await provision(u.id);
-    assert.equal(r.status, 409);
-    assert.deepEqual(r.body, { error: "wrong_site" });
+    assert.equal(r.status, 404);
+    assert.equal(r.text, "");
     assert.deepEqual(r.calls, [], "ZERO Twilio / LiveKit calls");
     assert.equal(await count(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE user_id = ${u.id}`), 0);
   }

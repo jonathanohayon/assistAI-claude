@@ -64,6 +64,12 @@ export interface EmailTestDeps {
   senderConfigured(site: Site): boolean | Promise<boolean>;
   /** The scoped account's site (users.site). Absent = reception (today's check). */
   siteOf?(userId: string): Promise<Site>;
+  /**
+   * The site guard (lib/api/site-guard.ts) for the scoped account: a refusal
+   * to answer as is (404), or null. Called right after the scope is resolved,
+   * before anything else. Absent = no site check (today's behaviour).
+   */
+  siteRefusal?(userId: string): Promise<Response | null>;
 }
 
 const fail = (error: EmailTestError, status: number, scope?: RateScope, retryAfterSec?: number) =>
@@ -72,12 +78,14 @@ const fail = (error: EmailTestError, status: number, scope?: RateScope, retryAft
     headers: retryAfterSec ? { "Retry-After": String(retryAfterSec) } : undefined,
   });
 
-export async function handleEmailTest(req: NextRequest, deps: EmailTestDeps): Promise<NextResponse> {
+export async function handleEmailTest(req: NextRequest, deps: EmailTestDeps): Promise<Response> {
   const target = await deps.resolveTarget(req);
   if ("unauthorized" in target) return fail("unauthorized", 401);
   if ("unverified" in target) return unverifiedRefusal();
   if ("forbidden" in target) return fail("forbidden", 403);
   const userId = target.userId;
+  const siteRefusal = deps.siteRefusal ? await deps.siteRefusal(userId) : null;
+  if (siteRefusal) return siteRefusal;
   // A tenant never triggers an email from the supplier's default sender.
   // Checked before anything is counted: the attempt costs no quota.
   // Site-aware: a vox / leads account needs ITS site's sender.

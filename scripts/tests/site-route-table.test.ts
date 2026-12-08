@@ -5,22 +5,26 @@
 //    DELETE (function, const or `export { x as POST }`) must be in the table
 //    exactly once, and the table may not name a route or method that does not
 //    exist. A route file with `export *` fails (its methods can't be read).
-// 2. Every "refused" route (vox or leads) calls receptionOnlyRefusal in that
-//    handler, BEFORE the body is read and before any side effect the route
-//    has (db, rate limit, send, dial, crawl, render). The behaviour itself is
-//    driven against a real Postgres in scripts/tests/vox-reception-routes-db.test.ts.
+// 2. Every route with a "refused" site calls receptionOnlyRefusal /
+//    siteOnlyRefusal in that handler, with exactly reception + the sites the
+//    table does not refuse, BEFORE the body is read and before any side effect
+//    or other gate the route has (db, rate limit, send, dial, crawl, render,
+//    plan gate, Google token); a route that refuses no site never calls it.
+//    The behaviour is driven against a real Postgres in
+//    scripts/tests/vox-reception-routes-db.test.ts (the first five) and
+//    scripts/tests/site-routes-pending-db.test.ts (the rest).
 // 3. The pending lists are PINNED, per site: an entry may leave (moved to
 //    refused / allowed) but never join. A new pending route fails here.
-// 4. The pure decision (lib/api/site-guard.ts receptionOnlyRefused): admin
-//    sessions never refused; vox / leads targets refused; reception, missing
-//    and unknown sites read as reception.
+// 4. The pure decisions (lib/api/site-guard.ts receptionOnlyRefused,
+//    siteRouteRefused): admin sessions never refused; a target outside the
+//    route's sites refused; missing and unknown sites read as reception.
 // No network, no database. Run with:  npx tsx scripts/tests/site-route-table.test.ts
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { SITE_ROUTES, type SiteRoute } from "../../lib/api/site-route-table";
-import { receptionOnlyRefused } from "../../lib/api/site-guard";
+import { receptionOnlyRefused, siteRouteRefused } from "../../lib/api/site-guard";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const WRITE = ["POST", "PUT", "PATCH", "DELETE"] as const;
@@ -99,81 +103,91 @@ const EFFECTS = [
   "runClientAgentTest(",
   "tests.hit(",
   "logEvent(",
+  "request.json(",
+  "jsonBody(",
+  "outboundCampaignsGate(",
+  "getTenantGoogleClients(",
+  "requireTenantSheet(",
+  "syncTenantCalendarToSheet(",
+  "handleSendRecapEmailCode(",
+  "handleConfirmRecapEmailCode(",
+  "handleEmailTest(",
+  "saveOwnerRecapEmail(",
+  "createConnector(",
+  "patchConnector(",
+  "deleteConnector(",
+  "testConnector(",
+  "claimNumber(",
+  "onboardingProvisionFor(",
+  "setAgentBrain(",
+  "generateAgentToken(",
+  "generateApiKey(",
+  "revokeApiKey(",
+  "revokeAgentToken(",
 ];
 const refused = SITE_ROUTES.filter((r) => r.vox === "refused" || r.leads === "refused");
-assert.equal(refused.length, 5);
+// Routes whose handler resolves its own scope: the guard is a dep, called
+// right after the scope (the text that marks the scope's end in the handler).
+const DELEGATED: Record<string, { file: string; after: string }> = {
+  "/api/dashboard/notifications/email-test POST": { file: "lib/email-test/handler.ts", after: 'if ("forbidden" in target) return fail("forbidden", 403);' },
+  "/api/dashboard/notifications/email/code POST": { file: "lib/recap-email-code/handler.ts", after: 'if ("forbidden" in t) return { response: fail("forbidden", 403) };' },
+  "/api/dashboard/notifications/email/confirm POST": { file: "lib/recap-email-code/handler.ts", after: 'if ("forbidden" in t) return { response: fail("forbidden", 403) };' },
+};
+// The sites a guarded route must stay open to: reception, plus every site the table does not refuse.
+const openSites = (r: SiteRoute) => ["reception", ...(["leads", "vox"] as const).filter((s) => r[s] !== "refused")].sort();
+function guardCall(body: string): { at: number; sites: string[] } | null {
+  const rec = body.indexOf("receptionOnlyRefusal(");
+  if (rec >= 0) return { at: rec, sites: ["reception"] };
+  const m = /siteOnlyRefusal\([^,]+,\s*\[([^\]]*)\]\)/.exec(body);
+  if (!m) return null;
+  const sites = [...m[1].matchAll(/"([a-z]+)"/g)].map((x) => x[1]).sort();
+  return { at: m.index, sites };
+}
 for (const r of refused) {
-  // The guard covers every non-reception site: a route refused for one is refused for both.
-  assert.equal(r.vox, "refused", `${key(r)}: refused for leads but not vox`);
-  assert.equal(r.leads, "refused", `${key(r)}: refused for vox but not leads`);
   const file = found.get(key(r))!;
   const body = handlerBody(readFileSync(join(ROOT, file), "utf8"), r.method);
-  const at = body.indexOf("receptionOnlyRefusal(");
-  assert.ok(at > 0, `${key(r)}: must call receptionOnlyRefusal (lib/api/site-guard.ts)`);
-  assert.match(body.slice(at, at + 200), /if \(siteRefusal\) return siteRefusal;/, `${key(r)}: must return the refusal`);
+  const g = guardCall(body);
+  assert.ok(g && g.at > 0, `${key(r)}: must call receptionOnlyRefusal / siteOnlyRefusal (lib/api/site-guard.ts)`);
+  assert.deepEqual(g.sites, openSites(r), `${key(r)}: the guard's sites must be reception + the sites the table does not refuse`);
+  // Delegated form: the route hands the guard to a handler that resolves its
+  // own scope (lib/email-test, lib/recap-email-code); the handler must call
+  // it right after its scope, before anything else (checked below).
+  if (/siteRefusal: \(userId\) => siteOnlyRefusal\(userId, /.test(body)) {
+    const handler = DELEGATED[key(r)];
+    assert.ok(handler, `${key(r)}: delegates the site guard to an unknown handler`);
+    const src = readFileSync(join(ROOT, handler.file), "utf8");
+    const at = src.indexOf(handler.after);
+    assert.ok(at > 0, `${handler.file}: scope resolution not found`);
+    const rest = src.slice(at);
+    const call = rest.indexOf("deps.siteRefusal(");
+    assert.ok(call > 0, `${handler.file}: must call deps.siteRefusal`);
+    assert.match(rest.slice(call, call + 200), /if \(siteRefusal\) return/, `${handler.file}: must return the refusal`);
+    for (const e of ["deps.siteOf(", "deps.senderConfigured(", "deps.claim(", "deps.loadContact(", "deps.send(", "req.json("]) {
+      const i = rest.indexOf(e);
+      assert.ok(i < 0 || i > call, `${handler.file}: "${e}" runs before deps.siteRefusal`);
+    }
+    continue;
+  }
+  assert.match(body.slice(g.at, g.at + 300), /if \(siteRefusal\) return siteRefusal;/, `${key(r)}: must return the refusal`);
   for (const e of EFFECTS) {
     const i = body.indexOf(e);
-    assert.ok(i < 0 || i > at, `${key(r)}: "${e.trim()}" runs before receptionOnlyRefusal`);
+    assert.ok(i < 0 || i > g.at, `${key(r)}: "${e.trim()}" runs before the site guard`);
   }
 }
+// A route no site refuses never calls the guard (an "allowed" / "pending" site is never 404'd by it).
+for (const r of SITE_ROUTES.filter((x) => x.vox !== "refused" && x.leads !== "refused")) {
+  const body = handlerBody(readFileSync(join(ROOT, found.get(key(r))!), "utf8"), r.method);
+  assert.equal(guardCall(body), null, `${key(r)}: calls the site guard but the table refuses no site`);
+}
+// The check itself: a guard naming the wrong sites is caught.
+assert.deepEqual(guardCall('siteOnlyRefusal(r.userId, ["reception", "vox"])')!.sites, ["reception", "vox"]);
+assert.notDeepEqual(guardCall('siteOnlyRefusal(r.userId, ["reception", "vox"])')!.sites, openSites({ path: "x", method: "POST", vox: "refused", leads: "allowed" }));
 
 // ── 3. Pending may only shrink ───────────────────────────────────────────
-// PINNED on 2026-12-07. Remove a line when its route leaves "pending"; never add one.
-const PINNED_PENDING_VOX = [
-  "/api/dashboard/calendar DELETE",
-  "/api/dashboard/calendar PUT",
-  "/api/dashboard/campaigns POST",
-  "/api/dashboard/campaigns/[id] DELETE",
-  "/api/dashboard/campaigns/[id] PATCH",
-  "/api/dashboard/campaigns/[id]/contacts POST",
-  "/api/dashboard/campaigns/[id]/import POST",
-  "/api/dashboard/campaigns/[id]/status POST",
-  "/api/dashboard/campaigns/[id]/test-call POST",
-  "/api/dashboard/campaigns/learn POST",
-  "/api/dashboard/company-sheet PUT",
-  "/api/dashboard/contacts DELETE",
-  "/api/dashboard/contacts PUT",
-  "/api/dashboard/forwarding-test DELETE",
-  "/api/dashboard/forwarding-test POST",
-  "/api/dashboard/orders POST",
-  "/api/dashboard/outbound-agents POST",
-  "/api/dashboard/outbound-agents/[id] DELETE",
-  "/api/dashboard/outbound-agents/[id] PATCH",
-  "/api/dashboard/sheets POST",
-  "/api/dashboard/sync-now POST",
-  "/api/dashboard/tile-toggles POST",
-  "/api/dashboard/tools PUT",
-  "/api/onboarding/provision POST",
-];
-const PINNED_PENDING_LEADS = [
-  "/api/dashboard/account PUT",
-  "/api/dashboard/agent-brain PUT",
-  "/api/dashboard/agent-url DELETE",
-  "/api/dashboard/agent-url POST",
-  "/api/dashboard/api-key DELETE",
-  "/api/dashboard/api-key POST",
-  "/api/dashboard/calendar DELETE",
-  "/api/dashboard/calendar PUT",
-  "/api/dashboard/company-sheet PUT",
-  "/api/dashboard/connectors POST",
-  "/api/dashboard/connectors/[id] DELETE",
-  "/api/dashboard/connectors/[id] PATCH",
-  "/api/dashboard/connectors/[id]/test POST",
-  "/api/dashboard/connectors/numbers/claim POST",
-  "/api/dashboard/contacts DELETE",
-  "/api/dashboard/contacts PUT",
-  "/api/dashboard/forwarding-test DELETE",
-  "/api/dashboard/forwarding-test POST",
-  "/api/dashboard/notifications/email PUT",
-  "/api/dashboard/notifications/email-test POST",
-  "/api/dashboard/notifications/email/code POST",
-  "/api/dashboard/notifications/email/confirm POST",
-  "/api/dashboard/orders POST",
-  "/api/dashboard/sheets POST",
-  "/api/dashboard/sync-now POST",
-  "/api/dashboard/tile-toggles POST",
-  "/api/dashboard/tools PUT",
-];
+// PINNED on 2026-12-07 (#585: vox 24, leads 27), shrunk on 2026-12-08 to what
+// remains (none: the VP decided leads agent-url, refused). Remove a line when its route leaves "pending"; never add one.
+const PINNED_PENDING_VOX: string[] = [];
+const PINNED_PENDING_LEADS: string[] = [];
 const pendingOf = (site: "vox" | "leads") => SITE_ROUTES.filter((r) => r[site] === "pending").map(key).sort();
 const grew = (site: "vox" | "leads", pinned: string[]) => pendingOf(site).filter((k) => !pinned.includes(k));
 assert.deepEqual(grew("vox", PINNED_PENDING_VOX), [], "vox pending list grew: pending may only shrink");
@@ -191,6 +205,15 @@ for (const site of ["reception", null, undefined, "", "mars"]) {
   assert.equal(receptionOnlyRefused({ sessionRole: "admin", targetSite: site }), false);
 }
 assert.equal(receptionOnlyRefused({ sessionRole: null, targetSite: "vox" }), true);
+// A route open to reception + leads: vox refused, leads and reception served, admins never refused.
+const RL = ["reception", "leads"] as const;
+assert.equal(siteRouteRefused({ sessionRole: "user", targetSite: "vox", allowedSites: RL }), true);
+assert.equal(siteRouteRefused({ sessionRole: "user", targetSite: "leads", allowedSites: RL }), false);
+assert.equal(siteRouteRefused({ sessionRole: "user", targetSite: null, allowedSites: RL }), false);
+assert.equal(siteRouteRefused({ sessionRole: "admin", targetSite: "vox", allowedSites: RL }), false);
+// Reception + vox: leads refused.
+assert.equal(siteRouteRefused({ sessionRole: "user", targetSite: "leads", allowedSites: ["reception", "vox"] }), true);
+assert.equal(siteRouteRefused({ sessionRole: "user", targetSite: "vox", allowedSites: ["reception", "vox"] }), false);
 
 console.log(
   `site-route-table: ${found.size} write handlers classified; refused ${refused.length}; pending vox ${pendingOf("vox").length}, leads ${pendingOf("leads").length}`,

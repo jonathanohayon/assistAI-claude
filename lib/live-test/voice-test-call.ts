@@ -38,3 +38,26 @@ export async function voiceTestVoiceSafely(args: {
     return null;
   }
 }
+
+export type VoiceTestResolution = (args: Parameters<typeof voiceTestVoiceSafely>[0]) => Promise<AppliedTestProfile | null>;
+
+/**
+ * The session config's entry (lib/agent/session-config/inbound.ts): the
+ * microphone test's voice for this session, FAIL-OPEN.
+ *   - no marker (every non-test call) → null, and `resolve` is NEVER called:
+ *     the config is today's, byte for byte;
+ *   - a marker → `resolve` (unset = voiceTestVoiceSafely); a throw or a
+ *     rejection → null: the SAVED voice is served, never a failed config.
+ */
+export async function inboundTestVoice(
+  marker: VoiceTestMarker | null,
+  args: Omit<Parameters<typeof voiceTestVoiceSafely>[0], "marker" | "deps">,
+  resolve: VoiceTestResolution = voiceTestVoiceSafely,
+): Promise<AppliedTestProfile | null> {
+  if (!marker) return null;
+  try {
+    return await resolve({ ...args, marker });
+  } catch {
+    return null;
+  }
+}

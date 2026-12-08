@@ -15,7 +15,8 @@
 //        signed out → 401; unverified PATCH → 403 email_unverified;
 //        only that column moves (md5 of the row minus time_zone), and another
 //        account's row is byte-identical;
-//   3. the fourth case: a vox tenant's account save (PUT /api/dashboard/account)
+//   3. the fourth case: a vox tenant's account save (PUT /api/dashboard/account,
+//      now refused for vox by the site guard: 404)
 //      omitting timeZone, or even carrying one, keeps the stored zone.
 // The session (@/auth) is a module double. Plain `npm test` skips it. Run it
 // with:  bash scripts/display-timezone-db.sh
@@ -245,11 +246,16 @@ async function main() {
     assert.ok(res, "the account route answered");
     return res;
   };
-  assert.equal((await put({ developerMode: true })).status, 200);
-  assert.equal(await tzOf(VOX), "America/New_York");
-  assert.equal((await put({ developerMode: false, timeZone: "Asia/Tokyo" })).status, 200);
-  assert.equal(await tzOf(VOX), "America/New_York");
-  ok("vox tenant account save (PUT /api/dashboard/account) omitting timeZone, or carrying one, keeps the stored zone");
+  // Account PUT is not a vox route (lib/api/site-route-table.ts, VP
+  // 2026-12-08): the site guard answers a vox tenant 404 before anything is
+  // read or written, so the stored zone cannot move through it.
+  for (const body of [{ developerMode: true }, { developerMode: false, timeZone: "Asia/Tokyo" }]) {
+    const res = await put(body);
+    assert.equal(res.status, 404);
+    assert.equal(await res.text(), "");
+    assert.equal(await tzOf(VOX), "America/New_York");
+  }
+  ok("vox tenant account save (PUT /api/dashboard/account) → 404 (site guard), the stored zone kept");
 
   await db.execute(sql`DELETE FROM users WHERE id IN (${V1}, ${V2}, ${V3}, ${id(0xf44)}, ${id(0xf45)}, ${VOX}, ${VOX_OTHER}, ${REC}, ${LEADS}, ${VOX_UNVERIFIED})`);
   console.log(`\n${n} display time zone DB checks passed`);

@@ -6,6 +6,7 @@ import { AgentBrainAddressRequiredError, getAgentBrain, setAgentBrain } from "@/
 import { sealedSecretRefusal } from "@/lib/crypto/secret-box";
 import { agentBrainSaveDecision, brainView, enabledToSave, urlToSave } from "@/lib/agent-brain-guard";
 import { logEvent } from "@/lib/logger";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 /**
  * Réglage par tenant : la persona Tamara répond, ou l'agent externe du tenant.
@@ -42,6 +43,9 @@ export async function PUT(request: Request) {
   // Verified e-mail before any write (lib/api/verified-gate.ts).
   const unverified = await verifiedWriteGate();
   if (unverified) return unverified;
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(session.user.id);
+  if (siteRefusal) return siteRefusal;
 
   let body: { enabled?: unknown; url?: unknown; secret?: unknown };
   try {

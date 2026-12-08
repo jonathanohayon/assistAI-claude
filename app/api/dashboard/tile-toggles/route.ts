@@ -5,6 +5,7 @@ import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { getTileToggles } from "@/lib/tile-toggles";
 import { setTileTogglesSyncingTools } from "@/lib/tools/legacy-sync";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
     return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
 
   const parsed = await parseJsonBody<{
     calendar?: boolean;

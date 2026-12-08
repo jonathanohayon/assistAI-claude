@@ -14,6 +14,7 @@ import { logEvent } from "@/lib/logger";
 import { withoutToolsStore } from "@/lib/tools/store";
 import { withoutMissionStore } from "@/lib/mission/store";
 import { normalizeAgentFields } from "@/lib/outbound-agents/validate";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 // GET — liste des agents sortants du tenant + nb de campagnes qui les utilisent.
 export async function GET(req: NextRequest) {
@@ -64,6 +65,9 @@ export async function POST(req: NextRequest) {
     return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(r.userId, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
   if (planGate) return planGate;

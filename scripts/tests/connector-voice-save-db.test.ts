@@ -45,10 +45,31 @@
 //      ONE speed form; (b) OpenAI with warmth OPENED: the first warmth edit
 //      writes both tone stops, no presetTone; (c) Gemini / Grok, warmth
 //      opened: a warmth edit keeps presetSpeed, the call keeps the preset's
-//      speed words.
+//      speed words;
+//  15. the SERVED engine: a Hebrew agent pinned to Grok (served on OpenAI by
+//      the language fallback): the view's engine, the picker's list and the
+//      save agree (offered ⇔ accepted over the catalogue); an OpenAI pick is
+//      spoken, a Grok-only voice → 400 invalid_profile, nothing written;
+//  16. the controls of the SERVED engine: that agent, nothing opened, shows
+//      OpenAI's speed; a tenant's speed save → 200, the call carries it;
+//  17. anti-loop: { language fr, a voice of the CURRENT engine, the current
+//      tag } → 409 engine_changed + fresh view, nothing written; { fr, a voice
+//      of byLanguage.fr, byLanguage.fr.engineTag } → 200, spoken on Grok;
+//  18. a default Grok account: fr / en / he offered (he served on OpenAI);
+//      byLanguage.he = OpenAI's voices + speed; equivalentOf = the voice the
+//      call speaks after voiceAfterEngineSwitch (null = none live); he +
+//      equivalentOf[stored] → 200, the call on OpenAI in Hebrew speaks it;
+//      back to fr with a Grok voice in one save → spoken on Grok;
+//  19. byLanguage[l] = the view (tag, controls, voices, the picker) after saving l;
+//  20. a default OpenAI account: display.languages as on main; no supplier word;
+//  21. the MICROPHONE test of a draft language before saving (buildInboundConfig
+//      with the marker): a Grok account + draft he + equivalentOf[stored] →
+//      OpenAI, that voice, the Hebrew start sentence; a Hebrew agent + draft fr +
+//      a Grok voice → Grok, that voice, the French sentence; nothing written.
 // Provoked DB states (all in the throwaway database): rows inserted / updated
 // / soft-deleted directly; the style switch flipped open and closed; the
-// account voice changed through the admin route.
+// account voice changed through the admin route; §15–21: voices stored by SQL,
+// the save limiter's ledger row cleared between saves.
 // Plain `npm test` skips it. Run it with:  bash scripts/connector-voice-save-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.com, +1555).
 
@@ -636,6 +657,267 @@ async function main() {
     }
     assert.deepEqual(await getStyleOpened(), {}, "everything closed again");
     console.log("ok: 14c. Gemini / Grok, warmth opened: presetSpeed kept, the call keeps the preset's speed words");
+  }
+
+  // ── 15. The served engine: a Hebrew agent pinned to Grok ───────────────
+  // Grok does not speak Hebrew: the call is SERVED on OpenAI (the ENGINE ×
+  // LANGUAGE fallback). The screen (the view's engine, its tag, the picker's
+  // list) is built for OpenAI; the save checks the voice against that same
+  // engine (as the connector PATCH, #596), never against the stored pin.
+  {
+    const { parseVoiceV2, applyTenantVoiceEdit, DEFAULT_VOICE_V2 } = await import("tamara-voice");
+    const { connectorVoiceChoice } = await import("../../lib/connectors/voice-choice");
+    const { catalogueIdFor, catalogueVoice, VOICE_CATALOGUE, voiceSpeakableLive } = await import("../../lib/voice/catalogue");
+    const H = id(0xa9);
+    const KH = id(0x4001);
+    await user(H, "vox", "xai");
+    const phoneH = await connector(KH, H);
+    const base = applyTenantVoiceEdit(DEFAULT_VOICE_V2, {});
+    assert.ok(base.ok);
+    const pinned = parseVoiceV2({ ...base.value, engine: "xai", language: { preferred: "he" } });
+    assert.ok(pinned.ok, pinned.ok ? "" : pinned.error);
+    // PROVOKED DB STATE: a Hebrew agent pinned to Grok (the save refuses such a pin
+    // since #491: one stored before it), reset before every case below.
+    const reset = () => db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(pinned.value)}::jsonb WHERE id = ${KH}`);
+    // PROVOKED: the save limiter's ledger cleared before every save (81 saves on one account).
+    const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
+    await reset();
+    const fv = await fullView(H, KH);
+    assert.equal(fv.engine, "openai", "the view's engine = the served one (the fallback), not the pin");
+    assert.equal(workerSpeaks(await payload(phoneH)).engine, "openai", "the call is served on OpenAI");
+    const choice = (await connectorVoiceChoice(H, KH, false))!;
+    const offered = new Set(choice.options.map((o) => o.id));
+    assert.ok(offered.size === 10 && [...offered].every((o) => catalogueVoice(o)!.engine === "openai"), "the screen offers the OpenAI voices");
+    let ok15 = 0;
+    let no15 = 0;
+    for (const voiceId of [...VOICE_CATALOGUE.map((v) => v.id), "marin", "eve", "Puck", "voice-999"]) {
+      await reset();
+      await unlimit();
+      assert.equal(voiceSpeakableLive(voiceId, "openai"), offered.has(voiceId), `${voiceId}: ONE predicate = the picker's list`);
+      before = await snapshot();
+      const r = await patchAs(H, KH, await fromScreen(H, KH, { voiceId }));
+      if (offered.has(voiceId)) {
+        assert.equal(r.status, 200, `fallback ${voiceId}: offered → accepted`);
+        ok15++;
+      } else {
+        await nothing(`fallback ${voiceId}: not offered`, r, 400, "invalid_profile", before);
+        no15++;
+      }
+    }
+    assert.deepEqual([ok15, no15], [10, VOICE_CATALOGUE.length + 4 - 10]);
+    // By name: an OpenAI voice is accepted and the call speaks it; a Grok-only voice is refused.
+    await reset();
+    await unlimit();
+    assert.equal((await patchAs(H, KH, await fromScreen(H, KH, { voiceId: catalogueIdFor("openai", "cedar")! }))).status, 200, "an OpenAI voice: accepted");
+    assert.equal((await stored(KH))!.engine, "xai", "the pin itself is kept (the save never changes the engine)");
+    const spoken = workerSpeaks(await payload(phoneH));
+    assert.deepEqual([spoken.engine, spoken.voice], ["openai", "cedar"], "the call (on OpenAI) speaks the pick");
+    await reset();
+    await unlimit();
+    before = await snapshot();
+    await nothing("a Grok-only voice", await patchAs(H, KH, await fromScreen(H, KH, { voiceId: catalogueIdFor("xai", "eve")! })), 400, "invalid_profile", before);
+    await unlimit();
+    console.log(`ok: 15. a Hebrew agent pinned to Grok (served on OpenAI): the view's engine, the picker's list and the save agree: ${ok15} offered → 200, ${no15} → 400 nothing written; an OpenAI pick is spoken`);
+  }
+
+  // ── 16–20. byLanguage: every servable language, the POST-edit engine ────
+  {
+    const { parseVoiceV2, applyTenantVoiceEdit, DEFAULT_VOICE_V2 } = await import("tamara-voice");
+    const { SPEED_STOP_FACTOR } = await import("tamara-voice/engine");
+    const { hits } = await import("../tenant-bundle-match.mjs");
+    const { connectorVoiceChoice } = await import("../../lib/connectors/voice-choice");
+    const { catalogueIdFor, catalogueVoice, equivalentVoice } = await import("../../lib/voice/catalogue");
+    const { effectiveEngineVoiceName, voiceAfterEngineSwitch } = await import("../../lib/voice/choice");
+    const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
+    type Entry = { engineTag: string; voices: Array<{ id: string; number: number; gender: string; recommended: boolean }>; controls: Array<{ key: string }>; equivalentOf: Record<string, string | null> };
+    type LView = View & { byLanguage: Record<string, Entry>; display: View["display"] & { languages: Array<{ code: string; isDefault: boolean }> } };
+    const lview = async (uid: string, cid: string) => (await view(uid, cid)) as LView;
+    const scanFrom = served.length;
+    const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
+    const engineOf = (voiceId: string) => catalogueVoice(voiceId)!.engine;
+    const base = applyTenantVoiceEdit(DEFAULT_VOICE_V2, {});
+    assert.ok(base.ok);
+    const pinnedHe = parseVoiceV2({ ...base.value, engine: "xai", language: { preferred: "he" } });
+    assert.ok(pinnedHe.ok);
+
+    // 16. Gap 1: a Hebrew agent pinned to Grok (served on OpenAI), nothing
+    // opened: the screen shows OpenAI's controls (speed), and the save takes them.
+    const H2 = id(0xaa);
+    const KH2 = id(0x4002);
+    await user(H2, "vox", "xai");
+    const phoneH2 = await connector(KH2, H2);
+    // PROVOKED DB STATE: the pin #491 now refuses, stored before it.
+    await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(pinnedHe.value)}::jsonb WHERE id = ${KH2}`);
+    await unlimit();
+    const h0 = await lview(H2, KH2);
+    assert.deepEqual(h0.display.controls.map((c) => c.key), ["speed"], "the screen shows OpenAI's controls (the served engine)");
+    let r = await patchAs(H2, KH2, await fromScreen(H2, KH2, { style: { speed: 4 } }));
+    assert.equal(r.status, 200, "a tenant's speed edit on the served engine: accepted");
+    assert.equal((await stored(KH2))!.style!.speed, 4);
+    const callH = await payload(phoneH2);
+    assert.equal(workerSpeaks(callH).engine, "openai");
+    assert.equal((callH as unknown as { speed: number }).speed, SPEED_STOP_FACTOR[4], "the call carries the new speed");
+    console.log("ok: 16. pinned Grok + he (served on OpenAI): speed shown and saved; the call carries it");
+
+    // 17. VP's anti-loop: the same agent, French is served on Grok.
+    await unlimit();
+    const h1 = await lview(H2, KH2);
+    assert.equal(h1.byLanguage.he.engineTag, h1.engineTag, "the current language → today's tag");
+    assert.notEqual(h1.byLanguage.fr.engineTag, h1.engineTag, "French is served on another engine");
+    const currentVoice = h1.byLanguage.he.voices.find((v) => v.recommended)!.id;
+    assert.equal(engineOf(currentVoice), "openai");
+    let before = await snapshot();
+    const loop = await patchAs(H2, KH2, { profile: { language: { preferred: "fr" }, voiceId: currentVoice }, engineTag: h1.engineTag, ifMatch: h1.ifMatch });
+    assert.equal(loop.status, 409, "fr + a voice of the CURRENT engine + the current tag");
+    const loopBody = (await loop.json()) as { error: string; view: unknown };
+    assert.equal(loopBody.error, "engine_changed");
+    assert.deepEqual(loopBody.view, await view(H2, KH2), "with the fresh view");
+    assert.equal(await snapshot(), before, "NOTHING written");
+    const frVoice = h1.byLanguage.fr.voices.find((v) => v.recommended && v.gender === "m")!.id;
+    assert.equal(engineOf(frVoice), "xai");
+    r = await patchAs(H2, KH2, { profile: { language: { preferred: "fr" }, voiceId: frVoice }, engineTag: h1.byLanguage.fr.engineTag, ifMatch: h1.ifMatch });
+    assert.equal(r.status, 200, "fr + a voice of byLanguage.fr + its tag: saved in one go");
+    assert.equal((await stored(KH2))!.language && ((await stored(KH2))!.language as { preferred: string }).preferred, "fr");
+    const callFr = workerSpeaks(await payload(phoneH2));
+    assert.deepEqual([callFr.engine, callFr.voice], ["xai", catalogueVoice(frVoice)!.name], "the call speaks it on French's engine");
+    // A voice of the OTHER language's engine, with the right tag: still refused (the post-edit engine's list).
+    await unlimit();
+    const h2 = await lview(H2, KH2);
+    before = await snapshot();
+    await nothing("he + a Grok voice + he's tag", await patchAs(H2, KH2, { profile: { language: { preferred: "he" }, voiceId: frVoice }, engineTag: h2.byLanguage.he.engineTag, ifMatch: h2.ifMatch }), 400, "invalid_profile", before);
+    console.log("ok: 17. anti-loop: fr + the current engine's voice → 409 nothing written; fr + byLanguage.fr's voice and tag → 200, spoken on Grok");
+
+    // 18. A default GROK account: fr, en AND he (he served on OpenAI).
+    const G = id(0xab);
+    const KG = id(0x4003);
+    await user(G, "vox", "xai");
+    const phoneG = await connector(KG, G);
+    await unlimit();
+    const g0 = await lview(G, KG);
+    assert.deepEqual(g0.display.languages.map((l) => l.code), ["fr", "en", "he"], "every servable call-start language");
+    assert.deepEqual(Object.keys(g0.byLanguage), ["fr", "en", "he"]);
+    assert.ok(g0.byLanguage.fr.voices.length === 28 && g0.byLanguage.fr.voices.every((v) => engineOf(v.id) === "xai"), "fr: the Grok voices");
+    assert.ok(g0.byLanguage.he.voices.length === 10 && g0.byLanguage.he.voices.every((v) => engineOf(v.id) === "openai"), "he: the OpenAI voices");
+    assert.deepEqual(g0.byLanguage.fr.controls.map((c) => c.key), [], "fr: Grok's controls (none for a tenant)");
+    assert.deepEqual(g0.byLanguage.he.controls.map((c) => c.key), ["speed"], "he: OpenAI's controls (speed appears)");
+    assert.equal(g0.byLanguage.fr.engineTag, g0.engineTag);
+    // equivalentOf: the call path's own mapping, null exactly when no live equivalent.
+    const keys = Object.keys(g0.byLanguage.fr.equivalentOf);
+    for (const l of ["fr", "en", "he"] as const) {
+      const entry = g0.byLanguage[l];
+      const target = engineOf(entry.voices[0].id);
+      const live = new Set(entry.voices.map((v) => v.id));
+      assert.deepEqual(Object.keys(entry.equivalentOf), keys, `${l}: the same keys in every language`);
+      for (const k of keys) {
+        const src = catalogueVoice(k)!;
+        // The voice the CALL speaks after moving `k` from its engine to `target` (voiceAfterEngineSwitch).
+        const chosen = { ...DEFAULT_VOICE, voiceId: equivalentVoice(k, "openai")!.name, advanced: { ...DEFAULT_VOICE.advanced, voiceOverrides: src.engine === "openai" ? {} : { [src.engine]: src.name } } };
+        const moved = voiceAfterEngineSwitch(chosen, src.engine, target);
+        const spokenId = catalogueIdFor(target, effectiveEngineVoiceName(moved, target));
+        assert.equal(entry.equivalentOf[k], spokenId && live.has(spokenId) ? spokenId : null, `${l} ${k}: = the call's voice after the switch (null = none live)`);
+        if (src.engine === target) assert.equal(entry.equivalentOf[k], k, `${l} ${k}: offered there → itself`);
+      }
+    }
+    for (const v of g0.byLanguage.fr.voices) assert.equal(engineOf(g0.byLanguage.he.equivalentOf[v.id]!), "openai", `he maps Grok ${v.id} to OpenAI`);
+    for (const v of g0.byLanguage.he.voices) {
+      const back = g0.byLanguage.fr.equivalentOf[v.id];
+      assert.ok(back && engineOf(back) === "xai", `fr maps OpenAI ${v.id} back to Grok`);
+    }
+    // The stored voice's id (the picker's current) is a key.
+    const current = (await connectorVoiceChoice(G, KG, false))!.current!;
+    assert.ok(current in g0.byLanguage.he.equivalentOf, "the stored voice's id is a key");
+    // he + the stored voice's equivalent + he's tag → 200, the call (OpenAI, Hebrew) speaks it.
+    const heVoice = g0.byLanguage.he.equivalentOf[current]!;
+    r = await patchAs(G, KG, { profile: { language: { preferred: "he" }, voiceId: heVoice }, engineTag: g0.byLanguage.he.engineTag, ifMatch: g0.ifMatch });
+    assert.equal(r.status, 200, "he + equivalentOf[stored] + he's tag: saved");
+    let call = await payload(phoneG);
+    assert.deepEqual([workerSpeaks(call).engine, workerSpeaks(call).voice], ["openai", catalogueVoice(heVoice)!.name], "the call on OpenAI speaks it");
+    assert.equal(call.primaryLanguage, "he");
+    assert.ok(/Start the call in Hebrew/.test(call.voiceProfile.speakingStyle), "the Hebrew start sentence");
+    // Back to fr with a Grok voice, in ONE save.
+    await unlimit();
+    const g1 = await lview(G, KG);
+    const grok = g1.byLanguage.fr.voices.find((v) => v.recommended && v.gender === "f")!.id;
+    r = await patchAs(G, KG, { profile: { language: { preferred: "fr" }, voiceId: grok }, engineTag: g1.byLanguage.fr.engineTag, ifMatch: g1.ifMatch });
+    assert.equal(r.status, 200, "back to fr + a Grok voice: one save");
+    call = await payload(phoneG);
+    assert.deepEqual([workerSpeaks(call).engine, workerSpeaks(call).voice], ["xai", catalogueVoice(grok)!.name], "the call on Grok speaks it");
+    console.log("ok: 18. default Grok account: fr / en / he; he → OpenAI voices + speed; equivalentOf = the call's switch; he and back to fr in one save each, spoken");
+
+    // 19. Consistency: byLanguage[l] = what the view shows after saving l.
+    for (const l of ["en", "he", "fr"] as const) {
+      await unlimit();
+      const b4 = await lview(G, KG);
+      r = await patchAs(G, KG, { profile: { language: { preferred: l } }, engineTag: b4.byLanguage[l].engineTag, ifMatch: b4.ifMatch });
+      assert.equal(r.status, 200, `save ${l}`);
+      const after = await lview(G, KG);
+      assert.equal(after.engineTag, b4.byLanguage[l].engineTag, `${l}: the tag shown = the tag after`);
+      assert.deepEqual(after.display.controls, b4.byLanguage[l].controls, `${l}: the controls shown = the controls after`);
+      assert.deepEqual(after.byLanguage[l].voices, b4.byLanguage[l].voices, `${l}: the voices shown = the voices after`);
+      assert.deepEqual((await connectorVoiceChoice(G, KG, false))!.options.map((o) => o.id), b4.byLanguage[l].voices.map((v) => v.id), `${l}: = the picker's list after`);
+    }
+    console.log("ok: 19. byLanguage[l] = the view (tag, controls, voices, the picker) after saving l");
+
+    // 20. A default OpenAI account: the language list exactly as before (#598 changes nothing there).
+    const O = id(0xac);
+    const KO = id(0x4004);
+    await user(O, "vox", "openai");
+    await connector(KO, O);
+    const o0 = await lview(O, KO);
+    assert.deepEqual(o0.display.languages, [{ code: "fr", isDefault: true }, { code: "en", isDefault: false }, { code: "he", isDefault: false }], "OpenAI: main's list, byte for byte");
+    for (const l of ["fr", "en", "he"]) assert.equal(o0.byLanguage[l].engineTag, o0.engineTag, `${l}: OpenAI's tag`);
+    // No supplier word in anything the browser received here.
+    const bodies = served.slice(scanFrom);
+    assert.ok(bodies.length > 10);
+    for (const t of bodies) assert.deepEqual([...hits(t).entries()], [], `no engine / model / supplier word in: ${t.slice(0, 300)}`);
+    await unlimit();
+    console.log(`ok: 20. OpenAI's language list unchanged; ${bodies.length} browser bodies, no supplier word`);
+
+    // 21. The MICROPHONE test of a draft language, BEFORE saving: the session
+    // config (the real buildInboundConfig, a web session carrying the marker)
+    // runs on the engine the save would serve (engineForEdit), in that language.
+    const { VOICE_TEST_PARAM } = await import("../../lib/live-test/voice-test-profile");
+    const b64 = (o: unknown) => Buffer.from(JSON.stringify(o), "utf8").toString("base64url");
+    const mic = async (uid: string, marker: unknown) => {
+      const res = await buildInboundConfig(new URLSearchParams({ userId: uid, [VOICE_TEST_PARAM]: b64(marker) }), fx);
+      assert.equal(res.status, 200);
+      return (await res.json()) as WorkerPayload & { primaryLanguage: string; voiceProfile: { speakingStyle: string }; voiceTestVoice?: { language?: { preferred?: string } } };
+    };
+    // (b) A default Grok account (fr): draft « he » + the pre-selected OpenAI voice.
+    const G2 = id(0xaf); // 0xad is ADMIN
+    const KG2 = id(0x4005);
+    await user(G2, "vox", "xai");
+    await connector(KG2, G2);
+    const gv = await lview(G2, KG2);
+    const cur2 = (await connectorVoiceChoice(G2, KG2, false))!.current!;
+    const pre = gv.byLanguage.he.equivalentOf[cur2]!;
+    assert.equal(engineOf(pre), "openai", "the pre-selected voice is OpenAI's");
+    let rowBefore = await storedText(KG2);
+    const mb = await mic(G2, { connectorId: KG2, profile: { language: { preferred: "he" }, voiceId: pre } });
+    assert.deepEqual([workerSpeaks(mb).engine, workerSpeaks(mb).voice], ["openai", catalogueVoice(pre)!.name], "the mic session: OpenAI + the pre-selected voice");
+    assert.equal(mb.primaryLanguage, "he");
+    assert.ok(/Start the call in Hebrew/.test(mb.voiceProfile.speakingStyle), "the Hebrew start sentence");
+    assert.equal(await storedText(KG2), rowBefore, "a test writes nothing");
+    // (c) The mirror: a Hebrew agent (auto, on a Grok account: served on OpenAI), draft « fr » + a Grok voice.
+    const H3 = id(0xae);
+    const KH3 = id(0x4006);
+    await user(H3, "vox", "xai");
+    const phoneH3 = await connector(KH3, H3);
+    // PROVOKED DB STATE: the agent's own voice in Hebrew (engine auto), written by SQL.
+    const heAuto = parseVoiceV2({ ...base.value, engine: "auto", language: { preferred: "he" } });
+    assert.ok(heAuto.ok);
+    await db.execute(sql`UPDATE connectors SET voice_config = ${JSON.stringify(heAuto.value)}::jsonb WHERE id = ${KH3}`);
+    assert.equal(workerSpeaks(await payload(phoneH3)).engine, "openai", "its calls are served on OpenAI (he)");
+    const hv = await lview(H3, KH3);
+    const grokPick = hv.byLanguage.fr.voices.find((v) => v.recommended && v.gender === "m")!.id;
+    assert.equal(engineOf(grokPick), "xai");
+    rowBefore = await storedText(KH3);
+    const mc = await mic(H3, { connectorId: KH3, profile: { language: { preferred: "fr" }, voiceId: grokPick } });
+    assert.deepEqual([workerSpeaks(mc).engine, workerSpeaks(mc).voice], ["xai", catalogueVoice(grokPick)!.name], "the mic session: Grok + that voice");
+    assert.equal(mc.primaryLanguage, "fr");
+    assert.ok(/Start the call in French/.test(mc.voiceProfile.speakingStyle), "the French start sentence");
+    assert.equal(await storedText(KH3), rowBefore, "a test writes nothing");
+    console.log("ok: 21. the mic before saving: Grok account + draft he + equivalentOf → OpenAI in Hebrew; Hebrew agent + draft fr + a Grok voice → Grok in French");
   }
 
   console.log("ALL CONNECTOR-VOICE-SAVE DB TESTS PASSED");

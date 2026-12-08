@@ -19,6 +19,7 @@ import { accountTransferNumber, outboundCapabilities, receptionistCapabilities }
 import { writeTools } from "@/lib/tools/write";
 import { capabilityInputsFor } from "@/lib/tools/load";
 import { upgradePlans } from "@/lib/tools/upgrade";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -150,6 +151,9 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const s = await scope(req);
   if ("error" in s) return s.error;
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(s.userId, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
   const body = (await req.json().catch(() => null)) as { tools?: unknown } | null;
   // SITE11: the account-level agent (tools.clientAgent) on a reception
   // account once vox is live: switching it OFF is always allowed (VP: a

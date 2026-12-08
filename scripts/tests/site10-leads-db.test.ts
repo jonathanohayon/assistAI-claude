@@ -12,7 +12,8 @@
 //      order 409 sales_not_open (preview too, zero side effects, no HYP
 //      request) and the sales trial start product_unavailable;
 //   2. the campaigns gate, every gated route: reception and vox accounts
-//      (any plan, even holding sales) → 403, as today; a leads account
+//      (any plan, even holding sales) → 403, as today (a vox account's
+//      writes: 404 from the site guard first, lib/api/site-guard.ts); a leads account
 //      without sales → 403; a leads account with sales but leads not live →
 //      403; nothing written by any refusal;
 //   3. no inbound route, ever: the admin number (409 wrong_site), the
@@ -285,8 +286,17 @@ async function main() {
     as(who);
     for (const [name, call] of gated(campaignId, agentId)) {
       const before = await snapshot();
-      const r = await json(await call());
-      assert.deepEqual(r, { status: 403, body: { error: "plan_feature_required", feature: "outbound_campaigns" } }, `${label}: ${name} → 403`);
+      const res = await call();
+      // A vox account's WRITES are refused by the site guard first
+      // (lib/api/site-guard.ts, campaigns = reception + leads): 404, empty.
+      // Its reads (GET results) still answer the plan gate's 403.
+      if (who === VOX && !name.startsWith("GET ")) {
+        assert.equal(res.status, 404, `${label}: ${name} → 404 (site guard)`);
+        assert.equal(await res.text(), "", `${label}: ${name} → empty body`);
+      } else {
+        const r = await json(res);
+        assert.deepEqual(r, { status: 403, body: { error: "plan_feature_required", feature: "outbound_campaigns" } }, `${label}: ${name} → 403`);
+      }
       assert.deepEqual(await snapshot(), before, `${label}: ${name} writes nothing`);
     }
   };

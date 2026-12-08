@@ -9,6 +9,7 @@ import { currentCompanySheet } from "@/lib/knowledge/store";
 import { planCappedSheetWrite } from "@/lib/locations-cap";
 import { outboundSheetEnabled } from "@/lib/knowledge/outbound-sheet";
 import { logEvent } from "@/lib/logger";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 // The account's company sheet (Knowledge S4). Tenant scope; ?asUserId= for admins.
 //   GET → { companySheet, outboundUsesCompanySheet }  (sheet stored, or built
@@ -55,6 +56,9 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   const s = await scope(req);
   if ("error" in s) return s.error;
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(s.userId, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
   const body = (await req.json().catch(() => null)) as { companySheet?: unknown } | null;
   const row = await load(s.userId);
   if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
