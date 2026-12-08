@@ -25,7 +25,9 @@
 // (lib/twilio-numbers.ts listIncomingNumbers): when it fails, or the provider
 // isn't the real one, or the rows can't be read, the check reports NOTHING
 // for that run (event provider_numbers_stale_check_skipped « stale check
-// skipped: <reason> », `stale: null`, the alert state kept).
+// skipped: <reason> », `stale: null`, the alert state kept). After 3
+// consecutive skipped runs, ONE blind-spot warning (then a daily reminder,
+// then one recovery when a run completes): stale-numbers.ts.
 //
 // Hooked to the daily-digest cron (app/api/cron/daily-digest, 07:05 Israel),
 // fail-open: a failing list never fails the digest (logged + returned).
@@ -48,6 +50,9 @@ import {
   dbStaleStore,
   decideStaleAlert,
   findStaleRows,
+  afterBlindAlert,
+  blindAlert,
+  decideBlindAlert,
   nextCheckedState,
   nextSkippedState,
   readPhoneRows,
@@ -84,6 +89,19 @@ async function readStaleState(): Promise<StaleState | null> {
   }
 }
 
+/** The blind-spot warning / reminder / recovery due for this state; returns the state to store. Never throws. */
+async function withBlindAlert(state: StaleState, now: number): Promise<StaleState> {
+  const kind = decideBlindAlert(state, now);
+  if (!kind) return state;
+  let sent = false;
+  try {
+    sent = await reconcileDeps.alert(blindAlert(kind, state, now));
+  } catch {
+    // Never fail the cron.
+  }
+  return afterBlindAlert(state, kind, sent, now);
+}
+
 async function writeStaleState(state: StaleState): Promise<void> {
   try {
     await reconcileDeps.staleStore.write(state);
@@ -96,7 +114,8 @@ async function writeStaleState(state: StaleState): Promise<void> {
 async function staleCheckSkipped(reason: StaleSkipReason, now: Date): Promise<void> {
   try {
     const prev = await readStaleState();
-    await writeStaleState(nextSkippedState(prev, reason, now.getTime()));
+    const t = now.getTime();
+    await writeStaleState(await withBlindAlert(nextSkippedState(prev, reason, t), t));
     await reconcileDeps.log({
       source: "web",
       event: "provider_numbers_stale_check_skipped",
@@ -130,7 +149,7 @@ async function checkStaleRows(listed: OwnedNumber[], ignore: Set<string>, now: D
       // alertAdmins never throws; a swapped dep might. Never fail the cron.
     }
   }
-  await writeStaleState(nextCheckedState(prev, stale, decision, sent, t));
+  await writeStaleState(await withBlindAlert(nextCheckedState(prev, stale, decision, sent, t), t));
   await reconcileDeps
     .log({
       source: "web",

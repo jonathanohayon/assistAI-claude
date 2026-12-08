@@ -15,7 +15,9 @@
 //   4. the alert names the numbers and the owning account id only;
 //   5. the dry provider and an unreadable rows query → skipped, never a count;
 //   6. the admin counts view's value: the last run's count, or « not checked »
-//      when the last run skipped (never a stale zero).
+//      when the last run skipped (never a stale zero);
+//   7. the BLIND SPOT: 3 consecutive skipped runs → ONE admin warning, a
+//      daily reminder while it lasts, ONE recovery when a run completes.
 // Mock data only (+1555…, +97225550…, ACmock). A +1555 number WITHOUT a SID is
 // a dry mock (lib/phone/dry-provider.ts isDryNumber): legacy rows use +97225550….
 import assert from "node:assert/strict";
@@ -270,6 +272,58 @@ async function main() {
     assert.deepEqual(logged.filter((l) => l.event === "provider_numbers_stale_check_skipped").map((l) => l.message), ["stale check skipped: rows_read_failed"]);
     assert.equal((store as unknown as State).lastRunChecked, false);
     console.log("ok: dry provider / rows unreadable → skipped, no count, no alert");
+  }
+
+  // ── 7. the BLIND SPOT: 3 consecutive skipped runs → one warning ─────────
+  {
+    reset();
+    rows = [{ e164: "+15550000041", sid: "PNmock41", userId: ACC_A }];
+    listed = own("+15550000041");
+    const blind = () => alerts.filter((a) => a.key.startsWith("provider_numbers_stale_blind"));
+    const blindKinds = () => blind().map((a) => a.key.split(":")[0]);
+    const D = 24;
+    // PROBE first: a real blind-spot warning through this same sink is captured (a throwaway run of 3 skips).
+    listFails = new Error("Twilio list 503: mock");
+    for (let d = 0; d < 3; d++) await runProviderReconcileSafe(at(d * D));
+    assert.deepEqual(blindKinds(), ["provider_numbers_stale_blind"], "the sink captures a real blind-spot warning");
+    reset();
+    rows = [{ e164: "+15550000041", sid: "PNmock41", userId: ACC_A }];
+    listed = own("+15550000041");
+    await reconcileProviderNumbers(at(-D)); // a completed run before: counter 0, nothing announced
+    assert.deepEqual(blind(), []);
+    listFails = new Error("Twilio list 503: mock");
+    await runProviderReconcileSafe(at(0));
+    await runProviderReconcileSafe(at(D));
+    assert.deepEqual(blind(), [], "2 consecutive skips → nothing");
+    assert.equal((store as unknown as State).consecutiveSkips, 2);
+    await runProviderReconcileSafe(at(2 * D));
+    assert.deepEqual(blindKinds(), ["provider_numbers_stale_blind"], "the 3rd → ONE warning");
+    assert.equal(blind()[0].subject, "stale check not run for 3 days: list_failed");
+    assert.equal(blind()[0].severity, "warning");
+    assert.ok(!/\+1555|account/.test(blind()[0].body), "names no number and no account");
+    await runProviderReconcileSafe(at(2 * D + 2));
+    assert.equal(blind().length, 1, "a 4th the same day → nothing more");
+    await runProviderReconcileSafe(at(3 * D));
+    assert.deepEqual(blindKinds(), ["provider_numbers_stale_blind", "provider_numbers_stale_blind_reminder"], "the next day, still skipping → ONE reminder");
+    assert.match(blind()[1].subject, /^stale check still not run \(5 consecutive skipped runs\): list_failed$/);
+    listFails = null;
+    await reconcileProviderNumbers(at(3 * D + 1));
+    assert.deepEqual(blindKinds().slice(2), ["provider_numbers_stale_blind_recovered"], "a completed run → ONE recovery");
+    assert.equal(blind()[2].severity, "info");
+    assert.deepEqual([(store as unknown as State).consecutiveSkips, (store as unknown as State).blindAlertAt], [0, null], "the counter reset, nothing announced");
+    await reconcileProviderNumbers(at(4 * D));
+    assert.equal(blind().length, 3, "then nothing");
+    // An unsent warning is retried on the next skipped run.
+    reset();
+    listFails = new Error("Twilio list 503: mock");
+    for (let d = 0; d < 2; d++) await runProviderReconcileSafe(at(d * D));
+    sendOk = false;
+    await runProviderReconcileSafe(at(2 * D));
+    sendOk = true;
+    await runProviderReconcileSafe(at(2 * D + 1));
+    await runProviderReconcileSafe(at(2 * D + 2));
+    assert.deepEqual(blindKinds(), ["provider_numbers_stale_blind", "provider_numbers_stale_blind"], "unsent → retried once, then quiet");
+    console.log("ok: blind spot (2 skips → nothing; 3rd → 1 warning; same day → nothing; next day → 1 reminder; completed → 1 recovery + reset; unsent → retried)");
   }
 
   // ── 6. the admin view's value: the last run's count, or « not checked » ──

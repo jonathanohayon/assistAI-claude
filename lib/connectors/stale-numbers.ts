@@ -33,6 +33,15 @@
 // through the alert ledger (lib/alerts.ts), so two concurrent runs can't
 // double it. The alert is admin-only and names the numbers and the owning
 // account id, nothing else (no name, no e-mail).
+//
+// THE BLIND SPOT (VP 09/12): a check that keeps being skipped would hide
+// stale rows for ever. The same row counts CONSECUTIVE skipped runs (the cron
+// is daily: one run = one day):
+//   - the BLIND_AFTER_SKIPS-th consecutive skip → ONE admin warning « stale
+//     check not run for 3 days: <last reason> »;
+//   - still skipping → nothing, except ONE reminder once a day;
+//   - the first run that completes → ONE recovery, the counter reset.
+// Same pattern: ledger, a send that didn't go out retried on the next run.
 
 import { eq } from "drizzle-orm";
 
@@ -47,6 +56,8 @@ export const STALE_STATE_KEY = "provider_numbers_stale_state";
 const HOUR_MS = 3_600_000;
 /** A day, less a margin for the daily cron's start jitter (07:05 Israel). */
 export const REMINDER_AFTER_MS = 24 * HOUR_MS - 30 * 60_000;
+/** Consecutive skipped runs (daily cron: days) before the blind-spot warning. */
+export const BLIND_AFTER_SKIPS = 3;
 
 export type PhoneRow = { e164: string; sid: string; userId: string };
 export type StaleNumber = { e164: string; accountId: string };
@@ -66,6 +77,10 @@ export type StaleState = {
   since: number | null;
   /** The last change alert or reminder (epoch ms), null when nothing is announced. */
   lastAlertAt: number | null;
+  /** Consecutive skipped runs (0 after a run that checked). */
+  consecutiveSkips: number;
+  /** The blind-spot warning (or its reminder) went out (epoch ms), null when none is announced. */
+  blindAlertAt: number | null;
 };
 
 /** Every phone_numbers row (read-only). */
@@ -159,6 +174,8 @@ export function nextCheckedState(prev: StaleState | null, stale: StaleNumber[], 
     announced: prev?.announced ?? [],
     since: prev?.since ?? null,
     lastAlertAt: prev?.lastAlertAt ?? null,
+    consecutiveSkips: 0,
+    blindAlertAt: prev?.blindAlertAt ?? null,
   };
   // Not sent (quiet hours, channels down): the announced state stays, the next run retries.
   if (!decision || !sent) return base;
@@ -177,7 +194,55 @@ export function nextSkippedState(prev: StaleState | null, reason: string, now: n
     announced: prev?.announced ?? [],
     since: prev?.since ?? null,
     lastAlertAt: prev?.lastAlertAt ?? null,
+    consecutiveSkips: (prev?.consecutiveSkips ?? 0) + 1,
+    blindAlertAt: prev?.blindAlertAt ?? null,
   };
+}
+
+export type BlindDecision = "blind" | "blind_reminder" | "blind_recovered" | null;
+
+/**
+ * The blind-spot alert due, from the state AFTER this run's update (counter
+ * already moved). Pure. A completed run (consecutiveSkips 0) with a warning
+ * announced → the recovery; a skip → the warning at the threshold (if none
+ * is announced), else the daily reminder.
+ */
+export function decideBlindAlert(state: StaleState, now: number): BlindDecision {
+  if (state.consecutiveSkips === 0) return state.blindAlertAt !== null ? "blind_recovered" : null;
+  if (state.consecutiveSkips < BLIND_AFTER_SKIPS) return null;
+  if (state.blindAlertAt === null) return "blind";
+  return now - state.blindAlertAt >= REMINDER_AFTER_MS ? "blind_reminder" : null;
+}
+
+/** The blind-spot alert (admin-only, English like the other admin alerts). No number, no account. */
+export function blindAlert(kind: Exclude<BlindDecision, null>, state: StaleState, now: number): Parameters<typeof alertAdmins>[0] {
+  const reason = state.skipReason ?? "unknown";
+  if (kind === "blind_recovered") {
+    return {
+      key: `provider_numbers_stale_blind_recovered:${hourKey(now)}`,
+      subject: "stale check run again",
+      body: "The reverse check of the phone rows (rows the provider no longer lists) completed again; its count is current.",
+      dedupMs: HOUR_MS,
+      severity: "info",
+    };
+  }
+  const days = state.consecutiveSkips;
+  return {
+    key: `provider_numbers_stale_${kind}:${hourKey(now)}`,
+    subject: kind === "blind" ? `stale check not run for ${days} days: ${reason}` : `stale check still not run (${days} consecutive skipped runs): ${reason}`,
+    body: [
+      `The reverse check of the phone rows (rows the provider no longer lists) was skipped on the last ${days} runs in a row (the cron runs daily). Last reason: ${reason}.`,
+      "Until it runs, a phone row whose number the provider dropped is not detected. See the provider_numbers_stale_check_skipped events.",
+    ].join("\n"),
+    dedupMs: HOUR_MS,
+    severity: "warning",
+  };
+}
+
+/** The state after a blind-spot send attempt. Unsent → unchanged (retried next run). Pure. */
+export function afterBlindAlert(state: StaleState, kind: BlindDecision, sent: boolean, now: number): StaleState {
+  if (!kind || !sent) return state;
+  return { ...state, blindAlertAt: kind === "blind_recovered" ? null : now };
 }
 
 /** A stored value that isn't a valid state counts as no state. */
@@ -197,6 +262,8 @@ export function parseStaleState(raw: string | null): StaleState | null {
       announced: v.announced as string[],
       since: num(v.since) ? (v.since as number) : null,
       lastAlertAt: num(v.lastAlertAt) ? (v.lastAlertAt as number) : null,
+      consecutiveSkips: num(v.consecutiveSkips) ? (v.consecutiveSkips as number) : 0,
+      blindAlertAt: num(v.blindAlertAt) ? (v.blindAlertAt as number) : null,
     };
   } catch {
     return null;
