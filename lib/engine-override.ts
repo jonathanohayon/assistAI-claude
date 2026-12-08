@@ -43,7 +43,7 @@ import {
 import { perMinuteUsdFor, type CostRates } from "./finance/rates";
 import { PRODUCTS, type Product } from "./product-values";
 import { REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "./realtime-provider";
-import { followsLatestOpenaiModel } from "./openai-default-model";
+import { defaultOpenaiModel, isDefaultOpenaiModel } from "./openai-latest-model";
 
 // ── Shape + validation ─────────────────────────────────────────────────────
 
@@ -155,7 +155,7 @@ function runningModel(engine: RealtimeProvider, model: string): string {
 
 export function engineForCall(input: EngineForCallInput): EngineForCall {
   const { path, product, client, overrides, language, languages, today } = input;
-  const todaySource: EngineSourceForCall = path === "inbound" && clientSettingSet(client) ? "client" : "default";
+  const todaySource: EngineSourceForCall = path === "inbound" && clientSettingSet(client, isDefaultOpenaiModel) ? "client" : "default";
   const todayResult = (ignored?: IgnoredChoice): EngineForCall => ({
     apply: false,
     engine: today.engine,
@@ -188,6 +188,8 @@ export function engineForCall(input: EngineForCallInput): EngineForCall {
       language,
       languages,
       honoured: honouredOptions(product),
+      openaiDefaultModel: defaultOpenaiModel(),
+      isDefaultOpenaiModel,
     });
     if (r.source !== "product") {
       if (!ignored && r.ignored) ignored = { ...r.ignored, wanted: { ...r.ignored.wanted, source: c.source } };
@@ -259,7 +261,7 @@ export function engineOptionCoverage(product: Product, languages: EngineLanguage
   for (const engine of REALTIME_PROVIDERS) {
     const tableModels = Object.keys(languages[engine] ?? {}).filter((k) => k !== ANY_MODEL);
     const own = engine === "openai" ? OPENAI_OPTION_MODELS : [REALTIME_PROVIDER_MODEL[engine]];
-    const models = [...new Set([...own, ...tableModels])].filter((m) => engine !== "openai" || !followsLatestOpenaiModel(m));
+    const models = [...new Set([...own, ...tableModels])].filter((m) => engine !== "openai" || !isDefaultOpenaiModel(m));
     out.push({ engine, model: null, honoured: isHonoured(h, engine, null), languages: [...engineLanguagesFor(engine, null, languages)] });
     for (const model of models) {
       out.push({ engine, model, honoured: isHonoured(h, engine, model), languages: [...engineLanguagesFor(engine, model, languages)] });
@@ -279,15 +281,14 @@ export type EngineOptionWithCost = EngineOptionCoverage & {
  * banner does (GET /api/admin/users/[userId]/engine): perMinuteUsdFor over the
  * stored rates, on the model the call would really run on (engineForCall's
  * `model`): OpenAI = the forced model, else OpenAI's default
- * (`openaiDefaultModel`: the server caller passes the latest offered model,
- * lib/openai-latest-model.ts; the marker when omitted); Gemini / Grok = the
- * worker's env model.
+ * (`openaiDefaultModel`, default: the latest offered model,
+ * lib/openai-latest-model.ts); Gemini / Grok = the worker's env model.
  */
 export function engineOptionCostPerMinUsd(
   rates: Pick<CostRates, "perMinuteUsd" | "openaiUsdPerMinute">,
   engine: RealtimeProvider,
   model: string | null,
-  openaiDefaultModel: string = REALTIME_PROVIDER_MODEL.openai,
+  openaiDefaultModel: string = defaultOpenaiModel(),
 ): number | null {
   const fallback = engine === "openai" ? openaiDefaultModel : REALTIME_PROVIDER_MODEL[engine];
   return perMinuteUsdFor(rates, engine, runningModel(engine, model ?? fallback));

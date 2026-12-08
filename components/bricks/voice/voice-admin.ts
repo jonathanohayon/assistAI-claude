@@ -4,7 +4,6 @@
 
 import { ADMIN_ENGINE_OPTIONS, type AdminEngineOptionId } from "@/lib/realtime-provider";
 import type { Voice } from "@/lib/voice/contract";
-import { followsLatestOpenaiModel } from "@/lib/openai-default-model";
 
 export { ADMIN_ENGINE_OPTIONS };
 
@@ -13,8 +12,9 @@ export function engineOptionOf(v: Pick<Voice, "engine" | "advanced">): AdminEngi
   if (v.engine === "gemini") return "gemini";
   if (v.engine === "xai") return "xai";
   const model = v.advanced.model;
-  // null / the column default marker = OpenAI's default (the latest offered model).
-  if (followsLatestOpenaiModel(model)) return "openai-default";
+  // null = OpenAI's default (the latest offered model): the server hands an
+  // admin the default as null (lib/voice/store.ts voiceForViewer).
+  if (model === null) return "openai-default";
   if (model === "gpt-realtime-2.1") return "openai-2.1";
   return "custom";
 }

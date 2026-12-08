@@ -42,8 +42,7 @@ import { voiceOnEngine } from "@/lib/voice/override-voice";
 import type { VoiceV2 } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
-import { servedOpenaiModel } from "@/lib/openai-latest-model";
-import { CLIENT_DEFAULT_MODEL } from "@/lib/openai-default-model";
+import { LEGACY_DEFAULT_OPENAI_MODEL, servedOpenaiModel } from "@/lib/openai-latest-model";
 
 /** The account's columns an inbound call's voice is built from. */
 export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string | null };
@@ -55,7 +54,7 @@ export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string 
  * on OpenAI.
  */
 export function inboundTodayModel(config: Pick<InboundCallConfig, "model">): string {
-  return config.model || CLIENT_DEFAULT_MODEL;
+  return config.model || LEGACY_DEFAULT_OPENAI_MODEL;
 }
 
 /**

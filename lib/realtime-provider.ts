@@ -4,17 +4,15 @@
 // Kept apart from lib/realtime.ts `Provider`, which is the browser
 // WebRTC/WS transport for the landing demo and LiveTest.
 
-import { followsLatestOpenaiModel } from "./openai-default-model";
-
 export const REALTIME_PROVIDERS = ["openai", "gemini", "xai"] as const;
 export type RealtimeProvider = (typeof REALTIME_PROVIDERS)[number];
 /**
  * Model each engine runs on the phone (the worker's defaults), for display.
- * OpenAI: NOT the call's default any more (2026-12-08). A call on OpenAI's
- * default runs the supplier's latest offered model, resolved server-side
- * (lib/openai-latest-model.ts); this entry is the column default marker
- * (lib/openai-default-model.ts), kept for the voice samples' render model and
- * as today's model when the catalogue is unusable (fail-open).
+ * Gemini / Grok: the worker's env models. OpenAI: NOT a call default any more
+ * (2026-12-08): a call on OpenAI's default runs the supplier's latest offered
+ * model (tamara-voice resolveOpenaiModel, server-side through
+ * lib/openai-latest-model.ts). This entry is only the voice samples' render
+ * model (lib/voice/samples-store.ts, lib/voice/sample-plans.ts).
  */
 export const REALTIME_PROVIDER_MODEL: Record<RealtimeProvider, string> = {
   openai: "gpt-realtime-2",
@@ -114,18 +112,3 @@ export function providerStatus(provider: RealtimeProvider, options: ReadonlyArra
   return own.sort((a, b) => STATUS_RANK[a] - STATUS_RANK[b])[0];
 }
 
-/**
- * Which picker entry a tenant config corresponds to. "custom" = OpenAI with
- * a model set through the admin's raw model select (e.g. gpt-realtime-mini):
- * the picker must not present it as the default.
- */
-export function currentEngineOption(config: {
-  realtimeProvider?: string | null;
-  model?: string | null;
-}): AdminEngineOptionId | "custom" {
-  const p = effectiveRealtimeProvider(config.realtimeProvider);
-  if (p === "gemini" || p === "xai") return p;
-  if (followsLatestOpenaiModel(config.model)) return "openai-default";
-  if (config.model?.trim() === "gpt-realtime-2.1") return "openai-2.1";
-  return "custom";
-}

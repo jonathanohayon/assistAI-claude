@@ -23,7 +23,7 @@ async function main() {
   const mock = process.env.OPENAI21_MOCK_LATEST;
   if (mock) {
     const m = await import("../lib/openai-latest-model");
-    m.setOpenaiCatalogueForTests({ offered: () => [mock], alert: async () => undefined });
+    m.setOpenaiCatalogueForTests({ resolve: m.mockLatestResolver(mock), alert: async () => undefined });
   }
   const H = { "x-internal-secret": process.env.INTERNAL_SECRET! };
   const routes = {

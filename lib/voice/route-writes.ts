@@ -18,7 +18,7 @@ import {
 } from "@/lib/voice/store";
 import { isStoredV2, readStoredVoice, storedVoiceRow, type StoredVoiceRow } from "@/lib/voice/read";
 import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
-import { CLIENT_DEFAULT_MODEL } from "@/lib/openai-default-model";
+import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
 import { resolveVoiceChoice, voiceAfterEngineSwitch, voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { AgentPersonality } from "@/lib/voice-tuning";
@@ -72,7 +72,7 @@ export function inboundVoiceConfigUpdates(
   // default marker, served as the latest offered model. Otherwise (no model in
   // the patch, or another engine picked) the stored column is kept, as before.
   const unpin = to === "openai" && patchClearsModel(body.voiceConfig);
-  const cols = inboundColumnsFromVoice(voice, unpin ? CLIENT_DEFAULT_MODEL : row.model);
+  const cols = inboundColumnsFromVoice(voice, unpin ? LEGACY_DEFAULT_OPENAI_MODEL : row.model);
   if (!allowedVoices(cols.model).includes(cols.voice)) {
     return { error: { status: 400, body: { error: "invalid_voice_config", fields: ["voice.voiceId: not supported by this model"] } } };
   }

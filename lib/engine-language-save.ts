@@ -40,8 +40,7 @@ import { runningModelOf, speaksOn } from "@/lib/engine-language-guard";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { decideInboundEngine, NO_ENGINE_ALERT, type DecideDeps } from "@/lib/engine-override-load";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
-import { followsLatestOpenaiModel } from "@/lib/openai-default-model";
-import { servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
+import { isDefaultOpenaiModel, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
 import type { Voice } from "@/lib/voice/contract";
 
 /** The save check's reads: the engine decision's, plus the account's pinned connectors (tests inject them). */
@@ -53,7 +52,7 @@ export type LanguageSaveDeps = DecideDeps & { pinnedConnectors?: (userId: string
  * Gemini / Grok = the worker's env model.
  */
 const pinnedModel = (engine: RealtimeProvider, model: string | null, accountModel: string | null | undefined) =>
-  runningModelOf(engine, followsLatestOpenaiModel(model) ? servedOpenaiModel(accountModel) : (model as string).trim());
+  runningModelOf(engine, isDefaultOpenaiModel(model) ? servedOpenaiModel(accountModel) : (model as string).trim());
 
 /** The account columns the check compares, before and after the save. */
 export type LanguageSaveState = {

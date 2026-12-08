@@ -53,8 +53,7 @@ async function main() {
   const { LEDGER_SETTING } = await import("../../lib/alert-ledger");
   const { shouldDeliver } = await import("../../lib/monitoring-rules");
   const { buildInboundConfig, LIVE_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
-  const { CLIENT_DEFAULT_MODEL } = await import("../../lib/openai-default-model");
-  const { OPENAI_LATEST_MODEL_ALERT_KEY, setOpenaiCatalogueForTests } = await import("../../lib/openai-latest-model");
+    const { LEGACY_DEFAULT_OPENAI_MODEL: CLIENT_DEFAULT_MODEL, mockLatestResolver, OPENAI_LATEST_MODEL_ALERT_KEY, setOpenaiCatalogueForTests } = await import("../../lib/openai-latest-model");
   const { ADMIN_ENGINE_OPTIONS } = await import("../../lib/realtime-provider");
   const { engineOptionPatch } = await import("../../components/bricks/voice/voice-admin");
   const { choiceEngineDeps } = await import("../../lib/voice/choice-load");
@@ -97,7 +96,7 @@ async function main() {
 
   // ── 1. The admin picker: every option sends exactly its model ─────────
   {
-    const restore = setOpenaiCatalogueForTests({ offered: () => [MOCK], alert: async () => undefined });
+    const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
     try {
       const want: Record<string, { engine: string; model: string | null }> = {
         "openai-default": { engine: "openai", model: MOCK },
@@ -136,14 +135,15 @@ async function main() {
   // ── 2. Fail-open through the REAL buildInboundConfig ─────────────────
   {
     // Today's model = a catalogue offering the column default.
-    let restore = setOpenaiCatalogueForTests({ offered: () => [CLIENT_DEFAULT_MODEL], alert: async () => undefined });
+    let restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(CLIENT_DEFAULT_MODEL), alert: async () => undefined });
     const today = await inbound(DEFAULT);
     const todayHe = await inbound(GROK_HE);
     restore();
     assert.equal(today.status, 200);
     const calls: unknown[] = [];
     restore = setOpenaiCatalogueForTests({
-      offered: () => {
+      // tamara-voice's resolveOpenaiModel throwing (no OpenAI model offered), through the seam.
+      resolve: () => {
         throw new Error("mock catalogue failure");
       },
       alert: async (a) => void calls.push(a),
@@ -158,7 +158,11 @@ async function main() {
       restore();
     }
     // The live sink (alertAdmins): one ledger slot for several calls.
-    restore = setOpenaiCatalogueForTests({ offered: () => [] });
+    restore = setOpenaiCatalogueForTests({
+      resolve: () => {
+        throw new Error("resolveOpenaiModel: no OpenAI model is offered");
+      },
+    });
     try {
       for (let i = 0; i < 3; i++) assert.deepEqual(await inbound(DEFAULT), today);
       await new Promise((r) => setTimeout(r, 200)); // the alert is fire-and-forget
@@ -174,7 +178,7 @@ async function main() {
 
   // ── 3. The view names the call's model ────────────────────────────────
   {
-    const restore = setOpenaiCatalogueForTests({ offered: () => [MOCK], alert: async () => undefined });
+    const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
     try {
       for (const [userId, connectorId, engine] of [
         [DEFAULT, C_DEFAULT, "openai"],
@@ -204,7 +208,7 @@ async function main() {
   // ── 4. Product overrides: {openai, 'gpt-realtime-2'} = the default ──────
   {
     const { noEngineOverrides } = await import("../../lib/engine-override");
-    const restore = setOpenaiCatalogueForTests({ offered: () => [MOCK], alert: async () => undefined });
+    const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
     try {
       for (const [model, want] of [[CLIENT_DEFAULT_MODEL, MOCK], [null, MOCK], ["gpt-realtime-2.1", "gpt-realtime-2.1"], ["gpt-realtime-mini", "gpt-realtime-mini"]] as const) {
         const engineDeps = {

@@ -32,6 +32,7 @@ import {
   type EngineOverrides,
 } from "../../lib/engine-override";
 import { DEFAULT_COST_RATES, perMinuteUsdFor } from "../../lib/finance/rates";
+import { latestOpenaiModel } from "../../lib/openai-latest-model";
 import { DEFAULT_PRODUCT_CATALOGUE } from "../../lib/product-catalogue";
 import { catalogueRowWrite, parseCatalogueRow, serializeCatalogueRow } from "../../lib/product-catalogue-row";
 import { PRODUCTS, type Product } from "../../lib/product-values";
@@ -306,7 +307,9 @@ console.log("ok: option coverage");
   // A per-model entry is honoured for the option's running model.
   const custom = { ...R, perMinuteUsd: { ...R.perMinuteUsd, openai: { "gpt-realtime-2.1": 0.5, "gpt-realtime-2": 0.3 } } };
   assert.equal(engineOptionCostPerMinUsd(custom, "openai", "gpt-realtime-2.1"), 0.5);
-  assert.equal(engineOptionCostPerMinUsd(custom, "openai", null), 0.3, "openai default = gpt-realtime-2");
+  // OpenAI's default option is priced on the latest offered model (tamara-voice), not the legacy id.
+  assert.equal(engineOptionCostPerMinUsd(custom, "openai", null), (custom.perMinuteUsd.openai as Record<string, number>)[latestOpenaiModel()], "openai default = the latest offered");
+  assert.equal(engineOptionCostPerMinUsd(custom, "openai", null, "gpt-realtime-2"), 0.3, "an explicit default model passed in is priced on it");
   // The server passes OpenAI's default (the latest offered model): the default option is priced on it.
   assert.equal(engineOptionCostPerMinUsd(custom, "openai", null, "gpt-realtime-2.1"), 0.5, "openai default = the model passed");
 }
@@ -378,7 +381,7 @@ console.log("ok: voice follows the engine through the equivalence table");
   // OpenAI's default = the supplier's latest offered model (lib/openai-latest-model.ts, behaviour in openai-latest-model*.test.ts).
   assert.match(steps, /return servedOpenaiModel\(config\.model\);/);
   // Today's value until the served engine is known; step 4 resolves it on OpenAI only.
-  assert.match(steps, /return config\.model \|\| CLIENT_DEFAULT_MODEL;/);
+  assert.match(steps, /return config\.model \|\| LEGACY_DEFAULT_OPENAI_MODEL;/);
   assert.match(steps, /return decision\.apply \? voiceOnEngine\(today, decision\) : today;/);
   assert.match(inbound, /const decidedVoice = inboundDecidedVoice\(todayVoice, engineDecision\);/);
   assert.match(inbound, /decideInboundEngine\(tenant\.user\.id, tenant\.config, fx\.alertAdmins, fx\.engineDeps\)/, "inbound alerts through fx (dry run silent)");

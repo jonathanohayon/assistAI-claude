@@ -60,7 +60,8 @@ snap() { # <db> <out> <tree> [mock]
 snap snapmain main.json "$MAIN_WT"
 snap snapreal real.json "$PWD"
 snap snapmock mock.json "$PWD" gpt-mock-latest
-TODAY="gpt-realtime-2" # the column default (lib/openai-default-model.ts CLIENT_DEFAULT_MODEL)
+# Today's value = tamara-voice LEGACY_DEFAULT_OPENAI_MODEL (the column default), read, never typed.
+TODAY="$("${CLEAN[@]}" npx tsx -e 'import("./lib/openai-latest-model.ts").then((m) => console.log(m.LEGACY_DEFAULT_OPENAI_MODEL))')"
 LATEST="$("${CLEAN[@]}" npx tsx -e 'import("./lib/openai-latest-model.ts").then((m) => console.log(m.latestOpenaiModel()))')"
 # Served on OpenAI with the default model (the Grok + he cases fall back to OpenAI); Grok + fr is served on Grok: byte-identical.
 DEFAULT_CASES="web default,phone default,call_me default,web empty-model,web grok-he,phone grok-he"

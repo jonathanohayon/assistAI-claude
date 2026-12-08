@@ -10,8 +10,7 @@ import { personaFromInbound, personaFromOutbound } from "@/lib/persona/adapters"
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { effectiveOutboundDisclosure } from "@/lib/persona/outbound-disclosure";
 import { servedInboundVoice, servedOutboundVoice } from "@/lib/voice/serve";
-import { openaiServedVoice } from "@/lib/openai-latest-model";
-import { CLIENT_DEFAULT_MODEL } from "@/lib/openai-default-model";
+import { LEGACY_DEFAULT_OPENAI_MODEL, openaiServedVoice } from "@/lib/openai-latest-model";
 import type { AgentPersonality } from "@/lib/voice-tuning";
 
 type Cfg = {
@@ -49,7 +48,7 @@ export function agentFromReceptionist(cfg: Cfg): AgentDefinition {
     accountId: cfg.userId,
     recipe: "receptionist",
     internalName: "",
-    voice: openaiServedVoice(servedInboundVoice(cfg, cfg.model || CLIENT_DEFAULT_MODEL)),
+    voice: openaiServedVoice(servedInboundVoice(cfg, cfg.model || LEGACY_DEFAULT_OPENAI_MODEL)),
     persona: { ...persona, languages: effectiveSpokenLanguages(cfg.personaConfig) },
     knowledge: knowledgeFromInbound(cfg).agent,
     legacyAgentFacts: "",

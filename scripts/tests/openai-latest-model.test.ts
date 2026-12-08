@@ -16,13 +16,17 @@
 
 import assert from "node:assert/strict";
 
-import { offeredModels } from "tamara-voice/catalogue";
+import { isDefaultOpenaiModel as tvIsDefault, offeredModels, resolveOpenaiModel as tvResolve } from "tamara-voice/catalogue";
 
-import { ADMIN_ENGINE_OPTIONS, currentEngineOption } from "../../lib/realtime-provider";
-import { CLIENT_DEFAULT_MODEL, followsLatestOpenaiModel } from "../../lib/openai-default-model";
+import { ADMIN_ENGINE_OPTIONS } from "../../lib/realtime-provider";
+import { clientSettingSet } from "../../lib/engine-resolve";
+import { voiceForViewer } from "../../lib/voice/store";
 import {
   defaultOpenaiModel,
+  isDefaultOpenaiModel,
+  LEGACY_DEFAULT_OPENAI_MODEL as CLIENT_DEFAULT_MODEL,
   latestOpenaiModel,
+  mockLatestResolver,
   OPENAI_LATEST_MODEL_ALERT_KEY,
   openaiServedVoice,
   servedModelOn,
@@ -67,8 +71,16 @@ function account(provider: string | null, lang: string, model: string) {
 }
 
 async function main() {
-  // ── 0. DRIFT: the catalogue is the source ─────────────────────────────
+  // ── 0. DRIFT + DELEGATION: tamara-voice is the source ─────────────────
   assert.equal(latestOpenaiModel(), offeredModels("openai")[0], "the resolver = offeredModels(\"openai\")[0]");
+  // The web's verdict IS tamara-voice's, for a table of ids (no rule of its own).
+  for (const id of [null, undefined, "", " ", "  \t", "gpt-realtime-2", " gpt-realtime-2 ", "gpt-realtime-2.1", "gpt-realtime-mini", "gpt-realtime-1.5", "gpt-unknown-id-xyz"]) {
+    const label = JSON.stringify(id);
+    assert.equal(isDefaultOpenaiModel(id), tvIsDefault(id), `${label}: isDefaultOpenaiModel = tamara-voice's`);
+    assert.equal(servedOpenaiModel(id), tvResolve(id), `${label}: servedOpenaiModel = tamara-voice's resolveOpenaiModel`);
+    assert.equal(clientSettingSet({ realtimeProvider: null, model: id }, isDefaultOpenaiModel), !tvIsDefault(id), `${label}: the client-setting rule = tamara-voice's`);
+  }
+  assert.equal(CLIENT_DEFAULT_MODEL, "gpt-realtime-2", "the legacy default, imported from tamara-voice");
   // DRIFT (update at each tamara-voice bump): v0.4.4 offers gpt-realtime-2.1.
   assert.equal(latestOpenaiModel(), "gpt-realtime-2.1", "DRIFT: tamara-voice v0.4.4's latest OpenAI model");
   console.log("ok: 0. the resolver reads the catalogue");
@@ -76,16 +88,14 @@ async function main() {
   // ── 1. The rule (a mock catalogue: no typed model) ────────────────────
   {
     const s = sink();
-    const restore = setOpenaiCatalogueForTests({ offered: () => [MOCK, "gpt-mock-older"], alert: s.alert });
+    const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: s.alert });
     try {
       assert.equal(latestOpenaiModel(), MOCK);
-      for (const stored of ["", "   ", null, undefined, CLIENT_DEFAULT_MODEL, ` ${CLIENT_DEFAULT_MODEL} `]) {
+      for (const stored of ["", "   ", null, undefined, CLIENT_DEFAULT_MODEL]) {
         assert.equal(servedOpenaiModel(stored), MOCK, `stored ${JSON.stringify(stored)} = the default → the latest`);
-        assert.equal(followsLatestOpenaiModel(stored), true);
       }
-      for (const stored of ["gpt-realtime-2.1", "gpt-realtime-mini", "gpt-realtime-1.5", "gpt-realtime-2-mock"]) {
-        assert.equal(servedOpenaiModel(stored), stored, `explicit ${stored} kept as stored`);
-        assert.equal(followsLatestOpenaiModel(stored), false);
+      for (const stored of ["gpt-realtime-2.1", "gpt-realtime-mini", "gpt-realtime-1.5", "gpt-realtime-2-mock", ` ${CLIENT_DEFAULT_MODEL} `]) {
+        assert.equal(servedOpenaiModel(stored), stored, `explicit ${JSON.stringify(stored)} kept exactly as stored`);
       }
       assert.equal(s.calls.length, 0, "a usable catalogue never alerts");
     } finally {
@@ -95,14 +105,16 @@ async function main() {
   console.log("ok: 1. default → the latest, explicit ids kept");
 
   // ── 2. Fail-open ──────────────────────────────────────────────────────
-  for (const [label, offered] of [
-    ["throws", () => { throw new Error("mock catalogue failure"); }],
-    ["empty", () => []],
-    ["blank id", () => [""]],
-    ["malformed id", () => ["not a model id"]],
-  ] as Array<[string, () => readonly string[]]>) {
+  // tamara-voice's resolveOpenaiModel THROWS (no OpenAI model offered), through the seam.
+  for (const [label, resolve] of [
+    ["throws for the default only (tamara-voice's empty-offer throw)", (id: string | null | undefined) => {
+      if (tvIsDefault(id)) throw new Error("resolveOpenaiModel: no OpenAI model is offered (OFFERED_MODELS.openai is empty)");
+      return id as string;
+    }],
+    ["throws for everything", () => { throw new Error("mock catalogue failure"); }],
+  ] as Array<[string, (id: string | null | undefined) => string]>) {
     const s = sink();
-    const restore = setOpenaiCatalogueForTests({ offered, alert: s.alert });
+    const restore = setOpenaiCatalogueForTests({ resolve, alert: s.alert });
     try {
       assert.throws(() => latestOpenaiModel(), `${label}: the strict reader throws`);
       for (let i = 0; i < 5; i++) {
@@ -116,14 +128,14 @@ async function main() {
       assert.equal(s.calls[0].key, OPENAI_LATEST_MODEL_ALERT_KEY);
       assert.equal(s.calls[0].severity, "warning");
       assert.equal(s.calls[0].dedupMs, 24 * 60 * 60 * 1000, "the ledger dedups per day");
-      assert.doesNotMatch(s.calls[0].body, /mock catalogue failure/, "the error class only, never its message");
+      assert.doesNotMatch(s.calls[0].body, /mock catalogue failure|OFFERED_MODELS/, "the error class only, never its message");
     } finally {
       restore();
     }
   }
   {
     // A throwing alert sink never fails the caller.
-    const restore = setOpenaiCatalogueForTests({ offered: () => [], alert: () => { throw new Error("sink down"); } });
+    const restore = setOpenaiCatalogueForTests({ resolve: () => { throw new Error("none"); }, alert: () => { throw new Error("sink down"); } });
     try {
       assert.equal(defaultOpenaiModel(), CLIENT_DEFAULT_MODEL);
     } finally {
@@ -135,7 +147,7 @@ async function main() {
     const prev = env.NODE_ENV;
     env.NODE_ENV = "production";
     try {
-      assert.throws(() => setOpenaiCatalogueForTests({ offered: () => [MOCK] }), /refused in production/);
+      assert.throws(() => setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK) }), /refused in production/);
     } finally {
       env.NODE_ENV = prev;
     }
@@ -144,7 +156,7 @@ async function main() {
 
   // ── 3. The call-path pieces follow the catalogue ──────────────────────
   {
-    const restore = setOpenaiCatalogueForTests({ offered: () => [MOCK], alert: async () => undefined });
+    const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
     try {
       const dflt = account(null, "fr", CLIENT_DEFAULT_MODEL);
       const explicit = account(null, "fr", "gpt-realtime-mini");
@@ -231,12 +243,20 @@ async function main() {
       assert.ok(!opts.some((o) => o.engine === "openai" && o.model === CLIENT_DEFAULT_MODEL), `${p}: the override picker never offers the marker (even from the table)`);
       assert.ok(opts.some((o) => o.engine === "openai" && o.model === null), `${p}: OpenAI's default is offered (model null)`);
     }
-    assert.equal(currentEngineOption({ realtimeProvider: null, model: CLIENT_DEFAULT_MODEL }), "openai-default");
-    assert.equal(currentEngineOption({ realtimeProvider: null, model: "gpt-realtime-2.1" }), "openai-2.1");
+    // An admin is handed OpenAI's default as null (never the legacy id), read as the default option.
+    const legacyVoice: Voice = { ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, model: CLIENT_DEFAULT_MODEL } };
+    const adminView = voiceForViewer(legacyVoice, true) as Voice;
+    assert.equal(adminView.advanced.model, null, "the admin view: the legacy default → null");
+    assert.equal(engineOptionOf(adminView), "openai-default");
+    const pinnedView = voiceForViewer({ ...legacyVoice, advanced: { ...legacyVoice.advanced, model: "gpt-realtime-2.1" } }, true) as Voice;
+    assert.equal(pinnedView.advanced.model, "gpt-realtime-2.1");
+    assert.equal(engineOptionOf(pinnedView), "openai-2.1");
+    const nullVoice: Voice = { ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, model: null } };
+    assert.equal(voiceForViewer(nullVoice, true), nullVoice, "already null: the same object");
 
     // Every option, saved through the real voice write from two starting
     // states (the default, a pinned 2.1), serves exactly its model.
-    const restore = setOpenaiCatalogueForTests({ offered: () => [MOCK], alert: async () => undefined });
+    const restore = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
     try {
       const allowAll = () => engineVoices("openai").map((v) => v.name).concat(engineVoices("gemini").map((v) => v.name), engineVoices("xai").map((v) => v.name));
       const want: Record<string, { engine: string; model: string | null }> = {

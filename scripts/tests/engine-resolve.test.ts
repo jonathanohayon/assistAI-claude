@@ -10,7 +10,6 @@ import { readFileSync } from "node:fs";
 
 import { DEFAULT_ENGINE_LANGUAGES, type EngineLanguages } from "../../lib/engine-languages";
 import {
-  CLIENT_DEFAULT_MODEL,
   clientSettingSet,
   honouredOptions,
   isHonoured,
@@ -22,11 +21,13 @@ import {
 } from "../../lib/engine-resolve";
 import { PRODUCTS, type Product } from "../../lib/product-values";
 import { REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS } from "../../lib/realtime-provider";
+import { isDefaultOpenaiModel, LEGACY_DEFAULT_OPENAI_MODEL, latestOpenaiModel } from "../../lib/openai-latest-model";
 
 const code = (p: string) => readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
 // ── "Client setting set" ──────────────────────────────────────────────────
-assert.equal(CLIENT_DEFAULT_MODEL, "gpt-realtime-2");
+// "The default" is tamara-voice's (isDefaultOpenaiModel / LEGACY_DEFAULT_OPENAI_MODEL), imported.
+assert.equal(LEGACY_DEFAULT_OPENAI_MODEL, "gpt-realtime-2");
 // The rule must match the column default in the schema (and migration 0012).
 assert.match(readFileSync("lib/db/schema.ts", "utf8"), /model: text\("model"\)\.notNull\(\)\.default\("gpt-realtime-2"\)/);
 assert.match(readFileSync("drizzle/0012_default_model_realtime_2.sql", "utf8"), /SET DEFAULT 'gpt-realtime-2'/);
@@ -36,14 +37,16 @@ const setTable: Array<[string, ClientEngineColumns | null, boolean]> = [
   ["'openai' stored + default model", { realtimeProvider: "openai", model: "gpt-realtime-2" }, false],
   ["NULL + empty model", { realtimeProvider: null, model: "" }, false],
   ["NULL + undefined model", { realtimeProvider: undefined, model: undefined }, false],
-  ["NULL + padded default model", { realtimeProvider: null, model: "  gpt-realtime-2 " }, false],
+  // tamara-voice matches the legacy default EXACTLY (v0.4.5): a padded id is an explicit choice.
+  ["NULL + padded default model", { realtimeProvider: null, model: "  gpt-realtime-2 " }, true],
+  ["NULL + blank model", { realtimeProvider: null, model: "   " }, false],
   ["unknown provider string = openai", { realtimeProvider: "mystery", model: "gpt-realtime-2" }, false],
   ["admin picked gpt-realtime-2.1", { realtimeProvider: null, model: "gpt-realtime-2.1" }, true],
   ["admin raw model select (mini)", { realtimeProvider: null, model: "gpt-realtime-mini" }, true],
   ["gemini engine", { realtimeProvider: "gemini", model: "gpt-realtime-2" }, true],
   ["xai engine (model column unused)", { realtimeProvider: "xai", model: "gpt-realtime-2.1" }, true],
 ];
-for (const [name, c, want] of setTable) assert.equal(clientSettingSet(c), want, `clientSettingSet: ${name}`);
+for (const [name, c, want] of setTable) assert.equal(clientSettingSet(c, isDefaultOpenaiModel), want, `clientSettingSet: ${name}`);
 console.log("ok: client setting set rule");
 
 // ── honouredOptions: a table per product ──────────────────────────────────
@@ -87,6 +90,8 @@ const base = (over: Partial<ResolveEngineInput>): ResolveEngineInput => ({
   language: "fr",
   languages: DEFAULT_ENGINE_LANGUAGES,
   honoured: honouredOptions(over.product ?? "reception"),
+  openaiDefaultModel: latestOpenaiModel(),
+  isDefaultOpenaiModel,
   ...over,
 });
 const heGemini: EngineLanguages = structuredClone(DEFAULT_ENGINE_LANGUAGES);
@@ -182,7 +187,7 @@ const rows: Array<[string, Partial<ResolveEngineInput>, ResolvedEngine]> = [
   // The default is never skipped, even when it does not speak the language.
   ["unknown language, nothing set → default as is", { language: "de" }, { ...DEF, source: "default" }],
   // A non-OpenAI global default: an OpenAI override with model null runs the OpenAI display default.
-  ["global default xai, product openai model null", { globalDefault: { engine: "xai", model: X }, productOverride: { engine: "openai", model: null } }, { engine: "openai", model: REALTIME_PROVIDER_MODEL.openai, source: "product" }],
+  ["global default xai, product openai model null", { globalDefault: { engine: "xai", model: X }, productOverride: { engine: "openai", model: null } }, { engine: "openai", model: latestOpenaiModel(), source: "product" }],
 ];
 for (const [name, over, want] of rows) assert.deepEqual(resolveEngine(base(over)), want, `resolveEngine: ${name}`);
 // No `ignored` key at all when nothing was skipped (E2 tests `"ignored" in r`).

@@ -23,7 +23,6 @@ import {
 } from "@/lib/voice-profile";
 import type { Voice } from "@/lib/voice/contract";
 import { useRealtimeCatalog } from "@/lib/use-realtime-catalog";
-import { followsLatestOpenaiModel } from "@/lib/openai-default-model";
 
 import type { ClientVoice } from "./voice-client";
 
@@ -93,12 +92,13 @@ export function VoiceAdminFields({
       {onOpenai && catalogModels.length > 0 && (
         <Select
           label={tE("advancedModel")}
-          value={followsLatestOpenaiModel(a.model) ? "" : (a.model ?? "")}
+          value={a.model ?? ""}
           onChange={(model) => adv({ model: model || null })}
           options={[
             { id: "", label: tP("none") },
-            // The column default marker is never a pick: "none" = OpenAI's default (the latest offered model).
-            ...catalogModels.filter((m) => m.provider === "openai" && !followsLatestOpenaiModel(m.id)).map((m) => ({ id: m.id, label: m.id })),
+            // "none" = OpenAI's default (the latest offered model); the legacy default id is
+            // never listed (filtered server-side, app/api/realtime/catalog).
+            ...catalogModels.filter((m) => m.provider === "openai").map((m) => ({ id: m.id, label: m.id })),
           ]}
         />
       )}
