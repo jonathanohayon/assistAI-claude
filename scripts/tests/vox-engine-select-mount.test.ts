@@ -21,7 +21,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { VoxAccountDeps } from "../../app/vox-site/[locale]/compte/account-source";
-import { renderAgentPage } from "../../app/vox-site/[locale]/compte/render";
+import { renderAgentPage, voiceSamplesForView } from "../../app/vox-site/[locale]/compte/render";
 import { voxMessages } from "../../components/vox/i18n";
 import type { VoxLocale } from "../../components/vox/locales";
 import { Panel, PanelRow } from "../../components/vox/Panel";
@@ -247,13 +247,19 @@ async function main() {
     assert.equal(panel(PanelRow).replace(/_R_[^"]*_/g, "ID"), panel(MainPanelRow).replace(/_R_[^"]*_/g, "ID"));
   });
 
-  await test("adminOnly: the option shows « (réglage administrateur) »; a tenant with that pin sees it current and re-saves it unchanged", async () => {
-    const pinned = { ...fullView(true), engineChoice: { ...MOCK_ENGINE_CHOICE, current: OPT_B, options: MOCK_ENGINE_CHOICE.options.map((o) => (o.key === OPT_B ? { ...o, adminOnly: true as const } : o)) } };
+  await test("adminOnly: the selected pin reads its FULL label + the « (réglage administrateur) » tag under the select; other adminOnly options keep the suffix in the list; re-saved unchanged", async () => {
+    const PIN2 = "oc1c1c1c1c1c1";
+    const extra = { ...MOCK_ENGINE_CHOICE.options[0], key: PIN2, version: "mini", raw: "gpt-realtime-mini", adminOnly: true as const };
+    const pinned = { ...fullView(true), engineChoice: { ...MOCK_ENGINE_CHOICE, current: OPT_B, options: [...MOCK_ENGINE_CHOICE.options.map((o) => (o.key === OPT_B ? { ...o, adminOnly: true as const } : o)), extra] } };
     for (const [l, suffix] of [["fr", "(réglage administrateur)"], ["en", "(admin setting)"]] as const) {
       const html = wrap(l, await renderAgentPage(l, connector.id, deps(true, pinned)));
-      assert.ok(html.includes(`<option value="${OPT_B}" selected="">xAI · Grok Voice 3.0 ${suffix}</option>`), `${l}: the pin, current, with its suffix`);
+      assert.ok(html.includes(`<option value="${OPT_B}" selected="">xAI · Grok Voice 3.0</option>`), `${l}: the selected pin reads its full label, no suffix (no truncation in the closed select)`);
+      assert.ok(html.includes(`<span class="vx-acct-engine-tag" data-engine-admin-only="true">${suffix}</span>`), `${l}: the marker as a tag under the select`);
+      assert.ok(html.includes(`<option value="${PIN2}">OpenAI · GPT Realtime mini ${suffix}</option>`), `${l}: another adminOnly option keeps its suffix in the list`);
       assert.ok(html.includes(`<option value="${OPT_A}">OpenAI · GPT Realtime 2</option>`), `${l}: no suffix on an offered option`);
     }
+    const tagless = wrap("fr", await renderAgentPage("fr", connector.id, deps(true, fullView(true))));
+    assert.ok(!tagless.includes("data-engine-admin-only"), "no tag when the selected option is not an admin's");
     const v = toBrowserView(pinned, "vox");
     const s = stateForView(v, "voice-309", true);
     assert.equal(s.engine!.option, OPT_B);
@@ -288,6 +294,46 @@ async function main() {
     assert.equal(next.engine!.option, OPT_B, "its saved option on screen");
     const html = wrap("fr", h(VoiceStyleBlockView, { state: next, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
     assert.ok(html.includes(`<option value="${OPT_B}" selected="">`) && text(html).includes("Choisissez une langue pour ce moteur."));
+  });
+
+  await test("« Écouter » after an ENGINE switch: every option's voices × its languages are in the sample map (server side, URLs only)", async () => {
+    const calls: string[] = [];
+    const load: NonNullable<VoxAccountDeps["loadVoiceSamples"]> = async (engine, ids, langs) => {
+      calls.push(`${engine}:${langs.join(",")}:${ids.length}`);
+      // The real map shape: catalogue id → language → a same-origin sample URL (OpenAI by name in the real route, mock here).
+      return Object.fromEntries(ids.map((id) => [id, Object.fromEntries(langs.map((lg) => [lg, `/api/voice/samples/${id}/warm/${lg}?v=1.1`]))]));
+    };
+    const full: ConnectorVoiceView = {
+      ...fullView(true),
+      servedByOption: {
+        auto: { fr: { engine: "xai", model: "grok-voice-3.0" }, en: { engine: "xai", model: "grok-voice-3.0" }, he: { engine: "openai", model: "gpt-realtime-2" } },
+        [OPT_A]: { fr: { engine: "openai", model: "gpt-realtime-2" }, en: { engine: "openai", model: "gpt-realtime-2" }, he: { engine: "openai", model: "gpt-realtime-2" } },
+        [OPT_B]: { fr: { engine: "xai", model: "grok-voice-3.0" }, en: { engine: "xai", model: "grok-voice-3.0" } },
+      },
+    };
+    const samples = await voiceSamplesForView(full, null, false, load);
+    assert.ok(calls.includes("openai:fr:6"), `OpenAI's voices in fr (${calls.join(" ")})`);
+    assert.deepEqual(words(payloadHits(samples)), [], "no supplier word in the map");
+    // Grok → OpenAI: each OpenAI voice has its sample in the draft language; the « Écoutez-la » form.
+    const s = withEngine(stateForView(toBrowserView(full, "vox"), "voice-309", true), OPT_A);
+    for (const v of MOCK_BY_OPTION[OPT_A].byLanguage.fr!.voices) assert.ok(samples[v.id]?.fr, `${v.id}: a sample in fr`);
+    const html = wrap("fr", h(VoiceStyleBlockView, { state: s, voiceChoice: null, samples, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+    assert.ok(text(html).includes("Voix équivalente pour ce moteur. Écoutez-la, ou choisissez-en une autre.") && !text(html).includes("Vous pouvez en choisir une autre."));
+    assert.equal((html.match(/data-listen=/g) ?? []).length, 6, "« Écouter » on every OpenAI voice");
+  });
+
+  await test("legacy: NO voice list and no scales until a language is picked; « Français » → the voices appear", async () => {
+    const legacy = toBrowserView(fullView(true, true), "vox");
+    const choice = { current: "voice-101", options: ["voice-101", "voice-102"].map((id, i) => ({ id, number: i + 1, gender: i ? ("m" as const) : ("f" as const), recommended: true })) };
+    const s = stateForView(legacy, "voice-309", true);
+    const view = (st: VoiceStyleState) => wrap("fr", h(VoiceStyleBlockView, { state: st, voiceChoice: choice, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+    const before = view(s);
+    assert.ok(!before.includes('class="vx-voices"') && !before.includes("data-scale="), "no voice rows, no scales at load");
+    const fr = { ...s, draft: changeLanguage(legacy, s.draft, "fr") };
+    assert.ok(view(fr).includes('class="vx-voices"'), "« Français » picked: the voices appear");
+    // The page too.
+    const page = wrap("fr", await renderAgentPage("fr", connector.id, deps(true, fullView(true, true))));
+    assert.ok(!page.slice(page.indexOf("data-voice-style")).includes('class="vx-voices"'), "the page: no voice list in the legacy state");
   });
 
   console.log(`vox-engine-select-mount: ${passed} passed`);

@@ -32,7 +32,10 @@ export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatc
   const id = useId();
   // An option an admin set (not offered to tenants): « (réglage administrateur) » after its name; a tenant
   // whose agent carries that pin sees it as the current option and can keep it.
-  const admin = (o: { adminOnly?: true }) => (o.adminOnly ? ` ${t("account.engineSelect.adminOnly")}` : "");
+  // The SELECTED option shows its full label only (the closed select must not truncate at 390); its marker is the tag
+  // under the select. Every other adminOnly option keeps the suffix inside the open list.
+  const admin = (o: { key: string; adminOnly?: true }) => (o.adminOnly && o.key !== value ? ` ${t("account.engineSelect.adminOnly")}` : "");
+  const selected = engineChoice.options.find((o) => o.key === value);
   return (
     // data-vx-engine-select on the ROOT: scripts/tenant-bundle-match.mjs (outsideEngineSelect) cuts out this subtree, the ONE place names render.
     <PanelRow label={<label htmlFor={`${id}-engine`}>{t("settings.engine")}</label>} data-vx-engine-select>
@@ -49,7 +52,7 @@ export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatc
                 <optgroup key={g.group} label={g.options[0].supplier} data-engine-group={g.group}>
                   {g.options.map((o) => (
                     <option key={o.key} value={o.key}>
-                      {(o.known ? `${o.name} ${o.version}` : o.raw) + admin(o)}
+                      {optionText(o) + admin(o)}
                     </option>
                   ))}
                 </optgroup>
@@ -57,6 +60,11 @@ export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatc
             )}
           </select>
         </span>
+        {selected?.adminOnly ? (
+          <span className="vx-acct-engine-tag" data-engine-admin-only>
+            {t("account.engineSelect.adminOnly")}
+          </span>
+        ) : null}
         {servedNow && value === "auto" ? (
           <p className="vx-note" data-engine-auto-means>
             {/* The engine's name never breaks inside itself (the line still wraps around it). Native <option> text can't carry markup (and doesn't wrap). */}

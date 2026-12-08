@@ -258,6 +258,8 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
   const outside = voxCurrentOutsideList(voiceChoice);
   const scales = shownScales(view, draft);
   const languages = view.display.languages;
+  // VP: the voices (and the scales) stay hidden until a language is picked (the legacy state, decision 6).
+  const awaitingLanguage = languages.length > 0 && !draft.language && !!draft.languageNote;
   const dirty = write && stateDirty(state);
   // « Enregistrer la voix »: only with something to send (a language changed with no voice picked: disabled).
   const canSave = write && bodyFor(state) !== null;
@@ -336,7 +338,7 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
             </span>
           </PanelRow>
         ) : null}
-        {voices.length ? (
+        {voices.length && !awaitingLanguage ? (
           <PanelRow label={<span id={voiceLabelId}>{t("account.voiceStyle.voice")}</span>} hint={anySample ? t(micTest ? "account.voiceStyle.voiceHintMic" : "account.voiceStyle.voiceHint") : undefined}>
             <div className="vx-acct-voice__col">
               {outside ? (
@@ -369,7 +371,7 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
             </div>
           </PanelRow>
         ) : null}
-        {scales.map((s) => {
+        {(awaitingLanguage ? [] : scales).map((s) => {
           const label = t(`account.voiceStyle.${s.key}`);
           return (
             <PanelRow

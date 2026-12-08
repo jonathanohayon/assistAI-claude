@@ -100,7 +100,8 @@ test("grouped by engine: two options in ONE group are listed together; one = one
   const n = (key: string, group: string, supplier: string, name: string, version: string) => ({ key, group, supplier, name, version, known: true, raw: `raw-${key}`, languages: ["fr" as const] });
   const two: EngineChoice = { ...MOCK_ENGINE_CHOICE, autoMeans: "k1", options: [n("k1", "g1", "SupplierA", "Model", "1"), n("k2", "g1", "SupplierA", "Model", "2"), n("k3", "g2", "SupplierB", "Other", "9")] };
   assert.deepEqual(engineGroups(two).map((g) => [g.group, g.options.length]), [["g1", 2], ["g2", 1]]);
-  assert.match(select("fr", two), /<optgroup label="SupplierA" data-engine-group="g1"><option value="k1">Model 1<\/option><option value="k2">Model 2<\/option><\/optgroup><option value="k3">SupplierB · Other 9<\/option>/);
+  // Every option reads its FULL label (supplier included): the closed select shows it as is.
+  assert.match(select("fr", two), /<optgroup label="SupplierA" data-engine-group="g1"><option value="k1">SupplierA · Model 1<\/option><option value="k2">SupplierA · Model 2<\/option><\/optgroup><option value="k3">SupplierB · Other 9<\/option>/);
 });
 
 test("supplier words ONLY through the props: none in EngineSelect.tsx; renamed names render renamed", () => {
