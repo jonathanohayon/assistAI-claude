@@ -4,6 +4,7 @@ import { resolveTargetUserId } from "@/lib/api/auth-guards";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { getTenantGoogleClients, type TenantGoogleClients } from "@/lib/google";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 const SHEET_RANGE = "Contacts!A:E";
 // Columns: timestamp | name | phone | email | notes (matches /api/sheets/contact)
@@ -77,6 +78,9 @@ export async function PUT(req: NextRequest) {
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
 
   const parsed = await parseJsonBody<{
     rowIndex?: number;
@@ -130,6 +134,9 @@ export async function DELETE(req: NextRequest) {
   if ("unauthorized" in r) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if ("unverified" in r) return unverifiedRefusal();
   if ("forbidden" in r) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(r.userId);
+  if (siteRefusal) return siteRefusal;
 
   const rowIndex = Number(req.nextUrl.searchParams.get("rowIndex"));
   if (!rowIndex || rowIndex < 1) {

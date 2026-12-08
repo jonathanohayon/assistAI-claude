@@ -175,8 +175,9 @@ export default async function SettingsPage(props: {
         {/* The agent's public URL (AgentUrl.title: using the Tamara agent
             from the customer's own phone system), level-3 like the API key:
             rendered only in developer mode (admins always). Anchor:
-            #agent-url. Moved here from "Connecter vos agents" (VP, 23/11). */}
-        <AgentUrlCard isAdmin={isAdmin} />
+            #agent-url. Moved here from "Connecter vos agents" (VP, 23/11).
+            Never for a leads account (its routes answer 404). */}
+        <AgentUrlCard isAdmin={isAdmin} site={me.site} />
 
         {/* Danger zone */}
         <div className="rounded-2xl border border-red-200 bg-red-50/50 p-5 shadow-sm sm:p-6">

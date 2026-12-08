@@ -12,6 +12,7 @@ import {
   forwardingStatus,
   parsePhone,
 } from "@/lib/forwarding-test";
+import { receptionOnlyRefusal } from "@/lib/api/site-guard";
 
 // Call-forwarding check for the onboarding wizard (contract sent to FE):
 //   POST { businessPhone? } → start (or restart) a 10-min test window; the
@@ -83,6 +84,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const s = await scope(req);
   if ("error" in s) return s.error;
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(s.userId);
+  if (siteRefusal) return siteRefusal;
   const parsed = await parseJsonBody<{ businessPhone?: unknown }>(req);
   if (!parsed.ok) return parsed.response;
 
@@ -117,6 +121,9 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const s = await scope(req);
   if ("error" in s) return s.error;
+  // Site guard (lib/api/site-guard.ts, reception-only): any other site's account → 404, before anything else.
+  const siteRefusal = await receptionOnlyRefusal(s.userId);
+  if (siteRefusal) return siteRefusal;
   const [updated] = await db
     .update(agentConfigs)
     .set(CANCEL_TEST_PATCH)

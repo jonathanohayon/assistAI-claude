@@ -14,6 +14,7 @@ import {
   parseCsv,
   uploadKind,
 } from "@/lib/campaigns/import";
+import { siteOnlyRefusal } from "@/lib/api/site-guard";
 
 // Node runtime requis (buffers).
 export const dynamic = "force-dynamic";
@@ -34,6 +35,9 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     return unverifiedRefusal();
   if ("forbidden" in r)
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  // Site guard (lib/api/site-guard.ts, reception + leads only): any other site's account → 404, before anything else.
+  const siteRefusal = await siteOnlyRefusal(r.userId, ["reception", "leads"]);
+  if (siteRefusal) return siteRefusal;
   // Plan gate (same rule as the UI): admins, or plans with outbound_campaigns.
   const planGate = await outboundCampaignsGate();
   if (planGate) return planGate;

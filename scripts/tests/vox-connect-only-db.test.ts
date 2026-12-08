@@ -6,7 +6,8 @@
 //   3. tenant plan change (subscription/schedule-change);
 //   4. admin PATCH /api/admin/users/[id] { plan };
 //   5. internal-set-subscription { plan };
-//   6. product trial start, tenant AND admin ?asUserId;
+//   6. product trial start, tenant AND admin ?asUserId (a vox TENANT: 404
+//      from the site guard first, zero side effects);
 //   → vox / leads: 409 wrong_site and ZERO side effects (no row written, no
 //     event, the users row byte-identical, no HYP request, no e-mail);
 //   → reception: as today; the reverse pinned (a reception account may
@@ -220,13 +221,19 @@ async function main() {
   // ── 6. Product trial start, tenant and admin ─────────────────────────
   const trial = (product: string, asUserId?: string) =>
     trialRoute.POST(req(`/api/dashboard/products/trial${asUserId ? `?asUserId=${asUserId}` : ""}`, { body: { product } }));
-  for (const [who, session, target] of [
-    ["tenant", VOX, undefined],
-    ["admin", ADMIN, VOX],
-  ] as const) {
-    as(session);
-    for (const p of ["reception", "reception_multi", "sales"]) await refused(`trial ${who} vox ${p}`, () => trial(p, target));
+  // A vox TENANT never reaches the trial decision: products/trial is not a vox
+  // route (lib/api/site-route-table.ts, VP 2026-12-08), the site guard answers
+  // 404 (empty) with zero side effects. An admin acting for it still gets the
+  // decision's 409 wrong_site.
+  as(VOX);
+  for (const p of ["reception", "reception_multi", "sales", "connect"]) {
+    const before = await snapshot();
+    const res = await trial(p);
+    assert.deepEqual([res.status, await res.text()], [404, ""], `trial tenant vox ${p}: 404 (site guard)`);
+    assert.deepEqual(await snapshot(), before, `trial tenant vox ${p}: zero side effects`);
   }
+  as(ADMIN);
+  for (const p of ["reception", "reception_multi", "sales"]) await refused(`trial admin vox ${p}`, () => trial(p, VOX));
   for (const [who, session, target] of [
     ["tenant", LEADS, undefined],
     ["admin", ADMIN, LEADS],
