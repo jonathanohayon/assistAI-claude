@@ -126,7 +126,7 @@ function makeWorld(
     findConnector: async (id, u) => CONNECTORS.find((c) => c.id === id && c.userId === u && !c.deleted) ?? null,
     edit: {
       // The engine the connector's calls run on (the save's view resolves it).
-      engine: async () => opts.engine ?? "openai",
+      view: async () => ({ engine: opts.engine ?? "openai", model: "mock-model" }),
       accountVoice: async (u) => (u === TENANT || u === OTHER ? ACCOUNT_VOICE : null),
       opened: async () => opts.opened ?? {},
       edit: core.edit,
@@ -276,7 +276,7 @@ async function main() {
     const core = spyCore();
     const deps: VoiceTestCallDeps = {
       connector: async (u, c) => (u === TENANT && c === VOICE_CONN ? { voiceConfig: DEFAULT_VOICE_V2 } : null),
-      engine: async () => "openai",
+      view: async () => ({ engine: "openai", model: "mock-model" }),
       accountVoice: async () => ACCOUNT_VOICE,
       opened: async () => ({}),
       edit: core.edit,
