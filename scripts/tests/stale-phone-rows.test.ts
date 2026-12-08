@@ -13,7 +13,9 @@
 //      24 h); 2 → 3 → 1 alert; → 0 → 1 « back to zero »; a skipped run → no
 //      alert, the state kept; a send that didn't go out → retried next run;
 //   4. the alert names the numbers and the owning account id only;
-//   5. the dry provider and an unreadable rows query → skipped, never a count.
+//   5. the dry provider and an unreadable rows query → skipped, never a count;
+//   6. the admin counts view's value: the last run's count, or « not checked »
+//      when the last run skipped (never a stale zero).
 // Mock data only (+1555…, +97225550…, ACmock). A +1555 number WITHOUT a SID is
 // a dry mock (lib/phone/dry-provider.ts isDryNumber): legacy rows use +97225550….
 import assert from "node:assert/strict";
@@ -24,6 +26,7 @@ process.env.TWILIO_ACCOUNT_SID = "ACmock";
 process.env.TWILIO_AUTH_TOKEN = "mock-token";
 delete process.env.PROVIDER_NUMBERS_RECONCILE_IGNORE;
 
+import type { StaleState as State } from "../../lib/connectors/stale-numbers";
 import type { OwnedNumber, NumberProvider } from "../../lib/phone/provider";
 
 type Alert = { key: string; subject: string; body: string; severity?: string };
@@ -35,10 +38,9 @@ const HOUR = 3_600_000;
 const T0 = Date.parse("2026-12-03T05:05:00Z"); // 07:05 Israel, the cron's hour
 
 async function main() {
-  const { findStaleRows, decideStaleAlert, REMINDER_AFTER_MS, parseStaleState } = await import("../../lib/connectors/stale-numbers");
+  const { findStaleRows, decideStaleAlert, REMINDER_AFTER_MS, staleCountView, nextSkippedState, nextCheckedState } = await import("../../lib/connectors/stale-numbers");
   const { reconcileDeps, reconcileProviderNumbers, runProviderReconcileSafe } = await import("../../lib/connectors/number-reconcile");
   const { listIncomingNumbers } = await import("../../lib/twilio-numbers");
-  type State = NonNullable<ReturnType<typeof parseStaleState>>;
 
   // ── 1. which rows count ─────────────────────────────────────────────────
   {
@@ -268,6 +270,19 @@ async function main() {
     assert.deepEqual(logged.filter((l) => l.event === "provider_numbers_stale_check_skipped").map((l) => l.message), ["stale check skipped: rows_read_failed"]);
     assert.equal((store as unknown as State).lastRunChecked, false);
     console.log("ok: dry provider / rows unreadable → skipped, no count, no alert");
+  }
+
+  // ── 6. the admin view's value: the last run's count, or « not checked » ──
+  {
+    assert.equal(staleCountView(null), null, "before the first run: nothing");
+    const checked = nextCheckedState(null, [{ e164: "+15550000031", accountId: ACC_A }, { e164: "+15550000032", accountId: ACC_A }], "changed", true, T0);
+    assert.deepEqual(staleCountView(checked), { kind: "count", n: 2 });
+    assert.deepEqual(staleCountView(nextCheckedState(checked, [], "cleared", true, T0 + HOUR)), { kind: "count", n: 0 }, "a checked zero is a zero");
+    const skipped = nextSkippedState(checked, "list_failed", T0 + HOUR);
+    assert.equal(skipped.count, 2, "the state keeps the old count…");
+    assert.deepEqual(staleCountView(skipped), { kind: "not_checked" }, "…but the view never shows it as current");
+    assert.deepEqual(staleCountView(nextSkippedState(null, "list_failed", T0)), { kind: "not_checked" }, "a first run skipped: not checked, never a zero");
+    console.log("ok: the admin view value (count of the last run; « not checked » when it skipped; never a stale zero)");
   }
 
   console.log("stale-phone-rows: ok");

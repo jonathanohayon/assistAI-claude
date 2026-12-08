@@ -222,3 +222,17 @@ export const dbStaleStore: StaleStateStore = {
       .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date() } });
   },
 };
+
+/**
+ * What the admin counts view shows for the reverse check (its 5th count):
+ * the count of the last run, or « not checked » when that run SKIPPED the
+ * check (never the stale count of an older run shown as current), or nothing
+ * before the first run. Pure.
+ */
+export type StaleCountView = { kind: "count"; n: number } | { kind: "not_checked" } | null;
+
+export function staleCountView(state: StaleState | null): StaleCountView {
+  if (!state) return null;
+  if (!state.lastRunChecked || state.count === null) return { kind: "not_checked" };
+  return { kind: "count", n: state.count };
+}
