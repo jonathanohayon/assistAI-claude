@@ -688,8 +688,16 @@ const LANGUAGES = ["fr", "he", "en"];
  * but sets its time budget (voice 2 s, lead 2.5 s: the worker's own, from
  * lib/tools/client-agent-budgets.ts). The answer carries the mode, its
  * budgetMs and the measured ms (on a failure too, when one was measured).
+ * `beforeReach` runs once, right before the agent is called (after every
+ * refusal): the route counts the account's agent budget there, so a refused
+ * test is neither counted nor written; a non-null outcome is returned as is.
  */
-export async function testConnector(a: ConnectorActor, id: string, language: string | undefined): Promise<WriteOutcome> {
+export async function testConnector(
+  a: ConnectorActor,
+  id: string,
+  language: string | undefined,
+  beforeReach?: () => Promise<WriteOutcome | null>,
+): Promise<WriteOutcome> {
   if (id !== LEGACY_CONNECTOR_ID && !isConnectorUuid(id)) return { ok: false, status: 404, body: { error: "not_found" } };
   const legacyGone = await siteRefusal(a.userId, id);
   if (legacyGone) return legacyGone;
@@ -723,6 +731,8 @@ export async function testConnector(a: ConnectorActor, id: string, language: str
     stored = row.secret;
     mode = row.mode;
   }
+  const held = beforeReach ? await beforeReach() : null;
+  if (held) return held;
   // E1: the stored secret opened; unreadable = absent (reported).
   const result: ConnectorAgentTestResult = await runClientAgentTest({ url, secret: openStoredSecret("client_agent", stored), language: lang, mode });
   let lastTestAt: string | null = null;

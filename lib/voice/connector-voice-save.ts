@@ -146,7 +146,7 @@ export async function readVoiceSaveBody(req: Request): Promise<{ profile: Record
  * names the account's engine and model (built from its columns), which
  * would otherwise PIN the agent to them. Everything else as stored.
  */
-function followingAccount(accountVoice: unknown): unknown {
+export function followingAccount(accountVoice: unknown): unknown {
   if (!accountVoice || typeof accountVoice !== "object" || Array.isArray(accountVoice)) return accountVoice ?? null;
   const v = accountVoice as Record<string, unknown>;
   const advanced = v.advanced && typeof v.advanced === "object" && !Array.isArray(v.advanced) ? { ...(v.advanced as Record<string, unknown>), model: null } : v.advanced;
