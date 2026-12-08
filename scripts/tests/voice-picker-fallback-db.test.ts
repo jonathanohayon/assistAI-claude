@@ -77,7 +77,7 @@ async function main() {
   const { agentConfigs } = await import("../../lib/db/schema");
   const { createConnector, patchConnector } = await import("../../lib/connectors/write");
   const { buildInboundConfig, DRY_INBOUND_EFFECTS } = await import("../../lib/agent/session-config/inbound");
-  const { catalogueIdFor, catalogueVoice, engineVoices } = await import("../../lib/voice/catalogue");
+  const { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice } = await import("../../lib/voice/catalogue");
   const { VOICE_SAMPLE_VERSION } = await import("../../lib/voice/samples");
   const { DEFAULT_ENGINE_LANGUAGES, engineSpeaks } = await import("../../lib/engine-languages");
   const { REALTIME_PROVIDER_MODEL, effectiveRealtimeProvider } = await import("../../lib/realtime-provider");
@@ -198,6 +198,10 @@ async function main() {
   // ── 1+2. The equivalence table ─────────────────────────────────────────
   const speaks = (e: Engine, lang: string) => engineSpeaks(e, REALTIME_PROVIDER_MODEL[e], lang, DEFAULT_ENGINE_LANGUAGES);
   const pinnedFor = (e: Engine): Engine => (e === "xai" ? "gemini" : "xai");
+  // What the picker sends for a pick: its option id on the engine the calls run
+  // on (`e` if it speaks `lang`, else the fallback, OpenAI); the connector
+  // writes refuse a raw engine name or another engine's id.
+  const pickOn = (pick: string, e: Engine, lang: string) => equivalentVoice(catalogueIdFor("openai", pick)!, speaks(e, lang) ? e : "openai")!.id;
   const overrideDeps: Deps = {
     overrides: async () => ({ ...noEngineOverrides(), reception: { engine: "xai", model: null } }),
     entitled: async () => ["reception"],
@@ -217,17 +221,17 @@ async function main() {
         // The picker decides with the same deps the call gets.
         choiceEngineDeps.decide = (u, c) => decideInboundEngine(u, c, NO_ENGINE_ALERT, deps ?? {});
         let cid: string | null = null;
-        if (state === "connector auto") cid = await create(uid, pid, { voiceId: "sage" });
+        if (state === "connector auto") cid = await create(uid, pid, { voiceId: pickOn("sage", accEngine, lang) });
         if (state === "connector pinned") {
           const pin = pinnedFor(accEngine);
           if (speaks(pin, lang)) {
-            cid = await create(uid, pid, { engine: pin, voiceId: "ash" }, true);
+            cid = await create(uid, pid, { engine: pin, voiceId: pickOn("ash", pin, lang) }, true);
           } else {
             // A pin the account's language can't use is now refused at save
             // (#491). The fallback case is a pin stored BEFORE that rule:
             // PROVOKED DB STATE, created as an admin pick on "auto", then the
             // engine pinned directly in SQL.
-            cid = await create(uid, pid, { voiceId: "ash" }, true);
+            cid = await create(uid, pid, { voiceId: pickOn("ash", accEngine, lang) }, true);
             await db.execute(sql`UPDATE connectors SET voice_config = jsonb_set(voice_config, '{engine}', to_jsonb(${pin}::text)) WHERE id = ${cid}`);
           }
         }
@@ -275,7 +279,7 @@ async function main() {
     const agentAccount = async (engine: Engine, lang: string, preferred: string | null) => {
       const uid = id(0xf200 + k++);
       const { pid, phone } = await seed(uid, "user", engine, lang);
-      const cid = await create(uid, pid, { voiceId: "sage" });
+      const cid = await create(uid, pid, { voiceId: pickOn("sage", engine, lang) });
       const [{ voice_config: v1 }] = await rows<{ voice_config: unknown }>(sql`SELECT voice_config FROM connectors WHERE id = ${cid}`);
       const base = voiceV1ToV2(v1 as never);
       const r = parseVoiceV2(preferred ? { ...base, language: { preferred } } : base);
@@ -316,7 +320,7 @@ async function main() {
     const { phone } = await seed(R, "user", "xai", "he");
     const C = id(0xf301);
     const c = await seed(C, "user", "xai", "he");
-    const cid = await create(C, c.pid, { voiceId: "sage" });
+    const cid = await create(C, c.pid, { voiceId: pickOn("sage", "xai", "he") });
     let picks = 0;
     for (const v of engineVoices("openai").filter((x) => x.available)) {
       // Receptionist, through the real PUT.

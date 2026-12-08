@@ -151,11 +151,13 @@ console.log("ok: 4. served engine (auto = the account's, OpenAI unchanged, pinne
 // ── 5. Source guards ────────────────────────────────────────────────────
 const write = src("lib/connectors/write.ts");
 assert.match(write, /import \{ resolveVoiceChoice \} from "@\/lib\/voice\/choice";/, "write.ts reuses resolveVoiceChoice");
-const fn = write.slice(write.indexOf("function voiceToStore("), write.indexOf("async function urlRefusal("));
+// The voice step (voiceToStore = its `store`; voiceStep also hands the chosen voice to the live check).
+const fn = write.slice(write.indexOf("function voiceStep("), write.indexOf("async function urlRefusal("));
 assert.ok(fn.indexOf("planVoiceWrite(") < fn.indexOf("resolveVoiceChoice("), "the gate (planVoiceWrite on the raw patch) runs first");
 assert.match(fn, /pinEngineVoice\(resolveVoiceChoice\(base, plan\.voice, patch, engine\), engine\)/);
 assert.ok(!/WORKER_MAP|OPENAI_TO_GEMINI|equivalentVoice/.test(write), "no copy of the mapping in write.ts");
-assert.equal((write.match(/voiceToStore\([^)]*accountEngine\(tx, a\.userId\)\)/g) ?? []).length, 2, "create + PATCH pass the account's engine");
+assert.equal((write.match(/const engineOfAccount = await accountEngine\(tx, a\.userId\);/g) ?? []).length, 2, "create + PATCH read the account's engine");
+assert.equal((write.match(/[=:] voiceStep\([^)]*, engineOfAccount\)/g) ?? []).length, 2, "create + PATCH pass it to the voice step");
 for (const f of ["app/api/admin/configs/[userId]/route.ts", "app/api/dashboard/config/route.ts"]) {
   const s = src(f);
   const tx = s.slice(s.indexOf("db.transaction(async (tx)"));

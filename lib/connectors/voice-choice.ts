@@ -17,7 +17,7 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agentConfigs, connectors } from "@/lib/db/schema";
-import { effectiveRealtimeProvider } from "@/lib/realtime-provider";
+import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
 import type { TenantVoiceChoice } from "@/lib/voice/choice";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import { callVoiceForChoice, voiceChoiceFor, voiceChoiceOn } from "@/lib/voice/choice-load";
@@ -70,10 +70,31 @@ export function connectorOwnVoice(voiceConfig: unknown, ids: { id: string; userI
 export async function connectorServedVoice(cfg: ChoiceAccountRow, connectorId: string, voiceConfig: unknown): Promise<Voice | null> {
   const read = connectorOwnVoice(voiceConfig, { id: connectorId, userId: cfg.userId });
   if (!read) return null;
-  const own = read.v1;
   // The agent's stored v2 voice: its language is the call's (the engine guard).
-  const agentV2 = read.v2;
+  return servedOwnVoice(cfg, read.v1, read.v2);
+}
+
+/** A connector's own voice as its calls are served (`agentV2` = the same voice read as v2, its language the call's). */
+async function servedOwnVoice(cfg: ChoiceAccountRow, own: Voice, agentV2: VoiceV2 | null): Promise<Voice> {
   return (await callVoiceForChoice(cfg, own, agentV2)) ?? connectorVoiceForCall(own, effectiveRealtimeProvider(cfg.realtimeProvider));
+}
+
+/**
+ * The engine a connector's calls run on with `voice` as its own voice (a
+ * voice ABOUT TO BE STORED by the connector PATCH / create, lib/connectors/write.ts):
+ * connectorServedVoice's resolution (the one the « Voix et style » save and
+ * the picker read), applied to that voice. `storedV2` = the row's stored
+ * voice read as v2 (its preferred language stays the call's: a v1 write
+ * never changes it); null on a create. `cfg` null (no agent config) → the
+ * read-time mapping on `accountEngine` (what such a call is served).
+ */
+export async function connectorCallEngine(
+  cfg: ChoiceAccountRow | null,
+  voice: Voice,
+  storedV2: VoiceV2 | null,
+  accountEngine: RealtimeProvider,
+): Promise<RealtimeProvider> {
+  return voiceEngineOf(cfg ? await servedOwnVoice(cfg, voice, storedV2) : connectorVoiceForCall(voice, accountEngine));
 }
 
 /** One connector's choice. `connectorId` must be a LIVE row of this account (the caller checked it), or "legacy". */
