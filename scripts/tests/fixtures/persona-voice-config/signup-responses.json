@@ -1,0 +1,5 @@
+{
+  "_comment": "PINNED sign-up responses (written from main a46687d3's code, before this change): the bodies are compared BYTE for byte. Mock data only.",
+  "provision": { "status": 200, "body": "{\"ok\":true,\"phoneNumber\":\"+15550199001\",\"twilioSid\":\"PNmock000000000000000000000000001\",\"countryCode\":\"US\"}" },
+  "profile": { "status": 200, "body": "{\"ok\":true}" }
+}

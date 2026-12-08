@@ -7,7 +7,10 @@
 #   kept, a NULL voice_config written as the dashboard writes it, a stored v2
 #   voice kept, a stored persona kept except the written fields, a NULL or
 #   newer-version persona written as the dashboard writes it, the
-#   INTERNAL_SECRET gate unchanged.
+#   INTERNAL_SECRET gate unchanged; EVERY voice / persona writer (6 routes)
+#   leaves the stored contracts = the helpers' output; sign-up responses
+#   byte-equal to a pinned fixture. Twilio / LiveKit / e-mail are doubles
+#   (scripts/tests/fixtures/persona-voice-config/hooks.mjs).
 # Asserts the state of THIS tree only (no comparison with main).
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
@@ -20,7 +23,7 @@ pg_layout() {
   PGLOG="$TMP/pg.log"
   BASE="postgres://postgres@127.0.0.1:${PORT}"
   URL="$BASE/postgres"
-  HOOKS="scripts/tests/fixtures/connectors-write/hooks.mjs"
+  HOOKS="scripts/tests/fixtures/persona-voice-config/hooks.mjs"
   rm -rf "$TMP" && mkdir -p "$TMP"
 }
 pg_layout

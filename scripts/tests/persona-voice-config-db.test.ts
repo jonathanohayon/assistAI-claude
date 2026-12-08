@@ -25,11 +25,22 @@
 //      deep-equal to the dashboard's write on a twin row (also in B and C);
 //   H. a stored persona of a NEWER contract version (unreadable by this
 //      tree): replaced by the persona derived from the columns, exactly as the
-//      dashboard does (keepUnstored keeps nothing it cannot parse).
+//      dashboard does (keepUnstored keeps nothing it cannot parse);
+//   I. EVERY writer of a voice / persona column (dashboard config, admin
+//      config, internal-set-persona, internal-apply-default-prompt,
+//      onboarding/provision, onboarding/profile), from a row whose stored
+//      contracts are out of step (stored voiceId != column, style "calm",
+//      spoken languages ["he"]): after the write, voice_config and
+//      persona_config deep-equal the helpers' output on the row's columns;
+//   J. SIGN-UP (provision, profile) from the sign-up state (both contracts
+//      NULL): the response is byte-equal to the PINNED fixture
+//      (fixtures/persona-voice-config/signup-responses.json), no redirect;
+//      what is new in the row is EXACTLY voice_config + persona_config
+//      (derived from the columns), besides the language and updated_at.
 // No data step: rows already out of step are not rewritten by this change.
 // PROVOKED DB STATES (written by SQL, never by the app): the stored v1 voice
 // of A (style "calm"), the stored v2 voice of D, the stored persona of F and
-// the newer-version persona of H.
+// the newer-version persona of H, the out-of-step contracts of I.
 // Plain `npm test` skips it. Run it with:  bash scripts/persona-voice-config-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.test).
 
@@ -45,6 +56,7 @@ if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`refusing non-
 if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGLE_CLIENT)|OPENAI|REALTIME_API_KEY|EMAIL_FROM/i.test(k))) {
   throw new Error("refusing to run with provider env set");
 }
+if (!(globalThis as { __personaVoiceConfigHooks?: boolean }).__personaVoiceConfigHooks) throw new Error("module hooks missing: run through scripts/persona-voice-config-db.sh");
 process.env.DATABASE_URL = url;
 const SECRET = "mock-internal-secret";
 process.env.INTERNAL_SECRET = SECRET;
@@ -70,14 +82,22 @@ async function main() {
   const { parseVoiceV2, voiceV1ToV2 } = await import("tamara-voice");
   const persona = await import("../../app/api/admin/internal-set-persona/route");
   const dashConfig = await import("../../app/api/dashboard/config/route");
+  const adminConfig = await import("../../app/api/admin/configs/[userId]/route");
+  const applyDefault = await import("../../app/api/admin/internal-apply-default-prompt/route");
+  const provision = await import("../../app/api/onboarding/provision/route");
+  const profile = await import("../../app/api/onboarding/profile/route");
+  const { inboundLegacyVoiceUpdates } = await import("../../lib/voice/route-writes");
+  const { inboundPersonaAfterLegacy } = await import("../../lib/persona/store");
+  const { readFileSync } = await import("node:fs");
+  const pinned = JSON.parse(readFileSync(new URL("./fixtures/persona-voice-config/signup-responses.json", import.meta.url), "utf8")) as Record<string, { status: number; body: string }>;
 
   const cfgOf = async (uid: string) => (await db.select().from(agentConfigs).where(eq(agentConfigs.userId, uid)).limit(1))[0];
   const paidUntil = new Date(Date.now() + 30 * 86_400_000).toISOString();
   let n = 0;
-  const seed = async () => {
+  const seed = async (role = "user") => {
     const uid = id(0xa100 + n++);
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale)
-      VALUES (${uid}, ${`${uid.slice(-4)}@persona-voice.example.test`}, 'x', 'user', 'premium', 'active', 'monthly', ${paidUntil}, true, 'en')`);
+      VALUES (${uid}, ${`${uid.slice(-4)}@persona-voice.example.test`}, 'x', ${role}, 'premium', 'active', 'monthly', ${paidUntil}, true, 'en')`);
     await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, agent_name, voice, primary_language)
       VALUES (${uid}, 'Mock instructions.', 'Hello, Mock here.', 'Mock', ${FROM}, 'en')`);
     return uid;
@@ -244,6 +264,68 @@ async function main() {
     assert.deepEqual(pa.personaConfig, personaFromInbound(pa), "H: replaced by the persona derived from the columns");
     assert.deepEqual(pa.personaConfig, (await cfgOf(d)).personaConfig, "H: identical to the dashboard's");
   }
+
+  // ── I. every writer: stored contracts = the helpers' output ─────────────
+  const ADMIN = await seed("admin");
+  const as = (uid: string) => (g.__campgateSession = { user: { id: uid, email: `${uid.slice(-4)}@persona-voice.example.test` } });
+  const post = (path: string, body: unknown, secret = false) =>
+    new NextRequest(`http://localhost${path}`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...(secret ? { "x-internal-secret": SECRET } : {}) } });
+  const outOfStep = async (uid: string) => {
+    const row = await cfgOf(uid);
+    // PROVOKED DB STATE: contracts out of step with the columns.
+    const voice = { ...fromInboundColumns(row), voiceId: "ash", style: "calm" };
+    const personaStored = { ...personaFromInbound(row), greeting: { mode: "custom", text: "Stale stored greeting." }, languages: ["he"] };
+    await db.execute(sql`UPDATE agent_configs SET voice_config = ${JSON.stringify(voice)}::jsonb, persona_config = ${JSON.stringify(personaStored)}::jsonb WHERE user_id = ${uid}`);
+    return cfgOf(uid);
+  };
+  const expectInStep = async (uid: string, before: Awaited<ReturnType<typeof cfgOf>>, label: string, moved: (a: typeof before) => void) => {
+    const after = await cfgOf(uid);
+    moved(after);
+    const voice = inboundLegacyVoiceUpdates({ ...after, voiceConfig: before.voiceConfig }, {}).voiceConfig;
+    const personaCfg = inboundPersonaAfterLegacy({ ...after, personaConfig: before.personaConfig }, {});
+    assert.deepEqual(after.voiceConfig, voice, `${label}: voice_config = the helper's output on the columns`);
+    assert.deepEqual(after.personaConfig, personaCfg, `${label}: persona_config = the helper's output on the columns`);
+    assert.equal((after.voiceConfig as { voiceId: string }).voiceId, after.voice, `${label}: voiceId follows the column`);
+    assert.equal((after.voiceConfig as { style: string }).style, "calm", `${label}: style kept`);
+    assert.deepEqual((after.personaConfig as { languages: string[] }).languages, ["he"].filter((l) => l !== after.primaryLanguage), `${label}: spoken languages kept`);
+  };
+  const writers: Array<{ label: string; run: (uid: string) => Promise<Response>; moved: (a: Awaited<ReturnType<typeof cfgOf>>) => void }> = [
+    { label: "dashboard config", run: async (uid) => { as(uid); try { return await dashConfig.PUT(new NextRequest("http://localhost/api/dashboard/config", { method: "PUT", body: JSON.stringify({ greetingInstructions: GREETING }), headers: { "content-type": "application/json" } })); } finally { g.__campgateSession = null; } }, moved: (a) => assert.equal(a.greetingInstructions, GREETING) },
+    { label: "admin config", run: async (uid) => { as(ADMIN); try { return await adminConfig.PUT(new NextRequest(`http://localhost/api/admin/configs/${uid}`, { method: "PUT", body: JSON.stringify({ greetingInstructions: GREETING }), headers: { "content-type": "application/json" } }), { params: Promise.resolve({ userId: uid }) }); } finally { g.__campgateSession = null; } }, moved: (a) => assert.equal(a.greetingInstructions, GREETING) },
+    { label: "internal-set-persona", run: (uid) => persona.POST(post("/api/admin/internal-set-persona", { userId: uid, voice: TO, greetingInstructions: GREETING }, true)), moved: (a) => { assert.equal(a.voice, TO); assert.equal(a.greetingInstructions, GREETING); } },
+    { label: "internal-apply-default-prompt", run: (uid) => applyDefault.POST(post("/api/admin/internal-apply-default-prompt", { userId: uid }, true)), moved: (a) => assert.notEqual(a.greetingInstructions, "Hello, Mock here.") },
+    { label: "onboarding/provision", run: async (uid) => { as(uid); try { return await provision.POST(post("/api/onboarding/provision", { phoneNumber: `+1555019${(9100 + n).toString()}`, countryCode: "US", primaryLanguage: "fr" })); } finally { g.__campgateSession = null; } }, moved: (a) => assert.equal(a.primaryLanguage, "fr") },
+    { label: "onboarding/profile", run: async (uid) => { as(uid); try { return await profile.POST(post("/api/onboarding/profile", { primaryLanguage: "fr" })); } finally { g.__campgateSession = null; } }, moved: (a) => assert.equal(a.primaryLanguage, "fr") },
+  ];
+  for (const w of writers) {
+    const uid = await seed();
+    const before = await outOfStep(uid);
+    await ok(await w.run(uid), `I ${w.label}`);
+    await expectInStep(uid, before, `I ${w.label}`, w.moved);
+  }
+
+  // ── J. sign-up: pinned responses, exactly the contracts new in the row ──
+  const signup: Array<{ name: "provision" | "profile"; run: (uid: string) => Promise<Response> }> = [
+    { name: "provision", run: async (uid) => { as(uid); try { return await provision.POST(post("/api/onboarding/provision", { phoneNumber: "+15550199001", countryCode: "US", primaryLanguage: "fr" })); } finally { g.__campgateSession = null; } } },
+    { name: "profile", run: async (uid) => { as(uid); try { return await profile.POST(post("/api/onboarding/profile", { primaryLanguage: "fr" })); } finally { g.__campgateSession = null; } } },
+  ];
+  for (const sgn of signup) {
+    const uid = await seed();
+    const before = await cfgOf(uid);
+    assert.equal(before.voiceConfig, null, `J ${sgn.name}: the sign-up state (no stored voice)`);
+    assert.equal(before.personaConfig, null, `J ${sgn.name}: the sign-up state (no stored persona)`);
+    const res = await sgn.run(uid);
+    assert.equal(res.status, pinned[sgn.name].status, `J ${sgn.name}: status pinned`);
+    assert.equal(res.headers.get("location"), null, `J ${sgn.name}: no redirect`);
+    assert.equal(await res.text(), pinned[sgn.name].body, `J ${sgn.name}: body byte-equal to the pinned fixture`);
+    const after = await cfgOf(uid);
+    const changed = Object.keys(after).filter((k) => JSON.stringify((after as Record<string, unknown>)[k]) !== JSON.stringify((before as Record<string, unknown>)[k])).sort();
+    assert.deepEqual(changed, ["personaConfig", "primaryLanguage", "updatedAt", "voiceConfig"], `J ${sgn.name}: exactly what is new in the row`);
+    assert.deepEqual(after.voiceConfig, fromInboundColumns(after), `J ${sgn.name}: voice_config derived from the columns`);
+    assert.deepEqual(after.personaConfig, personaFromInbound(after), `J ${sgn.name}: persona_config derived from the columns`);
+  }
+  const calls = (globalThis as { __mockProviderCalls?: string[] }).__mockProviderCalls ?? [];
+  assert.ok(calls.every((c) => !c.startsWith("release")), `no rollback (${calls.join(", ")})`);
 
   console.log("persona voice_config DB test: OK");
 }
