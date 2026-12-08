@@ -174,6 +174,18 @@ async function main() {
     } finally {
       restore();
     }
+    // The landing demo (app/api/session): the STORED value goes through the
+    // resolver, never the env fallback. With the REAL catalogue: no demo
+    // account (null) / blank → the latest (read from the catalogue); the
+    // un-versioned "gpt-realtime" is NOT a default marker, so it is an
+    // explicit id and stays as is; the fallback only comes back on a throw.
+    const realLatest = offeredModels("openai")[0];
+    for (const stored of [null, undefined, "", "   "]) {
+      assert.equal(servedOpenaiModelOr(stored, "gpt-realtime"), realLatest, `${JSON.stringify(stored)} → the latest, not the fallback`);
+    }
+    assert.equal(tvIsDefault("gpt-realtime"), false, "gpt-realtime is not a default marker");
+    assert.equal(servedOpenaiModelOr("gpt-realtime", "mock-today"), "gpt-realtime", "an explicit gpt-realtime stays as is");
+    assert.equal(tvResolve("gpt-realtime"), "gpt-realtime");
     // The console line names the value ACTUALLY served (the caller's today), not a fixed id.
     const logged: string[] = [];
     const warn = console.warn;
