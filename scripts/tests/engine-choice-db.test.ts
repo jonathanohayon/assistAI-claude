@@ -38,11 +38,13 @@
 //      engineOption; the real session config with that marker runs on xai
 //      with the picked voice (an OpenAI account); draft "auto" → today's;
 //      nothing written;
-//   K. the ADMIN twin: options carry the admin pairs (gpt-realtime-2.1,
-//      gemini) with adminOnly; an admin pins gpt-realtime-2.1 on a v2 agent
+//   K. the ADMIN twin: options carry the admin picker's non-offered pairs
+//      (read from the code: the admin-only OpenAI model, gemini) with
+//      adminOnly; an admin pins the admin-only OpenAI model on a v2 agent
 //      (served as the call's model); the tenant then sees it as current,
-//      adminOnly, can re-save, can't pick another admin-only pair; decision 6
-//      holds for the admin.
+//      adminOnly, can RE-SAVE it (option current or omitted: VP (c), the
+//      v0.4.4 trap), can't pick it fresh on another agent nor another
+//      admin-only pair; decision 6 holds for the admin.
 // Provoked DB states (all in the throwaway database): rows inserted
 // directly; a Hebrew agent pinned to Grok stored by SQL (F); the account's
 // realtime_provider updated by SQL (D, the admin switch) and the account's
@@ -117,7 +119,14 @@ async function main() {
   const { resetUnknownModelMemo, UNKNOWN_MODEL_EVENT } = await import("../../lib/voice/unknown-model-event");
   const { catalogueIdFor, catalogueVoice } = await import("../../lib/voice/catalogue");
   const { workerSpeaks } = await import("./fixtures/connector-voice-engine/worker-oracle");
-  const { DEFAULT_GROK_VOICE_MODEL } = await import("tamara-voice/catalogue");
+  const { DEFAULT_GROK_VOICE_MODEL, MODEL_DISPLAY, offeredModels } = await import("tamara-voice/catalogue");
+  const { REALTIME_PROVIDER_MODEL } = await import("../../lib/realtime-provider");
+  const { adminEnginePairs, isOfferedPair } = await import("../../lib/voice/engine-choice");
+  // Model ids are READ from the catalogue / the code, never typed (v0.4.4 moved the offered OpenAI model).
+  const OAI = offeredModels("openai")[0];
+  /** The account's default OpenAI model ("auto" on an OpenAI account; the Hebrew fallback's model). */
+  const ACCT = REALTIME_PROVIDER_MODEL.openai;
+  const shown = (m: string) => ({ supplier: MODEL_DISPLAY[m].supplier, name: MODEL_DISPLAY[m].name, version: MODEL_DISPLAY[m].version, known: true, raw: m });
   const { applyTenantVoiceEdit, parseVoiceV2, DEFAULT_VOICE_V2 } = await import("tamara-voice");
   const { ENGINE_DISPLAY_COMPONENT, payloadHits } = await import("../tenant-bundle-match.mjs");
   choiceEngineDeps.alert = async () => true;
@@ -206,17 +215,37 @@ async function main() {
   const unlimit = () => db.execute(sql`DELETE FROM app_settings WHERE key = ${`rate_limit:${SAVE_LIMIT.bucket}`}`);
   const fx = { ...DRY_INBOUND_EFFECTS, alertAdmins: async () => true, urlCheck: { resolver: async () => [{ address: "93.184.216.34", family: 4 as const }] } };
   /**
-   * A payload's signed tokens carry `iat` (seconds): two builds a second apart
-   * differ there only. Each JWT → its header + claims without iat / exp (the
-   * signature dropped), so a byte comparison is about the config, not the clock.
+   * THE one normalizer of every payload this suite compares: a payload's
+   * signed tokens carry `iat` (seconds), so two builds a second apart differ
+   * there only. Any token-shaped string (base64url JSON "eyJ…" + one or two
+   * more dot-separated parts: a JWT header.claims.signature, or the connector
+   * route token claims.signature, lib/connectors/route-token.ts) → its decoded
+   * JSON parts (header + claims) without iat / exp, the signature dropped.
+   * Everything else is compared byte for byte.
    */
   const stableJwts = (t: string) =>
-    t.replace(/eyJ[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+/g, (_m, body: string) => {
-      const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Record<string, unknown>;
-      delete claims.iat;
-      delete claims.exp;
-      return `jwt:${JSON.stringify(claims).replace(/"/g, "'")}`;
+    t.replace(/eyJ[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){1,2}/g, (token) => {
+      const parts = token.split(".");
+      const decoded = parts.slice(0, -1).map((part) => {
+        const o = JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<string, unknown>;
+        delete o.iat;
+        delete o.exp;
+        return o;
+      });
+      return `token:${JSON.stringify(decoded).replace(/"/g, "'")}`;
     });
+  // The normalizer's own proof: two route tokens a second apart → equal; other claims → different.
+  {
+    const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    const a = `{"connectorRoute":"${enc({ v: 1, accountId: "a", iat: 1796630402 })}.sigA"}`;
+    const b = `{"connectorRoute":"${enc({ v: 1, accountId: "a", iat: 1796630403 })}.sigB"}`;
+    const c = `{"connectorRoute":"${enc({ v: 1, accountId: "b", iat: 1796630402 })}.sigA"}`;
+    assert.equal(stableJwts(a), stableJwts(b), "a route token differing only in iat / signature → equal");
+    assert.notEqual(stableJwts(a), stableJwts(c), "another account in the claims → different");
+    const jwt = (iat: number) => `${enc({ alg: "HS256", typ: "JWT" })}.${enc({ sub: "x", iat, exp: iat + 60 })}.sig${iat}`;
+    assert.equal(stableJwts(`"${jwt(1)}"`), stableJwts(`"${jwt(2)}"`), "a 3-part JWT differing only in iat / exp / signature → equal");
+    assert.ok(JSON.parse(stableJwts(a)), "still valid JSON");
+  }
   const payloadText = async (p: string) => {
     const res = await buildInboundConfig(new URLSearchParams({ phone: p }), fx);
     assert.equal(res.status, 200);
@@ -230,7 +259,7 @@ async function main() {
     return JSON.stringify(v);
   };
   const sorted = (a: string[]) => [...a].sort();
-  const OPENAI_KEY = optionKeyFor("openai", "gpt-realtime-2");
+  const OPENAI_KEY = optionKeyFor("openai", OAI);
   const XAI_KEY = optionKeyFor("xai", DEFAULT_GROK_VOICE_MODEL);
   const ALL = [["o1", O, K.o1], ["o2", O, K.o2], ["g1", G, K.g1], ["h", H, K.h], ["m", M, K.m]] as const;
 
@@ -276,16 +305,13 @@ async function main() {
   assert.deepEqual(Object.keys(g.byOption!), ["auto", OPENAI_KEY, XAI_KEY], "byOption: auto first");
   assert.deepEqual(
     ec.options.map(({ supplier, name, version, known, raw }) => ({ supplier, name, version, known, raw })),
-    [
-      { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2" },
-      { supplier: "xAI", name: "Grok Voice", version: "3.0", known: true, raw: DEFAULT_GROK_VOICE_MODEL },
-    ],
+    [shown(OAI), shown(DEFAULT_GROK_VOICE_MODEL)],
     "labels from the catalogue",
   );
   assert.notEqual(ec.options[0].group, ec.options[1].group, "one group per engine");
   assert.equal(ec.current, "auto", "a never-chosen agent follows the account");
   assert.equal(ec.autoMeans, XAI_KEY, "a Grok account: auto means xai (fr)");
-  assert.equal(on.o1.engineChoice!.autoMeans, OPENAI_KEY, "an OpenAI account: auto means openai");
+  assert.equal(on.o1.engineChoice!.autoMeans, optionKeyFor("openai", ACCT), "an OpenAI account: auto means the account's OpenAI model");
   assert.equal(ec.storedMismatch, null);
   const xaiOpt = ec.options.find((o) => o.key === XAI_KEY)!;
   assert.deepEqual(sorted(xaiOpt.languages), ["en", "fr"], "explicit xai: fr / en only, no fallback (no he)");
@@ -294,7 +320,7 @@ async function main() {
   assert.deepEqual(sorted(g.display.languages.map((l) => l.code)), ["en", "fr", "he"], "auto on a Grok account: fr / en / he (the fallback-widened list)");
   assert.deepEqual(sorted(Object.keys(g.byOption!.auto.byLanguage)), ["en", "fr", "he"], "byOption.auto: fr / en / he");
   assert.equal(g.byOption!.auto.byLanguage.fr.served!.supplier, "xAI", "auto, fr on a Grok account: xAI");
-  assert.deepEqual(g.byOption!.auto.byLanguage.he.served, { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2" }, "auto, he on a Grok account: served on the OpenAI display");
+  assert.deepEqual(g.byOption!.auto.byLanguage.he.served, shown(ACCT), "auto, he on a Grok account: served on the OpenAI display (the fallback's model)");
   for (const [n] of ALL) {
     const v = on[n];
     if (v.engineChoice!.current !== "auto") continue;
@@ -370,7 +396,7 @@ async function main() {
     const h = on.h;
     const rowBefore = JSON.stringify(await stored(K.h));
     assert.equal(h.engineChoice!.current, XAI_KEY, "an explicit (pinned) agent: current = xai");
-    assert.deepEqual(h.engineChoice!.storedMismatch, { language: "he", served: { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2" } }, "storedMismatch: he + the OpenAI display (the fallback)");
+    assert.deepEqual(h.engineChoice!.storedMismatch, { language: "he", served: shown(ACCT) }, "storedMismatch: he + the OpenAI display (the fallback's model)");
     assert.equal(offPayload.h, await payloadText(phone.h), "the call config unchanged from today (switch on)");
     assert.equal(workerSpeaks(JSON.parse(offPayload.h) as WorkerPayload).engine, "openai", "still served on OpenAI by the safety fallback");
     assert.deepEqual(sorted(h.byOption![XAI_KEY].byLanguage ? Object.keys(h.byOption![XAI_KEY].byLanguage) : []), ["en", "fr"], "its own option: fr / en only");
@@ -495,17 +521,24 @@ async function main() {
     assert.equal((await patch(O, K.o2, { profile: { style: { speed: 3 } }, engineTag: tv.engineTag, ifMatch: tv.ifMatch })).status, 200);
     assert.equal((await stored(K.o2))!.engine, "auto");
     let av = await aGet();
-    const K21 = optionKeyFor("openai", "gpt-realtime-2.1");
-    const KGEM = optionKeyFor("gemini", "gemini-3.8-live");
-    assert.deepEqual(av.engineChoice!.options.map((o) => [o.key, (o as { adminOnly?: boolean }).adminOnly ?? false]), [[OPENAI_KEY, false], [XAI_KEY, false], [K21, true], [KGEM, true]], "admin: the offered pairs + the admin picker's, adminOnly");
+    // The admin-only OpenAI pair (an admin picker model not offered) and Gemini.
+    const PIN = adminEnginePairs().find((p) => p.engine === "openai" && !isOfferedPair(p))!.model;
+    const K21 = optionKeyFor("openai", PIN);
+    const KGEM = optionKeyFor("gemini", REALTIME_PROVIDER_MODEL.gemini);
+    const expected = [
+      ...[[OPENAI_KEY, false], [XAI_KEY, false]],
+      ...adminEnginePairs().filter((p) => !isOfferedPair(p)).map((p) => [optionKeyFor(p.engine, p.model), true]),
+    ];
+    assert.deepEqual(av.engineChoice!.options.map((o) => [o.key, (o as { adminOnly?: boolean }).adminOnly ?? false]), expected, "admin: the offered pairs + the admin picker's, adminOnly");
+    assert.ok(expected.some(([k]) => k === K21) && expected.some(([k]) => k === KGEM));
     assert.deepEqual(tv.engineChoice!.options.map((o) => o.key), [OPENAI_KEY, XAI_KEY], "tenant: the offered pairs only");
     const e21 = av.byOption![K21].byLanguage.fr;
     let r = await aPatch({ profile: { voiceId: e21.equivalentOf[storedId] ?? storedId, language: { preferred: "fr" } }, engineTag: e21.engineTag, ifMatch: av.ifMatch, engineOption: K21 });
-    assert.equal(r.status, 200, `admin pins 2.1 on a v2 agent (${r.body.error})`);
+    assert.equal(r.status, 200, `admin pins the admin-only OpenAI model on a v2 agent (${r.body.error})`);
     const pinnedRow = (await stored(K.o2))!;
-    assert.deepEqual([pinnedRow.engine, pinnedRow.advanced.model], ["openai", "gpt-realtime-2.1"], "stored: openai + gpt-realtime-2.1");
+    assert.deepEqual([pinnedRow.engine, pinnedRow.advanced.model], ["openai", PIN], "stored: openai + the pin");
     const pp = (await payload(phone.o2)) as WorkerPayload & { model?: string };
-    assert.deepEqual([pp.realtimeProvider ?? "openai", pp.model], ["openai", "gpt-realtime-2.1"], "the call sends gpt-realtime-2.1");
+    assert.deepEqual([pp.realtimeProvider ?? "openai", pp.model], ["openai", PIN], "the call sends the pinned model");
     // The tenant: current = that pair, adminOnly; a re-save keeps it; another admin-only pair is refused.
     await unlimit();
     tv = await view(O, K.o2);
@@ -513,7 +546,22 @@ async function main() {
     assert.equal((tv.engineChoice!.options.find((o) => o.key === K21) as { adminOnly?: boolean }).adminOnly, true, "tenant: the pin listed, adminOnly");
     let tr = await patch(O, K.o2, { profile: { style: { speed: 1 } }, engineTag: tv.byOption![K21].byLanguage.fr.engineTag, ifMatch: tv.ifMatch, engineOption: K21 });
     assert.equal(tr.status, 200, `tenant re-saves on the pin (${tr.body?.error})`);
-    assert.equal((await stored(K.o2))!.advanced.model, "gpt-realtime-2.1", "the pin kept");
+    assert.equal((await stored(K.o2))!.advanced.model, PIN, "the pin kept (VP (c): a tenant re-save on a stored, no-longer-offered model is ACCEPTED)");
+    // The same re-save with engineOption OMITTED: accepted, the pin kept.
+    await unlimit();
+    tv = await view(O, K.o2);
+    tr = await patch(O, K.o2, { profile: { style: { speed: 3 } }, engineTag: tv.engineTag, ifMatch: tv.ifMatch });
+    assert.equal(tr.status, 200, `tenant re-save, option omitted (${tr.body?.error})`);
+    assert.equal((await stored(K.o2))!.advanced.model, PIN);
+    // Picking the pin FRESH on another agent (a tenant): not in its list → 409 engine_changed, nothing written.
+    {
+      const fv = await view(O, K.o1);
+      assert.ok(!fv.engineChoice!.options.some((o) => o.key === K21), "a never-pinned agent: the admin-only pair is not offered");
+      const b0 = await snapshot();
+      const fr = await patch(O, K.o1, { profile: { voiceId: storedId }, engineTag: fv.engineTag, ifMatch: fv.ifMatch, engineOption: K21 });
+      assert.deepEqual([fr.status, fr.body?.error], [409, "engine_changed"], "a tenant picking the pin fresh → 409");
+      assert.equal(await snapshot(), b0);
+    }
     tv = await view(O, K.o2);
     const before = await snapshot();
     tr = await patch(O, K.o2, { profile: {}, engineTag: tv.engineTag, ifMatch: tv.ifMatch, engineOption: KGEM });

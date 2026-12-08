@@ -16,15 +16,16 @@
 
 import assert from "node:assert/strict";
 
-import { DEFAULT_GROK_VOICE_MODEL } from "tamara-voice/catalogue";
+import { DEFAULT_GROK_VOICE_MODEL, MODEL_DISPLAY, OFFERED_MODELS, offeredModels } from "tamara-voice/catalogue";
 
-import { REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
+import { ADMIN_ENGINE_OPTIONS, REALTIME_PROVIDER_MODEL } from "../../lib/realtime-provider";
 import { engineOptionEdit, readVoiceSaveBody, type VoiceSaveBody } from "../../lib/voice/connector-voice-save";
 import { engineTagFor, toBrowserView, type ConnectorVoiceView } from "../../lib/voice/connector-voice-view";
 import { adminEnginePairs, editModels, groupKeyFor, isOfferedPair, offeredEnginePairs, optionKeyFor, servedDisplay, setUnknownModelSink } from "../../lib/voice/engine-choice";
 import { agentChoiceDecision, precedenceHooks, setPrecedenceFailureSink } from "../../lib/voice/agent-choice-precedence";
 import { testMarkerProfile, testVoiceEdit, type TestEditDeps } from "../../lib/live-test/voice-test-profile";
 import type { Voice } from "../../lib/voice/contract";
+import { applyConnectorVoiceEdit } from "../../lib/voice/voice-edit";
 import { voxEngineChoiceEnabled } from "../../lib/voice/engine-choice-switch";
 import type { FallbackRecord, FallbackStore } from "../../lib/voice/fallback-event";
 import { recordUnknownModel, resetUnknownModelMemo, UNKNOWN_MODEL_EVENT } from "../../lib/voice/unknown-model-event";
@@ -39,6 +40,13 @@ import {
 } from "../tenant-bundle-match.mjs";
 
 const words = (m: Map<string, string[]>) => [...m.keys()].sort();
+// Model ids are READ from the catalogue / the code, never typed (v0.4.4 moved the offered OpenAI model).
+/** The offered OpenAI model (tamara-voice OFFERED_MODELS). */
+const OAI = offeredModels("openai")[0];
+/** The account's default OpenAI model (the code's own: REALTIME_PROVIDER_MODEL.openai), what "auto" serves. */
+const ACCT = REALTIME_PROVIDER_MODEL.openai;
+/** The display MODEL_DISPLAY gives a model id. */
+const shown = (m: string) => ({ supplier: MODEL_DISPLAY[m].supplier, name: MODEL_DISPLAY[m].name, version: MODEL_DISPLAY[m].version, known: true, raw: m });
 
 async function main() {
   // ── 1. The switch ──────────────────────────────────────────────────────
@@ -66,8 +74,8 @@ async function main() {
     assert.deepEqual(words(hits(k)), [], `option key names no supplier: ${k}`);
   }
   assert.equal(new Set(keys).size, keys.length, "one key per pair");
-  assert.equal(optionKeyFor("openai", "gpt-realtime-2"), optionKeyFor("openai", "gpt-realtime-2"), "stable");
-  assert.notEqual(optionKeyFor("openai", "gpt-realtime-2"), optionKeyFor("openai", "gpt-realtime-2.1"), "per model");
+  assert.equal(optionKeyFor("openai", "mock-model-a"), optionKeyFor("openai", "mock-model-a"), "stable");
+  assert.notEqual(optionKeyFor("openai", "mock-model-a"), optionKeyFor("openai", "mock-model-b"), "per model");
   assert.notEqual(optionKeyFor("openai", "x"), engineTagFor("openai", "x"), "never the engine tag");
   for (const e of ["openai", "gemini", "xai"] as const) {
     assert.match(groupKeyFor(e), /^g[0-9a-f]{12}$/);
@@ -78,8 +86,7 @@ async function main() {
   // ── 3. The served display + the deduped warning ────────────────────────
   const seen: string[] = [];
   const restore = setUnknownModelSink((m) => seen.push(m));
-  assert.deepEqual(servedDisplay("grok-voice-3.0"), { supplier: "xAI", name: "Grok Voice", version: "3.0", known: true, raw: "grok-voice-3.0" });
-  assert.deepEqual(servedDisplay("gpt-realtime-2"), { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2" });
+  for (const m of Object.keys(MODEL_DISPLAY)) assert.deepEqual(servedDisplay(m), shown(m), `${m}: the catalogue row`);
   assert.deepEqual(seen, [], "a known model raises nothing");
   assert.deepEqual(servedDisplay("mock-model-9"), { supplier: "", name: "", version: "", known: false, raw: "mock-model-9" }, "unknown: raw, never a guessed name");
   assert.deepEqual(seen, ["mock-model-9"], "unknown: one report to the sink");
@@ -136,17 +143,17 @@ async function main() {
 
   // ── 6. toBrowserView: vox only ─────────────────────────────────────────
   const entry = { engineTag: "aaaaaaaaaaaa", voices: [], controls: [], equivalentOf: {} };
-  const disp = servedDisplay("gpt-realtime-2");
-  const K = optionKeyFor("openai", "gpt-realtime-2");
+  const disp = servedDisplay(ACCT);
+  const K = optionKeyFor("openai", OAI);
   const X = optionKeyFor("xai", DEFAULT_GROK_VOICE_MODEL);
   const plain: ConnectorVoiceView = {
     profile: { voiceId: "marin", engine: "auto", model: null },
     engine: "openai",
-    model: "gpt-realtime-2",
+    model: ACCT,
     ifMatch: "0000000000000000",
     display: { controls: [], languages: [{ code: "fr", isDefault: true }] },
     byLanguage: { fr: entry },
-    served: { fr: { engine: "openai", model: "gpt-realtime-2" }, auto: { engine: "openai", model: "gpt-realtime-2" } },
+    served: { fr: { engine: "openai", model: ACCT }, auto: { engine: "openai", model: ACCT } },
   };
   const m3: ConnectorVoiceView = {
     ...plain,
@@ -154,18 +161,18 @@ async function main() {
       current: "auto",
       autoMeans: K,
       options: [
-        { key: K, group: groupKeyFor("openai"), ...disp, languages: ["fr", "he", "en"] },
+        { key: K, group: groupKeyFor("openai"), ...servedDisplay(OAI), languages: ["fr", "he", "en"] },
         { key: X, group: groupKeyFor("xai"), ...servedDisplay(DEFAULT_GROK_VOICE_MODEL), languages: ["fr", "en"] },
       ],
       storedMismatch: null,
     },
     byOption: { auto: { byLanguage: { fr: { ...entry, served: disp } } }, [K]: { byLanguage: { fr: { ...entry, served: disp } } } },
     servedByOption: {
-      auto: { fr: { engine: "openai", model: "gpt-realtime-2" }, auto: { engine: "openai", model: "gpt-realtime-2" } },
-      [K]: { fr: { engine: "openai", model: "gpt-realtime-2" }, he: { engine: "openai", model: "gpt-realtime-2" }, auto: { engine: "openai", model: "gpt-realtime-2" } },
+      auto: { fr: { engine: "openai", model: ACCT }, auto: { engine: "openai", model: ACCT } },
+      [K]: { fr: { engine: "openai", model: OAI }, he: { engine: "openai", model: OAI }, auto: { engine: "openai", model: OAI } },
       [X]: { fr: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL }, auto: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL } },
     },
-    optionPairs: { [K]: { engine: "openai", model: "gpt-realtime-2" }, [X]: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL } },
+    optionPairs: { [K]: { engine: "openai", model: OAI }, [X]: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL } },
   };
   const today = JSON.stringify(toBrowserView(plain));
   for (const site of [undefined, null, "vox", "reception", "leads"]) assert.equal(JSON.stringify(toBrowserView(plain, site)), today, `no M3 fields: identical on ${site}`);
@@ -196,9 +203,9 @@ async function main() {
     { ok: true, post: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL }, keys: { engine: "xai", model: DEFAULT_GROK_VOICE_MODEL } },
     "explicit xai + fr: its engine + model stored, the tag is xai's",
   );
-  assert.deepEqual(engineOptionEdit(m3, body({ engineOption: "auto" })), { ok: true, post: { engine: "openai", model: "gpt-realtime-2" }, keys: {} }, "auto on an auto agent: nothing added");
+  assert.deepEqual(engineOptionEdit(m3, body({ engineOption: "auto" })), { ok: true, post: { engine: "openai", model: ACCT }, keys: {} }, "auto on an auto agent: nothing added");
   const explicitNow: ConnectorVoiceView = { ...m3, engineChoice: { ...m3.engineChoice!, current: X } };
-  assert.deepEqual(engineOptionEdit(explicitNow, body({ engineOption: "auto" })), { ok: true, post: { engine: "openai", model: "gpt-realtime-2" }, keys: { engine: "auto", model: null } }, "back to auto: follows the account");
+  assert.deepEqual(engineOptionEdit(explicitNow, body({ engineOption: "auto" })), { ok: true, post: { engine: "openai", model: ACCT }, keys: { engine: "auto", model: null } }, "back to auto: follows the account");
   assert.deepEqual(engineOptionEdit(explicitNow, body({ profile: { language: { preferred: "he" } } })), { ok: false, error: "language_unsupported_by_engine" }, "no option, a language edit an explicit engine can't speak: refused");
   assert.deepEqual(engineOptionEdit(explicitNow, body({ profile: { style: { speed: 1 } } })), { ok: true, post: null, keys: {} }, "no option, no language edit: today's path");
   console.log("ok: 7. engineOptionEdit: stale key, decision 6, decision 7, explicit, auto");
@@ -242,7 +249,7 @@ async function main() {
 
   // ── 9. Decision 5: agent choice > product override (behind the switch) ──
   {
-    const decision = { apply: true, engine: "gemini" as const, servedModel: "gpt-realtime-2" };
+    const decision = { apply: true, engine: "gemini" as const, servedModel: ACCT };
     const explicit = { engine: "openai" } as unknown as Voice;
     const auto = { engine: "auto" } as unknown as Voice;
     const ON = { VOX_ENGINE_CHOICE: "on" };
@@ -308,17 +315,55 @@ async function main() {
   // ── 11. Admin pairs ────────────────────────────────────────────────────
   {
     const admin = adminEnginePairs();
-    assert.deepEqual(admin, [
-      { engine: "openai", model: "gpt-realtime-2" },
-      { engine: "openai", model: "gpt-realtime-2.1" },
-      { engine: "gemini", model: REALTIME_PROVIDER_MODEL.gemini },
-      { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai },
-    ]);
-    assert.deepEqual(admin.map(isOfferedPair), [true, false, false, true], "2.1 and gemini are admin-only");
-    assert.deepEqual(editModels("tenant").openai, ["gpt-realtime-2"]);
-    assert.deepEqual(editModels("admin").openai, ["gpt-realtime-2", "gpt-realtime-2.1"]);
+    assert.deepEqual(
+      admin,
+      ADMIN_ENGINE_OPTIONS.map((o) => ({ engine: o.realtimeProvider ?? "openai", model: o.model ?? REALTIME_PROVIDER_MODEL[o.realtimeProvider ?? "openai"] })),
+      "the admin picker's pairs, in its order",
+    );
+    assert.deepEqual(admin.map(isOfferedPair), admin.map((p) => offeredModels(p.engine).includes(p.model)), "offered = OFFERED_MODELS, the rest admin-only");
+    assert.equal(isOfferedPair({ engine: "openai", model: OAI }), true, "the offered OpenAI model is NOT admin-only");
+    assert.equal(admin.some((p) => !isOfferedPair(p)), true, "at least one admin-only pair (gemini)");
+    assert.deepEqual(editModels("tenant"), OFFERED_MODELS, "a tenant: exactly the offered models");
+    for (const p of admin) assert.ok(editModels("admin")[p.engine]!.includes(p.model) || p.model === REALTIME_PROVIDER_MODEL[p.engine], `admin may set ${p.engine}`);
+    for (const m of OFFERED_MODELS.openai) assert.ok(editModels("admin").openai!.includes(m), "admin keeps the offered models");
   }
   console.log("ok: 11. admin pairs: the admin picker's, the non-offered ones admin-only; the edit's models per viewer");
+
+  // ── 12. THE TRAP (v0.4.4): a stored, no-longer-offered OpenAI model ────
+  // applyTenantVoiceEdit accepts for openai only the models passed; a TENANT
+  // re-save of an agent with a STORED non-offered model (an admin-only pin)
+  // must stay accepted (VP (c)): the re-save sends no model, so the stored one
+  // is kept; picking it fresh stays refused; an admin can still set it.
+  {
+    const { DEFAULT_VOICE_V2, applyTenantVoiceEdit } = await import("tamara-voice");
+    const pinnedModel = adminEnginePairs().find((p) => p.engine === "openai" && !isOfferedPair(p))?.model ?? ACCT;
+    assert.equal(isOfferedPair({ engine: "openai", model: pinnedModel }), false, "the pin is not offered");
+    const base = applyTenantVoiceEdit(DEFAULT_VOICE_V2, {});
+    assert.ok(base.ok);
+    const stored = { ...base.value, engine: "openai", advanced: { ...base.value.advanced, model: pinnedModel } };
+    // engineOptionEdit: the current (admin-only) option, re-saved → nothing added to the profile.
+    const Kp = optionKeyFor("openai", pinnedModel);
+    const pinView: ConnectorVoiceView = {
+      ...m3,
+      engineChoice: { ...m3.engineChoice!, current: Kp, options: [...m3.engineChoice!.options, { key: Kp, group: groupKeyFor("openai"), ...servedDisplay(pinnedModel), languages: ["fr"], adminOnly: true }] },
+      servedByOption: { ...m3.servedByOption!, [Kp]: { fr: { engine: "openai", model: pinnedModel }, auto: { engine: "openai", model: pinnedModel } } },
+      optionPairs: { ...m3.optionPairs!, [Kp]: { engine: "openai", model: pinnedModel } },
+    };
+    for (const engineOption of [Kp, undefined]) {
+      const c = engineOptionEdit(pinView, body({ engineOption, profile: { style: { speed: 1 } } }));
+      assert.ok(c.ok && Object.keys(c.keys).length === 0, `re-save on the pin (${engineOption ?? "omitted"}): no engine / model sent`);
+      const e = await applyConnectorVoiceEdit(stored, { style: { speed: 1 }, ...(c.ok ? c.keys : {}) }, "openai", "tenant", {});
+      assert.ok(e.ok, "the tenant's re-save is ACCEPTED");
+      assert.equal(e.ok && e.value.v2.advanced.model, pinnedModel, "the stored pin kept");
+    }
+    // Picking it fresh (a tenant): the option is not in a tenant's list → engine_changed; the model itself → refused.
+    assert.deepEqual(engineOptionEdit(m3, body({ engineOption: Kp, profile: { voiceId: "voice-101" } })), { ok: false, error: "engine_changed" });
+    const fresh = await applyConnectorVoiceEdit(base.value, { engine: "openai", model: pinnedModel }, "openai", "tenant", {});
+    assert.equal(fresh.ok, false, "a tenant naming the non-offered model: refused");
+    const admin = await applyConnectorVoiceEdit(base.value, { engine: "openai", model: pinnedModel }, "openai", "admin", {});
+    assert.equal(admin.ok, true, "an admin can still set it");
+  }
+  console.log("ok: 12. the trap: a stored non-offered OpenAI pin re-saves (tenant), is refused fresh (tenant), settable (admin)");
 
   console.log("ALL ENGINE-CHOICE TESTS PASSED");
 }

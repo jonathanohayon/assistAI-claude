@@ -101,8 +101,10 @@ for (const l of LOCALES) {
   assert.doesNotMatch(page, /AgentBrain|tBrain|adminBrain|AgentUrl|myAgentLink/);
   assert.match(page, /trialNote=\{<ProductTrialNote trial=\{trials\.connect\} inline \/>\}/, "the trial note (F4) is kept");
   // isAdmin feeds only the ONE decision (lib/connect-page-view.ts, pinned by connect-page-view.test.ts).
-  assert.equal((page.match(/\bisAdmin\b/g) ?? []).length, 3, "isAdmin: declared once, read by the switch and the decision");
+  // + the plan checkout switch for the add card's trial line (like the dashboard layout's role check).
+  assert.equal((page.match(/\bisAdmin\b/g) ?? []).length, 4, "isAdmin: declared once, read by the switch, the decision and the checkout");
   assert.match(page, /showClientAgent: clientAgentEnabled\(clientAgentMode\(\), isAdmin\)/);
+  assert.match(page, /open: planCheckoutAllowed\(planCheckoutMode\(\), isAdmin\)/);
 }
 console.log("ok: tenant and admin get the title, the trial note and the brick only");
 

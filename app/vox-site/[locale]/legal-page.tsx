@@ -14,12 +14,24 @@ import { voxT } from "@/components/vox/i18n";
 import type { VoxLocale } from "@/components/vox/locales";
 import { PageHead } from "@/components/vox/Section";
 import { voxSupportHref, type VoxSupportContacts } from "@/components/vox/support";
-import { VOX_LEGAL, VOX_LEGAL_CONTACT_LABEL, type VoxLegalContent, type VoxLegalPage, type VoxLegalSection, type VoxLegalText } from "@/content/vox-legal";
+import type { VoxPricing } from "@/components/vox/pricing";
+import {
+  VOX_LEGAL,
+  VOX_LEGAL_CONTACT_LABEL,
+  VOX_LEGAL_TEXTS,
+  voxLegalContent,
+  type VoxLegalContent,
+  type VoxLegalPage,
+  type VoxLegalSection,
+  type VoxLegalText,
+} from "@/content/vox-legal";
 import { supportWhatsappUrl } from "@/lib/support-contact";
+import { VOX_LEGAL_CONFIG } from "@/lib/vox-legal-config";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "./guard";
 import { voxPageMetadata, voxPublicPageMetadata } from "./page-metadata";
+import { loadVoxPricing } from "./pricing-source";
 
 /** The text to show, or null when the page must show the placeholder. */
 export function voxLegalText(content: VoxLegalContent, page: VoxLegalPage, locale: VoxLocale): VoxLegalText | null {
@@ -140,9 +152,15 @@ export function voxLegalMetadata(page: VoxLegalPage, locale: VoxLocale, content:
 // The legal pages' generateMetadata (with the canonical + alternates):
 // ./indexed-metadata.ts legalMetadata.
 
-export function legalPage(page: VoxLegalPage) {
+/**
+ * A legal page's route. The terms read the SAME price source as /tarifs
+ * (pricing-source.ts loadVoxPricing, per request): its § 3 / § 4 figures are
+ * the catalogue in force; a failed read → /tarifs' « unavailable » sentence.
+ */
+export function legalPage(page: VoxLegalPage, loadPricing: () => Promise<VoxPricing | null> = () => loadVoxPricing()) {
   return async function VoxLegalRoute({ params }: { params: Promise<{ locale: string }> }) {
     const locale = await requireVox((await params).locale);
-    return <LegalContent locale={locale} page={page} contact={{ email: voxSupportEmail(), waUrl: supportWhatsappUrl("vox", locale) }} />;
+    const content = page === "terms" ? voxLegalContent(VOX_LEGAL_CONFIG, VOX_LEGAL_TEXTS, await loadPricing()) : VOX_LEGAL;
+    return <LegalContent locale={locale} page={page} content={content} contact={{ email: voxSupportEmail(), waUrl: supportWhatsappUrl("vox", locale) }} />;
   };
 }
