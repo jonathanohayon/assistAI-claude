@@ -291,6 +291,61 @@ async function main() {
     assert.equal(editDraftScale(tv, base, "warmth", 4), base, "a hidden warmth edit is refused (the draft is unchanged)");
   });
 
+  await test("the draft IMPORTS the package's slider rule: known values, and no local copy of the rule", async () => {
+    const src = readFileSync(path.join(ROOT, "components/vox/voice-style-draft.ts"), "utf8");
+    assert.match(src, /import \{[^}]*\beditScale\b[^}]*\} from "tamara-voice\/ui-core\/scale";/, "editScale from the package's scale entry");
+    assert.match(src, /editScale\(asStored\(draft\.styleVoice\), key, stop, visible\)/, "called with the view's visible controls");
+    assert.doesNotMatch(src, /presetMode|const TONE\b|function own\(/, "the 0.4.1-era local copy is gone");
+    // Known values (each the package's own answer on a stored voice; the draft must show them).
+    const scale = await import("tamara-voice/ui-core/scale");
+    const cases: [Record<string, unknown>, StyleViewer, "speed" | "warmth" | "emotion", 0 | 1 | 2 | 3 | 4, Record<string, [number, boolean]>][] = [
+      // An old preset (dynamic: 3 / 3 / 3), admin moves warmth to 0: the others written at their shown stops, the preset dropped.
+      [{ sampleStyle: "dynamic" }, "admin", "warmth", 0, { speed: [3, false], warmth: [0, false], emotion: [3, false] }],
+      // A tenant (speed only) on preset calm moves speed to 4.
+      [{ sampleStyle: "calm" }, "tenant", "speed", 4, { speed: [4, false] }],
+      // A plain voice: speed back to the middle is « par défaut ».
+      [{ style: { speed: 3 } }, "tenant", "speed", 2, { speed: [2, false] }],
+    ];
+    for (const [over, viewer, key, stop, want] of cases) {
+      const v = viewOf(stored({ engine: "openai", ...over }), "openai", viewer);
+      const d = editDraftScale(v, draftFromView(v, ""), key, stop);
+      const got = Object.fromEntries(d.scales.map((x) => [x.key, [x.stop, x.fromPreset]]));
+      assert.deepEqual(got, want, `${JSON.stringify(over)} ${viewer} ${key}=${stop}`);
+      const real = scale.editScale(stored({ engine: "openai", ...over }), key, stop, v.display.controls.map((c) => c.key))!;
+      for (const x of d.scales) assert.equal(x.stop, scale.scaleStateOf(real, x.key)!.stop, "the package's own answer");
+    }
+    assert.equal(d0default(), true, "the middle stop reads « par défaut »");
+    function d0default() {
+      const v = viewOf(stored({ engine: "openai", style: { speed: 3 } }), "openai", "tenant");
+      return editDraftScale(v, draftFromView(v, ""), "speed", 2).scales[0].isDefault;
+    }
+  });
+
+  await test("the package's scale entry is supplier-free: its whole dist import graph, through the bundle PATTERN", () => {
+    const pkgDir = path.join(ROOT, "node_modules", "tamara-voice");
+    const pkg = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8")) as { exports: Record<string, { import: string }> };
+    const entry = path.join(pkgDir, pkg.exports["./ui-core/scale"].import);
+    const seen = new Set<string>();
+    const external: string[] = [];
+    const queue = [entry];
+    while (queue.length) {
+      const f = queue.pop()!;
+      if (seen.has(f)) continue;
+      seen.add(f);
+      for (const m of readFileSync(f, "utf8").matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)) {
+        if (m[1].startsWith(".")) queue.push(path.resolve(path.dirname(f), m[1]));
+        else external.push(m[1]);
+      }
+    }
+    const files = [...seen].map((f) => path.relative(pkgDir, f)).sort();
+    assert.ok(files.includes("dist/ui-core/scale.js") && files.length >= 2, `walked ${files.join(", ")}`);
+    assert.deepEqual(external, [], "no dependency outside the package (no zod, nothing else)");
+    for (const f of seen) assert.deepEqual([...readFileSync(f, "utf8").matchAll(INTERNAL_WORDS)].map((m) => m[0]), [], `${path.relative(pkgDir, f)}: no internal word`);
+    // Mutant: the engine-naming entry trips the same scan.
+    const vs = readFileSync(path.join(pkgDir, pkg.exports["./ui-core/voice-style"].import), "utf8");
+    assert.ok([...vs.matchAll(INTERNAL_WORDS)].length > 0, "mutant: ui-core/voice-style names engines");
+  });
+
   await test("the client draft equals ui-core editScale + scaleState on every visible scale (exhaustive)", () => {
     let cases = 0;
     const starts: Record<string, unknown>[] = [
@@ -327,19 +382,23 @@ async function main() {
     assert.ok(cases > 500, `${cases} cases`);
   });
 
-  await test("the browser-side modules import no tamara-voice and name no engine / model / supplier", () => {
+  await test("the browser-side modules: tamara-voice only through \"tamara-voice/ui-core/scale\" (the draft), no engine / model / supplier word", () => {
+    const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](tamara-voice(?:\/[^"']*)?)["']/g;
+    const ALLOWED: Record<string, string[]> = { "components/vox/voice-style-draft.ts": ["tamara-voice/ui-core/scale"] };
+    const specsIn = (code: string) => [...new Set([...code.matchAll(SPEC)].map((m) => m[1]))].sort();
     const CLIENT = ["components/vox/VoiceStyleBlock.tsx", "components/vox/StyleScale.tsx", "components/vox/voice-style-draft.ts", "components/vox/voice-style-client.ts", "components/vox/leave-warning.ts", "components/vox/sample-player.ts", "components/vox/ListenToggle.tsx", "components/vox/VoicePicker.tsx"];
     for (const f of CLIENT) {
       const src = readFileSync(path.join(ROOT, f), "utf8");
       const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
-      assert.ok(!/["']tamara-voice/.test(code), `${f}: no tamara-voice import`);
+      assert.deepEqual(specsIn(code), ALLOWED[f] ?? [], `${f}: tamara-voice entries`);
       const words = [...code.matchAll(INTERNAL_WORDS)].map((m) => m[0]);
       assert.deepEqual(words, [], `${f}: no internal word in its code`);
       // Value imports from outside components/vox: type-only, or none.
       for (const m of code.matchAll(/^import\s+(?!type\b)[^;]*?from\s+["'](@\/(?!components\/vox)[^"']+)["']/gm)) assert.fail(`${f}: value import ${m[1]}`);
     }
-    // Mutant: a tamara-voice import or an engine literal is caught.
-    assert.ok(/["']tamara-voice/.test('import { x } from "tamara-voice/ui-core/voice-style";'));
+    // Mutants: the draft importing the engine-naming entry, or the root, is caught; so is an engine literal.
+    assert.notDeepEqual(specsIn('import { editScale } from "tamara-voice/ui-core/voice-style";'), ALLOWED["components/vox/voice-style-draft.ts"]);
+    assert.notDeepEqual(specsIn('import { editScale } from "tamara-voice/ui-core/scale";\nimport { x } from "tamara-voice";'), ALLOWED["components/vox/voice-style-draft.ts"]);
     assert.ok([...'const E = ["openai", "xai"];'.matchAll(INTERNAL_WORDS)].length >= 2);
   });
 
