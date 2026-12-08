@@ -19,6 +19,7 @@ pg_layout() {
   TMP=".tmp/demo-latest-model-${PORT}"
   DIR="$TMP/pg"
   BASE="postgres://postgres@127.0.0.1:${PORT}"
+  URL="$BASE/postgres"
   SNAP="$PWD/$TMP/main-snapshot.json"
   HOOKS="scripts/tests/fixtures/demo-sheet/hooks.mjs"
   TEST="scripts/tests/demo-latest-model-db.test.ts"
@@ -28,11 +29,11 @@ pg_layout() {
 pg_layout
 pg_on_exit 'pg_ctl -D "$DIR" -m fast stop >/dev/null 2>&1 || true; git worktree remove --force "$MAIN_WT" >/dev/null 2>&1 || true; git worktree prune >/dev/null 2>&1 || true; rm -rf "$TMP"'
 pg_start_throwaway demo-latest-model
-[ "$(psql -At "$BASE/postgres" -c 'select inet_server_port()')" = "$PORT" ]
+[ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ]
 CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8)
 
 fresh_db() {
-  psql -X -q -At "$BASE/postgres" -c "CREATE DATABASE $1"
+  psql -X -q -At "$URL" -c "CREATE DATABASE $1"
   "${CLEAN[@]}" DATABASE_URL="$BASE/$1" node scripts/migrate.mjs >/dev/null
 }
 
