@@ -118,6 +118,35 @@ console.log(`ok: 1. ${scan.files.length} files, ${literalSites} event sites, eve
   console.log("ok: 1b. mutants: unclassified literal / template / ternary / constant / variable → red; familyEvent → green");
 }
 
+// ── 1c. Direct inserts into events go through the PII scrub ──────────
+{
+  /** Every `.insert(events).values(` whose argument does not start with scrubbedEventRow(. */
+  const unscrubbed = (src: string) =>
+    [...src.matchAll(/\.insert\(\s*events\s*\)\s*\.values\(\s*([\s\S]{0,40})/g)]
+      .filter((m) => !/^scrubbedEventRow\(/.test(m[1]))
+      .map((m) => src.slice(0, m.index).split("\n").length);
+  // Reviewed: the sink itself, and a module that applies eventForStorage just above its insert.
+  const REVIEWED_DIRECT: Record<string, string> = {
+    "lib/logger.ts": "logEvent's own insert: `stored = eventForStorage(ev)` right above",
+    "lib/voice/style-opened.ts": "`stored = eventForStorage({ … })` right above, in the same transaction",
+  };
+  const direct: string[] = [];
+  let scrubbedSites = 0;
+  for (const f of scan.files) {
+    const src = scan.text.get(f) ?? "";
+    scrubbedSites += [...src.matchAll(/\.insert\(\s*events\s*\)\s*\.values\(\s*scrubbedEventRow\(/g)].length;
+    for (const line of unscrubbed(src)) if (!REVIEWED_DIRECT[f]) direct.push(`${f}:${line}`);
+  }
+  assert.deepEqual(direct, [], "a direct insert(events) must go through scrubbedEventRow (lib/event-pii.ts) or logEvent");
+  for (const f of Object.keys(REVIEWED_DIRECT)) assert.equal(unscrubbed(scan.text.get(f) ?? "").length, 1, `${f}: its one reviewed insert`);
+  for (const f of Object.keys(REVIEWED_DIRECT)) assert.match(scan.text.get(f) ?? "", /eventForStorage\(/, `${f}: applies the scrub`);
+  assert.equal(scrubbedSites, 5, "the 5 routed inserts: trial-override, number-claims, fallback-event, provision-tenant, signup-setup");
+  // Mutant: a new direct insert → red.
+  assert.equal(unscrubbed('await tx.insert(events).values({ level: "info", source: "web", event: "x", message: "m" });').length, 1);
+  assert.equal(unscrubbed("await tx.insert(events).values(scrubbedEventRow({ message: 'm' }));").length, 0);
+  console.log("ok: 1c. direct inserts into events: 5 through scrubbedEventRow, 2 reviewed (logger, style-opened); a new one → red");
+}
+
 // ── 2. Worker names (worker origin/main eb36f05, read-only `git grep remoteLog(`) ──
 const WORKER_NAMES = [
   "connect_phases", "call_started", "call_refused", "client_agent_overrides_legacy_webhook", "config_loaded",

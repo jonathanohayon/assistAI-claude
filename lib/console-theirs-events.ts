@@ -62,11 +62,40 @@ const forUser = (r: Row) => {
   return id ? ` pour ${id}` : "";
 };
 
+/**
+ * Localized console lines (messages/*.json, namespace CONSOLE_EVENTS_NAMESPACE):
+ * the events route passes a translator for the viewer's language; the default
+ * is the French copy below (scripts/tests/safe-errors.test.ts pins it equal
+ * to messages/fr.json).
+ */
+export const CONSOLE_EVENTS_NAMESPACE = "ConsoleEvents";
+export type ConsoleEventKey = "manual_sync" | "manual_sync_admin" | "calendar_selected" | "calendar_selected_admin" | "trial_override_granted";
+export type ConsoleText = (key: ConsoleEventKey, values?: { name?: string }) => string;
+export const CONSOLE_EVENTS_FR: Record<ConsoleEventKey, string> = {
+  manual_sync: "Synchronisation de l'agenda effectuée",
+  manual_sync_admin: "Synchronisation de l'agenda effectuée par l'administration",
+  calendar_selected: "Agenda sélectionné : {name}",
+  calendar_selected_admin: "Agenda sélectionné : {name} par l'administration",
+  trial_override_granted: "Un nouvel essai a été accordé par l'administration",
+};
+export const consoleTextFr: ConsoleText = (key, values) => CONSOLE_EVENTS_FR[key].replace("{name}", values?.name ?? "");
+
+/** A calendar shown by name only when stored in a safe, clear form: "primary" or a short plain id (never a uuid, never an address / hash). */
+const CALENDAR_NAME = /^[A-Za-z0-9._-]{1,64}$/;
+export const UNNAMED_CALENDAR = "—";
+function calendarName(m: Meta): string {
+  const v = m.calendarId;
+  if (typeof v === "string" && CALENDAR_NAME.test(v) && !UUID.test(v) && !/^[a-f0-9]{12,}$/i.test(v)) return v;
+  return UNNAMED_CALENDAR;
+}
+/** The acting account differs from the row's account (an admin acting with ?asUserId). Only compared, never shown. */
+const byOther = (actor: unknown, r: Row) => typeof actor === "string" && actor !== "" && actor !== r.userId;
+
 type Spec = {
   /** The allow-listed, validated metadata; null = the row is "ours" after all. */
   pick: (m: Meta, r: Row) => Meta | null;
-  /** Today's wording, rebuilt from the picked fields only. */
-  message: (p: Meta, r: Row) => string;
+  /** Today's wording (or the localized line), rebuilt from the picked fields only. */
+  message: (p: Meta, r: Row, text: ConsoleText) => string;
 };
 
 export const THEIRS_EVENTS: Record<string, Spec> = {
@@ -109,6 +138,29 @@ export const THEIRS_EVENTS: Record<string, Spec> = {
       }),
     message: (p, r) => `Sync manuel${uuid(r.userId) ? ` ${uuid(r.userId)}` : ""} échoué : ${p.reason}`,
   },
+  // The admin's id was on the customer's row (triggeredBy / selectedBy / by):
+  // the tenant sees the localized line, « … par l'administration » only when
+  // the actor is another account, and NO identity field.
+  manual_sync: {
+    pick: (m) =>
+      defined({
+        scanned: count(m.scanned),
+        inserted: count(m.inserted),
+        updated: count(m.updated),
+        skipped: count(m.skipped),
+        ok: typeof m.ok === "boolean" ? m.ok : undefined,
+      }),
+    message: (_p, r, text) => text(byOther(meta(r).triggeredBy, r) ? "manual_sync_admin" : "manual_sync"),
+  },
+  calendar_selected: {
+    // The calendar id is kept only in a safe clear form (see calendarName); a hashed one is dropped.
+    pick: (m) => defined({ calendarId: calendarName(m) === UNNAMED_CALENDAR ? undefined : calendarName(m) }),
+    message: (_p, r, text) => text(byOther(meta(r).selectedBy, r) ? "calendar_selected_admin" : "calendar_selected", { name: calendarName(meta(r)) }),
+  },
+  trial_override_granted: {
+    pick: (m) => defined({ trialEndsAt: typeof m.trialEndsAt === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(m.trialEndsAt) ? m.trialEndsAt : undefined }),
+    message: (_p, _r, text) => text("trial_override_granted"),
+  },
   // Warn, stays visible: the customer's endpoint failing (class, HTTP status, time).
   // It carries no agent name today (worker agent.ts:1027-1033), so none is listed.
   webhook_agent_turn_failed: {
@@ -129,10 +181,10 @@ export const THEIRS_EVENTS: Record<string, Spec> = {
  * The tenant's view of a "theirs" row: { message, metadata } from the
  * allow-list, or null when the row is not "theirs" (or turns out "ours").
  */
-export function theirsView(r: Row): { message: string; metadata: Meta } | null {
+export function theirsView(r: Row, text: ConsoleText = consoleTextFr): { message: string; metadata: Meta } | null {
   const spec = THEIRS_EVENTS[r.event];
   if (!spec) return null;
   const picked = spec.pick(meta(r), r);
   if (!picked) return null;
-  return { message: spec.message(picked, r), metadata: picked };
+  return { message: spec.message(picked, r, text), metadata: picked };
 }

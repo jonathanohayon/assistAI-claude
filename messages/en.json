@@ -3152,5 +3152,12 @@
     "calendar_unavailable": "The calendar didn't respond. Try again in a moment.",
     "console_internal": "Internal error (details visible to administrators only)",
     "google_connect_failed": "The Google connection didn't go through. Try again."
+  },
+  "ConsoleEvents": {
+    "manual_sync": "Calendar sync completed",
+    "manual_sync_admin": "Calendar sync completed by the administration",
+    "calendar_selected": "Calendar selected: {name}",
+    "calendar_selected_admin": "Calendar selected: {name} by the administration",
+    "trial_override_granted": "A new trial was granted by the administration"
   }
 }

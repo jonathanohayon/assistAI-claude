@@ -23,6 +23,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createTranslator } from "use-intl/core";
 
 import { GoogleConnectNotice } from "../../components/GoogleConnectNotice";
+import { CONSOLE_EVENTS_FR, CONSOLE_EVENTS_NAMESPACE } from "../../lib/console-theirs-events";
 import { PUBLIC_NAMESPACES } from "../../i18n/public-namespaces";
 import { scrubForLog, errorText, SAFE_ERROR_DETAIL_EVENT, SCRUB_MAX_CHARS } from "../../lib/api/safe-error";
 import { ADMIN_ONLY_EVENTS, eventsForViewer, isConsoleErrorEvent } from "../../lib/engine-visibility";
@@ -244,6 +245,88 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
   const ok = view({ id: "k", level: "info", event: "call_transfer", message: "Call transferred to the business", metadata: { ok: true, reason: "asked" }, userId: U });
   assert.equal(ok.message, "Call transferred to the business");
   console.log("ok: 3b. theirs events: allow-list per event, planted words gone, listed fields byte-equal; new ours events");
+}
+
+// ── 3c. Admin actions on a customer's row: localized line, no identity ──
+{
+  const APPROVED_CE: Record<string, Record<string, string>> = {
+    fr: {
+      manual_sync: "Synchronisation de l'agenda effectuée",
+      manual_sync_admin: "Synchronisation de l'agenda effectuée par l'administration",
+      calendar_selected: "Agenda sélectionné : {name}",
+      calendar_selected_admin: "Agenda sélectionné : {name} par l'administration",
+      trial_override_granted: "Un nouvel essai a été accordé par l'administration",
+    },
+    en: {
+      manual_sync: "Calendar sync completed",
+      manual_sync_admin: "Calendar sync completed by the administration",
+      calendar_selected: "Calendar selected: {name}",
+      calendar_selected_admin: "Calendar selected: {name} by the administration",
+      trial_override_granted: "A new trial was granted by the administration",
+    },
+    he: {
+      manual_sync: "סנכרון היומן הושלם",
+      manual_sync_admin: "סנכרון היומן הושלם על ידי מנהלי המערכת",
+      calendar_selected: "נבחר היומן: {name}",
+      calendar_selected_admin: "מנהלי המערכת בחרו את היומן: {name}",
+      trial_override_granted: "מנהלי המערכת העניקו תקופת ניסיון חדשה",
+    },
+  };
+  for (const l of LOCALES) assert.deepEqual(messages(l)[CONSOLE_EVENTS_NAMESPACE], APPROVED_CE[l], `${l}: ConsoleEvents verbatim`);
+  assert.deepEqual(CONSOLE_EVENTS_FR, APPROVED_CE.fr, "the server's fr fallback = messages/fr.json");
+
+  const TENANT = "11111111-1111-4111-8111-111111111111";
+  const ADMIN_ID = "99999999-9999-4999-8999-999999999999";
+  const textFor = (l: (typeof LOCALES)[number]) => {
+    const t = createTranslator({ locale: l, messages: messages(l) as never, namespace: CONSOLE_EVENTS_NAMESPACE as never }) as unknown as (k: string, v?: Record<string, string>) => string;
+    return (k: string, v?: { name?: string }) => t(k, v as Record<string, string>);
+  };
+  type R = { id: string; level: string; event: string; message: string; metadata: Record<string, unknown>; userId: string };
+  const view = (r: R, l: (typeof LOCALES)[number] = "fr") => eventsForViewer([r], false, { consoleText: textFor(l) as never })[0];
+  const CASES: Array<{ event: string; meta: (actor: string) => Record<string, unknown>; msg: (actor: string) => string; listed: Record<string, unknown> }> = [
+    {
+      event: "manual_sync",
+      meta: (a) => ({ ok: true, scanned: 4, inserted: 1, updated: 2, skipped: 1, errors: [], triggeredBy: a }),
+      msg: (a) => `Sync manuel ${TENANT} : +1, ↻2 sur 4 (120ms) ${a}`,
+      listed: { scanned: 4, inserted: 1, updated: 2, skipped: 1, ok: true },
+    },
+    {
+      event: "calendar_selected",
+      meta: (a) => ({ calendarId: "primary", selectedBy: a }),
+      msg: (a) => `${a} a sélectionné le calendrier primary pour ${TENANT}`,
+      listed: { calendarId: "primary" },
+    },
+    {
+      event: "trial_override_granted",
+      meta: (a) => ({ by: a, trialEndsAt: "2030-01-15T10:00:00.000Z" }),
+      msg: (a) => `Admin ${a} granted a fresh trial to ${TENANT}`,
+      listed: { trialEndsAt: "2030-01-15T10:00:00.000Z" },
+    },
+  ];
+  for (const c of CASES) {
+    for (const [actor, byAdmin] of [[TENANT, false], [ADMIN_ID, true]] as const) {
+      const row: R = { id: c.event, level: "info", event: c.event, message: c.msg(actor), metadata: { ...c.meta(actor), note: ADMIN_ID, [ADMIN_ID]: ADMIN_ID }, userId: TENANT };
+      for (const l of LOCALES) {
+        const v = view(row, l);
+        const bytes = JSON.stringify({ message: v.message, metadata: v.metadata });
+        assert.ok(!bytes.includes(ADMIN_ID), `${c.event} (${l}): the admin id is gone (${bytes})`);
+        assert.ok(!bytes.includes(TENANT), `${c.event} (${l}): no account id at all`);
+        assert.equal(JSON.stringify(v.metadata), JSON.stringify(c.listed), `${c.event}: only the listed fields`);
+        const key = c.event === "trial_override_granted" ? "trial_override_granted" : `${c.event}${byAdmin ? "_admin" : ""}`;
+        assert.equal(v.message, APPROVED_CE[l][key].replace("{name}", "primary"), `${c.event} (${l}, actor ${byAdmin ? "admin" : "self"})`);
+      }
+      // The suffix appears only when the actor is another account.
+      if (c.event !== "trial_override_granted") assert.equal(view(row).message.includes("par l'administration"), byAdmin, `${c.event}: suffix iff actor ≠ row user`);
+      assert.deepEqual(eventsForViewer([row], true)[0], row, `${c.event}: the admin keeps the raw row`);
+    }
+  }
+  // A hashed / address-like calendar id is never shown: the line names no calendar.
+  for (const meta of [{ calendarIdHash: "abc123" }, { calendarId: "team@group.calendar.google.com" }, { calendarId: ADMIN_ID }]) {
+    const v = view({ id: "c", level: "info", event: "calendar_selected", message: "x", metadata: { ...meta, selectedBy: TENANT }, userId: TENANT });
+    assert.equal(v.message, "Agenda sélectionné : —");
+    assert.deepEqual(v.metadata, {});
+  }
+  console.log("ok: 3c. admin actions on a customer row: localized line, « par l'administration » iff actor ≠ row user, no id; admin raw");
 }
 
 // ── 4. Server helper ────────────────────────────────────────────────────

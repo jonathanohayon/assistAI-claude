@@ -4,7 +4,7 @@
 // before sending: a UI-only gate would still leak it in the JSON.
 // Unit-tested in scripts/tests/engine-visibility.test.ts.
 
-import { theirsView } from "@/lib/console-theirs-events";
+import { theirsView, type ConsoleText } from "@/lib/console-theirs-events";
 import { ADMIN_EVENT_NAMES, ADMIN_EVENT_PREFIXES } from "@/lib/event-classes";
 import { CONSOLE_INTERNAL_FR } from "@/lib/safe-error-codes";
 
@@ -87,7 +87,7 @@ export function stripEngineFromMetadata(metadata: Meta): Meta {
 export function eventsForViewer<E extends { event: string; metadata: unknown; message?: string; level?: unknown }>(
   rows: E[],
   isAdmin: boolean,
-  opts: { unavailableMessage?: string; internalErrorMessage?: string } = {},
+  opts: { unavailableMessage?: string; internalErrorMessage?: string; consoleText?: ConsoleText } = {},
 ): E[] {
   if (isAdmin) return rows;
   const out: E[] = [];
@@ -102,7 +102,7 @@ export function eventsForViewer<E extends { event: string; metadata: unknown; me
       continue;
     }
     if (isAdminOnlyEvent(r.event)) continue;
-    const theirs = theirsView(r as { event: string; metadata: unknown; message?: string; userId?: unknown });
+    const theirs = theirsView(r as { event: string; metadata: unknown; message?: string; userId?: unknown }, opts.consoleText);
     if (theirs) {
       out.push({ ...r, message: theirs.message, metadata: theirs.metadata });
       continue;
