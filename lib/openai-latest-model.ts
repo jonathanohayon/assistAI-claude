@@ -14,6 +14,11 @@
 //   (b) the fallback: OpenAI's "default model" candidate of the
 //       ENGINE × LANGUAGE fallback and every former `|| "gpt-realtime-2"`
 //       default go through defaultOpenaiModel().
+//   (c) BY THE SERVED ENGINE (VP 2026-12-08): the rule applies only to what
+//       is served ON OpenAI (after the engine override and the language
+//       guard: openaiServedVoice / servedModelOn). A call served on Gemini /
+//       Grok keeps today's bytes, its legacy `model` leaf included. A product
+//       override stored as {openai, 'gpt-realtime-2'} means the default too.
 // No migration, no data rewrite: the column default stays; resolution
 // happens at read time, here.
 //
@@ -27,6 +32,8 @@
 import { offeredModels } from "tamara-voice/catalogue";
 
 import { CLIENT_DEFAULT_MODEL, followsLatestOpenaiModel } from "@/lib/openai-default-model";
+import type { RealtimeProvider } from "@/lib/realtime-provider";
+import type { Voice } from "@/lib/voice/contract";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const THROTTLE_MS = 10 * 60 * 1000;
@@ -109,6 +116,27 @@ export function defaultOpenaiModel(): string {
  */
 export function servedOpenaiModel(stored: string | null | undefined): string {
   return followsLatestOpenaiModel(stored) ? defaultOpenaiModel() : (stored as string);
+}
+
+/**
+ * The model a call SERVED on `engine` runs on: on OpenAI, the default (null /
+ * empty / the column default) → the latest offered; anything else, and every
+ * other engine's value, untouched.
+ */
+export function servedModelOn(engine: RealtimeProvider, model: string | null | undefined): string {
+  return engine === "openai" && followsLatestOpenaiModel(model) ? defaultOpenaiModel() : (model as string);
+}
+
+/**
+ * THE last step of a served voice (inbound pipeline, after the engine
+ * override and the language guard): a voice served on OpenAI whose model is
+ * the default gets the latest offered model. A voice on Gemini / Grok, or
+ * with an explicit model, is returned AS IS (the same object: today's bytes).
+ */
+export function openaiServedVoice(voice: Voice): Voice {
+  const engine = voice.engine === "auto" ? "openai" : voice.engine;
+  if (engine !== "openai" || !followsLatestOpenaiModel(voice.advanced.model)) return voice;
+  return { ...voice, advanced: { ...voice.advanced, model: defaultOpenaiModel() } };
 }
 
 /**

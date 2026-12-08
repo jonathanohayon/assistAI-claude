@@ -14,9 +14,9 @@
 #          IS the column default; else only `model` leaves differ, column
 #          default → the latest, on the default-model cases only;
 #      (b) the branch on a MOCK latest: only `model` leaves differ, on exactly
-#          the default-model cases (OpenAI default, empty column, Grok + he
-#          fallback, Grok + fr's unused legacy leaf); explicit models, sales
-#          (env model) byte-identical.
+#          the cases SERVED on OpenAI with the default model (OpenAI default,
+#          empty column, the Grok + he fallback); served on Grok (Grok + fr),
+#          explicit models, sales (env model): byte-identical (VP).
 # Never uses DATABASE_URL from your shell; clean env (no provider key).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -62,7 +62,8 @@ snap snapreal real.json "$PWD"
 snap snapmock mock.json "$PWD" gpt-mock-latest
 TODAY="gpt-realtime-2" # the column default (lib/openai-default-model.ts CLIENT_DEFAULT_MODEL)
 LATEST="$("${CLEAN[@]}" npx tsx -e 'import("./lib/openai-latest-model.ts").then((m) => console.log(m.latestOpenaiModel()))')"
-DEFAULT_CASES="web default,phone default,call_me default,web empty-model,web grok-he,phone grok-he,web grok-fr"
+# Served on OpenAI with the default model (the Grok + he cases fall back to OpenAI); Grok + fr is served on Grok: byte-identical.
+DEFAULT_CASES="web default,phone default,call_me default,web empty-model,web grok-he,phone grok-he"
 echo "main ${MAIN_SHA:0:8} vs branch $(git rev-parse --short HEAD) (+ working tree); catalogue latest = ${LATEST}"
 if [ "$LATEST" = "$TODAY" ]; then
   node "$CMP" identical "$TMP/main.json" "$TMP/real.json"

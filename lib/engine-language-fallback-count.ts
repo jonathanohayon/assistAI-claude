@@ -18,7 +18,7 @@ import type { EngineOverrides } from "@/lib/engine-override";
 import { decideInboundEngine, decideSalesEngine, NO_ENGINE_ALERT, type DecideDeps } from "@/lib/engine-override-load";
 import { honouredOptions } from "@/lib/engine-resolve";
 import { outboundModel } from "@/lib/voice/serve";
-import { defaultOpenaiModel, servedOpenaiModel } from "@/lib/openai-latest-model";
+import { defaultOpenaiModel, servedModelOn, servedOpenaiModel } from "@/lib/openai-latest-model";
 
 export type FallbackAccount = {
   userId: string;
@@ -57,7 +57,7 @@ export async function accountWouldFallBack(
     const { decision } = await decideInboundEngine(acc.userId, acc.config, NO_ENGINE_ALERT, d);
     const g = languageGuard({
       engine: decision.engine,
-      model: decision.model,
+      model: servedModelOn(decision.engine, decision.model),
       openaiModel: servedOpenaiModel(acc.config.model),
       openaiDefaultModel: defaultOpenaiModel(),
       language,

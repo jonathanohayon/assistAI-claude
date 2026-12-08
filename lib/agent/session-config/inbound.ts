@@ -24,6 +24,7 @@ import {
   inboundDecidedVoice,
   inboundFallbackRemap,
   inboundOpenaiModel,
+  inboundTodayModel,
   inboundTodayVoice,
 } from "@/lib/voice/inbound-call-voice";
 import { getClientProfile } from "@/lib/loyalty-profile";
@@ -586,6 +587,9 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // voice following it (receptionist: the equivalence table; connector: #483's
   // read-time mapping onto the FALLBACK engine), + one admin alert per account
   // per day. Speaks it → the voice untouched (today's bytes). Fail-open.
+  // The guard's voice is also the model by the SERVED engine (VP 2026-12-08,
+  // lib/engine-language-voice.ts servedOn): OpenAI + the default model → the
+  // latest offered; Gemini / Grok or an explicit model → today's bytes.
   const { voice: voiceConfig } = await guardCallLanguageSafely({
     path: "inbound",
     userId: tenant.user.id,
@@ -605,7 +609,7 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
   // rules (primaryLanguage, the spoken languages). A v1 voice, the account's
   // voice (built from the columns) → today's bytes. Fail-soft inside.
   const engine = toEngineSettings(voiceConfig, {
-    defaultModel: inboundOpenaiModel(tenant.config),
+    defaultModel: inboundTodayModel(tenant.config),
     // M4: a microphone test's edited v2 voice (its style / language) in place of the saved one.
     stored: route.kind === "connector" && connectorVoice ? (testVoice?.v2 ?? route.serving.voiceV2 ?? null) : null,
     ...(route.kind === "connector" ? { storedRow: storedVoiceRow("connector", null, { id: route.connectorId, userId: tenant.user.id }) } : {}),

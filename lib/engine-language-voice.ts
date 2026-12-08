@@ -9,7 +9,7 @@ import type { CallPath } from "@/lib/engine-override";
 import { languageGuard, type LanguageGuard } from "@/lib/engine-language-guard";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { honouredOptions } from "@/lib/engine-resolve";
-import { defaultOpenaiModel } from "@/lib/openai-latest-model";
+import { defaultOpenaiModel, openaiServedVoice, servedModelOn } from "@/lib/openai-latest-model";
 import { voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import type { LanguageFallbackTarget } from "@/lib/voice/language-fallback-voice";
@@ -28,15 +28,28 @@ export type GuardedVoiceInput = {
 export type GuardedVoice = { voice: Voice; guard: LanguageGuard };
 
 export function languageGuardedVoice(input: GuardedVoiceInput): GuardedVoice {
+  const engine = voiceEngineOf(input.voice);
   const guard = languageGuard({
-    engine: voiceEngineOf(input.voice),
-    model: input.voice.advanced.model ?? input.openaiModel,
+    engine,
+    // The model the call would really run on: on OpenAI the default marker is the latest offered.
+    model: servedModelOn(engine, input.voice.advanced.model ?? input.openaiModel),
     openaiModel: input.openaiModel,
     openaiDefaultModel: defaultOpenaiModel(),
     language: input.language,
     languages: input.languages,
     honoured: honouredOptions(input.path === "inbound" ? "reception" : "sales"),
   });
-  if (guard.kind !== "fallback") return { voice: input.voice, guard };
-  return { voice: input.remap({ engine: guard.engine, model: guard.model }), guard };
+  if (guard.kind !== "fallback") return { voice: servedOn(input.path, input.voice), guard };
+  return { voice: servedOn(input.path, input.remap({ engine: guard.engine, model: guard.model })), guard };
+}
+
+/**
+ * The model by the SERVED engine, the last step of an INBOUND voice (VP
+ * 2026-12-08, lib/openai-latest-model.ts): served on OpenAI with the default
+ * model → the supplier's latest offered one; on Gemini / Grok, or an explicit
+ * model → the same voice (today's bytes). Sales paths: untouched (their model
+ * is the env one; not in this change).
+ */
+export function servedOn(path: CallPath, voice: Voice): Voice {
+  return path === "inbound" ? openaiServedVoice(voice) : voice;
 }

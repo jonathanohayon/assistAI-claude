@@ -11,7 +11,9 @@
 //      alert for several calls (injected sink), and the live sink claims ONE
 //      ledger slot;
 //   3. the view (lib/voice/connector-voice-view.ts loadConnectorVoiceView)
-//      names the same model as the call (default account; Grok + he fallback).
+//      names the same model as the call (default account; Grok + he fallback);
+//   4. a product override stored as {openai, 'gpt-realtime-2'} (or null)
+//      serves the latest; 2.1 / mini kept.
 // The payload snapshots main vs branch run in scripts/openai-latest-model-db.sh.
 // Plain `npm test` skips it. Run it with:  bash scripts/openai-latest-model-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only.
@@ -198,6 +200,29 @@ async function main() {
     }
   }
   console.log("ok: 3. the view names the same model as the call");
+
+  // ── 4. Product overrides: {openai, 'gpt-realtime-2'} = the default ──────
+  {
+    const { noEngineOverrides } = await import("../../lib/engine-override");
+    const restore = setOpenaiCatalogueForTests({ offered: () => [MOCK], alert: async () => undefined });
+    try {
+      for (const [model, want] of [[CLIENT_DEFAULT_MODEL, MOCK], [null, MOCK], ["gpt-realtime-2.1", "gpt-realtime-2.1"], ["gpt-realtime-mini", "gpt-realtime-mini"]] as const) {
+        const engineDeps = {
+          overrides: async () => ({ ...noEngineOverrides(), reception: { engine: "openai" as const, model } }),
+          entitled: async () => ["reception" as const],
+        };
+        const res = await buildInboundConfig(new URLSearchParams(`userId=${DEFAULT}`), { ...LIVE_INBOUND_EFFECTS, alertAdmins: silent, logEvent: async () => {}, engineDeps });
+        assert.equal(res.status, 200);
+        const p = JSON.parse(await res.text()) as Payload;
+        assert.equal(p.realtimeProvider, "openai");
+        assert.equal(p.model, want, `override {openai, ${model}} → ${want}`);
+        assert.equal(p.voiceConfig?.advanced?.model, want);
+      }
+    } finally {
+      restore();
+    }
+  }
+  console.log("ok: 4. a product override {openai, gpt-realtime-2} serves the latest; any other id kept");
   console.log("ALL OPENAI-LATEST-MODEL DB TESTS PASSED");
   process.exit(0);
 }

@@ -4,9 +4,10 @@
 //      (the ONE typed model id of this file, updated at each catalogue bump);
 //   1. the rule: empty / the column default → the latest; any other stored id kept;
 //   2. fail-open: an unusable catalogue → today's model + ONE alert, never a throw;
-//   3. the call-path pieces (inbound model, today's engine choice, the served
-//      voice, the ENGINE × LANGUAGE fallback's OpenAI default) follow a MOCK
-//      catalogue: nothing types the model;
+//   3. the call-path pieces follow a MOCK catalogue BY THE SERVED ENGINE: on
+//      OpenAI (the account's default, a connector pinned to OpenAI on a Grok
+//      account, the Hebrew fallback, an override stored as gpt-realtime-2) the
+//      default model → the latest; served on Gemini / Grok → today's bytes;
 //   4. the admin picker: no option names the column default marker; every
 //      option, written through the real voice write, serves exactly its model.
 // The DB suite (scripts/openai-latest-model-db.sh) runs the same through the
@@ -23,18 +24,19 @@ import {
   defaultOpenaiModel,
   latestOpenaiModel,
   OPENAI_LATEST_MODEL_ALERT_KEY,
+  openaiServedVoice,
+  servedModelOn,
   servedOpenaiModel,
   setOpenaiCatalogueForTests,
 } from "../../lib/openai-latest-model";
 import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import type { EngineForCall } from "../../lib/engine-override";
-import { engineOptionCoverage } from "../../lib/engine-override";
+import { engineForCall, engineOptionCoverage, noEngineOverrides } from "../../lib/engine-override";
 import { inboundToday } from "../../lib/engine-override-load";
 import { languageGuardedVoice } from "../../lib/engine-language-voice";
 import { inboundCallVoice, inboundOpenaiModel } from "../../lib/voice/inbound-call-voice";
 import { servedInboundVoice } from "../../lib/voice/serve";
-import { servedConnectorVoice } from "../../lib/connectors/route";
-import { DEFAULT_VOICE } from "../../lib/voice/contract";
+import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { voiceEngineOf } from "../../lib/voice/choice";
 import { engineVoices } from "../../lib/voice/catalogue";
 import { inboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
@@ -148,7 +150,8 @@ async function main() {
       const explicit = account(null, "fr", "gpt-realtime-mini");
       assert.equal(inboundOpenaiModel(dflt), MOCK);
       assert.equal(inboundOpenaiModel(explicit), "gpt-realtime-mini");
-      assert.deepEqual(inboundToday(dflt), { engine: "openai", model: MOCK }, "the engine decision's today = the latest");
+      // The decision's "today" keeps today's value; the served engine resolves it (step 4).
+      assert.deepEqual(inboundToday(dflt), { engine: "openai", model: CLIENT_DEFAULT_MODEL }, "the engine decision's today = today's value");
       assert.deepEqual(inboundToday(explicit), { engine: "openai", model: "gpt-realtime-mini" });
       // The served voice and the legacy `model` field.
       const v = inboundCallVoice({ config: dflt, connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES }).voice;
@@ -156,20 +159,50 @@ async function main() {
       assert.equal(toEngineSettings(v, { defaultModel: inboundOpenaiModel(dflt) }).model, MOCK);
       const ve = inboundCallVoice({ config: explicit, connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES }).voice;
       assert.equal(ve.advanced.model, "gpt-realtime-mini", "an explicit model is served as is");
-      // A stored voice naming the column default (a connector's) follows too; an explicit one is kept.
-      assert.equal(servedConnectorVoice({ ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, model: CLIENT_DEFAULT_MODEL } }, MOCK).advanced.model, MOCK);
-      assert.equal(servedConnectorVoice({ ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, model: null } }, MOCK).advanced.model, MOCK);
-      assert.equal(servedConnectorVoice({ ...DEFAULT_VOICE, advanced: { ...DEFAULT_VOICE.advanced, model: "gpt-realtime-mini" } }, MOCK).advanced.model, "gpt-realtime-mini");
-      assert.equal(servedInboundVoice({ ...dflt, model: CLIENT_DEFAULT_MODEL }, MOCK).advanced.model, MOCK);
+      // Step 4 by the SERVED engine: OpenAI + the default → the latest; explicit / other engines → the same object.
+      const onOpenai = (model: string | null, engine: Voice["engine"] = "auto") => ({ ...DEFAULT_VOICE, engine, advanced: { ...DEFAULT_VOICE.advanced, model } });
+      assert.equal(openaiServedVoice(onOpenai(CLIENT_DEFAULT_MODEL)).advanced.model, MOCK);
+      assert.equal(openaiServedVoice(onOpenai(null, "openai")).advanced.model, MOCK);
+      for (const v of [onOpenai("gpt-realtime-mini"), onOpenai(CLIENT_DEFAULT_MODEL, "xai"), onOpenai(CLIENT_DEFAULT_MODEL, "gemini")]) {
+        assert.equal(openaiServedVoice(v), v, `${v.engine}/${v.advanced.model}: untouched (the same object)`);
+      }
+      assert.equal(servedModelOn("openai", CLIENT_DEFAULT_MODEL), MOCK);
+      assert.equal(servedModelOn("xai", CLIENT_DEFAULT_MODEL), CLIENT_DEFAULT_MODEL);
+      assert.equal(servedModelOn("openai", "gpt-realtime-2.1"), "gpt-realtime-2.1");
       // Grok + Hebrew → the fallback runs OpenAI on the latest (the default account).
       const grokHe = inboundCallVoice({ config: account("xai", "he", CLIENT_DEFAULT_MODEL), connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES });
       assert.equal(grokHe.guard.kind, "fallback");
       assert.equal(voiceEngineOf(grokHe.voice), "openai");
       assert.equal(grokHe.voice.advanced.model, MOCK, "Grok + he → OpenAI on the latest");
-      // Grok + fr: speaks, the engine is untouched.
-      const grokFr = inboundCallVoice({ config: account("xai", "fr", CLIENT_DEFAULT_MODEL), connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES });
+      // Grok + fr: speaks; served on Grok → TODAY's voice, its legacy model leaf included (VP).
+      const grokFrCfg = account("xai", "fr", CLIENT_DEFAULT_MODEL);
+      const grokFr = inboundCallVoice({ config: grokFrCfg, connectorVoice: null, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES });
       assert.equal(grokFr.guard.kind, "speaks");
       assert.equal(voiceEngineOf(grokFr.voice), "xai");
+      assert.deepEqual(grokFr.voice, servedInboundVoice(grokFrCfg, CLIENT_DEFAULT_MODEL), "Grok + fr: today's voice, byte for byte");
+      assert.equal(grokFr.voice.advanced.model, CLIENT_DEFAULT_MODEL);
+      // A connector PINNED to OpenAI on a Grok account is served on OpenAI → the latest.
+      const pinned = inboundCallVoice({ config: grokFrCfg, connectorVoice: { ...DEFAULT_VOICE, engine: "openai" }, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES }).voice;
+      assert.equal(voiceEngineOf(pinned), "openai");
+      assert.equal(pinned.advanced.model, MOCK, "a connector pinned to OpenAI on a Grok account → the latest");
+      // A connector on the account's engine (auto) on a Grok account: today's bytes.
+      const auto = inboundCallVoice({ config: grokFrCfg, connectorVoice: { ...DEFAULT_VOICE, engine: "auto" }, decision: NO_OVERRIDE, languages: DEFAULT_ENGINE_LANGUAGES }).voice;
+      assert.equal(voiceEngineOf(auto), "xai");
+      assert.equal(auto.advanced.model, CLIENT_DEFAULT_MODEL);
+      // Q4: a product override stored as {openai, 'gpt-realtime-2'} means the default → the latest; any other id kept.
+      for (const [overrideModel, want] of [[CLIENT_DEFAULT_MODEL, MOCK], [null, MOCK], ["gpt-realtime-2.1", "gpt-realtime-2.1"], ["gpt-realtime-mini", "gpt-realtime-mini"]] as const) {
+        for (const acct of [account(null, "fr", CLIENT_DEFAULT_MODEL), account(null, "fr", "")]) {
+          const overrides = { ...noEngineOverrides(), reception: { engine: "openai" as const, model: overrideModel } };
+          const decision = engineForCall({ path: "inbound", product: "reception", client: acct, overrides, language: "fr", languages: DEFAULT_ENGINE_LANGUAGES, today: inboundToday(acct) });
+          const v = inboundCallVoice({ config: acct, connectorVoice: null, decision, languages: DEFAULT_ENGINE_LANGUAGES }).voice;
+          assert.equal(voiceEngineOf(v), "openai");
+          assert.equal(v.advanced.model, want, `override {openai, ${overrideModel}} on model ${JSON.stringify(acct.model)} → ${want}`);
+        }
+        // An override to OpenAI on a Grok account that is NOT client-set can't happen (Grok = client set): the client wins, today's bytes.
+        const grok = account("xai", "fr", CLIENT_DEFAULT_MODEL);
+        const d = engineForCall({ path: "inbound", product: "reception", client: grok, overrides: { ...noEngineOverrides(), reception: { engine: "openai", model: overrideModel } }, language: "fr", languages: DEFAULT_ENGINE_LANGUAGES, today: inboundToday(grok) });
+        assert.equal(inboundCallVoice({ config: grok, connectorVoice: null, decision: d, languages: DEFAULT_ENGINE_LANGUAGES }).voice.advanced.model, CLIENT_DEFAULT_MODEL);
+      }
       // The fallback's SECOND OpenAI candidate (OpenAI's default) is the latest:
       // the account's explicit model doesn't speak Hebrew, the latest does.
       const table = { ...DEFAULT_ENGINE_LANGUAGES, openai: { "gpt-realtime-mini": ["fr"], [MOCK]: ["fr", "he"] } };

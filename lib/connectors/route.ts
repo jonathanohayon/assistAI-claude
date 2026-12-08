@@ -23,7 +23,6 @@
 import { CLIENT_AGENT_MODES, type ClientAgentMode, type ClientAgentStored } from "../tools/contract";
 import type { Voice } from "../voice/contract";
 import { readStoredVoice, storedVoiceRow, type VoiceV2 } from "../voice/read";
-import { followsLatestOpenaiModel } from "../openai-default-model";
 import type { RealtimeProvider } from "../realtime-provider";
 import { connectorVoiceForCall } from "./voice-engine";
 
@@ -125,6 +124,5 @@ export function connectorServing(row: ConnectorRouteRow): ConnectorServing {
  */
 export function servedConnectorVoice(v: Voice, defaultModel: string, accountEngine: RealtimeProvider = "openai"): Voice {
   const onEngine = connectorVoiceForCall(v, accountEngine);
-  // A stored null / the column default ('gpt-realtime-2') = OpenAI's default: the account's served model.
-  return { ...onEngine, advanced: { ...onEngine.advanced, model: followsLatestOpenaiModel(onEngine.advanced.model) ? defaultModel : onEngine.advanced.model } };
+  return { ...onEngine, advanced: { ...onEngine.advanced, model: onEngine.advanced.model ?? defaultModel } };
 }
