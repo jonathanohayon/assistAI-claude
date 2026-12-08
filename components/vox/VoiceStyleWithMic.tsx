@@ -11,10 +11,9 @@ import { useMemo } from "react";
 
 import { createLiveMicTransport } from "./mic-transport";
 import { MicTest, type MicTestMode } from "./MicTest";
-import type { VoiceEditProfile } from "./voice-style-draft";
-import { VoiceStyleBlock, type VoiceStyleBlockProps } from "./VoiceStyleBlock";
+import { VoiceStyleBlock, type MicProfile, type VoiceStyleBlockProps } from "./VoiceStyleBlock";
 
 export function VoiceStyleWithMic({ mode, ...block }: Omit<VoiceStyleBlockProps, "micTest"> & { mode: MicTestMode }) {
-  const transport = useMemo(() => createLiveMicTransport<VoiceEditProfile>(block.connectorId), [block.connectorId]);
+  const transport = useMemo(() => createLiveMicTransport<MicProfile>(block.connectorId), [block.connectorId]);
   return <VoiceStyleBlock {...block} micTest={(profile) => <MicTest transport={transport} profile={profile} mode={mode} />} />;
 }

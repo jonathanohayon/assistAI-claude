@@ -30,6 +30,9 @@ export type EngineSelectProps = {
 export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatchOpen, disabled }: EngineSelectProps) {
   const t = useTranslations("Vox");
   const id = useId();
+  // An option an admin set (not offered to tenants): « (réglage administrateur) » after its name; a tenant
+  // whose agent carries that pin sees it as the current option and can keep it.
+  const admin = (o: { adminOnly?: true }) => (o.adminOnly ? ` ${t("account.engineSelect.adminOnly")}` : "");
   return (
     // data-vx-engine-select on the ROOT: scripts/tenant-bundle-match.mjs (outsideEngineSelect) cuts out this subtree, the ONE place names render.
     <PanelRow label={<label htmlFor={`${id}-engine`}>{t("settings.engine")}</label>} data-vx-engine-select>
@@ -40,13 +43,13 @@ export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatc
             {engineGroups(engineChoice).map((g) =>
               g.options.length === 1 ? (
                 <option key={g.options[0].key} value={g.options[0].key}>
-                  {optionText(g.options[0])}
+                  {optionText(g.options[0]) + admin(g.options[0])}
                 </option>
               ) : (
                 <optgroup key={g.group} label={g.options[0].supplier} data-engine-group={g.group}>
                   {g.options.map((o) => (
                     <option key={o.key} value={o.key}>
-                      {o.known ? `${o.name} ${o.version}` : o.raw}
+                      {(o.known ? `${o.name} ${o.version}` : o.raw) + admin(o)}
                     </option>
                   ))}
                 </optgroup>

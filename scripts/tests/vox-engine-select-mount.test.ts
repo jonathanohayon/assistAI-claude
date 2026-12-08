@@ -28,7 +28,7 @@ import { Panel, PanelRow } from "../../components/vox/Panel";
 import { ToastProvider } from "../../components/vox/Toast";
 import { runVoiceSave, type VoiceStyleIO } from "../../components/vox/voice-style-client";
 import { changeLanguage } from "../../components/vox/voice-style-draft";
-import { bodyFor, saveVoiceStyle, stateAfterSave, stateDirty, stateForView, VoiceStyleBlock, VoiceStyleBlockView, withEngine, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
+import { bodyFor, micProfileFor, shownView, saveVoiceStyle, stateAfterSave, stateDirty, stateForView, VoiceStyleBlock, VoiceStyleBlockView, withEngine, type VoiceStyleState } from "../../components/vox/VoiceStyleBlock";
 import { VoxIntlProvider } from "../../components/vox/VoxIntlProvider";
 import type { ConnectorsPageView, ConnectorView } from "../../lib/connectors/types";
 import { SITE_HEADER } from "../../lib/site-from-headers";
@@ -88,6 +88,7 @@ function elements(node: unknown): { type: string; props: Record<string, unknown>
   walk(node);
   return out;
 }
+const shownViewOf = (s: VoiceStyleState) => shownView(s);
 const json = (v: unknown) => JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "function" ? undefined : x)));
 
 async function main() {
@@ -244,6 +245,49 @@ async function main() {
     // And a Panel with rows renders as before.
     const panel = (Row: typeof PanelRow | typeof MainPanelRow) => renderToStaticMarkup(h(Panel, { title: "Réglages" }, h(Row, { label: "A", hint: "h", children: "1" }), h(Row, { label: "B", children: "2" })));
     assert.equal(panel(PanelRow).replace(/_R_[^"]*_/g, "ID"), panel(MainPanelRow).replace(/_R_[^"]*_/g, "ID"));
+  });
+
+  await test("adminOnly: the option shows « (réglage administrateur) »; a tenant with that pin sees it current and re-saves it unchanged", async () => {
+    const pinned = { ...fullView(true), engineChoice: { ...MOCK_ENGINE_CHOICE, current: OPT_B, options: MOCK_ENGINE_CHOICE.options.map((o) => (o.key === OPT_B ? { ...o, adminOnly: true as const } : o)) } };
+    for (const [l, suffix] of [["fr", "(réglage administrateur)"], ["en", "(admin setting)"]] as const) {
+      const html = wrap(l, await renderAgentPage(l, connector.id, deps(true, pinned)));
+      assert.ok(html.includes(`<option value="${OPT_B}" selected="">xAI · Grok Voice 3.0 ${suffix}</option>`), `${l}: the pin, current, with its suffix`);
+      assert.ok(html.includes(`<option value="${OPT_A}">OpenAI · GPT Realtime 2</option>`), `${l}: no suffix on an offered option`);
+    }
+    const v = toBrowserView(pinned, "vox");
+    const s = stateForView(v, "voice-309", true);
+    assert.equal(s.engine!.option, OPT_B);
+    assert.equal(stateDirty(s), false, "the pin as loaded: nothing unsaved");
+    // Re-saving with another edit keeps the pin: no engineOption in the body (unchanged).
+    const edited = { ...s, draft: changeLanguage(shownViewOf(s), s.draft, "en") };
+    const body = bodyFor(edited)!;
+    assert.ok(body && !("engineOption" in body), "the pin re-saved unchanged (engineOption omitted = kept)");
+    assert.deepEqual(body.profile, { language: { preferred: "en" } });
+  });
+
+  await test("the MIC: switch on → the DRAFT engineOption, sent as the save sends it; switch off → exactly today's profile", () => {
+    const changed = withEngine(st(), OPT_A);
+    assert.deepEqual(micProfileFor(changed), { voiceId: "voice-101", engineOption: OPT_A }, "on: the chosen engine rides with the profile");
+    assert.equal((bodyFor(changed) as { engineOption?: string }).engineOption, OPT_A, "the same value the save sends");
+    assert.ok(!("engineOption" in micProfileFor(st())), "on, unchanged: no engineOption (as the save)");
+    const off = stateForView(on, "voice-309", false);
+    const offEdited = { ...off, draft: changeLanguage(on, off.draft, "en") };
+    assert.deepEqual(micProfileFor(offEdited), { language: { preferred: "en" } }, "off: today's edited profile, no engineOption");
+    // The block hands the slot that profile.
+    const seen: unknown[] = [];
+    wrap("fr", h(VoiceStyleBlockView, { state: changed, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {}, micTest: (prof: unknown) => (seen.push(prof), null) }));
+    assert.deepEqual(seen, [{ voiceId: "voice-101", engineOption: OPT_A }]);
+  });
+
+  await test("a 409 language_unsupported_by_engine renders ITS returned view (the saved values reloaded)", async () => {
+    const s = withEngine(st(), OPT_A);
+    const returned = toBrowserView(fullView(true, true), "vox");
+    const out = await runVoiceSave({ saveVoice: async () => ({ status: 409, body: { error: "language_unsupported_by_engine", view: returned } }), fetchVoiceView: async () => assert.fail("no GET") }, connector.id, bodyFor(s)!);
+    const next = stateAfterSave(s, out);
+    assert.equal(next.view, returned, "the returned view, not the old one");
+    assert.equal(next.engine!.option, OPT_B, "its saved option on screen");
+    const html = wrap("fr", h(VoiceStyleBlockView, { state: next, voiceChoice: null, samples: {}, playing: null, onListen() {}, write: true, busy: false, onDraft() {}, onSave() {} }));
+    assert.ok(html.includes(`<option value="${OPT_B}" selected="">`) && text(html).includes("Choisissez une langue pour ce moteur."));
   });
 
   console.log(`vox-engine-select-mount: ${passed} passed`);

@@ -60,7 +60,7 @@ export type VoiceStyleBlockProps = {
   io?: VoiceStyleIO;
   /** The microphone test's mount point: given the profile « Enregistrer la voix » would send
    *  (the edited keys; {} = the saved voice). Absent = nothing. */
-  micTest?: (profile: VoiceEditProfile) => ReactNode;
+  micTest?: (profile: MicProfile) => ReactNode;
   /**
    * M3: the server says VOX_ENGINE_CHOICE=on and the view carries the engine
    * choice: the « Moteur vocal » row is the FIRST row (engine → language →
@@ -68,6 +68,9 @@ export type VoiceStyleBlockProps = {
    */
   engineChoiceOn?: true;
 };
+
+/** What « Tester au micro » sends: the save's edited keys, + (M3, switch on) the draft engineOption, exactly as the save sends it. */
+export type MicProfile = VoiceEditProfile & { engineOption?: string };
 
 export type VoiceStyleStatus = { kind: "saved" } | { kind: "error"; sentence: VoiceStyleSentence } | null;
 
@@ -98,6 +101,18 @@ export function bodyFor(state: VoiceStyleState): VoiceSaveBody | EngineSaveBody 
   const { view, engine, draft } = state;
   if (engine && view.engineChoice && view.byOption) return engineSaveBody(view, view.engineChoice, view.byOption, { ...engine, draft });
   return saveBody(view, draft);
+}
+
+/**
+ * The mic's profile (« Tester au micro » on what « Enregistrer la voix » would
+ * save): the edited keys of the view on screen; under M3 (switch on) the DRAFT
+ * engineOption, sent the same way the save sends it (only when it differs from
+ * the saved option). Switch off: exactly today's edited profile.
+ */
+export function micProfileFor(state: VoiceStyleState): MicProfile {
+  const profile = editedProfile(shownView(state), state.draft) ?? {};
+  const e = state.engine;
+  return e && e.option !== e.savedOption ? { ...profile, engineOption: e.option } : profile;
 }
 
 /** Unsaved changes on screen (the marker, the leave warning). */
@@ -380,7 +395,7 @@ export function VoiceStyleBlockView({ state, voiceChoice: serverChoice, samples,
           );
         })}
       </Panel>
-      {micTest ? micTest(editedProfile(view, draft) ?? {}) : null}
+      {micTest ? micTest(micProfileFor(state)) : null}
       {write ? (
         <div className="vx-editor__actions">
           <Button onClick={save} disabled={!canSave || busy} data-voice-save>
