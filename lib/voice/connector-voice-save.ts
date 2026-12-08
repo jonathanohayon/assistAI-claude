@@ -55,13 +55,16 @@
 //   - the write is a compare-and-set on the stored voice_config: a save that
 //     raced another lands as 409 stale, never over it.
 
-import type { VoiceV2 } from "tamara-voice";
+import { CALL_LANGUAGES, type VoiceV2 } from "tamara-voice";
 import type { OpenedStyles, StyleViewer } from "tamara-voice/ui-core/voice-style";
 
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import type { RealtimeProvider } from "@/lib/realtime-provider";
 import {
   engineTagFor,
+  followingAccount,
   NULL_VOICE_CONFIG_IF_MATCH,
+  servedKey,
   toBrowserView,
   voiceConfigIfMatch,
   type ConnectorVoiceView,
@@ -139,18 +142,24 @@ export async function readVoiceSaveBody(req: Request): Promise<{ profile: Record
   return { profile: profile as Record<string, unknown>, engineTag, ifMatch };
 }
 
+// followingAccount lives with the view (it builds byLanguage over the same base the save edits).
+export { followingAccount };
+
 /**
- * The account's voice as the base of an agent's FIRST own voice: engine
- * "auto" and model null, so the agent keeps FOLLOWING the account's engine
- * and model (as an agent created with a voice does). The account's voice
- * names the account's engine and model (built from its columns), which
- * would otherwise PIN the agent to them. Everything else as stored.
+ * The (engine, model) the next call runs on after this save: a profile that
+ * edits the language → that language's served engine (view.served, the
+ * call's own resolution with it; a language outside the start set = "auto",
+ * the account's); otherwise, or when the view carries no `served`, the
+ * view's own (today's).
  */
-export function followingAccount(accountVoice: unknown): unknown {
-  if (!accountVoice || typeof accountVoice !== "object" || Array.isArray(accountVoice)) return accountVoice ?? null;
-  const v = accountVoice as Record<string, unknown>;
-  const advanced = v.advanced && typeof v.advanced === "object" && !Array.isArray(v.advanced) ? { ...(v.advanced as Record<string, unknown>), model: null } : v.advanced;
-  return { ...v, engine: "auto", advanced };
+export function postEditEngine(view: ConnectorVoiceView, profile: Record<string, unknown>): { engine: RealtimeProvider; model: string } {
+  const today = { engine: view.engine!, model: view.model! };
+  const language = profile.language;
+  if (!language || typeof language !== "object" || Array.isArray(language) || !("preferred" in language)) return today;
+  const preferred = (language as { preferred?: unknown }).preferred;
+  // A value outside the language list: today's engine (the shared core refuses it, 400 invalid_profile).
+  if (preferred !== "auto" && !(CALL_LANGUAGES as readonly unknown[]).includes(preferred)) return today;
+  return view.served?.[servedKey(preferred)] ?? today;
 }
 
 /** GET: the view (404 empty when not a live connector of the account). */
@@ -195,7 +204,12 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
     const read = stored === null ? null : readStoredVoice(stored, "connector_voice_save", storedVoiceRow("connector", null, { id: t.connectorId, userId: t.userId }));
     if (read && !(isStoredV2(read) || (read.version === 1 && read.v1 !== null && storedVersion(stored) === 1))) return conflict("unreadable");
     if (!view.engine || !view.model) return conflict("engine_unresolved");
-    if (body.engineTag !== engineTagFor(view.engine, view.model)) return conflict("engine_changed");
+    // The engine the NEXT call runs on: the edited language's served engine
+    // (view.served: the call's own resolution per saved language), else
+    // today's. The body's tag is the one the screen showed FOR THAT language
+    // (byLanguage[language].engineTag; = engineTag when the language isn't edited).
+    const post = postEditEngine(view, body.profile);
+    if (body.engineTag !== engineTagFor(post.engine, post.model)) return conflict("engine_changed");
     const ifMatch = stored === null ? NULL_VOICE_CONFIG_IF_MATCH : voiceConfigIfMatch(stored);
     if (body.ifMatch !== ifMatch) return conflict("stale");
 
@@ -204,7 +218,7 @@ export async function saveConnectorVoice(req: Request, t: ConnectorVoiceTarget, 
     const saved = read ? stored : followingAccount(await deps.accountVoice(t.userId));
     if (saved == null) return conflict("engine_unresolved");
 
-    const edit = await applyConnectorVoiceEdit(saved, body.profile, view.engine, t.viewer, opened);
+    const edit = await applyConnectorVoiceEdit(saved, body.profile, post.engine, t.viewer, opened);
     if (!edit.ok) return json({ error: "invalid_profile" }, 400);
 
     if (!(await deps.write(t.userId, t.connectorId, stored, edit.value.v2))) return conflict("stale");

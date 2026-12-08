@@ -13,10 +13,12 @@
 //     it, and a style control that was not edited stays as stored (absent
 //     stays absent: THE rule of v2);
 //   - the style controls the editor may change are those its screen SHOWS on
-//     the edit's RESOLVED engine: ui-core styleControls(engine, viewer,
-//     opened), passed as visibleControls. "auto" (the stored or edited
-//     engine) is the engine the calls run on (`resolvedEngine`, resolved by
-//     the caller with the call path's own resolution). A hidden control is
+//     the engine the call is SERVED on: ui-core styleControls(engine, viewer,
+//     opened), passed as visibleControls. That engine is `resolvedEngine`
+//     (resolved by the caller with the call path's own resolution: an admin
+//     pin, the engine override and the ENGINE × LANGUAGE fallback included;
+//     the save passes the POST-edit one, the edited language's), unless the
+//     edit itself changes the engine (editServedEngine). A hidden control is
 //     refused; a hidden stored stop is kept byte-for-byte.
 //   - the result must read back as a v1-compatible voice (the call path's
 //     contract), else refused.
@@ -131,17 +133,20 @@ export async function applyConnectorVoiceEdit(
   if (!profile || typeof profile !== "object" || Array.isArray(profile)) return { ok: false };
   if (viewer !== "tenant" && viewer !== "admin") return { ok: false };
   try {
-    const { applyTenantVoiceEdit, toVoiceV1, TENANT_VOICE_KEYS } = await voiceModule();
+    const { applyTenantVoiceEdit, parseVoiceV2, toVoiceV1, TENANT_VOICE_KEYS } = await voiceModule();
     const { styleControls } = await uiCoreModule();
     const original = profile as Record<string, unknown>;
     const resolved = await resolveProfileVoice(saved, original, resolvedEngine, viewer);
     if (!resolved) return { ok: false };
     saved = resolved.saved;
     profile = resolved.profile;
-    // The edit's engine: the one the result names, "auto" = the calls' engine.
+    // The controls the screen shows: those of the engine the call is SERVED on
+    // (editServedEngine: the view's, the voice check's, the microphone's).
     const draft = applyTenantVoiceEdit(saved, profile);
     if (!draft.ok) return { ok: false };
-    const engine: RealtimeProvider = draft.value.engine === "auto" ? resolvedEngine : draft.value.engine;
+    const before = parseVoiceV2(saved);
+    if (!before.ok) return { ok: false };
+    const engine = editServedEngine(before.value.engine, draft.value.engine, resolvedEngine);
     const visibleControls = styleControls(engine, viewer, opened).map((c) => c.key);
     const r = applyTenantVoiceEdit(saved, profile, { visibleControls });
     if (!r.ok) return { ok: false };
