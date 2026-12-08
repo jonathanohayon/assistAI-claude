@@ -55,7 +55,8 @@ const BASE: BrowserVoiceView = {
   engineTag: "tag-a1",
   ifMatch: "0123456789abcdef",
   display: { controls: [{ key: "speed", inTest: false, stop: 2, isDefault: true, fromPreset: false }], languages: (["fr", "en", "he"] as const).map((code) => ({ code, isDefault: code === "fr" })) },
-  byLanguage: MOCK_BY_OPTION.auto.byLanguage as BrowserVoiceView["byLanguage"],
+  // An agent saved on the explicit OpenAI option's screen data (fr / en / he, the speed scale).
+  byLanguage: MOCK_BY_OPTION["opt-a1"].byLanguage as BrowserVoiceView["byLanguage"],
 };
 const start = (language: "fr" | "he" = "fr"): EngineState => {
   const d = draftFromView(BASE, "voice-101");
@@ -81,13 +82,16 @@ test("the options: « Comme le compte (recommandé) » FIRST, then « {supplier}
 
 test("the hint: ONLY with « Comme le compte »; the model for the DRAFT language; it changes with the language; no-wrap", () => {
   const fr = select("fr", MOCK_ENGINE_CHOICE, "auto", servedNow(MOCK_BY_OPTION, "fr"));
-  assert.ok(text(fr).includes("Avec cette langue, les appels utilisent actuellement OpenAI · GPT Realtime 2."), "fr: the hint");
-  assert.match(fr, /<span class="vx-acct-engine-name">OpenAI · GPT Realtime 2<\/span>/, "no-wrap name");
+  assert.ok(text(fr).includes("Avec cette langue, les appels utilisent actuellement xAI · Grok Voice 3.0."), "fr (a Grok account): xAI");
+  assert.match(fr, /<span class="vx-acct-engine-name">xAI · Grok Voice 3.0<\/span>/, "no-wrap name");
   const he = select("fr", MOCK_ENGINE_CHOICE, "auto", servedNow(MOCK_BY_OPTION, "he"));
-  assert.ok(text(he).includes("Avec cette langue, les appels utilisent actuellement OpenAI · GPT Realtime Mini 1."), "he: another model");
-  assert.ok(text(select("en", MOCK_ENGINE_CHOICE, "auto", servedNow(MOCK_BY_OPTION, "fr"))).includes("With this language, calls currently use OpenAI · GPT Realtime 2."));
+  assert.ok(text(he).includes("Avec cette langue, les appels utilisent actuellement OpenAI · GPT Realtime 2."), "he: the fallback's model");
+  assert.ok(text(select("en", MOCK_ENGINE_CHOICE, "auto", servedNow(MOCK_BY_OPTION, "fr"))).includes("With this language, calls currently use xAI · Grok Voice 3.0."));
   for (const k of ["opt-a1", "opt-b1"]) assert.ok(!select("fr", MOCK_ENGINE_CHOICE, k).includes("data-engine-auto-means"), `${k} → no hint`);
   assert.ok(!select("fr", MOCK_ENGINE_CHOICE, "auto", null).includes("data-engine-auto-means"), "no language → no hint");
+  // « Comme le compte » keeps the fallback: Hebrew offered there (an explicit xAI option doesn't offer it).
+  const auto = viewForOption(BASE, MOCK_ENGINE_CHOICE, MOCK_BY_OPTION, "auto", "opt-a1");
+  assert.deepEqual(auto.display.languages.map((l) => l.code), ["fr", "en", "he"]);
   assert.match(readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8"), /\.vx-acct-engine-name \{\s*white-space: nowrap;\s*\}/);
 });
 

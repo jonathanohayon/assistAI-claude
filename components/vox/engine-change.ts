@@ -28,7 +28,9 @@ export type EngineState = {
 export function viewForOption(base: BrowserVoiceView, choice: EngineChoice, byOption: ByOption, key: "auto" | OptionKey, savedOption: "auto" | OptionKey): BrowserVoiceView {
   if (key === savedOption) return base;
   const byLanguage = byOption[key]?.byLanguage ?? {};
-  const speaks = optionLanguages(choice, key).filter((l) => byLanguage[l]);
+  // « Comme le compte » keeps the account's language fallback (every language its byLanguage serves); an
+  // explicit option offers ONLY its own languages (no fallback).
+  const speaks = key === "auto" ? Object.keys(byLanguage) : optionLanguages(choice, key).filter((l) => byLanguage[l]);
   const baseDefault = base.display.languages.find((l) => l.isDefault)?.code;
   const def = speaks.find((l) => l === baseDefault) ?? speaks[0] ?? null;
   const first = speaks.length ? byLanguage[speaks[0]] : undefined;

@@ -104,12 +104,13 @@ export function optionLanguages(choice: EngineChoice, key: "auto" | OptionKey): 
 // Two options, one per engine group; « auto » means the first today.
 export const MOCK_ENGINE_CHOICE: EngineChoice = {
   current: "auto",
-  autoMeans: "opt-a1",
+  // A Grok account: « Comme le compte » means xAI (its Hebrew calls fall back to OpenAI).
+  autoMeans: "opt-b1",
   storedMismatch: null,
   options: [
-    // Placeholders until tamara-voice v0.4.3 names them.
-    { key: "opt-a1", group: "grp-a", supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "mock-raw-a1", languages: ["fr", "en", "he"] },
-    { key: "opt-b1", group: "grp-b", supplier: "xAI", name: "Grok Voice", version: "3.0", known: true, raw: "mock-raw-b1", languages: ["fr", "en"] },
+    // tamara-voice v0.4.3's display names.
+    { key: "opt-a1", group: "grp-a", supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2", languages: ["fr", "en", "he"] },
+    { key: "opt-b1", group: "grp-b", supplier: "xAI", name: "Grok Voice", version: "3.0", known: true, raw: "grok-voice-3.0", languages: ["fr", "en"] },
   ],
 };
 
@@ -132,9 +133,8 @@ const B_VOICES = [
   { id: "voice-320", number: 20, gender: "m" as const },
 ];
 const pairs = A_VOICES.map((a, i) => [a.id, B_VOICES[i].id] as const);
-const SERVED_A: EngineName = { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "mock-raw-a1" };
-const SERVED_A_MINI: EngineName = { supplier: "OpenAI", name: "GPT Realtime Mini", version: "1", known: true, raw: "mock-raw-a2" };
-const SERVED_B: EngineName = { supplier: "xAI", name: "Grok Voice", version: "3.0", known: true, raw: "mock-raw-b1" };
+const SERVED_A: EngineName = { supplier: "OpenAI", name: "GPT Realtime", version: "2", known: true, raw: "gpt-realtime-2" };
+const SERVED_B: EngineName = { supplier: "xAI", name: "Grok Voice", version: "3.0", known: true, raw: "grok-voice-3.0" };
 function mockEntry(tag: string, list: typeof A_VOICES, withSpeed: boolean, toA: boolean, served: EngineName): OptionLanguageEntry {
   const equivalentOf: Record<string, string | null> = {};
   for (const [a, b] of pairs) {
@@ -149,16 +149,13 @@ function mockEntry(tag: string, list: typeof A_VOICES, withSpeed: boolean, toA: 
     served,
   };
 }
-// « As the account »: fr / en served on one model, he on another (the hint changes with the language).
-const A_BY_LANGUAGE = {
-  fr: mockEntry("tag-a1", A_VOICES, true, true, SERVED_A),
-  en: mockEntry("tag-a1", A_VOICES, true, true, SERVED_A),
-  he: mockEntry("tag-a1", A_VOICES, true, true, SERVED_A_MINI),
-};
+const A = () => mockEntry("tag-a1", A_VOICES, true, true, SERVED_A);
+const B = () => mockEntry("tag-b1", B_VOICES, false, false, SERVED_B);
 export const MOCK_BY_OPTION: ByOption = {
-  auto: { byLanguage: A_BY_LANGUAGE },
-  "opt-a1": { byLanguage: { fr: A_BY_LANGUAGE.fr, en: A_BY_LANGUAGE.en, he: mockEntry("tag-a1", A_VOICES, true, true, SERVED_A) } },
-  "opt-b1": { byLanguage: { fr: mockEntry("tag-b1", B_VOICES, false, false, SERVED_B), en: mockEntry("tag-b1", B_VOICES, false, false, SERVED_B) } },
+  // « Comme le compte » on a Grok account: fr / en on xAI, he on OpenAI (the ENGINE × LANGUAGE fallback): the hint changes with the language.
+  auto: { byLanguage: { fr: B(), en: B(), he: A() } },
+  "opt-a1": { byLanguage: { fr: A(), en: A(), he: A() } },
+  "opt-b1": { byLanguage: { fr: B(), en: B() } },
 };
 
 /** The legacy case: an explicit option (opt-b1) with a stored « he » it can't speak; calls fall back to SERVED_A today. */
