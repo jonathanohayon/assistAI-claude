@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 
 import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import type { EngineForCall } from "../../lib/engine-override";
-import { callVoiceForChoice, choiceEngineDeps, type ChoiceAccountRow } from "../../lib/voice/choice-load";
+import { callVoiceForChoice as callRaw, choiceEngineDeps, forgetVoiceChoiceAlertsInFlight, voiceChoiceAlertsSettled, type ChoiceAccountRow } from "../../lib/voice/choice-load";
 import {
   DAY_MS,
   resetVoiceChoiceOkMemo,
@@ -47,6 +47,13 @@ function account(userId: string): ChoiceAccountRow {
     primaryLanguage: "fr",
     voiceConfig: null,
   };
+}
+
+/** callVoiceForChoice, then its fire-and-forget alert side effects settled (the state machine is sequential here). */
+async function callVoiceForChoice(...args: Parameters<typeof callRaw>): Promise<Awaited<ReturnType<typeof callRaw>>> {
+  const r = await callRaw(...args);
+  await voiceChoiceAlertsSettled();
+  return r;
 }
 
 type Sent = { key: string; subject: string; body: string; dedupMs: number; severity?: string };
@@ -219,8 +226,151 @@ async function main() {
     Object.assign(choiceEngineDeps, saved);
     resetVoiceChoiceOkMemo();
   }
+  await callPathSection();
+  finished = true;
   console.log("voice-choice-engine-alert: all passed");
 }
+
+/** Resolves to "timeout" when `p` hasn't settled within `ms`. */
+async function within<T>(p: Promise<T>, ms: number): Promise<T | "timeout"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const t = new Promise<"timeout">((r) => (timer = setTimeout(() => r("timeout"), ms)));
+  try {
+    return await Promise.race([p, t]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ── 6. The call path: the alert side effects never delay nor change the answer ──
+// (a) a THROWING state read → callVoiceForChoice / openerServedVoice /
+//     openerPlayable answer byte-identical to a working store's answer;
+// (b) a HANGING state read (never resolves) → they still answer < 200 ms, on
+//     the success AND the failure path;
+// (c) the hourly memo: two successes within the hour → ONE state read.
+// PROBE FIRST: the timing sensor sees a hang as a hang, and a normal read completing.
+async function callPathSection() {
+  const { openerPlayable, openerServedVoice, openerDeps } = await import("../../lib/opener-engine");
+  const saved = { ...choiceEngineDeps };
+  const savedOpener = { ...openerDeps };
+  const warn = console.warn;
+  console.warn = () => {};
+  const HANG = () => new Promise<never>(() => {});
+  try {
+    choiceEngineDeps.decide = async () => ({ decision: NO_OVERRIDE });
+    choiceEngineDeps.languages = async () => structuredClone(DEFAULT_ENGINE_LANGUAGES);
+    choiceEngineDeps.alert = async () => true;
+    choiceEngineDeps.now = () => T0;
+    openerDeps.route = async () => ({ kind: "legacy" });
+    const opener = (userId: string) => ({ config: { ...account(userId), toolsConfig: null }, accountIsAdmin: false, phone: null });
+    const answers = async (userId: string) =>
+      JSON.stringify([await callRaw(account(userId), null), await callRaw(account(userId), null, null, "opener"), await openerServedVoice(opener(userId)), await openerPlayable(opener(userId))]);
+
+    // PROBE: the sensor.
+    assert.equal(await within(HANG(), 50), "timeout", "probe: the timing sensor reports a hang");
+    let completed = 0;
+    choiceEngineDeps.state = {
+      read: async () => {
+        completed++;
+        return null;
+      },
+      write: async () => {},
+      clear: async () => {},
+    };
+    resetVoiceChoiceOkMemo();
+    const baseline = await answers("acc-p");
+    await voiceChoiceAlertsSettled();
+    assert.equal(completed, 1, "probe: a normal state read is made and completes (then the memo holds)");
+    assert.notEqual(baseline, JSON.stringify([null, null, null, false]), "probe: the baseline is a real answer");
+
+    // (a) A throwing read: byte-identical answers.
+    choiceEngineDeps.state = {
+      read: async () => {
+        throw new Error("mock state read failure");
+      },
+      write: async () => {
+        throw new Error("mock state write failure");
+      },
+      clear: async () => {
+        throw new Error("mock state clear failure");
+      },
+    };
+    resetVoiceChoiceOkMemo();
+    assert.equal(await answers("acc-p"), baseline, "(a) a throwing state read → byte-identical answers");
+    await voiceChoiceAlertsSettled();
+    choiceEngineDeps.state.read = () => {
+      throw new Error("mock SYNC state read failure");
+    };
+    resetVoiceChoiceOkMemo();
+    assert.equal(await answers("acc-p"), baseline, "(a) a synchronously throwing state read → byte-identical answers");
+    await voiceChoiceAlertsSettled();
+    console.log("ok: 6a. a throwing state read (async or sync) → callVoiceForChoice / the opener answer byte-identical");
+
+    // (b) A hanging read: prompt answers, success and failure paths.
+    let hung = 0;
+    choiceEngineDeps.state = {
+      read: () => {
+        hung++;
+        return HANG();
+      },
+      write: HANG,
+      clear: HANG,
+    };
+    resetVoiceChoiceOkMemo();
+    const started = Date.now();
+    assert.equal(await within(answers("acc-h"), 200), baseline.replaceAll("acc-p", "acc-h"), "(b) a hanging state read → the same answers, < 200 ms");
+    assert.ok(hung >= 1, "(b) the hanging read was really reached");
+    choiceEngineDeps.decide = async () => {
+      throw new TypeError("mock decision failure");
+    };
+    assert.equal(await within(callRaw(account("acc-h2"), null), 200), null, "(b) failure path + hanging read → null, < 200 ms");
+    assert.equal(await within(openerPlayable(opener("acc-h2")), 200), false, "(b) the opener: not playable, < 200 ms");
+    // The hung side effects never settle: forget them, or a later settle would wait for ever.
+    forgetVoiceChoiceAlertsInFlight();
+    console.log(`ok: 6b. a hanging state read → every answer in ${Date.now() - started} ms (< 200 ms each), success and failure paths`);
+
+    // (c) The hourly memo.
+    choiceEngineDeps.decide = async () => ({ decision: NO_OVERRIDE });
+    let reads = 0;
+    choiceEngineDeps.state = {
+      read: async () => {
+        reads++;
+        return null;
+      },
+      write: async () => {},
+      clear: async () => {},
+    };
+    resetVoiceChoiceOkMemo();
+    let now = T0;
+    choiceEngineDeps.now = () => now;
+    await callRaw(account("acc-m"), null, null, "opener");
+    await voiceChoiceAlertsSettled();
+    assert.equal(reads, 1, "probe: the first success reads the state");
+    now += 59 * 60_000;
+    await callRaw(account("acc-m"), null, null, "opener");
+    await voiceChoiceAlertsSettled();
+    assert.equal(reads, 1, "(c) two successes within the hour → ONE state read");
+    now += 2 * 60_000;
+    await callRaw(account("acc-m"), null, null, "opener");
+    await voiceChoiceAlertsSettled();
+    assert.equal(reads, 2, "(c) past the hour → one more read");
+    console.log("ok: 6c. hourly memo: two successes within the hour → one state read; past the hour → one more");
+  } finally {
+    console.warn = warn;
+    Object.assign(choiceEngineDeps, saved);
+    Object.assign(openerDeps, savedOpener);
+    resetVoiceChoiceOkMemo();
+  }
+}
+
+// A pending await on a never-settling promise lets node exit 0 silently: refuse it.
+let finished = false;
+process.on("exit", (code) => {
+  if (code === 0 && !finished) {
+    console.error("voice-choice-engine-alert: exited before the end (a hung await)");
+    process.exitCode = 1;
+  }
+});
 
 main().catch((e) => {
   console.error(e);

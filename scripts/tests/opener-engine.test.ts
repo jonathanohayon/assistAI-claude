@@ -28,7 +28,7 @@ import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import { decideInboundEngine, NO_ENGINE_ALERT } from "../../lib/engine-override-load";
 import { noEngineOverrides, type EngineForCall } from "../../lib/engine-override";
 import { openerDeps, openerPlayable, openerServedEngine, type OpenerAccountConfig } from "../../lib/opener-engine";
-import { callVoiceForChoice, choiceEngineDeps, voiceChoiceEngineFailedAlertKey } from "../../lib/voice/choice-load";
+import { callVoiceForChoice, choiceEngineDeps, voiceChoiceAlertsSettled, voiceChoiceEngineFailedAlertKey } from "../../lib/voice/choice-load";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 import { resetVoiceChoiceOkMemo, type VoiceChoiceFailState, type VoiceChoiceStateStore } from "../../lib/voice/choice-engine-alert";
@@ -172,7 +172,9 @@ async function main() {
       if (which === "languages") choiceEngineDeps.languages = async () => { throw new Error(secret); };
       if (which === "route") openerDeps.route = async () => { throw new Error(secret); };
       assert.equal(await openerServedEngine(call(account("openai", "fr"))), null, which);
+      await voiceChoiceAlertsSettled();
       assert.equal(await openerPlayable(call(account("openai", "fr"))), false, which);
+      await voiceChoiceAlertsSettled();
       const key = voiceChoiceEngineFailedAlertKey(account("openai", "fr").userId);
       // Two failing reads, ONE alert: the second finds the announced state (state-based, not per read).
       assert.deepEqual(alerts, which === "route" ? [] : [key], `${which}: alerts`);
@@ -200,9 +202,11 @@ async function main() {
     const row = account("openai", "fr");
     try {
       await callVoiceForChoice(row, null);
+      await voiceChoiceAlertsSettled();
       // A fresh state: the opener's « failed » is announced too (else the state holds it back).
       choiceEngineDeps.state = memStore();
       await callVoiceForChoice(row, null, null, "opener");
+      await voiceChoiceAlertsSettled();
     } finally {
       console.warn = warn;
     }
@@ -230,6 +234,7 @@ async function main() {
     console.warn = () => {};
     try {
       await openerPlayable(call(row));
+      await voiceChoiceAlertsSettled();
     } finally {
       console.warn = warn;
     }

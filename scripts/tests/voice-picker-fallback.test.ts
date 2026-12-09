@@ -30,7 +30,7 @@ import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "../../lib/realti
 import { catalogueIdFor, catalogueVoice, engineVoices } from "../../lib/voice/catalogue";
 import { tenantVoiceChoice, voiceEngineOf } from "../../lib/voice/choice";
 import { resetVoiceChoiceOkMemo, type VoiceChoiceFailState } from "../../lib/voice/choice-engine-alert";
-import { callVoiceForChoice, choiceEngineDeps, receptionistChoiceVoice, voiceChoiceEngineFailedAlertKey, type ChoiceAccountRow } from "../../lib/voice/choice-load";
+import { callVoiceForChoice, choiceEngineDeps, voiceChoiceAlertsSettled, receptionistChoiceVoice, voiceChoiceEngineFailedAlertKey, type ChoiceAccountRow } from "../../lib/voice/choice-load";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { inboundCallEngine, inboundCallVoice } from "../../lib/voice/inbound-call-voice";
 import { inboundVoiceConfigUpdates } from "../../lib/voice/route-writes";
@@ -147,12 +147,15 @@ async function main() {
       resetVoiceChoiceOkMemo();
       const row = account("xai", "he");
       assert.equal(await callVoiceForChoice(row, null), null, "decision throws → null (today's choice)");
+      await voiceChoiceAlertsSettled();
       assert.equal(await callVoiceForChoice(row, null), null, "still throwing → null");
+      await voiceChoiceAlertsSettled();
       assert.deepEqual(alerts, [{ key: voiceChoiceEngineFailedAlertKey(row.userId), dedupMs: 60 * 60 * 1000 }], "two failing reads → ONE alert (state-based, per account)");
       choiceEngineDeps.alert = async () => {
         throw new Error("mock alert failure");
       };
       assert.equal(await callVoiceForChoice(row, null), null, "the alert throwing is swallowed");
+      await voiceChoiceAlertsSettled();
       choiceEngineDeps.decide = async () => ({ decision: NO_OVERRIDE });
       choiceEngineDeps.languages = async () => {
         throw new Error("mock table failure");

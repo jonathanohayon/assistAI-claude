@@ -16,10 +16,13 @@
 // read tries again. Each send also goes through the alert ledger
 // (lib/alerts.ts), so concurrent reads can't double it.
 //
-// THE SUCCESS PATH stays cheap (the opener is read on every call): a
-// success reads the state at most once an hour per account per process
-// (OK_RECHECK_MS), unless this process saw that account fail. Another web
-// process's failure is therefore announced as recovered within the hour.
+// OFF THE CALL PATH: callVoiceForChoice fires both handlers and forgets them
+// (lib/agent/fire-safely.ts), so a slow, hanging or throwing state read never
+// delays nor changes its answer (the opener is read on every call).
+// The success path also stays cheap: a success reads the state at most once
+// an hour per account per process (OK_RECHECK_MS), unless this process saw
+// that account fail. Another web process's failure is therefore announced as
+// recovered within the hour.
 //
 // FAIL-OPEN: a state read failure on a failure → the previous behaviour (the
 // « failed » alert, deduped per account per day); on a success → nothing.

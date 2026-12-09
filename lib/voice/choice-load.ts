@@ -17,6 +17,7 @@
 // engine), plus a STATE-BASED admin alert per account
 // (lib/voice/choice-engine-alert.ts: started / daily reminder / recovered).
 
+import { fireSafely } from "@/lib/agent/fire-safely";
 import { decideInboundEngine, LIVE_ENGINE_ALERT, NO_ENGINE_ALERT, type EngineAlert } from "@/lib/engine-override-load";
 import type { EngineForCall } from "@/lib/engine-override";
 import type { EngineLanguages } from "@/lib/engine-languages";
@@ -83,14 +84,37 @@ export async function callVoiceForChoice(
     const { decision } = await choiceEngineDeps.decide(row.userId, row);
     const languages = await choiceEngineDeps.languages();
     const voice = inboundCallVoice({ config: row, connectorVoice, connectorVoiceV2, decision, languages }).voice;
-    await onVoiceChoiceDecisionOk({ userId: row.userId, reader }, choiceEngineDeps);
+    // FIRE-AND-FORGET (call path: optional features fail open): the recovery
+    // check reads app_settings; a slow / hanging / throwing read never delays
+    // nor changes the answer.
+    trackAlertSideEffect(fireSafely(() => onVoiceChoiceDecisionOk({ userId: row.userId, reader }, choiceEngineDeps)));
     return voice;
   } catch (e) {
     const cls = errorClass(e);
     console.warn(decisionFailedWording(reader, cls, row.userId).log);
-    await onVoiceChoiceDecisionFailed({ userId: row.userId, reader, cls }, choiceEngineDeps);
+    // Fire-and-forget too: the caller returns null whatever the alert does,
+    // and nothing reads the alert's outcome (no ordering needed).
+    trackAlertSideEffect(fireSafely(() => onVoiceChoiceDecisionFailed({ userId: row.userId, reader, cls }, choiceEngineDeps)));
     return null;
   }
+}
+
+/** The alert side effects still in flight (fire-and-forget), for tests. */
+const inFlightAlerts = new Set<Promise<unknown>>();
+
+function trackAlertSideEffect(p: Promise<unknown>): void {
+  inFlightAlerts.add(p);
+  void p.finally(() => inFlightAlerts.delete(p));
+}
+
+/** Tests only: forget the side effects in flight (a test that left one hanging on purpose). */
+export function forgetVoiceChoiceAlertsInFlight(): void {
+  inFlightAlerts.clear();
+}
+
+/** Tests only: resolves once every alert side effect started so far has settled. */
+export async function voiceChoiceAlertsSettled(): Promise<void> {
+  while (inFlightAlerts.size) await Promise.all([...inFlightAlerts]);
 }
 
 /**
