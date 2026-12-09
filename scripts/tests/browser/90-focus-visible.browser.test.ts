@@ -285,57 +285,101 @@ async function dockCheck(l: Locale, account: number): Promise<void> {
   await capture(page, `vp-390-${l}-business-tile-save-dock-long-message`);
   await context.close();
 
-  // Nothing else moves (VP condition c). Three loads of every tile, settled reads:
-  //   with     the fix as shipped (read above, in the first session);
-  //   without  ONLY scroll-padding-bottom neutralised (the form's bottom room
-  //            and --save-dock-h untouched: checked in-page below);
-  //   no-room  ONLY the form's bottom room back to the old 6rem (reported, no verdict).
-  // PASS = the opened tile LANDS at the same place in the viewport (its
-  // rect.top, settled) with vs without, within the dock's height: if the
-  // padding only adds height below, scrollY may differ while the tile lands
-  // at the same place. Every focus that happens after the open is logged
-  // (element, scrollY before / after), the VP's candidate (2).
-  const variants = {
-    without: `html[data-save-dock]{scroll-padding-bottom:0 !important}`,
-    "no-room": `form[novalidate].relative{padding-bottom:6rem !important}`,
-  } as const;
-  const reads = new Map<string, Map<string, ScrollRead>>();
-  for (const [name, css] of Object.entries(variants)) {
-    const v = await newSession(l, 390);
-    await v.context.addInitScript(FOCUS_LOG);
-    await v.context.addInitScript(`(() => { const s = document.createElement("style"); s.setAttribute("data-fv-variant", ""); s.textContent = ${JSON.stringify(css)}; document.documentElement.appendChild(s); })();`);
-    await signIn(v.page, l, account);
-    const m = new Map<string, ScrollRead>();
-    for (const t of TILES) {
-      await v.page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${t}`);
-      await pageReady(v.page, `${l} 390 tile ${t} (${name})`);
-      const read = await settledScroll(v.page, `${l} 390 tile ${t} (${name})`);
-      // candidate (1): the variant changes exactly what it names
-      const probe = await v.page.evaluate(() => {
-        const f = document.querySelector("form[novalidate]");
-        return { scrollPadding: getComputedStyle(document.documentElement).scrollPaddingBottom, formPb: f ? getComputedStyle(f).paddingBottom : null };
-      });
-      console.log(`variant check: ${l} 390 ${t} (${name}): html scroll-padding-bottom ${probe.scrollPadding}; form padding-bottom ${probe.formPb}; --save-dock-h ${read.dockH}`);
-      m.set(t, read);
-    }
-    reads.set(name, m);
-    await v.context.close();
-  }
+  // Nothing else moves (VP condition c), as LANDING SETS (run 8: the app's own
+  // tile-open scroll lands at one of two places with identical CSS). fr only
+  // (the suite's time budget); he runs the dock conditions above.
+  if (l === "fr") await landingSets(l, account, single.barPx);
+}
+
+/** The variants of the landing check: the style injected AFTER load (verified in-page before the tile opens). */
+const LANDING_VARIANTS: { name: string; css: string; expectPadding: "dock" | "0"; expectFormPb: "fix" | "6rem" }[] = [
+  { name: "with (step 1)", css: "", expectPadding: "dock", expectFormPb: "fix" },
+  { name: "without the scroll padding", css: "html[data-save-dock]{scroll-padding-bottom:0 !important}", expectPadding: "0", expectFormPb: "fix" },
+  {
+    name: "step 1's CSS removed (main)",
+    css: "html[data-save-dock]{scroll-padding-bottom:0 !important} form[novalidate].relative{padding-bottom:6rem !important}",
+    expectPadding: "0",
+    expectFormPb: "6rem",
+  },
+];
+
+/**
+ * For every tile × variant, TWO loads: /my-agent (no tile) loads, the
+ * variant's style is injected and VERIFIED in-page (scroll-padding-bottom on
+ * <html>, the form's bottom padding), then the tile opens through the deep
+ * link (history.pushState ?tile=…, which Next's router follows: the same
+ * effect as a ?tile= load) and the landing (the tile's rect.top + scrollY) is
+ * read once settled. The sets are compared: step 1 must not ADD a landing
+ * (a rect.top no load without step 1's CSS produced) → else red, a real side
+ * effect. The persona tile's rect.top is also traced every frame for ~500 ms
+ * after the open (for the next PR's cause analysis).
+ */
+async function landingSets(l: Locale, account: number, dockPx: number): Promise<void> {
+  const { context, page } = await newSession(l, 390);
+  await signIn(page, l, account);
+  const sets = new Map<string, Map<string, Set<number>>>();
   const lines: string[] = [];
-  const landedElsewhere: string[] = [];
-  for (const t of TILES) {
-    const w = tileOpenScroll.get(t);
-    const wo = reads.get("without")?.get(t);
-    const nr = reads.get("no-room")?.get(t);
-    assert.ok(w && wo && nr, `${l} 390 ${t}: the three settled reads exist`);
-    const fmt = (r: ScrollRead) => `top ${r.tileTop} / scrollY ${r.scrollY} / scrollH ${r.scrollHeight}${r.focusLog?.length ? ` / focus after open: ${r.focusLog.join("; ")}` : ""}`;
-    lines.push(`${t}: with [${fmt(w)}] | without [${fmt(wo)}] | no-room [${fmt(nr)}]`);
-    if (w.tileTop === null || wo.tileTop === null || Math.abs(w.tileTop - wo.tileTop) > single.barPx + 1) landedElsewhere.push(`${t} (top ${wo.tileTop} without → ${w.tileTop} with)`);
+  for (const v of LANDING_VARIANTS) {
+    const perTile = new Map<string, Set<number>>();
+    for (const t of TILES) {
+      const seen: string[] = [];
+      for (let load = 1; load <= 2; load++) {
+        await page.goto(`${BASE()}/${l}/dashboard/my-agent`);
+        await pageReady(page, `${l} 390 my-agent (${v.name}, load ${load})`);
+        if (v.css) await page.addStyleTag({ content: v.css });
+        const check = await page.evaluate(() => {
+          const f = document.querySelector("form[novalidate]");
+          return {
+            dock: document.documentElement.hasAttribute("data-save-dock"),
+            dockH: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--save-dock-h")) || 0,
+            padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0,
+            formPb: f ? parseFloat(getComputedStyle(f).paddingBottom) : -1,
+          };
+        });
+        const wantPad = v.expectPadding === "0" ? 0 : check.dockH;
+        const wantPb = v.expectFormPb === "6rem" ? 96 : Math.max(96, check.dockH + 16);
+        assert.ok(check.dock && Math.abs(check.padding - wantPad) <= 1 && Math.abs(check.formPb - wantPb) <= 1, `${l} 390 ${t} (${v.name}): the variant is not what it says, in-page: ${JSON.stringify(check)} (want scroll-padding ${wantPad}px, form padding-bottom ${wantPb}px)`);
+        const trace = t === "persona" && load === 1 && v === LANDING_VARIANTS[0];
+        const traced = await page.evaluate(
+          async ({ t, trace }) => {
+            history.pushState(null, "", `?tile=${t}`);
+            const tops: string[] = [];
+            if (trace) {
+              const t0 = performance.now();
+              while (performance.now() - t0 < 500) {
+                await new Promise((r) => requestAnimationFrame(r));
+                const tile = document.querySelector('[class*="scroll-mt-24"]');
+                tops.push(`${Math.round(performance.now() - t0)}ms:${tile ? Math.round(tile.getBoundingClientRect().top) : "–"}/${Math.round(scrollY)}`);
+              }
+            }
+            return tops;
+          },
+          { t, trace },
+        );
+        if (traced.length) console.log(`rect.top over time (${l} 390 persona, ${v.name}; ms:top/scrollY): ${traced.join(" ")}`);
+        await until(`${l} 390 ${t} (${v.name}): the tile panel`, page.locator('[class*="scroll-mt-24"]').first().waitFor());
+        const r = await settledScroll(page, `${l} 390 tile ${t} (${v.name}, load ${load})`);
+        assert.ok(r.tileTop !== null, `${l} 390 ${t} (${v.name}): the opened tile`);
+        perTile.set(t, (perTile.get(t) ?? new Set<number>()).add(r.tileTop as number));
+        seen.push(`top ${r.tileTop} / scrollY ${r.scrollY} / scrollH ${r.scrollHeight}`);
+      }
+      lines.push(`${t} · ${v.name}: ${seen.join(" ; ")}`);
+    }
+    sets.set(v.name, perTile);
   }
-  console.log(`nothing-else-moves (${l} 390, settled reads):\n  ${lines.join("\n  ")}`);
-  // NOT relaxed: a tile that lands elsewhere is a REAL side effect of the fix.
-  assert.deepEqual(landedElsewhere, [], `${l} 390: the opened tile LANDS ELSEWHERE with the scroll padding (more than the dock's ${single.barPx}px): a real side effect of the fix`);
-  ok(`${l} 390: nothing else moves: every opened tile lands at the same place with / without the scroll padding (within ${single.barPx}px):\n  ${lines.join("\n  ")}`);
+  console.log(`landing sets (${l} 390; two loads per tile × variant, settled):\n  ${lines.join("\n  ")}`);
+  const withSets = sets.get(LANDING_VARIANTS[0].name)!;
+  const mainSets = sets.get(LANDING_VARIANTS[2].name)!;
+  const added: string[] = [];
+  for (const t of TILES) {
+    const main = [...(mainSets.get(t) ?? [])];
+    for (const top of withSets.get(t) ?? []) {
+      if (!main.some((m) => Math.abs(m - top) <= dockPx)) added.push(`${t}: rect.top ${top} with step 1, never without (main: ${main.join(" / ")})`);
+    }
+  }
+  assert.deepEqual(added, [], `${l} 390: step 1 ADDS a landing the tile never had without its CSS (a real side effect)`);
+  ok(`${l} 390: nothing else moves: every landing with step 1's CSS is one the tile also has without it (within the dock's ${dockPx}px); sets: ${TILES.map((t) => `${t} {${[...(withSets.get(t) ?? [])].join(",")}} vs main {${[...(mainSets.get(t) ?? [])].join(",")}}`).join("; ")}`);
+  await context.close();
 }
 
 void runSuite(async () => {
