@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import {
+  fireToolOutcomeAlert,
+  sanitizeToolOutcome,
+  TOOL_OUTCOME_EVENT,
+  toolOutcomeMessage,
+} from "@/lib/agent/tool-outcome-alert";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { alertAdmins } from "@/lib/alerts";
 import { intakeEventName } from "@/lib/event-classes";
@@ -46,14 +52,25 @@ export async function POST(req: NextRequest) {
   // even after that name is classified "tenant" later. The alerts below
   // still read the posted name.
   const stored = intakeEventName({ event: body.event, metadata: body.metadata });
+  // A tool outcome (lib/agent/tool-outcome-alert.ts, THE contract) is stored
+  // reduced to EXACTLY { family, access, outcome[, kind] } with a fixed
+  // message: whatever else the worker sends is dropped. Its account is
+  // resolved from the posted values first (the same resolution logEvent does).
+  const toolOutcome = body.event === TOOL_OUTCOME_EVENT ? sanitizeToolOutcome(body.metadata) : null;
+  const toolAccount = toolOutcome
+    ? await resolveEventUserId({ userId: body.userId ?? null, metadata: body.metadata }).catch(() => null)
+    : null;
   await logEvent({
     source: body.source as LogSource,
     event: stored.event,
-    message: body.message,
+    message: toolOutcome ? toolOutcomeMessage(toolOutcome) : body.message,
     level: (body.level as LogLevel) ?? "info",
-    userId: body.userId ?? null,
-    metadata: stored.metadata,
+    userId: toolOutcome ? toolAccount : (body.userId ?? null),
+    metadata: toolOutcome ? { ...toolOutcome } : stored.metadata,
   });
+  // Its per account × family state alert is fired and forgotten: a throwing
+  // or hanging state read / alert never delays nor changes this answer.
+  if (toolOutcome && toolAccount) void fireToolOutcomeAlert({ userId: toolAccount, fields: toolOutcome });
 
   // A realtime provider refused the worker's key (xAI incident 04/12): one
   // critical alert per outage + a daily reminder, the state in the DB
