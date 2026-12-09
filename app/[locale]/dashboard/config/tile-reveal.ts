@@ -97,6 +97,16 @@ export function revealDurationMs(reduceMotion: boolean): number {
 }
 
 /**
+ * Whether this animation frame must be the LAST (land exactly on the target):
+ * its time is past the duration, or the NEXT frame (one more frame interval
+ * `dtMs`, measured) would be. A slow frame cadence (~45 ms seen at 1280 in
+ * headless Chromium) then still ends by the bound instead of one frame after.
+ */
+export function revealFinalFrame(elapsedMs: number, dtMs: number, durationMs: number): boolean {
+  return elapsedMs >= durationMs || (dtMs > 0 && elapsedMs + dtMs > durationMs);
+}
+
+/**
  * The animation's target recomputed on EACH frame from the live layout (the
  * scroll that puts the heading at targetTop now): a layout that moves during
  * the 300 ms still ends exactly on target, leaving the hold nothing to fix.

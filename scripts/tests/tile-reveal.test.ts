@@ -6,7 +6,7 @@
 // Run with:  npx tsx scripts/tests/tile-reveal.test.ts
 import assert from "node:assert/strict";
 
-import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_HOLD_MS, TILE_REVEAL_SMOOTH_MS, INTENT_EVENTS, holdStep, holdTarget, liveRevealTarget, yieldsToIntent, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
+import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_HOLD_MS, TILE_REVEAL_SMOOTH_MS, INTENT_EVENTS, holdStep, holdTarget, liveRevealTarget, revealFinalFrame, yieldsToIntent, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
 
 // A page in document coordinates: header 65 px (sticky), the panel room
 // wrapper at docTop, `wrapperH` tall, `below` px of page after it.
@@ -154,6 +154,22 @@ console.log(`ok: a heading already within [header, header + ${TILE_REVEAL_BAND_P
   assert.equal(liveRevealTarget(500, 300, 77), 723, "scrollY + headingTop − targetTop");
   assert.equal(liveRevealTarget(0, 20, 77), 0, "never negative");
   console.log(`ok: a layout moving 2 px mid-animation: the live target ends ${run(true).toFixed(1)} px off (the old fixed one ${run(false).toFixed(1)} px)`);
+}
+
+// 6f. The last frame comes by the bound even at a slow cadence (45 ms frames,
+//     seen at 1280 in headless Chromium: 277 ms then 325 ms).
+{
+  assert.equal(revealFinalFrame(277, 45, TILE_REVEAL_SMOOTH_MS), true, "277 + 45 > 300: land now");
+  assert.equal(revealFinalFrame(250, 16, TILE_REVEAL_SMOOTH_MS), false, "250 + 16 < 300: keep animating");
+  assert.equal(revealFinalFrame(300, 16, TILE_REVEAL_SMOOTH_MS), true, "at the bound");
+  assert.equal(revealFinalFrame(10, 0, TILE_REVEAL_SMOOTH_MS), false, "the first frame (no interval yet)");
+  // A 45 ms cadence: the landing frame's time never exceeds the bound.
+  let landed = Number.POSITIVE_INFINITY;
+  for (let t = 0, prev = -1; ; prev = t, t += 45) {
+    if (revealFinalFrame(t, prev < 0 ? 0 : t - prev, TILE_REVEAL_SMOOTH_MS)) { landed = t; break; }
+  }
+  assert.ok(landed <= TILE_REVEAL_SMOOTH_MS, `lands at ${landed} ms`);
+  console.log(`ok: at a 45 ms frame cadence the reveal lands at ${landed} ms (≤ ${TILE_REVEAL_SMOOTH_MS}), not one frame after the bound`);
 }
 
 // 7. One reveal per explicit open; never for a refused save's tile, a closed panel, a served request.

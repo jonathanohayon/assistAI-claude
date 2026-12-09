@@ -68,7 +68,7 @@ import {
 import { parseRecapEmailConfirmation, type RecapEmailConfirmation } from "./config/owner-email-confirm";
 import { PersonaPanel } from "./config/persona-panel";
 import { personaTileSummary } from "./config/persona-tile-summary";
-import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, TILE_REVEAL_HOLD_MS, holdStep, holdTarget, liveRevealTarget, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
+import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, TILE_REVEAL_HOLD_MS, holdStep, holdTarget, liveRevealTarget, planTileReveal, revealDurationMs, revealFinalFrame, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
 import { AdminBadge, Tile, type TileDef } from "./config/shared-ui";
 import type {
   ChannelNumber,
@@ -371,15 +371,21 @@ export function ConfigForm({
     const from = window.scrollY;
     const t0 = performance.now();
     let expected = from;
-    const animate = (now: number) => {
+    let prevNow = 0;
+    const animate = () => {
       // Someone else scrolled during the animation, or the panel went: yield.
       if (stopped || Math.abs(window.scrollY - expected) > 0.5 || !heading.isConnected) return stop();
+      const now = performance.now();
       const elapsed = now - t0;
+      const dt = prevNow ? now - prevNow : 0;
+      prevNow = now;
       // The target from the LIVE layout each frame: a 1 px shift mid-animation still ends on target.
       const target = liveRevealTarget(window.scrollY, headingTop(), plan.targetTop);
-      window.scrollTo({ top: revealScrollAt(from, target, elapsed, duration), behavior: "instant" });
+      // The last frame lands exactly on target, by the bound even at a slow frame cadence.
+      const last = revealFinalFrame(elapsed, dt, duration);
+      window.scrollTo({ top: last ? target : revealScrollAt(from, target, elapsed, duration), behavior: "instant" });
       expected = window.scrollY;
-      if (elapsed < duration) frame = requestAnimationFrame(animate);
+      if (!last) frame = requestAnimationFrame(animate);
       else hold();
     };
     frame = requestAnimationFrame(animate);
