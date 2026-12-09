@@ -12,6 +12,8 @@
 // 01-helpers.
 import {
   ACCOUNTS,
+  assertNoServerScans,
+  probeScanLimit,
   assert,
   capture,
   countRequests,
@@ -41,6 +43,7 @@ const LOCALES: Locale[] = ["fr", "en", "he"];
 const SAVES = /\/api\/dashboard\/(config|company-sheet)(\?|$)/;
 
 void runSuite(async () => {
+  probeScanLimit(ACCOUNTS["save-bar-390"]);
   for (const [i, l] of LOCALES.entries()) {
     const L = locale(l);
     const { context, page } = await newSession(l, 390);
@@ -81,4 +84,5 @@ void runSuite(async () => {
     puts.stop();
     await context.close();
   }
+  assertNoServerScans(ACCOUNTS["save-bar-390"]);
 });

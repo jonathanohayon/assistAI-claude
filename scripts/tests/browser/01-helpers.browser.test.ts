@@ -5,6 +5,11 @@ import {
   ACCOUNTS,
   BASE,
   assert,
+  assertBelowScanLimit,
+  assertNoServerScans,
+  clearScanAttempts,
+  plantScanAttempts,
+  scanLimiterState,
   countRequests,
   dirtyForm,
   isTopAtCentre,
@@ -20,8 +25,39 @@ import {
   topAtCentre,
   waitUntil,
 } from "./helpers";
+import { WEBSITE_SCAN_LIMITS } from "../../../lib/website-scan/scan-limits";
+
+// A spare seeded account (seed.sql makes 16; ACCOUNTS uses 1-12), planted
+// with a full GLOBAL ledger: no flow signs in with it.
+const SPARE = 16;
 
 void runSuite(async () => {
+  // ── The scan limiter probe (assertBelowScanLimit / assertNoServerScans):
+  //    a planted full ledger → red; cleared → green. The plant is in the
+  //    throwaway database only.
+  {
+    const n = ACCOUNTS.helpers[0];
+    const { perAccount, global } = WEBSITE_SCAN_LIMITS;
+    // The baseline: 0 for the account (the seed cleared it); the global count
+    // is whatever the started app's database holds (0 in a standalone run).
+    const base = scanLimiterState(n);
+    assert.equal(base.account, 0, "the seed must leave the scan ledger empty for the browser accounts");
+    plantScanAttempts(n, perAccount);
+    assert.throws(() => assertBelowScanLimit(n), /starts AT the scan limit/, `the probe must see ${perAccount} planted scans for the account`);
+    assert.throws(() => assertNoServerScans([n]), /the server counted a scan/, "assertNoServerScans must see planted scans");
+    ok(`scan limit probe: ${perAccount} planted scans for the account → red (and assertNoServerScans red)`);
+    clearScanAttempts(n);
+    assert.deepEqual(assertBelowScanLimit(n), base);
+    ok(`scan limit probe: the account's entries cleared → green (${base.account}/${perAccount}, all ${base.global}/${global})`);
+    plantScanAttempts(SPARE, global);
+    assert.throws(() => assertBelowScanLimit(n), /starts AT the scan limit/, `the probe must see ${global} planted scans across all accounts`);
+    ok(`scan limit probe: ${global} planted scans on another account (the global cap) → red`);
+    clearScanAttempts(SPARE);
+    assert.deepEqual(assertBelowScanLimit(n), base);
+    assert.throws(() => scanLimiterState(99), /is not in the database/, "an unknown account must never read as a vacuous 0");
+    ok("scan limit probe: cleared → green; an account not in the database throws, never reads 0");
+  }
+
   const L = locale("fr");
   const { context, page } = await newSession("fr", 1280);
 

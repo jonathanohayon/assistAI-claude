@@ -10,6 +10,7 @@
 
 import {
   ACCOUNTS,
+  probeScanLimit,
   armFormEvents,
   assert,
   capture,
@@ -34,6 +35,7 @@ const SAVES = /\/api\/dashboard\/(config|company-sheet)(\?|$)/;
 const savedAtPrefix = (s: string) => s.split("{time}")[0].trim();
 
 void runSuite(async () => {
+  probeScanLimit(ACCOUNTS["silent-save-block"]);
   // (i) invalid Learn address + a real edit → saved.
   const cases: [Locale, Width, number][] = [
     ["fr", 1280, ACCOUNTS["silent-save-block"][0]],
