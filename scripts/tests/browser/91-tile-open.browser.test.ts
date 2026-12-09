@@ -459,6 +459,30 @@ void runSuite(async () => {
         await page.evaluate(() => document.querySelector("[data-tile]")?.parentElement?.previousElementSibling?.remove());
         ok(`${l} ${w}: a warm open writes once (the reveal), the hold makes 0 writes, ends at ${Math.round(ended)} ms with 0 listeners left, and never resumes`);
       });
+      // PRESENCE for the narrowed listener count (fr 390, fail-fast): a planted
+      // "hold" that registers like the reveal (one function, capture, all six
+      // intent types) and LEAVES its listener attached after a wheel must be
+      // counted (> 0), and nothing once it is removed.
+      if (l === "fr" && w === 390) {
+        await named(page, `${l} ${w} · PRESENCE: a planted hold leaving its listener attached`, async () => {
+          const t0 = await pageNow(page);
+          await page.evaluate(() => {
+            const leak = () => {};
+            (globalThis as unknown as { __leak: () => void }).__leak = leak;
+            for (const ev of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]) window.addEventListener(ev, leak, { capture: true, passive: true });
+          });
+          await page.mouse.wheel(0, -40);
+          const leaked = await listenersSince(page, t0);
+          assert.ok(leaked > 0, `PRESENCE: a planted listener left attached must be counted; counted ${leaked}`);
+          await page.evaluate(() => {
+            const leak = (globalThis as unknown as { __leak: () => void }).__leak;
+            for (const ev of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]) window.removeEventListener(ev, leak, true);
+          });
+          assert.equal(await listenersSince(page, t0), 0, "removed → counted 0");
+          ok(`${l} ${w}: presence: a planted hold leaving its listener attached is counted (${leaked} listener types) → RED; removed → 0`);
+        });
+      }
+
       // A user wheel 300 ms after the reveal. Presence first (fr 390): a
       // planted "hold" that writes after the input must make the verdict RED.
       if (l === "fr" && w === 390) {
