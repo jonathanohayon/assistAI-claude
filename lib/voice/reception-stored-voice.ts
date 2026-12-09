@@ -9,7 +9,7 @@
 //   - "on" (any case, trimmed): the account's voice is
 //     readStoredVoice(row.voiceConfig) (the SAME reader as every other
 //     stored voice), so the style an admin picked is finally served (its
-//     preset words + speed factor, applied by toEngineSettings) and a column
+//     preset words + speed factor, applied by the engine settings) and a column
 //     that drifted from the stored voice no longer wins.
 // What stays as today, switch on or off (VP, design note §4):
 //   - the engine decision: the receptionist never passes its stored voice to
@@ -36,7 +36,7 @@
 import type { OpenerStyle } from "@/lib/greeting-opener";
 import type { InboundVoiceColumns } from "@/lib/voice/adapters";
 import { DEFAULT_VOICE_STYLE, VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
-import { toEngineSettings } from "@/lib/voice/engine";
+import { servedV1Speed } from "@/lib/voice/engine";
 import { readStoredVoice, storedVoiceRow, type StoredVoiceRead, type StoredVoiceRow } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
 
@@ -144,7 +144,7 @@ export function receptionistOpenerVoiceId<V extends string | null>(row: Receptio
  *     serves) and its model, else the model column;
  *   - and its style is NOT warm → the call's style too (lib/greeting-opener.ts):
  *     the OpenAI preset line (the opener renders on OpenAI) and the speed the
- *     call is served on OpenAI (toEngineSettings: base × style factor, the pace
+ *     call is served on OpenAI (servedV1Speed, the call's own speed computation: base × style factor, the pace
  *     fold included). Warm → style null, whatever its speed / pace: a warm
  *     opener stays byte-identical to today's.
  */
@@ -155,16 +155,16 @@ export function receptionistOpenerVoice(
   const stored = receptionStoredVoice(row, env);
   if (!stored) return { voice: receptionistOpenerVoiceId(row, env), model: row.model, style: null };
   const model = stored.advanced.model ?? row.model;
-  return { voice: stored.voiceId, model, style: openerStyleOf(stored, model, row) };
+  return { voice: stored.voiceId, model, style: openerStyleOf(stored, row) };
 }
 
 /** The opener style of a stored voice; null for warm. Never throws (a throw → neutral + the failure event). */
-function openerStyleOf(stored: Voice, model: string, row: ReceptionStoredRow): OpenerStyle {
+function openerStyleOf(stored: Voice, row: ReceptionStoredRow): OpenerStyle {
   if (stored.style === DEFAULT_VOICE_STYLE) return null;
   try {
     return {
       tone: VOICE_STYLE_PRESETS[stored.style].openai.instruction,
-      speed: toEngineSettings({ ...stored, engine: "openai" }, { defaultModel: model, stored: null }).speed,
+      speed: servedV1Speed(stored, "openai"),
     };
   } catch (e) {
     try {
