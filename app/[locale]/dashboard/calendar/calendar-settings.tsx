@@ -53,7 +53,7 @@ export function CalendarSettings({
             calendars: data.calendars,
             selectedId: data.selectedId,
           });
-        } else if (data.reason === "invalid_grant") {
+        } else if (data.reason === "reconnect_required") {
           setState({ status: "invalid_grant" });
         } else {
           setState({ status: "error", message: data.reason });

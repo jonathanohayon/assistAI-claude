@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { loadEmailVerified } from "@/lib/api/verified-lookup";
 import { loadDemoAgent } from "@/lib/demo-agent";
 import { anonymousDemoInstructions } from "@/lib/demo-instructions";
@@ -150,11 +151,7 @@ export async function POST(req: NextRequest) {
       : defaultVoiceFor(model);
 
   if (!config.apiKey) {
-    if (isDemo) return sessionError(true, `no API key for provider ${provider}`);
-    return NextResponse.json(
-      { error: `Clé API manquante pour le provider ${provider}` },
-      { status: 500 },
-    );
+    return sessionError(isDemo, `no API key for provider ${provider}`, session?.user?.id);
   }
 
   const instructions = isDemo
@@ -292,12 +289,12 @@ export async function POST(req: NextRequest) {
           body: JSON.stringify(sentPayload),
         });
       } else {
-        return sessionError(isDemo, errText);
+        return sessionError(isDemo, errText, session?.user?.id);
       }
     }
   }
   if (!res.ok) {
-    return sessionError(isDemo, await res.text());
+    return sessionError(isDemo, await res.text(), session?.user?.id);
   }
 
   const data = await res.json();
@@ -310,7 +307,7 @@ export async function POST(req: NextRequest) {
       transport: transportFor(model),
       lang: body.primaryLanguage,
     });
-    if (!out) return sessionError(true, "client secret missing from the provider answer");
+    if (!out) return sessionError(true, "client secret missing from the provider answer", session?.user?.id);
     return NextResponse.json(out);
   }
   return NextResponse.json({
@@ -332,12 +329,17 @@ export async function POST(req: NextRequest) {
 }
 
 /**
- * A failed mint. The dashboard (LiveTestPanel) gets the provider's text for
- * its triage panel; the public demo gets a neutral code (that text names the
- * provider and the model), and the details go to the server log.
+ * A failed mint. The provider's text (it names the provider and the model,
+ * and may carry key / account details) never goes on the wire (W2): the
+ * dashboard gets the fixed code `internal` (LiveTestPanel shows its own fixed
+ * sentence on any failure), its detail goes, scrubbed, to the log and the
+ * admin-only event (lib/api/safe-error.ts); the public demo gets the neutral
+ * `session_failed` code, its detail to the server log only.
  */
-function sessionError(isDemo: boolean, providerText: string) {
-  if (!isDemo) return NextResponse.json({ error: providerText }, { status: 500 });
+async function sessionError(isDemo: boolean, providerText: string, userId?: string | null) {
+  if (!isDemo) {
+    return safeErrorResponse({ code: "internal", route: "session", error: providerText, userId: userId ?? null, status: 500 });
+  }
   console.error("[session] demo session mint failed:", providerText.slice(0, 500));
   return NextResponse.json({ error: "session_failed" }, { status: 502 });
 }

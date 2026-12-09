@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { eventRowsForBrowser } from "../../lib/event-display";
+import { eventClass } from "../../lib/event-classes";
 import {
   eventsForViewer,
   isAdminOnlyEvent,
@@ -35,14 +36,17 @@ const rows = [
 // admin: everything, untouched
 assert.deepEqual(eventsForViewer(rows, true), rows);
 
-// tenant: supplier events dropped, engine/model/topology stripped, cost kept
+// tenant: supplier events dropped; call_metrics through its allow-list (W2, VP):
+// durations kept, the cost / tokens / pricing / engine / topology dropped (REVERSED:
+// the cost is OUR supplier cost, a tenant never sees it).
 const tenant = eventsForViewer(rows, false);
 assert.deepEqual(tenant.map((r) => r.id), [1, 4]);
 const metrics = tenant.find((r) => r.id === 4)!.metadata as Record<string, unknown>;
 assert.equal("engine" in metrics, false);
 assert.equal("topology" in metrics, false);
-assert.deepEqual(metrics.usage, { costUsd: 0.12, pricing: "per_minute" });
+assert.equal("usage" in metrics, false, "no usage (cost / tokens / pricing) for a tenant");
 assert.deepEqual(metrics.ttfaMs, { mean: 434 });
+assert.doesNotMatch(tenant.find((r) => r.id === 4)!.message ?? "", /\$|token|xai|grok/i, "the rebuilt line names no cost / token / engine");
 // no supplier string anywhere in what a tenant receives
 const json = JSON.stringify(tenant);
 for (const s of ["grok", "xai", "gemini", "openai", "gpt-realtime"]) {
@@ -83,7 +87,9 @@ const unknownRows = [
 assert.deepEqual(eventRowsForBrowser(eventsForViewer(unknownRows, false)), [], "unknown prefixed events never reach a tenant");
 assert.deepEqual(eventRowsForBrowser(eventsForViewer(unknownRows, true)).map((r) => r.id), ["u1", "u2", "u3"]);
 assert.equal(isAdminOnlyEvent("realtime_provider"), true);
-assert.equal(isAdminOnlyEvent("realtime_providerx"), false, "the prefix includes the underscore");
+assert.equal(eventClass("realtime_providerx"), undefined, "the prefix includes the underscore");
+// W2: the read is default-deny: a name the table does not know is admin-only.
+assert.equal(isAdminOnlyEvent("realtime_providerx"), true, "an unknown name is admin-only (allow-list)");
 assert.equal(isAdminOnlyEvent("call_started"), false);
 
 // A call that ended on the refusal message: the tenant sees exactly the neutral

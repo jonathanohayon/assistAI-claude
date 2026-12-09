@@ -7,6 +7,7 @@ import { oldestTenantNumber } from "@/lib/phone/oldest-number";
 import { dialOneNow } from "@/lib/campaigns/dispatch";
 import { dialCallerId } from "@/lib/campaigns/from-number";
 import { parseJsonBody } from "@/lib/api/request-parsing";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
@@ -112,9 +113,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       .update(campaignContacts)
       .set({ status: "failed" })
       .where(eq(campaignContacts.id, contact.id));
-    return NextResponse.json(
-      { error: "dial_failed", detail: e instanceof Error ? e.message : "unknown" },
-      { status: 502 },
-    );
+    // W2: the code only (campaign-launch.tsx shows testCallError); the
+    // dial detail (LiveKit / SIP text) to the log + the admin-only event.
+    return safeErrorResponse({ code: "dial_failed", route: "campaigns/test-call", error: e, userId: r.userId, status: 502 });
   }
 }

@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { campaigns, users } from "@/lib/db/schema";
 import { parseJsonBody } from "@/lib/api/request-parsing";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
@@ -95,9 +96,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   } catch (e) {
-    return NextResponse.json(
-      { error: "parse_failed", detail: e instanceof Error ? e.message : "" },
-      { status: 422 },
-    );
+    // W2: the code only (contacts-import-step.tsx shows createError); the
+    // parser / Sheets / DB text to the log + the admin-only event.
+    return safeErrorResponse({ code: "parse_failed", route: "campaigns/import", error: e, userId: r.userId, status: 422 });
   }
 }

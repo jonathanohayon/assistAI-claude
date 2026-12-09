@@ -4,8 +4,8 @@
 // before sending: a UI-only gate would still leak it in the JSON.
 // Unit-tested in scripts/tests/engine-visibility.test.ts.
 
-import { theirsView, type ConsoleText } from "@/lib/console-theirs-events";
-import { ADMIN_EVENT_NAMES, ADMIN_EVENT_PREFIXES } from "@/lib/event-classes";
+import { GOOGLE_MIXED_EVENTS, theirsView, type ConsoleText } from "@/lib/console-theirs-events";
+import { ADMIN_EVENT_NAMES, ADMIN_EVENT_PREFIXES, EVENT_CLASSES, eventClass, type EventClass } from "@/lib/event-classes";
 import { CONSOLE_INTERNAL_FR } from "@/lib/safe-error-codes";
 
 /**
@@ -19,9 +19,14 @@ export const ADMIN_ONLY_EVENTS: ReadonlySet<string> = new Set(ADMIN_EVENT_NAMES)
 /** Event-name families that are admin by construction: from the one table (lib/event-classes.ts). */
 export const ADMIN_ONLY_EVENT_PREFIXES = ADMIN_EVENT_PREFIXES;
 
-/** True when a tenant must never receive this event. */
-export function isAdminOnlyEvent(name: string): boolean {
-  return ADMIN_ONLY_EVENTS.has(name) || ADMIN_ONLY_EVENT_PREFIXES.some((p) => name.startsWith(p));
+/**
+ * True when a tenant must never receive this event. W2: DEFAULT-DENY: only a
+ * name classified "tenant" in lib/event-classes.ts reaches a tenant; an admin
+ * name, an admin prefix family, and any name the table does not know are all
+ * admin-only. `classes` is for tests (a reclassification); prod uses the table.
+ */
+export function isAdminOnlyEvent(name: string, classes: Record<string, EventClass> = EVENT_CLASSES): boolean {
+  return eventClass(name, classes) !== "tenant";
 }
 
 /** The call ended on the refusal message: a tenant sees this ONE neutral,
@@ -56,6 +61,8 @@ export const CALL_TRANSFER_EVENT = "call_transfer";
 export function isConsoleErrorEvent(r: { level?: unknown; event: string; metadata?: unknown; message?: string; userId?: unknown }): boolean {
   if (theirsView({ event: r.event, metadata: r.metadata, message: r.message, userId: r.userId })) return false;
   if (r.event === CALL_TRANSFER_EVENT) return r.level === "warn" || r.level === "error";
+  // W2 c: a mixed Google event that is not the customer's side is "ours" at ANY level.
+  if ((GOOGLE_MIXED_EVENTS as readonly string[]).includes(r.event)) return true;
   return r.level === "error" || CONSOLE_RAW_DETAIL_WARN_EVENTS.has(r.event);
 }
 
@@ -87,7 +94,7 @@ export function stripEngineFromMetadata(metadata: Meta): Meta {
 export function eventsForViewer<E extends { event: string; metadata: unknown; message?: string; level?: unknown }>(
   rows: E[],
   isAdmin: boolean,
-  opts: { unavailableMessage?: string; internalErrorMessage?: string; consoleText?: ConsoleText } = {},
+  opts: { unavailableMessage?: string; internalErrorMessage?: string; consoleText?: ConsoleText; classes?: Record<string, EventClass> } = {},
 ): E[] {
   if (isAdmin) return rows;
   const out: E[] = [];
@@ -101,7 +108,7 @@ export function eventsForViewer<E extends { event: string; metadata: unknown; me
       });
       continue;
     }
-    if (isAdminOnlyEvent(r.event)) continue;
+    if (isAdminOnlyEvent(r.event, opts.classes)) continue;
     const theirs = theirsView(r as { event: string; metadata: unknown; message?: string; userId?: unknown }, opts.consoleText);
     if (theirs) {
       out.push({ ...r, message: theirs.message, metadata: theirs.metadata });

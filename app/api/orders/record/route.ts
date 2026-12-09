@@ -4,6 +4,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { outboundCallerUserId } from "@/lib/call-direction";
 import { getTenantGoogleClients } from "@/lib/google";
+import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { phoneFields } from "@/lib/event-pii";
 import { ensureSheet, forceTextPhone, prependRow } from "@/lib/sheets-helpers";
@@ -134,7 +135,8 @@ export async function POST(req: NextRequest) {
       message: `Enregistrement commande échoué : ${msg.slice(0, 200)}`,
       level: "error",
       userId,
-      metadata: { error: msg },
+      // outcome (W2): classified from the status / reason code of the error, never its text.
+      metadata: { error: msg, outcome: classifyGoogleFailure(err, "sheet") },
     });
     return NextResponse.json({ error: msg }, { status: 500 });
   }

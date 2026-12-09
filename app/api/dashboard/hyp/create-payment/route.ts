@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/api/auth-guards";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { db } from "@/lib/db";
 import { paymentOrders, users } from "@/lib/db/schema";
@@ -210,7 +211,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ url });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "payment creation failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    // W2: a fixed code (billing/client.tsx shows its own "paymentFailed"
+    // sentence; trial-expired-gate.tsx reads only `url`); the HYP / DB text
+    // to the log + the admin-only event.
+    return safeErrorResponse({ code: "internal", route: "hyp/create-payment", error: e, userId: guard.userId, status: 500 });
   }
 }
