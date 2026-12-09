@@ -24,7 +24,12 @@
 //      a real one): the styled render THROWING → the neutral opener is
 //      rendered and served, the call still builds; a styled render carries the
 //      call's style words + speed and is then served; switch off → the neutral
-//      opener and no render at all.
+//      opener and no render at all;
+//   H. (VP 09/12) the styled opener ONLY on an OpenAI-served call, through the
+//      real route: a Grok + he calm account (falls back to OpenAI) asks for the
+//      styled render (the probe); the Grok fr calm account (Grok-served) gets
+//      its NEUTRAL audio even with a styled row cached at its key, and nothing
+//      renders.
 // The payload snapshots main (pinned) vs branch off / on run in scripts/reception-stored-voice-db.sh.
 // Plain `npm test` skips it. Run it with:  bash scripts/reception-stored-voice-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only; no provider key, no network.
@@ -63,6 +68,7 @@ const ACCOUNTS: Record<string, string> = {
 };
 const PHONES: Record<string, string> = Object.fromEntries(Object.keys(ACCOUNTS).map((k, i) => [k, `+155500005${11 + i}`]));
 const ENGINE_DRIFT = id("5aa");
+const GROK_HE_CALM = id("5ac"); // +15550000521, OpenAI-served (the Hebrew fallback)
 
 type Payload = Record<string, unknown> & {
   voice?: string;
@@ -91,7 +97,8 @@ async function main() {
   const { buildOpenerText, openerHash } = await import("../../lib/opener");
   const { effectiveGreeting } = await import("../../lib/ai-disclosure");
   const { putGreetingAudio } = await import("../../lib/greeting-audio-storage");
-  const { openerDeps } = await import("../../lib/greeting-opener");
+  const { openerDeps, openerCacheHash } = await import("../../lib/greeting-opener");
+  const { receptionistOpenerVoice } = await import("../../lib/voice/reception-stored-voice");
   const session = await import("../../app/api/agent/session-config/route");
   const opener = await import("../../app/api/agent/greeting-audio/route");
   // The picker's fail-open alert is never sent from a test.
@@ -343,6 +350,49 @@ async function main() {
     assert.equal(renders.length, 0, "switch off: nothing renders");
   }
   console.log("ok: G. styled opener: a failing styled render → the neutral opener; a styled render carries the call's words + speed; off → neutral, no render");
+  // ── H. Styled only when OpenAI-served ──────────────────────────────────
+  {
+    const getOpener = (phone: string) => opener.GET(new NextRequest(`http://localhost/api/agent/greeting-audio?phone=${encodeURIComponent(phone)}`, { headers: H }));
+    const keyParts = async (userId: string) => {
+      const { config, user } = await configRow(userId);
+      const language = config.primaryLanguage ?? "fr";
+      const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
+      return { config, language, text };
+    };
+    setSwitch({ stored: true });
+    renderImpl = async () => {
+      throw new Error("test: no render");
+    };
+    // Probe: the Grok + he calm account is OpenAI-served → the styled render is asked for.
+    {
+      const { language, text } = await keyParts(GROK_HE_CALM);
+      // Declared provoked state: its neutral cedar row.
+      await putGreetingAudio({ userId: GROK_HE_CALM, textHash: openerHash(text), voice: "cedar", language }, Buffer.from("grok-he-calm:cedar"), 24000);
+      renders.length = 0;
+      const res = await getOpener("+15550000521");
+      assert.equal(res.status, 200);
+      assert.equal(Buffer.from(await res.arrayBuffer()).toString(), "grok-he-calm:cedar", "the neutral audio meanwhile");
+      for (let i = 0; i < 40 && !renders.length; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(renders.length >= 1 && renders[0].tone, "probe: OpenAI-served (Hebrew fallback) → the styled render is asked for");
+    }
+    // Grok-served fr calm: the neutral opener, even with a styled row cached at its styled key; nothing renders.
+    {
+      const grokFr = ACCOUNTS["grok-fr-calm"];
+      const { config, language, text } = await keyParts(grokFr);
+      const pure = receptionistOpenerVoice(config);
+      assert.ok(pure.style, "the account's stored style IS non-warm (else this case proves nothing)");
+      // Declared provoked state: a styled row at the key a styled opener would ask for.
+      await putGreetingAudio({ userId: grokFr, textHash: openerCacheHash(text, pure.style), voice: pure.voice, language }, Buffer.from("styled-must-not-serve"), 24000);
+      renders.length = 0;
+      const res = await getOpener(PHONES["grok-fr-calm"]);
+      assert.equal(res.status, 200);
+      assert.equal(Buffer.from(await res.arrayBuffer()).toString(), "grok-fr-calm:marin", "Grok-served → the neutral audio, never the styled row");
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal(renders.length, 0, "Grok-served → nothing renders");
+    }
+    setSwitch({ stored: false });
+  }
+  console.log("ok: H. the styled opener only on an OpenAI-served call (Grok + he fallback → styled; Grok fr → neutral, no render)");
   console.log("ALL RECEPTION-STORED-VOICE DB TESTS PASSED");
   process.exit(0);
 }

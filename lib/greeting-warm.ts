@@ -10,7 +10,7 @@ import { agentConfigs, users } from "@/lib/db/schema";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { buildOpenerText } from "@/lib/opener";
-import { receptionistOpenerVoice } from "@/lib/voice/reception-stored-voice";
+import { openerForCall } from "@/lib/voice/opener-served-engine";
 
 export async function warmGreetingAudioForUser(userId: string): Promise<void> {
   try {
@@ -20,8 +20,7 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
         voice: agentConfigs.voice,
         language: agentConfigs.primaryLanguage,
         model: agentConfigs.model,
-        voiceConfig: agentConfigs.voiceConfig,
-        configId: agentConfigs.id,
+        row: agentConfigs,
         agentName: agentConfigs.agentName,
         aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
         aiDisclosureText: agentConfigs.aiDisclosureText,
@@ -51,7 +50,8 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
 
     // M5: the same opener (voice, style) and cache as /api/agent/greeting-audio
     // (switch off: the columns, today's key and render).
-    const opener = receptionistOpenerVoice({ voice: cfg.voice, model: cfg.model, voiceConfig: cfg.voiceConfig, id: cfg.configId, userId });
+    // The style only on an OpenAI-served call (lib/voice/opener-served-engine.ts).
+    const opener = await openerForCall(cfg.row);
     // Cached → nothing pending; a miss (a styled miss too, even with the neutral audio cached) → await its render.
     const { pending } = await resolveOpenerAudio({ userId, text, language, ...opener });
     if (pending) await pending;

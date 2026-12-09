@@ -10,7 +10,8 @@
   "opener dynamic": ["audio"],
   "opener calm": ["audio"],
   "opener professional": ["audio"],
-  "opener grok-fr-calm": ["audio"],
+  "web grok-he-calm": ["speed", "voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
+  "opener grok-he-calm": ["audio"],
   "opener connector-no-voice dynamic": ["audio"],
   "opener drift": ["audio", "voice"]
 }

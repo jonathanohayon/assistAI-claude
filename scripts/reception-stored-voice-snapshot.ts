@@ -43,6 +43,7 @@ async function main() {
     ["web unreadable", `origin=web&userId=${id("5a7")}`],
     ["web grok-fr-calm", `origin=web&userId=${id("5a8")}`],
     ["web grok-he-fallback", `origin=web&userId=${id("5a9")}`],
+    ["web grok-he-calm", `origin=web&userId=${id("5ac")}`],
     ["call_me warm", `origin=call_me&userId=${id("5a2")}`],
     // M5 Q1: a connector on the dialed number WITHOUT its own voice follows the account's voice.
     ["phone connector-no-voice dynamic", "origin=phone&phone=%2B15550000520&caller=%2B15550000999"],
@@ -59,6 +60,7 @@ async function main() {
     ["opener grok-fr-calm", "+15550000518"],
     ["opener grok-he-fallback", "+15550000519"],
     ["opener connector-no-voice dynamic", "+15550000520"],
+    ["opener grok-he-calm", "+15550000521"],
   ];
   const out: Record<string, { status: number; text: string }> = {};
   for (const [name, q] of cases) {
