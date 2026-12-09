@@ -55,8 +55,8 @@ fresh_db dbtest
 "${CLEAN[@]}" INTERNAL_SECRET=mock RECEPTION_STORED_VOICE_DB_TEST_URL="$BASE/dbtest" npx tsx scripts/tests/reception-stored-voice-db.test.ts
 
 # ── 2. Payload snapshots, pinned main vs branch off / on ───────────────────
-# M5's branch base (37188698, the #613 merge: W1 #612 + #613 live)
-BASE_SHA="37188698c70b4c8dd00c88331c90980ba93342f7"
+# The main M5 merged onto (68e2250: #618 the OpenAI-only opener, #614, #616, #615, #610 live)
+BASE_SHA="68e2250df307f5b635732b3c2445cefc1f953f21"
 MAIN_SHA="$(git rev-parse --verify "${BASE_SHA}^{commit}")"
 git worktree add --detach "$MAIN_WT" "$MAIN_SHA" >/dev/null 2>&1
 ln -s "$PWD/node_modules" "$MAIN_WT/node_modules"

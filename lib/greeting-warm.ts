@@ -10,8 +10,8 @@ import { agentConfigs, users } from "@/lib/db/schema";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { buildOpenerText } from "@/lib/opener";
-import { openerForCall } from "@/lib/voice/opener-served-engine";
 import { openerPlayable } from "@/lib/opener-engine";
+import { receptionistOpenerVoice } from "@/lib/voice/reception-stored-voice";
 
 export async function warmGreetingAudioForUser(userId: string): Promise<void> {
   try {
@@ -22,7 +22,6 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
         voice: agentConfigs.voice,
         language: agentConfigs.primaryLanguage,
         model: agentConfigs.model,
-        row: agentConfigs,
         agentName: agentConfigs.agentName,
         aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
         aiDisclosureText: agentConfigs.aiDisclosureText,
@@ -51,14 +50,21 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
     );
     if (!text) return;
 
-    // The opener is OpenAI audio, played only on OpenAI-served calls (lib/opener-engine.ts).
-    if (!(await openerPlayable({ config: cfg.config, accountIsAdmin: cfg.role === "admin", phone: null }))) return;
     // M5: the same opener (voice, style) and cache as /api/agent/greeting-audio
     // (switch off: the columns, today's key and render).
-    // The style only on an OpenAI-served call (lib/voice/opener-served-engine.ts).
-    const opener = await openerForCall(cfg.row);
-    // Cached → nothing pending; a miss (a styled miss too, even with the neutral audio cached) → await its render.
-    const { pending } = await resolveOpenerAudio({ userId, text, language, ...opener });
+    const opener = receptionistOpenerVoice(cfg.config);
+    // Cached → nothing to do. A miss (a styled miss too, even with the neutral
+    // audio cached) → the gate, then the render. The opener is OpenAI audio,
+    // played only on OpenAI-served calls speaking its voice (lib/opener-engine.ts):
+    // an account whose receptionist calls run on Gemini / Grok never pays a
+    // render that would never be played. Same order as before: cache, gate, render.
+    const { pending } = await resolveOpenerAudio({
+      userId,
+      text,
+      language,
+      ...opener,
+      beforeRender: () => openerPlayable({ config: cfg.config, accountIsAdmin: cfg.role === "admin", phone: null, openerVoice: opener.voice }),
+    });
     if (pending) await pending;
   } catch {
     /* best-effort */

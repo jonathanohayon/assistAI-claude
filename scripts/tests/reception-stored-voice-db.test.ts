@@ -8,11 +8,11 @@
 //   B. the voice PICKER (lib/voice/choice-load.ts callVoiceForChoice → inboundCallVoice)
 //      = the call's served voice, every account, switch off and on;
 //   C. the agent-state dry run (DRY_INBOUND_EFFECTS) serves the same voice as the call;
-//   D. the OPENER: /api/agent/greeting-audio's voice (x-voice, on a cache HIT:
-//      both candidate voices pre-seeded, never a render) = the call's served
-//      voice (session.agent.voice.voiceId, and the payload's `voice` on the
-//      account's own engine), every account, switch off and on; the drifted
-//      account's opener moves marin → cedar only with the switch on;
+//   D. the OPENER: /api/agent/greeting-audio (on a cache HIT: both candidate
+//      voices pre-seeded, never a render) plays ONLY on an OpenAI-served call
+//      and then in the call's voice; otherwise 204 (#618), every account,
+//      switch off and on; the drifted account's opener moves marin → cedar
+//      only with the switch on (keyed on the voice the call speaks);
 //   E. VOX_ENGINE_CHOICE=on AND the switch on: a stored explicit engine does
 //      not beat the product override (the engine readout first shown to see
 //      the override); an unreadable stored voice raises the reader's
@@ -26,10 +26,10 @@
 //      call's style words + speed and is then served; switch off → the neutral
 //      opener and no render at all;
 //   H. (VP 09/12) the styled opener ONLY on an OpenAI-served call, through the
-//      real route: a Grok + he calm account (falls back to OpenAI) asks for the
-//      styled render (the probe); the Grok fr calm account (Grok-served) gets
-//      its NEUTRAL audio even with a styled row cached at its key, and nothing
-//      renders.
+//      real route, gated by #618's openerPlayable (ONE rule): a Grok + he calm
+//      account (falls back to OpenAI, same voice) asks for the styled render
+//      (the probe); the Grok fr calm account (Grok-served) gets NO opener
+//      (204) even with a styled row cached at its key, and nothing renders.
 // The payload snapshots main (pinned) vs branch off / on run in scripts/reception-stored-voice-db.sh.
 // Plain `npm test` skips it. Run it with:  bash scripts/reception-stored-voice-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only; no provider key, no network.
@@ -216,27 +216,38 @@ async function main() {
         await putGreetingAudio({ userId, textHash: openerHash(text), voice, language }, Buffer.from(`${name}:${voice}`), 24000);
       }
     }
-    const openerVoice = async (phone: string) => {
+    const openerAt = async (phone: string) => {
       const res = await opener.GET(new NextRequest(`http://localhost/api/agent/greeting-audio?phone=${encodeURIComponent(phone)}`, { headers: H }));
-      assert.equal(res.status, 200, `${phone}: a cache hit (never a render)`);
-      return res.headers.get("x-voice");
+      return { status: res.status, voice: res.headers.get("x-voice") };
     };
     const seen: Record<string, string> = {};
     for (const stored of [false, true]) {
       setSwitch({ stored });
       for (const [name, userId] of Object.entries(ACCOUNTS)) {
-        const v = await openerVoice(PHONES[name]);
+        const o = await openerAt(PHONES[name]);
         const s = await sessionPayload(userId);
         const label = `${name} (switch ${stored ? "on" : "off"})`;
-        assert.equal(v, s.session?.agent?.voice?.voiceId, `${label}: the opener's voice = the served voice`);
-        // On the account's own engine, the call's legacy voice field too (the Grok + he account runs on the fallback engine).
-        if (name !== "grok-he-fallback") assert.equal(v, s.voice, `${label}: the opener's voice = the payload's voice`);
-        seen[`${name}:${stored}`] = v ?? "";
+        const served = { engine: s.realtimeProvider, voice: s.voice };
+        if (o.status === 200) {
+          // Played (#618's openerPlayable): an OpenAI-served call speaking the opener's voice.
+          assert.equal(served.engine, "openai", `${label}: played only on an OpenAI-served call`);
+          assert.equal(o.voice, served.voice, `${label}: the opener's voice = the call's voice`);
+          assert.equal(o.voice, s.session?.agent?.voice?.voiceId, `${label}: = the served agent voice`);
+        } else {
+          assert.equal(o.status, 204, `${label}: 200 or 204 only`);
+          // Not played: the call is not on OpenAI, or speaks another voice (the model greets).
+          const { config } = await configRow(userId);
+          assert.ok(served.engine !== "openai" || served.voice !== receptionistOpenerVoice(config).voice, `${label}: 204 only when not playable`);
+        }
+        seen[`${name}:${stored}`] = `${o.status}:${o.voice ?? ""}`;
       }
     }
-    assert.deepEqual([seen["drift:false"], seen["drift:true"]], ["marin", "cedar"], "the drifted account's opener follows the switch");
+    // Sensors (the 200 branch above really ran): OpenAI accounts are played, the Grok fr one is not.
+    for (const name of ["null", "warm", "dynamic", "drift"]) assert.ok(seen[`${name}:false`].startsWith("200:"), `${name}: played (off)`);
+    assert.ok(seen["grok-fr-calm:false"].startsWith("204"), "Grok-served: not played (#618)");
+    assert.deepEqual([seen["drift:false"], seen["drift:true"]], ["200:marin", "200:cedar"], "the drifted account's opener follows the voice the call speaks");
     for (const name of Object.keys(ACCOUNTS)) {
-      if (name !== "drift") assert.equal(seen[`${name}:true`], seen[`${name}:false`], `${name}: the opener's voice is unchanged`);
+      if (name !== "drift") assert.equal(seen[`${name}:true`], seen[`${name}:false`], `${name}: the opener's status + voice unchanged`);
     }
   }
   console.log("ok: D. the opener's voice = the call's served voice, every account, off and on (drift: marin → cedar only on)");
@@ -375,7 +386,7 @@ async function main() {
       for (let i = 0; i < 40 && !renders.length; i++) await new Promise((r) => setTimeout(r, 50));
       assert.ok(renders.length >= 1 && renders[0].tone, "probe: OpenAI-served (Hebrew fallback) → the styled render is asked for");
     }
-    // Grok-served fr calm: the neutral opener, even with a styled row cached at its styled key; nothing renders.
+    // Grok-served fr calm: NOT playable (#618's rule, the ONE rule) → 204, even with a styled row cached at its styled key; nothing renders.
     {
       const grokFr = ACCOUNTS["grok-fr-calm"];
       const { config, language, text } = await keyParts(grokFr);
@@ -385,8 +396,7 @@ async function main() {
       await putGreetingAudio({ userId: grokFr, textHash: openerCacheHash(text, pure.style), voice: pure.voice, language }, Buffer.from("styled-must-not-serve"), 24000);
       renders.length = 0;
       const res = await getOpener(PHONES["grok-fr-calm"]);
-      assert.equal(res.status, 200);
-      assert.equal(Buffer.from(await res.arrayBuffer()).toString(), "grok-fr-calm:marin", "Grok-served → the neutral audio, never the styled row");
+      assert.equal(res.status, 204, "Grok-served → no opener at all (the model greets), never the styled row");
       await new Promise((r) => setTimeout(r, 300));
       assert.equal(renders.length, 0, "Grok-served → nothing renders");
     }

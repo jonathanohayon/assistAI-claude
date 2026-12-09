@@ -94,8 +94,11 @@ export async function openerServedEngine(args: Parameters<typeof openerServedVoi
  * AND its served voice is the one the opener is keyed and rendered on, the
  * agent_configs.voice column (GET /api/agent/greeting-audio, greeting-warm).
  * Any other case → false: the model greets in the call's own voice.
+ * `openerVoice` (M5, lib/voice/reception-stored-voice.ts receptionistOpenerVoice):
+ * the voice the opener is keyed and rendered on when it is not the column
+ * (RECEPTION_STORED_VOICE=on: the stored voice id); absent = the column.
  */
-export async function openerPlayable(args: Parameters<typeof openerServedVoice>[0]): Promise<boolean> {
+export async function openerPlayable(args: Parameters<typeof openerServedVoice>[0] & { openerVoice?: string }): Promise<boolean> {
   const served = await openerServedVoice(args);
-  return !!served && voiceEngineOf(served) === "openai" && served.voiceId === args.config.voice;
+  return !!served && voiceEngineOf(served) === "openai" && served.voiceId === (args.openerVoice ?? args.config.voice);
 }

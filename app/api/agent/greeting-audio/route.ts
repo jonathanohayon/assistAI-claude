@@ -6,7 +6,7 @@ import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { openerPlayable } from "@/lib/opener-engine";
 import { resolveTenantByPhone } from "@/lib/tenant";
-import { openerForCall } from "@/lib/voice/opener-served-engine";
+import { receptionistOpenerVoice } from "@/lib/voice/reception-stored-voice";
 
 export const dynamic = "force-dynamic";
 
@@ -41,22 +41,23 @@ export async function GET(req: NextRequest) {
   const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
   if (!text) return new NextResponse(null, { status: 204 });
 
+  // M5: the opener the call would hear (RECEPTION_STORED_VOICE=on: the stored
+  // voice, and a non-warm style's words + speed; off: the voice / model
+  // columns, today's neutral opener).
+  const opener = receptionistOpenerVoice(config);
   // The opener is OpenAI audio: played (and rendered) ONLY when this call is
-  // OpenAI-served, decided by the call path's own pipeline for this dialed
-  // number (lib/opener-engine.ts). Gemini / Grok served, or the decision
+  // OpenAI-served AND speaks the voice the opener is keyed and rendered on,
+  // decided by the call path's own pipeline for this dialed number
+  // (lib/opener-engine.ts openerPlayable: ONE rule for the neutral and the
+  // styled opener). Gemini / Grok served, another voice, or the decision
   // failing → 204, no render: the worker speaks the model's greeting in the
   // served voice (one voice per call).
-  if (!(await openerPlayable({ config, accountIsAdmin: user.role === "admin", phone }))) {
+  if (!(await openerPlayable({ config, accountIsAdmin: user.role === "admin", phone, openerVoice: opener.voice }))) {
     return new NextResponse(null, { status: 204 });
   }
 
-  // M5: the voice the call serves (RECEPTION_STORED_VOICE=on: the stored
-  // voice, and a non-warm style's words + speed; off: the voice / model
-  // columns, as before), so the opener and the call never speak with two
-  // voices. Cache lookup + background render: lib/greeting-opener.ts (a
-  // neutral opener = today's key and render, verbatim). The style only on an
-  // OpenAI-served call (lib/voice/opener-served-engine.ts).
-  const opener = await openerForCall(config);
+  // Cache lookup + background render: lib/greeting-opener.ts (a neutral
+  // opener = today's key and render, verbatim).
   const { hit, pending } = await resolveOpenerAudio({ userId: user.id, text, language, ...opener });
   if (hit) {
     return new NextResponse(new Uint8Array(hit.audioPcm), {

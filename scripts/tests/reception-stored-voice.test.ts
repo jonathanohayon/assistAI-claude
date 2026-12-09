@@ -25,12 +25,15 @@
 //      → its own key, a miss serves the cached neutral audio; THROW-INJECTION:
 //      the styled render throwing → the neutral render, the neutral opener
 //      served next, the request never fails;
-//   9. (VP 09/12) the styled opener ONLY on an OpenAI-served call, by the
-//      call's own served-engine resolution (callVoiceForChoice, its decision
-//      and language table faked): OpenAI calm → styled (the probe); Grok fr
-//      calm → neutral key, no styled render; Grok he calm (falls back to
-//      OpenAI) → styled; the engine unknown / a throw → neutral; the neutral
-//      path never asks for the engine;
+//   9. (VP 09/12, after #618) ONE rule for the neutral AND the styled opener:
+//      #618's openerPlayable (OpenAI-served AND the served voice == the
+//      opener's voice), its decision + language table faked: OpenAI calm →
+//      playable + styled (the probe); Grok fr calm → not playable (no lookup,
+//      no render); Grok he calm (falls back to OpenAI) → playable + styled;
+//      drift with the switch on → playable on the STORED voice (the voice the
+//      call speaks), not on the column; off → #618's result exactly; the
+//      decision throwing → not playable; the warm's beforeRender gate stops
+//      every render; renders go through #618's ONE seam;
 //   6. the engine decision is the receptionist's, unchanged: with
 //      VOX_ENGINE_CHOICE=on AND the switch on, a stored non-auto engine does
 //      not beat the product override (while the same voice as a CONNECTOR's
@@ -62,7 +65,7 @@ import { openerCacheHash, openerDeps, resolveOpenerAudio, type OpenerStyle } fro
 import { openerHash } from "../../lib/opener";
 import { VOICE_STYLE_PRESETS } from "../../lib/voice/contract";
 import { choiceEngineDeps } from "../../lib/voice/choice-load";
-import { openerEngineHooks, openerForCall } from "../../lib/voice/opener-served-engine";
+import { openerDeps as openerEngineDeps, openerPlayable } from "../../lib/opener-engine";
 
 const UID = "00000000-0000-4000-8000-00000000e501";
 const NO_OVERRIDE: EngineForCall = { apply: false, engine: "openai", model: "gpt-realtime-2", servedModel: "gpt-realtime-2", source: "default" };
@@ -444,7 +447,8 @@ async function openerCache() {
 
 async function openerServedEngine() {
   const prevDeps = { ...choiceEngineDeps };
-  const prevServed = openerEngineHooks.served;
+  const prevEngine = { ...openerEngineDeps };
+  const prevOpener = { ...openerDeps };
   let decides = 0;
   choiceEngineDeps.decide = async () => {
     decides++;
@@ -453,67 +457,92 @@ async function openerServedEngine() {
   choiceEngineDeps.languages = async () => DEFAULT_ENGINE_LANGUAGES;
   choiceEngineDeps.alert = async () => true;
   try {
+    const cfg = (r: Row) => ({ ...r, toolsConfig: null });
     const calm = (over: Partial<Row>) => {
       const r = row(over);
-      return { ...r, voiceConfig: storedOf(r, { style: "calm" }) };
+      return cfg({ ...r, voiceConfig: storedOf(r, { style: "calm" }) });
     };
-    const openai = calm({});
-    const grokFr = calm({ realtimeProvider: "xai" });
-    const grokHe = calm({ realtimeProvider: "xai", primaryLanguage: "he", voice: "cedar" });
-    // Probe first: an OpenAI-served non-warm account → styled (the decision WAS asked).
-    const o = await withEnv(ON, () => openerForCall(openai));
-    assert.ok(o.style, "probe: OpenAI-served calm → the styled opener");
+    // The env must hold across the awaits (the served voice reads the switch at request time).
+    const withEnvAsync = async <T>(env: Record<string, string | undefined>, fn: () => Promise<T>): Promise<T> => {
+      const prev: Record<string, string | undefined> = {};
+      for (const k of Object.keys(env)) {
+        prev[k] = process.env[k];
+        if (env[k] === undefined) delete process.env[k];
+        else process.env[k] = env[k];
+      }
+      try {
+        return await fn();
+      } finally {
+        for (const k of Object.keys(prev)) {
+          if (prev[k] === undefined) delete process.env[k];
+          else process.env[k] = prev[k];
+        }
+      }
+    };
+    const playable = (c: ReturnType<typeof cfg>, env: Record<string, string | undefined>) =>
+      withEnvAsync(env, async () => {
+        const o = receptionistOpenerVoice(c);
+        return { p: await openerPlayable({ config: c, accountIsAdmin: false, phone: null, openerVoice: o.voice }), o };
+      });
+    // Probe first: OpenAI-served calm → playable, styled, the decision WAS asked.
+    const openai = await playable(calm({}), ON);
+    assert.equal(openai.p, true, "probe: OpenAI-served → playable");
+    assert.ok(openai.o.style, "probe: and styled");
     assert.equal(decides, 1, "probe: the call's engine resolution ran");
-    // Grok-served (fr: Grok speaks it) → neutral, so the neutral key and no styled render.
-    const g = await withEnv(ON, () => openerForCall(grokFr));
-    assert.equal(g.style, null, "Grok-served calm → the neutral opener");
-    const prevRender = openerDeps.render;
-    const prevGet = openerDeps.get;
-    const rendered: Array<{ tone?: string }> = [];
-    const keys: string[] = [];
-    openerDeps.get = async (k) => {
-      keys.push(k.textHash);
-      return null;
-    };
-    openerDeps.render = async (x) => {
-      rendered.push(x);
-      throw new Error("fake");
-    };
-    try {
-      const text = "Bonjour ! Comment puis-je vous aider ?";
-      await (await resolveOpenerAudio({ userId: UID, text, language: "fr", ...g })).pending;
-      assert.deepEqual(keys, [openerHash(text)], "Grok-served: only the neutral key is looked up");
-      assert.ok(rendered.every((x) => x.tone === undefined), "Grok-served: never a styled render");
-    } finally {
-      openerDeps.render = prevRender;
-      openerDeps.get = prevGet;
+    // Grok-served fr calm → not playable (the route answers 204 before any lookup or render).
+    assert.equal((await playable(calm({ realtimeProvider: "xai" }), ON)).p, false, "Grok-served → not playable");
+    // Grok + he calm falls back to OpenAI (same voice id) → playable + styled.
+    const he = await playable(calm({ realtimeProvider: "xai", primaryLanguage: "he", voice: "cedar" }), ON);
+    assert.deepEqual([he.p, Boolean(he.o.style)], [true, true], "Grok + he (OpenAI fallback) → playable + styled");
+    // Drift, switch on: the call speaks the STORED voice (cedar): playable on it, not on the column (marin).
+    const drift = cfg(CASES["drifted voice id (column marin, stored cedar)"].r);
+    const d = await playable(drift, ON);
+    assert.deepEqual([d.o.voice, d.p], ["cedar", true], "drift on: keyed + played on the voice the call speaks");
+    assert.equal(await withEnvAsync(ON, () => openerPlayable({ config: drift, accountIsAdmin: false, phone: null })), false, "the column voice would not match the call");
+    // Switch off: openerVoice = the column → #618's result exactly.
+    for (const [name, { r }] of Object.entries(CASES)) {
+      const c = cfg(r);
+      const withVoice = await playable(c, OFF);
+      assert.equal(withVoice.o.voice, r.voice, `${name}: off → the column voice`);
+      assert.equal(withVoice.p, await withEnvAsync(OFF, () => openerPlayable({ config: c, accountIsAdmin: false, phone: null })), `${name}: off = #618`);
     }
-    // A Grok account falling back to OpenAI for Hebrew is OpenAI-served → styled.
-    assert.ok((await withEnv(ON, () => openerForCall(grokHe))).style, "Grok + he (OpenAI fallback) → styled");
-    // Fail-open: the engine unknown (decision threw → null) or a throw → neutral.
+    // The decision throwing → not playable (fail-closed: the model greets).
     choiceEngineDeps.decide = async () => {
       throw new TypeError("injected");
     };
-    assert.equal((await withEnv(ON, () => openerForCall(openai))).style, null, "the decision throwing → neutral");
-    openerEngineHooks.served = async () => {
-      throw new TypeError("injected");
+    assert.equal((await playable(calm({}), ON)).p, false, "the decision throwing → not playable");
+
+    // The warm's gate (beforeRender) stops every render; renders go through #618's ONE seam.
+    const rendered: Array<{ tone?: string }> = [];
+    openerEngineDeps.render = async (x) => {
+      rendered.push(x);
+      return { pcm: Buffer.from("fake"), sampleRate: 24000 };
     };
-    assert.equal((await withEnv(ON, () => openerForCall(openai))).style, null, "a throw → neutral");
-    // The neutral path never asks for the engine (switch off; warm).
-    let asked = 0;
-    openerEngineHooks.served = async () => {
-      asked++;
-      return "openai";
+    const stored = new Map<string, Buffer>();
+    openerDeps.get = async (k) => (stored.has(k.textHash) ? ({ audioPcm: stored.get(k.textHash)!, voice: k.voice, sampleRate: 24000 } as never) : null);
+    openerDeps.put = async (k, pcm) => {
+      stored.set(k.textHash, pcm);
     };
-    await withEnv(OFF, () => openerForCall(openai));
-    await withEnv(ON, () => openerForCall(row({ voiceConfig: storedOf(row()) })));
-    assert.equal(asked, 0, "switch off / warm: no engine read");
-    await withEnv(ON, () => openerForCall(openai));
-    assert.equal(asked, 1, "sensor: the counter sees a styled request's read");
-    console.log("ok: 9. styled opener only when OpenAI-served (OpenAI → styled; Grok fr → neutral key, no styled render; Grok he → styled; unknown / throw → neutral)");
+    openerDeps.render = prevOpener.render; // the default: delegates to #618's seam
+    const text = "Bonjour ! Comment puis-je vous aider ?";
+    const style: OpenerStyle = { tone: VOICE_STYLE_PRESETS.calm.openai.instruction, speed: 0.92 };
+    const base = { userId: UID, text, language: "fr", voice: "marin", model: "gpt-realtime-2" };
+    // Sensor: with the gate open, the seam sees the renders.
+    await (await resolveOpenerAudio({ ...base, style, beforeRender: async () => true })).pending;
+    assert.equal(rendered.length, 1, "sensor: the styled render reached #618's seam");
+    assert.equal(rendered[0].tone, style.tone);
+    rendered.length = 0;
+    stored.clear();
+    for (const st of [null, style]) {
+      const r = await resolveOpenerAudio({ ...base, style: st, beforeRender: async () => false });
+      assert.deepEqual([r.hit, r.pending], [null, null], `${st ? "styled" : "neutral"}: gate closed → nothing`);
+    }
+    assert.equal(rendered.length, 0, "gate closed → no render at all");
+    console.log("ok: 9. one rule (openerPlayable): OpenAI → styled; Grok fr → not playable; Grok he → styled; drift on → the stored voice; off = #618; the gate stops every render");
   } finally {
     Object.assign(choiceEngineDeps, prevDeps);
-    openerEngineHooks.served = prevServed;
+    Object.assign(openerEngineDeps, prevEngine);
+    Object.assign(openerDeps, prevOpener);
   }
 }
 

@@ -24,7 +24,8 @@
 // each by the existing render path and its limits.
 
 import { getGreetingAudio, putGreetingAudio, type GreetingKey } from "@/lib/greeting-audio-storage";
-import { renderOpenerAudio, type RenderOptions, type RenderResult } from "@/lib/greeting-render";
+import type { RenderOptions, RenderResult } from "@/lib/greeting-render";
+import { openerDeps as openerEngineDeps } from "@/lib/opener-engine";
 import { openerHash } from "@/lib/opener";
 
 /** The style an opener is spoken with; null = neutral (today's opener). */
@@ -45,10 +46,24 @@ export const openerDeps: {
 } = {
   get: getGreetingAudio,
   put: putGreetingAudio,
-  render: renderOpenerAudio,
+  // The ONE render seam (lib/opener-engine.ts openerDeps.render, #618), read at call time.
+  render: (o) => openerEngineDeps.render(o),
 };
 
-export type OpenerRequest = { userId: string; text: string; language: string; voice: string; model: string; style: OpenerStyle };
+export type OpenerRequest = {
+  userId: string;
+  text: string;
+  language: string;
+  voice: string;
+  model: string;
+  style: OpenerStyle;
+  /**
+   * Asked on a miss, before ANY render (false → no render, pending null): the
+   * warm's openerPlayable gate, which runs after the cache lookup as in #618.
+   * Absent = render (the route gates BEFORE the lookup).
+   */
+  beforeRender?: () => Promise<boolean>;
+};
 
 /**
  * The cached audio to serve now (null = nothing: 204), and the background
@@ -57,9 +72,11 @@ export type OpenerRequest = { userId: string; text: string; language: string; vo
 export async function resolveOpenerAudio(req: OpenerRequest): Promise<{ hit: CachedOpener | null; pending: Promise<void> | null }> {
   const neutralKey: GreetingKey = { userId: req.userId, textHash: openerHash(req.text), voice: req.voice, language: req.language };
   const renderNeutral = () => openerDeps.render({ text: req.text, voice: req.voice, model: req.model }).then((r) => openerDeps.put(neutralKey, r.pcm, r.sampleRate));
+  const mayRender = async () => (req.beforeRender ? req.beforeRender() : true);
   if (!req.style) {
     const hit = await openerDeps.get(neutralKey);
     if (hit) return { hit, pending: null };
+    if (!(await mayRender())) return { hit: null, pending: null };
     return {
       hit: null,
       pending: renderNeutral().catch(() => {
@@ -72,6 +89,7 @@ export async function resolveOpenerAudio(req: OpenerRequest): Promise<{ hit: Cac
   const styled = await openerDeps.get(styledKey);
   if (styled) return { hit: styled, pending: null };
   const neutral = await openerDeps.get(neutralKey);
+  if (!(await mayRender())) return { hit: neutral, pending: null };
   const pending = openerDeps
     .render({ text: req.text, voice: req.voice, model: req.model, tone: style.tone, speed: style.speed })
     .then((r) => openerDeps.put(styledKey, r.pcm, r.sampleRate))
