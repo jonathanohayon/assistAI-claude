@@ -1,0 +1,149 @@
+// The pre-rendered opener (OpenAI audio) is playable ONLY on an OpenAI-served
+// call, decided by the call path's own pipeline (lib/opener-engine.ts →
+// inboundCallEngine). PURE part: the reads are stubbed through openerDeps
+// (the real route + warm + payload equivalence run against a throwaway
+// Postgres in scripts/tests/opener-engine-db.test.ts).
+//   1. the probe first: an OpenAI account → "openai", playable;
+//   2. a Grok account / a Gemini account → not playable;
+//   3. a Grok account in Hebrew (Grok speaks no Hebrew) → the call falls back
+//      to OpenAI → playable;
+//   4. a product override to Grok on an OpenAI account (the REAL
+//      decideInboundEngine, its catalogue / entitlement reads stubbed) → not
+//      playable; the same override in Hebrew → ignored → playable;
+//   5. a dialed number routed to a connector pinned to Grok → not playable;
+//      the same account with no number (the warm) → playable;
+//   6. fail-closed: the decision, the languages read or the route throwing →
+//      null, not playable, and no alert sink is ever called.
+// Mock data only; no network, no render.
+
+import assert from "node:assert/strict";
+
+import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
+import { decideInboundEngine, NO_ENGINE_ALERT } from "../../lib/engine-override-load";
+import { noEngineOverrides, type EngineForCall } from "../../lib/engine-override";
+import { openerDeps, openerPlayable, openerServedEngine, type OpenerAccountConfig } from "../../lib/opener-engine";
+import type { RealtimeProvider } from "../../lib/realtime-provider";
+import { DEFAULT_VOICE } from "../../lib/voice/contract";
+
+globalThis.fetch = (async () => {
+  throw new Error("test: no network");
+}) as typeof fetch;
+
+const NO_OVERRIDE: EngineForCall = { apply: false, engine: "openai", model: "gpt-realtime-2", servedModel: "gpt-realtime-2", source: "default" };
+const saved = { ...openerDeps };
+let decideCalls = 0;
+function reset() {
+  Object.assign(openerDeps, saved);
+  decideCalls = 0;
+  openerDeps.decide = async () => {
+    decideCalls++;
+    return { decision: NO_OVERRIDE };
+  };
+  openerDeps.languages = async () => structuredClone(DEFAULT_ENGINE_LANGUAGES);
+  openerDeps.route = async () => ({ kind: "legacy" });
+  openerDeps.render = async () => {
+    throw new Error("test: no render in the pure part");
+  };
+}
+
+function account(engine: RealtimeProvider, lang: string): OpenerAccountConfig {
+  return {
+    userId: "00000000-0000-4000-8000-00000000e001",
+    voice: "marin",
+    model: "gpt-realtime-2",
+    speed: 1,
+    realtimeProvider: engine === "openai" ? null : engine,
+    voiceProfile: null,
+    noiseReductionLevel: null,
+    primaryLanguage: lang,
+    toolsConfig: null,
+  };
+}
+const call = (config: OpenerAccountConfig, phone: string | null = "+15550001001") => ({ config, accountIsAdmin: false, phone });
+
+async function main() {
+  // ── 1. The probe: an OpenAI account is OpenAI-served ───────────────────
+  reset();
+  assert.equal(await openerServedEngine(call(account("openai", "fr"))), "openai");
+  assert.equal(await openerPlayable(call(account("openai", "fr"))), true);
+  assert.equal(decideCalls, 2, "the decision is read on every request");
+  console.log("ok: 1. probe: an OpenAI account → openai, playable");
+
+  // ── 2. Grok / Gemini accounts ──────────────────────────────────────────
+  reset();
+  assert.equal(await openerServedEngine(call(account("xai", "fr"))), "xai");
+  assert.equal(await openerPlayable(call(account("xai", "fr"))), false);
+  assert.equal(await openerServedEngine(call(account("gemini", "en"))), "gemini");
+  assert.equal(await openerPlayable(call(account("gemini", "en"))), false);
+  console.log("ok: 2. Grok (fr) → xai, Gemini (en) → gemini: not playable");
+
+  // ── 3. Grok in Hebrew → the language guard serves OpenAI ───────────────
+  reset();
+  assert.equal(await openerServedEngine(call(account("xai", "he"))), "openai");
+  assert.equal(await openerPlayable(call(account("xai", "he"))), true);
+  console.log("ok: 3. Grok + Hebrew → OpenAI-served (the language fallback): playable");
+
+  // ── 4. A product override to Grok (the real decision) ─────────────────
+  reset();
+  const overrides = { ...noEngineOverrides(), reception_multi: { engine: "xai" as const, model: null } };
+  openerDeps.decide = (userId, config) =>
+    decideInboundEngine(userId, config, NO_ENGINE_ALERT, {
+      overrides: async () => overrides,
+      entitled: async () => ["reception_multi"],
+      languages: async () => structuredClone(DEFAULT_ENGINE_LANGUAGES),
+    });
+  assert.equal(await openerServedEngine(call(account("openai", "fr"))), "xai");
+  assert.equal(await openerPlayable(call(account("openai", "fr"))), false);
+  assert.equal(await openerPlayable(call(account("openai", "he"))), true, "Hebrew: the override is ignored, OpenAI serves");
+  overrides.reception_multi = null as never;
+  assert.equal(await openerPlayable(call(account("openai", "fr"))), true, "the override removed: playable again");
+  console.log("ok: 4. product override to Grok on an OpenAI account → not playable (fr); ignored in Hebrew → playable");
+
+  // ── 5. A connector pinned to Grok on the dialed number ────────────────
+  reset();
+  const routeArgs: unknown[] = [];
+  openerDeps.route = async (args) => {
+    routeArgs.push(args);
+    return { kind: "connector", connectorId: "00000000-0000-4000-8000-00000000c001", serving: { clientAgent: null as never, voice: { ...DEFAULT_VOICE, engine: "xai", voiceId: "ash" } } };
+  };
+  assert.equal(await openerServedEngine(call(account("openai", "fr"))), "xai");
+  assert.equal(await openerPlayable(call(account("openai", "fr"))), false);
+  assert.equal(routeArgs.length, 2);
+  assert.deepEqual(routeArgs[0], { accountId: account("openai", "fr").userId, phone: "+15550001001", switchOn: false, toolsConfig: null });
+  // The warm (no dialed number) decides for the receptionist: no route read.
+  assert.equal(await openerPlayable(call(account("openai", "fr"), null)), true);
+  assert.equal(routeArgs.length, 2, "no number → no route read");
+  console.log("ok: 5. dialed number → a connector pinned to Grok: not playable; the receptionist (no number) → playable");
+
+  // ── 6. Fail-closed ─────────────────────────────────────────────────────
+  const warn = console.warn;
+  const warned: string[] = [];
+  console.warn = (...a: unknown[]) => void warned.push(a.join(" "));
+  try {
+    for (const which of ["decide", "languages", "route"] as const) {
+      reset();
+      const secret = "+15559990000 secret-detail";
+      if (which === "decide") openerDeps.decide = async () => { throw new Error(secret); };
+      if (which === "languages") openerDeps.languages = async () => { throw new Error(secret); };
+      if (which === "route") openerDeps.route = async () => { throw new Error(secret); };
+      assert.equal(await openerServedEngine(call(account("openai", "fr"))), null, which);
+      assert.equal(await openerPlayable(call(account("openai", "fr"))), false, which);
+    }
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(warned.length, 6);
+  for (const w of warned) {
+    assert.match(w, /^\[opener\] served engine decision failed \(Error\); no opener$/);
+    assert.ok(!w.includes("secret-detail"), "the error message never reaches the log");
+  }
+  console.log("ok: 6. fail-closed: decision / languages / route throwing → null, not playable; the log names the class only");
+
+  Object.assign(openerDeps, saved);
+  console.log("opener-engine: all passed");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

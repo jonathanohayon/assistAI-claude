@@ -7,7 +7,7 @@ import {
   getGreetingAudio,
   putGreetingAudio,
 } from "@/lib/greeting-audio-storage";
-import { renderOpenerAudio } from "@/lib/greeting-render";
+import { openerDeps, openerPlayable } from "@/lib/opener-engine";
 import { resolveTenantByPhone } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +43,15 @@ export async function GET(req: NextRequest) {
   const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
   if (!text) return new NextResponse(null, { status: 204 });
 
+  // The opener is OpenAI audio: played (and rendered) ONLY when this call is
+  // OpenAI-served, decided by the call path's own pipeline for this dialed
+  // number (lib/opener-engine.ts). Gemini / Grok served, or the decision
+  // failing → 204, no render: the worker speaks the model's greeting in the
+  // served voice (one voice per call).
+  if (!(await openerPlayable({ config, accountIsAdmin: user.role === "admin", phone }))) {
+    return new NextResponse(null, { status: 204 });
+  }
+
   const key = {
     userId: user.id,
     textHash: openerHash(text),
@@ -68,7 +77,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Miss → génère en arrière-plan, ne bloque jamais l'appel.
-  void renderOpenerAudio({ text, voice: config.voice, model: config.model })
+  void openerDeps.render({ text, voice: config.voice, model: config.model })
     .then((r) => putGreetingAudio(key, r.pcm, r.sampleRate))
     .catch(() => {
       /* best-effort : le worker fallback au modèle */
