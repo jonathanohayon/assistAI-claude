@@ -71,7 +71,16 @@ export interface Tag {
 }
 
 /** Opening tags of the given element names, with their top-level attributes. */
-export function openingTags(src: string, names: readonly string[]): Tag[] {
+/** Comments blanked out (same length, newlines kept for line numbers):
+ *  block comments (incl. JSX {/* … *\/}) and whole-line // comments. A
+ *  comment that mentions "the settings <form>" is not a form. */
+export function blankComments(src: string): string {
+  const blank = (s: string) => s.replace(/[^\n]/g, " ");
+  return src.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/^[ \t]*\/\/.*$/gm, blank);
+}
+
+export function openingTags(rawSrc: string, names: readonly string[]): Tag[] {
+  const src = blankComments(rawSrc);
   const out: Tag[] = [];
   const re = new RegExp(`<(${names.map((n) => n.replace(".", "\\.")).join("|")})(?=[\\s>/])`, "g");
   for (let m = re.exec(src); m; m = re.exec(src)) {
@@ -148,8 +157,9 @@ const REVIEWED: { file: string; count: number; reason: string; holds: (src: stri
   {
     file: "app/[locale]/dashboard/website-scan-wizard.tsx",
     count: 2,
-    reason: "review-step numbers: every keystroke goes through wholeNumber() (a whole number >= 0), the state never holds what the number check refused",
-    holds: (src) => (src.match(/wholeNumber\(e\.target\.value\)/g) ?? []).length === 2,
+    reason:
+      "review-step numbers: every keystroke goes through wholeNumber() (a whole number >= 0), the state never holds what the number check refused; and since #622 the whole dialog is portalled into document.body, out of the <form>",
+    holds: (src) => (src.match(/wholeNumber\(e\.target\.value\)/g) ?? []).length === 2 && /createPortal\(/.test(src) && /document\.body/.test(src),
   },
   {
     file: "app/[locale]/dashboard/config/notif-channel-card.tsx",
@@ -184,6 +194,9 @@ assert.deepEqual(nativeConstraints(one(`<input aria-required="true" />`)[0]), []
 assert.ok(ownMarked(one(`<input type="email" aria-invalid={bad || undefined} />`)[0]), "aria-invalid marks our own validation");
 assert.ok(!ownMarked(one(`<input type="email" aria-describedby={x} />`)[0]), "aria-describedby alone does not");
 assert.deepEqual(one(`<inputs /> <Input type="url" />`), [], "other tags are ignored");
+assert.deepEqual(openingTags(`  // opened from inside the settings <form>, and\n<form noValidate>`, ["form"]).map((t) => t.line), [2], "a // comment is not a form; line numbers kept");
+assert.deepEqual(one(`{/* <input type="url" /> */}\n<input type="email" />`).map((t) => t.line), [2], "a JSX block comment is not an input");
+assert.equal(openingTags(`const u = "https://x.y"; <form noValidate>`, ["form"]).length, 1, "a URL in a string is not a comment");
 
 // ── The real set ─────────────────────────────────────────────────────────────
 const files = renderedUnderForm();
