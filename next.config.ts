@@ -30,11 +30,17 @@ const nextConfig: NextConfig = {
     }));
   },
   experimental: {
-    // Turbopack FS cache pour `next build` : persiste les artefacts dans
-    // .next/cache entre builds → 2e build divisé par ~3x sur Railway si
-    // le dossier est préservé (Nixpacks le fait par défaut). Stable en
-    // dev depuis Next 16.1, experimental en build.
-    turbopackFileSystemCacheForBuild: true,
+    // OFF, explicitly: on Next 16.3+ the build-time filesystem cache is ON by
+    // DEFAULT (node_modules/next/dist/docs/.../turbopackFileSystemCache.md:
+    // "turbopackFileSystemCacheForBuild (default: true)"), so deleting the
+    // flag would leave it on. On 09/12 a release served new markup with an
+    // OLD stylesheet; a clean build of the same commit was correct. The
+    // mechanism is NOT established (a warm cache on one machine did not
+    // reproduce it): this removes one candidate, it is not the proven fix;
+    // the protection is a live check of every release. An experimental
+    // cache must not decide what production serves. Guarded by
+    // scripts/tests/build-cache-off.test.ts.
+    turbopackFileSystemCacheForBuild: false,
   },
 };
 
