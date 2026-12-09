@@ -19,7 +19,7 @@ import {
   until,
   type Locale,
 } from "./helpers";
-import { fmtSign, keyboardFocus, measureFocused, srgbPresence, type Sign } from "./focus-measure";
+import { comparePixels, fmtSign, keyboardFocus, measureFocused, srgbPresence, type Sign } from "./focus-measure";
 import type { Locator, Page } from "playwright-core";
 
 type Probe = { cls?: string; style?: Record<string, string> };
@@ -59,7 +59,8 @@ async function probeSign(page: Page, scratch: Page, host: Locator, name: string,
 }
 
 /** The matched CSS rules (selector, origin) that set outline* / box-shadow on the probe, focused. */
-type OutlineSample = { at: string; width: string; colour: string; style: string; ringVar: string };
+type OutlineSample = { at: string; width: string; colour: string; style: string; ringVar: string; band: boolean };
+const TEAL_2PX = (x: OutlineSample) => x.width === "2px" && x.style === "solid" && x.colour === "rgb(14, 116, 144)";
 
 /**
  * The VP's hypothesis for the 3px white read (runs 1-3): 3px + currentColor
@@ -73,7 +74,69 @@ type OutlineSample = { at: string; width: string; colour: string; style: string;
  * samples are printed (the PR states "a real flash" or "a probe race" from
  * them); the definition checks after it stay red on a wrong read.
  */
-async function sampleOutline(page: Page, host: Locator, name: string, cls: string, motion: "reduce" | "no-preference"): Promise<string> {
+// Since run 5's fix (app/globals.css: outline colour + width preset on every
+// element, focus switches only outline-style), the FIRST FRAME CHECK holds it:
+// at focus (sync) and on frame 1 the outline is already 2px solid teal, or the
+// probe FAILS red. The band (a box-shadow) is read too: `bandFirst` makes its
+// presence at t0 + frame 1 a requirement (the utility, whose transition list
+// drops box-shadow); otherwise its lag is only REPORTED (the fallback on an
+// element with its own transition utility: the named, timed limitation).
+/**
+ * The sample matrix: plain / transition-all × reduced motion on / off (the
+ * fallback), and the utility under transition-all. bandFirst: the band must
+ * be there at focus + frame 1 (the elements whose transition list the
+ * definition controls); false = its lag is reported (the fallback under an
+ * element's own transition-all: the named limitation).
+ */
+const SAMPLE_CASES: readonly (readonly [string, string, "reduce" | "no-preference", boolean])[] = [
+  ["plain", "", "reduce", true],
+  ["plain", "", "no-preference", true],
+  ["transition-all", "transition-all duration-150", "reduce", false],
+  ["transition-all", "transition-all duration-150", "no-preference", false],
+  ["utility-transition-all", "outline-none transition-all duration-150 focus-visible:focus-ring", "no-preference", true],
+];
+
+/**
+ * The preset paints nothing by itself (VP condition): an UNFOCUSED button
+ * looks the same, pixel for pixel, with the outline preset and with it
+ * removed, in normal and in forced-colors mode. Presence control: the same
+ * comparison SEES a planted outline-style: solid on the unfocused button.
+ */
+async function presetPaintsNothing(page: Page, scratch: Page, host: Locator, l: Locale): Promise<void> {
+  const el = await plantProbe(host, "preset", {});
+  await el.scrollIntoViewIfNeeded();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const shot = async () => {
+    const b = await el.boundingBox();
+    if (!b) throw new Error("preset probe: no box");
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return page.screenshot({ clip: { x: Math.max(0, b.x - 8), y: Math.max(0, b.y - 8), width: b.width + 16, height: b.height + 16 }, animations: "disabled", caret: "hide" });
+  };
+  const noPreset = "*{outline-color:initial!important;outline-width:initial!important;outline-offset:0!important}";
+  try {
+    for (const forced of ["none", "active"] as const) {
+      await page.emulateMedia({ forcedColors: forced });
+      const withPreset = await shot();
+      const tag = await page.addStyleTag({ content: noPreset });
+      const without = await shot();
+      await tag.evaluate((t) => (t as Element).remove());
+      const px = await comparePixels(scratch, withPreset, without);
+      assert.equal(px.changed, 0, `${l}: the outline preset paints something on an UNFOCUSED button (forced colors ${forced}): ${px.changed} pixels differ`);
+      // presence: a planted outline-style: solid IS seen
+      await el.evaluate((e) => ((e as HTMLElement).style.outlineStyle = "solid"));
+      const planted = await shot();
+      await el.evaluate((e) => ((e as HTMLElement).style.outlineStyle = ""));
+      const seen = await comparePixels(scratch, planted, withPreset);
+      assert.ok(seen.changed > 0, `${l}: presence: the comparison must see a planted outline (forced colors ${forced})`);
+      ok(`${l}: the outline preset paints nothing on an unfocused button (forced colors ${forced}: 0 pixels differ; a planted outline-style: solid → ${seen.changed} pixels)`);
+    }
+  } finally {
+    await page.emulateMedia({ forcedColors: "none" });
+    await el.evaluate((e) => e.remove());
+  }
+}
+
+async function sampleOutline(page: Page, host: Locator, name: string, cls: string, motion: "reduce" | "no-preference", bandFirst = false): Promise<string> {
   await page.emulateMedia({ reducedMotion: motion });
   try {
     const el = await plantProbe(host, name, { cls });
@@ -82,7 +145,7 @@ async function sampleOutline(page: Page, host: Locator, name: string, cls: strin
     const r = await el.evaluate(async (e) => {
       const read = (at: string) => {
         const s = getComputedStyle(e);
-        return { at, width: s.outlineWidth, colour: s.outlineColor, style: s.outlineStyle, ringVar: s.getPropertyValue("--focus-ring-color").trim() };
+        return { at, width: s.outlineWidth, colour: s.outlineColor, style: s.outlineStyle, ringVar: s.getPropertyValue("--focus-ring-color").trim(), band: s.boxShadow.includes("rgb(255, 255, 255) 0px 0px 0px 2px") };
       };
       const s0 = getComputedStyle(e);
       const transition = `${s0.transitionProperty} / ${s0.transitionDuration}`;
@@ -105,8 +168,14 @@ async function sampleOutline(page: Page, host: Locator, name: string, cls: strin
       return { transition, fv, out };
     });
     const moved = new Set(r.out.map((x) => `${x.width} ${x.colour} ${x.style}`)).size > 1;
-    const line = `${name} [reduced-motion ${motion}; transition ${r.transition}; :focus-visible ${r.fv}] ${moved ? "MOVES" : "STEADY"}: ${r.out.map((x: OutlineSample) => `${x.at}: ${x.width} ${x.style} ${x.colour} (--focus-ring-color ${x.ringVar || "unset"})`).join(" | ")}`;
+    const bandAt = r.out.findIndex((x: OutlineSample) => x.band);
+    const bandNote = bandAt < 0 ? "band: never" : `band from ${r.out[bandAt].at}`;
+    const line = `${name} [reduced-motion ${motion}; transition ${r.transition}; :focus-visible ${r.fv}] ${moved ? "MOVES" : "STEADY"}; ${bandNote}: ${r.out.map((x: OutlineSample) => `${x.at}: ${x.width} ${x.style} ${x.colour}${x.band ? " +band" : ""}`).join(" | ")}`;
     console.log(`outline samples: ${line}`);
+    // THE FIRST FRAME CHECK (fails red): 2px solid teal at focus and on frame 1.
+    assert.ok(r.fv, `${name}: focused but not :focus-visible`);
+    assert.ok(TEAL_2PX(r.out[0]) && TEAL_2PX(r.out[1]), `FIRST FRAME: ${name}: the outline must be 2px solid teal at focus and on frame 1 (a flash otherwise): ${line}`);
+    if (bandFirst) assert.ok(r.out[0].band && r.out[1].band, `FIRST FRAME: ${name}: the band must be there at focus and on frame 1: ${line}`);
     return line;
   } finally {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -162,8 +231,9 @@ export async function presence(page: Page, scratch: Page, l: Locale, account: nu
   await openBusinessTile(page, L);
   await noVox("the Business tile");
   const cardForSamples = page.locator("div.rounded-2xl").filter({ has: page.locator('input[autocomplete="url"]') }).first();
-  for (const [cls, motion] of [["", "reduce"], ["transition-all duration-150", "no-preference"]] as const) {
-    ok(`${l}: outline samples (white): ${await sampleOutline(page, cardForSamples, `sample-white-${cls ? "transition-all" : "plain"}-${motion}`, cls, motion)}`);
+  await presetPaintsNothing(page, scratch, cardForSamples, l);
+  for (const [kind, cls, motion, bandFirst] of SAMPLE_CASES) {
+    ok(`${l}: outline samples (white): ${await sampleOutline(page, cardForSamples, `sample-white-${kind}-${motion}`, cls, motion, bandFirst)}`);
   }
   const pass = (what: string, s: Sign) => {
     assert.ok(s.pass, `${l}: presence: ${what} must PASS (${fmtSign(s)})`);
@@ -196,8 +266,8 @@ export async function presence(page: Page, scratch: Page, l: Locale, account: nu
   const header = scanDialog(page).locator("div.bg-gradient-to-br").first();
   await settle(header, "the scan dialog's gradient header");
   await noVox("the scan dialog");
-  for (const [cls, motion] of [["", "reduce"], ["", "no-preference"], ["transition-all duration-150", "no-preference"]] as const) {
-    ok(`${l}: outline samples (violet): ${await sampleOutline(page, header, `sample-violet-${cls ? "transition-all" : "plain"}-${motion}`, cls, motion)}`);
+  for (const [kind, cls, motion, bandFirst] of SAMPLE_CASES) {
+    ok(`${l}: outline samples (violet): ${await sampleOutline(page, header, `sample-violet-${kind}-${motion}`, cls, motion, bandFirst)}`);
   }
   fail(
     "the OLD pink outline (no band) on the violet header",

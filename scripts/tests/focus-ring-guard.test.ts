@@ -589,31 +589,42 @@ export function fallbackProblems(css: string): string[] {
   }
   const body = src.slice(start, k);
   const problems: string[] = [];
-  let outline = false;
+  let preset = false;
+  let solid = false;
   for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const sel = m[1].trim();
     const decl = m[2];
+    // No flash (run 5): colour + width are PRESET on every element; focus only switches outline-style.
+    if (sel === "*" && /outline-color\s*:\s*var\(--focus-ring-color\)/.test(decl) && /outline-width\s*:\s*var\(--focus-ring-width\)/.test(decl)) preset = true;
     if (!/:focus-visible/.test(sel)) continue;
-    if (/(^|;)\s*outline\s*:\s*var\(--focus-ring-width\)\s+solid\s+var\(--focus-ring-color\)/.test(decl)) outline = true;
+    if (/(^|;)\s*outline-style\s*:\s*solid/.test(decl)) solid = true;
+    if (/(^|;)\s*outline(-color|-width)?\s*:/.test(decl)) problems.push(`the focus rule "${sel}" changes the outline's colour / width on focus (animated from the initial 3px currentColor under a transition): switch outline-style only`);
     if (/--tw-ring-offset-shadow\s*:|(^|;)\s*box-shadow\s*:/.test(decl)) {
       for (const x of ["outline-none", "outline-hidden", "outline-0"]) {
         if (!sel.includes(`:not([class*="${x}"])`)) problems.push(`the band rule "${sel}" does not exclude ${x}`);
       }
     }
   }
-  if (!outline) problems.push("no fallback rule draws the teal outline (outline: var(--focus-ring-width) solid var(--focus-ring-color))");
+  if (!preset) problems.push("no `*` base rule presets outline-color: var(--focus-ring-color) + outline-width: var(--focus-ring-width)");
+  if (!solid) problems.push("no :focus-visible base rule switches outline-style: solid");
   return problems;
 }
 {
-  const good = `@layer base { *:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); }
+  const good = `@layer base { * { outline-color: var(--focus-ring-color); outline-width: var(--focus-ring-width); } *:focus-visible { outline-style: solid; }
     *:focus-visible:not([class*="outline-none"]):not([class*="outline-hidden"]):not([class*="outline-0"]) { --tw-ring-offset-shadow: 0 0 0 2px #fff; box-shadow: var(--tw-ring-offset-shadow); } }`;
-  assert.deepEqual(fallbackProblems(good), [], "probe: the split fallback → green");
-  const merged = `@layer base { *:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); --tw-ring-offset-shadow: 0 0 0 2px #fff; box-shadow: var(--tw-ring-offset-shadow); } }`;
+  assert.deepEqual(fallbackProblems(good), [], "probe: preset + style switch + excluded band → green");
+  const merged = good.replace(':not([class*="outline-none"]):not([class*="outline-hidden"]):not([class*="outline-0"])', "");
   assert.match(fallbackProblems(merged).join(), /does not exclude outline-none/, "probe: the run-2 fallback (band on every element) → red");
-  assert.match(fallbackProblems(`@layer base { *:focus-visible { box-shadow: none; } }`).join(), /no fallback rule draws the teal outline/, "probe: no teal outline → red");
+  const flash = `@layer base { *:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); } }`;
+  assert.match(fallbackProblems(flash).join(), /changes the outline's colour \/ width on focus/, "probe: the run-5 fallback (outline shorthand on focus, the flash) → red");
+  assert.match(fallbackProblems(flash).join(), /no `\*` base rule presets/, "probe: no preset → red");
   const real = fallbackProblems(readFileSync(path.join(ROOT, "app", "globals.css"), "utf8"));
-  assert.deepEqual(real, [], "app/globals.css: the fallback's band excludes outline-none elements, and the teal outline is there");
-  console.log("ok: app/globals.css: the fallback draws the teal outline; its band rule excludes outline-none / -hidden / -0 (probes: a merged band rule → red, no outline → red)");
+  assert.deepEqual(real, [], "app/globals.css: outline colour + width preset on every element, focus switches only outline-style, the band excludes outline-none elements");
+  // the utility too: no outline shorthand (it would reset the style + re-animate)
+  const util = /@utility focus-ring \{([^}]*)\}/.exec(readFileSync(path.join(ROOT, "app", "globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""))?.[1] ?? "";
+  assert.match(util, /outline-style\s*:\s*solid/, "@utility focus-ring switches outline-style: solid");
+  assert.doesNotMatch(util, /(^|;|\s)outline\s*:/, "@utility focus-ring uses no outline shorthand");
+  console.log("ok: app/globals.css: outline preset on every element, focus switches only outline-style (fallback + utility); the band excludes outline-none / -hidden / -0 (probes: a merged band rule, the run-5 flash, no preset → red)");
 }
 
 // ── Probes: 90-focus-visible's list only shrinks too (its verdict, without a browser) ──

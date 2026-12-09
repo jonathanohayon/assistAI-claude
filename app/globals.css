@@ -247,9 +247,22 @@ body {
 }
 
 @layer base {
-  *:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  /* No focus FLASH (run 5, measured): an outline switched on under a
+   * transition animated from the INITIAL outline (3px, the text colour: white
+   * on a violet header) for 1-2 frames under reduced motion (globals' 0.01ms
+   * rule) and over ~150-260ms under transition-all. So colour, width and
+   * offset are PRESET on every element, and focus switches ONLY
+   * outline-style (none → solid): a discrete property, never animated. With
+   * outline-style none the preset paints nothing (forced colors included).
+   * Any utility that sets its own outline colour / width / offset wins over
+   * this base preset. */
+  * {
+    outline-color: var(--focus-ring-color);
+    outline-width: var(--focus-ring-width);
     outline-offset: var(--focus-band-width);
+  }
+  *:focus-visible {
+    outline-style: solid;
     border-radius: var(--radius-sm);
   }
   /* The band only where the outline can show. An `outline-none` utility
@@ -261,21 +274,46 @@ body {
    * teal outline (the part that carries visibility). Specificity does not
    * matter here: any utility beats @layer base. Guarded by the focus-ring
    * guard (this selector is checked in the source). */
+  /* The band is a box-shadow, which a transition WOULD fade in. On focus the
+   * transition list becomes Tailwind's default list WITHOUT box-shadow
+   * (--focus-transition-property): the band switches on at once; on blur the
+   * element's own list is back. In @layer base this reaches the elements
+   * whose transition comes from no utility (the reduced-motion rule's 0.01ms
+   * on every element); an element with its own transition / transition-all /
+   * transition-shadow utility keeps its list (utilities beat base), so with
+   * the FALLBACK alone its band may still fade in (≤ ~260ms, measured in the
+   * preflight); `focus-visible:focus-ring` below carries the override in the
+   * utilities layer, where it wins. */
   *:focus-visible:not([class*="outline-none"]):not([class*="outline-hidden"]):not([class*="outline-0"]) {
     --tw-ring-offset-shadow: 0 0 0 var(--focus-band-width) var(--focus-band-color);
     box-shadow:
       var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow),
       var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+    transition-property: var(--focus-transition-property);
   }
 }
 
+:root {
+  /* Tailwind v4's default `transition` list, minus box-shadow (the band). */
+  --focus-transition-property:
+    color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from,
+    --tw-gradient-via, --tw-gradient-to, opacity, transform, translate, scale, rotate, filter, -webkit-backdrop-filter,
+    backdrop-filter;
+}
+
+/* The utility switches the same discrete outline-style, re-states the preset
+ * (a component outline class on the element must not change the ring), and
+ * draws the band without fading it in. */
 @utility focus-ring {
-  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-style: solid;
+  outline-color: var(--focus-ring-color);
+  outline-width: var(--focus-ring-width);
   outline-offset: var(--focus-band-width);
   --tw-ring-offset-shadow: 0 0 0 var(--focus-band-width) var(--focus-band-color);
   box-shadow:
     var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow),
     var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+  transition-property: var(--focus-transition-property);
 }
 
 /* While the dashboard's floating save dock is shown (config-form.tsx sets
