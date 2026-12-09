@@ -32,6 +32,12 @@ type Finding = { file: string; line: number; why: string };
 /** Every pinned baseline under scripts/: the file, the full SHA, the PR, what it proves. */
 const ALLOW: Allow[] = [
   {
+    file: "scripts/reception-stored-voice-db.sh",
+    sha: "37188698c70b4c8dd00c88331c90980ba93342f7",
+    pr: "M5 (feat/reception-stored-voice)",
+    proves: "M5's branch base (the #613 merge): RECEPTION_STORED_VOICE off = byte-identical payloads; on = only the expected leaves",
+  },
+  {
     file: "scripts/openai-latest-model-db.sh",
     sha: "4f59e3871e7629840529bc66ed24f864fcde6101",
     pr: "#606",

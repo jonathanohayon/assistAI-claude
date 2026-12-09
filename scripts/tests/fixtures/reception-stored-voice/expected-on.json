@@ -1,0 +1,9 @@
+{
+  "web dynamic": ["speed", "voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
+  "phone dynamic": ["speed", "voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
+  "web calm": ["speed", "voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
+  "web professional": ["voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
+  "web grok-fr-calm": ["voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
+  "web drift": ["voice", "voiceConfig.voiceId", "session.agent.voice.voiceId"],
+  "phone drift": ["voice", "voiceConfig.voiceId", "session.agent.voice.voiceId"]
+}
