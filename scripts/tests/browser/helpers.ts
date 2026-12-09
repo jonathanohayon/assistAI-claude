@@ -9,12 +9,16 @@
 // A suite is a plain tsx file run by scripts/run-browser-suites.mjs, which
 // passes: BROWSER_BASE_URL (the app), BROWSER_WS_ENDPOINT (the run's one
 // Chromium), BROWSER_ACCOUNTS_FILE (the generated password, mode 600),
+// BROWSER_DATABASE_URL (the run's throwaway database: the scan limiter probe
+// reads and, in its presence control, plants its ledger there),
 // BROWSER_REPORT_FILE (where the suite writes its blocked counts),
 // BROWSER_CAPTURES_DIR (optional).
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { WEBSITE_SCAN_LIMITS } from "../../../lib/website-scan/scan-limits";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
 
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -229,7 +233,14 @@ export async function dirtyForm(page: Page, L: L, name = "Atelier Exemple"): Pro
   await until(`« ${L.DC.unsavedChanges} » in the save dock`, saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor());
 }
 
-/** The scan endpoint answered locally (no crawl, no extraction): a 429, the wizard goes back to its input step. */
+/**
+ * The scan endpoint answered locally (no crawl, no extraction): a 429, the
+ * wizard goes back to its input step. The dialog then shows the
+ * « too many scans » error (WebsiteScan.errorRateLimited): that is THIS stub's
+ * answer, on purpose, not the server's limiter (which never sees the request;
+ * assertNoServerScans proves it). A flow that needs a successful scan needs
+ * its own stub.
+ */
 export async function stubScan(page: Page): Promise<{ hits: () => number }> {
   let hits = 0;
   await page.route(/\/api\/dashboard\/scan-website(\?|$)/, (route) => {
@@ -237,6 +248,100 @@ export async function stubScan(page: Page): Promise<{ hits: () => number }> {
     return route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "60" }, body: JSON.stringify({ error: "rate_limited", scope: "account" }) });
   });
   return { hits: () => hits };
+}
+
+// ── The scan rate limit (lib/website-scan/scan-limits.ts) ──────────────
+// The real limiter is the shared DB ledger of lib/rate-limit-db.ts: ONE
+// app_settings row, key "rate_limit:website_scan", value
+// { "<user id>": [epoch ms of each accepted scan] }; 5 scans per account and
+// 100 for all accounts per rolling hour. Its state lives in the run's
+// THROWAWAY database, so the harness handles it there, never in app code:
+//   - the seed (fixtures/seed.sql) removes the browser accounts' entries from
+//     every rate_limit:* ledger before re-creating them, and every flow has
+//     its own accounts (ACCOUNTS): a flow never inherits another flow's, or
+//     an earlier run's, scans;
+//   - every flow starts with probeScanLimit on its accounts (probe first;
+//     its presence control, a planted full ledger, is in 01-helpers).
+// Today's flows never reach the limiter: stubScan answers the scan inside
+// the browser (with a 429, on purpose). assertNoServerScans proves it.
+const SCAN_LEDGER_KEY = `rate_limit:${WEBSITE_SCAN_LIMITS.bucket}`;
+
+/** Runs SQL on the run's throwaway database through psql; values go in as psql variables, never into the text. */
+function psql(sqlText: string, vars: Record<string, string | number>): string {
+  const args = ["-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"];
+  for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
+  args.push("-f", "-", env("BROWSER_DATABASE_URL"));
+  const r = spawnSync("psql", args, { input: sqlText, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`psql (scan limiter probe) failed: ${(r.stderr || r.error?.message || "").trim().split("\n")[0]}`);
+  return r.stdout.trim();
+}
+
+export type ScanLimiterState = { account: number; global: number };
+
+/**
+ * The scan ledger's counts inside the window: this account's, and all
+ * accounts'. Throws if the account is not in the database (never a vacuous 0).
+ */
+export function scanLimiterState(n: number): ScanLimiterState {
+  const out = psql(
+    `select (select count(*) from users where email = :'e'),
+            count(*) filter (where u.email = :'e'),
+            count(t.at)
+       from app_settings s
+       cross join lateral jsonb_each(s.value::jsonb) as kv(k, v)
+       cross join lateral jsonb_array_elements_text(kv.v) as t(at)
+       left join users u on u.id::text = kv.k
+      where s.key = :'k'
+        and t.at::numeric > extract(epoch from clock_timestamp()) * 1000 - :w;`,
+    { e: accountEmail(n), k: SCAN_LEDGER_KEY, w: WEBSITE_SCAN_LIMITS.windowMs },
+  );
+  const [users, account, global] = out.split("|").map(Number);
+  if (users !== 1) throw new Error(`scan limiter probe: ${accountEmail(n)} is not in the database (${users} rows); was the seed run?`);
+  return { account, global };
+}
+
+/** Probe first: the account, and all accounts together, are under the scan limit (a real scan would not get 429). */
+export function assertBelowScanLimit(n: number): ScanLimiterState {
+  const s = scanLimiterState(n);
+  assert.ok(
+    s.account < WEBSITE_SCAN_LIMITS.perAccount && s.global < WEBSITE_SCAN_LIMITS.global,
+    `${accountEmail(n)} starts AT the scan limit: ${s.account}/${WEBSITE_SCAN_LIMITS.perAccount} for the account, ${s.global}/${WEBSITE_SCAN_LIMITS.global} for all accounts in the last hour (a real scan would get 429 rate_limited)`,
+  );
+  return s;
+}
+
+/** Presence control only: writes `count` scans "now" for the account in the throwaway ledger. */
+export function plantScanAttempts(n: number, count: number): void {
+  psql(
+    `insert into app_settings (key, value, updated_at) values (:'k', '{}', now()) on conflict (key) do nothing;
+     update app_settings
+        set value = jsonb_set(value::jsonb, array[(select id::text from users where email = :'e')],
+                              (select jsonb_agg((extract(epoch from clock_timestamp()) * 1000)::bigint) from generate_series(1, :c)))::text,
+            updated_at = now()
+      where key = :'k';`,
+    { e: accountEmail(n), k: SCAN_LEDGER_KEY, c: count },
+  );
+}
+
+/** Removes the account's entries from the throwaway scan ledger. */
+export function clearScanAttempts(n: number): void {
+  psql(`update app_settings set value = (value::jsonb - (select id::text from users where email = :'e'))::text, updated_at = now() where key = :'k';`, {
+    e: accountEmail(n),
+    k: SCAN_LEDGER_KEY,
+  });
+}
+
+/** A flow's first step: each of its accounts starts below the scan limit (one ok() line). */
+export function probeScanLimit(accounts: readonly number[]): void {
+  const states = accounts.map((n) => [n, assertBelowScanLimit(n)] as const);
+  const all = states[0]?.[1].global ?? 0;
+  ok(`scan limit probe: ${states.map(([n, s]) => `${accountEmail(n)} ${s.account}/${WEBSITE_SCAN_LIMITS.perAccount}`).join(", ")}; all accounts ${all}/${WEBSITE_SCAN_LIMITS.global}`);
+}
+
+/** A scan flow's last step: stubScan answered every scan, the server's limiter counted none for these accounts. */
+export function assertNoServerScans(accounts: readonly number[]): void {
+  for (const n of accounts) assert.equal(scanLimiterState(n).account, 0, `${accountEmail(n)}: the server counted a scan, so a scan got past stubScan`);
+  ok(`the server's scan ledger holds 0 scans for ${accounts.map(accountEmail).join(", ")} (stubScan answered every scan)`);
 }
 
 export const scanDialog = (page: Page) => page.getByRole("dialog");
