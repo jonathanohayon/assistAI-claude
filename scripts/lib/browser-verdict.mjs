@@ -13,10 +13,7 @@ export const FLOWS = [
   { name: "silent-save-block" },
   { name: "scan-x" },
   { name: "save-bar-390" },
-  {
-    name: "session-renewal",
-    deferred: "needs a server clock jump past the renewal point (most of the 3-min budget): ships in a second PR (VP condition f)",
-  },
+  { name: "session-renewal" },
 ];
 
 /**
