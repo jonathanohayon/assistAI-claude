@@ -209,6 +209,10 @@ export const ACCOUNTS = {
   "url-field-focus": [16, 17],
   "session-renewal": [18, 19],
   spare: [20],
+  "focus-visible": [21, 22],
+  // role "admin" in the seed: the admin pages' focus sweep (focus-style
+  // migration); no flow signs in with it yet.
+  admin: [23],
 } as const;
 
 /**

@@ -29,7 +29,10 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 20) as n;
+from generate_series(1, 23) as n;
+
+-- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
+update users set role = 'admin' where email = 'browser-23@example.com';
 
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';

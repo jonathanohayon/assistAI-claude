@@ -84,7 +84,8 @@ host**, and the flows' duration (target ≤ 3 min).
   must see each blocked, else no flow runs. The scan endpoint is answered
   locally in the flows (no crawl, no extraction).
 - **Mock data only (the repo is PUBLIC).** `fixtures/seed.sql`: accounts
-  `browser-NN@example.com`, neutral names; the password is generated at
+  `browser-NN@example.com`, neutral names (`browser-23` has role admin,
+  `ACCOUNTS.admin`); the password is generated at
   seed time, kept in a mode-600 file under `.tmp/` for the run, never
   printed, removed at exit. `scripts/tests/browser-fixtures-guard.test.ts`
   (in `npm test`) refuses anything here that looks like a real phone
@@ -127,6 +128,7 @@ host**, and the flows' duration (target ≤ 3 min).
 | `60-scan-dialog-a11y` | the scan dialog: named, focus in on open, 10 Tab + 10 Shift+Tab stay inside, Escape / the X close and focus returns to « Apprendre » (fr/he × 1280) |
 | `70-url-field-focus` | the URL fields (« Apprendre », the scan dialog's) show exactly ONE focus frame (fr/he × 390) |
 | `80-session-renewal` | active: 55 min after sign-in a page load re-issues the cookie (exp → now + 1 h); 85 min after (25 min past the original expiry) a key press's ping re-issues it again, still signed in. Idle: 59 min → signed in (control); 61 min, cookie still sent → sign-in page, nothing renewed |
+| `90-focus-visible` | every focusable element of the main tenant pages (reception, my-agent + 7 tiles, calls, clients, billing, settings), reached by real Tab presses, shows a focus sign of ≥ 3:1 against its own surface (pixels focused vs blurred, `focus-measure.ts`); failures not in `focus-visible-known-failures.ts` → red, that list only shrinks. Presence: the old pink outline on the scan dialog's violet header FAILS, the one definition (`focus-visible:focus-ring`) there PASSES, the old outline on white PASSES (fr/he × 1280) |
 
 No flow is deferred. A deferral (`deferred: "<reason>"` in
 `scripts/lib/browser-verdict.mjs` `FLOWS`) is printed as DEFERRED in every

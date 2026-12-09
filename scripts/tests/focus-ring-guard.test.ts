@@ -35,6 +35,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { signListProblems } from "./browser/focus-measure";
+import { KNOWN_FOCUS_SIGNS } from "./browser/focus-visible-known-failures";
 import { KNOWN_FOCUS_FAILURES, type FocusArea, type FocusRule, type KnownFocusFailure } from "./focus-ring-known-failures";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -89,7 +91,10 @@ function exprEnd(src: string, i: number): number {
     const c = src[k];
     if (c === "`") k = templateEnd(src, k);
     else if ((c === '"' || c === "'") && OPENS_AFTER.has(prevChar(src, k))) k = quoteEnd(src, k);
-    else if (c === "{") (depth++, k++);
+    else if (c === "{") {
+      depth++;
+      k++;
+    }
     else if (c === "}") {
       if (--depth === 0) return k + 1;
       k++;
@@ -193,7 +198,10 @@ export function classTokens(text: string, base = 0): { tok: string; at: number }
   const flush = () => {
     let t = cur;
     let a = at;
-    while (t && /^[({,!?&|]/.test(t) && !/^!?[a-z]/.test(t)) (t = t.slice(1), a++);
+    while (t && /^[({,!?&|]/.test(t) && !/^!?[a-z]/.test(t)) {
+      t = t.slice(1);
+      a++;
+    }
     while (t && /[),;}]$/.test(t) && (t.split("(").length < t.split(")").length || !t.endsWith(")"))) t = t.slice(0, -1);
     if (t) out.push({ tok: t, at: base + a });
     cur = "";
@@ -221,8 +229,10 @@ export function parseToken(tok: string): { variants: string[]; utility: string }
   for (const c of tok) {
     if (c === "[") depth++;
     else if (c === "]") depth--;
-    if (c === ":" && depth === 0) (parts.push(cur), (cur = ""));
-    else cur += c;
+    if (c === ":" && depth === 0) {
+      parts.push(cur);
+      cur = "";
+    } else cur += c;
   }
   parts.push(cur);
   return { variants: parts.slice(0, -1), utility: parts[parts.length - 1].replace(/^!|!$/g, "") };
@@ -591,6 +601,24 @@ console.log("ok: probes: the scanner sees outline-none without the definition, s
   assert.deepEqual(listProblems(new Map([["a.tsx | b | toggles", 2]]), list.slice(0, 1), base), [], "probe: a fixed entry removed → green");
   assert.match(listProblems(tree, list.map((e) => ({ ...e, count: e.count + 1 })), base).join(), /at step 1: the list only SHRINKS/, "probe: a count raised above step 1 → red");
   console.log("ok: probes: a planted violator → red; a list addition without a reason → red; a fixed entry removed → green; fixed but listed → red");
+}
+
+// ── Probes: 90-focus-visible's list only shrinks too (its verdict, without a browser) ──
+{
+  const base = new Map([["button.a", 2]]);
+  const known = [{ key: "button.a", count: 2 }];
+  assert.deepEqual(signListProblems(new Map([["button.a", 2]]), known, base), [], "probe (90): failing = listed = baseline → green");
+  assert.match(signListProblems(new Map([["button.a", 2], ["a.b", 1]]), known, base).join(), /UNLISTED focus sign below 3:1: "a\.b" = 1/, "probe (90): a planted new failure → red");
+  assert.match(
+    signListProblems(new Map([["button.a", 2], ["a.b", 1]]), [...known, { key: "a.b", count: 1 }], base).join(),
+    /a\.b.*needs a reason/,
+    "probe (90): an addition without a reason → red",
+  );
+  assert.deepEqual(signListProblems(new Map([["button.a", 2], ["a.b", 1]]), [...known, { key: "a.b", count: 1, reason: "why" }], base), [], "probe (90): with a reason → green");
+  assert.match(signListProblems(new Map(), known, base).join(), /fixed, so shrink the list/, "probe (90): fixed but listed → red");
+  assert.deepEqual(signListProblems(new Map(), [], base), [], "probe (90): a fixed entry removed → green");
+  assert.ok(KNOWN_FOCUS_SIGNS.every((e) => e.key && e.count > 0 && e.area), "90's known list: every entry has a key, a count and an area");
+  console.log("ok: probes (90-focus-visible's list): a new failure / a reasonless addition / fixed-but-listed → red; removed when fixed → green");
 }
 
 // ── The tree ─────────────────────────────────────────────────────────────────
