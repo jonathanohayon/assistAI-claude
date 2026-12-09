@@ -18,9 +18,10 @@
 //
 // FAIL-CLOSED for the opener: any throw → null → no opener. No opener is
 // always safe: the worker then speaks the model's greeting. When the engine
-// decision throws, callVoiceForChoice raises its deduplicated alert worded
-// for the opener, under the picker's SAME key (voiceChoiceEngineFailedAlertKey:
-// one per account per day, whichever reader threw); the route read here
+// decision throws, callVoiceForChoice raises its state-based alert worded
+// for the opener, under the picker's SAME key and state
+// (lib/voice/choice-engine-alert.ts: one « failed » per account, a daily
+// reminder, one « OK again », whichever reader threw); the route read here
 // alerts nothing (the call itself does).
 
 import { resolveCallRouteSafely, type ResolvedCallRoute } from "@/lib/connectors/route-load";

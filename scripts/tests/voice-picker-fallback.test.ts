@@ -13,7 +13,7 @@
 //      the account's engine; the call (on OpenAI) speaks option k; the
 //      choice's `current` reads option k;
 //   4. fail-open: the decision throwing → null (today's choice), one alert
-//      keyed per account with a 24 h dedup; the alert throwing is swallowed;
+//      keyed per account, state-based (two reads, one alert); the alert throwing is swallowed;
 //   5. source guards: the call path and the picker run the SAME steps;
 //   6. the AGENT's language (a connector's stored v2 language.preferred) is
 //      the call's: an agent preferring L gets exactly what an ACCOUNT on L
@@ -29,6 +29,7 @@ import type { EngineForCall } from "../../lib/engine-override";
 import { REALTIME_PROVIDER_MODEL, type RealtimeProvider } from "../../lib/realtime-provider";
 import { catalogueIdFor, catalogueVoice, engineVoices } from "../../lib/voice/catalogue";
 import { tenantVoiceChoice, voiceEngineOf } from "../../lib/voice/choice";
+import { resetVoiceChoiceOkMemo, type VoiceChoiceFailState } from "../../lib/voice/choice-engine-alert";
 import { callVoiceForChoice, choiceEngineDeps, receptionistChoiceVoice, voiceChoiceEngineFailedAlertKey, type ChoiceAccountRow } from "../../lib/voice/choice-load";
 import { DEFAULT_VOICE, type Voice } from "../../lib/voice/contract";
 import { inboundCallEngine, inboundCallVoice } from "../../lib/voice/inbound-call-voice";
@@ -137,9 +138,17 @@ async function main() {
         alerts.push({ key: a.key, dedupMs: a.dedupMs });
         return true;
       };
+      const states = new Map<string, VoiceChoiceFailState>();
+      choiceEngineDeps.state = {
+        read: async (u) => states.get(u) ?? null,
+        write: async (u, st) => void states.set(u, st),
+        clear: async (u) => void states.delete(u),
+      };
+      resetVoiceChoiceOkMemo();
       const row = account("xai", "he");
       assert.equal(await callVoiceForChoice(row, null), null, "decision throws → null (today's choice)");
-      assert.deepEqual(alerts, [{ key: voiceChoiceEngineFailedAlertKey(row.userId), dedupMs: 24 * 60 * 60 * 1000 }], "one alert, per account, 24 h dedup");
+      assert.equal(await callVoiceForChoice(row, null), null, "still throwing → null");
+      assert.deepEqual(alerts, [{ key: voiceChoiceEngineFailedAlertKey(row.userId), dedupMs: 60 * 60 * 1000 }], "two failing reads → ONE alert (state-based, per account)");
       choiceEngineDeps.alert = async () => {
         throw new Error("mock alert failure");
       };
@@ -155,7 +164,7 @@ async function main() {
       Object.assign(choiceEngineDeps, saved);
     }
   }
-  console.log("ok: 4. fail-open: null + one per-account alert (24 h); alert failure swallowed");
+  console.log("ok: 4. fail-open: null + one per-account alert (state-based); alert failure swallowed");
 
   // ── 5. Source guards ───────────────────────────────────────────────────
   {

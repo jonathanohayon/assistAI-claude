@@ -19,7 +19,7 @@
 //      existing per-account alert, the route read none;
 //   7. the alert's wording per reader: the picker's (the default) is today's
 //      byte for byte; the opener's names the opener; both share ONE key and
-//      the 24 h dedup.
+//      one state-based announcement (no alert per read).
 // Mock data only; no network, no render.
 
 import assert from "node:assert/strict";
@@ -31,6 +31,17 @@ import { openerDeps, openerPlayable, openerServedEngine, type OpenerAccountConfi
 import { callVoiceForChoice, choiceEngineDeps, voiceChoiceEngineFailedAlertKey } from "../../lib/voice/choice-load";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
+import { resetVoiceChoiceOkMemo, type VoiceChoiceFailState, type VoiceChoiceStateStore } from "../../lib/voice/choice-engine-alert";
+
+/** A fresh in-memory alert state store (the DB store is never reached here). */
+function memStore(): VoiceChoiceStateStore {
+  const m = new Map<string, VoiceChoiceFailState>();
+  return {
+    read: async (u) => m.get(u) ?? null,
+    write: async (u, st) => void m.set(u, st),
+    clear: async (u) => void m.delete(u),
+  };
+}
 
 globalThis.fetch = (async () => {
   throw new Error("test: no network");
@@ -51,7 +62,12 @@ function reset() {
     return { decision: NO_OVERRIDE };
   };
   choiceEngineDeps.languages = async () => structuredClone(DEFAULT_ENGINE_LANGUAGES);
-  choiceEngineDeps.alert = async (a) => void alerts.push(a.key);
+  choiceEngineDeps.alert = async (a) => {
+    alerts.push(a.key);
+    return true;
+  };
+  choiceEngineDeps.state = memStore();
+  resetVoiceChoiceOkMemo();
   openerDeps.route = async () => ({ kind: "legacy" });
   openerDeps.render = async () => {
     throw new Error("test: no render in the pure part");
@@ -158,7 +174,8 @@ async function main() {
       assert.equal(await openerServedEngine(call(account("openai", "fr"))), null, which);
       assert.equal(await openerPlayable(call(account("openai", "fr"))), false, which);
       const key = voiceChoiceEngineFailedAlertKey(account("openai", "fr").userId);
-      assert.deepEqual(alerts, which === "route" ? [] : [key, key], `${which}: alerts`);
+      // Two failing reads, ONE alert: the second finds the announced state (state-based, not per read).
+      assert.deepEqual(alerts, which === "route" ? [] : [key], `${which}: alerts`);
     }
   } finally {
     console.warn = warn;
@@ -166,7 +183,7 @@ async function main() {
   assert.ok(warned.length >= 6);
   for (const w of warned) assert.ok(!w.includes("secret-detail"), "the error message never reaches the log");
   assert.equal(warned.filter((w) => /^\[opener\] served engine decision failed \(Error\); no opener$/.test(w)).length, 2, "the route failure logs the class only");
-  console.log("ok: 6. fail-closed: decision / languages / route throwing → null, not playable; decision failures raise the shared per-account alert; logs carry the class only");
+  console.log("ok: 6. fail-closed: decision / languages / route throwing → null, not playable; decision failures raise the shared per-account alert once (state-based); logs carry the class only");
 
   // ── 7. The alert wording per reader, one shared key ───────────────────
   {
@@ -174,12 +191,17 @@ async function main() {
     const sent: Array<Record<string, unknown>> = [];
     const logs: string[] = [];
     choiceEngineDeps.decide = async () => { throw new TypeError("mock"); };
-    choiceEngineDeps.alert = async (a) => void sent.push({ ...a });
+    choiceEngineDeps.alert = async (a) => {
+      sent.push({ ...a });
+      return true;
+    };
     const warn = console.warn;
     console.warn = (...a: unknown[]) => void logs.push(a.join(" "));
     const row = account("openai", "fr");
     try {
       await callVoiceForChoice(row, null);
+      // A fresh state: the opener's « failed » is announced too (else the state holds it back).
+      choiceEngineDeps.state = memStore();
       await callVoiceForChoice(row, null, null, "opener");
     } finally {
       console.warn = warn;
@@ -190,7 +212,7 @@ async function main() {
       key,
       subject: "Voice picker engine decision failed",
       body: `The engine decision of the voice picker threw (TypeError) for account ${row.userId}. Its picker shows the account's engine until this is fixed.`,
-      dedupMs: 24 * 60 * 60 * 1000,
+      dedupMs: 60 * 60 * 1000,
       severity: "warning",
     });
     assert.equal(logs[0], "[voice-choice] engine decision failed (TypeError); the choice shows the account's engine");
@@ -198,12 +220,13 @@ async function main() {
       key,
       subject: "Opener engine decision failed",
       body: `The engine decision of the opener threw (TypeError) for account ${row.userId}. Its calls get no pre-rendered opener (the model greets) until this is fixed.`,
-      dedupMs: 24 * 60 * 60 * 1000,
+      dedupMs: 60 * 60 * 1000,
       severity: "warning",
     });
     assert.equal(logs[1], "[opener] engine decision failed (TypeError); no pre-rendered opener");
     // Through the helper: the opener's wording.
     sent.length = 0;
+    choiceEngineDeps.state = memStore();
     console.warn = () => {};
     try {
       await openerPlayable(call(row));
@@ -214,7 +237,7 @@ async function main() {
     assert.equal(sent[0].subject, "Opener engine decision failed");
     assert.equal(sent[0].key, key);
   }
-  console.log("ok: 7. alert wording: picker = today's bytes (default), opener = its own; one shared key, 24 h dedup");
+  console.log("ok: 7. alert wording: picker = today's bytes (default), opener = its own; one shared key (state-based, 1 h ledger window)");
 
   Object.assign(openerDeps, saved);
   Object.assign(choiceEngineDeps, savedChoice);
