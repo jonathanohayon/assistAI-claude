@@ -113,6 +113,60 @@ async function probeSign(page: Page, scratch: Page, host: Locator, name: string,
 }
 
 /** The matched CSS rules (selector, origin) that set outline* / box-shadow on the probe, focused. */
+type OutlineSample = { at: string; width: string; colour: string; style: string; ringVar: string };
+
+/**
+ * The VP's hypothesis for the 3px white read (runs 1-3): 3px + currentColor
+ * are the INITIAL outline values, and an outline switched on under a
+ * transition is ANIMATED from them (the reduced-motion rule in globals.css
+ * sets transition-duration 0.01ms on every element, whose initial
+ * transition-property is `all`; `transition-all` controls run 150ms). This
+ * MEASURES it, without any wait: a probe focused in one task, its computed
+ * outline read synchronously (t0), on each of the next 5 frames, and at 50 /
+ * 150 / 300 ms after focus, plus its transition-property / -duration. The
+ * samples are printed (the PR states "a real flash" or "a probe race" from
+ * them); the definition checks after it stay red on a wrong read.
+ */
+async function sampleOutline(page: Page, host: Locator, name: string, cls: string, motion: "reduce" | "no-preference"): Promise<string> {
+  await page.emulateMedia({ reducedMotion: motion });
+  try {
+    const el = await plantProbe(host, name, { cls });
+    await el.scrollIntoViewIfNeeded();
+    await page.keyboard.press("Shift");
+    const r = await el.evaluate(async (e) => {
+      const read = (at: string) => {
+        const s = getComputedStyle(e);
+        return { at, width: s.outlineWidth, colour: s.outlineColor, style: s.outlineStyle, ringVar: s.getPropertyValue("--focus-ring-color").trim() };
+      };
+      const s0 = getComputedStyle(e);
+      const transition = `${s0.transitionProperty} / ${s0.transitionDuration}`;
+      const t0 = performance.now();
+      (e as HTMLElement).focus({ preventScroll: true });
+      const out = [read("t0 (sync)")];
+      for (let f = 1; f <= 5; f++) {
+        await new Promise((res) => requestAnimationFrame(res));
+        out.push(read(`frame ${f} (${Math.round(performance.now() - t0)} ms)`));
+      }
+      for (const ms of [50, 150, 300]) {
+        const wait = ms - (performance.now() - t0);
+        // a timed read point, not a wait for a state: the hypothesis is about time
+        if (wait > 0) await new Promise((res) => setTimeout(res, wait));
+        out.push(read(`${ms} ms`));
+      }
+      const fv = e.matches(":focus-visible");
+      (e as HTMLElement).blur();
+      e.remove();
+      return { transition, fv, out };
+    });
+    const moved = new Set(r.out.map((x) => `${x.width} ${x.colour} ${x.style}`)).size > 1;
+    const line = `${name} [reduced-motion ${motion}; transition ${r.transition}; :focus-visible ${r.fv}] ${moved ? "MOVES" : "STEADY"}: ${r.out.map((x: OutlineSample) => `${x.at}: ${x.width} ${x.style} ${x.colour} (--focus-ring-color ${x.ringVar || "unset"})`).join(" | ")}`;
+    console.log(`outline samples: ${line}`);
+    return line;
+  } finally {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  }
+}
+
 async function outlineRules(page: Page, name: string): Promise<string> {
   const cdp = await page.context().newCDPSession(page);
   try {
@@ -161,6 +215,10 @@ async function presence(page: Page, scratch: Page, l: Locale, account: number): 
   const stub = await stubScan(page);
   await openBusinessTile(page, L);
   await noVox("the Business tile");
+  const cardForSamples = page.locator("div.rounded-2xl").filter({ has: page.locator('input[autocomplete="url"]') }).first();
+  for (const [cls, motion] of [["", "reduce"], ["transition-all duration-150", "no-preference"]] as const) {
+    ok(`${l}: outline samples (white): ${await sampleOutline(page, cardForSamples, `sample-white-${cls ? "transition-all" : "plain"}-${motion}`, cls, motion)}`);
+  }
   const pass = (what: string, s: Sign) => {
     assert.ok(s.pass, `${l}: presence: ${what} must PASS (${fmtSign(s)})`);
     ok(`${l}: presence: ${what} passes: ${fmtSign(s)}`);
@@ -192,6 +250,9 @@ async function presence(page: Page, scratch: Page, l: Locale, account: number): 
   const header = scanDialog(page).locator("div.bg-gradient-to-br").first();
   await settle(header, "the scan dialog's gradient header");
   await noVox("the scan dialog");
+  for (const [cls, motion] of [["", "reduce"], ["", "no-preference"], ["transition-all duration-150", "no-preference"]] as const) {
+    ok(`${l}: outline samples (violet): ${await sampleOutline(page, header, `sample-violet-${cls ? "transition-all" : "plain"}-${motion}`, cls, motion)}`);
+  }
   fail(
     "the OLD pink outline (no band) on the violet header",
     await probeSign(page, scratch, header, "old-pink-violet", { style: { outline: "2px solid #db2777", outlineOffset: "2px", boxShadow: "none" } }),
