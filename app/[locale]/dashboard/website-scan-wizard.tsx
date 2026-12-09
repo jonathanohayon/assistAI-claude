@@ -493,7 +493,7 @@ export function WebsiteScanWizard({
         initial={{ opacity: 0, y: 24, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 320, damping: 30 }}
-        className="relative z-10 flex outline-none max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+        className="own-focus-frame relative z-10 flex outline-none max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
       >
         {/* Header dégradé */}
         <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#4f46e5] via-[#7c3aed] to-[#9333ea] px-6 py-5 text-white">
@@ -683,7 +683,7 @@ function InputStep({
               }
             }}
             placeholder="exemple.com"
-            className="w-full bg-transparent text-sm text-[#0f172a] outline-none placeholder:text-[#cbd5e1]"
+            className="own-focus-frame w-full bg-transparent text-sm text-[#0f172a] outline-none placeholder:text-[#cbd5e1]"
           />
         </div>
       </div>
@@ -1124,7 +1124,7 @@ function ReviewStep({
               value={draft.knowledgeBase ?? ""}
               onChange={(e) => patchDraft({ knowledgeBase: e.target.value })}
               rows={10}
-              className="w-full resize-y rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-2 text-[12px] leading-relaxed text-[#0f172a] outline-none focus:border-[#22d3ee]"
+              className="own-focus-frame w-full resize-y rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-2 text-[12px] leading-relaxed text-[#0f172a] outline-none focus:border-[#22d3ee]"
             />
             <p className="mt-1.5 text-[10px] text-[#94a3b8]">
               {t("knowledgeEditNote")}
@@ -1215,7 +1215,7 @@ function EditField({
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[13px] text-[#0f172a] outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-[#7c3aed]/15"
+        className="own-focus-frame rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[13px] text-[#0f172a] outline-none focus:border-[#7c3aed] focus:ring-2 focus:ring-[#7c3aed]/15"
       />
     </label>
   );
