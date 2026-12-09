@@ -30,8 +30,9 @@
 //    (locale / width / iteration / previous tile + a review capture) and the
 //    suite fails once at the end with the full list. ~2.5 min.
 // 3. NORMAL MOTION (fr/he × 390 / 1280): animated; the page's real last
-//    scroll frame by 300 ms + ONE measured frame interval; the heading in the
-//    band after the fade. Presence: the old animation (a last step past
+//    frame BEFORE the landing by 300 ms, the landing the next frame (sanity
+//    ceiling 400 ms; scripts/tests/browser/settle-verdict.ts); the heading in
+//    the band after the fade. Presence: the old animation (a last step past
 //    300 ms + a frame) re-planted → RED.
 import {
   ACCOUNTS,
@@ -51,6 +52,7 @@ import {
 import type { BrowserContext, Page } from "playwright-core";
 
 import { FailureList } from "./failure-list";
+import { LANDING_CEILING_MS, settleVerdict } from "./settle-verdict";
 
 const LOCALES: Locale[] = ["fr", "he"];
 /** --engine webkit: the presence controls, the hold checks and the cold loads only. */
@@ -523,9 +525,9 @@ void runSuite(async () => {
     }
   }
 
-  // ── 3. Normal motion: animated; the PAGE's real last scroll frame comes by
-  //    300 ms + ONE measured frame interval; the heading in the band after
-  //    the fade. PRESENCE first (fr 390): the OLD animation re-planted (its
+  // ── 3. Normal motion: animated; the page's frame BEFORE the landing comes
+  //    by 300 ms and the landing is the NEXT frame (ceiling 400 ms); the
+  //    heading in the band after the fade. PRESENCE first (fr 390): the OLD animation re-planted (its
   //    target reached only on a frame past 300 ms + a frame: the 348 ms
   //    behaviour) → the settle verdict must be RED.
   const MOTION_RUNS: [Locale, Width, boolean][] = WEBKIT ? [] : [["fr", 1280, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
@@ -561,7 +563,7 @@ void runSuite(async () => {
       const sp = sensorProblem(r, "business");
       assert.equal(sp, null, sp ?? "");
       const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
-      const v = settleVerdict(r);
+      const v = settleVerdict(r.frames, r.header);
       if (plantOld) {
         assert.ok(v.problem, `PRESENCE: the old animation's late last step must make the settle verdict RED; it passed: ${v.line}`);
         ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
@@ -569,7 +571,7 @@ void runSuite(async () => {
         // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
         assert.equal(fadeRunning, 0, `the panel's fade is still running at the final read (${fadeRunning})`);
         assert.equal(v.problem, null, v.problem ?? "");
-        ok(`${what}: animated over ${v.distinct} positions, the page's last scroll frame at ${v.settledAt} ms (≤ ${SMOOTH_MS} + one frame ${v.frameMs} ms), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
+        ok(`${what}: animated over ${v.distinct} positions, the frame before the landing at ${v.preLanding} ms (≤ ${SMOOTH_MS}), the landing the next frame at ${v.landing} ms (≤ ${LANDING_CEILING_MS} ceiling), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
       }
     };
     // The re-planted old animation is a presence control: fail-fast.
@@ -605,29 +607,6 @@ async function coldLoad(page: Page, l: Locale, id: string): Promise<OpenRead> {
   }, id);
   // The settled reads only: a cold load is judged once it has settled.
   return { frames: frames.slice(-10), want: id, yBefore: frames[0]?.y ?? 0, ...(await geometry(page, id)) };
-}
-
-/**
- * The normal-motion verdict: the PAGE's real last scroll frame (the first
- * frame after which scrollY never changes) comes by 300 ms + ONE measured
- * frame interval (the trace's median), it was animated (>= 2 positions
- * before), and the heading at the end of the 700 ms trace (after the 600 ms
- * fade-up) is in the band.
- */
-function settleVerdict(r: OpenRead): { problem: string | null; settledAt: number; distinct: number; final: number; frameMs: number; line: string } {
-  const final = lastTop(r);
-  const finalY = r.frames[r.frames.length - 1].y;
-  let settledAt = Number.POSITIVE_INFINITY;
-  for (let k = 0; k < r.frames.length; k++) if (r.frames.slice(k).every((f) => f.y === finalY)) { settledAt = r.frames[k].t; break; }
-  const dts = r.frames.slice(1).map((f, k) => f.t - r.frames[k].t).filter((d) => d > 0).sort((a, b) => a - b);
-  const frameMs = dts.length ? dts[Math.floor(dts.length / 2)] : 16;
-  const distinct = new Set(r.frames.filter((f) => f.t < settledAt).map((f) => f.y)).size;
-  const line = r.frames.map((f) => `${f.t}:${fmt(f.top)}/${f.y}`).join(" ");
-  let problem: string | null = null;
-  if (!(final >= r.header - 0.5 && final <= r.header + BAND)) problem = `the heading ends at ${final}px vs header ${r.header}px (${line})`;
-  else if (settledAt > SMOOTH_MS + frameMs) problem = `the page's last scroll frame at ${settledAt} ms > ${SMOOTH_MS} + one frame ${frameMs} ms (${line})`;
-  else if (distinct < 2) problem = `not animated (${distinct} positions before settling: ${line})`;
-  return { problem, settledAt, distinct, final, frameMs, line };
 }
 
 /**
