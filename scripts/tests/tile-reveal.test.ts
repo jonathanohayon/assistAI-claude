@@ -6,7 +6,7 @@
 // Run with:  npx tsx scripts/tests/tile-reveal.test.ts
 import assert from "node:assert/strict";
 
-import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_SMOOTH_MS, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
+import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_HOLD_MS, TILE_REVEAL_SMOOTH_MS, holdStep, holdTarget, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
 
 // A page in document coordinates: header 65 px (sticky), the panel room
 // wrapper at docTop, `wrapperH` tall, `below` px of page after it.
@@ -94,6 +94,22 @@ for (const top of [64, 65 + TILE_REVEAL_BAND_PX + 1, -400, 700]) {
   assert.equal(planTileReveal({ ...measures(tall, 0), wrapperTop: top - tall.headingOffset, scrollY: 1234 }).scroll, true, `heading at ${top}px scrolls`);
 }
 console.log(`ok: a heading already within [header, header + ${TILE_REVEAL_BAND_PX}] px is not moved (scroll unchanged); just outside it is`);
+
+// 6c. The hold (a cold ?tile= load still mounting): a layout shift above the
+//     heading is corrected; any foreign scroll stops the hold; it ends in time.
+{
+  const base = { headingTop: 73, target: 73, scrollY: 1000, expectedScrollY: 1000, elapsedMs: 100 };
+  assert.deepEqual(holdStep(base), { kind: "keep" }, "in place: keep");
+  assert.deepEqual(holdStep({ ...base, headingTop: 73.8 }), { kind: "keep" }, "sub-pixel: keep");
+  assert.deepEqual(holdStep({ ...base, headingTop: 273 }), { kind: "correct", scrollTo: 1200 }, "200 px pushed down by content above → scroll 200 down");
+  assert.deepEqual(holdStep({ ...base, headingTop: -127 }), { kind: "correct", scrollTo: 800 }, "content above shrank → scroll up");
+  assert.deepEqual(holdStep({ ...base, headingTop: 273, scrollY: 1200 }), { kind: "stop" }, "someone else scrolled: yield (never fight a scroll)");
+  assert.deepEqual(holdStep({ ...base, headingTop: 273, elapsedMs: TILE_REVEAL_HOLD_MS + 1 }), { kind: "stop" }, "the hold ends");
+  assert.equal(holdTarget(70, 65, 73), 70, "landed in the band: held there (no twitch to the gap)");
+  assert.equal(holdTarget(400, 65, 73), 73, "landed low (page too short then): held toward the target");
+  assert.equal(holdTarget(60, 65, 73), 73, "under the header: toward the target");
+  console.log(`ok: the hold corrects a layout shift above the heading, yields to any foreign scroll, ends after ${TILE_REVEAL_HOLD_MS} ms; keeps an in-band landing as is`);
+}
 
 // 7. One reveal per explicit open; never for a refused save's tile, a closed panel, a served request.
 assert.equal(shouldReveal({ seq: 1, tile: "persona" }, "persona", 0), true);

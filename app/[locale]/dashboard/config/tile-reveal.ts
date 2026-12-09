@@ -107,6 +107,35 @@ export function revealScrollAt(from: number, to: number, elapsedMs: number, dura
 }
 
 /**
+ * After the reveal, the heading is HELD where it landed for this long against
+ * layout shifts above it (a cold load via ?tile= is still mounting: data,
+ * fonts, banners), unless someone else scrolls (the user, or any other code:
+ * the hold yields, it never fights a scroll).
+ */
+export const TILE_REVEAL_HOLD_MS = 2500;
+
+/** The top the hold keeps: where it landed when that is in the band, else the plan's target (a page still too short then). */
+export function holdTarget(landedTop: number, headerBottom: number | null, targetTop: number): number {
+  const header = Math.max(0, headerBottom ?? 0);
+  return landedTop >= header && landedTop <= header + TILE_REVEAL_BAND_PX ? landedTop : targetTop;
+}
+
+export type HoldStep = { kind: "stop" } | { kind: "keep" } | { kind: "correct"; scrollTo: number };
+
+/**
+ * One frame of the hold: stop after TILE_REVEAL_HOLD_MS or when the page was
+ * scrolled by someone else (scrollY is not what the hold last left); keep when
+ * the heading is at its target (±1 px); else scroll by the shift.
+ */
+export function holdStep(m: { headingTop: number; target: number; scrollY: number; expectedScrollY: number; elapsedMs: number }): HoldStep {
+  if (m.elapsedMs > TILE_REVEAL_HOLD_MS) return { kind: "stop" };
+  if (Math.abs(m.scrollY - m.expectedScrollY) > 1) return { kind: "stop" };
+  const shift = m.headingTop - m.target;
+  if (Math.abs(shift) <= 1) return { kind: "keep" };
+  return { kind: "correct", scrollTo: Math.max(0, Math.round(m.scrollY + shift)) };
+}
+
+/**
  * Whether an open request reveals the panel now: only an explicit open (a
  * tile click or a ?tile= link) not revealed yet (`lastRevealedSeq`), whose
  * tile is the one now open. A closed panel, a request already served, or a

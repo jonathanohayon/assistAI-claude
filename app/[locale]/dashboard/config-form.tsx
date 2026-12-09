@@ -68,7 +68,7 @@ import {
 import { parseRecapEmailConfirmation, type RecapEmailConfirmation } from "./config/owner-email-confirm";
 import { PersonaPanel } from "./config/persona-panel";
 import { personaTileSummary } from "./config/persona-tile-summary";
-import { STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal } from "./config/tile-reveal";
+import { STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, holdStep, holdTarget, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal } from "./config/tile-reveal";
 import { AdminBadge, Tile, type TileDef } from "./config/shared-ui";
 import type {
   ChannelNumber,
@@ -289,46 +289,76 @@ export function ConfigForm({
     if (!shouldReveal(revealRequest, activeTile, lastRevealedSeq.current) || !room || !heading) return;
     lastRevealedSeq.current = revealRequest?.seq ?? 0;
     const header = document.querySelector(`[${STICKY_HEADER_ATTR}]`);
+    const headerBottom = header ? header.getBoundingClientRect().bottom : null;
+    // The heading's top from LAYOUT (wrapper rect + offset): the panel's
+    // fade-up transform would skew its own rect while it plays.
+    const headingOffset = () => (heading.offsetParent === room ? heading.offsetTop : heading.getBoundingClientRect().top - room.getBoundingClientRect().top);
+    const headingTop = () => room.getBoundingClientRect().top + headingOffset();
     const box = room.getBoundingClientRect();
     const plan = planTileReveal({
-      headingOffset: heading.offsetParent === room ? heading.offsetTop : heading.getBoundingClientRect().top - box.top,
+      headingOffset: headingOffset(),
       wrapperTop: box.top,
       wrapperBottom: box.bottom,
       scrollY: window.scrollY,
       scrollHeight: document.documentElement.scrollHeight,
       viewportHeight: window.innerHeight,
-      headerBottom: header ? header.getBoundingClientRect().bottom : null,
+      headerBottom,
     });
-    // Already in place: the page does not move at all.
-    if (!plan.scroll) return;
-    // Room first (a short panel near the page end), then the one scroll.
-    room.style.minHeight = `${plan.wrapperMinHeight}px`;
     revealAnim.current?.();
     revealAnim.current = null;
+    // One controller per reveal: an optional bounded animation, then the
+    // hold; the user's wheel / touch / key / pointer stops both.
+    let frame = 0;
+    const USER = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      for (const ev of USER) window.removeEventListener(ev, stop);
+      if (revealAnim.current === stop) revealAnim.current = null;
+    };
+    for (const ev of USER) window.addEventListener(ev, stop, { passive: true });
+    revealAnim.current = stop;
+    // The hold: the heading stays where it landed while the page settles
+    // (a cold ?tile= load is still mounting above it), yielding to any scroll.
+    const hold = () => {
+      const target = holdTarget(headingTop(), headerBottom, plan.targetTop);
+      const t0 = performance.now();
+      let expected = window.scrollY;
+      const step = (now: number) => {
+        // The panel closed or switched: nothing left to hold.
+        if (!heading.isConnected || !room.isConnected) return stop();
+        const next = holdStep({ headingTop: headingTop(), target, scrollY: window.scrollY, expectedScrollY: expected, elapsedMs: now - t0 });
+        if (next.kind === "stop") return stop();
+        if (next.kind === "correct") {
+          window.scrollTo({ top: next.scrollTo, behavior: "instant" });
+          expected = window.scrollY;
+        }
+        frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    };
+    // Already in place: the page does not move (only the hold watches it).
+    if (!plan.scroll) return hold();
+    // Room first (a short panel near the page end), then the one scroll.
+    room.style.minHeight = `${plan.wrapperMinHeight}px`;
     const duration = revealDurationMs(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     if (duration === 0) {
       window.scrollTo({ top: plan.scrollTo, behavior: "instant" });
-      return;
+      return hold();
     }
-    // A bounded smooth scroll (the browser's own has no bounded duration);
-    // the user's own wheel / touch / key stops it.
+    // A bounded smooth scroll (the browser's own has no bounded duration).
     const from = window.scrollY;
     const t0 = performance.now();
-    let frame = 0;
-    const stop = () => {
-      cancelAnimationFrame(frame);
-      for (const ev of ["wheel", "touchstart", "keydown"]) window.removeEventListener(ev, stop);
-      revealAnim.current = null;
-    };
-    const step = (now: number) => {
+    let expected = from;
+    const animate = (now: number) => {
+      // Someone else scrolled during the animation, or the panel went: yield.
+      if (Math.abs(window.scrollY - expected) > 1 || !heading.isConnected) return stop();
       const elapsed = now - t0;
       window.scrollTo({ top: revealScrollAt(from, plan.scrollTo, elapsed, duration), behavior: "instant" });
-      if (elapsed < duration) frame = requestAnimationFrame(step);
-      else stop();
+      expected = window.scrollY;
+      if (elapsed < duration) frame = requestAnimationFrame(animate);
+      else hold();
     };
-    for (const ev of ["wheel", "touchstart", "keydown"]) window.addEventListener(ev, stop, { passive: true });
-    revealAnim.current = stop;
-    frame = requestAnimationFrame(step);
+    frame = requestAnimationFrame(animate);
   }, [revealRequest, activeTile]);
   useEffect(() => () => revealAnim.current?.(), []);
 

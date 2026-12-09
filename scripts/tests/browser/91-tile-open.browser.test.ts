@@ -15,8 +15,15 @@
 //    every tile opened 5× from 5 different open tiles (real clicks); after
 //    EVERY open the heading's top is in [header, header + 24] from the FIRST
 //    frame after the click (instant), the same place every time, the title
-//    fully visible; one 500 ms frame trace; a ?tile= link; an open whose
-//    heading is already in place does NOT move the page (scrollY unchanged).
+//    fully visible (the 5 previous tiles start from one that is NOT already
+//    open: a click on the open tile closes it); a click on the ALREADY-OPEN
+//    tile closes it (main's toggle, kept: its own case); one 500 ms frame
+//    trace; an open whose heading is already in place does NOT move the page
+//    (scrollY unchanged); COLD LOADS: 5 fresh navigations to ?tile=<x> per
+//    tile, settled, the heading in the band and the title visible.
+//    Every failure names locale / width / iteration / previous tile and
+//    takes a review capture. Expected time: ~6 min (4 × (60 clicks + 30 cold
+//    loads ≈ 1.3 min) + presence + normal motion).
 // 3. NORMAL MOTION (fr × 390 / 1280): the reveal is animated and settles in
 //    the band within 300 ms (+ 2 frames of measurement slack).
 import {
@@ -142,10 +149,41 @@ function openProblem(r: OpenRead, want: string): string | null {
 const tile = (page: Page, id: string) => page.locator(`[data-tile="${id}"]`);
 const fmt = (n: number) => (Number.isFinite(n) ? String(Math.round(n)) : "–");
 
-/** A real click on a tile (Playwright brings it into view first, as a user scrolls to it). */
-async function clickOpen(page: Page, id: string): Promise<void> {
+/** The open tile's id (aria-pressed), or null. */
+const openTileId = (page: Page) => page.evaluate(() => document.querySelector('[data-tile][aria-pressed="true"]')?.getAttribute("data-tile") ?? null);
+
+/**
+ * A capture for review: like capture() (only with a captures folder, never
+ * committed) but it NEVER fails the suite; a failed capture prints one line.
+ */
+async function captureForReview(page: Page, name: string): Promise<void> {
+  try {
+    await capture(page, name);
+  } catch (e) {
+    console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+}
+
+/** Runs one step; a failure is rethrown NAMED (`ctx`: locale / width / iteration / previous tile) after a review capture. */
+async function named<T>(page: Page, ctx: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    await captureForReview(page, `fail-${ctx.replace(/[^a-z0-9]+/gi, "-")}`);
+    throw new Error(`${ctx}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/**
+ * A real click that OPENS a tile (Playwright brings it into view first, as a
+ * user scrolls to it). A tile already open is refused here, by name: a click
+ * on it CLOSES it (the toggle, main's behaviour), its own case below.
+ */
+async function clickOpen(page: Page, id: string, ctx = ""): Promise<void> {
+  const before = await openTileId(page);
+  if (before === id) throw new Error(`${ctx ? `${ctx}: ` : ""}${id} is ALREADY the open tile: a click would close it (test sequence error)`);
   await tile(page, id).click();
-  await until(`the ${id} tile to be the open one`, page.locator(`[data-tile="${id}"][aria-pressed="true"]`).waitFor());
+  await until(`${ctx ? `${ctx}: ` : ""}the ${id} tile to be the open one (previous: ${before ?? "none"})`, page.locator(`[data-tile="${id}"][aria-pressed="true"]`).waitFor());
 }
 
 async function myAgentReady(page: Page, l: Locale, what: string, query = ""): Promise<void> {
@@ -240,18 +278,24 @@ void runSuite(async () => {
       const landings = new Map<string, number[]>();
       let opens = 0;
       for (const target of TILES) {
-        const others = TILES.filter((t) => t !== target);
+        // 5 DIFFERENT previous tiles; the order STARTS from a tile that is not
+        // the one left open (the 09/12 run's red: voice, left open by its own
+        // round, was clicked first in persona's round and closed).
+        const current = await openTileId(page);
+        const others = TILES.filter((t) => t !== target).sort((a, b) => Number(a === current) - Number(b === current));
         for (let k = 0; k < OPENS; k++) {
-          // From a DIFFERENT previously open tile each time (5 others, 5 opens).
           const from = others[k % others.length];
           for (const id of [from, target]) {
-            await clickOpen(page, id);
-            const r = await readOpen(page, `${l} ${w} open ${id}`);
-            const why = openProblem(r, id);
-            if (why) await capture(page, `tile-open-${l}-${w}-${id}-fail`);
-            assert.equal(why, null, `${l} ${w}: open ${id}${id === target ? ` (from ${from})` : ""}: ${why} ${JSON.stringify(r)}`);
-            opens++;
-            if (id === target) landings.set(target, [...(landings.get(target) ?? []), lastTop(r) - r.header]);
+            const prev = await openTileId(page);
+            const ctx = `${l} ${w} · ${target} open ${k + 1}/${OPENS} · ${id === target ? "target" : "previous"} ${id} · open before: ${prev ?? "none"}`;
+            await named(page, ctx, async () => {
+              await clickOpen(page, id);
+              const r = await readOpen(page, ctx);
+              const why = openProblem(r, id);
+              assert.equal(why, null, `${why} ${JSON.stringify(r)}`);
+              opens++;
+              if (id === target) landings.set(target, [...(landings.get(target) ?? []), lastTop(r) - r.header]);
+            });
           }
         }
         const ls = landings.get(target) ?? [];
@@ -259,29 +303,54 @@ void runSuite(async () => {
       }
       ok(`${l} ${w}: ${opens} opens (each tile ${OPENS}× from 5 different open tiles): heading in [0, ${BAND}] px under the header from the first frame, same place every time; ${[...landings].map(([t, ls]) => `${t} ${fmt(ls[0])}`).join(", ")}`);
 
+      // Its own case: a click on the ALREADY-OPEN tile closes it (main's
+      // toggle, config-form.tsx onClick, kept): no panel left, nothing revealed.
+      await named(page, `${l} ${w} · click the already-open tile`, async () => {
+        const open = await openTileId(page);
+        assert.ok(open, "a tile is open before the toggle");
+        await tile(page, open as string).click();
+        await until(`the ${open} tile to close`, page.locator(`[data-tile="${open}"][aria-pressed="false"]`).waitFor());
+        const left = await page.evaluate(() => document.querySelectorAll("[data-tile-panel]").length);
+        assert.equal(left, 0, `no panel after closing ${open}`);
+        ok(`${l} ${w}: a click on the already-open tile (${open}) closes it: aria-pressed false, no panel (main's toggle, kept)`);
+      });
+
       // One tile traced frame by frame for ~500 ms after the click.
-      await clickOpen(page, "voice");
-      await readOpen(page, `${l} ${w} voice before the trace`);
-      await setTrace(page, 500);
-      await clickOpen(page, "persona");
-      const trace = await readOpen(page, `${l} ${w} persona trace`);
-      await setTrace(page, 0);
-      assert.equal(openProblem(trace, "persona"), null, `${l} ${w}: persona traced over 500 ms: ${openProblem(trace, "persona")} ${JSON.stringify(trace)}`);
-      assert.ok(trace.frames.length >= 10, `${l} ${w}: the trace read ${trace.frames.length} frames in 500 ms`);
-      ok(`${l} ${w}: persona traced over ${trace.frames.length} frames (~500 ms): top ${trace.frames[0].top} on every frame from the first (header ${trace.header})`);
-      await capture(page, `tile-open-${l}-${w}-persona`);
+      await named(page, `${l} ${w} · persona 500 ms trace (previous voice)`, async () => {
+        await clickOpen(page, "voice");
+        await readOpen(page, "voice before the trace");
+        await setTrace(page, 500);
+        await clickOpen(page, "persona");
+        const trace = await readOpen(page, "persona trace");
+        await setTrace(page, 0);
+        assert.equal(openProblem(trace, "persona"), null, `${openProblem(trace, "persona")} ${JSON.stringify(trace)}`);
+        assert.ok(trace.frames.length >= 10, `the trace read ${trace.frames.length} frames in 500 ms`);
+        ok(`${l} ${w}: persona traced over ${trace.frames.length} frames (~500 ms): top ${trace.frames[0].top} on every frame from the first (header ${trace.header})`);
+      });
+      await captureForReview(page, `tile-open-${l}-${w}-persona`);
 
       // An open whose heading is already in place: the page does not move.
-      const still = await inPlaceOpen(page, "tools");
-      assert.equal(inPlaceProblem(still, "tools"), null, `${l} ${w}: in-place open: ${inPlaceProblem(still, "tools")} ${JSON.stringify(still)}`);
-      ok(`${l} ${w}: an open already in place (persona → tools, heading at ${fmt(lastTop(still) - still.header)} px) keeps scrollY ${still.yBefore} on all ${still.frames.length} frames`);
+      await named(page, `${l} ${w} · in-place open tools (previous persona)`, async () => {
+        const still = await inPlaceOpen(page, "tools");
+        assert.equal(inPlaceProblem(still, "tools"), null, `${inPlaceProblem(still, "tools")} ${JSON.stringify(still)}`);
+        ok(`${l} ${w}: an open already in place (persona → tools, heading at ${fmt(lastTop(still) - still.header)} px) keeps scrollY ${still.yBefore} on all ${still.frames.length} frames`);
+      });
 
-      // A ?tile= link (the setup checklist's deep link) lands in the band.
-      await myAgentReady(page, l, `${l} ${w} ?tile=notifs`, "?tile=notifs");
-      await page.evaluate(() => (globalThis as unknown as { __tileRecord: (id: string) => void }).__tileRecord("notifs"));
-      const deep = await readOpen(page, `${l} ${w} ?tile=notifs`);
-      assert.equal(openProblem(deep, "notifs"), null, `${l} ${w}: ?tile=notifs: ${openProblem(deep, "notifs")} ${JSON.stringify(deep)}`);
-      ok(`${l} ${w}: a ?tile=notifs link opens with the heading ${fmt(lastTop(deep) - deep.header)} px under the header`);
+      // COLD LOADS: a FRESH navigation to ?tile=<x> (e-mails, alerts and
+      // onboarding links land there; main fails it 100 % at 1280, 918 px):
+      // 5 per tile, the page still mounting; settled, the heading in the band
+      // and the title fully visible.
+      const cold = new Map<string, number[]>();
+      for (const id of TILES) {
+        for (let k = 0; k < OPENS; k++) {
+          await named(page, `${l} ${w} · cold load ?tile=${id} ${k + 1}/${OPENS}`, async () => {
+            const r = await coldLoad(page, l, id);
+            assert.equal(openProblem(r, id), null, `${openProblem(r, id)} ${JSON.stringify({ ...r, frames: r.frames.slice(-3) })}`);
+            cold.set(id, [...(cold.get(id) ?? []), lastTop(r) - r.header]);
+          });
+        }
+      }
+      ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, 5 per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
       await context.close();
     }
   }
@@ -291,8 +360,10 @@ void runSuite(async () => {
     const { context, page } = await session("fr", w, ACCOUNTS["tile-open"][0], "no-preference");
     await myAgentReady(page, "fr", `fr ${w} normal motion`);
     await setTrace(page, 700);
-    await clickOpen(page, "business");
-    const r = await readOpen(page, `fr ${w} normal motion business`);
+    const r = await named(page, `fr ${w} · normal motion business (previous none)`, async () => {
+      await clickOpen(page, "business");
+      return readOpen(page, "normal motion business");
+    });
     const s = sensorProblem(r, "business");
     assert.equal(s, null, `fr ${w} normal motion: ${s}`);
     const final = lastTop(r);
@@ -309,6 +380,31 @@ void runSuite(async () => {
     await context.close();
   }
 });
+
+/**
+ * A COLD load of ?tile=<id> (page.goto: a fresh navigation, the page still
+ * mounting), then the heading of that tile's panel read every frame until it
+ * and scrollY have not moved for 10 frames (timeout 8 s, naming it).
+ */
+async function coldLoad(page: Page, l: Locale, id: string): Promise<OpenRead> {
+  await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${id}`);
+  await until(`the ${id} panel's heading`, page.locator(`[data-tile-panel="${id}"] [data-tile-heading]`).waitFor());
+  await networkQuiet(page, `cold ?tile=${id}: its loads`, 300);
+  const frames = await page.evaluate(async (want) => {
+    const out: { t: number; top: number; y: number }[] = [];
+    const t0 = performance.now();
+    while (performance.now() - t0 < 8000) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const h = document.querySelector(`[data-tile-panel="${want}"] [data-tile-heading]`);
+      out.push({ t: Math.round(performance.now() - t0), top: h ? Math.round(h.getBoundingClientRect().top * 10) / 10 : Number.NaN, y: Math.round(scrollY) });
+      const n = out.length;
+      if (n >= 10 && out.slice(-10).every((f) => f.top === out[n - 1].top && f.y === out[n - 1].y)) return out;
+    }
+    throw new Error(`the ${want} heading never settled in 8 s: ${out.slice(-5).map((f) => `${f.t}:${f.top}/${f.y}`).join(" ")}`);
+  }, id);
+  // The settled reads only: a cold load is judged once it has settled.
+  return { frames: frames.slice(-10), want: id, yBefore: frames[0]?.y ?? 0, ...(await geometry(page, id)) };
+}
 
 async function setTrace(page: Page, ms: number): Promise<void> {
   await page.evaluate((v) => ((globalThis as unknown as { __tileOpen: { traceMs: number } }).__tileOpen.traceMs = v), ms);
