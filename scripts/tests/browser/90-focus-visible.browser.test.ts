@@ -4,7 +4,8 @@
 // definition, app/globals.css: a teal OUTLINE ring + a white band drawn as
 // Tailwind's ring-offset shadow, for the fallback and `focus-visible:focus-ring`).
 //
-// On the main tenant pages (reception, my-agent + its 7 tiles, calls,
+// On the public landing, sign-in and sign-up (signed out, keys "public: …"),
+// then the main tenant pages (reception, my-agent + its 7 tiles, calls,
 // clients, billing, settings), fr + he × 1280: real Tab presses from the top
 // of each page through every focusable element; each one's sign is measured
 // in pixels (scripts/tests/browser/focus-measure.ts: focused vs blurred, each
@@ -64,6 +65,9 @@ const PAGES = [
   "billing",
   "settings",
 ];
+
+/** Signed out, before the tenant pages: the public landing, sign-in, sign-up. */
+const PUBLIC_PAGES = ["", "/login", "/signup"];
 
 // The list at step 1, FROZEN ("<key> = <count>" per line). Never add a line;
 // lower or remove one when fixed (optional: the list itself must shrink anyway).
@@ -307,6 +311,29 @@ void runSuite(async () => {
     // The signed-in sensor, probe first: the session endpoint names nobody
     // before the sign-in, then this account; else FAILED-SIGN-IN (never
     // measured as if signed in).
+    // Signed out first: the public landing + sign-in / sign-up (their
+    // failures are keyed "public: …", so the area PRs find them by name).
+    const perKey = new Map<string, number>();
+    let measured = 0;
+    let presses = 0;
+    {
+      const seenPublic = new Set<string>();
+      for (const p of PUBLIC_PAGES) {
+        await page.goto(`${BASE()}/${l}${p}`);
+        await pageReady(page, `${l} ${p || "/"}`);
+        const r = await tabWalk(page, scratch, { skip: (t) => seenPublic.has(t.label) });
+        presses += r.presses;
+        for (const w of r.walked) {
+          seenPublic.add(w.target.label);
+          if (!w.sign) continue;
+          measured++;
+          if (w.sign.pass) continue;
+          const key = `public: ${w.target.key}`;
+          perKey.set(key, (perKey.get(key) ?? 0) + 1);
+          lines.push(`  ${l} ${p || "/"} (public): ${w.target.label}: ${fmtSign(w.sign)}`);
+        }
+      }
+    }
     assert.equal(await sessionEmail(page), "", `${l}: presence: before the sign-in, the session endpoint names nobody`);
     await signIn(page, l, accounts[i]);
     assert.ok(!/\/login(\/|$)/.test(new URL(page.url()).pathname), `${l}: FAILED-SIGN-IN: still on ${page.url()}`);
@@ -315,9 +342,6 @@ void runSuite(async () => {
     await presence(page, scratch, l, accounts[i]);
 
     const seen = new Set<string>();
-    const perKey = new Map<string, number>();
-    let measured = 0;
-    let presses = 0;
     for (const p of PAGES) {
       await page.goto(`${BASE()}/${l}/dashboard/${p}`);
       await pageReady(page, `${l} ${p}`);
@@ -334,7 +358,7 @@ void runSuite(async () => {
     }
     assert.ok(measured >= 50, `${l}: the walk measures the pages' focusable elements (${measured} measured in ${presses} Tab presses)`);
     for (const [k, n] of perKey) failing.set(k, Math.max(failing.get(k) ?? 0, n));
-    ok(`${l} × 1280: ${measured} focusable elements measured on ${PAGES.length} pages (${presses} Tab presses); ${[...perKey.values()].reduce((a, b) => a + b, 0)} below 3:1`);
+    ok(`${l} × 1280: ${measured} focusable elements measured on ${PUBLIC_PAGES.length} public + ${PAGES.length} tenant pages (${presses} Tab presses); ${[...perKey.values()].reduce((a, b) => a + b, 0)} below 3:1`);
     await context.close();
   }
   if (lines.length) console.log(`focus signs below 3:1 (known or not):\n${lines.join("\n")}`);
