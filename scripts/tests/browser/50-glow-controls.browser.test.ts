@@ -3,12 +3,13 @@
 // For each listed modal that can OPEN under today's gates (no env switch set,
 // a trial reception account), its close control is the element at its own
 // centre (elementFromPoint), and a REAL click there closes it. fr × 1280 / 390.
-//   - login « already registered » notice (/login?notice=exists): « Compris »;
-//   - the campaigns upsell (the sales preview's « Voir l'offre »): its X.
+//   - login « already registered » notice (/login?notice=exists): « Compris ».
 // The live-test call button (two -z-10 halos inside it) is on top too.
-// Cannot open today (premium / admin gates, or admin-only page): the
-// campaigns workspace modal, its analytics modal, the agents workspace, the
-// /dashboard-preview/wow mock. LiveTestPanel (non-LK) is rendered nowhere.
+// Cannot open today: the campaigns upsell (no opener for this account: a
+// tripwire below fails the day it shows); the campaigns workspace modal, its
+// analytics modal, the agents workspace (premium / admin gates); the
+// /dashboard-preview/wow mock (admin-only). LiveTestPanel (non-LK) is
+// rendered nowhere.
 // The scan dialog's X is flow 30. isTopAtCentre's presence control: 01-helpers.
 import {
   ACCOUNTS,
@@ -48,24 +49,24 @@ void runSuite(async () => {
     await context.close();
   }
 
-  // ── Signed in: the campaigns upsell and the live-test button ───────────
+  // ── Signed in ──────────────────────────────────────────────────────────
   const { context, page } = await newSession("fr", 1280);
   await signIn(page, "fr", ACCOUNTS["glow-controls"][0]);
+
+  // The campaigns upsell CANNOT open today for this account: its only opener
+  // is the sales header's « Voir l'offre », shown for a trial "used" / "offer"
+  // view only (lib/trial-cta.ts), and the locked campaigns tile "cannot happen
+  // with today's gates" (sales/page.tsx). A tripwire, not a skip: the day the
+  // opener shows, this fails and the upsell's X must get its check here.
+  const res = await page.goto(`${BASE()}/fr/dashboard/sales`);
+  const status = res?.status() ?? 0;
+  const view = status === 404 ? "404" : await page.locator("header[data-trial]").first().getAttribute("data-trial", { timeout: 15_000 });
+  const openers = await page.getByRole("button", { name: L.NAV.previewOffer, exact: true }).count();
+  assert.ok(view && !["offer", "used"].includes(view) && openers === 0, `the upsell can open now (sales view ${view}, ${openers} « ${L.NAV.previewOffer} »): add its X check to this suite`);
+  ok(`upsell: cannot open under today's gates (sales page: ${status === 404 ? "404" : `header data-trial="${view}"`}, 0 « ${L.NAV.previewOffer} »)`);
+
   for (const w of WIDTHS) {
     await setViewport(page, w);
-    await page.goto(`${BASE()}/fr/dashboard/sales`);
-    const offer = page.getByRole("button", { name: L.NAV.previewOffer, exact: true }).first();
-    await settle(offer, `« ${L.NAV.previewOffer} » on the sales preview (${w})`);
-    await offer.click();
-    const dialog = page.getByRole("dialog");
-    const x = dialog.getByRole("button", { name: L.CAMP.close, exact: true });
-    await settle(x, `the upsell's X (${w})`);
-    const at = await topAtCentre(x);
-    await capture(page, `upsell-${w}`);
-    assert.ok(at.top, `upsell ${w}: the X is covered at its centre by ${at.hit}`);
-    await page.mouse.click(at.x, at.y);
-    await until(`the upsell to close after a real click at the X (${w})`, dialog.waitFor({ state: "detached" }));
-    ok(`upsell ${w}: the X on top at its centre (${Math.round(at.x)},${Math.round(at.y)}); a real click closes it`);
 
     await page.goto(`${BASE()}/fr/dashboard/my-agent`);
     const call = page.locator("#live-test").getByRole("button", { name: L.LT.startAria, exact: true });

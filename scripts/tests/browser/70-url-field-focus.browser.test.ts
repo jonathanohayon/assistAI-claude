@@ -1,6 +1,6 @@
 // ONE FOCUS FRAME ON THE URL FIELD (the VP saw a double frame: a ring plus a
 // squarer pink outline, the global `*:focus-visible` outline in globals.css,
-// which is unlayered and so beats every outline-none utility). fr × 390.
+// which is unlayered and so beats every outline-none utility). fr + he × 390.
 // Focused, the field's group (the input and its ancestors up to its card /
 // the dialog) shows EXACTLY ONE focus frame: an outline that appears, or a
 // ring (box-shadow) that appears, counted once per element and kind. Zero
@@ -23,8 +23,11 @@ import {
   signIn,
   stubScan,
   waitUntil,
+  type Locale,
 } from "./helpers";
 import type { Locator } from "playwright-core";
+
+const LOCALES: Locale[] = ["fr", "he"];
 
 type Frame = { el: string; kind: "outline" | "ring" };
 
@@ -61,37 +64,39 @@ async function focusFrames(input: Locator, stop: string): Promise<Frame[]> {
 const show = (f: Frame[]) => f.map((x) => `${x.kind} on ${x.el}`).join(" + ") || "none";
 
 void runSuite(async () => {
-  const L = locale("fr");
-  const { context, page } = await newSession("fr", 390);
-  await signIn(page, "fr", ACCOUNTS["url-field-focus"][0]);
-  const stub = await stubScan(page);
-  await openBusinessTile(page, L);
+  for (const [i, l] of LOCALES.entries()) {
+    const L = locale(l);
+    const { context, page } = await newSession(l, 390);
+    await signIn(page, l, ACCOUNTS["url-field-focus"][i]);
+    const stub = await stubScan(page);
+    await openBusinessTile(page, L);
 
-  // ── The « Apprendre » field ─────────────────────────────────────────────
-  const learnInput = page.locator('input[autocomplete="url"]').first();
-  await learnInput.scrollIntoViewIfNeeded();
-  const card = "div.rounded-2xl";
+    // ── The « Apprendre » field ───────────────────────────────────────────
+    const learnInput = page.locator('input[autocomplete="url"]').first();
+    await learnInput.scrollIntoViewIfNeeded();
+    const card = "div.rounded-2xl";
 
-  // Presence: a planted outline on the focused field is seen as a 2nd frame.
-  const style = await page.addStyleTag({ content: 'input[autocomplete="url"]:focus { outline: 2px solid red !important; }' });
-  const planted = await focusFrames(learnInput, card);
-  assert.equal(planted.length, 2, `the sensor must see a planted outline as a second frame (saw ${show(planted)})`);
-  ok(`presence: a planted outline → 2 frames (${show(planted)})`);
-  await style.evaluate((s) => (s as Element).remove());
+    // Presence: a planted outline on the focused field is seen as a 2nd frame.
+    const style = await page.addStyleTag({ content: 'input[autocomplete="url"]:focus { outline: 2px solid red !important; }' });
+    const planted = await focusFrames(learnInput, card);
+    assert.equal(planted.length, 2, `${l}: the sensor must see a planted outline as a second frame (saw ${show(planted)})`);
+    ok(`${l}: presence: a planted outline → 2 frames (${show(planted)})`);
+    await style.evaluate((s) => (s as Element).remove());
 
-  const learn = await focusFrames(learnInput, card);
-  await capture(page, "learn-field-focused");
-  assert.equal(learn.length, 1, `« ${L.KB.learnTitle} » field focused: expected exactly one focus frame, saw ${show(learn)}`);
-  ok(`« ${L.KB.learnTitle} » field: exactly one focus frame (${show(learn)})`);
+    const learn = await focusFrames(learnInput, card);
+    await capture(page, `${l}-learn-field-focused`);
+    assert.equal(learn.length, 1, `${l}: « ${L.KB.learnTitle} » field focused: expected exactly one focus frame, saw ${show(learn)}`);
+    ok(`${l}: « ${L.KB.learnTitle} » field: exactly one focus frame (${show(learn)})`);
 
-  // ── The scan dialog's URL field ─────────────────────────────────────────
-  await learnInput.fill("https://example.com");
-  await openScanDialog(page, L, stub);
-  const dialogInput = scanDialog(page).locator('input[autocomplete="url"]');
-  await waitUntil("the dialog's URL field", () => dialogInput.isVisible());
-  const inDialog = await focusFrames(dialogInput, '[role="dialog"]');
-  await capture(page, "dialog-field-focused");
-  assert.equal(inDialog.length, 1, `the scan dialog's URL field focused: expected exactly one focus frame, saw ${show(inDialog)}`);
-  ok(`scan dialog URL field: exactly one focus frame (${show(inDialog)})`);
-  await context.close();
+    // ── The scan dialog's URL field ───────────────────────────────────────
+    await learnInput.fill("https://example.com");
+    await openScanDialog(page, L, stub);
+    const dialogInput = scanDialog(page).locator('input[autocomplete="url"]');
+    await waitUntil(`${l}: the dialog's URL field`, () => dialogInput.isVisible());
+    const inDialog = await focusFrames(dialogInput, '[role="dialog"]');
+    await capture(page, `${l}-dialog-field-focused`);
+    assert.equal(inDialog.length, 1, `${l}: the scan dialog's URL field focused: expected exactly one focus frame, saw ${show(inDialog)}`);
+    ok(`${l}: scan dialog URL field: exactly one focus frame (${show(inDialog)})`);
+    await context.close();
+  }
 });

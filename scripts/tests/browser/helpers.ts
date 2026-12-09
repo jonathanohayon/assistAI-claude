@@ -196,7 +196,7 @@ export const ACCOUNTS = {
   "save-bar-390": [10, 11, 12],
   "glow-controls": [13],
   "scan-dialog-a11y": [14, 15],
-  "url-field-focus": [16],
+  "url-field-focus": [16, 17],
 } as const;
 export const accountEmail = (n: number) => `browser-${String(n).padStart(2, "0")}@example.com`;
 const password = () => (JSON.parse(readFileSync(env("BROWSER_ACCOUNTS_FILE"), "utf8")) as { password: string }).password;
