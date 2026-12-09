@@ -10,6 +10,9 @@
 //       server): no build, no extra Postgres. The database URL is that app's
 //       throwaway database, where the mock accounts are seeded. Both must be
 //       local (localhost / 127.0.0.1), else the run refuses.
+//       --auth-secret-file <path>: that app's AUTH_SECRET (a mode-600 file the
+//       caller wrote), for the session-renewal flow; without it that flow
+//       FAILS with a sentence naming this option (never a silent skip).
 //   npm run test:browser -- --port <web> --pg-port <pg> [--skip-build]
 //       STANDALONE: its own throwaway Postgres on 127.0.0.1:<pg>, migrate,
 //       `next build` (unless --skip-build reuses this worktree's .next), then
@@ -20,6 +23,11 @@
 //   --captures <dir>   save captures there (outside the repo, or git-ignored);
 //                      never committed. Default: no captures.
 //   --list             print the suites
+//
+// The app's AUTH_SECRET reaches the suites only inside the mode-600 accounts
+// file (key authSecret), never in an argument, an env var or a log: the
+// session-renewal suite uses it to move its OWN mock session's token back in
+// time (scripts/tests/browser/80-session-renewal.browser.test.ts).
 //
 // Rules (VP decision 09/12, §6 of the design note):
 //   - the browser is NEVER downloaded during a run: missing, the run fails
@@ -42,6 +50,7 @@ import { fileURLToPath } from "node:url";
 
 import { acquireBrowserLock, pidAlive, releaseBrowserLock } from "./lib/browser-lock.mjs";
 import { headlessShellStatus, missingBrowserSentence } from "./lib/browser-presence.mjs";
+import { secretLeaks } from "./lib/browser-secret-scan.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
 
@@ -49,6 +58,21 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const MIN_FREE_BYTES = 5 * 1024 ** 3;
 const t0 = Date.now();
+// Everything this run prints (its own lines and, piped through below, every
+// suite's stdout / stderr) is kept to be scanned for the AUTH_SECRET at the
+// end (scripts/lib/browser-secret-scan.mjs): a hit fails the run.
+const runOutput = [];
+for (const stream of [process.stdout, process.stderr]) {
+  const write = stream.write.bind(stream);
+  stream.write = (chunk, ...rest) => {
+    runOutput.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    return write(chunk, ...rest);
+  };
+}
+// The app's AUTH_SECRET: generated in standalone mode; read from
+// --auth-secret-file in --base-url mode (absent: "", and the session-renewal
+// suite fails naming the option). Never printed.
+let authSecret = "";
 const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
 // ── Arguments ────────────────────────────────────────────────────────────
@@ -56,11 +80,11 @@ function usage(msg) {
   if (msg) console.error(msg);
   console.error(
     "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>]\n" +
-      "         (--base-url <url> --database-url <url>) | (--port <web> --pg-port <pg> [--skip-build])",
+      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>]) | (--port <web> --pg-port <pg> [--skip-build])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", port: 0, pgPort: 0, skipBuild: false, captures: "" };
+const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "" };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -70,6 +94,7 @@ const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", port: 0, pgP
       case "--only": opts.only = v(); break;
       case "--base-url": opts.baseUrl = v(); break;
       case "--database-url": opts.databaseUrl = v(); break;
+      case "--auth-secret-file": opts.authSecretFile = path.resolve(v()); break;
       case "--port": opts.port = Number(v()); break;
       case "--pg-port": opts.pgPort = Number(v()); break;
       case "--skip-build": opts.skipBuild = true; break;
@@ -101,6 +126,7 @@ const standalone = !opts.baseUrl;
 const isLocalHost = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
 if (standalone) {
   if (opts.databaseUrl) usage("--database-url goes with --base-url (standalone mode makes its own database)");
+  if (opts.authSecretFile) usage("--auth-secret-file goes with --base-url (standalone mode generates its own AUTH_SECRET)");
   for (const [k, p] of [["--port", opts.port], ["--pg-port", opts.pgPort]]) {
     if (!Number.isInteger(p) || p < 1024 || p > 65535) usage(`standalone mode needs ${k} <port> from your range`);
   }
@@ -177,12 +203,15 @@ const SUITE_TIMEOUT_MS = 10 * 60_000;
 /** Runs one suite file; a suite past SUITE_TIMEOUT_MS is stopped (its exact PID) and fails, naming itself. */
 function runSuite(s, tsx, options) {
   return new Promise((resolve) => {
-    const child = spawn(tsx, [s.file], options);
+    const child = spawn(tsx, [s.file], { ...options, stdio: ["ignore", "pipe", "pipe"] });
+    // Through this process's (captured) streams: shown live AND scanned.
+    child.stdout.on("data", (d) => process.stdout.write(d));
+    child.stderr.on("data", (d) => process.stderr.write(d));
     const timer = setTimeout(() => {
       console.error(`timed out after ${secs(SUITE_TIMEOUT_MS)} waiting for the suite ${s.name} to finish; stopping its PID ${child.pid}`);
       child.kill("SIGTERM");
     }, SUITE_TIMEOUT_MS);
-    child.once("exit", (code) => {
+    child.once("close", (code) => {
       clearTimeout(timer);
       resolve({ status: code ?? 1 });
     });
@@ -238,7 +267,12 @@ try {
   // ── 3. The app ─────────────────────────────────────────────────────────
   let base = opts.baseUrl.replace(/\/$/, "");
   let databaseUrl = opts.databaseUrl;
+  if (opts.authSecretFile) {
+    authSecret = readFileSync(opts.authSecretFile, "utf8").trim();
+    if (!authSecret) throw new Error(`--auth-secret-file ${opts.authSecretFile} is empty`);
+  }
   if (standalone) {
+    authSecret = randomBytes(32).toString("hex");
     const free = statfsSync(ROOT);
     const freeBytes = free.bavail * free.bsize;
     if (freeBytes < MIN_FREE_BYTES) throw new Error(`STOP: ${(freeBytes / 1024 ** 3).toFixed(1)} GiB free on this disk, the standalone run needs 5 GiB; nothing started`);
@@ -275,7 +309,7 @@ try {
       env: cleanEnv({
         NODE_ENV: "production",
         DATABASE_URL: databaseUrl,
-        AUTH_SECRET: randomBytes(32).toString("hex"),
+        AUTH_SECRET: authSecret,
         AUTH_TRUST_HOST: "true",
         AUTH_URL: base,
       }),
@@ -302,8 +336,8 @@ try {
     what: "the seed",
   });
   const accountsFile = path.join(RUN_DIR, "accounts.json");
-  writeFileSync(accountsFile, JSON.stringify({ password }), { mode: 0o600 });
-  console.log("seed: 16 mock accounts browser-NN@example.com (password generated for this run, not printed)");
+  writeFileSync(accountsFile, JSON.stringify({ password, ...(authSecret ? { authSecret } : {}) }), { mode: 0o600 });
+  console.log("seed: 20 mock accounts browser-NN@example.com (password generated for this run, not printed)");
 
   // ── 5. One Chromium for the run ─────────────────────────────────────────
   const { chromium } = await import("playwright-core");
@@ -328,7 +362,6 @@ try {
     // must keep answering the suite's connection while the suite runs.
     const r = await runSuite(s, tsx, {
       cwd: ROOT,
-      stdio: "inherit",
       env: {
         PATH: process.env.PATH,
         HOME: process.env.HOME,
@@ -395,6 +428,27 @@ if (state.server && pidAlive(state.server.pid)) {
   state.server = null;
 }
 stopPostgres();
+
+// The AUTH_SECRET never appears in the run's output: this process's own
+// lines, every suite's stdout / stderr, and the run's logs (still on disk:
+// the exit handler removes them).
+if (authSecret) {
+  const where = [["the run's output", runOutput.join("")]];
+  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log"]) {
+    const file = path.join(RUN_DIR, f);
+    if (existsSync(file)) where.push([path.relative(ROOT, file), readFileSync(file, "utf8")]);
+  }
+  let leaked = 0;
+  for (const [name, text] of where) {
+    const forms = secretLeaks(text, authSecret);
+    if (forms.length) {
+      leaked++;
+      console.error(`SECRET LEAK: the run's AUTH_SECRET (${forms.join(", ")}) appears in ${name}`);
+    }
+  }
+  if (leaked) failed++;
+  else console.log(`secret scan: the AUTH_SECRET appears nowhere (${where.map(([n]) => n).join(", ")})`);
+}
 
 console.log("\nBrowser suites:");
 for (const v of verdicts) console.log(`  ${v}`);

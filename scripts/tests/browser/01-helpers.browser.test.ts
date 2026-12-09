@@ -27,9 +27,10 @@ import {
 } from "./helpers";
 import { WEBSITE_SCAN_LIMITS } from "../../../lib/website-scan/scan-limits";
 
-// A spare seeded account (seed.sql makes 16; ACCOUNTS uses 1-12), planted
-// with a full GLOBAL ledger: no flow signs in with it.
-const SPARE = 16;
+// The spare seeded account (ACCOUNTS.spare in helpers.ts, the single source
+// of account ownership), planted with a full GLOBAL ledger: no flow signs in
+// with it.
+const SPARE = ACCOUNTS.spare[0];
 
 void runSuite(async () => {
   // ── The scan limiter probe (assertBelowScanLimit / assertNoServerScans):

@@ -19,21 +19,22 @@ import { acquireBrowserLock, lockHolder, lockPath, pidAlive, releaseBrowserLock 
 import { headlessShellStatus } from "../lib/browser-presence.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "../lib/browser-verdict.mjs";
 import { discoverBrowserSuites, discoverUnitTests } from "../lib/test-discovery.mjs";
+import { ACCOUNTS, accountProblems } from "./browser/helpers";
 
 const root = path.resolve(__dirname, "..", "..");
 
 async function main() {
   // ── 1. Discovery ──────────────────────────────────────────────────────
   const browser = discoverBrowserSuites();
-  assert.ok(browser.length >= 6, `expected the 2 controls + 4 flows, found ${browser.length}`);
+  assert.ok(browser.length >= 10, `expected the 2 controls + 8 flows, found ${browser.length}`);
   const unit = discoverUnitTests();
   for (const s of browser) assert.ok(!unit.includes(s.file), `npm test would run the browser suite ${s.file}`);
   const firstFlow = browser.findIndex((s) => !s.control);
   assert.deepEqual(browser.slice(0, firstFlow).map((s) => s.name), ["request-block", "helpers"]);
   assert.ok(browser.slice(firstFlow).every((s) => !s.control), "a presence control after a flow");
   assert.deepEqual(
-    browser.filter((s) => !s.control).map((s) => s.name).slice(0, 4),
-    ["no-accidental-save", "silent-save-block", "scan-x", "save-bar-390"],
+    browser.filter((s) => !s.control).map((s) => s.name).slice(0, 8),
+    ["no-accidental-save", "silent-save-block", "scan-x", "save-bar-390", "glow-controls", "scan-dialog-a11y", "url-field-focus", "session-renewal"],
     "the flows must run in the VP's order",
   );
   console.log(`ok: ${browser.length} browser suites, none in npm test; controls first, flows in the VP's order`);
@@ -47,26 +48,38 @@ async function main() {
   assert.equal(suiteVerdict(0, { pending: "waits for something" } as { checks?: number }).passed, false, "a PENDING report must be red");
   assert.equal(suiteVerdict(1, { checks: 9 }).passed, false);
   console.log(`ok: probe: a planted skip → «${suiteVerdict(0, { checks: 0 }).why}»; no report or a PENDING report → red; 3 checks → passed`);
-  // The real flow list: every VP flow has a suite, except the ONE deferral (flow 5), with a reason.
+  // The real flow list: every VP flow has a suite; no deferral remains (flow 5,
+  // session renewal, shipped its suite).
   assert.deepEqual(flowListProblems(browser), [], flowListProblems(browser).join("; "));
-  const deferred = FLOWS.filter((f) => f.deferred);
-  assert.deepEqual(deferred.map((f) => f.name), ["session-renewal"], "session renewal is the only deferral");
-  assert.ok((deferred[0].deferred ?? "").length > 20, "the deferral states its reason");
-  // Planted: a flow neither run nor deferred, a dropped suite, a deferred flow with a suite → each a problem.
-  const undeferred = FLOWS.map((f) => ({ name: f.name }));
-  assert.match(flowListProblems(browser, undeferred).join(), /session-renewal has no suite and no deferral: a silent skip/);
-  assert.match(flowListProblems(browser.filter((s) => s.name !== "scan-x")).join(), /scan-x has no suite and no deferral/);
-  assert.match(
-    flowListProblems([...browser, { name: "session-renewal", control: false, file: "x" }]).join(),
-    /session-renewal is deferred but has a suite/,
-  );
-  console.log("ok: FLOWS: 4 flows with suites + session-renewal deferred with its reason; a planted undeferred / dropped / double flow → a problem");
+  assert.deepEqual(FLOWS.filter((f) => f.deferred).map((f) => f.name), [], "no flow is deferred");
+  // Planted: a flow with no suite, a dropped suite, a deferred flow that has a suite, a deferral without a reason → each a problem.
+  const planted = [...FLOWS, { name: "planted-flow" }];
+  assert.match(flowListProblems(browser, planted).join(), /planted-flow has no suite and no deferral: a silent skip/);
+  assert.match(flowListProblems(browser.filter((s) => s.name !== "session-renewal")).join(), /session-renewal has no suite and no deferral/);
+  const deferredWithSuite = FLOWS.map((f) => (f.name === "session-renewal" ? { ...f, deferred: "planted deferral reason" } : f));
+  assert.match(flowListProblems(browser, deferredWithSuite).join(), /session-renewal is deferred but has a suite/);
+  assert.match(flowListProblems(browser, [...FLOWS, { name: "planted-flow", deferred: " " }]).join(), /planted-flow is deferred without a reason/);
+  console.log("ok: FLOWS: 8 flows with suites, none deferred; a planted suiteless / dropped / deferred-with-suite / reasonless flow → a problem");
   // No suite source can mark itself pending or exit early on success.
   for (const s of browser) {
     const src = readFileSync(path.join(root, s.file), "utf8");
     assert.ok(!/\bpending\(|process\.exit\(0\)|GATE-\d+/.test(src), `${s.file} has a skip path (pending( / process.exit(0) / a GATE)`);
   }
   console.log("ok: no browser suite has a pending( / process.exit(0) / GATE skip path");
+
+  // ── 1c. Accounts: each seeded account has one owner ───────────────────
+  const seed = readFileSync(path.join(root, "scripts", "tests", "browser", "fixtures", "seed.sql"), "utf8");
+  const seedCount = Number(/generate_series\(1, (\d+)\)/.exec(seed)?.[1]);
+  assert.ok(seedCount > 0, "the seed's account count is readable");
+  // Probe: a planted duplicate (the spare on a flow's account), a number
+  // outside the seed, a number listed twice → each a problem.
+  assert.match(accountProblems({ ...ACCOUNTS, spare: [16] }, seedCount).join(), /account 16 is used by both url-field-focus and spare/);
+  assert.match(accountProblems({ ...ACCOUNTS, spare: [seedCount + 1] }, seedCount).join(), /is not seeded/);
+  assert.match(accountProblems({ helpers: [1, 1] }, seedCount).join(), /lists account 1 twice/);
+  assert.deepEqual(accountProblems(ACCOUNTS, seedCount), [], accountProblems(ACCOUNTS, seedCount).join("; "));
+  const helpersSuite = readFileSync(path.join(root, "scripts", "tests", "browser", "01-helpers.browser.test.ts"), "utf8");
+  assert.match(helpersSuite, /const SPARE = ACCOUNTS\.spare\[0\]/, "01-helpers takes its spare from ACCOUNTS");
+  console.log(`ok: accounts: ${Object.values(ACCOUNTS).flat().length} owned accounts, one owner each, all seeded (1..${seedCount}); a planted duplicate / unseeded / repeated number → a problem`);
 
   // ── 2. The dependency ─────────────────────────────────────────────────
   const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
@@ -100,6 +113,15 @@ async function main() {
     assert.ok(!existsSync(cache), "the run must not create (download into) the browser cache");
     assert.ok(!existsSync(lockPath(lockRoot)), "a run without a browser must not take the lock");
     console.log(`ok: missing browser → exit 1, «${r.stderr.trim().slice(0, 70)}…», nothing downloaded, no lock`);
+    // The AUTH_SECRET file is for --base-url only: standalone generates its own.
+    const s = spawnSync("node", ["scripts/run-browser-suites.mjs", "--port", "45989", "--pg-port", "45988", "--auth-secret-file", path.join(tmp, "none")], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: cache, BROWSER_LOCK_ROOT: lockRoot },
+    });
+    assert.equal(s.status, 1);
+    assert.match(s.stderr, /--auth-secret-file goes with --base-url/);
+    console.log("ok: --auth-secret-file in standalone mode → refused (standalone generates its own secret)");
     // Presence control: the same check sees a planted installed browser.
     const planted = headlessShellStatus({ PLAYWRIGHT_BROWSERS_PATH: cache });
     mkdirSync(planted.dir, { recursive: true });

@@ -191,7 +191,13 @@ export async function newSession(l: Locale, w: Width, opts: { serviceWorkers?: "
 }
 
 // ── Accounts (scripts/tests/browser/fixtures/seed.sql) ─────────────────
-/** browser-NN@example.com; each suite uses its own accounts (a save in one never leaks into another). */
+/**
+ * browser-NN@example.com; each suite uses its own accounts (a save in one
+ * never leaks into another). The single source of who owns which account:
+ * `spare` is 01-helpers' plant-only account (no flow signs in with it).
+ * scripts/tests/browser-harness.test.ts fails if a number is owned twice or
+ * is outside the seed (accountProblems).
+ */
 export const ACCOUNTS = {
   helpers: [1],
   "no-accidental-save": [2],
@@ -201,7 +207,28 @@ export const ACCOUNTS = {
   "glow-controls": [13],
   "scan-dialog-a11y": [14, 15],
   "url-field-focus": [16, 17],
+  "session-renewal": [18, 19],
+  spare: [20],
 } as const;
+
+/**
+ * The problems of an account map (empty = fine): a number owned by two
+ * entries, listed twice, or outside the seed's 1..seedCount.
+ */
+export function accountProblems(accounts: Record<string, readonly number[]>, seedCount: number): string[] {
+  const owner = new Map<number, string>();
+  const problems: string[] = [];
+  for (const [name, nums] of Object.entries(accounts)) {
+    for (const n of nums) {
+      if (!Number.isInteger(n) || n < 1 || n > seedCount) problems.push(`${name}: account ${n} is not seeded (1..${seedCount})`);
+      const prev = owner.get(n);
+      if (prev === name) problems.push(`${name} lists account ${n} twice`);
+      else if (prev !== undefined) problems.push(`account ${n} is used by both ${prev} and ${name}`);
+      owner.set(n, name);
+    }
+  }
+  return problems;
+}
 export const accountEmail = (n: number) => `browser-${String(n).padStart(2, "0")}@example.com`;
 const password = () => (JSON.parse(readFileSync(env("BROWSER_ACCOUNTS_FILE"), "utf8")) as { password: string }).password;
 

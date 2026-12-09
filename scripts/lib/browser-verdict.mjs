@@ -16,10 +16,7 @@ export const FLOWS = [
   { name: "glow-controls" },
   { name: "scan-dialog-a11y" },
   { name: "url-field-focus" },
-  {
-    name: "session-renewal",
-    deferred: "needs a server clock jump past the renewal point (most of the 3-min budget): ships in a second PR (VP condition f)",
-  },
+  { name: "session-renewal" },
 ];
 
 /**
