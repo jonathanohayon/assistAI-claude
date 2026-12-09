@@ -15,6 +15,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { capScannedLocations, locationKey } from "@/lib/locations-cap";
 
@@ -441,11 +442,15 @@ export function WebsiteScanWizard({
     url,
   ]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const existingNonEmpty = !isEmptyBusiness(existingBusiness);
 
-  return (
+  // Portal: the settings panel has a transform and backdrop-filter, which
+  // trap a `fixed` overlay inside it (below the header and the save dock).
+  // Every button here is type="button": the wizard is opened from inside the
+  // settings <form>, and a scan action must never submit (save) that form.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       {/* Backdrop */}
       <motion.div
@@ -465,7 +470,8 @@ export function WebsiteScanWizard({
       >
         {/* Header dégradé */}
         <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#4f46e5] via-[#7c3aed] to-[#9333ea] px-6 py-5 text-white">
-          <div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
+          {/* Decorative glow: never takes a click from the controls (the X). */}
+          <div aria-hidden className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-white/70">
@@ -478,6 +484,7 @@ export function WebsiteScanWizard({
               <p className="mt-0.5 text-[13px] text-white/80">{t("subtitle")}</p>
             </div>
             <button
+              type="button"
               onClick={close}
               className="rounded-full p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white"
               aria-label={t("close")}
@@ -561,12 +568,14 @@ export function WebsiteScanWizard({
         {step === "review" && (
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-6 py-3.5">
             <button
+              type="button"
               onClick={() => setStep("input")}
               className="text-[13px] font-semibold text-[#64748b] transition hover:text-[#334155]"
             >
               {t("rescan")}
             </button>
             <button
+              type="button"
               onClick={applyToForm}
               className="rounded-xl bg-gradient-to-br from-[#4f46e5] to-[#7c3aed] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90"
             >
@@ -575,7 +584,8 @@ export function WebsiteScanWizard({
           </div>
         )}
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -625,6 +635,7 @@ function InputStep({
         </div>
       )}
       <button
+        type="button"
         onClick={onStart}
         disabled={!url.trim()}
         className="mt-1 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#4f46e5] to-[#7c3aed] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
@@ -843,6 +854,7 @@ function ReviewStep({
           <div className="flex gap-2">
             {(["replace", "add"] as const).map((m) => (
               <button
+                type="button"
                 key={m}
                 onClick={() => setMergeMode(m)}
                 className={`flex-1 rounded-lg border px-3 py-2 text-[12px] font-semibold transition ${
@@ -1014,6 +1026,7 @@ function ReviewStep({
                 />
                 <span className="text-[10px] text-[#94a3b8]">₪</span>
                 <button
+                  type="button"
                   onClick={() => removeService(s.id)}
                   className="shrink-0 rounded p-1 text-[#cbd5e1] transition hover:bg-[#fef2f2] hover:text-[#ef4444]"
                   aria-label={t("remove")}

@@ -82,6 +82,7 @@ export function UpsellModal({
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={onClose}
                   className="rounded-full p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white"
                   aria-label={t("close")}
@@ -125,6 +126,7 @@ export function UpsellModal({
             {/* Footer */}
             <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-6 py-3.5">
               <button
+                type="button"
                 onClick={onClose}
                 className="text-[13px] font-semibold text-[#64748b] transition hover:text-[#334155]"
               >
