@@ -85,7 +85,8 @@ host**, and the flows' duration (target ≤ 3 min).
   locally in the flows (no crawl, no extraction).
 - **Mock data only (the repo is PUBLIC).** `fixtures/seed.sql`: accounts
   `browser-NN@example.com`, neutral names (`browser-23` has role admin,
-  `ACCOUNTS.admin`); the password is generated at
+  `ACCOUNTS.admin`; `browser-24` is a VOX account, `users.site = 'vox'`,
+  `ACCOUNTS.vox`: accounts are per site); the password is generated at
   seed time, kept in a mode-600 file under `.tmp/` for the run, never
   printed, removed at exit. `scripts/tests/browser-fixtures-guard.test.ts`
   (in `npm test`) refuses anything here that looks like a real phone

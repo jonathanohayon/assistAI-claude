@@ -29,10 +29,14 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 23) as n;
+from generate_series(1, 24) as n;
 
 -- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
 update users set role = 'admin' where email = 'browser-23@example.com';
+
+-- browser-24: the VOX mock account (helpers.ts ACCOUNTS.vox): accounts are
+-- per site (users.site), so the vox sign-in only knows a site = 'vox' account.
+update users set site = 'vox' where email = 'browser-24@example.com';
 
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';

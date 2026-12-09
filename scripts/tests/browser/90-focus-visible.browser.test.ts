@@ -29,6 +29,7 @@
 //   - `focus-visible:focus-ring` on an outline-none button on violet → PASSES;
 //   - outline-none and nothing else → no sign at all.
 import {
+  accountEmail,
   ACCOUNTS,
   assert,
   assertNoServerScans,
@@ -172,6 +173,14 @@ async function presence(page: Page, scratch: Page, l: Locale, account: number): 
   assertNoServerScans([account]);
 }
 
+/** Who the session endpoint names, through the page's own cookies ("" = nobody). */
+async function sessionEmail(page: Page): Promise<string> {
+  const r = await page.context().request.get(`${BASE()}/api/admin/auth/session`);
+  assert.equal(r.status(), 200, "GET /api/admin/auth/session");
+  const body = (await r.json().catch(() => null)) as { user?: { email?: string } } | null;
+  return body?.user?.email ?? "";
+}
+
 /** The page's main content: <main> when it has one, else <body> (a page without <main> is still measured). */
 async function pageReady(page: Page, what: string): Promise<void> {
   await until(`${what}: the document body`, page.locator("body").waitFor());
@@ -191,7 +200,14 @@ void runSuite(async () => {
     const { context, page } = await newSession(l, 1280);
     const scratch = await context.newPage();
     await installSrgb(context, page, scratch);
+    // The signed-in sensor, probe first: the session endpoint names nobody
+    // before the sign-in, then this account; else FAILED-SIGN-IN (never
+    // measured as if signed in).
+    assert.equal(await sessionEmail(page), "", `${l}: presence: before the sign-in, the session endpoint names nobody`);
     await signIn(page, l, accounts[i]);
+    assert.ok(!/\/login(\/|$)/.test(new URL(page.url()).pathname), `${l}: FAILED-SIGN-IN: still on ${page.url()}`);
+    assert.equal(await sessionEmail(page), accountEmail(accounts[i]), `${l}: FAILED-SIGN-IN: the session endpoint does not name ${accountEmail(accounts[i])}`);
+    ok(`${l}: signed in (left /login; the session endpoint names ${accountEmail(accounts[i])}, and named nobody before)`);
     await presence(page, scratch, l, accounts[i]);
 
     const seen = new Set<string>();

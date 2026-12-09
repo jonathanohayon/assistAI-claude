@@ -213,6 +213,9 @@ export const ACCOUNTS = {
   // role "admin" in the seed: the admin pages' focus sweep (focus-style
   // migration); no flow signs in with it yet.
   admin: [23],
+  // site "vox" in the seed (accounts are per site): the vox pages' focus
+  // sweep signs in with it on the vox host; no flow uses it yet.
+  vox: [24],
 } as const;
 
 /**
