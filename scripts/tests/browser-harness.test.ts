@@ -1,0 +1,179 @@
+// Guards the browser test harness (npm run test:browser) WITHOUT a browser:
+//   1. discovery: the browser suites are never part of `npm test`; the
+//      presence controls come first, then the flows in the VP's order;
+//   2. the dependency: playwright-core pinned EXACT, dev only, no install
+//      script, no dependency of its own (npm ci fetches its tarball only);
+//   3. a missing browser: the runner fails with the plain sentence naming the
+//      README step, downloads nothing, takes no lock (presence control: the
+//      same check sees a planted installed browser);
+//   4. the machine-wide lock: a live holder makes a run WAIT (and it takes the
+//      lock once released); a stale one (dead PID) is taken over with a line
+//      saying so; the live holder is never killed; release removes only ours.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { acquireBrowserLock, lockHolder, lockPath, pidAlive, releaseBrowserLock } from "../lib/browser-lock.mjs";
+import { headlessShellStatus } from "../lib/browser-presence.mjs";
+import { FLOWS, flowListProblems, suiteVerdict } from "../lib/browser-verdict.mjs";
+import { discoverBrowserSuites, discoverUnitTests } from "../lib/test-discovery.mjs";
+
+const root = path.resolve(__dirname, "..", "..");
+
+async function main() {
+  // ── 1. Discovery ──────────────────────────────────────────────────────
+  const browser = discoverBrowserSuites();
+  assert.ok(browser.length >= 6, `expected the 2 controls + 4 flows, found ${browser.length}`);
+  const unit = discoverUnitTests();
+  for (const s of browser) assert.ok(!unit.includes(s.file), `npm test would run the browser suite ${s.file}`);
+  const firstFlow = browser.findIndex((s) => !s.control);
+  assert.deepEqual(browser.slice(0, firstFlow).map((s) => s.name), ["request-block", "helpers"]);
+  assert.ok(browser.slice(firstFlow).every((s) => !s.control), "a presence control after a flow");
+  assert.deepEqual(
+    browser.filter((s) => !s.control).map((s) => s.name).slice(0, 4),
+    ["no-accidental-save", "silent-save-block", "scan-x", "save-bar-390"],
+    "the flows must run in the VP's order",
+  );
+  console.log(`ok: ${browser.length} browser suites, none in npm test; controls first, flows in the VP's order`);
+
+  // ── 1b. No silent skip ────────────────────────────────────────────────
+  // Presence: a suite that ran checks passes.
+  assert.deepEqual(suiteVerdict(0, { checks: 3 }), { passed: true, why: "3 checks" });
+  // Planted skips: exit 0 with no check, no report, a "pending" report → each FAILS.
+  assert.equal(suiteVerdict(0, { checks: 0 }).passed, false, "a planted skip (exit 0, 0 checks) must be red");
+  assert.equal(suiteVerdict(0, null).passed, false, "exit 0 without a report must be red");
+  assert.equal(suiteVerdict(0, { pending: "waits for something" } as { checks?: number }).passed, false, "a PENDING report must be red");
+  assert.equal(suiteVerdict(1, { checks: 9 }).passed, false);
+  console.log(`ok: probe: a planted skip → «${suiteVerdict(0, { checks: 0 }).why}»; no report or a PENDING report → red; 3 checks → passed`);
+  // The real flow list: every VP flow has a suite, except the ONE deferral (flow 5), with a reason.
+  assert.deepEqual(flowListProblems(browser), [], flowListProblems(browser).join("; "));
+  const deferred = FLOWS.filter((f) => f.deferred);
+  assert.deepEqual(deferred.map((f) => f.name), ["session-renewal"], "session renewal is the only deferral");
+  assert.ok((deferred[0].deferred ?? "").length > 20, "the deferral states its reason");
+  // Planted: a flow neither run nor deferred, a dropped suite, a deferred flow with a suite → each a problem.
+  const undeferred = FLOWS.map((f) => ({ name: f.name }));
+  assert.match(flowListProblems(browser, undeferred).join(), /session-renewal has no suite and no deferral: a silent skip/);
+  assert.match(flowListProblems(browser.filter((s) => s.name !== "scan-x")).join(), /scan-x has no suite and no deferral/);
+  assert.match(
+    flowListProblems([...browser, { name: "session-renewal", control: false, file: "x" }]).join(),
+    /session-renewal is deferred but has a suite/,
+  );
+  console.log("ok: FLOWS: 4 flows with suites + session-renewal deferred with its reason; a planted undeferred / dropped / double flow → a problem");
+  // No suite source can mark itself pending or exit early on success.
+  for (const s of browser) {
+    const src = readFileSync(path.join(root, s.file), "utf8");
+    assert.ok(!/\bpending\(|process\.exit\(0\)|GATE-\d+/.test(src), `${s.file} has a skip path (pending( / process.exit(0) / a GATE)`);
+  }
+  console.log("ok: no browser suite has a pending( / process.exit(0) / GATE skip path");
+
+  // ── 2. The dependency ─────────────────────────────────────────────────
+  const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+  assert.equal(pkg.scripts["test:browser"], "node scripts/run-browser-suites.mjs");
+  assert.ok(!pkg.dependencies["playwright-core"], "playwright-core is dev only");
+  const pinned = pkg.devDependencies["playwright-core"];
+  assert.match(pinned, /^\d+\.\d+\.\d+$/, `playwright-core must be pinned exact, got ${pinned}`);
+  assert.ok(!pkg.devDependencies["@playwright/test"] && !pkg.devDependencies.playwright, "one package only: playwright-core");
+  const lock = JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8"));
+  const entry = lock.packages["node_modules/playwright-core"];
+  assert.equal(entry.version, pinned);
+  assert.ok(!entry.hasInstallScript, "playwright-core must have no install script");
+  assert.ok(!entry.dependencies, "playwright-core must pull no dependency");
+  console.log(`ok: playwright-core ${pinned} exact, dev only, no install script, no dependency`);
+
+  // ── 3. A missing browser ──────────────────────────────────────────────
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "browser-harness-"));
+  try {
+    const cache = path.join(tmp, "no-such-cache");
+    const lockRoot = path.join(tmp, "locks");
+    mkdirSync(lockRoot);
+    const r = spawnSync("node", ["scripts/run-browser-suites.mjs", "--port", "45989", "--pg-port", "45988"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: cache, BROWSER_LOCK_ROOT: lockRoot },
+    });
+    assert.equal(r.status, 1, `missing browser: exit ${r.status}`);
+    assert.match(r.stderr, /^The browser is not installed: playwright-core \S+ needs its Chromium headless shell/);
+    assert.match(r.stderr, /Nothing was downloaded/);
+    assert.match(r.stderr, /scripts\/tests\/browser\/README\.md/);
+    assert.ok(!existsSync(cache), "the run must not create (download into) the browser cache");
+    assert.ok(!existsSync(lockPath(lockRoot)), "a run without a browser must not take the lock");
+    console.log(`ok: missing browser → exit 1, «${r.stderr.trim().slice(0, 70)}…», nothing downloaded, no lock`);
+    // Presence control: the same check sees a planted installed browser.
+    const planted = headlessShellStatus({ PLAYWRIGHT_BROWSERS_PATH: cache });
+    mkdirSync(planted.dir, { recursive: true });
+    writeFileSync(path.join(planted.dir, "INSTALLATION_COMPLETE"), "");
+    assert.equal(headlessShellStatus({ PLAYWRIGHT_BROWSERS_PATH: cache }).complete, true);
+    console.log(`ok: presence: a planted chromium_headless_shell-${planted.revision} is seen as installed`);
+
+    // ── 4. The lock ──────────────────────────────────────────────────────
+    // a. A live holder (a child we start): the run waits, says who, and
+    //    takes the lock once the holder releases it.
+    const holder = spawn("node", ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    try {
+      const lock = lockPath(lockRoot);
+      mkdirSync(lock);
+      writeFileSync(path.join(lock, "pid"), String(holder.pid));
+      writeFileSync(path.join(lock, "worktree"), "/mock/holder-worktree");
+      const logs: string[] = [];
+      const got = await acquireBrowserLock({
+        root: lockRoot,
+        worktree: "/mock/me",
+        pollMs: 20,
+        timeoutMs: 10_000,
+        log: (s: string) => {
+          logs.push(s);
+          // The holder's run ends: its exit trap removes its lock.
+          if (s.includes("held by")) rmSync(lock, { recursive: true, force: true });
+        },
+      });
+      assert.match(logs[0], new RegExp(`held by PID ${holder.pid} \\(worktree /mock/holder-worktree`));
+      assert.match(logs[1], /taken/);
+      assert.equal(lockHolder(got.lock).pid, String(process.pid));
+      assert.ok(pidAlive(holder.pid!), "the holder must never be killed");
+      console.log(`ok: a live holder → «${logs[0]}», then taken once released; the holder is alive`);
+      got.release();
+      assert.ok(!existsSync(lock));
+
+      // b. Still held: the wait ends on its timeout, naming the holder; nobody killed.
+      mkdirSync(lock);
+      writeFileSync(path.join(lock, "pid"), String(holder.pid));
+      await assert.rejects(
+        acquireBrowserLock({ root: lockRoot, pollMs: 20, timeoutMs: 200, log: () => {} }),
+        new RegExp(`timed out after 0s waiting for the browser lock .* held by PID ${holder.pid}`),
+      );
+      assert.ok(pidAlive(holder.pid!) && existsSync(lock), "the live holder and its lock stay");
+      console.log("ok: a holder that stays → the wait times out naming it; its process and lock untouched");
+      // release() removes only our own lock.
+      releaseBrowserLock(lock, process.pid);
+      assert.ok(existsSync(lock), "release must not remove another run's lock");
+      rmSync(lock, { recursive: true, force: true });
+      console.log("ok: release removes only a lock whose PID file is ours");
+    } finally {
+      holder.kill();
+    }
+
+    // c. A stale lock (the PID of a process that has exited).
+    const dead = spawnSync("node", ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
+    const deadPid = Number(dead.stdout);
+    assert.ok(deadPid > 0 && !pidAlive(deadPid));
+    const lock = lockPath(lockRoot);
+    mkdirSync(lock);
+    writeFileSync(path.join(lock, "pid"), String(deadPid));
+    writeFileSync(path.join(lock, "worktree"), "/mock/crashed-run");
+    const logs: string[] = [];
+    const got = await acquireBrowserLock({ root: lockRoot, worktree: "/mock/me", pollMs: 20, timeoutMs: 5_000, log: (s: string) => logs.push(s) });
+    assert.match(logs[0], new RegExp(`STALE lock taken over: its PID ${deadPid} is dead \\(worktree /mock/crashed-run`));
+    assert.equal(lockHolder(got.lock).pid, String(process.pid));
+    got.release();
+    console.log(`ok: a stale lock → «${logs[0].slice(0, 90)}…», then ours`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

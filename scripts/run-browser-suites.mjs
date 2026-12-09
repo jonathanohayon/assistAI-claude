@@ -1,0 +1,406 @@
+#!/usr/bin/env node
+// `npm run test:browser`: the browser suites (scripts/tests/browser/
+// NN-<name>.browser.test.ts), one Chromium, one suite at a time, in the VP's
+// flow order, against a production build (`next build` + `next start`)
+// backed by a throwaway database with MOCK accounts. NOT part of `npm test`.
+// README: scripts/tests/browser/README.md.
+//
+//   npm run test:browser -- --base-url http://localhost:<port> --database-url postgres://...@127.0.0.1:<pg>/<db>
+//       Against an ALREADY-STARTED app (a full run's / a gate's bundle-check
+//       server): no build, no extra Postgres. The database URL is that app's
+//       throwaway database, where the mock accounts are seeded. Both must be
+//       local (localhost / 127.0.0.1), else the run refuses.
+//   npm run test:browser -- --port <web> --pg-port <pg> [--skip-build]
+//       STANDALONE: its own throwaway Postgres on 127.0.0.1:<pg>, migrate,
+//       `next build` (unless --skip-build reuses this worktree's .next), then
+//       `next start` on <web>. ONE HEAVY JOB: needs slot approval. Both ports
+//       come from the caller's range; the run refuses a busy one. Needs at
+//       least 5 GiB free on the disk.
+//   --only <name>      one flow suite (the presence controls always run first)
+//   --captures <dir>   save captures there (outside the repo, or git-ignored);
+//                      never committed. Default: no captures.
+//   --list             print the suites
+//
+// Rules (VP decision 09/12, §6 of the design note):
+//   - the browser is NEVER downloaded during a run: missing, the run fails
+//     with a plain sentence naming the README's one-time install step;
+//   - one browser run per machine: the lock in scripts/lib/browser-lock.mjs
+//     (a second run waits, a stale lock is taken over, nobody is killed);
+//   - no fixed sleeps, no automatic retry: every wait is on a condition with a
+//     timeout naming what it waited for; a red under load is re-run alone;
+//   - every request to a non-local host is blocked (helpers.ts), and the run
+//     prints the blocked requests by host;
+//   - the processes it started are stopped by their exact PID, its Postgres
+//     is removed, its lock released, on every exit path.
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statfsSync, writeFileSync, openSync } from "node:fs";
+import { createRequire } from "node:module";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { acquireBrowserLock, pidAlive, releaseBrowserLock } from "./lib/browser-lock.mjs";
+import { headlessShellStatus, missingBrowserSentence } from "./lib/browser-presence.mjs";
+import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
+import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+const MIN_FREE_BYTES = 5 * 1024 ** 3;
+const t0 = Date.now();
+const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
+
+// ── Arguments ────────────────────────────────────────────────────────────
+function usage(msg) {
+  if (msg) console.error(msg);
+  console.error(
+    "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>]\n" +
+      "         (--base-url <url> --database-url <url>) | (--port <web> --pg-port <pg> [--skip-build])",
+  );
+  process.exit(1);
+}
+const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", port: 0, pgPort: 0, skipBuild: false, captures: "" };
+{
+  const a = process.argv.slice(2);
+  for (let i = 0; i < a.length; i++) {
+    const v = () => a[++i] ?? usage(`${a[i - 1]} needs a value`);
+    switch (a[i]) {
+      case "--list": opts.list = true; break;
+      case "--only": opts.only = v(); break;
+      case "--base-url": opts.baseUrl = v(); break;
+      case "--database-url": opts.databaseUrl = v(); break;
+      case "--port": opts.port = Number(v()); break;
+      case "--pg-port": opts.pgPort = Number(v()); break;
+      case "--skip-build": opts.skipBuild = true; break;
+      case "--captures": opts.captures = path.resolve(v()); break;
+      default: usage(`unknown argument: ${a[i]}`);
+    }
+  }
+}
+
+const suites = discoverBrowserSuites(ROOT);
+if (opts.list) {
+  for (const s of suites) console.log(`${s.name}${s.control ? " (presence control, always run)" : ""}`);
+  process.exit(0);
+}
+const flows = suites.filter((s) => !s.control);
+// Every VP flow has a suite or an explicit deferral with a reason: else no run.
+{
+  const problems = flowListProblems(suites);
+  if (problems.length) {
+    console.error(`the browser flow list is inconsistent (scripts/lib/browser-verdict.mjs):\n${problems.map((p) => `  ${p}`).join("\n")}`);
+    process.exit(1);
+  }
+}
+if (opts.only && !flows.some((s) => s.name === opts.only)) {
+  console.error(`unknown browser suite: ${opts.only}\nvalid names:\n${flows.map((s) => `  ${s.name}`).join("\n")}`);
+  process.exit(1);
+}
+const standalone = !opts.baseUrl;
+const isLocalHost = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1]";
+if (standalone) {
+  if (opts.databaseUrl) usage("--database-url goes with --base-url (standalone mode makes its own database)");
+  for (const [k, p] of [["--port", opts.port], ["--pg-port", opts.pgPort]]) {
+    if (!Number.isInteger(p) || p < 1024 || p > 65535) usage(`standalone mode needs ${k} <port> from your range`);
+  }
+} else {
+  if (opts.port || opts.pgPort || opts.skipBuild) usage("--port / --pg-port / --skip-build are for standalone mode, not with --base-url");
+  if (!opts.databaseUrl) usage("--base-url needs --database-url (the started app's throwaway database, for the mock accounts)");
+  let u, d;
+  try {
+    u = new URL(opts.baseUrl);
+    d = new URL(opts.databaseUrl);
+  } catch {
+    usage("--base-url / --database-url must be URLs");
+  }
+  if (!isLocalHost(u.hostname)) usage(`refusing: --base-url must be local (localhost / 127.0.0.1), got ${u.hostname}`);
+  if (!isLocalHost(d.hostname)) usage(`refusing: --database-url must be local (127.0.0.1 / localhost), got ${d.hostname}`);
+}
+if (opts.captures && opts.captures.startsWith(ROOT + path.sep)) {
+  const ignored = spawnSync("git", ["check-ignore", "-q", opts.captures], { cwd: ROOT }).status === 0;
+  if (!ignored) usage(`refusing: --captures ${opts.captures} is inside the repo and not git-ignored (captures are never committed)`);
+}
+
+// ── 1. The browser: present, or a plain sentence. Never downloaded. ───────
+const shell = headlessShellStatus();
+if (!shell.complete) {
+  console.error(missingBrowserSentence(shell));
+  process.exit(1);
+}
+console.log(`browser: playwright-core ${shell.version}, Chromium headless shell r${shell.revision} (${shell.dir})`);
+
+// ── Cleanup: every exit path ──────────────────────────────────────────────
+const RUN_DIR = path.join(ROOT, ".tmp", `browser-run-${process.pid}`);
+const state = { lock: null, server: null, pgDir: "", browser: null, browserPid: 0 };
+
+function stopPidGroup(pid, what) {
+  if (!pid || !pidAlive(pid)) return;
+  // The process was spawned detached: its group id is its own PID, so this
+  // signals exactly the group this run created, nothing else.
+  try {
+    process.kill(-pid, "SIGTERM");
+  } catch {
+    try {
+      process.kill(pid, "SIGTERM");
+    } catch {}
+  }
+  console.log(`stopped ${what} (PID ${pid})`);
+}
+function stopPostgres() {
+  if (!state.pgDir) return;
+  if (existsSync(path.join(state.pgDir, "postmaster.pid"))) {
+    spawnSync("pg_ctl", ["-D", state.pgDir, "-m", "fast", "-w", "stop"], { stdio: "ignore" });
+    console.log("stopped the throwaway Postgres");
+  }
+  state.pgDir = "";
+}
+let cleaned = false;
+function cleanupSync() {
+  if (cleaned) return;
+  cleaned = true;
+  if (state.browserPid) stopPidGroup(state.browserPid, "Chromium");
+  if (state.server) stopPidGroup(state.server.pid, "next start");
+  stopPostgres();
+  if (existsSync(RUN_DIR)) {
+    rmSync(RUN_DIR, { recursive: true, force: true });
+    console.log(`removed ${path.relative(ROOT, RUN_DIR)} (database, accounts file)`);
+  }
+  if (state.lock) releaseBrowserLock(state.lock.lock);
+}
+process.on("exit", cleanupSync);
+process.on("SIGINT", () => process.exit(130));
+process.on("SIGTERM", () => process.exit(143));
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+const SUITE_TIMEOUT_MS = 10 * 60_000;
+/** Runs one suite file; a suite past SUITE_TIMEOUT_MS is stopped (its exact PID) and fails, naming itself. */
+function runSuite(s, tsx, options) {
+  return new Promise((resolve) => {
+    const child = spawn(tsx, [s.file], options);
+    const timer = setTimeout(() => {
+      console.error(`timed out after ${secs(SUITE_TIMEOUT_MS)} waiting for the suite ${s.name} to finish; stopping its PID ${child.pid}`);
+      child.kill("SIGTERM");
+    }, SUITE_TIMEOUT_MS);
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      resolve({ status: code ?? 1 });
+    });
+  });
+}
+/** Waits until check() is truthy, re-checking every intervalMs; fails naming `what`. */
+async function until(what, check, { timeoutMs, intervalMs = 500 }) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const r = await check();
+    if (r) return r;
+    if (Date.now() > deadline) throw new Error(`timed out after ${secs(timeoutMs)} waiting for ${what}`);
+    await new Promise((res) => setTimeout(res, intervalMs));
+  }
+}
+function portBusy(port) {
+  return new Promise((resolve) => {
+    const s = net.createConnection({ host: "127.0.0.1", port });
+    s.once("connect", () => (s.destroy(), resolve(true)));
+    s.once("error", () => resolve(false));
+  });
+}
+function run(cmd, args, { env, log, what }) {
+  const fd = openSync(log, "a");
+  const r = spawnSync(cmd, args, { cwd: ROOT, env, stdio: ["ignore", fd, fd] });
+  if (r.status !== 0) {
+    console.error(`${what} failed (exit ${r.status}); last lines of ${path.relative(ROOT, log)}:`);
+    console.error(readFileSync(log, "utf8").split("\n").slice(-30).join("\n"));
+    throw new Error(`${what} failed`);
+  }
+}
+const cleanEnv = (extra) => ({ PATH: process.env.PATH, HOME: process.env.HOME, LANG: "en_US.UTF-8", NEXT_TELEMETRY_DISABLED: "1", ...extra });
+async function serverAnswers(base) {
+  try {
+    const r = await fetch(new URL("/fr/login", base), { redirect: "manual" });
+    return r.status === 200;
+  } catch {
+    return false;
+  }
+}
+
+let failed = 0;
+const verdicts = [];
+const blockedByHost = new Map();
+let flowsMs = 0;
+
+try {
+  // ── 2. The lock: one browser run per machine ───────────────────────────
+  state.lock = await acquireBrowserLock({ worktree: ROOT });
+  mkdirSync(RUN_DIR, { recursive: true });
+  chmodSync(RUN_DIR, 0o700);
+
+  // ── 3. The app ─────────────────────────────────────────────────────────
+  let base = opts.baseUrl.replace(/\/$/, "");
+  let databaseUrl = opts.databaseUrl;
+  if (standalone) {
+    const free = statfsSync(ROOT);
+    const freeBytes = free.bavail * free.bsize;
+    if (freeBytes < MIN_FREE_BYTES) throw new Error(`STOP: ${(freeBytes / 1024 ** 3).toFixed(1)} GiB free on this disk, the standalone run needs 5 GiB; nothing started`);
+    console.log(`disk: ${(freeBytes / 1024 ** 3).toFixed(0)} GiB free (≥ 5 GiB)`);
+    for (const p of [opts.port, opts.pgPort]) if (await portBusy(p)) throw new Error(`port ${p} is busy: pick another from your range`);
+    state.pgDir = path.join(RUN_DIR, "pg");
+    const pglog = path.join(RUN_DIR, "pg.log");
+    run("initdb", ["-D", state.pgDir, "-A", "trust", "-U", "postgres"], { env: cleanEnv(), log: pglog, what: "initdb" });
+    run("pg_ctl", ["-D", state.pgDir, "-o", `-p ${opts.pgPort} -k '' -c listen_addresses=127.0.0.1`, "-l", pglog, "-w", "-t", "60", "start"], {
+      env: cleanEnv(),
+      log: pglog,
+      what: "the throwaway Postgres start",
+    });
+    run("createdb", ["-h", "127.0.0.1", "-p", String(opts.pgPort), "-U", "postgres", "browser"], { env: cleanEnv(), log: pglog, what: "createdb" });
+    databaseUrl = `postgres://postgres@127.0.0.1:${opts.pgPort}/browser`;
+    console.log(`postgres: throwaway on 127.0.0.1:${opts.pgPort} (${path.relative(ROOT, state.pgDir)})`);
+    run("node", ["scripts/migrate.mjs"], { env: cleanEnv({ DATABASE_URL: databaseUrl }), log: path.join(RUN_DIR, "migrate.log"), what: "migrate" });
+    const next = require.resolve("next/dist/bin/next", { paths: [ROOT] });
+    if (opts.skipBuild) {
+      if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) throw new Error("--skip-build: this worktree has no production build (.next/BUILD_ID); run without it");
+      console.log(`build: reused (.next/BUILD_ID ${readFileSync(path.join(ROOT, ".next", "BUILD_ID"), "utf8").trim()})`);
+    } else {
+      const tb = Date.now();
+      console.log("build: next build …");
+      run("node", [next, "build"], { env: cleanEnv(), log: path.join(RUN_DIR, "build.log"), what: "next build" });
+      console.log(`build: ok (${secs(Date.now() - tb)})`);
+    }
+    base = `http://localhost:${opts.port}`;
+    const out = openSync(path.join(RUN_DIR, "server.log"), "a");
+    state.server = spawn("node", [next, "start", "-p", String(opts.port)], {
+      cwd: ROOT,
+      detached: true,
+      stdio: ["ignore", out, out],
+      env: cleanEnv({
+        NODE_ENV: "production",
+        DATABASE_URL: databaseUrl,
+        AUTH_SECRET: randomBytes(32).toString("hex"),
+        AUTH_TRUST_HOST: "true",
+        AUTH_URL: base,
+      }),
+    });
+    console.log(`server: next start on ${base} (PID ${state.server.pid})`);
+    let exited = null;
+    state.server.once("exit", (code) => (exited = code ?? "signal"));
+    await until(`next start (PID ${state.server.pid}) to answer 200 on ${base}/fr/login`, async () => {
+      if (exited !== null) throw new Error(`next start exited (${exited}) before answering; see the server log`);
+      return serverAnswers(base);
+    }, { timeoutMs: 120_000 });
+  } else {
+    await until(`the started app to answer 200 on ${base}/fr/login`, () => serverAnswers(base), { timeoutMs: 30_000 });
+    console.log(`server: already started at ${base} (no build, no extra Postgres)`);
+  }
+
+  // ── 4. The mock accounts: a password generated now, never printed ──────
+  const password = randomBytes(18).toString("base64url");
+  const bcrypt = require("bcryptjs");
+  const hash = bcrypt.hashSync(password, 10);
+  run("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-v", `h=${hash}`, "-f", "scripts/tests/browser/fixtures/seed.sql", databaseUrl], {
+    env: cleanEnv(),
+    log: path.join(RUN_DIR, "seed.log"),
+    what: "the seed",
+  });
+  const accountsFile = path.join(RUN_DIR, "accounts.json");
+  writeFileSync(accountsFile, JSON.stringify({ password }), { mode: 0o600 });
+  console.log("seed: 16 mock accounts browser-NN@example.com (password generated for this run, not printed)");
+
+  // ── 5. One Chromium for the run ─────────────────────────────────────────
+  const { chromium } = await import("playwright-core");
+  // Every non-local host fails to resolve inside the browser (belt and
+  // braces under helpers.ts's request block: preconnects, anything unrouted).
+  const server = await chromium.launchServer({
+    headless: true,
+    host: "127.0.0.1",
+    args: ["--disable-gpu", "--force-color-profile=srgb", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
+  });
+  state.browser = server;
+  state.browserPid = server.process().pid ?? 0;
+
+  // ── 6. The suites: the presence controls first, then the flows in order ─
+  const chosen = suites.filter((s) => s.control || !opts.only || s.name === opts.only);
+  const tsx = path.join(ROOT, "node_modules", ".bin", "tsx");
+  for (const s of chosen) {
+    const report = path.join(RUN_DIR, `${s.name}.report.json`);
+    console.log(`\n› ${s.file}`);
+    const ts = Date.now();
+    // Async, never spawnSync: the browser server lives in THIS process and
+    // must keep answering the suite's connection while the suite runs.
+    const r = await runSuite(s, tsx, {
+      cwd: ROOT,
+      stdio: "inherit",
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        LANG: "en_US.UTF-8",
+        BROWSER_SUITE: s.name,
+        BROWSER_BASE_URL: base,
+        BROWSER_WS_ENDPOINT: server.wsEndpoint(),
+        BROWSER_ACCOUNTS_FILE: accountsFile,
+        BROWSER_REPORT_FILE: report,
+        ...(opts.captures ? { BROWSER_CAPTURES_DIR: opts.captures } : {}),
+      },
+    });
+    const ms = Date.now() - ts;
+    if (!s.control) flowsMs += ms;
+    let rep = null;
+    try {
+      rep = JSON.parse(readFileSync(report, "utf8"));
+    } catch {}
+    for (const [h, n] of Object.entries(rep?.blocked ?? {})) blockedByHost.set(h, (blockedByHost.get(h) ?? 0) + n);
+    const v = suiteVerdict(r.status, rep);
+    if (v.passed) {
+      verdicts.push(`passed   ${s.name} (${secs(ms)}, ${v.why})`);
+    } else {
+      verdicts.push(`FAILED   ${s.name} (${secs(ms)}): ${v.why}`);
+      failed++;
+      // A failed control means every sensor after it is unproven: stop.
+      if (s.control) {
+        console.error(`the presence control ${s.name} failed: the flows are not run (their sensors are unproven)`);
+        break;
+      }
+    }
+  }
+  await server.close();
+  state.browserPid = 0;
+} catch (e) {
+  console.error(`\n${e instanceof Error ? e.message : e}`);
+  const log = path.join(RUN_DIR, "server.log");
+  if (state.server && existsSync(log)) {
+    console.error(`last lines of the server log:\n${readFileSync(log, "utf8").split("\n").slice(-30).join("\n")}`);
+  }
+  failed++;
+}
+
+// Orderly stop: the server we started, by its exact PID (its own process
+// group), waited for; then Postgres. The exit handler is the backstop.
+if (state.browserPid) {
+  stopPidGroup(state.browserPid, "Chromium");
+  state.browserPid = 0;
+}
+if (state.server && pidAlive(state.server.pid)) {
+  const pid = state.server.pid;
+  stopPidGroup(pid, "next start");
+  try {
+    await until(`next start (PID ${pid}) to exit after SIGTERM`, () => !pidAlive(pid), { timeoutMs: 20_000, intervalMs: 200 });
+  } catch (e) {
+    console.error(`${e.message}; sending SIGKILL to PID ${pid}`);
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {}
+  }
+  state.server = null;
+}
+stopPostgres();
+
+console.log("\nBrowser suites:");
+for (const v of verdicts) console.log(`  ${v}`);
+for (const f of FLOWS.filter((x) => x.deferred)) console.log(`  DEFERRED ${f.name}: ${f.deferred}`);
+if (opts.only) console.log(`  (--only ${opts.only}: the other flows were not selected; this is not a full browser run)`);
+const hosts = [...blockedByHost.entries()].sort((a, b) => b[1] - a[1]);
+console.log(
+  `Blocked requests to non-local hosts: ${hosts.reduce((n, [, c]) => n + c, 0)}` +
+    (hosts.length ? ` (${hosts.map(([h, c]) => `${h} ${c}`).join(", ")})` : ""),
+);
+console.log(`Browser suites: ${failed} failed; flows ${secs(flowsMs)}, total ${secs(Date.now() - t0)} (${standalone ? (opts.skipBuild ? "standalone, build reused" : "standalone, with build") : "--base-url"})`);
+process.exit(failed ? 1 : 0);
