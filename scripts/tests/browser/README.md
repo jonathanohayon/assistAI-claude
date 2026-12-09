@@ -86,6 +86,27 @@ host**, and the flows' duration (target ≤ 3 min).
   number or a domain other than example.com / example.org / .test /
   localhost.
 - **Sign-in through the real sign-in page.**
+- **The scan rate limit: handled in the mock data, never in app code.**
+  The scan route (`app/api/dashboard/scan-website/route.ts`) counts 5 scans
+  per account (user id) and 100 for all accounts per rolling hour
+  (`lib/website-scan/scan-limits.ts`) in the shared DB ledger of
+  `lib/rate-limit-db.ts`: one `app_settings` row, key
+  `rate_limit:website_scan`, value `{"<user id>": [epoch ms, ...]}`. Its
+  state is in the run's THROWAWAY database, so the harness handles it there:
+  the seed removes the browser accounts' entries from every `rate_limit:*`
+  ledger, every flow has its own accounts, and every flow starts with
+  `probeScanLimit` (helpers.ts: reads the ledger, asserts each account is
+  under the limit). Its presence control in `01-helpers` plants a full
+  ledger (per account, then global), sees red, clears it, sees green. No
+  test-only branch and no switch that disables the limiter.
+  Today's flows never reach that limiter: `stubScan` answers the scan inside
+  the browser with a **429 on purpose** (the wizard goes back to its input
+  step), so the dialogs in the captures show « too many scans »
+  (`WebsiteScan.errorRateLimited`) from the STUB. The scan flows end with
+  `assertNoServerScans` (the server's ledger holds 0 scans for their
+  accounts). A flow that needs a successful scan needs its own stub.
+  Sign-in is the other limited path the flows use: only FAILED sign-ins
+  count (`lib/auth/sign-in-limit.ts`), and the flows' sign-ins succeed.
 
 ## Suites (in order)
 
