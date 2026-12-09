@@ -46,7 +46,7 @@ import {
 } from "./persona-ui";
 
 const INPUT =
-  "w-full rounded-xl border border-[#e2e8f0] bg-white px-3 text-sm text-[#18181b] focus:border-[#0e7490] focus:outline-none focus:ring-2 focus:ring-[#0e7490]/20";
+  "w-full rounded-xl border border-[#e2e8f0] bg-white px-3 text-sm text-[#18181b] focus:border-[#0e7490] focus-visible:focus-ring";
 
 const LANGUAGE_NAME: Record<(typeof PERSONA_LANGUAGES)[number], string> = {
   fr: "Français",

@@ -132,7 +132,7 @@ export function SignupContent({
               <form action={startGoogleSignup}>
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-center gap-2.5 rounded-full border border-[var(--color-border)] bg-white px-4 py-3 text-sm font-medium text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-muted)] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/15"
+                  className="flex w-full items-center justify-center gap-2.5 rounded-full border border-[var(--color-border)] bg-white px-4 py-3 text-sm font-medium text-[var(--color-foreground)] shadow-xs transition-colors hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-muted)] focus-visible:focus-ring"
                 >
                   <GoogleIcon />
                   {t("continueWithGoogle")}
@@ -178,7 +178,7 @@ export function SignupContent({
 
           <button
             type="submit"
-            className="mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-br from-[#be185d] to-[#db2777] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#ec4899]/30 ring-2 ring-[#22d3ee]/40 transition-transform hover:scale-[1.01] active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-[var(--color-primary)]/25"
+            className="mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-br from-[#be185d] to-[#db2777] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#ec4899]/30 ring-2 ring-[#22d3ee]/40 transition-transform hover:scale-[1.01] active:scale-[0.99] focus-visible:focus-ring"
           >
             {t("submitButton")}
             <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true">

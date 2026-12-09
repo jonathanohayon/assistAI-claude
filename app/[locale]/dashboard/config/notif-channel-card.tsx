@@ -134,7 +134,7 @@ export function NotifChannelCard({
           aria-checked={on}
           aria-label={t("wowToggleAria", { action: on ? t("wowToggleDisable") : t("wowToggleEnable"), label })}
           onClick={() => onToggle(!on)}
-          className="group inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22d3ee] focus-visible:ring-offset-2"
+          className="group inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full focus-visible:focus-ring"
         >
           <span
             aria-hidden
