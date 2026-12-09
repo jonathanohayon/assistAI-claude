@@ -34,7 +34,7 @@ import {
   ACCOUNTS,
   assert,
   BASE,
-  capture,
+  captureForReview,
   dirtyForm,
   locale,
   newSession,
@@ -64,6 +64,62 @@ const PAGES = [
   "billing",
   "settings",
 ];
+
+/**
+ * The VP's FULL-VIEWPORT captures at 390 × 844 (not element crops), each with
+ * a control focused by real Tab presses, the page around it: written only
+ * when the run gives a captures folder (helpers.ts capture: never committed),
+ * named vp390-context-<page>-<locale>. CAPTURES ONLY: a target not reached is
+ * a printed note, never a check, so the suite's verdict does not depend on them.
+ */
+async function vpContextCaptures(tenantAccount: number): Promise<void> {
+  void tenantAccount;
+  const shots: { page: string; l: Locale; path: string; target: string; admin?: boolean }[] = [
+    { page: "signup", l: "fr", path: "/fr/signup", target: 'form button[type="submit"]:not([name])' },
+    { page: "signup", l: "he", path: "/he/signup", target: 'form button[type="submit"]:not([name])' },
+    { page: "signin", l: "he", path: "/he/login", target: 'form button[type="submit"]' },
+    { page: "landing-hero-call", l: "fr", path: "/fr", target: "button.h-28.w-28" },
+    { page: "admin", l: "fr", path: "/admin", target: "main button, main a[href], main input, main select", admin: true },
+  ];
+  for (const s of shots) {
+    const { context, page } = await newSession(s.l, 390);
+    try {
+      if (s.admin) await signIn(page, s.l, ACCOUNTS.admin[0]);
+      await page.goto(`${BASE()}${s.path}`);
+      await pageReady(page, `${s.l} 390 ${s.page} (VP capture)`);
+      // the LAST matching submit on sign-up (the main « create » button, after the Google one)
+      const targets = page.locator(s.target);
+      const n = await targets.count();
+      if (!n) {
+        console.log(`note: VP capture ${s.page} ${s.l}: no « ${s.target} » on the page; not captured`);
+        continue;
+      }
+      const target = s.page === "signup" ? targets.nth(n - 1) : targets.first();
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        window.scrollTo(0, 0);
+      });
+      let reached = false;
+      for (let i = 0; i < 120 && !reached; i++) {
+        await page.keyboard.press("Tab");
+        reached = await target.evaluate((e) => e === document.activeElement);
+      }
+      if (!reached) {
+        console.log(`note: VP capture ${s.page} ${s.l}: « ${s.target} » not reached by Tab in 120 presses; not captured`);
+        continue;
+      }
+      // the focused control in view, with its page around it
+      await target.evaluate((e) => e.scrollIntoView({ block: "center", inline: "nearest" }));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await captureForReview(page, `vp390-context-${s.page}-${s.l}`);
+      console.log(`VP capture: vp390-context-${s.page}-${s.l} (390 × 844, « ${s.target} » focused by Tab)`);
+    } catch (e) {
+      console.log(`note: VP capture ${s.page} ${s.l} failed: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+    } finally {
+      await context.close();
+    }
+  }
+}
 
 /** Signed out, before the tenant pages: the public landing, sign-in, sign-up. */
 const PUBLIC_PAGES = ["", "/login", "/signup"];
@@ -258,7 +314,7 @@ async function dockCheck(l: Locale, account: number): Promise<number> {
   assert.ok(reached, `${l} 390: the persona radio is reached by Tab`);
   const rc = await notCoveredBy(radio, saveDock(page));
   assert.equal(rc.covered, 0, `${l} 390: the persona radio, focused by Tab, sits under the save dock (${rc.covered}/${rc.sampled})`);
-  await capture(page, `vp-390-${l}-persona-radio-focused`);
+  await captureForReview(page, `vp-390-${l}-persona-radio-focused`);
   ok(`${l} 390: the persona radio, focused by Tab, is clear of the dock (0/${rc.sampled} points under it)`);
 
   // The long message (VP condition b): the dock wraps, --save-dock-h follows, still nothing covered.
@@ -276,7 +332,7 @@ async function dockCheck(l: Locale, account: number): Promise<number> {
   ok(`${l} 390: the long message « ${L.DC.saveStoppedSheetEmail.slice(0, 30)}… »: dock ${single.barPx}px → ${long.barPx}px (pill ${single.pill} → ${long.pill}px), --save-dock-h follows; ${r.checked} controls, none under it`);
   // For the VP's eye (only when the run gives a captures folder): the tile WITH the dock showing (its long message).
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await capture(page, `vp-390-${l}-business-tile-save-dock-long-message`);
+  await captureForReview(page, `vp-390-${l}-business-tile-save-dock-long-message`);
   await context.close();
   return single.barPx;
 }
@@ -423,6 +479,7 @@ void runSuite(async () => {
   const problems = signListProblems(failing, KNOWN_FOCUS_SIGNS, baseline);
   // (c) LAST, so its verdict cannot block he 390, the known list or the
   // captures above; it still counts in the suite's verdict (below).
+  await vpContextCaptures(accounts[0]);
   const added = await landingSets("fr", accounts[0]);
   assert.deepEqual(problems, [], `every focus sign below 3:1 is a KNOWN one (focus-visible-known-failures.ts), and the list only shrinks:\n${problems.join("\n")}`);
   ok(`every failing focus sign is known (${[...failing.values()].reduce((a, b) => a + b, 0)} across ${failing.size} keys); the list only shrinks`);

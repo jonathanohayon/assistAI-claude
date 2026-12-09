@@ -486,6 +486,23 @@ export async function capture(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(dir, `${SUITE}-${name}.png`) });
 }
 
+/**
+ * A capture for a human reviewer (the VP's 390 sets): like capture(), only
+ * when the run gives a captures folder (never committed), but it NEVER fails
+ * the suite: any error (the screenshot, the folder) prints ONE line
+ * "capture missing: <name>: <reason>" and returns false. A review capture is
+ * evidence for a person, never part of a verdict.
+ */
+export async function captureForReview(page: Pick<Page, "screenshot">, name: string): Promise<boolean> {
+  try {
+    await capture(page as Page, name);
+    return true;
+  } catch (e) {
+    console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    return false;
+  }
+}
+
 // ── The suite wrapper ───────────────────────────────────────────────────
 // Checks run (ok() calls): a suite that exits 0 with none is a FAILURE in
 // the runner (scripts/lib/browser-verdict.mjs): it can never skip silently.
