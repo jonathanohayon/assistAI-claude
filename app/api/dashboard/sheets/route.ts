@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { parseJsonBody } from "@/lib/api/request-parsing";
 import { openStoredSecret } from "@/lib/crypto/unreadable-secret";
@@ -177,8 +178,9 @@ export async function POST(req: NextRequest) {
       await persist(id);
       return NextResponse.json({ id, name: title });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "create_failed";
-      return NextResponse.json({ error: msg }, { status: 502 });
+      // W2: a fixed code (sheet-picker.tsx shows its own sentence on any
+      // failure); Google's / the DB's text to the log + the admin-only event.
+      return safeErrorResponse({ code: "internal", route: "dashboard/sheets:create", error: e, userId: r.userId, status: 502 });
     }
   }
 

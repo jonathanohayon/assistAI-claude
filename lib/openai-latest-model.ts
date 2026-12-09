@@ -72,12 +72,13 @@ export function latestOpenaiModel(): string {
   return resolve(null);
 }
 
-function reportUnavailable(e: unknown): void {
+function reportUnavailable(e: unknown, served: string): void {
   const now = Date.now();
   if (now - lastAlertAt < THROTTLE_MS) return;
   lastAlertAt = now;
   const cls = errorClass(e);
-  console.warn(`[openai-latest-model] no OpenAI model offered (${cls}); serving ${LEGACY_DEFAULT_OPENAI_MODEL}`);
+  // The value actually served (the caller's today value), not a fixed id.
+  console.warn(`[openai-latest-model] no OpenAI model offered (${cls}); serving ${served}`);
   try {
     void Promise.resolve(
       alertSink({
@@ -100,11 +101,22 @@ function reportUnavailable(e: unknown): void {
  * default for a default value) + one deduplicated admin alert. Never throws.
  */
 export function servedOpenaiModel(stored: string | null | undefined): string {
+  return servedOpenaiModelOr(stored, isDefaultOpenaiModel(stored) ? LEGACY_DEFAULT_OPENAI_MODEL : (stored as string));
+}
+
+/**
+ * servedOpenaiModel with the caller's own "today's value" for the fail-open:
+ * tamara-voice's resolveOpenaiModel, or `today` + the same deduplicated admin
+ * alert if it throws. For a path whose pre-change value is not the legacy
+ * column default (the landing demo: an empty model ran the env default).
+ * Never throws.
+ */
+export function servedOpenaiModelOr(stored: string | null | undefined, today: string): string {
   try {
     return resolve(stored);
   } catch (e) {
-    reportUnavailable(e);
-    return isDefaultOpenaiModel(stored) ? LEGACY_DEFAULT_OPENAI_MODEL : (stored as string);
+    reportUnavailable(e, today);
+    return today;
   }
 }
 

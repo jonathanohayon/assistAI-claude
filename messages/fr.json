@@ -2232,6 +2232,11 @@
     "modelReadOnly": "Modèle utilisé :",
     "voiceApprox": "Voix approchée : la voix choisie ci-dessous est remplacée par la plus proche du même genre sur ce moteur."
   },
+  "AdminVoiceCounts": {
+    "line": "Voix : {a} comptes avec un style non chaleureux · {b} sans voix enregistrée · {c} où la voix enregistrée diffère de la colonne · {d} où le persona enregistré diffère des colonnes",
+    "loading": "Voix : chargement…",
+    "error": "Voix : comptes indisponibles"
+  },
   "AdminVoiceProfile": {
     "title": "Profil vocal",
     "resetAll": "Tout remettre par défaut",

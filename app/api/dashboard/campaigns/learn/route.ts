@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { parseJsonBody } from "@/lib/api/request-parsing";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { resolveTargetUserId } from "@/lib/campaigns/scope";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { outboundCampaignsGate } from "@/lib/campaigns/plan-gate";
@@ -55,9 +56,8 @@ export async function POST(req: NextRequest) {
       );
     return NextResponse.json(result);
   } catch (e) {
-    return NextResponse.json(
-      { error: "scan_error", detail: e instanceof Error ? e.message : "" },
-      { status: 500 },
-    );
+    // W2: the code only (KnowledgeBrick.tsx shows its own error line); the
+    // detail to the log + the admin-only event.
+    return safeErrorResponse({ code: "scan_error", route: "campaigns/learn", error: e, userId: r.userId, status: 500 });
   }
 }

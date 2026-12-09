@@ -217,7 +217,29 @@ console.log(`ok: 2. ${WORKER_NAMES.length} worker names classified`);
   const fresh = intakeEventName(posted, reclassified);
   assert.equal(fresh.event, "worker_brand_new_thing");
   const newRow = { id: "new", level: "info", event: fresh.event, message: "m", metadata: fresh.metadata, userId: U };
-  assert.deepEqual(eventsForViewer([oldRow, newRow], false).map((r) => r.id), ["new"], "after reclassification: the old row stays hidden, the new one shows");
+  assert.deepEqual(eventsForViewer([oldRow, newRow], false, { classes: reclassified }).map((r) => r.id), ["new"], "after reclassification: the old row stays hidden, the new one shows");
+  // W2 allow-list: before that reclassification, the new name is unknown → hidden too.
+  assert.deepEqual(eventsForViewer([oldRow, newRow], false).map((r) => r.id), [], "an unclassified name is never returned to a tenant");
   console.log("ok: 4. intake: unknown worker name → admin-only wrapper; reclassification never exposes old rows");
+}
+// ── 5. W2: the tenant read is an ALLOW-LIST (default-deny) ─────────────
+{
+  const U = "11111111-1111-4111-8111-111111111111";
+  const row = (id: string, event: string) => ({ id, level: "info", event, message: `m ${id}`, metadata: { k: 1 }, userId: U });
+  const tenantNames = Object.keys(EVENT_CLASSES).filter((n) => EVENT_CLASSES[n] === "tenant");
+  const adminNames = Object.keys(EVENT_CLASSES).filter((n) => EVENT_CLASSES[n] === "admin" && n !== "provider_refusal_message_played");
+  assert.ok(tenantNames.length >= 100 && adminNames.length >= 100, `both classes populated (${tenantNames.length} tenant, ${adminNames.length} admin)`);
+  // Probe first: a tenant name planted on the tenant's row IS returned (the sensor sees a presence).
+  for (const n of tenantNames) assert.equal(eventsForViewer([row("t", n)], false).length, 1, `${n}: a tenant name is returned`);
+  // Every admin name, a prefix-family name, and names never seen: never returned; the admin keeps them.
+  const hidden = [...adminNames, "voice_style_brand_new", "brand_new_web_event", "chatctx_snapshot_v2", "", "CALL_STARTED", "call_started ", "__proto__", "constructor", "toString"];
+  for (const n of hidden) {
+    assert.deepEqual(eventsForViewer([row("a", n)], false), [], `${JSON.stringify(n)}: never returned to a tenant`);
+    assert.equal(eventsForViewer([row("a", n)], true).length, 1, `${JSON.stringify(n)}: the admin keeps it`);
+  }
+  // Mixed read: only the tenant names survive, in order.
+  const mixed = [row("1", "book_success"), row("2", "brand_new_web_event"), row("3", "chatctx_snapshot"), row("4", "call_started"), row("5", "safe_error_detail")];
+  assert.deepEqual(eventsForViewer(mixed, false).map((r) => r.id), ["1", "4"]);
+  console.log(`ok: 5. allow-list: ${tenantNames.length} tenant names returned, ${hidden.length} admin / unknown names never`);
 }
 console.log("event-classes: ok");

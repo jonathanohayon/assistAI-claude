@@ -6,6 +6,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { agentConfigs, appointmentReminders, users } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
+import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import {
@@ -142,7 +143,9 @@ export async function GET(req: NextRequest) {
         message: `Rappels J-1 crash pour ${t.id} : ${reason}`,
         level: "error",
         userId: t.id,
-        metadata: { error: reason },
+        // outcome (W2): classified from the status / reason code of the error (the
+        // calendar read of the tenant), never its text.
+        metadata: { error: reason, outcome: classifyGoogleFailure(e, "calendar") },
       });
     }
 
