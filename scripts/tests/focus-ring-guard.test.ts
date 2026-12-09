@@ -36,7 +36,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { signListProblems } from "./browser/focus-measure";
-import { KNOWN_FOCUS_SIGNS } from "./browser/focus-visible-known-failures";
+import { KNOWN_FOCUS_SIGNS, parseSignBaseline, STEP1_BASELINE_90 } from "./browser/focus-visible-known-failures";
 import { KNOWN_FOCUS_FAILURES, type FocusArea, type FocusRule, type KnownFocusFailure } from "./focus-ring-known-failures";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -642,6 +642,26 @@ export function fallbackProblems(css: string): string[] {
   assert.match(signListProblems(new Map(), known, base).join(), /fixed, so shrink the list/, "probe (90): fixed but listed → red");
   assert.deepEqual(signListProblems(new Map(), [], base), [], "probe (90): a fixed entry removed → green");
   assert.ok(KNOWN_FOCUS_SIGNS.every((e) => e.key && e.count > 0 && e.area), "90's known list: every entry has a key, a count and an area");
+  // The frozen step-1 baseline (run 10): the real list sits within it, and an
+  // addition above it without a reason is red (the measured failures as the tree).
+  const frozen = parseSignBaseline(STEP1_BASELINE_90);
+  assert.deepEqual([...frozen.entries()], [["public: button[type=button].cursor-pointer.flex.gap-4.items-start.justify-between.w-full", 8]], "90's baseline: frozen from run 10 (the 8 FAQ accordion signs)");
+  const measured = new Map(KNOWN_FOCUS_SIGNS.map((e) => [e.key, e.count] as [string, number]));
+  const realList = KNOWN_FOCUS_SIGNS.map(({ key, count }) => ({ key, count }));
+  assert.deepEqual(signListProblems(measured, realList, frozen), [], "90's list within its frozen baseline → green (no reason needed)");
+  const planted = { key: "button.planted", count: 1 };
+  assert.match(
+    signListProblems(new Map([...measured, ["button.planted", 1]]), [...realList, planted], frozen).join(),
+    /button\.planted: 1 listed, 0 at step 1: the list only SHRINKS; an addition needs a reason/,
+    "probe (90): an addition above the frozen baseline without a reason → red",
+  );
+  const raised = realList.map((e) => ({ ...e, count: e.count + 1 }));
+  assert.match(
+    signListProblems(new Map([...measured].map(([k, n]) => [k, n + 1])), raised, frozen).join(),
+    /8 at step 1: the list only SHRINKS/,
+    "probe (90): the FAQ count raised above the frozen 8 without a reason → red",
+  );
+  console.log("ok: 90's baseline frozen from run 10 (8 FAQ signs); the real list within it; an addition / a raised count without a reason → red");
   console.log("ok: probes (90-focus-visible's list): a new failure / a reasonless addition / fixed-but-listed → red; removed when fixed → green");
 }
 

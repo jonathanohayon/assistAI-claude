@@ -49,7 +49,7 @@ import {
   until,
   type Locale,
 } from "./helpers";
-import { KNOWN_FOCUS_SIGNS } from "./focus-visible-known-failures";
+import { KNOWN_FOCUS_SIGNS, parseSignBaseline, STEP1_BASELINE_90 } from "./focus-visible-known-failures";
 import { fmtSign, installSrgb, signListProblems, tabWalk } from "./focus-measure";
 import { pageReady, presence, sessionEmail } from "./focus-probes";
 import type { Page } from "playwright-core";
@@ -70,14 +70,8 @@ const PUBLIC_PAGES = ["", "/login", "/signup"];
 
 // The list at step 1, FROZEN ("<key> = <count>" per line). Never add a line;
 // lower or remove one when fixed (optional: the list itself must shrink anyway).
-const STEP1_BASELINE = `
-`;
-const baseline = new Map(
-  STEP1_BASELINE.split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => [l.slice(0, l.lastIndexOf(" = ")), Number(l.slice(l.lastIndexOf(" = ") + 3))] as [string, number]),
-);
+// (in focus-visible-known-failures.ts: STEP1_BASELINE_90, frozen from run 10)
+const baseline = parseSignBaseline(STEP1_BASELINE_90);
 
 /** Walks `paths` (Tab through each), counting the failing signs per key (prefixed) into perKey. */
 async function walkPages(page: Page, scratch: Page, l: Locale, paths: string[], prefix: string, perKey: Map<string, number>, lines: string[], notes: string[]) {
