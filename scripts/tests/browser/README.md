@@ -94,12 +94,18 @@ host**, and the flows' duration (target ≤ 3 min).
 | `00-request-block` | presence control of the request block (always run) |
 | `01-helpers` | presence control of every helper's sensor (always run) |
 | `10-no-accidental-save` | a pending edit + « Scanner mon site » / the X → 0 PUT, still unsaved (fr × 1280) |
-| `20-silent-save-block` | invalid Learn address + an edit → saved; invalid sheet e-mail → the dock says why + focus (PENDING until #623) |
+| `20-silent-save-block` | invalid Learn address + an edit → saved; invalid sheet e-mail → the dock says why + focus |
 | `30-scan-x` | the X on top at its centre, a real click closes (fr/en/he × 1280/390) |
 | `40-save-bar-390` | « Scanner mon site » + its note not covered by the dock; the dock's Save clickable (fr/en/he × 390) |
 
 Session renewal (flow 5) needs a server clock jump past the renewal point:
-it ships in a second PR.
+it ships in a second PR. It is the ONLY deferral, listed with its reason in
+`scripts/lib/browser-verdict.mjs` (`FLOWS`) and printed as DEFERRED in every
+run.
+
+**No silent skip.** A suite passes only if it exits 0 AND ran at least one
+check (`ok()`); exit 0 with no check, or no report, is a FAILURE. A VP flow
+with no suite and no deferral stops the run before it starts.
 
 A new suite: `NN-<name>.browser.test.ts` (NN sets the order; `0x` = a
 presence control, always run), body inside `runSuite(...)`, its own

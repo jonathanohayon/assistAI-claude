@@ -7,12 +7,7 @@
 //        (saveStoppedSheetEmail), the field is marked and has the focus.
 //        fr × 1280. Then the fixed address saves (presence of the PUT sensor).
 // Presence control of the `invalid` sensor: a planted required field fires it.
-//
-// PENDING until #623 is on this tree: the suite reads #623's dock message
-// (DashboardConfig.saveStoppedSheetEmail); without it the suite reports
-// PENDING (never "passed") and runs nothing. When this PR is rebased on a
-// main that has #623, the PR deletes the gate below (marked GATE-623), so a
-// later loss of the message is a red, not a silent PENDING.
+
 import {
   ACCOUNTS,
   armFormEvents,
@@ -25,7 +20,6 @@ import {
   newSession,
   ok,
   openBusinessTile,
-  pending,
   runSuite,
   saveButton,
   saveDock,
@@ -40,12 +34,6 @@ const SAVES = /\/api\/dashboard\/(config|company-sheet)(\?|$)/;
 const savedAtPrefix = (s: string) => s.split("{time}")[0].trim();
 
 void runSuite(async () => {
-  // GATE-623: delete once #623 is on main.
-  if (!("saveStoppedSheetEmail" in locale("fr").DC)) {
-    pending("waits for #623 (fe/form-novalidate-save): DashboardConfig.saveStoppedSheetEmail is not on this tree");
-    return;
-  }
-
   // (i) invalid Learn address + a real edit → saved.
   const cases: [Locale, Width, number][] = [
     ["fr", 1280, ACCOUNTS["silent-save-block"][0]],

@@ -17,6 +17,7 @@ import path from "node:path";
 
 import { acquireBrowserLock, lockHolder, lockPath, pidAlive, releaseBrowserLock } from "../lib/browser-lock.mjs";
 import { headlessShellStatus } from "../lib/browser-presence.mjs";
+import { FLOWS, flowListProblems, suiteVerdict } from "../lib/browser-verdict.mjs";
 import { discoverBrowserSuites, discoverUnitTests } from "../lib/test-discovery.mjs";
 
 const root = path.resolve(__dirname, "..", "..");
@@ -36,6 +37,36 @@ async function main() {
     "the flows must run in the VP's order",
   );
   console.log(`ok: ${browser.length} browser suites, none in npm test; controls first, flows in the VP's order`);
+
+  // ── 1b. No silent skip ────────────────────────────────────────────────
+  // Presence: a suite that ran checks passes.
+  assert.deepEqual(suiteVerdict(0, { checks: 3 }), { passed: true, why: "3 checks" });
+  // Planted skips: exit 0 with no check, no report, a "pending" report → each FAILS.
+  assert.equal(suiteVerdict(0, { checks: 0 }).passed, false, "a planted skip (exit 0, 0 checks) must be red");
+  assert.equal(suiteVerdict(0, null).passed, false, "exit 0 without a report must be red");
+  assert.equal(suiteVerdict(0, { pending: "waits for something" } as { checks?: number }).passed, false, "a PENDING report must be red");
+  assert.equal(suiteVerdict(1, { checks: 9 }).passed, false);
+  console.log(`ok: probe: a planted skip → «${suiteVerdict(0, { checks: 0 }).why}»; no report or a PENDING report → red; 3 checks → passed`);
+  // The real flow list: every VP flow has a suite, except the ONE deferral (flow 5), with a reason.
+  assert.deepEqual(flowListProblems(browser), [], flowListProblems(browser).join("; "));
+  const deferred = FLOWS.filter((f) => f.deferred);
+  assert.deepEqual(deferred.map((f) => f.name), ["session-renewal"], "session renewal is the only deferral");
+  assert.ok((deferred[0].deferred ?? "").length > 20, "the deferral states its reason");
+  // Planted: a flow neither run nor deferred, a dropped suite, a deferred flow with a suite → each a problem.
+  const undeferred = FLOWS.map((f) => ({ name: f.name }));
+  assert.match(flowListProblems(browser, undeferred).join(), /session-renewal has no suite and no deferral: a silent skip/);
+  assert.match(flowListProblems(browser.filter((s) => s.name !== "scan-x")).join(), /scan-x has no suite and no deferral/);
+  assert.match(
+    flowListProblems([...browser, { name: "session-renewal", control: false, file: "x" }]).join(),
+    /session-renewal is deferred but has a suite/,
+  );
+  console.log("ok: FLOWS: 4 flows with suites + session-renewal deferred with its reason; a planted undeferred / dropped / double flow → a problem");
+  // No suite source can mark itself pending or exit early on success.
+  for (const s of browser) {
+    const src = readFileSync(path.join(root, s.file), "utf8");
+    assert.ok(!/\bpending\(|process\.exit\(0\)|GATE-\d+/.test(src), `${s.file} has a skip path (pending( / process.exit(0) / a GATE)`);
+  }
+  console.log("ok: no browser suite has a pending( / process.exit(0) / GATE skip path");
 
   // ── 2. The dependency ─────────────────────────────────────────────────
   const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));

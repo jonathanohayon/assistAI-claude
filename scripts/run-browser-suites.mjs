@@ -42,6 +42,7 @@ import { fileURLToPath } from "node:url";
 
 import { acquireBrowserLock, pidAlive, releaseBrowserLock } from "./lib/browser-lock.mjs";
 import { headlessShellStatus, missingBrowserSentence } from "./lib/browser-presence.mjs";
+import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -84,6 +85,14 @@ if (opts.list) {
   process.exit(0);
 }
 const flows = suites.filter((s) => !s.control);
+// Every VP flow has a suite or an explicit deferral with a reason: else no run.
+{
+  const problems = flowListProblems(suites);
+  if (problems.length) {
+    console.error(`the browser flow list is inconsistent (scripts/lib/browser-verdict.mjs):\n${problems.map((p) => `  ${p}`).join("\n")}`);
+    process.exit(1);
+  }
+}
 if (opts.only && !flows.some((s) => s.name === opts.only)) {
   console.error(`unknown browser suite: ${opts.only}\nvalid names:\n${flows.map((s) => `  ${s.name}`).join("\n")}`);
   process.exit(1);
@@ -334,17 +343,16 @@ try {
     });
     const ms = Date.now() - ts;
     if (!s.control) flowsMs += ms;
-    let rep = { pending: "", blocked: {} };
+    let rep = null;
     try {
-      rep = { ...rep, ...JSON.parse(readFileSync(report, "utf8")) };
+      rep = JSON.parse(readFileSync(report, "utf8"));
     } catch {}
-    for (const [h, n] of Object.entries(rep.blocked ?? {})) blockedByHost.set(h, (blockedByHost.get(h) ?? 0) + n);
-    if (r.status === 0 && rep.pending) {
-      verdicts.push(`PENDING  ${s.name} (${secs(ms)}): ${rep.pending}`);
-    } else if (r.status === 0) {
-      verdicts.push(`passed   ${s.name} (${secs(ms)})`);
+    for (const [h, n] of Object.entries(rep?.blocked ?? {})) blockedByHost.set(h, (blockedByHost.get(h) ?? 0) + n);
+    const v = suiteVerdict(r.status, rep);
+    if (v.passed) {
+      verdicts.push(`passed   ${s.name} (${secs(ms)}, ${v.why})`);
     } else {
-      verdicts.push(`FAILED   ${s.name} (${secs(ms)})`);
+      verdicts.push(`FAILED   ${s.name} (${secs(ms)}): ${v.why}`);
       failed++;
       // A failed control means every sensor after it is unproven: stop.
       if (s.control) {
@@ -387,6 +395,8 @@ stopPostgres();
 
 console.log("\nBrowser suites:");
 for (const v of verdicts) console.log(`  ${v}`);
+for (const f of FLOWS.filter((x) => x.deferred)) console.log(`  DEFERRED ${f.name}: ${f.deferred}`);
+if (opts.only) console.log(`  (--only ${opts.only}: the other flows were not selected; this is not a full browser run)`);
 const hosts = [...blockedByHost.entries()].sort((a, b) => b[1] - a[1]);
 console.log(
   `Blocked requests to non-local hosts: ${hosts.reduce((n, [, c]) => n + c, 0)}` +

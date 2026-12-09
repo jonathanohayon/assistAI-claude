@@ -345,17 +345,22 @@ export async function capture(page: Page, name: string): Promise<void> {
 }
 
 // ── The suite wrapper ───────────────────────────────────────────────────
-let pendingReason = "";
+// Checks run (ok() calls): a suite that exits 0 with none is a FAILURE in
+// the runner (scripts/lib/browser-verdict.mjs): it can never skip silently.
+let checks = 0;
 function writeReport() {
   const file = process.env.BROWSER_REPORT_FILE;
   if (!file) return;
   const byHost: Record<string, number> = {};
   for (const b of blocked) byHost[b.host] = (byHost[b.host] ?? 0) + 1;
-  writeFileSync(file, JSON.stringify({ blocked: byHost, pending: pendingReason }));
+  writeFileSync(file, JSON.stringify({ blocked: byHost, checks }));
 }
 
 /** Logs one passed check, like the unit suites. */
-export const ok = (line: string) => console.log(`ok: ${line}`);
+export const ok = (line: string) => {
+  checks++;
+  console.log(`ok: ${line}`);
+};
 
 /**
  * Runs a suite: prints its time and its blocked requests by host, writes its
@@ -373,15 +378,6 @@ export async function runSuite(body: () => Promise<void>): Promise<void> {
   console.log(`${SUITE}: ${((Date.now() - t) / 1000).toFixed(1)}s; blocked requests: ${blocked.length}${hosts.length ? ` (${hosts.map(([h, n]) => `${h} ${n}`).join(", ")})` : ""}`);
   writeReport();
   await browser?.close().catch(() => {});
-}
-
-/**
- * Marks the suite PENDING (not a pass): it waits for a change that is not on
- * this tree yet. The runner lists it as PENDING, never as passed.
- */
-export function pending(reason: string): void {
-  pendingReason = reason;
-  console.log(`PENDING: ${reason}`);
 }
 
 export { assert };
