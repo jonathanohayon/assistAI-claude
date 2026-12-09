@@ -14,6 +14,7 @@ import {
   demoSessionVoice,
 } from "@/lib/demo-session";
 import { clamp } from "@/lib/numbers";
+import { isDefaultOpenaiModel, servedOpenaiModelOr } from "@/lib/openai-latest-model";
 import { clientIp } from "@/lib/rate-limit";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 import {
@@ -118,7 +119,18 @@ export async function POST(req: NextRequest) {
   const requestedModel = isDemo
     ? (demo?.model ?? "").trim()
     : (body.model ?? "").trim();
-  const model = requestedModel || DEFAULT_REALTIME_MODEL;
+  const todayModel = requestedModel || DEFAULT_REALTIME_MODEL;
+  // The demo follows the call rule (lib/openai-latest-model.ts, tamara-voice's
+  // isDefaultOpenaiModel): a demo account model that means "OpenAI's default"
+  // (null, blank, the legacy column default, or no demo account at all) runs
+  // the supplier's latest offered model; any other stored id is kept exactly
+  // as before. If the catalogue offers no OpenAI model: today's value + one
+  // admin alert, never a failed session.
+  const demoStored = demo?.model ?? null;
+  const model =
+    isDemo && isDefaultOpenaiModel(demoStored)
+      ? servedOpenaiModelOr(demoStored, todayModel)
+      : todayModel;
 
   // Voices : on garde la validation locale parce qu'OpenAI n'expose pas la
   // liste par modèle. La liste PROVIDERS est centralisée dans lib/realtime.ts

@@ -12,13 +12,14 @@ import {
   getGreetingAudio,
   putGreetingAudio,
 } from "@/lib/greeting-audio-storage";
-import { renderOpenerAudio } from "@/lib/greeting-render";
+import { openerDeps, openerPlayable } from "@/lib/opener-engine";
 import { buildOpenerText, openerHash } from "@/lib/opener";
 
 export async function warmGreetingAudioForUser(userId: string): Promise<void> {
   try {
     const [cfg] = await db
       .select({
+        config: agentConfigs,
         greeting: agentConfigs.greetingInstructions,
         voice: agentConfigs.voice,
         language: agentConfigs.primaryLanguage,
@@ -27,6 +28,7 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
         aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
         aiDisclosureText: agentConfigs.aiDisclosureText,
         businessName: users.displayName,
+        role: users.role,
       })
       .from(agentConfigs)
       .innerJoin(users, eq(users.id, agentConfigs.userId))
@@ -58,7 +60,12 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
     };
     if (await getGreetingAudio(key)) return; // déjà en cache
 
-    const r = await renderOpenerAudio({
+    // The opener is OpenAI audio, played only on OpenAI-served calls: an
+    // account whose receptionist calls run on Gemini / Grok (its primary
+    // language included) never pays a render that would never be played.
+    if (!(await openerPlayable({ config: cfg.config, accountIsAdmin: cfg.role === "admin", phone: null }))) return;
+
+    const r = await openerDeps.render({
       text,
       voice: cfg.voice,
       model: cfg.model,

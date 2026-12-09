@@ -31,6 +31,7 @@ import {
   openaiServedVoice,
   servedModelOn,
   servedOpenaiModel,
+  servedOpenaiModelOr,
   setOpenaiCatalogueForTests,
 } from "../../lib/openai-latest-model";
 import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
@@ -152,6 +153,59 @@ async function main() {
     } finally {
       env.NODE_ENV = prev;
     }
+  }
+  {
+    // servedOpenaiModelOr (the landing demo): the caller's own today's value on a throw, the same one alert.
+    const ok = setOpenaiCatalogueForTests({ resolve: mockLatestResolver(MOCK), alert: async () => undefined });
+    try {
+      assert.equal(servedOpenaiModelOr(null, "mock-today"), MOCK, "a default → the latest");
+      assert.equal(servedOpenaiModelOr(CLIENT_DEFAULT_MODEL, "mock-today"), MOCK);
+      assert.equal(servedOpenaiModelOr("gpt-realtime-mini", "mock-today"), "gpt-realtime-mini", "an explicit id kept");
+    } finally {
+      ok();
+    }
+    const s = sink();
+    const restore = setOpenaiCatalogueForTests({ resolve: () => { throw new Error("mock catalogue failure"); }, alert: s.alert });
+    try {
+      for (let i = 0; i < 3; i++) assert.equal(servedOpenaiModelOr("", "mock-today"), "mock-today", "today's value of the caller");
+      assert.equal(servedOpenaiModel(""), CLIENT_DEFAULT_MODEL, "servedOpenaiModel keeps the column default as today's value");
+      assert.equal(s.calls.length, 1, "ONE alert");
+      assert.equal(s.calls[0].key, OPENAI_LATEST_MODEL_ALERT_KEY);
+    } finally {
+      restore();
+    }
+    // The landing demo (app/api/session): the STORED value goes through the
+    // resolver, never the env fallback. With the REAL catalogue: no demo
+    // account (null) / blank → the latest (read from the catalogue); the
+    // un-versioned "gpt-realtime" is NOT a default marker, so it is an
+    // explicit id and stays as is; the fallback only comes back on a throw.
+    const realLatest = offeredModels("openai")[0];
+    for (const stored of [null, undefined, "", "   "]) {
+      assert.equal(servedOpenaiModelOr(stored, "gpt-realtime"), realLatest, `${JSON.stringify(stored)} → the latest, not the fallback`);
+    }
+    assert.equal(tvIsDefault("gpt-realtime"), false, "gpt-realtime is not a default marker");
+    assert.equal(servedOpenaiModelOr("gpt-realtime", "mock-today"), "gpt-realtime", "an explicit gpt-realtime stays as is");
+    assert.equal(tvResolve("gpt-realtime"), "gpt-realtime");
+    // The console line names the value ACTUALLY served (the caller's today), not a fixed id.
+    const logged: string[] = [];
+    const warn = console.warn;
+    console.warn = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+    const s2 = sink();
+    const restore2 = setOpenaiCatalogueForTests({ resolve: () => { throw new Error("mock catalogue failure"); }, alert: s2.alert });
+    try {
+      assert.equal(servedOpenaiModelOr("", "gpt-realtime"), "gpt-realtime");
+    } finally {
+      restore2();
+      console.warn = warn;
+    }
+    assert.equal(logged.length, 1, "one console line");
+    assert.match(logged[0], /serving gpt-realtime$/, `the served id is logged: ${logged[0]}`);
+    assert.equal(s2.calls.length, 1);
+    assert.equal(
+      s2.calls[0].body,
+      `The voice catalogue offers no usable OpenAI model (Error). Calls on the OpenAI default keep running on ${CLIENT_DEFAULT_MODEL} until this is fixed.`,
+      "the alert text is unchanged",
+    );
   }
   console.log("ok: 2. fail-open: today's model + one alert, never a throw");
 
