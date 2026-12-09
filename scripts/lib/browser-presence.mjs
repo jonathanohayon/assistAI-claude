@@ -8,7 +8,10 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 
-/** The browsers cache: PLAYWRIGHT_BROWSERS_PATH, else the OS default playwright uses. */
+/**
+ * The browsers cache: PLAYWRIGHT_BROWSERS_PATH, else the OS default playwright uses.
+ * @param {Record<string, string | undefined>} [env]
+ */
 export function browsersCacheDir(env = process.env) {
   const set = env.PLAYWRIGHT_BROWSERS_PATH;
   if (set && set !== "0") return path.resolve(set);
@@ -17,7 +20,10 @@ export function browsersCacheDir(env = process.env) {
   return path.join(env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "ms-playwright");
 }
 
-/** { version, revision, dir, complete } for the headless shell of the installed playwright-core. */
+/**
+ * { version, revision, dir, complete } for the headless shell of the installed playwright-core.
+ * @param {Record<string, string | undefined>} [env]
+ */
 export function headlessShellStatus(env = process.env) {
   const pkgDir = path.dirname(require.resolve("playwright-core/package.json"));
   const version = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8")).version;

@@ -21,7 +21,7 @@ import {
   waitUntil,
 } from "./helpers";
 
-await runSuite(async () => {
+void runSuite(async () => {
   const L = locale("fr");
   const { context, page } = await newSession("fr", 1280);
 

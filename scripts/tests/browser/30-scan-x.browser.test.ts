@@ -28,7 +28,7 @@ import {
 const LOCALES: Locale[] = ["fr", "en", "he"];
 const WIDTHS: Width[] = [1280, 390];
 
-await runSuite(async () => {
+void runSuite(async () => {
   for (const [i, l] of LOCALES.entries()) {
     const L = locale(l);
     const { context, page } = await newSession(l, 1280);

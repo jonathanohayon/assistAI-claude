@@ -39,7 +39,7 @@ import {
 const SAVES = /\/api\/dashboard\/(config|company-sheet)(\?|$)/;
 const savedAtPrefix = (s: string) => s.split("{time}")[0].trim();
 
-await runSuite(async () => {
+void runSuite(async () => {
   // GATE-623: delete once #623 is on main.
   if (!("saveStoppedSheetEmail" in locale("fr").DC)) {
     pending("waits for #623 (fe/form-novalidate-save): DashboardConfig.saveStoppedSheetEmail is not on this tree");

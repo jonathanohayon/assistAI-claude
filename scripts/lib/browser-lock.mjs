@@ -101,6 +101,7 @@ function reclaim(lock) {
 
 /**
  * Takes the lock, waiting while a live run holds it.
+ * @param {{ root?: string, worktree?: string, pid?: number, log?: (s: string) => void, timeoutMs?: number, pollMs?: number }} [options]
  * @returns {Promise<{ lock: string, release: () => void }>}
  */
 export async function acquireBrowserLock({

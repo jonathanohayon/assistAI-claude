@@ -19,29 +19,35 @@ const PROBES = {
 const SW_PATH = "/__browser_sw_probe.js";
 const SW_SCOPE = "/__browser_sw_probe/";
 
-await runSuite(async () => {
+void runSuite(async () => {
   // ── 1. HTTP + WebSocket + beacon ────────────────────────────────────
   {
     const { context, page } = await newSession("fr", 1280);
     await page.goto(`${BASE()}/fr/login`);
     const before = blocked.length;
     const outcome = await page.evaluate(async (p) => {
-      const fetched = await fetch(`https://${p.fetch}/x`).then(
-        () => "answered",
-        () => "failed",
+      // Every in-page wait is bounded: a probe that never settles reads "timeout: <what>".
+      const within = <T,>(what: string, q: Promise<T>) =>
+        Promise.race([q, new Promise<string>((r) => setTimeout(() => r(`timeout: ${what}`), 5000))]);
+      const fetched = await within(
+        "the planted fetch",
+        fetch(`https://${p.fetch}/x`).then(
+          () => "answered",
+          () => "failed",
+        ),
       );
-      const ws = await new Promise<string>((resolve) => {
+      const ws = await within("the planted WebSocket", new Promise<string>((resolve) => {
         const s = new WebSocket(`wss://${p.websocket}/socket`);
         s.onopen = () => resolve("open");
         s.onclose = (e) => resolve(`closed ${e.code}`);
-      });
+      }));
       const beaconQueued = navigator.sendBeacon(`https://${p.beacon}/b`, "probe");
-      const img = await new Promise<string>((resolve) => {
+      const img = await within("the planted image", new Promise<string>((resolve) => {
         const i = new Image();
         i.onload = () => resolve("loaded");
         i.onerror = () => resolve("error");
         i.src = `https://${p.image}/i.png`;
-      });
+      }));
       return { fetched, ws, beaconQueued, img };
     }, PROBES);
     // The beacon is fire-and-forget: wait until the block has seen it.
@@ -74,13 +80,14 @@ await runSuite(async () => {
     const result = await page.evaluate(
       async ({ path, scope }) => {
         if (!("serviceWorker" in navigator)) return "no serviceWorker API";
-        try {
-          const reg = await navigator.serviceWorker.register(path, { scope });
-          const w = reg.installing ?? reg.waiting ?? reg.active;
-          return w ? "registered" : "registered without a worker";
-        } catch (e) {
-          return `refused: ${String(e).slice(0, 80)}`;
-        }
+        // Bounded: a registration that never settles reads "timeout".
+        const timeout = new Promise<string>((r) => setTimeout(() => r("timeout: the registration never settled"), 5000));
+        const attempt = navigator.serviceWorker.register(path, { scope }).then(
+          // With "block", Playwright answers the call without registering anything.
+          (reg) => (!reg ? "no registration (blocked)" : (reg.installing ?? reg.waiting ?? reg.active) ? "registered" : "registered without a worker"),
+          (e) => `refused: ${String(e).slice(0, 80)}`,
+        );
+        return Promise.race([attempt, timeout]);
       },
       { path: SW_PATH, scope: SW_SCOPE },
     );

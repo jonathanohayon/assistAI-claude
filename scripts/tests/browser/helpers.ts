@@ -178,7 +178,11 @@ export async function newSession(l: Locale, w: Width, opts: { serviceWorkers?: "
   context.setDefaultTimeout(DEFAULT_TIMEOUT_MS);
   await installRequestBlock(context);
   await context.addCookies([{ name: "NEXT_LOCALE", value: l, url: BASE() }]);
+  // tsx (esbuild keepNames) wraps named functions in __name(...): a function
+  // passed to page.evaluate would throw "__name is not defined" in the page.
+  await context.addInitScript("globalThis.__name ??= (f) => f;");
   const page = await context.newPage();
+  await page.evaluate("globalThis.__name ??= (f) => f;");
   return { context, page };
 }
 

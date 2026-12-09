@@ -32,7 +32,7 @@ import {
 
 const SAVES = /\/api\/dashboard\/(config|company-sheet)(\?|$)/;
 
-await runSuite(async () => {
+void runSuite(async () => {
   const L = locale("fr");
   const { context, page } = await newSession("fr", 1280);
   await signIn(page, "fr", ACCOUNTS["no-accidental-save"][0]);

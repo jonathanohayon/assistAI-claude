@@ -66,7 +66,8 @@ assert.ok(unit.length >= UNIT_TEST_FLOOR, `unit runner found ${unit.length} file
 const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = path.join(dir, e.name);
-    return e.isDirectory() ? walk(p) : e.name.endsWith(".test.ts") ? [path.relative(root, p).split(path.sep).join("/")] : [];
+    // Browser suites (*.browser.test.ts) run under npm run test:browser only.
+    return e.isDirectory() ? walk(p) : e.name.endsWith(".test.ts") && !e.name.endsWith(".browser.test.ts") ? [path.relative(root, p).split(path.sep).join("/")] : [];
   });
 assert.deepEqual(unit, walk(path.join(root, "scripts/tests")).sort());
 assert.ok(unit.includes("scripts/tests/test-runners.test.ts"));

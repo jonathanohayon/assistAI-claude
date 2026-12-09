@@ -164,6 +164,21 @@ process.on("SIGINT", () => process.exit(130));
 process.on("SIGTERM", () => process.exit(143));
 
 // ── Helpers ───────────────────────────────────────────────────────────────
+const SUITE_TIMEOUT_MS = 10 * 60_000;
+/** Runs one suite file; a suite past SUITE_TIMEOUT_MS is stopped (its exact PID) and fails, naming itself. */
+function runSuite(s, tsx, options) {
+  return new Promise((resolve) => {
+    const child = spawn(tsx, [s.file], options);
+    const timer = setTimeout(() => {
+      console.error(`timed out after ${secs(SUITE_TIMEOUT_MS)} waiting for the suite ${s.name} to finish; stopping its PID ${child.pid}`);
+      child.kill("SIGTERM");
+    }, SUITE_TIMEOUT_MS);
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      resolve({ status: code ?? 1 });
+    });
+  });
+}
 /** Waits until check() is truthy, re-checking every intervalMs; fails naming `what`. */
 async function until(what, check, { timeoutMs, intervalMs = 500 }) {
   const deadline = Date.now() + timeoutMs;
@@ -300,7 +315,9 @@ try {
     const report = path.join(RUN_DIR, `${s.name}.report.json`);
     console.log(`\n› ${s.file}`);
     const ts = Date.now();
-    const r = spawnSync(tsx, [s.file], {
+    // Async, never spawnSync: the browser server lives in THIS process and
+    // must keep answering the suite's connection while the suite runs.
+    const r = await runSuite(s, tsx, {
       cwd: ROOT,
       stdio: "inherit",
       env: {
