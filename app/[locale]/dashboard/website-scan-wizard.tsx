@@ -15,6 +15,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { capScannedLocations, locationKey } from "@/lib/locations-cap";
 
@@ -441,11 +442,13 @@ export function WebsiteScanWizard({
     url,
   ]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const existingNonEmpty = !isEmptyBusiness(existingBusiness);
 
-  return (
+  // Portal: the settings panel has a transform and backdrop-filter, which
+  // trap a `fixed` overlay inside it (below the header and the save dock).
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       {/* Backdrop */}
       <motion.div
@@ -465,7 +468,8 @@ export function WebsiteScanWizard({
       >
         {/* Header dégradé */}
         <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#4f46e5] via-[#7c3aed] to-[#9333ea] px-6 py-5 text-white">
-          <div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
+          {/* Decorative glow: never takes a click from the controls (the X). */}
+          <div aria-hidden className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-white/70">
@@ -575,7 +579,8 @@ export function WebsiteScanWizard({
           </div>
         )}
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
