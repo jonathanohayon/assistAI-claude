@@ -526,30 +526,50 @@ void runSuite(async () => {
   }
 
   // ── 3. Normal motion: animated, settled in the band within 300 ms ───────
-  for (const w of WIDTHS) {
-    const { context, page } = await session("fr", w, ACCOUNTS["tile-open"][0], "no-preference");
-    await myAgentReady(page, "fr", `fr ${w} normal motion`);
+  //    PRESENCE first (fr 390): the OLD offset read re-planted in-page (the
+  //    heading's offsetTop answers the rect including the fade-up slide, as
+  //    before d7cdee56) → the settle verdict must be RED (the overshoot).
+  const MOTION_RUNS: [Locale, Width, boolean][] = [["fr", 390, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
+  for (const [l, w, plantOld] of MOTION_RUNS) {
+    const { context, page } = await session(l, w, ACCOUNTS["tile-open"][l === "he" ? 1 : 0], "no-preference");
+    await myAgentReady(page, l, `${l} ${w} normal motion${plantOld ? " (old offset planted)" : ""}`);
+    if (plantOld) {
+      await page.evaluate(() => {
+        const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!;
+        Object.defineProperty(HTMLElement.prototype, "offsetTop", {
+          ...d,
+          get(this: HTMLElement) {
+            const own = d.get!.call(this) as number;
+            if (!this.hasAttribute("data-tile-heading")) return own;
+            // The old read: heading rect − wrapper rect (the slide included),
+            // minus the card's own offset (added by the chain walk).
+            const card = this.closest("[data-tile-panel]") as HTMLElement | null;
+            const room = card?.parentElement;
+            if (!card || !room) return own;
+            return this.getBoundingClientRect().top - room.getBoundingClientRect().top - (d.get!.call(card) as number);
+          },
+        });
+      });
+    }
     await setTrace(page, 700);
-    const r = await named(page, `fr ${w} · normal motion business (previous none)`, async () => {
+    const what = `${l} ${w} normal motion${plantOld ? " (old offset planted)" : ""}`;
+    const r = await named(page, `${what} · business (previous none)`, async () => {
       await clickOpen(page, "business");
       return readOpen(page, "normal motion business");
     });
     const s = sensorProblem(r, "business");
-    assert.equal(s, null, `fr ${w} normal motion: ${s}`);
-    // The SCROLL settles (scrollY stops); the heading is judged at the end of
-    // the trace (700 ms), after the panel's own 600 ms fade-up transform.
-    const final = lastTop(r);
-    const finalY = r.frames[r.frames.length - 1].y;
-    const settledAt = (() => {
-      for (let k = 0; k < r.frames.length; k++) if (r.frames.slice(k).every((f) => f.y === finalY)) return r.frames[k].t;
-      return Number.POSITIVE_INFINITY;
-    })();
-    const distinct = new Set(r.frames.filter((f) => f.t < settledAt).map((f) => f.y)).size;
-    const line = r.frames.map((f) => `${f.t}:${fmt(f.top)}/${f.y}`).join(" ");
-    assert.ok(final >= r.header - 0.5 && final <= r.header + BAND, `fr ${w} normal motion: settles at ${final}px vs header ${r.header}px (${line})`);
-    assert.ok(settledAt <= SMOOTH_MS + FRAME_SLACK_MS, `fr ${w} normal motion: settled at ${settledAt} ms > ${SMOOTH_MS} + ${FRAME_SLACK_MS} ms (${line})`);
-    assert.ok(distinct >= 2, `fr ${w} normal motion: the reveal is animated (${distinct} distinct positions before settling: ${line})`);
-    ok(`fr ${w} normal motion: animated over ${distinct} positions, settled ${fmt(final - r.header)} px under the header at ${settledAt} ms (≤ ${SMOOTH_MS} + ${FRAME_SLACK_MS})`);
+    assert.equal(s, null, `${what}: ${s}`);
+    const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
+    const v = settleVerdict(r);
+    if (plantOld) {
+      assert.ok(v.problem, `PRESENCE ${what}: the old offset read must make the settle verdict RED; it passed: ${v.line}`);
+      ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
+    } else {
+      // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
+      assert.equal(fadeRunning, 0, `${what}: the panel's fade is still running at the final read (${fadeRunning})`);
+      assert.equal(v.problem, null, `${what}: ${v.problem}`);
+      ok(`${what}: animated over ${v.distinct} positions, scroll settled at ${v.settledAt} ms (≤ ${SMOOTH_MS} + ${FRAME_SLACK_MS}), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
+    }
     await context.close();
   }
 });
@@ -577,6 +597,25 @@ async function coldLoad(page: Page, l: Locale, id: string): Promise<OpenRead> {
   }, id);
   // The settled reads only: a cold load is judged once it has settled.
   return { frames: frames.slice(-10), want: id, yBefore: frames[0]?.y ?? 0, ...(await geometry(page, id)) };
+}
+
+/**
+ * The normal-motion verdict: the SCROLL settles (scrollY stops changing) by
+ * 300 ms + 2 frames, it was animated (>= 2 positions before), and the heading
+ * at the end of the 700 ms trace (after the 600 ms fade-up) is in the band.
+ */
+function settleVerdict(r: OpenRead): { problem: string | null; settledAt: number; distinct: number; final: number; line: string } {
+  const final = lastTop(r);
+  const finalY = r.frames[r.frames.length - 1].y;
+  let settledAt = Number.POSITIVE_INFINITY;
+  for (let k = 0; k < r.frames.length; k++) if (r.frames.slice(k).every((f) => f.y === finalY)) { settledAt = r.frames[k].t; break; }
+  const distinct = new Set(r.frames.filter((f) => f.t < settledAt).map((f) => f.y)).size;
+  const line = r.frames.map((f) => `${f.t}:${fmt(f.top)}/${f.y}`).join(" ");
+  let problem: string | null = null;
+  if (!(final >= r.header - 0.5 && final <= r.header + BAND)) problem = `the heading ends at ${final}px vs header ${r.header}px (${line})`;
+  else if (settledAt > SMOOTH_MS + FRAME_SLACK_MS) problem = `the scroll settled at ${settledAt} ms > ${SMOOTH_MS} + ${FRAME_SLACK_MS} ms (${line})`;
+  else if (distinct < 2) problem = `not animated (${distinct} positions before settling: ${line})`;
+  return { problem, settledAt, distinct, final, line };
 }
 
 async function setTrace(page: Page, ms: number): Promise<void> {
