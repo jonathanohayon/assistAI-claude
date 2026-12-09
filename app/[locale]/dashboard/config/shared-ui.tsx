@@ -108,6 +108,7 @@ export function Tile({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      data-tile={tile.id}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";

@@ -18,6 +18,7 @@ export const FLOWS = [
   { name: "url-field-focus" },
   { name: "session-renewal" },
   { name: "focus-visible" },
+  { name: "tile-open" },
 ];
 
 /**

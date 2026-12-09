@@ -26,15 +26,15 @@ const root = path.resolve(__dirname, "..", "..");
 async function main() {
   // ── 1. Discovery ──────────────────────────────────────────────────────
   const browser = discoverBrowserSuites();
-  assert.ok(browser.length >= 11, `expected the 2 controls + 9 flows, found ${browser.length}`);
+  assert.ok(browser.length >= 12, `expected the 2 controls + 10 flows, found ${browser.length}`);
   const unit = discoverUnitTests();
   for (const s of browser) assert.ok(!unit.includes(s.file), `npm test would run the browser suite ${s.file}`);
   const firstFlow = browser.findIndex((s) => !s.control);
   assert.deepEqual(browser.slice(0, firstFlow).map((s) => s.name), ["request-block", "helpers"]);
   assert.ok(browser.slice(firstFlow).every((s) => !s.control), "a presence control after a flow");
   assert.deepEqual(
-    browser.filter((s) => !s.control).map((s) => s.name).slice(0, 9),
-    ["no-accidental-save", "silent-save-block", "scan-x", "save-bar-390", "glow-controls", "scan-dialog-a11y", "url-field-focus", "session-renewal", "focus-visible"],
+    browser.filter((s) => !s.control).map((s) => s.name).slice(0, 10),
+    ["no-accidental-save", "silent-save-block", "scan-x", "save-bar-390", "glow-controls", "scan-dialog-a11y", "url-field-focus", "session-renewal", "focus-visible", "tile-open"],
     "the flows must run in the VP's order",
   );
   console.log(`ok: ${browser.length} browser suites, none in npm test; controls first, flows in the VP's order`);

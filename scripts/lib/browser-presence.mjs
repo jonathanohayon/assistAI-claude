@@ -34,6 +34,21 @@ export function headlessShellStatus(env = process.env) {
   return { version, revision: shell.revision, dir, complete: existsSync(path.join(dir, "INSTALLATION_COMPLETE")) };
 }
 
+/**
+ * { version, revision, dir, complete } for WebKit (--engine webkit, an opt-in
+ * pass): read-only, like the headless shell; never downloads.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function webkitStatus(env = process.env) {
+  const pkgDir = path.dirname(require.resolve("playwright-core/package.json"));
+  const version = JSON.parse(readFileSync(path.join(pkgDir, "package.json"), "utf8")).version;
+  const browsers = JSON.parse(readFileSync(path.join(pkgDir, "browsers.json"), "utf8")).browsers;
+  const wk = browsers.find((b) => b.name === "webkit");
+  if (!wk) throw new Error(`playwright-core ${version} lists no webkit in its browsers.json`);
+  const dir = path.join(browsersCacheDir(env), `webkit-${wk.revision}`);
+  return { version, revision: wk.revision, dir, complete: existsSync(path.join(dir, "INSTALLATION_COMPLETE")) };
+}
+
 /** The plain sentence printed when the browser is missing (the runner exits 1 after it). */
 export function missingBrowserSentence(s) {
   return (

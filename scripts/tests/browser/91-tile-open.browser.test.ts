@@ -1,0 +1,658 @@
+// A TILE OPENS WITH ITS HEADING UNDER THE HEADER (09/12 "off-heading open").
+// On /{l}/dashboard/my-agent. The opened panel is identified by ITS OWN id
+// (data-tile-panel="<tile id>", the same id as its tile's data-tile), never
+// by "the first element matching a class" (suite 90 read the #live-test div
+// that way); every read asserts the panel it measured is the open tile's.
+// The sticky header is found by its computed style (position: sticky).
+//
+// 0. MAIN'S behaviour is measured on a MAIN build, outside this suite (the
+//    slot's driver runs a label-based measurement against origin/main; main
+//    has no data-tile attributes).
+// 1. PRESENCE CONTROLS (fr 390): the open's sensor sees (a) the two-writer
+//    open re-created → red, (b) a planted late jump → red, (c) a planted
+//    1-frame twitch on an open already in place → red.
+// 2. THE FIX, fr + he × 390 + 1280, reduced motion (the harness default):
+//    every tile opened 5× from 5 different open tiles (real clicks); after
+//    EVERY open the heading's top is in [header, header + 24] from the FIRST
+//    frame after the click (instant), the same place every time, the title
+//    fully visible (the 5 previous tiles start from one that is NOT already
+//    open: a click on the open tile closes it); a click on the ALREADY-OPEN
+//    tile closes it (main's toggle, kept: its own case); one 500 ms frame
+//    trace; an open whose heading is already in place does NOT move the page
+//    (scrollY unchanged); COLD LOADS: 5 fresh navigations to ?tile=<x> per
+//    tile, settled, the heading in the band and the title visible.
+//    ONE WRITE, NOTHING LISTENING (the page's scroll writes and the reveal's
+//    listeners instrumented before the app): a warm open makes exactly ONE
+//    scroll write (the reveal) and leaves no reveal listener attached;
+//    presence controls (fr 390): a planted extra writer and a planted leaked
+//    listener are each seen RED. Cold loads log their layout shifts (sources)
+//    and writes. After the presence controls, every failure is RECORDED
+//    (locale / width / iteration / previous tile + a review capture) and the
+//    suite fails once at the end with the full list. ~2.5 min.
+// 3. NORMAL MOTION (fr/he × 390 / 1280): animated; the page's real last
+//    frame BEFORE the landing by 300 ms, the landing the next frame (sanity
+//    ceiling 400 ms; scripts/tests/browser/settle-verdict.ts); the heading in
+//    the band after the fade. Presence: the old animation (a last step past
+//    300 ms + a frame) re-planted → RED.
+import {
+  ACCOUNTS,
+  BASE,
+  ENGINE,
+  assert,
+  capture,
+  networkQuiet,
+  newSession,
+  ok,
+  runSuite,
+  signIn,
+  until,
+  type Locale,
+  type Width,
+} from "./helpers";
+import type { BrowserContext, Page } from "playwright-core";
+
+import { FailureList } from "./failure-list";
+import { LANDING_CEILING_MS, settleVerdict } from "./settle-verdict";
+
+const LOCALES: Locale[] = ["fr", "he"];
+/** --engine webkit: the presence controls, the hold checks and the cold loads only. */
+const WEBKIT = ENGINE === "webkit";
+const WIDTHS: Width[] = [390, 1280];
+// The tenant's tiles on "Mon agent" (config/sections.ts; "prompt" is admin-only).
+const TILES = ["voice", "persona", "business", "tools", "channels", "notifs"] as const;
+const OPENS = 5;
+const BAND = 24;
+const SMOOTH_MS = 300;
+
+type Frame = { t: number; top: number; y: number };
+type OpenRead = {
+  /** From the FIRST animation frame after the click: ms since the click, the heading's top, scrollY. */
+  frames: Frame[];
+  /** The tile the recorder measured (the clicked tile's id) and the panel it found by that id. */
+  want: string | null;
+  panel: string | null;
+  open: string | null;
+  header: number;
+  titleTop: number;
+  titleBottom: number;
+  vh: number;
+  yBefore: number;
+};
+
+/**
+ * Installed in every document: a click on a tile (capture phase, so its reads
+ * start on the first frame after the click, before any later writer) records,
+ * per frame, the heading of the panel whose data-tile-panel is THAT tile's id.
+ * Stops when the last two of >= 4 reads agree, or after traceMs when set.
+ */
+const RECORDER = `(() => {
+  const s = (globalThis.__tileOpen = { frames: [], done: true, traceMs: 0, want: null, yBefore: 0 });
+  const heading = (id) => document.querySelector('[data-tile-panel="' + id + '"] [data-tile-heading]');
+  globalThis.__tileRecord = (id) => {
+    s.frames = []; s.done = false; s.want = id; s.yBefore = Math.round(scrollY);
+    const t0 = performance.now();
+    const step = () => {
+      const h = heading(id);
+      s.frames.push({ t: Math.round(performance.now() - t0), top: h ? Math.round(h.getBoundingClientRect().top * 10) / 10 : NaN, y: Math.round(scrollY) });
+      const n = s.frames.length, elapsed = performance.now() - t0;
+      const stop = s.traceMs > 0 ? elapsed >= s.traceMs : n >= 4 && s.frames[n - 1].top === s.frames[n - 2].top && s.frames[n - 1].y === s.frames[n - 2].y;
+      if (stop || elapsed > 5000) { s.done = true; return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  document.addEventListener("click", (e) => {
+    const t = e.target && e.target.closest && e.target.closest("[data-tile]");
+    if (t) globalThis.__tileRecord(t.getAttribute("data-tile"));
+  }, true);
+})();`;
+
+/**
+ * Installed in every document, BEFORE the app: counts the page's scroll
+ * WRITES (window.scrollTo / scrollBy, Element scrollTo / scrollBy /
+ * scrollIntoView, the scrollTop setter), the live capture listeners on
+ * window for the reveal's intent events (added / removed), and the layout
+ * shifts (PerformanceObserver "layout-shift", with their sources), each with
+ * performance.now(). Playwright's own scrolling (CDP) is not a page write.
+ */
+const INSTRUMENT = `(() => {
+  const now = () => performance.now();
+  const writes = (globalThis.__writes = []);
+  const wrap = (obj, name, kind) => {
+    const orig = obj[name];
+    if (typeof orig !== "function") return;
+    obj[name] = function (...a) { const o = a[0]; writes.push({ t: now(), kind, y: Math.round(scrollY), top: o && typeof o === "object" ? o.top : typeof o === "number" ? a[1] : undefined }); return orig.apply(this, a); };
+  };
+  wrap(window, "scrollTo", "window.scrollTo");
+  wrap(window, "scroll", "window.scroll");
+  wrap(window, "scrollBy", "window.scrollBy");
+  wrap(Element.prototype, "scrollTo", "Element.scrollTo");
+  wrap(Element.prototype, "scrollBy", "Element.scrollBy");
+  wrap(Element.prototype, "scrollIntoView", "Element.scrollIntoView");
+  const st = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+  if (st && st.set) Object.defineProperty(Element.prototype, "scrollTop", { ...st, set(v) { writes.push({ t: now(), kind: "scrollTop=" }); st.set.call(this, v); } });
+  const INTENT = new Set(["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]);
+  const ids = new WeakMap(); let n = 0;
+  const id = (f) => { if (!ids.has(f)) ids.set(f, ++n); return ids.get(f); };
+  // The REVEAL's listeners: one function registered (capture) for ALL six
+  // intent types (other code's click-outside handlers register one or two).
+  const byFn = new Map();
+  const cap = (o) => o === true || (o && typeof o === "object" && o.capture === true);
+  const add = window.addEventListener, rem = window.removeEventListener;
+  window.addEventListener = function (type, fn, o) {
+    if (INTENT.has(type) && cap(o) && fn) {
+      const k = id(fn);
+      const e = byFn.get(k) || { types: new Set(), at: now(), full: false };
+      e.types.add(type);
+      if (e.types.size === INTENT.size) e.full = true;
+      byFn.set(k, e);
+    }
+    return add.call(this, type, fn, o);
+  };
+  window.removeEventListener = function (type, fn, o) {
+    if (INTENT.has(type) && cap(o) && fn) {
+      const e = byFn.get(id(fn));
+      if (e) { e.types.delete(type); if (!e.types.size) byFn.delete(id(fn)); }
+    }
+    return rem.call(this, type, fn, o);
+  };
+  // The reveal listeners (types still attached) registered since t.
+  globalThis.__listenersSince = (t) => [...byFn.values()].filter((e) => e.full && e.at >= t).reduce((n, e) => n + e.types.size, 0);
+  globalThis.__wheelSeen = 0;
+  add.call(window, "wheel", () => { globalThis.__wheelSeen++; }, { capture: true, passive: true });
+  const shifts = (globalThis.__shifts = []);
+  const name = (el) => !el ? "?" : el.tagName ? el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.getAttribute && el.getAttribute("data-tile-panel") ? "[panel " + el.getAttribute("data-tile-panel") + "]" : "") + (el.className && typeof el.className === "string" ? "." + el.className.split(/\s+/).slice(0, 2).join(".") : "") : "#text";
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) shifts.push({ t: Math.round(e.startTime), value: Math.round(e.value * 10000) / 10000, y: Math.round(scrollY), sources: (e.sources || []).slice(0, 3).map((s) => name(s.node) + " " + Math.round(s.previousRect.top) + "→" + Math.round(s.currentRect.top) + " h" + Math.round(s.previousRect.height) + "→" + Math.round(s.currentRect.height)) });
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch {}
+})();`;
+
+type Write = { t: number; kind: string; y?: number; top?: number };
+/** The page's scroll writes since `t` (performance.now()), and its intent listeners added since `t` still attached. */
+const writesSince = (page: Page, t: number) => page.evaluate((since) => ((globalThis as unknown as { __writes: Write[] }).__writes ?? []).filter((w) => w.t >= since), t);
+const listenersSince = (page: Page, t: number) => page.evaluate((since) => (globalThis as unknown as { __listenersSince: (t: number) => number }).__listenersSince(since), t);
+const pageNow = (page: Page) => page.evaluate(() => performance.now());
+
+/** The geometry around the panel of tile `id` (found by its own id). */
+function geometry(page: Page, id: string) {
+  return page.evaluate((want) => {
+    const headerEl = [...document.querySelectorAll("header")].find((h) => getComputedStyle(h).position === "sticky");
+    const panel = document.querySelector(`[data-tile-panel="${want}"]`);
+    const title = panel?.querySelector("[data-tile-heading] h3")?.getBoundingClientRect();
+    return {
+      panel: panel?.getAttribute("data-tile-panel") ?? null,
+      open: document.querySelector('[data-tile][aria-pressed="true"]')?.getAttribute("data-tile") ?? null,
+      header: headerEl ? Math.round(headerEl.getBoundingClientRect().bottom * 10) / 10 : Number.NaN,
+      titleTop: title ? title.top : Number.NaN,
+      titleBottom: title ? title.bottom : Number.NaN,
+      vh: window.innerHeight,
+    };
+  }, id);
+}
+
+/** The recorder's reads of the last open, once it stopped. */
+async function readOpen(page: Page, what: string): Promise<OpenRead> {
+  await until(`${what}: the open's frame recorder to stop`, page.waitForFunction(() => (globalThis as unknown as { __tileOpen?: { done: boolean } }).__tileOpen?.done === true, undefined, { timeout: 10_000 }));
+  const rec = await page.evaluate(() => {
+    const s = (globalThis as unknown as { __tileOpen: { frames: Frame[]; want: string | null; yBefore: number } }).__tileOpen;
+    return { frames: s.frames.slice(), want: s.want, yBefore: s.yBefore };
+  });
+  return { ...rec, ...(await geometry(page, rec.want ?? "")) };
+}
+
+const lastTop = (r: OpenRead) => r.frames[r.frames.length - 1]?.top ?? Number.NaN;
+const titleVisible = (r: OpenRead) => r.titleTop >= r.header - 0.5 && r.titleBottom <= r.vh + 0.5;
+
+/** The sensor is ON the opened panel: the panel it measured carries the open tile's id. */
+function sensorProblem(r: OpenRead, want: string): string | null {
+  if (r.want !== want) return `the recorder measured ${r.want}, not ${want}`;
+  if (r.open !== want) return `the open tile is ${r.open}, not ${want}`;
+  if (r.panel !== want) return `no panel with data-tile-panel="${want}" (found ${r.panel})`;
+  return null;
+}
+
+/** The verdict on one open under reduced motion: null = right, else why. */
+function openProblem(r: OpenRead, want: string): string | null {
+  const s = sensorProblem(r, want);
+  if (s) return s;
+  const last = lastTop(r);
+  if (!Number.isFinite(r.header)) return "no sticky header found";
+  if (!r.frames.every((f) => Number.isFinite(f.top))) return `the panel's heading is missing on some frame`;
+  if (r.frames.some((f) => Math.abs(f.top - last) > 1)) return `the heading moves after the first frame: ${r.frames.map((f) => f.top).join(" → ")}`;
+  if (last < r.header - 0.5) return `the heading's top ${last}px is above the header's bottom ${r.header}px`;
+  if (last > r.header + BAND) return `the heading's top ${last}px is more than ${BAND}px below the header's bottom ${r.header}px`;
+  if (!titleVisible(r)) return `the title is not fully on screen (${r.titleTop}..${r.titleBottom}, header ${r.header}, viewport ${r.vh})`;
+  return null;
+}
+
+const tile = (page: Page, id: string) => page.locator(`[data-tile="${id}"]`);
+const fmt = (n: number) => (Number.isFinite(n) ? String(Math.round(n)) : "–");
+
+/** The open tile's id (aria-pressed), or null. */
+const openTileId = (page: Page) => page.evaluate(() => document.querySelector('[data-tile][aria-pressed="true"]')?.getAttribute("data-tile") ?? null);
+
+/**
+ * A capture for review: like capture() (only with a captures folder, never
+ * committed) but it NEVER fails the suite; a failed capture prints one line.
+ */
+async function captureForReview(page: Page, name: string): Promise<void> {
+  try {
+    await capture(page, name);
+  } catch (e) {
+    console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  }
+}
+
+/**
+ * FAIL-FAST step (the presence controls: a blind sensor stops the run): a
+ * failure is rethrown NAMED (`ctx`) after a review capture.
+ */
+async function named<T>(page: Page, ctx: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    await captureForReview(page, `fail-${ctx.replace(/[^a-z0-9]+/gi, "-")}`);
+    throw new Error(`${ctx}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Every check after the presence controls: a failure is RECORDED (named, captured) and the suite continues. */
+const failures = new FailureList();
+async function step(page: Page, ctx: string, fn: () => Promise<void>): Promise<boolean> {
+  try {
+    await fn();
+    return true;
+  } catch (e) {
+    await captureForReview(page, `fail-${ctx.replace(/[^a-z0-9]+/gi, "-")}`);
+    failures.record(ctx, e);
+    return false;
+  }
+}
+
+/**
+ * A real click that OPENS a tile (Playwright brings it into view first, as a
+ * user scrolls to it). A tile already open is refused here, by name: a click
+ * on it CLOSES it (the toggle, main's behaviour), its own case below.
+ */
+async function clickOpen(page: Page, id: string, ctx = ""): Promise<void> {
+  const before = await openTileId(page);
+  if (before === id) throw new Error(`${ctx ? `${ctx}: ` : ""}${id} is ALREADY the open tile: a click would close it (test sequence error)`);
+  await tile(page, id).click();
+  await until(`${ctx ? `${ctx}: ` : ""}the ${id} tile to be the open one (previous: ${before ?? "none"})`, page.locator(`[data-tile="${id}"][aria-pressed="true"]`).waitFor());
+}
+
+async function myAgentReady(page: Page, l: Locale, what: string, query = ""): Promise<void> {
+  await page.goto(`${BASE()}/${l}/dashboard/my-agent${query}`);
+  for (const id of TILES) await until(`${what}: the ${id} tile`, tile(page, id).waitFor());
+  await networkQuiet(page, `${what}: the page's first loads`);
+}
+
+/** A signed-in session with the open recorder installed in every document. */
+async function session(l: Locale, w: Width, account: number, motion: "reduce" | "no-preference" = "reduce"): Promise<{ context: BrowserContext; page: Page }> {
+  const s = await newSession(l, w);
+  await s.context.addInitScript(INSTRUMENT);
+  await s.context.addInitScript(RECORDER);
+  if (motion !== "reduce") await s.page.emulateMedia({ reducedMotion: motion });
+  await signIn(s.page, l, account);
+  return s;
+}
+
+void runSuite(async () => {
+  // ── 1. Presence controls (fr 390) ──────────────────────────────────────
+  {
+    const { context, page } = await session("fr", 390, ACCOUNTS["tile-open"][0]);
+    await myAgentReady(page, "fr", "presence");
+
+    // Control: today's open passes the sensor here (else the plants prove nothing).
+    await clickOpen(page, "persona");
+    const base = await readOpen(page, "presence base");
+    assert.equal(openProblem(base, "persona"), null, `presence base: the persona open must pass before the plants: ${openProblem(base, "persona")} ${JSON.stringify(base)}`);
+
+    // (a) The two-writer open re-created: the grid scrolled to the top a frame after the click.
+    await page.evaluate(() => {
+      document.addEventListener(
+        "click",
+        (e) => {
+          if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
+          requestAnimationFrame(() => document.querySelector("[data-tile]")?.closest("section")?.scrollIntoView({ block: "start" }));
+        },
+        true,
+      );
+    });
+    await clickOpen(page, "voice");
+    const a = await readOpen(page, "presence (a)");
+    const whyA = openProblem(a, "voice");
+    assert.ok(whyA, `presence (a): the re-created two-writer open must be RED, the sensor saw it pass: ${JSON.stringify(a)}`);
+    ok(`presence (a): the two-writer open re-created in-page is seen RED (${whyA})`);
+
+    // (b) A late writer: the page scrolled 200 px two frames after the click.
+    await myAgentReady(page, "fr", "presence (b)");
+    await page.evaluate(() => {
+      document.addEventListener(
+        "click",
+        (e) => {
+          if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
+          requestAnimationFrame(() => requestAnimationFrame(() => window.scrollBy({ top: 200, behavior: "instant" })));
+        },
+        true,
+      );
+    });
+    await clickOpen(page, "tools");
+    const b = await readOpen(page, "presence (b)");
+    const whyB = openProblem(b, "tools");
+    assert.ok(whyB, `presence (b): a late 200 px jump must be RED, the sensor saw it pass: ${JSON.stringify(b)}`);
+    ok(`presence (b): a planted late jump is seen RED (${whyB})`);
+
+    // (c) The no-twitch sensor: an in-place open with a planted 30 px twitch.
+    await myAgentReady(page, "fr", "presence (c)");
+    await clickOpen(page, "persona");
+    await readOpen(page, "presence (c) persona");
+    await page.evaluate(() => {
+      document.addEventListener(
+        "click",
+        (e) => {
+          if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
+          requestAnimationFrame(() => window.scrollBy({ top: 30, behavior: "instant" }));
+        },
+        true,
+      );
+    });
+    const twitch = await inPlaceOpen(page, "voice");
+    assert.ok(inPlaceProblem(twitch, "voice"), `presence (c): a planted 30 px twitch on an in-place open must be RED: ${JSON.stringify(twitch)}`);
+    ok(`presence (c): a planted twitch on an in-place open is seen RED (${inPlaceProblem(twitch, "voice")})`);
+    await context.close();
+  }
+
+  // ── 2. The fix, reduced motion ─────────────────────────────────────────
+  for (const [i, l] of LOCALES.entries()) {
+    for (const w of WIDTHS) {
+      const { context, page } = await session(l, w, ACCOUNTS["tile-open"][i]);
+      await myAgentReady(page, l, `${l} ${w}`);
+      await step(page, `${l} ${w} · the page direction`, async () => {
+        const dir = await page.evaluate(() => getComputedStyle(document.documentElement).direction);
+        assert.equal(dir, l === "he" ? "rtl" : "ltr");
+      });
+
+      // WebKit pass (--engine webkit): only the hold checks and the cold loads.
+      if (!WEBKIT) {
+      const landings = new Map<string, number[]>();
+      let opens = 0;
+      const before = failures.count;
+      for (const target of TILES) {
+        // 5 DIFFERENT previous tiles; the order STARTS from a tile that is not
+        // the one left open (the 09/12 run's red: voice, left open by its own
+        // round, was clicked first in persona's round and closed).
+        const current = await openTileId(page);
+        const others = TILES.filter((t) => t !== target).sort((a, b) => Number(a === current) - Number(b === current));
+        for (let k = 0; k < OPENS; k++) {
+          const from = others[k % others.length];
+          for (const id of [from, target]) {
+            const prev = await openTileId(page);
+            const ctx = `${l} ${w} · ${target} open ${k + 1}/${OPENS} · ${id === target ? "target" : "previous"} ${id} · open before: ${prev ?? "none"}`;
+            await step(page, ctx, async () => {
+              await clickOpen(page, id);
+              const r = await readOpen(page, ctx);
+              const why = openProblem(r, id);
+              assert.equal(why, null, `${why} ${JSON.stringify(r)}`);
+              opens++;
+              if (id === target) landings.set(target, [...(landings.get(target) ?? []), lastTop(r) - r.header]);
+            });
+          }
+        }
+        await step(page, `${l} ${w} · ${target}: the ${OPENS} opens land at the same place`, async () => {
+          const ls = landings.get(target) ?? [];
+          assert.ok(ls.length === OPENS && Math.max(...ls) - Math.min(...ls) <= 1, `${ls.length} landings: ${ls.join(", ")} px under the header`);
+        });
+      }
+      if (failures.count === before) ok(`${l} ${w}: ${opens} opens (each tile ${OPENS}× from 5 different open tiles): heading in [0, ${BAND}] px under the header from the first frame, same place every time; ${[...landings].map(([t, ls]) => `${t} ${fmt(ls[0])}`).join(", ")}`);
+
+      // Its own case: a click on the ALREADY-OPEN tile closes it (main's
+      // toggle, config-form.tsx onClick, kept): no panel left, nothing revealed.
+      await step(page, `${l} ${w} · click the already-open tile`, async () => {
+        const open = await openTileId(page);
+        assert.ok(open, "a tile is open before the toggle");
+        await tile(page, open as string).click();
+        await until(`the ${open} tile to close`, page.locator(`[data-tile="${open}"][aria-pressed="false"]`).waitFor());
+        const left = await page.evaluate(() => document.querySelectorAll("[data-tile-panel]").length);
+        assert.equal(left, 0, `no panel after closing ${open}`);
+        ok(`${l} ${w}: a click on the already-open tile (${open}) closes it: aria-pressed false, no panel (main's toggle, kept)`);
+      });
+
+      // One tile traced frame by frame for ~500 ms after the click.
+      await step(page, `${l} ${w} · persona 500 ms trace (previous voice)`, async () => {
+        await clickOpen(page, "voice");
+        await readOpen(page, "voice before the trace");
+        await setTrace(page, 500);
+        await clickOpen(page, "persona");
+        const trace = await readOpen(page, "persona trace");
+        await setTrace(page, 0);
+        assert.equal(openProblem(trace, "persona"), null, `${openProblem(trace, "persona")} ${JSON.stringify(trace)}`);
+        assert.ok(trace.frames.length >= 10, `the trace read ${trace.frames.length} frames in 500 ms`);
+        ok(`${l} ${w}: persona traced over ${trace.frames.length} frames (~500 ms): top ${trace.frames[0].top} on every frame from the first (header ${trace.header})`);
+      });
+      await captureForReview(page, `tile-open-${l}-${w}-persona`);
+
+      // An open whose heading is already in place: the page does not move.
+      await step(page, `${l} ${w} · in-place open tools (previous persona)`, async () => {
+        const still = await inPlaceOpen(page, "tools");
+        assert.equal(inPlaceProblem(still, "tools"), null, `${inPlaceProblem(still, "tools")} ${JSON.stringify(still)}`);
+        ok(`${l} ${w}: an open already in place (persona → tools, heading at ${fmt(lastTop(still) - still.header)} px) keeps scrollY ${still.yBefore} on all ${still.frames.length} frames`);
+      });
+
+      } // end of the Chromium-only click checks
+
+      // ONE WRITE, NOTHING LISTENING: a warm open (reduced motion) makes
+      // exactly ONE page scroll write (the reveal), and after it ends none of
+      // the reveal's listeners is attached.
+      if (l === "fr" && w === 390) {
+        await named(page, `${l} ${w} · PRESENCE: a planted extra writer after the reveal`, async () => {
+          await page.evaluate(() => {
+            const plant = (e: Event) => {
+              if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
+              window.removeEventListener("click", plant, true);
+              requestAnimationFrame(() => requestAnimationFrame(() => window.scrollBy({ top: 1, behavior: "instant" })));
+            };
+            window.addEventListener("click", plant, true);
+          });
+          const v = await oneWriteVerdict(page, "voice");
+          assert.ok(v.problem, `PRESENCE: an extra writer must make the one-write verdict RED; it passed: ${v.detail}`);
+          ok(`${l} ${w}: presence: a planted extra writer is seen RED (${v.problem})`);
+          await page.evaluate(() => window.scrollBy({ top: -1, behavior: "instant" }));
+        });
+      }
+      await step(page, `${l} ${w} · warm open: one write, nothing listening`, async () => {
+        const id = (await openTileId(page)) === "persona" ? "voice" : "persona";
+        const v = await oneWriteVerdict(page, id);
+        assert.equal(v.problem, null, `${v.problem} ${v.detail}`);
+        ok(`${l} ${w}: a warm open (${id}) makes exactly ONE scroll write (the reveal) and leaves NO reveal listener attached ${v.detail}`);
+      });
+      // PRESENCE for the narrowed listener count (fr 390, fail-fast): a planted
+      // "hold" that registers like the reveal (one function, capture, all six
+      // intent types) and LEAVES its listener attached after a wheel must be
+      // counted (> 0), and nothing once it is removed.
+      if (l === "fr" && w === 390) {
+        await named(page, `${l} ${w} · PRESENCE: a planted hold leaving its listener attached`, async () => {
+          const t0 = await pageNow(page);
+          await page.evaluate(() => {
+            const leak = () => {};
+            (globalThis as unknown as { __leak: () => void }).__leak = leak;
+            for (const ev of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]) window.addEventListener(ev, leak, { capture: true, passive: true });
+          });
+          await page.mouse.wheel(0, -40);
+          const leaked = await listenersSince(page, t0);
+          assert.ok(leaked > 0, `PRESENCE: a planted listener left attached must be counted; counted ${leaked}`);
+          await page.evaluate(() => {
+            const leak = (globalThis as unknown as { __leak: () => void }).__leak;
+            for (const ev of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]) window.removeEventListener(ev, leak, true);
+          });
+          assert.equal(await listenersSince(page, t0), 0, "removed → counted 0");
+          ok(`${l} ${w}: presence: a planted hold leaving its listener attached is counted (${leaked} listener types) → RED; removed → 0`);
+        });
+      }
+
+      // COLD LOADS: a FRESH navigation to ?tile=<x> (e-mails, alerts and
+      // onboarding links land there; main fails it 100 % at 1280, 918 px):
+      // 5 per tile, the page still mounting; settled, the heading in the band
+      // and the title fully visible.
+      const cold = new Map<string, number[]>();
+      const coldLog: string[] = [];
+      const coldBefore = failures.count;
+      for (const id of TILES) {
+        for (let k = 0; k < OPENS; k++) {
+          await step(page, `${l} ${w} · cold load ?tile=${id} ${k + 1}/${OPENS}`, async () => {
+            const r = await coldLoad(page, l, id);
+            assert.equal(openProblem(r, id), null, `${openProblem(r, id)} ${JSON.stringify({ ...r, frames: r.frames.slice(-3) })}`);
+            cold.set(id, [...(cold.get(id) ?? []), lastTop(r) - r.header]);
+            // The layout shifts of this load and the page's writes (reveal + hold corrections).
+            const log = await page.evaluate(() => ({
+              writes: ((globalThis as unknown as { __writes: Write[] }).__writes ?? []).map((x) => `${Math.round(x.t)}:${x.kind}`),
+              // Any window.scrollTo after the first (the reveal), in px: expected none.
+              corrections: ((globalThis as unknown as { __writes: Write[] }).__writes ?? [])
+                .filter((x) => x.kind === "window.scrollTo")
+                .slice(1)
+                .map((x) => (typeof x.top === "number" && typeof x.y === "number" ? Math.round(x.top - x.y) : 0)),
+              shifts: (globalThis as unknown as { __shifts: { t: number; value: number; y: number; sources: string[] }[] }).__shifts ?? [],
+            }));
+            coldLog.push(`  ${l} ${w} ${id} #${k + 1}: final ${fmt(lastTop(r) - r.header)} px, title ${titleVisible(r) ? "visible" : "NOT visible"}; extra writes after the reveal ${log.corrections.length}${log.corrections.length ? ` (${log.corrections.join(", ")} px)` : ""}; writes ${log.writes.length} [${log.writes.join(" ")}]; shifts ${log.shifts.length}${log.shifts.length ? ": " + log.shifts.map((x) => `${x.t}ms v${x.value} y${x.y} {${x.sources.join("; ")}}`).join(" | ") : ""}`);
+          });
+        }
+      }
+      console.log(`cold loads ${l} ${w}: the page's scroll writes (ms:kind; window.scrollTo = the reveal; scrollTop= = the live-test transcript's own box) and the layout shifts (Chromium anchoring did not absorb what shows here):\n${coldLog.join("\n")}`);
+      if (failures.count === coldBefore) ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, 5 per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
+      await context.close();
+    }
+  }
+
+  // ── 3. Normal motion: animated; the page's frame BEFORE the landing comes
+  //    by 300 ms and the landing is the NEXT frame (ceiling 400 ms); the
+  //    heading in the band after the fade. PRESENCE first (fr 390): the OLD animation re-planted (its
+  //    target reached only on a frame past 300 ms + a frame: the 348 ms
+  //    behaviour) → the settle verdict must be RED.
+  const MOTION_RUNS: [Locale, Width, boolean][] = WEBKIT ? [] : [["fr", 1280, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
+  for (const [l, w, plantOld] of MOTION_RUNS) {
+    const { context, page } = await session(l, w, ACCOUNTS["tile-open"][l === "he" ? 1 : 0], "no-preference");
+    await myAgentReady(page, l, `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`);
+    if (plantOld) {
+      // The old ending: a last 4 px step on the first frame past 300 ms + 2 frames.
+      await page.evaluate(() => {
+        const plant = (e: Event) => {
+          if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
+          window.removeEventListener("click", plant, true);
+          const t0 = performance.now();
+          let prev = t0;
+          let dt = 16;
+          const tick = () => {
+            const now = performance.now();
+            dt = Math.max(dt, now - prev);
+            prev = now;
+            if (now - t0 > 300 + 2 * dt) window.scrollBy({ top: 4, behavior: "instant" });
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        };
+        window.addEventListener("click", plant, true);
+      });
+    }
+    await setTrace(page, 700);
+    const what = `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`;
+    const judge = async () => {
+      await clickOpen(page, "business");
+      const r = await readOpen(page, "normal motion business");
+      const sp = sensorProblem(r, "business");
+      assert.equal(sp, null, sp ?? "");
+      const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
+      const v = settleVerdict(r.frames, r.header);
+      if (plantOld) {
+        assert.ok(v.problem, `PRESENCE: the old animation's late last step must make the settle verdict RED; it passed: ${v.line}`);
+        ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
+      } else {
+        // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
+        assert.equal(fadeRunning, 0, `the panel's fade is still running at the final read (${fadeRunning})`);
+        assert.equal(v.problem, null, v.problem ?? "");
+        ok(`${what}: animated over ${v.distinct} positions, the frame before the landing at ${v.preLanding} ms (≤ ${SMOOTH_MS}), the landing the next frame at ${v.landing} ms (≤ ${LANDING_CEILING_MS} ceiling), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
+      }
+    };
+    // The re-planted old animation is a presence control: fail-fast.
+    if (plantOld) await named(page, `${what} · business (previous none)`, judge);
+    else await step(page, `${what} · business (previous none)`, judge);
+    await context.close();
+  }
+
+  // The ONE final verdict: every recorded failure, listed.
+  failures.throwIfAny();
+});
+
+/**
+ * A COLD load of ?tile=<id> (page.goto: a fresh navigation, the page still
+ * mounting), then the heading of that tile's panel read every frame until it
+ * and scrollY have not moved for 10 frames (timeout 8 s, naming it).
+ */
+async function coldLoad(page: Page, l: Locale, id: string): Promise<OpenRead> {
+  await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${id}`);
+  await until(`the ${id} panel's heading`, page.locator(`[data-tile-panel="${id}"] [data-tile-heading]`).waitFor());
+  await networkQuiet(page, `cold ?tile=${id}: its loads`, 300);
+  const frames = await page.evaluate(async (want) => {
+    const out: { t: number; top: number; y: number }[] = [];
+    const t0 = performance.now();
+    while (performance.now() - t0 < 8000) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const h = document.querySelector(`[data-tile-panel="${want}"] [data-tile-heading]`);
+      out.push({ t: Math.round(performance.now() - t0), top: h ? Math.round(h.getBoundingClientRect().top * 10) / 10 : Number.NaN, y: Math.round(scrollY) });
+      const n = out.length;
+      if (n >= 10 && out.slice(-10).every((f) => f.top === out[n - 1].top && f.y === out[n - 1].y)) return out;
+    }
+    throw new Error(`the ${want} heading never settled in 8 s: ${out.slice(-5).map((f) => `${f.t}:${f.top}/${f.y}`).join(" ")}`);
+  }, id);
+  // The settled reads only: a cold load is judged once it has settled.
+  return { frames: frames.slice(-10), want: id, yBefore: frames[0]?.y ?? 0, ...(await geometry(page, id)) };
+}
+
+/**
+ * Opens `id` (a real click) and judges it: exactly ONE page scroll write
+ * since the click (the reveal), and none of the reveal's listeners attached
+ * once it ended (two frames after the recorder settled).
+ */
+async function oneWriteVerdict(page: Page, id: string): Promise<{ problem: string | null; detail: string }> {
+  const t0 = await pageNow(page);
+  await clickOpen(page, id);
+  await readOpen(page, `one write ${id}`);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+  const writes = await writesSince(page, t0);
+  const listeners = await listenersSince(page, t0);
+  const detail = `(writes ${JSON.stringify(writes.map((x) => x.kind))}, reveal listeners attached ${listeners})`;
+  if (writes.length !== 1) return { problem: `${writes.length} page scroll writes (want exactly 1, the reveal)`, detail };
+  if (listeners !== 0) return { problem: `${listeners} reveal listener(s) still attached`, detail };
+  return { problem: null, detail };
+}
+
+async function setTrace(page: Page, ms: number): Promise<void> {
+  await page.evaluate((v) => ((globalThis as unknown as { __tileOpen: { traceMs: number } }).__tileOpen.traceMs = v), ms);
+}
+
+/**
+ * With a panel open and its heading in place, a click on another tile
+ * WITHOUT bringing that tile into view (element.click(): a keyboard user's
+ * activation does the same): the new panel's heading is in the same place.
+ * Recorded for ~300 ms.
+ */
+async function inPlaceOpen(page: Page, id: string): Promise<OpenRead> {
+  await setTrace(page, 300);
+  await page.evaluate((t) => (document.querySelector(`[data-tile="${t}"]`) as HTMLElement).click(), id);
+  await until(`the ${id} tile to be the open one`, page.locator(`[data-tile="${id}"][aria-pressed="true"]`).waitFor());
+  const r = await readOpen(page, `in-place open ${id}`);
+  await setTrace(page, 0);
+  return r;
+}
+
+/** null = the in-place open moved nothing (scrollY unchanged on every frame, heading in the band). */
+function inPlaceProblem(r: OpenRead, want: string): string | null {
+  const s = sensorProblem(r, want);
+  if (s) return s;
+  const moved = r.frames.filter((f) => f.y !== r.yBefore);
+  if (moved.length) return `scrollY moved from ${r.yBefore}: ${moved.map((f) => `${f.t}ms:${f.y}`).join(" ")}`;
+  const last = lastTop(r);
+  if (!(last >= r.header - 0.5 && last <= r.header + BAND)) return `the heading is not in place (${last}px, header ${r.header}px)`;
+  return null;
+}
