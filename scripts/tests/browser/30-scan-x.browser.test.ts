@@ -5,6 +5,8 @@
 // overlay → not on top) is in 01-helpers.
 import {
   ACCOUNTS,
+  assertNoServerScans,
+  probeScanLimit,
   assert,
   capture,
   locale,
@@ -29,6 +31,7 @@ const LOCALES: Locale[] = ["fr", "en", "he"];
 const WIDTHS: Width[] = [1280, 390];
 
 void runSuite(async () => {
+  probeScanLimit(ACCOUNTS["scan-x"]);
   for (const [i, l] of LOCALES.entries()) {
     const L = locale(l);
     const { context, page } = await newSession(l, 1280);
@@ -49,4 +52,5 @@ void runSuite(async () => {
     }
     await context.close();
   }
+  assertNoServerScans(ACCOUNTS["scan-x"]);
 });

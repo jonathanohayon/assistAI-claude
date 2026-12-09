@@ -5,6 +5,18 @@
 -- Idempotent: an earlier run's browser accounts (and, by cascade, their rows)
 -- are removed first, so the suites always start from an empty sheet.
 -- Guarded by scripts/tests/browser-fixtures-guard.test.ts.
+-- The DB rate limiters (lib/rate-limit-db.ts: one app_settings row per
+-- bucket, key 'rate_limit:<bucket>', value {"<user id>": [epoch ms, ...]};
+-- the website scan's is 'rate_limit:website_scan', 5 per account per hour):
+-- the browser accounts' entries are removed first, so no flow starts with an
+-- earlier run's scans, and their stale ids never count toward a global cap.
+-- Throwaway database only; the app code is untouched.
+update app_settings
+   set value = (value::jsonb - coalesce((select array_agg(id::text) from users where email like 'browser-%@example.com'), '{}'::text[]))::text,
+       updated_at = now()
+ where key like 'rate_limit:%'
+   and jsonb_typeof(value::jsonb) = 'object';
+
 delete from users where email like 'browser-%@example.com';
 
 insert into users (email, password_hash, display_name, email_verified, site, locale, subscription_status, trial_ends_at, time_zone)

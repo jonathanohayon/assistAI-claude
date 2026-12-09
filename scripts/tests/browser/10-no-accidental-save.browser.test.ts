@@ -6,6 +6,8 @@
 // Presence control: the same sensors then see the real Save (a submit + PUTs).
 import {
   ACCOUNTS,
+  assertNoServerScans,
+  probeScanLimit,
   armFormEvents,
   assert,
   capture,
@@ -33,6 +35,7 @@ import {
 const SAVES = /\/api\/dashboard\/(config|company-sheet)(\?|$)/;
 
 void runSuite(async () => {
+  probeScanLimit(ACCOUNTS["no-accidental-save"]);
   const L = locale("fr");
   const { context, page } = await newSession("fr", 1280);
   await signIn(page, "fr", ACCOUNTS["no-accidental-save"][0]);
@@ -74,4 +77,5 @@ void runSuite(async () => {
   ok(`presence: the real Save → ${e.submits} submit, PUT ${puts.urls.join(" + ")}`);
   puts.stop();
   await context.close();
+  assertNoServerScans(ACCOUNTS["no-accidental-save"]);
 });

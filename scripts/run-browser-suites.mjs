@@ -337,6 +337,9 @@ try {
         BROWSER_BASE_URL: base,
         BROWSER_WS_ENDPOINT: server.wsEndpoint(),
         BROWSER_ACCOUNTS_FILE: accountsFile,
+        // The throwaway database (local, checked above): the scan limiter
+        // probe reads its ledger there (helpers.ts scanLimiterState).
+        BROWSER_DATABASE_URL: databaseUrl,
         BROWSER_REPORT_FILE: report,
         ...(opts.captures ? { BROWSER_CAPTURES_DIR: opts.captures } : {}),
       },
