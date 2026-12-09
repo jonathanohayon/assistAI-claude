@@ -19,6 +19,7 @@ import { acquireBrowserLock, lockHolder, lockPath, pidAlive, releaseBrowserLock 
 import { headlessShellStatus } from "../lib/browser-presence.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "../lib/browser-verdict.mjs";
 import { discoverBrowserSuites, discoverUnitTests } from "../lib/test-discovery.mjs";
+import { ACCOUNTS, accountProblems } from "./browser/helpers";
 
 const root = path.resolve(__dirname, "..", "..");
 
@@ -65,6 +66,20 @@ async function main() {
     assert.ok(!/\bpending\(|process\.exit\(0\)|GATE-\d+/.test(src), `${s.file} has a skip path (pending( / process.exit(0) / a GATE)`);
   }
   console.log("ok: no browser suite has a pending( / process.exit(0) / GATE skip path");
+
+  // ── 1c. Accounts: each seeded account has one owner ───────────────────
+  const seed = readFileSync(path.join(root, "scripts", "tests", "browser", "fixtures", "seed.sql"), "utf8");
+  const seedCount = Number(/generate_series\(1, (\d+)\)/.exec(seed)?.[1]);
+  assert.ok(seedCount > 0, "the seed's account count is readable");
+  // Probe: a planted duplicate (the spare on a flow's account), a number
+  // outside the seed, a number listed twice → each a problem.
+  assert.match(accountProblems({ ...ACCOUNTS, spare: [16] }, seedCount).join(), /account 16 is used by both url-field-focus and spare/);
+  assert.match(accountProblems({ ...ACCOUNTS, spare: [seedCount + 1] }, seedCount).join(), /is not seeded/);
+  assert.match(accountProblems({ helpers: [1, 1] }, seedCount).join(), /lists account 1 twice/);
+  assert.deepEqual(accountProblems(ACCOUNTS, seedCount), [], accountProblems(ACCOUNTS, seedCount).join("; "));
+  const helpersSuite = readFileSync(path.join(root, "scripts", "tests", "browser", "01-helpers.browser.test.ts"), "utf8");
+  assert.match(helpersSuite, /const SPARE = ACCOUNTS\.spare\[0\]/, "01-helpers takes its spare from ACCOUNTS");
+  console.log(`ok: accounts: ${Object.values(ACCOUNTS).flat().length} owned accounts, one owner each, all seeded (1..${seedCount}); a planted duplicate / unseeded / repeated number → a problem`);
 
   // ── 2. The dependency ─────────────────────────────────────────────────
   const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
