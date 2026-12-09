@@ -16,19 +16,22 @@ suites drive a real Chromium against a **production build** backed by a
 ## One-time browser install (per machine, manual)
 
 `npm ci` fetches the `playwright-core` tarball only; it never downloads a
-browser. The Chromium **headless shell** is installed ONCE per machine, by
-hand, into the shared cache `~/Library/Caches/ms-playwright` (on this Mac;
-Linux: `~/.cache/ms-playwright`):
+browser. The pinned version is **playwright-core 1.62.1**, which needs the
+Chromium headless shell build **`chromium_headless_shell-1234`** in the
+shared cache **`~/Library/Caches/ms-playwright`** (on this Mac; Linux:
+`~/.cache/ms-playwright`). On this Mac it is ALREADY there: nothing to
+install. On a machine without it, install it ONCE, by hand, from a checkout
+after `npm ci`:
 
 ```sh
 npx playwright-core install --no-remove chromium-headless-shell
 ```
 
-Run it from a checkout after `npm ci` (it installs the build that the
-pinned version expects, e.g. `chromium_headless_shell-1255` for 1.65.1).
-`--no-remove` keeps the other builds in the shared cache (other checkouts
-and tools use them). A `playwright-core` bump in `package.json` may need
-this step again: the runner says so.
+**Always with `--no-remove`.** Without it, playwright's install DELETES
+every other browser build in the shared cache that it believes unused
+(other checkouts, other tools and older drivers use them). A
+`playwright-core` bump in `package.json` changes the needed build and may
+need this step again: the runner says so.
 
 If the browser is missing, the run **fails with a plain sentence** naming
 this step. It never downloads anything during a run.
