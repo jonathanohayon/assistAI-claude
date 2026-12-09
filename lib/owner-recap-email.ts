@@ -15,27 +15,10 @@ import { ownerMessageLine, type OwnerMessage } from "./owner-message";
 import { ltrIsolate } from "./phone-utils";
 import { signClientMessage } from "./summarize";
 
-/** RFC 5321 caps a path at 254 characters. */
-export const RECAP_EMAIL_MAX_LENGTH = 254;
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export type RecapEmailParse = { ok: true; value: string } | { ok: false; error: string };
-
-/**
- * The recap address as stored: trimmed + lowercased; '' (or null) = no
- * address, an intended clear. Anything else must look like an address.
- */
-export function parseRecapEmail(raw: unknown): RecapEmailParse {
-  if (raw == null) return { ok: true, value: "" };
-  if (typeof raw !== "string") return { ok: false, error: "invalid_email" };
-  const value = raw.trim().toLowerCase();
-  if (!value) return { ok: true, value: "" };
-  if (value.length > RECAP_EMAIL_MAX_LENGTH || !EMAIL_RE.test(value)) {
-    return { ok: false, error: "invalid_email" };
-  }
-  return { ok: true, value };
-}
+// The address rule lives in an import-free module so the settings form
+// applies the same one before saving.
+import { parseRecapEmail, RECAP_EMAIL_MAX_LENGTH, type RecapEmailParse } from "./recap-email-address";
+export { parseRecapEmail, RECAP_EMAIL_MAX_LENGTH, type RecapEmailParse };
 
 export interface OwnerRecapEmailSettings {
   ownerRecapEmail: string;

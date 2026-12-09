@@ -12,6 +12,8 @@
  * No React, no fetch: scripts/tests/owner-email-card.test.ts drives it.
  */
 
+import { parseRecapEmail } from "@/lib/recap-email-address";
+
 export interface OwnerEmailSettings {
   ownerRecapEmail: string;
   ownerRecapEmailEnabled: boolean;
@@ -74,6 +76,19 @@ export function ownerEmailSaveError(status: number, body: unknown): OwnerEmailEr
   // invalid_boolean / invalid_json: our own body was wrong; the user can
   // only retry. Same for 401, 5xx and network failures.
   return "ownerEmailErrSave";
+}
+
+/** Checked BEFORE anything is sent: a changed address the save route would
+ *  refuse (same rule, lib/recap-email-address.ts) stops the whole save, so
+ *  the other steps (sheet, switches, config) are not half-saved around it.
+ *  An untouched address is never re-checked (it is the stored one). */
+export function ownerEmailClientIssue(
+  base: OwnerEmailSettings,
+  current: OwnerEmailSettings,
+): "ownerEmailErrInvalid" | null {
+  const body = ownerEmailSaveBody(base, current);
+  if (!("ownerRecapEmail" in body)) return null;
+  return parseRecapEmail(body.ownerRecapEmail).ok ? null : "ownerEmailErrInvalid";
 }
 
 export type OwnerEmailStateKey =
