@@ -59,26 +59,52 @@ function errorClass(e: unknown): string {
   return typeof e;
 }
 
+/** Who asks for the served voice: its wording in the failure log + alert (the dedup key is shared). */
+export type ServedVoiceReader = "voice picker" | "opener";
+
+/** The failure wording per reader; "voice picker" is today's, byte for byte. */
+function decisionFailedWording(reader: ServedVoiceReader, cls: string, userId: string): { log: string; subject: string; body: string } {
+  if (reader === "opener") {
+    return {
+      log: `[opener] engine decision failed (${cls}); no pre-rendered opener`,
+      subject: "Opener engine decision failed",
+      body: `The engine decision of the opener threw (${cls}) for account ${userId}. Its calls get no pre-rendered opener (the model greets) until this is fixed.`,
+    };
+  }
+  return {
+    log: `[voice-choice] engine decision failed (${cls}); the choice shows the account's engine`,
+    subject: "Voice picker engine decision failed",
+    body: `The engine decision of the voice picker threw (${cls}) for account ${userId}. Its picker shows the account's engine until this is fixed.`,
+  };
+}
+
 /**
  * The voice the account's inbound calls are served (`connectorVoice` = a
  * connector's stored voice, null = the receptionist's; `connectorVoiceV2` =
  * the same read as v2, whose preferred language is the call's), through the
  * call path's pipeline. null = the decision threw (fail-open: the caller shows
- * today's choice; one alert per account per day).
+ * today's choice; ONE alert per account per day, the SAME key whichever
+ * reader threw). `reader` only words the log + alert (default: the picker's).
  */
-export async function callVoiceForChoice(row: ChoiceAccountRow, connectorVoice: Voice | null, connectorVoiceV2: VoiceV2 | null = null): Promise<Voice | null> {
+export async function callVoiceForChoice(
+  row: ChoiceAccountRow,
+  connectorVoice: Voice | null,
+  connectorVoiceV2: VoiceV2 | null = null,
+  reader: ServedVoiceReader = "voice picker",
+): Promise<Voice | null> {
   try {
     const { decision } = await choiceEngineDeps.decide(row.userId, row);
     const languages = await choiceEngineDeps.languages();
     return inboundCallVoice({ config: row, connectorVoice, connectorVoiceV2, decision, languages }).voice;
   } catch (e) {
     const cls = errorClass(e);
-    console.warn(`[voice-choice] engine decision failed (${cls}); the choice shows the account's engine`);
+    const w = decisionFailedWording(reader, cls, row.userId);
+    console.warn(w.log);
     try {
       await choiceEngineDeps.alert({
         key: voiceChoiceEngineFailedAlertKey(row.userId),
-        subject: "Voice picker engine decision failed",
-        body: `The engine decision of the voice picker threw (${cls}) for account ${row.userId}. Its picker shows the account's engine until this is fixed.`,
+        subject: w.subject,
+        body: w.body,
         dedupMs: DAY_MS,
         severity: "warning",
       });

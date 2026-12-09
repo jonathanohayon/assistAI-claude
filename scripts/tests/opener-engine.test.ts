@@ -13,7 +13,11 @@
 //   5. a dialed number routed to a connector pinned to Grok → not playable;
 //      the same account with no number (the warm) → playable;
 //   6. fail-closed: the decision, the languages read or the route throwing →
-//      null, not playable, and no alert sink is ever called.
+//      null, not playable; a decision failure raises callVoiceForChoice's
+//      existing per-account alert, the route read none;
+//   7. the alert's wording per reader: the picker's (the default) is today's
+//      byte for byte; the opener's names the opener; both share ONE key and
+//      the 24 h dedup.
 // Mock data only; no network, no render.
 
 import assert from "node:assert/strict";
@@ -22,6 +26,7 @@ import { DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
 import { decideInboundEngine, NO_ENGINE_ALERT } from "../../lib/engine-override-load";
 import { noEngineOverrides, type EngineForCall } from "../../lib/engine-override";
 import { openerDeps, openerPlayable, openerServedEngine, type OpenerAccountConfig } from "../../lib/opener-engine";
+import { callVoiceForChoice, choiceEngineDeps, voiceChoiceEngineFailedAlertKey } from "../../lib/voice/choice-load";
 import type { RealtimeProvider } from "../../lib/realtime-provider";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 
@@ -31,15 +36,20 @@ globalThis.fetch = (async () => {
 
 const NO_OVERRIDE: EngineForCall = { apply: false, engine: "openai", model: "gpt-realtime-2", servedModel: "gpt-realtime-2", source: "default" };
 const saved = { ...openerDeps };
+const savedChoice = { ...choiceEngineDeps };
 let decideCalls = 0;
+const alerts: string[] = [];
 function reset() {
   Object.assign(openerDeps, saved);
+  Object.assign(choiceEngineDeps, savedChoice);
   decideCalls = 0;
-  openerDeps.decide = async () => {
+  alerts.length = 0;
+  choiceEngineDeps.decide = async () => {
     decideCalls++;
     return { decision: NO_OVERRIDE };
   };
-  openerDeps.languages = async () => structuredClone(DEFAULT_ENGINE_LANGUAGES);
+  choiceEngineDeps.languages = async () => structuredClone(DEFAULT_ENGINE_LANGUAGES);
+  choiceEngineDeps.alert = async (a) => void alerts.push(a.key);
   openerDeps.route = async () => ({ kind: "legacy" });
   openerDeps.render = async () => {
     throw new Error("test: no render in the pure part");
@@ -57,6 +67,7 @@ function account(engine: RealtimeProvider, lang: string): OpenerAccountConfig {
     noiseReductionLevel: null,
     primaryLanguage: lang,
     toolsConfig: null,
+    voiceConfig: null,
   };
 }
 const call = (config: OpenerAccountConfig, phone: string | null = "+15550001001") => ({ config, accountIsAdmin: false, phone });
@@ -86,7 +97,7 @@ async function main() {
   // ── 4. A product override to Grok (the real decision) ─────────────────
   reset();
   const overrides = { ...noEngineOverrides(), reception_multi: { engine: "xai" as const, model: null } };
-  openerDeps.decide = (userId, config) =>
+  choiceEngineDeps.decide = (userId, config) =>
     decideInboundEngine(userId, config, NO_ENGINE_ALERT, {
       overrides: async () => overrides,
       entitled: async () => ["reception_multi"],
@@ -123,23 +134,72 @@ async function main() {
     for (const which of ["decide", "languages", "route"] as const) {
       reset();
       const secret = "+15559990000 secret-detail";
-      if (which === "decide") openerDeps.decide = async () => { throw new Error(secret); };
-      if (which === "languages") openerDeps.languages = async () => { throw new Error(secret); };
+      if (which === "decide") choiceEngineDeps.decide = async () => { throw new Error(secret); };
+      if (which === "languages") choiceEngineDeps.languages = async () => { throw new Error(secret); };
       if (which === "route") openerDeps.route = async () => { throw new Error(secret); };
       assert.equal(await openerServedEngine(call(account("openai", "fr"))), null, which);
       assert.equal(await openerPlayable(call(account("openai", "fr"))), false, which);
+      const key = voiceChoiceEngineFailedAlertKey(account("openai", "fr").userId);
+      assert.deepEqual(alerts, which === "route" ? [] : [key, key], `${which}: alerts`);
     }
   } finally {
     console.warn = warn;
   }
-  assert.equal(warned.length, 6);
-  for (const w of warned) {
-    assert.match(w, /^\[opener\] served engine decision failed \(Error\); no opener$/);
-    assert.ok(!w.includes("secret-detail"), "the error message never reaches the log");
+  assert.ok(warned.length >= 6);
+  for (const w of warned) assert.ok(!w.includes("secret-detail"), "the error message never reaches the log");
+  assert.equal(warned.filter((w) => /^\[opener\] served engine decision failed \(Error\); no opener$/.test(w)).length, 2, "the route failure logs the class only");
+  console.log("ok: 6. fail-closed: decision / languages / route throwing → null, not playable; decision failures raise the shared per-account alert; logs carry the class only");
+
+  // ── 7. The alert wording per reader, one shared key ───────────────────
+  {
+    reset();
+    const sent: Array<Record<string, unknown>> = [];
+    const logs: string[] = [];
+    choiceEngineDeps.decide = async () => { throw new TypeError("mock"); };
+    choiceEngineDeps.alert = async (a) => void sent.push({ ...a });
+    const warn = console.warn;
+    console.warn = (...a: unknown[]) => void logs.push(a.join(" "));
+    const row = account("openai", "fr");
+    try {
+      await callVoiceForChoice(row, null);
+      await callVoiceForChoice(row, null, null, "opener");
+    } finally {
+      console.warn = warn;
+    }
+    const key = voiceChoiceEngineFailedAlertKey(row.userId);
+    // The picker's wording as on main (3718869), byte for byte.
+    assert.deepEqual(sent[0], {
+      key,
+      subject: "Voice picker engine decision failed",
+      body: `The engine decision of the voice picker threw (TypeError) for account ${row.userId}. Its picker shows the account's engine until this is fixed.`,
+      dedupMs: 24 * 60 * 60 * 1000,
+      severity: "warning",
+    });
+    assert.equal(logs[0], "[voice-choice] engine decision failed (TypeError); the choice shows the account's engine");
+    assert.deepEqual(sent[1], {
+      key,
+      subject: "Opener engine decision failed",
+      body: `The engine decision of the opener threw (TypeError) for account ${row.userId}. Its calls get no pre-rendered opener (the model greets) until this is fixed.`,
+      dedupMs: 24 * 60 * 60 * 1000,
+      severity: "warning",
+    });
+    assert.equal(logs[1], "[opener] engine decision failed (TypeError); no pre-rendered opener");
+    // Through the helper: the opener's wording.
+    sent.length = 0;
+    console.warn = () => {};
+    try {
+      await openerPlayable(call(row));
+    } finally {
+      console.warn = warn;
+    }
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].subject, "Opener engine decision failed");
+    assert.equal(sent[0].key, key);
   }
-  console.log("ok: 6. fail-closed: decision / languages / route throwing → null, not playable; the log names the class only");
+  console.log("ok: 7. alert wording: picker = today's bytes (default), opener = its own; one shared key, 24 h dedup");
 
   Object.assign(openerDeps, saved);
+  Object.assign(choiceEngineDeps, savedChoice);
   console.log("opener-engine: all passed");
 }
 

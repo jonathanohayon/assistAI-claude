@@ -7,39 +7,39 @@
 // when the call is OPENAI-SERVED.
 //
 // "Served" is decided by the call path's OWN pipeline, never a second copy of
-// the rule: lib/voice/inbound-call-voice.ts inboundCallEngine (the account's
-// engine, a connector's voice, the admin engine override, the agent's explicit
-// engine, the ENGINE x LANGUAGE guard), fed by the same reads as
-// lib/agent/session-config/inbound.ts (decideInboundEngine, getEngineLanguages,
-// resolveCallRouteSafely with the same CLIENT_AGENT switch).
+// the rule: lib/voice/choice-load.ts callVoiceForChoice → inboundCallVoice
+// (lib/voice/inbound-call-voice.ts: the account's engine, a connector's voice,
+// the admin engine override, the agent's explicit engine, the ENGINE x
+// LANGUAGE guard), the same composition the voice picker and
+// lib/agent/session-config/inbound.ts run. For a dialed number, the
+// connector route is read as the call reads it (resolveCallRouteSafely, the
+// same CLIENT_AGENT switch).
 //
 // FAIL-CLOSED for the opener: any throw → null → no opener. No opener is
-// always safe: the worker then speaks the model's greeting. No alert here:
-// the call itself (session-config) raises the decision / routing alerts; this
-// read runs with silent sinks so a call never alerts twice.
+// always safe: the worker then speaks the model's greeting. When the engine
+// decision throws, callVoiceForChoice raises its deduplicated alert worded
+// for the opener, under the picker's SAME key (voiceChoiceEngineFailedAlertKey:
+// one per account per day, whichever reader threw); the route read here
+// alerts nothing (the call itself does).
 
-import { decideInboundEngine, NO_ENGINE_ALERT } from "@/lib/engine-override-load";
-import type { EngineForCall } from "@/lib/engine-override";
-import type { EngineLanguages } from "@/lib/engine-languages";
-import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { resolveCallRouteSafely, type ResolvedCallRoute } from "@/lib/connectors/route-load";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { renderOpenerAudio, type RenderOptions, type RenderResult } from "@/lib/greeting-render";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
-import { inboundCallEngine, type InboundCallConfig } from "@/lib/voice/inbound-call-voice";
+import { voiceEngineOf } from "@/lib/voice/choice";
+import { callVoiceForChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 
-/** The account row the opener is decided from (a full agent_configs row works). */
-export type OpenerAccountConfig = InboundCallConfig & { userId: string; toolsConfig: unknown };
+/** The account row the opener is decided from (a full agent_configs row). */
+export type OpenerAccountConfig = ChoiceAccountRow & { toolsConfig: unknown };
 
-/** The I/O of the decision and the render; tests replace members (restore them after). */
+/**
+ * The route read and the render; tests replace members (restore them after).
+ * The engine decision's own seam is choiceEngineDeps (lib/voice/choice-load.ts).
+ */
 export const openerDeps: {
-  decide: (userId: string, config: OpenerAccountConfig) => Promise<{ decision: EngineForCall }>;
-  languages: () => Promise<EngineLanguages>;
   route: (args: { accountId: string; phone: string; switchOn: boolean; toolsConfig: unknown }) => Promise<ResolvedCallRoute>;
   render: (opts: RenderOptions) => Promise<RenderResult>;
 } = {
-  decide: (userId, config) => decideInboundEngine(userId, config, NO_ENGINE_ALERT),
-  languages: () => getEngineLanguages(),
   route: (args) => resolveCallRouteSafely({ ...args, alert: async () => false }),
   render: (opts) => renderOpenerAudio(opts),
 };
@@ -72,22 +72,16 @@ export async function openerServedEngine(args: {
         })
       : { kind: "legacy" };
     const connector = route.kind === "connector" && route.serving.voice ? route.serving : null;
-    const { decision } = await openerDeps.decide(config.userId, config);
-    const languages = await openerDeps.languages();
-    return inboundCallEngine({
-      config,
-      connectorVoice: connector?.voice ?? null,
-      connectorVoiceV2: connector?.voiceV2 ?? null,
-      decision,
-      languages,
-    });
+    // null = the decision threw (callVoiceForChoice's fail-open + its alert).
+    const served = await callVoiceForChoice(config, connector?.voice ?? null, connector?.voiceV2 ?? null, "opener");
+    return served ? voiceEngineOf(served) : null;
   } catch (e) {
     console.warn(`[opener] served engine decision failed (${errorClass(e)}); no opener`);
     return null;
   }
 }
 
-/** True only when the call is OpenAI-served (the opener's own engine). */
+/** THE shared helper: true only when the call is OpenAI-served (the opener's own engine). */
 export async function openerPlayable(args: Parameters<typeof openerServedEngine>[0]): Promise<boolean> {
   return (await openerServedEngine(args)) === "openai";
 }
