@@ -63,8 +63,8 @@ export function UpsellModal({
           >
             {/* Header dégradé chaud */}
             <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#c2410c] via-[#dc2626] to-[#db2777] px-6 py-6 text-white">
-              <div className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" />
-              <div className="absolute -left-8 bottom-0 h-24 w-24 rounded-full bg-white/10 blur-2xl" />
+              <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" />
+              <div aria-hidden className="pointer-events-none absolute -left-8 bottom-0 h-24 w-24 rounded-full bg-white/10 blur-2xl" />
               <div className="relative flex items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-white/80">
