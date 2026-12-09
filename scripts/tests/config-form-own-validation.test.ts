@@ -45,6 +45,8 @@ const URLS = [
   "https://",
   "http://exa mple.com",
   "exa mple.com",
+  "votre site",
+  "https://a<b.com",
   "https://[::1",
   "mailto:someone@example.com",
   "example",
@@ -56,6 +58,29 @@ for (const u of URLS) {
 assert.ok(parseRootUrl("example.com"), "a bare domain is accepted (type=url refused it)");
 assert.equal(parseRootUrl("http://exa mple.com"), null, "a space in the host is refused");
 assert.equal(parseRootUrl("ftp://example.com"), null, "a non-http scheme is refused");
+// Chrome's parser escapes a space in a host instead of refusing it (seen in the
+// browser run: "votre site" reached the scan). Simulate that host here.
+{
+  const RealURL = globalThis.URL;
+  // What Chrome returns for "https://votre site" (Node refuses to build it).
+  class ChromeLikeURL {
+    protocol = "https:";
+    hostname: string;
+    href: string;
+    constructor(input: string) {
+      this.hostname = String(input).replace(/^https?:\/\//i, "").replace(/\/.*$/, "").replace(/ /g, "%20");
+      this.href = `https://${this.hostname}/`;
+    }
+  }
+  globalThis.URL = ChromeLikeURL as unknown as typeof URL;
+  try {
+    assert.equal(new URL("https://votre site").hostname, "votre%20site", "the simulation escapes like Chrome");
+    assert.ok(parseRootUrl("example.com"), "the simulation still accepts a plain host");
+    assert.equal(parseRootUrl("votre site"), null, "an escaped space in the host is still refused");
+  } finally {
+    globalThis.URL = RealURL;
+  }
+}
 
 // ── Sheet contact address: browser rule = save route rule ───────────────────
 const withEmail = (email: string): CompanySheet => ({ ...EMPTY_COMPANY_SHEET, identity: { ...EMPTY_COMPANY_SHEET.identity, email } });

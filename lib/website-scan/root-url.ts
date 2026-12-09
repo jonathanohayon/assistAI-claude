@@ -23,5 +23,10 @@ export function parseRootUrl(raw: string): URL | null {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  // Browsers differ from the server here: Chrome percent-escapes a space (and
+  // other forbidden characters) in a host ("votre site" → "votre%20site")
+  // where the server's URL parser refuses it. A "%" left in the host means
+  // exactly that, so it is refused the way the server refuses it.
+  if (url.hostname.includes("%")) return null;
   return url;
 }
