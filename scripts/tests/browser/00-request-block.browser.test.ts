@@ -1,0 +1,105 @@
+// PRESENCE CONTROL of the request block (helpers.ts installRequestBlock), run
+// first in every browser run: if it fails, no flow runs (their "nothing left
+// this machine" is unproven).
+// 1. From a real app page, plant one request of each kind to a non-local
+//    host: a fetch, a WebSocket, a beacon (navigator.sendBeacon), an image.
+//    The block must record each one, by host and kind, and none may succeed.
+// 2. Service workers: with serviceWorkers "allow" a probe worker (served
+//    locally) DOES register (the presence); in the suites' contexts
+//    ("block") the same registration never yields a worker.
+import { BASE, assert, blocked, newSession, ok, runSuite, waitUntil } from "./helpers";
+
+const PROBES = {
+  fetch: "probe-fetch.example.com",
+  websocket: "probe-ws.example.com",
+  beacon: "probe-beacon.example.com",
+  image: "probe-image.example.com",
+};
+
+const SW_PATH = "/__browser_sw_probe.js";
+const SW_SCOPE = "/__browser_sw_probe/";
+
+void runSuite(async () => {
+  // ── 1. HTTP + WebSocket + beacon ────────────────────────────────────
+  {
+    const { context, page } = await newSession("fr", 1280);
+    await page.goto(`${BASE()}/fr/login`);
+    const before = blocked.length;
+    const outcome = await page.evaluate(async (p) => {
+      // Every in-page wait is bounded: a probe that never settles reads "timeout: <what>".
+      const within = <T,>(what: string, q: Promise<T>) =>
+        Promise.race([q, new Promise<string>((r) => setTimeout(() => r(`timeout: ${what}`), 5000))]);
+      const fetched = await within(
+        "the planted fetch",
+        fetch(`https://${p.fetch}/x`).then(
+          () => "answered",
+          () => "failed",
+        ),
+      );
+      const ws = await within("the planted WebSocket", new Promise<string>((resolve) => {
+        const s = new WebSocket(`wss://${p.websocket}/socket`);
+        s.onopen = () => resolve("open");
+        s.onclose = (e) => resolve(`closed ${e.code}`);
+      }));
+      const beaconQueued = navigator.sendBeacon(`https://${p.beacon}/b`, "probe");
+      const img = await within("the planted image", new Promise<string>((resolve) => {
+        const i = new Image();
+        i.onload = () => resolve("loaded");
+        i.onerror = () => resolve("error");
+        i.src = `https://${p.image}/i.png`;
+      }));
+      return { fetched, ws, beaconQueued, img };
+    }, PROBES);
+    // The beacon is fire-and-forget: wait until the block has seen it.
+    await waitUntil(
+      `the block to record the 4 planted requests (${Object.values(PROBES).join(", ")})`,
+      () => Object.values(PROBES).every((h) => blocked.slice(before).some((b) => b.host === h)),
+    );
+    const seen = blocked.slice(before);
+    for (const [kind, host] of Object.entries(PROBES)) {
+      const hit = seen.find((b) => b.host === host);
+      assert.ok(hit, `the block did not see the planted ${kind} to ${host}`);
+      ok(`planted ${kind} to ${host}: blocked (recorded as ${hit.kind})`);
+    }
+    assert.equal(outcome.fetched, "failed", "the planted fetch must fail");
+    assert.notEqual(outcome.ws, "open", "the planted WebSocket must never open");
+    assert.equal(outcome.img, "error", "the planted image must not load");
+    ok(`none succeeded: fetch ${outcome.fetched}, WebSocket ${outcome.ws}, image ${outcome.img}, beacon queued=${outcome.beaconQueued} and blocked`);
+    await context.close();
+  }
+
+  // ── 2. Service workers ──────────────────────────────────────────────
+  const register = async (mode: "allow" | "block") => {
+    const { context, page } = await newSession("fr", 1280, { serviceWorkers: mode });
+    // The probe worker is served LOCALLY (a fulfilled route on the app's
+    // origin): nothing is fetched from anywhere.
+    await context.route(`${BASE()}${SW_PATH}`, (r) =>
+      r.fulfill({ status: 200, contentType: "text/javascript", headers: { "Service-Worker-Allowed": "/" }, body: "self.addEventListener('install', () => self.skipWaiting());" }),
+    );
+    await page.goto(`${BASE()}/fr/login`);
+    const result = await page.evaluate(
+      async ({ path, scope }) => {
+        if (!("serviceWorker" in navigator)) return "no serviceWorker API";
+        // Bounded: a registration that never settles reads "timeout".
+        const timeout = new Promise<string>((r) => setTimeout(() => r("timeout: the registration never settled"), 5000));
+        const attempt = navigator.serviceWorker.register(path, { scope }).then(
+          // With "block", Playwright answers the call without registering anything.
+          (reg) => (!reg ? "no registration (blocked)" : (reg.installing ?? reg.waiting ?? reg.active) ? "registered" : "registered without a worker"),
+          (e) => `refused: ${String(e).slice(0, 80)}`,
+        );
+        return Promise.race([attempt, timeout]);
+      },
+      { path: SW_PATH, scope: SW_SCOPE },
+    );
+    const workers = context.serviceWorkers().length;
+    await context.close();
+    return { result, workers };
+  };
+  const allowed = await register("allow");
+  assert.equal(allowed.result, "registered", `presence: with serviceWorkers "allow" the probe worker must register (got ${allowed.result})`);
+  ok(`presence: serviceWorkers "allow" → the probe worker registers (${allowed.result})`);
+  const blockedSw = await register("block");
+  assert.notEqual(blockedSw.result, "registered", `serviceWorkers "block" must stop the probe worker (got ${blockedSw.result})`);
+  assert.equal(blockedSw.workers, 0, "no service worker may run in a suite context");
+  ok(`the suites' contexts (serviceWorkers "block") → ${blockedSw.result}; workers running: ${blockedSw.workers}`);
+});

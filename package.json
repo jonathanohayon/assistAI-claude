@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "node scripts/run-unit-tests.mjs",
     "test:db": "bash scripts/run-db-suites.sh",
+    "test:browser": "node scripts/run-browser-suites.mjs",
     "test:vox-built-css": "VOX_BUILT_CSS_REQUIRED=1 tsx scripts/tests/vox-built-css.test.ts",
     "gate:vox": "tsx scripts/gates/run-vox-gates.ts",
     "db:generate": "drizzle-kit generate",
@@ -55,6 +56,7 @@
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "playwright-core": "1.62.1",
     "tailwindcss": "^4",
     "tsx": "^4.21.0",
     "typescript": "^5"

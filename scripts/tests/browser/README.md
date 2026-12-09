@@ -1,0 +1,113 @@
+# Browser suites (`npm run test:browser`)
+
+Browser-only defects (an X under a glow, a fixed bar over a button, a dialog
+click that saved the form) are invisible to the unit and DB suites. These
+suites drive a real Chromium against a **production build** backed by a
+**throwaway database with mock accounts**. Never against production.
+
+- Driver: `playwright-core` (exact version in `package.json`, dev only, no
+  bundled browser, no install script), and our own tsx suites with
+  `node:assert`, like the unit suites. Not `@playwright/test`.
+- **Not part of `npm test`.** A red browser suite blocks a merge for the
+  flows below (VP decision 09/12).
+- This Mac only: no GitHub CI browser. The proof is the TL's full run + the
+  VP's gate.
+
+## One-time browser install (per machine, manual)
+
+`npm ci` fetches the `playwright-core` tarball only; it never downloads a
+browser. The pinned version is **playwright-core 1.62.1**, which needs the
+Chromium headless shell build **`chromium_headless_shell-1234`** in the
+shared cache **`~/Library/Caches/ms-playwright`** (on this Mac; Linux:
+`~/.cache/ms-playwright`). On this Mac it is ALREADY there: nothing to
+install. On a machine without it, install it ONCE, by hand, from a checkout
+after `npm ci`:
+
+```sh
+npx playwright-core install --no-remove chromium-headless-shell
+```
+
+**Always with `--no-remove`.** Without it, playwright's install DELETES
+every other browser build in the shared cache that it believes unused
+(other checkouts, other tools and older drivers use them). A
+`playwright-core` bump in `package.json` changes the needed build and may
+need this step again: the runner says so.
+
+If the browser is missing, the run **fails with a plain sentence** naming
+this step. It never downloads anything during a run.
+
+## Running
+
+Against an **already-started** app (a full run's / a gate's bundle-check
+server): no build, no extra Postgres. The database URL is that app's
+throwaway database (the mock accounts are seeded there). Both must be local.
+
+```sh
+npm run test:browser -- --base-url http://localhost:<port> --database-url postgres://postgres@127.0.0.1:<pg>/<db>
+```
+
+**Standalone** (its own throwaway Postgres, `next build`, `next start`):
+**one heavy job, it needs slot approval**, like a DB suite run. Ports come
+from your range; a busy one is refused. Needs ≥ 5 GiB free on the disk.
+`--skip-build` reuses this worktree's `.next` (e.g. right after a bundle
+check built it).
+
+```sh
+npm run test:browser -- --port <web> --pg-port <pg> [--skip-build]
+```
+
+Options: `--only <name>` (one flow; the presence controls always run
+first), `--captures <dir>` (screenshots, outside the repo or git-ignored;
+never committed; default: none), `--list`.
+
+The run prints each suite's verdict and time, the **blocked requests by
+host**, and the flows' duration (target ≤ 3 min).
+
+## Rules
+
+- **One browser run per machine.** `mkdir /tmp/aitamara-browser.lock`
+  holds the PID + worktree. A second run WAITS and says who holds it; a
+  stale lock (its PID dead) is taken over with a line saying so; another
+  run is never killed. Released on exit (`scripts/lib/browser-lock.mjs`).
+- **No fixed sleeps, no automatic retry.** Every wait is on a condition,
+  with a timeout naming what it waited for. A red under load is re-run
+  alone, and said.
+- **Nothing leaves this machine.** Every request to a non-local host is
+  aborted (HTTP of every kind, beacons, WebSockets), service workers are
+  blocked, and the browser resolves no non-local host. The presence control
+  `00-request-block` plants a fetch, a WebSocket, a beacon and an image and
+  must see each blocked, else no flow runs. The scan endpoint is answered
+  locally in the flows (no crawl, no extraction).
+- **Mock data only (the repo is PUBLIC).** `fixtures/seed.sql`: accounts
+  `browser-NN@example.com`, neutral names; the password is generated at
+  seed time, kept in a mode-600 file under `.tmp/` for the run, never
+  printed, removed at exit. `scripts/tests/browser-fixtures-guard.test.ts`
+  (in `npm test`) refuses anything here that looks like a real phone
+  number or a domain other than example.com / example.org / .test /
+  localhost.
+- **Sign-in through the real sign-in page.**
+
+## Suites (in order)
+
+| File | What |
+|---|---|
+| `00-request-block` | presence control of the request block (always run) |
+| `01-helpers` | presence control of every helper's sensor (always run) |
+| `10-no-accidental-save` | a pending edit + « Scanner mon site » / the X → 0 PUT, still unsaved (fr × 1280) |
+| `20-silent-save-block` | invalid Learn address + an edit → saved; invalid sheet e-mail → the dock says why + focus |
+| `30-scan-x` | the X on top at its centre, a real click closes (fr/en/he × 1280/390) |
+| `40-save-bar-390` | « Scanner mon site » + its note not covered by the dock; the dock's Save clickable (fr/en/he × 390) |
+
+Session renewal (flow 5) needs a server clock jump past the renewal point:
+it ships in a second PR. It is the ONLY deferral, listed with its reason in
+`scripts/lib/browser-verdict.mjs` (`FLOWS`) and printed as DEFERRED in every
+run.
+
+**No silent skip.** A suite passes only if it exits 0 AND ran at least one
+check (`ok()`); exit 0 with no check, or no report, is a FAILURE. A VP flow
+with no suite and no deferral stops the run before it starts.
+
+A new suite: `NN-<name>.browser.test.ts` (NN sets the order; `0x` = a
+presence control, always run), body inside `runSuite(...)`, its own
+accounts in `ACCOUNTS` (`helpers.ts`), and a presence control for any
+absence it asserts.
