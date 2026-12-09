@@ -24,7 +24,7 @@ import { parseRootUrl } from "@/lib/website-scan/root-url";
 import { hoursSummary, learnedDate, scanCounts, widened, type ScanChange } from "./knowledge-ui";
 
 export const INPUT =
-  "own-focus-frame w-full rounded-xl border border-[#e2e8f0] bg-white px-3 text-sm text-[#18181b] placeholder:text-[#64748b] focus:border-[#0e7490] focus:outline-none focus:ring-2 focus:ring-[#0e7490]/20";
+  "w-full rounded-xl border border-[#e2e8f0] bg-white px-3 text-sm text-[#18181b] placeholder:text-[#64748b] focus:border-[#0e7490] focus-visible:focus-ring";
 export const BUTTON = `inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-gradient-to-br from-[#be185d] to-[#db2777] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
 export const GHOST = `inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-[#e2e8f0] bg-white px-4 text-sm font-semibold text-[#18181b] hover:border-[#be185d]/40 ${FOCUS}`;
 const LINK = `inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-[#0e7490] underline-offset-2 hover:underline ${FOCUS} rounded-lg`;

@@ -477,7 +477,7 @@ export default function VoiceAgent() {
               onClick={status === "idle" || status === "error" ? startSession : stopSession}
               disabled={status === "connecting"}
               aria-label={isLive ? t("stopCall") : t("startCall")}
-              className={`group relative inline-flex h-28 w-28 items-center justify-center rounded-full text-white shadow-[0_12px_40px_-8px_rgba(14,116,144,0.6)] transition-transform duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#22d3ee]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-80 ${
+              className={`group relative inline-flex h-28 w-28 items-center justify-center rounded-full text-white shadow-[0_12px_40px_-8px_rgba(14,116,144,0.6)] transition-transform duration-300 focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-80 ${
                 status === "connecting"
                   ? "bg-gradient-to-br from-[#f59e0b] to-[#b45309]"
                   : status === "connected"

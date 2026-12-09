@@ -209,6 +209,13 @@ export const ACCOUNTS = {
   "url-field-focus": [16, 17],
   "session-renewal": [18, 19],
   spare: [20],
+  "focus-visible": [21, 22],
+  // role "admin" in the seed: the admin pages' focus sweep (focus-style
+  // migration); no flow signs in with it yet.
+  admin: [23],
+  // site "vox" in the seed (accounts are per site): the vox pages' focus
+  // sweep signs in with it on the vox host; no flow uses it yet.
+  vox: [24],
 } as const;
 
 /**
@@ -477,6 +484,23 @@ export async function capture(page: Page, name: string): Promise<void> {
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   await page.screenshot({ path: path.join(dir, `${SUITE}-${name}.png`) });
+}
+
+/**
+ * A capture for a human reviewer (the VP's 390 sets): like capture(), only
+ * when the run gives a captures folder (never committed), but it NEVER fails
+ * the suite: any error (the screenshot, the folder) prints ONE line
+ * "capture missing: <name>: <reason>" and returns false. A review capture is
+ * evidence for a person, never part of a verdict.
+ */
+export async function captureForReview(page: Pick<Page, "screenshot">, name: string): Promise<boolean> {
+  try {
+    await capture(page as Page, name);
+    return true;
+  } catch (e) {
+    console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    return false;
+  }
 }
 
 // ── The suite wrapper ───────────────────────────────────────────────────

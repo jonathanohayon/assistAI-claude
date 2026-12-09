@@ -214,21 +214,115 @@ body {
   color: var(--color-on-primary);
 }
 
-/* Focus ring — visible without being aggressive */
-*:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+/* THE focus style: ONE definition, two-tone by construction (VP decision
+ * 09/12, conditions 2 + 3, and her rule for the fallback: the layer that
+ * survives everything carries the visibility).
+ *   - the RING is an OUTLINE (teal, 2px, 2px out): nothing but an outline
+ *     utility can remove it (no shadow / ring class touches outline), so it
+ *     is the part that always stays; teal on white = 5.36:1;
+ *   - the light BAND (white, 2px) fills the outline's offset gap, drawn as
+ *     Tailwind's ring-offset shadow (--tw-ring-offset-shadow): every Tailwind
+ *     shadow-* / ring-* utility recomposes box-shadow WITH that variable, so a
+ *     component's own shadow class keeps the band. On a coloured surface the
+ *     band is the visible part (4.5–6.3:1 on the indigo → violet headers, where
+ *     teal alone is ~1:1).
+ * The band is lost only to a box-shadow written outside Tailwind's variables
+ * (custom CSS, an inline style) or replaced by the element's own ring-offset-*
+ * class: the sign then degrades to "teal ring only", never below.
+ * Forced-colors mode: box-shadows are dropped and the outline is repainted in
+ * the system colour, so a focus sign remains (the ring IS the outline).
+ * Where it applies:
+ *   - the FALLBACK (@layer base, below): every focused element that removes
+ *     nothing. In @layer base on purpose: every utility beats it, so an
+ *     element with `outline-none` shows nothing from it;
+ *   - the UTILITY `focus-visible:focus-ring` (or `group-focus-visible:` on a
+ *     child): an element with `outline-none` must carry it, or `FOCUS`
+ *     (components/bricks/controls.tsx, its thin alias). Guarded by
+ *     scripts/tests/focus-ring-guard.test.ts. */
+:root {
+  --focus-ring-color: #0e7490;
+  --focus-ring-width: 2px;
+  --focus-band-color: #ffffff;
+  --focus-band-width: 2px;
 }
 
-/* A field that draws its OWN focus frame (its focus ring / border, or its
- * wrapper's :focus-within ring) opts out of the outline above: one frame,
- * never two (the « Learn » URL field showed a ring + a squarer pink outline).
- * The rule above is unlayered, so it beats every Tailwind utility (outline-none
- * included); revert-layer hands outline + radius back to the utilities. */
-.own-focus-frame:focus-visible {
-  outline: revert-layer;
-  border-radius: revert-layer;
+@layer base {
+  /* No focus FLASH (run 5, measured): an outline switched on under a
+   * transition animated from the INITIAL outline (3px, the text colour: white
+   * on a violet header) for 1-2 frames under reduced motion (globals' 0.01ms
+   * rule) and over ~150-260ms under transition-all. So colour, width and
+   * offset are PRESET on every element, and focus switches ONLY
+   * outline-style (none → solid): a discrete property, never animated. With
+   * outline-style none the preset paints nothing (forced colors included).
+   * Any utility that sets its own outline colour / width / offset wins over
+   * this base preset. */
+  * {
+    outline-color: var(--focus-ring-color);
+    outline-width: var(--focus-ring-width);
+    outline-offset: var(--focus-band-width);
+  }
+  *:focus-visible {
+    outline-style: solid;
+    border-radius: var(--radius-sm);
+  }
+  /* The band only where the outline can show. An `outline-none` utility
+   * removes the outline above but not a box-shadow: the band alone would
+   * then be a stray frame on an element that draws its own (the scan dialog's
+   * URL field showed two, suite 70). `[class*=…]` matches every variant
+   * (`focus:outline-none`, `md:focus-visible:outline-hidden`…); a false match
+   * (a class merely containing the text) can only REMOVE the band, never the
+   * teal outline (the part that carries visibility). Specificity does not
+   * matter here: any utility beats @layer base. Guarded by the focus-ring
+   * guard (this selector is checked in the source). */
+  /* The band is a box-shadow, which a transition WOULD fade in. On focus the
+   * transition list becomes Tailwind's default list WITHOUT box-shadow
+   * (--focus-transition-property): the band switches on at once; on blur the
+   * element's own list is back. In @layer base this reaches the elements
+   * whose transition comes from no utility (the reduced-motion rule's 0.01ms
+   * on every element); an element with its own transition / transition-all /
+   * transition-shadow utility keeps its list (utilities beat base), so with
+   * the FALLBACK alone its band may still fade in (≤ ~260ms, measured in the
+   * preflight); `focus-visible:focus-ring` below carries the override in the
+   * utilities layer, where it wins. */
+  *:focus-visible:not([class*="outline-none"]):not([class*="outline-hidden"]):not([class*="outline-0"]) {
+    --tw-ring-offset-shadow: 0 0 0 var(--focus-band-width) var(--focus-band-color);
+    box-shadow:
+      var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow),
+      var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+    transition-property: var(--focus-transition-property);
+  }
+}
+
+:root {
+  /* Tailwind v4's default `transition` list, minus box-shadow (the band). */
+  --focus-transition-property:
+    color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from,
+    --tw-gradient-via, --tw-gradient-to, opacity, transform, translate, scale, rotate, filter, -webkit-backdrop-filter,
+    backdrop-filter;
+}
+
+/* The utility switches the same discrete outline-style, re-states the preset
+ * (a component outline class on the element must not change the ring), and
+ * draws the band without fading it in. */
+@utility focus-ring {
+  outline-style: solid;
+  outline-color: var(--focus-ring-color);
+  outline-width: var(--focus-ring-width);
+  outline-offset: var(--focus-band-width);
+  --tw-ring-offset-shadow: 0 0 0 var(--focus-band-width) var(--focus-band-color);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow),
+    var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+  transition-property: var(--focus-transition-property);
+}
+
+/* While the dashboard's floating save dock is shown (config-form.tsx sets
+ * <html data-save-dock> and --save-dock-h = the dock's REAL height, kept by a
+ * ResizeObserver), a control reached by Tab scrolls clear of the dock instead
+ * of under it (run 3: the persona radio, he 390). Bottom only: a top-aligned
+ * scroll (an anchor, the tile-open scroll) is unchanged. */
+html[data-save-dock] {
+  scroll-padding-bottom: calc(var(--save-dock-h, 0px) + env(safe-area-inset-bottom, 0px));
 }
 
 /* Reduce motion respect */

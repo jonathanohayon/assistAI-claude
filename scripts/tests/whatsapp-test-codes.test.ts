@@ -254,7 +254,7 @@ await test("the WhatsApp switch: 44 px hit area, knob mirrored in RTL, same aria
     const [tag] = sw[0].match(/<button[^>]*>/)!;
     assert.match(tag, /\bh-11\b/, `${locale}: 44 px tall hit area`);
     assert.match(tag, /\bmin-w-11\b/, `${locale}: at least 44 px wide`);
-    assert.match(tag, /focus-visible:ring-2/, `${locale}: visible focus`);
+    assert.match(tag, /focus-visible:focus-ring/, `${locale}: visible focus (the one definition)`);
     assert.match(tag, new RegExp(`aria-checked="${on}"`), `${locale}: aria-checked follows the state`);
     const knob = sw[1].match(/<span[^>]*data-switch-knob[^>]*>/)?.[0] ?? "";
     assert.ok(knob, `${locale}: knob rendered`);

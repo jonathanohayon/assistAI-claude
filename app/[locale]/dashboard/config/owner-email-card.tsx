@@ -156,7 +156,7 @@ export function OwnerEmailCard({
           aria-checked={on}
           aria-label={t("wowToggleAria", { action: on ? t("wowToggleDisable") : t("wowToggleEnable"), label })}
           onClick={() => onChange(toggleOwnerEmail(value))}
-          className="group inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22d3ee] focus-visible:ring-offset-2"
+          className="group inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full focus-visible:focus-ring"
         >
           <span
             className={`relative inline-flex h-7 w-12 items-center rounded-full p-0.5 transition-all duration-300 ${

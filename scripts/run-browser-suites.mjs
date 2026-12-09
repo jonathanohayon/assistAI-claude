@@ -337,7 +337,7 @@ try {
   });
   const accountsFile = path.join(RUN_DIR, "accounts.json");
   writeFileSync(accountsFile, JSON.stringify({ password, ...(authSecret ? { authSecret } : {}) }), { mode: 0o600 });
-  console.log("seed: 20 mock accounts browser-NN@example.com (password generated for this run, not printed)");
+  console.log("seed: 24 mock accounts browser-NN@example.com (password generated for this run, not printed)");
 
   // ── 5. One Chromium for the run ─────────────────────────────────────────
   const { chromium } = await import("playwright-core");

@@ -377,7 +377,7 @@ export function ContactsImportStep({
                   </span>
                 </span>
                 <select
-                  className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-[12px] outline-none"
+                  className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-[12px] outline-none focus-visible:focus-ring"
                   value={roles[i] ?? "ignore"}
                   onChange={(e) => setRole(i, e.target.value as ColRole)}
                 >
