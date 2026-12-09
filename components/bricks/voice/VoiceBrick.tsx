@@ -757,7 +757,14 @@ function NumberField({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
-          onKeyDown={(e) => e.key === "Enter" && commit()}
+          onKeyDown={(e) => {
+            // Enter commits (clamps) the number only: submitting the settings
+            // form here would save the value from before this commit.
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit();
+            }
+          }}
           dir="ltr"
           aria-describedby={`${id}-hint`}
           className="min-h-11 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 text-sm tabular-nums text-[#18181b] focus:border-[#0e7490] focus:outline-none focus:ring-2 focus:ring-[#0e7490]/20"

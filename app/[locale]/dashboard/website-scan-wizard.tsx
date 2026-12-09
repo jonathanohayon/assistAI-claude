@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 
 import { capScannedLocations, locationKey } from "@/lib/locations-cap";
+import { parseRootUrl } from "@/lib/website-scan/root-url";
 
 import { MANUAL_ENTRY_HINT_KEY, scanErrorKey, scanErrorText, scanStreamErrorKey } from "./website-scan-error";
 
@@ -139,6 +140,9 @@ export function WebsiteScanWizard({
   const [step, setStep] = useState<Step>("input");
   const [url, setUrl] = useState("");
   const [fatalError, setFatalError] = useState<ReactNode | null>(null);
+  // The address failed the scan's own rule (checked here, before any fetch):
+  // the field is marked and focused. It only feeds the scan, never the save.
+  const [urlInvalid, setUrlInvalid] = useState(false);
 
   const [pages, setPages] = useState<{ url: string; title: string }[]>([]);
   const [agentStatus, setAgentStatus] = useState<Record<AgentKey, AgentStatus>>(
@@ -185,6 +189,7 @@ export function WebsiteScanWizard({
     setStep("input");
     setUrl("");
     setFatalError(null);
+    setUrlInvalid(false);
     setPages([]);
     setAgentStatus({
       identity: "idle",
@@ -265,9 +270,21 @@ export function WebsiteScanWizard({
     }
   }, [t, onManual, close]);
 
-  const startScan = useCallback(async (target: string = url) => {
-    if (!target.trim()) return;
+  const startScan = useCallback(async (raw: string = url) => {
+    if (!raw.trim()) return;
+    const parsed = parseRootUrl(raw);
+    if (!parsed) {
+      setUrl(raw);
+      setUrlInvalid(true);
+      setFatalError(t("errors.invalid_url"));
+      setStep("input");
+      return;
+    }
+    // From here on, the address as the scan reads it ("exemple.com" →
+    // "https://exemple.com/"): shown in the field, sent, and kept as the source.
+    const target = parsed.href;
     setUrl(target);
+    setUrlInvalid(false);
     setFatalError(null);
     setStep("scanning");
     setAgentStatus({
@@ -515,9 +532,13 @@ export function WebsiteScanWizard({
               >
                 <InputStep
                   url={url}
-                  setUrl={setUrl}
+                  setUrl={(v) => {
+                    setUrl(v);
+                    setUrlInvalid(false);
+                  }}
                   onStart={() => void startScan()}
                   error={fatalError}
+                  invalid={urlInvalid}
                   t={t}
                 />
               </motion.div>
@@ -589,6 +610,14 @@ export function WebsiteScanWizard({
   );
 }
 
+/** A review number field's text → a whole number ≥ 0 (minutes, shekels).
+ *  The state can never hold what the browser's number check used to refuse
+ *  (a decimal, a stray "e"): that check no longer runs (noValidate form). */
+export function wholeNumber(raw: string): number {
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+
 // ─── Step: input ────────────────────────────────────────────────────────────
 
 function InputStep({
@@ -596,14 +625,23 @@ function InputStep({
   setUrl,
   onStart,
   error,
+  invalid,
   t,
 }: {
   url: string;
   setUrl: (v: string) => void;
   onStart: () => void;
   error: ReactNode | null;
+  /** The address failed our own check: mark the field and focus it. */
+  invalid: boolean;
   t: ReturnType<typeof useTranslations<"WebsiteScan">>;
 }) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  // One wizard is open at a time: a fixed id is unique on the page.
+  const errorId = "website-scan-input-error";
+  useEffect(() => {
+    if (invalid) inputRef.current?.focus();
+  }, [invalid]);
   return (
     <div className="flex flex-col gap-4 py-2">
       <p className="text-[13px] leading-relaxed text-[#475569]">
@@ -616,13 +654,23 @@ function InputStep({
         <div className="flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 focus-within:border-[#7c3aed] focus-within:ring-2 focus-within:ring-[#7c3aed]/20">
           <span className="text-[#94a3b8]">🔗</span>
           <input
-            type="url"
+            ref={inputRef}
+            type="text"
             inputMode="url"
+            autoComplete="url"
+            dir="ltr"
             autoFocus
             value={url}
             onChange={(e) => setUrl(e.target.value)}
+            aria-invalid={invalid || undefined}
+            aria-describedby={error ? errorId : undefined}
             onKeyDown={(e) => {
-              if (e.key === "Enter") onStart();
+              // Enter starts the scan only: it never submits (saves) a
+              // surrounding settings form.
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onStart();
+              }
             }}
             placeholder="exemple.com"
             className="w-full bg-transparent text-sm text-[#0f172a] outline-none placeholder:text-[#cbd5e1]"
@@ -630,7 +678,7 @@ function InputStep({
         </div>
       </div>
       {error && (
-        <div className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3 py-2.5 text-[13px] text-[#b91c1c]">
+        <div id={errorId} role="alert" className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3 py-2.5 text-[13px] text-[#b91c1c]">
           {error}
         </div>
       )}
@@ -1008,7 +1056,7 @@ function ReviewStep({
                   value={s.durationMinutes}
                   onChange={(e) =>
                     updateService(s.id, {
-                      durationMinutes: Number(e.target.value) || 0,
+                      durationMinutes: wholeNumber(e.target.value),
                     })
                   }
                   className="w-14 rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-0.5 text-right text-[11px] text-[#475569] outline-none"
@@ -1019,7 +1067,7 @@ function ReviewStep({
                   value={s.priceILS}
                   onChange={(e) =>
                     updateService(s.id, {
-                      priceILS: Number(e.target.value) || 0,
+                      priceILS: wholeNumber(e.target.value),
                     })
                   }
                   className="w-16 rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-0.5 text-right text-[11px] text-[#475569] outline-none"

@@ -57,6 +57,7 @@ import { CONFIG_FORM_CSS } from "./config/config-form-css";
 import { HeroSection } from "./config/hero-section";
 import { NotifsPanel } from "./config/notifs-panel";
 import {
+  ownerEmailClientIssue,
   ownerEmailSaveBody,
   ownerEmailSaveError,
   ownerEmailCardMode,
@@ -95,7 +96,7 @@ import {
   type ToolsResponse,
 } from "@/components/bricks/tools/tools-ui";
 import { SessionPreview } from "@/components/bricks/knowledge/SessionPreview";
-import { businessFromSheet, sheetFromBusiness, sheetPatch, sheetSaveIssues, type SheetIssue } from "@/components/bricks/knowledge/knowledge-ui";
+import { businessFromSheet, sheetEmailInvalid, sheetFromBusiness, sheetPatch, sheetSaveIssues, type SheetIssue } from "@/components/bricks/knowledge/knowledge-ui";
 import type { CompanySheet } from "@/lib/knowledge/contract";
 import { PERSONA_LANGUAGES } from "@/lib/persona/contract";
 
@@ -239,6 +240,33 @@ export function ConfigForm({
   }, [dirty]);
   const [isPending, startTransition] = useTransition();
   const [activeTile, setActiveTile] = useState<string | null>(null);
+
+  // A refused save brings its field into view: after the render that opens
+  // its tile and marks it, the first aria-invalid field under the form is
+  // scrolled to the middle of the screen (clear of the sticky header and the
+  // save dock) and focused. The form is noValidate: the browser never blocks
+  // a save on its own (an invalid field used to stop Save silently).
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const [focusInvalidTick, setFocusInvalidTick] = useState(0);
+  useEffect(() => {
+    if (focusInvalidTick === 0) return;
+    // A tile that just opened may mount its field a frame later: retry briefly.
+    let frame = 0;
+    let tries = 0;
+    const attempt = () => {
+      const el = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      if (!el) {
+        if (++tries < 10) frame = requestAnimationFrame(attempt);
+        return;
+      }
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+    };
+    // From the next frame: the panel's own scroll-into-view (below) runs first.
+    frame = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(frame);
+  }, [focusInvalidTick]);
   // On phones the tile grid fills the screen, so the panel opens below the
   // fold and a tap looks like it did nothing. Bring the panel into view when
   // its top is off-screen; on desktop it opens in view, so nothing moves.
@@ -421,6 +449,27 @@ export function ConfigForm({
       setError(tPersona("saveBlocked"));
       return;
     }
+    // A sheet contact address the server would refuse stops the save before
+    // anything is sent (the sheet is saved first and gates the rest anyway):
+    // the dock says why, the sheet's company row opens with the field marked,
+    // and it gets the focus.
+    if (Object.keys(sheetPatch(sheetBase, sheet)).length > 0 && sheetEmailInvalid(sheet)) {
+      setIssues([{ key: "invalidEmail", params: {} }]);
+      if (tileInSection("business", section)) setActiveTile("business");
+      setError(t("saveStoppedSheetEmail"));
+      setFocusInvalidTick((n) => n + 1);
+      return;
+    }
+    // A changed recap address the server would refuse stops the save before
+    // anything is sent: nothing is half-saved, the dock says why, the field
+    // says what, and it gets the focus.
+    if (ownerEmail && ownerEmailBase && ownerEmailClientIssue(ownerEmailBase, ownerEmail)) {
+      setOwnerEmailError("ownerEmailErrInvalid");
+      setActiveTile("notifs");
+      setError(t("saveStoppedOwnerEmail"));
+      setFocusInvalidTick((n) => n + 1);
+      return;
+    }
     startTransition(async () => {
       // 1. The company sheet (account-level), when it changed. A refused
       //    sheet stops the save: nothing else is sent, issues shown inline.
@@ -436,6 +485,7 @@ export function ConfigForm({
         if (!sres.ok || !sdata?.companySheet) {
           setIssues(sheetSaveIssues(sdata, sheet));
           setError(tKnowledge("issuesTitle"));
+          setFocusInvalidTick((n) => n + 1);
           return;
         }
         // The server's normalized sheet is the truth (trimmed, valid hours).
@@ -484,6 +534,7 @@ export function ConfigForm({
             setOwnerEmailError(key);
             setActiveTile("notifs");
             setError(t(key));
+            setFocusInvalidTick((n) => n + 1);
             return;
           }
           const saved = { ownerRecapEmail: edata.ownerRecapEmail, ownerRecapEmailEnabled: edata.ownerRecapEmailEnabled };
@@ -743,7 +794,7 @@ export function ConfigForm({
   };
 
   return (
-    <form onSubmit={onSubmit} className="relative pb-24">
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="relative pb-24">
       {/* Aurora mesh global est dans le DashboardLayout (couvre tout
        * /dashboard/*). Ici seulement les animations locales
        * (keyframes + classes partagées, voir config/config-form-css.ts). */}

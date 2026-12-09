@@ -1138,6 +1138,8 @@
     "ownerEmailStateUnsaved": "Pas encore enregistré : rien ne change avant d'enregistrer.",
     "ownerEmailStatePlanOff": "Votre offre n'inclut pas le récap d'appel : aucun e-mail n'est envoyé.",
     "ownerEmailErrInvalid": "Cette adresse e-mail n'est pas valide. Exemple : vous@exemple.com",
+    "saveStoppedOwnerEmail": "Rien n'a été enregistré : l'adresse e-mail du propriétaire n'est pas valide. Corrigez-la, puis enregistrez.",
+    "saveStoppedSheetEmail": "Rien n'a été enregistré : l'adresse e-mail de la fiche de l'entreprise n'est pas valide. Corrigez-la, puis enregistrez.",
     "ownerEmailErrSave": "Le récap par e-mail n'a pas pu être enregistré. Réessayez.",
     "ownerEmailErrForbidden": "Vous n'avez pas accès aux réglages de ce compte.",
     "ownerEmailErrNoConfig": "Ce compte n'a pas encore d'agent configuré.",
@@ -2647,6 +2649,7 @@
     "sheetShared": "Partagée par tous vos agents : un horaire ou un prix se corrige ici, une seule fois.",
     "sheetOutboundNote": "Utilisée par votre réceptionniste. Vos agents sortants l'utiliseront une fois activée ; d'ici là, cet agent s'appuie sur « Ce que cet agent a appris », dans Plus de réglages.",
     "issuesTitle": "La fiche n'a pas été enregistrée :",
+    "sheetEmailInvalid": "Saisissez une adresse e-mail valide, par exemple contact@exemple.com.",
     "issue": {
       "duplicateLocation": "deux établissements ont le même identifiant ({id}).",
       "duplicateService": "deux prestations ont le même identifiant ({id}).",

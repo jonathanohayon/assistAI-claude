@@ -1138,6 +1138,8 @@
     "ownerEmailStateUnsaved": "Not saved yet: nothing changes until you save.",
     "ownerEmailStatePlanOff": "Your plan doesn't include the call recap: no email is sent.",
     "ownerEmailErrInvalid": "This email address isn't valid. Example: you@example.com",
+    "saveStoppedOwnerEmail": "Nothing was saved: the owner's email address isn't valid. Fix it, then save.",
+    "saveStoppedSheetEmail": "Nothing was saved: the email address on the company sheet isn't valid. Fix it, then save.",
     "ownerEmailErrSave": "The email recap couldn't be saved. Please try again.",
     "ownerEmailErrForbidden": "You don't have access to this account's settings.",
     "ownerEmailErrNoConfig": "This account has no agent set up yet.",
@@ -2647,6 +2649,7 @@
     "sheetShared": "Shared by all your agents: fix an opening hour or a price here, once.",
     "sheetOutboundNote": "Used by your receptionist. Your outbound agents will use it once it's switched on; until then this agent relies on “What this agent learned”, under More settings.",
     "issuesTitle": "The sheet wasn't saved:",
+    "sheetEmailInvalid": "Enter a valid email address, for example contact@example.com.",
     "issue": {
       "duplicateLocation": "two locations have the same id ({id}).",
       "duplicateService": "two services have the same id ({id}).",
