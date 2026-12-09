@@ -12,4 +12,30 @@
 export type FocusArea = "toggles" | "fields" | "gradient-headers" | "other";
 export type KnownFocusSign = { key: string; area: FocusArea; count: number; reason?: string };
 
-export const KNOWN_FOCUS_SIGNS: KnownFocusSign[] = [];
+export const KNOWN_FOCUS_SIGNS: KnownFocusSign[] = [
+  {
+    key: "public: button[type=button].cursor-pointer.flex.gap-4.items-start.justify-between.w-full",
+    area: "other",
+    count: 8,
+    reason:
+      "the 8 FAQ accordion buttons of the landing (components/marketing/FAQ.tsx): their card (div.group.relative.overflow-hidden.rounded-2xl) leaves 1 px around the button, so overflow-hidden clips the ring + band; measured by the all-surfaces sweep (runs 3 + 4, fr + he × 1280 + 390), below 3:1 before the move too (not lost); for the area PR",
+  },
+];
+
+/**
+ * Measured below 3:1 at 390 px only, by the all-surfaces sweep (runs 3 + 4),
+ * where suite 90 (1280) does not walk: listed BY NAME for the area PRs, not
+ * enforced here.
+ */
+export const KNOWN_FOCUS_SIGNS_390_ONLY: { what: string; where: string; why: string }[] = [
+  {
+    what: "the voice tile's speed range input (input[type=range].appearance-none … h-11 w-full)",
+    where: "/dashboard/my-agent?tile=voice, fr + he × 390",
+    why: "2 px of room on its end edge inside the tile panel's overflow-hidden (config-form.tsx): the ring + band are clipped",
+  },
+  {
+    what: "the landing hero CTAs « Démarrer gratuitement » / « להתחיל בחינם » and « Tester la voix » / « לנסות את הקול »",
+    where: "/ (public), fr + he × 390",
+    why: "below 3:1 before the move too (not lost); not clipped (41 px+ of room): the sign itself is weak on the hero surface",
+  },
+];
