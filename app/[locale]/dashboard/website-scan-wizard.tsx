@@ -14,10 +14,11 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { capScannedLocations, locationKey } from "@/lib/locations-cap";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 import { parseRootUrl } from "@/lib/website-scan/root-url";
 
 import { MANUAL_ENTRY_HINT_KEY, scanErrorKey, scanErrorText, scanStreamErrorKey } from "./website-scan-error";
@@ -216,6 +217,12 @@ export function WebsiteScanWizard({
     reset();
     onClose();
   }, [reset, onClose]);
+
+  // A modal dialog: Escape closes (the X's path), focus moves in on open and
+  // back to the trigger on close, Tab stays inside (lib/use-modal-dialog.ts).
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+  useModalDialog(open, dialogRef, close);
 
   const handleEvent = useCallback((ev: StreamEvent) => {
     switch (ev.type) {
@@ -478,12 +485,15 @@ export function WebsiteScanWizard({
         onClick={close}
       />
       <motion.div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         initial={{ opacity: 0, y: 24, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 320, damping: 30 }}
-        className="relative z-10 flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+        className="relative z-10 flex outline-none max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
       >
         {/* Header dégradé */}
         <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#4f46e5] via-[#7c3aed] to-[#9333ea] px-6 py-5 text-white">
@@ -495,7 +505,7 @@ export function WebsiteScanWizard({
                 <span>✨</span>
                 {t("kicker")}
               </div>
-              <h3 className="mt-1 text-lg font-extrabold tracking-tight">
+              <h3 id={titleId} className="mt-1 text-lg font-extrabold tracking-tight">
                 {t("title")}
               </h3>
               <p className="mt-0.5 text-[13px] text-white/80">{t("subtitle")}</p>
@@ -791,7 +801,8 @@ function AgentCard({
     >
       {active && (
         <motion.div
-          className="absolute inset-0 bg-gradient-to-r from-transparent via-[#a855f7]/8 to-transparent"
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[#a855f7]/8 to-transparent"
           animate={{ x: ["-100%", "100%"] }}
           transition={{ duration: 1.3, repeat: Infinity, ease: "linear" }}
         />
