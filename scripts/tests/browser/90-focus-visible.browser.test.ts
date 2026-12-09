@@ -5,7 +5,7 @@
 // Tailwind's ring-offset shadow, for the fallback and `focus-visible:focus-ring`).
 //
 // On the public landing, sign-in and sign-up (signed out, keys "public: …"),
-// then the main tenant pages (reception, my-agent + its 7 tiles, calls,
+// then the main tenant pages (reception, my-agent + its 6 tenant tiles, calls,
 // clients, billing, settings), fr + he × 1280: real Tab presses from the top
 // of each page through every focusable element; each one's sign is measured
 // in pixels (scripts/tests/browser/focus-measure.ts: focused vs blurred, each
@@ -52,13 +52,22 @@ import {
 import { KNOWN_FOCUS_SIGNS, parseSignBaseline, STEP1_BASELINE_90 } from "./focus-visible-known-failures";
 import { fmtSign, installSrgb, signListProblems, tabWalk } from "./focus-measure";
 import { pageReady, presence, sessionEmail } from "./focus-probes";
+import { landingProblems, type VariantLandings } from "./landing-equal";
 import type { Page } from "playwright-core";
 
 const LOCALES: Locale[] = ["fr", "he"];
+/**
+ * The tenant's tiles on « Mon agent » (config/sections.ts). NOT "prompt": it
+ * is admin-only, so for this TENANT account ?tile=prompt opens no panel and
+ * the page is /my-agent again (every run: its dock walk ended on the tile
+ * grid's last button, « Canaux », where every other tile ends in its panel;
+ * its landing read scrollY 0): a duplicate page, dropped 10/12.
+ */
+const TILES = ["voice", "persona", "business", "tools", "notifs", "channels"];
 const PAGES = [
   "reception",
   "my-agent",
-  ...["voice", "persona", "business", "tools", "prompt", "notifs", "channels"].map((t) => `my-agent?tile=${t}`),
+  ...TILES.map((t) => `my-agent?tile=${t}`),
   "calls",
   "clients",
   "billing",
@@ -159,7 +168,6 @@ async function walkPages(page: Page, scratch: Page, l: Locale, paths: string[], 
 // data-save-dock> + --save-dock-h (its REAL height, a ResizeObserver in
 // config-form.tsx) give scroll-padding-bottom (app/globals.css), and the form
 // keeps a bottom room >= that height, so even the LAST control can scroll clear.
-const TILES = ["voice", "persona", "business", "tools", "prompt", "notifs", "channels"];
 
 /** Tab from the top through the page; every focused control outside the dock must not sit under it (sampled elementFromPoint). */
 async function coverWalk(page: Page, max = 150): Promise<{ checked: number; covered: string[]; last: string }> {
@@ -196,7 +204,37 @@ async function coverWalk(page: Page, max = 150): Promise<{ checked: number; cove
   return { checked, covered, last };
 }
 
-type ScrollRead = { scrollY: number; scrollHeight: number; tileTop: number | null; dockShown: boolean; dockH: string; frames: number; focusLog?: string[] };
+/**
+ * The opened tile's sensor: the panel found by ITS OWN id
+ * (data-tile-panel="<tile>", the same as suite 91), its heading's top, and
+ * which tile is open (aria-pressed). Until 10/12 this suite read "the first
+ * [class*=scroll-mt-24]", which is the #live-test div above the tiles, NOT
+ * the opened panel (every tile "landed" at the same -1129 px in the #631
+ * run): `panelSensorProblem` now checks every read is ON the opened panel.
+ */
+type ScrollRead = {
+  scrollY: number;
+  scrollHeight: number;
+  /** The heading top of [data-tile-panel=<tile>] [data-tile-heading], null when that panel is absent. */
+  tileTop: number | null;
+  /** The data-tile-panel of the panel measured, and the open tile (aria-pressed). */
+  panel: string | null;
+  open: string | null;
+  /** What the OLD sensor (the first [class*=scroll-mt-24]) pointed at: its id or tag. */
+  oldSensor: string | null;
+  dockShown: boolean;
+  dockH: string;
+  frames: number;
+  focusLog?: string[];
+};
+
+/** null = the read is ON the opened panel of `tile`; else why not. */
+function panelSensorProblem(r: Pick<ScrollRead, "panel" | "open" | "tileTop">, tile: string): string | null {
+  if (r.open !== tile) return `the open tile is ${r.open}, not ${tile}`;
+  if (r.panel !== tile) return `no panel with data-tile-panel="${tile}" (found ${r.panel})`;
+  if (r.tileTop === null) return `the ${tile} panel has no [data-tile-heading]`;
+  return null;
+}
 
 /** Init script: every focusin of the document, with scrollY at the event and two frames later (the VP's candidate 2: a focus after the tile opens). */
 const FOCUS_LOG = `(() => {
@@ -216,14 +254,19 @@ const FOCUS_LOG = `(() => {
  * gave persona 1421 px without vs 728 px with the padding, cause unknown).
  * Logged for both loads: scrollHeight, the tile's top, scrollY, the dock, --save-dock-h.
  */
-async function settledScroll(page: Page, what: string): Promise<ScrollRead> {
-  const r = await page.evaluate(async () => {
+async function settledScroll(page: Page, tile: string, what: string): Promise<ScrollRead> {
+  const r = await page.evaluate(async (want) => {
     const read = () => {
-      const tile = document.querySelector('[class*="scroll-mt-24"]');
+      const panel = document.querySelector(`[data-tile-panel="${want}"]`);
+      const heading = panel?.querySelector("[data-tile-heading]");
+      const old = document.querySelector('[class*="scroll-mt-24"]');
       return {
         scrollY: Math.round(window.scrollY),
         scrollHeight: document.documentElement.scrollHeight,
-        tileTop: tile ? Math.round(tile.getBoundingClientRect().top) : null,
+        tileTop: heading ? Math.round(heading.getBoundingClientRect().top) : null,
+        panel: panel?.getAttribute("data-tile-panel") ?? null,
+        open: document.querySelector('[data-tile][aria-pressed="true"]')?.getAttribute("data-tile") ?? null,
+        oldSensor: old ? (old.id ? `#${old.id}` : old.getAttribute("data-tile-panel") ? `panel ${old.getAttribute("data-tile-panel")}` : old.tagName.toLowerCase()) : null,
         dockShown: document.documentElement.hasAttribute("data-save-dock"),
         dockH: getComputedStyle(document.documentElement).getPropertyValue("--save-dock-h").trim(),
       };
@@ -239,7 +282,7 @@ async function settledScroll(page: Page, what: string): Promise<ScrollRead> {
       prev = cur;
     }
     return { ok: false, ...prev, frames };
-  });
+  }, tile);
   const { ok: settled, ...rest } = r;
   const focusLog = await page.evaluate(() => ((globalThis as unknown as { __fvFocusLog?: string[] }).__fvFocusLog ?? []).slice());
   const read: ScrollRead = { ...rest, focusLog };
@@ -273,7 +316,11 @@ async function dockCheck(l: Locale, account: number): Promise<number> {
     const h = await dockHeights(page);
     assert.ok(h.attr && h.barPx > 0 && Math.abs(h.varPx - h.barPx) <= 1, `${l} 390 ${t}: --save-dock-h (${h.varPx}px) follows the dock bar's height (${h.barPx}px), <html data-save-dock> set`);
     heights.push([t, h.scrollH]);
-    tileOpenScroll.set(t, await settledScroll(page, `${l} 390 tile ${t} (with the scroll padding)`));
+    const s = await settledScroll(page, t, `${l} 390 tile ${t} (with the scroll padding)`);
+    // The sensor is ON the opened panel (its own id), before anything is read from it.
+    const sp = panelSensorProblem(s, t);
+    assert.equal(sp, null, `${l} 390 tile ${t}: the tile sensor is not on the opened panel: ${sp}`);
+    tileOpenScroll.set(t, s);
     const r = await coverWalk(page);
     // A tile may hold a single control (channels, run 6); one with NONE outside
     // a fixed layer is reported, not failed (nothing there can sit under the dock).
@@ -349,89 +396,117 @@ const LANDING_VARIANTS: { name: string; css: string; expectPadding: "dock" | "0"
   },
   { name: "step 1 minus only the form's bottom padding", css: "form[novalidate].relative{padding-bottom:6rem !important}", expectPadding: "dock", expectFormPb: "6rem" },
 ];
-const LOADS = 5;
-/** A landing = the opened tile's settled rect.top, rounded to 10 px. */
-const landingOf = (top: number) => Math.round(top / 10) * 10;
-/** Traced every frame for ~500 ms after the open (load 1): the next PR's cause analysis. */
+/** Traced every frame for ~500 ms after the open (step 1's variant only): the cause analysis' log. */
 const TRACED = new Set(["persona", "channels"]);
 
 /**
- * VP condition (c), "step 1 adds NO landing": for every tile × variant, 5
- * loads: /my-agent (no tile) loads, the variant's style is injected and
- * VERIFIED in-page (html scroll-padding-bottom, the form's bottom padding),
- * the tile opens through its deep link (history.pushState ?tile=…, which
- * Next's router follows: the same effect as a ?tile= load), and the settled
- * landing is read. PASS iff step 1's landings ⊆ (without-padding ∪ main's);
- * red otherwise, naming the tile + the new landing. The app's tile-open
- * scroll lands at one of several places with identical CSS (runs 8 + 9),
- * hence unions, not single reads.
+ * One load of /my-agent with a variant's style, then tile `t` opened through
+ * its deep link (history.pushState ?tile=…, which Next's router follows: the
+ * same effect as a ?tile= load); the settled read, its sensor checked ON the
+ * opened panel. `plant` (presence only): once settled, a late 200 px scroll
+ * UP (always room: the panel sits low on the page), then settled again.
  */
-async function landingSets(l: Locale, account: number): Promise<string[]> {
+async function landingLoad(page: Page, l: Locale, t: string, v: (typeof LANDING_VARIANTS)[number], opts: { trace?: boolean; plant?: boolean } = {}): Promise<ScrollRead> {
+  await page.goto(`${BASE()}/${l}/dashboard/my-agent`);
+  await pageReady(page, `${l} 390 my-agent (${v.name})`);
+  if (v.css) await page.addStyleTag({ content: v.css });
+  const check = await page.evaluate(() => {
+    const f = document.querySelector("form[novalidate]");
+    return {
+      dock: document.documentElement.hasAttribute("data-save-dock"),
+      dockH: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--save-dock-h")) || 0,
+      padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0,
+      formPb: f ? parseFloat(getComputedStyle(f).paddingBottom) : -1,
+    };
+  });
+  const wantPad = v.expectPadding === "0" ? 0 : check.dockH;
+  const wantPb = v.expectFormPb === "6rem" ? 96 : Math.max(96, check.dockH + 16);
+  assert.ok(check.dock && Math.abs(check.padding - wantPad) <= 1 && Math.abs(check.formPb - wantPb) <= 1, `${l} 390 ${t} (${v.name}): the variant is not what it says, in-page: ${JSON.stringify(check)} (want scroll-padding ${wantPad}px, form padding-bottom ${wantPb}px)`);
+  const traced = await page.evaluate(
+    async ({ t, trace }) => {
+      history.pushState(null, "", `?tile=${t}`);
+      const tops: string[] = [];
+      if (trace) {
+        const t0 = performance.now();
+        while (performance.now() - t0 < 500) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const h = document.querySelector(`[data-tile-panel="${t}"] [data-tile-heading]`);
+          tops.push(`${Math.round(performance.now() - t0)}ms:${h ? Math.round(h.getBoundingClientRect().top) : "–"}/${Math.round(scrollY)}`);
+        }
+      }
+      return tops;
+    },
+    { t, trace: !!opts.trace },
+  );
+  if (traced.length) console.log(`heading top over time (${l} 390 ${t}, ${v.name}; ms:top/scrollY): ${traced.join(" ")}`);
+  await until(`${l} 390 ${t} (${v.name}): the ${t} panel's heading`, page.locator(`[data-tile-panel="${t}"] [data-tile-heading]`).waitFor());
+  let r = await settledScroll(page, t, `${l} 390 tile ${t} (${v.name})`);
+  if (opts.plant) {
+    await page.evaluate(() => window.scrollBy({ top: -200, behavior: "instant" }));
+    r = await settledScroll(page, t, `${l} 390 tile ${t} (${v.name}, PLANTED late 200 px scroll)`);
+  }
+  const sp = panelSensorProblem(r, t);
+  assert.equal(sp, null, `${l} 390 ${t} (${v.name}): the landing sensor is not on the opened panel: ${sp}`);
+  return r;
+}
+
+/**
+ * VP condition (c), "step 1 adds NO landing". Until 10/12: 5 loads per tile ×
+ * variant and "step 1's landings ⊆ (without-padding ∪ main)", because the
+ * tile-open scroll landed at one of several places with identical CSS (runs
+ * 8 + 9). With the tile-open fix (#631) the landing is deterministic (suite
+ * 91: every open and cold load at the same place, 9 px under the header,
+ * over 3 full runs; this check's own reads in the #631 run were of the
+ * #live-test div, -1129 px for every tile and variant, so they say nothing
+ * about the panel), so: ONE load per tile × variant, the landings EQUAL across the 4
+ * variants (landing-equal.ts, 1 px), which is stricter than the subset.
+ * The sensor is the opened panel by its own id (data-tile-panel), checked on
+ * every read. PRESENCE first (fail-fast): a planted late 200 px scroll on one
+ * load must make the comparison RED, and the old sensor (the first
+ * [class*=scroll-mt-24]) is shown to be a different element than the panel.
+ */
+async function landingCheck(l: Locale, account: number): Promise<string[]> {
   const { context, page } = await newSession(l, 390);
   await signIn(page, l, account);
-  const sets = new Map<string, Map<string, Set<number>>>();
+  const variants: VariantLandings[] = [];
   const lines: string[] = [];
-  for (const v of LANDING_VARIANTS) {
-    const perTile = new Map<string, Set<number>>();
+  for (const [k, v] of LANDING_VARIANTS.entries()) {
+    const landings = new Map<string, number | null>();
     for (const t of TILES) {
-      const seen: string[] = [];
-      for (let load = 1; load <= LOADS; load++) {
-        await page.goto(`${BASE()}/${l}/dashboard/my-agent`);
-        await pageReady(page, `${l} 390 my-agent (${v.name}, load ${load})`);
-        if (v.css) await page.addStyleTag({ content: v.css });
-        const check = await page.evaluate(() => {
-          const f = document.querySelector("form[novalidate]");
-          return {
-            dock: document.documentElement.hasAttribute("data-save-dock"),
-            dockH: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--save-dock-h")) || 0,
-            padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0,
-            formPb: f ? parseFloat(getComputedStyle(f).paddingBottom) : -1,
-          };
-        });
-        const wantPad = v.expectPadding === "0" ? 0 : check.dockH;
-        const wantPb = v.expectFormPb === "6rem" ? 96 : Math.max(96, check.dockH + 16);
-        assert.ok(check.dock && Math.abs(check.padding - wantPad) <= 1 && Math.abs(check.formPb - wantPb) <= 1, `${l} 390 ${t} (${v.name}): the variant is not what it says, in-page: ${JSON.stringify(check)} (want scroll-padding ${wantPad}px, form padding-bottom ${wantPb}px)`);
-        const trace = TRACED.has(t) && load === 1;
-        const traced = await page.evaluate(
-          async ({ t, trace }) => {
-            history.pushState(null, "", `?tile=${t}`);
-            const tops: string[] = [];
-            if (trace) {
-              const t0 = performance.now();
-              while (performance.now() - t0 < 500) {
-                await new Promise((r) => requestAnimationFrame(r));
-                const tile = document.querySelector('[class*="scroll-mt-24"]');
-                tops.push(`${Math.round(performance.now() - t0)}ms:${tile ? Math.round(tile.getBoundingClientRect().top) : "–"}/${Math.round(scrollY)}`);
-              }
-            }
-            return tops;
-          },
-          { t, trace },
-        );
-        if (traced.length) console.log(`rect.top over time (${l} 390 ${t}, ${v.name}; ms:top/scrollY): ${traced.join(" ")}`);
-        await until(`${l} 390 ${t} (${v.name}): the tile panel`, page.locator('[class*="scroll-mt-24"]').first().waitFor());
-        const r = await settledScroll(page, `${l} 390 tile ${t} (${v.name}, load ${load})`);
-        assert.ok(r.tileTop !== null, `${l} 390 ${t} (${v.name}): the opened tile`);
-        perTile.set(t, (perTile.get(t) ?? new Set<number>()).add(landingOf(r.tileTop as number)));
-        seen.push(`${r.tileTop}/${r.scrollY}`);
-      }
-      lines.push(`${t} · ${v.name}: landings {${[...(perTile.get(t) ?? [])].join(", ")}} (top/scrollY: ${seen.join(" ")})`);
+      const r = await landingLoad(page, l, t, v, { trace: k === 0 && TRACED.has(t) });
+      landings.set(t, r.tileTop);
+      lines.push(`${t} · ${v.name}: heading top ${r.tileTop} (scrollY ${r.scrollY}; panel ${r.panel}; the old sensor read ${r.oldSensor})`);
     }
-    sets.set(v.name, perTile);
+    variants.push({ name: v.name, landings });
   }
-  console.log(`landing sets (${l} 390; ${LOADS} loads per tile × variant, settled, rounded to 10 px):\n  ${lines.join("\n  ")}`);
-  const get = (k: number, t: string) => sets.get(LANDING_VARIANTS[k].name)?.get(t) ?? new Set<number>();
-  const added: string[] = [];
-  for (const t of TILES) {
-    const allowed = new Set([...get(1, t), ...get(2, t)]);
-    for (const x of get(0, t)) if (!allowed.has(x)) added.push(`${t}: landing ${x} with step 1, never without (without-padding ∪ main: {${[...allowed].join(", ")}})`);
-  }
+  console.log(`landings (${l} 390; ONE load per tile × variant, settled, the heading of [data-tile-panel=<tile>]):\n  ${lines.join("\n  ")}`);
+
+  // PRESENCE (fail-fast): the comparison SEES a different landing. One more
+  // load of persona with step 1's CSS and a planted late scroll, swapped in
+  // for step 1's read: the verdict must name persona.
+  const planted = await landingLoad(page, l, "persona", LANDING_VARIANTS[0], { plant: true });
+  const withPlant = variants.map((v, k) => (k === 0 ? { name: `${v.name} + a planted late scroll`, landings: new Map(v.landings).set("persona", planted.tileTop) } : v));
+  const seen = landingProblems(withPlant, TILES);
+  assert.ok(seen.some((x) => x.startsWith("persona:")), `${l} 390: presence: a planted late 200 px scroll must make the (c) comparison RED on persona; it saw ${JSON.stringify(seen)} (planted read ${planted.tileTop}, step 1's ${variants[0].landings.get("persona")})`);
+  ok(`${l} 390: presence: (c) a planted late scroll is seen RED (${seen.find((x) => x.startsWith("persona:"))})`);
+  console.log(`${l} 390: the tile sensor reads [data-tile-panel=<tile>] (checked on every read); the old one (the first [class*=scroll-mt-24]) read ${planted.oldSensor}`);
+
   await context.close();
-  if (!added.length) ok(`${l} 390: (c) step 1 adds NO landing: every tile's landings with step 1 ⊆ (without-padding ∪ main)`);
-  return added;
+  const problems = landingProblems(variants, TILES);
+  if (!problems.length) ok(`${l} 390: (c) step 1 adds NO landing: each tile lands at ONE place with all ${LANDING_VARIANTS.length} variants (${TILES.map((t) => `${t} ${variants[0].landings.get(t)}`).join(", ")} px)`);
+  return problems;
+}
+
+/** "timing: <section> <s>" lines: the gate's browser step is measured per section. */
+let mark = Date.now();
+function timing(section: string): void {
+  const now = Date.now();
+  console.log(`timing: ${section} ${((now - mark) / 1000).toFixed(1)}s`);
+  mark = now;
 }
 
 void runSuite(async () => {
+  mark = Date.now();
   const accounts = ACCOUNTS["focus-visible"];
   probeScanLimit(accounts);
   // key → the most failing elements with that key in one locale
@@ -454,10 +529,12 @@ void runSuite(async () => {
       assert.equal(await sessionEmail(page), accountEmail(accounts[i]), `${l}: FAILED-SIGN-IN: the session endpoint does not name ${accountEmail(accounts[i])}`);
       ok(`${l}: signed in (left /login; the session endpoint names ${accountEmail(accounts[i])}, and named nobody before)`);
       await presence(page, scratch, l, accounts[i]);
+      timing(`focus-visible · ${l} · sign-in + presence probes`);
       const r = await walkPages(page, scratch, l, PAGES.map((p) => `/${l}/dashboard/${p}`), "", perKey, lines, notes);
       assert.ok(r.measured >= 50, `${l}: the walk measures the tenant pages' focusable elements (${r.measured} measured in ${r.presses} Tab presses)`);
       ok(`${l} × 1280: ${r.measured} focusable elements measured on ${PAGES.length} tenant pages (${r.presses} Tab presses)`);
       await context.close();
+      timing(`focus-visible · ${l} · tenant walk (${PAGES.length} pages)`);
     }
     // ── Signed out, a fresh context: the public landing, sign-in, sign-up (keys "public: …", so the area PRs find them by name) ──
     {
@@ -468,20 +545,30 @@ void runSuite(async () => {
       assert.ok(r.measured >= 10, `${l}: the walk measures the public pages' focusable elements (${r.measured} measured in ${r.presses} Tab presses)`);
       ok(`${l} × 1280: ${r.measured} focusable elements measured on ${PUBLIC_PAGES.length} public pages (${r.presses} Tab presses)`);
       await context.close();
+      timing(`focus-visible · ${l} · public walk (${PUBLIC_PAGES.length} pages)`);
     }
     // ── 390: the save dock never covers a control reached by Tab ──
     await dockCheck(l, accounts[i]);
+    timing(`focus-visible · ${l} · 390 save-dock walk (${TILES.length} tiles + presence + radio + long message)`);
     for (const [k, n] of perKey) failing.set(k, Math.max(failing.get(k) ?? 0, n));
     ok(`${l}: ${[...perKey.values()].reduce((a, b) => a + b, 0)} focus signs below 3:1 across ${perKey.size} keys`);
   }
   if (notes.length) console.log(`pages that never stopped moving under reduced motion (measured anyway; a product finding):\n  ${notes.join("\n  ")}`);
   if (lines.length) console.log(`focus signs below 3:1 (known or not):\n${lines.join("\n")}`);
   const problems = signListProblems(failing, KNOWN_FOCUS_SIGNS, baseline);
+  // Printed now: (c)'s fail-fast presence control below must not hide it.
+  if (problems.length) console.log(`the known-list verdict (asserted after (c)):\n  ${problems.join("\n  ")}`);
   // (c) LAST, so its verdict cannot block he 390, the known list or the
   // captures above; it still counts in the suite's verdict (below).
-  await vpContextCaptures(accounts[0]);
-  const added = await landingSets("fr", accounts[0]);
+  // The VP's context captures are captures ONLY (never a check): without a
+  // captures folder nothing would be written, so they are not walked.
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    await vpContextCaptures(accounts[0]);
+    timing("focus-visible · the VP's 390 context captures");
+  } else console.log("VP captures: no captures folder (--captures), not walked");
+  const added = await landingCheck("fr", accounts[0]);
+  timing(`focus-visible · (c) landings (${TILES.length} tiles × ${LANDING_VARIANTS.length} variants, 1 load each, + 1 presence load)`);
   assert.deepEqual(problems, [], `every focus sign below 3:1 is a KNOWN one (focus-visible-known-failures.ts), and the list only shrinks:\n${problems.join("\n")}`);
   ok(`every failing focus sign is known (${[...failing.values()].reduce((a, b) => a + b, 0)} across ${failing.size} keys); the list only shrinks`);
-  assert.deepEqual(added, [], `fr 390: (c) step 1 ADDS a landing the tile never has without its CSS (a real side effect)`);
+  assert.deepEqual(added, [], `fr 390: (c) step 1 changes a tile's landing (the landings differ across the CSS variants: a real side effect):\n${added.join("\n")}`);
 });

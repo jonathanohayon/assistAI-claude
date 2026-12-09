@@ -12,15 +12,21 @@
 //    open re-created → red, (b) a planted late jump → red, (c) a planted
 //    1-frame twitch on an open already in place → red.
 // 2. THE FIX, fr + he × 390 + 1280, reduced motion (the harness default):
-//    every tile opened 5× from 5 different open tiles (real clicks); after
+//    every tile opened 2× from 2 different open tiles (real clicks); after
 //    EVERY open the heading's top is in [header, header + 24] from the FIRST
 //    frame after the click (instant), the same place every time, the title
 //    fully visible (the 5 previous tiles start from one that is NOT already
 //    open: a click on the open tile closes it); a click on the ALREADY-OPEN
 //    tile closes it (main's toggle, kept: its own case); one 500 ms frame
 //    trace; an open whose heading is already in place does NOT move the page
-//    (scrollY unchanged); COLD LOADS: 5 fresh navigations to ?tile=<x> per
+//    (scrollY unchanged); COLD LOADS: 2 fresh navigations to ?tile=<x> per
 //    tile, settled, the heading in the band and the title visible.
+//    2, not 5 (trimmed 10/12 for the gate's time): with the fix (#631) every
+//    open and every cold load landed at the SAME place in the last three full
+//    runs (tile-run9, tile-run11, the #631 full run: 3 runs × 4 combos × 6
+//    tiles × (5 opens + 5 cold loads) = 720 reads, all 9 px under the header);
+//    2 keeps "the same place every time" a comparison, from 2 different open
+//    tiles, on all 4 combos.
 //    ONE WRITE, NOTHING LISTENING (the page's scroll writes and the reveal's
 //    listeners instrumented before the app): a warm open makes exactly ONE
 //    scroll write (the reveal) and leaves no reveal listener attached;
@@ -28,7 +34,8 @@
 //    listener are each seen RED. Cold loads log their layout shifts (sources)
 //    and writes. After the presence controls, every failure is RECORDED
 //    (locale / width / iteration / previous tile + a review capture) and the
-//    suite fails once at the end with the full list. ~2.5 min.
+//    suite fails once at the end with the full list. Each section prints
+//    "timing: <section> <s>".
 // 3. NORMAL MOTION (fr/he × 390 / 1280): animated; the page's real last
 //    frame BEFORE the landing by 300 ms, the landing the next frame (sanity
 //    ceiling 400 ms; scripts/tests/browser/settle-verdict.ts); the heading in
@@ -60,7 +67,8 @@ const WEBKIT = ENGINE === "webkit";
 const WIDTHS: Width[] = [390, 1280];
 // The tenant's tiles on "Mon agent" (config/sections.ts; "prompt" is admin-only).
 const TILES = ["voice", "persona", "business", "tools", "channels", "notifs"] as const;
-const OPENS = 5;
+/** Opens per tile (each from a different open tile) and cold loads per tile, on every combo. */
+const OPENS = 2;
 const BAND = 24;
 const SMOOTH_MS = 300;
 
@@ -299,7 +307,16 @@ async function session(l: Locale, w: Width, account: number, motion: "reduce" | 
   return s;
 }
 
+/** "timing: <section> <s>" lines: the gate's browser step is measured per section. */
+let mark = Date.now();
+function timing(section: string): void {
+  const now = Date.now();
+  console.log(`timing: ${section} ${((now - mark) / 1000).toFixed(1)}s`);
+  mark = now;
+}
+
 void runSuite(async () => {
+  mark = Date.now();
   // ── 1. Presence controls (fr 390) ──────────────────────────────────────
   {
     const { context, page } = await session("fr", 390, ACCOUNTS["tile-open"][0]);
@@ -363,6 +380,7 @@ void runSuite(async () => {
     assert.ok(inPlaceProblem(twitch, "voice"), `presence (c): a planted 30 px twitch on an in-place open must be RED: ${JSON.stringify(twitch)}`);
     ok(`presence (c): a planted twitch on an in-place open is seen RED (${inPlaceProblem(twitch, "voice")})`);
     await context.close();
+    timing("tile-open · 1. presence controls (fr 390)");
   }
 
   // ── 2. The fix, reduced motion ─────────────────────────────────────────
@@ -381,7 +399,7 @@ void runSuite(async () => {
       let opens = 0;
       const before = failures.count;
       for (const target of TILES) {
-        // 5 DIFFERENT previous tiles; the order STARTS from a tile that is not
+        // OPENS DIFFERENT previous tiles; the order STARTS from a tile that is not
         // the one left open (the 09/12 run's red: voice, left open by its own
         // round, was clicked first in persona's round and closed).
         const current = await openTileId(page);
@@ -406,7 +424,8 @@ void runSuite(async () => {
           assert.ok(ls.length === OPENS && Math.max(...ls) - Math.min(...ls) <= 1, `${ls.length} landings: ${ls.join(", ")} px under the header`);
         });
       }
-      if (failures.count === before) ok(`${l} ${w}: ${opens} opens (each tile ${OPENS}× from 5 different open tiles): heading in [0, ${BAND}] px under the header from the first frame, same place every time; ${[...landings].map(([t, ls]) => `${t} ${fmt(ls[0])}`).join(", ")}`);
+      timing(`tile-open · 2. ${l} ${w} · opens (${TILES.length} tiles × ${OPENS})`);
+      if (failures.count === before) ok(`${l} ${w}: ${opens} opens (each tile ${OPENS}× from ${OPENS} different open tiles): heading in [0, ${BAND}] px under the header from the first frame, same place every time; ${[...landings].map(([t, ls]) => `${t} ${fmt(ls[0])}`).join(", ")}`);
 
       // Its own case: a click on the ALREADY-OPEN tile closes it (main's
       // toggle, config-form.tsx onClick, kept): no panel left, nothing revealed.
@@ -494,8 +513,9 @@ void runSuite(async () => {
 
       // COLD LOADS: a FRESH navigation to ?tile=<x> (e-mails, alerts and
       // onboarding links land there; main fails it 100 % at 1280, 918 px):
-      // 5 per tile, the page still mounting; settled, the heading in the band
+      // OPENS per tile, the page still mounting; settled, the heading in the band
       // and the title fully visible.
+      timing(`tile-open · 2. ${l} ${w} · toggle, trace, in-place, one write`);
       const cold = new Map<string, number[]>();
       const coldLog: string[] = [];
       const coldBefore = failures.count;
@@ -520,7 +540,8 @@ void runSuite(async () => {
         }
       }
       console.log(`cold loads ${l} ${w}: the page's scroll writes (ms:kind; window.scrollTo = the reveal; scrollTop= = the live-test transcript's own box) and the layout shifts (Chromium anchoring did not absorb what shows here):\n${coldLog.join("\n")}`);
-      if (failures.count === coldBefore) ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, 5 per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
+      timing(`tile-open · 2. ${l} ${w} · cold loads (${TILES.length} tiles × ${OPENS})`);
+      if (failures.count === coldBefore) ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, ${OPENS} per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
       await context.close();
     }
   }
@@ -578,6 +599,7 @@ void runSuite(async () => {
     if (plantOld) await named(page, `${what} · business (previous none)`, judge);
     else await step(page, `${what} · business (previous none)`, judge);
     await context.close();
+    timing(`tile-open · 3. ${what}`);
   }
 
   // The ONE final verdict: every recorded failure, listed.
