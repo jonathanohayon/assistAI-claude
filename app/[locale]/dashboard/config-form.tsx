@@ -270,6 +270,29 @@ export function ConfigForm({
   // On phones the tile grid fills the screen, so the panel opens below the
   // fold and a tap looks like it did nothing. Bring the panel into view when
   // its top is off-screen; on desktop it opens in view, so nothing moves.
+  // The floating save dock covers the page bottom. While it is shown, its
+  // REAL height (it wraps to two lines with a long message, in he / at 390)
+  // is written to <html> as --save-dock-h, and <html data-save-dock> turns on
+  // scroll-padding-bottom (app/globals.css): a control reached by Tab scrolls
+  // clear of the dock instead of under it. Removed when the dock goes.
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const dockShown = sectionShowsSaveDock(section);
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!dockShown || !el) return;
+    const root = document.documentElement;
+    const write = () => root.style.setProperty("--save-dock-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    write();
+    root.setAttribute("data-save-dock", "");
+    const ro = new ResizeObserver(write);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.removeAttribute("data-save-dock");
+      root.style.removeProperty("--save-dock-h");
+    };
+  }, [dockShown]);
+
   const panelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = panelRef.current;
@@ -794,7 +817,10 @@ export function ConfigForm({
   };
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="relative pb-24">
+    // The bottom room follows the save dock's REAL height (--save-dock-h, set
+    // below; it grows when the dock's message wraps): the last control can
+    // always scroll clear of the dock. Never less than before (6rem).
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="relative pb-[max(6rem,calc(var(--save-dock-h,0px)+1rem))]">
       {/* Aurora mesh global est dans le DashboardLayout (couvre tout
        * /dashboard/*). Ici seulement les animations locales
        * (keyframes + classes partagées, voir config/config-form-css.ts). */}
@@ -1095,7 +1121,7 @@ export function ConfigForm({
 
       {/* ── Floating save dock — aligné sur le visuel wow ───────────── */}
       {sectionShowsSaveDock(section) && (
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-6">
+      <div ref={dockRef} data-save-dock-bar className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-6">
         <div
           className="pointer-events-auto flex items-center gap-4 rounded-full border border-white/50 bg-white/85 px-2 py-2 pl-5 shadow-[0_12px_40px_-8px_rgba(190,24,93,0.25)] backdrop-blur-xl anim-fade-up"
           style={{ animationDelay: "700ms" }}

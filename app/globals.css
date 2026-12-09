@@ -278,6 +278,15 @@ body {
     var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
 }
 
+/* While the dashboard's floating save dock is shown (config-form.tsx sets
+ * <html data-save-dock> and --save-dock-h = the dock's REAL height, kept by a
+ * ResizeObserver), a control reached by Tab scrolls clear of the dock instead
+ * of under it (run 3: the persona radio, he 390). Bottom only: a top-aligned
+ * scroll (an anchor, the tile-open scroll) is unchanged. */
+html[data-save-dock] {
+  scroll-padding-bottom: calc(var(--save-dock-h, 0px) + env(safe-area-inset-bottom, 0px));
+}
+
 /* Reduce motion respect */
 @media (prefers-reduced-motion: reduce) {
   *,

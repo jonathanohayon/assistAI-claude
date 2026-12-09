@@ -29,7 +29,25 @@
 //     it FAILS, named "teal only": the known degradation, never a pass;
 //   - `focus-visible:focus-ring` on an outline-none button on violet → PASSES;
 //   - outline-none and nothing else → no sign at all.
-import { accountEmail, ACCOUNTS, assert, BASE, newSession, ok, probeScanLimit, runSuite, signIn, type Locale } from "./helpers";
+import {
+  accountEmail,
+  ACCOUNTS,
+  assert,
+  BASE,
+  dirtyForm,
+  locale,
+  newSession,
+  notCoveredBy,
+  ok,
+  openBusinessTile,
+  probeScanLimit,
+  runSuite,
+  saveButton,
+  saveDock,
+  signIn,
+  until,
+  type Locale,
+} from "./helpers";
 import { KNOWN_FOCUS_SIGNS } from "./focus-visible-known-failures";
 import { fmtSign, installSrgb, signListProblems, tabWalk } from "./focus-measure";
 import { pageReady, presence, sessionEmail } from "./focus-probes";
@@ -84,6 +102,121 @@ async function walkPages(page: Page, scratch: Page, l: Locale, paths: string[], 
   return { measured, presses };
 }
 
+// ── The save dock never covers a control reached by Tab (390, fr + he) ──
+// The dashboard's floating save dock sits over the page bottom; run 3 showed
+// the persona radio (he 390) under it. While the dock is shown, <html
+// data-save-dock> + --save-dock-h (its REAL height, a ResizeObserver in
+// config-form.tsx) give scroll-padding-bottom (app/globals.css), and the form
+// keeps a bottom room >= that height, so even the LAST control can scroll clear.
+const TILES = ["voice", "persona", "business", "tools", "prompt", "notifs", "channels"];
+
+/** Tab from the top through the page; every focused control outside the dock must not sit under it (sampled elementFromPoint). */
+async function coverWalk(page: Page, max = 150): Promise<{ checked: number; covered: string[]; last: string }> {
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+    document.querySelectorAll("[data-fv-cover-seen]").forEach((e) => e.removeAttribute("data-fv-cover-seen"));
+  });
+  const covered: string[] = [];
+  let checked = 0;
+  let last = "";
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press("Tab");
+    const info = await page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body || a.hasAttribute("data-fv-cover-seen")) return null;
+      a.setAttribute("data-fv-cover-seen", "");
+      document.querySelectorAll("[data-fv-cover]").forEach((e) => e.removeAttribute("data-fv-cover"));
+      a.setAttribute("data-fv-cover", "");
+      // the dock's own controls, and controls in a fixed layer (header, a dialog), are not scrolled by Tab
+      let fixed = false;
+      for (let n: HTMLElement | null = a; n; n = n.parentElement) if (getComputedStyle(n).position === "fixed") fixed = true;
+      const r = a.getBoundingClientRect();
+      return { fixed, label: `${a.tagName.toLowerCase()}${a.getAttribute("role") ? `[role=${a.getAttribute("role")}]` : ""} « ${(a.getAttribute("aria-label") || a.innerText || "").trim().slice(0, 30)} »`, visible: r.width > 1 && r.height > 1 };
+    });
+    if (!info) break;
+    if (info.fixed || !info.visible) continue;
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    checked++;
+    last = info.label;
+    const c = await notCoveredBy(page.locator("[data-fv-cover]"), saveDock(page));
+    if (c.covered > 0) covered.push(`${info.label} (${c.covered}/${c.sampled} points under the dock)`);
+  }
+  return { checked, covered, last };
+}
+
+/** --save-dock-h on <html> and the dock bar's height, in px. */
+const dockHeights = (page: Page) =>
+  page.evaluate(() => ({
+    attr: document.documentElement.hasAttribute("data-save-dock"),
+    varPx: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--save-dock-h")) || 0,
+    barPx: Math.ceil(document.querySelector("[data-save-dock-bar]")?.getBoundingClientRect().height ?? 0),
+    pill: Math.round((document.querySelector("[data-save-dock-bar] > .pointer-events-auto") as HTMLElement | null)?.getBoundingClientRect().height ?? 0),
+    scrollH: document.documentElement.scrollHeight,
+  }));
+
+async function dockCheck(l: Locale, account: number): Promise<void> {
+  const L = locale(l);
+  const { context, page } = await newSession(l, 390);
+  await signIn(page, l, account);
+  // the longest tile: its LAST focusable must also scroll clear (VP condition a)
+  const heights: [string, number][] = [];
+  const tileOpenScroll = new Map<string, number>();
+  for (const t of TILES) {
+    await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${t}`);
+    await pageReady(page, `${l} 390 tile ${t}`);
+    const h = await dockHeights(page);
+    assert.ok(h.attr && h.barPx > 0 && Math.abs(h.varPx - h.barPx) <= 1, `${l} 390 ${t}: --save-dock-h (${h.varPx}px) follows the dock bar's height (${h.barPx}px), <html data-save-dock> set`);
+    heights.push([t, h.scrollH]);
+    tileOpenScroll.set(t, await page.evaluate(() => Math.round(window.scrollY)));
+    const r = await coverWalk(page);
+    assert.ok(r.checked >= 3, `${l} 390 ${t}: the cover walk reaches the tile's controls (${r.checked})`);
+    assert.deepEqual(r.covered, [], `${l} 390 ${t}: a control reached by Tab sits under the save dock`);
+    ok(`${l} 390 tile ${t}: ${r.checked} controls reached by Tab, none under the dock (dock ${h.barPx}px = --save-dock-h; last « ${r.last} »)`);
+  }
+  const [longest] = [...heights].sort((a, b) => b[1] - a[1]);
+  ok(`${l} 390: the longest tile is ${longest[0]} (${longest[1]}px); its last control was checked above`);
+
+  // Presence control: the old CSS (no scroll padding) on the longest tile → a control IS covered.
+  await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${longest[0]}`);
+  await pageReady(page, `${l} 390 tile ${longest[0]} (presence)`);
+  await page.evaluate(() => document.documentElement.removeAttribute("data-save-dock"));
+  const old = await coverWalk(page);
+  assert.ok(old.covered.length > 0, `${l} 390: presence: without the scroll padding, the cover walk must SEE a control under the dock on ${longest[0]} (saw none in ${old.checked})`);
+  ok(`${l} 390: presence: without the scroll padding, ${old.covered.length} control(s) under the dock on ${longest[0]} (e.g. ${old.covered[0]})`);
+
+  // The long message (VP condition b): the dock wraps, --save-dock-h follows, still nothing covered.
+  await openBusinessTile(page, L);
+  const single = await dockHeights(page);
+  await dirtyForm(page, L);
+  await page.locator('[data-company-sheet] input[autocomplete="email"]').first().fill("contact@@example.com");
+  await saveButton(page).click();
+  await until(`the dock to say « ${L.DC.saveStoppedSheetEmail} »`, saveDock(page).getByText(L.DC.saveStoppedSheetEmail, { exact: true }).waitFor());
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const long = await dockHeights(page);
+  assert.ok(Math.abs(long.varPx - long.barPx) <= 1, `${l} 390: with the long message, --save-dock-h (${long.varPx}px) follows the bar (${long.barPx}px)`);
+  const r = await coverWalk(page);
+  assert.deepEqual(r.covered, [], `${l} 390: with the long message (dock ${long.barPx}px), a control reached by Tab sits under the dock`);
+  ok(`${l} 390: the long message « ${L.DC.saveStoppedSheetEmail.slice(0, 30)}… »: dock ${single.barPx}px → ${long.barPx}px (pill ${single.pill} → ${long.pill}px), --save-dock-h follows; ${r.checked} controls, none under it`);
+  await context.close();
+
+  // Nothing else moves (VP condition c): the tile-open scroll with the scroll padding neutralised, vs above.
+  const off = await newSession(l, 390);
+  await off.context.addInitScript(`(() => { const s = document.createElement("style"); s.textContent = "html[data-save-dock]{scroll-padding-bottom:0 !important}"; document.documentElement.appendChild(s); })();`);
+  await signIn(off.page, l, account);
+  const diffs: string[] = [];
+  for (const t of TILES) {
+    await off.page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${t}`);
+    await pageReady(off.page, `${l} 390 tile ${t} (no scroll padding)`);
+    const y = await off.page.evaluate(() => Math.round(window.scrollY));
+    const on = tileOpenScroll.get(t) ?? 0;
+    diffs.push(`${t} ${y}→${on}`);
+    assert.ok(Math.abs(on - y) <= single.barPx + 1, `${l} 390 ${t}: the tile-open scroll moved by more than the dock's height (${y} without, ${on} with)`);
+  }
+  ok(`${l} 390: tile-open scroll, without → with the scroll padding (px): ${diffs.join(", ")}`);
+  await off.context.close();
+}
+
 void runSuite(async () => {
   const accounts = ACCOUNTS["focus-visible"];
   probeScanLimit(accounts);
@@ -122,6 +255,8 @@ void runSuite(async () => {
       ok(`${l} × 1280: ${r.measured} focusable elements measured on ${PUBLIC_PAGES.length} public pages (${r.presses} Tab presses)`);
       await context.close();
     }
+    // ── 390: the save dock never covers a control reached by Tab ──
+    await dockCheck(l, accounts[i]);
     for (const [k, n] of perKey) failing.set(k, Math.max(failing.get(k) ?? 0, n));
     ok(`${l}: ${[...perKey.values()].reduce((a, b) => a + b, 0)} focus signs below 3:1 across ${perKey.size} keys`);
   }
