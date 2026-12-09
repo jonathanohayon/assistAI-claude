@@ -146,7 +146,7 @@ export function NotifsPanel({
               label: t("reminderTitle"),
             })}
             onClick={() => update("reminderEnabled", !form.reminderEnabled)}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22d3ee] focus-visible:ring-offset-2 ${
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-all duration-300 focus-visible:focus-ring ${
               form.reminderEnabled
                 ? "bg-gradient-to-r from-[#22d3ee] to-[#0e7490] shadow-[0_0_16px_-2px_rgba(34,211,238,0.6)]"
                 : "bg-[#94a3b8] hover:bg-[#64748b]"

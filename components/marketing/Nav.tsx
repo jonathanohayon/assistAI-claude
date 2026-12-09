@@ -139,11 +139,7 @@ export function Nav({
           </Link>
           <Link
             href={signupHref}
-            className="group/cta relative hidden items-center gap-1.5 overflow-hidden rounded-full bg-gradient-to-r from-[#be185d] via-[#c81e63] to-[#db2777] px-5 py-2 text-sm font-bold text-white transition-all hover:scale-[1.05] active:scale-[0.97] lg:inline-flex"
-            style={{
-              boxShadow:
-                "0 8px 20px -6px rgba(236,72,153,0.55), 0 0 0 1px rgba(255,255,255,0.4) inset",
-            }}
+            className="group/cta relative hidden items-center gap-1.5 overflow-hidden rounded-full bg-gradient-to-r from-[#be185d] via-[#c81e63] to-[#db2777] px-5 py-2 text-sm font-bold text-white shadow-[0_8px_20px_-6px_rgba(236,72,153,0.55),inset_0_0_0_1px_rgba(255,255,255,0.4)] transition-all hover:scale-[1.05] active:scale-[0.97] lg:inline-flex"
           >
             <span
               aria-hidden

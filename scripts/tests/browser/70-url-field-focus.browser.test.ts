@@ -4,7 +4,10 @@
 // Focused, the field's group (the input and its ancestors up to its card /
 // the dialog) shows EXACTLY ONE focus frame: an outline that appears, or a
 // ring (box-shadow) that appears, counted once per element and kind. Zero
-// would be an invisible focus (a11y): also red.
+// would be an invisible focus (a11y): also red. The ONE focus definition
+// (app/globals.css: a teal outline + its white band, drawn on the same
+// element) is ONE frame by construction: an outline in the token teal with
+// the 2px white band in the same element's box-shadow counts once.
 //   - the « Apprendre » field (LearnFromSite): its own ring;
 //   - the scan dialog's URL field: its wrapper's :focus-within ring.
 // The sensor's presence control: a planted outline on the focused input
@@ -29,7 +32,7 @@ import type { Locator } from "playwright-core";
 
 const LOCALES: Locale[] = ["fr", "he"];
 
-type Frame = { el: string; kind: "outline" | "ring" };
+type Frame = { el: string; kind: "outline" | "ring" | "definition" };
 
 /** The focus frames of `input`'s group (it + ancestors up to `stop`): what appears when it takes focus. */
 async function focusFrames(input: Locator, stop: string): Promise<Frame[]> {
@@ -43,7 +46,7 @@ async function focusFrames(input: Locator, stop: string): Promise<Frame[]> {
       chain.map((e) => {
         const s = getComputedStyle(e);
         const outline = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !/rgba\([^)]*,\s*0\)$/.test(s.outlineColor) && s.outlineColor !== "transparent";
-        return { outline, shadow: s.boxShadow };
+        return { outline, colour: s.outlineColor, shadow: s.boxShadow };
       });
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     (document.activeElement as HTMLElement | null)?.blur();
@@ -53,10 +56,16 @@ async function focusFrames(input: Locator, stop: string): Promise<Frame[]> {
     await frame();
     const after = read();
     const name = (e: Element) => `${e.tagName.toLowerCase()}.${String(e.getAttribute("class") ?? "").split(/\s+/).slice(0, 3).join(".")}`;
-    const out: { el: string; kind: "outline" | "ring" }[] = [];
+    const out: { el: string; kind: "outline" | "ring" | "definition" }[] = [];
     after.forEach((a, k) => {
-      if (a.outline && !before[k].outline) out.push({ el: name(chain[k]), kind: "outline" });
-      if (a.shadow !== before[k].shadow && a.shadow !== "none") out.push({ el: name(chain[k]), kind: "ring" });
+      const newOutline = a.outline && !before[k].outline;
+      const newRing = a.shadow !== before[k].shadow && a.shadow !== "none";
+      if (newOutline && newRing && a.colour === "rgb(14, 116, 144)" && a.shadow.includes("rgb(255, 255, 255) 0px 0px 0px 2px")) {
+        out.push({ el: name(chain[k]), kind: "definition" });
+        return;
+      }
+      if (newOutline) out.push({ el: name(chain[k]), kind: "outline" });
+      if (newRing) out.push({ el: name(chain[k]), kind: "ring" });
     });
     return out;
   }, stop);

@@ -88,7 +88,9 @@ host**, and the flows' duration (target ≤ 3 min).
   must see each blocked, else no flow runs. The scan endpoint is answered
   locally in the flows (no crawl, no extraction).
 - **Mock data only (the repo is PUBLIC).** `fixtures/seed.sql`: accounts
-  `browser-NN@example.com`, neutral names; the password is generated at
+  `browser-NN@example.com`, neutral names (`browser-23` has role admin,
+  `ACCOUNTS.admin`; `browser-24` is a VOX account, `users.site = 'vox'`,
+  `ACCOUNTS.vox`: accounts are per site); the password is generated at
   seed time, kept in a mode-600 file under `.tmp/` for the run, never
   printed, removed at exit. `scripts/tests/browser-fixtures-guard.test.ts`
   (in `npm test`) refuses anything here that looks like a real phone
@@ -131,6 +133,7 @@ host**, and the flows' duration (target ≤ 3 min).
 | `60-scan-dialog-a11y` | the scan dialog: named, focus in on open, 10 Tab + 10 Shift+Tab stay inside, Escape / the X close and focus returns to « Apprendre » (fr/he × 1280) |
 | `70-url-field-focus` | the URL fields (« Apprendre », the scan dialog's) show exactly ONE focus frame (fr/he × 390) |
 | `80-session-renewal` | active: 55 min after sign-in a page load re-issues the cookie (exp → now + 1 h); 85 min after (25 min past the original expiry) a key press's ping re-issues it again, still signed in. Idle: 59 min → signed in (control); 61 min, cookie still sent → sign-in page, nothing renewed |
+| `90-focus-visible` | at 390 (fr/he), on every my-agent tile, no control reached by Tab sits under the floating save dock (`--save-dock-h` follows the dock's real height, also with the long « Rien n'a été enregistré… » message; presence: without the scroll padding a control IS covered; the tile-open scroll moves by at most the dock's height). And every focusable element of the public landing, sign-in and sign-up (signed out, keys `public: …`) and of the main tenant pages (reception, my-agent + 7 tiles, calls, clients, billing, settings), reached by real Tab presses, shows a focus sign of ≥ 3:1 against its own surface (pixels focused vs blurred, `focus-measure.ts`); failures not in `focus-visible-known-failures.ts` → red, that list only shrinks. Presence, probes on a white card and the scan dialog's violet header: the old pink outline on violet FAILS; the two-tone fallback (teal outline + white band) PASSES on both, also with `shadow-sm` (the band survives a Tailwind shadow); with a non-Tailwind box-shadow the band is lost: PASSES on white (teal), FAILS on violet (the named "teal only" degradation); `focus-visible:focus-ring` on violet PASSES (fr/he × 1280) |
 | `91-tile-open` | the panel found by its own id (`data-tile-panel`): every tile of « Mon agent » opened 5× from 5 different open tiles (real clicks): the heading 0–24 px under the sticky header from the first frame after the click, the same place every time; a click on the already-open tile closes it; a 500 ms trace; an in-place open moves nothing (scrollY unchanged); 5 COLD loads of `?tile=<x>` per tile in the band; a warm open makes ONE scroll write and leaves no listener; normal motion: the frame before the landing by 300 ms, the landing the next frame (ceiling 400 ms). Presence controls: the two-writer open, a late jump, a twitch, an extra writer, a leaked listener, the old late-landing animation are RED (fr/he × 390/1280) |
 
 No flow is deferred. A deferral (`deferred: "<reason>"` in
