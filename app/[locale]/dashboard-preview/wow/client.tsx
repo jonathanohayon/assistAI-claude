@@ -497,7 +497,7 @@ export function WowDashboard() {
                   {/* Halo cyan voice tech */}
                   <span
                     aria-hidden
-                    className="absolute inset-0 -z-10 rounded-full bg-[#22d3ee] opacity-45 blur-2xl motion-safe:animate-pulse"
+                    className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-[#22d3ee] opacity-45 blur-2xl motion-safe:animate-pulse"
                   />
                   {/* Inner subtle glow on hover */}
                   <span

@@ -33,7 +33,17 @@ for (const [what, text] of planted) {
   assert.ok(hits.length > 0, `a planted copy (${what}) must be flagged`);
   for (const h of hits) assert.ok(!h.includes(secret) && !h.includes(raw.toString("base64")), "a hit names the form, never the value");
 }
-assert.ok(secretForms(secret).length >= 5, "the value, its other case and four base64 forms");
+// Membership, never a count: a random secret's base64 and base64url can be
+// equal (no + or /), and equal forms collapse.
+const forms = secretForms(secret);
+for (const f of [secret, secret.toUpperCase(), Buffer.from(secret).toString("base64url"), raw.toString("base64url"), raw.toString("base64").replace(/=+$/, "")]) {
+  assert.ok(forms.includes(f), "each form is scanned for");
+}
+// A fixed secret whose raw base64 has + and /: base64 and base64url both kept.
+const plusSlash = Buffer.from([0xfb, 0xff, 0xbf].concat(Array(29).fill(0x11))).toString("hex");
+const raw2 = Buffer.from(plusSlash, "hex");
+assert.ok(/[+/]/.test(raw2.toString("base64")));
+assert.ok(secretLeaks(`x${raw2.toString("base64")}x`, plusSlash).length > 0 && secretLeaks(`x${raw2.toString("base64url")}x`, plusSlash).length > 0);
 console.log(`ok: presence: a planted copy of the secret is flagged in each of ${planted.length} forms; hits name the form, not the value`);
 
 // ── 2. No false hit ──────────────────────────────────────────────────────

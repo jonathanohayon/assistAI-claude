@@ -550,7 +550,7 @@ export function LiveTestPanel({
               {/* Halo cyan voice tech — toujours présent, plus marqué en idle */}
               <span
                 aria-hidden
-                className={`absolute inset-0 -z-10 rounded-full blur-2xl motion-safe:animate-pulse ${
+                className={`pointer-events-none absolute inset-0 -z-10 rounded-full blur-2xl motion-safe:animate-pulse ${
                   status === "connected"
                     ? "bg-[#dc2626] opacity-40"
                     : "bg-[#22d3ee] opacity-45"
@@ -559,7 +559,7 @@ export function LiveTestPanel({
               {/* Halo rose en décalé — double respiration */}
               <span
                 aria-hidden
-                className="absolute inset-0 -z-10 rounded-full bg-[#ec4899] opacity-25 blur-3xl motion-safe:animate-pulse"
+                className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-[#ec4899] opacity-25 blur-3xl motion-safe:animate-pulse"
                 style={{ animationDelay: "700ms" }}
               />
               {/* Inner subtle glow on hover */}

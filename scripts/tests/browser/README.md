@@ -102,6 +102,9 @@ host**, and the flows' duration (target ≤ 3 min).
 | `20-silent-save-block` | invalid Learn address + an edit → saved; invalid sheet e-mail → the dock says why + focus |
 | `30-scan-x` | the X on top at its centre, a real click closes (fr/en/he × 1280/390) |
 | `40-save-bar-390` | « Scanner mon site » + its note not covered by the dock; the dock's Save clickable (fr/en/he × 390) |
+| `50-glow-controls` | every modal that opens today (login notice, campaigns upsell): its close control on top at its centre + a real click closes; the live-test call button on top (fr × 1280/390) |
+| `60-scan-dialog-a11y` | the scan dialog: named, focus in on open, 10 Tab + 10 Shift+Tab stay inside, Escape / the X close and focus returns to « Apprendre » (fr/he × 1280) |
+| `70-url-field-focus` | the URL fields (« Apprendre », the scan dialog's) show exactly ONE focus frame (fr/he × 390) |
 | `80-session-renewal` | active: 55 min after sign-in a page load re-issues the cookie (exp → now + 1 h); 85 min after (25 min past the original expiry) a key press's ping re-issues it again, still signed in. Idle: 59 min → signed in (control); 61 min, cookie still sent → sign-in page, nothing renewed |
 
 No flow is deferred. A deferral (`deferred: "<reason>"` in

@@ -13,6 +13,9 @@ export const FLOWS = [
   { name: "silent-save-block" },
   { name: "scan-x" },
   { name: "save-bar-390" },
+  { name: "glow-controls" },
+  { name: "scan-dialog-a11y" },
+  { name: "url-field-focus" },
   { name: "session-renewal" },
 ];
 

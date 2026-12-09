@@ -58,7 +58,8 @@ export function TryDemo({
             className="pointer-events-none absolute -inset-6 -z-10 overflow-hidden rounded-[2.5rem] opacity-60"
           >
             <div
-              className="demo-halo absolute top-1/2 left-1/2 aspect-square w-[140%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+              aria-hidden
+              className="demo-halo pointer-events-none absolute top-1/2 left-1/2 aspect-square w-[140%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
               style={{
                 background:
                   "conic-gradient(from 0deg, rgba(190,24,93,0.30), rgba(236,72,153,0.26), rgba(251,113,133,0.26), rgba(190,24,93,0.30))",

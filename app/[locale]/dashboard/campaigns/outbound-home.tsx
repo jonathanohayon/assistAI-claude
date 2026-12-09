@@ -170,6 +170,7 @@ function HubCard({
       className="group relative flex cursor-pointer flex-col overflow-hidden rounded-3xl border border-[#e2e8f0] bg-white p-6 text-left shadow-sm transition hover:shadow-xl"
     >
       <div
+        aria-hidden
         className={`pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-gradient-to-br ${accent} opacity-10 blur-2xl transition group-hover:opacity-20`}
       />
       <div className="relative flex items-center justify-between">
