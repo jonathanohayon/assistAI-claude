@@ -84,7 +84,8 @@ const token = (name: string) => new RegExp(`(?<![\\w-])${name}(?![\\w-])`);
 const ABSOLUTE = token("absolute");
 // `blur` / `blur-…` as its own utility (a variant prefix like `md:` is fine);
 // `backdrop-blur-…` is preceded by "-" so it never matches.
-const FILTER_BLUR = /(?<![\w-])blur(?:-[\w[\]./%-]+)?(?![\w-])/;
+// (Built from a string: a lookbehind in a regex literal trips tsc's ES2017 target.)
+const FILTER_BLUR = new RegExp("(?<![\\w-])blur(?:-[\\w\\[\\]./%-]+)?(?![\\w-])");
 const NO_POINTER = token("pointer-events-none");
 const ARIA_HIDDEN = /(?:^|\s)aria-hidden(?=[\s=/]|$)/;
 
