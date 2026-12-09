@@ -36,11 +36,12 @@
 //    (locale / width / iteration / previous tile + a review capture) and the
 //    suite fails once at the end with the full list. Each section prints
 //    "timing: <section> <s>".
-// 3. NORMAL MOTION (fr/he × 390 / 1280): animated; the page's real last
-//    frame BEFORE the landing by 300 ms, the landing the next frame (sanity
-//    ceiling 400 ms; scripts/tests/browser/settle-verdict.ts); the heading in
-//    the band after the fade. Presence: the old animation (a last step past
-//    300 ms + a frame) re-planted → RED.
+// 3. NORMAL MOTION (fr/he × 390 / 1280): animated; AT MOST ONE page scroll
+//    write after 300 ms, and that write IS the landing (on the final scrollY
+//    within 0.5 px, nothing after it; VP 10/12: cadence-independent); the
+//    landing write by the 400 ms ceiling (scripts/tests/browser/settle-verdict.ts);
+//    the heading in the band after the fade. Presence: the old animation
+//    (several steps past 300 ms) re-planted → RED.
 import {
   ACCOUNTS,
   BASE,
@@ -94,11 +95,12 @@ type OpenRead = {
  * Stops when the last two of >= 4 reads agree, or after traceMs when set.
  */
 const RECORDER = `(() => {
-  const s = (globalThis.__tileOpen = { frames: [], done: true, traceMs: 0, want: null, yBefore: 0 });
+  const s = (globalThis.__tileOpen = { frames: [], done: true, traceMs: 0, want: null, yBefore: 0, t0: 0 });
   const heading = (id) => document.querySelector('[data-tile-panel="' + id + '"] [data-tile-heading]');
   globalThis.__tileRecord = (id) => {
     s.frames = []; s.done = false; s.want = id; s.yBefore = Math.round(scrollY);
     const t0 = performance.now();
+    s.t0 = t0;
     const step = () => {
       const h = heading(id);
       s.frames.push({ t: Math.round(performance.now() - t0), top: h ? Math.round(h.getBoundingClientRect().top * 10) / 10 : NaN, y: Math.round(scrollY) });
@@ -546,30 +548,31 @@ void runSuite(async () => {
     }
   }
 
-  // ── 3. Normal motion: animated; the page's frame BEFORE the landing comes
-  //    by 300 ms and the landing is the NEXT frame (ceiling 400 ms); the
-  //    heading in the band after the fade. PRESENCE first (fr 390): the OLD animation re-planted (its
-  //    target reached only on a frame past 300 ms + a frame: the 348 ms
-  //    behaviour) → the settle verdict must be RED.
+  // ── 3. Normal motion: animated; at most ONE page scroll write after
+  //    300 ms and it is the landing (ceiling 400 ms); the heading in the band
+  //    after the fade. PRESENCE first (fr 1280): the OLD animation re-planted
+  //    (steps on frames past 300 ms) → the settle verdict must be RED.
   const MOTION_RUNS: [Locale, Width, boolean][] = WEBKIT ? [] : [["fr", 1280, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
   for (const [l, w, plantOld] of MOTION_RUNS) {
     const { context, page } = await session(l, w, ACCOUNTS["tile-open"][l === "he" ? 1 : 0], "no-preference");
     await myAgentReady(page, l, `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`);
     if (plantOld) {
-      // The old ending: a last 4 px step on the first frame past 300 ms + 2 frames.
+      // The old ending: its last steps on frames PAST 300 ms (the 351 → 396 ms
+      // behaviour): a 2 px step on the first frame past 300 ms, then a last
+      // 2 px step 2 frames later. Several writes after 300 ms: RED.
       await page.evaluate(() => {
         const plant = (e: Event) => {
           if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
           window.removeEventListener("click", plant, true);
           const t0 = performance.now();
-          let prev = t0;
-          let dt = 16;
+          let past = 0;
           const tick = () => {
-            const now = performance.now();
-            dt = Math.max(dt, now - prev);
-            prev = now;
-            if (now - t0 > 300 + 2 * dt) window.scrollBy({ top: 4, behavior: "instant" });
-            else requestAnimationFrame(tick);
+            if (performance.now() - t0 > 300) {
+              past++;
+              if (past === 1 || past === 3) window.scrollBy({ top: 2, behavior: "instant" });
+              if (past === 3) return;
+            }
+            requestAnimationFrame(tick);
           };
           requestAnimationFrame(tick);
         };
@@ -579,20 +582,31 @@ void runSuite(async () => {
     await setTrace(page, 700);
     const what = `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`;
     const judge = async () => {
+      const since = await pageNow(page);
       await clickOpen(page, "business");
       const r = await readOpen(page, "normal motion business");
       const sp = sensorProblem(r, "business");
       assert.equal(sp, null, sp ?? "");
       const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
-      const v = settleVerdict(r.frames, r.header);
+      // The page's scroll writes since the click, in ms since the click (the
+      // recorder's t0), each with the scrollY it writes.
+      const clickT0 = await page.evaluate(() => (globalThis as unknown as { __tileOpen: { t0: number } }).__tileOpen.t0);
+      const writes = (await writesSince(page, since)).flatMap((x) => {
+        const base = { t: Math.round(x.t - clickT0), kind: x.kind };
+        if (x.kind === "window.scrollTo" || x.kind === "window.scroll") return [{ ...base, to: typeof x.top === "number" ? x.top : Number.NaN }];
+        if (x.kind === "window.scrollBy") return [{ ...base, to: typeof x.top === "number" && typeof x.y === "number" ? x.y + x.top : Number.NaN }];
+        if (x.kind === "Element.scrollIntoView") return [{ ...base, to: Number.NaN }];
+        return []; // an inner box's own scroll (the live-test transcript's scrollTop) does not scroll the page
+      });
+      const v = settleVerdict(r.frames, r.header, writes);
       if (plantOld) {
-        assert.ok(v.problem, `PRESENCE: the old animation's late last step must make the settle verdict RED; it passed: ${v.line}`);
+        assert.ok(v.problem, `PRESENCE: the old animation's late steps must make the settle verdict RED; it passed: ${v.line}`);
         ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
       } else {
         // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
         assert.equal(fadeRunning, 0, `the panel's fade is still running at the final read (${fadeRunning})`);
         assert.equal(v.problem, null, v.problem ?? "");
-        ok(`${what}: animated over ${v.distinct} positions, the frame before the landing at ${v.preLanding} ms (≤ ${SMOOTH_MS}), the landing the next frame at ${v.landing} ms (≤ ${LANDING_CEILING_MS} ceiling), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
+        ok(`${what}: animated over ${v.distinct} positions; ${v.after} write(s) after ${SMOOTH_MS} ms, the landing write at ${v.landing} ms on the final scrollY (the write before at ${v.preLanding} ms; ≤ ${LANDING_CEILING_MS} ceiling), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
       }
     };
     // The re-planted old animation is a presence control: fail-fast.
