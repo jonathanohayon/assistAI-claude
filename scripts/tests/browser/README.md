@@ -43,8 +43,13 @@ server): no build, no extra Postgres. The database URL is that app's
 throwaway database (the mock accounts are seeded there). Both must be local.
 
 ```sh
-npm run test:browser -- --base-url http://localhost:<port> --database-url postgres://postgres@127.0.0.1:<pg>/<db>
+npm run test:browser -- --base-url http://localhost:<port> --database-url postgres://postgres@127.0.0.1:<pg>/<db> --auth-secret-file <path>
 ```
+
+`--auth-secret-file`: a mode-600 file holding that app's `AUTH_SECRET`
+(the session-renewal flow needs it, see below). Without it that flow
+FAILS with a sentence naming the option; it never skips. Standalone runs
+generate their own secret and need nothing.
 
 **Standalone** (its own throwaway Postgres, `next build`, `next start`):
 **one heavy job, it needs slot approval**, like a DB suite run. Ports come
@@ -97,11 +102,27 @@ host**, and the flows' duration (target ≤ 3 min).
 | `20-silent-save-block` | invalid Learn address + an edit → saved; invalid sheet e-mail → the dock says why + focus |
 | `30-scan-x` | the X on top at its centre, a real click closes (fr/en/he × 1280/390) |
 | `40-save-bar-390` | « Scanner mon site » + its note not covered by the dock; the dock's Save clickable (fr/en/he × 390) |
+| `80-session-renewal` | active: 55 min after sign-in a page load re-issues the cookie (exp → now + 1 h); 85 min after (25 min past the original expiry) a key press's ping re-issues it again, still signed in. Idle: 59 min → signed in (control); 61 min, cookie still sent → sign-in page, nothing renewed |
 
-Session renewal (flow 5) needs a server clock jump past the renewal point:
-it ships in a second PR. It is the ONLY deferral, listed with its reason in
-`scripts/lib/browser-verdict.mjs` (`FLOWS`) and printed as DEFERRED in every
+No flow is deferred. A deferral (`deferred: "<reason>"` in
+`scripts/lib/browser-verdict.mjs` `FLOWS`) is printed as DEFERRED in every
 run.
+
+### The clock jump of `80-session-renewal` (no app code)
+
+The session is an Auth.js JWT (`auth.ts`: `strategy: "jwt"`, `maxAge` 1 h).
+The server decides only from the token's own `exp` against its clock, and
+re-issues it with `exp = now + 1 h` on every accepted read that can reach
+the browser (a full page load: `proxy.ts` → `lib/auth/session-renewal.ts`;
+IdleWatcher's activity ping: `lib/auth/session-keepalive.ts`). So "N minutes
+pass" = the token ageing by N minutes: the suite decrypts its OWN mock
+session's cookie with the run's throwaway `AUTH_SECRET`, re-issues the same
+claims with `exp` N minutes earlier, and puts it back in the browser. The
+app, its clock and its env are untouched (no fake clock in the server, no
+test-only branch). The runner hands the secret to the suites only inside
+the mode-600 accounts file under `.tmp/` (removed at exit), never in an
+argument, an env var or a log. The ping's 10-minute throttle runs on the
+browser's clock: `page.clock.fastForward`.
 
 **No silent skip.** A suite passes only if it exits 0 AND ran at least one
 check (`ok()`); exit 0 with no check, or no report, is a FAILURE. A VP flow
