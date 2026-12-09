@@ -533,7 +533,10 @@ export function LogsView({
                         {group.kind === "call" && durationS > 0 && (
                           <> · <bdi>{t("groupDuration", { seconds: durationS })}</bdi></>
                         )}
+                        {/* Tokens + USD cost = OUR supplier cost: admins only (W2, VP); the
+                            tenant's events read no longer carries them either. */}
                         {group.kind === "call" &&
+                          showEngine &&
                           (typeof group.totalTokens === "number" || typeof group.costUsd === "number") && (
                             <>
                               {" "}

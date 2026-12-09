@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { resolveTargetUserId } from "@/lib/api/auth-guards";
+import { recordSafeErrorDetail } from "@/lib/api/safe-error";
 import { unverifiedRefusal } from "@/lib/api/verified-gate";
 import { getTenantGoogleClients } from "@/lib/google";
 
 // GET /api/google/calendars[?asUserId=<uuid>]
 // Returns the list of calendars the user has access to, so the dashboard can
 // render a picker. Requires an active OAuth session (refresh token in DB).
-// Returns { ok: false, reason: "not_connected" | "invalid_grant" | ... } when
+// Returns { ok: false, reason: "not_connected" | "reconnect_required" | "fetch_failed" } when
 // the call fails, so the UI can prompt a reconnect.
 //
 // `asUserId` autorisé pour admin uniquement → liste les calendriers du
@@ -45,10 +46,21 @@ export async function GET(req: NextRequest) {
       selectedId: clients.calendarId,
     });
   } catch (e) {
-    const msg = (e as Error).message ?? "fetch_failed";
-    const reason = msg.toLowerCase().includes("invalid_grant")
-      ? "invalid_grant"
-      : "fetch_failed";
-    return NextResponse.json({ ok: false, reason, error: msg }, { status: 200 });
+    // W2: the reason is a fixed code (the picker reads it); Google's text goes
+    // to the log + the admin-only event, never on the wire. A dead refresh
+    // token is "reconnect_required" (the word "invalid_grant" is Google's).
+    const reason = isInvalidGrant(e) ? "reconnect_required" : "fetch_failed";
+    await recordSafeErrorDetail({ code: "calendar_unavailable", route: `google/calendars:${reason}`, error: e, userId: scope.userId });
+    return NextResponse.json({ ok: false, reason }, { status: 200 });
   }
+}
+
+/**
+ * A revoked / expired refresh token: the token endpoint's `invalid_grant`
+ * code (gaxios: response.data.error), else the same code in the message.
+ */
+function isInvalidGrant(e: unknown): boolean {
+  const data = (e as { response?: { data?: unknown } } | null)?.response?.data;
+  if (data && typeof data === "object" && (data as { error?: unknown }).error === "invalid_grant") return true;
+  return e instanceof Error && /\binvalid_grant\b/i.test(e.message);
 }

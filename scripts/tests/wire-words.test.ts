@@ -9,6 +9,8 @@
 // known failures must still carry one (a known failure that stops leaking is
 // red until it is moved to "fixed"). A source scan fails on a route file that
 // sends exception text and is not in the inventory (a 17th path).
+// PROBE FIRST (W2): before every absence verdict the same capture is rebuilt
+// with a planted word and must be caught, so a blind sensor goes red.
 //
 // No database, no network: the test re-runs itself under a test tsconfig that
 // maps "@/auth" to scripts/tests/helpers/auth-session-stub.ts, "@/lib/db" to
@@ -199,6 +201,16 @@ async function child() {
       .map((o) => o.values as { event: string; message: string; metadata: Record<string, unknown> })
       .filter((v) => v.event === "safe_error_detail");
 
+  /** W2: a fixed path answers exactly `{"error":<code>}` and writes ONE admin-only detail event per failure for `route`. */
+  const expectCode = (c: Capture, code: string, routes: string[], detailRe?: RegExp) => {
+    assert.equal(c.bytes.trim(), JSON.stringify({ error: code }), `${c.label}: the code only`);
+    const ev = detailEvents();
+    assert.deepEqual(ev.map((e) => e.metadata.route), routes, `${c.label}: one admin-only detail event per failure`);
+    for (const e of ev) assert.equal(e.metadata.code, code, `${c.label}: the event names the wire code`);
+    if (detailRe) for (const e of ev) assert.match(String(e.metadata.detail), detailRe, `${c.label}: the admin event keeps the detail`);
+    return ev.map((e) => String(e.metadata.route));
+  };
+
   /** Runs `f` with extra env (restored after): a switch a real tenant meets in prod. */
   const withEnv = async <T>(extra: Record<string, string>, f: () => Promise<T>): Promise<T> => {
     const saved = Object.fromEntries(Object.keys(extra).map((k) => [k, process.env[k]]));
@@ -226,6 +238,39 @@ async function child() {
     return { label, status: res.status, bytes: `${loc}\n${body}` };
   };
 
+  // ── PROBE FIRST (W2 e) ────────────────────────────────────────────────
+  // An absence check proves nothing unless its sensor sees a presence. Before
+  // every "no listed word on the wire" verdict, the SAME capture (a Response
+  // of the same shape: status, content type, redirect Location, JSON / NDJSON
+  // body) is rebuilt with a known word planted, captured by `capture`, and
+  // must be caught by the word list. One planted word per form the wire takes.
+  const PLANTED = { text: "GOOGLE_CLIENT_SECRET missing", label: "env var" } as const;
+  let probes = 0;
+  const probeCapture = async (c: Capture) => {
+    const nl = c.bytes.indexOf("\n");
+    const loc = c.bytes.slice(0, nl);
+    const body = c.bytes.slice(nl + 1);
+    const headers = new Headers();
+    let plantedBody = body;
+    if (loc) {
+      // A redirect: the word rides in the Location (percent-encoded, as a route would build it).
+      const u = new URL(loc, "http://localhost:3000");
+      u.searchParams.set("msg", PLANTED.text);
+      headers.set("location", u.toString());
+    } else if (/^\s*[[{]/.test(body) && body.includes("\n{")) {
+      plantedBody = `${body.trimEnd()}\n${JSON.stringify({ type: "error", message: PLANTED.text })}\n`; // NDJSON: one more line
+    } else if (/^\s*\{/.test(body)) {
+      const parsed = JSON.parse(body) as Record<string, unknown>;
+      plantedBody = JSON.stringify({ ...parsed, detail: PLANTED.text }); // a JSON body: one more field
+    } else {
+      plantedBody = `${body}${PLANTED.text}`;
+    }
+    const planted = await capture(`${c.label} (probe)`, new Response(plantedBody, { status: c.status, headers }));
+    const caught = wireWords(planted.bytes) as string[];
+    assert.ok(caught.includes(PLANTED.label), `probe: the sensor misses a planted word on "${c.label}" (got ${caught.join(", ") || "nothing"})`);
+    probes++;
+  };
+
   // ── The 19 paths ──────────────────────────────────────────────────────
   const RUN: Record<number, () => Promise<Outcome>> = {
     // #1 website scan: NDJSON; no OpenAI key → each agent's error, then the crawl's fake site.
@@ -251,7 +296,9 @@ async function child() {
       installFakeDb();
       const { POST } = await import("../../app/api/session/route");
       const res = await POST(req("/api/session", { method: "POST", body: {} }));
-      return { captures: [await capture("session POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("session POST", res);
+      assert.equal(res.status, 500);
+      return { captures: [c], forced: expectCode(c, "internal", ["session"], /no API key for provider/) };
     },
     // #3 agent calendar route (tenant session): Google answers 403.
     3: async () => {
@@ -260,7 +307,9 @@ async function child() {
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/calendar/find/route");
       const res = await POST(req("/api/calendar/find", { method: "POST", body: { phone: "+972500000000" } }));
-      return { captures: [await capture("calendar/find POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("calendar/find POST", res);
+      assert.equal(res.status, 500);
+      return { captures: [c], forced: expectCode(c, "calendar_unavailable", ["calendar/find"], /Calendar API has not been used/) };
     },
     // #4 dashboard calendar PUT / DELETE: Google answers 403.
     4: async () => {
@@ -284,7 +333,23 @@ async function child() {
       fakeFetch = googleFetch;
       const { GET } = await import("../../app/api/google/calendars/route");
       const res = await GET(req("/api/google/calendars"));
-      return { captures: [await capture("google/calendars GET", res)], forced: [`status ${res.status}`] };
+      const c = await capture("google/calendars GET", res);
+      // The picker (calendar-settings.tsx) reads `reason`, a fixed code.
+      assert.equal(c.bytes.trim(), '{"ok":false,"reason":"fetch_failed"}', "google/calendars: the reason code only");
+      const ev = detailEvents();
+      assert.deepEqual(ev.map((e) => e.metadata.route), ["google/calendars:fetch_failed"]);
+      assert.match(String(ev[0].metadata.detail), /Calendar API has not been used/);
+      // A dead refresh token: the reason the picker reads is "reconnect_required"
+      // (from the token endpoint's code), never Google's word.
+      installFakeDb();
+      fakeFetch = (url) =>
+        url.includes("oauth2.googleapis.com/token")
+          ? Response.json({ error: "invalid_grant", error_description: "Token has been expired or revoked." }, { status: 400 })
+          : googleFetch(url);
+      const dead = await capture("google/calendars GET (dead token)", await GET(req("/api/google/calendars")));
+      assert.equal(dead.bytes.trim(), '{"ok":false,"reason":"reconnect_required"}', "google/calendars: dead token → reconnect_required");
+      assert.deepEqual(detailEvents().map((e) => e.metadata.route), ["google/calendars:reconnect_required"]);
+      return { captures: [c, dead], forced: [...ev.map((e) => String(e.metadata.route)), "google/calendars:reconnect_required"] };
     },
     // #6 sheet create: Google answers 403.
     6: async () => {
@@ -293,7 +358,9 @@ async function child() {
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/dashboard/sheets/route");
       const res = await POST(req("/api/dashboard/sheets", { method: "POST", body: { type: "customers", action: "create", name: "Clients" } }));
-      return { captures: [await capture("sheets POST create", res)], forced: [`status ${res.status}`] };
+      const c = await capture("sheets POST create", res);
+      assert.equal(res.status, 502);
+      return { captures: [c], forced: expectCode(c, "internal", ["dashboard/sheets:create"], /Calendar API has not been used/) };
     },
     // #7 sync now: Google answers 403 to the calendar read.
     7: async () => {
@@ -302,7 +369,17 @@ async function child() {
       fakeFetch = googleFetch;
       const { POST } = await import("../../app/api/dashboard/sync-now/route");
       const res = await POST(req("/api/dashboard/sync-now", { method: "POST", body: {} }));
-      return { captures: [await capture("sync-now POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("sync-now POST", res);
+      const b = JSON.parse(c.bytes.slice(c.bytes.indexOf("\n") + 1)) as Record<string, unknown>;
+      // The button (sync-button.tsx) reads ok / reason / the counts: errors[] is gone, its count stays.
+      assert.equal(b.ok, false);
+      assert.equal(b.reason, "calendar_fetch_failed");
+      assert.equal("errors" in b, false, "sync-now: no errors[] on the wire");
+      assert.equal(b.errorCount, 1);
+      const ev = detailEvents();
+      assert.deepEqual(ev.map((e) => e.metadata.route), ["dashboard/sync-now"]);
+      assert.match(String(ev[0].metadata.detail), /events\.list: .*Calendar API has not been used/);
+      return { captures: [c], forced: ev.map((e) => String(e.metadata.route)) };
     },
     // #8 HYP payment: a drizzle query error inside the try.
     8: async () => {
@@ -319,7 +396,9 @@ async function child() {
       const res = await withEnv({ PLAN_CHECKOUT: "on" }, () =>
         POST(req("/api/dashboard/hyp/create-payment", { method: "POST", body: { plan: "global", period: "monthly" } })),
       );
-      return { captures: [await capture("hyp/create-payment POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("hyp/create-payment POST", res);
+      assert.equal(res.status, 500);
+      return { captures: [c], forced: expectCode(c, "internal", ["hyp/create-payment"], /Failed query: select/) };
     },
     // #9 campaign test call: LiveKit env missing at dial time.
     9: async () => {
@@ -336,7 +415,9 @@ async function child() {
       const res = await withEnv({ SITES_LIVE: "vox,leads" }, () => POST(req(`/api/dashboard/campaigns/${CAMPAIGN}/test-call`, { method: "POST", body: { phoneNumber: "+972500000002" } }), {
         params: Promise.resolve({ id: CAMPAIGN }),
       }));
-      return { captures: [await capture("campaigns test-call POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("campaigns test-call POST", res);
+      assert.equal(res.status, 502);
+      return { captures: [c], forced: expectCode(c, "dial_failed", ["campaigns/test-call"], /LIVEKIT|manquant/i) };
     },
     // #10 campaign import from a sheet: Google answers 403.
     10: async () => {
@@ -350,7 +431,9 @@ async function child() {
           params: Promise.resolve({ id: CAMPAIGN }),
         }),
       );
-      return { captures: [await capture("campaigns import POST", res)], forced: [`status ${res.status}`] };
+      const c = await capture("campaigns import POST", res);
+      assert.equal(res.status, 422);
+      return { captures: [c], forced: expectCode(c, "parse_failed", ["campaigns/import"], /Calendar API has not been used/) };
     },
     // #11 campaign learn: distillKnowledge catches everything itself, so the
     // route's catch is unreachable through a real failure (inventory: "practically
@@ -462,8 +545,8 @@ async function child() {
     16: async () => {
       const now = new Date("2030-01-01T10:00:00Z");
       const rows = [
-        { id: "e1", level: "error", source: "summary", event: "call_summary_failed", message: "Résumé échoué : OPENAI_API_KEY manquante pour le résumé", metadata: { error: "OpenAI summary: 401 Incorrect API key provided: sk-proj-abc" }, userId: TENANT, createdAt: now },
-        { id: "e2", level: "error", source: "web", event: "provision_rollback", message: "Provision rollback : Vérifie LIVEKIT_INBOUND_TRUNK_SID", metadata: { error: "LIVEKIT_URL manquant" }, userId: TENANT, createdAt: now },
+        { id: "e1", level: "error", source: "summary", event: "summary_failed", message: "Résumé échoué : OPENAI_API_KEY manquante pour le résumé", metadata: { error: "OpenAI summary: 401 Incorrect API key provided: sk-proj-abc" }, userId: TENANT, createdAt: now },
+        { id: "e2", level: "error", source: "calendar", event: "book_failed", message: "Provision rollback : Vérifie LIVEKIT_INBOUND_TRUNK_SID", metadata: { error: "LIVEKIT_URL manquant" }, userId: TENANT, createdAt: now },
         { id: "e3", level: "warn", source: "web", event: "welcome_email_failed", message: "Envoi welcome email échoué : resend: invalid api key", metadata: { error: "Resend API key invalid" }, userId: TENANT, createdAt: now },
         { id: "e4", level: "error", source: "web", event: "safe_error_detail", message: "onboarding/profile: internal — Failed query: update \"users\" set …", metadata: { detail: "Failed query: update \"users\"" }, userId: TENANT, createdAt: now },
         { id: "e5", level: "info", source: "agent", event: "call_started", message: "Appel démarré", metadata: { roomName: "room-1" }, userId: TENANT, createdAt: now },
@@ -476,10 +559,12 @@ async function child() {
       const tc = await capture("events GET (tenant)", tenant);
       const tBody = JSON.parse(tc.bytes.slice(tc.bytes.indexOf("\n") + 1)) as { events: Array<{ id: string; message: string; metadata: unknown }> };
       const byId = new Map(tBody.events.map((e) => [e.id, e]));
-      for (const id of ["e1", "e2", "e3"]) {
+      for (const id of ["e1", "e2"]) {
         assert.equal(byId.get(id)?.message, "Erreur interne (détail réservé à l'administration)", `${id}: the tenant sees the fixed sentence`);
         assert.deepEqual(byId.get(id)?.metadata, {}, `${id}: no metadata for the tenant`);
       }
+      // W2 b: welcome_email_failed is admin since the allow-list review (our e-mail supplier): not returned at all.
+      assert.equal(byId.has("e3"), false, "e3 (admin since W2): never reaches the tenant");
       assert.equal(byId.has("e4"), false, "the admin-only detail event never reaches the tenant");
       assert.equal(byId.get("e5")?.message, "Appel démarré", "an info row is unchanged");
       // The admin viewing the same tenant keeps the raw text.
@@ -498,6 +583,7 @@ async function child() {
   };
 
   /** One stored "ours" event read through the real events route: tenant → the fixed sentence, admin → raw. */
+  const { isAdminOnlyEvent } = await import("../../lib/engine-visibility");
   async function storedOurs(row: { id: string; level: string; source: string; event: string; message: string; metadata: Record<string, unknown> }): Promise<Outcome> {
     const { GET } = await import("../../app/api/dashboard/events/route");
     const stored = [{ ...row, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }];
@@ -506,9 +592,14 @@ async function child() {
     installFakeDb(answer);
     const c = await capture(`events GET (tenant, ${row.event})`, await GET(req("/api/dashboard/events")));
     const body = JSON.parse(c.bytes.slice(c.bytes.indexOf("\n") + 1)) as { events: Array<{ id: string; message: string; metadata: unknown }> };
-    assert.equal(body.events.length, 1);
-    assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${row.event}: the fixed sentence`);
-    assert.deepEqual(body.events[0].metadata, {}, `${row.event}: no metadata`);
+    if (isAdminOnlyEvent(row.event)) {
+      // W2 b: admin since the allow-list review: the tenant's read does not return it at all.
+      assert.equal(body.events.length, 0, `${row.event}: admin, never returned to the tenant`);
+    } else {
+      assert.equal(body.events.length, 1);
+      assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${row.event}: the fixed sentence`);
+      assert.deepEqual(body.events[0].metadata, {}, `${row.event}: no metadata`);
+    }
     as(ADMIN);
     installFakeDb(answer);
     const admin = await (await GET(req(`/api/dashboard/events?asUserId=${TENANT}`))).text();
@@ -519,8 +610,14 @@ async function child() {
   // Paths whose error branch no real failure reaches (the route's catch is
   // dead code today): pinned by their source instead. Still a known failure:
   // the leaking expression is there; when it goes, this pin fails.
-  const SOURCE_PINNED: Record<number, { file: string; leak: RegExp }> = {
-    11: { file: "app/api/dashboard/campaigns/learn/route.ts", leak: /detail:\s*e instanceof Error \? e\.message/ },
+  // `fixedShape` (W2): the fixed route must send its code through
+  // lib/api/safe-error.ts; when that line goes, the pin fails.
+  const SOURCE_PINNED: Record<number, { file: string; leak: RegExp; fixedShape: RegExp }> = {
+    11: {
+      file: "app/api/dashboard/campaigns/learn/route.ts",
+      leak: /detail:\s*e instanceof Error \? e\.message/,
+      fixedShape: /return safeErrorResponse\(\{ code: "scan_error", route: "campaigns\/learn", error: e,/,
+    },
   };
 
   const { readFileSync } = await import("node:fs");
@@ -558,11 +655,25 @@ async function child() {
     assert.deepEqual(seventeenth, [], `a tenant-reachable route sends exception / upstream text and is not in the wire inventory: ${seventeenth.map((f) => `${f}${flagged.get(f)}`).join("; ")}`);
     const fixedButFlagged = [...flagged.keys()].filter((f) => inventoryFiles.get(f)?.status === "fixed");
     assert.deepEqual(fixedButFlagged, [], `a FIXED path sends exception text again: ${fixedButFlagged.map((f) => `${f}${flagged.get(f)}`).join("; ")}`);
-    // Sensitivity on the real tree: today's known failures it can see by shape are seen.
-    for (const f of ["app/api/calendar/find/route.ts", "app/api/dashboard/campaigns/[id]/test-call/route.ts", "app/api/dashboard/sheets/route.ts"]) {
+    // Sensitivity on the real tree: every known failure it can see by shape is
+    // seen (an empty list since W2; the synthetic shapes above prove the sensor).
+    for (const f of WIRE_INVENTORY.filter((e) => e.status === "known_failure").flatMap((e) => e.files)) {
       assert.ok(flagged.has(f), `the scanner still sees the known failure ${f}`);
     }
     console.log(`ok   source scan: ${scan.files.length} route files, ${flagged.size} flagged, all in the inventory; no 17th path`);
+  }
+
+  // PROBE FIRST for the stored-event paths (#16-#19, W2 c): through the REAL
+  // events route, a planted word on a row the tenant reads unchanged (an
+  // info-level call_started) IS on the tenant's wire and IS caught.
+  {
+    const { GET } = await import("../../app/api/dashboard/events/route");
+    const stored = [{ id: "p1", level: "info", source: "agent", event: "call_started", message: `Appel démarré ${PLANTED.text}`, metadata: {}, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }];
+    as(TENANT);
+    installFakeDb((op) => (op.kind === "select" && op.table === "events" ? stored.map((r) => ({ ...r })) : undefined));
+    const c = await capture("events GET (tenant, probe)", await GET(req("/api/dashboard/events")));
+    assert.ok((wireWords(c.bytes) as string[]).includes(PLANTED.label), `probe: the events read carries a planted word to the sensor: ${c.bytes.slice(0, 200)}`);
+    probes++;
   }
 
   const results: string[] = [];
@@ -573,8 +684,10 @@ async function child() {
     let detail = "";
     try {
       if (pinned) {
-        const leaks = pinned.leak.test(readFileSync(path.join(ROOT, pinned.file), "utf8"));
+        const src = readFileSync(path.join(ROOT, pinned.file), "utf8");
+        const leaks = pinned.leak.test(src);
         words = leaks ? ["(source) e.message in the response"] : [];
+        if (entry.status === "fixed") assert.match(src, pinned.fixedShape, `#${entry.n}: the fixed shape is in ${pinned.file}`);
         detail = "source-pinned";
       } else {
         fakeFetch = (url) => {
@@ -585,6 +698,7 @@ async function child() {
         const out = await RUN[entry.n]();
         assert.ok(out.captures.length > 0, `#${entry.n}: nothing captured`);
         for (const c of out.captures) {
+          await probeCapture(c);
           const w = wireWords(c.bytes) as string[];
           words.push(...w.map((x) => `${c.label}: ${x}`));
         }
@@ -626,6 +740,7 @@ async function child() {
     assert.equal(ten.status, 403, "catalog: tenant → 403");
     const tenBytes = await ten.text();
     assert.equal(tenBytes, '{"error":"forbidden"}', "catalog: the tenant gets no supplier / model word");
+    await probeCapture({ label: "catalog (tenant)", status: ten.status, bytes: `\n${tenBytes}` });
     assert.deepEqual(wireWords(tenBytes), []);
     assert.equal(openaiCalls, 0, "catalog: nothing fetched for a refused caller");
     as(ADMIN);
@@ -670,11 +785,93 @@ async function child() {
     results.push("ok   intake: unknown worker name stored as worker_event_unclassified (admin sees it, tenant never)");
   }
 
+  // ── W2 b: the tenant's events read is an ALLOW-LIST (real route) ───────
+  // Rows planted on the tenant's own account: a name never seen, admin names
+  // (one moved by W2's review, one from W1), and tenant names. Only the
+  // tenant names come back; the admin reading the same account gets all.
+  {
+    const { GET } = await import("../../app/api/dashboard/events/route");
+    const at = new Date("2030-01-01T10:00:00Z");
+    const stored = [
+      { id: "b1", level: "info", source: "web", event: "brand_new_web_event", message: "never classified", metadata: {}, userId: TENANT, createdAt: at },
+      { id: "b2", level: "info", source: "agent", event: "chatctx_snapshot", message: "ChatCtx", metadata: { systemPrompt: "instructions" }, userId: TENANT, createdAt: at },
+      { id: "b3", level: "error", source: "web", event: "safe_error_detail", message: "x", metadata: {}, userId: TENANT, createdAt: at },
+      { id: "b4", level: "info", source: "calendar", event: "book_success", message: "RDV créé", metadata: {}, userId: TENANT, createdAt: at },
+      { id: "b5", level: "info", source: "agent", event: "call_started", message: "Appel démarré", metadata: {}, userId: TENANT, createdAt: at },
+    ];
+    const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? stored.map((r) => ({ ...r })) : undefined);
+    as(TENANT);
+    installFakeDb(answer);
+    const t = (await (await GET(req("/api/dashboard/events"))).json()) as { events: Array<{ id: string }> };
+    // Probe first: the tenant names planted ARE returned by the same read.
+    assert.deepEqual(t.events.map((e) => e.id).sort(), ["b4", "b5"], "tenant: only the names classified tenant");
+    as(ADMIN);
+    installFakeDb(answer);
+    const a = (await (await GET(req(`/api/dashboard/events?asUserId=${TENANT}`))).json()) as { events: Array<{ id: string }> };
+    assert.deepEqual(a.events.map((e) => e.id).sort(), ["b1", "b2", "b3", "b4", "b5"], "admin: every row");
+    results.push("ok   W2 b: events read is an allow-list (unknown / admin names never reach the tenant; the admin sees all)");
+  }
+
+
+  // The calendar read fails with a structured Google error; the stored
+  // tenant_sync_errors row carries `outcome` from its status / reason code, and
+  // the tenant's read shows only that (planted words in Google's message never
+  // reach it). The API disabled in OUR project → "unknown" → the fixed sentence.
+  {
+    const { GET: cron } = await import("../../app/api/cron/sync-tenants/route");
+    const { GET } = await import("../../app/api/dashboard/events/route");
+    const googleError = (status: number, reason: string, apiStatus: string): FakeFetch => (url) => {
+      if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "ya29.mock-access", expires_in: 3600, token_type: "Bearer" });
+      if (url.includes("googleapis.com")) {
+        return Response.json(
+          { error: { code: status, status: apiStatus, message: "Requested entity was not found. GOOGLE_CLIENT_SECRET quota invalid_grant", errors: [{ reason, message: "planted" }] } },
+          { status },
+        );
+      }
+      throw new Error(`outbound fetch blocked in the wire harness: ${url}`);
+    };
+    for (const [label, ff, outcome, theirs] of [
+      ["deleted calendar (404 notFound)", googleError(404, "notFound", "NOT_FOUND"), "calendar_not_found", true],
+      ["API disabled in our project (403 accessNotConfigured)", googleError(403, "accessNotConfigured", "PERMISSION_DENIED"), "unknown", false],
+    ] as const) {
+      as(null);
+      installFakeDb((op) => (op.kind === "select" && op.table === "users" && op.where.length === 0 ? [{ id: TENANT, email: "tenant@example.test" }] : undefined));
+      fakeFetch = ff;
+      const res = await withEnv({ INTERNAL_SECRET: "mock-internal-secret" }, () => cron(req("/api/cron/sync-tenants", { headers: { "x-internal-secret": "mock-internal-secret" } })));
+      assert.equal(res.status, 200, `cron sync-tenants (${label})`);
+      const stored = fakeDb
+        .fakeDbOps()
+        .filter((o) => o.kind === "insert" && o.table === "events")
+        .map((o) => o.values as { event: string; level: string; message: string; metadata: Record<string, unknown>; userId: string })
+        .filter((v) => v.event === "tenant_sync_errors");
+      assert.equal(stored.length, 1, `${label}: one tenant_sync_errors row (got ${stored.length})`);
+      assert.equal(stored[0].metadata.outcome, outcome, `${label}: outcome classified at the source`);
+      const rows = stored.map((v, i) => ({ id: `s${i}`, level: v.level, source: "sync", event: v.event, message: v.message, metadata: v.metadata, userId: TENANT, createdAt: new Date("2030-01-01T10:00:00Z") }));
+      const answer: Answer = (op) => (op.kind === "select" && op.table === "events" ? rows.map((r) => ({ ...r })) : undefined);
+      as(TENANT);
+      installFakeDb(answer);
+      const c = await capture(`events GET (tenant, tenant_sync_errors ${outcome})`, await GET(req("/api/dashboard/events")));
+      const body = JSON.parse(c.bytes.slice(c.bytes.indexOf("\n") + 1)) as { events: Array<{ message: string; metadata: unknown }> };
+      assert.equal(body.events.length, 1);
+      if (theirs) {
+        assert.deepEqual(body.events[0].metadata, { outcome }, `${label}: the tenant gets outcome only`);
+        assert.ok(body.events[0].message.endsWith(outcome), `${label}: the rebuilt line: ${body.events[0].message}`);
+      } else {
+        assert.equal(body.events[0].message, "Erreur interne (détail réservé à l'administration)", `${label}: ours → the fixed sentence`);
+        assert.deepEqual(body.events[0].metadata, {});
+      }
+      await probeCapture(c);
+      assert.deepEqual(wireWords(c.bytes), [], `${label}: no listed word on the tenant's wire`);
+      results.push(`ok   W2 c: tenant_sync_errors (${label}) → outcome ${outcome}, tenant ${theirs ? "sees { outcome }" : "sees the fixed sentence"}`);
+    }
+  }
+
   for (const r of results) console.log(r);
   assert.equal(failures, 0, `${failures} wire path(s) failed`);
   const counts = { fixed: WIRE_INVENTORY.filter((e) => e.status === "fixed").length, known: WIRE_INVENTORY.filter((e) => e.status === "known_failure").length };
   assert.equal(WIRE_INVENTORY.length, 19, "the inventory lists 19 paths");
-  console.log(`wire-words: ${counts.fixed} fixed, ${counts.known} known failures, ${blocked.length} blocked outbound request(s)`);
+  assert.ok(probes >= 25, `only ${probes} probes ran`);
+  console.log(`wire-words: ${counts.fixed} fixed, ${counts.known} known failures, ${probes} probes caught their planted word, ${blocked.length} blocked outbound request(s)`);
   // Every upstream went through the in-memory fakes: no socket was ever asked for.
   assert.deepEqual(blocked.filter((b) => !b.startsWith("fetch:")), [], "no http(s) socket opened outside the fakes");
 }

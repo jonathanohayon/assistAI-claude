@@ -1,0 +1,426 @@
+{
+  "calendar/availability :: success :: worker": {
+    "status": 200,
+    "bytes": "{\"date\":\"2030-01-07\",\"location\":null,\"label\":\"l'établissement\",\"available_slots\":[\"09:00\",\"09:30\",\"10:00\",\"10:30\",\"11:30\",\"12:00\",\"12:30\",\"13:00\",\"13:30\",\"14:00\",\"14:30\",\"15:00\",\"15:30\",\"16:00\",\"16:30\",\"17:00\",\"17:30\"]}"
+  },
+  "calendar/availability :: success :: session": {
+    "status": 200,
+    "bytes": "{\"date\":\"2030-01-07\",\"location\":null,\"label\":\"l'établissement\",\"available_slots\":[\"09:00\",\"09:30\",\"10:00\",\"10:30\",\"11:30\",\"12:00\",\"12:30\",\"13:00\",\"13:30\",\"14:00\",\"14:30\",\"15:00\",\"15:30\",\"16:00\",\"16:30\",\"17:00\",\"17:30\"]}"
+  },
+  "calendar/availability :: no date :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"date requise (YYYY-MM-DD)\"}"
+  },
+  "calendar/availability :: no date :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"date requise (YYYY-MM-DD)\"}"
+  },
+  "calendar/availability :: bad date :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"date invalide : 2030-02-30 (YYYY-MM-DD attendu)\"}"
+  },
+  "calendar/availability :: bad date :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"date invalide : 2030-02-30 (YYYY-MM-DD attendu)\"}"
+  },
+  "calendar/availability :: unknown tenant :: worker": {
+    "status": 404,
+    "bytes": "{\"error\":\"Tenant inconnu pour +15555550199\"}"
+  },
+  "calendar/availability :: no google :: worker": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/availability :: no google :: session": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/availability :: calendar.events.list throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/availability :: calendar.events.list throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/availability :: calendar.events.list throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/availability :: calendar.events.list throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/book :: success :: worker": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"eventId\":\"evt-new\",\"link\":\"https://calendar.example.test/evt-new\",\"location\":null,\"summary\":\"RDV confirmé le 2030-01-07 à 14:00 pour Mock Client\"}"
+  },
+  "calendar/book :: success :: session": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"eventId\":\"evt-new\",\"link\":\"https://calendar.example.test/evt-new\",\"location\":null,\"summary\":\"RDV confirmé le 2030-01-07 à 14:00 pour Mock Client\"}"
+  },
+  "calendar/book :: missing fields :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"Champs requis manquants (name, phone, date, time)\"}"
+  },
+  "calendar/book :: missing fields :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"Champs requis manquants (name, phone, date, time)\"}"
+  },
+  "calendar/book :: bad date :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"Date invalide : 2030-02-30 (format attendu YYYY-MM-DD)\"}"
+  },
+  "calendar/book :: bad date :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"Date invalide : 2030-02-30 (format attendu YYYY-MM-DD)\"}"
+  },
+  "calendar/book :: past slot :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"Le créneau 2029-12-01 14:00 est déjà passé. Propose un horaire futur.\"}"
+  },
+  "calendar/book :: past slot :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"Le créneau 2029-12-01 14:00 est déjà passé. Propose un horaire futur.\"}"
+  },
+  "calendar/book :: conflict :: worker": {
+    "status": 409,
+    "bytes": "{\"error\":\"slot_conflict\",\"message\":\"Le créneau 11:00 (30 min) chevauche un rendez-vous existant le 2030-01-07. Créneaux libres : 09:00, 09:30, 10:00, 10:30, 11:30, 12:00, 12:30, 13:00, 13:30, 14:00, 14:30, 15:00, 15:30, 16:00, 16:30, 17:00, 17:30.\",\"available_slots\":[\"09:00\",\"09:30\",\"10:00\",\"10:30\",\"11:30\",\"12:00\",\"12:30\",\"13:00\",\"13:30\",\"14:00\",\"14:30\",\"15:00\",\"15:30\",\"16:00\",\"16:30\",\"17:00\",\"17:30\"]}"
+  },
+  "calendar/book :: conflict :: session": {
+    "status": 409,
+    "bytes": "{\"error\":\"slot_conflict\",\"message\":\"Le créneau 11:00 (30 min) chevauche un rendez-vous existant le 2030-01-07. Créneaux libres : 09:00, 09:30, 10:00, 10:30, 11:30, 12:00, 12:30, 13:00, 13:30, 14:00, 14:30, 15:00, 15:30, 16:00, 16:30, 17:00, 17:30.\",\"available_slots\":[\"09:00\",\"09:30\",\"10:00\",\"10:30\",\"11:30\",\"12:00\",\"12:30\",\"13:00\",\"13:30\",\"14:00\",\"14:30\",\"15:00\",\"15:30\",\"16:00\",\"16:30\",\"17:00\",\"17:30\"]}"
+  },
+  "calendar/book :: unknown tenant :: worker": {
+    "status": 404,
+    "bytes": "{\"error\":\"Tenant inconnu pour +15555550199\"}"
+  },
+  "calendar/book :: no google :: worker": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/book :: no google :: session": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/book :: calendar.events.list throws invalid_grant :: worker": {
+    "status": 502,
+    "bytes": "{\"error\":\"Impossible de vérifier la disponibilité : invalid_grant\"}"
+  },
+  "calendar/book :: calendar.events.list throws invalid_grant :: session": {
+    "status": 502,
+    "bytes": "{\"error\":\"Impossible de vérifier la disponibilité : invalid_grant\"}"
+  },
+  "calendar/book :: calendar.events.list throws api_disabled :: worker": {
+    "status": 502,
+    "bytes": "{\"error\":\"Impossible de vérifier la disponibilité : Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/book :: calendar.events.list throws api_disabled :: session": {
+    "status": 502,
+    "bytes": "{\"error\":\"Impossible de vérifier la disponibilité : Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/book :: calendar.events.insert throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/book :: calendar.events.insert throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/book :: calendar.events.insert throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/book :: calendar.events.insert throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/find :: success :: worker": {
+    "status": 200,
+    "bytes": "{\"events\":[{\"eventId\":\"evt-1\",\"summary\":\"RDV — Mock Client\",\"start\":\"2030-01-07T11:00:00+02:00\",\"end\":\"2030-01-07T11:30:00+02:00\"}]}"
+  },
+  "calendar/find :: success :: session": {
+    "status": 200,
+    "bytes": "{\"events\":[{\"eventId\":\"evt-1\",\"summary\":\"RDV — Mock Client\",\"start\":\"2030-01-07T11:00:00+02:00\",\"end\":\"2030-01-07T11:30:00+02:00\"}]}"
+  },
+  "calendar/find :: no phone :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"Téléphone requis\"}"
+  },
+  "calendar/find :: no phone :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"Téléphone requis\"}"
+  },
+  "calendar/find :: bad date :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"date invalide : 2030-13-01 (YYYY-MM-DD attendu)\"}"
+  },
+  "calendar/find :: bad date :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"date invalide : 2030-13-01 (YYYY-MM-DD attendu)\"}"
+  },
+  "calendar/find :: unknown tenant :: worker": {
+    "status": 404,
+    "bytes": "{\"error\":\"Tenant inconnu pour +15555550199\"}"
+  },
+  "calendar/find :: no google :: worker": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/find :: no google :: session": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/find :: calendar.events.list throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/find :: calendar.events.list throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/find :: calendar.events.list throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/find :: calendar.events.list throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/cancel :: success :: worker": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"message\":\"RDV annulé.\"}"
+  },
+  "calendar/cancel :: success :: session": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"message\":\"RDV annulé.\"}"
+  },
+  "calendar/cancel :: no eventId :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"eventId requis\"}"
+  },
+  "calendar/cancel :: no eventId :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"eventId requis\"}"
+  },
+  "calendar/cancel :: unknown tenant :: worker": {
+    "status": 404,
+    "bytes": "{\"error\":\"Tenant inconnu pour +15555550199\"}"
+  },
+  "calendar/cancel :: no google :: worker": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/cancel :: no google :: session": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/cancel :: calendar.events.get throws invalid_grant :: worker": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"message\":\"RDV annulé.\"}"
+  },
+  "calendar/cancel :: calendar.events.get throws invalid_grant :: session": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"message\":\"RDV annulé.\"}"
+  },
+  "calendar/cancel :: calendar.events.get throws api_disabled :: worker": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"message\":\"RDV annulé.\"}"
+  },
+  "calendar/cancel :: calendar.events.get throws api_disabled :: session": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"message\":\"RDV annulé.\"}"
+  },
+  "calendar/cancel :: calendar.events.delete throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/cancel :: calendar.events.delete throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/cancel :: calendar.events.delete throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/cancel :: calendar.events.delete throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/reschedule :: success :: worker": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"eventId\":\"evt-1\",\"location\":null,\"summary\":\"RDV déplacé au 2030-01-07 à 15:00.\"}"
+  },
+  "calendar/reschedule :: success :: session": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"eventId\":\"evt-1\",\"location\":null,\"summary\":\"RDV déplacé au 2030-01-07 à 15:00.\"}"
+  },
+  "calendar/reschedule :: missing fields :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"eventId, newDate et newTime requis\"}"
+  },
+  "calendar/reschedule :: missing fields :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"eventId, newDate et newTime requis\"}"
+  },
+  "calendar/reschedule :: bad date :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"date invalide : 2030-02-30 (YYYY-MM-DD attendu)\"}"
+  },
+  "calendar/reschedule :: bad date :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"date invalide : 2030-02-30 (YYYY-MM-DD attendu)\"}"
+  },
+  "calendar/reschedule :: past slot :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"Le créneau 2029-12-01 15:00 est déjà passé. Propose un horaire futur.\"}"
+  },
+  "calendar/reschedule :: past slot :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"Le créneau 2029-12-01 15:00 est déjà passé. Propose un horaire futur.\"}"
+  },
+  "calendar/reschedule :: conflict :: worker": {
+    "status": 409,
+    "bytes": "{\"error\":\"slot_conflict\",\"message\":\"Le créneau 11:00 (30 min) chevauche un rendez-vous existant le 2030-01-07. Créneaux libres : 09:00, 09:30, 10:00, 10:30, 11:30, 12:00, 12:30, 13:00, 13:30, 14:00, 14:30, 15:00, 15:30, 16:00, 16:30, 17:00, 17:30.\",\"available_slots\":[\"09:00\",\"09:30\",\"10:00\",\"10:30\",\"11:30\",\"12:00\",\"12:30\",\"13:00\",\"13:30\",\"14:00\",\"14:30\",\"15:00\",\"15:30\",\"16:00\",\"16:30\",\"17:00\",\"17:30\"]}"
+  },
+  "calendar/reschedule :: conflict :: session": {
+    "status": 409,
+    "bytes": "{\"error\":\"slot_conflict\",\"message\":\"Le créneau 11:00 (30 min) chevauche un rendez-vous existant le 2030-01-07. Créneaux libres : 09:00, 09:30, 10:00, 10:30, 11:30, 12:00, 12:30, 13:00, 13:30, 14:00, 14:30, 15:00, 15:30, 16:00, 16:30, 17:00, 17:30.\",\"available_slots\":[\"09:00\",\"09:30\",\"10:00\",\"10:30\",\"11:30\",\"12:00\",\"12:30\",\"13:00\",\"13:30\",\"14:00\",\"14:30\",\"15:00\",\"15:30\",\"16:00\",\"16:30\",\"17:00\",\"17:30\"]}"
+  },
+  "calendar/reschedule :: unknown tenant :: worker": {
+    "status": 404,
+    "bytes": "{\"error\":\"Tenant inconnu pour +15555550199\"}"
+  },
+  "calendar/reschedule :: no google :: worker": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/reschedule :: no google :: session": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Calendar non connecté pour ce compte.\"}"
+  },
+  "calendar/reschedule :: calendar.events.get throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/reschedule :: calendar.events.get throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/reschedule :: calendar.events.get throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/reschedule :: calendar.events.get throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/reschedule :: calendar.events.list throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/reschedule :: calendar.events.list throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/reschedule :: calendar.events.list throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/reschedule :: calendar.events.list throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/reschedule :: calendar.events.patch throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/reschedule :: calendar.events.patch throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "calendar/reschedule :: calendar.events.patch throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "calendar/reschedule :: calendar.events.patch throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "sheets/contact :: success :: worker": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"action\":\"updated\",\"message\":\"Client Mock Client mis à jour\"}"
+  },
+  "sheets/contact :: success :: session": {
+    "status": 200,
+    "bytes": "{\"success\":true,\"action\":\"updated\",\"message\":\"Client Mock Client mis à jour\"}"
+  },
+  "sheets/contact :: missing fields :: worker": {
+    "status": 400,
+    "bytes": "{\"error\":\"Nom et téléphone requis\"}"
+  },
+  "sheets/contact :: missing fields :: session": {
+    "status": 400,
+    "bytes": "{\"error\":\"Nom et téléphone requis\"}"
+  },
+  "sheets/contact :: unknown tenant :: worker": {
+    "status": 404,
+    "bytes": "{\"error\":\"Tenant inconnu pour +15555550199\"}"
+  },
+  "sheets/contact :: no google :: worker": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Sheet non connecté pour ce compte.\"}"
+  },
+  "sheets/contact :: no google :: session": {
+    "status": 409,
+    "bytes": "{\"error\":\"Google Sheet non connecté pour ce compte.\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.get throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.get throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.get throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.get throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.values.get throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.values.get throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.values.get throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.values.get throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.values.update throws invalid_grant :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.values.update throws invalid_grant :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"invalid_grant\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.values.update throws api_disabled :: worker": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  },
+  "sheets/contact :: sheets.spreadsheets.values.update throws api_disabled :: session": {
+    "status": 500,
+    "bytes": "{\"error\":\"Google Calendar API has not been used in project 123456789 before or it is disabled (GOOGLE_CLIENT_SECRET).\"}"
+  }
+}

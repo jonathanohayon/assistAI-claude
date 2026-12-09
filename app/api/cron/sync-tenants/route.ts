@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
 import { syncTenantCalendarToSheet } from "@/lib/sync-tenant";
 import { syncClientVisits } from "@/lib/loyalty-sync";
@@ -85,7 +86,8 @@ export async function GET(req: NextRequest) {
           message: `Sync ${t.id} : ${r.errors.length} erreur(s) — ${r.errors[0]?.slice(0, 100)}`,
           level: "warn",
           userId: t.id,
-          metadata: { errors: r.errors, reason: r.reason },
+          // outcome (W2): the class of the first failure, the only field the tenant console shows.
+          metadata: { errors: r.errors, reason: r.reason, ...(r.outcome ? { outcome: r.outcome } : {}) },
         });
       }
     } catch (e) {
@@ -109,7 +111,8 @@ export async function GET(req: NextRequest) {
         message: `Sync ${t.id} crashed : ${msg.slice(0, 200)}`,
         level: "error",
         userId: t.id,
-        metadata: { error: msg },
+        // outcome (W2): classified from the status / reason code of the error, never its text.
+        metadata: { error: msg, outcome: classifyGoogleFailure(e, "sheet") },
       });
     }
 

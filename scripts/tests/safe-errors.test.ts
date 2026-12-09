@@ -75,6 +75,8 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
     assert.deepEqual(ns, APPROVED[l], `${l}: verbatim the approved copy`);
     // No sentence names a supplier, an env var, SQL…: the wire word list, minus
     // "google" in the ONE sentence about connecting Google (the product the tenant connects).
+    // Probe first (W2 e): the same check on a sentence carrying a planted word is caught.
+    assert.ok(wireWords(`${Object.values(ns)[0]} GOOGLE_CLIENT_SECRET`).includes("env var"), `${l}: probe: the word list sees a planted word in a sentence`);
     for (const [k, v] of Object.entries(ns)) {
       const words = wireWords(v).filter((w: string) => !(k === "google_connect_failed" && w === "google"));
       assert.deepEqual(words, [], `${l}.${k}: no internal word`);
@@ -157,9 +159,10 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
 // ── 3. Console rule ─────────────────────────────────────────────────────
 {
   const rows = [
-    { id: "a", level: "error", event: "call_summary_failed", message: "Résumé échoué : OPENAI_API_KEY manquante", metadata: { error: "OpenAI summary: 401 sk-proj-x" } },
-    { id: "b", level: "warn", event: "welcome_email_failed", message: "Envoi welcome email échoué : resend 401", metadata: { error: "x" } },
-    { id: "c", level: "warn", event: "call_auto_hangup", message: "Silence prolongé", metadata: { seconds: 30 } },
+    // W2 b: tenant-class names (an unknown name is no longer returned at all).
+    { id: "a", level: "error", event: "summary_failed", message: "Résumé échoué : OPENAI_API_KEY manquante", metadata: { error: "OpenAI summary: 401 sk-proj-x" } },
+    { id: "b", level: "warn", event: "tenant_sync_errors", message: "Sync : 1 erreur(s) — resend 401", metadata: { errors: ["x"] } },
+    { id: "c", level: "warn", event: "auto_hangup", message: "Silence prolongé", metadata: { seconds: 30 } },
     { id: "d", level: "info", event: "call_started", message: "Appel", metadata: { roomName: "r" } },
     { id: "e", level: "error", event: SAFE_ERROR_DETAIL_EVENT, message: "detail", metadata: {} },
   ];
@@ -221,6 +224,8 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
     for (const w of ["OpenAI", "TWILIO_AUTH_TOKEN", "sk-proj-planted", "extra", "error_detail"]) assert.ok(!bytes.includes(w), `${event}: planted "${w}" is gone (${bytes})`);
     // Today's wording of google_oauth_denied names "Google OAuth" (wording pass later, VP): only those two words are tolerated there.
     const tolerated = event === "google_oauth_denied" ? ["google", "OAuth"] : [];
+    // Probe first (W2 e): the planted row itself, serialized the same way, IS caught.
+    assert.ok(wireWords(JSON.stringify(planted)).filter((w: string) => !tolerated.includes(w)).length > 0, `${event}: probe: the planted row is seen by the word list`);
     assert.deepEqual(wireWords(bytes).filter((w: string) => !tolerated.includes(w)), [], `${event}: no listed word`);
     // A planted value where a listed field lives is replaced by "other" (codes) or dropped (numbers / ids).
     for (const [k, val] of Object.entries(pv.metadata as Record<string, unknown>)) assert.ok(val === "other" || typeof val !== "string" || !val.includes("Open"), `${event}.${k}`);
@@ -236,8 +241,16 @@ const APPROVED: Record<(typeof LOCALES)[number], Record<string, string>> = {
   assert.equal(env.message, CONSOLE_INTERNAL_FR);
   assert.deepEqual(env.metadata, {});
   // The new "ours" warn events (W1 point 3, (2)): the fixed sentence, empty metadata.
+  // W2 b: loyalty_sync_failed and greeting_prerender_failed are admin since the
+  // allow-list review: not returned at all; the rule itself still holds (isConsoleErrorEvent).
   for (const [event, extra] of [["loyalty_sync_failed", {}], ["greeting_prerender_failed", {}], ["call_transfer", { ok: false, error: PLANT }]] as const) {
-    const o = view({ id: "o", level: "warn", event, message: `failed: ${PLANT}`, metadata: { ...extra, reason: PLANT }, userId: U });
+    const r = { id: "o", level: "warn", event, message: `failed: ${PLANT}`, metadata: { ...extra, reason: PLANT }, userId: U };
+    assert.equal(isConsoleErrorEvent(r), true, `${event}: an "ours" event`);
+    const o = view(r);
+    if (event !== "call_transfer") {
+      assert.equal(o, undefined, `${event}: admin since W2, never returned`);
+      continue;
+    }
     assert.equal(o.message, CONSOLE_INTERNAL_FR, `${event}: fixed sentence`);
     assert.deepEqual(o.metadata, {}, `${event}: no metadata`);
   }

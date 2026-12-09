@@ -271,11 +271,11 @@ async function main() {
   // ── 6. A tenant never receives the flip events nor the admin's e-mail ────
   // Provoked: the WORST case, a flip event stored on the TENANT's own account
   // (the route reads events.user_id = the session), its metadata carrying the
-  // admin's id AND e-mail; next to it one ordinary tenant event.
+  // admin's id AND e-mail; next to it one ordinary tenant event (config_updated).
   await db.execute(sql`INSERT INTO events (user_id, level, source, event, message, metadata) VALUES
     (${TENANT}, 'info', 'web', 'voice_style_opened_changed', ${`Admin ${ADMIN} opened warmth on openai for tenants`},
       ${JSON.stringify({ engine: "openai", key: "warmth", from: "closed", to: "open", adminId: ADMIN, adminEmail: "style-admin@example.com" })}::jsonb),
-    (${TENANT}, 'info', 'web', 'mock_tenant_event', 'A mock tenant line.', '{}'::jsonb)`);
+    (${TENANT}, 'info', 'web', 'config_updated', 'A mock tenant line.', '{}'::jsonb)`);
   const getEvents = async (asUserId?: string) => {
     const res = await eventsRoute.GET(
       new NextRequest(`http://${HOST}/api/dashboard/events${asUserId ? `?asUserId=${asUserId}` : ""}`, { headers: { host: HOST } }),
@@ -286,7 +286,9 @@ async function main() {
   const tenantView = await getEvents();
   assert.equal(tenantView.status, 200);
   const tenantRows = (JSON.parse(tenantView.text) as { events: Array<{ event: string }> }).events;
-  assert.deepEqual(tenantRows.map((e) => e.event), ["mock_tenant_event"], "the tenant gets its own line, never the flip event");
+  // W2: the tenant's read is an allow-list, so the tenant's own line is a REAL
+  // name classified "tenant" (config_updated: its settings changed).
+  assert.deepEqual(tenantRows.map((e) => e.event), ["config_updated"], "the tenant gets its own line, never the flip event");
   for (const leak of ["voice_style", "style-admin@example.com", "style-admin", ADMIN, ADMIN2, "opened warmth"]) {
     assert.ok(!tenantView.text.includes(leak), `tenant response carries ${leak}`);
   }

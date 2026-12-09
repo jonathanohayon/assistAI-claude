@@ -15,7 +15,7 @@ import { NextResponse } from "next/server";
 import { logEvent, type LogSource } from "@/lib/logger";
 import { maskPii } from "@/lib/pii-mask";
 import { scrubbedExcerpt } from "@/lib/security/scrub-secrets";
-import type { SafeErrorCode } from "@/lib/safe-error-codes";
+import type { WireErrorCode } from "@/lib/safe-error-codes";
 
 /** The admin-only event that carries the scrubbed detail. */
 export const SAFE_ERROR_DETAIL_EVENT = "safe_error_detail";
@@ -52,7 +52,7 @@ export function errorText(error: unknown): string {
 
 export type SafeErrorDetail = {
   /** The fixed code the route sends. */
-  code: SafeErrorCode;
+  code: WireErrorCode;
   /** Where it happened, e.g. "onboarding/search" (no user data). */
   route: string;
   /** What was caught, or the upstream body. Only its scrubbed text is kept. */
@@ -95,4 +95,30 @@ export async function recordSafeErrorDetail(d: SafeErrorDetail): Promise<void> {
 export async function safeErrorResponse(d: SafeErrorDetail & { status?: number }): Promise<NextResponse> {
   await recordSafeErrorDetail(d);
   return NextResponse.json({ error: d.code }, { status: d.status ?? 500 });
+}
+
+/**
+ * The worker's request: the internal secret, the SAME test as lib/google.ts
+ * requireAgentCaller / resolveAgentCallerGoogle (a configured INTERNAL_SECRET,
+ * equal to the x-internal-secret header).
+ */
+export function isInternalSecretCaller(req: { headers: Headers }): boolean {
+  const expected = process.env.INTERNAL_SECRET;
+  return Boolean(expected) && req.headers.get("x-internal-secret") === expected;
+}
+
+/**
+ * A caught failure on an agent route that both the worker (internal secret)
+ * and a tenant session reach (calendar/*, sheets/contact). The worker keeps
+ * TODAY'S body byte-identical (`workerBody`, call-path behaviour: its tool
+ * code reads these bodies; pinned by scripts/tests/agent-routes-worker-bytes.test.ts);
+ * a tenant session gets the fixed code (safeErrorResponse).
+ */
+export async function agentRouteErrorResponse(
+  req: { headers: Headers },
+  workerBody: unknown,
+  d: SafeErrorDetail & { status: number },
+): Promise<NextResponse> {
+  if (isInternalSecretCaller(req)) return NextResponse.json(workerBody, { status: d.status });
+  return safeErrorResponse(d);
 }
