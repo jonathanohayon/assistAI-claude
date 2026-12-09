@@ -47,12 +47,15 @@
 //      (500 {"error":"number_unavailable"}); no SQL, "Failed query", param or
 //      trigger text reaches the client; the number is released, the
 //      agent_configs row and the users row are untouched, the transaction
-//      rolled back.
+//      rolled back; the phone_numbers row written before the transaction is
+//      DELETED in the same failure path (no orphan row), and a RETRY of the
+//      same sign-up step succeeds (200, its row written).
 // No data step: rows already out of step are not rewritten by this change.
 // PROVOKED DB STATES (written by SQL, never by the app): the stored v1 voice
 // of A (style "calm"), the stored v2 voice of D, the stored persona of F and
 // the newer-version persona of H, the out-of-step contracts of I, the
-// failing trigger of L (created, then dropped).
+// failing trigger of L (created, then dropped), one phone_numbers row planted
+// then deleted in L (the absence sensor's presence check).
 // Plain `npm test` skips it. Run it with:  bash scripts/persona-voice-config-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.test).
 
@@ -446,11 +449,30 @@ async function main() {
     assert.deepEqual(userAfter, userBefore, "L: users untouched (persist stopped before the trial step)");
     assert.ok(!t.some((e) => e.startsWith("email:")), "L: no welcome e-mail");
     assert.ok(t.includes("tx:begin") && t.includes("tx:rollback") && !t.includes("tx:commit"), `L: the transaction rolled back, nothing committed (${t.join(" | ")})`);
-    // As on main (not changed here): persist's phone_numbers insert runs BEFORE
-    // the transaction and is not rolled back, so the row stays although the
-    // number was released.
-    const phones = await rows<{ phone_number: string }>(sql`SELECT phone_number FROM phone_numbers WHERE user_id = ${uid}`);
-    assert.deepEqual(phones.map((p) => p.phone_number), ["+15550199003"], "L: the phone_numbers row stays, as on main");
+    // The orphan row fix: persist's phone_numbers insert runs BEFORE the
+    // transaction (routing needs it), so the failure path DELETES it in the
+    // same step that releases the number (lib/phone/provision.ts step 5).
+    // The sensor first: this query sees a planted row of this account.
+    const phonesOf = async () => (await rows<{ phone_number: string }>(sql`SELECT phone_number FROM phone_numbers WHERE user_id = ${uid}`)).map((p) => p.phone_number);
+    await db.execute(sql`INSERT INTO phone_numbers (user_id, phone_number, twilio_sid) VALUES (${uid}, '+15550199098', 'PNmockplanted')`);
+    assert.deepEqual(await phonesOf(), ["+15550199098"], "L: the query sees a planted row");
+    await db.execute(sql`DELETE FROM phone_numbers WHERE phone_number = '+15550199098'`);
+    assert.deepEqual(await phonesOf(), [], "L: no phone_numbers row left behind (released number = no row)");
+    const releaseAt = t.findIndex((e) => e.startsWith("provider:release"));
+    assert.ok(releaseAt > t.indexOf("tx:rollback"), `L: released after the failure (${t.join(" | ")})`);
+    // The RETRY of the same sign-up step now succeeds (an orphan row answered 409).
+    spy.__spyLog = [];
+    let retry: Response;
+    try {
+      as(uid);
+      retry = await provision.POST(post("/api/onboarding/provision", { phoneNumber: "+15550199003", countryCode: "US", primaryLanguage: "fr" }));
+    } finally {
+      g.__campgateSession = null;
+    }
+    await ok(retry, "L retry");
+    assert.deepEqual(await phonesOf(), ["+15550199003"], "L retry: the row written");
+    assert.equal((await cfgOf(uid)).primaryLanguage, "fr", "L retry: the write landed");
+    assert.ok(!(spy.__spyLog ?? []).some((e) => e.startsWith("provider:release")), "L retry: nothing released");
   } finally {
     proto.transaction = realTransaction;
   }

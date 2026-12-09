@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 
 import {
+  formatStaleNumbersLine,
   formatVoiceCountsLine,
-  isVoiceCounts,
-  type VoiceCounts,
+  isVoiceCountsResponse,
+  type VoiceCountsResponse,
 } from "@/lib/admin/voice-counts-policy";
 
 // One read-only line on the admin console: three counts about the
@@ -13,10 +14,13 @@ import {
 // account is named). The copy comes from the server page (messages
 // AdminVoiceCounts, the admin console renders in French).
 
-export type VoiceCountsCopy = { line: string; loading: string; error: string };
+// The fifth value (the carrier's numbers): « Numéros : {n} … », or the
+// « vérification non faite au dernier passage » sentence when the last run
+// skipped the check (staleNumbers null), appended after the voice counts.
+export type VoiceCountsCopy = { line: string; loading: string; error: string; numbers: string; numbersNotChecked: string };
 
 export function VoiceCountsLine({ copy }: { copy: VoiceCountsCopy }) {
-  const [counts, setCounts] = useState<VoiceCounts | null>(null);
+  const [counts, setCounts] = useState<VoiceCountsResponse | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -25,7 +29,7 @@ export function VoiceCountsLine({ copy }: { copy: VoiceCountsCopy }) {
       .then(async (res) => {
         const body = res.ok ? ((await res.json().catch(() => null)) as unknown) : null;
         if (!live) return;
-        if (isVoiceCounts(body)) setCounts(body);
+        if (isVoiceCountsResponse(body)) setCounts(body);
         else setFailed(true);
       })
       .catch(() => {
@@ -36,7 +40,11 @@ export function VoiceCountsLine({ copy }: { copy: VoiceCountsCopy }) {
     };
   }, []);
 
-  const text = counts ? formatVoiceCountsLine(copy.line, counts) : failed ? copy.error : copy.loading;
+  const text = counts
+    ? `${formatVoiceCountsLine(copy.line, counts)} · ${formatStaleNumbersLine(copy, counts.staleNumbers)}`
+    : failed
+      ? copy.error
+      : copy.loading;
   return (
     <p
       className="rounded-2xl border border-[var(--color-border)] bg-white px-4 py-3 text-xs leading-relaxed text-[var(--color-muted-foreground)] shadow-sm"

@@ -14,7 +14,9 @@
 //      with no column (languages, an auto greeting's kept text) are ignored;
 //   3. the admin line: the FR copy is VERBATIM, EN + HE carry the same four
 //      placeholders, and the formatter fills them; isVoiceCounts accepts only
-//      the four integer keys;
+//      the four integer keys; the FIFTH value (phone rows the carrier no
+//      longer lists): FR / EN / HE verbatim, a count or the « not checked »
+//      sentence (never a number), isVoiceCountsResponse = exactly five keys;
 //   4. the import graph: only admin entries reach the server module (with the
 //      database), no "use client" module does, and the admin line is a client
 //      module reaching only the import-free policy.
@@ -37,7 +39,14 @@ import {
 import { columnVoiceId, countVoices, personaDiffers, type VoiceCountRow } from "../../lib/admin/voice-counts";
 import { personaFromInbound, type InboundPersonaColumns } from "../../lib/persona/adapters";
 import type { Persona } from "../../lib/persona/contract";
-import { formatVoiceCountsLine, isVoiceCounts, VOICE_COUNT_KEYS } from "../../lib/admin/voice-counts-policy";
+import {
+  formatStaleNumbersLine,
+  formatVoiceCountsLine,
+  isVoiceCounts,
+  isVoiceCountsResponse,
+  VOICE_COUNT_KEYS,
+  VOICE_COUNTS_RESPONSE_KEYS,
+} from "../../lib/admin/voice-counts-policy";
 import { ADMIN_ONLY_NAMESPACES } from "../../i18n/public-namespaces";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -199,7 +208,10 @@ const msgs = Object.fromEntries(
 assert.equal(msgs.fr!.AdminVoiceCounts!.line, FR_LINE, "FR copy verbatim");
 for (const l of ["fr", "en", "he"]) {
   const ns = msgs[l]!.AdminVoiceCounts!;
-  assert.deepEqual(Object.keys(ns).sort(), ["error", "line", "loading"], `${l} keys`);
+  assert.deepEqual(Object.keys(ns).sort(), ["error", "line", "loading", "numbers", "numbersNotChecked"], `${l} keys`);
+  assert.deepEqual(ns.numbers!.match(/\{[a-z]+\}/g), ["{n}"], `${l} numbers placeholder`);
+  assert.equal(ns.numbersNotChecked!.match(/\{/g), null, `${l}: the not-checked sentence carries no number`);
+  assert.ok(!/COPY PENDING/i.test(JSON.stringify(ns)), `${l}: no pending copy`);
   assert.deepEqual(ns.line!.match(/\{[a-z]+\}/g), ["{a}", "{b}", "{c}", "{d}"], `${l} placeholders`);
   assert.ok(!/תמרה/.test(JSON.stringify(ns)), `${l}: no Hebrew-script brand`);
 }
@@ -219,7 +231,35 @@ for (const bad of [
   { ...counts, voiceIdDrift: "2" },
   { ...counts, noStoredVoice: -1 },
 ]) assert.equal(isVoiceCounts(bad), false, JSON.stringify(bad));
-console.log("ok: FR line verbatim, EN/HE same placeholders, formatter, response shape");
+// The FIFTH value (orphan phone rows): VP's wording VERBATIM, both states.
+const NUMBERS = {
+  fr: ["Numéros : {n} enregistrés chez nous que l'opérateur ne liste plus", "Numéros : vérification non faite au dernier passage"],
+  en: ["Numbers: {n} recorded on our side that the carrier no longer lists", "Numbers: check not done on the last run"],
+  he: ["מספרים: {n} רשומים אצלנו שספק הטלפוניה כבר לא מציג", "מספרים: הבדיקה לא בוצעה בהרצה האחרונה"],
+} as const;
+for (const [l, [numbers, notChecked]] of Object.entries(NUMBERS)) {
+  const ns = msgs[l]!.AdminVoiceCounts!;
+  assert.deepEqual([ns.numbers, ns.numbersNotChecked], [numbers, notChecked], `${l}: the fifth line verbatim`);
+}
+const frNs = msgs.fr!.AdminVoiceCounts! as { numbers: string; numbersNotChecked: string };
+assert.equal(formatStaleNumbersLine(frNs, 3), "Numéros : 3 enregistrés chez nous que l'opérateur ne liste plus", "a count");
+assert.equal(formatStaleNumbersLine(frNs, 0), "Numéros : 0 enregistrés chez nous que l'opérateur ne liste plus", "a checked zero is a zero");
+assert.equal(formatStaleNumbersLine(frNs, null), "Numéros : vérification non faite au dernier passage", "skipped → the sentence, never a number");
+assert.ok(!/\d/.test(formatStaleNumbersLine(frNs, null)), "skipped: no digit at all (never a stale zero)");
+// The body: 4 voice counts + the fifth, exactly five keys.
+assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers"]);
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2 }));
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null }));
+for (const bad of [
+  counts, // the 4-key body alone
+  { ...counts, staleNumbers: -1 },
+  { ...counts, staleNumbers: 1.5 },
+  { ...counts, staleNumbers: "2" },
+  { ...counts, staleNumbers: [] },
+  { ...counts, staleNumbers: 2, numbers: ["+15550000001"] },
+  { nonWarmStyle: 1, noStoredVoice: 2, voiceIdDrift: 3, staleNumbers: 0 },
+]) assert.equal(isVoiceCountsResponse(bad), false, JSON.stringify(bad));
+console.log("ok: FR line verbatim, EN/HE same placeholders, formatter, response shape (4 counts + the fifth: a count or « not checked »)");
 
 // ── 4. The import graph ─────────────────────────────────────────────────
 const SRC = /\.(ts|tsx|js|jsx|mjs)$/;

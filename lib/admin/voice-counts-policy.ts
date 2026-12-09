@@ -27,7 +27,37 @@ export function formatVoiceCountsLine(template: string, counts: VoiceCounts): st
   return template.replace(/\{([abcd])\}/g, (_, slot: string) => String(counts[SLOTS[slot]!]));
 }
 
-/** A response body is exactly the four counts, each a non-negative integer. */
+/**
+ * The FIFTH value (orphan phone rows, VP 09/12): the phone_numbers rows the
+ * carrier no longer lists, from the daily reconciliation's LAST run
+ * (lib/connectors/stale-numbers.ts staleCountView). null = that run did not
+ * check (skipped, or no run yet): the line then says so, never a stale zero.
+ */
+export const STALE_NUMBERS_KEY = "staleNumbers";
+
+/** The ONLY keys the response body carries: the four voice counts + the fifth. */
+export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY] as const;
+
+export type VoiceCountsResponse = VoiceCounts & { staleNumbers: number | null };
+
+export type StaleNumbersCopy = { numbers: string; numbersNotChecked: string };
+
+/** The fifth line: {n} replaced by the count, or the « not checked » sentence when the last run skipped. */
+export function formatStaleNumbersLine(copy: StaleNumbersCopy, n: number | null): string {
+  return n === null ? copy.numbersNotChecked : copy.numbers.replace(/\{n\}/g, String(n));
+}
+
+/** A response body is exactly the five keys: four non-negative integers + staleNumbers (an integer or null). */
+export function isVoiceCountsResponse(v: unknown): v is VoiceCountsResponse {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const keys = Object.keys(v).sort();
+  if (keys.join() !== [...VOICE_COUNTS_RESPONSE_KEYS].sort().join()) return false;
+  const { staleNumbers, ...four } = v as Record<string, unknown>;
+  if (!(staleNumbers === null || (typeof staleNumbers === "number" && Number.isInteger(staleNumbers) && staleNumbers >= 0))) return false;
+  return isVoiceCounts(four);
+}
+
+/** The four voice counts: exactly those keys, each a non-negative integer. */
 export function isVoiceCounts(v: unknown): v is VoiceCounts {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const keys = Object.keys(v).sort();
