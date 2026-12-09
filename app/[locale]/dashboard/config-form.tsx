@@ -68,7 +68,7 @@ import {
 import { parseRecapEmailConfirmation, type RecapEmailConfirmation } from "./config/owner-email-confirm";
 import { PersonaPanel } from "./config/persona-panel";
 import { personaTileSummary } from "./config/persona-tile-summary";
-import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, TILE_REVEAL_HOLD_MS, holdStep, holdTarget, liveRevealTarget, planTileReveal, revealDurationMs, revealFinalFrame, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
+import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, liveRevealTarget, planTileReveal, revealDurationMs, revealFinalFrame, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
 import { AdminBadge, Tile, type TileDef } from "./config/shared-ui";
 import type {
   ChannelNumber,
@@ -314,11 +314,19 @@ export function ConfigForm({
     });
     revealAnim.current?.();
     revealAnim.current = null;
-    // One controller per reveal: an optional bounded animation, then the
-    // hold (config/tile-reveal.ts). The first sign of intent stops both for
-    // good; every listener is removed on stop, which always comes by
-    // TILE_REVEAL_HOLD_MS after the reveal started.
-    const revealT0 = performance.now();
+    // Already in place: the page does not move at all.
+    if (!plan.scroll) return;
+    // Room first (a short panel near the page end), then the one scroll.
+    room.style.minHeight = `${plan.wrapperMinHeight}px`;
+    const duration = revealDurationMs(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (duration === 0) {
+      // Reduced motion: one instant write, nothing left running or listening.
+      window.scrollTo({ top: plan.scrollTo, behavior: "instant" });
+      return;
+    }
+    // A bounded smooth scroll (the browser's own has no bounded duration).
+    // The first sign of the user's intent stops it for good; its listeners
+    // live only while it runs (removed on its last frame or on stop).
     let frame = 0;
     let stopped = false;
     const onIntent = (e: Event) => {
@@ -330,44 +338,11 @@ export function ConfigForm({
       if (stopped) return;
       stopped = true;
       cancelAnimationFrame(frame);
-      clearTimeout(bound);
       for (const ev of INTENT_EVENTS) window.removeEventListener(ev, onIntent, true);
       if (revealAnim.current === stop) revealAnim.current = null;
     };
     for (const ev of INTENT_EVENTS) window.addEventListener(ev, onIntent, { capture: true, passive: true });
     revealAnim.current = stop;
-    // The hard bound, even with no frames (a hidden tab pauses rAF).
-    const bound = setTimeout(() => stop(), TILE_REVEAL_HOLD_MS);
-    // The hold: the heading stays where it landed while the page settles
-    // (a cold ?tile= load is still mounting above it), yielding to any scroll;
-    // instant corrections, only for a drift.
-    const hold = () => {
-      if (stopped) return;
-      const target = holdTarget(headingTop(), headerBottom, plan.targetTop);
-      let expected = window.scrollY;
-      const step = () => {
-        // The panel closed or switched: nothing left to hold.
-        if (!heading.isConnected || !room.isConnected) return stop();
-        const next = holdStep({ headingTop: headingTop(), target, scrollY: window.scrollY, expectedScrollY: expected, elapsedMs: performance.now() - revealT0 });
-        if (next.kind === "stop") return stop();
-        if (next.kind === "correct") {
-          window.scrollTo({ top: next.scrollTo, behavior: "instant" });
-          expected = window.scrollY;
-        }
-        frame = requestAnimationFrame(step);
-      };
-      frame = requestAnimationFrame(step);
-    };
-    // Already in place: the page does not move (only the hold watches it).
-    if (!plan.scroll) return hold();
-    // Room first (a short panel near the page end), then the one scroll.
-    room.style.minHeight = `${plan.wrapperMinHeight}px`;
-    const duration = revealDurationMs(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    if (duration === 0) {
-      window.scrollTo({ top: plan.scrollTo, behavior: "instant" });
-      return hold();
-    }
-    // A bounded smooth scroll (the browser's own has no bounded duration).
     const from = window.scrollY;
     const t0 = performance.now();
     let expected = from;
@@ -385,8 +360,8 @@ export function ConfigForm({
       const last = revealFinalFrame(elapsed, dt, duration);
       window.scrollTo({ top: last ? target : revealScrollAt(from, target, elapsed, duration), behavior: "instant" });
       expected = window.scrollY;
-      if (!last) frame = requestAnimationFrame(animate);
-      else hold();
+      if (last) stop();
+      else frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
   }, [revealRequest, activeTile]);

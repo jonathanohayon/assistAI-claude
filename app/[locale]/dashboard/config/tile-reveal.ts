@@ -109,7 +109,7 @@ export function revealFinalFrame(elapsedMs: number, dtMs: number, durationMs: nu
 /**
  * The animation's target recomputed on EACH frame from the live layout (the
  * scroll that puts the heading at targetTop now): a layout that moves during
- * the 300 ms still ends exactly on target, leaving the hold nothing to fix.
+ * the 300 ms still ends exactly on target.
  * Invariant under the animation's own scrolling (scrollY + headingTop is the
  * heading's document position).
  */
@@ -127,26 +127,15 @@ export function revealScrollAt(from: number, to: number, elapsedMs: number, dura
   return Math.round(from + (to - from) * (1 - (1 - t) ** 3));
 }
 
-/**
- * After the reveal, the heading is HELD where it landed against layout shifts
- * above it (a cold load via ?tile= is still mounting: data, fonts, banners).
- * HARD BOUND: TILE_REVEAL_HOLD_MS after the reveal started, whatever happens.
- * It yields for good on the first sign of intent (yieldsToIntent) or any
- * scroll it did not write; its corrections are instant, and only for a drift.
- * Chromium also has native scroll anchoring; Safari / iOS has none, so the
- * hold is what keeps the heading in place there.
- */
-export const TILE_REVEAL_HOLD_MS = 2500;
-
 /** The keys that scroll a page (or move focus, which scrolls to it). */
 export const SCROLL_KEYS: ReadonlySet<string> = new Set([" ", "Spacebar", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab"]);
 
-/** The events the reveal listens to (on window, capture), each a possible sign of intent. */
+/** The events the smooth reveal listens to while it runs (on window, capture), each a possible sign of intent. */
 export const INTENT_EVENTS = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"] as const;
 
 /**
- * Whether an event is a sign of the user's intent, on which the reveal stops
- * for good: a wheel, a touch, a pointer down anywhere (the scrollbar too), a
+ * Whether an event is a sign of the user's intent, on which the smooth reveal
+ * stops for good: a wheel, a touch, a pointer down anywhere (the scrollbar too), a
  * scrolling key, focus moving into a field.
  */
 export function yieldsToIntent(e: { type: string; key?: string; targetIsField?: boolean }): boolean {
@@ -163,29 +152,6 @@ export function yieldsToIntent(e: { type: string; key?: string; targetIsField?: 
     default:
       return false;
   }
-}
-
-/** The top the hold keeps: where it landed when that is in the band, else the plan's target (a page still too short then). */
-export function holdTarget(landedTop: number, headerBottom: number | null, targetTop: number): number {
-  const header = Math.max(0, headerBottom ?? 0);
-  return landedTop >= header && landedTop <= header + TILE_REVEAL_BAND_PX ? landedTop : targetTop;
-}
-
-export type HoldStep = { kind: "stop" } | { kind: "keep" } | { kind: "correct"; scrollTo: number };
-
-/**
- * One frame of the hold: stop once TILE_REVEAL_HOLD_MS have passed since the
- * reveal started, or when the page was scrolled by someone else (scrollY is
- * not what the reveal last left); keep (NO write) when the heading has not
- * drifted from its target by a whole pixel (sub-pixel layout rounding is not
- * a drift: correcting it ping-pongs the integer scroll); else scroll by it.
- */
-export function holdStep(m: { headingTop: number; target: number; scrollY: number; expectedScrollY: number; elapsedMs: number }): HoldStep {
-  if (m.elapsedMs >= TILE_REVEAL_HOLD_MS) return { kind: "stop" };
-  if (Math.abs(m.scrollY - m.expectedScrollY) > 0.5) return { kind: "stop" };
-  const shift = m.headingTop - m.target;
-  if (Math.abs(shift) < 1) return { kind: "keep" };
-  return { kind: "correct", scrollTo: Math.max(0, Math.round(m.scrollY + shift)) };
 }
 
 /**

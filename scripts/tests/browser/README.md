@@ -63,7 +63,7 @@ npm run test:browser -- --port <web> --pg-port <pg> [--skip-build]
 
 Options: `--engine webkit` (WebKit from the cache instead of Chromium, the
 default; never downloaded: missing, the run stops with a sentence; suite 91
-runs only its presence controls, cold loads and hold checks there: WebKit,
+runs only its presence controls, cold loads and one-write checks there: WebKit,
 like Safari / iOS, has no scroll anchoring, but desktop WebKit is NOT an
 iPhone), `--only <name>` (one flow; the presence controls always run
 first), `--captures <dir>` (screenshots, outside the repo or git-ignored;
@@ -131,7 +131,7 @@ host**, and the flows' duration (target ≤ 3 min).
 | `60-scan-dialog-a11y` | the scan dialog: named, focus in on open, 10 Tab + 10 Shift+Tab stay inside, Escape / the X close and focus returns to « Apprendre » (fr/he × 1280) |
 | `70-url-field-focus` | the URL fields (« Apprendre », the scan dialog's) show exactly ONE focus frame (fr/he × 390) |
 | `80-session-renewal` | active: 55 min after sign-in a page load re-issues the cookie (exp → now + 1 h); 85 min after (25 min past the original expiry) a key press's ping re-issues it again, still signed in. Idle: 59 min → signed in (control); 61 min, cookie still sent → sign-in page, nothing renewed |
-| `91-tile-open` | the panel found by its own id (`data-tile-panel`): every tile of « Mon agent » opened 5× from 5 different open tiles (real clicks): the heading 0–24 px under the sticky header from the first frame after the click, the same place every time; a click on the already-open tile closes it; a 500 ms trace; an in-place open moves nothing (scrollY unchanged); 5 COLD loads of `?tile=<x>` per tile in the band; normal motion animated and settled within 300 ms. Presence controls: the two-writer open, a late jump, a twitch on an in-place open are RED (fr/he × 390/1280) |
+| `91-tile-open` | the panel found by its own id (`data-tile-panel`): every tile of « Mon agent » opened 5× from 5 different open tiles (real clicks): the heading 0–24 px under the sticky header from the first frame after the click, the same place every time; a click on the already-open tile closes it; a 500 ms trace; an in-place open moves nothing (scrollY unchanged); 5 COLD loads of `?tile=<x>` per tile in the band; a warm open makes ONE scroll write and leaves no listener; normal motion: the page's last scroll frame by 300 ms + one frame. Presence controls: the two-writer open, a late jump, a twitch, an extra writer, a leaked listener, the old late-landing animation are RED (fr/he × 390/1280) |
 
 No flow is deferred. A deferral (`deferred: "<reason>"` in
 `scripts/lib/browser-verdict.mjs` `FLOWS`) is printed as DEFERRED in every
