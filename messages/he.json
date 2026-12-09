@@ -1138,6 +1138,8 @@
     "ownerEmailStateUnsaved": "עדיין לא נשמר: שום דבר לא משתנה עד השמירה.",
     "ownerEmailStatePlanOff": "החבילה שלכם לא כוללת סיכום שיחה: לא נשלח מייל.",
     "ownerEmailErrInvalid": "כתובת המייל אינה תקינה. לדוגמה: you@example.com",
+    "saveStoppedOwnerEmail": "שום דבר לא נשמר: כתובת המייל של בעל העסק אינה תקינה. תקנו אותה ואז שמרו.",
+    "saveStoppedSheetEmail": "שום דבר לא נשמר: כתובת המייל בכרטיס העסק אינה תקינה. תקנו אותה ואז שמרו.",
     "ownerEmailErrSave": "לא הצלחנו לשמור את הסיכום במייל. נסו שוב.",
     "ownerEmailErrForbidden": "אין לכם גישה להגדרות של החשבון הזה.",
     "ownerEmailErrNoConfig": "לחשבון הזה עדיין לא הוגדר סוכן.",

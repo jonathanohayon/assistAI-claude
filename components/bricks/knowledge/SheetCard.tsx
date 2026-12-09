@@ -10,7 +10,7 @@
  */
 
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { CentreEditDrawer } from "@/app/[locale]/dashboard/config/centres-section";
 import { newId, structuredCloneCompat } from "@/app/[locale]/dashboard/config/formatting";
@@ -19,6 +19,7 @@ import { DEFAULT_WEEKLY_HOURS } from "@/app/[locale]/dashboard/config/types";
 import { FOCUS, HINT, LABEL } from "@/components/bricks/controls";
 import { Link } from "@/i18n/navigation";
 import type { CompanySheet, SheetLocation, SheetService } from "@/lib/knowledge/contract";
+import { parseRootUrl } from "@/lib/website-scan/root-url";
 
 import { hoursSummary, learnedDate, scanCounts, widened, type ScanChange } from "./knowledge-ui";
 
@@ -58,10 +59,25 @@ export function LearnFromSite({
   const t = useTranslations("KnowledgeBrick");
   const locale = useLocale();
   const [open, setOpen] = useState(!compact);
+  const tScan = useTranslations("WebsiteScan");
   const [url, setUrl] = useState("");
+  // This address only feeds the scan: it is never part of the settings save,
+  // so it never blocks Save (the form is noValidate, the input a text one).
+  // It is checked here, with the scan's own rule, only when the user asks to
+  // learn from it. A bare domain ("example.com") is fine.
+  const [invalid, setInvalid] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const id = useId();
+  const errorId = `${id}-error`;
   const submit = () => {
-    if (url.trim()) onLearn(url.trim());
+    if (!url.trim()) return;
+    if (!parseRootUrl(url)) {
+      setInvalid(true);
+      inputRef.current?.focus();
+      return;
+    }
+    setInvalid(false);
+    onLearn(url.trim());
   };
 
   if (compact && !open) {
@@ -101,14 +117,20 @@ export function LearnFromSite({
       <p className={HINT}>{t("learnHint")}</p>
       <div className="mt-2 flex flex-col gap-2 sm:flex-row">
         <input
+          ref={inputRef}
           id={id}
-          type="url"
+          type="text"
           inputMode="url"
           autoComplete="url"
           dir="ltr"
           value={url}
           placeholder={t("learnPlaceholder")}
-          onChange={(e) => setUrl(e.target.value)}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? errorId : undefined}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            if (invalid) setInvalid(false);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -121,6 +143,11 @@ export function LearnFromSite({
           {t("learnCta")}
         </button>
       </div>
+      {invalid && (
+        <p id={errorId} role="alert" className="mt-2 text-sm text-[#b91c1c]">
+          {tScan("errors.invalid_url")}
+        </p>
+      )}
       {onManual && (
         <button type="button" onClick={onManual} className={`mt-1 ${LINK}`}>
           {t("fillByHand")}
@@ -327,17 +354,28 @@ export function SheetCard({
   sheet,
   onChange,
   note,
+  emailInvalid = false,
 }: {
   sheet: CompanySheet;
   onChange: (next: CompanySheet) => void;
   /** Outbound while the agent doesn't read the sheet yet. */
   note?: string;
+  /** A save was stopped on the contact address: mark it (cleared by the next edit). */
+  emailInvalid?: boolean;
 }) {
   const t = useTranslations("KnowledgeBrick");
   const tc = useTranslations("DashboardConfig");
   const locale = useLocale();
   const [editing, setEditing] = useState<Editing>(null);
   const [allServices, setAllServices] = useState(false);
+  // A save stopped on the contact address opens the company row in the same
+  // render (state adjusted on the prop change), so the marked field is there
+  // when the form focuses it.
+  const [emailFlag, setEmailFlag] = useState(false);
+  if (emailInvalid !== emailFlag) {
+    setEmailFlag(emailInvalid);
+    if (emailInvalid) setEditing({ kind: "identity" });
+  }
 
   const services = sheet.services;
   const shown = services.length > LONG_LIST && !allServices ? services.slice(0, SHORT_LIST) : services;
@@ -401,7 +439,7 @@ export function SheetCard({
       {/* Identity */}
       <Group title={t("groupCompany")}>
         {editing?.kind === "identity" ? (
-          <IdentityForm sheet={sheet} onChange={onChange} onDone={() => setEditing(null)} />
+          <IdentityForm sheet={sheet} onChange={onChange} onDone={() => setEditing(null)} emailInvalid={emailInvalid} />
         ) : (
           <Row onClick={() => setEditing({ kind: "identity" })} label={t("editCompany")}>
             {identityLine.length ? (
@@ -549,8 +587,21 @@ function AddButton({ onClick, label }: { onClick: () => void; label: string }) {
   );
 }
 
-function IdentityForm({ sheet, onChange, onDone }: { sheet: CompanySheet; onChange: (s: CompanySheet) => void; onDone: () => void }) {
+function IdentityForm({
+  sheet,
+  onChange,
+  onDone,
+  emailInvalid,
+}: {
+  sheet: CompanySheet;
+  onChange: (s: CompanySheet) => void;
+  onDone: () => void;
+  /** The address stopped a save (same rule as the server): marked until edited. */
+  emailInvalid: boolean;
+}) {
   const t = useTranslations("KnowledgeBrick");
+  const tc = useTranslations("DashboardConfig");
+  const emailErrorId = `${useId()}-email-error`;
   const set = (f: keyof CompanySheet["identity"], v: string) => onChange({ ...sheet, identity: { ...sheet.identity, [f]: v } });
   return (
     <li className="flex flex-col gap-2 px-4 py-2">
@@ -564,8 +615,15 @@ function IdentityForm({ sheet, onChange, onDone }: { sheet: CompanySheet; onChan
             value={sheet.identity[f]}
             maxLength={f === "name" ? 120 : f === "tagline" ? 200 : 160}
             onChange={(e) => set(f, e.target.value)}
-            className={`mt-1 min-h-11 ${INPUT}`}
+            aria-invalid={(f === "email" && emailInvalid) || undefined}
+            aria-describedby={f === "email" && emailInvalid ? emailErrorId : undefined}
+            className={`mt-1 min-h-11 ${INPUT} ${f === "email" && emailInvalid ? "border-[#dc2626]" : ""}`}
           />
+          {f === "email" && emailInvalid && (
+            <span id={emailErrorId} className="mt-1 block text-sm font-normal text-[#b91c1c]">
+              {tc("ownerEmailErrInvalid")}
+            </span>
+          )}
         </label>
       ))}
       <button type="button" onClick={onDone} className={`self-start ${GHOST}`}>

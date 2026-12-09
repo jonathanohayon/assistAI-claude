@@ -42,7 +42,9 @@ export function NotifChannelCard({
   value: string;
   onChangeValue: (v: string) => void;
   placeholder: string;
-  inputType: string;
+  /** Never a type the browser checks on submit (url, email, number…): the
+   *  settings form is noValidate and this field has no check of its own. */
+  inputType: "tel" | "text";
   hint?: string;
   /** The Test button: `saved` is the number last loaded/saved (the only
    *  recipient the route accepts); `asUserId` scopes it to the tenant an
