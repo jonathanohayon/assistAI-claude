@@ -12,6 +12,8 @@
 //      playable; the same override in Hebrew → ignored → playable;
 //   5. a dialed number routed to a connector pinned to Grok → not playable;
 //      the same account with no number (the warm) → playable;
+//  5b. OpenAI-served is not enough: the SERVED voice must be the opener's
+//      (the agent_configs.voice column): a connector's own OpenAI voice → no;
 //   6. fail-closed: the decision, the languages read or the route throwing →
 //      null, not playable; a decision failure raises callVoiceForChoice's
 //      existing per-account alert, the route read none;
@@ -125,6 +127,22 @@ async function main() {
   assert.equal(await openerPlayable(call(account("openai", "fr"), null)), true);
   assert.equal(routeArgs.length, 2, "no number → no route read");
   console.log("ok: 5. dialed number → a connector pinned to Grok: not playable; the receptionist (no number) → playable");
+
+  // ── 5b. The served voice must be the opener's voice (VP rule) ─────────
+  reset();
+  const ownVoice = (voiceId: string) => async () => ({
+    kind: "connector" as const,
+    connectorId: "00000000-0000-4000-8000-00000000c002",
+    serving: { clientAgent: null as never, voice: { ...DEFAULT_VOICE, voiceId } },
+  });
+  openerDeps.route = ownVoice("sage");
+  assert.equal(await openerServedEngine(call(account("openai", "fr"))), "openai", "the connector's own voice is served on OpenAI");
+  assert.equal(await openerPlayable(call(account("openai", "fr"))), false, "a connector's OWN OpenAI voice ≠ the opener's (marin): no opener");
+  openerDeps.route = ownVoice("marin");
+  assert.equal(await openerPlayable(call(account("openai", "fr"))), true, "the connector's voice IS the opener's: playable");
+  openerDeps.route = async () => ({ kind: "legacy" });
+  assert.equal(await openerPlayable(call({ ...account("openai", "fr"), voice: "cedar" })), true, "the column is the served receptionist voice: playable");
+  console.log("ok: 5b. served voice: a connector's own OpenAI voice (sage ≠ marin) → not playable; the same voice → playable");
 
   // ── 6. Fail-closed ─────────────────────────────────────────────────────
   const warn = console.warn;

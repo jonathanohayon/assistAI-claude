@@ -4,7 +4,8 @@
 // voice. A call served on Gemini / Grok that plays it speaks in TWO voices
 // (the opener, then the engine's own). So the opener is served
 // (GET /api/agent/greeting-audio) and rendered (lib/greeting-warm.ts) ONLY
-// when the call is OPENAI-SERVED.
+// when the call is OPENAI-SERVED and speaks the very voice the opener was
+// rendered in (the agent_configs.voice column): one voice per call, always.
 //
 // "Served" is decided by the call path's OWN pipeline, never a second copy of
 // the rule: lib/voice/choice-load.ts callVoiceForChoice → inboundCallVoice
@@ -27,6 +28,7 @@ import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { renderOpenerAudio, type RenderOptions, type RenderResult } from "@/lib/greeting-render";
 import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-switch";
 import { voiceEngineOf } from "@/lib/voice/choice";
+import type { Voice } from "@/lib/voice/contract";
 import { callVoiceForChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 
 /** The account row the opener is decided from (a full agent_configs row). */
@@ -51,16 +53,16 @@ function errorClass(e: unknown): string {
 }
 
 /**
- * The engine the call is served on, through the call path's pipeline.
- * `phone` = the dialed number (its connector's voice when it routes to one);
- * null = the account's receptionist (the warm after a save). null = the
- * decision threw (the caller plays / renders nothing).
+ * The voice the call is served (its engine included), through the call
+ * path's pipeline. `phone` = the dialed number (its connector's voice when it
+ * routes to one); null = the account's receptionist (the warm after a save).
+ * null = the decision threw (the caller plays / renders nothing).
  */
-export async function openerServedEngine(args: {
+export async function openerServedVoice(args: {
   config: OpenerAccountConfig;
   accountIsAdmin: boolean;
   phone: string | null;
-}): Promise<RealtimeProvider | null> {
+}): Promise<Voice | null> {
   const { config } = args;
   try {
     const route: ResolvedCallRoute = args.phone
@@ -73,15 +75,27 @@ export async function openerServedEngine(args: {
       : { kind: "legacy" };
     const connector = route.kind === "connector" && route.serving.voice ? route.serving : null;
     // null = the decision threw (callVoiceForChoice's fail-open + its alert).
-    const served = await callVoiceForChoice(config, connector?.voice ?? null, connector?.voiceV2 ?? null, "opener");
-    return served ? voiceEngineOf(served) : null;
+    return await callVoiceForChoice(config, connector?.voice ?? null, connector?.voiceV2 ?? null, "opener");
   } catch (e) {
     console.warn(`[opener] served engine decision failed (${errorClass(e)}); no opener`);
     return null;
   }
 }
 
-/** THE shared helper: true only when the call is OpenAI-served (the opener's own engine). */
-export async function openerPlayable(args: Parameters<typeof openerServedEngine>[0]): Promise<boolean> {
-  return (await openerServedEngine(args)) === "openai";
+/** The engine the call is served on; null = the decision threw. */
+export async function openerServedEngine(args: Parameters<typeof openerServedVoice>[0]): Promise<RealtimeProvider | null> {
+  const served = await openerServedVoice(args);
+  return served ? voiceEngineOf(served) : null;
+}
+
+/**
+ * THE shared helper (VP rule: never play an opener that wasn't rendered in
+ * the voice the call will speak): true only when the call is OpenAI-served
+ * AND its served voice is the one the opener is keyed and rendered on, the
+ * agent_configs.voice column (GET /api/agent/greeting-audio, greeting-warm).
+ * Any other case → false: the model greets in the call's own voice.
+ */
+export async function openerPlayable(args: Parameters<typeof openerServedVoice>[0]): Promise<boolean> {
+  const served = await openerServedVoice(args);
+  return !!served && voiceEngineOf(served) === "openai" && served.voiceId === args.config.voice;
 }

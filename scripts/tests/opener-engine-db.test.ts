@@ -14,13 +14,19 @@
 //      (the row is then stored); the Grok account → 204, no render, no row;
 //   6. the warm (what every config save calls): the OpenAI account → ONE
 //      render (the probe), the Grok account → NO render;
-//   7. equivalence: for every account above (and the override state), the
-//      route answers 200 iff the session payload for the same number is
-//      served on openai.
+//   7. the served VOICE (VP rule: never an opener rendered in another voice):
+//      a connector with its OWN OpenAI voice (sage) on the account's number
+//      (column marin) → 204; an account whose stored voice_config names
+//      another voice than its column → the route follows the payload;
+//   8. equivalence: for every account above (and the override state), the
+//      route answers 200 EXACTLY when the session payload for the same number
+//      is served on openai AND speaks the opener's voice (the column).
 // PROVOKED DB STATES: the cached opener rows of the Grok / Gemini accounts are
 // written directly (putGreetingAudio), standing for renders a save left
 // before this fix; the product override is written as the admin route stores
-// it (serializeCatalogueRow into app_settings).
+// it (serializeCatalogueRow into app_settings); the connector row (own voice
+// sage, on the account's number, no secret) and the voice_config of the
+// "vcfg" account are written by SQL (the save paths' gates are not under test).
 // The session is a test double (scripts/tests/fixtures/campaigns-plan-gate/hooks.mjs).
 // Plain `npm test` skips it. Run it with:  bash scripts/opener-engine-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only (example.test, +1555).
@@ -39,6 +45,8 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 }
 if (!(globalThis as { __campgateHooks?: boolean }).__campgateHooks) throw new Error("module hooks missing: run through scripts/opener-engine-db.sh");
 process.env.DATABASE_URL = url;
+// The connector route is read only with the switch on (as in prod since 24/11).
+process.env.CLIENT_AGENT = "all";
 process.env.INTERNAL_SECRET = "mock-internal-secret";
 
 globalThis.fetch = (async (input: string | URL | Request) => {
@@ -52,6 +60,8 @@ const ACC: Record<string, Acc> = {
   xai: { key: "xai", id: id(0xe2), phone: "+15550007002", engine: "xai", lang: "fr" },
   gemini: { key: "gemini", id: id(0xe3), phone: "+15550007003", engine: "gemini", lang: "en" },
   xaiHe: { key: "xaiHe", id: id(0xe4), phone: "+15550007004", engine: "xai", lang: "he" },
+  conn: { key: "conn", id: id(0xe5), phone: "+15550007005", engine: "openai", lang: "fr" },
+  vcfg: { key: "vcfg", id: id(0xe6), phone: "+15550007006", engine: "openai", lang: "fr" },
 };
 const PCM = Buffer.from(Array.from({ length: 480 }, (_, i) => (i * 7) % 256));
 
@@ -72,6 +82,7 @@ async function main() {
   const { serializeCatalogueRow } = await import("../../lib/product-catalogue-row");
   const { DEFAULT_PRODUCT_CATALOGUE } = await import("../../lib/product-catalogue");
   const { noEngineOverrides } = await import("../../lib/engine-override");
+  const { DEFAULT_VOICE } = await import("../../lib/voice/contract");
 
   // ── The render fake: counts every call, returns mock PCM ───────────────
   const renders: Array<{ voice: string; text: string }> = [];
@@ -106,6 +117,12 @@ async function main() {
     });
     await db.insert(phoneNumbers).values({ userId: a.id, phoneNumber: a.phone });
   }
+  // PROVOKED: a connector with its OWN OpenAI voice on conn's number.
+  await db.execute(sql`INSERT INTO connectors (user_id, name, url, mode, secret, voice_config, enabled, phone_number_id)
+    SELECT ${ACC.conn.id}, 'Mock bot', 'https://bot.example.com/hook', 'lead', NULL, ${JSON.stringify({ ...DEFAULT_VOICE, voiceId: "sage" })}::jsonb, true, id
+    FROM phone_numbers WHERE phone_number = ${ACC.conn.phone}`);
+  // PROVOKED: vcfg's stored voice_config names sage, its column marin.
+  await db.execute(sql`UPDATE agent_configs SET voice_config = ${JSON.stringify({ ...DEFAULT_VOICE, voiceId: "sage" })}::jsonb WHERE user_id = ${ACC.vcfg.id}`);
 
   const keyOf = async (a: Acc) => {
     const [r] = await db
@@ -130,12 +147,15 @@ async function main() {
   const settle = async () => {
     for (let i = 0; i < 50; i++) await new Promise((r) => setTimeout(r, 10));
   };
-  const servedEngine = async (a: Acc) => {
+  const servedCall = async (a: Acc) => {
     const res = await buildInboundConfig(new URLSearchParams({ phone: a.phone }), DRY_INBOUND_EFFECTS);
     assert.equal(res.status, 200, `${a.key}: the payload is served`);
-    const body = (await res.json()) as { realtimeProvider?: string | null };
-    return effectiveRealtimeProvider(body.realtimeProvider ?? null);
+    const body = (await res.json()) as { realtimeProvider?: string | null; voice?: string };
+    return { engine: effectiveRealtimeProvider(body.realtimeProvider ?? null), voice: body.voice };
   };
+  const servedEngine = async (a: Acc) => (await servedCall(a)).engine;
+  // The opener is keyed / rendered on the column (all seeded with marin).
+  const OPENER_VOICE = "marin";
   const setOverride = (o: ReturnType<typeof noEngineOverrides>) => setSetting(SETTING_KEYS.PRODUCT_CATALOGUE, serializeCatalogueRow(DEFAULT_PRODUCT_CATALOGUE, o));
 
   try {
@@ -214,22 +234,39 @@ async function main() {
     assert.equal(renders.length, 2, "a Grok + Hebrew account (OpenAI-served) renders");
     console.log("ok: 6. warm: OpenAI save → ONE render; Grok / Gemini save → none; Grok + Hebrew → one");
 
-    // ── 7. Equivalence: route verdict = the payload's served engine ──────
+    // ── 7. The served voice ───────────────────────────────────────────────
+    {
+      await clearCache();
+      for (const a of all) await putGreetingAudio(await keyOf(a), PCM, 24000);
+      renders.length = 0;
+      const c = await servedCall(ACC.conn);
+      assert.deepEqual(c, { engine: "openai", voice: "sage" }, "the connector's own voice is served");
+      assert.equal((await get(ACC.conn)).status, 204, "a connector's own OpenAI voice ≠ the opener's: no opener");
+      const v = await servedCall(ACC.vcfg);
+      const vStatus = (await get(ACC.vcfg)).status;
+      assert.equal(vStatus, v.engine === "openai" && v.voice === OPENER_VOICE ? 200 : 204, "vcfg follows the payload");
+      await settle();
+      assert.equal(renders.length, 0, "no render on a cached / refused opener");
+      console.log(`ok: 7. served voice: connector's own sage → 204; voice_config sage vs column marin → payload serves ${v.voice} → ${vStatus}`);
+    }
+
+    // ── 8. Equivalence: route verdict = the payload's engine AND voice ────
     {
       for (const a of all) await putGreetingAudio(await keyOf(a), PCM, 24000);
       const lines: string[] = [];
       for (const override of [null, "xai", "gemini"] as const) {
         await setOverride({ ...noEngineOverrides(), ...(override ? { reception_multi: { engine: override, model: null } } : {}) });
         for (const a of all) {
-          const served = await servedEngine(a);
+          const served = await servedCall(a);
           const status = (await get(a)).status;
-          assert.equal(status, served === "openai" ? 200 : 204, `${a.key} override=${override}: served ${served}, route ${status}`);
-          lines.push(`${a.key}/${override ?? "none"}:${served}→${status}`);
+          const want = served.engine === "openai" && served.voice === OPENER_VOICE ? 200 : 204;
+          assert.equal(status, want, `${a.key} override=${override}: served ${served.engine}/${served.voice}, route ${status}`);
+          lines.push(`${a.key}/${override ?? "none"}:${served.engine}/${served.voice}→${status}`);
         }
       }
       await setOverride(noEngineOverrides());
       assert.ok(lines.some((l) => l.endsWith("200")) && lines.some((l) => l.endsWith("204")), "both verdicts seen");
-      console.log(`ok: 7. equivalence (12 states): ${lines.join(" ")}`);
+      console.log(`ok: 8. equivalence (${lines.length} states): ${lines.join(" ")}`);
     }
 
     console.log("opener-engine-db: all passed");
