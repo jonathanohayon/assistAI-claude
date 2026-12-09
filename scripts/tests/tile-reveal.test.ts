@@ -6,7 +6,7 @@
 // Run with:  npx tsx scripts/tests/tile-reveal.test.ts
 import assert from "node:assert/strict";
 
-import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_HOLD_MS, TILE_REVEAL_SMOOTH_MS, INTENT_EVENTS, holdStep, holdTarget, yieldsToIntent, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
+import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_HOLD_MS, TILE_REVEAL_SMOOTH_MS, INTENT_EVENTS, holdStep, holdTarget, liveRevealTarget, yieldsToIntent, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
 
 // A page in document coordinates: header 65 px (sticky), the panel room
 // wrapper at docTop, `wrapperH` tall, `below` px of page after it.
@@ -129,6 +129,31 @@ console.log(`ok: a heading already within [header, header + ${TILE_REVEAL_BAND_P
   assert.deepEqual(holdStep({ ...at, headingTop: 400, elapsedMs: TILE_REVEAL_HOLD_MS }), { kind: "stop" }, "the hard bound: stops at 2500 ms even with a drift");
   assert.deepEqual(holdStep({ ...at, scrollY: 1001 }), { kind: "stop" }, "a foreign 1 px scroll: yield");
   console.log("ok: the hold yields on wheel / touch / pointer down / scrolling keys / focus into a field (not on other keys / hover); no write at drift 0; hard bound 2500 ms");
+}
+
+// 6e. The animation's target from the LIVE layout each frame: a layout that
+//     moves mid-animation (the heading's document position +1 px at 150 ms,
+//     +1 again at 250 ms) still ends EXACTLY on the final target; the old
+//     fixed target (computed once at the start) ends 2 px off (presence).
+{
+  const targetTop = 69 + TILE_REVEAL_GAP_PX;
+  const docAt = (ms: number) => 1500.4 + (ms >= 150 ? 1 : 0) + (ms >= 250 ? 1 : 0);
+  const run = (live: boolean) => {
+    let y = 0;
+    const fixed = liveRevealTarget(0, docAt(0) - 0, targetTop);
+    for (let ms = 0; ; ms += 16) {
+      const headingTop = docAt(ms) - y;
+      const target = live ? liveRevealTarget(y, headingTop, targetTop) : fixed;
+      y = revealScrollAt(0, target, ms, TILE_REVEAL_SMOOTH_MS);
+      if (ms >= TILE_REVEAL_SMOOTH_MS) break;
+    }
+    return docAt(TILE_REVEAL_SMOOTH_MS) - y - targetTop; // the heading's offset from its target at the end
+  };
+  assert.ok(Math.abs(run(true)) < 1, `live target: ends on target (off by ${run(true).toFixed(1)} px)`);
+  assert.ok(Math.abs(run(false)) >= 1.5, `presence: a fixed target ends off after the layout moved (${run(false).toFixed(1)} px)`);
+  assert.equal(liveRevealTarget(500, 300, 77), 723, "scrollY + headingTop − targetTop");
+  assert.equal(liveRevealTarget(0, 20, 77), 0, "never negative");
+  console.log(`ok: a layout moving 2 px mid-animation: the live target ends ${run(true).toFixed(1)} px off (the old fixed one ${run(false).toFixed(1)} px)`);
 }
 
 // 7. One reveal per explicit open; never for a refused save's tile, a closed panel, a served request.

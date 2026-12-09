@@ -68,7 +68,7 @@ import {
 import { parseRecapEmailConfirmation, type RecapEmailConfirmation } from "./config/owner-email-confirm";
 import { PersonaPanel } from "./config/persona-panel";
 import { personaTileSummary } from "./config/persona-tile-summary";
-import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, TILE_REVEAL_HOLD_MS, holdStep, holdTarget, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
+import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, TILE_REVEAL_HOLD_MS, holdStep, holdTarget, liveRevealTarget, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
 import { AdminBadge, Tile, type TileDef } from "./config/shared-ui";
 import type {
   ChannelNumber,
@@ -375,7 +375,9 @@ export function ConfigForm({
       // Someone else scrolled during the animation, or the panel went: yield.
       if (stopped || Math.abs(window.scrollY - expected) > 0.5 || !heading.isConnected) return stop();
       const elapsed = now - t0;
-      window.scrollTo({ top: revealScrollAt(from, plan.scrollTo, elapsed, duration), behavior: "instant" });
+      // The target from the LIVE layout each frame: a 1 px shift mid-animation still ends on target.
+      const target = liveRevealTarget(window.scrollY, headingTop(), plan.targetTop);
+      window.scrollTo({ top: revealScrollAt(from, target, elapsed, duration), behavior: "instant" });
       expected = window.scrollY;
       if (elapsed < duration) frame = requestAnimationFrame(animate);
       else hold();

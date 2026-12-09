@@ -97,6 +97,17 @@ export function revealDurationMs(reduceMotion: boolean): number {
 }
 
 /**
+ * The animation's target recomputed on EACH frame from the live layout (the
+ * scroll that puts the heading at targetTop now): a layout that moves during
+ * the 300 ms still ends exactly on target, leaving the hold nothing to fix.
+ * Invariant under the animation's own scrolling (scrollY + headingTop is the
+ * heading's document position).
+ */
+export function liveRevealTarget(scrollY: number, headingTop: number, targetTop: number): number {
+  return Math.max(0, Math.round(scrollY + headingTop - targetTop));
+}
+
+/**
  * The smooth reveal's scroll position `elapsedMs` into it (ease-out cubic):
  * `from` at 0, exactly `to` from `durationMs` on (so it ends in bounded time).
  */

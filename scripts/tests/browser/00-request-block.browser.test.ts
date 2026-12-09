@@ -7,7 +7,21 @@
 // 2. Service workers: with serviceWorkers "allow" a probe worker (served
 //    locally) DOES register (the presence); in the suites' contexts
 //    ("block") the same registration never yields a worker.
-import { BASE, assert, blocked, newSession, ok, runSuite, waitUntil } from "./helpers";
+import { BASE, ENGINE, assert, blocked, newSession, ok, runSuite, waitUntil } from "./helpers";
+
+/**
+ * The image check, per engine: null = the image did not load, else why it
+ * failed. Chromium fires the image's error event on the aborted request
+ * (unchanged check); WebKit leaves an aborted image pending without an event,
+ * so there: never a load event and no pixels after the bounded 5 s wait (the
+ * block's own record is asserted separately, for every probe).
+ */
+function imageProblem(o: { img: string; imgWidth: number }): string | null {
+  if (ENGINE === "chromium") return o.img === "error" ? null : `the image's outcome is ${o.img}, not error`;
+  if (o.img === "loaded") return "the image loaded";
+  if (o.imgWidth !== 0) return `the image has pixels (naturalWidth ${o.imgWidth})`;
+  return null;
+}
 
 const PROBES = {
   fetch: "probe-fetch.example.com",
@@ -42,13 +56,14 @@ void runSuite(async () => {
         s.onclose = (e) => resolve(`closed ${e.code}`);
       }));
       const beaconQueued = navigator.sendBeacon(`https://${p.beacon}/b`, "probe");
+      const i = new Image();
       const img = await within("the planted image", new Promise<string>((resolve) => {
-        const i = new Image();
         i.onload = () => resolve("loaded");
         i.onerror = () => resolve("error");
         i.src = `https://${p.image}/i.png`;
       }));
-      return { fetched, ws, beaconQueued, img };
+      // Read after the bounded wait: an image that never loaded has no pixels.
+      return { fetched, ws, beaconQueued, img, imgWidth: i.naturalWidth };
     }, PROBES);
     // The beacon is fire-and-forget: wait until the block has seen it.
     await waitUntil(
@@ -63,8 +78,24 @@ void runSuite(async () => {
     }
     assert.equal(outcome.fetched, "failed", "the planted fetch must fail");
     assert.notEqual(outcome.ws, "open", "the planted WebSocket must never open");
-    assert.equal(outcome.img, "error", "the planted image must not load");
-    ok(`none succeeded: fetch ${outcome.fetched}, WebSocket ${outcome.ws}, image ${outcome.img}, beacon queued=${outcome.beaconQueued} and blocked`);
+    assert.equal(imageProblem(outcome), null, `the planted image must not load (${ENGINE}): ${imageProblem(outcome)}`);
+    // Presence of the image check itself: an UNBLOCKED image (a local data:
+    // PNG, never routed away) must make the same check RED on this engine.
+    const unblocked = await page.evaluate(async () => {
+      const i = new Image();
+      const img = await Promise.race([
+        new Promise<string>((resolve) => {
+          i.onload = () => resolve("loaded");
+          i.onerror = () => resolve("error");
+          i.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+        }),
+        new Promise<string>((r) => setTimeout(() => r("timeout: the unblocked image"), 5000)),
+      ]);
+      return { img, imgWidth: i.naturalWidth };
+    });
+    assert.ok(imageProblem(unblocked), `presence: an UNBLOCKED image must make the image check RED (${ENGINE}); it passed: ${JSON.stringify(unblocked)}`);
+    ok(`presence (${ENGINE}): an unblocked image makes the image check RED (${imageProblem(unblocked)})`);
+    ok(`none succeeded (${ENGINE}): fetch ${outcome.fetched}, WebSocket ${outcome.ws}, image ${outcome.img} (naturalWidth ${outcome.imgWidth}), beacon queued=${outcome.beaconQueued} and blocked`);
     await context.close();
   }
 
