@@ -29,7 +29,7 @@
 // consecutive skipped runs, ONE blind-spot warning (then a daily reminder,
 // then one recovery when a run completes): stale-numbers.ts.
 //
-// Hooked to the daily-digest cron (app/api/cron/daily-digest, 07:05 Israel),
+// Hooked to the daily-digest cron (app/api/cron/daily-digest, the daily run (06:00 UTC)),
 // fail-open: a failing list never fails the digest (logged + returned).
 // The provider is reached lazily (lib/connectors/numbers-provider.ts): no
 // static path to a Twilio client.
