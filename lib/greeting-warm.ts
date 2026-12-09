@@ -11,11 +11,13 @@ import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { buildOpenerText } from "@/lib/opener";
 import { openerForCall } from "@/lib/voice/opener-served-engine";
+import { openerPlayable } from "@/lib/opener-engine";
 
 export async function warmGreetingAudioForUser(userId: string): Promise<void> {
   try {
     const [cfg] = await db
       .select({
+        config: agentConfigs,
         greeting: agentConfigs.greetingInstructions,
         voice: agentConfigs.voice,
         language: agentConfigs.primaryLanguage,
@@ -25,6 +27,7 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
         aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
         aiDisclosureText: agentConfigs.aiDisclosureText,
         businessName: users.displayName,
+        role: users.role,
       })
       .from(agentConfigs)
       .innerJoin(users, eq(users.id, agentConfigs.userId))
@@ -48,6 +51,8 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
     );
     if (!text) return;
 
+    // The opener is OpenAI audio, played only on OpenAI-served calls (lib/opener-engine.ts).
+    if (!(await openerPlayable({ config: cfg.config, accountIsAdmin: cfg.role === "admin", phone: null }))) return;
     // M5: the same opener (voice, style) and cache as /api/agent/greeting-audio
     // (switch off: the columns, today's key and render).
     // The style only on an OpenAI-served call (lib/voice/opener-served-engine.ts).

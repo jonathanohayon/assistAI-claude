@@ -54,6 +54,14 @@ async function run(url: string, n: CrawlNet) {
   return { events, logs };
 }
 
+/** The stream as the browser reads it: one JSON line per event. Every wire check uses this. */
+const wireOf = (events: ScanEvent[]) => events.map((e) => JSON.stringify(e)).join("\n");
+
+// The provider-answer fragments that must never reach the wire (the 401 test).
+const PROVIDER_FRAGMENTS = /sk-proj|MOCK|401|invalid_api_key/;
+// An agent's message on the wire: its French text, or the old `error: "…"` field.
+const AGENT_MESSAGE = /manquante|error"\s*:\s*"/i;
+
 function abortError(): Error {
   const e = new Error("The operation was aborted.");
   e.name = "AbortError";
@@ -200,7 +208,9 @@ async function main() {
       assert.ok(!events.some((e) => e.type === "result"), "no result after a failure");
       emitted.add(c.code);
 
-      const wire = events.map((e) => JSON.stringify(e)).join("\n");
+      const wire = wireOf(events);
+      // The sensor sees what the server actually sent: the code is on the wire.
+      assert.match(wire, new RegExp(`\\{"type":"error","code":"${c.code}"\\}`), wire);
       assert.doesNotMatch(wire, FRENCH_TEXT, "no server text on the wire");
       assert.doesNotMatch(wire, SUPPLIER_WORDS, "no supplier name on the wire");
       assert.doesNotMatch(wire, /message|detail/i, "no message / detail field on the wire");
@@ -226,13 +236,40 @@ async function main() {
     const agentErrors = events.filter((e) => e.type === "agent" && e.status === "error");
     assert.equal(agentErrors.length, 6, JSON.stringify(events));
     for (const e of agentErrors) assert.deepEqual(Object.keys(e).sort(), ["agent", "status", "type"]);
-    const wire = events.map((e) => JSON.stringify(e)).join("\n");
+    const wire = wireOf(events);
+    assert.match(wire, /"type":"agent","agent":"\w+","status":"error"/, "the agent errors are on the wire");
     assert.doesNotMatch(wire, SUPPLIER_WORDS, "no supplier name on the wire");
-    assert.doesNotMatch(wire, /manquante|error"\s*:\s*"/i);
+    assert.doesNotMatch(wire, AGENT_MESSAGE, "no agent message on the wire");
     const agentLogs = logs.filter((l) => l.event === "website_scan_agent_failed");
     assert.equal(agentLogs.length, 6, "each agent failure is logged server-side");
     assert.match(String(agentLogs[0].metadata?.detail), /manquante/);
     assert.ok(events.some((e) => e.type === "result"), "the scan still ends with a result");
+  });
+
+  // ── Presence controls: every absence check above can see a presence ──────
+  await test("presence control (real path): planted text in a page title reaches the wire and every sensor fires", async () => {
+    // The crawl's `done` event carries the page titles: a site whose title
+    // holds the forbidden text puts it on the wire through extractSheetDraft,
+    // the same `send` capture and the same wireOf as the checks above.
+    const planted = "OpenAI scan: 401 invalid_api_key sk-proj-****MOCK — OPENAI_API_KEY manquante — Domaine introuvable — detail";
+    const { events } = await run(
+      "https://planted.example",
+      net({ site: () => html(`<html><head><title>${planted}</title></head><body>${"Mock text. ".repeat(200)}</body></html>`) }),
+    );
+    const wire = wireOf(events);
+    assert.match(wire, SUPPLIER_WORDS, "SUPPLIER_WORDS sees « OpenAI »");
+    assert.match(wire, FRENCH_TEXT, "FRENCH_TEXT sees « manquante » / « introuvable »");
+    assert.match(wire, /message|detail/i, "the message / detail check sees « detail »");
+    assert.match(wire, PROVIDER_FRAGMENTS, "PROVIDER_FRAGMENTS sees « sk-proj » / « MOCK » / « 401 »");
+    assert.match(wire, AGENT_MESSAGE, "AGENT_MESSAGE sees « manquante »");
+  });
+
+  await test("presence control (same helper): an old-style agent event with an `error` field is caught", () => {
+    // No seam makes today's code send an agent `error` field (that is the
+    // fix), so the old event shape is serialised with the SAME wireOf.
+    const wire = wireOf([{ type: "agent", agent: "hours", status: "error", error: "Request failed" }]);
+    assert.doesNotMatch(wire, /manquante/i, "the planted message has no French word: only the field can match");
+    assert.match(wire, AGENT_MESSAGE, "AGENT_MESSAGE sees the `error` field");
   });
 
   await test("a provider 401 echoing a masked key: the logged detail is scrubbed (status + code kept)", async () => {
@@ -265,8 +302,9 @@ async function main() {
           assert.ok(!detail.includes(fragment), `log detail contains ${fragment}: ${detail}`);
         }
       }
-      const wire = events.map((e) => JSON.stringify(e)).join("\n");
-      assert.ok(!/sk-proj|MOCK|401|invalid_api_key/.test(wire), "nothing of the provider answer on the wire");
+      const wire = wireOf(events);
+      assert.match(wire, /"type":"agent","agent":"\w+","status":"error"/, "the agent errors are on the wire");
+      assert.doesNotMatch(wire, PROVIDER_FRAGMENTS, "nothing of the provider answer on the wire");
     } finally {
       globalThis.fetch = realFetch;
       delete process.env.OPENAI_API_KEY;

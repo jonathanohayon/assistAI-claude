@@ -4,6 +4,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { buildOpenerText } from "@/lib/opener";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
+import { openerPlayable } from "@/lib/opener-engine";
 import { resolveTenantByPhone } from "@/lib/tenant";
 import { openerForCall } from "@/lib/voice/opener-served-engine";
 
@@ -39,6 +40,15 @@ export async function GET(req: NextRequest) {
   // handles it (admin per-plan fallback included).
   const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
   if (!text) return new NextResponse(null, { status: 204 });
+
+  // The opener is OpenAI audio: played (and rendered) ONLY when this call is
+  // OpenAI-served, decided by the call path's own pipeline for this dialed
+  // number (lib/opener-engine.ts). Gemini / Grok served, or the decision
+  // failing → 204, no render: the worker speaks the model's greeting in the
+  // served voice (one voice per call).
+  if (!(await openerPlayable({ config, accountIsAdmin: user.role === "admin", phone }))) {
+    return new NextResponse(null, { status: 204 });
+  }
 
   // M5: the voice the call serves (RECEPTION_STORED_VOICE=on: the stored
   // voice, and a non-warm style's words + speed; off: the voice / model

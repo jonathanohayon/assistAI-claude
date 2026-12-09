@@ -38,6 +38,12 @@ const ALLOW: Allow[] = [
     proves: "M5's branch base (the #613 merge): RECEPTION_STORED_VOICE off = byte-identical payloads; on = only the expected leaves",
   },
   {
+    file: "scripts/demo-latest-model-db.sh",
+    sha: "a46687d3d0a40ef00b19bbc847dd5ba9caee120c",
+    pr: "feat/demo-latest-model",
+    proves: "the branch base (the #609 merge): the landing demo's session bodies before the OpenAI-latest rule vs the branch (only model moves)",
+  },
+  {
     file: "scripts/openai-latest-model-db.sh",
     sha: "4f59e3871e7629840529bc66ed24f864fcde6101",
     pr: "#606",

@@ -176,6 +176,7 @@ async function main() {
   const { DEMO_PLACE, DEMO_SERVICES, demoSheetBlock } = await import("../../lib/demo-place");
   const { DEMO_PERSONA, anonymousDemoInstructions } = await import("../../lib/demo-instructions");
   const { REALTIME_INSTRUCTIONS } = await import("../../lib/realtime");
+  const latest = (await import("../../lib/openai-latest-model")).latestOpenaiModel();
   // Sanity: the pre-#323 baseline (scripts/demo-sheet-db.sh BASE) did speak the seeded text (the bug).
   const mainConfigured = String(main.payloads["configured:fr"]!.session.instructions);
   for (const s of [FAKE_CENTRE, FAKE_RULE, PERSONA_NAME, BRAND_LINE, PLACE_LINE]) {
@@ -225,6 +226,12 @@ async function main() {
     const { instructions: mainInstr, ...mainRest } = callerWording(main.payloads[key]!.session) as typeof sent.session;
     const { instructions: _ignored, ...rest } = sent.session;
     void _ignored;
+    // feat/demo-latest-model: with no demo account (no stored model = OpenAI's
+    // default) the demo runs the latest offered model; ONLY `model` moves.
+    if (key.startsWith("fallback")) {
+      assert.equal(rest.model, latest, `${key}: no demo account → the latest offered model`);
+      rest.model = mainRest.model;
+    }
     assert.deepEqual(rest, mainRest, `${key}: model/voice/tools/audio differ from main`);
     // Without a demo account, main's prompt was already all code: the branch's
     // differs only by the persona's TON paragraph and the sheet.

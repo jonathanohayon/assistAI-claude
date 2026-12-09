@@ -14,6 +14,7 @@ import { siteLabels } from "@/lib/site-labels";
 import { accountSite } from "@/lib/site-url";
 import { getStyleOpenedLastFlips } from "@/lib/admin/style-opened-last-flips";
 import { getStyleOpened } from "@/lib/voice/style-opened";
+import frMessages from "@/messages/fr.json";
 import {
   getConfigBlocksDirectiveByPlan,
   getGlobalInstructionsByPlan,
@@ -182,6 +183,7 @@ export default async function AdminPage({
           planFeatures={planFeatures}
           styleOpened={styleOpened}
           styleOpenedLastFlips={styleOpenedLastFlips}
+          voiceCountsCopy={frMessages.AdminVoiceCounts}
           currentUserEmail={me.email ?? null}
           planPricing={planPricing}
           rows={rows}

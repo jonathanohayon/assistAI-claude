@@ -2232,6 +2232,11 @@
     "modelReadOnly": "Model used:",
     "voiceApprox": "Approximated voice: the voice picked below is replaced by the closest one of the same gender on this engine."
   },
+  "AdminVoiceCounts": {
+    "line": "Voices: {a} accounts with a style other than warm · {b} with no stored voice · {c} where the stored voice differs from the column · {d} where the stored persona differs from the columns",
+    "loading": "Voices: loading…",
+    "error": "Voices: counts unavailable"
+  },
   "AdminVoiceProfile": {
     "title": "Voice profile",
     "resetAll": "Reset all to defaults",
