@@ -387,7 +387,7 @@ export function AgentsWorkspace({
       >
         {/* Header dégradé indigo→violet (distinct du orange des campagnes). */}
         <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#4f46e5] via-[#7c3aed] to-[#7c3aed] px-6 py-4 text-white">
-          <div className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" />
+          <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" />
           <div className="relative flex items-center gap-3">
             <button
               onClick={() => (view === "editor" ? setView("list") : onBack())}

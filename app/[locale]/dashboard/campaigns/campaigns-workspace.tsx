@@ -453,7 +453,7 @@ export function CampaignsWorkspace({
         >
           {/* Header dégradé chaud */}
           <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#c2410c] via-[#dc2626] to-[#db2777] px-6 py-4 text-white">
-            <div className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" />
+            <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" />
             <div className="relative flex items-center gap-3">
               {view === "editor" && (
                 <button

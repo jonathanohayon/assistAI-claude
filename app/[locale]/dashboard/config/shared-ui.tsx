@@ -141,7 +141,8 @@ export function Tile({
       {active && (
         <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
           <span
-            className={`absolute -right-8 -top-8 h-24 w-24 rounded-full bg-gradient-to-br ${tile.accent} opacity-15 blur-2xl`}
+            aria-hidden
+            className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-gradient-to-br ${tile.accent} opacity-15 blur-2xl`}
           />
         </span>
       )}

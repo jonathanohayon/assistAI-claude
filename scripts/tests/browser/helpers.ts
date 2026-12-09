@@ -149,7 +149,7 @@ export function locale(l: Locale) {
   if (!messagesCache.has(l)) messagesCache.set(l, JSON.parse(readFileSync(path.join(ROOT, "messages", `${l}.json`), "utf8")) as Messages);
   const m = messagesCache.get(l)!;
   const ns = (n: string) => m[n] as Record<string, string>;
-  return { code: l, dir: l === "he" ? "rtl" : "ltr", KB: ns("KnowledgeBrick"), WS: ns("WebsiteScan"), DC: ns("DashboardConfig") };
+  return { code: l, dir: l === "he" ? "rtl" : "ltr", KB: ns("KnowledgeBrick"), WS: ns("WebsiteScan"), DC: ns("DashboardConfig"), LG: ns("Login"), NAV: ns("DashboardNav"), CAMP: ns("DashboardCampaigns"), LT: ns("LiveTest") };
 }
 export type L = ReturnType<typeof locale>;
 
@@ -194,6 +194,9 @@ export const ACCOUNTS = {
   "silent-save-block": [3, 4, 5, 6],
   "scan-x": [7, 8, 9],
   "save-bar-390": [10, 11, 12],
+  "glow-controls": [13],
+  "scan-dialog-a11y": [14, 15],
+  "url-field-focus": [16, 17],
 } as const;
 export const accountEmail = (n: number) => `browser-${String(n).padStart(2, "0")}@example.com`;
 const password = () => (JSON.parse(readFileSync(env("BROWSER_ACCOUNTS_FILE"), "utf8")) as { password: string }).password;

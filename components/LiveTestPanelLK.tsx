@@ -224,7 +224,7 @@ export function LiveTestPanelLK({ dirty, asUserId, agentId }: Props) {
               {/* Halo cyan voice-tech */}
               <span
                 aria-hidden
-                className={`absolute inset-0 -z-10 rounded-full blur-2xl motion-safe:animate-pulse ${
+                className={`pointer-events-none absolute inset-0 -z-10 rounded-full blur-2xl motion-safe:animate-pulse ${
                   isLive
                     ? "bg-[#dc2626] opacity-40"
                     : "bg-[#22d3ee] opacity-45"
@@ -233,7 +233,7 @@ export function LiveTestPanelLK({ dirty, asUserId, agentId }: Props) {
               {/* Halo rose décalé */}
               <span
                 aria-hidden
-                className="absolute inset-0 -z-10 rounded-full bg-[#ec4899] opacity-25 blur-3xl motion-safe:animate-pulse"
+                className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-[#ec4899] opacity-25 blur-3xl motion-safe:animate-pulse"
                 style={{ animationDelay: "700ms" }}
               />
               {/* Inner glow hover */}

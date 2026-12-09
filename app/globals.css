@@ -221,6 +221,16 @@ body {
   border-radius: var(--radius-sm);
 }
 
+/* A field that draws its OWN focus frame (its focus ring / border, or its
+ * wrapper's :focus-within ring) opts out of the outline above: one frame,
+ * never two (the « Learn » URL field showed a ring + a squarer pink outline).
+ * The rule above is unlayered, so it beats every Tailwind utility (outline-none
+ * included); revert-layer hands outline + radius back to the utilities. */
+.own-focus-frame:focus-visible {
+  outline: revert-layer;
+  border-radius: revert-layer;
+}
+
 /* Reduce motion respect */
 @media (prefers-reduced-motion: reduce) {
   *,
