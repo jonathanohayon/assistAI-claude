@@ -127,6 +127,7 @@ host**, and the flows' duration (target ≤ 3 min).
 | `60-scan-dialog-a11y` | the scan dialog: named, focus in on open, 10 Tab + 10 Shift+Tab stay inside, Escape / the X close and focus returns to « Apprendre » (fr/he × 1280) |
 | `70-url-field-focus` | the URL fields (« Apprendre », the scan dialog's) show exactly ONE focus frame (fr/he × 390) |
 | `80-session-renewal` | active: 55 min after sign-in a page load re-issues the cookie (exp → now + 1 h); 85 min after (25 min past the original expiry) a key press's ping re-issues it again, still signed in. Idle: 59 min → signed in (control); 61 min, cookie still sent → sign-in page, nothing renewed |
+| `91-tile-open` | every tile of « Mon agent » opened 5× from 5 different open tiles (real clicks): the panel heading 0–24 px under the sticky header, the same from the first frame after the click, the same place every time; one 500 ms frame trace; a `?tile=` link; full motion settles there too. Presence controls first: the 09/12 two-writer open re-created in-page and a planted late jump are RED (fr/he × 390/1280) |
 
 No flow is deferred. A deferral (`deferred: "<reason>"` in
 `scripts/lib/browser-verdict.mjs` `FLOWS`) is printed as DEFERRED in every

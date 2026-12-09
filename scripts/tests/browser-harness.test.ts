@@ -26,15 +26,15 @@ const root = path.resolve(__dirname, "..", "..");
 async function main() {
   // ── 1. Discovery ──────────────────────────────────────────────────────
   const browser = discoverBrowserSuites();
-  assert.ok(browser.length >= 10, `expected the 2 controls + 8 flows, found ${browser.length}`);
+  assert.ok(browser.length >= 10, `expected the 2 controls + 9 flows, found ${browser.length}`);
   const unit = discoverUnitTests();
   for (const s of browser) assert.ok(!unit.includes(s.file), `npm test would run the browser suite ${s.file}`);
   const firstFlow = browser.findIndex((s) => !s.control);
   assert.deepEqual(browser.slice(0, firstFlow).map((s) => s.name), ["request-block", "helpers"]);
   assert.ok(browser.slice(firstFlow).every((s) => !s.control), "a presence control after a flow");
   assert.deepEqual(
-    browser.filter((s) => !s.control).map((s) => s.name).slice(0, 8),
-    ["no-accidental-save", "silent-save-block", "scan-x", "save-bar-390", "glow-controls", "scan-dialog-a11y", "url-field-focus", "session-renewal"],
+    browser.filter((s) => !s.control).map((s) => s.name).slice(0, 9),
+    ["no-accidental-save", "silent-save-block", "scan-x", "save-bar-390", "glow-controls", "scan-dialog-a11y", "url-field-focus", "session-renewal", "tile-open"],
     "the flows must run in the VP's order",
   );
   console.log(`ok: ${browser.length} browser suites, none in npm test; controls first, flows in the VP's order`);
@@ -59,7 +59,7 @@ async function main() {
   const deferredWithSuite = FLOWS.map((f) => (f.name === "session-renewal" ? { ...f, deferred: "planted deferral reason" } : f));
   assert.match(flowListProblems(browser, deferredWithSuite).join(), /session-renewal is deferred but has a suite/);
   assert.match(flowListProblems(browser, [...FLOWS, { name: "planted-flow", deferred: " " }]).join(), /planted-flow is deferred without a reason/);
-  console.log("ok: FLOWS: 8 flows with suites, none deferred; a planted suiteless / dropped / deferred-with-suite / reasonless flow → a problem");
+  console.log("ok: FLOWS: 9 flows with suites, none deferred; a planted suiteless / dropped / deferred-with-suite / reasonless flow → a problem");
   // No suite source can mark itself pending or exit early on success.
   for (const s of browser) {
     const src = readFileSync(path.join(root, s.file), "utf8");

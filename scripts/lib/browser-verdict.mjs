@@ -17,6 +17,7 @@ export const FLOWS = [
   { name: "scan-dialog-a11y" },
   { name: "url-field-focus" },
   { name: "session-renewal" },
+  { name: "tile-open" },
 ];
 
 /**

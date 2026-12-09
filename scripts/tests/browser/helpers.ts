@@ -209,6 +209,8 @@ export const ACCOUNTS = {
   "url-field-focus": [16, 17],
   "session-renewal": [18, 19],
   spare: [20],
+  // 21-24 are reserved by the open focus-style branch (fe/focus-style-step1).
+  "tile-open": [25, 26],
 } as const;
 
 /**
