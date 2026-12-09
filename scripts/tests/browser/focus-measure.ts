@@ -240,9 +240,14 @@ export type Walked = { target: FocusTarget; sign: Sign | null };
  * seen (max `max` presses). `onEach` measures each newly focused element
  * (null sign: a box too small or outside the viewport). `skip(key)` lets the
  * caller skip an element it has measured on an earlier page (the shared
- * header / sidebar): it is still Tabbed through.
+ * header / sidebar): it is still Tabbed through. `after` runs while the
+ * element still has the focus, right after its measurement.
  */
-export async function tabWalk(page: Page, scratch: Page, opts: { max?: number; skip?: (t: FocusTarget) => boolean } = {}): Promise<{ walked: Walked[]; presses: number }> {
+export async function tabWalk(
+  page: Page,
+  scratch: Page,
+  opts: { max?: number; skip?: (t: FocusTarget) => boolean; after?: (el: ElementHandle<Element>, w: Walked) => Promise<void> } = {},
+): Promise<{ walked: Walked[]; presses: number }> {
   const max = opts.max ?? 200;
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -268,7 +273,10 @@ export async function tabWalk(page: Page, scratch: Page, opts: { max?: number; s
     if (opts.skip?.(target)) continue;
     const fv = await el.evaluate((e) => e.matches(":focus-visible"));
     assert.ok(fv, `${target.label}: focused by Tab but not :focus-visible`);
-    walked.push({ target, sign: await measureFocused(page, scratch, el) });
+    const w: Walked = { target, sign: await measureFocused(page, scratch, el) };
+    walked.push(w);
+    // still focused here: a caller may measure it again (another style injected)
+    if (opts.after) await opts.after(el, w);
   }
   return { walked, presses };
 }
