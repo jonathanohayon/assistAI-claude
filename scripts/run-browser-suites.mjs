@@ -50,6 +50,7 @@ import { fileURLToPath } from "node:url";
 
 import { acquireBrowserLock, pidAlive, releaseBrowserLock } from "./lib/browser-lock.mjs";
 import { headlessShellStatus, missingBrowserSentence } from "./lib/browser-presence.mjs";
+import { secretLeaks } from "./lib/browser-secret-scan.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
 
@@ -57,6 +58,21 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
 const MIN_FREE_BYTES = 5 * 1024 ** 3;
 const t0 = Date.now();
+// Everything this run prints (its own lines and, piped through below, every
+// suite's stdout / stderr) is kept to be scanned for the AUTH_SECRET at the
+// end (scripts/lib/browser-secret-scan.mjs): a hit fails the run.
+const runOutput = [];
+for (const stream of [process.stdout, process.stderr]) {
+  const write = stream.write.bind(stream);
+  stream.write = (chunk, ...rest) => {
+    runOutput.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    return write(chunk, ...rest);
+  };
+}
+// The app's AUTH_SECRET: generated in standalone mode; read from
+// --auth-secret-file in --base-url mode (absent: "", and the session-renewal
+// suite fails naming the option). Never printed.
+let authSecret = "";
 const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
 // ── Arguments ────────────────────────────────────────────────────────────
@@ -187,12 +203,15 @@ const SUITE_TIMEOUT_MS = 10 * 60_000;
 /** Runs one suite file; a suite past SUITE_TIMEOUT_MS is stopped (its exact PID) and fails, naming itself. */
 function runSuite(s, tsx, options) {
   return new Promise((resolve) => {
-    const child = spawn(tsx, [s.file], options);
+    const child = spawn(tsx, [s.file], { ...options, stdio: ["ignore", "pipe", "pipe"] });
+    // Through this process's (captured) streams: shown live AND scanned.
+    child.stdout.on("data", (d) => process.stdout.write(d));
+    child.stderr.on("data", (d) => process.stderr.write(d));
     const timer = setTimeout(() => {
       console.error(`timed out after ${secs(SUITE_TIMEOUT_MS)} waiting for the suite ${s.name} to finish; stopping its PID ${child.pid}`);
       child.kill("SIGTERM");
     }, SUITE_TIMEOUT_MS);
-    child.once("exit", (code) => {
+    child.once("close", (code) => {
       clearTimeout(timer);
       resolve({ status: code ?? 1 });
     });
@@ -248,10 +267,6 @@ try {
   // ── 3. The app ─────────────────────────────────────────────────────────
   let base = opts.baseUrl.replace(/\/$/, "");
   let databaseUrl = opts.databaseUrl;
-  // The app's AUTH_SECRET: generated here in standalone mode; read from
-  // --auth-secret-file in --base-url mode (absent: "", and the session-renewal
-  // suite fails naming the option). Never printed.
-  let authSecret = "";
   if (opts.authSecretFile) {
     authSecret = readFileSync(opts.authSecretFile, "utf8").trim();
     if (!authSecret) throw new Error(`--auth-secret-file ${opts.authSecretFile} is empty`);
@@ -347,7 +362,6 @@ try {
     // must keep answering the suite's connection while the suite runs.
     const r = await runSuite(s, tsx, {
       cwd: ROOT,
-      stdio: "inherit",
       env: {
         PATH: process.env.PATH,
         HOME: process.env.HOME,
@@ -411,6 +425,27 @@ if (state.server && pidAlive(state.server.pid)) {
   state.server = null;
 }
 stopPostgres();
+
+// The AUTH_SECRET never appears in the run's output: this process's own
+// lines, every suite's stdout / stderr, and the run's logs (still on disk:
+// the exit handler removes them).
+if (authSecret) {
+  const where = [["the run's output", runOutput.join("")]];
+  for (const f of ["server.log", "build.log", "migrate.log", "seed.log", "pg.log"]) {
+    const file = path.join(RUN_DIR, f);
+    if (existsSync(file)) where.push([path.relative(ROOT, file), readFileSync(file, "utf8")]);
+  }
+  let leaked = 0;
+  for (const [name, text] of where) {
+    const forms = secretLeaks(text, authSecret);
+    if (forms.length) {
+      leaked++;
+      console.error(`SECRET LEAK: the run's AUTH_SECRET (${forms.join(", ")}) appears in ${name}`);
+    }
+  }
+  if (leaked) failed++;
+  else console.log(`secret scan: the AUTH_SECRET appears nowhere (${where.map(([n]) => n).join(", ")})`);
+}
 
 console.log("\nBrowser suites:");
 for (const v of verdicts) console.log(`  ${v}`);
