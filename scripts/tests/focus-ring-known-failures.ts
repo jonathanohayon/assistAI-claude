@@ -14,23 +14,9 @@ export type FocusArea = "toggles" | "fields" | "gradient-headers" | "other";
 export type KnownFocusFailure = { file: string; rule: FocusRule; area: FocusArea; count: number; reason?: string };
 
 export const KNOWN_FOCUS_FAILURES: KnownFocusFailure[] = [
-  // ── toggles: 16 ──
-  { file: "app/[locale]/dashboard-preview/wow/client.tsx", rule: "a", area: "toggles", count: 1 },
-  { file: "app/[locale]/dashboard-preview/wow/client.tsx", rule: "b", area: "toggles", count: 1 },
-  { file: "app/[locale]/dashboard/config/centres-section.tsx", rule: "a", area: "toggles", count: 1 },
-  { file: "app/[locale]/dashboard/config/centres-section.tsx", rule: "b", area: "toggles", count: 1 },
-  { file: "app/[locale]/dashboard/config/owner-digest-card.tsx", rule: "a", area: "toggles", count: 1 },
-  { file: "app/[locale]/dashboard/config/owner-digest-card.tsx", rule: "b", area: "toggles", count: 1 },
-  { file: "app/[locale]/dashboard/crm/crm-client.tsx", rule: "a", area: "toggles", count: 1 },
-  { file: "app/[locale]/dashboard/crm/crm-client.tsx", rule: "b", area: "toggles", count: 1 },
+  // ── toggles: 2 ──
   { file: "app/admin/plan-features-form.tsx", rule: "b", area: "toggles", count: 1 },
   { file: "app/admin/voice-style-opened-form.tsx", rule: "b", area: "toggles", count: 1 },
-  { file: "components/bricks/DeveloperModeSwitch.tsx", rule: "a", area: "toggles", count: 1 },
-  { file: "components/bricks/DeveloperModeSwitch.tsx", rule: "b", area: "toggles", count: 1 },
-  { file: "components/bricks/controls.tsx", rule: "a", area: "toggles", count: 1 },
-  { file: "components/bricks/controls.tsx", rule: "b", area: "toggles", count: 1 },
-  { file: "components/connectors/ConnectorsList.tsx", rule: "a", area: "toggles", count: 1 },
-  { file: "components/connectors/ConnectorsList.tsx", rule: "b", area: "toggles", count: 1 },
   // ── fields: 93 ──
   { file: "app/[locale]/dashboard-preview/wow/client.tsx", rule: "a", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard-preview/wow/client.tsx", rule: "b", area: "fields", count: 1 },

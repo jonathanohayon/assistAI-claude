@@ -248,7 +248,7 @@ function WeeklyHoursGrid({
                 aria-checked={day.open}
                 aria-label={`${labels.long} ${day.open ? t("businessHoursOpen") : t("businessHoursClosed")}`}
                 onClick={() => onPatch(d, { open: !day.open })}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f59e0b] focus-visible:ring-offset-2 ${
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-all duration-300 focus-visible:focus-ring ${
                   day.open
                     ? "bg-gradient-to-r from-[#10b981] to-[#059669] shadow-[0_0_12px_-2px_rgba(16,185,129,0.5)]"
                     : "bg-[#cbd5e1] hover:bg-[#94a3b8]"
