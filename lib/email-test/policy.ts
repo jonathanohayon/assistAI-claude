@@ -9,6 +9,8 @@
 //     with the shared DB limiter (lib/rate-limit-db.ts, bucket EMAIL_TEST_BUCKET);
 //   - responses carry neutral codes only (EMAIL_TEST_ERRORS).
 
+import { isEmailShaped } from "@/lib/email-shape";
+
 /** Shared limiter bucket (lib/rate-limit-db.ts). */
 export const EMAIL_TEST_BUCKET = "email_test";
 /** Max allowed attempts per account in a rolling hour (the 6th gets 429 scope "account"). */
@@ -40,7 +42,7 @@ export function normaliseEmail(raw: string): string {
 export function isWellFormedEmail(raw: unknown): raw is string {
   if (typeof raw !== "string") return false;
   const v = raw.trim();
-  return v.length > 0 && v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  return v.length > 0 && v.length <= 254 && isEmailShaped(v);
 }
 
 export interface TestRecipientAccount {

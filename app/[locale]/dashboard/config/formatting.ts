@@ -32,8 +32,6 @@ export const weekdayLabel = (t: Translator, d: WeekDay) => ({
 export const newId = (prefix: string) =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /** Un jour fermé est toujours valide ; un jour ouvert doit avoir open < close. */
 export const isHoursValid = (h: DayHours) => !h.open || h.openTime < h.closeTime;
 
