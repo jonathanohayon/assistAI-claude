@@ -123,7 +123,7 @@ console.log(`ok: a heading already within [header, header + ${TILE_REVEAL_BAND_P
   for (const ev of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]) assert.ok((INTENT_EVENTS as readonly string[]).includes(ev), `${ev} is listened to`);
   const at = { headingTop: 73, target: 73, scrollY: 1000, expectedScrollY: 1000, elapsedMs: 100 };
   assert.deepEqual(holdStep(at), { kind: "keep" }, "drift 0: NO write");
-  assert.deepEqual(holdStep({ ...at, headingTop: 73.4 }), { kind: "keep" }, "sub-half-pixel: NO write");
+  assert.deepEqual(holdStep({ ...at, headingTop: 73.9 }), { kind: "keep" }, "sub-pixel: NO write");
   assert.equal(holdStep({ ...at, headingTop: 74 }).kind, "correct", "a 1 px drift is corrected");
   assert.deepEqual(holdStep({ ...at, elapsedMs: TILE_REVEAL_HOLD_MS }), { kind: "stop" }, "the hard bound: stops at 2500 ms even in place");
   assert.deepEqual(holdStep({ ...at, headingTop: 400, elapsedMs: TILE_REVEAL_HOLD_MS }), { kind: "stop" }, "the hard bound: stops at 2500 ms even with a drift");

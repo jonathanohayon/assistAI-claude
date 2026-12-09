@@ -156,13 +156,14 @@ export type HoldStep = { kind: "stop" } | { kind: "keep" } | { kind: "correct"; 
  * One frame of the hold: stop once TILE_REVEAL_HOLD_MS have passed since the
  * reveal started, or when the page was scrolled by someone else (scrollY is
  * not what the reveal last left); keep (NO write) when the heading has not
- * drifted from its target (under half a pixel); else scroll by the drift.
+ * drifted from its target by a whole pixel (sub-pixel layout rounding is not
+ * a drift: correcting it ping-pongs the integer scroll); else scroll by it.
  */
 export function holdStep(m: { headingTop: number; target: number; scrollY: number; expectedScrollY: number; elapsedMs: number }): HoldStep {
   if (m.elapsedMs >= TILE_REVEAL_HOLD_MS) return { kind: "stop" };
   if (Math.abs(m.scrollY - m.expectedScrollY) > 0.5) return { kind: "stop" };
   const shift = m.headingTop - m.target;
-  if (Math.abs(shift) < 0.5) return { kind: "keep" };
+  if (Math.abs(shift) < 1) return { kind: "keep" };
   return { kind: "correct", scrollTo: Math.max(0, Math.round(m.scrollY + shift)) };
 }
 

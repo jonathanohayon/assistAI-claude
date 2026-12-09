@@ -130,12 +130,32 @@ const INSTRUMENT = `(() => {
   const INTENT = new Set(["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]);
   const ids = new WeakMap(); let n = 0;
   const id = (f) => { if (!ids.has(f)) ids.set(f, ++n); return ids.get(f); };
-  const live = (globalThis.__intentListeners = new Map());
+  // The REVEAL's listeners: one function registered (capture) for ALL six
+  // intent types (other code's click-outside handlers register one or two).
+  const byFn = new Map();
   const cap = (o) => o === true || (o && typeof o === "object" && o.capture === true);
   const add = window.addEventListener, rem = window.removeEventListener;
-  window.addEventListener = function (type, fn, o) { if (INTENT.has(type) && cap(o) && fn) live.set(type + "|" + id(fn), now()); return add.call(this, type, fn, o); };
-  window.removeEventListener = function (type, fn, o) { if (INTENT.has(type) && cap(o) && fn) live.delete(type + "|" + id(fn)); return rem.call(this, type, fn, o); };
-  globalThis.__listenersSince = (t) => [...live.values()].filter((at) => at >= t).length;
+  window.addEventListener = function (type, fn, o) {
+    if (INTENT.has(type) && cap(o) && fn) {
+      const k = id(fn);
+      const e = byFn.get(k) || { types: new Set(), at: now(), full: false };
+      e.types.add(type);
+      if (e.types.size === INTENT.size) e.full = true;
+      byFn.set(k, e);
+    }
+    return add.call(this, type, fn, o);
+  };
+  window.removeEventListener = function (type, fn, o) {
+    if (INTENT.has(type) && cap(o) && fn) {
+      const e = byFn.get(id(fn));
+      if (e) { e.types.delete(type); if (!e.types.size) byFn.delete(id(fn)); }
+    }
+    return rem.call(this, type, fn, o);
+  };
+  // The reveal listeners (types still attached) registered since t.
+  globalThis.__listenersSince = (t) => [...byFn.values()].filter((e) => e.full && e.at >= t).reduce((n, e) => n + e.types.size, 0);
+  globalThis.__wheelSeen = 0;
+  add.call(window, "wheel", () => { globalThis.__wheelSeen++; }, { capture: true, passive: true });
   const shifts = (globalThis.__shifts = []);
   const name = (el) => !el ? "?" : el.tagName ? el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.getAttribute && el.getAttribute("data-tile-panel") ? "[panel " + el.getAttribute("data-tile-panel") + "]" : "") + (el.className && typeof el.className === "string" ? "." + el.className.split(/\s+/).slice(0, 2).join(".") : "") : "#text";
   try {
@@ -511,7 +531,9 @@ void runSuite(async () => {
     };
     const order = ["voice", "persona", "business"] as const;
     for (const [k, [what, act]] of INTENTS.entries()) {
-      const id = order[k % 2 === 0 ? 0 : 1] === (await openTileId(page)) ? order[2] : order[k % 2];
+      const open = await openTileId(page);
+      // A key that scrolls DOWN needs room below: a long panel (business, else tools).
+      const id = KEY_MOVE[what]?.[0] === 1 ? (open === "business" ? "tools" : "business") : order[k % 2 === 0 ? 0 : 1] === open ? order[2] : order[k % 2];
       await step(page, `fr 390 · intent: ${what} (open ${id})`, async () => {
         const t0 = await pageNow(page);
         await clickOpen(page, id);
@@ -671,9 +693,12 @@ async function wheelAfterReveal(page: Page, w: Width, id: string): Promise<{ pro
   }, [x, y] as const);
   if (under.includes("INSIDE")) return { problem: `the pointer is over a field / an inner scroller: ${under}`, detail: "", dir, room: 0, under, y0: 0, y1: 0 };
   const y0 = await page.evaluate(() => Math.round(scrollY));
+  const seen = await page.evaluate(() => (globalThis as unknown as { __wheelSeen: number }).__wheelSeen);
   const tw = await pageNow(page);
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, 240 * dir);
+  // The wheel EVENT reached the page (mouse.wheel resolves before it does).
+  await until("the wheel event to reach the page", page.waitForFunction((n) => (globalThis as unknown as { __wheelSeen: number }).__wheelSeen > n, seen, { timeout: 5000 }));
   const listeners = await listenersSince(page, t0);
   let followed = true;
   try {
