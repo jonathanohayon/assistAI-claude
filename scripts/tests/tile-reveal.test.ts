@@ -6,7 +6,7 @@
 // Run with:  npx tsx scripts/tests/tile-reveal.test.ts
 import assert from "node:assert/strict";
 
-import { TILE_REVEAL_GAP_PX, planTileReveal, revealBehavior, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
+import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_SMOOTH_MS, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
 
 // A page in document coordinates: header 65 px (sticky), the panel room
 // wrapper at docTop, `wrapperH` tall, `below` px of page after it.
@@ -63,10 +63,37 @@ console.log(`ok: with the plan's room, a short panel's heading lands at ${73 + T
 assert.equal(planTileReveal({ ...measures(tall, 0), headerBottom: null }).targetTop, TILE_REVEAL_GAP_PX);
 console.log("ok: no sticky header → the heading lands at the gap");
 
-// 6. Reduced motion: instant (never animated); smooth otherwise.
-assert.equal(revealBehavior(true), "instant");
-assert.equal(revealBehavior(false), "smooth");
-console.log("ok: reduced motion → instant, otherwise smooth");
+// 6. Reduced motion: instant (0 ms); otherwise a smooth scroll of BOUNDED duration.
+assert.equal(revealDurationMs(true), 0);
+assert.equal(revealDurationMs(false), TILE_REVEAL_SMOOTH_MS);
+assert.ok(TILE_REVEAL_SMOOTH_MS <= 300, "the smooth reveal lasts at most 300 ms");
+assert.equal(revealScrollAt(100, 900, 0, 300), 100, "starts at from");
+assert.equal(revealScrollAt(100, 900, 300, 300), 900, "exactly at to when the duration ends");
+assert.equal(revealScrollAt(100, 900, 5000, 300), 900, "stays at to after");
+assert.equal(revealScrollAt(100, 900, -16, 300), 100, "a frame stamped before the start stays at from");
+assert.equal(revealScrollAt(100, 900, 10, 0), 900, "0 ms = instant");
+{
+  let prev = 100;
+  for (let ms = 0; ms <= 300; ms += 16) {
+    const y = revealScrollAt(100, 900, ms, 300);
+    assert.ok(y >= prev && y <= 900, `monotonic toward the target at ${ms} ms`);
+    prev = y;
+  }
+  assert.ok(revealScrollAt(900, 100, 150, 300) < 900 && revealScrollAt(900, 100, 150, 300) > 100, "upward too");
+}
+console.log(`ok: reduced motion → instant; otherwise ${TILE_REVEAL_SMOOTH_MS} ms ease-out, monotonic, exactly at the target when it ends`);
+
+// 6b. A heading already in the band [header, header + band]: NO scroll, no room.
+for (const top of [65, 65 + TILE_REVEAL_GAP_PX, 65 + TILE_REVEAL_BAND_PX]) {
+  const p = planTileReveal({ ...measures(tall, 0), wrapperTop: top - tall.headingOffset, scrollY: 1234 });
+  assert.equal(p.scroll, false, `heading at ${top}px (header 65) is in place`);
+  assert.equal(p.scrollTo, 1234, "scroll position unchanged");
+  assert.equal(p.wrapperMinHeight, 0, "no room change");
+}
+for (const top of [64, 65 + TILE_REVEAL_BAND_PX + 1, -400, 700]) {
+  assert.equal(planTileReveal({ ...measures(tall, 0), wrapperTop: top - tall.headingOffset, scrollY: 1234 }).scroll, true, `heading at ${top}px scrolls`);
+}
+console.log(`ok: a heading already within [header, header + ${TILE_REVEAL_BAND_PX}] px is not moved (scroll unchanged); just outside it is`);
 
 // 7. One reveal per explicit open; never for a refused save's tile, a closed panel, a served request.
 assert.equal(shouldReveal({ seq: 1, tile: "persona" }, "persona", 0), true);

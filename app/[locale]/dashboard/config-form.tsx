@@ -68,7 +68,7 @@ import {
 import { parseRecapEmailConfirmation, type RecapEmailConfirmation } from "./config/owner-email-confirm";
 import { PersonaPanel } from "./config/persona-panel";
 import { personaTileSummary } from "./config/persona-tile-summary";
-import { STICKY_HEADER_ATTR, TILE_HEADING_ATTR, planTileReveal, revealBehavior, shouldReveal } from "./config/tile-reveal";
+import { STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal } from "./config/tile-reveal";
 import { AdminBadge, Tile, type TileDef } from "./config/shared-ui";
 import type {
   ChannelNumber,
@@ -278,6 +278,7 @@ export function ConfigForm({
   const panelRoomRef = useRef<HTMLDivElement | null>(null);
   const [revealRequest, setRevealRequest] = useState<{ seq: number; tile: string } | null>(null);
   const lastRevealedSeq = useRef(0);
+  const revealAnim = useRef<(() => void) | null>(null);
   const openTile = useCallback((id: string) => {
     setActiveTile(id);
     setRevealRequest((r) => ({ seq: (r?.seq ?? 0) + 1, tile: id }));
@@ -298,11 +299,38 @@ export function ConfigForm({
       viewportHeight: window.innerHeight,
       headerBottom: header ? header.getBoundingClientRect().bottom : null,
     });
+    // Already in place: the page does not move at all.
+    if (!plan.scroll) return;
     // Room first (a short panel near the page end), then the one scroll.
     room.style.minHeight = `${plan.wrapperMinHeight}px`;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top: plan.scrollTo, behavior: revealBehavior(reduce) });
+    revealAnim.current?.();
+    revealAnim.current = null;
+    const duration = revealDurationMs(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (duration === 0) {
+      window.scrollTo({ top: plan.scrollTo, behavior: "instant" });
+      return;
+    }
+    // A bounded smooth scroll (the browser's own has no bounded duration);
+    // the user's own wheel / touch / key stops it.
+    const from = window.scrollY;
+    const t0 = performance.now();
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      for (const ev of ["wheel", "touchstart", "keydown"]) window.removeEventListener(ev, stop);
+      revealAnim.current = null;
+    };
+    const step = (now: number) => {
+      const elapsed = now - t0;
+      window.scrollTo({ top: revealScrollAt(from, plan.scrollTo, elapsed, duration), behavior: "instant" });
+      if (elapsed < duration) frame = requestAnimationFrame(step);
+      else stop();
+    };
+    for (const ev of ["wheel", "touchstart", "keydown"]) window.addEventListener(ev, stop, { passive: true });
+    revealAnim.current = stop;
+    frame = requestAnimationFrame(step);
   }, [revealRequest, activeTile]);
+  useEffect(() => () => revealAnim.current?.(), []);
 
   // Deep-link vers une tuile : la checklist de setup (dashboard) renvoie ici
   // avec ?tile=business|notifs|… → on ouvre la tuile correspondante et on
@@ -924,6 +952,7 @@ export function ConfigForm({
             <div ref={panelRoomRef} className="relative mt-5">
             <div
               key={activeTile}
+              {...{ [TILE_PANEL_ATTR]: activeTile }}
               className="anim-fade-up scroll-mt-24 overflow-hidden rounded-[2rem] border border-white/40 bg-white/70 shadow-[0_4px_24px_-8px_rgba(190,24,93,0.15)] backdrop-blur-xl"
             >
               <header {...{ [TILE_HEADING_ATTR]: "" }} className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-gradient-to-br from-white/60 to-white/30 px-6 py-4 sm:px-8">

@@ -2,28 +2,39 @@
  * Opening a settings tile brings its panel's HEADING just under the sticky
  * page header, at the same place on every open (config-form.tsx).
  *
- * Why this exists (09/12, the off-heading open): the panel was scrolled by
- * TWO writers in a race. A ?tile= open set the tile and, one animation frame
- * later, scrolled the tile GRID to the top; the panel's own effect scrolled
- * the PANEL to the top in the commit that mounted it. Which one ran last
- * depended on React's scheduling against that frame, so the same open landed
- * at one of two places ~700 px apart (the grid's height), both with the
- * panel's heading off-screen or at the bottom edge. Now there is ONE writer:
- * a layout effect, after the commit that mounts the panel, before paint, so
- * the scroll is computed against the committed layout and nothing else
- * scrolls for that open.
+ * Why (09/12, the off-heading open): a ?tile= open had TWO scroll writers.
+ * The deep-link effect set the tile and, one animation frame later, scrolled
+ * the tile GRID to the top; the panel's own effect scrolled the PANEL to the
+ * top in the commit that mounted it (only when off-screen). Their order
+ * depends on React's scheduling against that frame (read from the code; the
+ * browser suite 91-tile-open measures it). Now there is ONE writer: a layout
+ * effect, after the commit that mounts the panel and before paint, so the
+ * target is computed against the committed layout and nothing else scrolls
+ * for that open. A heading already in place is not moved at all; under normal
+ * motion the scroll is animated over at most TILE_REVEAL_SMOOTH_MS (the
+ * browser's own smooth scroll has no bounded duration), instant under
+ * prefers-reduced-motion: reduce.
  *
  * Pure: no DOM, no React. The page reads the measures and applies the plan.
  */
 
-/** The heading sits this far below the sticky header's bottom edge. */
+/** The heading lands this far below the sticky header's bottom edge. */
 export const TILE_REVEAL_GAP_PX = 8;
+
+/** A heading whose top is within [header bottom, header bottom + band] is in place: no scroll. */
+export const TILE_REVEAL_BAND_PX = 24;
+
+/** The smooth reveal's fixed duration (normal motion), in ms. */
+export const TILE_REVEAL_SMOOTH_MS = 300;
 
 /** The sticky page headers (dashboard + admin tenant view) carry this attribute. */
 export const STICKY_HEADER_ATTR = "data-sticky-header";
 
 /** The panel's heading bar carries this attribute (the reveal's anchor). */
 export const TILE_HEADING_ATTR = "data-tile-heading";
+
+/** The open panel carries its tile's id in this attribute. */
+export const TILE_PANEL_ATTR = "data-tile-panel";
 
 export type RevealMeasures = {
   /**
@@ -47,6 +58,8 @@ export type RevealMeasures = {
 };
 
 export type RevealPlan = {
+  /** false: the heading is already in place, the page does not move. */
+  scroll: boolean;
   /** Where the heading's top lands, in viewport px. */
   targetTop: number;
   /** The window scroll position that puts it there. */
@@ -54,30 +67,43 @@ export type RevealPlan = {
   /**
    * The wrapper's min-height, in px: enough room below the heading for the
    * page to scroll that far even when the panel is short (a short panel near
-   * the page bottom would otherwise stop lower, wherever the page ends).
+   * the page end would otherwise stop lower, wherever the page ends).
    */
   wrapperMinHeight: number;
 };
 
 /**
  * The scroll that puts the heading `TILE_REVEAL_GAP_PX` below the sticky
- * header, and the room the page needs below the heading for it.
+ * header, and the room the page needs below the heading for it; no scroll
+ * when the heading is already in the band.
  */
 export function planTileReveal(m: RevealMeasures): RevealPlan {
-  const targetTop = Math.max(0, m.headerBottom ?? 0) + TILE_REVEAL_GAP_PX;
+  const header = Math.max(0, m.headerBottom ?? 0);
+  const targetTop = header + TILE_REVEAL_GAP_PX;
   const headingTop = m.wrapperTop + m.headingOffset;
-  const scrollTo = Math.max(0, Math.round(m.scrollY + headingTop - targetTop));
+  const inPlace = headingTop >= header && headingTop <= header + TILE_REVEAL_BAND_PX;
+  const scrollTo = inPlace ? Math.round(m.scrollY) : Math.max(0, Math.round(m.scrollY + headingTop - targetTop));
   // The page can scroll until its end meets the viewport's bottom: the heading
   // reaches targetTop only if (heading → page end) >= viewport − targetTop.
   const needBelowHeading = m.viewportHeight - targetTop;
   const pageEndBelowWrapper = m.scrollHeight - (m.scrollY + m.wrapperBottom);
-  const wrapperMinHeight = Math.max(0, Math.ceil(needBelowHeading - pageEndBelowWrapper + m.headingOffset));
-  return { targetTop, scrollTo, wrapperMinHeight };
+  const wrapperMinHeight = inPlace ? 0 : Math.max(0, Math.ceil(needBelowHeading - pageEndBelowWrapper + m.headingOffset));
+  return { scroll: !inPlace, targetTop, scrollTo, wrapperMinHeight };
 }
 
-/** Instant under prefers-reduced-motion: reduce (never animated), smooth otherwise. */
-export function revealBehavior(reduceMotion: boolean): ScrollBehavior {
-  return reduceMotion ? "instant" : "smooth";
+/** 0 (instant) under prefers-reduced-motion: reduce, else the bounded smooth duration. */
+export function revealDurationMs(reduceMotion: boolean): number {
+  return reduceMotion ? 0 : TILE_REVEAL_SMOOTH_MS;
+}
+
+/**
+ * The smooth reveal's scroll position `elapsedMs` into it (ease-out cubic):
+ * `from` at 0, exactly `to` from `durationMs` on (so it ends in bounded time).
+ */
+export function revealScrollAt(from: number, to: number, elapsedMs: number, durationMs: number): number {
+  if (durationMs <= 0 || elapsedMs >= durationMs) return to;
+  const t = Math.max(0, elapsedMs) / durationMs;
+  return Math.round(from + (to - from) * (1 - (1 - t) ** 3));
 }
 
 /**
