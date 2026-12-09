@@ -146,6 +146,58 @@ async function coverWalk(page: Page, max = 150): Promise<{ checked: number; cove
   return { checked, covered, last };
 }
 
+type ScrollRead = { scrollY: number; scrollHeight: number; tileTop: number | null; dockShown: boolean; dockH: string; frames: number; focusLog?: string[] };
+
+/** Init script: every focusin of the document, with scrollY at the event and two frames later (the VP's candidate 2: a focus after the tile opens). */
+const FOCUS_LOG = `(() => {
+  globalThis.__fvFocusLog = [];
+  document.addEventListener("focusin", (e) => {
+    const el = e.target;
+    const name = el && el.tagName ? el.tagName.toLowerCase() + (el.getAttribute("role") ? "[role=" + el.getAttribute("role") + "]" : "") + (el.getAttribute("aria-label") ? " " + el.getAttribute("aria-label").slice(0, 30) : "") : "?";
+    const y0 = Math.round(scrollY);
+    requestAnimationFrame(() => requestAnimationFrame(() => globalThis.__fvFocusLog.push(name + " (scrollY " + y0 + " -> " + Math.round(scrollY) + ", at " + Math.round(performance.now()) + " ms)")));
+  }, true);
+})();`;
+
+/**
+ * The page's scroll state once SETTLED: read every animation frame until two
+ * consecutive reads are equal (scrollY, scrollHeight, the opened tile's top),
+ * or fail red after 10 s naming what did not settle (run 7: one read per load
+ * gave persona 1421 px without vs 728 px with the padding, cause unknown).
+ * Logged for both loads: scrollHeight, the tile's top, scrollY, the dock, --save-dock-h.
+ */
+async function settledScroll(page: Page, what: string): Promise<ScrollRead> {
+  const r = await page.evaluate(async () => {
+    const read = () => {
+      const tile = document.querySelector('[class*="scroll-mt-24"]');
+      return {
+        scrollY: Math.round(window.scrollY),
+        scrollHeight: document.documentElement.scrollHeight,
+        tileTop: tile ? Math.round(tile.getBoundingClientRect().top) : null,
+        dockShown: document.documentElement.hasAttribute("data-save-dock"),
+        dockH: getComputedStyle(document.documentElement).getPropertyValue("--save-dock-h").trim(),
+      };
+    };
+    const t0 = performance.now();
+    let prev = read();
+    let frames = 0;
+    while (performance.now() - t0 < 10_000) {
+      await new Promise((res) => requestAnimationFrame(res));
+      frames++;
+      const cur = read();
+      if (cur.scrollY === prev.scrollY && cur.scrollHeight === prev.scrollHeight && cur.tileTop === prev.tileTop) return { ok: true, ...cur, frames };
+      prev = cur;
+    }
+    return { ok: false, ...prev, frames };
+  });
+  const { ok: settled, ...rest } = r;
+  const focusLog = await page.evaluate(() => ((globalThis as unknown as { __fvFocusLog?: string[] }).__fvFocusLog ?? []).slice());
+  const read: ScrollRead = { ...rest, focusLog };
+  console.log(`scroll read: ${what}: ${JSON.stringify(read)}${settled ? "" : " (NOT SETTLED)"}`);
+  assert.ok(settled, `${what}: the scroll never settled in 10 s (two equal consecutive reads): ${JSON.stringify(read)}`);
+  return read;
+}
+
 /** --save-dock-h on <html> and the dock bar's height, in px. */
 const dockHeights = (page: Page) =>
   page.evaluate(() => ({
@@ -159,10 +211,11 @@ const dockHeights = (page: Page) =>
 async function dockCheck(l: Locale, account: number): Promise<void> {
   const L = locale(l);
   const { context, page } = await newSession(l, 390);
+  await context.addInitScript(FOCUS_LOG);
   await signIn(page, l, account);
   // the longest tile: its LAST focusable must also scroll clear (VP condition a)
   const heights: [string, number][] = [];
-  const tileOpenScroll = new Map<string, number>();
+  const tileOpenScroll = new Map<string, ScrollRead>();
   let walked = 0;
   for (const t of TILES) {
     await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${t}`);
@@ -170,7 +223,7 @@ async function dockCheck(l: Locale, account: number): Promise<void> {
     const h = await dockHeights(page);
     assert.ok(h.attr && h.barPx > 0 && Math.abs(h.varPx - h.barPx) <= 1, `${l} 390 ${t}: --save-dock-h (${h.varPx}px) follows the dock bar's height (${h.barPx}px), <html data-save-dock> set`);
     heights.push([t, h.scrollH]);
-    tileOpenScroll.set(t, await page.evaluate(() => Math.round(window.scrollY)));
+    tileOpenScroll.set(t, await settledScroll(page, `${l} 390 tile ${t} (with the scroll padding)`));
     const r = await coverWalk(page);
     // A tile may hold a single control (channels, run 6); one with NONE outside
     // a fixed layer is reported, not failed (nothing there can sit under the dock).
@@ -232,21 +285,57 @@ async function dockCheck(l: Locale, account: number): Promise<void> {
   await capture(page, `vp-390-${l}-business-tile-save-dock-long-message`);
   await context.close();
 
-  // Nothing else moves (VP condition c): the tile-open scroll with the scroll padding neutralised, vs above.
-  const off = await newSession(l, 390);
-  await off.context.addInitScript(`(() => { const s = document.createElement("style"); s.textContent = "html[data-save-dock]{scroll-padding-bottom:0 !important}"; document.documentElement.appendChild(s); })();`);
-  await signIn(off.page, l, account);
-  const diffs: string[] = [];
-  for (const t of TILES) {
-    await off.page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${t}`);
-    await pageReady(off.page, `${l} 390 tile ${t} (no scroll padding)`);
-    const y = await off.page.evaluate(() => Math.round(window.scrollY));
-    const on = tileOpenScroll.get(t) ?? 0;
-    diffs.push(`${t} ${y}→${on}`);
-    assert.ok(Math.abs(on - y) <= single.barPx + 1, `${l} 390 ${t}: the tile-open scroll moved by more than the dock's height (${y} without, ${on} with)`);
+  // Nothing else moves (VP condition c). Three loads of every tile, settled reads:
+  //   with     the fix as shipped (read above, in the first session);
+  //   without  ONLY scroll-padding-bottom neutralised (the form's bottom room
+  //            and --save-dock-h untouched: checked in-page below);
+  //   no-room  ONLY the form's bottom room back to the old 6rem (reported, no verdict).
+  // PASS = the opened tile LANDS at the same place in the viewport (its
+  // rect.top, settled) with vs without, within the dock's height: if the
+  // padding only adds height below, scrollY may differ while the tile lands
+  // at the same place. Every focus that happens after the open is logged
+  // (element, scrollY before / after), the VP's candidate (2).
+  const variants = {
+    without: `html[data-save-dock]{scroll-padding-bottom:0 !important}`,
+    "no-room": `form[novalidate].relative{padding-bottom:6rem !important}`,
+  } as const;
+  const reads = new Map<string, Map<string, ScrollRead>>();
+  for (const [name, css] of Object.entries(variants)) {
+    const v = await newSession(l, 390);
+    await v.context.addInitScript(FOCUS_LOG);
+    await v.context.addInitScript(`(() => { const s = document.createElement("style"); s.setAttribute("data-fv-variant", ""); s.textContent = ${JSON.stringify(css)}; document.documentElement.appendChild(s); })();`);
+    await signIn(v.page, l, account);
+    const m = new Map<string, ScrollRead>();
+    for (const t of TILES) {
+      await v.page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${t}`);
+      await pageReady(v.page, `${l} 390 tile ${t} (${name})`);
+      const read = await settledScroll(v.page, `${l} 390 tile ${t} (${name})`);
+      // candidate (1): the variant changes exactly what it names
+      const probe = await v.page.evaluate(() => {
+        const f = document.querySelector("form[novalidate]");
+        return { scrollPadding: getComputedStyle(document.documentElement).scrollPaddingBottom, formPb: f ? getComputedStyle(f).paddingBottom : null };
+      });
+      console.log(`variant check: ${l} 390 ${t} (${name}): html scroll-padding-bottom ${probe.scrollPadding}; form padding-bottom ${probe.formPb}; --save-dock-h ${read.dockH}`);
+      m.set(t, read);
+    }
+    reads.set(name, m);
+    await v.context.close();
   }
-  ok(`${l} 390: tile-open scroll, without → with the scroll padding (px): ${diffs.join(", ")}`);
-  await off.context.close();
+  const lines: string[] = [];
+  const landedElsewhere: string[] = [];
+  for (const t of TILES) {
+    const w = tileOpenScroll.get(t);
+    const wo = reads.get("without")?.get(t);
+    const nr = reads.get("no-room")?.get(t);
+    assert.ok(w && wo && nr, `${l} 390 ${t}: the three settled reads exist`);
+    const fmt = (r: ScrollRead) => `top ${r.tileTop} / scrollY ${r.scrollY} / scrollH ${r.scrollHeight}${r.focusLog?.length ? ` / focus after open: ${r.focusLog.join("; ")}` : ""}`;
+    lines.push(`${t}: with [${fmt(w)}] | without [${fmt(wo)}] | no-room [${fmt(nr)}]`);
+    if (w.tileTop === null || wo.tileTop === null || Math.abs(w.tileTop - wo.tileTop) > single.barPx + 1) landedElsewhere.push(`${t} (top ${wo.tileTop} without → ${w.tileTop} with)`);
+  }
+  console.log(`nothing-else-moves (${l} 390, settled reads):\n  ${lines.join("\n  ")}`);
+  // NOT relaxed: a tile that lands elsewhere is a REAL side effect of the fix.
+  assert.deepEqual(landedElsewhere, [], `${l} 390: the opened tile LANDS ELSEWHERE with the scroll padding (more than the dock's ${single.barPx}px): a real side effect of the fix`);
+  ok(`${l} 390: nothing else moves: every opened tile lands at the same place with / without the scroll padding (within ${single.barPx}px):\n  ${lines.join("\n  ")}`);
 }
 
 void runSuite(async () => {
