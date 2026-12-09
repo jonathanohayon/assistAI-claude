@@ -29,7 +29,11 @@
 //      real route, gated by #618's openerPlayable (ONE rule): a Grok + he calm
 //      account (falls back to OpenAI, same voice) asks for the styled render
 //      (the probe); the Grok fr calm account (Grok-served) gets NO opener
-//      (204) even with a styled row cached at its key, and nothing renders.
+//      (204) even with a styled row cached at its key, and nothing renders;
+//   I. THE TRAP (VP): a drifted account, switch on, ONLY its column-voice
+//      (marin) neutral row cached → 204, never the marin audio (probe: off, the
+//      same row IS served); after the cedar render → 200 cedar. The oracle
+//      (D) asserts on the ROW RETURNED (voice header + bytes), not the key asked.
 // The payload snapshots main (pinned) vs branch off / on run in scripts/reception-stored-voice-db.sh.
 // Plain `npm test` skips it. Run it with:  bash scripts/reception-stored-voice-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only; no provider key, no network.
@@ -218,7 +222,7 @@ async function main() {
     }
     const openerAt = async (phone: string) => {
       const res = await opener.GET(new NextRequest(`http://localhost/api/agent/greeting-audio?phone=${encodeURIComponent(phone)}`, { headers: H }));
-      return { status: res.status, voice: res.headers.get("x-voice") };
+      return { status: res.status, voice: res.headers.get("x-voice"), body: Buffer.from(await res.arrayBuffer()).toString() };
     };
     const seen: Record<string, string> = {};
     for (const stored of [false, true]) {
@@ -231,7 +235,9 @@ async function main() {
         if (o.status === 200) {
           // Played (#618's openerPlayable): an OpenAI-served call speaking the opener's voice.
           assert.equal(served.engine, "openai", `${label}: played only on an OpenAI-served call`);
-          assert.equal(o.voice, served.voice, `${label}: the opener's voice = the call's voice`);
+          // The ORACLE: on the ROW ACTUALLY RETURNED (its voice header AND its bytes, seeded "<account>:<voice>"), never the key asked.
+          assert.equal(o.voice, served.voice, `${label}: the returned row's voice = the call's voice`);
+          assert.equal(o.body, `${name}:${served.voice}`, `${label}: the returned row's audio is the call's voice's`);
           assert.equal(o.voice, s.session?.agent?.voice?.voiceId, `${label}: = the served agent voice`);
         } else {
           assert.equal(o.status, 204, `${label}: 200 or 204 only`);
@@ -403,6 +409,42 @@ async function main() {
     setSwitch({ stored: false });
   }
   console.log("ok: H. the styled opener only on an OpenAI-served call (Grok + he fallback → styled; Grok fr → neutral, no render)");
+  // ── I. THE TRAP: a drifted account, switch on, only the COLUMN-voice row cached ─
+  {
+    const drift = ACCOUNTS.drift;
+    const phone = PHONES.drift;
+    const get = async () => {
+      const res = await opener.GET(new NextRequest(`http://localhost/api/agent/greeting-audio?phone=${encodeURIComponent(phone)}`, { headers: H }));
+      return { status: res.status, voice: res.headers.get("x-voice"), body: Buffer.from(await res.arrayBuffer()).toString() };
+    };
+    const { config, user } = await configRow(drift);
+    const language = config.primaryLanguage ?? "fr";
+    const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
+    // Declared provoked state: the drifted account's cache = ONLY its marin (column) neutral row.
+    await db.execute(sql`DELETE FROM greeting_audio WHERE user_id = ${drift}`);
+    await putGreetingAudio({ userId: drift, textHash: openerHash(text), voice: "marin", language }, Buffer.from("marin-only"), 24000);
+    renderImpl = async () => ({ pcm: Buffer.from("cedar-rendered"), sampleRate: 24000 });
+    // Probe first: switch off, the call speaks marin → that row IS served.
+    setSwitch({ stored: false });
+    renders.length = 0;
+    assert.deepEqual(await get(), { status: 200, voice: "marin", body: "marin-only" }, "probe: off, the marin row is served");
+    // Switch on: the call speaks cedar → the marin row is NEVER served: 204 (the model greets) + a cedar render.
+    setSwitch({ stored: true });
+    const s = await sessionPayload(drift);
+    assert.deepEqual([s.realtimeProvider, s.voice], ["openai", "cedar"], "the call is OpenAI-served on cedar");
+    const first = await get();
+    assert.equal(first.status, 204, "on: never the marin audio");
+    assert.notEqual(first.body, "marin-only");
+    for (let i = 0; i < 60; i++) {
+      const rows = (await db.execute(sql`SELECT voice FROM greeting_audio WHERE user_id = ${drift} AND voice = 'cedar'`)) as unknown as unknown[];
+      if (rows.length) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.deepEqual(renders.map((r) => [r.voice, r.tone ?? null]), [["cedar", null]], "ONE neutral render, on the served voice");
+    assert.deepEqual(await get(), { status: 200, voice: "cedar", body: "cedar-rendered" }, "after the cedar render → 200 cedar");
+    setSwitch({ stored: false });
+  }
+  console.log("ok: I. drifted + switch on + only the column-voice row cached → 204 (never the marin audio); after the cedar render → 200 cedar");
   console.log("ALL RECEPTION-STORED-VOICE DB TESTS PASSED");
   process.exit(0);
 }

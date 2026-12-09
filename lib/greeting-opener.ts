@@ -27,6 +27,7 @@ import { getGreetingAudio, putGreetingAudio, type GreetingKey } from "@/lib/gree
 import type { RenderOptions, RenderResult } from "@/lib/greeting-render";
 import { openerDeps as openerEngineDeps } from "@/lib/opener-engine";
 import { openerHash } from "@/lib/opener";
+import { receptionistOpenerVoice, type ReceptionStoredRow } from "@/lib/voice/reception-stored-voice";
 
 /** The style an opener is spoken with; null = neutral (today's opener). */
 export type OpenerStyle = { tone: string; speed: number } | null;
@@ -66,10 +67,30 @@ export type OpenerRequest = {
 };
 
 /**
- * The cached audio to serve now (null = nothing: 204), and the background
- * render started on a miss (null = none). `pending` never rejects.
+ * THE entry of the route and the warm: the opener (voice, model, style) is
+ * DERIVED here from the account row (receptionistOpenerVoice: the switch +
+ * the same stored read as the call), never passed in. Every key it reads or
+ * writes, the neutral fallback included, is on that voice: the voice the call
+ * speaks. A cached row in another voice (a drifted account's column voice) is
+ * never looked up, so never served: miss → 204 (the model greets).
  */
-export async function resolveOpenerAudio(req: OpenerRequest): Promise<{ hit: CachedOpener | null; pending: Promise<void> | null }> {
+export async function resolveOpenerAudio(args: {
+  config: ReceptionStoredRow & { voice: string; model: string };
+  userId: string;
+  text: string;
+  language: string;
+  beforeRender?: () => Promise<boolean>;
+}): Promise<{ hit: CachedOpener | null; pending: Promise<void> | null }> {
+  const opener = receptionistOpenerVoice(args.config);
+  return openerAudioFor({ userId: args.userId, text: args.text, language: args.language, ...opener, ...(args.beforeRender ? { beforeRender: args.beforeRender } : {}) });
+}
+
+/**
+ * The cached audio to serve now (null = nothing: 204), and the background
+ * render started on a miss (null = none), for an opener already derived.
+ * `pending` never rejects.
+ */
+export async function openerAudioFor(req: OpenerRequest): Promise<{ hit: CachedOpener | null; pending: Promise<void> | null }> {
   const neutralKey: GreetingKey = { userId: req.userId, textHash: openerHash(req.text), voice: req.voice, language: req.language };
   const renderNeutral = () => openerDeps.render({ text: req.text, voice: req.voice, model: req.model }).then((r) => openerDeps.put(neutralKey, r.pcm, r.sampleRate));
   const mayRender = async () => (req.beforeRender ? req.beforeRender() : true);

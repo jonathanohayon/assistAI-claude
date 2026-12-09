@@ -6,7 +6,6 @@ import { effectiveGreeting } from "@/lib/ai-disclosure";
 import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { openerPlayable } from "@/lib/opener-engine";
 import { resolveTenantByPhone } from "@/lib/tenant";
-import { receptionistOpenerVoice } from "@/lib/voice/reception-stored-voice";
 
 export const dynamic = "force-dynamic";
 
@@ -41,10 +40,6 @@ export async function GET(req: NextRequest) {
   const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
   if (!text) return new NextResponse(null, { status: 204 });
 
-  // M5: the opener the call would hear (RECEPTION_STORED_VOICE=on: the stored
-  // voice, and a non-warm style's words + speed; off: the voice / model
-  // columns, today's neutral opener).
-  const opener = receptionistOpenerVoice(config);
   // The opener is OpenAI audio: played (and rendered) ONLY when this call is
   // OpenAI-served AND speaks the voice the opener is keyed and rendered on,
   // decided by the call path's own pipeline for this dialed number
@@ -52,13 +47,15 @@ export async function GET(req: NextRequest) {
   // styled opener). Gemini / Grok served, another voice, or the decision
   // failing → 204, no render: the worker speaks the model's greeting in the
   // served voice (one voice per call).
-  if (!(await openerPlayable({ config, accountIsAdmin: user.role === "admin", phone, openerVoice: opener.voice }))) {
+  if (!(await openerPlayable({ config, accountIsAdmin: user.role === "admin", phone }))) {
     return new NextResponse(null, { status: 204 });
   }
 
-  // Cache lookup + background render: lib/greeting-opener.ts (a neutral
-  // opener = today's key and render, verbatim).
-  const { hit, pending } = await resolveOpenerAudio({ userId: user.id, text, language, ...opener });
+  // Cache lookup + background render: lib/greeting-opener.ts. M5: the opener
+  // (RECEPTION_STORED_VOICE=on: the stored voice, a non-warm style's words +
+  // speed; off: today's neutral opener on the columns, verbatim) is derived
+  // there and in openerPlayable from the same stored read as the call.
+  const { hit, pending } = await resolveOpenerAudio({ config, userId: user.id, text, language });
   if (hit) {
     return new NextResponse(new Uint8Array(hit.audioPcm), {
       status: 200,

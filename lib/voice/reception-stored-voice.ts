@@ -125,6 +125,18 @@ export function receptionistServedVoice(row: ReceptionVoiceRow, defaultModel: st
 }
 
 /**
+ * The voice id the pre-rendered opener is keyed, rendered and played on: the
+ * voice the receptionist's call speaks before any engine move. Switch off (or
+ * nothing stored / unreadable / a throw) → the `voice` column, verbatim; on and
+ * a readable stored voice → its voiceId. THE one derivation, read by
+ * lib/opener-engine.ts openerPlayable and receptionistOpenerVoice below (the
+ * cache keys): no caller passes an opener voice.
+ */
+export function receptionistOpenerVoiceId<V extends string | null>(row: ReceptionStoredRow & { voice: V }, env: Record<string, string | undefined> = process.env): string | V {
+  return receptionStoredVoice(row, env)?.voiceId ?? row.voice;
+}
+
+/**
  * The (voice, model, style) the pre-rendered opener is spoken with:
  *   - switch off (or nothing stored / unreadable / a throw) → today's voice +
  *     model COLUMNS verbatim, style null (the neutral opener: today's cache key);
@@ -141,7 +153,7 @@ export function receptionistOpenerVoice(
   env: Record<string, string | undefined> = process.env,
 ): { voice: string; model: string; style: OpenerStyle } {
   const stored = receptionStoredVoice(row, env);
-  if (!stored) return { voice: row.voice, model: row.model, style: null };
+  if (!stored) return { voice: receptionistOpenerVoiceId(row, env), model: row.model, style: null };
   const model = stored.advanced.model ?? row.model;
   return { voice: stored.voiceId, model, style: openerStyleOf(stored, model, row) };
 }
