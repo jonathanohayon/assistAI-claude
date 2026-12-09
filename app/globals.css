@@ -214,21 +214,46 @@ body {
   color: var(--color-on-primary);
 }
 
-/* Focus ring — visible without being aggressive */
-*:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+/* The fallback focus sign, for an element that draws none of its own.
+ * In @layer base on purpose (VP decision 09/12, option B): every utility
+ * beats it, so an element with `outline-none` shows ITS OWN ring only (one
+ * frame, never two). An element with `outline-none` must therefore carry the
+ * one focus definition below (`focus-visible:focus-ring`): guarded by
+ * scripts/tests/focus-ring-guard.test.ts. */
+@layer base {
+  *:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
 }
 
-/* A field that draws its OWN focus frame (its focus ring / border, or its
- * wrapper's :focus-within ring) opts out of the outline above: one frame,
- * never two (the « Learn » URL field showed a ring + a squarer pink outline).
- * The rule above is unlayered, so it beats every Tailwind utility (outline-none
- * included); revert-layer hands outline + radius back to the utilities. */
-.own-focus-frame:focus-visible {
-  outline: revert-layer;
-  border-radius: revert-layer;
+/* THE focus style: ONE definition (VP decision 09/12, conditions 2 + 3).
+ * Two-tone by construction: a light offset band touching the element, then
+ * the ring outside it. The band keeps the sign visible on a coloured surface
+ * (measured on the indigo → violet headers: band 4.5–6.3:1 where the ring
+ * alone is ~1:1); the ring keeps it visible on white (teal 5.36:1).
+ * Use it with a focus variant: `focus-visible:focus-ring` (the element),
+ * `group-focus-visible:focus-ring` (a child drawing its parent's focus).
+ * `FOCUS` in components/bricks/controls.tsx is a thin alias of it.
+ * It writes Tailwind's ring variables, so a `shadow-*` on the element stays.
+ * The transparent outline is invisible, except in forced-colors mode, where
+ * the system paints it (box-shadows are dropped there). */
+:root {
+  --focus-ring-color: #0e7490;
+  --focus-ring-width: 2px;
+  --focus-band-color: #ffffff;
+  --focus-band-width: 2px;
+}
+
+@utility focus-ring {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  --tw-ring-offset-shadow: 0 0 0 var(--focus-band-width) var(--focus-band-color);
+  --tw-ring-shadow: 0 0 0 calc(var(--focus-band-width) + var(--focus-ring-width)) var(--focus-ring-color);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow),
+    var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
 }
 
 /* Reduce motion respect */

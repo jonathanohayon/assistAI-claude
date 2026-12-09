@@ -10,10 +10,16 @@ import { useId, type KeyboardEvent, type ReactNode } from "react";
 
 import { radioKeyTarget } from "./voice/voice-ui";
 
-// Brand: magenta → rose for "selected", cyan focus ring (never pink → cyan).
+// Brand: magenta → rose for "selected"; the focus ring is FOCUS (never pink → cyan).
 export const SELECTED =
   "border-transparent bg-gradient-to-br from-[#be185d] to-[#db2777] text-white shadow-md ring-2 ring-[#67e8f9] ring-offset-1";
-export const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0e7490] focus-visible:ring-offset-2";
+/**
+ * The ONE focus style (app/globals.css `@utility focus-ring`: a light offset
+ * band, then the teal ring; tokens --focus-ring-* / --focus-band-*). A thin
+ * alias kept so existing users read the same; new code may write
+ * `focus-visible:focus-ring` directly. Guarded by scripts/tests/focus-ring-guard.test.ts.
+ */
+export const FOCUS = "focus-visible:focus-ring";
 export const LABEL = "text-sm font-semibold text-[#18181b]";
 export const HINT = "mt-0.5 text-xs leading-relaxed text-[#475569]";
 
