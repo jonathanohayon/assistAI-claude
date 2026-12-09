@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
-import { buildOpenerText, openerHash } from "@/lib/opener";
+import { buildOpenerText } from "@/lib/opener";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
-import {
-  getGreetingAudio,
-  putGreetingAudio,
-} from "@/lib/greeting-audio-storage";
-import { openerDeps, openerPlayable } from "@/lib/opener-engine";
+import { resolveOpenerAudio } from "@/lib/greeting-opener";
+import { openerPlayable } from "@/lib/opener-engine";
 import { resolveTenantByPhone } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -44,22 +41,21 @@ export async function GET(req: NextRequest) {
   if (!text) return new NextResponse(null, { status: 204 });
 
   // The opener is OpenAI audio: played (and rendered) ONLY when this call is
-  // OpenAI-served, decided by the call path's own pipeline for this dialed
-  // number (lib/opener-engine.ts). Gemini / Grok served, or the decision
+  // OpenAI-served AND speaks the voice the opener is keyed and rendered on,
+  // decided by the call path's own pipeline for this dialed number
+  // (lib/opener-engine.ts openerPlayable: ONE rule for the neutral and the
+  // styled opener). Gemini / Grok served, another voice, or the decision
   // failing → 204, no render: the worker speaks the model's greeting in the
   // served voice (one voice per call).
   if (!(await openerPlayable({ config, accountIsAdmin: user.role === "admin", phone }))) {
     return new NextResponse(null, { status: 204 });
   }
 
-  const key = {
-    userId: user.id,
-    textHash: openerHash(text),
-    voice: config.voice,
-    language,
-  };
-
-  const hit = await getGreetingAudio(key);
+  // Cache lookup + background render: lib/greeting-opener.ts. M5: the opener
+  // (RECEPTION_STORED_VOICE=on: the stored voice, a non-warm style's words +
+  // speed; off: today's neutral opener on the columns, verbatim) is derived
+  // there and in openerPlayable from the same stored read as the call.
+  const { hit, pending } = await resolveOpenerAudio({ config, userId: user.id, text, language });
   if (hit) {
     return new NextResponse(new Uint8Array(hit.audioPcm), {
       status: 200,
@@ -77,10 +73,6 @@ export async function GET(req: NextRequest) {
   }
 
   // Miss → génère en arrière-plan, ne bloque jamais l'appel.
-  void openerDeps.render({ text, voice: config.voice, model: config.model })
-    .then((r) => putGreetingAudio(key, r.pcm, r.sampleRate))
-    .catch(() => {
-      /* best-effort : le worker fallback au modèle */
-    });
+  void pending;
   return new NextResponse(null, { status: 204 });
 }

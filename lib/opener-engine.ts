@@ -30,6 +30,7 @@ import { clientAgentEnabled, clientAgentMode } from "@/lib/tools/client-agent-sw
 import { voiceEngineOf } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
 import { callVoiceForChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
+import { receptionistOpenerVoiceId } from "@/lib/voice/reception-stored-voice";
 
 /** The account row the opener is decided from (a full agent_configs row). */
 export type OpenerAccountConfig = ChoiceAccountRow & { toolsConfig: unknown };
@@ -94,8 +95,12 @@ export async function openerServedEngine(args: Parameters<typeof openerServedVoi
  * AND its served voice is the one the opener is keyed and rendered on, the
  * agent_configs.voice column (GET /api/agent/greeting-audio, greeting-warm).
  * Any other case → false: the model greets in the call's own voice.
+ * M5: "the opener's voice" is DERIVED here, from the same stored read the call
+ * uses (lib/voice/reception-stored-voice.ts receptionistOpenerVoiceId):
+ * RECEPTION_STORED_VOICE off → the column, exactly as before; on → the stored
+ * voice id (the voice the call speaks). No caller passes it.
  */
 export async function openerPlayable(args: Parameters<typeof openerServedVoice>[0]): Promise<boolean> {
   const served = await openerServedVoice(args);
-  return !!served && voiceEngineOf(served) === "openai" && served.voiceId === args.config.voice;
+  return !!served && voiceEngineOf(served) === "openai" && served.voiceId === receptionistOpenerVoiceId(args.config);
 }

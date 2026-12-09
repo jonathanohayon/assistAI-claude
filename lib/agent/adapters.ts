@@ -9,7 +9,8 @@ import { currentCompanySheet } from "@/lib/knowledge/store";
 import { personaFromInbound, personaFromOutbound } from "@/lib/persona/adapters";
 import { effectiveSpokenLanguages } from "@/lib/persona/languages";
 import { effectiveOutboundDisclosure } from "@/lib/persona/outbound-disclosure";
-import { servedInboundVoice, servedOutboundVoice } from "@/lib/voice/serve";
+import { servedOutboundVoice } from "@/lib/voice/serve";
+import { receptionistServedVoice } from "@/lib/voice/reception-stored-voice";
 import { LEGACY_DEFAULT_OPENAI_MODEL, openaiServedVoice } from "@/lib/openai-latest-model";
 import type { AgentPersonality } from "@/lib/voice-tuning";
 
@@ -22,6 +23,8 @@ type Cfg = {
   realtimeProvider: string | null;
   voiceProfile: unknown;
   noiseReductionLevel: number | null;
+  /** The stored voice (read only with RECEPTION_STORED_VOICE=on). */
+  voiceConfig?: unknown;
   agentName: string | null;
   primaryLanguage: string | null;
   greetingInstructions: string | null;
@@ -48,7 +51,8 @@ export function agentFromReceptionist(cfg: Cfg): AgentDefinition {
     accountId: cfg.userId,
     recipe: "receptionist",
     internalName: "",
-    voice: openaiServedVoice(servedInboundVoice(cfg, cfg.model || LEGACY_DEFAULT_OPENAI_MODEL)),
+    // M5: the same served voice as the call (lib/voice/reception-stored-voice.ts; switch off = the columns, as before).
+    voice: openaiServedVoice(receptionistServedVoice(cfg, cfg.model || LEGACY_DEFAULT_OPENAI_MODEL)),
     persona: { ...persona, languages: effectiveSpokenLanguages(cfg.personaConfig) },
     knowledge: knowledgeFromInbound(cfg).agent,
     legacyAgentFacts: "",

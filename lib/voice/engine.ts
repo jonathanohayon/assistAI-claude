@@ -190,6 +190,21 @@ export function toEngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
   }
 }
 
+/**
+ * The served speed of a v1 voice on `provider`: the base speed × the style
+ * preset's factor, and on OpenAI the end-pace fold (V9a). THE computation
+ * v1EngineSettings serves (moved verbatim); also read by the M5 styled opener
+ * (lib/voice/reception-stored-voice.ts), so the opener's speed is the call's
+ * by construction, without a second engine-settings build.
+ * `applyStyle` false = the legacy column write (warm preset, no fold).
+ */
+export function servedV1Speed(v: Voice, provider: RealtimeProvider, applyStyle = true): number {
+  const preset = applyStyle ? VOICE_STYLE_PRESETS[v.style][provider] : VOICE_STYLE_PRESETS.warm[provider];
+  const folded = applyStyle && isEndPace(v.pace);
+  const baseSpeed = styledSpeed(v.advanced.speed ?? 1, preset.speedFactor);
+  return folded && provider === "openai" ? styledSpeed(baseSpeed, PACE_SPEED[v.pace]) : baseSpeed;
+}
+
 /** Today's computation (v1), verbatim. */
 function v1EngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
   const a = v.advanced;
@@ -208,12 +223,11 @@ function v1EngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
     ? [preset.instruction, a.speakingStyle.trim()].filter(Boolean).join(" ")
     : a.speakingStyle;
   const speakingStyle = paceWords ? [paceWords, styleLine.trim()].filter(Boolean).join(" ") : styleLine;
-  const baseSpeed = styledSpeed(a.speed ?? 1, preset.speedFactor);
   return {
     realtimeProvider: provider,
     model: a.model ?? ctx.defaultModel,
     voice: v.voiceId,
-    speed: folded && provider === "openai" ? styledSpeed(baseSpeed, PACE_SPEED[v.pace]) : baseSpeed,
+    speed: servedV1Speed(v, provider, ctx.applyStyle !== false),
     noiseReductionLevel: v.noiseReduction,
     voiceProfile: {
       ...DEFAULT_VOICE_PROFILE,

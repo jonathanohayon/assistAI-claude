@@ -32,6 +32,12 @@ type Finding = { file: string; line: number; why: string };
 /** Every pinned baseline under scripts/: the file, the full SHA, the PR, what it proves. */
 const ALLOW: Allow[] = [
   {
+    file: "scripts/reception-stored-voice-db.sh",
+    sha: "68e2250df307f5b635732b3c2445cefc1f953f21",
+    pr: "M5 (feat/reception-stored-voice)",
+    proves: "the main M5 merged onto (after #618): RECEPTION_STORED_VOICE off = byte-identical payloads + openers; on = only the expected leaves",
+  },
+  {
     file: "scripts/agent-routes-worker-bytes-record.sh",
     sha: "37188698c70b4c8dd00c88331c90980ba93342f7",
     pr: "W2 (fix/safe-errors-wire-w2)",

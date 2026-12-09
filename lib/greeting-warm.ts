@@ -8,12 +8,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
-import {
-  getGreetingAudio,
-  putGreetingAudio,
-} from "@/lib/greeting-audio-storage";
-import { openerDeps, openerPlayable } from "@/lib/opener-engine";
-import { buildOpenerText, openerHash } from "@/lib/opener";
+import { resolveOpenerAudio } from "@/lib/greeting-opener";
+import { buildOpenerText } from "@/lib/opener";
+import { openerPlayable } from "@/lib/opener-engine";
 
 export async function warmGreetingAudioForUser(userId: string): Promise<void> {
   try {
@@ -52,25 +49,22 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
     );
     if (!text) return;
 
-    const key = {
+    // M5: the same opener (voice, style: derived inside the resolver and the
+    // gate from the stored read the call uses) and cache as
+    // /api/agent/greeting-audio (switch off: the columns, today's key and render).
+    // Cached → nothing to do. A miss (a styled miss too, even with the neutral
+    // audio cached) → the gate, then the render. The opener is OpenAI audio,
+    // played only on OpenAI-served calls speaking its voice (lib/opener-engine.ts):
+    // an account whose receptionist calls run on Gemini / Grok never pays a
+    // render that would never be played. Same order as before: cache, gate, render.
+    const { pending } = await resolveOpenerAudio({
+      config: cfg.config,
       userId,
-      textHash: openerHash(text),
-      voice: cfg.voice,
-      language,
-    };
-    if (await getGreetingAudio(key)) return; // déjà en cache
-
-    // The opener is OpenAI audio, played only on OpenAI-served calls: an
-    // account whose receptionist calls run on Gemini / Grok (its primary
-    // language included) never pays a render that would never be played.
-    if (!(await openerPlayable({ config: cfg.config, accountIsAdmin: cfg.role === "admin", phone: null }))) return;
-
-    const r = await openerDeps.render({
       text,
-      voice: cfg.voice,
-      model: cfg.model,
+      language,
+      beforeRender: () => openerPlayable({ config: cfg.config, accountIsAdmin: cfg.role === "admin", phone: null }),
     });
-    await putGreetingAudio(key, r.pcm, r.sampleRate);
+    if (pending) await pending;
   } catch {
     /* best-effort */
   }
