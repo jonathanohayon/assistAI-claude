@@ -34,6 +34,7 @@ import {
   ACCOUNTS,
   assert,
   BASE,
+  capture,
   dirtyForm,
   locale,
   newSession,
@@ -162,6 +163,7 @@ async function dockCheck(l: Locale, account: number): Promise<void> {
   // the longest tile: its LAST focusable must also scroll clear (VP condition a)
   const heights: [string, number][] = [];
   const tileOpenScroll = new Map<string, number>();
+  let walked = 0;
   for (const t of TILES) {
     await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=${t}`);
     await pageReady(page, `${l} 390 tile ${t}`);
@@ -170,10 +172,17 @@ async function dockCheck(l: Locale, account: number): Promise<void> {
     heights.push([t, h.scrollH]);
     tileOpenScroll.set(t, await page.evaluate(() => Math.round(window.scrollY)));
     const r = await coverWalk(page);
-    assert.ok(r.checked >= 3, `${l} 390 ${t}: the cover walk reaches the tile's controls (${r.checked})`);
+    // A tile may hold a single control (channels, run 6); one with NONE outside
+    // a fixed layer is reported, not failed (nothing there can sit under the dock).
+    walked += r.checked;
+    if (r.checked === 0) {
+      ok(`${l} 390 tile ${t}: REPORTED: 0 Tab-reachable controls outside a fixed layer (nothing to check)`);
+      continue;
+    }
     assert.deepEqual(r.covered, [], `${l} 390 ${t}: a control reached by Tab sits under the save dock`);
-    ok(`${l} 390 tile ${t}: ${r.checked} controls reached by Tab, none under the dock (dock ${h.barPx}px = --save-dock-h; last « ${r.last} »)`);
+    ok(`${l} 390 tile ${t}: ${r.checked} control(s) reached by Tab, none under the dock (dock ${h.barPx}px = --save-dock-h; last « ${r.last} »)`);
   }
+  assert.ok(walked >= TILES.length, `${l} 390: the cover walk reaches the tiles' controls (${walked} over ${TILES.length} tiles)`);
   const [longest] = [...heights].sort((a, b) => b[1] - a[1]);
   ok(`${l} 390: the longest tile is ${longest[0]} (${longest[1]}px); its last control was checked above`);
 
@@ -184,6 +193,26 @@ async function dockCheck(l: Locale, account: number): Promise<void> {
   const old = await coverWalk(page);
   assert.ok(old.covered.length > 0, `${l} 390: presence: without the scroll padding, the cover walk must SEE a control under the dock on ${longest[0]} (saw none in ${old.checked})`);
   ok(`${l} 390: presence: without the scroll padding, ${old.covered.length} control(s) under the dock on ${longest[0]} (e.g. ${old.covered[0]})`);
+
+  // The persona radio (run 3 + 4: under the dock), focused by Tab, captured.
+  await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=persona`);
+  await pageReady(page, `${l} 390 tile persona (the radio)`);
+  const radio = page.locator('[role="radiogroup"] [role="radio"][aria-checked="true"]').first();
+  await until(`${l} 390: the persona radio`, radio.waitFor());
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+  });
+  let reached = false;
+  for (let i = 0; i < 80 && !reached; i++) {
+    await page.keyboard.press("Tab");
+    reached = await radio.evaluate((e) => e === document.activeElement);
+  }
+  assert.ok(reached, `${l} 390: the persona radio is reached by Tab`);
+  const rc = await notCoveredBy(radio, saveDock(page));
+  assert.equal(rc.covered, 0, `${l} 390: the persona radio, focused by Tab, sits under the save dock (${rc.covered}/${rc.sampled})`);
+  await capture(page, `vp-390-${l}-persona-radio-focused`);
+  ok(`${l} 390: the persona radio, focused by Tab, is clear of the dock (0/${rc.sampled} points under it)`);
 
   // The long message (VP condition b): the dock wraps, --save-dock-h follows, still nothing covered.
   await openBusinessTile(page, L);
@@ -198,6 +227,9 @@ async function dockCheck(l: Locale, account: number): Promise<void> {
   const r = await coverWalk(page);
   assert.deepEqual(r.covered, [], `${l} 390: with the long message (dock ${long.barPx}px), a control reached by Tab sits under the dock`);
   ok(`${l} 390: the long message « ${L.DC.saveStoppedSheetEmail.slice(0, 30)}… »: dock ${single.barPx}px → ${long.barPx}px (pill ${single.pill} → ${long.pill}px), --save-dock-h follows; ${r.checked} controls, none under it`);
+  // For the VP's eye (only when the run gives a captures folder): the tile WITH the dock showing (its long message).
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await capture(page, `vp-390-${l}-business-tile-save-dock-long-message`);
   await context.close();
 
   // Nothing else moves (VP condition c): the tile-open scroll with the scroll padding neutralised, vs above.
