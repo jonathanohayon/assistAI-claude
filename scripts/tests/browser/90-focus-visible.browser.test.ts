@@ -1,7 +1,8 @@
 // EVERY FOCUSABLE ELEMENT SHOWS A FOCUS SIGN OF >= 3:1 AGAINST ITS OWN
-// SURFACE (VP decision 09/12, option B: the base outline is in @layer base,
+// SURFACE (VP decision 09/12, option B: the base fallback is in @layer base,
 // so outline-none wins and each control's own ring is its focus sign; the one
-// definition is `focus-visible:focus-ring`, app/globals.css).
+// definition, app/globals.css: a teal OUTLINE ring + a white band drawn as
+// Tailwind's ring-offset shadow, for the fallback and `focus-visible:focus-ring`).
 //
 // On the main tenant pages (reception, my-agent + its 7 tiles, calls,
 // clients, billing, settings), fr + he × 1280: real Tab presses from the top
@@ -12,14 +13,21 @@
 // sidebar is measured once per locale. Failures not in
 // focus-visible-known-failures.ts → red; that list only shrinks.
 //
-// Presence controls first (the sensor must SEE a failure and a pass):
+// Presence controls first (the sensor must SEE a failure and a pass), probes
+// planted on a white card and on the scan dialog's REAL indigo → violet
+// gradient header (the scan answered by stubScan):
 //   - the colour parser (lab / oklch / … → sRGB);
-//   - on the scan dialog's indigo → violet gradient header (the REAL header;
-//     the scan answered by stubScan): a focusable with only the OLD pink
-//     outline (#db2777) → FAILS (the measured pink-on-violet ✗, ~1.2:1); the
-//     same with the one definition (`focus-visible:focus-ring`) → PASSES (its
-//     white band); one with outline-none and nothing else → no sign, FAILS;
-//   - on a white card: the old pink outline → PASSES (4.6:1).
+//   - the OLD pink outline (#db2777, no band) on violet → FAILS (the measured
+//     pink-on-violet ✗, ~1.2:1);
+//   - the fallback (a plain button) on white and on violet → PASSES, with a
+//     teal outline AND the white band in its computed style;
+//   - the fallback + `shadow-sm` (no outline-none) on white and on violet →
+//     PASSES: the band survives a Tailwind shadow class;
+//   - the fallback + a box-shadow written outside Tailwind (inline) → the band
+//     is LOST, by construction: on white it PASSES (teal ring alone), on violet
+//     it FAILS, named "teal only": the known degradation, never a pass;
+//   - `focus-visible:focus-ring` on an outline-none button on violet → PASSES;
+//   - outline-none and nothing else → no sign at all.
 import {
   ACCOUNTS,
   assert,
@@ -67,28 +75,30 @@ const baseline = new Map(
     .map((l) => [l.slice(0, l.lastIndexOf(" = ")), Number(l.slice(l.lastIndexOf(" = ") + 3))] as [string, number]),
 );
 
-/** Injects a probe button into `host`, styled by `cls` (+ inline geometry), returns it. */
-async function plantProbe(host: Locator, name: string, cls: string) {
+type Probe = { cls?: string; style?: Record<string, string> };
+
+/** Injects a probe button into `host`, styled by its classes / inline style (+ geometry), returns it. */
+async function plantProbe(host: Locator, name: string, probe: Probe) {
   const h = await host.evaluateHandle(
-    (el, { name, cls }) => {
+    (el, { name, cls, style }) => {
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = `probe ${name}`;
       b.setAttribute("data-fv-probe", name);
       if (cls) b.className = cls;
-      Object.assign(b.style, { margin: "14px", padding: "6px 12px", background: "transparent", color: "inherit", border: "0", font: "inherit", position: "relative", zIndex: "5" });
+      Object.assign(b.style, { margin: "14px", padding: "6px 12px", background: "transparent", color: "inherit", border: "0", font: "inherit", position: "relative", zIndex: "5" }, style);
       el.appendChild(b);
       return b;
     },
-    { name, cls },
+    { name, cls: probe.cls ?? "", style: probe.style ?? {} },
   );
   const el = h.asElement();
   if (!el) throw new Error(`probe ${name}: not planted`);
   return el;
 }
 
-async function probeSign(page: Page, scratch: Page, host: Locator, name: string, cls: string): Promise<Sign> {
-  const el = await plantProbe(host, name, cls);
+async function probeSign(page: Page, scratch: Page, host: Locator, name: string, probe: Probe): Promise<Sign> {
+  const el = await plantProbe(host, name, probe);
   await el.scrollIntoViewIfNeeded();
   await keyboardFocus(page, el);
   const s = await measureFocused(page, scratch, el);
@@ -97,33 +107,78 @@ async function probeSign(page: Page, scratch: Page, host: Locator, name: string,
   return s;
 }
 
+// The computed signature of the one definition: a 2px teal outline, and the
+// white 2px band among the box-shadows (sRGB-normalised by the colour parser).
+const TEAL_OUTLINE = /outline 2px rgba\(14, 116, 144, 1\)/;
+const WHITE_BAND = /rgba\(255, 255, 255, 1\) 0px 0px 0px 2px/;
+const INLINE_SHADOW: Probe = { style: { boxShadow: "0 1px 2px rgba(0, 0, 0, 0.2)" } };
+
 async function presence(page: Page, scratch: Page, l: Locale, account: number): Promise<void> {
   const L = locale(l);
   ok(await srgbPresence(page));
   const stub = await stubScan(page);
   await openBusinessTile(page, L);
+  const pass = (what: string, s: Sign) => {
+    assert.ok(s.pass, `${l}: presence: ${what} must PASS (${fmtSign(s)})`);
+    ok(`${l}: presence: ${what} passes: ${fmtSign(s)}`);
+  };
+  const fail = (what: string, s: Sign) => {
+    assert.ok(!s.pass && s.changed > 0, `${l}: presence: ${what} must be SEEN (changed pixels) and FAIL (${fmtSign(s)})`);
+    ok(`${l}: presence: ${what} fails: ${fmtSign(s)}`);
+  };
+  const definition = (what: string, s: Sign, band: boolean) => {
+    assert.match(s.indicator, TEAL_OUTLINE, `${l}: presence: ${what}: the teal outline ring is in the computed style (${s.indicator})`);
+    if (band) assert.match(s.indicator, WHITE_BAND, `${l}: presence: ${what}: the white band is in the computed box-shadow (${s.indicator})`);
+    else assert.doesNotMatch(s.indicator, WHITE_BAND, `${l}: presence: ${what}: the band is gone (${s.indicator})`);
+  };
+
   // White card: the « Apprendre » card.
   const card = page.locator("div.rounded-2xl").filter({ has: page.locator('input[autocomplete="url"]') }).first();
-  const white = await probeSign(page, scratch, card, "old-on-white", "");
-  assert.ok(white.pass, `${l}: presence: the old pink outline on a white card must PASS (${fmtSign(white)})`);
-  ok(`${l}: presence: the old pink outline on a white card passes: ${fmtSign(white)}`);
+  let s = await probeSign(page, scratch, card, "fallback-white", {});
+  definition("the fallback on white", s, true);
+  pass("the fallback (teal ring + band) on a white card", s);
+  s = await probeSign(page, scratch, card, "fallback-shadow-sm-white", { cls: "shadow-sm" });
+  definition("the fallback + shadow-sm on white", s, true);
+  pass("the fallback + shadow-sm on a white card", s);
+  s = await probeSign(page, scratch, card, "fallback-inline-shadow-white", INLINE_SHADOW);
+  definition("the fallback + an inline box-shadow on white", s, false);
+  pass("the fallback + an inline box-shadow (band lost, teal ring only) on a white card", s);
+
   // The gradient header of the scan dialog.
   await openScanDialog(page, L, stub);
   const header = scanDialog(page).locator("div.bg-gradient-to-br").first();
   await settle(header, "the scan dialog's gradient header");
-  const old = await probeSign(page, scratch, header, "old-on-violet", "");
-  assert.ok(!old.pass, `${l}: presence: the old pink outline on the violet header must FAIL (${fmtSign(old)})`);
-  assert.ok(old.changed > 0, `${l}: presence: the old outline on violet is SEEN (changed pixels), only too weak (${fmtSign(old)})`);
-  ok(`${l}: presence: the old pink outline on the violet header fails: ${fmtSign(old)}`);
-  const def = await probeSign(page, scratch, header, "definition-on-violet", "focus-visible:focus-ring");
-  assert.ok(def.pass, `${l}: presence: the one definition (ring + white band) on the violet header must PASS (${fmtSign(def)})`);
-  ok(`${l}: presence: focus-visible:focus-ring on the violet header passes: ${fmtSign(def)}`);
-  const none = await probeSign(page, scratch, header, "none", "outline-none");
-  assert.ok(!none.pass && none.strong === 0, `${l}: presence: outline-none and nothing else shows no sign (${fmtSign(none)})`);
+  fail(
+    "the OLD pink outline (no band) on the violet header",
+    await probeSign(page, scratch, header, "old-pink-violet", { style: { outline: "2px solid #db2777", outlineOffset: "2px", boxShadow: "none" } }),
+  );
+  s = await probeSign(page, scratch, header, "fallback-violet", {});
+  definition("the fallback on violet", s, true);
+  pass("the fallback (its white band) on the violet header", s);
+  s = await probeSign(page, scratch, header, "fallback-shadow-sm-violet", { cls: "shadow-sm" });
+  definition("the fallback + shadow-sm on violet", s, true);
+  pass("the fallback + shadow-sm on the violet header (the band survives a Tailwind shadow class)", s);
+  s = await probeSign(page, scratch, header, "fallback-inline-shadow-violet", INLINE_SHADOW);
+  definition("the fallback + an inline box-shadow on violet", s, false);
+  fail('KNOWN DEGRADATION "teal only": the fallback + a non-Tailwind box-shadow on the violet header (band lost)', s);
+  s = await probeSign(page, scratch, header, "definition-violet", { cls: "outline-none focus-visible:focus-ring" });
+  definition("outline-none + focus-visible:focus-ring on violet", s, true);
+  pass("outline-none + focus-visible:focus-ring on the violet header", s);
+  const none = await probeSign(page, scratch, header, "none", { cls: "outline-none" });
+  assert.ok(!none.pass && none.strong === 0, `${l}: presence: outline-none alone shows no sign (${fmtSign(none)})`);
   ok(`${l}: presence: outline-none alone → no sign: ${fmtSign(none)}`);
   await scanClose(page, L).click();
   await until("the scan dialog to close", scanDialog(page).waitFor({ state: "hidden" }));
   assertNoServerScans([account]);
+}
+
+/** The page's main content: <main> when it has one, else <body> (a page without <main> is still measured). */
+async function pageReady(page: Page, what: string): Promise<void> {
+  await until(`${what}: the document body`, page.locator("body").waitFor());
+  // Polling pages may never go quiet: measured anyway, and said.
+  await networkQuiet(page, `${what} loaded`, 500, 20_000).catch(() => console.log(`note: ${what}: the network was not quiet after 20 s; measured anyway`));
+  const content = (await page.locator("main").count()) ? page.locator("main").first() : page.locator("body");
+  await settle(content, `${what}: its main content`);
 }
 
 void runSuite(async () => {
@@ -145,11 +200,7 @@ void runSuite(async () => {
     let presses = 0;
     for (const p of PAGES) {
       await page.goto(`${BASE()}/${l}/dashboard/${p}`);
-      const main = page.locator("main").first();
-      await until(`${l} ${p}: its main content`, main.waitFor());
-      // Polling pages may never go quiet: measured anyway, and said.
-      await networkQuiet(page, `${l} ${p} loaded`, 500, 20_000).catch(() => console.log(`note: ${l} ${p}: the network was not quiet after 20 s; measured anyway`));
-      await settle(main, `${l} ${p}: its main content`);
+      await pageReady(page, `${l} ${p}`);
       const r = await tabWalk(page, scratch, { skip: (t) => seen.has(t.label) });
       presses += r.presses;
       for (const w of r.walked) {

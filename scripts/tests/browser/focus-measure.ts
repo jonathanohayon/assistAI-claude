@@ -150,7 +150,7 @@ async function indicatorOf(el: ElementHandle<Element>): Promise<string> {
     if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) parts.push(`outline ${s.outlineWidth} ${n(s.outlineColor)}`);
     if (s.boxShadow && s.boxShadow !== "none") parts.push(`shadow ${s.boxShadow.replace(/(?:rgba?|lab|oklab|oklch|color)\([^)]*\)/g, (m) => n(m))}`);
     parts.push(`border ${n(s.borderTopColor)}`);
-    return parts.join("; ").slice(0, 300);
+    return parts.join("; ").slice(0, 700);
   });
 }
 
