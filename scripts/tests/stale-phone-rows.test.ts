@@ -15,7 +15,9 @@
 //   4. the alert names the numbers and the owning account id only;
 //   5. the dry provider and an unreadable rows query → skipped, never a count;
 //   6. the admin counts view's value: the last run's count, or « not checked »
-//      when the last run skipped (never a stale zero);
+//      when the last run skipped (never a stale zero); the FOUR states end to
+//      end to the FR line (no run / skipped → the sentence, no digit; a real
+//      run's 0 → « Numéros : 0 … »; 3 → « Numéros : 3 … »);
 //   7. the BLIND SPOT: 3 consecutive skipped runs → ONE admin warning, a
 //      daily reminder while it lasts, ONE recovery when a run completes.
 // Mock data only (+1555…, +97225550…, ACmock). A +1555 number WITHOUT a SID is
@@ -340,6 +342,21 @@ async function main() {
     assert.equal(await staleNumbersForAdmin(mem(checked)), 2, "admin value: the count");
     assert.equal(await staleNumbersForAdmin(mem(skipped)), null, "admin value: skipped → null");
     assert.equal(await staleNumbersForAdmin(mem(null)), null, "admin value: no run yet → null");
+    // The FOUR states end to end (state → admin value → the FR line): « 0 » only after a REAL checked run.
+    const { formatStaleNumbersLine } = await import("../../lib/admin/voice-counts-policy");
+    const { readFileSync } = await import("node:fs");
+    const fr = (JSON.parse(readFileSync(new URL("../../messages/fr.json", import.meta.url), "utf8")) as { AdminVoiceCounts: { numbers: string; numbersNotChecked: string } }).AdminVoiceCounts;
+    const checkedZero = nextCheckedState(checked, [], "cleared", true, T0 + HOUR);
+    const checkedThree = nextCheckedState(null, ["+15550000051", "+15550000052", "+15550000053"].map((e164) => ({ e164, accountId: ACC_A })), "changed", true, T0);
+    const lineOf = async (st: State | null) => formatStaleNumbersLine(fr, await staleNumbersForAdmin(mem(st)));
+    const SENTENCE = "Numéros : vérification non faite au dernier passage";
+    const noRun = await lineOf(null);
+    assert.equal(noRun, SENTENCE, "four states: no run yet → the skipped sentence");
+    assert.ok(!/\d/.test(noRun), "four states: no run yet → no digit (never « 0 enregistrés »)");
+    assert.equal(await lineOf(skipped), SENTENCE, "four states: the last run skipped → the sentence");
+    assert.equal(await staleNumbersForAdmin(mem(checkedZero)), 0, "four states: a real run's 0 is 0, not null");
+    assert.equal(await lineOf(checkedZero), "Numéros : 0 enregistrés chez nous que l'opérateur ne liste plus", "four states: a real run with 0 → the line with 0");
+    assert.equal(await lineOf(checkedThree), "Numéros : 3 enregistrés chez nous que l'opérateur ne liste plus", "four states: a real run with 3 → the line with 3");
     console.log("ok: the admin view value (count of the last run; « not checked » when it skipped; never a stale zero)");
   }
 
