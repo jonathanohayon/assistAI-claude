@@ -14,6 +14,7 @@ import {
 } from "@/lib/greeting-audio-storage";
 import { renderOpenerAudio } from "@/lib/greeting-render";
 import { buildOpenerText, openerHash } from "@/lib/opener";
+import { receptionistOpenerVoice } from "@/lib/voice/reception-stored-voice";
 
 export async function warmGreetingAudioForUser(userId: string): Promise<void> {
   try {
@@ -23,6 +24,8 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
         voice: agentConfigs.voice,
         language: agentConfigs.primaryLanguage,
         model: agentConfigs.model,
+        voiceConfig: agentConfigs.voiceConfig,
+        configId: agentConfigs.id,
         agentName: agentConfigs.agentName,
         aiDisclosureEnabled: agentConfigs.aiDisclosureEnabled,
         aiDisclosureText: agentConfigs.aiDisclosureText,
@@ -50,18 +53,20 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
     );
     if (!text) return;
 
+    // M5: the same opener voice as /api/agent/greeting-audio (switch off: the columns, as before).
+    const opener = receptionistOpenerVoice({ voice: cfg.voice, model: cfg.model, voiceConfig: cfg.voiceConfig, id: cfg.configId, userId });
     const key = {
       userId,
       textHash: openerHash(text),
-      voice: cfg.voice,
+      voice: opener.voice,
       language,
     };
     if (await getGreetingAudio(key)) return; // déjà en cache
 
     const r = await renderOpenerAudio({
       text,
-      voice: cfg.voice,
-      model: cfg.model,
+      voice: opener.voice,
+      model: opener.model,
     });
     await putGreetingAudio(key, r.pcm, r.sampleRate);
   } catch {

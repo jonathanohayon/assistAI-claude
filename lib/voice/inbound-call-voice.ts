@@ -41,12 +41,16 @@ import { connectorVoiceOnFallback, receptionistVoiceOnFallback, type LanguageFal
 import { effectiveCallLanguage } from "@/lib/voice/engine";
 import { voiceOnEngine } from "@/lib/voice/override-voice";
 import type { VoiceV2 } from "@/lib/voice/read";
-import { servedInboundVoice } from "@/lib/voice/serve";
+import { receptionistServedVoice } from "@/lib/voice/reception-stored-voice";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { LEGACY_DEFAULT_OPENAI_MODEL, servedOpenaiModel } from "@/lib/openai-latest-model";
 
-/** The account's columns an inbound call's voice is built from. */
-export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string | null; userId?: string };
+/**
+ * The account's columns an inbound call's voice is built from, and its stored
+ * voice (agent_configs.voice_config, read only with RECEPTION_STORED_VOICE=on:
+ * lib/voice/reception-stored-voice.ts).
+ */
+export type InboundCallConfig = InboundVoiceColumns & { primaryLanguage: string | null; userId?: string; voiceConfig?: unknown };
 
 /**
  * Today's model value of the account (the column, else the column default):
@@ -80,11 +84,17 @@ export function inboundCallLanguage(config: Pick<InboundCallConfig, "primaryLang
   return call.fromAgent ? call.language : config.primaryLanguage || "fr";
 }
 
-/** Step 1: today's voice. `connectorVoice` = the routed connector's STORED voice (null = none / not a connector). */
+/**
+ * Step 1: today's voice. `connectorVoice` = the routed connector's STORED voice
+ * (null = none / not a connector). The account's voice: its legacy columns,
+ * or (M5, RECEPTION_STORED_VOICE=on only) its stored voice, fail-open to the
+ * columns (lib/voice/reception-stored-voice.ts). Never passed to the engine
+ * precedence: the receptionist's engine decision is unchanged.
+ */
 export function inboundTodayVoice(config: InboundCallConfig, connectorVoice: Voice | null): Voice {
   return connectorVoice
     ? servedConnectorVoice(connectorVoice, inboundTodayModel(config), effectiveRealtimeProvider(config.realtimeProvider))
-    : servedInboundVoice(config, inboundTodayModel(config));
+    : receptionistServedVoice(config, inboundTodayModel(config));
 }
 
 /** Step 2: the engine override, when it applies (otherwise today's voice untouched). */

@@ -9,6 +9,7 @@ import {
 } from "@/lib/greeting-audio-storage";
 import { renderOpenerAudio } from "@/lib/greeting-render";
 import { resolveTenantByPhone } from "@/lib/tenant";
+import { receptionistOpenerVoice } from "@/lib/voice/reception-stored-voice";
 
 export const dynamic = "force-dynamic";
 
@@ -43,10 +44,14 @@ export async function GET(req: NextRequest) {
   const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
   if (!text) return new NextResponse(null, { status: 204 });
 
+  // M5: the voice the call serves (RECEPTION_STORED_VOICE=on: the stored
+  // voice; off: the voice / model columns, as before), so the opener and the
+  // call never speak with two voices.
+  const opener = receptionistOpenerVoice(config);
   const key = {
     userId: user.id,
     textHash: openerHash(text),
-    voice: config.voice,
+    voice: opener.voice,
     language,
   };
 
@@ -68,7 +73,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Miss → génère en arrière-plan, ne bloque jamais l'appel.
-  void renderOpenerAudio({ text, voice: config.voice, model: config.model })
+  void renderOpenerAudio({ text, voice: opener.voice, model: opener.model })
     .then((r) => putGreetingAudio(key, r.pcm, r.sampleRate))
     .catch(() => {
       /* best-effort : le worker fallback au modèle */
