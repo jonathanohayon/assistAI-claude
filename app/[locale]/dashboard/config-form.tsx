@@ -21,7 +21,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { LiveTestPanelLK } from "@/components/LiveTestPanelLK";
 import { WHATSAPP_VOICE_AVAILABLE } from "@/lib/channels/contract";
@@ -68,6 +68,7 @@ import {
 import { parseRecapEmailConfirmation, type RecapEmailConfirmation } from "./config/owner-email-confirm";
 import { PersonaPanel } from "./config/persona-panel";
 import { personaTileSummary } from "./config/persona-tile-summary";
+import { STICKY_HEADER_ATTR, TILE_HEADING_ATTR, planTileReveal, revealBehavior, shouldReveal } from "./config/tile-reveal";
 import { AdminBadge, Tile, type TileDef } from "./config/shared-ui";
 import type {
   ChannelNumber,
@@ -267,18 +268,41 @@ export function ConfigForm({
     frame = requestAnimationFrame(attempt);
     return () => cancelAnimationFrame(frame);
   }, [focusInvalidTick]);
-  // On phones the tile grid fills the screen, so the panel opens below the
-  // fold and a tap looks like it did nothing. Bring the panel into view when
-  // its top is off-screen; on desktop it opens in view, so nothing moves.
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const el = panelRef.current;
-    if (!activeTile || !el) return;
-    // Less than ~96px of the panel visible → treat it as off-screen.
-    if (el.getBoundingClientRect().top < window.innerHeight - 96) return;
+  // Opening a tile brings its panel's heading just under the sticky header,
+  // at the same place on every open (config/tile-reveal.ts: the 09/12
+  // off-heading open was two scroll writers racing). ONE writer: this layout
+  // effect, after the commit that mounts the panel and before paint, so the
+  // scroll is computed against the committed layout. Only an explicit open
+  // (a tile click, a ?tile= link) reveals: a refused save's own effect above
+  // brings its field into view instead.
+  const panelRoomRef = useRef<HTMLDivElement | null>(null);
+  const [revealRequest, setRevealRequest] = useState<{ seq: number; tile: string } | null>(null);
+  const lastRevealedSeq = useRef(0);
+  const openTile = useCallback((id: string) => {
+    setActiveTile(id);
+    setRevealRequest((r) => ({ seq: (r?.seq ?? 0) + 1, tile: id }));
+  }, []);
+  useLayoutEffect(() => {
+    const room = panelRoomRef.current;
+    const heading = room?.querySelector<HTMLElement>(`[${TILE_HEADING_ATTR}]`);
+    if (!shouldReveal(revealRequest, activeTile, lastRevealedSeq.current) || !room || !heading) return;
+    lastRevealedSeq.current = revealRequest?.seq ?? 0;
+    const header = document.querySelector(`[${STICKY_HEADER_ATTR}]`);
+    const box = room.getBoundingClientRect();
+    const plan = planTileReveal({
+      headingOffset: heading.offsetParent === room ? heading.offsetTop : heading.getBoundingClientRect().top - box.top,
+      wrapperTop: box.top,
+      wrapperBottom: box.bottom,
+      scrollY: window.scrollY,
+      scrollHeight: document.documentElement.scrollHeight,
+      viewportHeight: window.innerHeight,
+      headerBottom: header ? header.getBoundingClientRect().bottom : null,
+    });
+    // Room first (a short panel near the page end), then the one scroll.
+    room.style.minHeight = `${plan.wrapperMinHeight}px`;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  }, [activeTile]);
+    window.scrollTo({ top: plan.scrollTo, behavior: revealBehavior(reduce) });
+  }, [revealRequest, activeTile]);
 
   // Deep-link vers une tuile : la checklist de setup (dashboard) renvoie ici
   // avec ?tile=business|notifs|… → on ouvre la tuile correspondante et on
@@ -290,13 +314,12 @@ export function ConfigForm({
   useEffect(() => {
     const OPENABLE = ["voice", "business", "tools", "persona", "notifs", "channels"];
     if (tileParam && OPENABLE.includes(tileParam) && tileInSection(tileParam, section)) {
+      // The panel's reveal (above) is the only scroll of this open: the grid
+      // is no longer scrolled a frame later (that second writer raced it).
       // eslint-disable-next-line react-hooks/set-state-in-effect -- ouverture pilotée par l'URL (deep-link), pattern voulu
-      setActiveTile(tileParam);
-      requestAnimationFrame(() => {
-        tilesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      openTile(tileParam);
     }
-  }, [tileParam, section]);
+  }, [tileParam, section, openTile]);
 
   // Centre d'appels sortant : visible sur tous les plans, mais workspace
   // ouvrable seulement si la feature est active (plan premium) OU admin.
@@ -874,7 +897,8 @@ export function ConfigForm({
                     setUpsellOpen(true);
                     return;
                   }
-                  setActiveTile((curr) => (curr === tile.id ? null : tile.id));
+                  if (activeTile === tile.id) setActiveTile(null);
+                  else openTile(tile.id);
                 }}
                 delay={300 + i * 60}
                 dragging={dragTileId === tile.id}
@@ -894,12 +918,15 @@ export function ConfigForm({
           </div>
 
           {activeTile && (
+            // The reveal's room: its min-height lets even a short panel's
+            // heading scroll up under the header (config/tile-reveal.ts).
+            // Positioned, so it is the heading's offsetParent.
+            <div ref={panelRoomRef} className="relative mt-5">
             <div
               key={activeTile}
-              ref={panelRef}
-              className="anim-fade-up mt-5 scroll-mt-24 overflow-hidden rounded-[2rem] border border-white/40 bg-white/70 shadow-[0_4px_24px_-8px_rgba(190,24,93,0.15)] backdrop-blur-xl"
+              className="anim-fade-up scroll-mt-24 overflow-hidden rounded-[2rem] border border-white/40 bg-white/70 shadow-[0_4px_24px_-8px_rgba(190,24,93,0.15)] backdrop-blur-xl"
             >
-              <header className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-gradient-to-br from-white/60 to-white/30 px-6 py-4 sm:px-8">
+              <header {...{ [TILE_HEADING_ATTR]: "" }} className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-gradient-to-br from-white/60 to-white/30 px-6 py-4 sm:px-8">
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${TILES.find((t) => t.id === activeTile)?.accent} text-white shadow-md`}
@@ -1011,7 +1038,7 @@ export function ConfigForm({
                         }}
                         onAddNumber={() => {
                           // The notifications tile lives on Mon agent, next to this one.
-                          if (tileInSection("notifs", section)) setActiveTile("notifs");
+                          if (tileInSection("notifs", section)) openTile("notifs");
                           else router.push(asUserId ? `/admin/users/${asUserId}/my-agent?tile=notifs` : `/${locale}/dashboard/my-agent?tile=notifs`);
                         }}
                         returnTo="/dashboard/my-agent?tile=tools"
@@ -1087,6 +1114,7 @@ export function ConfigForm({
                     />
                   )}
               </div>
+            </div>
             </div>
           )}
         </section>

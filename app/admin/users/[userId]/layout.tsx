@@ -115,7 +115,7 @@ export default async function AdminTenantLayout({
       <div className="relative min-h-screen">
         <AuroraBackground />
         <IdleWatcher />
-        <header className="sticky top-0 z-40 border-b border-[var(--color-border)]/60 bg-white/85 backdrop-blur">
+        <header data-sticky-header="" className="sticky top-0 z-40 border-b border-[var(--color-border)]/60 bg-white/85 backdrop-blur">
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
             <div className="flex items-center gap-4">
               <Link href="/">
