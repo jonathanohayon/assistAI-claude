@@ -20,6 +20,9 @@
 //       come from the caller's range; the run refuses a busy one. Needs at
 //       least 5 GiB free on the disk.
 //   --only <name>      one flow suite (the presence controls always run first)
+//   --engine webkit    run on WebKit instead of Chromium (the default), from
+//                      the cache only (never downloaded); a suite reads
+//                      BROWSER_ENGINE and may run a subset there.
 //   --captures <dir>   save captures there (outside the repo, or git-ignored);
 //                      never committed. Default: no captures.
 //   --list             print the suites
@@ -49,7 +52,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { acquireBrowserLock, pidAlive, releaseBrowserLock } from "./lib/browser-lock.mjs";
-import { headlessShellStatus, missingBrowserSentence } from "./lib/browser-presence.mjs";
+import { headlessShellStatus, missingBrowserSentence, webkitStatus } from "./lib/browser-presence.mjs";
 import { secretLeaks } from "./lib/browser-secret-scan.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
@@ -84,7 +87,7 @@ function usage(msg) {
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "" };
+const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium" };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -98,6 +101,7 @@ const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", authSecretFi
       case "--port": opts.port = Number(v()); break;
       case "--pg-port": opts.pgPort = Number(v()); break;
       case "--skip-build": opts.skipBuild = true; break;
+      case "--engine": opts.engine = v(); break;
       case "--captures": opts.captures = path.resolve(v()); break;
       default: usage(`unknown argument: ${a[i]}`);
     }
@@ -149,12 +153,22 @@ if (opts.captures && opts.captures.startsWith(ROOT + path.sep)) {
 }
 
 // ── 1. The browser: present, or a plain sentence. Never downloaded. ───────
-const shell = headlessShellStatus();
-if (!shell.complete) {
-  console.error(missingBrowserSentence(shell));
-  process.exit(1);
+if (opts.engine !== "chromium" && opts.engine !== "webkit") usage(`--engine must be chromium or webkit, got ${opts.engine}`);
+if (opts.engine === "webkit") {
+  const wk = webkitStatus();
+  if (!wk.complete) {
+    console.error(`WebKit is not installed: playwright-core ${wk.version} needs webkit revision ${wk.revision} in ${wk.dir}. Nothing was downloaded.`);
+    process.exit(1);
+  }
+  console.log(`browser: playwright-core ${wk.version}, WebKit r${wk.revision} (${wk.dir})`);
+} else {
+  const shell = headlessShellStatus();
+  if (!shell.complete) {
+    console.error(missingBrowserSentence(shell));
+    process.exit(1);
+  }
+  console.log(`browser: playwright-core ${shell.version}, Chromium headless shell r${shell.revision} (${shell.dir})`);
 }
-console.log(`browser: playwright-core ${shell.version}, Chromium headless shell r${shell.revision} (${shell.dir})`);
 
 // ── Cleanup: every exit path ──────────────────────────────────────────────
 const RUN_DIR = path.join(ROOT, ".tmp", `browser-run-${process.pid}`);
@@ -340,14 +354,19 @@ try {
   console.log("seed: 20 mock accounts browser-NN@example.com (password generated for this run, not printed)");
 
   // ── 5. One Chromium for the run ─────────────────────────────────────────
-  const { chromium } = await import("playwright-core");
-  // Every non-local host fails to resolve inside the browser (belt and
-  // braces under helpers.ts's request block: preconnects, anything unrouted).
-  const server = await chromium.launchServer({
-    headless: true,
-    host: "127.0.0.1",
-    args: ["--disable-gpu", "--force-color-profile=srgb", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
-  });
+  const pw = await import("playwright-core");
+  // Chromium: every non-local host fails to resolve inside the browser (belt
+  // and braces under helpers.ts's request block: preconnects, anything
+  // unrouted). WebKit has no such switch: the request block alone.
+  const server =
+    opts.engine === "webkit"
+      ? await pw.webkit.launchServer({ headless: true, host: "127.0.0.1" })
+      : await pw.chromium.launchServer({
+          headless: true,
+          host: "127.0.0.1",
+          args: ["--disable-gpu", "--force-color-profile=srgb", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
+        });
+  console.log(`engine: ${opts.engine}`);
   state.browser = server;
   state.browserPid = server.process().pid ?? 0;
 
@@ -367,6 +386,7 @@ try {
         HOME: process.env.HOME,
         LANG: "en_US.UTF-8",
         BROWSER_SUITE: s.name,
+        BROWSER_ENGINE: opts.engine,
         BROWSER_BASE_URL: base,
         BROWSER_WS_ENDPOINT: server.wsEndpoint(),
         BROWSER_ACCOUNTS_FILE: accountsFile,

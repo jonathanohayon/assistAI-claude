@@ -36,6 +36,7 @@
 import {
   ACCOUNTS,
   BASE,
+  ENGINE,
   assert,
   capture,
   networkQuiet,
@@ -52,6 +53,8 @@ import type { BrowserContext, Page } from "playwright-core";
 import { FailureList } from "./failure-list";
 
 const LOCALES: Locale[] = ["fr", "he"];
+/** --engine webkit: the presence controls, the hold checks and the cold loads only. */
+const WEBKIT = ENGINE === "webkit";
 const WIDTHS: Width[] = [390, 1280];
 // The tenant's tiles on "Mon agent" (config/sections.ts; "prompt" is admin-only).
 const TILES = ["voice", "persona", "business", "tools", "channels", "notifs"] as const;
@@ -117,7 +120,7 @@ const INSTRUMENT = `(() => {
   const wrap = (obj, name, kind) => {
     const orig = obj[name];
     if (typeof orig !== "function") return;
-    obj[name] = function (...a) { writes.push({ t: now(), kind }); return orig.apply(this, a); };
+    obj[name] = function (...a) { const o = a[0]; writes.push({ t: now(), kind, y: Math.round(scrollY), top: o && typeof o === "object" ? o.top : typeof o === "number" ? a[1] : undefined }); return orig.apply(this, a); };
   };
   wrap(window, "scrollTo", "window.scrollTo");
   wrap(window, "scroll", "window.scroll");
@@ -165,7 +168,7 @@ const INSTRUMENT = `(() => {
   } catch {}
 })();`;
 
-type Write = { t: number; kind: string };
+type Write = { t: number; kind: string; y?: number; top?: number };
 /** The page's scroll writes since `t` (performance.now()), and its intent listeners added since `t` still attached. */
 const writesSince = (page: Page, t: number) => page.evaluate((since) => ((globalThis as unknown as { __writes: Write[] }).__writes ?? []).filter((w) => w.t >= since), t);
 const listenersSince = (page: Page, t: number) => page.evaluate((since) => (globalThis as unknown as { __listenersSince: (t: number) => number }).__listenersSince(since), t);
@@ -371,6 +374,8 @@ void runSuite(async () => {
         assert.equal(dir, l === "he" ? "rtl" : "ltr");
       });
 
+      // WebKit pass (--engine webkit): only the hold checks and the cold loads.
+      if (!WEBKIT) {
       const landings = new Map<string, number[]>();
       let opens = 0;
       const before = failures.count;
@@ -434,6 +439,8 @@ void runSuite(async () => {
         assert.equal(inPlaceProblem(still, "tools"), null, `${inPlaceProblem(still, "tools")} ${JSON.stringify(still)}`);
         ok(`${l} ${w}: an open already in place (persona → tools, heading at ${fmt(lastTop(still) - still.header)} px) keeps scrollY ${still.yBefore} on all ${still.frames.length} frames`);
       });
+
+      } // end of the Chromium-only click checks
 
       // THE HOLD (VP conditions): a warm open with no shift writes ONCE (the
       // reveal), nothing after; the hold ends by 2.5 s with NO listener left.
@@ -518,9 +525,14 @@ void runSuite(async () => {
             // The layout shifts of this load and the page's writes (reveal + hold corrections).
             const log = await page.evaluate(() => ({
               writes: ((globalThis as unknown as { __writes: Write[] }).__writes ?? []).map((x) => `${Math.round(x.t)}:${x.kind}`),
+              // The hold's corrections: every window.scrollTo after the first (the reveal), in px.
+              corrections: ((globalThis as unknown as { __writes: Write[] }).__writes ?? [])
+                .filter((x) => x.kind === "window.scrollTo")
+                .slice(1)
+                .map((x) => (typeof x.top === "number" && typeof x.y === "number" ? Math.round(x.top - x.y) : 0)),
               shifts: (globalThis as unknown as { __shifts: { t: number; value: number; y: number; sources: string[] }[] }).__shifts ?? [],
             }));
-            coldLog.push(`  ${l} ${w} ${id} #${k + 1}: writes ${log.writes.length} [${log.writes.join(" ")}]; shifts ${log.shifts.length}${log.shifts.length ? ": " + log.shifts.map((x) => `${x.t}ms v${x.value} y${x.y} {${x.sources.join("; ")}}`).join(" | ") : ""}`);
+            coldLog.push(`  ${l} ${w} ${id} #${k + 1}: final ${fmt(lastTop(r) - r.header)} px, title ${titleVisible(r) ? "visible" : "NOT visible"}; hold corrections ${log.corrections.length}${log.corrections.length ? ` (${log.corrections.join(", ")} px)` : ""}; writes ${log.writes.length} [${log.writes.join(" ")}]; shifts ${log.shifts.length}${log.shifts.length ? ": " + log.shifts.map((x) => `${x.t}ms v${x.value} y${x.y} {${x.sources.join("; ")}}`).join(" | ") : ""}`);
           });
         }
       }
@@ -611,7 +623,7 @@ void runSuite(async () => {
   //    PRESENCE first (fr 390): the OLD offset read re-planted in-page (the
   //    heading's offsetTop answers the rect including the fade-up slide, as
   //    before d7cdee56) → the settle verdict must be RED (the overshoot).
-  const MOTION_RUNS: [Locale, Width, boolean][] = [["fr", 390, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
+  const MOTION_RUNS: [Locale, Width, boolean][] = WEBKIT ? [] : [["fr", 390, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
   for (const [l, w, plantOld] of MOTION_RUNS) {
     const { context, page } = await session(l, w, ACCOUNTS["tile-open"][l === "he" ? 1 : 0], "no-preference");
     await myAgentReady(page, l, `${l} ${w} normal motion${plantOld ? " (old offset planted)" : ""}`);

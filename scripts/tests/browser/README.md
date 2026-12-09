@@ -61,7 +61,11 @@ check built it).
 npm run test:browser -- --port <web> --pg-port <pg> [--skip-build]
 ```
 
-Options: `--only <name>` (one flow; the presence controls always run
+Options: `--engine webkit` (WebKit from the cache instead of Chromium, the
+default; never downloaded: missing, the run stops with a sentence; suite 91
+runs only its presence controls, cold loads and hold checks there: WebKit,
+like Safari / iOS, has no scroll anchoring, but desktop WebKit is NOT an
+iPhone), `--only <name>` (one flow; the presence controls always run
 first), `--captures <dir>` (screenshots, outside the repo or git-ignored;
 never committed; default: none), `--list`.
 

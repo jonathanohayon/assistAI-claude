@@ -19,7 +19,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { WEBSITE_SCAN_LIMITS } from "../../../lib/website-scan/scan-limits";
-import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
+import { chromium, webkit, type Browser, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
 
 const ROOT = path.resolve(__dirname, "..", "..", "..");
 const env = (k: string) => {
@@ -29,6 +29,8 @@ const env = (k: string) => {
 };
 
 export const BASE = () => env("BROWSER_BASE_URL").replace(/\/$/, "");
+/** The run's engine (run-browser-suites.mjs --engine): chromium (the default) or webkit. */
+export const ENGINE: "chromium" | "webkit" = process.env.BROWSER_ENGINE === "webkit" ? "webkit" : "chromium";
 const SUITE = process.env.BROWSER_SUITE ?? path.basename(process.argv[1] ?? "suite");
 
 // ── Waits: on a condition, with a timeout that names what was awaited ───
@@ -164,7 +166,7 @@ export async function setViewport(page: Page, w: Width): Promise<void> {
 
 let browser: Browser | null = null;
 export async function connect(): Promise<Browser> {
-  browser ??= await chromium.connect(env("BROWSER_WS_ENDPOINT"));
+  browser ??= await (ENGINE === "webkit" ? webkit : chromium).connect(env("BROWSER_WS_ENDPOINT"));
   return browser;
 }
 
