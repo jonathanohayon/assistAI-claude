@@ -5,20 +5,9 @@
 // that way); every read asserts the panel it measured is the open tile's.
 // The sticky header is found by its computed style (position: sticky).
 //
-// 0. MAIN'S BEHAVIOUR FIRST (printed as a table, fr × 390 / 1280): today's
-//    open re-created in-page on this build: the new writer disabled
-//    (window.scrollTo is a no-op for these opens; the old writers used
-//    scrollIntoView), and main's two writers planted:
-//      - the deep-link writer: on a ?tile= open (history.pushState, as suite
-//        90 opened), a frame later the tile GRID scrolled to its top;
-//      - the panel writer: when the panel mounts, if its top is within 96 px
-//        of the viewport bottom or below, the panel scrollIntoView (start,
-//        its scroll-mt-24).
-//    The timing is approximate (the grid's frame is taken at pushState, the
-//    panel's at its mount). Per tile × 5 opens: the heading's top relative
-//    to the header's bottom and whether its title is fully visible, for the
-//    link (2 writers) and the click (the panel writer only). Reported, not
-//    asserted: it is the baseline the VP ranks the defect on.
+// 0. MAIN'S behaviour is measured on a MAIN build, outside this suite (the
+//    slot's driver runs a label-based measurement against origin/main; main
+//    has no data-tile attributes).
 // 1. PRESENCE CONTROLS (fr 390): the open's sensor sees (a) the two-writer
 //    open re-created → red, (b) a planted late jump → red, (c) a planted
 //    1-frame twitch on an open already in place → red.
@@ -174,93 +163,7 @@ async function session(l: Locale, w: Width, account: number, motion: "reduce" | 
   return s;
 }
 
-/** Main's open re-created in this page (see the header): the new writer off, the two old writers planted. */
-async function plantMainOpen(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const g = globalThis as unknown as { __mainLink: boolean };
-    g.__mainLink = false;
-    window.scrollTo = () => {};
-    // The panel writer, at the panel's mount (main: config-form.tsx panel effect).
-    new MutationObserver((records) => {
-      for (const rec of records)
-        for (const added of rec.addedNodes) {
-          // The card mounts alone (a tile switch) or inside its room wrapper (the first open).
-          const n = added instanceof HTMLElement ? (added.hasAttribute("data-tile-panel") ? added : added.querySelector<HTMLElement>("[data-tile-panel]")) : null;
-          if (!n) continue;
-          const room = n.parentElement;
-          if (room) room.style.minHeight = "";
-          if (n.getBoundingClientRect().top < window.innerHeight - 96) continue;
-          n.scrollIntoView({ behavior: "auto", block: "start" });
-        }
-    }).observe(document.body, { childList: true, subtree: true });
-    // The deep-link writer: a frame after a ?tile= open, the grid to its top.
-    const push = history.pushState.bind(history);
-    history.pushState = (...args: Parameters<History["pushState"]>) => {
-      push(...args);
-      if (!g.__mainLink) return;
-      requestAnimationFrame(() => document.querySelector("[data-tile]")?.closest("section")?.scrollIntoView({ behavior: "auto", block: "start" }));
-    };
-  });
-}
-
-/** Main's ?tile= open of `id` (recorded from that moment). */
-async function mainLinkOpen(page: Page, id: string): Promise<void> {
-  await page.evaluate((t) => {
-    const g = globalThis as unknown as { __mainLink: boolean; __tileRecord: (id: string) => void };
-    g.__mainLink = true;
-    g.__tileRecord(t);
-    history.pushState(null, "", `?tile=${t}`);
-    g.__mainLink = false;
-  }, id);
-  await until(`main's ?tile=${id} open`, page.locator(`[data-tile="${id}"][aria-pressed="true"]`).waitFor());
-}
-
 void runSuite(async () => {
-  // ── 0. MAIN'S BEHAVIOUR (reported first) ────────────────────────────────
-  for (const w of WIDTHS) {
-    const { context, page } = await session("fr", w, ACCOUNTS["tile-open"][0]);
-    await myAgentReady(page, "fr", `main fr ${w}`);
-    await plantMainOpen(page);
-    const rows: string[] = [];
-    let offHeading = 0;
-    let total = 0;
-    for (const target of TILES) {
-      const link: string[] = [];
-      const click: string[] = [];
-      const others = TILES.filter((t) => t !== target);
-      for (let k = 0; k < OPENS; k++) {
-        // the link (2 writers), from a different open tile each time
-        await mainLinkOpen(page, others[k % others.length]);
-        await readOpen(page, `main fr ${w} link ${others[k % others.length]}`);
-        await mainLinkOpen(page, target);
-        const r = await readOpen(page, `main fr ${w} link ${target}`);
-        const s = sensorProblem(r, target);
-        assert.equal(s, null, `main fr ${w} link ${target}: the sensor is not on the opened panel: ${s}`);
-        link.push(`${fmt(lastTop(r) - r.header)}${titleVisible(r) ? "" : "✗"}`);
-        // the click (the panel writer only)
-        await clickOpen(page, others[(k + 1) % others.length]);
-        await readOpen(page, `main fr ${w} click ${others[(k + 1) % others.length]}`);
-        await clickOpen(page, target);
-        const c = await readOpen(page, `main fr ${w} click ${target}`);
-        assert.equal(sensorProblem(c, target), null, `main fr ${w} click ${target}: ${sensorProblem(c, target)}`);
-        click.push(`${fmt(lastTop(c) - c.header)}${titleVisible(c) ? "" : "✗"}`);
-        for (const x of [r, c]) {
-          total++;
-          const d = lastTop(x) - x.header;
-          if (d < -0.5 || d > BAND || !titleVisible(x)) offHeading++;
-        }
-      }
-      rows.push(`  ${target.padEnd(8)} | link: ${link.join(" ").padEnd(34)} | click: ${click.join(" ")}`);
-    }
-    console.log(
-      `MAIN re-created, fr ${w} (heading top − header bottom, px; ✗ = title NOT fully visible; 5 opens each from a different open tile):\n` +
-        `  tile     | link (?tile=, 2 writers)            | click (panel writer only)\n${rows.join("\n")}\n` +
-        `  → ${offHeading}/${total} opens outside [0, ${BAND}] px or with the title not fully visible`,
-    );
-    ok(`main fr ${w}: baseline measured on the opened panel itself (by its id) for ${total} opens; table above`);
-    await context.close();
-  }
-
   // ── 1. Presence controls (fr 390) ──────────────────────────────────────
   {
     const { context, page } = await session("fr", 390, ACCOUNTS["tile-open"][0]);
