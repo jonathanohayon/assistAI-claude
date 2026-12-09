@@ -208,7 +208,7 @@ const dockHeights = (page: Page) =>
     scrollH: document.documentElement.scrollHeight,
   }));
 
-async function dockCheck(l: Locale, account: number): Promise<void> {
+async function dockCheck(l: Locale, account: number): Promise<number> {
   const L = locale(l);
   const { context, page } = await newSession(l, 390);
   await context.addInitScript(FOCUS_LOG);
@@ -284,11 +284,7 @@ async function dockCheck(l: Locale, account: number): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await capture(page, `vp-390-${l}-business-tile-save-dock-long-message`);
   await context.close();
-
-  // Nothing else moves (VP condition c), as LANDING SETS (run 8: the app's own
-  // tile-open scroll lands at one of two places with identical CSS). fr only
-  // (the suite's time budget); he runs the dock conditions above.
-  if (l === "fr") await landingSets(l, account, single.barPx);
+  return single.barPx;
 }
 
 /** The variants of the landing check: the style injected AFTER load (verified in-page before the tile opens). */
@@ -301,20 +297,26 @@ const LANDING_VARIANTS: { name: string; css: string; expectPadding: "dock" | "0"
     expectPadding: "0",
     expectFormPb: "6rem",
   },
+  { name: "step 1 minus only the form's bottom padding", css: "form[novalidate].relative{padding-bottom:6rem !important}", expectPadding: "dock", expectFormPb: "6rem" },
 ];
+const LOADS = 5;
+/** A landing = the opened tile's settled rect.top, rounded to 10 px. */
+const landingOf = (top: number) => Math.round(top / 10) * 10;
+/** Traced every frame for ~500 ms after the open (load 1): the next PR's cause analysis. */
+const TRACED = new Set(["persona", "channels"]);
 
 /**
- * For every tile × variant, TWO loads: /my-agent (no tile) loads, the
- * variant's style is injected and VERIFIED in-page (scroll-padding-bottom on
- * <html>, the form's bottom padding), then the tile opens through the deep
- * link (history.pushState ?tile=…, which Next's router follows: the same
- * effect as a ?tile= load) and the landing (the tile's rect.top + scrollY) is
- * read once settled. The sets are compared: step 1 must not ADD a landing
- * (a rect.top no load without step 1's CSS produced) → else red, a real side
- * effect. The persona tile's rect.top is also traced every frame for ~500 ms
- * after the open (for the next PR's cause analysis).
+ * VP condition (c), "step 1 adds NO landing": for every tile × variant, 5
+ * loads: /my-agent (no tile) loads, the variant's style is injected and
+ * VERIFIED in-page (html scroll-padding-bottom, the form's bottom padding),
+ * the tile opens through its deep link (history.pushState ?tile=…, which
+ * Next's router follows: the same effect as a ?tile= load), and the settled
+ * landing is read. PASS iff step 1's landings ⊆ (without-padding ∪ main's);
+ * red otherwise, naming the tile + the new landing. The app's tile-open
+ * scroll lands at one of several places with identical CSS (runs 8 + 9),
+ * hence unions, not single reads.
  */
-async function landingSets(l: Locale, account: number, dockPx: number): Promise<void> {
+async function landingSets(l: Locale, account: number): Promise<string[]> {
   const { context, page } = await newSession(l, 390);
   await signIn(page, l, account);
   const sets = new Map<string, Map<string, Set<number>>>();
@@ -323,7 +325,7 @@ async function landingSets(l: Locale, account: number, dockPx: number): Promise<
     const perTile = new Map<string, Set<number>>();
     for (const t of TILES) {
       const seen: string[] = [];
-      for (let load = 1; load <= 2; load++) {
+      for (let load = 1; load <= LOADS; load++) {
         await page.goto(`${BASE()}/${l}/dashboard/my-agent`);
         await pageReady(page, `${l} 390 my-agent (${v.name}, load ${load})`);
         if (v.css) await page.addStyleTag({ content: v.css });
@@ -339,7 +341,7 @@ async function landingSets(l: Locale, account: number, dockPx: number): Promise<
         const wantPad = v.expectPadding === "0" ? 0 : check.dockH;
         const wantPb = v.expectFormPb === "6rem" ? 96 : Math.max(96, check.dockH + 16);
         assert.ok(check.dock && Math.abs(check.padding - wantPad) <= 1 && Math.abs(check.formPb - wantPb) <= 1, `${l} 390 ${t} (${v.name}): the variant is not what it says, in-page: ${JSON.stringify(check)} (want scroll-padding ${wantPad}px, form padding-bottom ${wantPb}px)`);
-        const trace = t === "persona" && load === 1 && v === LANDING_VARIANTS[0];
+        const trace = TRACED.has(t) && load === 1;
         const traced = await page.evaluate(
           async ({ t, trace }) => {
             history.pushState(null, "", `?tile=${t}`);
@@ -356,30 +358,27 @@ async function landingSets(l: Locale, account: number, dockPx: number): Promise<
           },
           { t, trace },
         );
-        if (traced.length) console.log(`rect.top over time (${l} 390 persona, ${v.name}; ms:top/scrollY): ${traced.join(" ")}`);
+        if (traced.length) console.log(`rect.top over time (${l} 390 ${t}, ${v.name}; ms:top/scrollY): ${traced.join(" ")}`);
         await until(`${l} 390 ${t} (${v.name}): the tile panel`, page.locator('[class*="scroll-mt-24"]').first().waitFor());
         const r = await settledScroll(page, `${l} 390 tile ${t} (${v.name}, load ${load})`);
         assert.ok(r.tileTop !== null, `${l} 390 ${t} (${v.name}): the opened tile`);
-        perTile.set(t, (perTile.get(t) ?? new Set<number>()).add(r.tileTop as number));
-        seen.push(`top ${r.tileTop} / scrollY ${r.scrollY} / scrollH ${r.scrollHeight}`);
+        perTile.set(t, (perTile.get(t) ?? new Set<number>()).add(landingOf(r.tileTop as number)));
+        seen.push(`${r.tileTop}/${r.scrollY}`);
       }
-      lines.push(`${t} · ${v.name}: ${seen.join(" ; ")}`);
+      lines.push(`${t} · ${v.name}: landings {${[...(perTile.get(t) ?? [])].join(", ")}} (top/scrollY: ${seen.join(" ")})`);
     }
     sets.set(v.name, perTile);
   }
-  console.log(`landing sets (${l} 390; two loads per tile × variant, settled):\n  ${lines.join("\n  ")}`);
-  const withSets = sets.get(LANDING_VARIANTS[0].name)!;
-  const mainSets = sets.get(LANDING_VARIANTS[2].name)!;
+  console.log(`landing sets (${l} 390; ${LOADS} loads per tile × variant, settled, rounded to 10 px):\n  ${lines.join("\n  ")}`);
+  const get = (k: number, t: string) => sets.get(LANDING_VARIANTS[k].name)?.get(t) ?? new Set<number>();
   const added: string[] = [];
   for (const t of TILES) {
-    const main = [...(mainSets.get(t) ?? [])];
-    for (const top of withSets.get(t) ?? []) {
-      if (!main.some((m) => Math.abs(m - top) <= dockPx)) added.push(`${t}: rect.top ${top} with step 1, never without (main: ${main.join(" / ")})`);
-    }
+    const allowed = new Set([...get(1, t), ...get(2, t)]);
+    for (const x of get(0, t)) if (!allowed.has(x)) added.push(`${t}: landing ${x} with step 1, never without (without-padding ∪ main: {${[...allowed].join(", ")}})`);
   }
-  assert.deepEqual(added, [], `${l} 390: step 1 ADDS a landing the tile never had without its CSS (a real side effect)`);
-  ok(`${l} 390: nothing else moves: every landing with step 1's CSS is one the tile also has without it (within the dock's ${dockPx}px); sets: ${TILES.map((t) => `${t} {${[...(withSets.get(t) ?? [])].join(",")}} vs main {${[...(mainSets.get(t) ?? [])].join(",")}}`).join("; ")}`);
   await context.close();
+  if (!added.length) ok(`${l} 390: (c) step 1 adds NO landing: every tile's landings with step 1 ⊆ (without-padding ∪ main)`);
+  return added;
 }
 
 void runSuite(async () => {
@@ -428,6 +427,10 @@ void runSuite(async () => {
   if (notes.length) console.log(`pages that never stopped moving under reduced motion (measured anyway; a product finding):\n  ${notes.join("\n  ")}`);
   if (lines.length) console.log(`focus signs below 3:1 (known or not):\n${lines.join("\n")}`);
   const problems = signListProblems(failing, KNOWN_FOCUS_SIGNS, baseline);
+  // (c) LAST, so its verdict cannot block he 390, the known list or the
+  // captures above; it still counts in the suite's verdict (below).
+  const added = await landingSets("fr", accounts[0]);
   assert.deepEqual(problems, [], `every focus sign below 3:1 is a KNOWN one (focus-visible-known-failures.ts), and the list only shrinks:\n${problems.join("\n")}`);
   ok(`every failing focus sign is known (${[...failing.values()].reduce((a, b) => a + b, 0)} across ${failing.size} keys); the list only shrinks`);
+  assert.deepEqual(added, [], `fr 390: (c) step 1 ADDS a landing the tile never has without its CSS (a real side effect)`);
 });
