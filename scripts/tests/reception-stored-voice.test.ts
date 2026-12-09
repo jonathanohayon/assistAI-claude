@@ -16,6 +16,15 @@
 //   4. fail-open: unreadable / a broken v2 → today's + ONE voice_contract_fallback
 //      ("reception_call"); a throw in the read → today's + ONE failure event;
 //   5. the opener's voice == the call's served voice, every case, off and on;
+//   7. (VP Q2) the opener's STYLE: off, warm, NULL, in sync, unreadable,
+//      drift → null (the neutral opener, today's key); a non-warm stored style
+//      → the call's OpenAI style words + the call's OpenAI speed;
+//   8. the opener cache + render (lib/greeting-opener.ts) on FAKES (no DB,
+//      never a real render): a neutral opener = today's key (main's
+//      openerHash) and today's render options, byte for byte; a styled one
+//      → its own key, a miss serves the cached neutral audio; THROW-INJECTION:
+//      the styled render throwing → the neutral render, the neutral opener
+//      served next, the request never fails;
 //   6. the engine decision is the receptionist's, unchanged: with
 //      VOX_ENGINE_CHOICE=on AND the switch on, a stored non-auto engine does
 //      not beat the product override (while the same voice as a CONNECTOR's
@@ -43,6 +52,9 @@ import {
 } from "../../lib/voice/reception-stored-voice";
 import { servedInboundVoice } from "../../lib/voice/serve";
 import { EVENT_CLASSES } from "../../lib/event-classes";
+import { openerCacheHash, openerDeps, resolveOpenerAudio, type OpenerStyle } from "../../lib/greeting-opener";
+import { openerHash } from "../../lib/opener";
+import { VOICE_STYLE_PRESETS } from "../../lib/voice/contract";
 
 const UID = "00000000-0000-4000-8000-00000000e501";
 const NO_OVERRIDE: EngineForCall = { apply: false, engine: "openai", model: "gpt-realtime-2", servedModel: "gpt-realtime-2", source: "default" };
@@ -274,8 +286,8 @@ const CASES: Record<string, { r: Row; onLeaves: string[] }> = {
   }
   // OFF: the opener is today's columns, verbatim (voice AND model).
   const drift = CASES["drifted voice id (column marin, stored cedar)"].r;
-  assert.deepEqual(withEnv(OFF, () => receptionistOpenerVoice(drift)), { voice: "marin", model: "gpt-realtime-2" });
-  assert.deepEqual(withEnv(ON, () => receptionistOpenerVoice(drift)), { voice: "cedar", model: "gpt-realtime-2" });
+  assert.deepEqual(withEnv(OFF, () => receptionistOpenerVoice(drift)), { voice: "marin", model: "gpt-realtime-2", style: null });
+  assert.deepEqual(withEnv(ON, () => receptionistOpenerVoice(drift)), { voice: "cedar", model: "gpt-realtime-2", style: null });
   console.log("ok: 5. the opener's voice = the call's served voice in every case (off, on, read throwing)");
 }
 
@@ -309,3 +321,120 @@ const CASES: Record<string, { r: Row; onLeaves: string[] }> = {
   assert.deepEqual(changedLeaves(fb(OFF), fb(ON)), [], "warm in sync on the fallback: identical (the receptionist's remap, no catalogue pin)");
   console.log("ok: 6. VOX_ENGINE_CHOICE on cannot change a receptionist call (sensor: a connector's would); the language fallback is the receptionist's");
 }
+
+// ── 7. The opener's style ─────────────────────────────────────────────────
+{
+  const NEUTRAL = ["NULL voice_config", "warm, in sync", "drifted voice id (column marin, stored cedar)", "unreadable v1", "broken v2"];
+  for (const [name, { r }] of Object.entries(CASES)) {
+    assert.equal(withEnv(OFF, () => receptionistOpenerVoice(r)).style, null, `${name}: OFF → the neutral opener`);
+    const on = withEnv(ON, () => receptionistOpenerVoice(r));
+    if (NEUTRAL.includes(name)) {
+      assert.equal(on.style, null, `${name}: ON, warm / none → the neutral opener`);
+      continue;
+    }
+    const stored = r.voiceConfig as Voice;
+    assert.ok(on.style, `${name}: ON, non-warm → a styled opener`);
+    assert.equal(on.style.tone, VOICE_STYLE_PRESETS[stored.style].openai.instruction, `${name}: the OpenAI style words`);
+    const callOnOpenai = withEnv(ON, () => toEngineSettings({ ...receptionistServedVoice(r, inboundTodayModel(r)), engine: "openai" }, { defaultModel: inboundTodayModel(r), stored: null }));
+    assert.equal(on.style.speed, callOnOpenai.speed, `${name}: the call's OpenAI speed`);
+    assert.ok(callOnOpenai.voiceProfile.speakingStyle.startsWith(on.style.tone), `${name}: the call's style words`);
+    if (r.realtimeProvider === null) assert.equal(on.style.speed, withEnv(ON, () => callVoiceOf(r)).speed, `${name}: = the served call's speed`);
+  }
+  // A warm voice with a custom speed / pace keeps the neutral opener (its key never changes).
+  const customWarm = row({ speed: 1.13, voiceConfig: storedOf(row({ speed: 1.13 })) });
+  assert.equal(withEnv(ON, () => receptionistOpenerVoice(customWarm)).style, null, "warm + a custom speed → neutral");
+  console.log("ok: 7. the opener's style: neutral for off / warm / none; a non-warm style → the call's words + speed");
+}
+
+// ── 8. The opener cache + render, on fakes ────────────────────────────────
+async function openerCache() {
+  const prev = { ...openerDeps };
+  const store = new Map<string, Buffer>();
+  const keyOf = (k: { userId: string; textHash: string; voice: string; language: string }) => `${k.userId}|${k.textHash}|${k.voice}|${k.language}`;
+  const gets: string[] = [];
+  const renders: Array<Record<string, unknown>> = [];
+  let renderImpl: (o: { tone?: string }) => Promise<{ pcm: Buffer; sampleRate: number }> = async () => ({ pcm: Buffer.from("x"), sampleRate: 24000 });
+  openerDeps.get = async (k) => {
+    gets.push(keyOf(k));
+    const pcm = store.get(keyOf(k));
+    return pcm ? ({ audioPcm: pcm, voice: k.voice, sampleRate: 24000 } as never) : null;
+  };
+  openerDeps.put = async (k, pcm) => {
+    store.set(keyOf(k), pcm);
+  };
+  openerDeps.render = async (o) => {
+    renders.push({ ...o });
+    return renderImpl(o);
+  };
+  try {
+    const text = "Bonjour ! Comment puis-je vous aider ?";
+    const base = { userId: UID, text, language: "fr", voice: "marin", model: "gpt-realtime-2" };
+    const neutralKey = keyOf({ userId: UID, textHash: openerHash(text), voice: "marin", language: "fr" });
+    const style: OpenerStyle = { tone: VOICE_STYLE_PRESETS.calm.openai.instruction, speed: 0.92 };
+
+    // Sensor: the fakes see a real miss + render.
+    const miss = await resolveOpenerAudio({ ...base, style: null });
+    assert.equal(miss.hit, null);
+    await miss.pending;
+    // Neutral = today's code: key { userId, openerHash(text), voice, language }, render { text, voice, model } only.
+    assert.deepEqual(gets, [neutralKey], "neutral: today's key (main's openerHash)");
+    assert.deepEqual(renders, [{ text, voice: "marin", model: "gpt-realtime-2" }], "neutral: today's render options, nothing more");
+    assert.equal(openerCacheHash(text, null), openerHash(text), "neutral hash = today's");
+    assert.deepEqual([...store.keys()], [neutralKey]);
+    renders.length = 0;
+    const hit = await resolveOpenerAudio({ ...base, style: null });
+    assert.ok(hit.hit && hit.pending === null && renders.length === 0, "a cached neutral opener: served, nothing renders");
+
+    // Styled: its own key; a miss serves the neutral audio meanwhile and renders with tone + speed.
+    gets.length = 0;
+    const styledKey = keyOf({ userId: UID, textHash: openerCacheHash(text, style), voice: "marin", language: "fr" });
+    assert.notEqual(styledKey, neutralKey, "the styled key never collides with the neutral one");
+    assert.notEqual(openerCacheHash(text, style), openerCacheHash(text, { ...style, speed: 1.08 }), "the speed is part of the key");
+    renderImpl = async (o) => ({ pcm: Buffer.from(o.tone ? "styled" : "neutral"), sampleRate: 24000 });
+    const s1 = await resolveOpenerAudio({ ...base, style });
+    assert.equal(s1.hit?.audioPcm.toString(), "x", "a styled miss serves the cached neutral audio (never a silent call)");
+    await s1.pending;
+    assert.deepEqual(renders, [{ text, voice: "marin", model: "gpt-realtime-2", tone: style.tone, speed: 0.92 }], "ONE styled render, the existing path");
+    assert.equal(store.get(styledKey)?.toString(), "styled");
+    assert.equal((await resolveOpenerAudio({ ...base, style })).hit?.audioPcm.toString(), "styled", "then the styled opener is served");
+
+    // THROW-INJECTION: the styled render throws.
+    //   (a) the neutral audio cached → it stays served, no other render;
+    store.clear();
+    store.set(neutralKey, Buffer.from("x"));
+    renders.length = 0;
+    renderImpl = async (o) => {
+      if (o.tone) throw new Error("injected");
+      return { pcm: Buffer.from("neutral"), sampleRate: 24000 };
+    };
+    const t1 = await resolveOpenerAudio({ ...base, style });
+    assert.equal(t1.hit?.audioPcm.toString(), "x");
+    await t1.pending;
+    assert.equal(renders.length, 1, "(a) only the styled attempt");
+    assert.equal((await resolveOpenerAudio({ ...base, style })).hit?.audioPcm.toString(), "x", "(a) the neutral opener is still served");
+    //   (b) nothing cached → the neutral render, then the neutral opener is served.
+    store.clear();
+    renders.length = 0;
+    const t2 = await resolveOpenerAudio({ ...base, style });
+    assert.equal(t2.hit, null, "(b) nothing to serve yet (the worker's model greeting, as on any miss)");
+    await t2.pending;
+    assert.deepEqual(renders.map((r) => "tone" in r), [true, false], "(b) styled tried, then the neutral render");
+    assert.equal((await resolveOpenerAudio({ ...base, style })).hit?.audioPcm.toString(), "neutral", "(b) the neutral opener is served next");
+    //   (c) both renders throw → the request still resolves (never rejects).
+    store.clear();
+    renderImpl = async () => {
+      throw new Error("injected");
+    };
+    const t3 = await resolveOpenerAudio({ ...base, style });
+    await t3.pending;
+    assert.equal(t3.hit, null);
+    console.log("ok: 8. opener cache: neutral = today's key + render; styled = own key, neutral served meanwhile; a failing styled render → the neutral opener");
+  } finally {
+    Object.assign(openerDeps, prev);
+  }
+}
+
+openerCache().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

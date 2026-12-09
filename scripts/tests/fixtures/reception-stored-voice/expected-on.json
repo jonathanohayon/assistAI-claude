@@ -1,9 +1,16 @@
 {
   "web dynamic": ["speed", "voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
   "phone dynamic": ["speed", "voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
+  "phone connector-no-voice dynamic": ["speed", "voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
   "web calm": ["speed", "voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
   "web professional": ["voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
   "web grok-fr-calm": ["voiceConfig.style", "voiceProfile.speakingStyle", "session.agent.voice.style"],
   "web drift": ["voice", "voiceConfig.voiceId", "session.agent.voice.voiceId"],
-  "phone drift": ["voice", "voiceConfig.voiceId", "session.agent.voice.voiceId"]
+  "phone drift": ["voice", "voiceConfig.voiceId", "session.agent.voice.voiceId"],
+  "opener dynamic": ["audio"],
+  "opener calm": ["audio"],
+  "opener professional": ["audio"],
+  "opener grok-fr-calm": ["audio"],
+  "opener connector-no-voice dynamic": ["audio"],
+  "opener drift": ["audio", "voice"]
 }

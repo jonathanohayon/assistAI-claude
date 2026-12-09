@@ -8,12 +8,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { agentConfigs, users } from "@/lib/db/schema";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
-import {
-  getGreetingAudio,
-  putGreetingAudio,
-} from "@/lib/greeting-audio-storage";
-import { renderOpenerAudio } from "@/lib/greeting-render";
-import { buildOpenerText, openerHash } from "@/lib/opener";
+import { resolveOpenerAudio } from "@/lib/greeting-opener";
+import { buildOpenerText } from "@/lib/opener";
 import { receptionistOpenerVoice } from "@/lib/voice/reception-stored-voice";
 
 export async function warmGreetingAudioForUser(userId: string): Promise<void> {
@@ -53,22 +49,12 @@ export async function warmGreetingAudioForUser(userId: string): Promise<void> {
     );
     if (!text) return;
 
-    // M5: the same opener voice as /api/agent/greeting-audio (switch off: the columns, as before).
+    // M5: the same opener (voice, style) and cache as /api/agent/greeting-audio
+    // (switch off: the columns, today's key and render).
     const opener = receptionistOpenerVoice({ voice: cfg.voice, model: cfg.model, voiceConfig: cfg.voiceConfig, id: cfg.configId, userId });
-    const key = {
-      userId,
-      textHash: openerHash(text),
-      voice: opener.voice,
-      language,
-    };
-    if (await getGreetingAudio(key)) return; // déjà en cache
-
-    const r = await renderOpenerAudio({
-      text,
-      voice: opener.voice,
-      model: opener.model,
-    });
-    await putGreetingAudio(key, r.pcm, r.sampleRate);
+    // Cached → nothing pending; a miss (a styled miss too, even with the neutral audio cached) → await its render.
+    const { pending } = await resolveOpenerAudio({ userId, text, language, ...opener });
+    if (pending) await pending;
   } catch {
     /* best-effort */
   }

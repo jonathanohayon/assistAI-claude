@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
-import { buildOpenerText, openerHash } from "@/lib/opener";
+import { buildOpenerText } from "@/lib/opener";
 import { effectiveGreeting } from "@/lib/ai-disclosure";
-import {
-  getGreetingAudio,
-  putGreetingAudio,
-} from "@/lib/greeting-audio-storage";
-import { renderOpenerAudio } from "@/lib/greeting-render";
+import { resolveOpenerAudio } from "@/lib/greeting-opener";
 import { resolveTenantByPhone } from "@/lib/tenant";
 import { receptionistOpenerVoice } from "@/lib/voice/reception-stored-voice";
 
@@ -45,17 +41,12 @@ export async function GET(req: NextRequest) {
   if (!text) return new NextResponse(null, { status: 204 });
 
   // M5: the voice the call serves (RECEPTION_STORED_VOICE=on: the stored
-  // voice; off: the voice / model columns, as before), so the opener and the
-  // call never speak with two voices.
+  // voice, and a non-warm style's words + speed; off: the voice / model
+  // columns, as before), so the opener and the call never speak with two
+  // voices. Cache lookup + background render: lib/greeting-opener.ts (a
+  // neutral opener = today's key and render, verbatim).
   const opener = receptionistOpenerVoice(config);
-  const key = {
-    userId: user.id,
-    textHash: openerHash(text),
-    voice: opener.voice,
-    language,
-  };
-
-  const hit = await getGreetingAudio(key);
+  const { hit, pending } = await resolveOpenerAudio({ userId: user.id, text, language, ...opener });
   if (hit) {
     return new NextResponse(new Uint8Array(hit.audioPcm), {
       status: 200,
@@ -73,10 +64,6 @@ export async function GET(req: NextRequest) {
   }
 
   // Miss → génère en arrière-plan, ne bloque jamais l'appel.
-  void renderOpenerAudio({ text, voice: opener.voice, model: opener.model })
-    .then((r) => putGreetingAudio(key, r.pcm, r.sampleRate))
-    .catch(() => {
-      /* best-effort : le worker fallback au modèle */
-    });
+  void pending;
   return new NextResponse(null, { status: 204 });
 }

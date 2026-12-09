@@ -33,8 +33,10 @@
 // agent contract (lib/agent/adapters.ts agentFromReceptionist); the opener
 // audio (app/api/agent/greeting-audio/route.ts, lib/greeting-warm.ts).
 
+import type { OpenerStyle } from "@/lib/greeting-opener";
 import type { InboundVoiceColumns } from "@/lib/voice/adapters";
-import type { Voice } from "@/lib/voice/contract";
+import { DEFAULT_VOICE_STYLE, VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
+import { toEngineSettings } from "@/lib/voice/engine";
 import { readStoredVoice, storedVoiceRow, type StoredVoiceRead, type StoredVoiceRow } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
 
@@ -123,16 +125,41 @@ export function receptionistServedVoice(row: ReceptionVoiceRow, defaultModel: st
 }
 
 /**
- * The (voice, model) the pre-rendered opener is spoken with: switch off (or
- * nothing stored) → today's voice + model COLUMNS, verbatim; switch on and a
- * readable stored voice → ITS voice id (the one the call serves) and its
- * model, else the model column.
+ * The (voice, model, style) the pre-rendered opener is spoken with:
+ *   - switch off (or nothing stored / unreadable / a throw) → today's voice +
+ *     model COLUMNS verbatim, style null (the neutral opener: today's cache key);
+ *   - switch on, a readable stored voice → ITS voice id (the one the call
+ *     serves) and its model, else the model column;
+ *   - and its style is NOT warm → the call's style too (lib/greeting-opener.ts):
+ *     the OpenAI preset line (the opener renders on OpenAI) and the speed the
+ *     call is served on OpenAI (toEngineSettings: base × style factor, the pace
+ *     fold included). Warm → style null, whatever its speed / pace: a warm
+ *     opener stays byte-identical to today's.
  */
 export function receptionistOpenerVoice(
   row: ReceptionStoredRow & { voice: string; model: string },
   env: Record<string, string | undefined> = process.env,
-): { voice: string; model: string } {
+): { voice: string; model: string; style: OpenerStyle } {
   const stored = receptionStoredVoice(row, env);
-  if (!stored) return { voice: row.voice, model: row.model };
-  return { voice: stored.voiceId, model: stored.advanced.model ?? row.model };
+  if (!stored) return { voice: row.voice, model: row.model, style: null };
+  const model = stored.advanced.model ?? row.model;
+  return { voice: stored.voiceId, model, style: openerStyleOf(stored, model, row) };
+}
+
+/** The opener style of a stored voice; null for warm. Never throws (a throw → neutral + the failure event). */
+function openerStyleOf(stored: Voice, model: string, row: ReceptionStoredRow): OpenerStyle {
+  if (stored.style === DEFAULT_VOICE_STYLE) return null;
+  try {
+    return {
+      tone: VOICE_STYLE_PRESETS[stored.style].openai.instruction,
+      speed: toEngineSettings({ ...stored, engine: "openai" }, { defaultModel: model, stored: null }).speed,
+    };
+  } catch (e) {
+    try {
+      failureSink(typeof row.userId === "string" && row.userId ? row.userId : null, errorClass(e));
+    } catch {
+      // A failing sink never reaches the call.
+    }
+    return null;
+  }
 }

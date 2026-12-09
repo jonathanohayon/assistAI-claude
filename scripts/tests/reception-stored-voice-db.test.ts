@@ -16,7 +16,15 @@
 //   E. VOX_ENGINE_CHOICE=on AND the switch on: a stored explicit engine does
 //      not beat the product override (the engine readout first shown to see
 //      the override); an unreadable stored voice raises the reader's
-//      voice_contract_fallback ("reception_call").
+//      voice_contract_fallback ("reception_call");
+//   F. (VP Q1) a connector on the dialed number WITHOUT its own voice follows
+//      the account's voice: the STORED one with the switch on (the route first
+//      shown to BE the connector's);
+//   G. (VP Q2) the STYLED opener through the real route, renders FAKED (never
+//      a real one): the styled render THROWING → the neutral opener is
+//      rendered and served, the call still builds; a styled render carries the
+//      call's style words + speed and is then served; switch off → the neutral
+//      opener and no render at all.
 // The payload snapshots main (pinned) vs branch off / on run in scripts/reception-stored-voice-db.sh.
 // Plain `npm test` skips it. Run it with:  bash scripts/reception-stored-voice-db.sh
 // Only a 127.0.0.1/localhost URL; mock data only; no provider key, no network.
@@ -83,10 +91,20 @@ async function main() {
   const { buildOpenerText, openerHash } = await import("../../lib/opener");
   const { effectiveGreeting } = await import("../../lib/ai-disclosure");
   const { putGreetingAudio } = await import("../../lib/greeting-audio-storage");
+  const { openerDeps } = await import("../../lib/greeting-opener");
   const session = await import("../../app/api/agent/session-config/route");
   const opener = await import("../../app/api/agent/greeting-audio/route");
   // The picker's fail-open alert is never sent from a test.
   choiceEngineDeps.alert = async () => true;
+  // NEVER a real render: every render goes to this fake (default: throws), recorded.
+  const renders: Array<{ voice: string; tone?: string; speed?: number }> = [];
+  let renderImpl: (o: { tone?: string }) => Promise<{ pcm: Buffer; sampleRate: number }> = async () => {
+    throw new Error("test: no render");
+  };
+  openerDeps.render = async (o) => {
+    renders.push({ voice: o.voice, ...(o.tone !== undefined ? { tone: o.tone } : {}), ...(o.speed !== undefined ? { speed: o.speed } : {}) });
+    return renderImpl(o);
+  };
 
   const H = { "x-internal-secret": process.env.INTERNAL_SECRET ?? "" };
   assert.ok(H["x-internal-secret"], "INTERNAL_SECRET is set (mock)");
@@ -249,6 +267,82 @@ async function main() {
   }
   setSwitch({ stored: false });
   console.log("ok: E. VOX_ENGINE_CHOICE on cannot beat the product override for the receptionist; unreadable → the reader's event");
+
+  // ── F. A connector without its own voice follows the account's voice ──
+  {
+    assert.equal(process.env.CLIENT_AGENT, "all", "the .sh sets CLIENT_AGENT=all (connector routing on)");
+    const phoneCall = async () => {
+      const res = await buildInboundConfig(new URLSearchParams("phone=+15550000520&caller=+15550000999"), quiet);
+      assert.equal(res.status, 200);
+      return JSON.parse(mask(await res.text())) as Payload & { clientAgent?: { url?: string } };
+    };
+    setSwitch({ stored: false });
+    const off = await phoneCall();
+    assert.equal(off.clientAgent?.url, "https://93.184.215.14/hook", "sensor: the call IS routed to the connector");
+    setSwitch({ stored: true });
+    const on = await phoneCall();
+    assert.equal(on.clientAgent?.url, "https://93.184.215.14/hook");
+    const changed = (a: unknown, b: unknown, p = ""): string[] => {
+      if (JSON.stringify(a) === JSON.stringify(b)) return [];
+      const o = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x);
+      if (o(a) && o(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].sort().flatMap((k) => changed(a[k], b[k], p ? `${p}.${k}` : k));
+      return [p || "<root>"];
+    };
+    assert.deepEqual(changed(off, on), ["speed", "voiceConfig.style", "voiceProfile.speakingStyle"], "the account's stored dynamic style, exactly");
+    setSwitch({ stored: false });
+  }
+  console.log("ok: F. a connector without its own voice follows the account's STORED voice (switch on)");
+
+  // ── G. The styled opener, through the real route (renders faked) ───────
+  {
+    const calm = ACCOUNTS.calm;
+    const phone = PHONES.calm;
+    const get = () => opener.GET(new NextRequest(`http://localhost/api/agent/greeting-audio?phone=${encodeURIComponent(phone)}`, { headers: H }));
+    const rowsOf = async () => (await db.execute(sql`SELECT text_hash, voice FROM greeting_audio WHERE user_id = ${calm}`)) as unknown as Array<{ text_hash: string }>;
+    const until = async (n: number) => {
+      for (let i = 0; i < 60 && (await rowsOf()).length < n; i++) await new Promise((r) => setTimeout(r, 50));
+      return (await rowsOf()).length;
+    };
+    // Sensor: the render capture sees a real (faked) styled render: section D's non-warm misses asked for one.
+    assert.ok(renders.some((r) => r.tone), "sensor: the render capture saw a styled render request");
+    // Declared provoked state: the calm account's cached openers deleted.
+    await db.execute(sql`DELETE FROM greeting_audio WHERE user_id = ${calm}`);
+    setSwitch({ stored: true });
+    const callOn = await payload(calm);
+    // 1. The styled render THROWS → the neutral render (the existing one), then the neutral opener is served.
+    renders.length = 0;
+    renderImpl = async (o) => {
+      if (o.tone) throw new Error("injected styled failure");
+      return { pcm: Buffer.from("fake-neutral"), sampleRate: 24000 };
+    };
+    assert.equal((await get()).status, 204, "nothing cached yet: 204 (the model greeting, as on any miss)");
+    assert.equal(await until(1), 1, "the styled failure fell back to ONE neutral render");
+    assert.deepEqual(renders.map((r) => Boolean(r.tone)), [true, false], "styled tried, then neutral");
+    const neutral = await get();
+    assert.equal(neutral.status, 200, "the neutral opener is served");
+    assert.equal(Buffer.from(await neutral.arrayBuffer()).toString(), "fake-neutral");
+    assert.equal((await inbound(calm)).status, 200, "the call proceeds");
+    // 2. A styled render that works: the call's style words + speed, then served.
+    renders.length = 0;
+    renderImpl = async (o) => ({ pcm: Buffer.from(o.tone ? "fake-styled" : "fake-neutral"), sampleRate: 24000 });
+    const meanwhile = await get();
+    assert.equal(Buffer.from(await meanwhile.arrayBuffer()).toString(), "fake-neutral", "a styled miss serves the cached neutral opener meanwhile");
+    assert.equal(await until(2), 2, "the styled audio is cached under its own key");
+    assert.equal(renders.length, 1);
+    const speakingStyle = (callOn.voiceProfile as { speakingStyle: string }).speakingStyle;
+    assert.ok(renders[0].tone && speakingStyle.startsWith(renders[0].tone), "the opener's style words = the call's");
+    assert.equal(renders[0].speed, callOn.speed, "the opener's speed = the call's");
+    const styled = await get();
+    assert.equal(Buffer.from(await styled.arrayBuffer()).toString(), "fake-styled", "the styled opener is served");
+    // 3. Switch off: the neutral opener, and no render at all (after the capture saw renders above).
+    setSwitch({ stored: false });
+    renders.length = 0;
+    const off = await get();
+    assert.equal(Buffer.from(await off.arrayBuffer()).toString(), "fake-neutral", "switch off: the neutral opener (today's key)");
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(renders.length, 0, "switch off: nothing renders");
+  }
+  console.log("ok: G. styled opener: a failing styled render → the neutral opener; a styled render carries the call's words + speed; off → neutral, no render");
   console.log("ALL RECEPTION-STORED-VOICE DB TESTS PASSED");
   process.exit(0);
 }

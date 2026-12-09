@@ -16,8 +16,10 @@
 #      (b) switch ON: per case, the changed leaves EQUAL
 #          scripts/tests/fixtures/reception-stored-voice/expected-on.json
 #          (a non-warm style: its words + the OpenAI speed factor; a drifted
-#          voice id); NULL / warm in sync / unreadable / the language fallback:
-#          unchanged.
+#          voice id; a connector WITHOUT its own voice = the account's; the
+#          OPENER: a non-warm account's styled audio, the drifted voice);
+#          NULL / warm in sync / unreadable / the language fallback: unchanged,
+#          their opener included (the SAME neutral key and cached audio as main).
 # Never uses DATABASE_URL from your shell; clean env (no provider key); TZ=UTC.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,13 +39,16 @@ pg_layout
 pg_on_exit 'pg_ctl -D "$DIR" -m fast stop >/dev/null 2>&1 || true; git worktree remove --force "$MAIN_WT" >/dev/null 2>&1 || true; git worktree prune >/dev/null 2>&1 || true; rm -rf "$TMP"'
 pg_start_throwaway reception-stored-voice
 [ "$(psql -At "$URL" -c 'select inet_server_port()')" = "$PORT" ]
-CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8 TZ=UTC)
+# CLIENT_AGENT=all: the connector case routes (accounts without a connector row stay on the legacy route).
+CLEAN=(env -i "${DB_CLOCK_ENV[@]}" PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8 TZ=UTC CLIENT_AGENT=all)
 
 fresh_db() {
   psql -X -q -At "$URL" -c "CREATE DATABASE $1"
   "${CLEAN[@]}" DATABASE_URL="$BASE/$1" node scripts/migrate.mjs >/dev/null
   psql -X -q -v ON_ERROR_STOP=1 "$BASE/$1" -f scripts/fixtures/reception-stored-voice-seed.sql
 }
+# The opener cache rows every snapshot opener case hits (branch tree; never a render).
+seed_openers() { "${CLEAN[@]}" DATABASE_URL="$BASE/$1" npx tsx scripts/reception-stored-voice-opener-seed.ts; }
 
 # ── 1. The DB test ─────────────────────────────────────────────────────────
 fresh_db dbtest
@@ -58,6 +63,7 @@ ln -s "$PWD/node_modules" "$MAIN_WT/node_modules"
 cp scripts/reception-stored-voice-snapshot.ts "$MAIN_WT/scripts/"
 snap() { # <db> <out> <tree> [switch value]
   fresh_db "$1"
+  seed_openers "$1"
   (cd "$3" && "${CLEAN[@]}" SNAP_OUT="$OLDPWD/$TMP/$2" DATABASE_URL="$BASE/$1" INTERNAL_SECRET=mock ${4:+RECEPTION_STORED_VOICE=$4} npx tsx scripts/reception-stored-voice-snapshot.ts >/dev/null)
 }
 snap snapmain main.json "$MAIN_WT"
