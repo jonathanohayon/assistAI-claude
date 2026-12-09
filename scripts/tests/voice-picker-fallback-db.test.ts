@@ -22,7 +22,7 @@
 //      OpenAI option k → the stored voice keeps the account's engine; the
 //      call (on OpenAI) speaks option k; the choice's `current` reads k;
 //   4. fail-open: the decision throwing → today's choice (the account's
-//      engine), ONE admin alert per account per day over several reads;
+//      engine), ONE admin alert per account over several reads (state-based);
 //  1b. the AGENT's language (a connector's stored v2 language.preferred) is
 //      the call's: on an OpenAI / Gemini / Grok fr account, an agent
 //      preferring he / en / fr gets exactly what an ACCOUNT on that language
@@ -372,7 +372,7 @@ async function main() {
     const delivered = shouldDeliver("warning", new Date());
     assert.deepEqual(keys, delivered ? [voiceChoiceEngineFailedAlertKey(F)] : [], "one ledger entry, for this account only");
     const [{ n: sent }] = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM events WHERE event = 'admin_alert_sent' AND metadata->>'key' = ${voiceChoiceEngineFailedAlertKey(F)}`);
-    assert.equal(sent, delivered ? 1 : 0, "ONE alert for 3 reads (24 h dedup)");
+    assert.equal(sent, delivered ? 1 : 0, "ONE alert for 3 reads (state-based)");
     console.log(`ok: 4. fail-open: 3 reads → today's choice (xai); ${delivered ? "1 alert" : "0 alerts (outside delivery hours), 0 ledger entries"}`);
   }
   console.log("ALL VOICE-PICKER-FALLBACK DB TESTS PASSED");

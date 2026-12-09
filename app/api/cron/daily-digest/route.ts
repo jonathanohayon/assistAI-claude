@@ -4,7 +4,7 @@ import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { runProviderReconcileSafe } from "@/lib/connectors/number-reconcile";
 import { runDailyDigest } from "@/lib/monitoring";
 
-// GET /api/cron/daily-digest: once a day (Railway cron, 07:05 Israel).
+// GET /api/cron/daily-digest: once a day: the daily run (06:00 UTC, Railway cron « 0 6 * * * »).
 // Synthetic check of /api/agent/config + greeting-audio for MONITOR_TEST_PHONE,
 // then a WhatsApp digest (calls, bookings, errors, heartbeat) to the founder.
 // Then (VP 04/12) the daily reconciliation of the provider's numbers

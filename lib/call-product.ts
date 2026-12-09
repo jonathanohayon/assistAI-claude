@@ -8,7 +8,7 @@
 //     says who answered (Tamara alone, or Tamara asking the client's agent).
 //   - the call's events (stamped with the hashed room name): call_started
 //     carries origin.kind sip | web | unknown, and config_loaded {model,
-//     voice}. A tamaravox call is origin "sip" like any phone call; the
+//     columnVoice}. A tamaravox call is origin "sip" like any phone call; the
 //     client-agent tool (ask_client_agent) exists only on an unmerged worker
 //     branch. No event marks a connect call.
 //   - campaign calls never reach calls/end (they go to campaign_calls), so

@@ -1,0 +1,146 @@
+// POST /api/orders/record (worker-only, internal secret): a failed Google
+// Sheets write answers a FIXED code, never Google's text. The worker never
+// reads that body (its record_order tool cancels it unread on any non-2xx:
+// worker tools/orders.ts:67-71), so the fixed code changes nothing for a
+// call. The detail goes, scrubbed, to the admin-only safe_error_detail event.
+//
+//   0. PROBE: Google's planted text IS seen by the sensor when it is on the
+//      wire (the sensor run over a body carrying it);
+//   1. the real handler, the sheet write throwing a googleapis-shaped error
+//      with planted text → 500 { "error": "internal" }: no planted word;
+//   2. the detail reaches the admin-only safe_error_detail event, scrubbed
+//      (the planted token is not there in clear);
+//   3. the success path is unchanged: 200 { success: true }.
+//
+// No database, no network: the test re-runs itself under a test tsconfig
+// mapping the route's I/O modules to scripts/tests/helpers/orders-record-stubs.ts,
+// "@/lib/db" to the fake DB and "@/auth" to the session stub.
+//
+// Run with:  npx tsx scripts/tests/orders-record-wire.test.ts
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+if (process.env.ORDERS_WIRE_CHILD !== "1") {
+  mkdirSync(path.join(ROOT, ".tmp"), { recursive: true });
+  const tsconfig = path.join(ROOT, ".tmp", `tsconfig.orders-record-wire-${process.pid}.json`);
+  const tmp = `${tsconfig}.tmp`;
+  const stub = ["../scripts/tests/helpers/orders-record-stubs.ts"];
+  writeFileSync(
+    tmp,
+    JSON.stringify({
+      extends: "../tsconfig.json",
+      compilerOptions: {
+        paths: {
+          "@/auth": ["../scripts/tests/helpers/auth-session-stub.ts"],
+          "@/lib/db": ["../scripts/tests/helpers/fake-db.ts"],
+          "@/lib/tenant": stub,
+          "@/lib/tile-toggles": stub,
+          "@/lib/google": stub,
+          "@/lib/tenant-sheets": stub,
+          "@/lib/sheets-helpers": stub,
+          "@/lib/logger": stub,
+          "@/*": ["../*"],
+        },
+      },
+    }),
+  );
+  renameSync(tmp, tsconfig);
+  const cleanup = () => rmSync(tsconfig, { force: true });
+  process.on("exit", cleanup);
+  for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => (cleanup(), process.exit(130)));
+  const r = spawnSync(process.execPath, [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), fileURLToPath(import.meta.url)], {
+    cwd: ROOT,
+    stdio: "inherit",
+    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", TZ: "UTC", ORDERS_WIRE_CHILD: "1", TSX_TSCONFIG_PATH: tsconfig, NODE_ENV: "test" },
+  });
+  cleanup();
+  process.exit(r.status ?? 1);
+}
+
+async function child() {
+  const { wireWords } = await import("../wire-words.mjs");
+  const { ordersStub } = await import("./helpers/orders-record-stubs");
+  const { NextRequest } = await import("next/server");
+  assert.equal(process.env.DATABASE_URL, undefined, "no DATABASE_URL");
+  globalThis.fetch = (async () => {
+    throw new Error("test: no network");
+  }) as typeof fetch;
+
+  const SECRET = "mock-internal-secret";
+  process.env.INTERNAL_SECRET = SECRET;
+  const TOKEN = "ya29.a0AfB_mockPlantedAccessToken1234567890abcdef";
+  const GOOGLE_TEXT = `Google Sheets API has not been used in project 123456789 before or it is disabled; token ${TOKEN}`;
+  const googleError = () =>
+    Object.assign(new Error(GOOGLE_TEXT), {
+      response: { status: 403, data: { error: { code: 403, status: "PERMISSION_DENIED", errors: [{ reason: "accessNotConfigured" }] } } },
+    });
+
+  const { POST } = await import("../../app/api/orders/record/route");
+  const call = () =>
+    POST(
+      new NextRequest("http://localhost/api/orders/record", {
+        method: "POST",
+        headers: { "x-internal-secret": SECRET, "x-tenant-phone": "+15550001001", "content-type": "application/json" },
+        body: JSON.stringify({ item: "Mock item", quantity: 2, name: "Mock Client", phone: "+15550002002" }),
+      }),
+    );
+
+  // ── 0. Probe ─────────────────────────────────────────────────────────
+  const probe = wireWords(JSON.stringify({ error: GOOGLE_TEXT })) as string[];
+  assert.ok(probe.length > 0, `probe: the sensor sees Google's text on a body carrying it (got ${probe.join(", ")})`);
+  assert.ok(JSON.stringify({ error: GOOGLE_TEXT }).includes("123456789"), "probe: the planted project id is a visible marker");
+  console.log(`ok: 0. probe: the sensor catches Google's text when on the wire (${probe.join(", ")})`);
+
+  // ── 1. The wire ──────────────────────────────────────────────────────
+  ordersStub.sheetFailure = googleError;
+  ordersStub.events.length = 0;
+  const err = console.error;
+  const logs: string[] = [];
+  console.error = (...a: unknown[]) => void logs.push(a.join(" "));
+  let res: Response;
+  try {
+    res = await call();
+  } finally {
+    console.error = err;
+  }
+  const bytes = await res.text();
+  assert.equal(res.status, 500);
+  assert.equal(bytes, '{"error":"internal"}', "a fixed code only");
+  assert.deepEqual(wireWords(bytes), [], "no listed word on the wire");
+  for (const w of ["Google", "123456789", TOKEN, "disabled"]) assert.ok(!bytes.includes(w), `no "${w}" on the wire`);
+  console.log("ok: 1. a failed sheet write → 500 {\"error\":\"internal\"}: none of Google's text on the wire");
+
+  // ── 2. The admin-only detail ─────────────────────────────────────────
+  const detail = ordersStub.events.find((e) => e.event === "safe_error_detail");
+  assert.ok(detail, "the safe_error_detail event is written");
+  assert.equal(detail.metadata?.route, "orders/record");
+  assert.equal(detail.metadata?.code, "internal");
+  assert.match(String(detail.metadata?.detail), /Google Sheets API has not been used/, "the detail is kept for the admin");
+  assert.ok(!String(detail.metadata?.detail).includes(TOKEN), "the token is scrubbed from the detail");
+  assert.ok(!logs.join("\n").includes(TOKEN), "the token is scrubbed from the server log");
+  const { EVENT_CLASSES } = await import("../../lib/event-classes");
+  assert.equal((EVENT_CLASSES as Record<string, string>)["safe_error_detail"], "admin", "the detail event is admin-only");
+  console.log("ok: 2. the scrubbed detail → the admin-only safe_error_detail event + the server log");
+
+  // ── 3. Success unchanged ─────────────────────────────────────────────
+  ordersStub.sheetFailure = null;
+  const ok = await call();
+  assert.equal(ok.status, 200);
+  assert.equal(await ok.text(), '{"success":true}');
+  console.log("ok: 3. success path unchanged: 200 {\"success\":true}");
+  console.log("orders-record-wire: all passed");
+}
+
+child().then(
+  () => process.exit(0),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

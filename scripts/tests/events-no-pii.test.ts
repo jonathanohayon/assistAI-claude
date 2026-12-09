@@ -65,6 +65,63 @@ const PII_EXPR = /email|phone|fromNumber|toNumber|calledNumber|callerNumber|owne
 const PII_KEY = /^(email|phone|phoneNumber|fromNumber|callerPhone|callerNumber|calledPhone|ownerWa|ownerWhatsapp|phoneToBuy|localFromNumber)$|[a-z](Email|Phone|PhoneNumber|FromNumber|Whatsapp|WhatsApp)$/;
 const NUMBERISH = /number|phone|whatsapp|ownerWa/i;
 
+/**
+ * The source without its comments (`// …` to the end of the line, `/* … *\/`),
+ * strings and templates kept as they are (a `//` inside a string is text).
+ * An apostrophe in a comment then can't open a "string", and a word in a
+ * comment can't read as a metadata key.
+ */
+function stripComments(src: string): string {
+  let out = "";
+  let i = 0;
+  let quote: string | null = null;
+  // Brace depth of each open template interpolation (`${ … }` is code again).
+  const interp: number[] = [];
+  while (i < src.length) {
+    const c = src[i];
+    if (quote) {
+      out += c;
+      if (c === "\\") {
+        out += src[i + 1] ?? "";
+        i += 2;
+        continue;
+      }
+      if (c === quote) quote = null;
+      else if (quote === "`" && c === "$" && src[i + 1] === "{") {
+        out += "{";
+        interp.push(0);
+        quote = null;
+        i += 2;
+        continue;
+      }
+      i++;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "/") {
+      while (i < src.length && src[i] !== "\n") i++;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end < 0 ? src.length : end + 2;
+      continue;
+    }
+    if (interp.length) {
+      if (c === "{") interp[interp.length - 1]++;
+      else if (c === "}") {
+        if (interp[interp.length - 1] === 0) {
+          interp.pop();
+          quote = "`";
+        } else interp[interp.length - 1]--;
+      }
+    }
+    if (c === '"' || c === "'" || c === "`") quote = c;
+    out += c;
+    i++;
+  }
+  return out;
+}
+
 /** The text of each `name(` call, parentheses balanced (strings and templates skipped). */
 function callBlocks(src: string, name: RegExp): string[] {
   const out: string[] = [];
@@ -133,6 +190,38 @@ function offenders(raw: string): string[] {
   assert.deepEqual(callBlocks(good, /\blogEvent\(/g).flatMap(offenders), ["message interpolates ${from}"]);
 }
 
+{
+  // Comments are not code (the apostrophe false positive, 09/12): an apostrophe
+  // in a comment used to open a "string" that swallowed the rest of the call,
+  // and a word in a comment ("the caller's email, …") read as a metadata key.
+  const scanFile = (src: string) => callBlocks(stripComments(src), /\blogEvent\(/g).flatMap(offenders);
+  // PROBE: the same shapes WITH a real metadata e-mail key are caught.
+  const planted = [
+    "logEvent({",
+    "  // the caller's email, never stored here",
+    "  message: \"m\",",
+    "  metadata: { email: me.email },",
+    "});",
+  ].join("\n");
+  assert.deepEqual(scanFile(planted), ["metadata key email"], "probe: a real metadata e-mail key under a comment with an apostrophe is caught");
+  const plantedBlock = "logEvent({ /* it's the owner's email: kept out */ message: \"m\", metadata: { phone } });";
+  assert.deepEqual(scanFile(plantedBlock), ["metadata key phone"], "probe: a block comment with an apostrophe, a real phone key caught");
+  // The comment alone: no false positive.
+  const clean = [
+    "logEvent({",
+    "  // the caller's email, never stored here",
+    "  /* don't log the owner's phone: */",
+    "  message: \"m\",",
+    "  metadata: { callId },",
+    "});",
+    "const after = { email: 1 }; // outside the call: not a call site",
+  ].join("\n");
+  assert.deepEqual(scanFile(clean), [], "an apostrophe / a PII word in a comment is not a finding");
+  // Strings that look like comments stay strings.
+  assert.equal(stripComments('const u = "http://x"; // c\nconst t = `a // b`;'), 'const u = "http://x"; \nconst t = `a // b`;');
+  assert.equal(stripComments("const s = 'it''s'; /* x */ y"), "const s = 'it''s';  y");
+}
+
 const scan = scanSources(["app", "lib", "auth.ts"], { ext: /\.tsx?$/ });
 assertScanRead(scan, "events-no-pii", {
   minFiles: 300,
@@ -141,7 +230,7 @@ assertScanRead(scan, "events-no-pii", {
 let callSites = 0;
 const report: string[] = [];
 for (const [file, src] of scan.text) {
-  for (const block of callBlocks(src, /\b(?:logEvent|remoteLog)\(/g)) {
+  for (const block of callBlocks(stripComments(src), /\b(?:logEvent|remoteLog)\(/g)) {
     callSites++;
     for (const o of offenders(block)) report.push(`${file}: ${o}`);
   }
