@@ -15,35 +15,35 @@ export const ordersStub: {
 const TENANT = { user: { id: "00000000-0000-4000-8000-0000000c0de1" }, config: {} };
 
 // "@/lib/tenant"
-export async function resolveTenantByPhone(_phone: string) {
+export async function resolveTenantByPhone() {
   return TENANT;
 }
-export async function resolveTenantByUserId(_userId: string) {
+export async function resolveTenantByUserId() {
   return TENANT;
 }
 
 // "@/lib/tile-toggles"
-export async function getTileToggles(_userId: string) {
+export async function getTileToggles() {
   return { orders: true };
 }
 
 // "@/lib/google"
-export async function getTenantGoogleClients(_userId: string) {
+export async function getTenantGoogleClients() {
   return { sheets: {} };
 }
 
 // "@/lib/tenant-sheets"
-export async function getOrdersSheetId(_userId: string) {
+export async function getOrdersSheetId() {
   return "mock-sheet-id";
 }
 
 // "@/lib/sheets-helpers"
 export const forceTextPhone = (phone: string): string => phone;
-export async function ensureSheet(_args: unknown): Promise<number> {
+export async function ensureSheet(): Promise<number> {
   if (ordersStub.sheetFailure) throw ordersStub.sheetFailure();
   return 1;
 }
-export async function prependRow(_args: unknown): Promise<void> {}
+export async function prependRow(): Promise<void> {}
 
 // "@/lib/logger"
 export async function logEvent(ev: StubEvent): Promise<void> {
