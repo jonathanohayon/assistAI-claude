@@ -102,36 +102,51 @@ function todayV1(raw: unknown): Voice | null {
   return r.ok ? r.value : null;
 }
 
-/** The stored voice as v1 + v2. Never throws. See the top of this file. */
-export function readStoredVoice(raw: unknown, where: string, row?: StoredVoiceRow): StoredVoiceRead {
-  const report = (reason: VoiceContractFallbackReason, version: number | null) =>
-    reportVoiceContractFallback({ reason, version, where, ...(row ? { row } : {}) });
-  if (raw === null || raw === undefined) return NONE;
+/** Why a stored voice fell back (the core's verdict; the wrapper turns it into the event). */
+export type StoredVoiceFallback = { reason: VoiceContractFallbackReason; version: number | null };
+
+/**
+ * The PURE reading: the stored voice as v1 + v2, and whether / why it fell
+ * back. No side effect (no event): readStoredVoice below is this plus the
+ * event; a read-only caller (the admin counts) uses this directly. Never throws.
+ */
+export function readStoredVoiceCore(raw: unknown): { read: StoredVoiceRead; fallback: StoredVoiceFallback | null } {
+  const ok = (read: StoredVoiceRead) => ({ read, fallback: null });
+  const fell = (read: StoredVoiceRead, reason: VoiceContractFallbackReason, version: number | null) => ({
+    read,
+    fallback: { reason, version },
+  });
+  if (raw === null || raw === undefined) return ok(NONE);
   const version = storedVersion(raw);
   if (version === 1) {
     const v1 = todayV1(raw);
-    if (!v1) {
-      report("unreadable", version);
-      return NONE;
-    }
+    if (!v1) return fell(NONE, "unreadable", version);
     try {
-      return { version: 1, v1, v2: voiceModule.voiceV1ToV2(v1) };
+      return ok({ version: 1, v1, v2: voiceModule.voiceV1ToV2(v1) });
     } catch {
-      report("module_threw", version);
-      return { version: 1, v1, v2: null };
+      return fell({ version: 1, v1, v2: null }, "module_threw", version);
     }
   }
   let reason: VoiceContractFallbackReason;
   try {
     const r = voiceModule.parseVoiceV2(raw);
-    if (r.ok && version === 2) return { version: 2, v1: voiceModule.toVoiceV1(r.value), v2: r.value };
+    if (r.ok && version === 2) return ok({ version: 2, v1: voiceModule.toVoiceV1(r.value), v2: r.value });
     reason = version !== null && version > 2 ? "future_version" : "unreadable";
   } catch {
     reason = "module_threw";
   }
-  report(reason, version);
   const v1 = todayV1(raw);
-  return v1 ? { version: 1, v1, v2: null } : NONE;
+  return fell(v1 ? { version: 1, v1, v2: null } : NONE, reason, version);
+}
+
+/**
+ * The stored voice as v1 + v2. Never throws. See the top of this file: the
+ * pure core, plus ONE voice_contract_fallback event when it fell back.
+ */
+export function readStoredVoice(raw: unknown, where: string, row?: StoredVoiceRow): StoredVoiceRead {
+  const { read, fallback } = readStoredVoiceCore(raw);
+  if (fallback) reportVoiceContractFallback({ reason: fallback.reason, version: fallback.version, where, ...(row ? { row } : {}) });
+  return read;
 }
 
 /** A readable v2 row: a v1 write path must never rewrite it (it would drop its v2 keys). */
