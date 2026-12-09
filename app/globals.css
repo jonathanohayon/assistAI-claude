@@ -251,6 +251,17 @@ body {
     outline: var(--focus-ring-width) solid var(--focus-ring-color);
     outline-offset: var(--focus-band-width);
     border-radius: var(--radius-sm);
+  }
+  /* The band only where the outline can show. An `outline-none` utility
+   * removes the outline above but not a box-shadow: the band alone would
+   * then be a stray frame on an element that draws its own (the scan dialog's
+   * URL field showed two, suite 70). `[class*=…]` matches every variant
+   * (`focus:outline-none`, `md:focus-visible:outline-hidden`…); a false match
+   * (a class merely containing the text) can only REMOVE the band, never the
+   * teal outline (the part that carries visibility). Specificity does not
+   * matter here: any utility beats @layer base. Guarded by the focus-ring
+   * guard (this selector is checked in the source). */
+  *:focus-visible:not([class*="outline-none"]):not([class*="outline-hidden"]):not([class*="outline-0"]) {
     --tw-ring-offset-shadow: 0 0 0 var(--focus-band-width) var(--focus-band-color);
     box-shadow:
       var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow),

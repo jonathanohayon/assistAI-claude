@@ -602,6 +602,52 @@ console.log("ok: probes: the scanner sees outline-none without the definition, s
   console.log("ok: probes: a planted violator → red; a list addition without a reason → red; a fixed entry removed → green; fixed but listed → red");
 }
 
+// ── The fallback in app/globals.css: its band never reaches an outline-none element ──
+// In @layer base, every rule that draws the band (sets --tw-ring-offset-shadow
+// or a box-shadow) must exclude outline-none / outline-hidden / outline-0 in
+// its selector: an outline utility removes the outline, not a box-shadow, so
+// an unexcluded band would be a stray frame (suite 70, run 2). And the teal
+// outline rule must exist.
+export function fallbackProblems(css: string): string[] {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const at = src.indexOf("@layer base");
+  if (at < 0) return ["no @layer base block"];
+  let depth = 0;
+  let k = src.indexOf("{", at);
+  const start = k + 1;
+  for (; k < src.length; k++) {
+    if (src[k] === "{") depth++;
+    else if (src[k] === "}" && --depth === 0) break;
+  }
+  const body = src.slice(start, k);
+  const problems: string[] = [];
+  let outline = false;
+  for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim();
+    const decl = m[2];
+    if (!/:focus-visible/.test(sel)) continue;
+    if (/(^|;)\s*outline\s*:\s*var\(--focus-ring-width\)\s+solid\s+var\(--focus-ring-color\)/.test(decl)) outline = true;
+    if (/--tw-ring-offset-shadow\s*:|(^|;)\s*box-shadow\s*:/.test(decl)) {
+      for (const x of ["outline-none", "outline-hidden", "outline-0"]) {
+        if (!sel.includes(`:not([class*="${x}"])`)) problems.push(`the band rule "${sel}" does not exclude ${x}`);
+      }
+    }
+  }
+  if (!outline) problems.push("no fallback rule draws the teal outline (outline: var(--focus-ring-width) solid var(--focus-ring-color))");
+  return problems;
+}
+{
+  const good = `@layer base { *:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); }
+    *:focus-visible:not([class*="outline-none"]):not([class*="outline-hidden"]):not([class*="outline-0"]) { --tw-ring-offset-shadow: 0 0 0 2px #fff; box-shadow: var(--tw-ring-offset-shadow); } }`;
+  assert.deepEqual(fallbackProblems(good), [], "probe: the split fallback → green");
+  const merged = `@layer base { *:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); --tw-ring-offset-shadow: 0 0 0 2px #fff; box-shadow: var(--tw-ring-offset-shadow); } }`;
+  assert.match(fallbackProblems(merged).join(), /does not exclude outline-none/, "probe: the run-2 fallback (band on every element) → red");
+  assert.match(fallbackProblems(`@layer base { *:focus-visible { box-shadow: none; } }`).join(), /no fallback rule draws the teal outline/, "probe: no teal outline → red");
+  const real = fallbackProblems(readFileSync(path.join(ROOT, "app", "globals.css"), "utf8"));
+  assert.deepEqual(real, [], "app/globals.css: the fallback's band excludes outline-none elements, and the teal outline is there");
+  console.log("ok: app/globals.css: the fallback draws the teal outline; its band rule excludes outline-none / -hidden / -0 (probes: a merged band rule → red, no outline → red)");
+}
+
 // ── Probes: 90-focus-visible's list only shrinks too (its verdict, without a browser) ──
 {
   const base = new Map([["button.a", 2]]);
