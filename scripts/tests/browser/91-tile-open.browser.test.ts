@@ -49,6 +49,8 @@ import {
 } from "./helpers";
 import type { BrowserContext, Page } from "playwright-core";
 
+import { FailureList } from "./failure-list";
+
 const LOCALES: Locale[] = ["fr", "he"];
 const WIDTHS: Width[] = [390, 1280];
 // The tenant's tiles on "Mon agent" (config/sections.ts; "prompt" is admin-only).
@@ -219,13 +221,29 @@ async function captureForReview(page: Page, name: string): Promise<void> {
   }
 }
 
-/** Runs one step; a failure is rethrown NAMED (`ctx`: locale / width / iteration / previous tile) after a review capture. */
+/**
+ * FAIL-FAST step (the presence controls: a blind sensor stops the run): a
+ * failure is rethrown NAMED (`ctx`) after a review capture.
+ */
 async function named<T>(page: Page, ctx: string, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
     await captureForReview(page, `fail-${ctx.replace(/[^a-z0-9]+/gi, "-")}`);
     throw new Error(`${ctx}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Every check after the presence controls: a failure is RECORDED (named, captured) and the suite continues. */
+const failures = new FailureList();
+async function step(page: Page, ctx: string, fn: () => Promise<void>): Promise<boolean> {
+  try {
+    await fn();
+    return true;
+  } catch (e) {
+    await captureForReview(page, `fail-${ctx.replace(/[^a-z0-9]+/gi, "-")}`);
+    failures.record(ctx, e);
+    return false;
   }
 }
 
@@ -328,11 +346,14 @@ void runSuite(async () => {
     for (const w of WIDTHS) {
       const { context, page } = await session(l, w, ACCOUNTS["tile-open"][i]);
       await myAgentReady(page, l, `${l} ${w}`);
-      const dir = await page.evaluate(() => getComputedStyle(document.documentElement).direction);
-      assert.equal(dir, l === "he" ? "rtl" : "ltr", `${l} ${w}: the page direction`);
+      await step(page, `${l} ${w} · the page direction`, async () => {
+        const dir = await page.evaluate(() => getComputedStyle(document.documentElement).direction);
+        assert.equal(dir, l === "he" ? "rtl" : "ltr");
+      });
 
       const landings = new Map<string, number[]>();
       let opens = 0;
+      const before = failures.count;
       for (const target of TILES) {
         // 5 DIFFERENT previous tiles; the order STARTS from a tile that is not
         // the one left open (the 09/12 run's red: voice, left open by its own
@@ -344,7 +365,7 @@ void runSuite(async () => {
           for (const id of [from, target]) {
             const prev = await openTileId(page);
             const ctx = `${l} ${w} · ${target} open ${k + 1}/${OPENS} · ${id === target ? "target" : "previous"} ${id} · open before: ${prev ?? "none"}`;
-            await named(page, ctx, async () => {
+            await step(page, ctx, async () => {
               await clickOpen(page, id);
               const r = await readOpen(page, ctx);
               const why = openProblem(r, id);
@@ -354,14 +375,16 @@ void runSuite(async () => {
             });
           }
         }
-        const ls = landings.get(target) ?? [];
-        assert.ok(ls.length === OPENS && Math.max(...ls) - Math.min(...ls) <= 1, `${l} ${w}: ${target}'s ${OPENS} opens land at the same place: ${ls.join(", ")} px under the header`);
+        await step(page, `${l} ${w} · ${target}: the ${OPENS} opens land at the same place`, async () => {
+          const ls = landings.get(target) ?? [];
+          assert.ok(ls.length === OPENS && Math.max(...ls) - Math.min(...ls) <= 1, `${ls.length} landings: ${ls.join(", ")} px under the header`);
+        });
       }
-      ok(`${l} ${w}: ${opens} opens (each tile ${OPENS}× from 5 different open tiles): heading in [0, ${BAND}] px under the header from the first frame, same place every time; ${[...landings].map(([t, ls]) => `${t} ${fmt(ls[0])}`).join(", ")}`);
+      if (failures.count === before) ok(`${l} ${w}: ${opens} opens (each tile ${OPENS}× from 5 different open tiles): heading in [0, ${BAND}] px under the header from the first frame, same place every time; ${[...landings].map(([t, ls]) => `${t} ${fmt(ls[0])}`).join(", ")}`);
 
       // Its own case: a click on the ALREADY-OPEN tile closes it (main's
       // toggle, config-form.tsx onClick, kept): no panel left, nothing revealed.
-      await named(page, `${l} ${w} · click the already-open tile`, async () => {
+      await step(page, `${l} ${w} · click the already-open tile`, async () => {
         const open = await openTileId(page);
         assert.ok(open, "a tile is open before the toggle");
         await tile(page, open as string).click();
@@ -372,7 +395,7 @@ void runSuite(async () => {
       });
 
       // One tile traced frame by frame for ~500 ms after the click.
-      await named(page, `${l} ${w} · persona 500 ms trace (previous voice)`, async () => {
+      await step(page, `${l} ${w} · persona 500 ms trace (previous voice)`, async () => {
         await clickOpen(page, "voice");
         await readOpen(page, "voice before the trace");
         await setTrace(page, 500);
@@ -386,7 +409,7 @@ void runSuite(async () => {
       await captureForReview(page, `tile-open-${l}-${w}-persona`);
 
       // An open whose heading is already in place: the page does not move.
-      await named(page, `${l} ${w} · in-place open tools (previous persona)`, async () => {
+      await step(page, `${l} ${w} · in-place open tools (previous persona)`, async () => {
         const still = await inPlaceOpen(page, "tools");
         assert.equal(inPlaceProblem(still, "tools"), null, `${inPlaceProblem(still, "tools")} ${JSON.stringify(still)}`);
         ok(`${l} ${w}: an open already in place (persona → tools, heading at ${fmt(lastTop(still) - still.header)} px) keeps scrollY ${still.yBefore} on all ${still.frames.length} frames`);
@@ -394,7 +417,7 @@ void runSuite(async () => {
 
       // THE HOLD (VP conditions): a warm open with no shift writes ONCE (the
       // reveal), nothing after; the hold ends by 2.5 s with NO listener left.
-      await named(page, `${l} ${w} · warm open voice: writes + hard bound (previous tools)`, async () => {
+      await step(page, `${l} ${w} · warm open voice: writes + hard bound (previous tools)`, async () => {
         const t0 = await pageNow(page);
         await clickOpen(page, "voice");
         await readOpen(page, "warm voice");
@@ -416,29 +439,23 @@ void runSuite(async () => {
         await page.evaluate(() => document.querySelector("[data-tile]")?.parentElement?.previousElementSibling?.remove());
         ok(`${l} ${w}: a warm open writes once (the reveal), the hold makes 0 writes, ends at ${Math.round(ended)} ms with 0 listeners left, and never resumes`);
       });
-      await named(page, `${l} ${w} · a user wheel 300 ms after the reveal (previous voice)`, async () => {
-        const t0 = await pageNow(page);
-        await clickOpen(page, "persona");
-        await readOpen(page, "persona before the wheel");
-        await page.waitForFunction((t) => performance.now() - t >= 300, t0);
-        const y0 = await page.evaluate(() => scrollY);
-        const tw = await pageNow(page);
-        await page.mouse.move(Math.round((w === 390 ? 390 : 1280) / 2), 400);
-        await page.mouse.wheel(0, 240);
-        await until("the page to follow the user's wheel", page.waitForFunction((y) => Math.abs(scrollY - y) >= 100, y0));
-        assert.equal(await listenersSince(page, t0), 0, "the reveal's listeners are gone at the first wheel");
-        // A shift after the wheel: the page does not fight the user.
-        await page.evaluate(() => {
-          const pad = document.createElement("div");
-          pad.style.cssText = "height:150px;overflow-anchor:none";
-          const grid = document.querySelector("[data-tile]")?.parentElement;
-          grid?.parentElement?.insertBefore(pad, grid);
+      // A user wheel 300 ms after the reveal. Presence first (fr 390): a
+      // planted "hold" that writes after the input must make the verdict RED.
+      if (l === "fr" && w === 390) {
+        await named(page, `${l} ${w} · PRESENCE: a planted hold that writes after the wheel`, async () => {
+          await page.evaluate(() =>
+            window.addEventListener("wheel", () => requestAnimationFrame(() => window.scrollBy({ top: 1, behavior: "instant" })), { passive: true }),
+          );
+          const v = await wheelAfterReveal(page, w, "persona");
+          assert.ok(v.problem, `PRESENCE: a hold writing after the wheel must be RED; the verdict passed: ${v.detail}`);
+          ok(`${l} ${w}: presence: a planted hold writing after the wheel is seen RED (${v.problem})`);
+          await myAgentReady(page, l, `${l} ${w} after the wheel presence`);
         });
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-        const after = await writesSince(page, tw);
-        await page.evaluate(() => document.querySelector("[data-tile]")?.parentElement?.previousElementSibling?.remove());
-        assert.deepEqual(after, [], `0 page scroll writes after the user's wheel: ${JSON.stringify(after)}`);
-        ok(`${l} ${w}: a wheel 300 ms after the reveal: the page follows the user (scrollY ${y0} → moved), the hold's writes after it = 0 (even with a 150 px shift), its listeners removed`);
+      }
+      await step(page, `${l} ${w} · a user wheel 300 ms after the reveal`, async () => {
+        const v = await wheelAfterReveal(page, w, (await openTileId(page)) === "persona" ? "voice" : "persona");
+        assert.equal(v.problem, null, `${v.problem} ${v.detail}`);
+        ok(`${l} ${w}: a wheel ${v.dir > 0 ? "down" : "up"} 300 ms after the reveal (room ${v.room} px; pointer over ${v.under}): the page follows the user (scrollY ${v.y0} → ${v.y1}), the hold's writes after it = 0 (even with a 150 px shift), its listeners gone at the wheel`);
       });
 
       // COLD LOADS: a FRESH navigation to ?tile=<x> (e-mails, alerts and
@@ -447,9 +464,10 @@ void runSuite(async () => {
       // and the title fully visible.
       const cold = new Map<string, number[]>();
       const coldLog: string[] = [];
+      const coldBefore = failures.count;
       for (const id of TILES) {
         for (let k = 0; k < OPENS; k++) {
-          await named(page, `${l} ${w} · cold load ?tile=${id} ${k + 1}/${OPENS}`, async () => {
+          await step(page, `${l} ${w} · cold load ?tile=${id} ${k + 1}/${OPENS}`, async () => {
             const r = await coldLoad(page, l, id);
             assert.equal(openProblem(r, id), null, `${openProblem(r, id)} ${JSON.stringify({ ...r, frames: r.frames.slice(-3) })}`);
             cold.set(id, [...(cold.get(id) ?? []), lastTop(r) - r.header]);
@@ -463,7 +481,7 @@ void runSuite(async () => {
         }
       }
       console.log(`cold loads ${l} ${w}: the page's scroll writes (ms:kind; 1 = the reveal, more = hold corrections) and the layout shifts (Chromium anchoring did not absorb what shows here):\n${coldLog.join("\n")}`);
-      ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, 5 per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
+      if (failures.count === coldBefore) ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, 5 per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
       await context.close();
     }
   }
@@ -484,18 +502,36 @@ void runSuite(async () => {
       ["a pointer down at the right edge (the scrollbar's place)", async (p) => { const vw = await p.evaluate(() => innerWidth); await p.mouse.move(vw - 3, 420); await p.mouse.down(); await p.mouse.move(vw - 3, 5); await p.mouse.up(); }],
       ["focus into a field", (p) => p.evaluate(() => (document.querySelector("[data-tile-panel] input, [data-tile-panel] textarea") as HTMLElement | null)?.focus({ preventScroll: true }))],
     ];
+    // The keys that scroll, their direction and the least move they make.
+    const KEY_MOVE: Record<string, [number, number]> = {
+      "a scrolling key (PageDown)": [1, 100],
+      "a scrolling key (ArrowDown)": [1, 20],
+      "a scrolling key (Space)": [1, 100],
+      "a scrolling key (Home)": [-1, 100],
+    };
     const order = ["voice", "persona", "business"] as const;
     for (const [k, [what, act]] of INTENTS.entries()) {
       const id = order[k % 2 === 0 ? 0 : 1] === (await openTileId(page)) ? order[2] : order[k % 2];
-      await named(page, `fr 390 · intent: ${what} (open ${id})`, async () => {
+      await step(page, `fr 390 · intent: ${what} (open ${id})`, async () => {
         const t0 = await pageNow(page);
         await clickOpen(page, id);
         await readOpen(page, `open ${id}`);
         assert.ok((await listenersSince(page, t0)) > 0, "presence: the reveal's listeners are attached before the intent");
         if (what === "focus into a field") assert.ok(await page.evaluate(() => !!document.querySelector("[data-tile-panel] input, [data-tile-panel] textarea")), `the ${id} panel has a field`);
+        // A key goes to the page, not to the tile button (Space would press it).
+        if (what.startsWith("a scrolling key")) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        const move = KEY_MOVE[what];
+        const room = await scrollRoom(page);
+        if (move) {
+          // The room check: the key's direction must have room, else the "the page followed" read is meaningless.
+          const r0 = move[0] > 0 ? room.down : room.up;
+          assert.ok(r0 >= move[1], `${what}: only ${r0} px of room ${move[0] > 0 ? "down" : "up"} (need ${move[1]}) on ${id}`);
+        }
+        const yk = await page.evaluate(() => Math.round(scrollY));
         const ti = await pageNow(page);
         await act(page);
         assert.equal(await listenersSince(page, t0), 0, `the reveal's listeners are removed at ${what}`);
+        if (move) await until(`${what}: the page to follow the key (≥ ${move[1]} px ${move[0] > 0 ? "down" : "up"})`, page.waitForFunction(([y00, d, m]) => (scrollY - y00) * d >= m, [yk, move[0], move[1]] as const, { timeout: 5000 }));
         await page.evaluate(() => {
           const pad = document.createElement("div");
           pad.style.cssText = "height:90px;overflow-anchor:none";
@@ -512,7 +548,7 @@ void runSuite(async () => {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     }
     // A panel change: closing the open tile ends the hold (its frame loop sees the panel gone).
-    await named(page, "fr 390 · intent: a panel change (close)", async () => {
+    await step(page, "fr 390 · intent: a panel change (close)", async () => {
       const open = (await openTileId(page)) ?? "voice";
       const id = open === "voice" ? "persona" : "voice";
       const t0 = await pageNow(page);
@@ -553,25 +589,31 @@ void runSuite(async () => {
     }
     await setTrace(page, 700);
     const what = `${l} ${w} normal motion${plantOld ? " (old offset planted)" : ""}`;
-    const r = await named(page, `${what} · business (previous none)`, async () => {
+    const judge = async () => {
       await clickOpen(page, "business");
-      return readOpen(page, "normal motion business");
-    });
-    const s = sensorProblem(r, "business");
-    assert.equal(s, null, `${what}: ${s}`);
-    const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
-    const v = settleVerdict(r);
-    if (plantOld) {
-      assert.ok(v.problem, `PRESENCE ${what}: the old offset read must make the settle verdict RED; it passed: ${v.line}`);
-      ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
-    } else {
-      // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
-      assert.equal(fadeRunning, 0, `${what}: the panel's fade is still running at the final read (${fadeRunning})`);
-      assert.equal(v.problem, null, `${what}: ${v.problem}`);
-      ok(`${what}: animated over ${v.distinct} positions, scroll settled at ${v.settledAt} ms (≤ ${SMOOTH_MS} + ${FRAME_SLACK_MS}), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
-    }
+      const r = await readOpen(page, "normal motion business");
+      const sp = sensorProblem(r, "business");
+      assert.equal(sp, null, sp ?? "");
+      const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
+      const v = settleVerdict(r);
+      if (plantOld) {
+        assert.ok(v.problem, `PRESENCE: the old offset read must make the settle verdict RED; it passed: ${v.line}`);
+        ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
+      } else {
+        // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
+        assert.equal(fadeRunning, 0, `the panel's fade is still running at the final read (${fadeRunning})`);
+        assert.equal(v.problem, null, v.problem ?? "");
+        ok(`${what}: animated over ${v.distinct} positions, scroll settled at ${v.settledAt} ms (≤ ${SMOOTH_MS} + ${FRAME_SLACK_MS}), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
+      }
+    };
+    // The re-planted old read is a presence control: fail-fast.
+    if (plantOld) await named(page, `${what} · business (previous none)`, judge);
+    else await step(page, `${what} · business (previous none)`, judge);
     await context.close();
   }
+
+  // The ONE final verdict: every recorded failure, listed.
+  failures.throwIfAny();
 });
 
 /**
@@ -597,6 +639,64 @@ async function coldLoad(page: Page, l: Locale, id: string): Promise<OpenRead> {
   }, id);
   // The settled reads only: a cold load is judged once it has settled.
   return { frames: frames.slice(-10), want: id, yBefore: frames[0]?.y ?? 0, ...(await geometry(page, id)) };
+}
+
+/** The room the page has to scroll: down (to its end) and up (to its top). */
+const scrollRoom = (page: Page) => page.evaluate(() => ({ down: Math.round(document.documentElement.scrollHeight - innerHeight - scrollY), up: Math.round(scrollY) }));
+
+/**
+ * Opens `id` (a real click), waits 300 ms after the reveal, then a user wheel
+ * of 240 px in the direction with room (up at the page's bottom), the pointer
+ * over the page itself (its gutter, never a field: the element under it is
+ * named). THE VERDICT: the reveal's listeners are gone right after the wheel;
+ * the page's scroll writes after the wheel = 0, even with a planted 150 px
+ * shift; the page followed the user (>= 100 px in the wheel's direction).
+ */
+async function wheelAfterReveal(page: Page, w: Width, id: string): Promise<{ problem: string | null; detail: string; dir: number; room: number; under: string; y0: number; y1: number }> {
+  const t0 = await pageNow(page);
+  await clickOpen(page, id);
+  await readOpen(page, `${id} before the wheel`);
+  await page.waitForFunction((t) => performance.now() - t >= 300, t0);
+  const room = await scrollRoom(page);
+  const dir = room.down >= 240 ? 1 : room.up >= 240 ? -1 : 0;
+  if (dir === 0) return { problem: `no 240 px of room either way (down ${room.down}, up ${room.up})`, detail: "", dir, room: 0, under: "", y0: 0, y1: 0 };
+  // The pointer over the page's gutter at mid-height: not a field, not a scroller.
+  const x = 4;
+  const y = Math.round((await page.evaluate(() => innerHeight)) / 2);
+  const under = await page.evaluate(([px, py]) => {
+    const el = document.elementFromPoint(px, py);
+    if (!el) return "nothing";
+    const scroller = el.closest("input, textarea, select, [contenteditable]") ?? [el, ...((): Element[] => { const a: Element[] = []; for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) a.push(n); return a; })()].find((n) => /(auto|scroll)/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight);
+    return `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").split(/\s+/).slice(0, 2).join(".")}${scroller ? " INSIDE A FIELD / SCROLLER" : ""}`;
+  }, [x, y] as const);
+  if (under.includes("INSIDE")) return { problem: `the pointer is over a field / an inner scroller: ${under}`, detail: "", dir, room: 0, under, y0: 0, y1: 0 };
+  const y0 = await page.evaluate(() => Math.round(scrollY));
+  const tw = await pageNow(page);
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 240 * dir);
+  const listeners = await listenersSince(page, t0);
+  let followed = true;
+  try {
+    await page.waitForFunction(([y00, d]) => (scrollY - y00) * d >= 100, [y0, dir] as const, { timeout: 5000 });
+  } catch {
+    followed = false;
+  }
+  await page.evaluate(() => {
+    const pad = document.createElement("div");
+    pad.style.cssText = "height:150px;overflow-anchor:none";
+    const grid = document.querySelector("[data-tile]")?.parentElement;
+    grid?.parentElement?.insertBefore(pad, grid);
+  });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+  const after = await writesSince(page, tw);
+  await page.evaluate(() => document.querySelector("[data-tile]")?.parentElement?.previousElementSibling?.remove());
+  const y1 = await page.evaluate(() => Math.round(scrollY));
+  const detail = `(dir ${dir}, room down ${room.down} / up ${room.up}, under ${under}, scrollY ${y0} → ${y1}, listeners ${listeners}, writes after ${JSON.stringify(after)})`;
+  let problem: string | null = null;
+  if (after.length) problem = `${after.length} page scroll write(s) after the wheel`;
+  else if (listeners !== 0) problem = `${listeners} reveal listener(s) still attached right after the wheel`;
+  else if (!followed) problem = `the page did not follow the wheel (≥ 100 px ${dir > 0 ? "down" : "up"})`;
+  return { problem, detail, dir, room: dir > 0 ? room.down : room.up, under, y0, y1 };
 }
 
 /**
