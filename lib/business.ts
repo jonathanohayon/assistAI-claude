@@ -7,6 +7,8 @@
  * /api/agent/config (passée telle quelle dans FetchedConfig.business).
  */
 
+import { isEmailShaped } from "./email-shape";
+
 export type WeekDay =
   | "mon"
   | "tue"
@@ -177,8 +179,6 @@ export const DEFAULT_BUSINESS: BusinessConfig = {
   centresRules: "",
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /** Renvoie un BusinessConfig propre — toujours valide, jamais throw. */
 export function sanitizeBusinessConfig(raw: unknown): BusinessConfig {
   if (!raw || typeof raw !== "object") return DEFAULT_BUSINESS;
@@ -192,7 +192,7 @@ export function sanitizeBusinessConfig(raw: unknown): BusinessConfig {
     tagline: trim(identityRaw.tagline, 200),
     // Email accepté seulement si format valide OU vide. Sinon → vide (ne
     // bloque pas le save mais évite d'envoyer du junk au worker/recap).
-    email: email.length === 0 || EMAIL_RE.test(email) ? email : "",
+    email: email.length === 0 || isEmailShaped(email) ? email : "",
   };
   // Centres : dedupe par id (first-wins), max 12, drop entries sans name.
   const centresArr = Array.isArray(r.centres) ? r.centres : [];
