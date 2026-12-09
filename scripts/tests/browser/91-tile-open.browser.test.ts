@@ -21,6 +21,13 @@
 //    trace; an open whose heading is already in place does NOT move the page
 //    (scrollY unchanged); COLD LOADS: 5 fresh navigations to ?tile=<x> per
 //    tile, settled, the heading in the band and the title visible.
+//    THE HOLD (VP conditions, the page's scroll writes and intent listeners
+//    instrumented before the app): a warm open writes once (the reveal),
+//    the hold 0 times, ends by 2.5 s with 0 listeners left and never
+//    resumes; a user wheel 300 ms after the reveal: the page follows the
+//    user, 0 writes after it. Each sign of intent (touch, scrolling keys,
+//    a pointer down, focus into a field, a panel change) stops it at once
+//    (fr 390). Cold loads log their layout shifts (sources) and writes.
 //    Every failure names locale / width / iteration / previous tile and
 //    takes a review capture. Expected time: ~6 min (4 × (60 clicks + 30 cold
 //    loads ≈ 1.3 min) + presence + normal motion).
@@ -93,6 +100,54 @@ const RECORDER = `(() => {
     if (t) globalThis.__tileRecord(t.getAttribute("data-tile"));
   }, true);
 })();`;
+
+/**
+ * Installed in every document, BEFORE the app: counts the page's scroll
+ * WRITES (window.scrollTo / scrollBy, Element scrollTo / scrollBy /
+ * scrollIntoView, the scrollTop setter), the live capture listeners on
+ * window for the reveal's intent events (added / removed), and the layout
+ * shifts (PerformanceObserver "layout-shift", with their sources), each with
+ * performance.now(). Playwright's own scrolling (CDP) is not a page write.
+ */
+const INSTRUMENT = `(() => {
+  const now = () => performance.now();
+  const writes = (globalThis.__writes = []);
+  const wrap = (obj, name, kind) => {
+    const orig = obj[name];
+    if (typeof orig !== "function") return;
+    obj[name] = function (...a) { writes.push({ t: now(), kind }); return orig.apply(this, a); };
+  };
+  wrap(window, "scrollTo", "window.scrollTo");
+  wrap(window, "scroll", "window.scroll");
+  wrap(window, "scrollBy", "window.scrollBy");
+  wrap(Element.prototype, "scrollTo", "Element.scrollTo");
+  wrap(Element.prototype, "scrollBy", "Element.scrollBy");
+  wrap(Element.prototype, "scrollIntoView", "Element.scrollIntoView");
+  const st = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+  if (st && st.set) Object.defineProperty(Element.prototype, "scrollTop", { ...st, set(v) { writes.push({ t: now(), kind: "scrollTop=" }); st.set.call(this, v); } });
+  const INTENT = new Set(["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]);
+  const ids = new WeakMap(); let n = 0;
+  const id = (f) => { if (!ids.has(f)) ids.set(f, ++n); return ids.get(f); };
+  const live = (globalThis.__intentListeners = new Map());
+  const cap = (o) => o === true || (o && typeof o === "object" && o.capture === true);
+  const add = window.addEventListener, rem = window.removeEventListener;
+  window.addEventListener = function (type, fn, o) { if (INTENT.has(type) && cap(o) && fn) live.set(type + "|" + id(fn), now()); return add.call(this, type, fn, o); };
+  window.removeEventListener = function (type, fn, o) { if (INTENT.has(type) && cap(o) && fn) live.delete(type + "|" + id(fn)); return rem.call(this, type, fn, o); };
+  globalThis.__listenersSince = (t) => [...live.values()].filter((at) => at >= t).length;
+  const shifts = (globalThis.__shifts = []);
+  const name = (el) => !el ? "?" : el.tagName ? el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.getAttribute && el.getAttribute("data-tile-panel") ? "[panel " + el.getAttribute("data-tile-panel") + "]" : "") + (el.className && typeof el.className === "string" ? "." + el.className.split(/\s+/).slice(0, 2).join(".") : "") : "#text";
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) shifts.push({ t: Math.round(e.startTime), value: Math.round(e.value * 10000) / 10000, y: Math.round(scrollY), sources: (e.sources || []).slice(0, 3).map((s) => name(s.node) + " " + Math.round(s.previousRect.top) + "→" + Math.round(s.currentRect.top) + " h" + Math.round(s.previousRect.height) + "→" + Math.round(s.currentRect.height)) });
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch {}
+})();`;
+
+type Write = { t: number; kind: string };
+/** The page's scroll writes since `t` (performance.now()), and its intent listeners added since `t` still attached. */
+const writesSince = (page: Page, t: number) => page.evaluate((since) => ((globalThis as unknown as { __writes: Write[] }).__writes ?? []).filter((w) => w.t >= since), t);
+const listenersSince = (page: Page, t: number) => page.evaluate((since) => (globalThis as unknown as { __listenersSince: (t: number) => number }).__listenersSince(since), t);
+const pageNow = (page: Page) => page.evaluate(() => performance.now());
 
 /** The geometry around the panel of tile `id` (found by its own id). */
 function geometry(page: Page, id: string) {
@@ -195,6 +250,7 @@ async function myAgentReady(page: Page, l: Locale, what: string, query = ""): Pr
 /** A signed-in session with the open recorder installed in every document. */
 async function session(l: Locale, w: Width, account: number, motion: "reduce" | "no-preference" = "reduce"): Promise<{ context: BrowserContext; page: Page }> {
   const s = await newSession(l, w);
+  await s.context.addInitScript(INSTRUMENT);
   await s.context.addInitScript(RECORDER);
   if (motion !== "reduce") await s.page.emulateMedia({ reducedMotion: motion });
   await signIn(s.page, l, account);
@@ -336,23 +392,137 @@ void runSuite(async () => {
         ok(`${l} ${w}: an open already in place (persona → tools, heading at ${fmt(lastTop(still) - still.header)} px) keeps scrollY ${still.yBefore} on all ${still.frames.length} frames`);
       });
 
+      // THE HOLD (VP conditions): a warm open with no shift writes ONCE (the
+      // reveal), nothing after; the hold ends by 2.5 s with NO listener left.
+      await named(page, `${l} ${w} · warm open voice: writes + hard bound (previous tools)`, async () => {
+        const t0 = await pageNow(page);
+        await clickOpen(page, "voice");
+        await readOpen(page, "warm voice");
+        await until("the reveal's listeners to be removed (hard bound 2.5 s)", page.waitForFunction((t) => (globalThis as unknown as { __listenersSince: (t: number) => number }).__listenersSince(t) === 0, t0, { timeout: 4000 }));
+        const ended = (await pageNow(page)) - t0;
+        const w1 = await writesSince(page, t0);
+        assert.ok(ended <= 2500 + 150, `the hold ended at ${Math.round(ended)} ms (> 2.5 s + 150 ms slack)`);
+        assert.equal(w1.length, 1, `exactly ONE write (the reveal), none from the hold: ${JSON.stringify(w1)}`);
+        // Never resumes: a shift after the end is not corrected by the page.
+        const t1 = await pageNow(page);
+        await page.evaluate(() => {
+          const pad = document.createElement("div");
+          pad.style.cssText = "height:120px;overflow-anchor:none";
+          const grid = document.querySelector("[data-tile]")?.parentElement;
+          grid?.parentElement?.insertBefore(pad, grid);
+        });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        assert.deepEqual(await writesSince(page, t1), [], "after the hold ended, a shift gets no write");
+        await page.evaluate(() => document.querySelector("[data-tile]")?.parentElement?.previousElementSibling?.remove());
+        ok(`${l} ${w}: a warm open writes once (the reveal), the hold makes 0 writes, ends at ${Math.round(ended)} ms with 0 listeners left, and never resumes`);
+      });
+      await named(page, `${l} ${w} · a user wheel 300 ms after the reveal (previous voice)`, async () => {
+        const t0 = await pageNow(page);
+        await clickOpen(page, "persona");
+        await readOpen(page, "persona before the wheel");
+        await page.waitForFunction((t) => performance.now() - t >= 300, t0);
+        const y0 = await page.evaluate(() => scrollY);
+        const tw = await pageNow(page);
+        await page.mouse.move(Math.round((w === 390 ? 390 : 1280) / 2), 400);
+        await page.mouse.wheel(0, 240);
+        await until("the page to follow the user's wheel", page.waitForFunction((y) => Math.abs(scrollY - y) >= 100, y0));
+        assert.equal(await listenersSince(page, t0), 0, "the reveal's listeners are gone at the first wheel");
+        // A shift after the wheel: the page does not fight the user.
+        await page.evaluate(() => {
+          const pad = document.createElement("div");
+          pad.style.cssText = "height:150px;overflow-anchor:none";
+          const grid = document.querySelector("[data-tile]")?.parentElement;
+          grid?.parentElement?.insertBefore(pad, grid);
+        });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+        const after = await writesSince(page, tw);
+        await page.evaluate(() => document.querySelector("[data-tile]")?.parentElement?.previousElementSibling?.remove());
+        assert.deepEqual(after, [], `0 page scroll writes after the user's wheel: ${JSON.stringify(after)}`);
+        ok(`${l} ${w}: a wheel 300 ms after the reveal: the page follows the user (scrollY ${y0} → moved), the hold's writes after it = 0 (even with a 150 px shift), its listeners removed`);
+      });
+
       // COLD LOADS: a FRESH navigation to ?tile=<x> (e-mails, alerts and
       // onboarding links land there; main fails it 100 % at 1280, 918 px):
       // 5 per tile, the page still mounting; settled, the heading in the band
       // and the title fully visible.
       const cold = new Map<string, number[]>();
+      const coldLog: string[] = [];
       for (const id of TILES) {
         for (let k = 0; k < OPENS; k++) {
           await named(page, `${l} ${w} · cold load ?tile=${id} ${k + 1}/${OPENS}`, async () => {
             const r = await coldLoad(page, l, id);
             assert.equal(openProblem(r, id), null, `${openProblem(r, id)} ${JSON.stringify({ ...r, frames: r.frames.slice(-3) })}`);
             cold.set(id, [...(cold.get(id) ?? []), lastTop(r) - r.header]);
+            // The layout shifts of this load and the page's writes (reveal + hold corrections).
+            const log = await page.evaluate(() => ({
+              writes: ((globalThis as unknown as { __writes: Write[] }).__writes ?? []).map((x) => `${Math.round(x.t)}:${x.kind}`),
+              shifts: (globalThis as unknown as { __shifts: { t: number; value: number; y: number; sources: string[] }[] }).__shifts ?? [],
+            }));
+            coldLog.push(`  ${l} ${w} ${id} #${k + 1}: writes ${log.writes.length} [${log.writes.join(" ")}]; shifts ${log.shifts.length}${log.shifts.length ? ": " + log.shifts.map((x) => `${x.t}ms v${x.value} y${x.y} {${x.sources.join("; ")}}`).join(" | ") : ""}`);
           });
         }
       }
+      console.log(`cold loads ${l} ${w}: the page's scroll writes (ms:kind; 1 = the reveal, more = hold corrections) and the layout shifts (Chromium anchoring did not absorb what shows here):\n${coldLog.join("\n")}`);
       ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, 5 per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
       await context.close();
     }
+  }
+
+  // ── 2b. Each sign of intent stops the reveal at once, for good (fr 390) ──
+  {
+    const { context, page } = await session("fr", 390, ACCOUNTS["tile-open"][1]);
+    await myAgentReady(page, "fr", "intents");
+    const INTENTS: [string, (p: Page) => Promise<void>][] = [
+      ["a touch move", (p) => p.evaluate(() => void window.dispatchEvent(new Event("touchmove")))],
+      ["a touch start", (p) => p.evaluate(() => void window.dispatchEvent(new Event("touchstart")))],
+      ["a scrolling key (PageDown)", (p) => p.keyboard.press("PageDown")],
+      ["a scrolling key (ArrowDown)", (p) => p.keyboard.press("ArrowDown")],
+      ["a scrolling key (Space)", (p) => p.keyboard.press(" ")],
+      ["a scrolling key (Home)", (p) => p.keyboard.press("Home")],
+      ["a scrolling key (Tab)", (p) => p.keyboard.press("Tab")],
+      // down at the right edge, released far away: no click lands on a control
+      ["a pointer down at the right edge (the scrollbar's place)", async (p) => { const vw = await p.evaluate(() => innerWidth); await p.mouse.move(vw - 3, 420); await p.mouse.down(); await p.mouse.move(vw - 3, 5); await p.mouse.up(); }],
+      ["focus into a field", (p) => p.evaluate(() => (document.querySelector("[data-tile-panel] input, [data-tile-panel] textarea") as HTMLElement | null)?.focus({ preventScroll: true }))],
+    ];
+    const order = ["voice", "persona", "business"] as const;
+    for (const [k, [what, act]] of INTENTS.entries()) {
+      const id = order[k % 2 === 0 ? 0 : 1] === (await openTileId(page)) ? order[2] : order[k % 2];
+      await named(page, `fr 390 · intent: ${what} (open ${id})`, async () => {
+        const t0 = await pageNow(page);
+        await clickOpen(page, id);
+        await readOpen(page, `open ${id}`);
+        assert.ok((await listenersSince(page, t0)) > 0, "presence: the reveal's listeners are attached before the intent");
+        if (what === "focus into a field") assert.ok(await page.evaluate(() => !!document.querySelector("[data-tile-panel] input, [data-tile-panel] textarea")), `the ${id} panel has a field`);
+        const ti = await pageNow(page);
+        await act(page);
+        assert.equal(await listenersSince(page, t0), 0, `the reveal's listeners are removed at ${what}`);
+        await page.evaluate(() => {
+          const pad = document.createElement("div");
+          pad.style.cssText = "height:90px;overflow-anchor:none";
+          const grid = document.querySelector("[data-tile]")?.parentElement;
+          grid?.parentElement?.insertBefore(pad, grid);
+        });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+        const after = (await writesSince(page, ti)).filter((x) => x.kind !== "scrollTop=" || what !== "a scrolling key (Tab)");
+        await page.evaluate(() => document.querySelector("[data-tile]")?.parentElement?.previousElementSibling?.remove());
+        assert.deepEqual(after, [], `0 page scroll writes after ${what} (a planted 90 px shift is not corrected): ${JSON.stringify(after)}`);
+        ok(`fr 390: ${what}: the reveal stops at once (listeners removed) and never resumes (0 writes after it, even with a shift)`);
+      });
+      // Back to a known state (Home / Tab may have moved focus or scroll).
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    }
+    // A panel change: closing the open tile ends the hold (its frame loop sees the panel gone).
+    await named(page, "fr 390 · intent: a panel change (close)", async () => {
+      const open = (await openTileId(page)) ?? "voice";
+      const id = open === "voice" ? "persona" : "voice";
+      const t0 = await pageNow(page);
+      await clickOpen(page, id);
+      await readOpen(page, `open ${id}`);
+      await tile(page, id).evaluate((b) => (b as HTMLElement).click());
+      await until("the reveal's listeners to go after the panel closed", page.waitForFunction((t) => (globalThis as unknown as { __listenersSince: (t: number) => number }).__listenersSince(t) === 0, t0, { timeout: 1000 }));
+      ok("fr 390: a panel change (the open tile closed): the reveal's listeners are gone within a frame");
+    });
+    await context.close();
   }
 
   // ── 3. Normal motion: animated, settled in the band within 300 ms ───────
@@ -366,13 +536,16 @@ void runSuite(async () => {
     });
     const s = sensorProblem(r, "business");
     assert.equal(s, null, `fr ${w} normal motion: ${s}`);
+    // The SCROLL settles (scrollY stops); the heading is judged at the end of
+    // the trace (700 ms), after the panel's own 600 ms fade-up transform.
     const final = lastTop(r);
+    const finalY = r.frames[r.frames.length - 1].y;
     const settledAt = (() => {
-      for (let k = 0; k < r.frames.length; k++) if (r.frames.slice(k).every((f) => Math.abs(f.top - final) <= 1)) return r.frames[k].t;
+      for (let k = 0; k < r.frames.length; k++) if (r.frames.slice(k).every((f) => f.y === finalY)) return r.frames[k].t;
       return Number.POSITIVE_INFINITY;
     })();
-    const distinct = new Set(r.frames.filter((f) => f.t < settledAt).map((f) => Math.round(f.top))).size;
-    const line = r.frames.map((f) => `${f.t}:${fmt(f.top)}`).join(" ");
+    const distinct = new Set(r.frames.filter((f) => f.t < settledAt).map((f) => f.y)).size;
+    const line = r.frames.map((f) => `${f.t}:${fmt(f.top)}/${f.y}`).join(" ");
     assert.ok(final >= r.header - 0.5 && final <= r.header + BAND, `fr ${w} normal motion: settles at ${final}px vs header ${r.header}px (${line})`);
     assert.ok(settledAt <= SMOOTH_MS + FRAME_SLACK_MS, `fr ${w} normal motion: settled at ${settledAt} ms > ${SMOOTH_MS} + ${FRAME_SLACK_MS} ms (${line})`);
     assert.ok(distinct >= 2, `fr ${w} normal motion: the reveal is animated (${distinct} distinct positions before settling: ${line})`);

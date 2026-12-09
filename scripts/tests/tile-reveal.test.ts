@@ -6,7 +6,7 @@
 // Run with:  npx tsx scripts/tests/tile-reveal.test.ts
 import assert from "node:assert/strict";
 
-import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_HOLD_MS, TILE_REVEAL_SMOOTH_MS, holdStep, holdTarget, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
+import { TILE_REVEAL_BAND_PX, TILE_REVEAL_GAP_PX, TILE_REVEAL_HOLD_MS, TILE_REVEAL_SMOOTH_MS, INTENT_EVENTS, holdStep, holdTarget, yieldsToIntent, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, type RevealMeasures } from "../../app/[locale]/dashboard/config/tile-reveal";
 
 // A page in document coordinates: header 65 px (sticky), the panel room
 // wrapper at docTop, `wrapperH` tall, `below` px of page after it.
@@ -100,7 +100,7 @@ console.log(`ok: a heading already within [header, header + ${TILE_REVEAL_BAND_P
 {
   const base = { headingTop: 73, target: 73, scrollY: 1000, expectedScrollY: 1000, elapsedMs: 100 };
   assert.deepEqual(holdStep(base), { kind: "keep" }, "in place: keep");
-  assert.deepEqual(holdStep({ ...base, headingTop: 73.8 }), { kind: "keep" }, "sub-pixel: keep");
+  assert.deepEqual(holdStep({ ...base, headingTop: 73.3 }), { kind: "keep" }, "sub-half-pixel: keep");
   assert.deepEqual(holdStep({ ...base, headingTop: 273 }), { kind: "correct", scrollTo: 1200 }, "200 px pushed down by content above → scroll 200 down");
   assert.deepEqual(holdStep({ ...base, headingTop: -127 }), { kind: "correct", scrollTo: 800 }, "content above shrank → scroll up");
   assert.deepEqual(holdStep({ ...base, headingTop: 273, scrollY: 1200 }), { kind: "stop" }, "someone else scrolled: yield (never fight a scroll)");
@@ -109,6 +109,26 @@ console.log(`ok: a heading already within [header, header + ${TILE_REVEAL_BAND_P
   assert.equal(holdTarget(400, 65, 73), 73, "landed low (page too short then): held toward the target");
   assert.equal(holdTarget(60, 65, 73), 73, "under the header: toward the target");
   console.log(`ok: the hold corrects a layout shift above the heading, yields to any foreign scroll, ends after ${TILE_REVEAL_HOLD_MS} ms; keeps an in-band landing as is`);
+}
+
+// 6d. The VP's hold conditions: yields on the first sign of intent; a hard
+//     bound; a write only for a drift (none at 0).
+{
+  for (const type of ["wheel", "touchstart", "touchmove", "pointerdown"]) assert.equal(yieldsToIntent({ type }), true, `${type} yields`);
+  for (const key of [" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab"]) assert.equal(yieldsToIntent({ type: "keydown", key }), true, `the key ${JSON.stringify(key)} yields`);
+  for (const key of ["a", "Shift", "Escape", "Enter"]) assert.equal(yieldsToIntent({ type: "keydown", key }), false, `the key ${key} does not scroll: no yield`);
+  assert.equal(yieldsToIntent({ type: "focusin", targetIsField: true }), true, "focus into a field yields");
+  assert.equal(yieldsToIntent({ type: "focusin", targetIsField: false }), false, "focus on a button does not");
+  assert.equal(yieldsToIntent({ type: "mousemove" }), false, "a hover is not intent");
+  for (const ev of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"]) assert.ok((INTENT_EVENTS as readonly string[]).includes(ev), `${ev} is listened to`);
+  const at = { headingTop: 73, target: 73, scrollY: 1000, expectedScrollY: 1000, elapsedMs: 100 };
+  assert.deepEqual(holdStep(at), { kind: "keep" }, "drift 0: NO write");
+  assert.deepEqual(holdStep({ ...at, headingTop: 73.4 }), { kind: "keep" }, "sub-half-pixel: NO write");
+  assert.equal(holdStep({ ...at, headingTop: 74 }).kind, "correct", "a 1 px drift is corrected");
+  assert.deepEqual(holdStep({ ...at, elapsedMs: TILE_REVEAL_HOLD_MS }), { kind: "stop" }, "the hard bound: stops at 2500 ms even in place");
+  assert.deepEqual(holdStep({ ...at, headingTop: 400, elapsedMs: TILE_REVEAL_HOLD_MS }), { kind: "stop" }, "the hard bound: stops at 2500 ms even with a drift");
+  assert.deepEqual(holdStep({ ...at, scrollY: 1001 }), { kind: "stop" }, "a foreign 1 px scroll: yield");
+  console.log("ok: the hold yields on wheel / touch / pointer down / scrolling keys / focus into a field (not on other keys / hover); no write at drift 0; hard bound 2500 ms");
 }
 
 // 7. One reveal per explicit open; never for a refused save's tile, a closed panel, a served request.

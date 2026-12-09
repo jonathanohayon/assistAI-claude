@@ -107,12 +107,42 @@ export function revealScrollAt(from: number, to: number, elapsedMs: number, dura
 }
 
 /**
- * After the reveal, the heading is HELD where it landed for this long against
- * layout shifts above it (a cold load via ?tile= is still mounting: data,
- * fonts, banners), unless someone else scrolls (the user, or any other code:
- * the hold yields, it never fights a scroll).
+ * After the reveal, the heading is HELD where it landed against layout shifts
+ * above it (a cold load via ?tile= is still mounting: data, fonts, banners).
+ * HARD BOUND: TILE_REVEAL_HOLD_MS after the reveal started, whatever happens.
+ * It yields for good on the first sign of intent (yieldsToIntent) or any
+ * scroll it did not write; its corrections are instant, and only for a drift.
+ * Chromium also has native scroll anchoring; Safari / iOS has none, so the
+ * hold is what keeps the heading in place there.
  */
 export const TILE_REVEAL_HOLD_MS = 2500;
+
+/** The keys that scroll a page (or move focus, which scrolls to it). */
+export const SCROLL_KEYS: ReadonlySet<string> = new Set([" ", "Spacebar", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab"]);
+
+/** The events the reveal listens to (on window, capture), each a possible sign of intent. */
+export const INTENT_EVENTS = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown", "focusin"] as const;
+
+/**
+ * Whether an event is a sign of the user's intent, on which the reveal stops
+ * for good: a wheel, a touch, a pointer down anywhere (the scrollbar too), a
+ * scrolling key, focus moving into a field.
+ */
+export function yieldsToIntent(e: { type: string; key?: string; targetIsField?: boolean }): boolean {
+  switch (e.type) {
+    case "wheel":
+    case "touchstart":
+    case "touchmove":
+    case "pointerdown":
+      return true;
+    case "keydown":
+      return e.key !== undefined && SCROLL_KEYS.has(e.key);
+    case "focusin":
+      return e.targetIsField === true;
+    default:
+      return false;
+  }
+}
 
 /** The top the hold keeps: where it landed when that is in the band, else the plan's target (a page still too short then). */
 export function holdTarget(landedTop: number, headerBottom: number | null, targetTop: number): number {
@@ -123,15 +153,16 @@ export function holdTarget(landedTop: number, headerBottom: number | null, targe
 export type HoldStep = { kind: "stop" } | { kind: "keep" } | { kind: "correct"; scrollTo: number };
 
 /**
- * One frame of the hold: stop after TILE_REVEAL_HOLD_MS or when the page was
- * scrolled by someone else (scrollY is not what the hold last left); keep when
- * the heading is at its target (±1 px); else scroll by the shift.
+ * One frame of the hold: stop once TILE_REVEAL_HOLD_MS have passed since the
+ * reveal started, or when the page was scrolled by someone else (scrollY is
+ * not what the reveal last left); keep (NO write) when the heading has not
+ * drifted from its target (under half a pixel); else scroll by the drift.
  */
 export function holdStep(m: { headingTop: number; target: number; scrollY: number; expectedScrollY: number; elapsedMs: number }): HoldStep {
-  if (m.elapsedMs > TILE_REVEAL_HOLD_MS) return { kind: "stop" };
-  if (Math.abs(m.scrollY - m.expectedScrollY) > 1) return { kind: "stop" };
+  if (m.elapsedMs >= TILE_REVEAL_HOLD_MS) return { kind: "stop" };
+  if (Math.abs(m.scrollY - m.expectedScrollY) > 0.5) return { kind: "stop" };
   const shift = m.headingTop - m.target;
-  if (Math.abs(shift) <= 1) return { kind: "keep" };
+  if (Math.abs(shift) < 0.5) return { kind: "keep" };
   return { kind: "correct", scrollTo: Math.max(0, Math.round(m.scrollY + shift)) };
 }
 

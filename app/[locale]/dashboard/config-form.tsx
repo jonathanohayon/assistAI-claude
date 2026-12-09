@@ -68,7 +68,7 @@ import {
 import { parseRecapEmailConfirmation, type RecapEmailConfirmation } from "./config/owner-email-confirm";
 import { PersonaPanel } from "./config/persona-panel";
 import { personaTileSummary } from "./config/persona-tile-summary";
-import { STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, holdStep, holdTarget, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal } from "./config/tile-reveal";
+import { INTENT_EVENTS, STICKY_HEADER_ATTR, TILE_HEADING_ATTR, TILE_PANEL_ATTR, TILE_REVEAL_HOLD_MS, holdStep, holdTarget, planTileReveal, revealDurationMs, revealScrollAt, shouldReveal, yieldsToIntent } from "./config/tile-reveal";
 import { AdminBadge, Tile, type TileDef } from "./config/shared-ui";
 import type {
   ChannelNumber,
@@ -290,9 +290,17 @@ export function ConfigForm({
     lastRevealedSeq.current = revealRequest?.seq ?? 0;
     const header = document.querySelector(`[${STICKY_HEADER_ATTR}]`);
     const headerBottom = header ? header.getBoundingClientRect().bottom : null;
-    // The heading's top from LAYOUT (wrapper rect + offset): the panel's
-    // fade-up transform would skew its own rect while it plays.
-    const headingOffset = () => (heading.offsetParent === room ? heading.offsetTop : heading.getBoundingClientRect().top - room.getBoundingClientRect().top);
+    // The heading's top from LAYOUT (wrapper rect + the offsetTop chain up to
+    // it): the panel's fade-up transform would skew a rect while it plays, and
+    // the card (backdrop-filter) can be the heading's offsetParent itself.
+    const headingOffset = () => {
+      let y = 0;
+      for (let n: Element | null = heading; n && n !== room; n = (n as HTMLElement).offsetParent) {
+        if (!(n instanceof HTMLElement)) return heading.getBoundingClientRect().top - room.getBoundingClientRect().top;
+        y += n.offsetTop;
+      }
+      return y;
+    };
     const headingTop = () => room.getBoundingClientRect().top + headingOffset();
     const box = room.getBoundingClientRect();
     const plan = planTileReveal({
@@ -307,26 +315,40 @@ export function ConfigForm({
     revealAnim.current?.();
     revealAnim.current = null;
     // One controller per reveal: an optional bounded animation, then the
-    // hold; the user's wheel / touch / key / pointer stops both.
+    // hold (config/tile-reveal.ts). The first sign of intent stops both for
+    // good; every listener is removed on stop, which always comes by
+    // TILE_REVEAL_HOLD_MS after the reveal started.
+    const revealT0 = performance.now();
     let frame = 0;
-    const USER = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    let stopped = false;
+    const onIntent = (e: Event) => {
+      const t = e.target;
+      const field = t instanceof HTMLElement && (t.matches("input, textarea, select") || t.isContentEditable);
+      if (yieldsToIntent({ type: e.type, key: (e as KeyboardEvent).key, targetIsField: field })) stop();
+    };
     const stop = () => {
+      if (stopped) return;
+      stopped = true;
       cancelAnimationFrame(frame);
-      for (const ev of USER) window.removeEventListener(ev, stop);
+      clearTimeout(bound);
+      for (const ev of INTENT_EVENTS) window.removeEventListener(ev, onIntent, true);
       if (revealAnim.current === stop) revealAnim.current = null;
     };
-    for (const ev of USER) window.addEventListener(ev, stop, { passive: true });
+    for (const ev of INTENT_EVENTS) window.addEventListener(ev, onIntent, { capture: true, passive: true });
     revealAnim.current = stop;
+    // The hard bound, even with no frames (a hidden tab pauses rAF).
+    const bound = setTimeout(() => stop(), TILE_REVEAL_HOLD_MS);
     // The hold: the heading stays where it landed while the page settles
-    // (a cold ?tile= load is still mounting above it), yielding to any scroll.
+    // (a cold ?tile= load is still mounting above it), yielding to any scroll;
+    // instant corrections, only for a drift.
     const hold = () => {
+      if (stopped) return;
       const target = holdTarget(headingTop(), headerBottom, plan.targetTop);
-      const t0 = performance.now();
       let expected = window.scrollY;
-      const step = (now: number) => {
+      const step = () => {
         // The panel closed or switched: nothing left to hold.
         if (!heading.isConnected || !room.isConnected) return stop();
-        const next = holdStep({ headingTop: headingTop(), target, scrollY: window.scrollY, expectedScrollY: expected, elapsedMs: now - t0 });
+        const next = holdStep({ headingTop: headingTop(), target, scrollY: window.scrollY, expectedScrollY: expected, elapsedMs: performance.now() - revealT0 });
         if (next.kind === "stop") return stop();
         if (next.kind === "correct") {
           window.scrollTo({ top: next.scrollTo, behavior: "instant" });
@@ -351,7 +373,7 @@ export function ConfigForm({
     let expected = from;
     const animate = (now: number) => {
       // Someone else scrolled during the animation, or the panel went: yield.
-      if (Math.abs(window.scrollY - expected) > 1 || !heading.isConnected) return stop();
+      if (stopped || Math.abs(window.scrollY - expected) > 0.5 || !heading.isConnected) return stop();
       const elapsed = now - t0;
       window.scrollTo({ top: revealScrollAt(from, plan.scrollTo, elapsed, duration), behavior: "instant" });
       expected = window.scrollY;
