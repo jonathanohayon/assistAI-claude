@@ -14,8 +14,10 @@
 // stored); the read-time mapping then makes the fallback call speak the pick.
 //
 // FAIL-OPEN: the engine decision throwing → today's choice (the account's
-// engine), plus ONE deduplicated admin alert per account per day.
+// engine), plus a STATE-BASED admin alert per account
+// (lib/voice/choice-engine-alert.ts: started / daily reminder / recovered).
 
+import { fireSafely } from "@/lib/agent/fire-safely";
 import { decideInboundEngine, LIVE_ENGINE_ALERT, NO_ENGINE_ALERT, type EngineAlert } from "@/lib/engine-override-load";
 import type { EngineForCall } from "@/lib/engine-override";
 import type { EngineLanguages } from "@/lib/engine-languages";
@@ -29,62 +31,48 @@ import { SAMPLE_LANGUAGES, sampleVisible, versionedSampleUrl, type SampleLanguag
 import { sampleAllowed } from "@/lib/voice/sample-plans";
 import { sampleRenderModel } from "@/lib/voice/sample-model";
 import { availableSampleKeys } from "@/lib/voice/samples-store";
+import {
+  dbVoiceChoiceStateStore,
+  decisionFailedWording,
+  errorClass,
+  onVoiceChoiceDecisionFailed,
+  onVoiceChoiceDecisionOk,
+  type ServedVoiceReader,
+  type VoiceChoiceStateStore,
+} from "@/lib/voice/choice-engine-alert";
 import { currentInboundVoice } from "@/lib/voice/store";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export { voiceChoiceEngineFailedAlertKey, type ServedVoiceReader } from "@/lib/voice/choice-engine-alert";
 
 /** The account row a choice is built from (an agent_configs row). */
 export type ChoiceAccountRow = InboundCallConfig & { userId: string; voiceConfig: unknown };
-
-/** The alert ledger key of a failed engine decision for the picker: one per account per day. */
-export function voiceChoiceEngineFailedAlertKey(userId: string): string {
-  return `voice_choice_engine_failed:${userId}`;
-}
 
 /** The I/O of the picker's engine decision; tests replace members (restore them after). */
 export const choiceEngineDeps: {
   decide: (userId: string, config: ChoiceAccountRow) => Promise<{ decision: EngineForCall }>;
   languages: () => Promise<EngineLanguages>;
   alert: EngineAlert;
+  /** The announced-failure state (lib/voice/choice-engine-alert.ts). */
+  state: VoiceChoiceStateStore;
+  now: () => number;
 } = {
   // The picker is not a call: an ignored override is alerted by the calls, never here.
   decide: (userId, config) => decideInboundEngine(userId, config, NO_ENGINE_ALERT),
   languages: () => getEngineLanguages(),
   alert: LIVE_ENGINE_ALERT,
+  state: dbVoiceChoiceStateStore,
+  now: () => Date.now(),
 };
-
-/** The class of a thrown value, never its message (it may carry data). */
-function errorClass(e: unknown): string {
-  if (e instanceof Error) return e.constructor?.name || "Error";
-  return typeof e;
-}
-
-/** Who asks for the served voice: its wording in the failure log + alert (the dedup key is shared). */
-export type ServedVoiceReader = "voice picker" | "opener";
-
-/** The failure wording per reader; "voice picker" is today's, byte for byte. */
-function decisionFailedWording(reader: ServedVoiceReader, cls: string, userId: string): { log: string; subject: string; body: string } {
-  if (reader === "opener") {
-    return {
-      log: `[opener] engine decision failed (${cls}); no pre-rendered opener`,
-      subject: "Opener engine decision failed",
-      body: `The engine decision of the opener threw (${cls}) for account ${userId}. Its calls get no pre-rendered opener (the model greets) until this is fixed.`,
-    };
-  }
-  return {
-    log: `[voice-choice] engine decision failed (${cls}); the choice shows the account's engine`,
-    subject: "Voice picker engine decision failed",
-    body: `The engine decision of the voice picker threw (${cls}) for account ${userId}. Its picker shows the account's engine until this is fixed.`,
-  };
-}
 
 /**
  * The voice the account's inbound calls are served (`connectorVoice` = a
  * connector's stored voice, null = the receptionist's; `connectorVoiceV2` =
  * the same read as v2, whose preferred language is the call's), through the
  * call path's pipeline. null = the decision threw (fail-open: the caller shows
- * today's choice; ONE alert per account per day, the SAME key whichever
- * reader threw). `reader` only words the log + alert (default: the picker's).
+ * today's choice). The admin alert is STATE-BASED per account, whichever
+ * reader threw (lib/voice/choice-engine-alert.ts: ONE « failed », ONE daily
+ * reminder while it lasts, ONE « OK again » on the next success). `reader`
+ * only words the log + alerts (default: the picker's).
  */
 export async function callVoiceForChoice(
   row: ChoiceAccountRow,
@@ -95,24 +83,38 @@ export async function callVoiceForChoice(
   try {
     const { decision } = await choiceEngineDeps.decide(row.userId, row);
     const languages = await choiceEngineDeps.languages();
-    return inboundCallVoice({ config: row, connectorVoice, connectorVoiceV2, decision, languages }).voice;
+    const voice = inboundCallVoice({ config: row, connectorVoice, connectorVoiceV2, decision, languages }).voice;
+    // FIRE-AND-FORGET (call path: optional features fail open): the recovery
+    // check reads app_settings; a slow / hanging / throwing read never delays
+    // nor changes the answer.
+    trackAlertSideEffect(fireSafely(() => onVoiceChoiceDecisionOk({ userId: row.userId, reader }, choiceEngineDeps)));
+    return voice;
   } catch (e) {
     const cls = errorClass(e);
-    const w = decisionFailedWording(reader, cls, row.userId);
-    console.warn(w.log);
-    try {
-      await choiceEngineDeps.alert({
-        key: voiceChoiceEngineFailedAlertKey(row.userId),
-        subject: w.subject,
-        body: w.body,
-        dedupMs: DAY_MS,
-        severity: "warning",
-      });
-    } catch (alertErr) {
-      console.warn(`[voice-choice] engine-failed alert failed (${errorClass(alertErr)})`);
-    }
+    console.warn(decisionFailedWording(reader, cls, row.userId).log);
+    // Fire-and-forget too: the caller returns null whatever the alert does,
+    // and nothing reads the alert's outcome (no ordering needed).
+    trackAlertSideEffect(fireSafely(() => onVoiceChoiceDecisionFailed({ userId: row.userId, reader, cls }, choiceEngineDeps)));
     return null;
   }
+}
+
+/** The alert side effects still in flight (fire-and-forget), for tests. */
+const inFlightAlerts = new Set<Promise<unknown>>();
+
+function trackAlertSideEffect(p: Promise<unknown>): void {
+  inFlightAlerts.add(p);
+  void p.finally(() => inFlightAlerts.delete(p));
+}
+
+/** Tests only: forget the side effects in flight (a test that left one hanging on purpose). */
+export function forgetVoiceChoiceAlertsInFlight(): void {
+  inFlightAlerts.clear();
+}
+
+/** Tests only: resolves once every alert side effect started so far has settled. */
+export async function voiceChoiceAlertsSettled(): Promise<void> {
+  while (inFlightAlerts.size) await Promise.all([...inFlightAlerts]);
 }
 
 /**

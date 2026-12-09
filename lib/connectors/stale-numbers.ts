@@ -54,7 +54,7 @@ import type { OwnedNumber } from "@/lib/phone/provider";
 export const STALE_STATE_KEY = "provider_numbers_stale_state";
 
 const HOUR_MS = 3_600_000;
-/** A day, less a margin for the daily cron's start jitter (07:05 Israel). */
+/** A day, less a margin for the daily cron's start jitter (the daily run (06:00 UTC)). */
 export const REMINDER_AFTER_MS = 24 * HOUR_MS - 30 * 60_000;
 /** Consecutive skipped runs (daily cron: days) before the blind-spot warning. */
 export const BLIND_AFTER_SKIPS = 3;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { parseJsonBody } from "@/lib/api/request-parsing";
+import { safeErrorResponse } from "@/lib/api/safe-error";
 import { outboundCallerUserId } from "@/lib/call-direction";
 import { getTenantGoogleClients } from "@/lib/google";
 import { classifyGoogleFailure } from "@/lib/google-failure";
@@ -138,6 +139,10 @@ export async function POST(req: NextRequest) {
       // outcome (W2): classified from the status / reason code of the error, never its text.
       metadata: { error: msg, outcome: classifyGoogleFailure(err, "sheet") },
     });
-    return NextResponse.json({ error: msg }, { status: 500 });
+    // The wire carries a fixed code, never Google's text: the only caller is
+    // the worker (internal secret), whose record_order tool cancels the body
+    // unread on any non-2xx (worker tools/orders.ts:67-71). The scrubbed
+    // detail goes to the server log + the admin-only safe_error_detail event.
+    return safeErrorResponse({ code: "internal", route: "orders/record", error: err, userId, source: "sheets", status: 500 });
   }
 }

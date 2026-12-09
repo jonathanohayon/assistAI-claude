@@ -39,7 +39,7 @@ type Logged = { event: string; message: string; metadata?: Record<string, unknow
 const ACC_A = "00000000-0000-4000-8000-00000000a001";
 const ACC_B = "00000000-0000-4000-8000-00000000a002";
 const HOUR = 3_600_000;
-const T0 = Date.parse("2026-12-03T05:05:00Z"); // 07:05 Israel, the cron's hour
+const T0 = Date.parse("2026-12-03T06:00:00Z"); // the daily run (06:00 UTC), the cron's hour
 
 async function main() {
   const { findStaleRows, decideStaleAlert, REMINDER_AFTER_MS, staleCountView, staleNumbersForAdmin, nextSkippedState, nextCheckedState } = await import("../../lib/connectors/stale-numbers");
