@@ -104,8 +104,37 @@ async function probeSign(page: Page, scratch: Page, host: Locator, name: string,
   await keyboardFocus(page, el);
   const s = await measureFocused(page, scratch, el);
   assert.ok(s, `probe ${name}: measured`);
+  // Which stylesheet rules set the outline / box-shadow (DevTools protocol), so
+  // a probe that does not read as the definition says WHY (run 2: a 3px white
+  // outline of unknown origin).
+  s.indicator += ` | rules: ${await outlineRules(page, name)}`;
   await el.evaluate((e) => e.remove());
   return s;
+}
+
+/** The matched CSS rules (selector, origin) that set outline* / box-shadow on the probe, focused. */
+async function outlineRules(page: Page, name: string): Promise<string> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-fv-probe="${name}"]` });
+    if (!nodeId) return "(probe not found)";
+    const m = await cdp.send("CSS.getMatchedStylesForNode", { nodeId });
+    const out: string[] = [];
+    for (const r of m.matchedCSSRules ?? []) {
+      const props = r.rule.style.cssProperties.filter((p) => /^(outline|box-shadow)/.test(p.name) && p.value && !p.disabled).map((p) => `${p.name}: ${p.value}`);
+      if (props.length) out.push(`${r.rule.selectorList.text} [${r.rule.origin}${r.rule.layers?.length ? ` @layer ${r.rule.layers.map((x) => x.text).join(".")}` : ""}] { ${props.join("; ")} }`);
+    }
+    const inline = m.inlineStyle?.cssProperties.filter((p) => /^(outline|box-shadow)/.test(p.name) && p.value).map((p) => `${p.name}: ${p.value}`) ?? [];
+    if (inline.length) out.push(`style="${inline.join("; ")}"`);
+    return out.join(" ; ").slice(0, 900) || "(none)";
+  } catch (e) {
+    return `(CDP: ${e instanceof Error ? e.message.split("\n")[0] : e})`;
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
 }
 
 // The computed signature of the one definition: a 2px teal outline, and the
@@ -117,8 +146,21 @@ const INLINE_SHADOW: Probe = { style: { boxShadow: "0 1px 2px rgba(0, 0, 0, 0.2)
 async function presence(page: Page, scratch: Page, l: Locale, account: number): Promise<void> {
   const L = locale(l);
   ok(await srgbPresence(page));
+  // The probes measure the RECEPTION style: no vox token may be in force here
+  // (run 2 read a 3px white outline on probes; 3px is vox's --vx-focus-w).
+  // Its presence control: --focus-ring-width (reception's) IS set.
+  const noVox = async (where: string) => {
+    const tokens = await page.evaluate(() => {
+      const s = getComputedStyle(document.documentElement);
+      return { vx: s.getPropertyValue("--vx-focus-w").trim(), reception: s.getPropertyValue("--focus-ring-width").trim() };
+    });
+    assert.equal(tokens.reception, "2px", `${l} ${where}: presence: reception's --focus-ring-width is in force (got "${tokens.reception}")`);
+    assert.equal(tokens.vx, "", `${l} ${where}: a vox token on a reception page: --vx-focus-w = "${tokens.vx}"`);
+    ok(`${l} ${where}: reception's focus tokens in force (--focus-ring-width 2px), no vox token (--vx-focus-w unset)`);
+  };
   const stub = await stubScan(page);
   await openBusinessTile(page, L);
+  await noVox("the Business tile");
   const pass = (what: string, s: Sign) => {
     assert.ok(s.pass, `${l}: presence: ${what} must PASS (${fmtSign(s)})`);
     ok(`${l}: presence: ${what} passes: ${fmtSign(s)}`);
@@ -149,6 +191,7 @@ async function presence(page: Page, scratch: Page, l: Locale, account: number): 
   await openScanDialog(page, L, stub);
   const header = scanDialog(page).locator("div.bg-gradient-to-br").first();
   await settle(header, "the scan dialog's gradient header");
+  await noVox("the scan dialog");
   fail(
     "the OLD pink outline (no band) on the violet header",
     await probeSign(page, scratch, header, "old-pink-violet", { style: { outline: "2px solid #db2777", outlineOffset: "2px", boxShadow: "none" } }),
