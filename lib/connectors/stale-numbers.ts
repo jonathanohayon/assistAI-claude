@@ -298,6 +298,12 @@ export const dbStaleStore: StaleStateStore = {
  */
 export type StaleCountView = { kind: "count"; n: number } | { kind: "not_checked" } | null;
 
+/** The admin counts view's fifth value: the count, or null when the last run did not check (or none ran). Read-only. */
+export async function staleNumbersForAdmin(store: StaleStateStore = dbStaleStore): Promise<number | null> {
+  const view = staleCountView(await store.read());
+  return view?.kind === "count" ? view.n : null;
+}
+
 export function staleCountView(state: StaleState | null): StaleCountView {
   if (!state) return null;
   if (!state.lastRunChecked || state.count === null) return { kind: "not_checked" };

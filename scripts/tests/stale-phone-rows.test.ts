@@ -40,7 +40,7 @@ const HOUR = 3_600_000;
 const T0 = Date.parse("2026-12-03T05:05:00Z"); // 07:05 Israel, the cron's hour
 
 async function main() {
-  const { findStaleRows, decideStaleAlert, REMINDER_AFTER_MS, staleCountView, nextSkippedState, nextCheckedState } = await import("../../lib/connectors/stale-numbers");
+  const { findStaleRows, decideStaleAlert, REMINDER_AFTER_MS, staleCountView, staleNumbersForAdmin, nextSkippedState, nextCheckedState } = await import("../../lib/connectors/stale-numbers");
   const { reconcileDeps, reconcileProviderNumbers, runProviderReconcileSafe } = await import("../../lib/connectors/number-reconcile");
   const { listIncomingNumbers } = await import("../../lib/twilio-numbers");
 
@@ -336,6 +336,10 @@ async function main() {
     assert.equal(skipped.count, 2, "the state keeps the old count…");
     assert.deepEqual(staleCountView(skipped), { kind: "not_checked" }, "…but the view never shows it as current");
     assert.deepEqual(staleCountView(nextSkippedState(null, "list_failed", T0)), { kind: "not_checked" }, "a first run skipped: not checked, never a zero");
+    const mem = (st: State | null) => ({ read: async () => st, write: async () => undefined });
+    assert.equal(await staleNumbersForAdmin(mem(checked)), 2, "admin value: the count");
+    assert.equal(await staleNumbersForAdmin(mem(skipped)), null, "admin value: skipped → null");
+    assert.equal(await staleNumbersForAdmin(mem(null)), null, "admin value: no run yet → null");
     console.log("ok: the admin view value (count of the last run; « not checked » when it skipped; never a stale zero)");
   }
 

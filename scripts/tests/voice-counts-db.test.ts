@@ -15,11 +15,17 @@
 //      after all the calls (events included: the unreadable row raises no
 //      voice_contract_fallback event), agent_configs.updated_at unchanged —
 //      each of these sensors first PROVEN to see a real write (a fallback
-//      event through the real reader + sink, an updated_at bump).
+//      event through the real reader + sink, an updated_at bump);
+//   5. the FIFTH value, staleNumbers (lib/connectors/stale-numbers.ts): null
+//      with no reconciliation state; the state of a run that CHECKED → its
+//      count; the state of a run that SKIPPED → null (never its old count,
+//      never a zero); a tenant 403; nothing written (the app_settings md5
+//      sensor first proven on the planted row).
 // Provoked DB states (declared): agent_configs rows with a NULL voice_config,
 // a '' voice column, a v1 voice_config without `style` (unreadable), a v2
 // voice_config, a persona_config differing from its columns, an unreadable
-// persona_config, a primary_language 'xx' (mock). The session is a module double. Plain `npm test`
+// persona_config, a primary_language 'xx' (mock); the reconciliation's
+// app_settings provider_numbers_stale_state row (5: checked, then skipped). The session is a module double. Plain `npm test`
 // skips it. Run it with:  bash scripts/voice-counts-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com).
 
@@ -55,7 +61,7 @@ async function main() {
   const { DEFAULT_VOICE_ID } = await import("../../lib/voice/public");
   const { readStoredVoice, voiceModule } = await import("../../lib/voice/read");
   const { personaFromInbound } = await import("../../lib/persona/adapters");
-  const { VOICE_COUNT_KEYS } = await import("../../lib/admin/voice-counts-policy");
+  const { VOICE_COUNT_KEYS, VOICE_COUNTS_RESPONSE_KEYS } = await import("../../lib/admin/voice-counts-policy");
   const route = await import("../../app/api/admin/voice-counts/route");
 
   type Row = Record<string, unknown>;
@@ -183,9 +189,10 @@ async function main() {
   const body = JSON.parse(r.text) as Record<string, unknown>;
   assert.equal(typeof body, "object");
   assert.ok(!Array.isArray(body));
-  assert.deepEqual(Object.keys(body).sort(), [...VOICE_COUNT_KEYS].sort(), "only the four count keys");
+  assert.deepEqual(Object.keys(body).sort(), [...VOICE_COUNTS_RESPONSE_KEYS].sort(), "only the four count keys + staleNumbers");
   for (const k of VOICE_COUNT_KEYS) assert.ok(Number.isInteger(body[k]), `${k} is an integer`);
-  assert.deepEqual(body, expected);
+  // No reconciliation has run in this database: the fifth value is « not checked », never a zero.
+  assert.deepEqual(body, { ...expected, staleNumbers: null });
   const leaks = [ADMIN, TENANT, ...cases.map(([n]) => id(0x7d0 + n)), ...seeded.map((s) => String(s.id)), ...emails, ...names, "cedar", "ash", "marin", "Mock", "greeting"]
     .filter((s) => r.text.includes(s));
   assert.deepEqual(leaks, [], "no id / e-mail / name / voice id in the body");
@@ -197,6 +204,44 @@ async function main() {
   assert.deepEqual(await updatedAt(), beforeUpdated, "agent_configs.updated_at unchanged");
   assert.equal(await fallbackCount(), beforeFallbacks, "no voice_contract_fallback event for the unreadable row");
   console.log(`ok: nothing written (${tables.length} tables identical)`);
+
+  // ── 5. The FIFTH value (phone rows the carrier no longer lists) ─────────
+  // The state row the daily reconciliation writes (provoked here by SQL:
+  // lib/connectors/stale-numbers.ts StaleState). SENSOR first: the
+  // app_settings md5 sees the planted row.
+  const STATE_KEY = "provider_numbers_stale_state";
+  const plant = async (state: Record<string, unknown>) => {
+    const value = JSON.stringify(state);
+    await db.execute(sql`INSERT INTO app_settings (key, value, updated_at) VALUES (${STATE_KEY}, ${value}, now())
+      ON CONFLICT (key) DO UPDATE SET value = ${value}, updated_at = now()`);
+  };
+  const T = Date.parse("2026-12-09T05:05:00Z");
+  const checkedState = { lastRunAt: T, lastRunChecked: true, skipReason: null, count: 2, announced: ["+15550007001", "+15550007002"], since: T, lastAlertAt: T, consecutiveSkips: 0, blindAlertAt: null };
+  const a0 = (await snapshot()).app_settings;
+  await plant(checkedState);
+  const a1 = await snapshot();
+  assert.notEqual(a1.app_settings, a0, "sensor: the app_settings md5 sees a write");
+  as(ADMIN);
+  const c = await get();
+  assert.equal(c.status, 200);
+  const cBody = JSON.parse(c.text) as Record<string, unknown>;
+  assert.deepEqual(cBody, { ...expected, staleNumbers: 2 }, "the last run checked: its count");
+  assert.ok(!c.text.includes("+1555") && !c.text.includes("PN"), "a count only: no number in the body");
+  await new Promise((res) => setTimeout(res, 300));
+  assert.deepEqual(await snapshot(), a1, "reading the fifth value writes nothing");
+  // The last run SKIPPED: the state keeps its old count, the body says null (never the stale 2, never a 0).
+  await plant({ ...checkedState, lastRunAt: T + 86_400_000, lastRunChecked: false, skipReason: "list_failed", consecutiveSkips: 1 });
+  const a2 = await snapshot();
+  const k = await get();
+  assert.equal(k.status, 200);
+  assert.deepEqual(JSON.parse(k.text), { ...expected, staleNumbers: null }, "the last run skipped: null");
+  await new Promise((res) => setTimeout(res, 300));
+  assert.deepEqual(await snapshot(), a2, "still nothing written");
+  as(TENANT);
+  const t = await get();
+  assert.equal(t.status, 403);
+  assert.ok(!t.text.includes("staleNumbers"), "a tenant gets no fifth value either");
+  console.log("ok: the fifth value — a count when the last run checked, null when it skipped; admin-only, nothing written");
 }
 
 main()

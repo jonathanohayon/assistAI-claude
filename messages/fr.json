@@ -2235,7 +2235,9 @@
   "AdminVoiceCounts": {
     "line": "Voix : {a} comptes avec un style non chaleureux · {b} sans voix enregistrée · {c} où la voix enregistrée diffère de la colonne · {d} où le persona enregistré diffère des colonnes",
     "loading": "Voix : chargement…",
-    "error": "Voix : comptes indisponibles"
+    "error": "Voix : comptes indisponibles",
+    "numbers": "Numéros : {n} enregistrés chez nous que l'opérateur ne liste plus",
+    "numbersNotChecked": "Numéros : vérification non faite au dernier passage"
   },
   "AdminVoiceProfile": {
     "title": "Profil vocal",
