@@ -50,6 +50,11 @@
 //      provider → alerted; an ignored one → not; it only LISTS (no buy, no
 //      release call); a failing list → { error } + one alert, never a throw;
 //      wired into the daily-digest cron (its response carries the summary).
+//      The REVERSE check on the same list: a phone_numbers row the provider
+//      doesn't list → counted (stale), ONE admin alert naming E.164 + account
+//      id, the row NOT deleted, the state stored in app_settings; a re-run →
+//      no alert attempted; a failing list → skipped (event + state), the
+//      announced state kept, no stale alert.
 // Provoked DB states (declared): users.subscription_status flipped to
 // 'canceled' (to delete a trial's first connector) and back; users.products
 // set to a connect BASE for PAID (a state no route can write today);
@@ -59,7 +64,9 @@
 // one phone_numbers row deleted directly (12: the old admin delete); claims'
 // created_at moved 10 min back (13: past the settle delay); one connector
 // soft-deleted directly (13: not attachable); two numbers pushed into the
-// fake provider account (14: an orphan and an ignored one).
+// fake provider account (14: an orphan and an ignored one); one phone_numbers
+// row inserted directly for UNK (14: a row the provider doesn't list), deleted
+// at the end of 14.
 // Plain `npm test` skips it. Run it with:  bash scripts/number-entitlement-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 // Mock data only (example.com / example.test, +97225550…).
@@ -609,6 +616,20 @@ async function main() {
   const [releasedOne] = await claimsOf(TRIAL);
   fake.owned!.push({ sid: releasedOne.twilio_sid, phoneNumber: releasedOne.e164, friendlyName: `connector claim ${releasedOne.id}` });
   process.env.PROVIDER_NUMBERS_RECONCILE_IGNORE = `${IL(991)}`;
+  // The REVERSE check (orphan rows): one phone_numbers row the provider doesn't list (provoked).
+  const staleSensor = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE phone_number = ${IL(995)}`);
+  assert.equal(staleSensor[0].n, 0);
+  await db.execute(sql`INSERT INTO phone_numbers (user_id, phone_number, twilio_sid, label) VALUES (${UNK}, ${IL(995)}, 'PNfakestale', 'stale mock')`);
+  assert.equal((await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE phone_number = ${IL(995)}`))[0].n, 1, "the query sees the planted row");
+  // The expected stale set, from the DB and the fake account (independent of the code under test).
+  const ownedKeys = new Set(fake.owned!.flatMap((o) => [o.sid, o.phoneNumber]));
+  const allRows = await rows<{ phone_number: string; twilio_sid: string; user_id: string }>(sql`SELECT phone_number, twilio_sid, user_id FROM phone_numbers`);
+  const expectedStale = allRows
+    .filter((r) => !(r.twilio_sid === "" && /^\+1555\d{7}$/.test(r.phone_number)))
+    .filter((r) => !(ownedKeys.has(r.phone_number) || (r.twilio_sid && ownedKeys.has(r.twilio_sid)) || r.phone_number === IL(991)))
+    .map((r) => `- ${r.phone_number} | account ${r.user_id}`)
+    .sort();
+  const staleAlerts14 = (l: Sent[]) => l.filter((a) => a.key.startsWith("provider_numbers_stale"));
   const before14 = fake.calls.length;
   const unknownAlerts = (l: Sent[]) => l.filter((a) => a.key.startsWith("provider_numbers_unknown:"));
   const FIXED = new Date(DAYTIME); // a fixed instant: the key's Israel day, never the wall clock
@@ -627,21 +648,44 @@ async function main() {
   );
   assert.ok(!a14.body.includes(IL(991)) && !a14.body.includes("PNfakeignored"), "the ignored number is not listed");
   assert.equal(a14.subject, "Provider numbers unknown to the app: 2");
+  // The reverse check: counted, alerted ONCE naming E.164 + account id, NEVER deleted, state stored.
+  assert.equal((r14 as { stale: number }).stale, expectedStale.length, `the stale count (${JSON.stringify(r14)})`);
+  assert.ok(expectedStale.includes(`- ${IL(995)} | account ${UNK}`));
+  assert.equal(staleAlerts14(delivered).length, 1, "ONE stale alert delivered");
+  assert.deepEqual(staleAlerts14(delivered)[0].body.split("\n").filter((l) => l.startsWith("- ")).sort(), expectedStale, "it names each stale row: E.164 + account id");
+  assert.equal((await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM phone_numbers WHERE phone_number = ${IL(995)}`))[0].n, 1, "READ-ONLY: the stale row is still there");
+  const [staleState] = await rows<{ value: string }>(sql`SELECT value FROM app_settings WHERE key = 'provider_numbers_stale_state'`);
+  assert.deepEqual(
+    (({ lastRunChecked, count, announced }) => ({ lastRunChecked, count, announced }))(JSON.parse(staleState.value)),
+    { lastRunChecked: true, count: expectedStale.length, announced: expectedStale.map((l) => l.slice(2).split(" | ")[0]) },
+    "the announced state stored in app_settings",
+  );
   const delivered14 = unknownAlerts(delivered).length;
   assert.equal(delivered14, 1);
   await runProviderReconcileSafe(FIXED);
   assert.equal(unknownAlerts(delivered).length, delivered14, "a re-run the same day delivers nothing more (deduped per day)");
+  assert.equal(staleAlerts14(attempted).length, 1, "a re-run, same stale set → no stale alert even attempted (state-based)");
   fake.fail.list = true;
   const failed14 = await runProviderReconcileSafe(FIXED);
   fake.fail.list = false;
   assert.ok("error" in failed14, "a failing list → { error }, never a throw");
   assert.equal(attempted.filter((a) => a.key.startsWith("provider_numbers_reconcile_failed:")).length, 1, "…and one alert");
+  assert.equal(staleAlerts14(attempted).length, 1, "a failing list → no stale alert");
+  const [skippedState] = await rows<{ value: string }>(sql`SELECT value FROM app_settings WHERE key = 'provider_numbers_stale_state'`);
+  const sk = JSON.parse(skippedState.value) as { lastRunChecked: boolean; skipReason: string; count: number; announced: string[] };
+  assert.deepEqual([sk.lastRunChecked, sk.skipReason, sk.count, sk.announced.length], [false, "list_failed", expectedStale.length, expectedStale.length], "skipped: recorded, the announced state kept");
+  const [skipEv] = await rows<{ message: string }>(sql`SELECT message FROM events WHERE event = 'provider_numbers_stale_check_skipped' ORDER BY created_at DESC LIMIT 1`);
+  assert.equal(skipEv?.message, "stale check skipped: list_failed");
   // Wired into the daily-digest cron.
   const digest = await import("../../app/api/cron/daily-digest/route");
   const d14 = await cron(digest, "/api/cron/daily-digest");
   assert.equal(d14.status, 200);
-  assert.deepEqual(d14.body.providerNumbers, { listed: fake.owned!.length, unknown: 2 }, "the daily-digest cron runs the reconciliation");
+  assert.deepEqual(d14.body.providerNumbers, { listed: fake.owned!.length, unknown: 2, stale: expectedStale.length }, "the daily-digest cron runs the reconciliation");
+  // The digest runs on the wall clock (days after FIXED): at most the daily reminder, never a new change alert.
+  assert.ok(staleAlerts14(attempted).slice(1).every((a) => a.key.startsWith("provider_numbers_stale_reminder:")), "the digest's run, same stale set → no new change alert");
   delete process.env.PROVIDER_NUMBERS_RECONCILE_IGNORE;
+  // Cleanup of the provoked row (later steps count phone_numbers rows).
+  await db.execute(sql`DELETE FROM phone_numbers WHERE phone_number = ${IL(995)}`);
   console.log("ok: the daily reconciliation (read-only list, ONE alert a day listing each unknown number in full with its SID and friendly name, fail-open, wired into the daily digest)");
 
   // ── 15. The trial lifetime vs a CONFIRMED rollback release (VP 04/12) ──

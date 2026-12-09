@@ -154,7 +154,9 @@ export async function purchaseNumber(opts: {
 /**
  * READ-ONLY: the numbers this Twilio account holds (IncomingPhoneNumbers),
  * every page, optionally only those with this exact FriendlyName. Never buys,
- * never releases.
+ * never releases. COMPLETE or it throws: a non-2xx page, a page timing out
+ * (TWILIO_LIST_TIMEOUT_MS each), an unreadable or malformed page, or more
+ * than LIST_MAX_PAGES pages → an error, never a partial list.
  */
 export async function listIncomingNumbers(opts: { friendlyName?: string } = {}): Promise<PurchasedNumber[]> {
   const creds = requireCreds();
@@ -175,7 +177,11 @@ export async function listIncomingNumbers(opts: { friendlyName?: string } = {}):
       incoming_phone_numbers?: Array<{ sid: string; phone_number: string; friendly_name: string }>;
       next_page_uri?: string | null;
     };
-    for (const n of data.incoming_phone_numbers ?? []) out.push({ sid: n.sid, phoneNumber: n.phone_number, friendlyName: n.friendly_name ?? "" });
+    // A page without its list is a PARTIAL answer, never "no numbers on this
+    // page": the reverse check (lib/connectors/stale-numbers.ts) must never
+    // count a row stale from an incomplete list.
+    if (!Array.isArray(data.incoming_phone_numbers)) throw new Error("Twilio list: a page without incoming_phone_numbers");
+    for (const n of data.incoming_phone_numbers) out.push({ sid: n.sid, phoneNumber: n.phone_number, friendlyName: n.friendly_name ?? "" });
     next = data.next_page_uri ?? null;
   }
   if (next) throw new Error(`Twilio list: more than ${LIST_MAX_PAGES} pages`);

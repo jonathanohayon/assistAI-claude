@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
@@ -34,8 +34,11 @@ interface ProvisionBody {
 //   2. Buy it + attach to the shared SIP trunk.
 //   3. Add it to the LiveKit inbound trunk's allowed numbers list.
 //   4. Persist phone_numbers row linked to the current user.
-//   5. If anything fails after the purchase, release the number to avoid
-//      paying for an orphan.
+//   5. If anything fails after the purchase, delete the phone_numbers row of
+//      step 4 (it is written BEFORE persist's transaction: routing needs it
+//      before the trunk serves the number) and release the number to avoid
+//      paying for an orphan. A row left behind would route calls to a number
+//      we no longer hold and answer the sign-up's retry with a 409.
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) {
@@ -245,6 +248,21 @@ export async function POST(req: NextRequest) {
         }
       }
     },
+    // The failure path (lib/phone/provision.ts step 5): THIS account's row for
+    // THIS purchase only. The SID is in the match, so a row another account
+    // holds for the same E.164 (the insert then failed on the unique index)
+    // is never touched.
+    discard: async (purchased) => {
+      await db
+        .delete(phoneNumbers)
+        .where(
+          and(
+            eq(phoneNumbers.userId, userId),
+            eq(phoneNumbers.phoneNumber, purchased.phoneNumber),
+            eq(phoneNumbers.twilioSid, purchased.sid),
+          ),
+        );
+    },
   });
 
   if (!provisioned.ok && provisioned.stage === "purchase") {
@@ -259,7 +277,8 @@ export async function POST(req: NextRequest) {
     return safeErrorResponse({ code: "number_unavailable", route: "onboarding/provision:purchase", error: provisioned.error, userId });
   }
   if (!provisioned.ok) {
-    // The number was already released (best effort) by provisionNumber.
+    // The number was already released (best effort) and its row deleted
+    // (best effort) by provisionNumber.
     await logEvent({
       source: "web",
       event: "provision_rollback",
@@ -269,6 +288,8 @@ export async function POST(req: NextRequest) {
       metadata: {
         tenantLine: provisioned.purchased.phoneNumber,
         twilioSid: provisioned.purchased.sid,
+        released: provisioned.released,
+        rowRemoved: provisioned.discarded,
       },
     });
     return safeErrorResponse({ code: "number_unavailable", route: "onboarding/provision:rollback", error: provisioned.error, userId });
