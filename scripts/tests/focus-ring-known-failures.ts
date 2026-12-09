@@ -37,7 +37,7 @@ export const KNOWN_FOCUS_FAILURES: KnownFocusFailure[] = [
   { file: "components/bricks/controls.tsx", rule: "b", area: "toggles", count: 1 },
   { file: "components/connectors/ConnectorsList.tsx", rule: "a", area: "toggles", count: 1 },
   { file: "components/connectors/ConnectorsList.tsx", rule: "b", area: "toggles", count: 1 },
-  // ── fields: 101 ──
+  // ── fields: 97 ──
   { file: "app/[locale]/dashboard-preview/wow/client.tsx", rule: "a", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard-preview/wow/client.tsx", rule: "b", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard/calendar/calendar-settings.tsx", rule: "a", area: "fields", count: 1 },
@@ -47,7 +47,6 @@ export const KNOWN_FOCUS_FAILURES: KnownFocusFailure[] = [
   { file: "app/[locale]/dashboard/campaigns/agents/agent-editor.tsx", rule: "b", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard/campaigns/campaign-launch.tsx", rule: "a", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard/campaigns/campaign-launch.tsx", rule: "b", area: "fields", count: 1 },
-  { file: "app/[locale]/dashboard/campaigns/contacts-import-step.tsx", rule: "a", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard/config/centres-section.tsx", rule: "a", area: "fields", count: 4 },
   { file: "app/[locale]/dashboard/config/centres-section.tsx", rule: "b", area: "fields", count: 4 },
   { file: "app/[locale]/dashboard/config/notif-channel-card.tsx", rule: "a", area: "fields", count: 1 },
@@ -66,7 +65,7 @@ export const KNOWN_FOCUS_FAILURES: KnownFocusFailure[] = [
   { file: "app/[locale]/dashboard/settings/delete-account-section.tsx", rule: "b", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard/settings/password-section.tsx", rule: "a", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard/settings/password-section.tsx", rule: "b", area: "fields", count: 1 },
-  { file: "app/[locale]/dashboard/website-scan-wizard.tsx", rule: "a", area: "fields", count: 6 },
+  { file: "app/[locale]/dashboard/website-scan-wizard.tsx", rule: "a", area: "fields", count: 3 },
   { file: "app/[locale]/dashboard/website-scan-wizard.tsx", rule: "b", area: "fields", count: 2 },
   { file: "app/[locale]/login/page.tsx", rule: "a", area: "fields", count: 2 },
   { file: "app/[locale]/login/page.tsx", rule: "b", area: "fields", count: 2 },

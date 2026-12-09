@@ -1060,7 +1060,7 @@ function ReviewStep({
                 <input
                   value={s.name}
                   onChange={(e) => updateService(s.id, { name: e.target.value })}
-                  className="min-w-0 flex-1 bg-transparent text-[12px] font-medium text-[#0f172a] outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-[12px] font-medium text-[#0f172a] outline-none focus-visible:focus-ring"
                 />
                 <input
                   type="number"
@@ -1070,7 +1070,7 @@ function ReviewStep({
                       durationMinutes: wholeNumber(e.target.value),
                     })
                   }
-                  className="w-14 rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-0.5 text-right text-[11px] text-[#475569] outline-none"
+                  className="w-14 rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-0.5 text-right text-[11px] text-[#475569] outline-none focus-visible:focus-ring"
                 />
                 <span className="text-[10px] text-[#94a3b8]">min</span>
                 <input
@@ -1081,7 +1081,7 @@ function ReviewStep({
                       priceILS: wholeNumber(e.target.value),
                     })
                   }
-                  className="w-16 rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-0.5 text-right text-[11px] text-[#475569] outline-none"
+                  className="w-16 rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-0.5 text-right text-[11px] text-[#475569] outline-none focus-visible:focus-ring"
                 />
                 <span className="text-[10px] text-[#94a3b8]">₪</span>
                 <button
