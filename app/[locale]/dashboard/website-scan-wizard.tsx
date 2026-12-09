@@ -269,15 +269,20 @@ export function WebsiteScanWizard({
     }
   }, [t, onManual, close]);
 
-  const startScan = useCallback(async (target: string = url) => {
-    if (!target.trim()) return;
-    setUrl(target);
-    if (!parseRootUrl(target)) {
+  const startScan = useCallback(async (raw: string = url) => {
+    if (!raw.trim()) return;
+    const parsed = parseRootUrl(raw);
+    if (!parsed) {
+      setUrl(raw);
       setUrlInvalid(true);
       setFatalError(t("errors.invalid_url"));
       setStep("input");
       return;
     }
+    // From here on, the address as the scan reads it ("exemple.com" →
+    // "https://exemple.com/"): shown in the field, sent, and kept as the source.
+    const target = parsed.href;
+    setUrl(target);
     setUrlInvalid(false);
     setFatalError(null);
     setStep("scanning");

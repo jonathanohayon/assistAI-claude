@@ -2649,6 +2649,7 @@
     "sheetShared": "Partagée par tous vos agents : un horaire ou un prix se corrige ici, une seule fois.",
     "sheetOutboundNote": "Utilisée par votre réceptionniste. Vos agents sortants l'utiliseront une fois activée ; d'ici là, cet agent s'appuie sur « Ce que cet agent a appris », dans Plus de réglages.",
     "issuesTitle": "La fiche n'a pas été enregistrée :",
+    "sheetEmailInvalid": "Saisissez une adresse e-mail valide, par exemple contact@exemple.com.",
     "issue": {
       "duplicateLocation": "deux établissements ont le même identifiant ({id}).",
       "duplicateService": "deux prestations ont le même identifiant ({id}).",

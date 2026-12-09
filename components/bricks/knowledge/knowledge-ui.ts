@@ -8,6 +8,7 @@
 
 import type { BusinessConfig } from "@/lib/business";
 import { sheetFromBusiness } from "@/lib/knowledge/adapters";
+import { isEmailShaped } from "@/lib/email-shape";
 import type { CompanySheet } from "@/lib/knowledge/contract";
 import { capScannedLocations } from "@/lib/locations-cap";
 
@@ -81,13 +82,13 @@ export type SheetIssue =
   | { key: "invalidEmail" | "notesTooLong" | "invalid"; params: Record<string, string> };
 
 /** The sheet's contact address would be refused by the save route
- *  (lib/knowledge/store.ts, same rule; a parity test holds them together).
- *  Checked before the settings save sends anything: the form is noValidate,
- *  so the browser's own email check no longer stops it. Empty = no address. */
-const SHEET_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+ *  (lib/knowledge/store.ts calls the same isEmailShaped; a parity test
+ *  holds the two together). Checked before the settings save sends
+ *  anything: the form is noValidate, so the browser's own email check no
+ *  longer stops it. Empty = no address, which the route accepts (optional). */
 export function sheetEmailInvalid(sheet: CompanySheet): boolean {
   const v = sheet.identity.email.trim();
-  return v !== "" && !SHEET_EMAIL_RE.test(v);
+  return v !== "" && !isEmailShaped(v);
 }
 
 /** The issues of a refused company-sheet save (its JSON body): the 403 location cap, or the 400 fields. */

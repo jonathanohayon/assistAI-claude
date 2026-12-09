@@ -71,13 +71,17 @@ export function LearnFromSite({
   const errorId = `${id}-error`;
   const submit = () => {
     if (!url.trim()) return;
-    if (!parseRootUrl(url)) {
+    const parsed = parseRootUrl(url);
+    if (!parsed) {
       setInvalid(true);
       inputRef.current?.focus();
       return;
     }
     setInvalid(false);
-    onLearn(url.trim());
+    // The address as the scan reads it ("exemple.com" → "https://exemple.com/"):
+    // shown back in the field, sent to the scan, kept as the sheet's source.
+    setUrl(parsed.href);
+    onLearn(parsed.href);
   };
 
   if (compact && !open) {
@@ -600,7 +604,6 @@ function IdentityForm({
   emailInvalid: boolean;
 }) {
   const t = useTranslations("KnowledgeBrick");
-  const tc = useTranslations("DashboardConfig");
   const emailErrorId = `${useId()}-email-error`;
   const set = (f: keyof CompanySheet["identity"], v: string) => onChange({ ...sheet, identity: { ...sheet.identity, [f]: v } });
   return (
@@ -621,7 +624,7 @@ function IdentityForm({
           />
           {f === "email" && emailInvalid && (
             <span id={emailErrorId} className="mt-1 block text-sm font-normal text-[#b91c1c]">
-              {tc("ownerEmailErrInvalid")}
+              {t("sheetEmailInvalid")}
             </span>
           )}
         </label>

@@ -2649,6 +2649,7 @@
     "sheetShared": "Shared by all your agents: fix an opening hour or a price here, once.",
     "sheetOutboundNote": "Used by your receptionist. Your outbound agents will use it once it's switched on; until then this agent relies on “What this agent learned”, under More settings.",
     "issuesTitle": "The sheet wasn't saved:",
+    "sheetEmailInvalid": "Enter a valid email address, for example contact@example.com.",
     "issue": {
       "duplicateLocation": "two locations have the same id ({id}).",
       "duplicateService": "two services have the same id ({id}).",

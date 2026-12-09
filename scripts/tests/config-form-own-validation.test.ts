@@ -56,6 +56,9 @@ for (const u of URLS) {
 }
 // The sensor sees both outcomes (an absence is only meaningful next to a presence).
 assert.ok(parseRootUrl("example.com"), "a bare domain is accepted (type=url refused it)");
+// What is sent, shown back and stored after "Learn" is the server's normalised form.
+assert.equal(parseRootUrl("exemple.com")?.href, "https://exemple.com/", "a bare domain becomes https://…/");
+assert.equal(parseRootUrl("  exemple.com ")?.href, normalizeRootUrl("exemple.com").href, "the same as the scan's own normalisation");
 assert.equal(parseRootUrl("http://exa mple.com"), null, "a space in the host is refused");
 assert.equal(parseRootUrl("ftp://example.com"), null, "a non-http scheme is refused");
 // Chrome's parser escapes a space in a host instead of refusing it (seen in the
@@ -88,10 +91,39 @@ const routeRefusesEmail = (email: string) => {
   const w = planSheetWrite(EMPTY_COMPANY_SHEET, { identity: { email } });
   return !w.ok && w.fields.some((f) => f.startsWith("companySheet.identity.email"));
 };
-const EMAILS = ["", "  ", "contact@example.com", " Contact@Example.com ", "contact@example", "contact.example.com", "a b@example.com", "@example.com", "x@y.z"];
-for (const e of EMAILS) {
-  assert.equal(sheetEmailInvalid(withEmail(e)), routeRefusesEmail(e), `sheetEmailInvalid agrees with the save route on ${JSON.stringify(e)}`);
+// One table for both addresses: [value, the save routes accept it?]. Both
+// routes and both browser checks call lib/email-shape.ts isEmailShaped; the
+// table pins the rule and each side's agreement with it.
+const EMAIL_TABLE: [string, boolean][] = [
+  ["", true], // optional: empty = no address
+  ["   ", true], // blank = empty
+  ["contact@example.com", true],
+  [" Contact@Example.com ", true], // trimmed
+  ["\tcontact@example.com\n", true],
+  ["josé@exemple.fr", true], // Unicode local part
+  ["用户@例子.广告", true], // Unicode domain
+  ["x@y.z", true],
+  ["contact@example", false], // missing TLD
+  ["a@b", false],
+  ["a@b.", false],
+  ["a@.b", false],
+  ["contact.example.com", false], // no @
+  ["@example.com", false],
+  ["contact@", false],
+  ["a b@example.com", false], // inner space
+  ["contact@exa mple.com", false],
+  ["a@b@c.de", false], // two @
+  ["contact@@exemple.com", false],
+];
+for (const [e, ok] of EMAIL_TABLE) {
+  assert.equal(!routeRefusesEmail(e), ok, `sheet route on ${JSON.stringify(e)}`);
+  assert.equal(!sheetEmailInvalid(withEmail(e)), ok, `sheet browser check on ${JSON.stringify(e)}`);
+  assert.equal(parseRecapEmail(e).ok, ok, `recap route on ${JSON.stringify(e)}`);
+  assert.equal(ownerEmailClientIssue({ ownerRecapEmail: "old@example.com", ownerRecapEmailEnabled: false }, { ownerRecapEmail: e, ownerRecapEmailEnabled: false }) === null, ok, `recap browser check on ${JSON.stringify(e)}`);
 }
+// Empty is optional on both routes: it saves, with no message.
+assert.equal(planSheetWrite(withEmail("contact@example.com"), { identity: { email: "" } }).ok, true, "the sheet route stores an empty contact address");
+assert.deepEqual(parseRecapEmail(""), { ok: true, value: "" }, "the recap route stores an empty address (a clear)");
 assert.ok(sheetEmailInvalid(withEmail("contact@example")), "an address without a domain dot is refused");
 assert.ok(!sheetEmailInvalid(withEmail("contact@example.com")), "a plain address is accepted");
 

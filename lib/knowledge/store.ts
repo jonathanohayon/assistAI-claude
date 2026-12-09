@@ -15,11 +15,12 @@
 
 import { sanitizeBusinessConfig, type BusinessConfig } from "@/lib/business";
 import { businessFromSheet, sheetFromBusiness } from "@/lib/knowledge/adapters";
+import { isEmailShaped } from "@/lib/email-shape";
 import { parseCompanySheet, type CompanySheet } from "@/lib/knowledge/contract";
 
 /** The account's business-JSON caps (lib/business.ts sanitizer). */
 const BUSINESS_NOTES_MAX = 6000;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// The sheet address rule is shared with the settings form (one function).
 
 export type SheetWrite =
   | { ok: true; sheet: CompanySheet; business: BusinessConfig }
@@ -52,7 +53,7 @@ function silentDrops(s: CompanySheet): string[] {
       if (bad) out.push(`companySheet.services.${i}.locationIds: unknown location "${bad}"`);
     }
   });
-  if (s.identity.email.trim() && !EMAIL_RE.test(s.identity.email.trim())) out.push("companySheet.identity.email: invalid");
+  if (s.identity.email.trim() && !isEmailShaped(s.identity.email.trim())) out.push("companySheet.identity.email: invalid");
   if (s.notes.trim().length > BUSINESS_NOTES_MAX) out.push(`companySheet.notes: max ${BUSINESS_NOTES_MAX} characters`);
   return out;
 }
