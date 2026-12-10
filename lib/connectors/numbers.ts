@@ -82,7 +82,7 @@ import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 import { isDryNumber } from "@/lib/phone/dry-provider";
-import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS, trunkErrorReason } from "@/lib/phone/provision";
+import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 
@@ -112,8 +112,8 @@ import { attachClaimedNumber, claimTarget, connectorSlotsUsed, type ConnectorAct
 export const claimAttachDeps = { attach: attachClaimedNumber };
 
 /**
- * The claim's bound on the LiveKit trunk add, and the reconcile's on its trunk
- * removal (lib/phone/provision.ts TRUNK_ADD_TIMEOUT_MS / TRUNK_REMOVE_TIMEOUT_MS);
+ * The claim's bound on the LiveKit trunk add, and the bound on the trunk
+ * removal (the claim's rollback and the reconcile) (lib/phone/provision.ts TRUNK_ADD_TIMEOUT_MS / TRUNK_REMOVE_TIMEOUT_MS);
  * the tests shorten them, production never reassigns them.
  */
 export const claimTimeouts = { trunkAddMs: TRUNK_ADD_TIMEOUT_MS, trunkRemoveMs: TRUNK_REMOVE_TIMEOUT_MS };
@@ -386,14 +386,16 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     // the number may stay on the LiveKit allow-list (it is released at the
     // provider all the same). One admin-only line, fire-and-forget: a reason
     // class only, never the number or the provider's message.
-    onTrunkRemoveError: (err) => {
+    // Bounded (claimTimeouts.trunkRemoveMs): a hung removal never holds the claim; reported reason "timeout".
+    trunkRemoveTimeoutMs: claimTimeouts.trunkRemoveMs,
+    onTrunkRemoveFailed: (reason) => {
       void logEvent({
         source: source(a),
         event: "connector_number_trunk_remove_failed",
         message: "Retrait du numéro du trunk LiveKit échoué après un achat annulé",
         level: "warn",
         userId: a.userId,
-        metadata: { claimId, connectorId: input.connectorId, provider: kind, where: "claim", reason: trunkErrorReason(err) },
+        metadata: { claimId, connectorId: input.connectorId, provider: kind, where: "claim", reason },
       }).catch(() => undefined);
     },
     persist: async (purchased) =>

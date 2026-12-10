@@ -86,9 +86,10 @@ purchase.
   unreadable answer or an answer without SID / number is an UNKNOWN outcome
   (`PurchaseUnknownError`, `twilio-numbers.ts:133-146`): the number MAY be
   bought.
-- The LiveKit trunk removal in the cron's reconcile: **15 s**
-  (`TRUNK_REMOVE_TIMEOUT_MS`, `lib/phone/provision.ts`): a hung LiveKit no
-  longer stalls the cron run.
+- The LiveKit trunk removal, in the claim's rollback (case C) and in the
+  cron's reconcile: **15 s** (`TRUNK_REMOVE_TIMEOUT_MS`,
+  `lib/phone/provision.ts`): a hung LiveKit no longer holds the claim or
+  stalls the cron run; the release still runs.
 - The LiveKit trunk add (claim only): **15 s** (`TRUNK_ADD_TIMEOUT_MS`,
   `lib/phone/provision.ts:50`). LiveKit's admin calls normally answer in
   well under a second; the add follows the purchase in the same request, so
@@ -132,7 +133,7 @@ whatever `CONNECTOR_NUMBERS` says (it only ever settles or releases).
 | **A'.** Purchase timeout (20 s), network error, 5xx, unreadable answer | claim `unknown` | MAYBE bought | unchanged until settled | `connector_number_purchase_unknown` (admin); API `409 claim_in_progress`; then the cron (≥ 5 min, next :20): `_unknown_attached` / `_unknown_released` / `_unknown_nothing` + alert `connector_number_reconciled:<claimId>` (critical if bought) | the cron ran; claims still in `unknown` |
 | **A''.** Twilio OK, the trunk add hangs past 15 s | claim `unknown` (only from `pending`); no row | BOUGHT, kept for now | unknown (the late add may land) | `connector_number_trunk_add_timeout` (admin); API `409 claim_in_progress`; then settled as A' (the reconcile re-adds it to the trunk, or removes + releases it) | as A' |
 | **B.** Twilio OK, the trunk add fails | claim `failed` WITH the SID; `released_at` set only if the release worked | released INLINE | not added | `connector_number_rollback` `{released}`; API `502 purchase_failed` | `released` in the event |
-| **C.** Twilio + trunk OK, the DB transaction fails (or the connector was deleted / numbered meanwhile) | rolled back; claim `failed` with the SID | released inline | removed (best effort) | as B. If the trunk **removal** fails: ONE `connector_number_trunk_remove_failed` (admin-only, `{claimId, connectorId, provider, where: "claim", reason}`: a reason class, never the number); the release still happens | as B; on `trunk_remove_failed`: the number may still be on the inbound trunk's allowed numbers: remove it by hand in LiveKit (nothing retries a trunk removal once the release worked) |
+| **C.** Twilio + trunk OK, the DB transaction fails (or the connector was deleted / numbered meanwhile) | rolled back; claim `failed` with the SID | released inline | removed (best effort, bounded at **15 s**, `TRUNK_REMOVE_TIMEOUT_MS`) | as B. If the trunk **removal** fails or times out (reason `timeout`): ONE `connector_number_trunk_remove_failed` (admin-only, `{claimId, connectorId, provider, where: "claim", reason}`: a reason class, never the number); the release still happens | as B; on `trunk_remove_failed`: the number may still be on the inbound trunk's allowed numbers: remove it by hand in LiveKit (nothing retries a trunk removal once the release worked) |
 | **B / C with a FAILED inline release** | claim `failed` + SID + `released_at` NULL | STILL BILLED → the cron retries the release every run (`retryFailedRelease`, `lib/connectors/number-claims.ts:364`) | removed by the retry | first a warning alert `connector_number_release_failed:<claimId>`; `connector_number_release_failed` per failed retry; after **6** failed attempts (`RELEASE_ATTEMPTS_BEFORE_CRITICAL`, `number-claims.ts:143`) a CRITICAL `connector_number_release_stuck:<claimId>`; success → `connector_number_released` + `released_at` | if critical: release it by hand in the Twilio console |
 | **D.** The process dies between the purchase and the DB step | claim stays `pending`; after **1 h** (`PENDING_STALE_AFTER_MS`, `number-claims.ts:56`) the cron settles it: a row exists → `active`, else → `unknown` → A' | via A' | via A' | `connector_number_pending_settled` / `connector_number_pending_unknown` (admin) | claims `pending` for more than 1 h; the cron |
 

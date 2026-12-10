@@ -18,9 +18,11 @@
 //      to the wrong account, and it blocks the sign-up's retry with a 409).
 //      Best effort: a failing discard is reported (`discarded: false`), never
 //      thrown, and never stops the release.
-//   6. a failing trunk REMOVAL (step 4) is reported to onTrunkRemoveError
-//      (the number may stay on the LiveKit allow-list), never thrown; the
-//      release still runs.
+//   6. a failing trunk REMOVAL (step 4) is reported to onTrunkRemoveFailed
+//      as a reason class (the number may stay on the LiveKit allow-list),
+//      never thrown; the release still runs. With trunkRemoveTimeoutMs (the
+//      connector claim) the removal is bounded (boundedTrunkCall): a removal
+//      still running at the deadline is abandoned and reported "timeout".
 //   7. with trunkAddTimeoutMs (the connector claim), step 2 is bounded: a
 //      trunk add still running at the deadline → stage "trunk" (unknown:
 //      the number IS bought, its trunk entry unknown). Nothing is persisted,
@@ -50,8 +52,9 @@ export type ProvisionResult<T> =
 export const TRUNK_ADD_TIMEOUT_MS = 15_000;
 
 /**
- * The bound on a best-effort LiveKit trunk REMOVAL outside provisionNumber
- * (the cleanup's reconcile of an "unknown" claim): the same order as
+ * The bound on a best-effort LiveKit trunk REMOVAL (the claim's rollback,
+ * provisionNumber step 6, and the cleanup's reconcile of an "unknown"
+ * claim): the same order as
  * TRUNK_ADD_TIMEOUT_MS (one LiveKit update call, normally well under a
  * second); a removal still running at the deadline is abandoned and the
  * caller carries on, as it does on a failed removal.
@@ -118,8 +121,10 @@ export type ProvisionArgs<T> = {
   discard?: (purchased: PurchasedNumber) => Promise<void>;
   rollbackTrunk?: boolean;
   onReleaseError?: (err: unknown) => void;
-  /** Step 6: the trunk removal's error (must not throw; a throw is ignored). */
-  onTrunkRemoveError?: (err: unknown) => void;
+  /** Step 6: the trunk removal failed or timed out, as a reason class (must not throw; a throw is ignored). */
+  onTrunkRemoveFailed?: (reason: ReturnType<typeof trunkErrorReason>) => void;
+  /** Step 6: bound on the trunk removal (unset = unbounded). */
+  trunkRemoveTimeoutMs?: number;
   /** Step 7: bound on the trunk add (unset = unbounded, the onboarding route's behaviour). */
   trunkAddTimeoutMs?: number;
 };
@@ -148,13 +153,21 @@ export async function provisionNumber<T>(args: ProvisionArgs<T>): Promise<Provis
   } catch (e) {
     const error = e instanceof Error ? e.message : "post-purchase failed";
     if (args.rollbackTrunk && trunked) {
-      await provider.removeFromTrunk(purchased.phoneNumber).catch((err) => {
+      const remove = () => provider.removeFromTrunk(purchased.phoneNumber);
+      const removed =
+        args.trunkRemoveTimeoutMs === undefined
+          ? await remove().then(
+              () => ({ ok: true as const }),
+              (err) => ({ ok: false as const, reason: trunkErrorReason(err) }),
+            )
+          : await boundedTrunkCall(remove, args.trunkRemoveTimeoutMs);
+      if (!removed.ok) {
         try {
-          args.onTrunkRemoveError?.(err);
+          args.onTrunkRemoveFailed?.(removed.reason);
         } catch {
           // A reporter never breaks the rollback.
         }
-      });
+      }
     }
     // Our own record of the number goes first: from here on nothing routes to it.
     let discarded: boolean | null = null;

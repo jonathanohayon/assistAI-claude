@@ -5,6 +5,8 @@
 //       the claim still fails (502), the number is still released, and ONE
 //       admin-only event connector_number_trunk_remove_failed is logged
 //       (a reason class, never the number);
+//   (a2) case C with the trunk removal HANGING: bounded, the same event
+//       (where "claim", reason "timeout"), still released, still 502;
 //   (b) the trunk add hangs: the claim answers 409 claim_in_progress within
 //       the timeout, the claim is "unknown" (not "pending"), nothing is
 //       persisted or released; the add's late completion changes nothing; the
@@ -154,15 +156,23 @@ async function main() {
   claimTimeouts.trunkRemoveMs = 100;
   const callC = claimNumber(actor(R5), "twilio", { e164: IL(5), country: "IL", idempotencyKey: key(5), connectorId: CONN5 });
   const firstC = await Promise.race([callC.then(() => "returned" as const), sleep(1500).then(() => "hung" as const)]);
-  // PROBE (today): the claim path's removal is unbounded: the claim hangs.
-  assert.equal(firstC, "hung", "today: a hung trunk removal hangs the claim");
-  fake.fail.hangRemoveFromTrunk = false;
-  fake.finishTrunkRemove?.();
+  assert.equal(firstC, "returned", "the claim answers past the removal's bound");
   const rc = await callC;
   claimAttachDeps.attach = realAttach;
   claimTimeouts.trunkRemoveMs = 15_000;
-  assert.deepEqual([rc.status, rc.body], [502, { error: "purchase_failed" }], "today: 502 once the removal ends");
-  console.log("ok: (a2) probe: a hung trunk removal in case C hangs the claim");
+  assert.deepEqual([rc.status, rc.body], [502, { error: "purchase_failed" }], "today's answer: 502 purchase_failed");
+  assert.deepEqual(fake.calls.map((c) => c.split(" ")[0]), ["purchase", "trunk+", "trunk-", "release"], "removal abandoned at the bound, then released");
+  const c5 = await claimOf(R5);
+  assert.ok(c5.status === "failed" && c5.released_at, "the claim failed + released");
+  await sleep(300);
+  const ev5 = (await eventsNamed("connector_number_trunk_remove_failed")).filter((e) => e.metadata.claimId === c5.id);
+  assert.equal(ev5.length, 1);
+  assert.deepEqual(ev5[0].metadata, { claimId: c5.id, connectorId: CONN5, provider: "twilio", where: "claim", reason: "timeout" });
+  fake.fail.hangRemoveFromTrunk = false;
+  fake.finishTrunkRemove?.();
+  await sleep(100);
+  assert.equal((await eventsNamed("connector_number_trunk_remove_failed")).filter((e) => e.metadata.claimId === c5.id).length, 1, "the late removal adds nothing");
+  console.log("ok: (a2) case C: a hung trunk removal → bounded, one event (where claim, reason timeout), released, 502 as before");
 
   // ── (b) the trunk add hangs ────────────────────────────────────────────
   fake.calls.length = 0;

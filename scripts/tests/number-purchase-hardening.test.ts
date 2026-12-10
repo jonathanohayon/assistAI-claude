@@ -1,7 +1,9 @@
 // Number purchase hardening, the pure part (a FAKE provider, no DB, no network):
 //   (a) a failed DB step AFTER the trunk add: the best-effort trunk REMOVAL's
-//       error is reported to the caller (onTrunkRemoveError), never thrown;
-//       the number is still released and the answer keeps its shape;
+//       failure is reported to the caller (onTrunkRemoveFailed, a reason
+//       class), never thrown; a hung removal is bounded (trunkRemoveTimeoutMs,
+//       reported "timeout"); the number is still released and the answer
+//       keeps its shape;
 //   (b) the trunk add gets a timeout (trunkAddTimeoutMs): a hung add answers
 //       stage "trunk" (unknown) instead of hanging, nothing is persisted or
 //       released (the cleanup settles it), and the add's late completion
@@ -72,10 +74,9 @@ async function main() {
       friendlyName: "f",
       rollbackTrunk: true,
       persist: async () => Promise.reject(new Error("mock db error")),
-      onTrunkRemoveError: (e: unknown) => void seen.push(e),
+      onTrunkRemoveFailed: (reason) => void seen.push(reason),
     });
-    assert.equal(seen.length, 1, "the trunk removal error is reported once");
-    assert.equal((seen[0] as Error).message, "mock trunk remove error");
+    assert.deepEqual(seen, ["error"], "the trunk removal failure is reported once, as a reason class");
     assert.deepEqual(calls, [`purchase ${N}`, `trunk+ ${N}`, `trunk- ${N}`, "release PNmock1"], "removal tried, then the number released");
     assert.deepEqual(r.ok ? null : [r.stage, r.error, "released" in r ? r.released : null], ["rollback", "mock db error", true], "the answer keeps its shape");
   }
@@ -83,7 +84,7 @@ async function main() {
     // A removal that works reports nothing; a throwing reporter never breaks the rollback.
     const ok = fake();
     const seen: unknown[] = [];
-    await provisionNumber({ provider: ok.p, phoneNumber: N, friendlyName: "f", rollbackTrunk: true, persist: async () => Promise.reject(new Error("x")), onTrunkRemoveError: (e) => void seen.push(e) });
+    await provisionNumber({ provider: ok.p, phoneNumber: N, friendlyName: "f", rollbackTrunk: true, persist: async () => Promise.reject(new Error("x")), onTrunkRemoveFailed: (reason) => void seen.push(reason) });
     assert.equal(seen.length, 0, "a successful removal: nothing reported");
     const bad = fake({ removeFromTrunk: true });
     const r = await provisionNumber({
@@ -92,14 +93,14 @@ async function main() {
       friendlyName: "f",
       rollbackTrunk: true,
       persist: async () => Promise.reject(new Error("x")),
-      onTrunkRemoveError: () => {
+      onTrunkRemoveFailed: () => {
         throw new Error("mock reporter error");
       },
     });
     assert.deepEqual(r.ok ? null : [r.stage, "released" in r ? r.released : null], ["rollback", true], "a throwing reporter: still released, never thrown");
   }
   {
-    // Case C with a HUNG trunk removal.
+    // Case C with a HUNG trunk removal: bounded, reported "timeout", the release still runs.
     const { p, calls, finishRemove } = fake({ hangRemoveFromTrunk: true });
     const seen: unknown[] = [];
     const call = provisionNumber({
@@ -109,15 +110,18 @@ async function main() {
       rollbackTrunk: true,
       trunkRemoveTimeoutMs: 50,
       persist: async () => Promise.reject(new Error("mock db error")),
-      onTrunkRemoveError: (e: unknown) => void seen.push(e),
-    } as Parameters<typeof provisionNumber>[0]);
+      onTrunkRemoveFailed: (reason) => void seen.push(reason),
+    });
     const first = await Promise.race([call.then(() => "returned"), sleep(300).then(() => "hung")]);
-    // PROBE (today): the claim path's removal is unbounded: the call hangs, nothing released yet.
-    assert.equal(first, "hung", "today: a hung trunk removal hangs the rollback");
-    assert.deepEqual(calls, [`purchase ${N}`, `trunk+ ${N}`, `trunk- ${N}`]);
+    assert.equal(first, "returned", "a hung trunk removal no longer hangs the rollback");
+    const r = await call;
+    assert.deepEqual(seen, ["timeout"], "reported once, reason timeout");
+    assert.deepEqual(calls, [`purchase ${N}`, `trunk+ ${N}`, `trunk- ${N}`, "release PNmock1"], "removal abandoned at the bound, then released");
+    assert.deepEqual(r.ok ? null : [r.stage, r.error, "released" in r ? r.released : null], ["rollback", "mock db error", true], "the answer keeps its shape");
     finishRemove();
-    await call;
-    assert.ok(calls.includes("release PNmock1"), "today: released only once the removal ends");
+    await sleep(20);
+    assert.deepEqual(seen, ["timeout"], "the late removal reports nothing more");
+    assert.equal(calls.at(-1), `trunk- done ${N}`, "the late removal ended on its own");
   }
   // The reason class (what the event logs): never the message itself.
   assert.equal(trunkErrorReason(Object.assign(new Error("x"), { name: "TimeoutError" })), "timeout");
