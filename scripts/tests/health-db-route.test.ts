@@ -89,6 +89,20 @@ async function main() {
   assert.equal(shared, 1, "five concurrent checks → ONE query");
   console.log("ok: 2e. concurrent checks share one in-flight ping");
 
+  // 2f. A HUNG database: ten requests over 30 s of (fake) time, a query that never settles.
+  {
+    let hungPings = 0;
+    let ft = 5_000_000;
+    const hungForever = makeHealthDbCheck({ ping: () => (hungPings++, new Promise(() => {})), now: () => ft, timeoutMs: 5 });
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await hungForever(), false, "a hung database → down");
+      ft += 3_000;
+    }
+    // PROBE (today): a new query starts after every 5-s reuse window, each holding a pool connection.
+    assert.ok(hungPings > 1, `probe: today a hung database piles up queries (${hungPings})`);
+    console.log(`ok: 2f. PROBE: a hung database, 10 requests over 30 s → ${hungPings} queries today`);
+  }
+
   // 3. The proxy never runs on it; /api/health is still database-free.
   const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server");
   const { config } = await import("../../proxy");
