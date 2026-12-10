@@ -77,7 +77,8 @@ for (const locale of ["fr", "en", "he"]) {
     assert.doesNotMatch(html, /\bSMS\b/, `${who}: no SMS card`);
     assert.doesNotMatch(html, SOON, `${who}: no "soon" badge`);
     // No dead switch left behind: every toggle can be used.
-    assert.doesNotMatch(html, /role="switch"[^>]*disabled/, `${who}: no disabled switch`);
+    // The disabled ATTRIBUTE (the one Switch's class list names `disabled:` variants).
+    assert.doesNotMatch(html, /role="switch"[^>]*\sdisabled=""/, `${who}: no disabled switch`);
   }
   // The badge key itself is gone from the catalogue.
   assert.equal(messages(locale).DashboardConfig.wowComingSoon, undefined, `${locale}: wowComingSoon removed`);

@@ -155,7 +155,7 @@ export function locale(l: Locale) {
   if (!messagesCache.has(l)) messagesCache.set(l, JSON.parse(readFileSync(path.join(ROOT, "messages", `${l}.json`), "utf8")) as Messages);
   const m = messagesCache.get(l)!;
   const ns = (n: string) => m[n] as Record<string, string>;
-  return { code: l, dir: l === "he" ? "rtl" : "ltr", KB: ns("KnowledgeBrick"), WS: ns("WebsiteScan"), DC: ns("DashboardConfig"), LG: ns("Login"), NAV: ns("DashboardNav"), CAMP: ns("DashboardCampaigns"), LT: ns("LiveTest") };
+  return { code: l, dir: l === "he" ? "rtl" : "ltr", KB: ns("KnowledgeBrick"), WS: ns("WebsiteScan"), DC: ns("DashboardConfig"), LG: ns("Login"), NAV: ns("DashboardNav"), CAMP: ns("DashboardCampaigns"), LT: ns("LiveTest"), BR: ns("Bricks") };
 }
 export type L = ReturnType<typeof locale>;
 
@@ -219,6 +219,7 @@ export const ACCOUNTS = {
   // sweep signs in with it on the vox host; no flow uses it yet.
   vox: [24],
   "tile-open": [25, 26],
+  switches: [27, 28],
 } as const;
 
 /**
