@@ -2,10 +2,14 @@
 // harness runs with reducedMotion "reduce", helpers.ts newSession):
 // (a) every public page SETTLES within SETTLE_MS: no running animation (CSS,
 //     Web Animations, finite or infinite) and no script writing a style /
-//     class for QUIET_MS in a row. Pages: the reception landing + sign-in,
-//     and the vox public pages (http://vox.localhost:<port>, the standalone
-//     server's SITE_HOSTS). Presence: a planted infinite Web Animation and a
-//     planted requestAnimationFrame style loop are each RED.
+//     class for QUIET_MS in a row. Pages (4, the 5-min ceiling): the
+//     reception landing /fr + /he, sign-in /fr/login, and ONE vox page, /fr
+//     on http://vox.localhost:<port> (the standalone server's SITE_HOSTS).
+//     NOT walked: vox /fr/fonctionnement, /fr/aide, /fr/connexion: they add
+//     nothing, they share the one vox layout and the vox home's motion
+//     components, and none mounts PlanCard or another looping one.
+//     Presence: a planted infinite Web Animation and a planted
+//     requestAnimationFrame style loop are each RED.
 // (b) the landing, scrolled top to bottom (lazy photos, in-view sections),
 //     makes NO non-local request: this suite's blocked-by-host list stays
 //     empty, and the 3 industry photos load from the app's own origin.
@@ -13,7 +17,9 @@
 // (c) the nav wordmark « Tamara » is VISIBLE as a graphic object (a logotype:
 //     WCAG 1.4.3 exempts it from the text ratio; VP floor >= 3:1) against the
 //     surface behind it, on the hero (top: white on the hero's dark base) and
-//     after scrolling (violet on the nav's white bar), fr + he × 390 + 1280.
+//     after scrolling (violet on the nav's white bar): fr × 390 + 1280 and
+//     he × 390 (the RTL header at the width where the wordmark was reported;
+//     at 1280 the he header is the fr one mirrored, over the same surfaces).
 //     Pixels: the wordmark's box captured with its text made transparent =
 //     the surface; its computed colour = the mark; the 5th percentile of the
 //     per-pixel ratios must be >= 3. Presence: a planted white-on-white
@@ -206,9 +212,6 @@ void runSuite(async () => {
       ["reception landing /he", `${BASE()}/he`],
       ["reception sign-in /fr/login", `${BASE()}/fr/login`],
       ["vox /fr", `${VOX}/fr`],
-      ["vox /fr/fonctionnement", `${VOX}/fr/fonctionnement`],
-      ["vox /fr/aide", `${VOX}/fr/aide`],
-      ["vox sign-in /fr/connexion", `${VOX}/fr/connexion`],
     ];
     for (const [what, url] of pages) {
       await load(page, url, what);
@@ -283,8 +286,13 @@ void runSuite(async () => {
     ok(`presence: a planted white-on-white wordmark is RED: ${fmt(planted)}`);
     await context.close();
   }
-  for (const l of ["fr", "he"] as Locale[]) {
-    for (const w of [390, 1280] as Width[]) {
+  const combos: [Locale, Width][] = [
+    ["fr", 390],
+    ["fr", 1280],
+    ["he", 390],
+  ];
+  {
+    for (const [l, w] of combos) {
       const { context, page } = await newSession(l, w);
       await installSrgb(context, page);
       const scratch = await context.newPage();
