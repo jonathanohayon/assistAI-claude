@@ -98,9 +98,34 @@ async function main() {
       assert.equal(await hungForever(), false, "a hung database → down");
       ft += 3_000;
     }
-    // PROBE (today): a new query starts after every 5-s reuse window, each holding a pool connection.
-    assert.ok(hungPings > 1, `probe: today a hung database piles up queries (${hungPings})`);
-    console.log(`ok: 2f. PROBE: a hung database, 10 requests over 30 s → ${hungPings} queries today`);
+    // A query that never settles holds its pool connection: never a second one.
+    assert.equal(hungPings, 1, `a hung database → exactly ONE query outstanding, got ${hungPings}`);
+    console.log("ok: 2f. a hung database, 10 requests over 30 s → ONE query (never more than one outstanding)");
+  }
+
+  // 2g. Once the stuck query SETTLES, the next check (after the reuse window) queries again.
+  {
+    let n = 0;
+    let settle: () => void = () => {};
+    let gt = 9_000_000;
+    const recovering = makeHealthDbCheck({
+      ping: () => {
+        n++;
+        return n === 1 ? new Promise<void>((r) => (settle = r)) : Promise.resolve();
+      },
+      now: () => gt,
+      timeoutMs: 5,
+    });
+    assert.equal(await recovering(), false, "the first query hangs → down");
+    gt += 6_000;
+    assert.equal(await recovering(), false, "still outstanding → down, no new query");
+    assert.equal(n, 1);
+    settle();
+    await new Promise((r) => setTimeout(r, 0));
+    gt += 6_000;
+    assert.equal(await recovering(), true, "settled → a new query, up again");
+    assert.equal(n, 2);
+    console.log("ok: 2g. after the stuck query settles, checks query again (nothing stuck on down)");
   }
 
   // 3. The proxy never runs on it; /api/health is still database-free.
