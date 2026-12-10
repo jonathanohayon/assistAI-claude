@@ -235,6 +235,13 @@ export type ToolOutcomeState = {
    * monitor tick (releaseHeldToolOutcomeRecoveries), then the state cleared.
    */
   recoveredAt: number | null;
+  /**
+   * The start of the incident this family had LEFT (it recovered while the
+   * account's incident stayed open) and is failing again in: kept while its
+   * reads count up to the threshold, so a rejoin keeps the incident's
+   * ORIGINAL start; dropped when it starts a new incident. Absent = none.
+   */
+  carriedSince?: number;
 };
 
 const KIND_SET = new Set<string>([...TOOL_KINDS, "other"]);
@@ -246,7 +253,7 @@ export function parseToolOutcomeState(raw: string | null): ToolOutcomeState | nu
   try {
     const v = JSON.parse(raw) as Record<string, unknown>;
     if (!v || typeof v !== "object") return null;
-    const { pendingReads, failingSince, lastAlertAt, access, kinds, failedAgainAt, recoveredAt } = v;
+    const { pendingReads, failingSince, lastAlertAt, access, kinds, failedAgainAt, recoveredAt, carriedSince } = v;
     if (!Array.isArray(pendingReads) || !Array.isArray(kinds)) return null;
     // Absent in the rows stored by an earlier build: not due.
     if (!(failedAgainAt === undefined || failedAgainAt === null || isNum(failedAgainAt))) return null;
@@ -268,6 +275,7 @@ export function parseToolOutcomeState(raw: string | null): ToolOutcomeState | nu
       kinds: kinds.filter((k): k is ToolKind => typeof k === "string" && KIND_SET.has(k)),
       failedAgainAt: isNum(failedAgainAt) ? failedAgainAt : null,
       recoveredAt: isNum(recoveredAt) ? recoveredAt : null,
+      ...(isNum(carriedSince) ? { carriedSince } : {}),
     };
   } catch {
     return null;
@@ -324,7 +332,11 @@ export function decideToolOutcomeAlert(
 
   if (kind === "repeat" || access === "write") return {};
   // A failure after a recovery whose « OK again » is still held: a NEW incident (the held one dropped).
-  if (state?.recoveredAt != null) return decideToolOutcomeAlert(null, ev, now);
+  if (state?.recoveredAt != null) {
+    // It had left its incident: count up afresh, carrying the incident's start (used only if it rejoins).
+    const fresh = decideToolOutcomeAlert(null, ev, now);
+    return state.failingSince === null || !fresh.next ? fresh : { ...fresh, next: { ...fresh.next, carriedSince: state.failingSince } };
+  }
 
   if (announced) {
     // The daily reminder's evidence (readReminderDue decides, the daily combined message sends).
@@ -345,11 +357,11 @@ export function decideToolOutcomeAlert(
         dedupMs: HOUR_MS,
         severity: "warning",
       },
-      next: { pendingReads: [], failingSince: window[0].at, lastAlertAt: now, access: "read", kinds, failedAgainAt: null, recoveredAt: null },
+      next: { pendingReads: [], failingSince: window[0].at, lastAlertAt: now, access: "read", kinds, failedAgainAt: null, recoveredAt: null, ...(state?.carriedSince !== undefined ? { carriedSince: state.carriedSince } : {}) },
       collapse: "transition",
     };
   }
-  return { next: { pendingReads: window, failingSince: null, lastAlertAt: null, access: null, kinds: [], failedAgainAt: null, recoveredAt: null } };
+  return { next: { pendingReads: window, failingSince: null, lastAlertAt: null, access: null, kinds: [], failedAgainAt: null, recoveredAt: null, ...(state?.carriedSince !== undefined ? { carriedSince: state.carriedSince } : {}) } };
 }
 
 /** One family of an account incident, as the « OK again » lists it. */
@@ -892,6 +904,12 @@ async function onReadSide(args: { userId: string; fields: ToolOutcomeFields }, f
     // retries (after quiet hours, through the same collapse).
     if (!(await collapsed(d, "tool_outcome_read", args.userId, family, decided.alert, now, joins))) return;
     if (!joins) await dropHeldSiblings(readOps(d), args.userId, family);
+    const reached = decided.next;
+    if (reached) {
+      // A rejoin keeps the incident's ORIGINAL start; a new incident drops the carried one.
+      const { carriedSince, ...rest } = reached;
+      decided.next = joins && carriedSince !== undefined ? { ...rest, failingSince: Math.min(carriedSince, rest.failingSince ?? carriedSince) } : rest;
+    }
   }
   const next = decided.next;
   if (next !== undefined) await safely("alert state write", () => (next === null ? d.state.clear(args.userId, family) : d.state.write(args.userId, family, next)));

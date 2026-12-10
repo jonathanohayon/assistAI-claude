@@ -553,6 +553,29 @@ async function main() {
       await ev("acc-r", wr("orders", "done"));
       assert.equal(sent.length, 1);
       assert.match(sent[0].body, /calendar, orders; 6 unconfirmed writes in total since 2026-12-09T12:00:00\.000Z/, "the incident's « OK again »: A's 5 (2 + 3) + B's 1, since the original start");
+      // A READ family that left a still-open incident and fails again keeps the incident's ORIGINAL start.
+      reset();
+      now = T0;
+      for (let i = 0; i < 3; i++) await ev("acc-rr", rd("calendar")); // A fails, start T0
+      now = T0 + 10 * MIN;
+      for (let i = 0; i < 3; i++) await ev("acc-rr", rd("orders")); // B joins
+      now = T0 + HOUR;
+      await ev("acc-rr", rd("calendar", "done")); // A leaves (B still fails)
+      to.resetToolOutcomeOkMemo();
+      now = T0 + 2 * HOUR;
+      await ev("acc-rr", rd("calendar"));
+      await ev("acc-rr", rd("calendar"));
+      assert.equal(reads.get("acc-rr:calendar")!.failingSince, null, "2 reads: not failing yet (the usual 3-in-30-min rule)");
+      now = T0 + 2 * HOUR + 20 * MIN;
+      await ev("acc-rr", rd("calendar"));
+      assert.equal(reads.get("acc-rr:calendar")!.failingSince, T0, "the 3rd: rejoins with the incident's ORIGINAL start");
+      sent.length = 0;
+      now = T0 + 3 * HOUR;
+      to.resetToolOutcomeOkMemo();
+      await ev("acc-rr", rd("calendar", "done"));
+      await ev("acc-rr", rd("orders", "done"));
+      assert.equal(sent.length, 1);
+      assert.match(sent[0].body, /calendar, orders, failing since 2026-12-09 12:00 UTC/, "the reads « OK again » says since T0");
       console.log("ok: 14. ONE « OK again » per account incident (families, since, count), only when it fully clears; a family recovering alone → no message; the reminder line shrinks");
     }
 
