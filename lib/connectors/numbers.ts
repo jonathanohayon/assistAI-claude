@@ -82,7 +82,7 @@ import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 import { isDryNumber } from "@/lib/phone/dry-provider";
-import { provisionNumber, TRUNK_ADD_TIMEOUT_MS, trunkErrorReason } from "@/lib/phone/provision";
+import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS, trunkErrorReason } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 
@@ -111,8 +111,12 @@ import { attachClaimedNumber, claimTarget, connectorSlotsUsed, type ConnectorAct
 /** The attach step, swappable by the tests (production never reassigns it). */
 export const claimAttachDeps = { attach: attachClaimedNumber };
 
-/** The claim's bound on the LiveKit trunk add (lib/phone/provision.ts TRUNK_ADD_TIMEOUT_MS); the tests shorten it, production never reassigns it. */
-export const claimTimeouts = { trunkAddMs: TRUNK_ADD_TIMEOUT_MS };
+/**
+ * The claim's bound on the LiveKit trunk add, and the reconcile's on its trunk
+ * removal (lib/phone/provision.ts TRUNK_ADD_TIMEOUT_MS / TRUNK_REMOVE_TIMEOUT_MS);
+ * the tests shorten them, production never reassigns them.
+ */
+export const claimTimeouts = { trunkAddMs: TRUNK_ADD_TIMEOUT_MS, trunkRemoveMs: TRUNK_REMOVE_TIMEOUT_MS };
 
 type Refused = Extract<WriteOutcome, { ok: false }>;
 const no = (status: Refused["status"] | 502, body: Refused["body"]) => ({ ok: false as const, status, body });
@@ -389,7 +393,7 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
         message: "Retrait du numéro du trunk LiveKit échoué après un achat annulé",
         level: "warn",
         userId: a.userId,
-        metadata: { claimId, connectorId: input.connectorId, provider: kind, reason: trunkErrorReason(err) },
+        metadata: { claimId, connectorId: input.connectorId, provider: kind, where: "claim", reason: trunkErrorReason(err) },
       }).catch(() => undefined);
     },
     persist: async (purchased) =>
@@ -622,7 +626,24 @@ export async function reconcileUnknownClaim(c: typeof connectorNumberClaims.$inf
     await alertReconciled(c.id, "attached", n.phoneNumber);
     return "attached";
   }
-  await provider.removeFromTrunk(n.phoneNumber).catch(() => undefined);
+  // Best effort, bounded (claimTimeouts.trunkRemoveMs): a failure or a
+  // timeout → ONE admin-only connector_number_trunk_remove_failed (where
+  // "reconcile", a reason class, never the number), fire-and-forget; the
+  // release below runs either way, as before.
+  const removed = await boundedTrunkCall(() => provider.removeFromTrunk(n.phoneNumber), claimTimeouts.trunkRemoveMs);
+  if (!removed.ok) {
+    void (async () => {
+      const owner = await claimEventUserId(c);
+      await logEvent({
+        source: "web",
+        event: "connector_number_trunk_remove_failed",
+        message: "Retrait du numéro du trunk LiveKit échoué (achat sans réponse vérifié, numéro libéré)",
+        level: "warn",
+        userId: owner.userId,
+        metadata: { claimId: c.id, ...owner.metadata, connectorId, provider: c.provider, where: "reconcile", reason: removed.reason },
+      });
+    })().catch(() => undefined);
+  }
   let released = true;
   try {
     await provider.release(n.sid);

@@ -49,6 +49,15 @@ export type ProvisionResult<T> =
  */
 export const TRUNK_ADD_TIMEOUT_MS = 15_000;
 
+/**
+ * The bound on a best-effort LiveKit trunk REMOVAL outside provisionNumber
+ * (the cleanup's reconcile of an "unknown" claim): the same order as
+ * TRUNK_ADD_TIMEOUT_MS (one LiveKit update call, normally well under a
+ * second); a removal still running at the deadline is abandoned and the
+ * caller carries on, as it does on a failed removal.
+ */
+export const TRUNK_REMOVE_TIMEOUT_MS = 15_000;
+
 /** A coarse reason for a trunk call's error, safe to log (never the message: it may carry the number). */
 export function trunkErrorReason(e: unknown): "timeout" | "network" | "auth" | "not_found" | "config" | "error" {
   const name = e instanceof Error ? e.name : "";
@@ -59,6 +68,19 @@ export function trunkErrorReason(e: unknown): "timeout" | "network" | "auth" | "
   if (/\b404\b|not ?found|introuvable/i.test(msg)) return "not_found";
   if (/manquant|missing/i.test(msg)) return "config";
   return "error";
+}
+
+/**
+ * A best-effort trunk call, bounded: ok, or a reason class (a call still
+ * running after `ms` → "timeout"; its late outcome is dropped). Never throws.
+ */
+export async function boundedTrunkCall(call: () => Promise<void>, ms: number): Promise<{ ok: true } | { ok: false; reason: ReturnType<typeof trunkErrorReason> }> {
+  try {
+    const p = Promise.resolve().then(call);
+    return (await settlesWithin(p, ms)) ? { ok: true } : { ok: false, reason: "timeout" };
+  } catch (e) {
+    return { ok: false, reason: trunkErrorReason(e) };
+  }
 }
 
 /** Whether `p` settles within `ms`: true = resolved in time, false = still running (its late outcome is dropped); rejects if it rejects in time. */

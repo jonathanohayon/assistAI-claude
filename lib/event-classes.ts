@@ -135,7 +135,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   connector_number_rollback: "admin", // web; W2 admin: carrier rollback after a failed attach (supplier ops)
   connector_number_search_failed: "admin", // web; W2 admin: carrier search failure (supplier ops)
   connector_number_trunk_add_timeout: "admin", // web; NEW admin: the LiveKit trunk add timed out after a purchase (supplier ops; the cleanup settles the claim)
-  connector_number_trunk_remove_failed: "admin", // web; NEW admin: the LiveKit trunk removal failed after a rolled-back purchase (supplier ops; reason class only)
+  connector_number_trunk_remove_failed: "admin", // web; NEW admin: the LiveKit trunk removal failed or timed out, after a rolled-back purchase (where "claim") or in the cleanup's reconcile (where "reconcile") (supplier ops; reason class only)
   connector_number_unknown_attached: "admin", // web (lib/connectors/numbers.ts cleanupLog); W2 admin: number-cleanup verdict (ops)
   connector_number_unknown_nothing: "admin", // web (lib/connectors/numbers.ts cleanupLog); W2 admin: number-cleanup verdict (ops)
   connector_number_unknown_released: "admin", // web (lib/connectors/numbers.ts cleanupLog); W2 admin: number-cleanup verdict (ops)

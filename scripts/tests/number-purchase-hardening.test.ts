@@ -5,7 +5,9 @@
 //   (b) the trunk add gets a timeout (trunkAddTimeoutMs): a hung add answers
 //       stage "trunk" (unknown) instead of hanging, nothing is persisted or
 //       released (the cleanup settles it), and the add's late completion
-//       does nothing.
+//       does nothing;
+//   (d) boundedTrunkCall (the reconcile's trunk removal): a reason class on
+//       failure, "timeout" at the bound, never throws.
 // The claim-level behaviour (the admin event, the claim "unknown") and the
 // cleanup's reconcile (its trunk removal) are in
 // scripts/tests/number-purchase-hardening-db.test.ts
@@ -15,7 +17,7 @@
 import assert from "node:assert/strict";
 
 import type { NumberProvider } from "../../lib/phone/provider";
-import { provisionNumber, TRUNK_ADD_TIMEOUT_MS, trunkErrorReason } from "../../lib/phone/provision";
+import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS, trunkErrorReason } from "../../lib/phone/provision";
 
 const N = "+15550000001";
 
@@ -157,6 +159,30 @@ async function main() {
     assert.deepEqual(bad.calls, [`purchase ${N}`, `trunk+ ${N}`, "release PNmock1"]);
   }
   console.log("ok: (b) a hung trunk add answers stage trunk (unknown) at the timeout; its late completion does nothing");
+
+  // ── (d) boundedTrunkCall (the reconcile's trunk removal) ───────────────
+  assert.equal(TRUNK_REMOVE_TIMEOUT_MS, 15_000, "the reconcile's trunk removal bound");
+  assert.deepEqual(await boundedTrunkCall(async () => {}, 50), { ok: true });
+  assert.deepEqual(await boundedTrunkCall(async () => Promise.reject(new Error("fetch failed")), 50), { ok: false, reason: "network" });
+  assert.deepEqual(
+    await boundedTrunkCall(() => {
+      throw new Error("LIVEKIT_URL manquant");
+    }, 50),
+    { ok: false, reason: "config" },
+    "a synchronous throw is caught too",
+  );
+  {
+    let finish: () => void = () => {};
+    let late = false;
+    const t0 = Date.now();
+    const r = await boundedTrunkCall(() => new Promise<void>((res) => (finish = () => res())).then(() => void (late = true)), 30);
+    assert.deepEqual(r, { ok: false, reason: "timeout" }, "a hung call → timeout");
+    assert.ok(Date.now() - t0 < 1000, "returns at the bound");
+    finish();
+    await sleep(20);
+    assert.equal(late, true, "the late call ends on its own, its outcome dropped");
+  }
+  console.log("ok: (d) boundedTrunkCall: ok, reason class, timeout at the bound, never throws");
 }
 
 main().catch((e) => {

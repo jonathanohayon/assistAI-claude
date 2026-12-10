@@ -135,7 +135,7 @@ async function main() {
   assert.equal(removeEvents[0].user_id, R1);
   assert.deepEqual(
     removeEvents[0].metadata,
-    { claimId: ca.id, connectorId: CONN1, provider: "twilio", reason: "error" },
+    { claimId: ca.id, connectorId: CONN1, provider: "twilio", where: "claim", reason: "error" },
     "the claim, its connector, the provider and a reason class: never the number nor the message",
   );
   assert.ok(!JSON.stringify(removeEvents[0]).includes(IL(1).slice(1)) && !removeEvents[0].message.includes("fake livekit"), "no number, no provider message");
@@ -210,23 +210,38 @@ async function main() {
   const c3 = (await rows<{ status: string; released_at: Date | null }>(sql`SELECT status, released_at FROM connector_number_claims WHERE id = ${CLAIM3}`))[0];
   assert.ok(c3.status === "failed" && c3.released_at, "the claim failed + released, as today");
   await sleep(300); // fire-and-forget
-  // PROBE (today): the reconcile's removal error is swallowed.
-  assert.equal((await reconcileEvents(CLAIM3)).length, 0, "today: no event for the reconcile's failed trunk removal");
-  console.log("ok: (d1) probe: the reconcile's failed trunk removal leaves no trace");
+  const ev3 = await reconcileEvents(CLAIM3);
+  assert.equal(ev3.length, 1, "ONE event for the reconcile's failed trunk removal");
+  assert.equal(ev3[0].user_id, R3);
+  assert.deepEqual(ev3[0].metadata, { claimId: CLAIM3, connectorId: CONN3, provider: "twilio", where: "reconcile", reason: "error" }, "a reason class, never the number");
+  assert.ok(!JSON.stringify(ev3[0]).includes(IL(3).slice(1)), "no number");
+  console.log("ok: (d1) the reconcile's failed trunk removal → one admin-only event (where reconcile); released as before");
 
   // (d2) the removal hangs.
   await db.execute(sql`UPDATE connector_number_claims SET status = 'unknown' WHERE id = ${CLAIM4}`);
   fake.calls.length = 0;
   fake.fail.hangRemoveFromTrunk = true;
+  claimTimeouts.trunkRemoveMs = 100;
   const cleanup = runConnectorNumberCleanup(later());
   const firstD = await Promise.race([cleanup.then(() => "returned" as const), sleep(1500).then(() => "hung" as const)]);
-  // PROBE (today): the removal is unbounded: the cleanup hangs.
-  assert.equal(firstD, "hung", "today: a hung trunk removal hangs the cleanup");
+  assert.equal(firstD, "returned", "the cleanup carries on past the removal's timeout");
+  const s2 = await cleanup;
+  assert.equal(s2.unknownReleased, 1, "released, as before");
+  assert.deepEqual(fake.calls.filter((c) => !c.startsWith("list")), [`trunk+ ${IL(4)}`, `trunk- ${IL(4)}`, "release PNmockrec4"], "removal abandoned at the timeout, then released");
+  const c4 = (await rows<{ status: string; released_at: Date | null }>(sql`SELECT status, released_at FROM connector_number_claims WHERE id = ${CLAIM4}`))[0];
+  assert.ok(c4.status === "failed" && c4.released_at, "the claim failed + released");
+  await sleep(300);
+  const ev4 = await reconcileEvents(CLAIM4);
+  assert.equal(ev4.length, 1);
+  assert.deepEqual(ev4[0].metadata, { claimId: CLAIM4, connectorId: CONN4, provider: "twilio", where: "reconcile", reason: "timeout" });
+  // The late completion: nothing more.
   fake.fail.hangRemoveFromTrunk = false;
   fake.finishTrunkRemove?.();
-  const s2 = await cleanup;
-  assert.equal(s2.unknownReleased, 1, "today: released once the removal ends");
-  console.log("ok: (d2) probe: a hung trunk removal hangs the reconcile");
+  await sleep(100);
+  assert.deepEqual(fake.calls.filter((c) => !c.startsWith("list")), [`trunk+ ${IL(4)}`, `trunk- ${IL(4)}`, "release PNmockrec4", `trunk- late ${IL(4)}`], "the late removal finished on its own");
+  assert.equal((await reconcileEvents(CLAIM4)).length, 1, "no second event");
+  claimTimeouts.trunkRemoveMs = 15_000;
+  console.log("ok: (d2) a hung trunk removal in the reconcile → bounded, one event (reason timeout), released as before");
 }
 
 main()
