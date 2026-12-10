@@ -278,6 +278,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   tenant_sync_failed: "tenant", // web
   tenant_synced: "tenant", // web
   test_session_recorded: "tenant", // web
+  tool_outcome: "admin", // worker; NEW admin: a tool outcome class per account x family (lib/agent/tool-outcome-alert.ts), platform health only
   tools_updated: "tenant", // web
   trial_exhausted_block: "tenant", // web
   trial_number_release_failed: "admin", // web; W2 admin: carrier release failure (supplier ops)
