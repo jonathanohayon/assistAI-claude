@@ -112,7 +112,7 @@ export function PlanFeaturesForm({
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggle(p.key, f.key)}
-                            className="h-4 w-4 rounded border-[var(--color-border)] text-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/30"
+                            className="h-4 w-4 rounded border-[var(--color-border)] text-[var(--color-primary)] focus-visible:focus-ring"
                           />
                         </label>
                       </td>

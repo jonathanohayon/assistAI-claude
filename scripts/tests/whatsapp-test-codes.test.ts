@@ -252,8 +252,10 @@ await test("the WhatsApp switch: 44 px hit area, knob mirrored in RTL, same aria
     const sw = html.match(/<button[^>]*role="switch"[^>]*>([\s\S]*?)<\/button>/);
     assert.ok(sw, `${locale}: switch rendered`);
     const [tag] = sw[0].match(/<button[^>]*>/)!;
-    assert.match(tag, /\bh-11\b/, `${locale}: 44 px tall hit area`);
-    assert.match(tag, /\bmin-w-11\b/, `${locale}: at least 44 px wide`);
+    // The one switch (components/bricks/Switch.tsx): the button IS the 28 px
+    // track; its 44 px touch target is a transparent ::before as wide as the track.
+    assert.match(tag, /\bh-7 w-12\b/, `${locale}: 28 px track kept (48 px wide)`);
+    assert.match(tag, /before:h-11\b/, `${locale}: 44 px tall touch target`);
     assert.match(tag, /focus-visible:focus-ring/, `${locale}: visible focus (the one definition)`);
     assert.match(tag, new RegExp(`aria-checked="${on}"`), `${locale}: aria-checked follows the state`);
     const knob = sw[1].match(/<span[^>]*data-switch-knob[^>]*>/)?.[0] ?? "";
@@ -262,13 +264,11 @@ await test("the WhatsApp switch: 44 px hit area, knob mirrored in RTL, same aria
     assert.doesNotMatch(knob, /style="[^"]*translateX/, `${locale}: no physical translateX`);
     if (on) assert.match(knob, /translate-x-5 rtl:-translate-x-5/, `${locale}: knob mirrored in RTL`);
     else assert.match(knob, /translate-x-0/, `${locale}: knob at the start when off`);
-    // The 28 px track is still the visual.
-    assert.match(sw[1], /data-switch-track[^>]*class="[^"]*\bh-7 w-12\b/, `${locale}: 28 px track kept`);
   }
   // Behaviour unchanged: the switch still calls onToggle(!on), and turning
   // WhatsApp off still clears the number in the panel.
   const card = read("app/[locale]/dashboard/config/notif-channel-card.tsx");
-  assert.match(card, /onClick=\{\(\) => onToggle\(!on\)\}/);
+  assert.match(card, /onCheckedChange=\{\(\) => onToggle\(!on\)\}/);
   const panel = read("app/[locale]/dashboard/config/notifs-panel.tsx");
   assert.match(panel, /if \(!v\) update\("ownerWhatsapp", ""\)/);
 });
