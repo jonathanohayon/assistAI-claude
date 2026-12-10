@@ -12,15 +12,21 @@
 //    open re-created → red, (b) a planted late jump → red, (c) a planted
 //    1-frame twitch on an open already in place → red.
 // 2. THE FIX, fr + he × 390 + 1280, reduced motion (the harness default):
-//    every tile opened 5× from 5 different open tiles (real clicks); after
+//    every tile opened 2× from 2 different open tiles (real clicks); after
 //    EVERY open the heading's top is in [header, header + 24] from the FIRST
 //    frame after the click (instant), the same place every time, the title
 //    fully visible (the 5 previous tiles start from one that is NOT already
 //    open: a click on the open tile closes it); a click on the ALREADY-OPEN
 //    tile closes it (main's toggle, kept: its own case); one 500 ms frame
 //    trace; an open whose heading is already in place does NOT move the page
-//    (scrollY unchanged); COLD LOADS: 5 fresh navigations to ?tile=<x> per
+//    (scrollY unchanged); COLD LOADS: 2 fresh navigations to ?tile=<x> per
 //    tile, settled, the heading in the band and the title visible.
+//    2, not 5 (trimmed 10/12 for the gate's time): with the fix (#631) every
+//    open and every cold load landed at the SAME place in the last three full
+//    runs (tile-run9, tile-run11, the #631 full run: 3 runs × 4 combos × 6
+//    tiles × (5 opens + 5 cold loads) = 720 reads, all 9 px under the header);
+//    2 keeps "the same place every time" a comparison, from 2 different open
+//    tiles, on all 4 combos.
 //    ONE WRITE, NOTHING LISTENING (the page's scroll writes and the reveal's
 //    listeners instrumented before the app): a warm open makes exactly ONE
 //    scroll write (the reveal) and leaves no reveal listener attached;
@@ -28,12 +34,14 @@
 //    listener are each seen RED. Cold loads log their layout shifts (sources)
 //    and writes. After the presence controls, every failure is RECORDED
 //    (locale / width / iteration / previous tile + a review capture) and the
-//    suite fails once at the end with the full list. ~2.5 min.
-// 3. NORMAL MOTION (fr/he × 390 / 1280): animated; the page's real last
-//    frame BEFORE the landing by 300 ms, the landing the next frame (sanity
-//    ceiling 400 ms; scripts/tests/browser/settle-verdict.ts); the heading in
-//    the band after the fade. Presence: the old animation (a last step past
-//    300 ms + a frame) re-planted → RED.
+//    suite fails once at the end with the full list. Each section prints
+//    "timing: <section> <s>".
+// 3. NORMAL MOTION (fr/he × 390 / 1280): animated; AT MOST ONE page scroll
+//    write after 300 ms, and that write IS the landing (on the final scrollY
+//    within 0.5 px, nothing after it; VP 10/12: cadence-independent); the
+//    landing write by the 400 ms ceiling (scripts/tests/browser/settle-verdict.ts);
+//    the heading in the band after the fade. Presence: the old animation
+//    (several steps past 300 ms) re-planted → RED.
 import {
   ACCOUNTS,
   BASE,
@@ -60,7 +68,8 @@ const WEBKIT = ENGINE === "webkit";
 const WIDTHS: Width[] = [390, 1280];
 // The tenant's tiles on "Mon agent" (config/sections.ts; "prompt" is admin-only).
 const TILES = ["voice", "persona", "business", "tools", "channels", "notifs"] as const;
-const OPENS = 5;
+/** Opens per tile (each from a different open tile) and cold loads per tile, on every combo. */
+const OPENS = 2;
 const BAND = 24;
 const SMOOTH_MS = 300;
 
@@ -86,11 +95,12 @@ type OpenRead = {
  * Stops when the last two of >= 4 reads agree, or after traceMs when set.
  */
 const RECORDER = `(() => {
-  const s = (globalThis.__tileOpen = { frames: [], done: true, traceMs: 0, want: null, yBefore: 0 });
+  const s = (globalThis.__tileOpen = { frames: [], done: true, traceMs: 0, want: null, yBefore: 0, t0: 0 });
   const heading = (id) => document.querySelector('[data-tile-panel="' + id + '"] [data-tile-heading]');
   globalThis.__tileRecord = (id) => {
     s.frames = []; s.done = false; s.want = id; s.yBefore = Math.round(scrollY);
     const t0 = performance.now();
+    s.t0 = t0;
     const step = () => {
       const h = heading(id);
       s.frames.push({ t: Math.round(performance.now() - t0), top: h ? Math.round(h.getBoundingClientRect().top * 10) / 10 : NaN, y: Math.round(scrollY) });
@@ -299,7 +309,16 @@ async function session(l: Locale, w: Width, account: number, motion: "reduce" | 
   return s;
 }
 
+/** "timing: <section> <s>" lines: the gate's browser step is measured per section. */
+let mark = Date.now();
+function timing(section: string): void {
+  const now = Date.now();
+  console.log(`timing: ${section} ${((now - mark) / 1000).toFixed(1)}s`);
+  mark = now;
+}
+
 void runSuite(async () => {
+  mark = Date.now();
   // ── 1. Presence controls (fr 390) ──────────────────────────────────────
   {
     const { context, page } = await session("fr", 390, ACCOUNTS["tile-open"][0]);
@@ -363,6 +382,7 @@ void runSuite(async () => {
     assert.ok(inPlaceProblem(twitch, "voice"), `presence (c): a planted 30 px twitch on an in-place open must be RED: ${JSON.stringify(twitch)}`);
     ok(`presence (c): a planted twitch on an in-place open is seen RED (${inPlaceProblem(twitch, "voice")})`);
     await context.close();
+    timing("tile-open · 1. presence controls (fr 390)");
   }
 
   // ── 2. The fix, reduced motion ─────────────────────────────────────────
@@ -381,7 +401,7 @@ void runSuite(async () => {
       let opens = 0;
       const before = failures.count;
       for (const target of TILES) {
-        // 5 DIFFERENT previous tiles; the order STARTS from a tile that is not
+        // OPENS DIFFERENT previous tiles; the order STARTS from a tile that is not
         // the one left open (the 09/12 run's red: voice, left open by its own
         // round, was clicked first in persona's round and closed).
         const current = await openTileId(page);
@@ -406,7 +426,8 @@ void runSuite(async () => {
           assert.ok(ls.length === OPENS && Math.max(...ls) - Math.min(...ls) <= 1, `${ls.length} landings: ${ls.join(", ")} px under the header`);
         });
       }
-      if (failures.count === before) ok(`${l} ${w}: ${opens} opens (each tile ${OPENS}× from 5 different open tiles): heading in [0, ${BAND}] px under the header from the first frame, same place every time; ${[...landings].map(([t, ls]) => `${t} ${fmt(ls[0])}`).join(", ")}`);
+      timing(`tile-open · 2. ${l} ${w} · opens (${TILES.length} tiles × ${OPENS})`);
+      if (failures.count === before) ok(`${l} ${w}: ${opens} opens (each tile ${OPENS}× from ${OPENS} different open tiles): heading in [0, ${BAND}] px under the header from the first frame, same place every time; ${[...landings].map(([t, ls]) => `${t} ${fmt(ls[0])}`).join(", ")}`);
 
       // Its own case: a click on the ALREADY-OPEN tile closes it (main's
       // toggle, config-form.tsx onClick, kept): no panel left, nothing revealed.
@@ -494,8 +515,9 @@ void runSuite(async () => {
 
       // COLD LOADS: a FRESH navigation to ?tile=<x> (e-mails, alerts and
       // onboarding links land there; main fails it 100 % at 1280, 918 px):
-      // 5 per tile, the page still mounting; settled, the heading in the band
+      // OPENS per tile, the page still mounting; settled, the heading in the band
       // and the title fully visible.
+      timing(`tile-open · 2. ${l} ${w} · toggle, trace, in-place, one write`);
       const cold = new Map<string, number[]>();
       const coldLog: string[] = [];
       const coldBefore = failures.count;
@@ -520,35 +542,37 @@ void runSuite(async () => {
         }
       }
       console.log(`cold loads ${l} ${w}: the page's scroll writes (ms:kind; window.scrollTo = the reveal; scrollTop= = the live-test transcript's own box) and the layout shifts (Chromium anchoring did not absorb what shows here):\n${coldLog.join("\n")}`);
-      if (failures.count === coldBefore) ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, 5 per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
+      timing(`tile-open · 2. ${l} ${w} · cold loads (${TILES.length} tiles × ${OPENS})`);
+      if (failures.count === coldBefore) ok(`${l} ${w}: ${TILES.length * OPENS} cold loads (?tile=, page.goto each, ${OPENS} per tile): heading in [0, ${BAND}] px, title visible, settled; ${[...cold].map(([t, ls]) => `${t} ${ls.map(fmt).join("/")}`).join(", ")}`);
       await context.close();
     }
   }
 
-  // ── 3. Normal motion: animated; the page's frame BEFORE the landing comes
-  //    by 300 ms and the landing is the NEXT frame (ceiling 400 ms); the
-  //    heading in the band after the fade. PRESENCE first (fr 390): the OLD animation re-planted (its
-  //    target reached only on a frame past 300 ms + a frame: the 348 ms
-  //    behaviour) → the settle verdict must be RED.
+  // ── 3. Normal motion: animated; at most ONE page scroll write after
+  //    300 ms and it is the landing (ceiling 400 ms); the heading in the band
+  //    after the fade. PRESENCE first (fr 1280): the OLD animation re-planted
+  //    (steps on frames past 300 ms) → the settle verdict must be RED.
   const MOTION_RUNS: [Locale, Width, boolean][] = WEBKIT ? [] : [["fr", 1280, true], ...LOCALES.flatMap((x) => WIDTHS.map((y): [Locale, Width, boolean] => [x, y, false]))];
   for (const [l, w, plantOld] of MOTION_RUNS) {
     const { context, page } = await session(l, w, ACCOUNTS["tile-open"][l === "he" ? 1 : 0], "no-preference");
     await myAgentReady(page, l, `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`);
     if (plantOld) {
-      // The old ending: a last 4 px step on the first frame past 300 ms + 2 frames.
+      // The old ending: its last steps on frames PAST 300 ms (the 351 → 396 ms
+      // behaviour): a 2 px step on the first frame past 300 ms, then a last
+      // 2 px step 2 frames later. Several writes after 300 ms: RED.
       await page.evaluate(() => {
         const plant = (e: Event) => {
           if (!(e.target as Element | null)?.closest?.("[data-tile]")) return;
           window.removeEventListener("click", plant, true);
           const t0 = performance.now();
-          let prev = t0;
-          let dt = 16;
+          let past = 0;
           const tick = () => {
-            const now = performance.now();
-            dt = Math.max(dt, now - prev);
-            prev = now;
-            if (now - t0 > 300 + 2 * dt) window.scrollBy({ top: 4, behavior: "instant" });
-            else requestAnimationFrame(tick);
+            if (performance.now() - t0 > 300) {
+              past++;
+              if (past === 1 || past === 3) window.scrollBy({ top: 2, behavior: "instant" });
+              if (past === 3) return;
+            }
+            requestAnimationFrame(tick);
           };
           requestAnimationFrame(tick);
         };
@@ -558,26 +582,38 @@ void runSuite(async () => {
     await setTrace(page, 700);
     const what = `${l} ${w} normal motion${plantOld ? " (old animation planted)" : ""}`;
     const judge = async () => {
+      const since = await pageNow(page);
       await clickOpen(page, "business");
       const r = await readOpen(page, "normal motion business");
       const sp = sensorProblem(r, "business");
       assert.equal(sp, null, sp ?? "");
       const fadeRunning = await page.evaluate(() => document.querySelector("[data-tile-panel]")?.getAnimations().filter((x) => x.playState === "running").length ?? -1);
-      const v = settleVerdict(r.frames, r.header);
+      // The page's scroll writes since the click, in ms since the click (the
+      // recorder's t0), each with the scrollY it writes.
+      const clickT0 = await page.evaluate(() => (globalThis as unknown as { __tileOpen: { t0: number } }).__tileOpen.t0);
+      const writes = (await writesSince(page, since)).flatMap((x) => {
+        const base = { t: Math.round(x.t - clickT0), kind: x.kind };
+        if (x.kind === "window.scrollTo" || x.kind === "window.scroll") return [{ ...base, to: typeof x.top === "number" ? x.top : Number.NaN }];
+        if (x.kind === "window.scrollBy") return [{ ...base, to: typeof x.top === "number" && typeof x.y === "number" ? x.y + x.top : Number.NaN }];
+        if (x.kind === "Element.scrollIntoView") return [{ ...base, to: Number.NaN }];
+        return []; // an inner box's own scroll (the live-test transcript's scrollTop) does not scroll the page
+      });
+      const v = settleVerdict(r.frames, r.header, writes);
       if (plantOld) {
-        assert.ok(v.problem, `PRESENCE: the old animation's late last step must make the settle verdict RED; it passed: ${v.line}`);
+        assert.ok(v.problem, `PRESENCE: the old animation's late steps must make the settle verdict RED; it passed: ${v.line}`);
         ok(`presence: ${what}: the settle verdict is RED (${v.problem.split(" (")[0]})`);
       } else {
         // The heading is judged AFTER the panel's 600 ms fade-up: none running at the final read.
         assert.equal(fadeRunning, 0, `the panel's fade is still running at the final read (${fadeRunning})`);
         assert.equal(v.problem, null, v.problem ?? "");
-        ok(`${what}: animated over ${v.distinct} positions, the frame before the landing at ${v.preLanding} ms (≤ ${SMOOTH_MS}), the landing the next frame at ${v.landing} ms (≤ ${LANDING_CEILING_MS} ceiling), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
+        ok(`${what}: animated over ${v.distinct} positions; ${v.after} write(s) after ${SMOOTH_MS} ms, the landing write at ${v.landing} ms on the final scrollY (the write before at ${v.preLanding} ms; ≤ ${LANDING_CEILING_MS} ceiling), heading ${fmt(v.final - r.header)} px under the header after the fade (no animation running)`);
       }
     };
     // The re-planted old animation is a presence control: fail-fast.
     if (plantOld) await named(page, `${what} · business (previous none)`, judge);
     else await step(page, `${what} · business (previous none)`, judge);
     await context.close();
+    timing(`tile-open · 3. ${what}`);
   }
 
   // The ONE final verdict: every recorded failure, listed.

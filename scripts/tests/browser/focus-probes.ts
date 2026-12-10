@@ -310,12 +310,21 @@ export async function sessionEmail(page: Page): Promise<string> {
  * so a page still moving then ignores the user's motion preference (a product
  * finding, reported as such).
  */
+/** How long pageReady waits for the main content to stand still before measuring anyway (with a note). */
+export const STILL_MS = 5_000;
+
 export async function pageReady(page: Page, what: string): Promise<string | null> {
   await until(`${what}: the document body`, page.locator("body").waitFor());
   await networkQuiet(page, `${what} loaded`, 500, 20_000).catch(() => console.log(`note: ${what}: the network was not quiet after 20 s; measured anyway`));
   const content = (await page.locator("main").count()) ? page.locator("main").first() : page.locator("body");
+  // Visible: the usual timeout (a missing page still fails, named).
+  await until(`${what}: its main content to be visible`, content.waitFor({ state: "visible" }));
   try {
-    await settle(content, `${what}: its main content`);
+    // Still: at most STILL_MS. The pages that never stop (the landing's
+    // badge transition, billing's ring: 5 notes per full run, every run) are
+    // measured anyway whatever the wait, so 15 s each bought nothing (trimmed
+    // 10/12: ~50 s per run); a page that settles does so in a few frames.
+    await settle(content, `${what}: its main content`, STILL_MS);
     return null;
   } catch {
     const moving = await page.evaluate(() =>
