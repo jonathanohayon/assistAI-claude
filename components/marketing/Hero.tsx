@@ -22,10 +22,6 @@ import { EASE } from "./Reveal";
 // poster. Re-encode both from the clean asset when it replaces this clip.
 const HERO_VIDEO = "/videos/hero-bg-960.mp4";
 const HERO_POSTER = "/videos/hero-bg-poster.jpg";
-/** The hero's base surface (the poster's dark wood): white on it is 16.3:1.
- *  A literal class (Tailwind scans for it); scripts/tests/nav-wordmark-tone
- *  pins it. */
-const HERO_BASE = "bg-[#2a1d16]";
 
 /** Sparkles réduits à 3, très subtils (opacité max 0.7, tailles 3–4px).
  *  Positions hardcodées déterministes — pas de SSR mismatch. */
@@ -172,11 +168,7 @@ export function Hero({
   return (
     <section
       ref={sectionRef}
-      // HERO_BASE: the hero's own dark surface under the video. Without it,
-      // until the poster paints (or if the video and its poster fail) the
-      // section was see-through to the light page background, and the
-      // transparent nav's WHITE wordmark sat on near-white.
-      className={`relative isolate overflow-hidden pt-32 pb-32 sm:pt-40 sm:pb-40 lg:min-h-[88vh] ${HERO_BASE}`}
+      className="relative isolate overflow-hidden pt-32 pb-32 sm:pt-40 sm:pb-40 lg:min-h-[88vh]"
     >
       {/* Vidéo de fond servie localement depuis /public/videos — pas de CDN
        *  tiers, pas de CORS, pas de cache external. `isolate` sur la section

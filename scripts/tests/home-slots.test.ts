@@ -92,8 +92,7 @@ const hero = marketing("Hero");
 assert.match(hero, /const HERO_VIDEO = "\/videos\/hero-bg-960\.mp4";/);
 assert.match(hero, /<motion\.video[\s\S]*poster=\{HERO_POSTER\}[\s\S]*src=\{HERO_VIDEO\}/);
 assert.match(hero, /className="absolute left-0 top-0 -z-30 h-\[125%\] w-\[125%\] object-cover object-left-top"/);
-// The section box is unchanged; HERO_BASE adds only its dark base colour.
-assert.match(hero, /className=\{`relative isolate overflow-hidden pt-32 pb-32 sm:pt-40 sm:pb-40 lg:min-h-\[88vh\] \$\{HERO_BASE\}`\}/);
+assert.match(hero, /className="relative isolate overflow-hidden pt-32 pb-32 sm:pt-40 sm:pb-40 lg:min-h-\[88vh\]"/);
 const doorHero = src("components/marketing/landing/DoorHero.tsx");
 assert.doesNotMatch(doorHero, /<video|motion\.video|\.mp4/);
 

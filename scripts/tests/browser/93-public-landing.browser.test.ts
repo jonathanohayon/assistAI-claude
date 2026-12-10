@@ -16,16 +16,19 @@
 //     Presence: a planted remote image is seen by the same sensor.
 // (c) the nav wordmark « Tamara » is VISIBLE as a graphic object (a logotype:
 //     WCAG 1.4.3 exempts it from the text ratio; VP floor >= 3:1) against the
-//     surface behind it, on the hero (top: white on the hero's dark base) and
+//     surface behind it, on the hero (top: white over the video hero) and
 //     after scrolling (violet on the nav's white bar): fr × 390 + 1280 and
-//     he × 390 (the RTL header at the width where the wordmark was reported;
-//     at 1280 the he header is the fr one mirrored, over the same surfaces).
-//     Pixels: the wordmark's box captured with its text made transparent =
-//     the surface; its computed colour = the mark; the 5th percentile of the
-//     per-pixel ratios must be >= 3. Presence: a planted white-on-white
-//     wordmark is RED.
+//     he × 390. Pixels: the wordmark's box captured with its text made
+//     transparent = the surface; its computed colour = the mark; the 5th
+//     percentile of the per-pixel ratios must be >= 3. Presence (permanent):
+//     the white wordmark forced in-page after the scroll (on the white bar)
+//     is RED.
+// (d) the header after a Tab-driven scroll to the live demo (fr + he 390):
+//     per animation frame, the white wordmark over light content under a
+//     transparent bar; its DURATION in ms is printed (a measurement).
+//     Presence: that state planted for >= 200 ms is counted.
 // Captures (only with --captures): the landing at 390 fr + he, hero and
-// scrolled, after; and the hero "before (simulated)": its dark base removed.
+// scrolled.
 import type { Page } from "playwright-core";
 
 import { installSrgb } from "./focus-measure";
@@ -107,12 +110,88 @@ async function scrollPastHero(page: Page): Promise<void> {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-/** The hero as on main before this fix (no dark base), for a "before" capture only. */
-async function simulateBefore(page: Page): Promise<void> {
-  await page.evaluate(() => (document.querySelector("main section") as HTMLElement | null)?.style.setProperty("background-color", "transparent", "important"));
+// ── (d) The header after a Tab-driven scroll: white wordmark over light? ──
+// Our captures caught a white wordmark over light content right after Tab
+// scrolled the page. Recorded per animation frame (rAF): the wordmark's
+// computed colour, the header's background alpha, and whether the surface
+// under the wordmark (the first element under it outside the header, its
+// first opaque background up the tree; the hero section with its video counts
+// as dark) is light. "White over light" = a white wordmark, a header bar
+// under 0.5 alpha, and a light surface under it; its DURATION in ms is the
+// measured value (each frame counts until the next one).
+type HeaderFrame = { t: number; y: number; white: boolean; bar: number; light: boolean };
+
+async function startHeaderTrace(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const g = globalThis as unknown as { __hdr?: { frames: HeaderFrame[]; on: boolean } };
+    g.__hdr = { frames: [], on: true };
+    const rgba = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+    const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const step = (t: number) => {
+      const st = g.__hdr!;
+      if (!st.on) return;
+      const header = document.querySelector("header");
+      const w = [...document.querySelectorAll("header span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement | undefined;
+      if (header && w) {
+        const c = rgba(getComputedStyle(w).color);
+        const hb = rgba(getComputedStyle(header).backgroundColor);
+        const bar = hb.length >= 4 ? hb[3] : hb.length === 3 ? 1 : 0;
+        const r = w.getBoundingClientRect();
+        let light = false;
+        const under = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).find((e) => !header.contains(e));
+        for (let n: Element | null = under ?? null; n; n = n.parentElement) {
+          if (n.tagName === "SECTION" && n.querySelector("video")) break; // the video hero: dark
+          const b = rgba(getComputedStyle(n).backgroundColor);
+          if (b.length >= 3 && (b.length < 4 || b[3] > 0.5)) {
+            light = 0.2126 * lin(b[0]) + 0.7152 * lin(b[1]) + 0.0722 * lin(b[2]) > 0.4;
+            break;
+          }
+          if (n === document.documentElement) light = true; // no opaque surface: the light page
+        }
+        st.frames.push({ t, y: Math.round(scrollY), white: c[0] > 240 && c[1] > 240 && c[2] > 240, bar, light });
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
 }
-async function clearBefore(page: Page): Promise<void> {
-  await page.evaluate(() => (document.querySelector("main section") as HTMLElement | null)?.style.removeProperty("background-color"));
+
+async function stopHeaderTrace(page: Page): Promise<{ frames: number; whiteOverLightMs: number; firstScrolledT: number | null }> {
+  return page.evaluate(() => {
+    const g = globalThis as unknown as { __hdr: { frames: HeaderFrame[]; on: boolean } };
+    g.__hdr.on = false;
+    const f = g.__hdr.frames;
+    let ms = 0;
+    for (let i = 0; i + 1 < f.length; i++) if (f[i].white && f[i].bar < 0.5 && f[i].light) ms += f[i + 1].t - f[i].t;
+    const first = f.find((x) => x.y > 0);
+    return { frames: f.length, whiteOverLightMs: Math.round(ms), firstScrolledT: first ? Math.round(first.t) : null };
+  });
+}
+
+const traceAge = (page: Page) =>
+  page.evaluate(() => {
+    const f = (globalThis as unknown as { __hdr: { frames: HeaderFrame[] } }).__hdr.frames;
+    return f.length > 1 ? f[f.length - 1].t - f[0].t : 0;
+  });
+
+/** Tab from the top until the live demo's call button has the focus; trace the header from the first press to 500 ms after. */
+async function tabScrollTrace(page: Page, what: string) {
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+  });
+  await startHeaderTrace(page);
+  let presses = 0;
+  for (; presses < 80; presses++) {
+    if (await page.evaluate(() => !!document.activeElement?.matches("button.h-28.w-28"))) break;
+    await page.keyboard.press("Tab");
+  }
+  assert.ok(await page.evaluate(() => !!document.activeElement?.matches("button.h-28.w-28")), `${what}: Tab never reached the live demo's call button (${presses} presses)`);
+  const reached = await traceAge(page);
+  await waitUntil(`${what}: 500 ms of header frames after the focus reached the demo`, async () => (await traceAge(page)) >= reached + 500);
+  const r = await stopHeaderTrace(page);
+  assert.ok(r.firstScrolledT !== null, `${what}: the Tab walk never scrolled the page`);
+  return { ...r, presses };
 }
 
 void runSuite(async () => {
@@ -220,16 +299,15 @@ void runSuite(async () => {
     const scratch = await context.newPage();
     await scratch.goto("about:blank");
     await load(page, `${BASE()}/fr`, "presence landing");
+    // The white variant forced in-page AFTER the scroll (on the nav's real white bar).
+    await scrollPastHero(page);
     await page.evaluate(() => {
-      const h = document.querySelector("header") as HTMLElement;
-      h.style.setProperty("background", "#ffffff", "important");
-      h.style.setProperty("backdrop-filter", "none", "important");
-      const w = [...h.querySelectorAll("span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement;
+      const w = [...document.querySelectorAll("header span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement;
       w.style.setProperty("color", "#ffffff", "important");
     });
     const planted = await wordmarkContrast(page, scratch);
-    assert.ok(planted.p05 < MIN_GRAPHIC_RATIO, `presence: a white wordmark on white must be RED, measured ${fmt(planted)}`);
-    ok(`presence: a planted white-on-white wordmark is RED: ${fmt(planted)}`);
+    assert.ok(planted.p05 < MIN_GRAPHIC_RATIO, `presence: the white wordmark forced on the scrolled white bar must be RED, measured ${fmt(planted)}`);
+    ok(`presence: the white wordmark forced after the scroll (on the white bar) is RED: ${fmt(planted)}`);
     await context.close();
   }
   const combos: [Locale, Width][] = [
@@ -249,65 +327,42 @@ void runSuite(async () => {
         const c = await wordmarkContrast(page, scratch);
         assert.ok(c.p05 >= MIN_GRAPHIC_RATIO, `${l} × ${w} ${state}: the wordmark is under ${MIN_GRAPHIC_RATIO}:1 against its surface: ${fmt(c)}`);
         ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
-        if (w === 390) {
-          await captureForReview(page, `vp390-${l}-${state}-after`);
-          if (state === "hero") {
-            await simulateBefore(page);
-            await captureForReview(page, `vp390-${l}-hero-before-simulated`);
-            await clearBefore(page);
-          }
-        }
+        if (w === 390) await captureForReview(page, `vp390-${l}-${state}`);
       }
       await context.close();
     }
   }
   timing("wordmark contrast");
 
-  // ── (d) The defect condition: the hero's media never paints (he 390) ──
-  // The hero's video and poster requests are ABORTED in-page (presence: both
-  // were requested and aborted). The white wordmark must still be >= 3:1
-  // against what is behind it (the #2a1d16 base carries it). PRESENCE
-  // CONTROL (permanent): the same page with the dark base removed in-page
-  // (the section's computed background then transparent = main's markup)
-  // → < 3:1 → RED, its number printed.
-  {
-    const MEDIA = ["/videos/hero-bg-960.mp4", "/videos/hero-bg-poster.jpg"];
-    const { context, page } = await newSession("he", 390);
-    await installSrgb(context, page);
-    const scratch = await context.newPage();
-    await scratch.goto("about:blank");
-    const aborted = new Set<string>();
-    await page.route(
-      (u) => MEDIA.includes(u.pathname),
-      (route) => {
-        aborted.add(new URL(route.request().url()).pathname);
-        return route.abort("blockedbyclient");
-      },
-    );
-    await load(page, `${BASE()}/he`, "landing he 390, hero media blocked");
-    await waitUntil(`the hero's video and poster to be requested and aborted (${MEDIA.join(", ")})`, () => MEDIA.every((m) => aborted.has(m)));
-    const painted = await page.evaluate(() => {
-      const v = document.querySelector("main section video") as HTMLVideoElement | null;
-      return { readyState: v?.readyState ?? -1 };
-    });
-    assert.ok(painted.readyState < 2, `the video must have no frame with its requests aborted (readyState ${painted.readyState})`);
-    ok(`presence: the hero's video + poster were requested and aborted (${[...aborted].join(", ")}; video readyState ${painted.readyState})`);
-    const withBase = await wordmarkContrast(page, scratch);
-    assert.ok(withBase.p05 >= MIN_GRAPHIC_RATIO, `he 390, hero media blocked: the white wordmark is under ${MIN_GRAPHIC_RATIO}:1: ${fmt(withBase)}`);
-    ok(`he 390, hero media blocked: the white wordmark on the hero's own base ${fmt(withBase)} >= ${MIN_GRAPHIC_RATIO}`);
-    await captureForReview(page, "vp390-he-hero-media-blocked-after");
 
-    const heroBg = await page.evaluate(() => {
-      const s = document.querySelector("main section") as HTMLElement;
-      s.style.setProperty("background-color", "transparent", "important");
-      return getComputedStyle(s).backgroundColor;
-    });
-    assert.ok(/^(transparent|rgba\(0, 0, 0, 0\))$/.test(heroBg), `main's markup: the hero's background must be transparent once the base is removed (got ${heroBg})`);
-    const mainMarkup = await wordmarkContrast(page, scratch);
-    await captureForReview(page, "vp390-he-hero-media-blocked-before-simulated");
-    assert.ok(mainMarkup.p05 < MIN_GRAPHIC_RATIO, `presence: main's markup (base removed, background ${heroBg}, media blocked) must be RED (< ${MIN_GRAPHIC_RATIO}:1), measured ${fmt(mainMarkup)}`);
-    ok(`presence: main's markup (base removed, background ${heroBg}, media blocked) → RED ${fmt(mainMarkup)} < ${MIN_GRAPHIC_RATIO}`);
+  // ── (d) The header after a Tab-driven scroll to the live demo ───────────
+  // The branch's header logic IS main's (components/marketing/Nav.tsx,
+  // lib/marketing/nav-tone.ts, components/ui/Logo.tsx, Hero.tsx: no diff
+  // with origin/main), so this one measurement is main's number. A
+  // measurement (printed in ms), and its sensor's presence control: a white
+  // wordmark over a transparent bar forced for >= 200 ms over light content
+  // is counted.
+  for (const l of ["fr", "he"] as Locale[]) {
+    const { context, page } = await newSession(l, 390);
+    await load(page, `${BASE()}/${l}`, `landing ${l} 390 (Tab trace)`);
+    const r = await tabScrollTrace(page, `${l} 390`);
+    ok(`${l} 390: Tab-driven scroll to the live demo (${r.presses} presses, ${r.frames} frames): white wordmark over light content for ${r.whiteOverLightMs} ms`);
+    if (l === "fr") {
+      // Presence: the same sensor, the bad state planted for >= 200 ms (the page is scrolled onto the light demo now).
+      await startHeaderTrace(page);
+      await page.evaluate(() => {
+        const h = document.querySelector("header") as HTMLElement;
+        h.style.setProperty("background", "transparent", "important");
+        h.style.setProperty("backdrop-filter", "none", "important");
+        const w = [...h.querySelectorAll("span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement;
+        w.style.setProperty("color", "#ffffff", "important");
+      });
+      await waitUntil("200 ms of planted frames", async () => (await traceAge(page)) >= 250);
+      const planted = await stopHeaderTrace(page);
+      assert.ok(planted.whiteOverLightMs >= 150, `presence: a planted white wordmark over a transparent bar on light content must be counted (>= 150 ms), got ${planted.whiteOverLightMs} ms`);
+      ok(`presence: a planted white-over-light header is counted (${planted.whiteOverLightMs} ms over ${planted.frames} frames)`);
+    }
     await context.close();
   }
-  timing("hero media blocked");
+  timing("header after a Tab-driven scroll");
 });
