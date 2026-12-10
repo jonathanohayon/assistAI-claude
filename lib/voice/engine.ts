@@ -43,6 +43,14 @@ export interface EngineContext {
   /** The row `stored` was read from (the fallback event's once-a-day identity). */
   storedRow?: StoredVoiceRow;
   /**
+   * false = a READ that is not a call (the « Écouter » preview's speed): a
+   * stored voice that fails still gives today's v1 computation (what the
+   * call itself would then serve), but NO voice_contract_fallback event is
+   * written (a page view must never count as a call falling back). Default
+   * true: every call path, unchanged.
+   */
+  reportFallback?: boolean;
+  /**
    * The call's language rules already in the prompt: the effective
    * primaryLanguage and the persona's spoken languages. The v2 language
    * sentence is emitted only when it can't contradict them
@@ -180,12 +188,14 @@ export function toEngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
   try {
     return v2EngineSettings(v, ctx.stored, ctx);
   } catch (e) {
-    reportVoiceContractFallback({
-      reason: e instanceof StoredMismatch ? "stored_mismatch" : "module_threw",
-      version: typeof ctx.stored.version === "number" ? ctx.stored.version : null,
-      where: "engine_settings",
-      ...(ctx.storedRow ? { row: ctx.storedRow } : {}),
-    });
+    if (ctx.reportFallback !== false) {
+      reportVoiceContractFallback({
+        reason: e instanceof StoredMismatch ? "stored_mismatch" : "module_threw",
+        version: typeof ctx.stored.version === "number" ? ctx.stored.version : null,
+        where: "engine_settings",
+        ...(ctx.storedRow ? { row: ctx.storedRow } : {}),
+      });
+    }
     return v1EngineSettings(v, ctx);
   }
 }
@@ -216,10 +226,12 @@ export function servedV1Speed(v: Voice, provider: RealtimeProvider, applyStyle =
  * toEngineSettings `stored`: its v2 speed scale applies); absent = today's v1
  * computation exactly. Read by the pre-rendered opener
  * (lib/voice/reception-stored-voice.ts) and the vox « Écouter » rate
- * (lib/voice/connector-voice-view.ts).
+ * (lib/voice/connector-voice-view.ts). A READ, never a call: a stored voice
+ * that fails gives the v1 speed (what the call then speaks) WITHOUT a
+ * voice_contract_fallback event (reportFallback false).
  */
 export function servedCallSpeedOpenai(v: Voice, stored: VoiceV2 | null = null): number {
-  const e = toEngineSettings({ ...v, engine: "openai" }, { defaultModel: v.advanced.model ?? "", ...(stored ? { stored } : {}) });
+  const e = toEngineSettings({ ...v, engine: "openai" }, { defaultModel: v.advanced.model ?? "", reportFallback: false, ...(stored ? { stored } : {}) });
   // The worker's view of the payload (JSON, then its own profile reader).
   const profile = resolveVoiceProfile(JSON.parse(JSON.stringify(e.voiceProfile)));
   return mapOpenAI(profile, { model: e.model, speed: e.speed, primaryLanguage: null, webhookMode: false }).speed;

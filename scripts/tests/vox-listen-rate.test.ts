@@ -35,7 +35,7 @@ import { choiceEngineDeps, type ChoiceAccountRow } from "../../lib/voice/choice-
 import { LISTEN_STYLE } from "../../lib/voice/connector-voice-samples";
 import { connectorVoiceViewDeps, loadConnectorVoiceView, toBrowserView, type ConnectorVoiceView, type ConnectorVoiceViewDeps } from "../../lib/voice/connector-voice-view";
 import { DEFAULT_VOICE, parseVoice, type Voice } from "../../lib/voice/contract";
-import { servedCallSpeedOpenai } from "../../lib/voice/engine";
+import { servedCallSpeedOpenai, toEngineSettings } from "../../lib/voice/engine";
 import { setVoiceContractFallbackSink } from "../../lib/voice/read";
 import { sampleRendering } from "../../lib/voice/samples-store";
 import { PATTERN } from "../tenant-bundle-match.mjs";
@@ -240,6 +240,39 @@ async function main() {
     assert.equal(mutantClient, 4, `mutant (unsaved stop ignored, client) red on ${mutantClient} stops`);
     checks += 2;
     ok(`6. sensors: speed-ignoring server rate red on ${mutantServer} stops; client ignoring the unsaved stop red on ${mutantClient}`);
+  }
+
+  // ── 7. The preview never writes a voice_contract_fallback event ────────
+  {
+    const events: { where: string }[] = [];
+    const restore = setVoiceContractFallbackSink((e) => void events.push(e));
+    // A stored v2 that is NOT the served voice's (calm vs the warm served voice): toEngineSettings throws inside.
+    const served = voice({ engine: "openai" });
+    const badStored = v2Of(voice({ style: "calm" }));
+    const preview = servedCallSpeedOpenai(served, badStored);
+    assert.equal(events.length, 0, "the preview path (servedCallSpeedOpenai with a failing stored voice): 0 fallback events");
+    assert.equal(preview, servedCallSpeedOpenai(served), "the preview then gives the v1 speed (what the call itself falls back to)");
+    toEngineSettings(served, { defaultModel: "gpt-realtime-2", stored: badStored });
+    assert.equal(events.length, 1, "the call path (toEngineSettings, default) still records its 1 fallback event");
+    // A whole vox page view (OpenAI-served, 5 stops × every language): no engine_settings event either.
+    events.length = 0;
+    let decides = 0;
+    const decide = choiceEngineDeps.decide;
+    choiceEngineDeps.decide = async (...a) => {
+      decides++;
+      return decide(...a);
+    };
+    rows = { [C_OWN]: v2Of(voice()), [C_NULL]: null };
+    await view(C_OWN, "openai");
+    const openaiDecides = decides;
+    decides = 0;
+    await view(C_OWN, "xai");
+    const xaiDecides = decides;
+    choiceEngineDeps.decide = decide;
+    assert.deepEqual(events.filter((e) => e.where === "engine_settings"), [], "a vox page view: 0 engine_settings fallback events");
+    restore();
+    checks += 4;
+    ok(`7. preview: 0 fallback events (v1 speed ${preview}); call path: 1; page-render cost (mock): ${openaiDecides} engine decisions on an all-OpenAI view vs ${xaiDecides} on a Grok one`);
   }
 
   console.log(`ALL VOX-LISTEN-RATE TESTS PASSED (${checks} checks)`);
