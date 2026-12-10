@@ -21,11 +21,12 @@ import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_T
 
 const N = "+15550000001";
 
-type Fail = Partial<Record<"addToTrunk" | "removeFromTrunk" | "release", boolean>> & { hangAddToTrunk?: boolean };
+type Fail = Partial<Record<"addToTrunk" | "removeFromTrunk" | "release", boolean>> & { hangAddToTrunk?: boolean; hangRemoveFromTrunk?: boolean };
 
 function fake(fail: Fail = {}) {
   const calls: string[] = [];
   let finishAdd: (() => void) | null = null;
+  let finishRemove: (() => void) | null = null;
   const p: NumberProvider = {
     kind: "twilio",
     search: async () => [],
@@ -48,10 +49,14 @@ function fake(fail: Fail = {}) {
     },
     removeFromTrunk: async (e) => {
       calls.push(`trunk- ${e}`);
+      if (fail.hangRemoveFromTrunk) {
+        await new Promise<void>((resolve) => (finishRemove = resolve));
+        calls.push(`trunk- done ${e}`);
+      }
       if (fail.removeFromTrunk) throw new Error("mock trunk remove error");
     },
   };
-  return { p, calls, finishAdd: () => (finishAdd as (() => void) | null)?.() };
+  return { p, calls, finishAdd: () => (finishAdd as (() => void) | null)?.(), finishRemove: () => (finishRemove as (() => void) | null)?.() };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -92,6 +97,27 @@ async function main() {
       },
     });
     assert.deepEqual(r.ok ? null : [r.stage, "released" in r ? r.released : null], ["rollback", true], "a throwing reporter: still released, never thrown");
+  }
+  {
+    // Case C with a HUNG trunk removal.
+    const { p, calls, finishRemove } = fake({ hangRemoveFromTrunk: true });
+    const seen: unknown[] = [];
+    const call = provisionNumber({
+      provider: p,
+      phoneNumber: N,
+      friendlyName: "f",
+      rollbackTrunk: true,
+      trunkRemoveTimeoutMs: 50,
+      persist: async () => Promise.reject(new Error("mock db error")),
+      onTrunkRemoveError: (e: unknown) => void seen.push(e),
+    } as Parameters<typeof provisionNumber>[0]);
+    const first = await Promise.race([call.then(() => "returned"), sleep(300).then(() => "hung")]);
+    // PROBE (today): the claim path's removal is unbounded: the call hangs, nothing released yet.
+    assert.equal(first, "hung", "today: a hung trunk removal hangs the rollback");
+    assert.deepEqual(calls, [`purchase ${N}`, `trunk+ ${N}`, `trunk- ${N}`]);
+    finishRemove();
+    await call;
+    assert.ok(calls.includes("release PNmock1"), "today: released only once the removal ends");
   }
   // The reason class (what the event logs): never the message itself.
   assert.equal(trunkErrorReason(Object.assign(new Error("x"), { name: "TimeoutError" })), "timeout");

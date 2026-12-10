@@ -63,6 +63,8 @@ const CONN3 = id(0xd3); // soft-deleted: the unknown claim cannot be attached
 const CONN4 = id(0xd4);
 const CLAIM3 = id(0xe3);
 const CLAIM4 = id(0xe4);
+const R5 = id(0xc5); // active vox: (a2) case C, the claim's trunk removal hangs
+const CONN5 = id(0xd5);
 
 async function main() {
   const { sql } = await import("drizzle-orm");
@@ -96,6 +98,7 @@ async function main() {
     [R2, "user", "vox"],
     [R3, "user", "vox"],
     [R4, "user", "vox"],
+    [R5, "user", "vox"],
   ] as const) {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale, site, products)
       VALUES (${uid}, ${`${uid.slice(-4)}@number-hardening.example.test`}, 'x', ${role}, 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr', ${site},
@@ -105,6 +108,7 @@ async function main() {
   for (const [cid, uid] of [
     [CONN1, R1],
     [CONN2, R2],
+    [CONN5, R5],
   ] as const) {
     await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode) VALUES (${cid}, ${uid}, 'Bot', 'https://bot.example.com/hook', 'lead')`);
   }
@@ -142,6 +146,23 @@ async function main() {
   assert.equal(EVENT_CLASSES.connector_number_trunk_remove_failed, "admin", "admin-only");
   assert.equal((await eventsNamed("connector_number_rollback")).length, 1, "the rollback event as before");
   console.log("ok: (a) a failed trunk removal → one admin-only event (reason class, no number); still 502, released, failed");
+
+  // ── (a2) case C: the claim's trunk removal hangs ───────────────────────
+  fake.calls.length = 0;
+  claimAttachDeps.attach = async () => false;
+  fake.fail.hangRemoveFromTrunk = true;
+  claimTimeouts.trunkRemoveMs = 100;
+  const callC = claimNumber(actor(R5), "twilio", { e164: IL(5), country: "IL", idempotencyKey: key(5), connectorId: CONN5 });
+  const firstC = await Promise.race([callC.then(() => "returned" as const), sleep(1500).then(() => "hung" as const)]);
+  // PROBE (today): the claim path's removal is unbounded: the claim hangs.
+  assert.equal(firstC, "hung", "today: a hung trunk removal hangs the claim");
+  fake.fail.hangRemoveFromTrunk = false;
+  fake.finishTrunkRemove?.();
+  const rc = await callC;
+  claimAttachDeps.attach = realAttach;
+  claimTimeouts.trunkRemoveMs = 15_000;
+  assert.deepEqual([rc.status, rc.body], [502, { error: "purchase_failed" }], "today: 502 once the removal ends");
+  console.log("ok: (a2) probe: a hung trunk removal in case C hangs the claim");
 
   // ── (b) the trunk add hangs ────────────────────────────────────────────
   fake.calls.length = 0;
