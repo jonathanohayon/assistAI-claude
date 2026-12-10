@@ -1,7 +1,8 @@
 // Number purchase hardening against a THROWAWAY Postgres, through the real
 // code (lib/connectors/numbers.ts claimNumber over the FAKE Twilio / LiveKit
 // modules, lib/admin-impersonate.ts resolveScopeUserId):
-//   (c) ?asUserId= across sites: an admin acts on a user of its OWN site;
+//   (c) ?asUserId= across sites (the probe commit showed both directions
+//       ALLOWED): an admin acts on a user of its OWN site;
 //       a user of another site → forbidden (the non-admin refusal's shape);
 //       a non-admin is refused as before; no asUserId / its own id → itself;
 //   (a) the DB step fails after the trunk add and the trunk removal fails:
@@ -115,10 +116,13 @@ async function main() {
   assert.deepEqual(await scope(ADMIN_V, USER_V), { userId: USER_V }, "a vox admin acts on a vox user");
   assert.deepEqual(await scope(USER_R, USER_V), { forbidden: true }, "a non-admin is refused (unchanged)");
   assert.deepEqual(await scope(USER_V, USER_R), { forbidden: true }, "a non-admin is refused (unchanged)");
-  // PROBE (today): no site check on the target.
-  assert.deepEqual(await scope(ADMIN_R, USER_V), { userId: USER_V }, "today: a reception admin acts on a VOX user");
-  assert.deepEqual(await scope(ADMIN_V, USER_R), { userId: USER_R }, "today: a vox admin acts on a RECEPTION user");
-  console.log("ok: (c) probe: an admin's ?asUserId= crosses sites");
+  assert.deepEqual(await scope(ADMIN_R, USER_V), { forbidden: true }, "a reception admin on a VOX user → forbidden");
+  assert.deepEqual(await scope(ADMIN_V, USER_R), { forbidden: true }, "a vox admin on a RECEPTION user → forbidden");
+  assert.deepEqual(await scope(ADMIN_R, ADMIN_V), { forbidden: true }, "another site's admin row → forbidden too");
+  assert.deepEqual(await scope(ADMIN_R, id(0xeee)), { userId: id(0xeee) }, "a target with no row: returned as is (unchanged)");
+  assert.deepEqual(await scope(USER_R, "not-a-uuid"), { forbidden: true }, "a non-admin with a malformed id: refused, no DB error");
+  assert.deepEqual(await scope(ADMIN_R, "not-a-uuid"), { userId: "not-a-uuid" }, "an admin with a malformed id: as before (no DB error here)");
+  console.log("ok: (c) an admin's ?asUserId= stays on its own site (other site → forbidden)");
 
   const actor = (uid: string) => ({ userId: uid, sessionIsAdmin: false, viaAsUserId: false });
 
