@@ -47,6 +47,7 @@ import {
   locale,
   networkQuiet,
   newSession,
+  notCoveredBy,
   ok,
   runSuite,
   saveButton,
@@ -226,6 +227,60 @@ async function presence(page: Page, scratch: Page, l: Locale, w: Width): Promise
   return { before, after };
 }
 
+// ── The centre drawer: a switch reached by Tab is clear of its sticky bars ──
+// Run 2: Friday / Saturday's switches sat under the drawer's sticky footer
+// (Done / Delete): the ring drawn, hidden. The fix (centres-section.tsx): the
+// bars' real heights → --drawer-head-h / --drawer-foot-h on the scroll
+// container ([data-drawer-scroll]) → its scroll-padding.
+const DRAWER_FOOT = '[role="dialog"][aria-modal="true"] [data-drawer-foot]';
+const DRAWER_HEAD = '[role="dialog"][aria-modal="true"] header';
+
+/** null when the focused switch is clear of the drawer's footer and header (sampled elementFromPoint), else what covers it. */
+async function clearOfDrawerBars(page: Page, sw: ElementHandle<Element>): Promise<string | null> {
+  await sw.evaluate((e) => {
+    document.querySelectorAll("[data-sw-cover]").forEach((x) => x.removeAttribute("data-sw-cover"));
+    e.setAttribute("data-sw-cover", "");
+  });
+  await frames(page);
+  const me = page.locator("[data-sw-cover]");
+  const foot = await notCoveredBy(me, page.locator(DRAWER_FOOT));
+  const head = await notCoveredBy(me, page.locator(DRAWER_HEAD));
+  if (foot.covered) return `sticky footer (${foot.covered}/${foot.sampled} points)`;
+  if (head.covered) return `sticky header (${head.covered}/${head.sampled} points)`;
+  if (foot.sampled < foot.samples) return `viewport edge (${foot.sampled}/${foot.samples} points inside)`;
+  return null;
+}
+
+/**
+ * Presence control (fail fast): the fix removed in-page (scroll-padding 0 on
+ * the drawer's scroll container) → Tab to the LAST day's switch → it IS under
+ * the footer. Then the fix is back, and the walk starts again from the first field.
+ */
+async function drawerPresence(page: Page, l: Locale, w: Width): Promise<void> {
+  const reset = () =>
+    page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>("[data-drawer-scroll]");
+      if (panel) panel.scrollTop = 0;
+      panel?.querySelector<HTMLInputElement>("input")?.focus();
+    });
+  const vars = await page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>("[data-drawer-scroll]");
+    const cs = panel ? getComputedStyle(panel) : null;
+    return { foot: panel?.style.getPropertyValue("--drawer-foot-h") ?? "", pb: cs?.scrollPaddingBottom ?? "" };
+  });
+  assert.ok(parseFloat(vars.foot) > 0 && vars.pb === vars.foot, `${l} ${w}: the drawer's scroll-padding-bottom (${vars.pb}) is its footer's real height (--drawer-foot-h ${vars.foot})`);
+  await page.evaluate(() => document.querySelector<HTMLElement>("[data-drawer-scroll]")?.style.setProperty("scroll-padding", "0px", "important"));
+  await reset();
+  let last: ElementHandle<Element> | undefined;
+  for await (const sw of tabToSwitches(page, { fromHere: true, scope: '[role="dialog"][aria-modal="true"]' })) last = sw;
+  assert.ok(last, `${l} ${w}: presence: the drawer's day switches reached by Tab`);
+  const covered = await clearOfDrawerBars(page, last);
+  assert.ok(covered?.startsWith("sticky footer"), `${l} ${w}: presence: WITHOUT the scroll-padding, the last day's switch must sit under the drawer's footer (got: ${covered ?? "clear"})`);
+  ok(`${l} ${w}: presence: without the drawer's scroll-padding, « ${await nameOf(last)} » is under the ${covered}; with it (${vars.pb} = the footer's height) see the walk`);
+  await page.evaluate(() => document.querySelector<HTMLElement>("[data-drawer-scroll]")?.style.removeProperty("scroll-padding"));
+  await reset();
+}
+
 /** The VP's 390 captures: the notifs tile's first switch focused by Tab, before (the old cyan ring) / after. */
 async function vpCaptures(page: Page, l: Locale): Promise<void> {
   try {
@@ -305,12 +360,17 @@ void runSuite(async () => {
         await page.goto(`${BASE()}/${l}/${where.path}`);
         await pageReady(page, `${l} ${w} ${where.name}`);
         if (where.open) await where.open(page, L);
+        if (where.scope) await drawerPresence(page, l, w);
         let n = 0;
         for await (const sw of tabToSwitches(page, { fromHere: !!where.scope, scope: where.scope })) {
           n++;
           const name = await nameOf(sw);
           const at = `${l} ${w} ${where.name} « ${name} »`;
-          // (a) the focus sign
+          // (a) the focus sign, and (drawer) the switch clear of its sticky bars
+          if (where.scope) {
+            const c = await clearOfDrawerBars(page, sw);
+            if (c) failures.push(`${at}: focused by Tab, but under the drawer's ${c}`);
+          }
           const s = await measureFocused(page, scratch, sw);
           if (!s) failures.push(`${at}: focused by Tab but not measurable (no box in the viewport)`);
           else if (!s.pass) failures.push(`${at}: focus sign below 3:1: ${fmtSign(s)}`);
