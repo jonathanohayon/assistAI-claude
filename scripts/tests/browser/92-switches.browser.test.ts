@@ -4,7 +4,8 @@
 // is the one definition (`focus-visible:focus-ring`: the teal outline ring +
 // the white band) on the button, which IS the track.
 //
-// fr + he × 1280 + 390, its own accounts (ACCOUNTS.switches), on every tenant
+// fr 390 in FULL, fr 1280 / he 1280 / he 390 in ONE PASS (the trim: COMBOS
+// below), its own accounts (ACCOUNTS.switches), on every tenant
 // page that shows a migrated switch:
 //   - my-agent ?tile=voice (ToggleRow ×2), ?tile=persona (ToggleRow),
 //     ?tile=tools (CapabilityRow, per plan), ?tile=notifs (NotifChannelCard,
@@ -16,7 +17,8 @@
 // (dashboard-preview: admin only), agent-editor (campaign agents: premium /
 // admin), ConnectorsList (behind the CLIENT_AGENT switch, unset in the run).
 //
-// For EVERY switch reached by real Tab presses:
+// For EVERY switch reached by real Tab presses (one pass: (a) + one Space
+// flip; full, fr 390: all of it):
 //   (a) its focus sign (focus-measure.ts: focused vs blurred pixels, WCAG
 //       contrast against the same pixel unfocused) passes (>= 3:1 over
 //       SIGN_SHARE of its perimeter);
@@ -27,17 +29,19 @@
 //       immediate one makes ITS request with the new state in the body
 //       (settings: PUT /api/dashboard/account {developerMode}; clients:
 //       POST /api/dashboard/tile-toggles {<tile>: bool}). And one form
-//       switch per locale (voice, 1280) is SAVED twice through the dock:
+//       switch (voice, fr 390: the full combo) is SAVED twice through the dock:
 //       the same writes both times, differing in a flipped boolean.
 //
-// PRESENCE CONTROLS FIRST (fail fast; per locale × width, on the notifs tile,
+// PRESENCE CONTROLS FIRST (fail fast; on fr 390 and he 1280, on the notifs tile,
 // the first switch reached by Tab): the old cyan ring (48ff984's
 // `focus-visible:ring-2 ring-[#22d3ee] ring-offset-2`, re-created by a
 // stylesheet on the REAL switch) → RED (the BEFORE number); the switch with
 // no focus sign (the definition removed, outline-none) → RED, nothing seen;
 // the switch as shipped → PASS with the teal ring + the white band in its
-// computed style (the AFTER number). Then every failure is COLLECTED and the
-// suite fails once at the end, listing them.
+// computed style (the AFTER number); the centre drawer without its
+// scroll-padding → its last day's switch under the footer. Then every
+// failure is COLLECTED (and captured with --captures) and the suite fails
+// once at the end, listing them.
 import {
   accountEmail,
   ACCOUNTS,
@@ -65,8 +69,31 @@ import { leaves, saveDiff, saveProblem, type Write } from "./switch-save-diff";
 import { newWalk, walkStep } from "./tab-walk-step";
 import type { ElementHandle, Page, Request } from "playwright-core";
 
-const LOCALES: Locale[] = ["fr", "he"];
-const WIDTHS: Width[] = [1280, 390];
+/**
+ * The trim (VP, 10/12, the #632 way; the browser step under 5 min): FULL
+ * repeats on ONE combo, fr 390 (the mobile + drawer case): every switch,
+ * Space + Enter, back again, the request / dock checks, the voice save. The
+ * other three: ONE PASS per switch (Tab focus, the drawer's not-covered
+ * check, the focus sign, one Space flip of aria-checked; an immediate switch
+ * (settings / clients) is flipped back so the account's state is unchanged).
+ * The presence controls (fail fast) run on fr 390 and he 1280: both locales,
+ * both widths. fr 390 first, so they stop the run before anything else.
+ */
+type Combo = { l: Locale; w: Width; full: boolean; presence: boolean };
+const COMBOS: Combo[] = [
+  { l: "fr", w: 390, full: true, presence: true },
+  { l: "fr", w: 1280, full: false, presence: false },
+  { l: "he", w: 1280, full: false, presence: true },
+  { l: "he", w: 390, full: false, presence: false },
+];
+
+/** "timing: switches · <section> <s>" lines: the gate's browser step is measured per section. */
+let mark = Date.now();
+function timing(section: string): void {
+  const now = Date.now();
+  console.log(`timing: switches · ${section} ${((now - mark) / 1000).toFixed(1)}s`);
+  mark = now;
+}
 
 type Save = { kind: "form" } | { kind: "immediate"; method: string; url: RegExp };
 /** open: what makes the switches show; scope: walk only inside it, from where the focus is after open (a drawer). */
@@ -296,6 +323,7 @@ async function drawerPresence(page: Page, l: Locale, w: Width): Promise<void> {
 
 /** The VP's 390 captures: the notifs tile's first switch focused by Tab, before (the old cyan ring) / after. */
 async function vpCaptures(page: Page, l: Locale): Promise<void> {
+  if (!process.env.BROWSER_CAPTURES_DIR) return;
   try {
     await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=notifs`);
     await pageReady(page, `${l} 390 notifs (VP capture)`);
@@ -325,18 +353,18 @@ async function vpCaptures(page: Page, l: Locale): Promise<void> {
 async function formSave(page: Page, l: Locale, failures: string[]): Promise<void> {
   const L = locale(l);
   await page.goto(`${BASE()}/${l}/dashboard/my-agent?tile=voice`);
-  await pageReady(page, `${l} 1280 voice (save)`);
+  await pageReady(page, `${l} 390 voice (save)`);
   await openMoreSettings(page, L);
   const it = tabToSwitches(page);
   const sw = (await it.next()).value as ElementHandle<Element> | undefined;
   await it.return(undefined);
-  if (!sw) return void await fail(page, failures, `${l} 1280 voice: no switch reached by Tab for the save check`);
+  if (!sw) return void await fail(page, failures, `${l} 390 voice: no switch reached by Tab for the save check`);
   const name = await nameOf(sw);
   const saves: Request[][] = [];
   for (let k = 0; k < 2; k++) {
     await keyboardFocus(page, sw);
     const [b, a] = await press(page, sw, "Space");
-    if (a === b) return void await fail(page, failures, `${l} 1280 voice « ${name} »: Space did not flip aria-checked before save ${k + 1}`);
+    if (a === b) return void await fail(page, failures, `${l} 390 voice « ${name} »: Space did not flip aria-checked before save ${k + 1}`);
     await until(`« ${L.DC.unsavedChanges} » in the dock`, saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor());
     saves.push(await writesDuring(page, `${l} voice save ${k + 1}`, () => saveButton(page).click()));
     await until("the dock to leave once saved", saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor({ state: "hidden" }));
@@ -344,8 +372,8 @@ async function formSave(page: Page, l: Locale, failures: string[]): Promise<void
   const [a, b] = saves.map((rs) => rs.map(writeOf));
   const problem = saveProblem(a, b);
   const d = saveDiff(a, b);
-  if (problem) await fail(page, failures, `${l} 1280 voice « ${name} »: ${problem}`);
-  else ok(`${l} 1280 voice « ${name} »: saved on then off through the dock: the same writes (${a.map((w) => `${w.method} ${w.path}`).join(", ")}), flipped ${d.flipped.join("; ")}`);
+  if (problem) await fail(page, failures, `${l} 390 voice « ${name} »: ${problem}`);
+  else ok(`${l} 390 voice « ${name} »: saved on then off through the dock: the same writes (${a.map((w) => `${w.method} ${w.path}`).join(", ")}), flipped ${d.flipped.join("; ")}`);
   if (d.other.length) console.log(`note: ${l} voice saves also differ in: ${d.other.join("; ")}`);
 }
 
@@ -354,85 +382,111 @@ void runSuite(async () => {
   const failures: string[] = [];
   const numbers: string[] = [];
   let reached = 0;
-  for (const [i, l] of LOCALES.entries()) {
+  for (const { l, w, full, presence: probe } of COMBOS) {
+    const i = l === "fr" ? 0 : 1;
     const L = locale(l);
-    for (const w of WIDTHS) {
-      const { context, page } = await newSession(l, w);
-      const scratch = await context.newPage();
-      await installSrgb(context, page, scratch);
-      // Leaving a page with a pending edit (the centre drawer's form): the
-      // browser's « leave the page? » is accepted (nothing here is saved).
-      page.on("dialog", (d) => void (d.type() === "beforeunload" ? d.accept() : d.dismiss()));
-      await signIn(page, l, accounts[i]);
-      assert.ok(!/\/login(\/|$)/.test(new URL(page.url()).pathname), `${l} ${w}: FAILED-SIGN-IN as ${accountEmail(accounts[i])}`);
-      // ── Presence controls first: fail fast ──
+    const combo = `${l} ${w} (${full ? "full" : "one pass"})`;
+    const { context, page } = await newSession(l, w);
+    const scratch = await context.newPage();
+    await installSrgb(context, page, scratch);
+    // Leaving a page with a pending edit (the centre drawer's form): the
+    // browser's « leave the page? » is accepted (nothing here is saved).
+    page.on("dialog", (d) => void (d.type() === "beforeunload" ? d.accept() : d.dismiss()));
+    await signIn(page, l, accounts[i]);
+    assert.ok(!/\/login(\/|$)/.test(new URL(page.url()).pathname), `${l} ${w}: FAILED-SIGN-IN as ${accountEmail(accounts[i])}`);
+    timing(`${combo} · sign-in`);
+    // ── Presence controls first: fail fast ──
+    if (probe) {
       const p = await presence(page, scratch, l, w);
       numbers.push(`${l} ${w}: BEFORE (cyan) median ${p.before.median?.toFixed(2) ?? "–"}:1, share ${p.before.share.toFixed(2)} FAIL → AFTER (the definition) median ${p.after.median?.toFixed(2) ?? "–"}:1, share ${p.after.share.toFixed(2)} PASS`);
-      // ── Every switch of every page: collected, then failed once ──
-      for (const where of WHERE) {
-        await page.goto(`${BASE()}/${l}/${where.path}`);
-        await pageReady(page, `${l} ${w} ${where.name}`);
-        if (where.open) await where.open(page, L);
-        if (where.scope) await drawerPresence(page, l, w);
-        let n = 0;
-        for await (const sw of tabToSwitches(page, { fromHere: !!where.scope, scope: where.scope })) {
-          n++;
-          const name = await nameOf(sw);
-          const at = `${l} ${w} ${where.name} « ${name} »`;
-          // (a) the focus sign, and (drawer) the switch clear of its sticky bars
-          if (where.scope) {
-            const c = await clearOfDrawerBars(page, sw);
-            if (c) await fail(page, failures, `${at}: focused by Tab, but under the drawer's ${c}`);
-          }
-          const s = await measureFocused(page, scratch, sw);
-          if (!s) await fail(page, failures, `${at}: focused by Tab but not measurable (no box in the viewport)`);
-          else if (!s.pass) await fail(page, failures, `${at}: focus sign below 3:1: ${fmtSign(s)}`);
-          // (b) + (c) Space (and Enter on the first), the request made
-          for (const key of n === 1 ? (["Space", "Enter"] as const) : (["Space"] as const)) {
-            let flip: [string | null, string | null] = [null, null];
-            let back: [string | null, string | null] = [null, null];
-            const go = await writesDuring(page, `${at} ${key}`, async () => void (flip = await press(page, sw, key)));
-            if (flip[0] === flip[1]) {
-              await fail(page, failures, `${at}: ${key} did not flip aria-checked (${flip[0]})`);
-              continue;
-            }
-            if (where.save.kind === "form") {
-              if (go.length) await fail(page, failures, `${at}: a form switch made a request on ${key} (main makes none): ${go.map((r) => `${r.method()} ${r.url()}`).join(", ")}`);
-              // The WhatsApp switch alone: turning it on sets notifs-panel's LOCAL
-              // `whatsappOn` only (notifs-panel.tsx:71-86, the same on main); the form
-              // changes when a number is typed or it is turned off. No dock check for it
-              // (aria-checked and "no request" are still checked above).
-              else if (!/WhatsApp/.test(name) && !(await saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).isVisible())) await fail(page, failures, `${at}: ${key} left the form clean (no « ${L.DC.unsavedChanges} »)`);
-            } else {
-              const mine = go.filter((r) => r.method() === (where.save as { method: string }).method && (where.save as { url: RegExp }).url.test(r.url()));
-              const want = flip[1] === "true";
-              if (mine.length !== 1) await fail(page, failures, `${at}: ${key} made ${mine.length} ${where.save.method} ${where.save.url} (want 1; all writes: ${go.map((r) => `${r.method()} ${new URL(r.url()).pathname}`).join(", ") || "none"})`);
-              else if (![...leaves(bodyOf(mine[0])).values()].includes(want)) await fail(page, failures, `${at}: ${key}'s request body does not carry the new state ${want}: ${mine[0].postData()}`);
-            }
-            // Back to where it was (the account's state is restored), focus kept or given back.
-            await waitUntil(`${at}: enabled again after its save`, () => sw.evaluate((e) => !(e as HTMLButtonElement).disabled));
-            if (!(await sw.evaluate((e) => e === document.activeElement))) {
-              console.log(`note: ${at}: the focus left the switch during its save (disabled while saving; the same on main)`);
-              await keyboardFocus(page, sw);
-            }
-            await writesDuring(page, `${at} ${key} back`, async () => void (back = await press(page, sw, key)));
-            if (back[1] !== flip[0]) await fail(page, failures, `${at}: ${key} again did not flip it back (${back[0]} → ${back[1]}, want ${flip[0]})`);
-            await waitUntil(`${at}: enabled again`, () => sw.evaluate((e) => !(e as HTMLButtonElement).disabled));
-            if (!(await sw.evaluate((e) => e === document.activeElement))) await keyboardFocus(page, sw);
-          }
-        }
-        reached += n;
-        if (n < where.min) await fail(page, failures, `${l} ${w} ${where.name}: ${n} switch(es) reached by Tab, want >= ${where.min}`);
-        else ok(`${l} ${w} ${where.name}: ${n} switch(es) reached by Tab: focus sign measured, Space${n ? " (+ Enter on the first)" : ""} flips aria-checked, ${where.save.kind === "form" ? "no request (the form's dock)" : `its ${where.save.method} request`}${n === 0 ? " (REPORTED: none shown here)" : ""}`);
-      }
-      if (w === 1280) await formSave(page, l, failures);
-      if (w === 390) await vpCaptures(page, l);
-      await context.close();
+      timing(`${combo} · presence (cyan / no sign / as shipped)`);
     }
+    // ── Every switch of every page: collected, then failed once ──
+    for (const where of WHERE) {
+      await page.goto(`${BASE()}/${l}/${where.path}`);
+      await pageReady(page, `${l} ${w} ${where.name}`);
+      if (where.open) await where.open(page, L);
+      if (where.scope && probe) await drawerPresence(page, l, w);
+      let n = 0;
+      for await (const sw of tabToSwitches(page, { fromHere: !!where.scope, scope: where.scope })) {
+        n++;
+        const name = await nameOf(sw);
+        const at = `${l} ${w} ${where.name} « ${name} »`;
+        // (a) the focus sign, and (drawer) the switch clear of its sticky bars
+        if (where.scope) {
+          const c = await clearOfDrawerBars(page, sw);
+          if (c) await fail(page, failures, `${at}: focused by Tab, but under the drawer's ${c}`);
+        }
+        const s = await measureFocused(page, scratch, sw);
+        if (!s) await fail(page, failures, `${at}: focused by Tab but not measurable (no box in the viewport)`);
+        else if (!s.pass) await fail(page, failures, `${at}: focus sign below 3:1: ${fmtSign(s)}`);
+        if (!full) {
+          // ONE PASS: one Space flip of aria-checked; an immediate switch is flipped back (its save restores the account).
+          const flip = await press(page, sw, "Space");
+          if (flip[0] === flip[1]) await fail(page, failures, `${at}: Space did not flip aria-checked (${flip[0]})`);
+          else if (where.save.kind === "immediate") {
+            await waitUntil(`${at}: enabled again after its save`, () => sw.evaluate((e) => !(e as HTMLButtonElement).disabled));
+            await keyboardFocus(page, sw);
+            const back = await press(page, sw, "Space");
+            if (back[1] !== flip[0]) await fail(page, failures, `${at}: Space again did not flip it back (${back[0]} → ${back[1]}, want ${flip[0]})`);
+            await waitUntil(`${at}: enabled again`, () => sw.evaluate((e) => !(e as HTMLButtonElement).disabled));
+          }
+          if (!(await sw.evaluate((e) => e === document.activeElement))) await keyboardFocus(page, sw);
+          continue;
+        }
+        // FULL: (b) + (c) Space (and Enter on the first), the request made, back again
+        for (const key of n === 1 ? (["Space", "Enter"] as const) : (["Space"] as const)) {
+          let flip: [string | null, string | null] = [null, null];
+          let back: [string | null, string | null] = [null, null];
+          const go = await writesDuring(page, `${at} ${key}`, async () => void (flip = await press(page, sw, key)));
+          if (flip[0] === flip[1]) {
+            await fail(page, failures, `${at}: ${key} did not flip aria-checked (${flip[0]})`);
+            continue;
+          }
+          if (where.save.kind === "form") {
+            if (go.length) await fail(page, failures, `${at}: a form switch made a request on ${key} (main makes none): ${go.map((r) => `${r.method()} ${r.url()}`).join(", ")}`);
+            // The WhatsApp switch alone: turning it on sets notifs-panel's LOCAL
+            // `whatsappOn` only (notifs-panel.tsx:71-86, the same on main); the form
+            // changes when a number is typed or it is turned off. No dock check for it
+            // (aria-checked and "no request" are still checked above).
+            else if (!/WhatsApp/.test(name) && !(await saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).isVisible())) await fail(page, failures, `${at}: ${key} left the form clean (no « ${L.DC.unsavedChanges} »)`);
+          } else {
+            const mine = go.filter((r) => r.method() === (where.save as { method: string }).method && (where.save as { url: RegExp }).url.test(r.url()));
+            const want = flip[1] === "true";
+            if (mine.length !== 1) await fail(page, failures, `${at}: ${key} made ${mine.length} ${where.save.method} ${where.save.url} (want 1; all writes: ${go.map((r) => `${r.method()} ${new URL(r.url()).pathname}`).join(", ") || "none"})`);
+            else if (![...leaves(bodyOf(mine[0])).values()].includes(want)) await fail(page, failures, `${at}: ${key}'s request body does not carry the new state ${want}: ${mine[0].postData()}`);
+          }
+          // Back to where it was (the account's state is restored), focus kept or given back.
+          await waitUntil(`${at}: enabled again after its save`, () => sw.evaluate((e) => !(e as HTMLButtonElement).disabled));
+          if (!(await sw.evaluate((e) => e === document.activeElement))) {
+            console.log(`note: ${at}: the focus left the switch during its save (disabled while saving; the same on main)`);
+            await keyboardFocus(page, sw);
+          }
+          await writesDuring(page, `${at} ${key} back`, async () => void (back = await press(page, sw, key)));
+          if (back[1] !== flip[0]) await fail(page, failures, `${at}: ${key} again did not flip it back (${back[0]} → ${back[1]}, want ${flip[0]})`);
+          await waitUntil(`${at}: enabled again`, () => sw.evaluate((e) => !(e as HTMLButtonElement).disabled));
+          if (!(await sw.evaluate((e) => e === document.activeElement))) await keyboardFocus(page, sw);
+        }
+      }
+      reached += n;
+      if (n < where.min) await fail(page, failures, `${l} ${w} ${where.name}: ${n} switch(es) reached by Tab, want >= ${where.min}`);
+      else if (full) ok(`${l} ${w} ${where.name}: ${n} switch(es) reached by Tab: focus sign measured, Space${n ? " (+ Enter on the first)" : ""} flips aria-checked and back, ${where.save.kind === "form" ? "no request (the form's dock)" : `its ${where.save.method} request`}${n === 0 ? " (REPORTED: none shown here)" : ""}`);
+      else ok(`${l} ${w} ${where.name}: ${n} switch(es) reached by Tab: focus sign measured, one Space flips aria-checked (one pass)${n === 0 ? " (REPORTED: none shown here)" : ""}`);
+      timing(`${combo} · ${where.name}`);
+    }
+    if (full) {
+      await formSave(page, l, failures);
+      timing(`${combo} · voice save on then off`);
+    }
+    if (w === 390) {
+      await vpCaptures(page, l);
+      timing(`${combo} · VP captures (--captures only)`);
+    }
+    await context.close();
   }
   console.log(`focus sign of the switches, before vs after (the notifs tile's first switch, on its own white card):\n  ${numbers.join("\n  ")}`);
   console.log("not reachable on the tenant pages (no tenant check here): the wow demo (admin only), agent-editor (premium / admin), ConnectorsList (CLIENT_AGENT unset)");
-  assert.ok(reached >= 4 * 14, `the sweep reaches the switches (${reached} over 4 locale × width runs)`);
+  assert.ok(reached >= COMBOS.length * 14, `the sweep reaches the switches (${reached} over ${COMBOS.length} locale × width runs)`);
   assert.deepEqual(failures, [], `switch failures (${failures.length}):\n${failures.join("\n")}`);
-  ok(`${reached} switches reached by Tab (fr + he × 1280 + 390): every focus sign >= 3:1, Space / Enter flip aria-checked, the same requests as main`);
+  ok(`${reached} switches reached by Tab (fr 390 full; fr 1280, he 1280, he 390 one pass): every focus sign >= 3:1, aria-checked flips, the same requests as main (fr 390)`);
 });
