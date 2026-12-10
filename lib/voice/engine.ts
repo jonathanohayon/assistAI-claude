@@ -8,7 +8,7 @@
 
 import { VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
 import { isCallStartLanguage } from "tamara-voice/catalogue";
-import { ADMIN_STYLE_MAX } from "tamara-voice/engine";
+import { ADMIN_STYLE_MAX, mapOpenAI, resolveVoiceProfile } from "tamara-voice/engine";
 
 import { reportVoiceContractFallback, voiceModule, type StoredVoiceRow, type VoiceV2 } from "@/lib/voice/read";
 import type { RealtimeProvider } from "@/lib/realtime-provider";
@@ -193,9 +193,9 @@ export function toEngineSettings(v: Voice, ctx: EngineContext): EngineSettings {
 /**
  * The served speed of a v1 voice on `provider`: the base speed × the style
  * preset's factor, and on OpenAI the end-pace fold (V9a). THE computation
- * v1EngineSettings serves (moved verbatim); also read by the M5 styled opener
- * (lib/voice/reception-stored-voice.ts), so the opener's speed is the call's
- * by construction, without a second engine-settings build.
+ * v1EngineSettings serves as the payload's `speed` (moved verbatim). It is
+ * NOT the speed an OpenAI call speaks: the worker still multiplies it by the
+ * pace factor and clamps it (servedCallSpeedOpenai below).
  * `applyStyle` false = the legacy column write (warm preset, no fold).
  */
 export function servedV1Speed(v: Voice, provider: RealtimeProvider, applyStyle = true): number {
@@ -203,6 +203,21 @@ export function servedV1Speed(v: Voice, provider: RealtimeProvider, applyStyle =
   const folded = applyStyle && isEndPace(v.pace);
   const baseSpeed = styledSpeed(v.advanced.speed ?? 1, preset.speedFactor);
   return folded && provider === "openai" ? styledSpeed(baseSpeed, PACE_SPEED[v.pace]) : baseSpeed;
+}
+
+/**
+ * The speed an OpenAI call served `v` really speaks: the payload this file
+ * builds for it (v1EngineSettings: `speed` and the folded voiceProfile.pace),
+ * read by tamara-voice's OWN mapOpenAI, the function the worker runs
+ * (base x style factor x PACE_FACTOR, rounded to 2 decimals, clamped to
+ * [0.5, 1.5]). Never a second copy of the formula, so it cannot drift from
+ * the call. Read by the pre-rendered opener (lib/voice/reception-stored-voice.ts).
+ */
+export function servedCallSpeedOpenai(v: Voice): number {
+  const e = v1EngineSettings({ ...v, engine: "openai" }, { defaultModel: v.advanced.model ?? "" });
+  // The worker's view of the payload (JSON, then its own profile reader).
+  const profile = resolveVoiceProfile(JSON.parse(JSON.stringify(e.voiceProfile)));
+  return mapOpenAI(profile, { model: e.model, speed: e.speed, primaryLanguage: null, webhookMode: false }).speed;
 }
 
 /** Today's computation (v1), verbatim. */

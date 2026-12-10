@@ -184,6 +184,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   notify_failed: "tenant", // web
   notify_sent: "tenant", // web
   openai_usage: "admin", // web
+  opener_render_failed: "admin", // web; NEW admin: the pre-rendered opener audio failed to render (metadata { reason } only), platform health
   order_failed: "tenant", // web
   order_recorded: "tenant", // web
   outbound_agent_created: "tenant", // web
