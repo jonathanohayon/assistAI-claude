@@ -534,6 +534,35 @@ async function main() {
     assert.equal(prunes.length, 1, "an existing hour row → no second prune");
     console.log("ok: 14. a new hour row prunes the rows older than 7 days (fail-open, see 8)");
 
+    // ── 15. The monitor tick runs the sweep ─────────────────────────────
+    {
+      const { runMonitorTick } = await import("../../lib/monitoring");
+      const calls: number[] = [];
+      const hb = async () => ({ at: T0 - 60_000, agentName: "a", version: "1" });
+      const r = await runMonitorTick(T0, {
+        readHeartbeat: hb,
+        alert: async () => true,
+        deliverRecoveries: async () => 0,
+        sweepToolWrites: async (n) => {
+          calls.push(n);
+          return 2;
+        },
+      });
+      assert.deepEqual(calls, [T0], "the tick runs the write sweep with its clock");
+      assert.equal(r.toolWriteAlerts, 2);
+      const failed = await runMonitorTick(T0, {
+        readHeartbeat: hb,
+        alert: async () => true,
+        deliverRecoveries: async () => 0,
+        sweepToolWrites: async () => {
+          throw new Error("mock sweep failure");
+        },
+      });
+      assert.equal(failed.toolWriteAlerts, 0, "a throwing sweep never stops the tick");
+      assert.equal(failed.problem, null);
+      console.log("ok: 15. the monitor tick runs the write sweep (its clock); a throwing sweep never stops the tick");
+    }
+
     // ── 12b. No caller data in any alert ────────────────────────────────
     for (const s of sent) {
       for (const bad of [CALLER, CALLER_NAME, "secret", "1555"]) assert.ok(!s.subject.includes(bad) && !s.body.includes(bad), `no caller data in an alert (${bad})`);
