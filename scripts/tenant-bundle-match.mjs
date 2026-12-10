@@ -125,29 +125,9 @@ export const inBase64UrlRun = (text, index, length) => {
     (run.match(/[0-9]/g) ?? []).length >= 3
   );
 };
-// The legal notices' hosting statement (content/site-hosting.ts, vox's draft
-// verbatim; VP decision 10/12: the aitamara.com legal notice states its host
-// as vox's does). A legal notice must name the host, so these EXACT phrases
-// (no apostrophe or quote in them, so HTML and RSC escaping leave them
-// intact) are the one exception for a supplier word on a public page: a
-// match inside one of them is skipped; the same word anywhere else is still
-// a hit. scripts/tests/legal-publisher.test.ts keeps each phrase inside the
-// hosting sentence it exempts.
-export const ALLOWED_HOSTING_PHRASES = [
-  "sont hébergés par Railway Corporation, sur des serveurs situés dans",
-  "are hosted by Railway Corporation, on servers located in the European Union",
-];
-/** Is the match at [index, index + length) inside an allowed hosting phrase? */
-export const inAllowedHostingPhrase = (text, index, length) =>
-  ALLOWED_HOSTING_PHRASES.some((phrase) => {
-    for (let at = text.indexOf(phrase, Math.max(0, index - phrase.length)); at !== -1 && at <= index; at = text.indexOf(phrase, at + 1))
-      if (index + length <= at + phrase.length) return true;
-    return false;
-  });
 export const hits = (text) => {
   const out = new Map();
   for (const m of text.matchAll(PATTERN)) {
-    if (inAllowedHostingPhrase(text, m.index, m[0].length)) continue;
     if (inBase64Run(text, m.index, m[0].length)) continue;
     if (inBase64UrlRun(text, m.index, m[0].length)) continue;
     const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");

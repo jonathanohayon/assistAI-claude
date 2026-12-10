@@ -11,10 +11,12 @@
 // Import-free on purpose (read by the pages, the tests and the launch gate).
 
 /**
- * "in_formation": the company is being incorporated; the texts say so and
- * that its number and address will follow (legalForm, registrationNumber and
- * address are NOT required). "registered": those three become REQUIRED and
- * replace that sentence.
+ * "in_formation" (an internal status value, never shown): no registered
+ * company; the legal notice and the privacy page state the approved
+ * publisher / controller sentences (messages Footer.publisher,
+ * LegalNotice.controller), and legalForm, registrationNumber and address are
+ * NOT required. "registered": those three become REQUIRED and the texts
+ * name the registered company instead.
  */
 export type VoxPublisherStatus = "in_formation" | "registered";
 
@@ -28,8 +30,6 @@ export type VoxLegalConfig = {
   registrationNumber: string | null;
   /** The registered office, full address and country. Required once "registered". */
   address: string | null;
-  /** The publication director's name. */
-  publicationDirector: string | null;
   /**
    * The governing law, per locale, as it reads in its sentence:
    * fr « Ces conditions sont soumises {fr}, … », en "These terms are governed by {en}, …".
@@ -45,7 +45,6 @@ export const VOX_LEGAL_CONFIG: VoxLegalConfig = {
   legalForm: null,
   registrationNumber: null,
   address: null,
-  publicationDirector: "Jonathan Ohayon",
   governingLaw: { fr: "au droit français", en: "French law" },
   lastUpdated: "2026-12-07",
 };

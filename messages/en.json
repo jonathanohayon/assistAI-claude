@@ -507,7 +507,7 @@
   "LegalNotice": {
     "publisherHeading": "Publisher",
     "contactHeading": "Contact",
-    "hostingHeading": "Hosting"
+    "controller": "Ohayon Stephane Jonathan (Aromesso) is the data controller."
   },
   "LocaleSwitcher": {
     "label": "Language"

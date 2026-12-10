@@ -128,11 +128,11 @@ const amountsWithoutSource = (text: string) => text.match(/\d+(?:[.,]\d+)?\s?€
 async function main() {
   // The "aitamara" exception is the legal pages' publisher only (mutants on mock HTML, no render).
   {
-    // The privacy text (the legal notice's publisher is the approved sentence since 10/12: no "aitamara" left in it).
-    const legalFr = voxLegalStrings(VOX_LEGAL.privacy.fr!).join(" ");
-    assert.ok(/aitamara/.test(legalFr) && !namesOtherSites("privacy", "fr", legalFr), "the legal text itself is allowed");
-    assert.ok(namesOtherSites("privacy", "fr", `${legalFr} <footer>aitamara</footer>`), "mutant caught: one more aitamara on a legal page");
-    assert.ok(namesOtherSites("legal", "fr", `${voxLegalStrings(VOX_LEGAL.legal.fr!).join(" ")} <footer>aitamara</footer>`), "mutant caught: aitamara added to the legal notice");
+    // Since 10/12 the real legal and privacy texts name the publisher by the approved
+    // sentences (no "aitamara" left in them): the allowance is 0 there, and one is an offence.
+    const legalFr = voxLegalStrings(VOX_LEGAL.legal.fr!).join(" ");
+    assert.ok(!namesOtherSites("legal", "fr", legalFr), "the legal text itself is allowed");
+    assert.ok(namesOtherSites("legal", "fr", `${legalFr} <footer>aitamara</footer>`), "mutant caught: one more aitamara on a legal page");
     assert.ok(namesOtherSites("home", "fr", "<p>Édité par aitamara.</p>"), "mutant caught: aitamara on another vox page");
     assert.ok(namesOtherSites("help", "en", "see vox.aitamara.com"), "mutant caught: the address on a non-legal page");
   }

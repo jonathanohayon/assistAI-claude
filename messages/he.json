@@ -507,7 +507,7 @@
   "LegalNotice": {
     "publisherHeading": "מפעיל השירות",
     "contactHeading": "יצירת קשר",
-    "hostingHeading": "אחסון"
+    "controller": "עיבוד הנתונים שלכם מתבצע באחריות Ohayon Stephane Jonathan (Aromesso)."
   },
   "LocaleSwitcher": {
     "label": "שפה"

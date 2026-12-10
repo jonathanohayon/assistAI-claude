@@ -507,7 +507,7 @@
   "LegalNotice": {
     "publisherHeading": "Éditeur du site",
     "contactHeading": "Contact",
-    "hostingHeading": "Hébergement"
+    "controller": "Ohayon Stephane Jonathan (Aromesso) est responsable du traitement de vos données."
   },
   "LocaleSwitcher": {
     "label": "Langue"

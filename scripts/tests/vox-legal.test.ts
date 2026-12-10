@@ -115,11 +115,10 @@ const MOCK: VoxLegalConfig = {
   legalForm: "société par actions simplifiée (exemple)",
   registrationNumber: "RCS Exemple 000 000 000",
   address: "1 rue de l'Exemple, 75000 Paris",
-  publicationDirector: "Jeanne Exemple",
   governingLaw: { fr: "au droit exemplien", en: "Examplish law" },
   lastUpdated: "2026-12-10",
 };
-// MOCK_FORMING: the same publisher being incorporated: no form, number or address.
+// MOCK_FORMING: the same publisher, status "in_formation": no form, number or address.
 const MOCK_FORMING: VoxLegalConfig = { ...MOCK, publisherStatus: "in_formation", legalForm: null, registrationNumber: null, address: null };
 const FIELDS = Object.keys(MOCK) as VoxLegalField[];
 type Page = (typeof VOX_LEGAL_PAGES)[number];
@@ -155,13 +154,15 @@ const violations = (content: VoxLegalContent, config: VoxLegalConfig): string[] 
 // the same sentence as aitamara.com's footer; it replaced the « en cours de constitution »
 // sentence and the publication-director section (scripts/tests/legal-publisher.test.ts pins it).
 const PUBLISHER: Record<VoxLocale, string> = { fr: receptionFr.Footer.publisher, en: receptionEn.Footer.publisher };
+// The privacy page's controller sentence (approved wording, 10/12): LegalNotice.controller.
+const CONTROLLER: Record<VoxLocale, string> = { fr: receptionFr.LegalNotice.controller, en: receptionEn.LegalNotice.controller };
 const INCORPORATING = /en cours de constitution|being incorporated|Directeur de la publication|Publication director/;
 
 // The fields each page needs, per status (what Jonathan's config must hold).
 assert.deepEqual(VOX_LEGAL_FIELDS, {
   legal: {
-    in_formation: ["publisherName", "publisherStatus", "publicationDirector"],
-    registered: ["publisherName", "publisherStatus", "publicationDirector", "legalForm", "registrationNumber", "address"],
+    in_formation: ["publisherName", "publisherStatus"],
+    registered: ["publisherName", "publisherStatus", "legalForm", "registrationNumber", "address"],
   },
   privacy: { in_formation: ["publisherName", "publisherStatus", "lastUpdated"], registered: ["publisherName", "publisherStatus", "lastUpdated"] },
   terms: { in_formation: ["lastUpdated", "governingLaw"], registered: ["lastUpdated", "governingLaw"] },
@@ -169,14 +170,13 @@ assert.deepEqual(VOX_LEGAL_FIELDS, {
 assert.ok(FIELDS.every((f) => VOX_LEGAL_PAGES.some((p) => VOX_LEGAL_FIELDS[p].registered.includes(f))), "every config field is used by a page");
 
 // THE REAL CONFIG (07/12, VP: published in this deploy): every page, FR + EN, renders its full text,
-// the date formatted per locale, the publisher being incorporated; no placeholder, no bracket.
+// the date formatted per locale, status "in_formation"; no placeholder, no bracket.
 assert.deepEqual(VOX_LEGAL_CONFIG, {
   publisherName: "aitamara",
   publisherStatus: "in_formation",
   legalForm: null,
   registrationNumber: null,
   address: null,
-  publicationDirector: "Jonathan Ohayon",
   governingLaw: { fr: "au droit français", en: "French law" },
   lastUpdated: "2026-12-07",
 });
@@ -189,8 +189,8 @@ const REAL_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
     en: [PUBLISHER.en],
   },
   privacy: {
-    fr: ["Dernière mise à jour : 7 décembre 2026.", "aitamara, société en cours de constitution et éditeur de Vox Tamara, est responsable des données décrites ici."],
-    en: ["Last updated: 7 December 2026.", "aitamara, a company being incorporated and publisher of Vox Tamara, is responsible for the data described here."],
+    fr: ["Dernière mise à jour : 7 décembre 2026.", `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`],
+    en: ["Last updated: 7 December 2026.", `${CONTROLLER.en} For any question or request: the "Write to us" link on the website.`],
   },
   terms: {
     fr: ["Dernière mise à jour : 7 décembre 2026.", "Ces conditions sont soumises au droit français, et les litiges relèvent des tribunaux français compétents, sous réserve des règles impératives qui vous protègent."],
@@ -342,7 +342,7 @@ const PINNED: Record<Page, string[]> = {
     "Votre agent, son code et ses contenus restent les vôtres.",
   ],
   privacy: [
-    "aitamara, société en cours de constitution et éditeur de Vox Tamara, est responsable des données décrites ici. Pour toute question ou demande : le lien « Nous écrire » du site.",
+    `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`,
     "Les mots de passe ne sont jamais stockés en clair : ils sont hachés. Les secrets de vos agents sont chiffrés au repos.",
     "À ce jour : Railway (hébergement du site, du moteur d'appels et de la base de données, aux Pays-Bas) ;",
     "Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
