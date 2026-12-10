@@ -1,18 +1,16 @@
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { callTypeForCall } from "@/lib/call-type-db";
 import { callIdFromRequest } from "@/lib/call-id";
 import { markForwardingTestCall } from "@/lib/forwarding-test-db";
-import { getTranslations } from "next-intl/server";
-import { sendOwnerRecapEmailBestEffort } from "@/lib/owner-recap-email-send";
-import { sendOwnerRecapWhatsApp, toRecapLocale } from "@/lib/owner-recap-whatsapp";
-import { ownerWhatsAppRecapOn } from "@/lib/owner-recap-gates";
+import { ownerRecapRunDeps } from "@/lib/owner-recap/deps";
+import { runOwnerRecap, type OwnerRecapRunInput } from "@/lib/owner-recap/run";
 
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { callInsertValues, parseCallEndBody, testCallInsertValues } from "@/lib/call-end-body";
 import { attributionFromToken } from "@/lib/connectors/call-attribution";
 import { db } from "@/lib/db";
-import { calls, events } from "@/lib/db/schema";
+import { calls } from "@/lib/db/schema";
 import { getTenantGoogleClients } from "@/lib/google";
 import { classifyGoogleFailure } from "@/lib/google-failure";
 import { logEvent } from "@/lib/logger";
@@ -237,6 +235,38 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // The owner recap (lib/owner-recap/run.ts). `summary: null` = the minimal
+  // recap, sent ONLY when the worker reported an unconfirmed write
+  // (`unconfirmedWrites`, lib/owner-recap/unconfirmed-lines.ts): that line
+  // reaches the owner even when the transcript is empty or the summary failed.
+  const ownerRecap = (summary: OwnerRecapRunInput["summary"]) =>
+    runOwnerRecap(
+      {
+        userId: user.id,
+        callRowId: callRow.id,
+        workerCallId: callId ?? null,
+        call: {
+          id: callRow.id,
+          userId: user.id,
+          callId: callRow.callId ?? "",
+          createdAt: callRow.createdAt,
+          durationSeconds: callRow.durationSeconds ?? 0,
+        },
+        cfg,
+        features: tenantFeatures,
+        site: accountSite(user.site),
+        fromNumber,
+        transcriptEntries: transcript.length,
+        summary,
+        unconfirmed: parsed.unconfirmedWrites,
+      },
+      {
+        ...ownerRecapRunDeps,
+        verifyDelivery: (sid) => void verifyDelivery(sid, "owner", cfg.ownerWhatsapp, user.id, callRow.id),
+      },
+    );
+  const withOwnerError = (err: string | null) => (err ? (waError ? waError + " | " : "") + err : waError);
+
   if (transcript.length === 0) {
     await logEvent({
       source: "agent",
@@ -246,10 +276,15 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       metadata: { callId: callRow.id },
     });
-    if (clientSid || waError) {
+    if (parsed.unconfirmedWrites.length > 0) {
+      const r = await ownerRecap(null);
+      ownerSid = r.ownerSid;
+      waError = withOwnerError(r.ownerError);
+    }
+    if (clientSid || waError || ownerSid) {
       await db
         .update(calls)
-        .set({ whatsappClientSid: clientSid, whatsappError: waError })
+        .set({ whatsappClientSid: clientSid, whatsappError: waError, ...(ownerSid ? { whatsappOwnerSid: ownerSid } : {}) })
         .where(eq(calls.id, callRow.id));
     }
     return NextResponse.json({
@@ -284,9 +319,15 @@ export async function POST(req: NextRequest) {
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "summary failed";
+    if (parsed.unconfirmedWrites.length > 0) {
+      const r = await ownerRecap(null);
+      ownerSid = r.ownerSid;
+      waError = withOwnerError(r.ownerError);
+    }
     await db
       .update(calls)
       .set({
+        ...(ownerSid ? { whatsappOwnerSid: ownerSid } : {}),
         whatsappClientSid: clientSid,
         whatsappError: waError ? `summary: ${msg} | ${waError}` : `summary: ${msg}`,
         callType: await callTypeForCall({
@@ -324,141 +365,16 @@ export async function POST(req: NextRequest) {
     .set({ summary: summary.raw, callType })
     .where(eq(calls.id, callRow.id));
 
-  // Dedup proprio : on évite de spammer le proprio si :
-  //   (a) un message LIVRÉ AVEC SUCCÈS récent existe (5 min) → cas où
-  //       l'appelant·e a appelé plusieurs fois (reconnect, retry, ou
-  //       call glitché qui s'est terminé prématurément). 2 recaps quasi
-  //       identiques sont du noise.
-  //   (b) transcript trop court (≤ 1 entry = juste le greeting agent,
-  //       souvent un crash/instant-hangup) — rien d'utile à recap.
-  //
-  // ⚠️ Important 2026-05-14 : on doit EXCLURE les `whatsapp_sent_owner`
-  // qui ont un `whatsapp_undelivered_owner` postérieur (Twilio accepte 201
-  // puis Meta refuse hors fenêtre 24h, code 63016). Sinon le 1er appel
-  // log un "sent" jamais livré, et tous les appels suivants sont skip
-  // alors que le proprio n'a JAMAIS rien reçu.
-  //
-  // notify_sent reste dans la liste pour les events historiques de
-  // l'ancien tool take_message (retiré 2026-05-13) ; aucun nouveau event
-  // de ce type n'est plus émis.
-  const dedupCutoff = new Date(Date.now() - 5 * 60 * 1000);
-  const recentOwnerEvents = await db
-    .select({
-      event: events.event,
-      metadata: events.metadata,
-    })
-    .from(events)
-    .where(
-      and(
-        eq(events.userId, user.id),
-        eq(events.source, "whatsapp"),
-        inArray(events.event, [
-          "notify_sent",
-          "whatsapp_sent_owner",
-          "whatsapp_undelivered_owner",
-        ]),
-        gt(events.createdAt, dedupCutoff),
-      ),
-    );
-  // Compte les SIDs marqués undelivered : ces envois n'ont jamais atteint
-  // le proprio, donc ne doivent pas déclencher le dedup.
-  const undeliveredSids = new Set<string>();
-  for (const e of recentOwnerEvents) {
-    if (e.event !== "whatsapp_undelivered_owner") continue;
-    const sid = (e.metadata as { sid?: string } | null)?.sid;
-    if (sid) undeliveredSids.add(sid);
+  // The owner recap, WhatsApp then e-mail (lib/owner-recap/run.ts): the
+  // 5-minute dedup (a recent DELIVERED owner message: retries, glitched
+  // calls; a send reported undelivered does not count) and the ≤ 1-entry
+  // transcript skip, both logged; the delivery check; the e-mail
+  // fire-and-forget. A recap with an unconfirmed-write line skips neither.
+  {
+    const r = await ownerRecap({ forOwner: summary.forOwner, ownerMessage: summary.ownerMessage });
+    ownerSid = r.ownerSid;
+    waError = withOwnerError(r.ownerError);
   }
-  const recentOwnerMessageExists = recentOwnerEvents.some((e) => {
-    if (e.event === "whatsapp_undelivered_owner") return false;
-    if (e.event === "notify_sent") return true; // legacy, pas de verifyDelivery
-    // whatsapp_sent_owner : ignore si SID dans undeliveredSids
-    const sid = (e.metadata as { sid?: string } | null)?.sid;
-    return !sid || !undeliveredSids.has(sid);
-  });
-  const tooShortToRecap = transcript.length <= 1;
-
-  const skipOwnerReason = recentOwnerMessageExists
-    ? "dedup_recent_owner_message"
-    : tooShortToRecap
-      ? "transcript_too_short"
-      : null;
-
-  // The WhatsApp gate the payload's hasOwnerChannel uses too.
-  const ownerWhatsAppOn = ownerWhatsAppRecapOn(cfg, tenantFeatures);
-  if (ownerWhatsAppOn && skipOwnerReason !== null) {
-    // Trace explicite pour qu'on sache pourquoi le proprio n'a pas reçu
-    // de recap post-appel — sinon ça ressemble à un bug silencieux.
-    await logEvent({
-      source: "whatsapp",
-      event: "whatsapp_skipped_owner_dedup",
-      message: `Recap proprio sauté (${skipOwnerReason}) — transcript=${transcript.length} entries`,
-      userId: user.id,
-      metadata: {
-        callId: callRow.id,
-        ...phoneFields("to", cfg.ownerWhatsapp),
-        reason: skipOwnerReason,
-        transcriptEntries: transcript.length,
-      },
-    });
-  }
-
-  if (ownerWhatsAppOn && skipOwnerReason === null) {
-    // Wrapper in the tenant's language (same strings as the owner recap
-    // email); template SID per language, unchanged (lib/owner-recap-whatsapp).
-    const recapLocale = toRecapLocale(cfg.primaryLanguage);
-    const tRecap = await getTranslations({ locale: recapLocale, namespace: "Email.ownerRecap" });
-    const r = await sendOwnerRecapWhatsApp(
-      {
-        to: cfg.ownerWhatsapp,
-        forOwner: summary.forOwner,
-        fromNumber,
-        primaryLanguage: cfg.primaryLanguage,
-        // The caller's dictated message, quoted word for word by the code.
-        ownerMessage: summary.ownerMessage,
-      },
-      (key, vars) => tRecap(key, vars),
-    );
-    if (r.ok && r.sid) {
-      ownerSid = r.sid;
-      await logEvent({
-        source: "whatsapp",
-        event: "whatsapp_sent_owner",
-        message: "WhatsApp envoyé au proprio",
-        userId: user.id,
-        metadata: { callId: callRow.id, sid: r.sid, ...phoneFields("to", cfg.ownerWhatsapp) },
-      });
-      // Status check delayed : Twilio peut accepter (201 OK) puis bloquer
-      // la livraison silencieusement (status undelivered, error 63016 = hors
-      // window 24h). Async, ne bloque pas la response du endpoint.
-      void verifyDelivery(r.sid, "owner", cfg.ownerWhatsapp, user.id, callRow.id);
-    } else {
-      waError = (waError ? waError + " | " : "") + `owner: ${r.error}`;
-      await logEvent({
-        source: "whatsapp",
-        event: "whatsapp_failed_owner",
-        message: `WhatsApp owner échoué : ${r.error?.slice(0, 200)}`,
-        level: "error",
-        userId: user.id,
-        metadata: { callId: callRow.id, ...phoneFields("to", cfg.ownerWhatsapp), error: r.error },
-      });
-    }
-  }
-
-  // Owner recap by EMAIL, next to the WhatsApp one: only when the owner
-  // switched it on AND set an address (default OFF). Fire-and-forget like
-  // verifyDelivery: never awaited, never throws, never changes the response.
-  void sendOwnerRecapEmailBestEffort({
-    userId: user.id,
-    callId: callRow.id,
-    cfg,
-    forOwner: summary.forOwner,
-    fromNumber,
-    // The caller's dictated message, quoted in full and FIRST (an email has no limit).
-    ownerMessage: summary.ownerMessage,
-    recapFeatureOn: tenantFeatures.whatsapp_recap !== false,
-    transcriptEntries: transcript.length,
-    site: accountSite(user.site),
-  });
 
   await db
     .update(calls)

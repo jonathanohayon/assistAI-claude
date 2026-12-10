@@ -104,9 +104,11 @@ async function main() {
   assert.equal(hasOwnerChannelSafely(null as never, { whatsapp_recap: true }, R, SENDER), false, "a null config → false");
 
   // ── 4. The send paths and the payload call the same gates ─────────────
-  const route = read("app/api/calls/end/route.ts");
-  assert.match(route, /const ownerWhatsAppOn = ownerWhatsAppRecapOn\(cfg, tenantFeatures\);/);
-  assert.match(read("lib/owner-recap-email-send.ts"), /ownerEmailRecapGate\(input\.cfg, input\.recapFeatureOn, \(\) => ownerRecapEmailDeps\.senderConfigured\(input\.site\)\)/);
+  // The route's owner recap runs lib/owner-recap/run.ts, which picks WhatsApp
+  // from ownerRecapChannels; the e-mail sender takes its gate from the same.
+  assert.match(read("app/api/calls/end/route.ts"), /runOwnerRecap\(/);
+  assert.match(read("lib/owner-recap/run.ts"), /const channels = ownerRecapChannels\(cfg, input\.features, \(\) => deps\.senderConfigured\(input\.site\)\);/);
+  assert.match(read("lib/owner-recap-email-send.ts"), /ownerRecapChannels\(input\.cfg, \{ whatsapp_recap: input\.recapFeatureOn \}, \(\) =>\s*ownerRecapEmailDeps\.senderConfigured\(input\.site\),\s*\)\.email/);
   assert.match(read("lib/agent/session-config/inbound.ts"), /hasOwnerChannel: hasOwnerChannelSafely\(tenant\.config, planFeatures, accountSite\(tenant\.user\.site\)\),/);
 
   console.log(`owner-channel: all assertions passed (${cases} matrix cases, ${trues} true)`);

@@ -22,6 +22,7 @@ import { Resend } from "resend";
 import type { PlanFeatures } from "@/lib/plan-features";
 import { getLocalizedPlan } from "@/lib/plan-i18n";
 import type { OwnerMessage } from "@/lib/owner-message";
+import type { UnconfirmedLine } from "@/lib/owner-recap/unconfirmed-lines";
 import { renderOwnerRecapEmail } from "@/lib/owner-recap-email";
 import { renderUsageWarningEmail, type WarningInput, type WarningKey } from "@/lib/usage-warnings";
 import { renderContactCodeEmail } from "@/lib/contact-code-email";
@@ -966,12 +967,21 @@ export async function sendOwnerRecapEmail(
     site: Site;
     /** The caller's dictated message, quoted first (lib/owner-message.ts). */
     ownerMessage?: OwnerMessage | null;
+    /** The unconfirmed-write lines, at the top (lib/owner-recap/unconfirmed-lines.ts). */
+    unconfirmedLines?: UnconfirmedLine[];
   },
 ): Promise<SendResult> {
   const locale = normalizeLocale(opts.locale);
   const t = await emailT(locale, "Email.ownerRecap", opts.site);
   const { subject, text, html } = renderOwnerRecapEmail(
-    { locale, forOwner: opts.forOwner, fromNumber: opts.fromNumber, businessName: opts.businessName, ownerMessage: opts.ownerMessage },
+    {
+      locale,
+      forOwner: opts.forOwner,
+      fromNumber: opts.fromNumber,
+      businessName: opts.businessName,
+      ownerMessage: opts.ownerMessage,
+      ...(opts.unconfirmedLines?.length ? { unconfirmedLines: opts.unconfirmedLines } : {}),
+    },
     (key, vars) => t(key, vars),
   );
   // Tenant-triggered: never from the supplier's default sender

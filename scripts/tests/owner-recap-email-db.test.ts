@@ -322,6 +322,8 @@ async function main() {
     assert.ok(!text.includes("ownerRecapEmail") && !text.includes("owner@example.com"), `${label}: no owner recap email field or address`);
     // The owner has a channel (WhatsApp number + recap email): the one flag.
     assert.equal(text.match(/"hasOwnerChannel":true,/g)?.length, 1, `${label}: hasOwnerChannel true, once`);
+    // The recap WILL be delivered: the worker's NEXT-WITH / NEXT-WITHOUT flag (same gates).
+    assert.equal(text.match(/"canDeliverOwnerRecap":true,/g)?.length, 1, `${label}: canDeliverOwnerRecap true, once`);
   }
 
   console.log("ALL OWNER-RECAP-EMAIL DB TESTS PASSED");
