@@ -6,7 +6,7 @@
 // and for an admin. The tile summary on /dashboard mentions neither. Renders the REAL NotifsPanel. Mock data only.
 // Run with:  npx tsx scripts/tests/notifs-hide-soon.test.ts
 
-import assert from "node:assert/strict";
+import assert, { assertCount } from "./lib/counting-assert";
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -77,7 +77,8 @@ for (const locale of ["fr", "en", "he"]) {
     assert.doesNotMatch(html, /\bSMS\b/, `${who}: no SMS card`);
     assert.doesNotMatch(html, SOON, `${who}: no "soon" badge`);
     // No dead switch left behind: every toggle can be used.
-    assert.doesNotMatch(html, /role="switch"[^>]*disabled/, `${who}: no disabled switch`);
+    // The disabled ATTRIBUTE (the one Switch's class list names `disabled:` variants).
+    assert.doesNotMatch(html, /role="switch"[^>]*\sdisabled=""/, `${who}: no disabled switch`);
   }
   // The badge key itself is gone from the catalogue.
   assert.equal(messages(locale).DashboardConfig.wowComingSoon, undefined, `${locale}: wowComingSoon removed`);
@@ -115,4 +116,4 @@ for (const l of ["fr", "en", "he"]) {
   assert.equal(hits, "", `no plausible real example number left:\n${hits}`);
 }
 
-console.log("notifs-hide-soon: ok");
+console.log(`notifs-hide-soon: ${assertCount()} checks passed`);

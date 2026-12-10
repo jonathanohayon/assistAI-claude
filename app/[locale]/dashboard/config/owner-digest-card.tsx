@@ -8,6 +8,8 @@
  * Used by: notifs-panel.tsx, after the J-1 reminder card.
  */
 
+import { Switch } from "@/components/bricks/Switch";
+
 import type { FormState, FormUpdater, Translator } from "./types";
 
 export function OwnerDigestCard({
@@ -61,28 +63,16 @@ export function OwnerDigestCard({
           </div>
         </div>
 
-        <button
-          type="button"
-          role="switch"
-          dir="ltr"
-          aria-checked={on}
+        <Switch
+          checked={on}
+          onCheckedChange={() => update("ownerDigestEnabled", !on)}
           aria-label={t("wowToggleAria", {
             action: on ? t("wowToggleDisable") : t("wowToggleEnable"),
             label: t("digestTitle"),
           })}
-          onClick={() => update("ownerDigestEnabled", !on)}
-          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-all duration-300 focus-visible:focus-ring ${
-            on
-              ? "bg-gradient-to-r from-[#22d3ee] to-[#0e7490] shadow-[0_0_16px_-2px_rgba(34,211,238,0.6)]"
-              : "bg-[#94a3b8] hover:bg-[#64748b]"
-          }`}
-        >
-          <span
-            aria-hidden
-            className="block h-6 w-6 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-            style={{ transform: on ? "translateX(20px)" : "translateX(0)" }}
-          />
-        </button>
+          size="lg"
+          tone="teal"
+        />
       </div>
       <p className="text-[11px] leading-relaxed text-[#475569]">{t("digestHint")}</p>
       {on &&

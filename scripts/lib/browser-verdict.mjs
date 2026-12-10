@@ -19,6 +19,7 @@ export const FLOWS = [
   { name: "session-renewal" },
   { name: "focus-visible" },
   { name: "tile-open" },
+  { name: "switches" },
 ];
 
 /**

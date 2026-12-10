@@ -11,6 +11,9 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
+import { Switch } from "@/components/bricks/Switch";
+import { trackBarHeights } from "@/lib/ui/bar-height-vars";
+
 import { isHoursValid, weekdayLabel } from "./formatting";
 import {
   WEEKDAY_ORDER,
@@ -36,6 +39,21 @@ export function CentreEditDrawer({
 }) {
   const firstInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLElement>(null);
+  const footRef = useRef<HTMLElement>(null);
+
+  // The sticky header and footer cover the scroll area's edges: their REAL
+  // heights go on the panel (--drawer-head-h / --drawer-foot-h), which its
+  // scroll-padding reads, so a control reached by Tab (the last days' switches,
+  // under the Done / Delete footer: run 2 of 92-switches) scrolls clear of them.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    return trackBarHeights(panel, [
+      { el: headRef.current, varName: "--drawer-head-h" },
+      { el: footRef.current, varName: "--drawer-foot-h" },
+    ]);
+  }, []);
   const titleId = `centre-drawer-title-${centre.id}`;
 
   // Focus first input on mount.
@@ -90,9 +108,10 @@ export function CentreEditDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="drawer-anim fixed right-0 top-0 flex h-full w-full max-w-[520px] flex-col overflow-y-auto bg-white shadow-2xl"
+        data-drawer-scroll=""
+        className="drawer-anim fixed right-0 top-0 flex h-full w-full max-w-[520px] scroll-pt-[var(--drawer-head-h,0px)] scroll-pb-[var(--drawer-foot-h,0px)] flex-col overflow-y-auto bg-white shadow-2xl"
       >
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-white/95 px-5 py-4 backdrop-blur">
+        <header ref={headRef} className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-white/95 px-5 py-4 backdrop-blur">
           <div className="min-w-0">
             <h3
               id={titleId}
@@ -166,7 +185,7 @@ export function CentreEditDrawer({
           </div>
         </div>
 
-        <footer className="sticky bottom-0 z-10 border-t border-[#e2e8f0] bg-white/95 px-5 py-4 backdrop-blur">
+        <footer ref={footRef} data-drawer-foot="" className="sticky bottom-0 z-10 border-t border-[#e2e8f0] bg-white/95 px-5 py-4 backdrop-blur">
           <div className="flex flex-col gap-3">
             <button
               type="button"
@@ -242,26 +261,12 @@ function WeeklyHoursGrid({
                 {labels.short}
               </span>
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={day.open}
+              <Switch
+                checked={day.open}
+                onCheckedChange={() => onPatch(d, { open: !day.open })}
                 aria-label={`${labels.long} ${day.open ? t("businessHoursOpen") : t("businessHoursClosed")}`}
-                onClick={() => onPatch(d, { open: !day.open })}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-all duration-300 focus-visible:focus-ring ${
-                  day.open
-                    ? "bg-gradient-to-r from-[#10b981] to-[#059669] shadow-[0_0_12px_-2px_rgba(16,185,129,0.5)]"
-                    : "bg-[#cbd5e1] hover:bg-[#94a3b8]"
-                }`}
-              >
-                <span
-                  aria-hidden
-                  className="block h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-                  style={{
-                    transform: day.open ? "translateX(20px)" : "translateX(0)",
-                  }}
-                />
-              </button>
+                tone="green"
+              />
 
               <input
                 type="time"

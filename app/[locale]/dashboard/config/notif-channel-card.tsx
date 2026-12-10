@@ -14,6 +14,8 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { Switch } from "@/components/bricks/Switch";
+
 import {
   whatsappTestBlock,
   whatsappTestResult,
@@ -126,34 +128,15 @@ export function NotifChannelCard({
           </div>
         </div>
 
-        {/* 44px hit area around the 28px track. The knob moves with
-            logical translate classes so it stays inside the track in RTL. */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
+        {/* The one switch (28 px track, 44 px touch target); my-2 keeps the old 44 px row. */}
+        <Switch
+          checked={on}
+          onCheckedChange={() => onToggle(!on)}
           aria-label={t("wowToggleAria", { action: on ? t("wowToggleDisable") : t("wowToggleEnable"), label })}
-          onClick={() => onToggle(!on)}
-          className="group inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full focus-visible:focus-ring"
-        >
-          <span
-            aria-hidden
-            data-switch-track
-            className={`relative inline-flex h-7 w-12 items-center rounded-full p-0.5 transition-all duration-300 ${
-              on
-                ? "bg-gradient-to-r from-[#22d3ee] to-[#0e7490] shadow-[0_0_16px_-2px_rgba(34,211,238,0.6)]"
-                : "bg-[#94a3b8] group-hover:bg-[#64748b]"
-            }`}
-          >
-            <span
-              aria-hidden
-              data-switch-knob
-              className={`block h-6 w-6 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                on ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"
-              }`}
-            />
-          </span>
-        </button>
+          size="lg"
+          tone="teal"
+          className="my-2"
+        />
       </div>
 
       <div className="flex gap-2">

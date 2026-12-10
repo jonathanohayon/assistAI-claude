@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import { FOCUS } from "@/components/bricks/controls";
+import { Switch as OneSwitch } from "@/components/bricks/Switch";
 import { deleteNumberLine } from "@/lib/connectors/delete-number-line";
 import { formatPhone } from "@/lib/format-phone";
 import {
@@ -393,30 +394,16 @@ function Switch({
   disabled?: boolean;
   describedBy?: string;
 }) {
+  // The one switch; the margins keep the old 44 px-tall, 52 px-wide footprint.
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
+    <OneSwitch
+      checked={checked}
+      onCheckedChange={(next) => onChange(next)}
       aria-label={label}
       aria-describedby={describedBy}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="group me-1 inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full px-1 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      <span
-        aria-hidden
-        className={`relative inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors duration-200 group-focus-visible:focus-ring ${
-          checked ? "bg-gradient-to-r from-[#be185d] to-[#db2777]" : "bg-[#94a3b8]"
-        }`}
-      >
-        <span
-          className={`block h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200 motion-reduce:transition-none ${
-            checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"
-          }`}
-        />
-      </span>
-    </button>
+      className="my-2.5 ms-1 me-2"
+    />
   );
 }
 

@@ -14,9 +14,7 @@ export type FocusArea = "toggles" | "fields" | "gradient-headers" | "other";
 export type KnownFocusFailure = { file: string; rule: FocusRule; area: FocusArea; count: number; reason?: string };
 
 export const KNOWN_FOCUS_FAILURES: KnownFocusFailure[] = [
-  // ── toggles: 2 ──
-  { file: "app/admin/plan-features-form.tsx", rule: "b", area: "toggles", count: 1 },
-  { file: "app/admin/voice-style-opened-form.tsx", rule: "b", area: "toggles", count: 1 },
+  // ── toggles: 0 (the toggles area PR: every switch is components/bricks/Switch.tsx) ──
   // ── fields: 93 ──
   { file: "app/[locale]/dashboard-preview/wow/client.tsx", rule: "a", area: "fields", count: 1 },
   { file: "app/[locale]/dashboard-preview/wow/client.tsx", rule: "b", area: "fields", count: 1 },
