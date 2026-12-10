@@ -180,6 +180,19 @@ const bodyOf = (r: Request): unknown => {
   }
 };
 
+let failShots = 0;
+/**
+ * Records a failure AND its review capture (only with --captures; a capture
+ * never fails the suite), named by the message: the locale, width, page,
+ * switch and check (run 2's failures had none).
+ */
+async function fail(page: Page, failures: string[], msg: string): Promise<void> {
+  failures.push(msg);
+  const slug = msg.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 100);
+  const shot = `fail-${String(++failShots).padStart(2, "0")}-${slug}`;
+  if ((await captureForReview(page, shot)) && process.env.BROWSER_CAPTURES_DIR) console.log(`failure capture: switches-${shot}.png`);
+}
+
 /** Presses `key` on the focused switch; waits for aria-checked to flip; returns [before, after]. */
 async function press(page: Page, el: ElementHandle<Element>, key: "Space" | "Enter"): Promise<[string | null, string | null]> {
   const before = await checkedOf(el);
@@ -317,13 +330,13 @@ async function formSave(page: Page, l: Locale, failures: string[]): Promise<void
   const it = tabToSwitches(page);
   const sw = (await it.next()).value as ElementHandle<Element> | undefined;
   await it.return(undefined);
-  if (!sw) return void failures.push(`${l} 1280 voice: no switch reached by Tab for the save check`);
+  if (!sw) return void await fail(page, failures, `${l} 1280 voice: no switch reached by Tab for the save check`);
   const name = await nameOf(sw);
   const saves: Request[][] = [];
   for (let k = 0; k < 2; k++) {
     await keyboardFocus(page, sw);
     const [b, a] = await press(page, sw, "Space");
-    if (a === b) return void failures.push(`${l} 1280 voice « ${name} »: Space did not flip aria-checked before save ${k + 1}`);
+    if (a === b) return void await fail(page, failures, `${l} 1280 voice « ${name} »: Space did not flip aria-checked before save ${k + 1}`);
     await until(`« ${L.DC.unsavedChanges} » in the dock`, saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor());
     saves.push(await writesDuring(page, `${l} voice save ${k + 1}`, () => saveButton(page).click()));
     await until("the dock to leave once saved", saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).waitFor({ state: "hidden" }));
@@ -331,7 +344,7 @@ async function formSave(page: Page, l: Locale, failures: string[]): Promise<void
   const [a, b] = saves.map((rs) => rs.map(writeOf));
   const problem = saveProblem(a, b);
   const d = saveDiff(a, b);
-  if (problem) failures.push(`${l} 1280 voice « ${name} »: ${problem}`);
+  if (problem) await fail(page, failures, `${l} 1280 voice « ${name} »: ${problem}`);
   else ok(`${l} 1280 voice « ${name} »: saved on then off through the dock: the same writes (${a.map((w) => `${w.method} ${w.path}`).join(", ")}), flipped ${d.flipped.join("; ")}`);
   if (d.other.length) console.log(`note: ${l} voice saves also differ in: ${d.other.join("; ")}`);
 }
@@ -369,32 +382,32 @@ void runSuite(async () => {
           // (a) the focus sign, and (drawer) the switch clear of its sticky bars
           if (where.scope) {
             const c = await clearOfDrawerBars(page, sw);
-            if (c) failures.push(`${at}: focused by Tab, but under the drawer's ${c}`);
+            if (c) await fail(page, failures, `${at}: focused by Tab, but under the drawer's ${c}`);
           }
           const s = await measureFocused(page, scratch, sw);
-          if (!s) failures.push(`${at}: focused by Tab but not measurable (no box in the viewport)`);
-          else if (!s.pass) failures.push(`${at}: focus sign below 3:1: ${fmtSign(s)}`);
+          if (!s) await fail(page, failures, `${at}: focused by Tab but not measurable (no box in the viewport)`);
+          else if (!s.pass) await fail(page, failures, `${at}: focus sign below 3:1: ${fmtSign(s)}`);
           // (b) + (c) Space (and Enter on the first), the request made
           for (const key of n === 1 ? (["Space", "Enter"] as const) : (["Space"] as const)) {
             let flip: [string | null, string | null] = [null, null];
             let back: [string | null, string | null] = [null, null];
             const go = await writesDuring(page, `${at} ${key}`, async () => void (flip = await press(page, sw, key)));
             if (flip[0] === flip[1]) {
-              failures.push(`${at}: ${key} did not flip aria-checked (${flip[0]})`);
+              await fail(page, failures, `${at}: ${key} did not flip aria-checked (${flip[0]})`);
               continue;
             }
             if (where.save.kind === "form") {
-              if (go.length) failures.push(`${at}: a form switch made a request on ${key} (main makes none): ${go.map((r) => `${r.method()} ${r.url()}`).join(", ")}`);
+              if (go.length) await fail(page, failures, `${at}: a form switch made a request on ${key} (main makes none): ${go.map((r) => `${r.method()} ${r.url()}`).join(", ")}`);
               // The WhatsApp switch alone: turning it on sets notifs-panel's LOCAL
               // `whatsappOn` only (notifs-panel.tsx:71-86, the same on main); the form
               // changes when a number is typed or it is turned off. No dock check for it
               // (aria-checked and "no request" are still checked above).
-              else if (!/WhatsApp/.test(name) && !(await saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).isVisible())) failures.push(`${at}: ${key} left the form clean (no « ${L.DC.unsavedChanges} »)`);
+              else if (!/WhatsApp/.test(name) && !(await saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).isVisible())) await fail(page, failures, `${at}: ${key} left the form clean (no « ${L.DC.unsavedChanges} »)`);
             } else {
               const mine = go.filter((r) => r.method() === (where.save as { method: string }).method && (where.save as { url: RegExp }).url.test(r.url()));
               const want = flip[1] === "true";
-              if (mine.length !== 1) failures.push(`${at}: ${key} made ${mine.length} ${where.save.method} ${where.save.url} (want 1; all writes: ${go.map((r) => `${r.method()} ${new URL(r.url()).pathname}`).join(", ") || "none"})`);
-              else if (![...leaves(bodyOf(mine[0])).values()].includes(want)) failures.push(`${at}: ${key}'s request body does not carry the new state ${want}: ${mine[0].postData()}`);
+              if (mine.length !== 1) await fail(page, failures, `${at}: ${key} made ${mine.length} ${where.save.method} ${where.save.url} (want 1; all writes: ${go.map((r) => `${r.method()} ${new URL(r.url()).pathname}`).join(", ") || "none"})`);
+              else if (![...leaves(bodyOf(mine[0])).values()].includes(want)) await fail(page, failures, `${at}: ${key}'s request body does not carry the new state ${want}: ${mine[0].postData()}`);
             }
             // Back to where it was (the account's state is restored), focus kept or given back.
             await waitUntil(`${at}: enabled again after its save`, () => sw.evaluate((e) => !(e as HTMLButtonElement).disabled));
@@ -403,13 +416,13 @@ void runSuite(async () => {
               await keyboardFocus(page, sw);
             }
             await writesDuring(page, `${at} ${key} back`, async () => void (back = await press(page, sw, key)));
-            if (back[1] !== flip[0]) failures.push(`${at}: ${key} again did not flip it back (${back[0]} → ${back[1]}, want ${flip[0]})`);
+            if (back[1] !== flip[0]) await fail(page, failures, `${at}: ${key} again did not flip it back (${back[0]} → ${back[1]}, want ${flip[0]})`);
             await waitUntil(`${at}: enabled again`, () => sw.evaluate((e) => !(e as HTMLButtonElement).disabled));
             if (!(await sw.evaluate((e) => e === document.activeElement))) await keyboardFocus(page, sw);
           }
         }
         reached += n;
-        if (n < where.min) failures.push(`${l} ${w} ${where.name}: ${n} switch(es) reached by Tab, want >= ${where.min}`);
+        if (n < where.min) await fail(page, failures, `${l} ${w} ${where.name}: ${n} switch(es) reached by Tab, want >= ${where.min}`);
         else ok(`${l} ${w} ${where.name}: ${n} switch(es) reached by Tab: focus sign measured, Space${n ? " (+ Enter on the first)" : ""} flips aria-checked, ${where.save.kind === "form" ? "no request (the form's dock)" : `its ${where.save.method} request`}${n === 0 ? " (REPORTED: none shown here)" : ""}`);
       }
       if (w === 1280) await formSave(page, l, failures);
