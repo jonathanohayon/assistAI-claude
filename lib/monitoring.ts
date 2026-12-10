@@ -4,6 +4,7 @@
 
 import { and, eq, gte, sql } from "drizzle-orm";
 
+import { sweepToolOutcomeWriteStates, toolOutcomeDeps } from "@/lib/agent/tool-outcome-alert";
 import { countEnabledLegacyBrains } from "@/lib/agent-brain";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -42,6 +43,8 @@ export type MonitorTickDeps = {
   alert: typeof alertAdmins;
   /** Deferred « provider OK again » messages (quiet hours), lib/provider-refused-alert.ts. */
   deliverRecoveries: (now: number, alert: typeof alertAdmins) => Promise<number>;
+  /** The open write incidents of the agent's tools: daily reminder / 3-day close (lib/agent/tool-outcome-alert.ts). */
+  sweepToolWrites: (now: number, alert: typeof alertAdmins) => Promise<number>;
 };
 
 const defaultTickDeps: MonitorTickDeps = {
@@ -51,6 +54,7 @@ const defaultTickDeps: MonitorTickDeps = {
   // « readable again » (lib/voice/style-opened.ts). Each never throws.
   deliverRecoveries: async (now, alert) =>
     (await deliverPendingRecoveries(now, { alert })) + (await deliverStyleOpenedPendingRecovery(now, { alert })),
+  sweepToolWrites: (now, alert) => sweepToolOutcomeWriteStates({ ...toolOutcomeDeps, alert, now: () => now }),
 };
 
 /**
@@ -85,7 +89,9 @@ export async function runMonitorTick(now = Date.now(), deps: Partial<MonitorTick
   const logFailures = await reportLogFailures();
   // Fail-open: a failure here never stops the tick.
   const recoveriesSent = await d.deliverRecoveries(now, d.alert).catch(() => 0);
-  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, logFailures, recoveriesSent };
+  // Never throws (fail-open inside); the catch only guards an injected one.
+  const toolWriteAlerts = await d.sweepToolWrites(now, d.alert).catch(() => 0);
+  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, logFailures, recoveriesSent, toolWriteAlerts };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {

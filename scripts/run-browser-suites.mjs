@@ -15,7 +15,8 @@
 //       FAILS with a sentence naming this option (never a silent skip).
 //   npm run test:browser -- --port <web> --pg-port <pg> [--skip-build]
 //       STANDALONE: its own throwaway Postgres on 127.0.0.1:<pg>, migrate,
-//       `next build` (unless --skip-build reuses this worktree's .next), then
+//       `next build` from a fresh tree (this worktree's .next is deleted first,
+//       only that path; --skip-build reuses it instead), then
 //       `next start` on <web>. ONE HEAVY JOB: needs slot approval. Both ports
 //       come from the caller's range; the run refuses a busy one. Needs at
 //       least 5 GiB free on the disk.
@@ -51,6 +52,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { removeBuildDir } from "./lib/browser-build-dir.mjs";
 import { acquireBrowserLock, pidAlive, releaseBrowserLock } from "./lib/browser-lock.mjs";
 import { headlessShellStatus, missingBrowserSentence, webkitStatus } from "./lib/browser-presence.mjs";
 import { secretLeaks } from "./lib/browser-secret-scan.mjs";
@@ -309,6 +311,9 @@ try {
       if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) throw new Error("--skip-build: this worktree has no production build (.next/BUILD_ID); run without it");
       console.log(`build: reused (.next/BUILD_ID ${readFileSync(path.join(ROOT, ".next", "BUILD_ID"), "utf8").trim()})`);
     } else {
+      // A fresh build: this worktree's .next only (removeBuildDir refuses any other path).
+      if (removeBuildDir(ROOT) === "removed") console.log("build: removed .next (fresh build)");
+      else console.log("build: no .next to remove (fresh build)");
       const tb = Date.now();
       console.log("build: next build …");
       run("node", [next, "build"], { env: cleanEnv(), log: path.join(RUN_DIR, "build.log"), what: "next build" });

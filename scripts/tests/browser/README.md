@@ -54,8 +54,11 @@ generate their own secret and need nothing.
 **Standalone** (its own throwaway Postgres, `next build`, `next start`):
 **one heavy job, it needs slot approval**, like a DB suite run. Ports come
 from your range; a busy one is refused. Needs ≥ 5 GiB free on the disk.
-`--skip-build` reuses this worktree's `.next` (e.g. right after a bundle
-check built it).
+Without `--skip-build` the runner first deletes this worktree's `.next`
+(only that path: a symlink, a file or any other path is refused,
+`scripts/lib/browser-build-dir.mjs`) and prints « removed .next (fresh
+build) » and the build's duration. `--skip-build` reuses this worktree's
+`.next` (e.g. right after a bundle check built it).
 
 ```sh
 npm run test:browser -- --port <web> --pg-port <pg> [--skip-build]
@@ -70,7 +73,15 @@ first), `--captures <dir>` (screenshots, outside the repo or git-ignored;
 never committed; default: none), `--list`.
 
 The run prints each suite's verdict and time, the **blocked requests by
-host**, and the flows' duration (target ≤ 3 min).
+host**, and the flows' duration (target ≤ 3 min). Suites 90 and 91 also
+print `timing: <section> <s>` lines, one per section.
+
+**Repeats are kept where a result can vary, trimmed where it is
+deterministic** (10/12): suite 91 opens each tile 2× and cold-loads it 2×
+per combo (720 reads over 3 runs before, all at the same place); suite 90's
+(c) reads ONE load per tile × CSS variant and asserts EQUAL landings; its
+pages that never stand still are measured after 5 s, not 15 s; its VP
+context captures run only with `--captures`.
 
 ## Rules
 
@@ -80,7 +91,9 @@ host**, and the flows' duration (target ≤ 3 min).
   run is never killed. Released on exit (`scripts/lib/browser-lock.mjs`).
 - **No fixed sleeps, no automatic retry.** Every wait is on a condition,
   with a timeout naming what it waited for. A red under load is re-run
-  alone, and said.
+  alone, and said. Exception: suite 91's normal-motion settle check needs
+  NO re-run-alone rule: it counts the page's scroll WRITES after 300 ms (at
+  most one, the landing), which does not depend on the frame cadence.
 - **Nothing leaves this machine.** Every request to a non-local host is
   aborted (HTTP of every kind, beacons, WebSockets), service workers are
   blocked, and the browser resolves no non-local host. The presence control
@@ -133,8 +146,8 @@ host**, and the flows' duration (target ≤ 3 min).
 | `60-scan-dialog-a11y` | the scan dialog: named, focus in on open, 10 Tab + 10 Shift+Tab stay inside, Escape / the X close and focus returns to « Apprendre » (fr/he × 1280) |
 | `70-url-field-focus` | the URL fields (« Apprendre », the scan dialog's) show exactly ONE focus frame (fr/he × 390) |
 | `80-session-renewal` | active: 55 min after sign-in a page load re-issues the cookie (exp → now + 1 h); 85 min after (25 min past the original expiry) a key press's ping re-issues it again, still signed in. Idle: 59 min → signed in (control); 61 min, cookie still sent → sign-in page, nothing renewed |
-| `90-focus-visible` | at 390 (fr/he), on every my-agent tile, no control reached by Tab sits under the floating save dock (`--save-dock-h` follows the dock's real height, also with the long « Rien n'a été enregistré… » message; presence: without the scroll padding a control IS covered; the tile-open scroll moves by at most the dock's height). And every focusable element of the public landing, sign-in and sign-up (signed out, keys `public: …`) and of the main tenant pages (reception, my-agent + 7 tiles, calls, clients, billing, settings), reached by real Tab presses, shows a focus sign of ≥ 3:1 against its own surface (pixels focused vs blurred, `focus-measure.ts`); failures not in `focus-visible-known-failures.ts` → red, that list only shrinks. Presence, probes on a white card and the scan dialog's violet header: the old pink outline on violet FAILS; the two-tone fallback (teal outline + white band) PASSES on both, also with `shadow-sm` (the band survives a Tailwind shadow); with a non-Tailwind box-shadow the band is lost: PASSES on white (teal), FAILS on violet (the named "teal only" degradation); `focus-visible:focus-ring` on violet PASSES (fr/he × 1280) |
-| `91-tile-open` | the panel found by its own id (`data-tile-panel`): every tile of « Mon agent » opened 5× from 5 different open tiles (real clicks): the heading 0–24 px under the sticky header from the first frame after the click, the same place every time; a click on the already-open tile closes it; a 500 ms trace; an in-place open moves nothing (scrollY unchanged); 5 COLD loads of `?tile=<x>` per tile in the band; a warm open makes ONE scroll write and leaves no listener; normal motion: the frame before the landing by 300 ms, the landing the next frame (ceiling 400 ms). Presence controls: the two-writer open, a late jump, a twitch, an extra writer, a leaked listener, the old late-landing animation are RED (fr/he × 390/1280) |
+| `90-focus-visible` | at 390 (fr/he), on every my-agent tile, no control reached by Tab sits under the floating save dock (`--save-dock-h` follows the dock's real height, also with the long « Rien n'a été enregistré… » message; presence: without the scroll padding a control IS covered; (c) the opened panel, found by its own `data-tile-panel`, lands at ONE place with the 4 CSS variants, one load each; presence: a planted late scroll is RED). And every focusable element of the public landing, sign-in and sign-up (signed out, keys `public: …`) and of the main tenant pages (reception, my-agent + its 6 tenant tiles, calls, clients, billing, settings), reached by real Tab presses, shows a focus sign of ≥ 3:1 against its own surface (pixels focused vs blurred, `focus-measure.ts`); failures not in `focus-visible-known-failures.ts` → red, that list only shrinks. Presence, probes on a white card and the scan dialog's violet header: the old pink outline on violet FAILS; the two-tone fallback (teal outline + white band) PASSES on both, also with `shadow-sm` (the band survives a Tailwind shadow); with a non-Tailwind box-shadow the band is lost: PASSES on white (teal), FAILS on violet (the named "teal only" degradation); `focus-visible:focus-ring` on violet PASSES (fr/he × 1280) |
+| `91-tile-open` | the panel found by its own id (`data-tile-panel`): every tile of « Mon agent » opened 2× from 2 different open tiles (real clicks): the heading 0–24 px under the sticky header from the first frame after the click, the same place every time; a click on the already-open tile closes it; a 500 ms trace; an in-place open moves nothing (scrollY unchanged); 2 COLD loads of `?tile=<x>` per tile in the band; a warm open makes ONE scroll write and leaves no listener; normal motion: AT MOST ONE page scroll write after 300 ms, and it IS the landing (on the final scrollY within 0.5 px, nothing after it; landing by the 400 ms ceiling). Presence controls: the two-writer open, a late jump, a twitch, an extra writer, a leaked listener, the old late-landing animation are RED (fr/he × 390/1280) |
 | `92-switches` | every switch is the one Switch (`components/bricks/Switch.tsx`): on every tenant page that shows one (my-agent voice / persona / tools / notifs tiles, the business tile's centre drawer, settings, clients), every switch reached by real Tab presses shows a focus sign of >= 3:1 on its own surface (`focus-measure.ts`), Space flips aria-checked (Enter too on each page's first), and makes the request main made (a form switch: none, the dock says « unsaved »; settings / clients: their PUT / POST with the new state); one voice switch per locale saved on then off through the dock: the same writes, a boolean flipped (`switch-save-diff.ts`). Presence, on the notifs tile's first switch: the old cyan ring (48ff984) FAILS (the BEFORE number), no focus sign FAILS, the switch as shipped PASSES with the teal ring + white band (the AFTER number). Not reachable here: the wow demo (admin), agent-editor (premium / admin), ConnectorsList (CLIENT_AGENT unset) (fr/he × 1280/390) |
 
 No flow is deferred. A deferral (`deferred: "<reason>"` in
