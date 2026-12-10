@@ -14,5 +14,9 @@ export async function addNumberToTrunk(e164: string) {
 }
 export async function removeNumberFromTrunk(e164: string) {
   s.calls.push(`trunk- ${e164}`);
+  if (s.fail.hangRemoveFromTrunk) {
+    await new Promise<void>((resolve) => (s.finishTrunkRemove = resolve));
+    s.calls.push(`trunk- late ${e164}`);
+  }
   if (s.fail.removeFromTrunk) throw new Error("fake livekit remove error");
 }

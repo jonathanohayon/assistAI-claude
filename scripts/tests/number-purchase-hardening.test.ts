@@ -7,7 +7,8 @@
 //       released (the cleanup settles it), and the add's late completion
 //       does nothing.
 // The claim-level behaviour (the admin event, the claim "unknown") and the
-// admin site check (c) are in scripts/tests/number-purchase-hardening-db.test.ts
+// cleanup's reconcile (its trunk removal) are in
+// scripts/tests/number-purchase-hardening-db.test.ts
 // (bash scripts/number-purchase-hardening-db.sh).
 // Mock data only (+1555).
 

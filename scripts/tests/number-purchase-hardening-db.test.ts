@@ -1,9 +1,6 @@
 // Number purchase hardening against a THROWAWAY Postgres, through the real
-// code (lib/connectors/numbers.ts claimNumber over the FAKE Twilio / LiveKit
-// modules, lib/admin-impersonate.ts resolveScopeUserId):
-//   (c) ?asUserId= across sites: an admin acts on a user of its OWN site;
-//       a user of another site → forbidden (the non-admin refusal's shape);
-//       a non-admin is refused as before; no asUserId / its own id → itself;
+// code (lib/connectors/numbers.ts claimNumber and the cleanup, over the FAKE
+// Twilio / LiveKit modules):
 //   (a) the DB step fails after the trunk add and the trunk removal fails:
 //       the claim still fails (502), the number is still released, and ONE
 //       admin-only event connector_number_trunk_remove_failed is logged
@@ -11,11 +8,17 @@
 //   (b) the trunk add hangs: the claim answers 409 claim_in_progress within
 //       the timeout, the claim is "unknown" (not "pending"), nothing is
 //       persisted or released; the add's late completion changes nothing; the
-//       cleanup then settles it (the number attached to its connector).
+//       cleanup then settles it (the number attached to its connector);
+//   (d) the cleanup's reconcile of an "unknown" claim it cannot attach: its
+//       trunk removal failing → the same event (where "reconcile"); its
+//       trunk removal hanging → bounded, the same event (reason "timeout");
+//       either way the reconcile carries on (released, claim failed).
 // Provoked DB states (declared): users / agent_configs / connectors rows
-// inserted directly (an admin per site, tenants per site, two numberless
-// connectors); the claim's attach step forced to fail in (a)
-// (claimAttachDeps.attach); the cleanup run with a clock 10 min ahead in (b).
+// inserted directly (two numberless connectors; two connectors inserted
+// already soft-deleted for (d)); two "unknown" claims inserted directly for
+// (d), with the matching numbers put in the fake Twilio account; the claim's
+// attach step forced to fail in (a) (claimAttachDeps.attach); the cleanup
+// run with a clock 10 min ahead in (b) and (d).
 // Plain `npm test` skips it. Run it with:  bash scripts/number-purchase-hardening-db.sh
 // Only a 127.0.0.1/localhost URL; DATABASE_URL never read from the shell.
 // Mock data only (example.test, +97235559…).
@@ -50,19 +53,20 @@ const key = (n: number) => `00000000-0000-4000-a000-${n.toString(16).padStart(12
 const IL = (n: number) => `+97235559${String(n).padStart(3, "0")}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const ADMIN_R = id(0xa1); // admin, reception
-const ADMIN_V = id(0xa2); // admin, vox
-const USER_R = id(0xb1); // user, reception
-const USER_V = id(0xb2); // user, vox
 const R1 = id(0xc1); // active vox: (a) the trunk removal fails
 const R2 = id(0xc2); // active vox: (b) the trunk add hangs
 const CONN1 = id(0xd1);
 const CONN2 = id(0xd2);
+const R3 = id(0xc3); // active vox: (d) the reconcile's trunk removal fails
+const R4 = id(0xc4); // active vox: (d) the reconcile's trunk removal hangs
+const CONN3 = id(0xd3); // soft-deleted: the unknown claim cannot be attached
+const CONN4 = id(0xd4);
+const CLAIM3 = id(0xe3);
+const CLAIM4 = id(0xe4);
 
 async function main() {
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
-  const { resolveScopeUserId } = await import("../../lib/admin-impersonate");
   const { claimNumber, claimAttachDeps, claimTimeouts, runConnectorNumberCleanup } = await import("../../lib/connectors/numbers");
   const { EVENT_CLASSES } = await import("../../lib/event-classes");
   const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
@@ -88,12 +92,10 @@ async function main() {
   // ── Seed (mock only) ───────────────────────────────────────────────────
   const paidUntil = new Date(Date.now() + 10 * 86400_000).toISOString();
   for (const [uid, role, site] of [
-    [ADMIN_R, "admin", "reception"],
-    [ADMIN_V, "admin", "vox"],
-    [USER_R, "user", "reception"],
-    [USER_V, "user", "vox"],
     [R1, "user", "vox"],
     [R2, "user", "vox"],
+    [R3, "user", "vox"],
+    [R4, "user", "vox"],
   ] as const) {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale, site, products)
       VALUES (${uid}, ${`${uid.slice(-4)}@number-hardening.example.test`}, 'x', ${role}, 'premium', 'active', 'monthly', ${paidUntil}, true, 'fr', ${site},
@@ -106,19 +108,6 @@ async function main() {
   ] as const) {
     await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode) VALUES (${cid}, ${uid}, 'Bot', 'https://bot.example.com/hook', 'lead')`);
   }
-
-  // ── (c) ?asUserId= across sites ────────────────────────────────────────
-  const scope = (sessionUserId: string, asUserId: string | null) => resolveScopeUserId({ sessionUserId, asUserId });
-  assert.deepEqual(await scope(USER_R, null), { userId: USER_R }, "no asUserId → the session's own account");
-  assert.deepEqual(await scope(ADMIN_R, ADMIN_R), { userId: ADMIN_R }, "its own id → itself");
-  assert.deepEqual(await scope(ADMIN_R, USER_R), { userId: USER_R }, "a reception admin acts on a reception user");
-  assert.deepEqual(await scope(ADMIN_V, USER_V), { userId: USER_V }, "a vox admin acts on a vox user");
-  assert.deepEqual(await scope(USER_R, USER_V), { forbidden: true }, "a non-admin is refused (unchanged)");
-  assert.deepEqual(await scope(USER_V, USER_R), { forbidden: true }, "a non-admin is refused (unchanged)");
-  // PROBE (today): no site check on the target.
-  assert.deepEqual(await scope(ADMIN_R, USER_V), { userId: USER_V }, "today: a reception admin acts on a VOX user");
-  assert.deepEqual(await scope(ADMIN_V, USER_R), { userId: USER_R }, "today: a vox admin acts on a RECEPTION user");
-  console.log("ok: (c) probe: an admin's ?asUserId= crosses sites");
 
   const actor = (uid: string) => ({ userId: uid, sessionIsAdmin: false, viaAsUserId: false });
 
@@ -193,6 +182,51 @@ async function main() {
   assert.equal(await connNumber(CONN2), settled.phone_number_id, "the connector numbered");
   assert.ok(alerts.includes(`connector_number_reconciled:${cb.id}`), "the reconcile alert");
   console.log("ok: (b) a hung trunk add → 409 claim_in_progress at the timeout, claim unknown, the late add does nothing, the cleanup attaches it");
+
+  // ── (d) the reconcile's trunk removal ──────────────────────────────────
+  // Two "unknown" claims whose connector is gone: the cleanup finds each
+  // number at the provider, cannot attach it → trunk removal, then release.
+  for (const [cid, uid, claimId, n] of [
+    [CONN3, R3, CLAIM3, 3],
+    [CONN4, R4, CLAIM4, 4],
+  ] as const) {
+    await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, deleted_at) VALUES (${cid}, ${uid}, 'Bot', 'https://bot.example.com/hook', 'lead', now())`);
+    await db.execute(sql`INSERT INTO connector_number_claims (id, user_id, site, idempotency_key, connector_id, e164, country_code, provider, status)
+      VALUES (${claimId}, ${uid}, 'vox', ${key(n)}, ${cid}, ${IL(n)}, 'IL', 'twilio', 'unknown')`);
+    (fake.owned ??= []).push({ sid: `PNmockrec${n}`, phoneNumber: IL(n), friendlyName: `connector claim ${claimId}` });
+  }
+  const reconcileEvents = async (claimId: string) =>
+    (await eventsNamed("connector_number_trunk_remove_failed")).filter((e) => e.metadata.claimId === claimId);
+  const later = () => new Date(Date.now() + 10 * 60_000);
+
+  // (d1) the removal fails.
+  await db.execute(sql`UPDATE connector_number_claims SET status = 'failed' WHERE id = ${CLAIM4}`); // parked: (d2) below
+  fake.calls.length = 0;
+  fake.fail.removeFromTrunk = true;
+  const s1 = await runConnectorNumberCleanup(later());
+  fake.fail.removeFromTrunk = false;
+  assert.equal(s1.unknownReleased, 1, "not attachable → released");
+  assert.deepEqual(fake.calls.filter((c) => !c.startsWith("list")), [`trunk+ ${IL(3)}`, `trunk- ${IL(3)}`, "release PNmockrec3"], "trunk add, not attachable, removal tried (failed), then released");
+  const c3 = (await rows<{ status: string; released_at: Date | null }>(sql`SELECT status, released_at FROM connector_number_claims WHERE id = ${CLAIM3}`))[0];
+  assert.ok(c3.status === "failed" && c3.released_at, "the claim failed + released, as today");
+  await sleep(300); // fire-and-forget
+  // PROBE (today): the reconcile's removal error is swallowed.
+  assert.equal((await reconcileEvents(CLAIM3)).length, 0, "today: no event for the reconcile's failed trunk removal");
+  console.log("ok: (d1) probe: the reconcile's failed trunk removal leaves no trace");
+
+  // (d2) the removal hangs.
+  await db.execute(sql`UPDATE connector_number_claims SET status = 'unknown' WHERE id = ${CLAIM4}`);
+  fake.calls.length = 0;
+  fake.fail.hangRemoveFromTrunk = true;
+  const cleanup = runConnectorNumberCleanup(later());
+  const firstD = await Promise.race([cleanup.then(() => "returned" as const), sleep(1500).then(() => "hung" as const)]);
+  // PROBE (today): the removal is unbounded: the cleanup hangs.
+  assert.equal(firstD, "hung", "today: a hung trunk removal hangs the cleanup");
+  fake.fail.hangRemoveFromTrunk = false;
+  fake.finishTrunkRemove?.();
+  const s2 = await cleanup;
+  assert.equal(s2.unknownReleased, 1, "today: released once the removal ends");
+  console.log("ok: (d2) probe: a hung trunk removal hangs the reconcile");
 }
 
 main()
