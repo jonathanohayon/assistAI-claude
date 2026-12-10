@@ -4,7 +4,7 @@
 // only (owner@example.test), no network.
 // Run with:  npx tsx scripts/tests/owner-email-card.test.ts
 
-import assert from "node:assert/strict";
+import assert, { assertCount } from "./lib/counting-assert";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -363,4 +363,4 @@ for (const locale of ["fr", "en", "he"]) {
   assert.doesNotMatch(dc.ownerEmailErrSenderNotConfigured, /resend|EMAIL_FROM/i, `${locale}: no supplier or env name`);
 }
 
-console.log("owner-email-card: ok");
+console.log(`owner-email-card: ${assertCount()} checks passed`);
