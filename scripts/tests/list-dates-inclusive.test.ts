@@ -42,7 +42,10 @@ const WORKER_PHONE = "+15555550100";
 const WORKER_USER = "user-worker-mock";
 // Wed 2026-11-25 is fully booked 09:00–18:00; every other day is free.
 const FULL = { id: "full", summary: "Busy", start: { dateTime: "2026-11-25T09:00:00+02:00" }, end: { dateTime: "2026-11-25T18:00:00+02:00" } };
-const calendar = { events: { list: async () => ({ data: { items: [FULL] } }) } };
+// Mutable so the whole-week cases below can book other days; every earlier case sees [FULL].
+let ITEMS: unknown[] = [FULL];
+const calendar = { events: { list: async () => ({ data: { items: ITEMS } }) } };
+const fullDay = (iso: string) => ({ id: `full-${iso}`, summary: "Busy", start: { dateTime: `${iso}T09:00:00+02:00` }, end: { dateTime: `${iso}T18:00:00+02:00` } });
 
 type Body = Record<string, unknown>;
 
@@ -145,6 +148,28 @@ async function main() {
       assert.equal(r.status, 200, r.text);
       assert.doesNotMatch(r.text, /jerusalem|j[ée]rusalem|ashdod|natanya|center invalide|valid_centers/i);
     }
+  });
+
+  // The voice worker's "this week / next week" answers call list-dates with after = the week's
+  // first day and count = 10, then keep the dates inside the 7-day range: the route must return
+  // the first day itself (inclusive) and a whole open week within one call.
+  await test("a week whose ONLY open day is its first day: that day is returned (inclusive)", async () => {
+    // Sun 2026-11-29 open; Mon 30 .. Sat 12-05 fully booked.
+    ITEMS = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"].map(fullDay);
+    const r = await listDates({ count: 10, after: "2026-11-29" });
+    assert.equal(r.status, 200, r.text);
+    const inWeek = dates(r.json).filter((d) => d <= "2026-12-05");
+    assert.deepEqual(inWeek, ["2026-11-29"], "the week's first day, and nothing else in that week");
+    ITEMS = [FULL];
+  });
+
+  await test("a fully open week: count 10 returns every day of it", async () => {
+    ITEMS = [];
+    const r = await listDates({ count: 10, after: "2026-11-29" });
+    assert.equal(r.status, 200, r.text);
+    const inWeek = dates(r.json).filter((d) => d <= "2026-12-05");
+    assert.deepEqual(inWeek, ["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"], "all seven days");
+    ITEMS = [FULL];
   });
 
   await test("nextDatesForCenter default stays exclusive (the suggested_dates callers)", () => {
