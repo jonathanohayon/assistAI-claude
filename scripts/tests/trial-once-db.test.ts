@@ -97,6 +97,9 @@ const ADMIN = "00000000-0000-4000-8000-0000000000ad";
 type Json = Record<string, unknown> & { error?: string };
 type Sent = { key: string; subject: string; body: string };
 
+/** Puts alertAdmins' default clock back (set once the suite pins it); run in a finally. */
+let restoreAlertClock: () => void = () => {};
+
 async function main() {
   const { sql } = await import("drizzle-orm");
   const { NextRequest } = await import("next/server");
@@ -174,6 +177,10 @@ async function main() {
   // its claim prunes this suite's DAYTIME entries once the real date is past
   // DAYTIME + 7 days (the ledger's keep window): the suite went red on
   // 2026-12-10 10:00 UTC for that reason alone.
+  const realAlertClock = alertClock.now;
+  restoreAlertClock = () => {
+    alertClock.now = realAlertClock;
+  };
   alertClock.now = () => alertNow;
   /** Every ledger entry was claimed at one of the suite's instants (never the real clock). */
   const assertLedgerOnSuiteClock = async (label: string) => {
@@ -549,10 +556,12 @@ async function main() {
   assert.ok(await historyCount() >= 3, "rows left for the dump check");
 }
 
-main().then(
-  () => process.exit(0),
-  (e) => {
-    console.error(e);
-    process.exit(1);
-  },
-);
+main()
+  .finally(() => restoreAlertClock())
+  .then(
+    () => process.exit(0),
+    (e) => {
+      console.error(e);
+      process.exit(1);
+    },
+  );
