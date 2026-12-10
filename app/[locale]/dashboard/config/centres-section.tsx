@@ -11,6 +11,8 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
+import { Switch } from "@/components/bricks/Switch";
+
 import { isHoursValid, weekdayLabel } from "./formatting";
 import {
   WEEKDAY_ORDER,
@@ -242,26 +244,12 @@ function WeeklyHoursGrid({
                 {labels.short}
               </span>
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={day.open}
+              <Switch
+                checked={day.open}
+                onCheckedChange={() => onPatch(d, { open: !day.open })}
                 aria-label={`${labels.long} ${day.open ? t("businessHoursOpen") : t("businessHoursClosed")}`}
-                onClick={() => onPatch(d, { open: !day.open })}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-all duration-300 focus-visible:focus-ring ${
-                  day.open
-                    ? "bg-gradient-to-r from-[#10b981] to-[#059669] shadow-[0_0_12px_-2px_rgba(16,185,129,0.5)]"
-                    : "bg-[#cbd5e1] hover:bg-[#94a3b8]"
-                }`}
-              >
-                <span
-                  aria-hidden
-                  className="block h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-                  style={{
-                    transform: day.open ? "translateX(20px)" : "translateX(0)",
-                  }}
-                />
-              </button>
+                tone="green"
+              />
 
               <input
                 type="time"

@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
+
+import { Switch } from "@/components/bricks/Switch";
 
 import { LiveTestPanelLK } from "@/components/LiveTestPanelLK";
 import { VoiceBrick } from "@/components/bricks/voice/VoiceBrick";
@@ -386,13 +388,7 @@ function NotifChannelCard({
             <p className="text-[11px] text-[#475569]">{on ? <span className="inline-flex items-center gap-1 font-medium text-[#0e7490]"><span className="h-1.5 w-1.5 rounded-full bg-[#22d3ee] motion-safe:animate-pulse" />{tc("wowChannelActive")}</span> : tc("wowChannelInactive")}</p>
           </div>
         </div>
-        <button
-          type="button" role="switch" aria-checked={on} aria-label={label}
-          onClick={() => onToggle(!on)}
-          className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-all duration-300 ${on ? "bg-gradient-to-r from-[#22d3ee] to-[#0e7490]" : "bg-[#94a3b8] hover:bg-[#64748b]"}`}
-        >
-          <span aria-hidden className="block h-6 w-6 rounded-full bg-white shadow-md transition-transform duration-300" style={{ transform: on ? "translateX(20px)" : "translateX(0)" }} />
-        </button>
+        <Switch checked={on} onCheckedChange={() => onToggle(!on)} aria-label={label} size="lg" tone="teal" />
       </div>
       <div className="flex gap-2">
         <input type={inputType} value={value} onChange={(e) => onChangeValue(e.target.value)} placeholder={placeholder} disabled={!on} className="min-w-0 flex-1 rounded-xl border border-[#e2e8f0] bg-white/80 px-3 py-2 font-mono text-xs text-[#18181b] transition-all focus:border-[#0e7490] focus:outline-none focus:ring-4 focus:ring-[#0e7490]/15 disabled:cursor-not-allowed disabled:opacity-40" />
@@ -452,14 +448,15 @@ function ChannelsPanel({
   );
 }
 
+// The row is the switch's <label>: a click anywhere on it toggles (as the old
+// row button did); the switch itself is the focusable, named control.
 function ToggleRow({ label, on, onToggle }: { label: string; on: boolean; onToggle: (on: boolean) => void }) {
+  const id = useId();
   return (
-    <button type="button" onClick={() => onToggle(!on)} className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-left transition hover:border-[#25D366]/50">
-      <span className="text-[13px] font-semibold text-[#334155]">{label}</span>
-      <span className={`relative h-5 w-9 rounded-full transition ${on ? "bg-[#25D366]" : "bg-[#cbd5e1]"}`}>
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-0.5"}`} />
-      </span>
-    </button>
+    <label htmlFor={id} className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-left transition hover:border-[#25D366]/50">
+      <span id={`${id}-label`} className="text-[13px] font-semibold text-[#334155]">{label}</span>
+      <Switch id={id} checked={on} onCheckedChange={() => onToggle(!on)} aria-labelledby={`${id}-label`} tone="green" />
+    </label>
   );
 }
 

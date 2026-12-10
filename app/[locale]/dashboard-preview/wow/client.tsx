@@ -2,6 +2,7 @@
 
 import NextLink from "next/link";
 import { useState } from "react";
+import { Switch } from "@/components/bricks/Switch";
 import { VoiceBrick } from "@/components/bricks/voice/VoiceBrick";
 import { PersonaBrick } from "@/components/bricks/persona/PersonaBrick";
 import { DEFAULT_PERSONA, type Persona } from "@/lib/persona/contract";
@@ -752,25 +753,13 @@ function NotifChannelCard({
           </div>
         </div>
 
-        {/* Toggle switch — flex layout (centrage auto), padding 2px, slide via translate */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
+        <Switch
+          checked={on}
+          onCheckedChange={() => onToggle(!on)}
           aria-label={`${on ? "Désactiver" : "Activer"} ${label}`}
-          onClick={() => onToggle(!on)}
-          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-all duration-300 focus-visible:focus-ring ${
-            on
-              ? "bg-gradient-to-r from-[#22d3ee] to-[#0e7490] shadow-[0_0_16px_-2px_rgba(34,211,238,0.6)]"
-              : "bg-[#cbd5e1]"
-          }`}
-        >
-          <span
-            aria-hidden
-            className="block h-6 w-6 rounded-full bg-white shadow-md transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-            style={{ transform: on ? "translateX(20px)" : "translateX(0)" }}
-          />
-        </button>
+          size="lg"
+          tone="teal"
+        />
       </div>
 
       <div className="flex gap-2">
