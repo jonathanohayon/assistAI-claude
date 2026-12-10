@@ -29,7 +29,7 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 30) as n;
+from generate_series(1, 32) as n;
 
 -- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
 update users set role = 'admin' where email = 'browser-23@example.com';
@@ -49,3 +49,28 @@ update agent_configs set voice = 'marin', speed = 1, voice_profile = '{"pace": "
  where user_id = (select id from users where email = 'browser-29@example.com');
 update agent_configs set voice = 'marin', speed = 1, realtime_provider = 'xai', voice_profile = '{"pace": "fast"}'::jsonb, primary_language = 'fr'
  where user_id = (select id from users where email = 'browser-30@example.com');
+
+-- browser-31 / browser-32: the VOX « Écouter » rate check (helpers.ts
+-- ACCOUNTS["vox-listen-rate"], suite 10): two vox accounts, each with ONE mock
+-- agent (a connector, fixed id: helpers.ts VOX_LISTEN_AGENT) with its own
+-- v2 voice (engine "auto": the account's; suite 10 checks these two JSONs
+-- against tamara-voice's own default voice):
+--   31, OpenAI (NULL provider): the default voice (speed scale at its middle
+--       stop, « par défaut »); the suite moves it to « rapide » ON SCREEN
+--       (unsaved, never saved);
+--   32, Grok: the same voice SAVED at « rapide » (style.speed 4); Grok shows
+--       no speed scale.
+update users set site = 'vox' where email in ('browser-31@example.com', 'browser-32@example.com');
+update agent_configs set voice = 'marin', speed = 1, primary_language = 'fr'
+ where user_id = (select id from users where email = 'browser-31@example.com');
+update agent_configs set voice = 'marin', speed = 1, realtime_provider = 'xai', primary_language = 'fr'
+ where user_id = (select id from users where email = 'browser-32@example.com');
+insert into connectors (id, user_id, name, mode, voice_config)
+select c.id::uuid, u.id, 'Agent exemple', 'voice', c.voice::jsonb
+  from (values
+    ('00000000-0000-4000-8000-0000000b0031', 'browser-31@example.com',
+     '{"version":2,"voiceId":"marin","sampleStyle":"warm","patience":3,"bargeIn":true,"keyTerms":[],"pronunciations":[],"noiseReduction":8,"languageLock":false,"engine":"auto","advanced":{"speed":null,"model":null,"languageHint":"auto","voiceOverrides":{},"minInterruptionMs":500,"idleHangupSec":30,"maxDurationMin":30,"fillers":true,"speakingStyle":"","openaiTurnMode":"server_vad","openaiEagerness":"auto","openaiNoiseReduction":"off","openaiReasoning":"default","grokReasoning":"high"}}'),
+    ('00000000-0000-4000-8000-0000000b0032', 'browser-32@example.com',
+     '{"version":2,"voiceId":"marin","sampleStyle":"warm","style":{"speed":4},"patience":3,"bargeIn":true,"keyTerms":[],"pronunciations":[],"noiseReduction":8,"languageLock":false,"engine":"auto","advanced":{"speed":null,"model":null,"languageHint":"auto","voiceOverrides":{},"minInterruptionMs":500,"idleHangupSec":30,"maxDurationMin":30,"fillers":true,"speakingStyle":"","openaiTurnMode":"server_vad","openaiEagerness":"auto","openaiNoiseReduction":"off","openaiReasoning":"default","grokReasoning":"high"}}')
+  ) as c(id, email, voice)
+  join users u on u.email = c.email;

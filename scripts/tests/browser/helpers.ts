@@ -223,7 +223,17 @@ export const ACCOUNTS = {
   // The « Écouter » rate check (suite 10, after its flow): 29 = an OpenAI
   // account with pace « fast », 30 = a Grok account with pace « fast » (seed).
   "listen-rate": [29, 30],
+  // The VOX « Écouter » rate check (suite 10, after the reception one): site
+  // "vox" in the seed, each with one agent (VOX_LISTEN_AGENT): 31 = OpenAI,
+  // 32 = Grok.
+  "vox-listen-rate": [31, 32],
 } as const;
+
+/** The seeded agent (connector id) of each ACCOUNTS["vox-listen-rate"] account (seed.sql). */
+export const VOX_LISTEN_AGENT: Readonly<Record<number, string>> = {
+  31: "00000000-0000-4000-8000-0000000b0031",
+  32: "00000000-0000-4000-8000-0000000b0032",
+};
 
 /**
  * The problems of an account map (empty = fine): a number owned by two
@@ -253,6 +263,22 @@ export async function signIn(page: Page, l: Locale, n: number, pass: string = pa
   await page.locator('input[name="password"]').fill(pass);
   await page.locator('input[name="password"]').press("Enter");
   await until(`the sign-in of ${accountEmail(n)} to leave /login`, page.waitForURL((u) => !/\/login(\/|$)/.test(u.pathname), { timeout: 30_000 }));
+}
+
+/** The vox site's origin on the run's server (vox.localhost: the standalone runner's SITE_HOSTS, as 93-public-landing). */
+export function VOX(): string {
+  const u = new URL(BASE());
+  u.hostname = "vox.localhost";
+  return u.origin;
+}
+
+/** Signs a site "vox" account in through the REAL vox sign-in page (/<l>/connexion), as a user would. */
+export async function voxSignIn(page: Page, l: Locale, n: number, pass: string = password()): Promise<void> {
+  await page.goto(`${VOX()}/${l}/connexion`);
+  await page.locator('input[name="email"]').fill(accountEmail(n));
+  await page.locator('input[name="password"]').fill(pass);
+  await page.locator('input[name="password"]').press("Enter");
+  await until(`the vox sign-in of ${accountEmail(n)} to leave /connexion`, page.waitForURL((u) => !/\/connexion(\/|$)/.test(u.pathname), { timeout: 30_000 }));
 }
 
 /** The settings page on its Business tile, loaded. */

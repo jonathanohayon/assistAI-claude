@@ -13,13 +13,31 @@
 // pace « fast » → 1. Mock samples (1 s of silence) are planted for the run
 // and removed after. Presence: the rate forced to 1 in-page on the OpenAI
 // account → RED. Whether it SOUNDS right is a listen by ear, not this check.
+//
+// Then the VOX « Voix et style » « Écouter » (the same planted samples; no
+// suite signed into vox before): one load per account
+// (ACCOUNTS["vox-listen-rate"], seed.sql, each with one agent): the OpenAI
+// agent's speed scale moved to « rapide » ON SCREEN (unsaved) → the played
+// warm sample's playbackRate = the server rule's value (≠ 1, printed) and
+// preservesPitch true; the Grok agent (saved at « rapide », no scale on
+// screen) → 1. Presence: the rate forced to 1 in-page on the OpenAI agent →
+// RED.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import type { Page } from "playwright-core";
+import { applyTenantVoiceEdit, toVoiceV1, voiceV1ToV2 } from "tamara-voice";
 
 import { receptionistListenRate } from "../../../lib/voice/choice-load";
 import { engineVoices } from "../../../lib/voice/catalogue";
 import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/public";
 import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
 import { currentInboundVoice } from "../../../lib/voice/store";
+import { LISTEN_STYLE } from "../../../lib/voice/connector-voice-samples";
+import { DEFAULT_VOICE, parseVoice } from "../../../lib/voice/contract";
+import { servedCallSpeedOpenai } from "../../../lib/voice/engine";
+import { previewPlaybackRate } from "../../../lib/voice/preview-rate";
+import { sampleRendering } from "../../../lib/voice/samples-store";
 
 import {
   ACCOUNTS,
@@ -48,6 +66,9 @@ import {
   signIn,
   stubScan,
   until,
+  VOX,
+  VOX_LISTEN_AGENT,
+  voxSignIn,
   waitUntil,
   type L,
 } from "./helpers";
@@ -212,7 +233,107 @@ async function listenRateCheck(): Promise<void> {
     const g = rateProblem(grok.first, 1);
     assert.equal(g, null, `Grok account (pace fast): ${g}`);
     ok(`« ${L.VB.listen} », Grok account, pace fast: playbackRate ${grok.first.rate} (expected 1), preservesPitch ${grok.first.pitch}`);
+
+    await voxListenRateCheck();
   } finally {
     removeSamples(planted);
   }
+}
+
+// ── VOX « Voix et style »: « Écouter » at the vox call's tempo ────────────
+
+/** The two seeded vox agents' stored voices (seed.sql), read back from the seed file. */
+function seededVoxVoices(): unknown[] {
+  const seed = readFileSync(path.join(__dirname, "fixtures", "seed.sql"), "utf8");
+  const out = [...seed.matchAll(/'0{8}-0{4}-4000-8000-0000000b003\d', 'browser-\d+@example\.com',\s*'(\{[^']*\})'/g)].map((m) => JSON.parse(m[1]) as unknown);
+  assert.equal(out.length, 2, "seed.sql: the two vox agents' voices");
+  return out;
+}
+
+/**
+ * The server's rate for the OpenAI vox agent moved to « rapide » (stop 4) on
+ * screen: lib/voice/connector-voice-view.ts connectorListenRate's pieces, on
+ * the seeded voice: the save's own edit (applyTenantVoiceEdit), the call's
+ * OpenAI speed (servedCallSpeedOpenai with the stored v2, as the inbound
+ * route), ÷ the warm sample's rendered speed, through previewPlaybackRate.
+ */
+function expectedVoxRate(seeded: unknown): number {
+  const edited = applyTenantVoiceEdit(seeded, { language: { preferred: "fr" }, style: { speed: 4 } }, { visibleControls: ["speed"] });
+  assert.ok(edited.ok, "the seeded vox voice takes « rapide »");
+  const v1 = parseVoice(toVoiceV1(edited.value));
+  assert.ok(v1.ok, "the edited voice reads as v1");
+  const callSpeed = servedCallSpeedOpenai({ ...v1.value, engine: "openai" }, edited.value);
+  const sampleSpeed = sampleRendering({ voiceId: v1.value.voiceId, style: LISTEN_STYLE, language: "fr" }).speed ?? 1;
+  return previewPlaybackRate({ engine: "openai", callSpeed, sampleSpeed });
+}
+
+/**
+ * Signs a vox account in, ONE load of its agent page, optionally moves the
+ * speed scale to « rapide » (unsaved), a real click on the first « Écouter »
+ * of « Voix et style »: what played. `presence`: stop, force the rate to 1
+ * in-page, play again.
+ */
+async function voxListenOnce(n: number, opts: { rapide: boolean; presence?: boolean }): Promise<{ first: Played; forced?: Played; scale: boolean }> {
+  const { context, page } = await newSession("fr", 1280);
+  await context.addInitScript(PLAY_HOOK);
+  await voxSignIn(page, "fr", n);
+  await page.goto(`${VOX()}/fr/compte/agents/${VOX_LISTEN_AGENT[n]}`);
+  const block = page.locator("[data-voice-style]");
+  const listen = block.locator("button[data-listen]").first();
+  await until(`« Écouter » in « Voix et style » (vox account ${n}; a planted sample)`, listen.waitFor());
+  const speed = block.locator('[data-scale$="-speed"]');
+  const scale = (await speed.count()) > 0;
+  if (opts.rapide) {
+    assert.ok(scale, `vox account ${n}: the speed scale shows (an OpenAI-served agent)`);
+    await speed.locator('label[data-stop="4"]').click();
+    await waitUntil("« rapide » checked on screen", async () => speed.locator('input[value="4"]').isChecked());
+    await until("« Modifications non enregistrées » (the choice is unsaved)", block.locator("[data-unsaved]").waitFor());
+  }
+  await listen.click();
+  const first = (await waitUntil(`a played element after « Écouter » (vox account ${n})`, async () => {
+    const p = await played(page);
+    return p.count >= 1 ? p : null;
+  })) as Played;
+  let forced: Played | undefined;
+  if (opts.presence) {
+    if ((await listen.getAttribute("aria-pressed")) === "true") {
+      await listen.click();
+      await waitUntil("« Écouter » back to not playing", async () => (await listen.getAttribute("aria-pressed")) === "false");
+    }
+    await page.evaluate(() => void ((window as unknown as { __forceRate1?: boolean }).__forceRate1 = true));
+    await listen.click();
+    forced = (await waitUntil("the forced replay", async () => {
+      const p = await played(page);
+      return p.count >= first.count + 1 ? p : null;
+    })) as Played;
+  }
+  await context.close();
+  return { first, forced, scale };
+}
+
+async function voxListenRateCheck(): Promise<void> {
+  const [openaiAccount, grokAccount] = ACCOUNTS["vox-listen-rate"];
+  const [openaiVoice, grokVoice] = seededVoxVoices();
+  // The seeds are tamara-voice's own default voice (+ « rapide » saved on the Grok one), never hand-made.
+  const base = voiceV1ToV2(DEFAULT_VOICE as Parameters<typeof voiceV1ToV2>[0]);
+  assert.deepEqual(openaiVoice, base, "seed.sql: the OpenAI vox agent's voice = the default v2 voice");
+  const rapide = applyTenantVoiceEdit(base, { style: { speed: 4 } }, { visibleControls: ["speed"] });
+  assert.ok(rapide.ok);
+  assert.deepEqual(grokVoice, rapide.value, "seed.sql: the Grok vox agent's voice = the default saved at « rapide »");
+  const expected = expectedVoxRate(openaiVoice);
+  assert.notEqual(expected, 1, "« rapide » on an OpenAI-served vox agent must give a rate ≠ 1 (else the check proves nothing)");
+
+  const openai = await voxListenOnce(openaiAccount, { rapide: true, presence: true });
+  const problem = rateProblem(openai.first, expected);
+  assert.equal(problem, null, `vox, OpenAI agent at « rapide » (unsaved): ${problem}`);
+  ok(`vox « Écouter », OpenAI agent at « rapide » (unsaved): playbackRate ${openai.first.rate} (helper ${expected}), preservesPitch ${openai.first.pitch}`);
+  const forced = rateProblem(openai.forced!, expected);
+  assert.notEqual(forced, null, "presence: the vox rate forced to 1 in-page must be RED");
+  ok(`presence: the vox rate forced to 1 in-page → RED (${forced})`);
+
+  const grok = await voxListenOnce(grokAccount, { rapide: false });
+  assert.equal(grok.scale, false, "vox, Grok agent: no speed scale on screen");
+  const g = rateProblem(grok.first, 1);
+  assert.equal(g, null, `vox, Grok agent saved at « rapide »: ${g}`);
+  ok(`vox « Écouter », Grok agent saved at « rapide »: playbackRate ${grok.first.rate} (expected 1), preservesPitch ${grok.first.pitch}`);
 }
