@@ -61,6 +61,7 @@ import {
 import { fmtSign, installSrgb, keyboardFocus, measureFocused, type Sign } from "./focus-measure";
 import { pageReady } from "./focus-probes";
 import { leaves, saveDiff, saveProblem, type Write } from "./switch-save-diff";
+import { newWalk, walkStep } from "./tab-walk-step";
 import type { ElementHandle, Page, Request } from "playwright-core";
 
 const LOCALES: Locale[] = ["fr", "he"];
@@ -81,7 +82,8 @@ const openMoreSettings = async (page: Page, L: L) => {
 const FORM: Save = { kind: "form" };
 const WHERE: Where[] = [
   { name: "voice tile (ToggleRow)", path: "dashboard/my-agent?tile=voice", min: 2, save: FORM, open: openMoreSettings },
-  { name: "persona tile (ToggleRow)", path: "dashboard/my-agent?tile=persona", min: 1, save: FORM },
+  // The AI-disclosure ToggleRow lives in the persona tile's « Plus de réglages » (PersonaBrick.tsx:182-186, DisclosureFields).
+  { name: "persona tile (ToggleRow)", path: "dashboard/my-agent?tile=persona", min: 1, save: FORM, open: openMoreSettings },
   // Per plan: 0 is reported, not failed.
   { name: "tools tile (CapabilityRow)", path: "dashboard/my-agent?tile=tools", min: 0, save: FORM },
   // WhatsApp, the J-1 reminder, the owner digest (+ the owner e-mail card when its settings load).
@@ -126,25 +128,27 @@ const checkedOf = (el: ElementHandle<Element>) => el.evaluate((e) => e.getAttrib
  */
 async function* tabToSwitches(page: Page, opts: { fromHere?: boolean; scope?: string; max?: number } = {}): AsyncGenerator<ElementHandle<Element>> {
   await page.evaluate((fromHere) => {
-    document.querySelectorAll("[data-sw-seen]").forEach((e) => e.removeAttribute("data-sw-seen"));
     if (!fromHere) {
       (document.activeElement as HTMLElement | null)?.blur();
       window.scrollTo(0, 0);
     }
   }, !!opts.fromHere);
-  for (let i = 0; i < (opts.max ?? 260); i++) {
+  // The stop rule (tab-walk-step.ts): a time input's sub-fields keep the same
+  // activeElement over several presses ("repeat"), never read as a wrap.
+  const state = newWalk();
+  for (let i = 0; i < (opts.max ?? 300); i++) {
     await page.keyboard.press("Tab");
-    const h = await page.evaluateHandle((scope) => {
+    const info = await page.evaluate((scope) => {
       const a = document.activeElement;
-      if (!a || a === document.body || a === document.documentElement) return "stop";
-      if (a.hasAttribute("data-sw-seen")) return "stop";
-      a.setAttribute("data-sw-seen", "");
-      if (a.getAttribute("role") !== "switch") return null;
-      if (scope && !a.closest(scope)) return null;
-      return a;
+      if (!a || a === document.body || a === document.documentElement) return null;
+      const g = globalThis as unknown as { __swIds?: number };
+      if (!a.hasAttribute("data-sw-id")) a.setAttribute("data-sw-id", String((g.__swIds = (g.__swIds ?? 0) + 1)));
+      return { id: a.getAttribute("data-sw-id") as string, isSwitch: a.getAttribute("role") === "switch" && (!scope || !!a.closest(scope)) };
     }, opts.scope ?? "");
-    if ((await h.jsonValue().catch(() => null)) === "stop") return;
-    const el = h.asElement();
+    const step = walkStep(state, info?.id ?? null);
+    if (step === "stop") return;
+    if (step === "repeat" || !info?.isSwitch) continue;
+    const el = (await page.evaluateHandle(() => document.activeElement)).asElement();
     if (el) yield el;
   }
 }
@@ -321,7 +325,11 @@ void runSuite(async () => {
             }
             if (where.save.kind === "form") {
               if (go.length) failures.push(`${at}: a form switch made a request on ${key} (main makes none): ${go.map((r) => `${r.method()} ${r.url()}`).join(", ")}`);
-              else if (!(await saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).isVisible())) failures.push(`${at}: ${key} left the form clean (no « ${L.DC.unsavedChanges} »)`);
+              // The WhatsApp switch alone: turning it on sets notifs-panel's LOCAL
+              // `whatsappOn` only (notifs-panel.tsx:71-86, the same on main); the form
+              // changes when a number is typed or it is turned off. No dock check for it
+              // (aria-checked and "no request" are still checked above).
+              else if (!/WhatsApp/.test(name) && !(await saveDock(page).getByText(L.DC.unsavedChanges, { exact: true }).isVisible())) failures.push(`${at}: ${key} left the form clean (no « ${L.DC.unsavedChanges} »)`);
             } else {
               const mine = go.filter((r) => r.method() === (where.save as { method: string }).method && (where.save as { url: RegExp }).url.test(r.url()));
               const want = flip[1] === "true";
