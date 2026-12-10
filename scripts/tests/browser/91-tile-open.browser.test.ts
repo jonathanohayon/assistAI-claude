@@ -42,6 +42,16 @@
 //    landing write by the 400 ms ceiling (scripts/tests/browser/settle-verdict.ts);
 //    the heading in the band after the fade. Presence: the old animation
 //    (several steps past 300 ms) re-planted → RED.
+// 4. THE GRID HOLDS STILL (10/12 finding: its top moved 29 → 49 px after
+//    mount): fr + he × 390 + 1280, a plain load and a ?tile=persona link,
+//    the tile grid's DOCUMENT top (getBoundingClientRect().top + scrollY, so
+//    the reveal's scroll does not count) sampled every frame from the first
+//    frame it exists (first paint) to 4 s after navigation, then once settled:
+//    every read within 1 px of the first. Cause: the grid's hint switched
+//    from idle to active after mount on a ?tile= link and wrapped to one more
+//    line; the hint now reads the link from the first (server) render.
+//    Presence (fr 390, fail-fast): a 20 px margin planted on the grid after
+//    mount (a late insert of the same height) → RED.
 import {
   ACCOUNTS,
   BASE,
@@ -71,6 +81,8 @@ const TILES = ["voice", "persona", "business", "tools", "channels", "notifs"] as
 /** Opens per tile (each from a different open tile) and cold loads per tile, on every combo. */
 const OPENS = 2;
 const BAND = 24;
+/** How long (ms from the document's start) the grid sampler reads every frame. */
+const GRID_WINDOW_MS = 4000;
 const SMOOTH_MS = 300;
 
 type Frame = { t: number; top: number; y: number };
@@ -177,6 +189,23 @@ const INSTRUMENT = `(() => {
       for (const e of list.getEntries()) shifts.push({ t: Math.round(e.startTime), value: Math.round(e.value * 10000) / 10000, y: Math.round(scrollY), sources: (e.sources || []).slice(0, 3).map((s) => name(s.node) + " " + Math.round(s.previousRect.top) + "→" + Math.round(s.currentRect.top) + " h" + Math.round(s.previousRect.height) + "→" + Math.round(s.currentRect.height)) });
     }).observe({ type: "layout-shift", buffered: true });
   } catch {}
+})();`;
+
+/**
+ * Installed in every document: the tile grid's DOCUMENT top on every
+ * animation frame, from the first frame the grid exists (its first paint)
+ * until GRID_WINDOW_MS after the document started. The grid = the tiles' parent
+ * (each tile, data-tile, is a direct child of the grid div).
+ */
+const GRID_SAMPLER = `(() => {
+  const s = (globalThis.__gridTops = []);
+  const t0 = performance.now();
+  const step = () => {
+    const g = document.querySelector("[data-tile]")?.parentElement;
+    if (g) s.push({ t: Math.round(performance.now() - t0), top: Math.round((g.getBoundingClientRect().top + scrollY) * 10) / 10 });
+    if (performance.now() - t0 < ${GRID_WINDOW_MS}) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 })();`;
 
 type Write = { t: number; kind: string; y?: number; top?: number };
@@ -304,6 +333,7 @@ async function session(l: Locale, w: Width, account: number, motion: "reduce" | 
   const s = await newSession(l, w);
   await s.context.addInitScript(INSTRUMENT);
   await s.context.addInitScript(RECORDER);
+  await s.context.addInitScript(GRID_SAMPLER);
   if (motion !== "reduce") await s.page.emulateMedia({ reducedMotion: motion });
   await signIn(s.page, l, account);
   return s;
@@ -616,6 +646,46 @@ void runSuite(async () => {
     timing(`tile-open · 3. ${what}`);
   }
 
+  // ── 4. The grid holds still: its top at first paint = its top settled ──
+  {
+    // PRESENCE (fr 390, fail-fast): a late insert of 20 px above the grid
+    // (planted as a margin on the grid 500 ms after it first exists, i.e.
+    // after hydration; React never touches a style it does not own) → RED.
+    const { context, page } = await session("fr", 390, ACCOUNTS["tile-open"][0]);
+    await named(page, "fr 390 · PRESENCE: a late 20 px insert above the grid", async () => {
+      await page.addInitScript(() => {
+        const wait = () => {
+          const g = document.querySelector<HTMLElement>("[data-tile]")?.parentElement;
+          if (!g) {
+            requestAnimationFrame(wait);
+            return;
+          }
+          setTimeout(() => (g.style.marginTop = "20px"), 500);
+        };
+        requestAnimationFrame(wait);
+      });
+      const v = await gridHold(page, "fr", "?tile=persona");
+      assert.ok(v.problem, `PRESENCE: a late 20 px insert must make the grid check RED; it passed: ${v.line}`);
+      ok(`presence: fr 390: a late 20 px insert above the grid is seen RED (${v.problem}; ${v.line})`);
+    });
+    await context.close();
+    timing("tile-open · 4. presence (fr 390)");
+  }
+  for (const [i, l] of LOCALES.entries()) {
+    for (const w of WIDTHS) {
+      const { context, page } = await session(l, w, ACCOUNTS["tile-open"][i]);
+      for (const query of ["", "?tile=persona"]) {
+        await step(page, `${l} ${w} · the grid holds still (${query || "plain load"})`, async () => {
+          const v = await gridHold(page, l, query);
+          assert.equal(v.problem, null, `${v.problem} ${v.line}`);
+          ok(`${l} ${w} ${query || "plain load"}: the tile grid holds still: ${v.line}`);
+        });
+      }
+      await context.close();
+      timing(`tile-open · 4. ${l} ${w} · the grid holds still`);
+    }
+  }
+
   // The ONE final verdict: every recorded failure, listed.
   failures.throwIfAny();
 });
@@ -661,6 +731,36 @@ async function oneWriteVerdict(page: Page, id: string): Promise<{ problem: strin
   if (writes.length !== 1) return { problem: `${writes.length} page scroll writes (want exactly 1, the reveal)`, detail };
   if (listeners !== 0) return { problem: `${listeners} reveal listener(s) still attached`, detail };
   return { problem: null, detail };
+}
+
+/**
+ * A fresh load of my-agent (+ `query`): the tile grid's document top read by
+ * GRID_SAMPLER on every frame from its first paint to GRID_WINDOW_MS, then
+ * once more after the page settled. null = every read within 1 px of the
+ * first-paint read; the line prints first paint → settled and the largest Δ.
+ */
+async function gridHold(page: Page, l: Locale, query: string): Promise<{ problem: string | null; line: string }> {
+  const what = `grid hold ${query || "plain load"}`;
+  await myAgentReady(page, l, what, query);
+  if (query) await until(`${what}: the panel's heading`, page.locator("[data-tile-panel] [data-tile-heading]").waitFor());
+  await until(`${what}: the sampler's ${GRID_WINDOW_MS} ms window`, page.waitForFunction((ms) => performance.now() > ms + 100, GRID_WINDOW_MS, { timeout: GRID_WINDOW_MS + 10_000 }));
+  await networkQuiet(page, `${what}: settled`, 300);
+  const r = await page.evaluate(() => {
+    const g = document.querySelector("[data-tile]")?.parentElement;
+    return {
+      samples: ((globalThis as unknown as { __gridTops?: { t: number; top: number }[] }).__gridTops ?? []).slice(),
+      settled: g ? Math.round((g.getBoundingClientRect().top + scrollY) * 10) / 10 : Number.NaN,
+    };
+  });
+  const first = r.samples[0];
+  if (!first) return { problem: "the grid was never sampled (no [data-tile] in the window)", line: "no samples" };
+  const reads = [...r.samples, { t: Number.NaN, top: r.settled }];
+  const worst = reads.reduce((a, b) => (Math.abs(b.top - first.top) > Math.abs(a.top - first.top) ? b : a), first);
+  const delta = Math.round(Math.abs(worst.top - first.top) * 10) / 10;
+  const line = `first paint ${first.top} px (at ${first.t} ms) → settled ${r.settled} px; largest Δ ${delta} px${Number.isFinite(worst.t) ? ` at ${worst.t} ms` : " (the settled read)"} over ${r.samples.length} frames + the settled read`;
+  if (!Number.isFinite(r.settled)) return { problem: "no grid at the settled read", line };
+  if (delta > 1) return { problem: `the grid's top moved ${delta} px after its first paint`, line };
+  return { problem: null, line };
 }
 
 async function setTrace(page: Page, ms: number): Promise<void> {
