@@ -228,7 +228,8 @@ console.log("  ✓ the real config: every page FR + EN renders its full text, da
     // registered: the number + address replace it.
     assert.ok(!r.includes(PUBLISHER[l]), `${l}: registered → the registered-company sentence instead`);
     assert.doesNotMatch(r, INCORPORATING, `${l}: registered → no incorporation sentence, no director line`);
-    for (const v of ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris"]) assert.ok(r.includes(v), `${l}: registered shows "${v}"`);
+    for (const v of ["Société Exemple SAS", "société par actions simplifiée (exemple)", "1 rue de l'Exemple, 75000 Paris"]) assert.ok(r.includes(v), `${l}: registered shows "${v}"`);
+    assert.ok(!r.includes("RCS Exemple"), `${l}: registered never shows the registration number (VP 10/12)`);
     // registered with a number / address / form unset → the legal notice falls back; the others keep their text.
     for (const f2 of ["registrationNumber", "address", "legalForm"] as const) {
       const c = voxLegalContent(without(MOCK, f2));
@@ -244,8 +245,8 @@ console.log("  ✓ in_formation: the approved publisher sentence, no number/addr
 // A complete (mock) config → each page shows its text, the mock values, no bracket, no placeholder.
 const MOCK_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
   legal: {
-    fr: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris"],
-    en: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris"],
+    fr: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "1 rue de l'Exemple, 75000 Paris"],
+    en: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "1 rue de l'Exemple, 75000 Paris"],
   },
   privacy: { fr: ["Société Exemple SAS", "10 décembre 2026"], en: ["Société Exemple SAS", "10 December 2026"] },
   terms: { fr: ["10 décembre 2026", "soumises au droit exemplien"], en: ["10 December 2026", "governed by Examplish law"] },
@@ -271,6 +272,28 @@ for (const p of VOX_LEGAL_PAGES) {
   }
 }
 console.log("  ✓ publisher config: complete mock → full text, mock values, no bracket");
+
+// VP 10/12: the registration number is never rendered (a sole proprietor's number is a
+// personal identifier). Behavioural: status "registered" with a PLANTED number → absent
+// from every page, every locale, through the page's own component; mutant: a template
+// that reads the field again → the number shows (the sensor sees it).
+{
+  const PLANTED = "516000000";
+  const planted: VoxLegalConfig = { ...MOCK, registrationNumber: PLANTED };
+  const content = voxLegalContent(planted);
+  for (const p of VOX_LEGAL_PAGES)
+    for (const l of VOX_LOCALES) {
+      const html = render(l, p, content);
+      assert.match(html, /data-legal-state="text"/, `${p} ${l}: the registered text renders`);
+      assert.ok(!html.includes(PLANTED), `${p} ${l}: the planted registration number is absent`);
+    }
+  const readsIt: VoxLegalTemplates = {
+    ...VOX_LEGAL_TEXTS,
+    legal: { ...VOX_LEGAL_TEXTS.legal, fr: (f, pr) => ({ sections: [...VOX_LEGAL_TEXTS.legal.fr(f, pr).sections, { paragraphs: [`Numéro ${f.registrationNumber}.`] }] }) },
+  };
+  assert.ok(render("fr", "legal", voxLegalContent(planted, readsIt)).includes(PLANTED), "mutant caught: the field re-added to the render shows the number");
+}
+console.log("  ✓ registered + a planted registration number → absent from every page and locale (mutant: re-added → seen)");
 
 // One field unset (null, blank, or itself a bracket) → every page needing it falls back; the others keep their text.
 for (const base of [MOCK, MOCK_FORMING]) {

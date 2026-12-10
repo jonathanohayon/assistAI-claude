@@ -26,7 +26,7 @@ export type VoxLegalConfig = {
   publisherStatus: VoxPublisherStatus | null;
   /** The legal form, as registered (not translated). Required once "registered". */
   legalForm: string | null;
-  /** The registration number, as registered. Required once "registered". */
+  /** The registration number, as registered. Required once "registered", NEVER rendered (VP 10/12, content/vox-legal.ts). */
   registrationNumber: string | null;
   /** The registered office, full address and country. Required once "registered". */
   address: string | null;

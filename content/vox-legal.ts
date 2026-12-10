@@ -153,8 +153,13 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Éditeur du site",
         paragraphs: [
+          // VP 10/12: no registration number in the render. The rule is about TODAY:
+          // a sole proprietor's number is a personal identifier. The day a company
+          // is incorporated, its company number is ordinary public information a
+          // legal notice normally shows: adding it back is a deliberate small PR
+          // with Jonathan's word, not a config switch.
           f.publisherStatus === "registered"
-            ? `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, ${f.legalForm}, immatriculée sous le numéro ${f.registrationNumber}, dont le siège est situé ${f.address}.`
+            ? `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, ${f.legalForm}, dont le siège est situé ${f.address}.`
             : PUBLISHER.fr,
         ],
       },
@@ -180,8 +185,13 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Publisher",
         paragraphs: [
+          // VP 10/12: no registration number in the render. The rule is about TODAY:
+          // a sole proprietor's number is a personal identifier. The day a company
+          // is incorporated, its company number is ordinary public information a
+          // legal notice normally shows: adding it back is a deliberate small PR
+          // with Jonathan's word, not a config switch.
           f.publisherStatus === "registered"
-            ? `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, ${f.legalForm}, registered under number ${f.registrationNumber}, whose registered office is located at ${f.address}.`
+            ? `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, ${f.legalForm}, whose registered office is located at ${f.address}.`
             : PUBLISHER.en,
         ],
       },
