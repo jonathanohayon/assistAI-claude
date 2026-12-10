@@ -462,13 +462,13 @@ void runSuite(async () => {
     assert.ok(inPlaceProblem(twitch, "voice"), `presence (c): a planted 30 px twitch on an in-place open must be RED: ${JSON.stringify(twitch)}`);
     ok(`presence (c): a planted twitch on an in-place open is seen RED (${inPlaceProblem(twitch, "voice")})`);
 
-    // (d) Section 4's grid sensor: a late 20 px insert above the grid (a
+    // (d) Section 4's grid sensor: a late +4 px move of the grid (a
     // margin planted on the grid 500 ms after it first exists, i.e. after
     // hydration; React never touches a style it does not own), on a NEW page
     // of this signed-in context (the plant stays on that page only) → RED.
     const t = Date.now();
     const planted = await context.newPage();
-    await named(planted, "fr 390 · presence (d): a late 20 px insert above the grid", async () => {
+    await named(planted, "fr 390 · presence (d): a late move of the grid (+4 px net)", async () => {
       await planted.addInitScript(() => {
         const wait = () => {
           const g = document.querySelector<HTMLElement>("[data-tile]")?.parentElement;
@@ -476,13 +476,15 @@ void runSuite(async () => {
             requestAnimationFrame(wait);
             return;
           }
+          // marginTop 20px collapses with the 16 px `mb-4` of the heading block above,
+          // so the grid moves +4 px net: the sensor must catch even that (Δ > 1 px).
           setTimeout(() => (g.style.marginTop = "20px"), 500);
         };
         requestAnimationFrame(wait);
       });
       const v = await gridHold(planted, "fr", "?tile=persona");
-      assert.ok(v.problem, `PRESENCE: a late 20 px insert must make the grid check RED; it passed: ${v.line}`);
-      ok(`presence (d): a late 20 px insert above the grid is seen RED (${v.problem}; ${v.line})`);
+      assert.ok(v.problem, `PRESENCE: a late +4 px move of the grid must make the grid check RED; it passed: ${v.line}`);
+      ok(`presence (d): a late +4 px move of the grid (margin 20 px collapsing with the 16 px above) is seen RED (${v.problem}; ${v.line})`);
     });
     gridMs += Date.now() - t;
     await context.close();
