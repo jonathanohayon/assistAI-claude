@@ -197,7 +197,7 @@ async function main() {
   assert.notEqual(openerNeutralHash(TEXT, 0.92), openerCacheHash(TEXT, { tone: "", speed: 0.92 }), "never a styled key");
   console.log("ok: 2. speed 1 (warm / default pace / base 1.0, off or on): no speed field, today's key");
 
-  // ── 3. The VP's three tests ─────────────────────────────────────────────
+  // ── 3. The fallback rule: three cases ─────────────────────────────────────────────
   {
     const fast = row(1, "fast", null); // switch off, pace fast → the call speaks 1.15
     const oldKey = keyOf({ userId: UID, textHash: openerHash(TEXT), voice: "marin", language: "fr" });
