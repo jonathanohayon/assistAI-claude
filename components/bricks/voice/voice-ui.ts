@@ -2,6 +2,7 @@
 // (voice-client.ts). Pure and client-safe: no supplier names (the admin
 // engine mapping lives in voice-admin.ts, loaded for admins only).
 
+import { playableRate } from "@/components/vox/preview-playback";
 import { PACE_SPEED } from "@/lib/voice/public";
 
 import { CLIENT_DEFAULT_VOICE, RECOMMENDED_VOICE_IDS, VOICE_GENDER, VOICE_PACES, type ClientVoice, type VoiceGender } from "./voice-client";
@@ -66,8 +67,7 @@ export interface ServedVoiceChoice {
 export function listenPlaybackRate(choice: ServedVoiceChoice | null | undefined, v: Pick<ClientVoice, "pace" | "advanced">): number {
   const r = choice?.listenRate;
   if (!r) return 1;
-  const rate = v.advanced.speed !== null ? r.stored : r.pace[v.pace];
-  return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : 1;
+  return playableRate(v.advanced.speed !== null ? r.stored : r.pace[v.pace]);
 }
 
 /** Our ids 101–199 are the voices with a descriptor in our copy; others show number + gender only. */

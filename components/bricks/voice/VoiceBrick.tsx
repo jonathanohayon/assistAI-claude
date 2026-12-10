@@ -28,6 +28,7 @@ import { useVoiceSample } from "./use-voice-samples";
 import { markSampleMissing } from "./voice-samples-store";
 import { AdminBadge } from "@/app/[locale]/dashboard/config/shared-ui";
 import { useVoiceLabel } from "@/lib/use-voice-label";
+import { applyPreviewRate } from "@/components/vox/preview-playback";
 import {
   STYLE_SELECTOR_TENANT_VISIBLE,
   VOICE_GENDER,
@@ -474,7 +475,7 @@ function TestActions({
   }, [sample]);
   // The pace moved while it plays: the playing sample follows.
   useEffect(() => {
-    if (audio.current) applyRate(audio.current, rate);
+    if (audio.current) applyPreviewRate(audio.current, rate);
   }, [rate]);
 
   if (!sample && !liveTestLink) return null;
@@ -487,7 +488,7 @@ function TestActions({
       return;
     }
     const a = new Audio(sample);
-    applyRate(a, rate);
+    applyPreviewRate(a, rate);
     a.onended = () => setPlayingSample(null);
     a.onerror = () => {
       setPlayingSample(null);
@@ -538,15 +539,6 @@ function TestActions({
   );
 }
 
-
-/** The tempo change keeps the voice's pitch (explicit: never a chipmunk / slowed-down voice). */
-function applyRate(a: HTMLAudioElement, rate: number): void {
-  a.preservesPitch = true;
-  (a as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
-  // The default too: a media load resets playbackRate to defaultPlaybackRate.
-  a.defaultPlaybackRate = rate;
-  a.playbackRate = rate;
-}
 
 /** The pace thumb (the native track is transparent; ours is drawn behind it). */
 const PACE_THUMB = [

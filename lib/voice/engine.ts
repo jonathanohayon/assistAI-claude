@@ -207,14 +207,19 @@ export function servedV1Speed(v: Voice, provider: RealtimeProvider, applyStyle =
 
 /**
  * The speed an OpenAI call served `v` really speaks: the payload this file
- * builds for it (v1EngineSettings: `speed` and the folded voiceProfile.pace),
- * read by tamara-voice's OWN mapOpenAI, the function the worker runs
- * (base x style factor x PACE_FACTOR, rounded to 2 decimals, clamped to
- * [0.5, 1.5]). Never a second copy of the formula, so it cannot drift from
- * the call. Read by the pre-rendered opener (lib/voice/reception-stored-voice.ts).
+ * builds for it (toEngineSettings, the call path's own function: `speed` and
+ * the folded voiceProfile.pace), read by tamara-voice's OWN mapOpenAI, the
+ * function the worker runs (base x style factor x PACE_FACTOR, rounded to 2
+ * decimals, clamped to [0.5, 1.5]). Never a second copy of the formula, so it
+ * cannot drift from the call. `stored` = a connector's stored v2 voice, as the
+ * inbound route passes it (lib/agent/session-config/inbound.ts
+ * toEngineSettings `stored`: its v2 speed scale applies); absent = today's v1
+ * computation exactly. Read by the pre-rendered opener
+ * (lib/voice/reception-stored-voice.ts) and the vox « Écouter » rate
+ * (lib/voice/connector-voice-view.ts).
  */
-export function servedCallSpeedOpenai(v: Voice): number {
-  const e = v1EngineSettings({ ...v, engine: "openai" }, { defaultModel: v.advanced.model ?? "" });
+export function servedCallSpeedOpenai(v: Voice, stored: VoiceV2 | null = null): number {
+  const e = toEngineSettings({ ...v, engine: "openai" }, { defaultModel: v.advanced.model ?? "", ...(stored ? { stored } : {}) });
   // The worker's view of the payload (JSON, then its own profile reader).
   const profile = resolveVoiceProfile(JSON.parse(JSON.stringify(e.voiceProfile)));
   return mapOpenAI(profile, { model: e.model, speed: e.speed, primaryLanguage: null, webhookMode: false }).speed;

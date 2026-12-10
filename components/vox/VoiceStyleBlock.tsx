@@ -28,6 +28,7 @@ import { useTranslations } from "next-intl";
 
 import type { BrowserVoiceView } from "@/lib/voice/connector-voice-view";
 import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
+import { applyPreviewRate } from "./preview-playback";
 
 import { Button } from "./Button";
 import { Select } from "./Field";
@@ -41,7 +42,7 @@ import { createListenSession, type ListenSession } from "./sample-player";
 import { StyleScale } from "./StyleScale";
 import { VoicePicker } from "./VoicePicker";
 import { runVoiceSave, sentenceKey, voiceStyleIO, type VoiceRouteTarget, type VoiceSaveOutcome, type VoiceStyleIO, type VoiceStyleSentence } from "./voice-style-client";
-import { changeLanguage, draftDirty, draftFromView, editDraftScale, editedProfile, effectiveLanguage, languageEntry, pickVoice, saveBody, shownScales, type StyleStop, type VoiceEditProfile, type VoiceSaveBody, type VoiceStyleDraft } from "./voice-style-draft";
+import { changeLanguage, draftDirty, draftFromView, editDraftScale, editedProfile, effectiveLanguage, languageEntry, pickVoice, saveBody, shownScales, voxListenRate, type StyleStop, type VoiceEditProfile, type VoiceSaveBody, type VoiceStyleDraft } from "./voice-style-draft";
 import { voxCurrentOutsideList, voxPickableVoices, type VoxVoiceChoice } from "./voices";
 
 export type VoiceStyleBlockProps = {
@@ -181,11 +182,30 @@ export function VoiceStyleBlock({ connectorId, target, view: initialView, voiceC
   // save, when the page is left (pagehide) or the block goes away.
   const [playing, setPlaying] = useState<string | null>(null);
   const session = useRef<ListenSession | null>(null);
+  // The sample plays at the call's tempo (server-computed numbers: voxListenRate on the view
+  // and the draft on screen; 1 when the calls are not OpenAI-served), the pitch kept.
+  const rate = voxListenRate(shownView(state), state.draft);
+  const rateNow = useRef(rate);
+  const lastAudio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
-    const s = createListenSession(window, (u) => new Audio(u), setPlaying);
+    const s = createListenSession(
+      window,
+      (u) => {
+        const a = new Audio(u);
+        applyPreviewRate(a, rateNow.current);
+        lastAudio.current = a;
+        return a;
+      },
+      setPlaying,
+    );
     session.current = s;
     return () => s.dispose();
   }, []);
+  // The speed scale moved while it plays: the playing sample follows.
+  useEffect(() => {
+    rateNow.current = rate;
+    if (lastAudio.current) applyPreviewRate(lastAudio.current, rate);
+  }, [rate]);
   const listen = (key: string, url: string) => session.current?.toggle(key, url);
   useEffect(() => session.current?.stop(), [state.draft.language]);
 

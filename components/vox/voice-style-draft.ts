@@ -27,6 +27,7 @@
 import { DEFAULT_VOICE_STYLE, editScale, readStyleVoice, scaleStateOf, STYLE_MIDDLE_STOP, STYLE_PRESET_STOPS, type StyleVoice, type VoiceStyle, type VoiceStyleStops } from "tamara-voice/ui-core/scale";
 
 import type { BrowserVoiceProfile, BrowserVoiceView, VoiceViewControl } from "@/lib/voice/connector-voice-view";
+import { playableRate } from "./preview-playback";
 
 export type StyleStop = 0 | 1 | 2 | 3 | 4;
 type StyleKey = VoiceViewControl["key"];
@@ -183,6 +184,22 @@ export function mapVoiceTo(entry: { voices: readonly { id: string }[]; equivalen
   // The line follows its cause: an engine change (also when the language changed too) → the engine form.
   if (eq && offered.has(eq)) return { ...draft, pick: eq, pickAuto: true, voiceNote: onSaved && eq === draft.savedPick ? null : draft.engineChanged ? "closestEngine" : "closest" };
   return { ...draft, pick: "", pickAuto: true, voiceNote: "choose" };
+}
+
+/**
+ * « Écouter »'s playback rate for what the screen shows (the voice itself
+ * follows the draft: its pick, its language): the DRAFT language's entry
+ * (the engine a call in it is served on; under M3 the view of the option on
+ * screen), and the speed scale ON SCREEN: at its saved stop → the voice as
+ * saved (`stored`), moved (unsaved) → `speed[stop]`, the same « moved » rule
+ * as editedProfile. No rate served (not OpenAI-served, an older view) → 1.
+ */
+export function voxListenRate(view: BrowserVoiceView, draft: VoiceStyleDraft): number {
+  const r = languageEntry(view, draft.language)?.listenRate;
+  if (!r) return 1;
+  const shown = draft.scales.find((s) => s.key === "speed")?.stop;
+  const saved = controlsFor(view, draft.language).find((c) => c.key === "speed")?.stop;
+  return playableRate(shown === undefined || shown === saved ? r.stored : r.speed[shown as StyleStop]);
 }
 
 export function shownScales(_view: BrowserVoiceView, draft: VoiceStyleDraft): ShownScale[] {

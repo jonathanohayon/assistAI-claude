@@ -31,7 +31,7 @@
 
 import { createHash } from "node:crypto";
 
-import { applyTenantVoiceEdit, CALL_LANGUAGES, toVoiceV1, VOICE_IDS, type CallLanguage, type VoiceStyleStops, type VoiceV2 } from "tamara-voice";
+import { applyTenantVoiceEdit, CALL_LANGUAGES, STYLE_STOPS, toVoiceV1, VOICE_IDS, type CallLanguage, type StyleStop, type VoiceStyleStops, type VoiceV2 } from "tamara-voice";
 import { CALL_START_LANGUAGES, GEMINI_VOICES, GROK_VOICES, isCallStartLanguage } from "tamara-voice/catalogue";
 // OpenedStyles is exported by ui-core/voice-style only (0.4.1's "tamara-voice/ui-core" index exports the mic).
 import { callLanguages, scaleState, styleControls, type OpenedStyles, type StyleKey, type StyleViewer, type VoiceLanguageCatalogue } from "tamara-voice/ui-core/voice-style";
@@ -46,7 +46,11 @@ import { adminEnginePairs, groupKeyFor, isOfferedPair, offeredEnginePairs, optio
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { choiceEngineDeps, receptionistServedChoice, type ChoiceAccountRow } from "@/lib/voice/choice-load";
 import { parseVoice, type Voice } from "@/lib/voice/contract";
-import { effectiveCallLanguage } from "@/lib/voice/engine";
+import { effectiveCallLanguage, servedCallSpeedOpenai } from "@/lib/voice/engine";
+import { LISTEN_STYLE } from "@/lib/voice/connector-voice-samples";
+import { previewPlaybackRate } from "@/lib/voice/preview-rate";
+import { SAMPLE_LANGUAGES, type SampleLanguage } from "@/lib/voice/samples";
+import { sampleRendering } from "@/lib/voice/samples-store";
 import { inboundTodayModel } from "@/lib/voice/inbound-call-voice";
 import { servedModelOn } from "@/lib/openai-latest-model";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
@@ -100,7 +104,17 @@ export type VoiceLanguageEntry = {
    * byOption's entries; the top-level byLanguage never carries it.
    */
   served?: ServedDisplay;
+  /**
+   * The « Écouter » playback rate (numbers only, computed here: the browser
+   * never learns the engine): the warm sample played at the tempo a call in
+   * that language speaks (connectorListenRate). `stored` = the voice as saved;
+   * `speed[stop]` = once the speed scale is moved to `stop`. Absent = 1
+   * (not OpenAI-served, or every rate is 1: the entry as before).
+   */
+  listenRate?: ConnectorListenRate;
 };
+
+export type ConnectorListenRate = { stored: number; speed: Partial<Record<StyleStop, number>> };
 
 /** M3: one engine option the developer can pick (vox only; supplier / name / version / raw from the catalogue). */
 export type EngineOptionView = { key: string; group: string } & ServedDisplay & {
@@ -290,14 +304,61 @@ export function servedKey(language: unknown): CallLanguage | "auto" {
  * connector PATCH's check), never a second resolution. null = `base` can't
  * take that language.
  */
-async function servedOnLanguage(cfg: ChoiceAccountRow, base: unknown, language: CallLanguage | "auto"): Promise<{ engine: RealtimeProvider; model: string; voice: Voice } | null> {
+async function servedOnLanguage(cfg: ChoiceAccountRow, base: unknown, language: CallLanguage | "auto"): Promise<{ engine: RealtimeProvider; model: string; voice: Voice; stored: VoiceV2 } | null> {
   const cand = applyTenantVoiceEdit(base, { language: { preferred: language } });
   if (!cand.ok) return null;
   const v1 = parseVoice(toVoiceV1(cand.value));
   if (!v1.ok) return null;
   const voice = await connectorCallVoice(cfg, v1.value, cand.value, effectiveRealtimeProvider(cfg.realtimeProvider));
   const engine = voiceEngineOf(voice);
-  return { engine, model: engineModel(engine, cfg, voice), voice };
+  return { engine, model: engineModel(engine, cfg, voice), voice, stored: cand.value };
+}
+
+/** The speed the warm sample « Écouter » plays was RENDERED at (the render's own options; absent = 1). */
+function listenSampleSpeed(language: CallLanguage, voiceName: string): number {
+  const lang = (SAMPLE_LANGUAGES as readonly string[]).includes(language) ? (language as SampleLanguage) : "fr";
+  return sampleRendering({ voiceId: voiceName, style: LISTEN_STYLE, language: lang }).speed ?? 1;
+}
+
+/**
+ * The vox « Écouter » rate for ONE call language (the same rule as the
+ * receptionist's, lib/voice/choice-load.ts receptionistListenRate):
+ * previewPlaybackRate(the call's OpenAI speed ÷ the warm sample's rendered
+ * speed; 1 on any other served engine).
+ *   - the call's speed: servedCallSpeedOpenai (lib/voice/engine.ts) on the
+ *     voice the call is SERVED (servedOnLanguage: the call's own pipeline)
+ *     with the stored v2 voice the inbound route passes
+ *     (lib/agent/session-config/inbound.ts toEngineSettings `stored`: only a
+ *     connector WITH its own voice; `ownSaved` false = none, the v1 speed);
+ *   - `speed[stop]`: the voice as a save with the speed scale on `stop` would
+ *     store it (applyTenantVoiceEdit over the visible controls, the save's
+ *     own edit), through the same pipeline. Only when the speed scale shows.
+ * null = not OpenAI-served (the helper gives 1 everywhere: no extra
+ * resolution), or every rate is 1 (the entry as before).
+ */
+async function connectorListenRate(
+  cfg: ChoiceAccountRow,
+  base: unknown,
+  language: CallLanguage,
+  served: { engine: RealtimeProvider; voice: Voice; stored: VoiceV2 },
+  visibleControls: readonly StyleKey[],
+  ownSaved: boolean,
+): Promise<ConnectorListenRate | null> {
+  if (served.engine !== "openai") return null;
+  const rateOf = (engine: RealtimeProvider, voice: Voice, stored: VoiceV2 | null) =>
+    previewPlaybackRate({ engine, callSpeed: servedCallSpeedOpenai(voice, stored), sampleSpeed: listenSampleSpeed(language, voice.voiceId) });
+  const out: ConnectorListenRate = { stored: rateOf(served.engine, served.voice, ownSaved ? served.stored : null), speed: {} };
+  if (visibleControls.includes("speed")) {
+    const atStops = await Promise.all(
+      STYLE_STOPS.map(async (stop) => {
+        const edited = applyTenantVoiceEdit(base, { style: { speed: stop } }, { visibleControls: [...visibleControls] });
+        const r = edited.ok ? await servedOnLanguage(cfg, edited.value, language) : null;
+        return [stop, r ? rateOf(r.engine, r.voice, r.stored) : null] as const;
+      }),
+    );
+    for (const [stop, rate] of atStops) if (rate !== null) out.speed[stop] = rate;
+  }
+  return out.stored === 1 && Object.values(out.speed).every((r) => r === 1) ? null : out;
 }
 
 export async function loadConnectorVoiceView(
@@ -353,16 +414,19 @@ export async function loadConnectorVoiceView(
   const storedId = catalogueIdFor(engine, spoken);
   const choiceOn = (deps.engineChoiceOn ?? voxEngineChoiceEnabled)();
 
-  type Served = { engine: RealtimeProvider; model: string; voice: Voice };
+  type Served = { engine: RealtimeProvider; model: string; voice: Voice; stored: VoiceV2 };
   /**
    * The per-language part of the view over one saved base: the served
    * (engine, model, voice) per call-start language + "auto", the languages
    * offered and their byLanguage entries. `only` = an EXPLICIT engine option:
    * no language fallback in the view (only the languages that engine / model
    * speaks itself); absent = today's fallback-widened list. `withServed` adds
-   * each entry's `served` display (M3, switch on).
+   * each entry's `served` display (M3, switch on). `ownSaved` = the calls
+   * read `b` as the connector's OWN stored voice (the inbound route passes a
+   * stored v2 then): false only for today's base of an agent without its own
+   * voice; an engine option is saved as the agent's own voice.
    */
-  const buildLanguages = async (b: unknown, only: ((l: CallLanguage) => boolean) | null, withServed: boolean) => {
+  const buildLanguages = async (b: unknown, only: ((l: CallLanguage) => boolean) | null, withServed: boolean, ownSaved = true) => {
     const served: Partial<Record<CallLanguage | "auto", Served>> = {};
     for (const key of [...CALL_START_LANGUAGES, "auto"] as const) {
       try {
@@ -401,6 +465,13 @@ export async function loadConnectorVoiceView(
       }
       const entry: VoiceLanguageEntry = { engineTag: engineTagFor(s.engine, s.model), voices, controls: controlsOn(s.engine), equivalentOf };
       if (withServed) entry.served = servedDisplay(s.model);
+      // « Écouter » at the call's tempo (OpenAI-served only). Fail-soft: a throw → no rate (1, the entry as before).
+      try {
+        const rate = await connectorListenRate(cfg, b, l, s, entry.controls.map((c) => c.key), ownSaved);
+        if (rate) entry.listenRate = rate;
+      } catch (e) {
+        console.warn(`[voice-view] listen rate failed (${e instanceof Error ? e.constructor?.name || "Error" : typeof e})`);
+      }
       byLanguage[l] = entry;
     }
     return { served, offered, byLanguage };
@@ -413,7 +484,7 @@ export async function loadConnectorVoiceView(
   const saved = own?.language?.preferred;
   // The top-level byLanguage stays today's, byte for byte, switch on or off (no `served`):
   // the served names live under byOption only (the bundle allow-list's fields).
-  const today = await buildLanguages(base, null, false);
+  const today = await buildLanguages(base, null, false, !!own);
   const { served, offered, byLanguage } = today;
   const defaultLanguage = offered.find((l) => l === cfg.primaryLanguage) ?? offered[0] ?? null;
   const languages = offered.map((code) => ({ code, isDefault: code === defaultLanguage }));
@@ -512,13 +583,17 @@ export type BrowserVoiceView = {
   byOption?: Record<string, { byLanguage: Partial<Record<CallLanguage, VoiceLanguageEntry>> }>;
 };
 
-/** A byLanguage map without the M3 `served` display (the same objects when none carries one). */
+/**
+ * A byLanguage map without the vox-only fields (the M3 `served` display and
+ * the vox « Écouter » `listenRate`): the same objects when none carries one.
+ */
 function withoutServed(m: Partial<Record<CallLanguage, VoiceLanguageEntry>>): Partial<Record<CallLanguage, VoiceLanguageEntry>> {
-  if (!Object.values(m).some((e) => e && "served" in e)) return m;
+  if (!Object.values(m).some((e) => e && ("served" in e || "listenRate" in e))) return m;
   const out: Partial<Record<CallLanguage, VoiceLanguageEntry>> = {};
   for (const [l, e] of Object.entries(m)) {
-    const { served: _served, ...rest } = e!;
+    const { served: _served, listenRate: _listenRate, ...rest } = e!;
     void _served;
+    void _listenRate;
     out[l as CallLanguage] = rest;
   }
   return out;

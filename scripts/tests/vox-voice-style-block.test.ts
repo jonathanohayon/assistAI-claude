@@ -386,7 +386,7 @@ async function main() {
     const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'](tamara-voice(?:\/[^"']*)?)["']/g;
     const ALLOWED: Record<string, string[]> = { "components/vox/voice-style-draft.ts": ["tamara-voice/ui-core/scale"] };
     const specsIn = (code: string) => [...new Set([...code.matchAll(SPEC)].map((m) => m[1]))].sort();
-    const CLIENT = ["components/vox/VoiceStyleBlock.tsx", "components/vox/StyleScale.tsx", "components/vox/voice-style-draft.ts", "components/vox/voice-style-client.ts", "components/vox/leave-warning.ts", "components/vox/sample-player.ts", "components/vox/ListenToggle.tsx", "components/vox/VoicePicker.tsx"];
+    const CLIENT = ["components/vox/VoiceStyleBlock.tsx", "components/vox/StyleScale.tsx", "components/vox/voice-style-draft.ts", "components/vox/voice-style-client.ts", "components/vox/leave-warning.ts", "components/vox/sample-player.ts", "components/vox/preview-playback.ts", "components/vox/ListenToggle.tsx", "components/vox/VoicePicker.tsx"];
     for (const f of CLIENT) {
       const src = readFileSync(path.join(ROOT, f), "utf8");
       const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
