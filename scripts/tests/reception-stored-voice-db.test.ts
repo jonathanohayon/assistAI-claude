@@ -100,8 +100,8 @@ async function main() {
   const { setVoiceContractFallbackSink } = await import("../../lib/voice/read");
   const { buildOpenerText, openerHash } = await import("../../lib/opener");
   const { effectiveGreeting } = await import("../../lib/ai-disclosure");
-  const { putGreetingAudio } = await import("../../lib/greeting-audio-storage");
-  const { openerDeps, openerCacheHash } = await import("../../lib/greeting-opener");
+  const { getGreetingAudio, putGreetingAudio } = await import("../../lib/greeting-audio-storage");
+  const { openerDeps, openerCacheHash, openerNeutralHash } = await import("../../lib/greeting-opener");
   const { receptionistOpenerVoice } = await import("../../lib/voice/reception-stored-voice");
   const session = await import("../../app/api/agent/session-config/route");
   const opener = await import("../../app/api/agent/greeting-audio/route");
@@ -225,6 +225,7 @@ async function main() {
       return { status: res.status, voice: res.headers.get("x-voice"), body: Buffer.from(await res.arrayBuffer()).toString() };
     };
     const seen: Record<string, string> = {};
+    const speeds: Record<string, number> = {};
     for (const stored of [false, true]) {
       setSwitch({ stored });
       for (const [name, userId] of Object.entries(ACCOUNTS)) {
@@ -241,10 +242,23 @@ async function main() {
           assert.equal(o.voice, s.session?.agent?.voice?.voiceId, `${label}: = the served agent voice`);
         } else {
           assert.equal(o.status, 204, `${label}: 200 or 204 only`);
-          // Not played: the call is not on OpenAI, or speaks another voice (the model greets).
-          const { config } = await configRow(userId);
-          assert.ok(served.engine !== "openai" || served.voice !== receptionistOpenerVoice(config).voice, `${label}: 204 only when not playable`);
+          // Not played: the call is not on OpenAI, or speaks another voice (the model greets), OR
+          // (the fallback rule: an opener is served only if it was rendered at the speed the call
+          // will speak) the call's speed is not 1 AND no row exists AT THAT SPEED. Nothing broader.
+          const { config, user } = await configRow(userId);
+          const ov = receptionistOpenerVoice(config);
+          const notPlayable = served.engine !== "openai" || served.voice !== ov.voice;
+          if (!notPlayable) {
+            assert.notEqual(ov.speed, 1, `${label}: a playable call answers 204 only at a non-1 speed`);
+            const language = config.primaryLanguage ?? "fr";
+            const text = buildOpenerText(effectiveGreeting(config, user.displayName ?? ""), language);
+            const atSpeed = [openerNeutralHash(text, ov.speed), ...(ov.style ? [openerCacheHash(text, ov.style)] : [])];
+            for (const textHash of atSpeed) {
+              assert.equal(await getGreetingAudio({ userId, textHash, voice: ov.voice, language }), null, `${label}: 204 only when NO row exists at the call's speed ${ov.speed}`);
+            }
+          }
         }
+        speeds[`${name}:${stored}`] = receptionistOpenerVoice((await configRow(userId)).config).speed;
         seen[`${name}:${stored}`] = `${o.status}:${o.voice ?? ""}`;
       }
     }
@@ -252,9 +266,27 @@ async function main() {
     for (const name of ["null", "warm", "dynamic", "drift"]) assert.ok(seen[`${name}:false`].startsWith("200:"), `${name}: played (off)`);
     assert.ok(seen["grok-fr-calm:false"].startsWith("204"), "Grok-served: not played (#618)");
     assert.deepEqual([seen["drift:false"], seen["drift:true"]], ["200:marin", "200:cedar"], "the drifted account's opener follows the voice the call speaks");
+    // The dynamic account, switch on: its call speaks at 1.08 (the dynamic style factor) and only the
+    // 1.0 neutral row is seeded, so it answers 204: the 1.0 row is NEVER served at 1.08 (explicit, not excluded).
+    assert.equal(speeds["dynamic:false"], 1, "dynamic, switch off: the columns' speed 1");
+    assert.equal(speeds["dynamic:true"], 1.08, "dynamic, switch on: the call's speed 1.08");
+    assert.equal(seen["dynamic:true"], "204:", "dynamic, switch on: 204, the 1.0 row is never served at 1.08");
+    // A speed-1 account keeps today's row, byte-identical (the 200 branch checked its bytes).
+    assert.equal(speeds["warm:true"], 1, "warm, switch on: speed 1");
+    assert.ok(seen["warm:true"].startsWith("200:"), "warm, switch on: today's row served");
     for (const name of Object.keys(ACCOUNTS)) {
-      if (name !== "drift") assert.equal(seen[`${name}:true`], seen[`${name}:false`], `${name}: the opener's status + voice unchanged`);
+      if (name === "drift") continue;
+      const playedOff = seen[`${name}:false`].startsWith("200:");
+      if (playedOff && speeds[`${name}:true`] !== 1) {
+        // Switch on moves this account's call off speed 1 (its stored style), and only the 1.0 row is
+        // seeded: 204, by the fallback rule (the per-row check above proved no row exists at that speed).
+        assert.equal(seen[`${name}:true`], "204:", `${name}: switch on at speed ${speeds[`${name}:true`]} → 204, never the 1.0 row`);
+      } else {
+        assert.equal(seen[`${name}:true`], seen[`${name}:false`], `${name}: the opener's status + voice unchanged`);
+      }
     }
+    // Sensor: the rule's branch really ran (at least the dynamic account took it).
+    assert.ok(Object.keys(ACCOUNTS).some((n) => n !== "drift" && seen[`${n}:false`].startsWith("200:") && speeds[`${n}:true`] !== 1), "a speed-change account was exercised");
   }
   console.log("ok: D. the opener's voice = the call's served voice, every account, off and on (drift: marin → cedar only on)");
 
@@ -358,15 +390,21 @@ async function main() {
     assert.equal(renders[0].speed, callOn.speed, "the opener's speed = the call's");
     const styled = await get();
     assert.equal(Buffer.from(await styled.arrayBuffer()).toString(), "fake-styled", "the styled opener is served");
-    // 3. Switch off: the neutral opener, and no render at all (after the capture saw renders above).
+    // 3. Switch off: the call speaks at speed 1 (the columns), but the only neutral row was rendered
+    // at the switch-on call's speed (the fallback render above). By the fallback rule that row is NOT
+    // served: 204, ONE neutral render at speed 1 (no speed field: today's key), then that row is served.
     setSwitch({ stored: false });
     renders.length = 0;
     const off = await get();
-    assert.equal(Buffer.from(await off.arrayBuffer()).toString(), "fake-neutral", "switch off: the neutral opener (today's key)");
+    assert.equal(off.status, 204, "switch off: no row at speed 1 yet → 204, never the row rendered at the other speed");
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal(renders.length, 0, "switch off: nothing renders");
+    assert.equal(renders.length, 1, "switch off: ONE render");
+    assert.equal(renders[0].tone, undefined, "switch off: a neutral render");
+    assert.equal(renders[0].speed, undefined, "switch off: at speed 1 (no speed field: today's render options)");
+    const offAfter = await get();
+    assert.equal(Buffer.from(await offAfter.arrayBuffer()).toString(), "fake-neutral", "switch off: then the speed-1 neutral opener (today's key)");
   }
-  console.log("ok: G. styled opener: a failing styled render → the neutral opener; a styled render carries the call's words + speed; off → neutral, no render");
+  console.log("ok: G. styled opener: a failing styled render → the neutral opener at the call's speed; a styled render carries the call's words + speed; off → 204 then ONE speed-1 neutral render (the other-speed row never served)");
   // ── H. Styled only when OpenAI-served ──────────────────────────────────
   {
     const getOpener = (phone: string) => opener.GET(new NextRequest(`http://localhost/api/agent/greeting-audio?phone=${encodeURIComponent(phone)}`, { headers: H }));
@@ -382,9 +420,11 @@ async function main() {
     };
     // Probe: the Grok + he calm account is OpenAI-served → the styled render is asked for.
     {
-      const { language, text } = await keyParts(GROK_HE_CALM);
-      // Declared provoked state: its neutral cedar row.
-      await putGreetingAudio({ userId: GROK_HE_CALM, textHash: openerHash(text), voice: "cedar", language }, Buffer.from("grok-he-calm:cedar"), 24000);
+      const { config: heConfig, language, text } = await keyParts(GROK_HE_CALM);
+      // Declared provoked state: its neutral cedar row, rendered at the speed the call speaks (the
+      // fallback rule: only a row at the call's speed may be served meanwhile).
+      const heSpeed = receptionistOpenerVoice(heConfig).speed;
+      await putGreetingAudio({ userId: GROK_HE_CALM, textHash: openerNeutralHash(text, heSpeed), voice: "cedar", language }, Buffer.from("grok-he-calm:cedar"), 24000);
       renders.length = 0;
       const res = await getOpener("+15550000521");
       assert.equal(res.status, 200);

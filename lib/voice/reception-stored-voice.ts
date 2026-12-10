@@ -4,8 +4,9 @@
 //   - unset / anything but "on" = OFF (the default): every reader below
 //     returns EXACTLY today's value (the legacy columns: servedInboundVoice /
 //     the opener's voice + model columns) and runs no other code: the call
-//     payload, the picker, the agent contract and the opener are
-//     byte-identical to before M5;
+//     payload, the picker and the agent contract are byte-identical to
+//     before M5; the opener too, except its speed, which is the call's
+//     OpenAI speed on every path (receptionistOpenerVoice; 1 = unchanged);
 //   - "on" (any case, trimmed): the account's voice is
 //     readStoredVoice(row.voiceConfig) (the SAME reader as every other
 //     stored voice), so the style an admin picked is finally served (its
@@ -36,7 +37,7 @@
 import type { OpenerStyle } from "@/lib/greeting-opener";
 import type { InboundVoiceColumns } from "@/lib/voice/adapters";
 import { DEFAULT_VOICE_STYLE, VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
-import { servedV1Speed } from "@/lib/voice/engine";
+import { servedCallSpeedOpenai } from "@/lib/voice/engine";
 import { readStoredVoice, storedVoiceRow, type StoredVoiceRead, type StoredVoiceRow } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
 
@@ -119,7 +120,11 @@ export function receptionStoredVoice(row: ReceptionStoredRow, env: Record<string
  * columns, exactly.
  */
 export function receptionistServedVoice(row: ReceptionVoiceRow, defaultModel: string, env: Record<string, string | undefined> = process.env): Voice {
-  const stored = receptionStoredVoice(row, env);
+  return servedFrom(row, receptionStoredVoice(row, env), defaultModel);
+}
+
+/** receptionistServedVoice on a stored read already done (one read, one possible event). */
+function servedFrom(row: ReceptionVoiceRow, stored: Voice | null, defaultModel: string): Voice {
   if (!stored) return servedInboundVoice(row, defaultModel);
   return { ...stored, advanced: { ...stored.advanced, model: stored.advanced.model ?? defaultModel } };
 }
@@ -137,41 +142,59 @@ export function receptionistOpenerVoiceId<V extends string | null>(row: Receptio
 }
 
 /**
- * The (voice, model, style) the pre-rendered opener is spoken with:
+ * The (voice, model, style, speed) the pre-rendered opener is spoken with:
  *   - switch off (or nothing stored / unreadable / a throw) → today's voice +
- *     model COLUMNS verbatim, style null (the neutral opener: today's cache key);
+ *     model COLUMNS verbatim, style null (the neutral opener);
  *   - switch on, a readable stored voice → ITS voice id (the one the call
  *     serves) and its model, else the model column;
- *   - and its style is NOT warm → the call's style too (lib/greeting-opener.ts):
- *     the OpenAI preset line (the opener renders on OpenAI) and the speed the
- *     call is served on OpenAI (servedV1Speed, the call's own speed computation: base × style factor, the pace
- *     fold included). Warm → style null, whatever its speed / pace: a warm
- *     opener stays byte-identical to today's.
+ *   - and its style is NOT warm → the call's OpenAI preset line (the opener
+ *     renders on OpenAI). Warm → style null (the neutral opener).
+ * `speed`, on EVERY path (off included): the speed the OpenAI call speaks
+ * (lib/voice/engine.ts servedCallSpeedOpenai on the voice the call is built
+ * from, receptionistServedVoice): the worker's own mapOpenAI, the pace factor
+ * and the clamp included. A styled opener carries the same value in
+ * style.speed. 1 = a neutral opener byte-identical to today's (key + render).
  */
 export function receptionistOpenerVoice(
-  row: ReceptionStoredRow & { voice: string; model: string },
+  row: ReceptionVoiceRow & { voice: string; model: string },
   env: Record<string, string | undefined> = process.env,
-): { voice: string; model: string; style: OpenerStyle } {
+): { voice: string; model: string; style: OpenerStyle; speed: number } {
   const stored = receptionStoredVoice(row, env);
-  if (!stored) return { voice: receptionistOpenerVoiceId(row, env), model: row.model, style: null };
+  const speed = openerSpeedOf(row, stored);
+  if (!stored) return { voice: receptionistOpenerVoiceId(row, env), model: row.model, style: null, speed };
   const model = stored.advanced.model ?? row.model;
-  return { voice: stored.voiceId, model, style: openerStyleOf(stored, row) };
+  const tone = openerToneOf(stored, row);
+  return { voice: stored.voiceId, model, style: tone === null ? null : { tone, speed }, speed };
 }
 
-/** The opener style of a stored voice; null for warm. Never throws (a throw → neutral + the failure event). */
-function openerStyleOf(stored: Voice, row: ReceptionStoredRow): OpenerStyle {
+/**
+ * The call's OpenAI speed for the opener. Never throws: a throw → 1 (today's
+ * neutral opener, unchanged) + the failure event.
+ */
+function openerSpeedOf(row: ReceptionVoiceRow & { model: string }, stored: Voice | null): number {
+  try {
+    return servedCallSpeedOpenai(servedFrom(row, stored, row.model));
+  } catch (e) {
+    reportFailure(row, e);
+    return 1;
+  }
+}
+
+/** The opener's style words of a stored voice; null for warm. Never throws (a throw → neutral + the failure event). */
+function openerToneOf(stored: Voice, row: ReceptionStoredRow): string | null {
   if (stored.style === DEFAULT_VOICE_STYLE) return null;
   try {
-    return {
-      tone: VOICE_STYLE_PRESETS[stored.style].openai.instruction,
-      speed: servedV1Speed(stored, "openai"),
-    };
+    return VOICE_STYLE_PRESETS[stored.style].openai.instruction;
   } catch (e) {
-    try {
-      failureSink(typeof row.userId === "string" && row.userId ? row.userId : null, errorClass(e));
-    } catch {
-      // A failing sink never reaches the call.
-    }
+    reportFailure(row, e);
     return null;
+  }
+}
+
+function reportFailure(row: ReceptionStoredRow, e: unknown): void {
+  try {
+    failureSink(typeof row.userId === "string" && row.userId ? row.userId : null, errorClass(e));
+  } catch {
+    // A failing sink never reaches the call.
   }
 }
