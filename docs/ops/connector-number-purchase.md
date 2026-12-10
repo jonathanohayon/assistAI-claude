@@ -1,8 +1,10 @@
-# Connector number purchase: what the code does (for the VP's real test)
+# Connector number purchase: what the code does (before a real purchase test)
 
-Read from the code on main at 3126210a (04/12). Every claim cites file:line.
-"Not verifiable from the code" is marked as such: it needs the Twilio console
-or Railway.
+Sections 0-2 and 4-5 were read from the code at 3126210a; their line
+numbers may have drifted. Section 3 (failures) was refreshed against the
+current code: the `unknown` status, the 20-s purchase timeout, the trunk add
+timeout, the release retry and the trunk-removal event. "Not verifiable from
+the code" is marked as such: it needs the Twilio console or Railway.
 
 ## 0. The setup for ONE real purchase
 
@@ -71,22 +73,64 @@ SAME key (`wizard-store.ts:231-235`).
 
 ## 3. Failure half-way
 
-`provisionNumber` (`lib/phone/provision.ts:22-56`) + `claimNumber`
-(`numbers.ts:379-402`):
+The path: `claimNumber` (`lib/connectors/numbers.ts`) → `provisionNumber`
+(`lib/phone/provision.ts`): the Twilio purchase, the LiveKit trunk add, then
+ONE DB transaction (the `phone_numbers` row, the claim `active`, the
+connector numbered). The claim row is `pending` from just before the
+purchase.
 
-| Case | What happens | Released? | Rows left | Alert |
-|---|---|---|---|---|
-| A. The Twilio purchase answers an error | stage `purchase` (`provision.ts:32-36`) | nothing to release | claim `failed`, no SID (`numbers.ts:380-383`); no `phone_numbers` row | none. Event `connector_number_purchase_failed`, level error (`numbers.ts:384-397`) |
-| A'. **Ambiguous**: Twilio bought it but the response was lost (network error / process timeout; `fetch` has no timeout, `twilio-numbers.ts:108`) | treated as A | **NO**: nobody knows the SID | claim `failed` without SID | **none**. Not counted by the cap either (`number-cap.ts:14-17`). **After any `purchase_failed`, look in the Twilio console.** |
-| B. LiveKit allow-list fails | stage `rollback`: Twilio release **inline** (`provision.ts:47-53`) | yes, inline | claim `failed` WITH the SID (`numbers.ts:382`); no `phone_numbers` row | event `connector_number_rollback` `{released}` (`numbers.ts:384-397`) |
-| C. The DB transaction fails (or the connector was deleted / numbered meanwhile: `numbers.ts:372-374`) | `rollbackTrunk: true` removes it from the LiveKit trunk (best effort, errors swallowed: `provision.ts:45`), then the Twilio release inline | yes, inline | as B | as B |
-| B/C with the **release itself failing** | `released: false` | **NO** | claim `failed` with the SID | ONE admin alert `connector_number_release_failed:<claimId>` (`numbers.ts:398-400`, `number-claims.ts:127-138`). ⚠️ Its text says "the cleanup retries it", but the cron retries only `releasing` claims (`numbers.ts:485-490`), never `failed`: **this number stays billed until released by hand in the Twilio console.** |
-| D. The process dies between 4a and 4c | claim stays `pending` | **NO** | claim `pending`; its SID was never stored | the cron, after 1 h (`number-claims.ts:49`): a `phone_numbers` row exists → `active`; else → `failed` + alert "check at the provider that nothing was bought" (`numbers.ts:430-448`). Release = by hand. |
+**Timeouts.**
+- The Twilio purchase: **20 s** (`TWILIO_PURCHASE_TIMEOUT_MS`,
+  `lib/twilio-numbers.ts:10`). A timeout, a network error, a 5xx, an
+  unreadable answer or an answer without SID / number is an UNKNOWN outcome
+  (`PurchaseUnknownError`, `twilio-numbers.ts:133-146`): the number MAY be
+  bought.
+- The LiveKit trunk add (claim only): **15 s** (`TRUNK_ADD_TIMEOUT_MS`,
+  `lib/phone/provision.ts:50`). LiveKit's admin calls normally answer in
+  well under a second; the add follows the purchase in the same request, so
+  the claim answers within about 20 s + 15 s even when both providers hang.
+  A late completion of a timed-out add is ignored (nothing is persisted
+  after it). The onboarding route has no trunk bound (unchanged).
 
-The cron is `GET /api/cron/connector-numbers` (header `x-internal-secret`,
-`app/api/cron/connector-numbers/route.ts:14-19`). It runs whatever
-`CONNECTOR_NUMBERS` says. Not verifiable from the code: whether a Railway
-cron service calls it hourly. Check Railway before the test.
+**The `unknown` status.** A claim whose purchase may have happened without
+our record of it. It counts against the daily cap and the account's
+entitlement. The customer sees `409 claim_in_progress`. From 5 minutes after
+the claim was created (`UNKNOWN_SETTLE_AFTER_MS`, `numbers.ts:502`), the cron
+looks the number up at Twilio by its friendly name `connector claim
+<claimId>` (`reconcileUnknownClaim`, `numbers.ts:564`) and:
+- nothing found → `failed` + event `connector_number_unknown_nothing` +
+  a warning alert `connector_number_reconciled:<claimId>`;
+- found and still attachable (the account active / trialing or admin, the
+  connector its own, live and numberless, the number on no other row) → the
+  trunk add (idempotent), the row, the claim `active`, the connector numbered
+  + event `connector_number_unknown_attached` + a CRITICAL alert;
+- found but not attachable → trunk removal, Twilio release, `failed` with
+  its SID + event `connector_number_unknown_released` + a CRITICAL alert (a
+  failed release → the release retry below);
+- the lookup failing → stays `unknown` (event
+  `connector_number_lookup_failed`), retried at the next run.
+
+**When the cron runs.** `GET /api/cron/connector-numbers` (header
+`x-internal-secret`, `app/api/cron/connector-numbers/route.ts`) runs
+**hourly at :20** (Railway schedule `20 * * * *`): anything "settled by the
+cron" below is settled at the next :20, **up to an hour later**. It runs
+whatever `CONNECTOR_NUMBERS` says (it only ever settles or releases).
+
+| Failure | DB | Twilio | LiveKit trunk | Events / alerts | What to check |
+|---|---|---|---|---|---|
+| **A.** Twilio answers a clear 4xx | claim `failed`, no SID; no `phone_numbers` row | nothing bought | unchanged | `connector_number_purchase_failed` (error); no alert; API `502 purchase_failed` | the error in the event (often an IL regulatory bundle / address) |
+| **A'.** Purchase timeout (20 s), network error, 5xx, unreadable answer | claim `unknown` | MAYBE bought | unchanged until settled | `connector_number_purchase_unknown` (admin); API `409 claim_in_progress`; then the cron (≥ 5 min, next :20): `_unknown_attached` / `_unknown_released` / `_unknown_nothing` + alert `connector_number_reconciled:<claimId>` (critical if bought) | the cron ran; claims still in `unknown` |
+| **A''.** Twilio OK, the trunk add hangs past 15 s | claim `unknown` (only from `pending`); no row | BOUGHT, kept for now | unknown (the late add may land) | `connector_number_trunk_add_timeout` (admin); API `409 claim_in_progress`; then settled as A' (the reconcile re-adds it to the trunk, or removes + releases it) | as A' |
+| **B.** Twilio OK, the trunk add fails | claim `failed` WITH the SID; `released_at` set only if the release worked | released INLINE | not added | `connector_number_rollback` `{released}`; API `502 purchase_failed` | `released` in the event |
+| **C.** Twilio + trunk OK, the DB transaction fails (or the connector was deleted / numbered meanwhile) | rolled back; claim `failed` with the SID | released inline | removed (best effort) | as B. If the trunk **removal** fails: ONE `connector_number_trunk_remove_failed` (admin-only, `{claimId, connectorId, provider, reason}`: a reason class, never the number); the release still happens | as B; on `trunk_remove_failed`: the number may still be on the inbound trunk's allowed numbers: remove it by hand in LiveKit (nothing retries a trunk removal once the release worked) |
+| **B / C with a FAILED inline release** | claim `failed` + SID + `released_at` NULL | STILL BILLED → the cron retries the release every run (`retryFailedRelease`, `lib/connectors/number-claims.ts:364`) | removed by the retry | first a warning alert `connector_number_release_failed:<claimId>`; `connector_number_release_failed` per failed retry; after **6** failed attempts (`RELEASE_ATTEMPTS_BEFORE_CRITICAL`, `number-claims.ts:143`) a CRITICAL `connector_number_release_stuck:<claimId>`; success → `connector_number_released` + `released_at` | if critical: release it by hand in the Twilio console |
+| **D.** The process dies between the purchase and the DB step | claim stays `pending`; after **1 h** (`PENDING_STALE_AFTER_MS`, `number-claims.ts:56`) the cron settles it: a row exists → `active`, else → `unknown` → A' | via A' | via A' | `connector_number_pending_settled` / `connector_number_pending_unknown` (admin) | claims `pending` for more than 1 h; the cron |
+
+Since the trunk add is bounded, a hung LiveKit no longer leaves a claim in
+`pending` (A''); D is left to a crash or a redeploy mid-request.
+
+**Success:** `connector_number_claimed` + the admin alert "Connector number
+purchased".
 
 ## 4. Where to read the result, and how to release it
 
@@ -116,17 +160,16 @@ commit `releaseClaim` (`number-claims.ts:146-192`): Twilio
 `twilio-numbers.ts:136-148`), LiveKit `numbers.remove` (`livekit-sip.ts:97-105`),
 the `phone_numbers` row deleted, claim `released`. The answer says
 `numberKept: false, numberRelease: "released"` (or `"pending"`: the release
-failed, one alert, the cron retries `releasing` claims hourly).
+failed, one alert, the cron retries `releasing` claims hourly, at :20).
 Release works whatever `CONNECTOR_NUMBERS` says (`numbers-switch.ts:12-14`).
 Check the Twilio console afterwards: the number must be gone.
 
 ⚠️ **Do NOT release with the admin table's number delete**
-(`DELETE /api/admin/numbers?id=`, `app/api/admin/numbers/route.ts:83-93`):
-it deletes the `phone_numbers` row ONLY, no Twilio and no LiveKit call. The
-foreign keys then set the claim's and the connector's `phone_number_id` to
-NULL (`lib/db/schema.ts:826-828`, `:872`), and the cron marks the claim
-`released` without calling Twilio (`numbers.ts:450-456`): **the number keeps
-being billed, silently.**
+(`DELETE /api/admin/numbers?id=`): it deletes the `phone_numbers` row ONLY,
+no Twilio and no LiveKit call. The foreign keys then set the claim's and the
+connector's `phone_number_id` to NULL; the cron marks such a claim
+`releasing` and releases it at Twilio (confirmed there, never on trust), so
+the number is released only at the next cron run (:20), not at the click.
 
 ## 5. Guards, and is a purchase gated by payment?
 
@@ -141,7 +184,7 @@ being billed, silently.**
 - Daily cap: `CONNECTOR_NUMBER_DAILY_CAP`, default **5**, invalid → 5
   (`number-cap.ts:36`, `:46-55`). Rolling 24 h, ALL accounts, counted under an
   advisory lock (`number-cap.ts:71-81`). It counts pending / active /
-  releasing / released, and failed WITH a SID (`number-cap.ts:9-17`, `:74-76`).
+  unknown / releasing / released, and failed WITH a SID (`number-cap.ts:44`).
   At the cap → 409 `daily_purchase_cap` + one `critical` alert a day
   (`numbers.ts:320-324`, `:343`). **An admin account is counted but never
   blocked** (`numbers.ts:321`).
