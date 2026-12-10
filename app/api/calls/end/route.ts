@@ -6,6 +6,7 @@ import { markForwardingTestCall } from "@/lib/forwarding-test-db";
 import { ownerRecapRunDeps } from "@/lib/owner-recap/deps";
 import { runOwnerRecap, type OwnerRecapRunInput } from "@/lib/owner-recap/run";
 
+import { fireCallEndDelivered } from "@/lib/agent/call-end-alert";
 import { requireInternalSecret } from "@/lib/api/auth-guards";
 import { callInsertValues, parseCallEndBody, testCallInsertValues } from "@/lib/call-end-body";
 import { attributionFromToken } from "@/lib/connectors/call-attribution";
@@ -133,6 +134,10 @@ export async function POST(req: NextRequest) {
       .insert(calls)
       .values({ ...testCallInsertValues(parsed, tenant.user.id, callId), ...testAttribution })
       .returning({ id: calls.id });
+    // The record is stored: an announced « call-end not delivered » incident
+    // recovers (lib/agent/call-end-alert.ts). Fired and forgotten: never
+    // delays nor changes this answer.
+    void fireCallEndDelivered(tenant.user.id);
     await logEvent({
       source: "agent",
       event: "test_session_recorded",
@@ -158,6 +163,9 @@ export async function POST(req: NextRequest) {
     .insert(calls)
     .values({ ...callInsertValues(parsed, user.id, callId), ...attribution })
     .returning();
+  // The record is stored: the recovery of an announced « call-end not
+  // delivered » incident (lib/agent/call-end-alert.ts), fired and forgotten.
+  void fireCallEndDelivered(user.id);
 
   // The worker's turn-metrics summary differed from the one recomputed from
   // its turns: the recomputed one is stored; numbers only in the log.
