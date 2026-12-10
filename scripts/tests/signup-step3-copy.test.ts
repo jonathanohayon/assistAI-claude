@@ -273,7 +273,7 @@ async function main() {
   );
   // en / he unchanged.
   assert.equal(messages("en").Signup.emailLabel, "Email");
-  assert.equal(messages("he").Signup.emailLabel, "אימייל");
+  assert.equal(messages("he").Signup.emailLabel, "מייל");
   // Mutants: the old copy fails.
   {
     const oldLabel = { ...fr, Signup: { ...fr.Signup, emailLabel: "Email" } };
@@ -294,7 +294,7 @@ async function main() {
   const LANDING_LINE = {
     fr: "Votre adresse e-mail, un code de vérification, votre mot de passe. C'est tout.",
     en: "Your email address, a verification code, your password. That's it.",
-    he: "כתובת אימייל, קוד אימות, סיסמה. זהו.",
+    he: "כתובת מייל, קוד אימות, סיסמה. זהו.",
   } as const;
   for (const l of ["fr", "en", "he"] as const) assert.equal(messages(l).TwoMinutes.steps.signup.sub, LANDING_LINE[l], `${l}: the landing's sign-up line`);
   const OLD_FLOW = /\b4 chiffres\b|\b4-digit\b|\bfour-digit\b|4 ספרות|lien de (vérification|confirmation)|verification link|confirmation link|קישור (אימות|לאימות)/i;
