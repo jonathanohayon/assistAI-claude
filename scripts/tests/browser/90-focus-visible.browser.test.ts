@@ -6,7 +6,8 @@
 //
 // On the public landing, sign-in and sign-up (signed out, keys "public: …"),
 // then the main tenant pages (reception, my-agent + its 6 tenant tiles, calls,
-// clients, billing, settings), fr + he × 1280: real Tab presses from the top
+// clients, billing, settings), fr × 1280, and an RTL subset in he × 1280
+// (HE_TENANT_PAGES / HE_PUBLIC_PAGES below, the 5-min ceiling): real Tab presses from the top
 // of each page through every focusable element; each one's sign is measured
 // in pixels (scripts/tests/browser/focus-measure.ts: focused vs blurred, each
 // changed pixel against the same pixel unfocused, WCAG contrast, sRGB) and
@@ -132,6 +133,26 @@ async function vpContextCaptures(tenantAccount: number): Promise<void> {
 
 /** Signed out, before the tenant pages: the public landing, sign-in, sign-up. */
 const PUBLIC_PAGES = ["", "/login", "/signup"];
+
+/**
+ * The browser-step ceiling (VP, 10/12: the runner's « flows » line <= 300 s):
+ * the FULL walks run in fr; he walks an RTL SUBSET. No focus-sign defect has
+ * ever been found in he only on a page outside it. The RTL-specific defects
+ * found so far are each KEPT in he, by the suite that found them:
+ *   - the persona radio under the save dock at he 390: this suite's 390
+ *     save-dock walk, still run in fr AND he (dockCheck);
+ *   - the switch knob out of its track in he, and the centre drawer's
+ *     Saturday switch under its footer: 92-switches' he passes (1280 + 390,
+ *     every switch page incl. the business tile's centre drawer).
+ * The he subset below keeps the RTL-heavy tenant panels (persona's radios,
+ * the business tile with its drawer button, notifs' switches + cards) and the
+ * public landing (its FAQ known list holds in fr: the count is the most in
+ * ONE locale).
+ */
+const HE_TENANT_PAGES = ["my-agent?tile=persona", "my-agent?tile=business", "my-agent?tile=notifs"];
+const HE_PUBLIC_PAGES = [""];
+const tenantPages = (l: Locale) => (l === "he" ? HE_TENANT_PAGES : PAGES);
+const publicPages = (l: Locale) => (l === "he" ? HE_PUBLIC_PAGES : PUBLIC_PAGES);
 
 // The list at step 1, FROZEN ("<key> = <count>" per line). Never add a line;
 // lower or remove one when fixed (optional: the list itself must shrink anyway).
@@ -530,22 +551,24 @@ void runSuite(async () => {
       ok(`${l}: signed in (left /login; the session endpoint names ${accountEmail(accounts[i])}, and named nobody before)`);
       await presence(page, scratch, l, accounts[i]);
       timing(`focus-visible · ${l} · sign-in + presence probes`);
-      const r = await walkPages(page, scratch, l, PAGES.map((p) => `/${l}/dashboard/${p}`), "", perKey, lines, notes);
-      assert.ok(r.measured >= 50, `${l}: the walk measures the tenant pages' focusable elements (${r.measured} measured in ${r.presses} Tab presses)`);
-      ok(`${l} × 1280: ${r.measured} focusable elements measured on ${PAGES.length} tenant pages (${r.presses} Tab presses)`);
+      const tp = tenantPages(l);
+      const r = await walkPages(page, scratch, l, tp.map((p) => `/${l}/dashboard/${p}`), "", perKey, lines, notes);
+      assert.ok(r.measured >= (l === "he" ? 10 : 50), `${l}: the walk measures the tenant pages' focusable elements (${r.measured} measured in ${r.presses} Tab presses)`);
+      ok(`${l} × 1280: ${r.measured} focusable elements measured on ${tp.length} tenant pages${l === "he" ? " (the RTL subset)" : ""} (${r.presses} Tab presses)`);
       await context.close();
-      timing(`focus-visible · ${l} · tenant walk (${PAGES.length} pages)`);
+      timing(`focus-visible · ${l} · tenant walk (${tp.length} pages)`);
     }
     // ── Signed out, a fresh context: the public landing, sign-in, sign-up (keys "public: …", so the area PRs find them by name) ──
     {
       const { context, page } = await newSession(l, 1280);
       const scratch = await context.newPage();
       await installSrgb(context, page, scratch);
-      const r = await walkPages(page, scratch, l, PUBLIC_PAGES.map((p) => `/${l}${p}`), "public: ", perKey, lines, notes);
+      const pp = publicPages(l);
+      const r = await walkPages(page, scratch, l, pp.map((p) => `/${l}${p}`), "public: ", perKey, lines, notes);
       assert.ok(r.measured >= 10, `${l}: the walk measures the public pages' focusable elements (${r.measured} measured in ${r.presses} Tab presses)`);
-      ok(`${l} × 1280: ${r.measured} focusable elements measured on ${PUBLIC_PAGES.length} public pages (${r.presses} Tab presses)`);
+      ok(`${l} × 1280: ${r.measured} focusable elements measured on ${pp.length} public pages${l === "he" ? " (the RTL subset)" : ""} (${r.presses} Tab presses)`);
       await context.close();
-      timing(`focus-visible · ${l} · public walk (${PUBLIC_PAGES.length} pages)`);
+      timing(`focus-visible · ${l} · public walk (${pp.length} pages)`);
     }
     // ── 390: the save dock never covers a control reached by Tab ──
     await dockCheck(l, accounts[i]);

@@ -15,9 +15,11 @@
 // Currency selection (the EUR/USD/ILS dropdown) stays in the landing wrapper;
 // billing is locale-fixed since you pay in your billing currency.
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+
+import { useReducedMotionAfterMount } from "@/lib/use-reduced-motion-after-mount";
 
 import { Link } from "@/i18n/navigation";
 import { fillPlanFeatures, OVERAGE_RATE_ILS_PER_MIN, type Plan } from "@/lib/plans";
@@ -218,36 +220,35 @@ function XMarkIcon({ className }: { className?: string }) {
   );
 }
 
+/** Reduced motion: jump to the still target at once (it also stops a running loop). */
+const STOP = { duration: 0 } as const;
+/** The pulse rings at rest: hidden, unscaled. */
+const STILL_RING = { scale: 1, opacity: 0 } as const;
+/** The popular badge's glow, its first (and resting) keyframe. */
+const BADGE_SHADOW_REST = "0 4px 12px -4px rgba(236,72,153,0.45)";
+
 /* ------------------------------------------------------------------ */
 /*  Animated tier icons — one per plan, with subtle loop animation     */
 /* ------------------------------------------------------------------ */
 
 /** Phone icon with concentric pulse rings (incoming call vibe). */
 function PhoneIcon() {
+  const reduce = useReducedMotionAfterMount();
   return (
     <div className="relative inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#22d3ee] to-[#0e7490] text-white shadow-lg shadow-[#22d3ee]/35">
       <motion.span
         aria-hidden
         className="absolute inset-0 rounded-2xl ring-2 ring-[#22d3ee]"
         initial={{ scale: 1, opacity: 0.6 }}
-        animate={{ scale: 1.4, opacity: 0 }}
-        transition={{
-          duration: 1.8,
-          repeat: Infinity,
-          ease: "easeOut",
-        }}
+        animate={reduce ? STILL_RING : { scale: 1.4, opacity: 0 }}
+        transition={reduce ? STOP : { duration: 1.8, repeat: Infinity, ease: "easeOut" }}
       />
       <motion.span
         aria-hidden
         className="absolute inset-0 rounded-2xl ring-2 ring-[#22d3ee]"
         initial={{ scale: 1, opacity: 0.5 }}
-        animate={{ scale: 1.7, opacity: 0 }}
-        transition={{
-          duration: 1.8,
-          delay: 0.6,
-          repeat: Infinity,
-          ease: "easeOut",
-        }}
+        animate={reduce ? STILL_RING : { scale: 1.7, opacity: 0 }}
+        transition={reduce ? STOP : { duration: 1.8, delay: 0.6, repeat: Infinity, ease: "easeOut" }}
       />
       <svg viewBox="0 0 24 24" fill="none" className="relative h-6 w-6">
         <path
@@ -263,6 +264,7 @@ function PhoneIcon() {
 
 /** Headset icon with rotating conic gradient ring (premium receptionist). */
 function HeadsetIcon() {
+  const reduce = useReducedMotionAfterMount();
   return (
     <div className="relative inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#be185d] via-[#c81e63] to-[#db2777] text-white shadow-lg shadow-[#be185d]/40">
       {/* Rotating gradient ring */}
@@ -277,8 +279,8 @@ function HeadsetIcon() {
           WebkitMaskImage:
             "radial-gradient(circle at center, transparent 56%, black 60%)",
         }}
-        animate={{ rotate: 360 }}
-        transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
+        animate={reduce ? { rotate: 0 } : { rotate: 360 }}
+        transition={reduce ? STOP : { duration: 6, repeat: Infinity, ease: "linear" }}
       />
       <svg viewBox="0 0 24 24" fill="none" className="relative h-6 w-6">
         <path
@@ -296,7 +298,7 @@ function HeadsetIcon() {
 
 /** Tower / building icon with 3 blinking activity dots (multi-call call center). */
 function TowerIcon() {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionAfterMount();
   return (
     <div className="relative inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#be185d] via-[#fb7185] to-[#f59e0b] text-white shadow-lg shadow-[#fb7185]/40">
       {[0, 0.3, 0.6].map((delay, i) => {
@@ -311,8 +313,8 @@ function TowerIcon() {
             aria-hidden
             className="absolute h-1.5 w-1.5 rounded-full bg-white"
             style={positions[i]}
-            animate={reduce ? undefined : { opacity: [0.2, 1, 0.2] }}
-            transition={{ duration: 1.4, delay, repeat: Infinity }}
+            animate={reduce ? { opacity: 1 } : { opacity: [0.2, 1, 0.2] }}
+            transition={reduce ? STOP : { duration: 1.4, delay, repeat: Infinity }}
           />
         );
       })}
@@ -476,6 +478,11 @@ export function PlanCard({
 
   const isCurrent = status === "current";
   const isHinted = status === "hinted";
+  // Reduced motion: every loop below rests on a still frame. The STILL
+  // target (not `animate={undefined}`) is what stops a loop already running
+  // when the preference turns on mid-visit: motion only stops a value's
+  // animation when it is given a new target for it.
+  const reduce = useReducedMotionAfterMount();
 
   // Border + shadow: "current" (billing) wins over the popular tier emphasis;
   // "hinted" adds an accent ring on top. status === null reduces to the
@@ -493,7 +500,7 @@ export function PlanCard({
 
   return (
     <motion.article
-      whileHover={isCurrent ? undefined : { y: -8 }}
+      whileHover={isCurrent || reduce ? undefined : { y: -8 }}
       transition={{ type: "spring", stiffness: 320, damping: 22 }}
       className={`group relative flex h-full flex-col overflow-hidden rounded-3xl border bg-white/95 p-7 backdrop-blur ${
         isCurrent ? "ring-2 ring-[var(--color-primary)]/15" : ""
@@ -524,8 +531,8 @@ export function PlanCard({
             background:
               "radial-gradient(circle, rgba(236,72,153,0.30) 0%, transparent 70%)",
           }}
-          animate={{ scale: [1, 1.15, 1], opacity: [0.6, 1, 0.6] }}
-          transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+          animate={reduce ? { scale: 1, opacity: 0.8 } : { scale: [1, 1.15, 1], opacity: [0.6, 1, 0.6] }}
+          transition={reduce ? STOP : { duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
         />
       )}
 
@@ -543,21 +550,25 @@ export function PlanCard({
             ) : plan.popular ? (
               <motion.span
                 className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#be185d] via-[#c81e63] to-[#db2777] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white shadow-sm"
-                animate={{
-                  boxShadow: [
-                    "0 4px 12px -4px rgba(236,72,153,0.45)",
-                    "0 4px 16px -2px rgba(34,211,238,0.45)",
-                    "0 4px 12px -4px rgba(236,72,153,0.45)",
-                  ],
-                }}
-                transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+                animate={
+                  reduce
+                    ? { boxShadow: BADGE_SHADOW_REST }
+                    : {
+                        boxShadow: [
+                          BADGE_SHADOW_REST,
+                          "0 4px 16px -2px rgba(34,211,238,0.45)",
+                          BADGE_SHADOW_REST,
+                        ],
+                      }
+                }
+                transition={reduce ? STOP : { duration: 3, repeat: Infinity, ease: "easeInOut" }}
               >
                 <motion.svg
                   viewBox="0 0 20 20"
                   fill="currentColor"
                   className="h-2.5 w-2.5"
-                  animate={{ rotate: [0, 12, -8, 0] }}
-                  transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+                  animate={reduce ? { rotate: 0 } : { rotate: [0, 12, -8, 0] }}
+                  transition={reduce ? STOP : { duration: 3, repeat: Infinity, ease: "easeInOut" }}
                 >
                   <path d="m10 1.5 2.4 5.5 6 .6-4.5 4 1.3 5.9L10 14.6l-5.2 2.9 1.3-5.9-4.5-4 6-.6L10 1.5Z" />
                 </motion.svg>

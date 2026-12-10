@@ -20,6 +20,7 @@ export const FLOWS = [
   { name: "focus-visible" },
   { name: "tile-open" },
   { name: "switches" },
+  { name: "public-landing" },
 ];
 
 /**

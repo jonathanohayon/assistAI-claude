@@ -36,7 +36,9 @@ export function IntegrationsStrip() {
   /** Flottement continu des tuiles outils, déphasé pour un effet organique. */
   const float = (delay: number) =>
     reduce
-      ? {}
+      ? // A still target (not none): it also stops a float already running
+        // when the preference turns on mid-visit.
+        { animate: { y: 0 }, transition: { duration: 0 } }
       : {
           animate: { y: [0, -5, 0] },
           transition: {
@@ -87,10 +89,10 @@ export function IntegrationsStrip() {
                 </>
               )}
               <motion.div
-                animate={reduce ? undefined : { scale: [1, 1.045, 1] }}
+                animate={reduce ? { scale: 1 } : { scale: [1, 1.045, 1] }}
                 transition={
                   reduce
-                    ? undefined
+                    ? { duration: 0 }
                     : { duration: 3.4, repeat: Infinity, ease: "easeInOut" }
                 }
                 // Même signature que le CTA héro : magenta→rose vif saturé +

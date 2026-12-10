@@ -13,13 +13,16 @@ import { useRef, useSyncExternalStore } from "react";
 
 import { Reveal, Stagger, StaggerItem } from "./Reveal";
 
+// The photos are self-hosted (public/images/industries/, 800x500 WebP, the
+// card's 16:10 box at 2x): the landing makes no third-party request. Source:
+// Unsplash, under the Unsplash License (https://unsplash.com/license).
 const INDUSTRIES = [
   {
     key: "medical" as const,
     accent: "from-[#fb7185]/15 to-[#f472b6]/10",
     iconBg: "from-[#be185d] to-[#ec4899]",
     image:
-      "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80",
+      "/images/industries/medical.webp",
     imageAlt: "Cabinet médical / dentaire",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" className="h-7 w-7">
@@ -32,7 +35,7 @@ const INDUSTRIES = [
     accent: "from-[#f472b6]/15 to-[#f472b6]/10",
     iconBg: "from-[#ec4899] to-[#be185d]",
     image:
-      "https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?auto=format&fit=crop&w=800&q=80",
+      "/images/industries/beauty.webp",
     imageAlt: "Institut de beauté",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7">
@@ -46,7 +49,7 @@ const INDUSTRIES = [
     accent: "from-[#f472b6]/15 to-[#ec4899]/10",
     iconBg: "from-[#0e7490] to-[#22d3ee]",
     image:
-      "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=800&q=80",
+      "/images/industries/barber.webp",
     imageAlt: "Barbershop",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" className="h-7 w-7">
@@ -179,6 +182,8 @@ function IndustryCard({
             <img
               src={ind.image}
               alt={ind.imageAlt}
+              width={800}
+              height={500}
               loading="lazy"
               decoding="async"
               className="h-full w-full scale-[1.08] object-cover saturate-[0.95] transition-all duration-700 group-hover:scale-[1.13] group-hover:saturate-110"

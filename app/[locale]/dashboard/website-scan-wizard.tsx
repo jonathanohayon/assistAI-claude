@@ -19,6 +19,7 @@ import { createPortal } from "react-dom";
 
 import { capScannedLocations, locationKey } from "@/lib/locations-cap";
 import { useModalDialog } from "@/lib/use-modal-dialog";
+import { useReducedMotionAfterMount } from "@/lib/use-reduced-motion-after-mount";
 import { parseRootUrl } from "@/lib/website-scan/root-url";
 
 import { MANUAL_ENTRY_HINT_KEY, scanErrorKey, scanErrorText, scanStreamErrorKey } from "./website-scan-error";
@@ -785,6 +786,8 @@ function AgentCard({
   const active = status === "running";
   const done = status === "done";
   const error = status === "error";
+  // Reduced motion: no looping shimmer (the border colour still says "running").
+  const reduce = useReducedMotionAfterMount();
   return (
     <motion.div
       layout
@@ -799,7 +802,7 @@ function AgentCard({
       }}
       className="relative flex items-center gap-3 overflow-hidden rounded-xl border bg-white px-3.5 py-3"
     >
-      {active && (
+      {active && !reduce && (
         <motion.div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[#a855f7]/8 to-transparent"

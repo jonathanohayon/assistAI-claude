@@ -317,10 +317,12 @@ function VoiceStudioPanel({ reduce, mock }: { reduce: boolean; mock: FeatureMock
 
   return (
     <motion.div
-      animate={reduce ? undefined : { y: [0, -6, 0] }}
+      // Reduced motion: a still target with no duration (not undefined), so
+      // a float already running when the preference turns on stops too.
+      animate={reduce ? { y: 0 } : { y: [0, -6, 0] }}
       transition={
         reduce
-          ? undefined
+          ? { duration: 0 }
           : { duration: 4, repeat: Infinity, ease: "easeInOut" }
       }
       className="rounded-2xl border border-white/60 bg-white/90 p-3.5 shadow-xl shadow-[#be185d]/10 backdrop-blur-xl"

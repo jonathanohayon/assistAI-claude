@@ -1,23 +1,24 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
 import { useSyncExternalStore } from "react";
 
-const noopSubscribe = () => () => {};
+import { readReducedMotion, subscribeReducedMotion } from "./reduced-motion-query";
+
+const subscribe = (onChange: () => void) => subscribeReducedMotion(onChange);
+const clientSnapshot = () => readReducedMotion();
+const serverSnapshot = () => false;
 
 /**
- * `useReducedMotion()` is null during SSR, so deriving the first render from
- * it makes the server HTML and the client's first render differ for anyone
- * with "reduce motion" on: React throws a hydration error and re-renders the
- * whole tree on the client. This returns false on the server and during
- * hydration (the server snapshot), then the user's real preference.
+ * The user's reduced-motion preference, safe for server-rendered markup:
+ * false on the server and during hydration (the server snapshot), so the
+ * first client render matches the server HTML (deriving it from a value that
+ * is null during SSR threw a hydration error for anyone with "reduce motion"
+ * on), then the real preference.
+ *
+ * It FOLLOWS changes: matchMedia('(prefers-reduced-motion: reduce)') is
+ * subscribed, so turning "reduce motion" on mid-visit re-renders the callers
+ * and their loops stop (motion's own useReducedMotion reads it once only).
  */
 export function useReducedMotionAfterMount(): boolean {
-  const prefers = useReducedMotion();
-  const hydrated = useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false,
-  );
-  return hydrated && !!prefers;
+  return useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
 }
