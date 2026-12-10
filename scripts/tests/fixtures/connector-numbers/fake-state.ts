@@ -15,7 +15,11 @@ export type FakeProviderState = {
     list?: boolean;
     addToTrunk?: boolean;
     removeFromTrunk?: boolean;
+    /** The trunk add HANGS until finishTrunkAdd() is called (scripts/tests/number-purchase-hardening-db.test.ts). */
+    hangAddToTrunk?: boolean;
   };
+  /** Set by a hung trunk add: completes it (late). */
+  finishTrunkAdd?: () => void;
   /** The numbers the fake Twilio account holds (bought, not released). */
   owned?: Array<{ sid: string; phoneNumber: string; friendlyName: string }>;
   /** When set, the purchase answers this number instead of the requested one. */
