@@ -4,10 +4,11 @@
 // One state per ACCOUNT: the TRANSITION alerts at once (critical when the lost
 // record held unconfirmed writes, else warning); while announced, no alert per
 // event (count + writes summed) except ONE escalation on the first writes
-// after a warning; a daily warning reminder (monitor sweep); « delivered
-// again » on the next successful call-end; 3 quiet days → ONE closing line;
-// the collapse across accounts applies to transitions only; hour rows pruned
-// after 7 days.
+// after a warning; a daily reminder line (the daily combined message);
+// « delivered again » on the next successful call-end; 3 quiet days → ONE
+// closing line (same message); the collapse across accounts (per account,
+// lib/agent/alert-grouping.ts) on transitions, escalations and recoveries;
+// hour rows pruned after 7 days.
 // Sections:
 //   0. PROBE: a lost record IS captured by the test's alert sink;
 //   1. the sanitizer: the exact key set, unknown → « other », clamped numbers;
@@ -63,17 +64,18 @@ async function main() {
     callEndStateKey,
     callEndDeps,
     callEndAlertsSettled,
-    decideCallEndCollapse,
     fireCallEndDelivered,
     forgetCallEndAlertsInFlight,
     onCallEndDelivered,
     onCallEndNotDelivered,
     resetCallEndOkMemo,
     sanitizeCallEndNotDelivered,
-    sweepCallEndStates,
+    collectCallEndDue,
   } = m;
+  const { decideCollapse } = await import("../../lib/agent/alert-grouping");
+  const { sendDailyReminders } = await import("../../lib/agent/daily-reminders");
   type State = import("../../lib/agent/call-end-alert").CallEndState;
-  type HourState = import("../../lib/agent/call-end-alert").CallEndHourState;
+  type HourState = import("../../lib/agent/alert-grouping").CollapseHour;
   type Fields = import("../../lib/agent/call-end-alert").CallEndNotDeliveredFields;
 
   assert.equal(CALL_END_NOT_DELIVERED_EVENT, "call_end_not_delivered");
@@ -116,7 +118,9 @@ async function main() {
     return true;
   };
   const deps = { alert, state: store, hour: hourStore, now: () => now };
-  const sweep = () => sweepCallEndStates(deps);
+  // The daily combined message with this module's parts only (the monitor tick adds the tool outcomes).
+  const sweepWith = (dd: typeof deps) => sendDailyReminders({ sources: [(n) => collectCallEndDue(dd, n)], send: alert }, now);
+  const sweep = () => sweepWith(deps);
   const reset = () => {
     sent.length = 0;
     states.clear();
@@ -149,7 +153,7 @@ async function main() {
     assert.match(sent[0].body, /3 attempts, the last 5xx/);
     assert.equal(callEndStateKey("acc-a"), "call_end_state:acc-a");
     assert.deepEqual(st("acc-a"), { failingSince: T0, lastAlertAt: T0, count: 1, unconfirmedWrites: 2, lastAt: T0 });
-    assert.deepEqual(hours.get(callEndHourKey(T0)), { alerted: ["acc-a"], collapsedAt: null });
+    assert.deepEqual(hours.get(callEndHourKey(T0)), { alerted: ["acc-a"], details: {}, collapsedAt: null });
     assert.equal(callEndHourKey(T0), "call_end_hour:2026-12-09T12");
     console.log("ok: 0. probe: a lost record with writes → ONE critical transition alert; the state + the hour row stored");
 
@@ -242,9 +246,9 @@ async function main() {
     assert.equal(await sweep(), 1);
     const rem = sent[2];
     assert.equal(rem.severity, "warning");
-    assert.equal(rem.subject, "Call-end still not delivered since 2026-12-09T12:00:00.000Z");
-    assert.match(rem.body, /has lost 2 call records since 2026-12-09T12:00:00\.000Z/);
-    assert.match(rem.body, /with 2 unconfirmed writes/);
+    assert.equal(rem.key, "daily_reminders:2026-12-10");
+    assert.match(rem.body, /Call records still not delivered \(1 account\):\n- acc-r: 2 call records lost since 2026-12-09T12:00:00\.000Z/);
+    assert.match(rem.body, /2 unconfirmed writes in them/);
     assert.equal(st("acc-r")!.lastAlertAt, now);
     now += 5 * MIN;
     assert.equal(await sweep(), 0, "one reminder a day");
@@ -333,12 +337,18 @@ async function main() {
     now = T0 + 3 * DAY - MIN;
     await sweep();
     assert.ok(st("acc-q"), "under 3 days: still open");
+    assert.equal(sent.at(-1)!.key, "daily_reminders:2026-12-12", "… and that day's combined message (its reminder) went out");
     now = T0 + 3 * DAY;
-    await sweep();
-    const closes = sent.filter((s) => s.subject === "Call-end not delivered: alert closed");
+    assert.equal(await sweep(), 0, "the close is due, but the day's combined message already went out");
+    assert.ok(st("acc-q"), "… so nothing moves");
+    now = Date.parse("2026-12-13T04:55:00Z"); // 06:55 in Jerusalem: quiet hours
+    assert.equal(await sweep(), 0, "the next day, quiet hours → held");
+    now = Date.parse("2026-12-13T05:00:00Z"); // 07:00 in Jerusalem
+    assert.equal(await sweep(), 1, "the next day's message carries the close");
+    const closes = sent.filter((s) => /Closed after 3 quiet days/.test(s.body));
     assert.equal(closes.length, 1);
     assert.equal(closes[0].severity, "info");
-    assert.match(closes[0].body, /1 lost in total since 2026-12-09T12:00:00\.000Z/);
+    assert.match(closes[0].body, /- acc-q: call-end: no lost call record for 3 days, closed; 1 lost in total since 2026-12-09T12:00:00\.000Z/);
     assert.equal(st("acc-q"), undefined, "the state cleared");
     const before = sent.length;
     now += HOUR;
@@ -402,7 +412,7 @@ async function main() {
     assert.equal(sent[3].key, callEndCollapseKey(H0));
     assert.equal(sent[3].subject, "Call-end not delivered on several accounts: 4");
     assert.equal(sent[3].severity, "warning");
-    assert.match(sent[3].body, /c1, c2, c3, c4/);
+    assert.match(sent[3].body, /- c1\n- c2\n- c3\n- c4\n/);
     assert.ok(st("c4"), "a collapsed transition still announces its state");
     await lost("c5", f("5xx", 2));
     assert.equal(sent.length, 4, "5th account → muted");
@@ -414,20 +424,25 @@ async function main() {
     assert.equal(sent.length, 5, "the next UTC hour → per-account again");
     assert.equal(sent[4].key, callEndAlertKey("c6", "warning"));
     // Pure: the collapse is critical when the 4th transition carries writes.
-    const hr = { alerted: ["a", "b", "c"], collapsedAt: null };
-    const d4 = decideCallEndCollapse(hr, { userId: "d", fields: f("5xx", 1) }, H0);
-    assert.equal(d4.alert!.severity, "critical");
-    assert.equal(d4.alert!.subject, "Call-end not delivered on several accounts: 4");
-    assert.deepEqual(d4.next, { alerted: ["a", "b", "c", "d"], collapsedAt: H0 });
-    assert.deepEqual(decideCallEndCollapse(d4.next!, { userId: "e", fields: f("5xx", 1) }, H0), {});
+    reset();
+    now = H0;
+    for (const u of ["w1", "w2", "w3"]) await lost(u, f("5xx", 0));
+    await lost("w4", f("5xx", 1));
+    assert.deepEqual([sent[3].severity, sent[3].subject], ["critical", "Call-end not delivered on several accounts: 4"], "the collapse is critical when the 4th transition carries writes");
+    const hr = { alerted: ["a", "b", "c"], details: {}, collapsedAt: null };
+    const build = { single: () => ({ key: "s", subject: "s", body: "s", dedupMs: HOUR }), collapse: (l: string[], n: number) => ({ key: "c", subject: `n=${n}`, body: l.join(","), dedupMs: HOUR }) };
+    const d4 = decideCollapse(hr, { account: "d" }, build, H0);
+    assert.deepEqual(d4.next, { alerted: ["a", "b", "c", "d"], details: {}, collapsedAt: H0 });
+    assert.deepEqual(decideCollapse(d4.next!, { account: "e" }, build, H0), { outcome: "muted" });
+    assert.deepEqual(decideCollapse({ alerted: ["a"], details: {}, collapsedAt: null }, { account: "a" }, build, H0), { outcome: "muted" }, "per account: the same account twice in one hour → one alert");
     console.log("ok: 10. collapse: 1-3 per account, the 4th → ONE « several accounts: 4 », 5+ muted (state still announced), the next hour per account");
 
     // ── 11. Prune of hour rows older than 7 days ────────────────────────
     reset();
     now = Date.parse("2026-12-20T10:30:00Z");
-    hours.set("call_end_hour:2026-12-12T09", { alerted: ["x"], collapsedAt: null });
-    hours.set("call_end_hour:2026-12-13T10", { alerted: ["x"], collapsedAt: null });
-    hours.set("call_end_hour:2026-12-13T11", { alerted: ["x"], collapsedAt: null });
+    hours.set("call_end_hour:2026-12-12T09", { alerted: ["x"], details: {}, collapsedAt: null });
+    hours.set("call_end_hour:2026-12-13T10", { alerted: ["x"], details: {}, collapsedAt: null });
+    hours.set("call_end_hour:2026-12-13T11", { alerted: ["x"], details: {}, collapsedAt: null });
     await lost("acc-p1", f("5xx", 1));
     assert.deepEqual(prunes, ["call_end_hour:2026-12-13T10"], "a NEW hour row prunes the rows older than 7 days");
     assert.deepEqual([...hours.keys()].sort(), ["call_end_hour:2026-12-13T10", "call_end_hour:2026-12-13T11", "call_end_hour:2026-12-20T10"]);
@@ -452,7 +467,7 @@ async function main() {
       assert.deepEqual([sent[1].key, sent[1].severity], ["call_end_not_delivered:acc-f", "warning"], "fail-open severity by writes too");
       await onCallEndDelivered("acc-f", broken);
       assert.equal(sent.length, 2, "state unreadable on a success → nothing");
-      assert.equal(await sweepCallEndStates({ ...deps, state: { ...store, list: boom } }), 0, "list unreadable → the sweep sends nothing");
+      assert.equal(await sweepWith({ ...deps, state: { ...store, list: boom } }), 0, "list unreadable → the daily pass sends nothing");
 
       reset();
       await onCallEndNotDelivered({ userId: "acc-h", fields: f("5xx", 0) }, { ...deps, hour: { ...hourStore, read: boom } });
@@ -473,7 +488,7 @@ async function main() {
       };
       await onCallEndNotDelivered({ userId: "acc-x", fields: f("5xx", 1) }, syncBoom);
       await onCallEndDelivered("acc-x", syncBoom);
-      assert.equal(await sweepCallEndStates(syncBoom), 0);
+      assert.equal(await sweepWith(syncBoom), 0);
       assert.ok(!logs.some((l) => l.includes("mock")), "never logs a thrown message");
       console.log("ok: 12. fail-open: state unreadable → transition on a 24 h window; hour unreadable → per account; write failures logged; nothing throws");
     }
@@ -487,26 +502,24 @@ async function main() {
         readHeartbeat: hb,
         alert: async () => true,
         deliverRecoveries: async () => 0,
-        sweepToolWrites: async () => 0,
-        sweepCallEnd: async (n) => {
+        dailyReminders: async (n) => {
           ticks.push(n);
           return 2;
         },
       });
-      assert.deepEqual(ticks, [T0], "the tick runs the call-end sweep with its clock");
-      assert.equal(r.callEndAlerts, 2);
+      assert.deepEqual(ticks, [T0], "the tick runs the daily pass with its clock");
+      assert.equal(r.dailyReminders, 2);
       const failed = await runMonitorTick(T0, {
         readHeartbeat: hb,
         alert: async () => true,
         deliverRecoveries: async () => 0,
-        sweepToolWrites: async () => 0,
-        sweepCallEnd: async () => {
+        dailyReminders: async () => {
           throw new Error("mock sweep failure");
         },
       });
-      assert.equal(failed.callEndAlerts, 0, "a throwing sweep never stops the tick");
+      assert.equal(failed.dailyReminders, 0, "a throwing daily pass never stops the tick");
       assert.equal(failed.problem, null);
-      console.log("ok: 13. the monitor tick runs the call-end sweep (its clock); a throwing sweep never stops the tick");
+      console.log("ok: 13. the monitor tick runs the daily pass (its clock); a throwing pass never stops the tick");
     }
 
     // ── 16b. No caller data in any alert ────────────────────────────────

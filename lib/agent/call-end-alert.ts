@@ -36,9 +36,9 @@
 //     lastAt = now. EXCEPT the ESCALATION: an event with N > 0 while the
 //     state holds 0 writes so far (the announced alert was a "warning") →
 //     ONE critical « … now N unconfirmed writes » (an owner line is at stake).
-//   - the DAILY reminder (warning, quiet hours apply), 24 h after the last
-//     alert / reminder / escalation, by the monitor sweep
-//     (sweepCallEndStates, lib/monitoring.ts runMonitorTick): since-when, the
+//   - the DAILY reminder (warning), 24 h after the last alert / reminder /
+//     escalation: a line of the daily combined message
+//     (lib/agent/daily-reminders.ts, collectCallEndDue): since-when, the
 //     count, the total of unconfirmed writes.
 //   - RECOVERY: the next SUCCESSFUL /api/calls/end of that account (the call
 //     row stored, app/api/calls/end/route.ts → fireCallEndDelivered) at least
@@ -48,17 +48,18 @@
 //     re-transition pair per flap. A success without an announced state →
 //     nothing.
 //   - QUIET ACCOUNT: no event for CALL_END_QUIET_CLOSE_MS (3 days) after
-//     lastAt → ONE closing line (info) by the sweep, the state cleared; a
-//     later event is a new transition (also when the sweep missed the close).
-//   - GLOBAL COLLAPSE, transitions only: once transitions alerted for
-//     CALL_END_COLLAPSE_ACCOUNTS distinct accounts in one UTC hour, the next
-//     account's transition sends ONE « call-end not delivered on several
-//     accounts: <n> » (critical when that event carries writes, else warning)
-//     and further transitions that hour are muted. A collapsed / muted
-//     transition still announces its state (its escalation, reminders and
-//     recovery work). The hour row: app_settings `call_end_hour:<YYYY-MM-DDTHH>`
-//     = { alerted: [userId], collapsedAt }; writing a NEW hour row prunes the
-//     rows older than 7 days (fail-open).
+//     lastAt → ONE closing line (info) in the daily combined message, the
+//     state cleared once it went out; a later event is a new transition (also
+//     when the close was missed).
+//   - THE COLLAPSE (lib/agent/alert-grouping.ts, the helper shared by every
+//     kind), per ACCOUNT and UTC hour, each its own kind: transitions
+//     ("call_end": beyond 3 accounts ONE « call-end not delivered on several
+//     accounts: <n> », critical when that event carries writes, else
+//     warning), escalations ("call_end_escalated": ONE critical « unconfirmed
+//     writes now on N accounts ») and recoveries ("call_end_recovered": ONE
+//     « N accounts recovered »). The rest of the hour is muted; a collapsed /
+//     muted message still moves its state (escalation, reminders and
+//     recovery keep working).
 //
 // Every send goes through the alert ledger (lib/alerts.ts); a send that
 // doesn't go out (quiet hours, no channel, the ledger holding the slot) leaves
@@ -72,14 +73,26 @@
 // throwing or hanging state read or alert never delays nor changes either
 // route's answer.
 // FAIL-OPEN: the state unreadable on an event → the transition alert on a
-// 24 h ledger window; the hour row unreadable → the per-account transition
-// (no collapse); the state unreadable on a success or a sweep → nothing. A
-// state write failure is logged. Nothing here ever throws.
+// 24 h ledger window; the hour row unreadable → the per-account message
+// (no collapse); the state unreadable on a success → nothing; an unreadable
+// row in the daily pass → skipped (logged). A state write failure is logged.
+// Nothing here ever throws.
 // The alerts name the account id, counts, the failure class and dates: never
 // a message nor caller data.
 
-import { and, eq, like, lt } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 
+import {
+  type CollapseHourStore,
+  type DueItem,
+  collapseAlertKey,
+  reminderTiming,
+  collapseHourKey,
+  dbCollapseHourStore,
+  errorClass,
+  runCollapsed,
+  utcHour,
+} from "@/lib/agent/alert-grouping";
 import { fireSafely } from "@/lib/agent/fire-safely";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -105,10 +118,6 @@ export const CALL_END_MAX_COUNT = 1000;
 export const CALL_END_REMINDER_AFTER_MS = DAY_MS;
 /** An incident with no event for this long is closed. */
 export const CALL_END_QUIET_CLOSE_MS = 3 * DAY_MS;
-/** Distinct accounts with a transition alert in one UTC hour before the collapse. */
-export const CALL_END_COLLAPSE_ACCOUNTS = 3;
-/** Collapse hour rows older than this are pruned. */
-export const CALL_END_HOUR_KEEP_MS = 7 * DAY_MS;
 /** A success recovers only when the last lost record is at least this old (no alert pair per flap). */
 export const CALL_END_RECOVERY_SETTLE_MS = 30 * 60_000;
 /** How long a success that found no announced incident skips the next state read. */
@@ -135,20 +144,11 @@ export function callEndNotDeliveredMessage(f: CallEndNotDeliveredFields): string
   return `call-end not delivered: ${f.attempts} attempts, last ${f.lastFailure}, ${f.unconfirmedWrites} unconfirmed writes`;
 }
 
-function utcHour(t: number): string {
-  return new Date(t).toISOString().slice(0, 13);
-}
-
-function utcDay(t: number): string {
-  return new Date(t).toISOString().slice(0, 10);
-}
-
 function iso(t: number): string {
   return new Date(t).toISOString();
 }
 
 const STATE_PREFIX = "call_end_state:";
-const HOUR_PREFIX = "call_end_hour:";
 
 /** The app_settings key holding one account's state. */
 export function callEndStateKey(userId: string): string {
@@ -157,7 +157,7 @@ export function callEndStateKey(userId: string): string {
 
 /** The app_settings key of one UTC hour's transitions (the collapse counter). */
 export function callEndHourKey(now: number): string {
-  return `${HOUR_PREFIX}${utcHour(now)}`;
+  return collapseHourKey("call_end", now);
 }
 
 /** The ledger key of a transition alert: one per account (the critical one has its own, so a warning never holds it). */
@@ -167,7 +167,7 @@ export function callEndAlertKey(userId: string, severity: "critical" | "warning"
 
 /** The ledger key of the global collapse alert: one per UTC hour. */
 export function callEndCollapseKey(now: number): string {
-  return `call_end_not_delivered_collapse:${utcHour(now)}`;
+  return collapseAlertKey("call_end", now);
 }
 
 // ── The state ──────────────────────────────────────────────────────────────
@@ -183,6 +183,13 @@ export type CallEndState = {
   unconfirmedWrites: number;
   /** The last not-delivered event (epoch ms): the 3-day close counts from it. */
   lastAt: number;
+  /**
+   * The recovery evidence (a delivered call-end) whose « delivered again » is
+   * held (quiet hours, a failed send); absent = none. Never listed as failing;
+   * the monitor tick releases the message (releaseHeldCallEndRecoveries),
+   * then the state is cleared.
+   */
+  recoveredAt?: number;
 };
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -193,9 +200,10 @@ export function parseCallEndState(raw: string | null): CallEndState | null {
   try {
     const v = JSON.parse(raw) as Record<string, unknown>;
     if (!v || typeof v !== "object") return null;
-    const { failingSince, lastAlertAt, count, unconfirmedWrites, lastAt } = v;
+    const { failingSince, lastAlertAt, count, unconfirmedWrites, lastAt, recoveredAt } = v;
+    if (!(recoveredAt === undefined || recoveredAt === null || isNum(recoveredAt))) return null;
     if (!isNum(failingSince) || !isNum(lastAlertAt) || !isNum(count) || !isNum(unconfirmedWrites) || !isNum(lastAt)) return null;
-    return { failingSince, lastAlertAt, count, unconfirmedWrites, lastAt };
+    return { failingSince, lastAlertAt, count, unconfirmedWrites, lastAt, ...(isNum(recoveredAt) ? { recoveredAt } : {}) };
   } catch {
     return null;
   }
@@ -228,11 +236,12 @@ export function decideCallEndState(
   input: CallEndInput,
   userId: string,
   now: number,
-): { alert?: AlertArgs; next?: CallEndState | null; transition?: true } {
+): { alert?: AlertArgs; due?: CallEndDue; next?: CallEndState | null; transition?: true; escalation?: true; held?: CallEndState } {
   const quiet = state !== null && now - state.lastAt >= CALL_END_QUIET_CLOSE_MS;
   if (input.type === "not_delivered") {
     const n = input.fields.unconfirmedWrites;
-    if (state === null || quiet) {
+    // No incident, a quiet one, or one recovered whose message is still held → a NEW incident.
+    if (state === null || quiet || state.recoveredAt !== undefined) {
       return {
         alert: callEndTransitionArgs(userId, input.fields),
         next: { failingSince: now, lastAlertAt: now, count: 1, unconfirmedWrites: n, lastAt: now },
@@ -250,93 +259,91 @@ export function decideCallEndState(
           severity: "critical",
         },
         next: { ...next, lastAlertAt: now },
+        escalation: true,
       };
     }
     return { next };
   }
   if (state === null) return {};
   if (input.type === "delivered") {
-    if (now - state.lastAt < CALL_END_RECOVERY_SETTLE_MS) return {};
+    if (state.recoveredAt === undefined && now - state.lastAt < CALL_END_RECOVERY_SETTLE_MS) return {};
+    const recoveredAt = state.recoveredAt ?? now;
     return {
       alert: {
         key: `call_end_delivered_again:${userId}:${utcHour(now)}`,
         subject: "Call-end delivered again",
-        body: `Account ${userId}: a call record reached the web again at ${iso(now)}; ${state.count} lost since ${iso(state.failingSince)}, with ${state.unconfirmedWrites} unconfirmed writes in them.`,
+        body: `Account ${userId}: a call record reached the web again at ${iso(recoveredAt)}; ${state.count} lost since ${iso(state.failingSince)}, with ${state.unconfirmedWrites} unconfirmed writes in them.`,
         dedupMs: HOUR_MS,
         severity: "info",
       },
       next: null,
+      held: { ...state, recoveredAt },
     };
   }
+  // Recovered, its message held: no reminder, no close (releaseHeldCallEndRecoveries sends it).
+  if (state.recoveredAt !== undefined) return {};
   if (quiet) {
     return {
-      alert: {
-        key: `call_end_not_delivered_closed:${userId}:${utcDay(now)}`,
-        subject: "Call-end not delivered: alert closed",
-        body: `Account ${userId}: no lost call record for 3 days: closing this alert; ${state.count} lost in total since ${iso(state.failingSince)} (the last at ${iso(state.lastAt)}), with ${state.unconfirmedWrites} unconfirmed writes in them.`,
-        dedupMs: DAY_MS,
+      due: {
+        type: "close",
+        text: `call-end: no lost call record for 3 days, closed; ${state.count} lost in total since ${iso(state.failingSince)} (the last at ${iso(state.lastAt)}), ${state.unconfirmedWrites} unconfirmed writes in them`,
         severity: "info",
       },
       next: null,
     };
   }
-  if (now - state.lastAlertAt < CALL_END_REMINDER_AFTER_MS) return {};
+  const timing = reminderTiming(state.lastAlertAt, CALL_END_REMINDER_AFTER_MS, now);
+  if (!timing) return {};
   return {
-    alert: {
-      key: `call_end_not_delivered_reminder:${userId}:${utcDay(now)}`,
-      subject: `Call-end still not delivered since ${iso(state.failingSince)}`,
-      body: `Daily reminder, not a new event: account ${userId} has lost ${state.count} call records since ${iso(state.failingSince)} (the last at ${iso(state.lastAt)}), with ${state.unconfirmedWrites} unconfirmed writes in them.`,
-      dedupMs: DAY_MS,
+    due: {
+      type: "reminder",
+      text: `${state.count} call records lost since ${iso(state.failingSince)} (the last at ${iso(state.lastAt)}), ${state.unconfirmedWrites} unconfirmed writes in them`,
       severity: "warning",
+      ...(timing === "early" ? { early: true as const } : {}),
     },
     next: { ...state, lastAlertAt: now },
   };
 }
 
-// ── The collapse (transitions only) ────────────────────────────────────────
+/** A daily line part decided by a tick: the reminder or the 3-day close. */
+export type CallEndDue = { type: "reminder" | "close"; text: string; severity: "warning" | "info"; early?: true };
 
-/** One UTC hour of transitions: the accounts that got one, and when the collapse went out. */
-export type CallEndHourState = { alerted: string[]; collapsedAt: number | null };
+// ── The collapse messages (lib/agent/alert-grouping.ts) ──────────────────
 
-/** A stored value that isn't a valid hour row counts as an empty hour. */
-export function parseCallEndHourState(raw: string | null): CallEndHourState | null {
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as Record<string, unknown>;
-    if (!v || typeof v !== "object" || !Array.isArray(v.alerted)) return null;
-    const c = v.collapsedAt;
-    if (!(c === null || isNum(c))) return null;
-    return { alerted: v.alerted.filter((x): x is string => typeof x === "string"), collapsedAt: c as number | null };
-  } catch {
-    return null;
-  }
+function listBody(lines: string[]): string {
+  return lines.map((l) => `- ${l}`).join("\n");
 }
 
-/**
- * The collapse, pure: the hour row, one TRANSITION, a fixed instant → the
- * alert (per account, or the collapse; none = muted), the next hour row (to
- * store once the alert went out).
- */
-export function decideCallEndCollapse(
-  hour: CallEndHourState | null,
-  ev: { userId: string; fields: CallEndNotDeliveredFields },
-  now: number,
-): { alert?: AlertArgs; next?: CallEndHourState } {
-  const h = hour ?? { alerted: [], collapsedAt: null };
-  const { userId } = ev;
-  if (h.collapsedAt !== null || h.alerted.includes(userId)) return {};
-  const next = { alerted: [...h.alerted, userId], collapsedAt: null };
-  if (h.alerted.length < CALL_END_COLLAPSE_ACCOUNTS) return { alert: callEndTransitionArgs(userId, ev.fields), next };
-  const critical = ev.fields.unconfirmedWrites > 0;
+/** The transitions' collapse: critical when the event that triggers it carries writes. */
+export function callEndCollapseArgs(lines: string[], accounts: number, critical: boolean, now: number): AlertArgs {
   return {
-    alert: {
-      key: callEndCollapseKey(now),
-      subject: `Call-end not delivered on several accounts: ${next.alerted.length}`,
-      body: `In the UTC hour ${utcHour(now)}:00, call records stopped reaching the web on ${next.alerted.length} accounts (${next.alerted.join(", ")}). A shared cause is likely (the web's /api/calls/end). Further accounts this hour are not alerted one by one (their incidents are still tracked).`,
-      dedupMs: HOUR_MS,
-      severity: critical ? "critical" : "warning",
-    },
-    next: { ...next, collapsedAt: now },
+    key: callEndCollapseKey(now),
+    subject: `Call-end not delivered on several accounts: ${accounts}`,
+    body: `In the UTC hour ${utcHour(now)}:00, call records stopped reaching the web on ${accounts} accounts:\n${listBody(lines)}\nA shared cause is likely (the web's /api/calls/end). Further accounts this hour are not alerted one by one (their incidents are still tracked).`,
+    dedupMs: HOUR_MS,
+    severity: critical ? "critical" : "warning",
+  };
+}
+
+/** The escalations' collapse (critical). */
+export function callEndEscalationCollapseArgs(lines: string[], accounts: number, now: number): AlertArgs {
+  return {
+    key: collapseAlertKey("call_end_escalated", now),
+    subject: `Call-end not delivered: unconfirmed writes now on ${accounts} accounts`,
+    body: `In the UTC hour ${utcHour(now)}:00, lost call records started holding unconfirmed writes on ${accounts} accounts (announced as warnings so far):\n${listBody(lines)}\nThe owners will not get the « to check » lines for them. Further accounts this hour are not alerted one by one.`,
+    dedupMs: HOUR_MS,
+    severity: "critical",
+  };
+}
+
+/** The recoveries' collapse: ONE « N accounts recovered » (info). */
+export function callEndRecoveryCollapseArgs(lines: string[], accounts: number, now: number): AlertArgs {
+  return {
+    key: collapseAlertKey("call_end_recovered", now),
+    subject: `${accounts} accounts recovered: call-end delivered again`,
+    body: `In the UTC hour ${utcHour(now)}:00, call records reach the web again on ${accounts} accounts:\n${listBody(lines)}\nFurther accounts recovering this hour are not announced one by one.`,
+    dedupMs: HOUR_MS,
+    severity: "info",
   };
 }
 
@@ -359,7 +366,8 @@ export type CallEndStateStore = {
   read: (userId: string) => Promise<CallEndState | null>;
   write: (userId: string, state: CallEndState) => Promise<void>;
   clear: (userId: string) => Promise<void>;
-  list: () => Promise<Array<{ userId: string; state: CallEndState }>>;
+  /** Every stored state; `state` null = a row that cannot be read (skipped, logged). */
+  list: () => Promise<Array<{ userId: string; state: CallEndState | null }>>;
 };
 
 export const dbCallEndStateStore: CallEndStateStore = {
@@ -374,40 +382,20 @@ export const dbCallEndStateStore: CallEndStateStore = {
   },
   async list() {
     const rows = await db.select({ key: appSettings.key, value: appSettings.value }).from(appSettings).where(like(appSettings.key, `${STATE_PREFIX}%`));
-    const out: Array<{ userId: string; state: CallEndState }> = [];
+    const out: Array<{ userId: string; state: CallEndState | null }> = [];
     for (const r of rows) {
       const userId = r.key.slice(STATE_PREFIX.length);
-      const state = parseCallEndState(r.value);
-      if (userId && state) out.push({ userId, state });
+      if (userId) out.push({ userId, state: parseCallEndState(r.value) });
     }
     return out;
-  },
-};
-
-/** The hour rows of the collapse, injectable for tests. */
-export type CallEndHourStore = {
-  read: (hourKey: string) => Promise<CallEndHourState | null>;
-  write: (hourKey: string, state: CallEndHourState) => Promise<void>;
-  /** Deletes the hour rows whose key sorts before `beforeKey`. */
-  prune: (beforeKey: string) => Promise<void>;
-};
-
-export const dbCallEndHourStore: CallEndHourStore = {
-  async read(hourKey) {
-    return parseCallEndHourState(await readSetting(hourKey));
-  },
-  async write(hourKey, state) {
-    await writeSetting(hourKey, JSON.stringify(state));
-  },
-  async prune(beforeKey) {
-    await db.delete(appSettings).where(and(like(appSettings.key, `${HOUR_PREFIX}%`), lt(appSettings.key, beforeKey)));
   },
 };
 
 export type CallEndAlertDeps = {
   alert: (args: AlertArgs) => Promise<unknown>;
   state: CallEndStateStore;
-  hour: CallEndHourStore;
+  /** The collapse hour rows of every kind (lib/agent/alert-grouping.ts). */
+  hour: CollapseHourStore;
   now: () => number;
 };
 
@@ -415,7 +403,7 @@ export type CallEndAlertDeps = {
 export const callEndDeps: CallEndAlertDeps = {
   alert: (args) => alertAdmins(args),
   state: dbCallEndStateStore,
-  hour: dbCallEndHourStore,
+  hour: dbCollapseHourStore,
   now: () => Date.now(),
 };
 
@@ -427,12 +415,6 @@ const okCheckedAt = new Map<string, number>();
 /** Tests only: forget the success-path memo. */
 export function resetCallEndOkMemo(): void {
   okCheckedAt.clear();
-}
-
-/** The class of a thrown value, never its message (it may carry data). */
-function errorClass(e: unknown): string {
-  if (e instanceof Error) return e.constructor?.name || "Error";
-  return typeof e;
 }
 
 async function sendSafely(d: CallEndAlertDeps, args: AlertArgs): Promise<boolean> {
@@ -473,36 +455,16 @@ export async function onCallEndNotDelivered(
     const decided = decideCallEndState(state, { type: "not_delivered", fields }, userId, now);
     const next = decided.next;
     if (!next) return;
-    const announce = () => safely("state write", () => d.state.write(userId, next));
-    if (!decided.transition) {
-      // An escalation not sent: the state stays (the next event with writes retries it).
-      if (decided.alert && !(await sendSafely(d, decided.alert))) return;
-      await announce();
-      return;
-    }
-    const hourKey = callEndHourKey(now);
-    let hour: CallEndHourState | null;
-    try {
-      hour = await d.hour.read(hourKey);
-    } catch (e) {
-      // Fail-open: the per-account transition, no collapse.
-      console.warn(`[call-end-alert] hour read failed (${errorClass(e)})`);
-      if (await sendSafely(d, decided.alert!)) await announce();
-      return;
-    }
-    const collapse = decideCallEndCollapse(hour, args, now);
-    if (collapse.alert) {
+    if (decided.transition) {
+      const critical = fields.unconfirmedWrites > 0;
       // Not sent: neither the hour row nor the state change, the next event retries.
-      if (!(await sendSafely(d, collapse.alert))) return;
-      const nextHour = collapse.next!;
-      if (hour === null) {
-        const cutoff = callEndHourKey(now - CALL_END_HOUR_KEEP_MS);
-        await safely("hour prune", () => d.hour.prune(cutoff));
-      }
-      await safely("hour write", () => d.hour.write(hourKey, nextHour));
+      if (!(await collapsed(d, "call_end", userId, decided.alert!, (lines, n) => callEndCollapseArgs(lines, n, critical, now), now))) return;
+    } else if (decided.escalation) {
+      // An escalation not sent: the state stays (the next event with writes retries it).
+      if (!(await collapsed(d, "call_end_escalated", userId, decided.alert!, (lines, n) => callEndEscalationCollapseArgs(lines, n, now), now))) return;
     }
-    // Sent per account, sent as the collapse, or muted by it: the incident is tracked.
-    await announce();
+    // Counted, or sent per account / as the collapse / muted: the incident is tracked.
+    await safely("state write", () => d.state.write(userId, next));
   } catch (e) {
     console.warn(`[call-end-alert] handler failed (${errorClass(e)})`);
   }
@@ -523,8 +485,14 @@ export async function onCallEndDelivered(userId: string, d: CallEndAlertDeps = c
       return;
     }
     const decided = decideCallEndState(state, { type: "delivered" }, userId, now);
-    // Not sent (quiet hours, no channel, the ledger): the state stays, the next success retries.
-    if (decided.alert && !(await sendSafely(d, decided.alert))) return;
+    // Not sent (quiet hours, no channel, the ledger): the state stays, the next success retries
+    // (after quiet hours, through the same collapse).
+    if (decided.alert && !(await collapsed(d, "call_end_recovered", userId, decided.alert, (lines, n) => callEndRecoveryCollapseArgs(lines, n, now), now))) {
+      // Held: the evidence recorded (no longer listed as failing); the monitor tick releases the message.
+      const held = decided.held;
+      if (held && state?.recoveredAt === undefined) await safely("held recovery write", () => d.state.write(userId, held));
+      return;
+    }
     if (decided.next === null) await safely("state clear", () => d.state.clear(userId));
     // An incident still settling: no memo, the next success reads again.
     if (state === null || decided.next === null) okCheckedAt.set(userId, now);
@@ -533,28 +501,84 @@ export async function onCallEndDelivered(userId: string, d: CallEndAlertDeps = c
   }
 }
 
+/** One account's message through its kind's collapse; true = the state may move. */
+function collapsed(
+  d: CallEndAlertDeps,
+  kind: "call_end" | "call_end_escalated" | "call_end_recovered",
+  userId: string,
+  single: AlertArgs,
+  collapse: (lines: string[], accounts: number) => AlertArgs,
+  now: number,
+): Promise<boolean> {
+  return runCollapsed({ kind, account: userId, single, collapse, hour: d.hour, send: (a) => sendSafely(d, a), now, tag: "call-end-alert" });
+}
+
 /**
- * The monitor sweep (lib/monitoring.ts runMonitorTick, every 5 min): each
- * announced incident gets its daily reminder or, after 3 quiet days, its
- * closing line. Never throws; returns the alerts sent.
+ * Every incident whose daily reminder or 3-day close is due at `now`, as
+ * line parts for the combined message (lib/agent/daily-reminders.ts). Each
+ * item's commit applies its state change on the CURRENT row (re-read: an
+ * event in between is kept; a new incident is left alone). An unreadable row
+ * is skipped (logged). Throws only when the list throws.
  */
-export async function sweepCallEndStates(d: CallEndAlertDeps = callEndDeps): Promise<number> {
-  let sent = 0;
+export async function collectCallEndDue(d: CallEndAlertDeps, now: number): Promise<DueItem[]> {
+  const items: DueItem[] = [];
+  let skipped = 0;
+  for (const r of await d.state.list()) {
+    if (!r.state) {
+      skipped++;
+      continue;
+    }
+    const decided = decideCallEndState(r.state, { type: "tick" }, r.userId, now);
+    if (!decided.due) continue;
+    const listed = r.state;
+    const close = decided.due.type === "close";
+    items.push({
+      section: close ? "closed" : "call_end",
+      account: r.userId,
+      text: decided.due.text,
+      severity: decided.due.severity,
+      early: decided.due.early === true,
+      commit: async () => {
+        const cur = await d.state.read(r.userId);
+        if (!cur || cur.failingSince !== listed.failingSince) return;
+        if (close) {
+          // A lost record since the listing: not quiet any more, kept open.
+          if (cur.lastAt === listed.lastAt) await d.state.clear(r.userId);
+          return;
+        }
+        await d.state.write(r.userId, { ...cur, lastAlertAt: now });
+      },
+    });
+  }
+  if (skipped) console.warn(`[call-end-alert] daily pass: ${skipped} unreadable state row(s) skipped`);
+  return items;
+}
+
+/**
+ * The monitor tick: every « delivered again » held (quiet hours, a failed
+ * send) goes out through the SAME recovery collapse, and only then is its
+ * state cleared (unless a new lost record replaced it meanwhile). Never
+ * throws; returns the recoveries released (sent, collapsed or muted).
+ */
+export async function releaseHeldCallEndRecoveries(d: CallEndAlertDeps, now: number): Promise<number> {
+  let released = 0;
   try {
-    const now = d.now();
-    const rows = await d.state.list();
-    for (const r of rows) {
-      const decided = decideCallEndState(r.state, { type: "tick" }, r.userId, now);
-      if (!decided.alert || !(await sendSafely(d, decided.alert))) continue;
-      sent++;
-      const next = decided.next;
-      if (next === null) await safely("state clear", () => d.state.clear(r.userId));
-      else if (next) await safely("state write", () => d.state.write(r.userId, next));
+    for (const r of await d.state.list()) {
+      const st = r.state;
+      if (!st || st.recoveredAt === undefined) continue;
+      const at = st.recoveredAt;
+      const alert = decideCallEndState(st, { type: "delivered" }, r.userId, now).alert!;
+      if (!(await collapsed(d, "call_end_recovered", r.userId, alert, (lines, n) => callEndRecoveryCollapseArgs(lines, n, now), now))) continue;
+      released++;
+      await safely("held recovery clear", async () => {
+        const cur = await d.state.read(r.userId);
+        if (cur && cur.recoveredAt === at) await d.state.clear(r.userId);
+      });
     }
   } catch (e) {
-    console.warn(`[call-end-alert] sweep failed (${errorClass(e)})`);
+    console.warn(`[call-end-alert] release failed (${errorClass(e)})`);
   }
-  return sent;
+  return released;
 }
 
 // The side effects in flight, so a test can wait for them (the routes never do).
