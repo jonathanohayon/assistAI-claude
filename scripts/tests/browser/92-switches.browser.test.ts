@@ -55,6 +55,7 @@ import {
   ok,
   runSuite,
   saveButton,
+  settle,
   saveDock,
   signIn,
   until,
@@ -87,6 +88,19 @@ const COMBOS: Combo[] = [
   { l: "he", w: 390, full: false, presence: false },
 ];
 
+/**
+ * Opens a « Mon agent » tile with a real click on the page already loaded
+ * (no reload per tile: the trim), and waits for its OWN panel
+ * (data-tile-panel, #631) to be visible and still.
+ */
+async function openTile(page: Page, id: string, what: string): Promise<void> {
+  const t = page.locator(`[data-tile="${id}"]`).first();
+  await until(`${what}: the ${id} tile`, t.waitFor());
+  if ((await t.getAttribute("aria-pressed")) !== "true") await t.click();
+  await until(`${what}: the ${id} tile open`, page.locator(`[data-tile="${id}"][aria-pressed="true"]`).first().waitFor());
+  await settle(page.locator(`[data-tile-panel="${id}"]`).first(), `${what}: the ${id} panel`);
+}
+
 /** "timing: switches · <section> <s>" lines: the gate's browser step is measured per section. */
 let mark = Date.now();
 function timing(section: string): void {
@@ -97,7 +111,8 @@ function timing(section: string): void {
 
 type Save = { kind: "form" } | { kind: "immediate"; method: string; url: RegExp };
 /** open: what makes the switches show; scope: walk only inside it, from where the focus is after open (a drawer). */
-type Where = { name: string; path: string; min: number; save: Save; open?: (page: Page, L: L) => Promise<void>; scope?: string };
+/** tile: a « Mon agent » tile, opened by a real click on the page loaded ONCE per combo (path is then unused). */
+type Where = { name: string; path: string; tile?: string; min: number; save: Save; open?: (page: Page, L: L) => Promise<void>; scope?: string };
 
 /** The voice tile's switches are in its « Plus de réglages » section (MoreSettings): open it. */
 const openMoreSettings = async (page: Page, L: L) => {
@@ -109,16 +124,16 @@ const openMoreSettings = async (page: Page, L: L) => {
 
 const FORM: Save = { kind: "form" };
 const WHERE: Where[] = [
-  { name: "voice tile (ToggleRow)", path: "dashboard/my-agent?tile=voice", min: 2, save: FORM, open: openMoreSettings },
+  { name: "voice tile (ToggleRow)", path: "dashboard/my-agent?tile=voice", tile: "voice", min: 2, save: FORM, open: openMoreSettings },
   // The AI-disclosure ToggleRow lives in the persona tile's « Plus de réglages » (PersonaBrick.tsx:182-186, DisclosureFields).
-  { name: "persona tile (ToggleRow)", path: "dashboard/my-agent?tile=persona", min: 1, save: FORM, open: openMoreSettings },
+  { name: "persona tile (ToggleRow)", path: "dashboard/my-agent?tile=persona", tile: "persona", min: 1, save: FORM, open: openMoreSettings },
   // Per plan: 0 is reported, not failed.
-  { name: "tools tile (CapabilityRow)", path: "dashboard/my-agent?tile=tools", min: 0, save: FORM },
+  { name: "tools tile (CapabilityRow)", path: "dashboard/my-agent?tile=tools", tile: "tools", min: 0, save: FORM },
   // WhatsApp, the J-1 reminder, the owner digest (+ the owner e-mail card when its settings load).
-  { name: "notifs tile (NotifChannelCard, reminder, digest, owner e-mail)", path: "dashboard/my-agent?tile=notifs", min: 3, save: FORM },
+  { name: "notifs tile (NotifChannelCard, reminder, digest, owner e-mail)", path: "dashboard/my-agent?tile=notifs", tile: "notifs", min: 3, save: FORM },
   {
     name: "business tile, centre drawer (centres-section, 7 days)",
-    path: "dashboard/my-agent?tile=business",
+    path: "dashboard/my-agent?tile=business", tile: "business",
     min: 7,
     save: FORM,
     open: async (page, L) => {
@@ -402,9 +417,21 @@ void runSuite(async () => {
       timing(`${combo} · presence (cyan / no sign / as shipped)`);
     }
     // ── Every switch of every page: collected, then failed once ──
+    // « Mon agent » loads ONCE per combo; its tiles open in turn by a click (business last: its drawer dirties the form).
+    let onMyAgent = false;
     for (const where of WHERE) {
-      await page.goto(`${BASE()}/${l}/${where.path}`);
-      await pageReady(page, `${l} ${w} ${where.name}`);
+      if (where.tile) {
+        if (!onMyAgent) {
+          await page.goto(`${BASE()}/${l}/dashboard/my-agent`);
+          await pageReady(page, `${l} ${w} my-agent`);
+          onMyAgent = true;
+        }
+        await openTile(page, where.tile, `${l} ${w} ${where.name}`);
+      } else {
+        onMyAgent = false;
+        await page.goto(`${BASE()}/${l}/${where.path}`);
+        await pageReady(page, `${l} ${w} ${where.name}`);
+      }
       if (where.open) await where.open(page, L);
       if (where.scope && probe) await drawerPresence(page, l, w);
       let n = 0;
