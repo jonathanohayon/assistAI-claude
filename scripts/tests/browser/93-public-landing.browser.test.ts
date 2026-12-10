@@ -29,6 +29,7 @@
 import type { Page } from "playwright-core";
 
 import { installSrgb } from "./focus-measure";
+import { fmt, wordmarkContrast } from "./wordmark-measure";
 import { BASE, assert, blocked, captureForReview, networkQuiet, newSession, ok, runSuite, until, waitUntil, type Locale, type Width } from "./helpers";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
@@ -37,8 +38,6 @@ const SETTLE_MS = 6_000;
 const QUIET_MS = 1_000;
 /** The wordmark's floor: a graphic object (WCAG 1.4.11 non-text, 3:1). */
 const MIN_GRAPHIC_RATIO = 3;
-/** The share of the wordmark's surface pixels allowed under the floor (antialiasing, a stray bulb). */
-const PERCENTILE = 0.05;
 
 const t0 = Date.now();
 const timing = (what: string) => console.log(`timing: ${what} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
@@ -94,59 +93,6 @@ async function load(page: Page, url: string, what: string): Promise<void> {
   await networkQuiet(page, `${what} loaded`, 500, 20_000);
 }
 
-// ── (c) The wordmark sensor ──────────────────────────────────────────────
-type Contrast = { p05: number; min: number; median: number; text: string; pixels: number };
-
-const wordmarkOf = (page: Page) => page.locator("header span.font-display", { hasText: "Tamara" }).first();
-
-/** Per-pixel ratios of the wordmark's computed colour against the surface behind it (its own box, text made transparent). */
-async function wordmarkContrast(page: Page, scratch: Page, selector?: string): Promise<Contrast> {
-  const el = selector ? page.locator(selector).first() : wordmarkOf(page);
-  await until("the wordmark to be visible", el.waitFor({ state: "visible" }));
-  const text = await el.evaluate((e) => (globalThis as unknown as { __srgb: (c: string) => string }).__srgb(getComputedStyle(e).color));
-  const box = await el.boundingBox();
-  assert.ok(box && box.width > 4 && box.height > 4, "the wordmark has a box");
-  await el.evaluate((e) => {
-    const s = (e as HTMLElement).style;
-    s.setProperty("transition", "none", "important");
-    s.setProperty("color", "transparent", "important");
-  });
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const surface = await page.screenshot({ clip: box!, animations: "disabled", caret: "hide" });
-  await el.evaluate((e) => {
-    const s = (e as HTMLElement).style;
-    s.removeProperty("color");
-    s.removeProperty("transition");
-  });
-  const r = await scratch.evaluate(
-    async ({ png, color, pct }) => {
-      const img = new Image();
-      await new Promise((res, rej) => ((img.onload = res), (img.onerror = rej), (img.src = `data:image/png;base64,${png}`)));
-      const c = document.createElement("canvas");
-      c.width = img.width;
-      c.height = img.height;
-      const x = c.getContext("2d", { colorSpace: "srgb" })!;
-      x.drawImage(img, 0, 0);
-      const d = x.getImageData(0, 0, img.width, img.height).data;
-      const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-      const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-      const [tr, tg, tb] = color.match(/[\d.]+/g)!.map(Number);
-      const lt = lum(tr, tg, tb);
-      const ratios: number[] = [];
-      for (let i = 0; i < d.length; i += 4) {
-        const l = lum(d[i], d[i + 1], d[i + 2]);
-        ratios.push((Math.max(l, lt) + 0.05) / (Math.min(l, lt) + 0.05));
-      }
-      ratios.sort((a, b) => a - b);
-      const at = (q: number) => ratios[Math.min(ratios.length - 1, Math.floor(ratios.length * q))];
-      return { p05: at(pct), min: ratios[0], median: at(0.5), pixels: ratios.length };
-    },
-    { png: surface.toString("base64"), color: text, pct: PERCENTILE },
-  );
-  return { ...r, text };
-}
-
-const fmt = (c: Contrast) => `p05 ${c.p05.toFixed(2)}:1 (min ${c.min.toFixed(2)}, median ${c.median.toFixed(2)}; text ${c.text}; ${c.pixels} px)`;
 
 /** Scrolls until the nav shows its white bar (its own scrolled state). */
 async function scrollPastHero(page: Page): Promise<void> {
@@ -316,4 +262,52 @@ void runSuite(async () => {
     }
   }
   timing("wordmark contrast");
+
+  // ── (d) The defect condition: the hero's media never paints (he 390) ──
+  // The hero's video and poster requests are ABORTED in-page (presence: both
+  // were requested and aborted). The white wordmark must still be >= 3:1
+  // against what is behind it (the #2a1d16 base carries it). PRESENCE
+  // CONTROL (permanent): the same page with the dark base removed in-page
+  // (the section's computed background then transparent = main's markup)
+  // → < 3:1 → RED, its number printed.
+  {
+    const MEDIA = ["/videos/hero-bg-960.mp4", "/videos/hero-bg-poster.jpg"];
+    const { context, page } = await newSession("he", 390);
+    await installSrgb(context, page);
+    const scratch = await context.newPage();
+    await scratch.goto("about:blank");
+    const aborted = new Set<string>();
+    await page.route(
+      (u) => MEDIA.includes(u.pathname),
+      (route) => {
+        aborted.add(new URL(route.request().url()).pathname);
+        return route.abort("blockedbyclient");
+      },
+    );
+    await load(page, `${BASE()}/he`, "landing he 390, hero media blocked");
+    await waitUntil(`the hero's video and poster to be requested and aborted (${MEDIA.join(", ")})`, () => MEDIA.every((m) => aborted.has(m)));
+    const painted = await page.evaluate(() => {
+      const v = document.querySelector("main section video") as HTMLVideoElement | null;
+      return { readyState: v?.readyState ?? -1 };
+    });
+    assert.ok(painted.readyState < 2, `the video must have no frame with its requests aborted (readyState ${painted.readyState})`);
+    ok(`presence: the hero's video + poster were requested and aborted (${[...aborted].join(", ")}; video readyState ${painted.readyState})`);
+    const withBase = await wordmarkContrast(page, scratch);
+    assert.ok(withBase.p05 >= MIN_GRAPHIC_RATIO, `he 390, hero media blocked: the white wordmark is under ${MIN_GRAPHIC_RATIO}:1: ${fmt(withBase)}`);
+    ok(`he 390, hero media blocked: the white wordmark on the hero's own base ${fmt(withBase)} >= ${MIN_GRAPHIC_RATIO}`);
+    await captureForReview(page, "vp390-he-hero-media-blocked-after");
+
+    const heroBg = await page.evaluate(() => {
+      const s = document.querySelector("main section") as HTMLElement;
+      s.style.setProperty("background-color", "transparent", "important");
+      return getComputedStyle(s).backgroundColor;
+    });
+    assert.ok(/^(transparent|rgba\(0, 0, 0, 0\))$/.test(heroBg), `main's markup: the hero's background must be transparent once the base is removed (got ${heroBg})`);
+    const mainMarkup = await wordmarkContrast(page, scratch);
+    await captureForReview(page, "vp390-he-hero-media-blocked-before-simulated");
+    assert.ok(mainMarkup.p05 < MIN_GRAPHIC_RATIO, `presence: main's markup (base removed, background ${heroBg}, media blocked) must be RED (< ${MIN_GRAPHIC_RATIO}:1), measured ${fmt(mainMarkup)}`);
+    ok(`presence: main's markup (base removed, background ${heroBg}, media blocked) → RED ${fmt(mainMarkup)} < ${MIN_GRAPHIC_RATIO}`);
+    await context.close();
+  }
+  timing("hero media blocked");
 });
