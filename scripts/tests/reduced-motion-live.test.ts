@@ -1,11 +1,11 @@
 // Reduced motion is read from matchMedia AND followed live, and the landing's
 // script-driven loops (motion `repeat: Infinity`) rest on a still frame
 // under it. The browser proof (the public pages SETTLE under emulated
-// reduced motion) is scripts/tests/browser/92-public-landing.
+// reduced motion) is scripts/tests/browser/93-public-landing.
 // Run with:  npx tsx scripts/tests/reduced-motion-live.test.ts
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { REDUCED_MOTION_QUERY, readReducedMotion, subscribeReducedMotion, type MatchMedia } from "../../lib/reduced-motion-query";
@@ -91,6 +91,8 @@ function infiniteLoops(file: string, text: string): Loop[] {
     "components/marketing/Hero.tsx",
     "components/marketing/CampaignPanel.tsx",
     "components/marketing/SupportFab.tsx",
+    "components/marketing/CTA.tsx",
+    "app/[locale]/dashboard/website-scan-wizard.tsx",
   ];
   const loops = files.flatMap((f) => infiniteLoops(f, src(f)));
   assert.ok(loops.length >= 10, `the scan sees the loops (${loops.length})`);
@@ -99,6 +101,31 @@ function infiniteLoops(file: string, text: string): Loop[] {
   // PlanCard (landing pricing + billing): no read-once hook left.
   assert.doesNotMatch(src("components/plans/PlanCard.tsx"), /useReducedMotion\(\)/);
   console.log(`ok: ${loops.length} infinite motion loops in ${files.length} files, each stopped under reduced motion; presence: an ungated loop is seen`);
+}
+
+// 4. Source guard (the settle suite 93-public-landing is the behavioural
+// proof): every file in app/ + components/ that holds an infinite motion loop
+// reads the reduced-motion store. MotionConfig reducedMotion="user" cancels
+// only TRANSFORMS; a looping opacity / box-shadow / script animation must
+// read the store itself.
+{
+  const LOOP = /repeat:\s*(Infinity|Number\.POSITIVE_INFINITY)\b/;
+  const READS_STORE = /from "@\/lib\/use-reduced-motion-after-mount"|from "@\/lib\/reduced-motion-query"/;
+  const unguarded = (text: string) => LOOP.test(text) && !READS_STORE.test(text);
+  // Presence: a planted loop in a file that does not read the store is RED, in both spellings.
+  assert.equal(unguarded(`import { motion } from "motion/react";\n<motion.div transition={{ repeat: Infinity }} />`), true);
+  assert.equal(unguarded(`<motion.div transition={{ repeat: Number.POSITIVE_INFINITY }} />`), true);
+  assert.equal(unguarded(`import { useReducedMotionAfterMount } from "@/lib/use-reduced-motion-after-mount";\n{ repeat: Infinity }`), false);
+  const walk = (d: string): string[] =>
+    readdirSync(join(root, d), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? (e.name === "node_modules" ? [] : walk(join(d, e.name))) : /\.(tsx?|mjs)$/.test(e.name) ? [join(d, e.name)] : [],
+    );
+  const files = [...walk("app"), ...walk("components")];
+  const looping = files.filter((f) => LOOP.test(src(f)));
+  assert.ok(looping.length >= 5, `the guard sees the loops (${looping.length} files)`);
+  const bad = looping.filter((f) => unguarded(src(f)));
+  assert.deepEqual(bad, [], "a file with an infinite motion loop must read the reduced-motion store");
+  console.log(`ok: ${looping.length} files in app/ + components/ hold an infinite motion loop, each reads the reduced-motion store; presence: a planted unguarded loop (both spellings) is RED`);
 }
 
 console.log("reduced-motion-live: ok");

@@ -10,7 +10,8 @@
 
 import { useTranslations } from "next-intl";
 
-import { FOCUS, HINT, LABEL } from "@/components/bricks/controls";
+import { HINT, LABEL } from "@/components/bricks/controls";
+import { Switch } from "@/components/bricks/Switch";
 
 import { capabilityWhatKey, type CapabilityView, type ToolsKind } from "./tools-ui";
 
@@ -47,20 +48,14 @@ export function CapabilityRow({
         </p>
         {action}
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
+      <Switch
+        checked={checked}
+        onCheckedChange={(next) => onToggle(next)}
         aria-labelledby={labelId}
         aria-describedby={statusId}
-        onClick={() => onToggle(!checked)}
-        className={`relative mt-1 inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors ${checked ? "bg-[#be185d]" : "bg-[#cbd5e1]"} ${FOCUS}`}
-      >
-        <span
-          aria-hidden
-          className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-6 rtl:-translate-x-6" : "translate-x-1 rtl:-translate-x-1"}`}
-        />
-      </button>
+        size="lg"
+        className="mt-1"
+      />
     </li>
   );
 }

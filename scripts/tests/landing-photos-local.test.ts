@@ -2,7 +2,7 @@
 // only /images/industries/*.webp, each file is a real WebP (magic bytes, no
 // other format), 800x500 (the card's 16:10 box at 2x), and small. No
 // component of the public landing points at images.unsplash.com any more.
-// The browser proof (0 non-local requests) is suite 92-public-landing.
+// The browser proof (0 non-local requests) is suite 93-public-landing.
 // Run with:  npx tsx scripts/tests/landing-photos-local.test.ts
 
 import assert from "node:assert/strict";
@@ -42,9 +42,14 @@ for (const src of images) {
   assert.deepEqual({ w, h }, { w: 800, h: 500 }, `${src} is 800x500`);
   assert.ok(statSync(file).size < 40_000, `${src} is under 40 KB (${statSync(file).size} B)`);
 }
-// Nothing else in the folder (no stray download).
-assert.deepEqual(readdirSync(join(root, "public/images/industries")).sort(), images.map((s) => s.split("/").pop()).sort());
-console.log("ok: each photo is a WebP 800x500 under 40 KB; the folder holds only them");
+// Nothing else in the folder (no stray download): the photos + their licence note.
+assert.deepEqual(readdirSync(join(root, "public/images/industries")).sort(), [...images.map((s) => s.split("/").pop()), "LICENSE.md"].sort());
+const licence = readFileSync(join(root, "public/images/industries/LICENSE.md"), "utf8");
+assert.match(licence, /Unsplash License \(https:\/\/unsplash\.com\/license\), no attribution required\. Photographer not identified\./);
+for (const id of ["1629909613654-28e377c37b09", "1521590832167-7bcbfaa6381f", "1503951914875-452162b0f3f1"]) {
+  assert.match(licence, new RegExp(`https://images\\.unsplash\\.com/photo-${id}\\?`), `the licence note lists the original URL of photo-${id}`);
+}
+console.log("ok: each photo is a WebP 800x500 under 40 KB; the folder holds them + LICENSE.md (Unsplash License, 3 original URLs, no invented credit)");
 
 // 3. No public-landing component names images.unsplash.com.
 const dir = join(root, "components/marketing");

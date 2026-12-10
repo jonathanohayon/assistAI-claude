@@ -4,7 +4,7 @@
 // only (owner@example.test), no network.
 // Run with:  npx tsx scripts/tests/owner-email-card.test.ts
 
-import assert from "node:assert/strict";
+import assert, { assertCount } from "./lib/counting-assert";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -104,7 +104,8 @@ for (const l of LOCALES) {
   // WhatsApp is still there, before the email card.
   assert.ok(html.indexOf(">WhatsApp<") > 0 && html.indexOf(">WhatsApp<") < html.indexOf('data-card="owner-email"'), `${l}: after WhatsApp`);
   // Touch targets: switch, input and Test button are at least 44px.
-  assert.match(switchOf(html), /h-11 min-w-11/, `${l}: 44px switch`);
+  assert.match(switchOf(html), /before:h-11\b/, `${l}: 44px switch (the one Switch's touch target)`);
+  assert.match(switchOf(html), /\bw-12\b/, `${l}: 48px wide switch`);
   assert.match(input, /min-h-11/, `${l}: 44px input`);
   assert.match(c.match(/<button(?![^>]*role="switch")[^>]*>/)![0], /min-h-11/, `${l}: 44px Test`);
   if (l === "he") {
@@ -362,4 +363,4 @@ for (const locale of ["fr", "en", "he"]) {
   assert.doesNotMatch(dc.ownerEmailErrSenderNotConfigured, /resend|EMAIL_FROM/i, `${locale}: no supplier or env name`);
 }
 
-console.log("owner-email-card: ok");
+console.log(`owner-email-card: ${assertCount()} checks passed`);

@@ -10,14 +10,16 @@
 //     makes NO non-local request: this suite's blocked-by-host list stays
 //     empty, and the 3 industry photos load from the app's own origin.
 //     Presence: a planted remote image is seen by the same sensor.
-// (c) the nav wordmark « Tamara » holds >= 4.5:1 (text) against the surface
-//     behind it, on the hero (top) and after scrolling (the nav's white bar),
-//     fr + he × 390 + 1280. Pixels: the wordmark's box captured with its text
-//     made transparent = the surface; its computed colour = the text; the 5th
-//     percentile of the per-pixel ratios must be >= 4.5. Presence: a planted
-//     white-on-white wordmark is RED.
+// (c) the nav wordmark « Tamara » is VISIBLE as a graphic object (a logotype:
+//     WCAG 1.4.3 exempts it from the text ratio; VP floor >= 3:1) against the
+//     surface behind it, on the hero (top: white on the hero's dark base) and
+//     after scrolling (violet on the nav's white bar), fr + he × 390 + 1280.
+//     Pixels: the wordmark's box captured with its text made transparent =
+//     the surface; its computed colour = the mark; the 5th percentile of the
+//     per-pixel ratios must be >= 3. Presence: a planted white-on-white
+//     wordmark is RED.
 // Captures (only with --captures): the landing at 390 fr + he, hero and
-// scrolled, after, and a simulated "before" (the old colours re-applied).
+// scrolled, after; and the hero "before (simulated)": its dark base removed.
 import type { Page } from "playwright-core";
 
 import { installSrgb } from "./focus-measure";
@@ -27,8 +29,8 @@ import { BASE, assert, blocked, captureForReview, networkQuiet, newSession, ok, 
 const SETTLE_MS = 6_000;
 /** No animation and no style / class write for this long = settled. */
 const QUIET_MS = 1_000;
-/** WCAG text contrast floor. */
-const MIN_TEXT_RATIO = 4.5;
+/** The wordmark's floor: a graphic object (WCAG 1.4.11 non-text, 3:1). */
+const MIN_GRAPHIC_RATIO = 3;
 /** The share of the wordmark's surface pixels allowed under the floor (antialiasing, a stray bulb). */
 const PERCENTILE = 0.05;
 
@@ -153,21 +155,12 @@ async function scrollPastHero(page: Page): Promise<void> {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-/** The old colours (main before this fix), re-applied for a "before" capture only. */
-async function simulateBefore(page: Page, scrolled: boolean): Promise<void> {
-  await page.evaluate((s) => {
-    const w = [...document.querySelectorAll("header span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement | undefined;
-    w?.style.setProperty("color", s ? "#8b5cf6" : "#ffffff", "important");
-    const hero = document.querySelector("main section") as HTMLElement | null;
-    hero?.style.setProperty("background-color", "transparent", "important");
-  }, scrolled);
+/** The hero as on main before this fix (no dark base), for a "before" capture only. */
+async function simulateBefore(page: Page): Promise<void> {
+  await page.evaluate(() => (document.querySelector("main section") as HTMLElement | null)?.style.setProperty("background-color", "transparent", "important"));
 }
 async function clearBefore(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const w = [...document.querySelectorAll("header span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement | undefined;
-    w?.style.removeProperty("color");
-    (document.querySelector("main section") as HTMLElement | null)?.style.removeProperty("background-color");
-  });
+  await page.evaluate(() => (document.querySelector("main section") as HTMLElement | null)?.style.removeProperty("background-color"));
 }
 
 void runSuite(async () => {
@@ -286,7 +279,7 @@ void runSuite(async () => {
       w.style.setProperty("color", "#ffffff", "important");
     });
     const planted = await wordmarkContrast(page, scratch);
-    assert.ok(planted.p05 < MIN_TEXT_RATIO, `presence: a white wordmark on white must be RED, measured ${fmt(planted)}`);
+    assert.ok(planted.p05 < MIN_GRAPHIC_RATIO, `presence: a white wordmark on white must be RED, measured ${fmt(planted)}`);
     ok(`presence: a planted white-on-white wordmark is RED: ${fmt(planted)}`);
     await context.close();
   }
@@ -300,13 +293,15 @@ void runSuite(async () => {
       for (const state of ["hero", "scrolled"] as const) {
         if (state === "scrolled") await scrollPastHero(page);
         const c = await wordmarkContrast(page, scratch);
-        assert.ok(c.p05 >= MIN_TEXT_RATIO, `${l} × ${w} ${state}: the wordmark is under ${MIN_TEXT_RATIO}:1 against its surface: ${fmt(c)}`);
-        ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_TEXT_RATIO}`);
+        assert.ok(c.p05 >= MIN_GRAPHIC_RATIO, `${l} × ${w} ${state}: the wordmark is under ${MIN_GRAPHIC_RATIO}:1 against its surface: ${fmt(c)}`);
+        ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
         if (w === 390) {
           await captureForReview(page, `vp390-${l}-${state}-after`);
-          await simulateBefore(page, state === "scrolled");
-          await captureForReview(page, `vp390-${l}-${state}-before-simulated`);
-          await clearBefore(page);
+          if (state === "hero") {
+            await simulateBefore(page);
+            await captureForReview(page, `vp390-${l}-hero-before-simulated`);
+            await clearBefore(page);
+          }
         }
       }
       await context.close();

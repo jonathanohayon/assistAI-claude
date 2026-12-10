@@ -15,6 +15,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState, useTransition } from "react";
 
+import { Switch } from "@/components/bricks/Switch";
 import { ConnectGoogleLink } from "@/components/ConnectGoogleLink";
 
 import { CalendarSettings } from "../calendar/calendar-settings";
@@ -71,24 +72,12 @@ function AgentToggle({
       >
         {label}
       </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
+      <Switch
+        checked={on}
+        onCheckedChange={(next) => onChange(next)}
         aria-label={aria}
         disabled={busy}
-        onClick={() => onChange(!on)}
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors focus-visible:focus-ring disabled:opacity-50 ${
-          on
-            ? "bg-gradient-to-r from-[var(--color-primary)] to-[#f472b6]"
-            : "bg-[#cbd5e1]"
-        }`}
-      >
-        <span
-          className="block h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-300"
-          style={{ transform: on ? "translateX(20px)" : "translateX(0)" }}
-        />
-      </button>
+      />
     </div>
   );
 }

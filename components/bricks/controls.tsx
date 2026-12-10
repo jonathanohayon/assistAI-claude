@@ -2,12 +2,13 @@
 
 /**
  * Controls shared by the bricks (Voice, Persona…): radio chips, segmented
- * filter, labelled switch, and the WAI-ARIA radio keyboard pattern.
+ * filter, labelled switch (ToggleRow, on the one Switch), and the WAI-ARIA radio keyboard pattern.
  * Extracted when the second brick arrived (no generic framework up front).
  */
 
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 
+import { Switch } from "./Switch";
 import { radioKeyTarget } from "./voice/voice-ui";
 
 // Brand: magenta → rose for "selected"; the focus ring is FOCUS (never pink → cyan).
@@ -156,28 +157,12 @@ export function ToggleRow({
           {hint}
         </p>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
+      <Switch
+        checked={checked}
+        onCheckedChange={(next) => onChange(next)}
         aria-labelledby={labelId}
         aria-describedby={hintId}
-        onClick={() => onChange(!checked)}
-        className="group -m-2.5 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full p-2.5 focus:outline-none"
-      >
-        <span
-          aria-hidden
-          className={`relative inline-flex h-6 w-11 items-center rounded-full p-0.5 transition-colors duration-200 group-focus-visible:focus-ring ${
-            checked ? "bg-gradient-to-r from-[#be185d] to-[#db2777]" : "bg-[#94a3b8]"
-          }`}
-        >
-          <span
-            className={`block h-5 w-5 rounded-full bg-white shadow-md transition-transform duration-200 motion-reduce:transition-none ${
-              checked ? "translate-x-5 rtl:-translate-x-5" : "translate-x-0"
-            }`}
-          />
-        </span>
-      </button>
+      />
     </div>
   );
 }

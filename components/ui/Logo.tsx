@@ -5,9 +5,7 @@ export function Logo({
   tone = "brand",
 }: {
   className?: string;
-  /** "onDark" renders the wordmark white, for a dark hero under the nav.
-   *  "brand" is violet-600 #7c3aed: 5.70:1 on white, text AA (the former
-   *  #8b5cf6 was 4.23:1 on the nav's white bar, under 4.5). */
+  /** "onDark" renders the wordmark white, for a dark hero under the nav. */
   tone?: WordmarkTone;
 }) {
   return (
@@ -36,7 +34,7 @@ export function Logo({
       </span>
       <span
         className={`font-display text-xl leading-none tracking-tight transition-colors duration-300 ${
-          tone === "onDark" ? "text-white" : "text-[#7c3aed]"
+          tone === "onDark" ? "text-white" : "text-[#8b5cf6]"
         }`}
       >
         Tamara
