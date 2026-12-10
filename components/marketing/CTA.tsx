@@ -4,6 +4,8 @@ import { motion } from "motion/react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 
+import { useReducedMotionAfterMount } from "@/lib/use-reduced-motion-after-mount";
+
 import type { CtaCopy } from "@/lib/marketing/home-content";
 
 export function CTA({
@@ -13,6 +15,8 @@ export function CTA({
   copy?: CtaCopy;
 } = {}) {
   const t = useTranslations("CTA");
+  // Reduced motion: the orbs rest (a still target, which also stops a running loop).
+  const reduce = useReducedMotionAfterMount();
   const kicker = copy ? copy.kicker : t("kicker");
   const title = copy ? copy.title : t("title");
   const subtitle = copy ? copy.subtitle : t("subtitle");
@@ -43,14 +47,14 @@ export function CTA({
           {/* Floating glow orbs — marque cyan + magenta */}
           <motion.div
             aria-hidden
-            animate={{ x: [0, 40, 0], y: [0, -20, 0] }}
-            transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
+            animate={reduce ? { x: 0, y: 0 } : { x: [0, 40, 0], y: [0, -20, 0] }}
+            transition={reduce ? { duration: 0 } : { duration: 14, repeat: Infinity, ease: "easeInOut" }}
             className="pointer-events-none absolute -right-10 -top-10 h-72 w-72 rounded-full bg-gradient-to-br from-[#22d3ee]/40 to-[#22d3ee]/15 blur-3xl"
           />
           <motion.div
             aria-hidden
-            animate={{ x: [0, -30, 0], y: [0, 30, 0] }}
-            transition={{
+            animate={reduce ? { x: 0, y: 0 } : { x: [0, -30, 0], y: [0, 30, 0] }}
+            transition={reduce ? { duration: 0 } : {
               duration: 18,
               repeat: Infinity,
               ease: "easeInOut",

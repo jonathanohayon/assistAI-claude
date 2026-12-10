@@ -1,0 +1,368 @@
+// The public pages under EMULATED reduced motion (every context of the
+// harness runs with reducedMotion "reduce", helpers.ts newSession):
+// (a) every public page SETTLES within SETTLE_MS: no running animation (CSS,
+//     Web Animations, finite or infinite) and no script writing a style /
+//     class for QUIET_MS in a row. Pages (4, the 5-min ceiling): the
+//     reception landing /fr + /he, sign-in /fr/login, and ONE vox page, /fr
+//     on http://vox.localhost:<port> (the standalone server's SITE_HOSTS).
+//     NOT walked: vox /fr/fonctionnement, /fr/aide, /fr/connexion: they add
+//     nothing, they share the one vox layout and the vox home's motion
+//     components, and none mounts PlanCard or another looping one.
+//     Presence: a planted infinite Web Animation and a planted
+//     requestAnimationFrame style loop are each RED.
+// (b) the landing, scrolled top to bottom (lazy photos, in-view sections),
+//     makes NO non-local request: this suite's blocked-by-host list stays
+//     empty, and the 3 industry photos load from the app's own origin.
+//     Presence: a planted remote image is seen by the same sensor.
+// (c) the nav wordmark « Tamara » is VISIBLE as a graphic object (a logotype:
+//     WCAG 1.4.3 exempts it from the text ratio; VP floor >= 3:1) against the
+//     surface behind it, on the hero (top: white over the video hero) and
+//     after scrolling (violet on the nav's white bar): fr × 390 + 1280 and
+//     he × 390. Pixels: the wordmark's box captured with its text made
+//     transparent = the surface; its computed colour = the mark; the 5th
+//     percentile of the per-pixel ratios must be >= 3. Presence (permanent):
+//     the white wordmark forced in-page after the scroll (on the white bar)
+//     is RED.
+// (d) the header after a Tab-driven scroll to the live demo (fr + he 390):
+//     per animation frame, the white wordmark over light content under a
+//     transparent bar; its DURATION in ms is printed (a measurement).
+//     Presence: that state planted for >= 200 ms is counted.
+// Captures (only with --captures): the landing at 390 fr + he, hero and
+// scrolled.
+import type { Page } from "playwright-core";
+
+import { installSrgb } from "./focus-measure";
+import { fmt, wordmarkContrast } from "./wordmark-measure";
+import { BASE, assert, blocked, captureForReview, networkQuiet, newSession, ok, runSuite, until, waitUntil, type Locale, type Width } from "./helpers";
+
+/** A page must settle within this (the measured pages settle in ~1–2 s). */
+const SETTLE_MS = 6_000;
+/** No animation and no style / class write for this long = settled. */
+const QUIET_MS = 1_000;
+/** The wordmark's floor: a graphic object (WCAG 1.4.11 non-text, 3:1). */
+const MIN_GRAPHIC_RATIO = 3;
+
+const t0 = Date.now();
+const timing = (what: string) => console.log(`timing: ${what} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+
+// ── (a) The settle sensor ────────────────────────────────────────────────
+type Settle = { settled: boolean; ms: number; moving: string[] };
+
+/** Waits until the page stands still for QUIET_MS (see the header), at most `limitMs`. */
+async function settleOf(page: Page, limitMs = SETTLE_MS): Promise<Settle> {
+  return page.evaluate(
+    ({ limit, quiet }) =>
+      new Promise<Settle>((resolve) => {
+        const start = performance.now();
+        let quietFrom = start;
+        const writes: string[] = [];
+        const name = (e: Element) => `${e.tagName.toLowerCase()}.${String(e.getAttribute("class") ?? "").split(/\s+/).filter(Boolean).slice(0, 5).join(".")}`;
+        const mo = new MutationObserver((records) => {
+          for (const r of records) writes.push(`${name(r.target as Element)} [${r.attributeName} written by script]`);
+          quietFrom = performance.now();
+        });
+        mo.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+        const running = () => document.getAnimations().filter((a) => a.playState === "running");
+        const tick = () => {
+          const now = performance.now();
+          const anims = running();
+          if (anims.length) quietFrom = now;
+          if (now - quietFrom >= quiet) {
+            mo.disconnect();
+            return resolve({ settled: true, ms: Math.round(now - start), moving: [] });
+          }
+          if (now - start > limit) {
+            mo.disconnect();
+            const moving = [
+              ...anims.slice(0, 6).map((a) => {
+                const tg = (a.effect as KeyframeEffect | null)?.target as Element | null;
+                const it = a.effect?.getComputedTiming().iterations;
+                return `${tg ? name(tg) : "?"} [${a.constructor.name}, iterations ${it}]`;
+              }),
+              ...[...new Set(writes.slice(-40))].slice(-6),
+            ];
+            return resolve({ settled: false, ms: Math.round(now - start), moving });
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { limit: limitMs, quiet: QUIET_MS },
+  );
+}
+
+async function load(page: Page, url: string, what: string): Promise<void> {
+  await until(`${what}: the page`, page.goto(url, { waitUntil: "load" }));
+  await networkQuiet(page, `${what} loaded`, 500, 20_000);
+}
+
+
+/** Scrolls until the nav shows its white bar (its own scrolled state). */
+async function scrollPastHero(page: Page): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, Math.round(window.innerHeight * 1.2)));
+  await waitUntil("the nav's white bar after scrolling", () =>
+    page.evaluate(() => {
+      const bg = getComputedStyle(document.querySelector("header")!).backgroundColor;
+      const a = bg.match(/[\d.]+/g)?.map(Number) ?? [];
+      return bg !== "transparent" && (a.length < 4 || a[3] > 0.5);
+    }),
+  );
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+// ── (d) The header after a Tab-driven scroll: white wordmark over light? ──
+// Our captures caught a white wordmark over light content right after Tab
+// scrolled the page. Recorded per animation frame (rAF): the wordmark's
+// computed colour, the header's background alpha, and whether the surface
+// under the wordmark (the first element under it outside the header, its
+// first opaque background up the tree; the hero section with its video counts
+// as dark) is light. "White over light" = a white wordmark, a header bar
+// under 0.5 alpha, and a light surface under it; its DURATION in ms is the
+// measured value (each frame counts until the next one).
+type HeaderFrame = { t: number; y: number; white: boolean; bar: number; light: boolean };
+
+async function startHeaderTrace(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const g = globalThis as unknown as { __hdr?: { frames: HeaderFrame[]; on: boolean } };
+    g.__hdr = { frames: [], on: true };
+    const rgba = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+    const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const step = (t: number) => {
+      const st = g.__hdr!;
+      if (!st.on) return;
+      const header = document.querySelector("header");
+      const w = [...document.querySelectorAll("header span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement | undefined;
+      if (header && w) {
+        const c = rgba(getComputedStyle(w).color);
+        const hb = rgba(getComputedStyle(header).backgroundColor);
+        const bar = hb.length >= 4 ? hb[3] : hb.length === 3 ? 1 : 0;
+        const r = w.getBoundingClientRect();
+        let light = false;
+        const under = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).find((e) => !header.contains(e));
+        for (let n: Element | null = under ?? null; n; n = n.parentElement) {
+          if (n.tagName === "SECTION" && n.querySelector("video")) break; // the video hero: dark
+          const b = rgba(getComputedStyle(n).backgroundColor);
+          if (b.length >= 3 && (b.length < 4 || b[3] > 0.5)) {
+            light = 0.2126 * lin(b[0]) + 0.7152 * lin(b[1]) + 0.0722 * lin(b[2]) > 0.4;
+            break;
+          }
+          if (n === document.documentElement) light = true; // no opaque surface: the light page
+        }
+        st.frames.push({ t, y: Math.round(scrollY), white: c[0] > 240 && c[1] > 240 && c[2] > 240, bar, light });
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+async function stopHeaderTrace(page: Page): Promise<{ frames: number; whiteOverLightMs: number; firstScrolledT: number | null }> {
+  return page.evaluate(() => {
+    const g = globalThis as unknown as { __hdr: { frames: HeaderFrame[]; on: boolean } };
+    g.__hdr.on = false;
+    const f = g.__hdr.frames;
+    let ms = 0;
+    for (let i = 0; i + 1 < f.length; i++) if (f[i].white && f[i].bar < 0.5 && f[i].light) ms += f[i + 1].t - f[i].t;
+    const first = f.find((x) => x.y > 0);
+    return { frames: f.length, whiteOverLightMs: Math.round(ms), firstScrolledT: first ? Math.round(first.t) : null };
+  });
+}
+
+const traceAge = (page: Page) =>
+  page.evaluate(() => {
+    const f = (globalThis as unknown as { __hdr: { frames: HeaderFrame[] } }).__hdr.frames;
+    return f.length > 1 ? f[f.length - 1].t - f[0].t : 0;
+  });
+
+/** Tab from the top until the live demo's call button has the focus; trace the header from the first press to 500 ms after. */
+async function tabScrollTrace(page: Page, what: string) {
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+  });
+  await startHeaderTrace(page);
+  let presses = 0;
+  for (; presses < 80; presses++) {
+    if (await page.evaluate(() => !!document.activeElement?.matches("button.h-28.w-28"))) break;
+    await page.keyboard.press("Tab");
+  }
+  assert.ok(await page.evaluate(() => !!document.activeElement?.matches("button.h-28.w-28")), `${what}: Tab never reached the live demo's call button (${presses} presses)`);
+  const reached = await traceAge(page);
+  await waitUntil(`${what}: 500 ms of header frames after the focus reached the demo`, async () => (await traceAge(page)) >= reached + 500);
+  const r = await stopHeaderTrace(page);
+  assert.ok(r.firstScrolledT !== null, `${what}: the Tab walk never scrolled the page`);
+  return { ...r, presses };
+}
+
+void runSuite(async () => {
+  const vox = new URL(BASE());
+  vox.hostname = "vox.localhost";
+  const VOX = vox.origin;
+
+  // ── (a) Settle under reduced motion ─────────────────────────────────────
+  {
+    const { context, page } = await newSession("fr", 390);
+    // Presence: a planted infinite Web Animation, then a planted rAF style loop: each RED.
+    await load(page, `${BASE()}/fr/login`, "presence page");
+    const base = await settleOf(page);
+    assert.ok(base.settled, `presence baseline: /fr/login settles before planting (${base.moving.join("; ")})`);
+    await page.evaluate(() => {
+      const d = document.body.appendChild(document.createElement("div"));
+      d.id = "planted-waapi";
+      d.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 800, iterations: Infinity });
+    });
+    const waapi = await settleOf(page, 2_500);
+    assert.equal(waapi.settled, false, "presence: a planted infinite Web Animation must keep the page from settling");
+    ok(`presence: a planted infinite Web Animation → never settles (${waapi.moving[0]})`);
+    await page.evaluate(() => document.getElementById("planted-waapi")?.remove());
+    await page.evaluate(() => {
+      const d = document.body.appendChild(document.createElement("div"));
+      d.id = "planted-raf";
+      const g = globalThis as unknown as { __plantedStop?: boolean };
+      const step = (t: number) => {
+        if (g.__plantedStop) return;
+        d.style.transform = `translateX(${Math.round(t / 16) % 20}px)`;
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    const raf = await settleOf(page, 2_500);
+    assert.equal(raf.settled, false, "presence: a planted script-driven loop must keep the page from settling");
+    ok(`presence: a planted requestAnimationFrame style loop → never settles (${raf.moving.join("; ")})`);
+    await page.evaluate(() => ((globalThis as unknown as { __plantedStop?: boolean }).__plantedStop = true));
+    timing("settle presence");
+
+    const pages: [string, string][] = [
+      ["reception landing /fr", `${BASE()}/fr`],
+      ["reception landing /he", `${BASE()}/he`],
+      ["reception sign-in /fr/login", `${BASE()}/fr/login`],
+      ["vox /fr", `${VOX}/fr`],
+    ];
+    for (const [what, url] of pages) {
+      await load(page, url, what);
+      if (url.startsWith(VOX)) {
+        const site = await page.evaluate(() => document.documentElement.getAttribute("data-site"));
+        assert.equal(
+          site,
+          "vox",
+          `${what}: ${url} did not serve the vox site (html[data-site] = ${site}). The app must list vox.localhost in SITE_HOSTS ("vox=vox.localhost"): the standalone runner sets it; a --base-url app must be started with it`,
+        );
+      }
+      const s = await settleOf(page);
+      assert.ok(s.settled, `${what}: never settled within ${SETTLE_MS / 1000}s under reduced motion; still moving: ${s.moving.join("; ") || "(none named)"}`);
+      ok(`${what}: settled under reduced motion in ${(s.ms / 1000).toFixed(1)}s (no animation, no script style write for ${QUIET_MS} ms)`);
+    }
+    await context.close();
+    timing("settle pages");
+  }
+
+  // ── (b) The landing makes no non-local request ──────────────────────────
+  {
+    const { context, page } = await newSession("fr", 1280);
+    const before = blocked.length;
+    await load(page, `${BASE()}/fr`, "landing fr 1280");
+    // Scroll to the bottom step by step: lazy images and in-view sections load.
+    await page.evaluate(async () => {
+      for (let y = 0; y < document.documentElement.scrollHeight; y += Math.round(window.innerHeight * 0.8)) {
+        window.scrollTo(0, y);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+    });
+    await networkQuiet(page, "landing scrolled to the bottom", 500, 20_000);
+    const photos = page.locator('#industries img[src^="/images/industries/"]');
+    await waitUntil("the 3 industry photos to load from the app's origin", () =>
+      photos.evaluateAll((imgs) => imgs.length === 3 && imgs.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0)),
+    );
+    ok("the 3 industry photos load from the app's own origin (/images/industries/*.webp)");
+    const remote = blocked.slice(before).map((b) => `${b.host} (${b.kind})`);
+    assert.deepEqual(remote, [], `the landing requested non-local hosts: ${remote.join(", ")}`);
+    ok("the landing, scrolled top to bottom, made 0 non-local requests (blocked: none)");
+    // Presence: a planted remote image IS seen by the same sensor. Its host is
+    // one of 00-request-block's probes, so the run's blocked-by-host list
+    // names only the planted probe hosts.
+    const mark = blocked.length;
+    await page.evaluate(() => {
+      const i = new Image();
+      i.src = "https://probe-image.example.com/landing-presence.png";
+    });
+    await waitUntil("the block to record the planted landing image", () => blocked.slice(mark).some((b) => b.host === "probe-image.example.com"));
+    ok("presence: a planted remote image on the landing is seen (probe-image.example.com)");
+    await context.close();
+    timing("no non-local request");
+  }
+
+  // ── (c) The wordmark's contrast ─────────────────────────────────────────
+  {
+    // Presence: a white wordmark on a planted white bar is RED.
+    const { context, page } = await newSession("fr", 390);
+    await installSrgb(context, page);
+    const scratch = await context.newPage();
+    await scratch.goto("about:blank");
+    await load(page, `${BASE()}/fr`, "presence landing");
+    // The white variant forced in-page AFTER the scroll (on the nav's real white bar).
+    await scrollPastHero(page);
+    await page.evaluate(() => {
+      const w = [...document.querySelectorAll("header span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement;
+      w.style.setProperty("color", "#ffffff", "important");
+    });
+    const planted = await wordmarkContrast(page, scratch);
+    assert.ok(planted.p05 < MIN_GRAPHIC_RATIO, `presence: the white wordmark forced on the scrolled white bar must be RED, measured ${fmt(planted)}`);
+    ok(`presence: the white wordmark forced after the scroll (on the white bar) is RED: ${fmt(planted)}`);
+    await context.close();
+  }
+  const combos: [Locale, Width][] = [
+    ["fr", 390],
+    ["fr", 1280],
+    ["he", 390],
+  ];
+  {
+    for (const [l, w] of combos) {
+      const { context, page } = await newSession(l, w);
+      await installSrgb(context, page);
+      const scratch = await context.newPage();
+      await scratch.goto("about:blank");
+      await load(page, `${BASE()}/${l}`, `landing ${l} ${w}`);
+      for (const state of ["hero", "scrolled"] as const) {
+        if (state === "scrolled") await scrollPastHero(page);
+        const c = await wordmarkContrast(page, scratch);
+        assert.ok(c.p05 >= MIN_GRAPHIC_RATIO, `${l} × ${w} ${state}: the wordmark is under ${MIN_GRAPHIC_RATIO}:1 against its surface: ${fmt(c)}`);
+        ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
+        if (w === 390) await captureForReview(page, `vp390-${l}-${state}`);
+      }
+      await context.close();
+    }
+  }
+  timing("wordmark contrast");
+
+
+  // ── (d) The header after a Tab-driven scroll to the live demo ───────────
+  // The branch's header logic IS main's (components/marketing/Nav.tsx,
+  // lib/marketing/nav-tone.ts, components/ui/Logo.tsx, Hero.tsx: no diff
+  // with origin/main), so this one measurement is main's number. A
+  // measurement (printed in ms), and its sensor's presence control: a white
+  // wordmark over a transparent bar forced for >= 200 ms over light content
+  // is counted.
+  for (const l of ["fr", "he"] as Locale[]) {
+    const { context, page } = await newSession(l, 390);
+    await load(page, `${BASE()}/${l}`, `landing ${l} 390 (Tab trace)`);
+    const r = await tabScrollTrace(page, `${l} 390`);
+    ok(`${l} 390: Tab-driven scroll to the live demo (${r.presses} presses, ${r.frames} frames): white wordmark over light content for ${r.whiteOverLightMs} ms`);
+    if (l === "fr") {
+      // Presence: the same sensor, the bad state planted for >= 200 ms (the page is scrolled onto the light demo now).
+      await startHeaderTrace(page);
+      await page.evaluate(() => {
+        const h = document.querySelector("header") as HTMLElement;
+        h.style.setProperty("background", "transparent", "important");
+        h.style.setProperty("backdrop-filter", "none", "important");
+        const w = [...h.querySelectorAll("span.font-display")].find((e) => e.textContent === "Tamara") as HTMLElement;
+        w.style.setProperty("color", "#ffffff", "important");
+      });
+      await waitUntil("200 ms of planted frames", async () => (await traceAge(page)) >= 250);
+      const planted = await stopHeaderTrace(page);
+      assert.ok(planted.whiteOverLightMs >= 150, `presence: a planted white wordmark over a transparent bar on light content must be counted (>= 150 ms), got ${planted.whiteOverLightMs} ms`);
+      ok(`presence: a planted white-over-light header is counted (${planted.whiteOverLightMs} ms over ${planted.frames} frames)`);
+    }
+    await context.close();
+  }
+  timing("header after a Tab-driven scroll");
+});

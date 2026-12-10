@@ -259,6 +259,8 @@ function run(cmd, args, { env, log, what }) {
     throw new Error(`${what} failed`);
   }
 }
+/** Standalone server: the vox site answers on vox.localhost (loopback, never DNS). */
+const VOX_LOCAL_SITE_HOSTS = "vox=vox.localhost";
 const cleanEnv = (extra) => ({ PATH: process.env.PATH, HOME: process.env.HOME, LANG: "en_US.UTF-8", NEXT_TELEMETRY_DISABLED: "1", ...extra });
 async function serverAnswers(base) {
   try {
@@ -331,6 +333,10 @@ try {
         AUTH_SECRET: authSecret,
         AUTH_TRUST_HOST: "true",
         AUTH_URL: base,
+        // The vox site on its local host, so suite 92 reaches the vox public
+        // pages (http://vox.localhost:<port>/fr…). localhost itself is not
+        // listed: it stays reception, as without SITE_HOSTS.
+        SITE_HOSTS: VOX_LOCAL_SITE_HOSTS,
       }),
     });
     console.log(`server: next start on ${base} (PID ${state.server.pid})`);
@@ -369,7 +375,7 @@ try {
       : await pw.chromium.launchServer({
           headless: true,
           host: "127.0.0.1",
-          args: ["--disable-gpu", "--force-color-profile=srgb", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
+          args: ["--disable-gpu", "--force-color-profile=srgb", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1"],
         });
   console.log(`engine: ${opts.engine}`);
   state.browser = server;
