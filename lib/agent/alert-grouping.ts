@@ -44,15 +44,17 @@
 //   - THE PER-ACCOUNT INCIDENT (tool-outcome transitions, any hour): an
 //     account already announced as failing for a kind (another family's
 //     state still failing) gets NO new transition message for another family
-//     of that kind ("joined"): the family joins the account's incident, its
-//     state announced (it shows in the account's daily reminder line and gets
-//     its own « OK again », per family: the states are per family, and every
-//     « OK again » is true; the recovery collapse folds them per hour).
-//   - HELD RECOVERIES: a recovery that cannot go out (quiet hours, a failed
-//     send) records its evidence on the state (recoveredAt): that state is
-//     never listed as failing again; the monitor tick releases its message
-//     through the same recovery collapse, then clears it. A new failure after
-//     it starts a new incident (the held message dropped).
+//     of that kind ("joined"): the family joins the account's incident (it
+//     shows in the account's daily reminder line). OUT of failure, the same
+//     unit: a family recovering while another still fails just leaves the
+//     incident (no message; the reminder line shrinks); ONE « OK again » per
+//     account incident when it FULLY clears, listing its families, since when
+//     and its counts (lib/agent/tool-outcome-alert.ts recoverFamily).
+//   - HELD RECOVERIES: an incident's « OK again » that cannot go out (quiet
+//     hours, a failed send) leaves its evidence on the states (recoveredAt):
+//     never listed as failing again; the monitor tick releases the message
+//     through the same recovery collapse, then clears them. A failure
+//     starting a new incident drops the held message.
 // A muted / folded / collapsed message still lets the caller apply its state
 // change (the incident is tracked: reminders and recoveries work). A message
 // that does not go out changes neither the hour row nor the state: the next

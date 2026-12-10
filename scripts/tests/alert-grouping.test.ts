@@ -355,7 +355,7 @@ async function main() {
     assert.equal(reads.size, 0, "every read state cleared, muted ones too");
     sent.length = 0;
     for (const u of ids(10)) await ev(u, wr("orders", "done"));
-    assert.deepEqual(sent.map((s) => s.subject), ["Agent orders writes OK again", "Agent orders writes OK again", "Agent orders writes OK again", "4 accounts recovered: agent writes OK again"]);
+    assert.deepEqual(sent.map((s) => s.subject), ["Agent tool writes OK again (orders)", "Agent tool writes OK again (orders)", "Agent tool writes OK again (orders)", "4 accounts recovered: agent writes OK again"]);
     assert.equal(writes.size, 0);
     sent.length = 0;
     for (const u of ids(10)) await delivered(u);
@@ -464,8 +464,8 @@ async function main() {
       assert.deepEqual(
         sent.map((s) => s.subject),
         [
-          "Agent calendar tool OK again", "Agent calendar tool OK again", "Agent calendar tool OK again", "4 accounts recovered: agent reads OK again",
-          "Agent orders writes OK again", "Agent orders writes OK again", "Agent orders writes OK again", "4 accounts recovered: agent writes OK again",
+          "Agent tool reads OK again (calendar)", "Agent tool reads OK again (calendar)", "Agent tool reads OK again (calendar)", "4 accounts recovered: agent reads OK again",
+          "Agent tool writes OK again (orders)", "Agent tool writes OK again (orders)", "Agent tool writes OK again (orders)", "4 accounts recovered: agent writes OK again",
           "Call-end delivered again", "Call-end delivered again", "Call-end delivered again", "4 accounts recovered: call-end delivered again",
         ],
         "… through the SAME recovery collapse: ≤ 4 messages per kind",
@@ -489,6 +489,51 @@ async function main() {
       now = Date.parse("2026-12-11T05:00:00Z");
       assert.equal(await to.releaseHeldToolOutcomeRecoveries(toDeps, now), 0, "the replaced held recovery is never released");
       console.log("ok: 13. a recovery held at 23:10 is never listed as failing at 07:00; released after 07:00 through the recovery collapse, then cleared; a failure at 02:00 starts a new incident");
+    }
+
+    // ── 14. ONE « OK again » per ACCOUNT INCIDENT ─────────────────────────
+    reset();
+    {
+      now = T0;
+      await ev("acc-i", wr("calendar"));
+      await ev("acc-i", wr("calendar"));
+      for (let i = 0; i < 3; i++) await ev("acc-i", rd("calendar"));
+      now = T0 + HOUR;
+      for (let i = 0; i < 3; i++) await ev("acc-i", wr("orders"));
+      for (let i = 0; i < 3; i++) await ev("acc-i", rd("contacts"));
+      assert.deepEqual(sent.map((s) => s.subject), ["Agent calendar tool failing (write)", "Agent calendar tool failing (read)"], "probe: one transition per access");
+      sent.length = 0;
+      now = T0 + 2 * HOUR;
+      await ev("acc-i", wr("orders", "done"));
+      await ev("acc-i", rd("contacts", "done"));
+      assert.equal(sent.length, 0, "(c) a family recovering while another still fails → NO message");
+      assert.deepEqual([writes.get("acc-i:orders")!.recoveredAt, reads.get("acc-i:contacts")!.recoveredAt], [now, now], "… it leaves the incident");
+      now = T0 + 3 * HOUR;
+      await ev("acc-i", wr("calendar", "done"));
+      await ev("acc-i", rd("calendar", "done"));
+      // A write done also proves the reads (any access recovers a read family): the read incident clears first.
+      assert.deepEqual(sent.map((s) => s.subject), ["Agent tool reads OK again (calendar, contacts)", "Agent tool writes OK again (calendar, orders)"], "(a) the last family → ONE « OK again » per incident, listing its families");
+      assert.equal(sent[1].body, "Writes by the voice agent are confirmed again for account acc-i: calendar, orders; 5 unconfirmed writes in total since 2026-12-09T12:00:00.000Z, OK again at 2026-12-09T15:00:00.000Z.", "(a) since the incident's start, the unconfirmed writes it held");
+      assert.equal(sent[0].body, "The voice agent's tool reads work again for account acc-i: calendar, contacts, failing since 2026-12-09 12:00 UTC (timeout), OK again at 2026-12-09 15:00 UTC.", "(a) reads: since + families + kinds (reads track no count)");
+      assert.equal(reads.size + writes.size, 0, "the incident's states all cleared");
+      // (b) An incident that never fully clears: its reminder line shrinks, no « OK again ».
+      reset();
+      now = T0;
+      for (const f of ["calendar", "orders", "contacts"] as Fam[]) await ev("acc-s", wr(f));
+      sent.length = 0;
+      now = T0 + DAY;
+      await daily();
+      assert.match(sent[0].body, /- acc-s: calendar: [^\n]*; orders: [^\n]*; contacts: /, "day 1: the 3 families");
+      now = T0 + DAY + 2 * HOUR;
+      await ev("acc-s", wr("orders", "done"));
+      now = T0 + 2 * DAY;
+      await ev("acc-s", wr("calendar"));
+      await ev("acc-s", wr("contacts"));
+      await daily();
+      assert.match(sent[1].body, /- acc-s: calendar: [^\n]*; contacts: [^\n]*$/, "day 2: only the families still failing");
+      assert.doesNotMatch(sent[1].body, /orders/);
+      assert.equal(sent.filter((s) => /OK again/.test(s.subject)).length, 0, "(b) never fully cleared → no « OK again »");
+      console.log("ok: 14. ONE « OK again » per account incident (families, since, count), only when it fully clears; a family recovering alone → no message; the reminder line shrinks");
     }
 
     // ── 12. The arithmetic table's scenarios, through the real functions ──

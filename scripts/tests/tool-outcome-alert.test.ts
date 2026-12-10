@@ -360,8 +360,8 @@ async function main() {
     assert.ok(wstates.has(wkey("acc-o", "calendar")));
     await ev("acc-o", calWriteDone);
     assert.equal(sent.length, 1, "the first WRITE done → ONE « OK again »");
-    assert.deepEqual([sent[0].subject, sent[0].severity], ["Agent calendar writes OK again", "info"]);
-    assert.match(sent[0].body, /2 unconfirmed since 2026-12-09T12:00:00\.000Z/);
+    assert.deepEqual([sent[0].subject, sent[0].severity], ["Agent tool writes OK again (calendar)", "info"]);
+    assert.match(sent[0].body, /calendar; 2 unconfirmed writes in total since 2026-12-09T12:00:00\.000Z/);
     assert.equal(wstates.has(wkey("acc-o", "calendar")), false, "the write state is cleared");
     await ev("acc-o", calWriteDone);
     assert.equal(sent.length, 1, "a second write done → nothing");
@@ -369,7 +369,7 @@ async function main() {
     sent.length = 0;
     for (let i = 0; i < 3; i++) await ev("acc-o2", calRead);
     await ev("acc-o2", calDone);
-    assert.deepEqual(sent.map((s) => s.subject), ["Agent calendar tool failing (read)", "Agent calendar tool OK again"]);
+    assert.deepEqual(sent.map((s) => s.subject), ["Agent calendar tool failing (read)", "Agent tool reads OK again (calendar)"]);
     sent.length = 0;
     resetToolOutcomeOkMemo();
     await ev("acc-n", calDone);
@@ -402,11 +402,13 @@ async function main() {
     now += HOUR;
     await ev("acc-1", write("contacts"));
     assert.equal(sent.length, 2, "another family in a later hour while the account is announced → joins its incident, no alert");
-    assert.equal(wstates.get(wkey("acc-1", "contacts"))!.count, 1, "… its state announced (reminder line, own « OK again »)");
+    assert.equal(wstates.get(wkey("acc-1", "contacts"))!.count, 1, "… its state announced (in the account's incident)");
+    sent.length = 0;
     await ev("acc-1", fields({ family: "calendar", access: "write", outcome: "done" }));
-    assert.ok(wstates.has(wkey("acc-1", "orders")), "a calendar write done never recovers the orders incident");
-    assert.ok(!wstates.has(wkey("acc-1", "calendar")));
-    console.log("ok: 6. families and accounts are independent");
+    assert.ok(wstates.has(wkey("acc-1", "orders")) && wstates.get(wkey("acc-1", "orders"))!.recoveredAt === undefined, "a calendar write done never recovers the orders family");
+    assert.equal(wstates.get(wkey("acc-1", "calendar"))!.recoveredAt, now, "the calendar family leaves the account's incident…");
+    assert.equal(sent.length, 0, "… without a message (others still fail)");
+    console.log("ok: 6. families and accounts are independent; a family recovering alone leaves the account's incident silently");
 
     // ── 7. A send that doesn't go out keeps the state ───────────────────
     reset();
@@ -474,7 +476,7 @@ async function main() {
     await ev("acc-m", calWrite);
     wreads = 0;
     await ev("acc-m", calWriteDone);
-    assert.equal(wreads, 1, "after a write failure in this process the next write done reads the state");
+    assert.equal(wreads, 3, "after a write failure in this process the next write done reads the state (+ its 2 sibling families: the account incident)");
     console.log("ok: 9. done path: ≤ 1 state read per account × family per hour per state; a local failure drops the memo");
 
     // ── 10. Unknown values ──────────────────────────────────────────────
