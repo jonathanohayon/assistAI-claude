@@ -68,6 +68,7 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   book_success: "tenant", // web
   business_tools_registered: "admin", // worker; W2 admin: worker telemetry: the tool names registered (internal)
   calendar_selected: "tenant", // web
+  call_end_not_delivered: "admin", // worker; NEW admin: the call record never reached /api/calls/end (lib/agent/call-end-alert.ts), platform health only
   call_ended: "tenant", // worker
   call_log_added: "tenant", // web
   call_log_failed: "tenant", // web

@@ -4,6 +4,7 @@
 
 import { and, eq, gte, sql } from "drizzle-orm";
 
+import { callEndDeps, sweepCallEndStates } from "@/lib/agent/call-end-alert";
 import { sweepToolOutcomeWriteStates, toolOutcomeDeps } from "@/lib/agent/tool-outcome-alert";
 import { countEnabledLegacyBrains } from "@/lib/agent-brain";
 import { alertAdmins } from "@/lib/alerts";
@@ -45,6 +46,8 @@ export type MonitorTickDeps = {
   deliverRecoveries: (now: number, alert: typeof alertAdmins) => Promise<number>;
   /** The open write incidents of the agent's tools: daily reminder / 3-day close (lib/agent/tool-outcome-alert.ts). */
   sweepToolWrites: (now: number, alert: typeof alertAdmins) => Promise<number>;
+  /** The open « call-end not delivered » incidents: daily reminder / 3-day close (lib/agent/call-end-alert.ts). */
+  sweepCallEnd: (now: number, alert: typeof alertAdmins) => Promise<number>;
 };
 
 const defaultTickDeps: MonitorTickDeps = {
@@ -55,6 +58,7 @@ const defaultTickDeps: MonitorTickDeps = {
   deliverRecoveries: async (now, alert) =>
     (await deliverPendingRecoveries(now, { alert })) + (await deliverStyleOpenedPendingRecovery(now, { alert })),
   sweepToolWrites: (now, alert) => sweepToolOutcomeWriteStates({ ...toolOutcomeDeps, alert, now: () => now }),
+  sweepCallEnd: (now, alert) => sweepCallEndStates({ ...callEndDeps, alert, now: () => now }),
 };
 
 /**
@@ -91,7 +95,8 @@ export async function runMonitorTick(now = Date.now(), deps: Partial<MonitorTick
   const recoveriesSent = await d.deliverRecoveries(now, d.alert).catch(() => 0);
   // Never throws (fail-open inside); the catch only guards an injected one.
   const toolWriteAlerts = await d.sweepToolWrites(now, d.alert).catch(() => 0);
-  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, logFailures, recoveriesSent, toolWriteAlerts };
+  const callEndAlerts = await d.sweepCallEnd(now, d.alert).catch(() => 0);
+  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, logFailures, recoveriesSent, toolWriteAlerts, callEndAlerts };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {

@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import {
+  CALL_END_NOT_DELIVERED_EVENT,
+  callEndNotDeliveredMessage,
+  fireCallEndNotDelivered,
+  sanitizeCallEndNotDelivered,
+} from "@/lib/agent/call-end-alert";
+import {
   fireToolOutcomeAlert,
   sanitizeToolOutcome,
   TOOL_OUTCOME_EVENT,
@@ -56,21 +62,30 @@ export async function POST(req: NextRequest) {
   // reduced to EXACTLY { family, access, outcome[, kind] } with a fixed
   // message: whatever else the worker sends is dropped. Its account is
   // resolved from the posted values first (the same resolution logEvent does).
+  // A lost call record (lib/agent/call-end-alert.ts, THE contract) likewise:
+  // EXACTLY { lastFailure, attempts, unconfirmedWrites } + a fixed message.
   const toolOutcome = body.event === TOOL_OUTCOME_EVENT ? sanitizeToolOutcome(body.metadata) : null;
-  const toolAccount = toolOutcome
+  const callEnd = body.event === CALL_END_NOT_DELIVERED_EVENT ? sanitizeCallEndNotDelivered(body.metadata) : null;
+  const reduced = toolOutcome
+    ? { message: toolOutcomeMessage(toolOutcome), metadata: { ...toolOutcome } }
+    : callEnd
+      ? { message: callEndNotDeliveredMessage(callEnd), metadata: { ...callEnd } }
+      : null;
+  const reducedAccount = reduced
     ? await resolveEventUserId({ userId: body.userId ?? null, metadata: body.metadata }).catch(() => null)
     : null;
   await logEvent({
     source: body.source as LogSource,
     event: stored.event,
-    message: toolOutcome ? toolOutcomeMessage(toolOutcome) : body.message,
+    message: reduced ? reduced.message : body.message,
     level: (body.level as LogLevel) ?? "info",
-    userId: toolOutcome ? toolAccount : (body.userId ?? null),
-    metadata: toolOutcome ? { ...toolOutcome } : stored.metadata,
+    userId: reduced ? reducedAccount : (body.userId ?? null),
+    metadata: reduced ? reduced.metadata : stored.metadata,
   });
-  // Its per account × family state alert is fired and forgotten: a throwing
-  // or hanging state read / alert never delays nor changes this answer.
-  if (toolOutcome && toolAccount) void fireToolOutcomeAlert({ userId: toolAccount, fields: toolOutcome });
+  // Their per-account state alerts are fired and forgotten: a throwing or
+  // hanging state read / alert never delays nor changes this answer.
+  if (toolOutcome && reducedAccount) void fireToolOutcomeAlert({ userId: reducedAccount, fields: toolOutcome });
+  if (callEnd && reducedAccount) void fireCallEndNotDelivered({ userId: reducedAccount, fields: callEnd });
 
   // A realtime provider refused the worker's key (xAI incident 04/12): one
   // critical alert per outage + a daily reminder, the state in the DB
