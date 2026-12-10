@@ -12,6 +12,8 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
+import { dropAddedSincePin } from "../payload-added-since-pin.mjs";
+
 const [mode, mainFile, branchFile, today, latest, listed] = process.argv.slice(2);
 const load = (f) => JSON.parse(readFileSync(f, "utf8"));
 const B64URL = /^[A-Za-z0-9_-]+$/;
@@ -58,7 +60,8 @@ const changed = [];
 for (const k of Object.keys(a).sort()) {
   if (a[k].status !== b[k].status) problems.push(`${k}: status ${a[k].status} → ${b[k].status}`);
   const x = body(a[k].text);
-  const y = body(b[k].text);
+  // Keys added after the pin (canDeliverOwnerRecap), checked then set aside.
+  const y = dropAddedSincePin(x, body(b[k].text));
   if (mode === "identical") {
     try {
       assert.deepEqual(y, x);
