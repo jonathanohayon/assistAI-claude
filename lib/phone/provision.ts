@@ -18,6 +18,14 @@
 //      to the wrong account, and it blocks the sign-up's retry with a 409).
 //      Best effort: a failing discard is reported (`discarded: false`), never
 //      thrown, and never stops the release.
+//   6. a failing trunk REMOVAL (step 4) is reported to onTrunkRemoveError
+//      (the number may stay on the LiveKit allow-list), never thrown; the
+//      release still runs.
+//   7. with trunkAddTimeoutMs (the connector claim), step 2 is bounded: a
+//      trunk add still running at the deadline → stage "trunk" (unknown:
+//      the number IS bought, its trunk entry unknown). Nothing is persisted,
+//      removed or released: the caller records it for its cleanup. The
+//      add's late completion is ignored (persist never runs after it).
 // Imports no client: the provider is passed in (dry never loads Twilio).
 import type { NumberProvider, PurchasedNumber } from "./provider";
 import { isPurchaseUnknown } from "./purchase-unknown";
@@ -27,9 +35,59 @@ export type ProvisionResult<T> =
   /** unknown: the purchase's outcome is unknown (PurchaseUnknownError): the number MAY be bought. */
   | { ok: false; stage: "purchase"; error: string; unknown: boolean }
   /** discarded: the caller's discard ran and succeeded (null = no discard given). */
-  | { ok: false; stage: "rollback"; error: string; purchased: PurchasedNumber; released: boolean; discarded: boolean | null };
+  | { ok: false; stage: "rollback"; error: string; purchased: PurchasedNumber; released: boolean; discarded: boolean | null }
+  /** The trunk add did not finish within trunkAddTimeoutMs: bought, its trunk entry unknown, nothing persisted or released. */
+  | { ok: false; stage: "trunk"; error: string; purchased: PurchasedNumber; unknown: true };
 
-export async function provisionNumber<T>(args: {
+/**
+ * The connector claim's bound on the LiveKit trunk add (2-3 LiveKit API calls
+ * that normally answer in well under a second). On the scale of the Twilio
+ * purchase timeout (TWILIO_PURCHASE_TIMEOUT_MS, 20 s) but shorter: the add
+ * comes AFTER the purchase in the same request, so a claim answers within
+ * about 20 s + 15 s even when both providers hang, and a trunk add that took
+ * 15 s is already an outage, not a slow call.
+ */
+export const TRUNK_ADD_TIMEOUT_MS = 15_000;
+
+/** A coarse reason for a trunk call's error, safe to log (never the message: it may carry the number). */
+export function trunkErrorReason(e: unknown): "timeout" | "network" | "auth" | "not_found" | "config" | "error" {
+  const name = e instanceof Error ? e.name : "";
+  const msg = e instanceof Error ? e.message : String(e);
+  if (name === "TimeoutError" || name === "AbortError" || /timed? ?out/i.test(msg)) return "timeout";
+  if (/ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed|socket|network/i.test(msg)) return "network";
+  if (/\b(401|403)\b|unauthori[sz]ed|permission|forbidden/i.test(msg)) return "auth";
+  if (/\b404\b|not ?found|introuvable/i.test(msg)) return "not_found";
+  if (/manquant|missing/i.test(msg)) return "config";
+  return "error";
+}
+
+/** Whether `p` settles within `ms`: true = resolved in time, false = still running (its late outcome is dropped); rejects if it rejects in time. */
+function settlesWithin(p: Promise<void>, ms: number): Promise<boolean> {
+  return new Promise<boolean>((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      resolve(false);
+    }, ms);
+    p.then(
+      () => {
+        if (done) return; // late completion: ignored
+        done = true;
+        clearTimeout(timer);
+        resolve(true);
+      },
+      (err) => {
+        if (done) return; // late failure: ignored (never an unhandled rejection)
+        done = true;
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+export type ProvisionArgs<T> = {
   provider: Pick<NumberProvider, "purchase" | "release" | "addToTrunk" | "removeFromTrunk">;
   phoneNumber: string;
   friendlyName: string;
@@ -38,7 +96,16 @@ export async function provisionNumber<T>(args: {
   discard?: (purchased: PurchasedNumber) => Promise<void>;
   rollbackTrunk?: boolean;
   onReleaseError?: (err: unknown) => void;
-}): Promise<ProvisionResult<T>> {
+  /** Step 6: the trunk removal's error (must not throw; a throw is ignored). */
+  onTrunkRemoveError?: (err: unknown) => void;
+  /** Step 7: bound on the trunk add (unset = unbounded, the onboarding route's behaviour). */
+  trunkAddTimeoutMs?: number;
+};
+
+// Without trunkAddTimeoutMs the "trunk" stage cannot happen (the onboarding route's type is unchanged).
+export function provisionNumber<T>(args: ProvisionArgs<T> & { trunkAddTimeoutMs?: undefined }): Promise<Exclude<ProvisionResult<T>, { stage: "trunk" }>>;
+export function provisionNumber<T>(args: ProvisionArgs<T>): Promise<ProvisionResult<T>>;
+export async function provisionNumber<T>(args: ProvisionArgs<T>): Promise<ProvisionResult<T>> {
   const { provider } = args;
   let purchased: PurchasedNumber;
   try {
@@ -48,13 +115,25 @@ export async function provisionNumber<T>(args: {
   }
   let trunked = false;
   try {
-    await provider.addToTrunk(purchased.phoneNumber);
+    if (args.trunkAddTimeoutMs === undefined) {
+      await provider.addToTrunk(purchased.phoneNumber);
+    } else if (!(await settlesWithin(provider.addToTrunk(purchased.phoneNumber), args.trunkAddTimeoutMs))) {
+      return { ok: false, stage: "trunk", error: `trunk add timed out after ${args.trunkAddTimeoutMs} ms`, purchased, unknown: true };
+    }
     trunked = true;
     const value = await args.persist(purchased);
     return { ok: true, purchased, value };
   } catch (e) {
     const error = e instanceof Error ? e.message : "post-purchase failed";
-    if (args.rollbackTrunk && trunked) await provider.removeFromTrunk(purchased.phoneNumber).catch(() => undefined);
+    if (args.rollbackTrunk && trunked) {
+      await provider.removeFromTrunk(purchased.phoneNumber).catch((err) => {
+        try {
+          args.onTrunkRemoveError?.(err);
+        } catch {
+          // A reporter never breaks the rollback.
+        }
+      });
+    }
     // Our own record of the number goes first: from here on nothing routes to it.
     let discarded: boolean | null = null;
     if (args.discard) {

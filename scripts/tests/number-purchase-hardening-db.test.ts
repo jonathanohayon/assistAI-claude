@@ -63,7 +63,8 @@ async function main() {
   const { sql } = await import("drizzle-orm");
   const { db } = await import("../../lib/db");
   const { resolveScopeUserId } = await import("../../lib/admin-impersonate");
-  const { claimNumber, claimAttachDeps, runConnectorNumberCleanup } = await import("../../lib/connectors/numbers");
+  const { claimNumber, claimAttachDeps, claimTimeouts, runConnectorNumberCleanup } = await import("../../lib/connectors/numbers");
+  const { EVENT_CLASSES } = await import("../../lib/event-classes");
   const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
 
   const alerts: string[] = [];
@@ -141,27 +142,57 @@ async function main() {
   assert.equal(await numbersOf(R1), 0, "no phone_numbers row");
   await sleep(300); // the event is fire-and-forget
   const removeEvents = await eventsNamed("connector_number_trunk_remove_failed");
-  // PROBE (today): the removal error is swallowed: no event.
-  assert.equal(removeEvents.length, 0, "today: no event for a failed trunk removal");
-  console.log("ok: (a) probe: a failed trunk removal leaves no trace");
+  assert.equal(removeEvents.length, 1, "ONE event for the failed trunk removal");
+  assert.equal(removeEvents[0].user_id, R1);
+  assert.deepEqual(
+    removeEvents[0].metadata,
+    { claimId: ca.id, connectorId: CONN1, provider: "twilio", reason: "error" },
+    "the claim, its connector, the provider and a reason class: never the number nor the message",
+  );
+  assert.ok(!JSON.stringify(removeEvents[0]).includes(IL(1).slice(1)) && !removeEvents[0].message.includes("fake livekit"), "no number, no provider message");
+  assert.equal(EVENT_CLASSES.connector_number_trunk_remove_failed, "admin", "admin-only");
+  assert.equal((await eventsNamed("connector_number_rollback")).length, 1, "the rollback event as before");
+  console.log("ok: (a) a failed trunk removal → one admin-only event (reason class, no number); still 502, released, failed");
 
   // ── (b) the trunk add hangs ────────────────────────────────────────────
   fake.calls.length = 0;
   fake.fail.hangAddToTrunk = true;
+  claimTimeouts.trunkAddMs = 100;
   const call = claimNumber(actor(R2), "twilio", { e164: IL(2), country: "IL", idempotencyKey: key(2), connectorId: CONN2 });
   const first = await Promise.race([call.then(() => "returned" as const), sleep(1500).then(() => "hung" as const)]);
-  // PROBE (today): no timeout: the claim hangs, still "pending".
-  assert.equal(first, "hung", "today: a hung trunk add hangs the claim");
-  assert.equal((await claimOf(R2)).status, "pending", "today: the claim stays pending");
+  assert.equal(first, "returned", "the claim answers at the trunk add's timeout");
+  const rb = await call;
+  assert.deepEqual([rb.status, rb.body], [409, { error: "claim_in_progress" }], "today's in-progress answer");
+  const cb = await claimOf(R2);
+  assert.equal(cb.status, "unknown", "the claim is unknown, not pending");
+  assert.equal(await numbersOf(R2), 0, "nothing persisted");
+  assert.equal(await connNumber(CONN2), null, "the connector stays numberless");
+  assert.deepEqual(fake.calls.map((c) => c.split(" ")[0]), ["purchase", "trunk+"], "nothing removed, nothing released");
+  const timeoutEvents = await eventsNamed("connector_number_trunk_add_timeout");
+  assert.equal(timeoutEvents.length, 1);
+  assert.deepEqual(timeoutEvents[0].metadata, { claimId: cb.id, connectorId: CONN2, provider: "twilio", timeoutMs: 100 });
+  assert.equal(EVENT_CLASSES.connector_number_trunk_add_timeout, "admin", "admin-only");
+  // The late completion: no second act.
   fake.fail.hangAddToTrunk = false;
   fake.finishTrunkAdd?.();
-  const rb = await call;
-  assert.equal(rb.status, 201, "today: the late add carries on to the attach");
-  console.log("ok: (b) probe: a hung trunk add hangs the claim, pending");
-
-  void runConnectorNumberCleanup;
-  void connNumber;
-  void alerts;
+  await sleep(300);
+  assert.deepEqual(fake.calls.map((c) => c.split(" ").slice(0, 2).join(" ")), ["purchase +97235559002", "trunk+ +97235559002", "trunk+ late"], "the late add finished on its own");
+  assert.equal((await claimOf(R2)).status, "unknown", "the late add changes nothing");
+  assert.equal(await numbersOf(R2), 0);
+  assert.equal(await connNumber(CONN2), null);
+  // The same key again → still in progress, no second purchase.
+  const again = await claimNumber(actor(R2), "twilio", { e164: IL(2), country: "IL", idempotencyKey: key(2), connectorId: CONN2 });
+  assert.deepEqual([again.status, again.body], [409, { error: "claim_in_progress" }]);
+  assert.equal(fake.calls.filter((c) => c.startsWith("purchase")).length, 1, "no second purchase");
+  // The cleanup (5 min later): the number found by its friendly name → attached.
+  claimTimeouts.trunkAddMs = 15_000;
+  const summary = await runConnectorNumberCleanup(new Date(Date.now() + 10 * 60_000));
+  assert.equal(summary.unknownAttached, 1, "the cleanup settles it: attached");
+  const settled = await claimOf(R2);
+  assert.equal(settled.status, "active");
+  assert.equal(await connNumber(CONN2), settled.phone_number_id, "the connector numbered");
+  assert.ok(alerts.includes(`connector_number_reconciled:${cb.id}`), "the reconcile alert");
+  console.log("ok: (b) a hung trunk add → 409 claim_in_progress at the timeout, claim unknown, the late add does nothing, the cleanup attaches it");
 }
 
 main()

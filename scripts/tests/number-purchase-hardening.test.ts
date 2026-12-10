@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 
 import type { NumberProvider } from "../../lib/phone/provider";
-import { provisionNumber } from "../../lib/phone/provision";
+import { provisionNumber, TRUNK_ADD_TIMEOUT_MS, trunkErrorReason } from "../../lib/phone/provision";
 
 const N = "+15550000001";
 
@@ -65,15 +65,44 @@ async function main() {
       rollbackTrunk: true,
       persist: async () => Promise.reject(new Error("mock db error")),
       onTrunkRemoveError: (e: unknown) => void seen.push(e),
-    } as Parameters<typeof provisionNumber>[0]);
-    // PROBE (today): the removal error is swallowed, nobody hears of it.
-    assert.equal(seen.length, 0, "today: the trunk removal error is swallowed");
+    });
+    assert.equal(seen.length, 1, "the trunk removal error is reported once");
+    assert.equal((seen[0] as Error).message, "mock trunk remove error");
     assert.deepEqual(calls, [`purchase ${N}`, `trunk+ ${N}`, `trunk- ${N}`, "release PNmock1"], "removal tried, then the number released");
     assert.deepEqual(r.ok ? null : [r.stage, r.error, "released" in r ? r.released : null], ["rollback", "mock db error", true], "the answer keeps its shape");
   }
-  console.log("ok: (a) probe: a failed trunk removal is swallowed");
+  {
+    // A removal that works reports nothing; a throwing reporter never breaks the rollback.
+    const ok = fake();
+    const seen: unknown[] = [];
+    await provisionNumber({ provider: ok.p, phoneNumber: N, friendlyName: "f", rollbackTrunk: true, persist: async () => Promise.reject(new Error("x")), onTrunkRemoveError: (e) => void seen.push(e) });
+    assert.equal(seen.length, 0, "a successful removal: nothing reported");
+    const bad = fake({ removeFromTrunk: true });
+    const r = await provisionNumber({
+      provider: bad.p,
+      phoneNumber: N,
+      friendlyName: "f",
+      rollbackTrunk: true,
+      persist: async () => Promise.reject(new Error("x")),
+      onTrunkRemoveError: () => {
+        throw new Error("mock reporter error");
+      },
+    });
+    assert.deepEqual(r.ok ? null : [r.stage, "released" in r ? r.released : null], ["rollback", true], "a throwing reporter: still released, never thrown");
+  }
+  // The reason class (what the event logs): never the message itself.
+  assert.equal(trunkErrorReason(Object.assign(new Error("x"), { name: "TimeoutError" })), "timeout");
+  assert.equal(trunkErrorReason(new Error("fetch failed")), "network");
+  assert.equal(trunkErrorReason(new Error("connect ECONNREFUSED 127.0.0.1:443")), "network");
+  assert.equal(trunkErrorReason(new Error("twirp error unauthenticated: 401")), "auth");
+  assert.equal(trunkErrorReason(new Error("Inbound trunk ST_x introuvable")), "not_found");
+  assert.equal(trunkErrorReason(new Error("LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET manquant")), "config");
+  assert.equal(trunkErrorReason(new Error(`something about ${N}`)), "error");
+  assert.equal(trunkErrorReason("not an error"), "error");
+  console.log("ok: (a) a failed trunk removal is reported (reason class), never thrown; the release still runs");
 
   // ── (b) a hung trunk add ───────────────────────────────────────────────
+  assert.equal(TRUNK_ADD_TIMEOUT_MS, 15_000, "the claim's trunk add bound");
   {
     const { p, calls, finishAdd } = fake({ hangAddToTrunk: true });
     let persisted = 0;
@@ -84,16 +113,49 @@ async function main() {
       rollbackTrunk: true,
       trunkAddTimeoutMs: 50,
       persist: async () => ++persisted,
-    } as Parameters<typeof provisionNumber>[0]);
+    });
     const first = await Promise.race([call.then(() => "returned"), sleep(300).then(() => "hung")]);
-    // PROBE (today): the add has no timeout: the call never returns.
-    assert.equal(first, "hung", "today: a hung trunk add hangs the purchase");
-    assert.deepEqual(calls, [`purchase ${N}`, `trunk+ ${N}`]);
+    assert.equal(first, "returned", "a hung trunk add returns at the timeout");
+    const r = await call;
+    assert.deepEqual(
+      r,
+      { ok: false, stage: "trunk", error: "trunk add timed out after 50 ms", purchased: { sid: "PNmock1", phoneNumber: N, friendlyName: "f" }, unknown: true },
+      "stage trunk, unknown, the purchase kept",
+    );
+    assert.deepEqual(calls, [`purchase ${N}`, `trunk+ ${N}`], "nothing removed, nothing released: the cleanup settles it");
+    // The late completion: no persist, no release, no second act.
     finishAdd();
-    await call;
-    assert.equal(persisted, 1, "today: the late add carries on into persist");
+    await sleep(50);
+    assert.deepEqual(calls, [`purchase ${N}`, `trunk+ ${N}`, `trunk+ done ${N}`], "the late add finished on its own");
+    assert.equal(persisted, 0, "the late add never reaches persist");
   }
-  console.log("ok: (b) probe: a hung trunk add hangs the call");
+  {
+    // A late FAILURE of a timed-out add is dropped (no unhandled rejection).
+    const { p, finishAdd } = fake({ hangAddToTrunk: true, addToTrunk: true });
+    let unhandled = 0;
+    const onUnhandled = () => void unhandled++;
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const r = await provisionNumber({ provider: p, phoneNumber: N, friendlyName: "f", rollbackTrunk: true, trunkAddTimeoutMs: 20, persist: async () => 1 });
+      assert.equal(r.ok ? null : r.stage, "trunk");
+      finishAdd();
+      await sleep(50);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+    assert.equal(unhandled, 0, "a late add failure is dropped");
+  }
+  {
+    // Within the bound: the same answers as without it.
+    const ok = fake();
+    const r = await provisionNumber({ provider: ok.p, phoneNumber: N, friendlyName: "f", rollbackTrunk: true, trunkAddTimeoutMs: 1000, persist: async (b) => `row:${b.sid}` });
+    assert.deepEqual(r.ok ? r.value : null, "row:PNmock1", "a prompt add → success");
+    const bad = fake({ addToTrunk: true });
+    const r2 = await provisionNumber({ provider: bad.p, phoneNumber: N, friendlyName: "f", rollbackTrunk: true, trunkAddTimeoutMs: 1000, persist: async () => 1 });
+    assert.deepEqual(r2.ok ? null : [r2.stage, r2.error, "released" in r2 ? r2.released : null], ["rollback", "mock trunk error", true], "a prompt add failure → the rollback, as before");
+    assert.deepEqual(bad.calls, [`purchase ${N}`, `trunk+ ${N}`, "release PNmock1"]);
+  }
+  console.log("ok: (b) a hung trunk add answers stage trunk (unknown) at the timeout; its late completion does nothing");
 }
 
 main().catch((e) => {

@@ -82,7 +82,7 @@ import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 import { isDryNumber } from "@/lib/phone/dry-provider";
-import { provisionNumber } from "@/lib/phone/provision";
+import { provisionNumber, TRUNK_ADD_TIMEOUT_MS, trunkErrorReason } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 
@@ -110,6 +110,9 @@ import { attachClaimedNumber, claimTarget, connectorSlotsUsed, type ConnectorAct
 
 /** The attach step, swappable by the tests (production never reassigns it). */
 export const claimAttachDeps = { attach: attachClaimedNumber };
+
+/** The claim's bound on the LiveKit trunk add (lib/phone/provision.ts TRUNK_ADD_TIMEOUT_MS); the tests shorten it, production never reassigns it. */
+export const claimTimeouts = { trunkAddMs: TRUNK_ADD_TIMEOUT_MS };
 
 type Refused = Extract<WriteOutcome, { ok: false }>;
 const no = (status: Refused["status"] | 502, body: Refused["body"]) => ({ ok: false as const, status, body });
@@ -374,6 +377,21 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     friendlyName: `connector claim ${claimId}`,
     rollbackTrunk: true,
     onReleaseError: () => undefined,
+    trunkAddTimeoutMs: claimTimeouts.trunkAddMs,
+    // The DB step failed after the trunk add and the trunk removal failed too:
+    // the number may stay on the LiveKit allow-list (it is released at the
+    // provider all the same). One admin-only line, fire-and-forget: a reason
+    // class only, never the number or the provider's message.
+    onTrunkRemoveError: (err) => {
+      void logEvent({
+        source: source(a),
+        event: "connector_number_trunk_remove_failed",
+        message: "Retrait du numéro du trunk LiveKit échoué après un achat annulé",
+        level: "warn",
+        userId: a.userId,
+        metadata: { claimId, connectorId: input.connectorId, provider: kind, reason: trunkErrorReason(err) },
+      }).catch(() => undefined);
+    },
     persist: async (purchased) =>
       db.transaction(async (tx) => {
         // The account lock again: a concurrent DELETE of the connector waits or wins.
@@ -394,6 +412,27 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       }),
   });
 
+  if (!result.ok && result.stage === "trunk") {
+    // Bought, but the LiveKit trunk add did not answer within the timeout:
+    // nothing persisted, nothing released. "unknown" (only from "pending":
+    // the guard against any second writer): the cleanup looks it up at the
+    // provider by its friendly name, then attaches it (the trunk add again,
+    // idempotent) or removes + releases it (reconcileUnknownClaim). The
+    // add's late completion changes nothing (provision.ts step 7).
+    await db
+      .update(connectorNumberClaims)
+      .set({ status: "unknown", updatedAt: new Date() })
+      .where(and(eq(connectorNumberClaims.id, claimId), eq(connectorNumberClaims.status, "pending")));
+    await logEvent({
+      source: source(a),
+      event: "connector_number_trunk_add_timeout",
+      message: "Ajout du numéro au trunk LiveKit sans réponse : réglé par le nettoyage",
+      level: "error",
+      userId: a.userId,
+      metadata: { claimId, connectorId: input.connectorId, provider: kind, timeoutMs: claimTimeouts.trunkAddMs },
+    });
+    return no(409, { error: "claim_in_progress" });
+  }
   if (!result.ok && result.stage === "purchase" && result.unknown) {
     // The answer was lost (timeout / network / 5xx): the number MAY be bought.
     // "unknown" counts against the cap and the entitlement; the cleanup looks
