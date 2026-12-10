@@ -307,6 +307,25 @@ async function main() {
     assert.equal(sent.at(-1)!.subject, "Call-end delivered again", "settled → ONE recovery");
     console.log("ok: 6. recovery: « delivered again » (info) on the next successful call-end ≥ 30 min after the last lost record, state cleared; a flap keeps the incident open; success-path reads ≤ 1 per hour when nothing is announced");
 
+    // ── 6b. The settle window at its edges: 0 / 29 / 31 minutes ─────────
+    assert.equal(m.CALL_END_RECOVERY_SETTLE_MS, 30 * MIN, "the settle window is the named 30-minute constant");
+    reset();
+    now = T0;
+    await lost("acc-edge", f("5xx", 1));
+    assert.equal(sent.length, 1, "the transition");
+    await delivered("acc-edge");
+    assert.equal(sent.length, 1, "0 min after the last lost record → no recovery");
+    now = T0 + 29 * MIN;
+    await delivered("acc-edge");
+    assert.equal(sent.length, 1, "29 min → still settling, no recovery");
+    assert.ok(st("acc-edge"), "… the incident stays open");
+    now = T0 + 31 * MIN;
+    await delivered("acc-edge");
+    assert.equal(sent.length, 2, "31 min → ONE recovery");
+    assert.equal(sent[1].subject, "Call-end delivered again");
+    assert.equal(st("acc-edge"), undefined, "the state cleared");
+    console.log("ok: 6b. the settle window edges: 0 and 29 min → no recovery, 31 min → one");
+
     // ── 7. The 3-day close ───────────────────────────────────────────────
     reset();
     now = T0;
