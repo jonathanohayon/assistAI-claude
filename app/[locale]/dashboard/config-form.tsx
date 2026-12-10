@@ -108,6 +108,9 @@ import { PERSONA_LANGUAGES } from "@/lib/persona/contract";
 // The saved order is per browser; a drag inside a menu page reorders that
 // page's tiles only (config/sections.ts, mergeSectionOrder).
 
+/** The tiles a ?tile= link opens (campaigns has its own effect: the upsell). */
+const TILE_LINK_OPENABLE: readonly string[] = ["voice", "business", "tools", "persona", "notifs", "channels"];
+
 // ─── Component ──────────────────────────────────────────────────────────
 
 export function ConfigForm({
@@ -397,15 +400,24 @@ export function ConfigForm({
   const router = useRouter();
   const tilesRef = useRef<HTMLDivElement | null>(null);
   const tileParam = searchParams.get("tile");
+  // The tile a ?tile= link opens, known at the FIRST render (the server's
+  // too: the page is dynamic, so useSearchParams has the query there).
+  const linkTile = tileParam && TILE_LINK_OPENABLE.includes(tileParam) && tileInSection(tileParam, section) ? tileParam : null;
+  // Until the effect below has opened it, the grid's hint already reads as
+  // "a tile is open": the active hint can wrap to one more line than the
+  // idle one (fr at 390 px), and switching it after mount pushed the tile
+  // grid down 20 px (suite 91, "the grid holds still").
+  const [linkOpened, setLinkOpened] = useState(false);
+  const hintActive = activeTile !== null || (linkTile !== null && !linkOpened);
   useEffect(() => {
-    const OPENABLE = ["voice", "business", "tools", "persona", "notifs", "channels"];
-    if (tileParam && OPENABLE.includes(tileParam) && tileInSection(tileParam, section)) {
+    if (linkTile) {
       // The panel's reveal (above) is the only scroll of this open: the grid
       // is no longer scrolled a frame later (that second writer raced it).
       // eslint-disable-next-line react-hooks/set-state-in-effect -- ouverture pilotée par l'URL (deep-link), pattern voulu
-      openTile(tileParam);
+      openTile(linkTile);
+      setLinkOpened(true);
     }
-  }, [tileParam, section, openTile]);
+  }, [linkTile, openTile]);
 
   // Centre d'appels sortant : visible sur tous les plans, mais workspace
   // ouvrable seulement si la feature est active (plan premium) OU admin.
@@ -963,7 +975,7 @@ export function ConfigForm({
               {t("header")}
             </h2>
             <p className="mt-1 text-sm text-[#475569]">
-              {activeTile ? t("wowTileHintActive") : t("wowTileHintIdle")}
+              {hintActive ? t("wowTileHintActive") : t("wowTileHintIdle")}
             </p>
           </div>
           )}
