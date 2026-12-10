@@ -38,6 +38,7 @@ import type { OpenerStyle } from "@/lib/greeting-opener";
 import type { InboundVoiceColumns } from "@/lib/voice/adapters";
 import { DEFAULT_VOICE_STYLE, VOICE_STYLE_PRESETS, type Voice } from "@/lib/voice/contract";
 import { servedCallSpeedOpenai } from "@/lib/voice/engine";
+import { VOICE_PACES, type VoicePace } from "@/lib/voice/public";
 import { readStoredVoice, storedVoiceRow, type StoredVoiceRead, type StoredVoiceRow } from "@/lib/voice/read";
 import { servedInboundVoice } from "@/lib/voice/serve";
 
@@ -168,12 +169,30 @@ export function receptionistOpenerVoice(
 }
 
 /**
- * The call's OpenAI speed for the opener. Never throws: a throw → 1 (today's
- * neutral opener, unchanged) + the failure event.
+ * The call's OpenAI speed: as stored (`stored`, = receptionistOpenerVoice's
+ * `speed`, the same function), and at each pace the slider can pick
+ * (`byPace`: a picked pace clears a kept custom speed, as the form does,
+ * components/bricks/voice/voice-client.ts mergeClientVoice). Read by the
+ * « Écouter » preview (lib/voice/choice-load.ts). One stored read.
  */
-function openerSpeedOf(row: ReceptionVoiceRow & { model: string }, stored: Voice | null): number {
+export function receptionistCallSpeeds(
+  row: ReceptionVoiceRow & { model: string },
+  env: Record<string, string | undefined> = process.env,
+): { stored: number; byPace: Record<VoicePace, number> } {
+  const stored = receptionStoredVoice(row, env);
+  const byPace = Object.fromEntries(VOICE_PACES.map((p) => [p, openerSpeedOf(row, stored, p)])) as Record<VoicePace, number>;
+  return { stored: openerSpeedOf(row, stored), byPace };
+}
+
+/**
+ * The call's OpenAI speed for the opener (`pace` absent) or at a picked pace.
+ * Never throws: a throw → 1 (today's neutral opener, unchanged) + the failure
+ * event.
+ */
+function openerSpeedOf(row: ReceptionVoiceRow & { model: string }, stored: Voice | null, pace?: VoicePace): number {
   try {
-    return servedCallSpeedOpenai(servedFrom(row, stored, row.model));
+    const v = servedFrom(row, stored, row.model);
+    return servedCallSpeedOpenai(pace ? { ...v, pace, advanced: { ...v.advanced, speed: null } } : v);
   } catch (e) {
     reportFailure(row, e);
     return 1;

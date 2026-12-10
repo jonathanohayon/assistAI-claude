@@ -49,6 +49,25 @@ export interface ServedVoiceOption {
 export interface ServedVoiceChoice {
   current: string | null;
   options: ServedVoiceOption[];
+  /**
+   * The « Écouter » playback rate computed by the server
+   * (lib/voice/choice-load.ts receptionistListenRate): `stored` = the account
+   * as saved, `pace` = once a pace is picked on screen. Absent = 1.
+   */
+  listenRate?: { stored: number; pace: Partial<Record<string, number>> };
+}
+
+/**
+ * The rate « Écouter » plays at, for the voice ON SCREEN (unsaved included,
+ * like the voice it plays): a kept custom speed = the account as saved (only
+ * the stored row has one; picking a pace clears it, voice-client.ts
+ * mergeClientVoice), else the picked pace. No rate served → 1.
+ */
+export function listenPlaybackRate(choice: ServedVoiceChoice | null | undefined, v: Pick<ClientVoice, "pace" | "advanced">): number {
+  const r = choice?.listenRate;
+  if (!r) return 1;
+  const rate = v.advanced.speed !== null ? r.stored : r.pace[v.pace];
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : 1;
 }
 
 /** Our ids 101–199 are the voices with a descriptor in our copy; others show number + gender only. */

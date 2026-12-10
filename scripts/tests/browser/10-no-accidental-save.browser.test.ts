@@ -4,8 +4,26 @@
 // site » and its X: 0 PUT to /api/dashboard/config or /company-sheet, 0
 // native submit, and the dock still says the edit is unsaved.
 // Presence control: the same sensors then see the real Save (a submit + PUTs).
+//
+// Then, in the same suite (the cheapest that signs in a tenant), the
+// « ÉCOUTER » RATE: the voice tile's preview plays the sample at the call's
+// tempo. One load per account (ACCOUNTS["listen-rate"], seed.sql): an OpenAI
+// account with pace « fast » → the played element's playbackRate = the
+// server helper's value (≠ 1) and preservesPitch true; a Grok account with
+// pace « fast » → 1. Mock samples (1 s of silence) are planted for the run
+// and removed after. Presence: the rate forced to 1 in-page on the OpenAI
+// account → RED. Whether it SOUNDS right is a listen by ear, not this check.
+import type { Page } from "playwright-core";
+
+import { receptionistListenRate } from "../../../lib/voice/choice-load";
+import { engineVoices } from "../../../lib/voice/catalogue";
+import { RECOMMENDED_VOICE_IDS } from "../../../lib/voice/public";
+import { VOICE_SAMPLE_VERSION } from "../../../lib/voice/samples";
+import { currentInboundVoice } from "../../../lib/voice/store";
+
 import {
   ACCOUNTS,
+  BASE,
   assertNoServerScans,
   probeScanLimit,
   armFormEvents,
@@ -19,6 +37,7 @@ import {
   ok,
   openBusinessTile,
   openScanDialog,
+  psql,
   runSuite,
   saveButton,
   saveDock,
@@ -30,6 +49,7 @@ import {
   stubScan,
   until,
   waitUntil,
+  type L,
 } from "./helpers";
 
 const SAVES = /\/api\/dashboard\/(config|company-sheet)(\?|$)/;
@@ -78,4 +98,121 @@ void runSuite(async () => {
   puts.stop();
   await context.close();
   assertNoServerScans(ACCOUNTS["no-accidental-save"]);
+
+  await listenRateCheck();
 });
+
+// ── « Écouter » at the call's tempo ──────────────────────────────────────
+
+/** What the brick played: the last <audio> whose play() ran (a page hook, no app code). */
+type Played = { count: number; rate: number; pitch: boolean };
+
+/** Records every played media element; with __forceRate1 set, forces its rate to 1 (the presence control). */
+const PLAY_HOOK = `(() => {
+  const orig = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    if (window.__forceRate1) this.playbackRate = 1;
+    (window.__listenPlayed ??= []).push(this);
+    return orig.call(this);
+  };
+})();`;
+
+async function played(page: Page): Promise<Played> {
+  return page.evaluate(() => {
+    const list = ((window as unknown as { __listenPlayed?: HTMLMediaElement[] }).__listenPlayed ?? []);
+    const a = list[list.length - 1];
+    return { count: list.length, rate: a ? a.playbackRate : Number.NaN, pitch: a ? a.preservesPitch : false };
+  });
+}
+
+/** null = the played element matches; else what is wrong. */
+function rateProblem(p: Played, expected: number): string | null {
+  if (Math.abs(p.rate - expected) > 1e-9) return `playbackRate ${p.rate}, expected ${expected}`;
+  if (!p.pitch) return "preservesPitch is not true";
+  return null;
+}
+
+/** The planted mock samples (warm, fr): the OpenAI recommended voices by name, every Grok voice by our id. */
+const SAMPLE_IDS = [...RECOMMENDED_VOICE_IDS, ...engineVoices("xai").map((v) => v.id)];
+
+/** Plants 1 s of silence per missing key; returns the ids of the rows IT inserted (removed after). */
+function plantSamples(): string[] {
+  const out = psql(
+    `insert into voice_samples (voice_id, style, language, version, audio_pcm, sample_rate)
+     select k.voice, 'warm', 'fr', :v, decode(repeat('00', 48000), 'hex'), 24000
+       from unnest(string_to_array(:'ids', ',')) as k(voice)
+      where not exists (select 1 from voice_samples s where s.voice_id = k.voice and s.style = 'warm' and s.language = 'fr' and s.version = :v)
+     returning id;`,
+    { v: VOICE_SAMPLE_VERSION, ids: SAMPLE_IDS.join(",") },
+  );
+  return out ? out.split("\n").filter(Boolean) : [];
+}
+
+function removeSamples(rowIds: string[]): void {
+  if (rowIds.length) psql(`delete from voice_samples where id::text = any(string_to_array(:'ids', ','));`, { ids: rowIds.join(",") });
+}
+
+/** The server helper's rate for the seeded OpenAI account (seed.sql browser-29: legacy columns, pace fast, a tenant). */
+function expectedOpenaiRate(): number {
+  const row = { userId: "browser-29", voice: "marin", model: "gpt-realtime-2", speed: 1, realtimeProvider: null, voiceProfile: { pace: "fast" }, noiseReductionLevel: 8, primaryLanguage: "fr", voiceConfig: null };
+  const r = receptionistListenRate(row, currentInboundVoice(null, row), "openai", false, {});
+  assert.ok(r, "the helper gives the OpenAI account a rate");
+  return r.stored;
+}
+
+/** Signs in, ONE load of the voice tile, a real click on « Écouter »: what played. */
+async function listenOnce(n: number, L: L, opts: { presence?: boolean } = {}): Promise<{ first: Played; forced?: Played }> {
+  const { context, page } = await newSession("fr", 1280);
+  await context.addInitScript(PLAY_HOOK);
+  await signIn(page, "fr", n);
+  await page.goto(`${BASE()}/${L.code}/dashboard/my-agent?tile=voice`);
+  const listen = page.getByRole("button", { name: L.VB.listen, exact: true });
+  await until(`« ${L.VB.listen} » on the voice tile (account ${n}; a planted sample)`, listen.first().waitFor());
+  await listen.first().click();
+  const first = (await waitUntil(`a played element after « ${L.VB.listen} » (account ${n})`, async () => {
+    const p = await played(page);
+    return p.count >= 1 ? p : null;
+  })) as Played;
+  let forced: Played | undefined;
+  if (opts.presence) {
+    // Presence: the same click with the rate forced to 1 in-page (as if the brick never set it).
+    const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const toggle = page.getByRole("button", { name: new RegExp(`^(${esc(L.VB.listen)}|${esc(L.VB.stop)})$`) }).first();
+    if ((await toggle.getAttribute("aria-pressed")) === "true") {
+      await toggle.click();
+      await waitUntil("« Écouter » back to not playing", async () => (await toggle.getAttribute("aria-pressed")) === "false");
+    }
+    await page.evaluate(() => void ((window as unknown as { __forceRate1?: boolean }).__forceRate1 = true));
+    await toggle.click();
+    forced = (await waitUntil("the forced replay", async () => {
+      const p = await played(page);
+      return p.count >= first.count + 1 ? p : null;
+    })) as Played;
+  }
+  await context.close();
+  return { first, forced };
+}
+
+async function listenRateCheck(): Promise<void> {
+  const L = locale("fr");
+  const [openaiAccount, grokAccount] = ACCOUNTS["listen-rate"];
+  const expected = expectedOpenaiRate();
+  assert.notEqual(expected, 1, "the OpenAI account's pace « fast » must give a rate ≠ 1 (else the check proves nothing)");
+  const planted = plantSamples();
+  try {
+    const openai = await listenOnce(openaiAccount, L, { presence: true });
+    const problem = rateProblem(openai.first, expected);
+    assert.equal(problem, null, `OpenAI account (pace fast): ${problem}`);
+    ok(`« ${L.VB.listen} », OpenAI account, pace fast: playbackRate ${openai.first.rate} (helper ${expected}), preservesPitch ${openai.first.pitch}`);
+    const forced = rateProblem(openai.forced!, expected);
+    assert.notEqual(forced, null, "presence: the rate forced to 1 in-page must be RED");
+    ok(`presence: the rate forced to 1 in-page → RED (${forced})`);
+
+    const grok = await listenOnce(grokAccount, L);
+    const g = rateProblem(grok.first, 1);
+    assert.equal(g, null, `Grok account (pace fast): ${g}`);
+    ok(`« ${L.VB.listen} », Grok account, pace fast: playbackRate ${grok.first.rate} (expected 1), preservesPitch ${grok.first.pitch}`);
+  } finally {
+    removeSamples(planted);
+  }
+}

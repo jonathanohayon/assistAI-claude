@@ -166,7 +166,7 @@ for (const f of ["app/api/admin/configs/[userId]/route.ts", "app/api/dashboard/c
 assert.match(src("lib/agent/session-config/inbound.ts"), /inboundTodayVoice\(tenant\.config, connectorVoice\)/);
 assert.match(src("lib/voice/inbound-call-voice.ts"), /servedConnectorVoice\(connectorVoice, [^\n]*effectiveRealtimeProvider\(config\.realtimeProvider\)\)/);
 const vc = src("lib/connectors/voice-choice.ts");
-assert.match(vc, /import \{ callVoiceForChoice, voiceChoiceFor, voiceChoiceOn \} from "@\/lib\/voice\/choice-load";/, "the connector choice reuses the receptionist's loader");
+assert.match(vc, /import \{ accountVoiceChoiceWithoutRate, callVoiceForChoice, voiceChoiceOn \} from "@\/lib\/voice\/choice-load";/, "the connector choice reuses the receptionist's loader (without the receptionist's « Écouter » rate)");
 assert.ok(!/samples\.find|availableSampleKeys|tenantVoiceChoice\(/.test(vc), "no copy of the sample lookup");
 assert.match(src("lib/voice/choice-load.ts"), /return receptionistChoiceVoice\(currentInboundVoice\(row\.voiceConfig, row\), effectiveRealtimeProvider\(row\.realtimeProvider\), served\);/, "the receptionist's (voice, engine) goes through the same function");
 assert.match(src("lib/voice/choice-load.ts"), /const \{ voice, engine \} = await receptionistServedChoice\(row\);\s+return voiceChoiceOn\(voice, engine, row\.primaryLanguage, isAdmin\);/, "the receptionist's choice is that (voice, engine)");

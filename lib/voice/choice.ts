@@ -15,7 +15,7 @@
 import type { RealtimeProvider } from "@/lib/realtime-provider";
 import { catalogueIdFor, catalogueVoice, engineVoices, equivalentVoice, voiceSpeakableLive } from "@/lib/voice/catalogue";
 import type { Voice } from "@/lib/voice/contract";
-import { VOICE_GENDER, VOICE_ORDER, type VoiceGender } from "@/lib/voice/public";
+import { VOICE_GENDER, VOICE_ORDER, type VoiceGender, type VoicePace } from "@/lib/voice/public";
 
 /**
  * `next` = the merged voice; `engine` = the account's engine. A voice is
@@ -88,6 +88,18 @@ export interface TenantVoiceChoice {
   current: string | null;
   /** The usable voices of the account's engine. */
   options: VoiceOption[];
+  /**
+   * The « Écouter » playback rate, so the sample plays at the call's tempo
+   * (receptionist, OpenAI-served calls only: lib/voice/choice-load.ts
+   * receptionistListenRate). `stored`: the account as saved; `pace`: once a
+   * pace is picked on screen (the custom speed cleared). Absent = 1.
+   */
+  listenRate?: ListenRate;
+}
+
+export interface ListenRate {
+  stored: number;
+  pace: Record<VoicePace, number>;
 }
 
 /**

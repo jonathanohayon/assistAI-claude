@@ -155,7 +155,7 @@ export function locale(l: Locale) {
   if (!messagesCache.has(l)) messagesCache.set(l, JSON.parse(readFileSync(path.join(ROOT, "messages", `${l}.json`), "utf8")) as Messages);
   const m = messagesCache.get(l)!;
   const ns = (n: string) => m[n] as Record<string, string>;
-  return { code: l, dir: l === "he" ? "rtl" : "ltr", KB: ns("KnowledgeBrick"), WS: ns("WebsiteScan"), DC: ns("DashboardConfig"), LG: ns("Login"), NAV: ns("DashboardNav"), CAMP: ns("DashboardCampaigns"), LT: ns("LiveTest"), BR: ns("Bricks") };
+  return { code: l, dir: l === "he" ? "rtl" : "ltr", KB: ns("KnowledgeBrick"), WS: ns("WebsiteScan"), DC: ns("DashboardConfig"), LG: ns("Login"), NAV: ns("DashboardNav"), CAMP: ns("DashboardCampaigns"), LT: ns("LiveTest"), BR: ns("Bricks"), VB: ns("VoiceBrick") };
 }
 export type L = ReturnType<typeof locale>;
 
@@ -220,6 +220,9 @@ export const ACCOUNTS = {
   vox: [24],
   "tile-open": [25, 26],
   switches: [27, 28],
+  // The « Écouter » rate check (suite 10, after its flow): 29 = an OpenAI
+  // account with pace « fast », 30 = a Grok account with pace « fast » (seed).
+  "listen-rate": [29, 30],
 } as const;
 
 /**
@@ -308,7 +311,7 @@ export async function stubScan(page: Page): Promise<{ hits: () => number }> {
 const SCAN_LEDGER_KEY = `rate_limit:${WEBSITE_SCAN_LIMITS.bucket}`;
 
 /** Runs SQL on the run's throwaway database through psql; values go in as psql variables, never into the text. */
-function psql(sqlText: string, vars: Record<string, string | number>): string {
+export function psql(sqlText: string, vars: Record<string, string | number>): string {
   const args = ["-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"];
   for (const [k, v] of Object.entries(vars)) args.push("-v", `${k}=${v}`);
   args.push("-f", "-", env("BROWSER_DATABASE_URL"));

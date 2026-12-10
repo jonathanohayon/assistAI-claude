@@ -29,7 +29,7 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 28) as n;
+from generate_series(1, 30) as n;
 
 -- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
 update users set role = 'admin' where email = 'browser-23@example.com';
@@ -40,3 +40,12 @@ update users set site = 'vox' where email = 'browser-24@example.com';
 
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';
+
+-- browser-29 / browser-30: the « Écouter » rate check (helpers.ts
+-- ACCOUNTS["listen-rate"]): a non-default pace on an OpenAI account (NULL
+-- provider = OpenAI) and on a Grok account. The legacy columns only (no
+-- stored voice), so the server's RECEPTION_STORED_VOICE switch changes nothing.
+update agent_configs set voice = 'marin', speed = 1, voice_profile = '{"pace": "fast"}'::jsonb, primary_language = 'fr'
+ where user_id = (select id from users where email = 'browser-29@example.com');
+update agent_configs set voice = 'marin', speed = 1, realtime_provider = 'xai', voice_profile = '{"pace": "fast"}'::jsonb, primary_language = 'fr'
+ where user_id = (select id from users where email = 'browser-30@example.com');

@@ -23,14 +23,17 @@ import type { EngineForCall } from "@/lib/engine-override";
 import type { EngineLanguages } from "@/lib/engine-languages";
 import { getEngineLanguages } from "@/lib/engine-languages-storage";
 import { effectiveRealtimeProvider, type RealtimeProvider } from "@/lib/realtime-provider";
-import { tenantVoiceChoice, voiceEngineOf, type TenantVoiceChoice } from "@/lib/voice/choice";
+import { tenantVoiceChoice, voiceEngineOf, type ListenRate, type TenantVoiceChoice } from "@/lib/voice/choice";
 import type { Voice } from "@/lib/voice/contract";
-import { inboundCallVoice, type InboundCallConfig } from "@/lib/voice/inbound-call-voice";
+import { inboundCallVoice, inboundTodayModel, type InboundCallConfig } from "@/lib/voice/inbound-call-voice";
+import { previewPlaybackRate } from "@/lib/voice/preview-rate";
+import { VOICE_PACES, type VoiceStyle } from "@/lib/voice/public";
+import { receptionistCallSpeeds } from "@/lib/voice/reception-stored-voice";
 import type { VoiceV2 } from "@/lib/voice/read";
 import { SAMPLE_LANGUAGES, sampleVisible, versionedSampleUrl, type SampleLanguage } from "@/lib/voice/samples";
 import { sampleAllowed } from "@/lib/voice/sample-plans";
 import { sampleRenderModel } from "@/lib/voice/sample-model";
-import { availableSampleKeys } from "@/lib/voice/samples-store";
+import { availableSampleKeys, sampleRendering } from "@/lib/voice/samples-store";
 import {
   dbVoiceChoiceStateStore,
   decisionFailedWording,
@@ -139,9 +142,63 @@ export async function receptionistServedChoice(row: ChoiceAccountRow): Promise<{
   return receptionistChoiceVoice(currentInboundVoice(row.voiceConfig, row), effectiveRealtimeProvider(row.realtimeProvider), served);
 }
 
+/**
+ * The RECEPTIONIST's choice (its voice brick), with the « Écouter » rate
+ * (receptionistListenRate). The connector views read
+ * accountVoiceChoiceWithoutRate: their calls and pace are not the
+ * receptionist's.
+ */
 export async function voiceChoiceFor(row: ChoiceAccountRow, isAdmin: boolean): Promise<TenantVoiceChoice> {
   const { voice, engine } = await receptionistServedChoice(row);
+  const choice = await voiceChoiceOn(voice, engine, row.primaryLanguage, isAdmin);
+  const listenRate = receptionistListenRate(row, voice, engine, isAdmin);
+  return listenRate ? { ...choice, listenRate } : choice;
+}
+
+/** The account's choice exactly as before the « Écouter » rate (no listenRate): the connector views. */
+export async function accountVoiceChoiceWithoutRate(row: ChoiceAccountRow, isAdmin: boolean): Promise<TenantVoiceChoice> {
+  const { voice, engine } = await receptionistServedChoice(row);
   return voiceChoiceOn(voice, engine, row.primaryLanguage, isAdmin);
+}
+
+/** The language the samples are listed in (the agent's, else "fr"). */
+function choiceSampleLanguage(primaryLanguage: string | null): SampleLanguage {
+  return (SAMPLE_LANGUAGES as readonly string[]).includes(primaryLanguage ?? "") ? (primaryLanguage as SampleLanguage) : "fr";
+}
+
+/** The style of the samples the choice lists: the agent's style when the viewer can hear it, else today's "warm". */
+function choiceSampleStyle(voice: Voice, isAdmin: boolean): VoiceStyle {
+  return sampleVisible({ style: voice.style }, isAdmin) ? voice.style : "warm";
+}
+
+/**
+ * The receptionist's « Écouter » rate (PURE but for the stored read's
+ * fail-soft event): the sample listed by voiceChoiceOn (same voice, style and
+ * language) played at the call's tempo. `engine` = the engine the calls are
+ * served on (receptionistServedChoice: the call path's own pipeline).
+ *   - call speed: receptionistCallSpeeds (lib/voice/reception-stored-voice.ts,
+ *     the function the pre-rendered opener uses: the worker's mapOpenAI);
+ *   - sample speed: the speed the sample was RENDERED at, from the render's
+ *     own options (lib/voice/samples-store.ts sampleRendering; absent = 1);
+ *   - previewPlaybackRate: callSpeed / sampleSpeed on OpenAI, 1 elsewhere.
+ * null when every rate is 1 (nothing to change: the payload stays as before).
+ */
+export function receptionistListenRate(
+  row: ChoiceAccountRow,
+  voice: Voice,
+  engine: RealtimeProvider,
+  isAdmin: boolean,
+  env: Record<string, string | undefined> = process.env,
+): ListenRate | null {
+  const style = choiceSampleStyle(voice, isAdmin);
+  const sampleSpeed = sampleRendering({ voiceId: voice.voiceId, style, language: choiceSampleLanguage(row.primaryLanguage) }).speed ?? 1;
+  const speeds = receptionistCallSpeeds({ ...row, model: inboundTodayModel(row) }, env);
+  const rate = (callSpeed: number) => previewPlaybackRate({ engine, callSpeed, sampleSpeed });
+  const out: ListenRate = {
+    stored: rate(speeds.stored),
+    pace: Object.fromEntries(VOICE_PACES.map((p) => [p, rate(speeds.byPace[p])])) as ListenRate["pace"],
+  };
+  return out.stored === 1 && Object.values(out.pace).every((r) => r === 1) ? null : out;
 }
 
 /**
@@ -154,11 +211,9 @@ export async function voiceChoiceFor(row: ChoiceAccountRow, isAdmin: boolean): P
  * (lib/connectors/voice-choice.ts).
  */
 export async function voiceChoiceOn(voice: Voice, engine: RealtimeProvider, primaryLanguage: string | null, isAdmin: boolean): Promise<TenantVoiceChoice> {
-  const language: SampleLanguage = (SAMPLE_LANGUAGES as readonly string[]).includes(primaryLanguage ?? "")
-    ? (primaryLanguage as SampleLanguage)
-    : "fr";
+  const language = choiceSampleLanguage(primaryLanguage);
   // The agent's style when the viewer can hear it, else today's "warm".
-  const style = sampleVisible({ style: voice.style }, isAdmin) ? voice.style : "warm";
+  const style = choiceSampleStyle(voice, isAdmin);
   const samples = await availableSampleKeys();
   // The table the calls read (stored, else the defaults).
   const table = await choiceEngineDeps.languages();
