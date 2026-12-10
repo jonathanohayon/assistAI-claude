@@ -1,18 +1,21 @@
 // The admin alert of a failing voice-agent tool (lib/agent/tool-outcome-alert.ts),
 // fed by the worker's `tool_outcome` events through /api/events. Two
 // SEPARATE states per account × family:
-//   READS (unchanged): 3 not_known strictly within 30 min → ONE warning;
-//   then a daily reminder; « OK again » on the first done.
+//   READS: 3 not_known strictly within 30 min → ONE warning; then a daily
+//   reminder (DUE on the next read 24 h later, SENT in the daily combined
+//   message); « OK again » on the first done.
 //   WRITES: the TRANSITION alerts at once, critical; while announced, no
-//   alert per write (count + lastNotKnownAt); a daily warning reminder with
-//   the count and the since (monitor sweep); « OK again » only on a WRITE
+//   alert per write (count + lastNotKnownAt); a daily line with the count
+//   and the since (the daily combined message); « OK again » only on a WRITE
 //   done; 3 days without a write not_known → ONE closing line, state cleared;
-//   the collapse applies to transitions only; hour rows pruned after 7 days.
+//   the collapse (per account, lib/agent/alert-grouping.ts) on transitions
+//   and recoveries; hour rows pruned after 7 days. The grouping across kinds
+//   and accounts: scripts/tests/alert-grouping.test.ts.
 // Sections:
 //   0. PROBE: a failing write IS captured by the test's alert sink;
 //   1. reads: 2 within 30 min → nothing; the 3rd → ONE alert; spread → nothing;
 //   2. writes: transition only; a read incident never mutes a write;
-//   3. read reminder; 3w. write reminders day 1 / 2, the 3-day close, nothing
+//   3. read reminder (due, then the daily message); 3w. write reminders day 1 / 2, the 3-day close, nothing
 //      after, a new transition after the close;
 //   4. « OK again »: a READ done never clears a write incident; a WRITE done
 //      does (count + since); none without an announced failure;
@@ -56,11 +59,10 @@ async function main() {
   const {
     TOOL_OUTCOME_EVENT,
     decideToolOutcomeAlert,
-    decideWriteAlert,
     decideWriteState,
     onToolOutcome,
     sanitizeToolOutcome,
-    sweepToolOutcomeWriteStates,
+    collectToolOutcomeDue,
     toolOutcomeDeps,
     toolOutcomeFailedAlertKey,
     toolOutcomeWriteAlertKey,
@@ -74,7 +76,9 @@ async function main() {
   } = m;
   type State = import("../../lib/agent/tool-outcome-alert").ToolOutcomeState;
   type WState = import("../../lib/agent/tool-outcome-alert").WriteState;
-  type HourState = import("../../lib/agent/tool-outcome-alert").WriteHourState;
+  type HourState = import("../../lib/agent/alert-grouping").CollapseHour;
+  const { decideCollapse } = await import("../../lib/agent/alert-grouping");
+  const { sendDailyReminders } = await import("../../lib/agent/daily-reminders");
   type Fields = import("../../lib/agent/tool-outcome-alert").ToolOutcomeFields;
   type Fam = import("../../lib/agent/tool-outcome-alert").ToolFamily;
 
@@ -100,6 +104,12 @@ async function main() {
     },
     write: async (u: string, f: Fam, st: State) => void states.set(key(u, f), structuredClone(st)),
     clear: async (u: string, f: Fam) => void states.delete(key(u, f)),
+    list: async () =>
+      [...states.entries()].map(([k, st]) => {
+        const rest = k.slice("tool_outcome_state:".length);
+        const i = rest.lastIndexOf(":");
+        return { userId: rest.slice(0, i), family: rest.slice(i + 1) as Fam, state: structuredClone(st) };
+      }),
   };
   const wstore = {
     read: async (u: string, f: Fam) => {
@@ -132,8 +142,9 @@ async function main() {
     sent.push({ ...a });
     return true;
   };
-  const deps = { alert, state: store, writeState: wstore, writeHour: hourStore, now: () => now };
-  const sweep = () => sweepToolOutcomeWriteStates(deps);
+  const deps = { alert, state: store, writeState: wstore, hour: hourStore, now: () => now };
+  // The daily combined message with this module's parts only (the monitor tick adds call-end).
+  const sweep = () => sendDailyReminders({ sources: [(n) => collectToolOutcomeDue(deps, n)], send: alert }, now);
   const reset = () => {
     sent.length = 0;
     states.clear();
@@ -170,7 +181,7 @@ async function main() {
     assert.equal(wkey("acc-a", "calendar"), "tool_outcome_write_state:acc-a:calendar");
     assert.deepEqual(wstates.get(wkey("acc-a", "calendar")), { failingSince: T0, lastAlertAt: T0, count: 1, lastNotKnownAt: T0 });
     assert.equal(states.size, 0, "a write never touches the read state");
-    assert.deepEqual(hours.get(toolOutcomeWriteHourKey(T0)), { alerted: ["acc-a:calendar"], collapsedAt: null });
+    assert.deepEqual(hours.get(toolOutcomeWriteHourKey(T0)), { alerted: ["acc-a"], details: { "acc-a": ["calendar"] }, collapsedAt: null });
     console.log("ok: 0. probe: a failing write → ONE critical transition alert; the write state + the hour row stored; the read state untouched");
 
     // ── 1. Reads: the 3-in-30-min threshold (unchanged) ─────────────────
@@ -226,20 +237,37 @@ async function main() {
     assert.equal(states.get(key("acc-ra", "calendar"))!.access, "read", "the read state is kept as it was");
     console.log("ok: 2. writes: the transition alerts (critical), then no alert per write (count kept); never muted by a read incident");
 
-    // ── 3. The read reminder (unchanged) ────────────────────────────────
+    // ── 3. The read reminder: decided per account, sent by the daily message ──
     reset();
     now = T0;
     for (let i = 0; i < 3; i++) await ev("acc-d", calRead);
     sent.length = 0;
-    now = T0 + 23 * HOUR;
-    await ev("acc-d", calRead);
-    assert.equal(sent.length, 0, "before +24 h → nothing");
-    now = T0 + 24 * HOUR;
+    now = T0 + 2 * HOUR;
     await ev("acc-d", fields({ family: "calendar", access: "read", outcome: "not_known", kind: "5xx" }));
-    assert.equal(sent.length, 1, "+24 h → ONE read reminder");
-    assert.equal(sent[0].key, "tool_outcome_failed_reminder:acc-d:calendar:2026-12-10");
-    assert.equal(sent[0].severity, "warning");
-    console.log("ok: 3. read: ONE daily reminder at +24 h");
+    assert.equal(sent.length, 0, "the event path never sends a reminder");
+    assert.deepEqual(
+      [states.get(key("acc-d", "calendar"))!.failedAgainAt, states.get(key("acc-d", "calendar"))!.lastAlertAt],
+      [T0 + 2 * HOUR, T0],
+      "the first read failure after the alert is recorded; nothing else moves",
+    );
+    now = T0 + 24 * HOUR - 5 * MIN;
+    assert.equal(await sweep(), 0, "5 min before +24 h → not due");
+    now = T0 + 24 * HOUR;
+    assert.equal(await sweep(), 1, "+24 h after the last alert → the daily message carries it (the same boundary as before)");
+    assert.deepEqual([sent[0].key, sent[0].severity], ["daily_reminders:2026-12-10", "warning"]);
+    assert.match(sent[0].body, /Agent tool reads still failing \(1 account\):\n- acc-d: calendar \(read\) failing since 2026-12-09 12:00 UTC \(timeout, 5xx\)/);
+    assert.deepEqual(
+      [states.get(key("acc-d", "calendar"))!.lastAlertAt, states.get(key("acc-d", "calendar"))!.failedAgainAt],
+      [T0 + 24 * HOUR, null],
+      "sent → lastAlertAt moved, the evidence cleared",
+    );
+    // No read failure since the last alert → no reminder; the next failure makes it due at once.
+    now = T0 + 48 * HOUR;
+    assert.equal(await sweep(), 0, "no failure since the last alert → no reminder");
+    now = T0 + 50 * HOUR;
+    await ev("acc-d", calRead);
+    assert.equal(await sweep(), 1, "a read failure 26 h after the last alert → the next tick sends it");
+    console.log("ok: 3. read: the reminder is decided per account (a failure since the last alert, 24 h after it) and sent by the daily message");
 
     // ── 3w. Write reminders, the 3-day close ────────────────────────────
     reset();
@@ -257,9 +285,9 @@ async function main() {
     assert.equal(sent.length, 1, "day 1 → ONE reminder");
     assert.deepEqual(
       [sent[0].key, sent[0].subject, sent[0].severity, sent[0].dedupMs],
-      ["tool_outcome_write_reminder:acc-q3:calendar:2026-12-10", "Agent calendar writes still unconfirmed since 2026-12-09 12:00 UTC", "warning", DAY],
+      ["daily_reminders:2026-12-10", "Daily reminder: 1 open incident on 1 account", "warning", DAY],
     );
-    assert.match(sent[0].body, /still 2 unconfirmed calendar writes since 2026-12-09T12:00:00\.000Z/);
+    assert.match(sent[0].body, /- acc-q3: calendar: 2 unconfirmed writes since 2026-12-09T12:00:00\.000Z/);
     for (let t = 24 * HOUR + 5 * MIN; t < 48 * HOUR; t += 5 * MIN) {
       now = T0 + t;
       await sweep();
@@ -268,15 +296,15 @@ async function main() {
     now = T0 + 48 * HOUR;
     await sweep();
     assert.equal(sent.length, 2, "day 2 → the second reminder");
-    assert.match(sent[1].body, /still 2 unconfirmed/);
+    assert.match(sent[1].body, /calendar: 2 unconfirmed/);
     now = T0 + 72 * HOUR - MIN;
     await sweep();
     assert.equal(sent.length, 2, "1 min before 72 h after the last write → nothing");
     now = T0 + 72 * HOUR;
     await sweep();
     assert.equal(sent.length, 3, "72 h after the last write not_known → ONE closing line");
-    assert.equal(sent[2].subject, "Agent calendar writes: alert closed");
-    assert.match(sent[2].body, /no unconfirmed write for 3 days on calendar: closing this alert; 2 in total since 2026-12-09T12:00:00\.000Z/);
+    assert.equal(sent[2].severity, "info", "a close alone → info");
+    assert.match(sent[2].body, /Closed after 3 quiet days \(1 account\):\n- acc-q3: calendar writes: no unconfirmed write for 3 days, closed; 2 in total since 2026-12-09T12:00:00\.000Z/);
     assert.equal(wstates.has(wkey("acc-q3", "calendar")), false, "the write state is cleared");
     for (let t = 74 * HOUR; t < 8 * DAY; t += HOUR) {
       now = T0 + t;
@@ -313,8 +341,10 @@ async function main() {
     // The pure function at fixed instants.
     const ws = { failingSince: T0, lastAlertAt: T0, count: 5, lastNotKnownAt: T0 + HOUR };
     const ctx = { userId: "u", family: "orders" as Fam };
-    assert.deepEqual(decideWriteState(ws, { type: "tick" }, ctx, T0 + 23 * HOUR), {});
-    assert.equal(decideWriteState(ws, { type: "tick" }, ctx, T0 + 24 * HOUR).alert!.severity, "warning");
+    assert.deepEqual(decideWriteState(ws, { type: "tick" }, ctx, T0 + 23 * HOUR - MIN), {});
+    assert.equal(decideWriteState(ws, { type: "tick" }, ctx, T0 + 23 * HOUR).due!.early, true, "within the last hour → early (rides a message, never triggers one)");
+    assert.equal(decideWriteState(ws, { type: "tick" }, ctx, T0 + 24 * HOUR).due!.severity, "warning");
+    assert.equal(decideWriteState(ws, { type: "tick" }, ctx, T0 + 24 * HOUR).alert, undefined, "a tick never sends on its own");
     assert.equal(decideWriteState(ws, { type: "tick" }, ctx, T0 + 73 * HOUR).next, null);
     assert.deepEqual(decideWriteState(ws, { type: "not_known" }, ctx, T0 + 2 * HOUR), { next: { ...ws, count: 6, lastNotKnownAt: T0 + 2 * HOUR } });
     console.log("ok: 3w. write: reminders day 1 / 2 with the count + since; the close 72 h after the last write; nothing after; a new transition after the close");
@@ -367,7 +397,11 @@ async function main() {
     await ev("acc-1", write("orders"));
     await ev("acc-1", write("calendar"));
     await ev("acc-2", write("orders"));
-    assert.equal(sent.length, 3, "another family / another account → its own transition");
+    assert.equal(sent.length, 2, "another account → its own transition; another family of an account alerted this hour → folded");
+    assert.equal(wstates.get(wkey("acc-1", "calendar"))!.count, 1, "… its incident still tracked");
+    now += HOUR;
+    await ev("acc-1", write("contacts"));
+    assert.equal(sent.length, 3, "another family in another hour → its own transition");
     await ev("acc-1", fields({ family: "calendar", access: "write", outcome: "done" }));
     assert.ok(wstates.has(wkey("acc-1", "orders")), "a calendar write done never recovers the orders incident");
     assert.ok(!wstates.has(wkey("acc-1", "calendar")));
@@ -401,19 +435,19 @@ async function main() {
     await onToolOutcome({ userId: "acc-f", fields: calWrite }, { ...deps, writeState: brokenW });
     await onToolOutcome({ userId: "acc-f", fields: calWriteDone }, { ...deps, writeState: brokenW });
     assert.equal(sent.length, 1, "… once a day; a write done with an unreadable state → nothing");
-    assert.equal(await sweepToolOutcomeWriteStates({ ...deps, writeState: brokenW }), 0, "an unreadable list → the sweep sends nothing, no throw");
-    for (let i = 0; i < 4; i++) await onToolOutcome({ userId: "acc-f", fields: calRead }, { ...deps, state: { read: boom, write: boom, clear: boom } });
+    assert.equal(await sendDailyReminders({ sources: [(n) => collectToolOutcomeDue({ ...deps, writeState: brokenW }, n)], send: alert }, now), 0, "an unreadable list → the daily pass sends nothing, no throw");
+    for (let i = 0; i < 4; i++) await onToolOutcome({ userId: "acc-f", fields: calRead }, { ...deps, state: { read: boom, write: boom, clear: boom, list: boom } });
     assert.equal(sent.length, 1, "read state unreadable on reads → nothing");
     // The hour row unreadable: the per-account transition, the state announced.
     sent.length = 0;
-    const noHour = { ...deps, writeHour: { read: boom, write: boom, prune: boom } };
+    const noHour = { ...deps, hour: { read: boom, write: boom, prune: boom } };
     await onToolOutcome({ userId: "acc-h", fields: calWrite }, noHour);
     await onToolOutcome({ userId: "acc-h", fields: calWrite }, noHour);
     assert.deepEqual(sent.map((s) => s.key), [toolOutcomeWriteAlertKey("acc-h", "calendar")], "hour row unreadable → the per-account transition, once");
     assert.equal(wstates.get(wkey("acc-h", "calendar"))!.count, 2);
     // A failing prune never stops the transition nor the hour row.
     reset();
-    await onToolOutcome({ userId: "acc-pr", fields: calWrite }, { ...deps, writeHour: { ...hourStore, prune: boom } });
+    await onToolOutcome({ userId: "acc-pr", fields: calWrite }, { ...deps, hour: { ...hourStore, prune: boom } });
     assert.equal(sent.length, 1);
     assert.ok(hours.has(toolOutcomeWriteHourKey(now)), "the hour row is written despite a failing prune");
     await onToolOutcome({ userId: "acc-f2", fields: calWrite }, { ...deps, alert: boom });
@@ -475,34 +509,35 @@ async function main() {
     for (let i = 0; i < 5; i++) await ev("acc-c1", write("calendar"));
     assert.equal(sent.length, 3, "the same account's further writes → no alert, never counted");
     await ev("acc-c2", write("orders"));
-    assert.equal(sent.length, 4, "an already counted account's other family → its own transition");
+    assert.equal(sent.length, 3, "an already counted account's other family → folded into its alert (counted per account)");
+    assert.equal(wstates.get(wkey("acc-c2", "orders"))?.count, 1, "… its incident tracked");
     now = H0 + 20 * MIN;
     await ev("acc-c4", write("contacts"));
-    assert.equal(sent.length, 5, "account 4 → ONE alert");
+    assert.equal(sent.length, 4, "account 4 → ONE alert");
     assert.deepEqual(
-      [sent[4].key, sent[4].subject, sent[4].severity, sent[4].dedupMs],
+      [sent[3].key, sent[3].subject, sent[3].severity, sent[3].dedupMs],
       [toolOutcomeWriteCollapseKey(now), "Unconfirmed writes on several accounts: 4", "critical", HOUR],
     );
     assert.equal(toolOutcomeWriteCollapseKey(now), "tool_outcome_write_collapse:2026-12-11T21");
-    assert.match(sent[4].body, /acc-c1, acc-c2, acc-c3, acc-c4/);
+    assert.match(sent[3].body, /- acc-c1 \(calendar\)\n- acc-c2 \(calendar, orders\)\n- acc-c3 \(calendar\)\n- acc-c4 \(contacts\)/);
     now = H0 + 40 * MIN;
     await ev("acc-c5", write("calendar"));
     await ev("acc-c6", write("orders"));
-    assert.equal(sent.length, 5, "accounts 5+ → muted this hour");
+    assert.equal(sent.length, 4, "accounts 5+ → muted this hour");
     for (const [u, f] of [["acc-c4", "contacts"], ["acc-c5", "calendar"], ["acc-c6", "orders"]]) {
       assert.deepEqual(wstates.get(wkey(u, f))?.count, 1, `a collapsed / muted transition still announces its state (${u})`);
     }
     now = H0 + HOUR + MIN;
     await ev("acc-c7", write("calendar"));
-    assert.equal(sent.length, 6, "the next hour → per-account again");
+    assert.equal(sent.length, 5, "the next hour → per-account again");
     await ev("acc-c5", write("calendar"));
-    assert.equal(sent.length, 6, "a muted account's next write is not a transition");
+    assert.equal(sent.length, 5, "a muted account's next write is not a transition");
     sent.length = 0;
     await ev("acc-c5", fields({ family: "calendar", access: "write", outcome: "done" }));
     assert.match(sent[0]?.subject ?? "", /OK again/, "a muted account still gets « OK again »");
     now = H0 + 41 * MIN + DAY;
     await sweep();
-    assert.ok(sent.some((s) => s.key === "tool_outcome_write_reminder:acc-c6:orders:2026-12-12"), "… and its reminder");
+    assert.ok(sent.some((s) => s.key === "daily_reminders:2026-12-12" && /- acc-c6: orders: 1 unconfirmed writes/.test(s.body)), "… and its reminder line");
     // An undelivered collapse leaves the hour row: the next account retries it, the count at send time.
     reset();
     now = H0 + 3 * HOUR;
@@ -514,19 +549,20 @@ async function main() {
     deliver = true;
     await ev("acc-d5", write("calendar"));
     assert.equal(sent.at(-1)!.subject, "Unconfirmed writes on several accounts: 4");
-    const hr = { alerted: ["a:calendar", "b:calendar", "c:orders"], collapsedAt: null };
-    const d4 = decideWriteAlert(hr, { userId: "d", fields: write("calendar") }, H0);
-    assert.equal(d4.alert!.subject, "Unconfirmed writes on several accounts: 4");
-    assert.deepEqual(d4.next, { alerted: [...hr.alerted, "d:calendar"], collapsedAt: H0 });
-    assert.deepEqual(decideWriteAlert(d4.next!, { userId: "e", fields: write("calendar") }, H0), { perAccount: false });
+    const hr = { alerted: ["a", "b", "c"], details: { a: ["calendar"], b: ["calendar"], c: ["orders"] }, collapsedAt: null };
+    const build = { single: () => ({ key: "single", subject: "s", body: "b", dedupMs: HOUR }), collapse: (lines: string[], n: number) => ({ key: "c", subject: `n=${n}`, body: lines.join("|"), dedupMs: HOUR }) };
+    const d4 = decideCollapse(hr, { account: "d", detail: "calendar" }, build, H0);
+    assert.deepEqual([d4.outcome, d4.alert!.subject, d4.alert!.body], ["collapse", "n=4", "a (calendar)|b (calendar)|c (orders)|d (calendar)"]);
+    assert.deepEqual(d4.next, { alerted: ["a", "b", "c", "d"], details: { ...hr.details, d: ["calendar"] }, collapsedAt: H0 });
+    assert.deepEqual(decideCollapse(d4.next!, { account: "e", detail: "calendar" }, build, H0), { outcome: "muted" });
     console.log("ok: 13. collapse on transitions: 1-3 alert, the 4th → ONE « several accounts: 4 », 5+ muted (state still announced), the next hour → per-account");
 
     // ── 14. Prune of hour rows older than 7 days ────────────────────────
     reset();
     now = Date.parse("2026-12-20T10:30:00Z");
-    hours.set("tool_outcome_write_hour:2026-12-12T09", { alerted: ["x:calendar"], collapsedAt: null });
-    hours.set("tool_outcome_write_hour:2026-12-13T10", { alerted: ["x:calendar"], collapsedAt: null });
-    hours.set("tool_outcome_write_hour:2026-12-13T11", { alerted: ["x:calendar"], collapsedAt: null });
+    hours.set("tool_outcome_write_hour:2026-12-12T09", { alerted: ["x"], details: { x: ["calendar"] }, collapsedAt: null });
+    hours.set("tool_outcome_write_hour:2026-12-13T10", { alerted: ["x"], details: { x: ["calendar"] }, collapsedAt: null });
+    hours.set("tool_outcome_write_hour:2026-12-13T11", { alerted: ["x"], details: { x: ["calendar"] }, collapsedAt: null });
     await ev("acc-z1", calWrite);
     assert.deepEqual(prunes, ["tool_outcome_write_hour:2026-12-13T10"], "a NEW hour row prunes the rows older than 7 days");
     assert.deepEqual([...hours.keys()].sort(), ["tool_outcome_write_hour:2026-12-13T10", "tool_outcome_write_hour:2026-12-13T11", "tool_outcome_write_hour:2026-12-20T10"]);
@@ -543,24 +579,24 @@ async function main() {
         readHeartbeat: hb,
         alert: async () => true,
         deliverRecoveries: async () => 0,
-        sweepToolWrites: async (n) => {
+        dailyReminders: async (n) => {
           calls.push(n);
           return 2;
         },
       });
-      assert.deepEqual(calls, [T0], "the tick runs the write sweep with its clock");
-      assert.equal(r.toolWriteAlerts, 2);
+      assert.deepEqual(calls, [T0], "the tick runs the daily pass with its clock");
+      assert.equal(r.dailyReminders, 2);
       const failed = await runMonitorTick(T0, {
         readHeartbeat: hb,
         alert: async () => true,
         deliverRecoveries: async () => 0,
-        sweepToolWrites: async () => {
+        dailyReminders: async () => {
           throw new Error("mock sweep failure");
         },
       });
-      assert.equal(failed.toolWriteAlerts, 0, "a throwing sweep never stops the tick");
+      assert.equal(failed.dailyReminders, 0, "a throwing daily pass never stops the tick");
       assert.equal(failed.problem, null);
-      console.log("ok: 15. the monitor tick runs the write sweep (its clock); a throwing sweep never stops the tick");
+      console.log("ok: 15. the monitor tick runs the daily pass (its clock); a throwing pass never stops the tick");
     }
 
     // ── 12b. No caller data in any alert ────────────────────────────────
@@ -606,8 +642,9 @@ async function main() {
         },
         write: async () => {},
         clear: async () => {},
+        list: async () => [],
       };
-      toolOutcomeDeps.writeHour = { read: async () => null, write: async () => {}, prune: async () => {} };
+      toolOutcomeDeps.hour = { read: async () => null, write: async () => {}, prune: async () => {} };
       toolOutcomeDeps.writeState = {
         read: async (u: string, f: Fam) => {
           handled.push(`write:${u}:${f}`);
@@ -683,8 +720,8 @@ async function main() {
       const boom = async () => {
         throw new Error("mock failure");
       };
-      toolOutcomeDeps.state = { read: boom, write: boom, clear: boom };
-      toolOutcomeDeps.writeHour = { read: boom, write: boom, prune: boom };
+      toolOutcomeDeps.state = { read: boom, write: boom, clear: boom, list: boom };
+      toolOutcomeDeps.hour = { read: boom, write: boom, prune: boom };
       toolOutcomeDeps.writeState = { read: boom, write: boom, clear: boom, list: boom };
       toolOutcomeDeps.alert = boom;
       const thr = await post({ ...posted, metadata: { family: "orders", access: "write", outcome: "not_known", kind: "thrown" } });
@@ -696,6 +733,7 @@ async function main() {
         },
         write: async () => {},
         clear: async () => {},
+        list: async () => [],
       };
       const syncThr = await post(posted);
       assert.deepEqual({ status: syncThr.status, body: await syncThr.json() }, baseline, "a synchronously throwing handler → the same answer");
@@ -708,8 +746,8 @@ async function main() {
         hung++;
         return HANG();
       };
-      toolOutcomeDeps.state = { read: hang, write: HANG, clear: HANG };
-      toolOutcomeDeps.writeHour = { read: hang, write: HANG, prune: HANG };
+      toolOutcomeDeps.state = { read: hang, write: HANG, clear: HANG, list: HANG };
+      toolOutcomeDeps.hour = { read: hang, write: HANG, prune: HANG };
       toolOutcomeDeps.writeState = { read: hang, write: HANG, clear: HANG, list: HANG };
       toolOutcomeDeps.alert = HANG;
       const started = Date.now();

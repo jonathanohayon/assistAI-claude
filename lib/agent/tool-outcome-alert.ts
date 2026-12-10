@@ -25,13 +25,20 @@
 // either state: its original not_known was already counted.
 //
 // READS (decideToolOutcomeAlert; app_settings `tool_outcome_state:<userId>:<family>`
-// = { pendingReads, failingSince, lastAlertAt, access, kinds }):
+// = { pendingReads, failingSince, lastAlertAt, access, kinds, failedAgainAt }):
 //   - 3 not_known (access read) strictly within 30 minutes → ONE « failing »
-//     warning; fewer, or spread wider → nothing (pending reads kept).
-//   - announced and still failing → nothing, except ONE « still failing »
-//     reminder a day (on the next read not_known 24 h after the last alert).
+//     warning (through the collapse, lib/agent/alert-grouping.ts); fewer, or
+//     spread wider → nothing (pending reads kept).
+//   - announced and still failing → nothing, except the daily reminder: the
+//     first read not_known after the last alert is recorded (failedAgainAt,
+//     one state write a day at most); 24 h after the last alert, a recorded
+//     one makes the reminder DUE, and the daily combined message of the
+//     monitor tick (lib/agent/daily-reminders.ts, collectToolOutcomeDue)
+//     carries it, only then moving lastAlertAt (failedAgainAt cleared). No
+//     read failure since the last alert → no reminder (as before: a reminder
+//     needs a failure seen after the last alert).
 //   - the first done (any access) after an announced read failure → ONE
-//     « OK again »; a done without one → nothing.
+//     « OK again » (through the recovery collapse); a done without one → nothing.
 //
 // WRITES (decideWriteState; app_settings `tool_outcome_write_state:<userId>:<family>`
 // = { failingSince, lastAlertAt, count, lastNotKnownAt }), separate from the
@@ -40,26 +47,26 @@
 //     « failing (write) » alert at once, severity "critical" (it ignores quiet
 //     hours, lib/monitoring-rules.ts shouldDeliver); count = 1.
 //   - announced: NO alert per write; count + 1, lastNotKnownAt = now.
-//   - the DAILY reminder (warning, quiet hours apply), 24 h after the last
-//     alert / reminder, by the monitor sweep (sweepToolOutcomeWriteStates,
-//     lib/monitoring.ts runMonitorTick): « still N unconfirmed writes since <ISO> ».
+//   - the DAILY reminder (warning), 24 h after the last alert / reminder: a
+//     line « N unconfirmed since <ISO> » of the daily combined message
+//     (lib/agent/daily-reminders.ts, collectToolOutcomeDue).
 //   - QUIET ACCOUNT: no write not_known for WRITE_QUIET_CLOSE_MS (3 days)
 //     after lastNotKnownAt → ONE closing line (« no unconfirmed write for 3
-//     days … N in total since <ISO> »), the state cleared; a later not_known is
-//     a new transition (also when the sweep missed the close).
-//   - « OK again » ONLY on the first done with access WRITE (count + since).
-//   - GLOBAL COLLAPSE (decideWriteAlert), transitions only: once transitions
-//     alerted for WRITE_COLLAPSE_ACCOUNTS distinct accounts in one UTC hour,
-//     the next account's transition sends ONE « unconfirmed writes on several
-//     accounts: <count> » (the count at send time) and further transitions
-//     that hour are muted. A collapsed / muted transition still announces its
-//     write state (its reminders and « OK again » work). The hour's
-//     transitions: app_settings `tool_outcome_write_hour:<YYYY-MM-DDTHH>` =
-//     { alerted: ["<userId>:<family>"], collapsedAt }; writing a NEW hour row
-//     prunes the rows older than 7 days (fail-open).
+//     days … N in total since <ISO> ») in the same combined message, the
+//     state cleared once it went out; a later not_known is a new transition
+//     (also when the close was missed).
+//   - « OK again » ONLY on the first done with access WRITE (count + since),
+//     through the recovery collapse.
+//
+// THE COLLAPSE (lib/agent/alert-grouping.ts, one helper for every kind),
+// across accounts, counted per ACCOUNT, per UTC hour: read transitions,
+// write transitions, read recoveries, write recoveries, each its own kind.
+// Beyond 3 accounts → ONE « on N accounts » message, the rest muted (their
+// states still move). A second family of an account already alerted this hour
+// is folded into that account's message (no second message).
 //
 // Every send goes through the alert ledger (lib/alerts.ts); a send that
-// doesn't go out leaves the state as it was (the next event / sweep retries).
+// doesn't go out leaves the state as it was (the next event / tick retries).
 // A done reads each state at most once an hour per account × family per
 // process (OK_RECHECK_MS) unless this process saw a failure of that state.
 //
@@ -68,14 +75,26 @@
 // state read or alert never delays nor changes the intake's answer.
 // FAIL-OPEN: the write state unreadable on a write not_known → the
 // transition alert on a 24 h ledger window; the hour row unreadable → the
-// per-account transition (no collapse); a read state unreadable on a read,
-// or any state on a done or a sweep → nothing. A state write failure is
-// logged. Nothing here ever throws.
+// per-account message (no collapse); a read state unreadable on a read,
+// or any state on a done → nothing; an unreadable row in the daily pass →
+// that row skipped (logged). A state write failure is logged. Nothing here
+// ever throws.
 // The alerts name the family, read / write, the kind classes, counts, dates
 // and the account id: never a message nor caller data.
 
-import { and, eq, like, lt } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 
+import {
+  type CollapseHourStore,
+  type DueItem,
+  collapseAlertKey,
+  reminderTiming,
+  collapseHourKey,
+  dbCollapseHourStore,
+  errorClass,
+  runCollapsed,
+  utcHour,
+} from "@/lib/agent/alert-grouping";
 import { fireSafely } from "@/lib/agent/fire-safely";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -111,10 +130,6 @@ export const READ_WINDOW_MS = 30 * 60_000;
 export const REMINDER_AFTER_MS = DAY_MS;
 /** A write incident with no write not_known for this long is closed. */
 export const WRITE_QUIET_CLOSE_MS = 3 * DAY_MS;
-/** Distinct accounts with a write transition alert in one UTC hour before the collapse. */
-export const WRITE_COLLAPSE_ACCOUNTS = 3;
-/** Collapse hour rows older than this are pruned. */
-export const WRITE_HOUR_KEEP_MS = 7 * DAY_MS;
 /** How long a done that found no announced failure skips the next state read. */
 export const OK_RECHECK_MS = HOUR_MS;
 
@@ -140,14 +155,6 @@ export function toolOutcomeMessage(f: ToolOutcomeFields): string {
   return `tool outcome: ${f.family} ${f.access} ${f.outcome}${f.kind ? ` (${f.kind})` : ""}`;
 }
 
-function utcHour(t: number): string {
-  return new Date(t).toISOString().slice(0, 13);
-}
-
-function utcDay(t: number): string {
-  return new Date(t).toISOString().slice(0, 10);
-}
-
 function utcText(t: number): string {
   return `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
@@ -168,19 +175,19 @@ export function toolOutcomeWriteAlertKey(userId: string, family: ToolFamily): st
 
 /** The ledger key of the global write collapse alert: one per UTC hour. */
 export function toolOutcomeWriteCollapseKey(now: number): string {
-  return `tool_outcome_write_collapse:${utcHour(now)}`;
+  return collapseAlertKey("tool_outcome_write", now);
 }
-
-const WRITE_HOUR_PREFIX = "tool_outcome_write_hour:";
 
 /** The app_settings key of one UTC hour's write transitions (the collapse counter). */
 export function toolOutcomeWriteHourKey(now: number): string {
-  return `${WRITE_HOUR_PREFIX}${utcHour(now)}`;
+  return collapseHourKey("tool_outcome_write", now);
 }
+
+const READ_STATE_PREFIX = "tool_outcome_state:";
 
 /** The app_settings key holding one account × family READ state. */
 export function toolOutcomeStateKey(userId: string, family: ToolFamily): string {
-  return `tool_outcome_state:${userId}:${family}`;
+  return `${READ_STATE_PREFIX}${userId}:${family}`;
 }
 
 const WRITE_STATE_PREFIX = "tool_outcome_write_state:";
@@ -205,6 +212,8 @@ export type ToolOutcomeState = {
   access: ToolAccess | null;
   /** The kind classes named so far (bounded by the kind list). */
   kinds: ToolKind[];
+  /** The first read not_known after lastAlertAt (the reminder's evidence); null = none yet. */
+  failedAgainAt: number | null;
 };
 
 const KIND_SET = new Set<string>([...TOOL_KINDS, "other"]);
@@ -216,8 +225,10 @@ export function parseToolOutcomeState(raw: string | null): ToolOutcomeState | nu
   try {
     const v = JSON.parse(raw) as Record<string, unknown>;
     if (!v || typeof v !== "object") return null;
-    const { pendingReads, failingSince, lastAlertAt, access, kinds } = v;
+    const { pendingReads, failingSince, lastAlertAt, access, kinds, failedAgainAt } = v;
     if (!Array.isArray(pendingReads) || !Array.isArray(kinds)) return null;
+    // Absent in the rows stored by an earlier build: not due.
+    if (!(failedAgainAt === undefined || failedAgainAt === null || isNum(failedAgainAt))) return null;
     if (!(failingSince === null || isNum(failingSince)) || !(lastAlertAt === null || isNum(lastAlertAt))) return null;
     if ((failingSince === null) !== (lastAlertAt === null)) return null;
     if (!(access === null || access === "read" || access === "write")) return null;
@@ -233,6 +244,7 @@ export function parseToolOutcomeState(raw: string | null): ToolOutcomeState | nu
       lastAlertAt: lastAlertAt as number | null,
       access: access as ToolAccess | null,
       kinds: kinds.filter((k): k is ToolKind => typeof k === "string" && KIND_SET.has(k)),
+      failedAgainAt: isNum(failedAgainAt) ? failedAgainAt : null,
     };
   } catch {
     return null;
@@ -246,6 +258,8 @@ export type ToolOutcomeDecision = {
   alert?: AlertArgs;
   /** undefined = unchanged; null = clear the row; else write it. */
   next?: ToolOutcomeState | null;
+  /** Which collapse the alert goes through (lib/agent/alert-grouping.ts). */
+  collapse?: "transition" | "recovery";
 };
 
 function kindsText(kinds: ToolKind[]): string {
@@ -282,24 +296,17 @@ export function decideToolOutcomeAlert(
         severity: "info",
       },
       next: null,
+      collapse: "recovery",
     };
   }
 
   if (kind === "repeat" || access === "write") return {};
 
   if (announced) {
-    if (now - state.lastAlertAt! < REMINDER_AFTER_MS) return {};
+    // The daily reminder's evidence (readReminderDue decides, the daily combined message sends).
     const kinds = addKind(state.kinds, kind);
-    return {
-      alert: {
-        key: `tool_outcome_failed_reminder:${userId}:${family}:${utcDay(now)}`,
-        subject: `Agent ${family} tool still failing since ${utcText(state.failingSince!)}`,
-        body: `Daily reminder: the voice agent's ${family} tool (${state.access ?? access}) still fails (${kindsText(kinds)}) for account ${userId}, since ${utcText(state.failingSince!)}.`,
-        dedupMs: DAY_MS,
-        severity: "warning",
-      },
-      next: { ...state, lastAlertAt: now, kinds },
-    };
+    if (state.failedAgainAt !== null) return kinds.length === state.kinds.length ? {} : { next: { ...state, kinds } };
+    return { next: { ...state, kinds, failedAgainAt: now } };
   }
 
   const window = (state?.pendingReads ?? []).filter((p) => p.at <= now && now - p.at < READ_WINDOW_MS);
@@ -314,10 +321,19 @@ export function decideToolOutcomeAlert(
         dedupMs: HOUR_MS,
         severity: "warning",
       },
-      next: { pendingReads: [], failingSince: window[0].at, lastAlertAt: now, access: "read", kinds },
+      next: { pendingReads: [], failingSince: window[0].at, lastAlertAt: now, access: "read", kinds, failedAgainAt: null },
+      collapse: "transition",
     };
   }
-  return { next: { pendingReads: window, failingSince: null, lastAlertAt: null, access: null, kinds: [] } };
+  return { next: { pendingReads: window, failingSince: null, lastAlertAt: null, access: null, kinds: [], failedAgainAt: null } };
+}
+
+/** The read reminder, pure: due 24 h after the last alert when a read failed since; its line part. */
+export function readReminderDue(state: ToolOutcomeState, family: ToolFamily, now: number): { text: string; early: boolean } | null {
+  if (state.failingSince === null || state.lastAlertAt === null || state.failedAgainAt === null) return null;
+  const timing = reminderTiming(state.lastAlertAt, REMINDER_AFTER_MS, now);
+  if (!timing) return null;
+  return { early: timing === "early", text: `${family} (${state.access ?? "read"}) failing since ${utcText(state.failingSince)} (${kindsText(state.kinds)})` };
 }
 
 // ── The write state ────────────────────────────────────────────────────────
@@ -360,18 +376,22 @@ export function writeAlertArgs(userId: string, family: ToolFamily, kind: ToolKin
 
 export type WriteInput = { type: "not_known"; kind?: ToolKind } | { type: "done" } | { type: "tick" };
 
+/** A daily line part decided by a tick: the reminder or the 3-day close. */
+export type WriteDue = { type: "reminder" | "close"; text: string; severity: "warning" | "info"; early?: true };
+
 /**
  * The WRITE rules, pure: the write state of one account × family, an input
- * (a write not_known, a write done, or a sweep tick), a fixed instant → the
- * alert (if any), the next state (undefined = unchanged, null = clear), and
- * whether it is a transition (the caller then applies the collapse).
+ * (a write not_known, a write done, or a daily tick), a fixed instant → the
+ * alert (if any; a tick gives a `due` line for the combined message instead),
+ * the next state (undefined = unchanged, null = clear), and whether it is a
+ * transition (the caller then applies the collapse).
  */
 export function decideWriteState(
   state: WriteState | null,
   input: WriteInput,
   ctx: { userId: string; family: ToolFamily },
   now: number,
-): { alert?: AlertArgs; next?: WriteState | null; transition?: true } {
+): { alert?: AlertArgs; due?: WriteDue; next?: WriteState | null; transition?: true } {
   const { userId, family } = ctx;
   const quiet = state !== null && now - state.lastNotKnownAt >= WRITE_QUIET_CLOSE_MS;
   if (input.type === "not_known") {
@@ -396,93 +416,68 @@ export function decideWriteState(
   }
   if (quiet) {
     return {
-      alert: {
-        key: `tool_outcome_write_closed:${userId}:${family}:${utcDay(now)}`,
-        subject: `Agent ${family} writes: alert closed`,
-        body: `Account ${userId}: no unconfirmed write for 3 days on ${family}: closing this alert; ${state.count} in total since ${iso(state.failingSince)} (the last at ${iso(state.lastNotKnownAt)}).`,
-        dedupMs: DAY_MS,
+      due: {
+        type: "close",
+        text: `${family} writes: no unconfirmed write for 3 days, closed; ${state.count} in total since ${iso(state.failingSince)} (the last at ${iso(state.lastNotKnownAt)})`,
         severity: "info",
       },
       next: null,
     };
   }
-  if (now - state.lastAlertAt < REMINDER_AFTER_MS) return {};
+  const timing = reminderTiming(state.lastAlertAt, REMINDER_AFTER_MS, now);
+  if (!timing) return {};
   return {
-    alert: {
-      key: `tool_outcome_write_reminder:${userId}:${family}:${utcDay(now)}`,
-      subject: `Agent ${family} writes still unconfirmed since ${utcText(state.failingSince)}`,
-      body: `Daily reminder, not a new event: account ${userId} has still ${state.count} unconfirmed ${family} writes since ${iso(state.failingSince)} (the last at ${iso(state.lastNotKnownAt)}).`,
-      dedupMs: DAY_MS,
+    due: {
+      type: "reminder",
+      text: `${family}: ${state.count} unconfirmed writes since ${iso(state.failingSince)} (the last at ${iso(state.lastNotKnownAt)})`,
       severity: "warning",
+      ...(timing === "early" ? { early: true as const } : {}),
     },
     next: { ...state, lastAlertAt: now },
   };
 }
 
-// ── The collapse (transitions only) ────────────────────────────────────────
+// ── The collapse messages (lib/agent/alert-grouping.ts) ──────────────────
 
-/** One UTC hour of write transitions: who got one ("<userId>:<family>"), and when the collapse went out. */
-export type WriteHourState = { alerted: string[]; collapsedAt: number | null };
-
-/** A stored value that isn't a valid hour row counts as an empty hour. */
-export function parseWriteHourState(raw: string | null): WriteHourState | null {
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as Record<string, unknown>;
-    if (!v || typeof v !== "object" || !Array.isArray(v.alerted)) return null;
-    const c = v.collapsedAt;
-    if (!(c === null || isNum(c))) return null;
-    return { alerted: v.alerted.filter((x): x is string => typeof x === "string"), collapsedAt: c as number | null };
-  } catch {
-    return null;
-  }
+function listBody(lines: string[]): string {
+  return lines.map((l) => `- ${l}`).join("\n");
 }
 
-/**
- * The collapse, pure: the hour row, one write TRANSITION, a fixed instant →
- * the alert (per account, or the collapse; none = muted), the next hour row
- * (to store once the alert went out), and whether it was a per-account alert.
- */
-export function decideWriteAlert(
-  hour: WriteHourState | null,
-  ev: { userId: string; fields: ToolOutcomeFields },
-  now: number,
-): { alert?: AlertArgs; next?: WriteHourState; perAccount: boolean } {
-  const { userId } = ev;
-  const { family, access, outcome, kind } = ev.fields;
-  if (family === "other" || access !== "write" || outcome !== "not_known" || kind === "repeat") return { perAccount: false };
-  const h = hour ?? { alerted: [], collapsedAt: null };
-  const id = `${userId}:${family}`;
-  if (h.collapsedAt !== null || h.alerted.includes(id)) return { perAccount: false };
-  const accounts = [...new Set(h.alerted.map((a) => a.slice(0, a.lastIndexOf(":"))))];
-  const next = { alerted: [...h.alerted, id], collapsedAt: h.collapsedAt };
-  if (accounts.includes(userId) || accounts.length < WRITE_COLLAPSE_ACCOUNTS) {
-    return { alert: writeAlertArgs(userId, family, kind), next, perAccount: true };
-  }
-  const all = [...accounts, userId];
-  const families = [...new Set(next.alerted.map((a) => a.slice(a.lastIndexOf(":") + 1)))];
+/** The read transitions' collapse: ONE « reads failing on N accounts » (warning). */
+export function readCollapseArgs(lines: string[], accounts: number, now: number): AlertArgs {
   return {
-    alert: {
-      key: toolOutcomeWriteCollapseKey(now),
-      subject: `Unconfirmed writes on several accounts: ${all.length}`,
-      body: `In the UTC hour ${utcHour(now)}:00, agent writes started failing with an unknown outcome on ${all.length} accounts (${all.join(", ")}; families: ${families.join(", ")}). A shared cause is likely. Further accounts starting to fail this hour are not alerted one by one (their incidents are still tracked).`,
-      dedupMs: HOUR_MS,
-      severity: "critical",
-    },
-    next: { ...next, collapsedAt: now },
-    perAccount: false,
+    key: collapseAlertKey("tool_outcome_read", now),
+    subject: `Agent reads failing on ${accounts} accounts`,
+    body: `In the UTC hour ${utcHour(now)}:00, agent tool reads started failing on ${accounts} accounts:\n${listBody(lines)}\nA shared cause is likely. Further accounts starting to fail this hour are not alerted one by one (their incidents are still tracked).`,
+    dedupMs: HOUR_MS,
+    severity: "warning",
+  };
+}
+
+/** The write transitions' collapse: ONE « unconfirmed writes on several accounts » (critical). */
+export function writeCollapseArgs(lines: string[], accounts: number, now: number): AlertArgs {
+  return {
+    key: toolOutcomeWriteCollapseKey(now),
+    subject: `Unconfirmed writes on several accounts: ${accounts}`,
+    body: `In the UTC hour ${utcHour(now)}:00, agent writes started failing with an unknown outcome on ${accounts} accounts:\n${listBody(lines)}\nA shared cause is likely. Further accounts starting to fail this hour are not alerted one by one (their incidents are still tracked).`,
+    dedupMs: HOUR_MS,
+    severity: "critical",
+  };
+}
+
+/** The recoveries' collapse, reads or writes: ONE « N accounts recovered » (info). */
+export function recoveryCollapseArgs(access: ToolAccess, lines: string[], accounts: number, now: number): AlertArgs {
+  const kind = access === "read" ? "tool_outcome_read_recovered" : "tool_outcome_write_recovered";
+  return {
+    key: collapseAlertKey(kind, now),
+    subject: `${accounts} accounts recovered: agent ${access}s OK again`,
+    body: `In the UTC hour ${utcHour(now)}:00, agent tool ${access}s work again on ${accounts} accounts:\n${listBody(lines)}\nFurther accounts recovering this hour are not announced one by one.`,
+    dedupMs: HOUR_MS,
+    severity: "info",
   };
 }
 
 // ── Stores ─────────────────────────────────────────────────────────────────
-
-/** The hour rows of the write collapse, injectable for tests. */
-export type WriteHourStore = {
-  read: (hourKey: string) => Promise<WriteHourState | null>;
-  write: (hourKey: string, state: WriteHourState) => Promise<void>;
-  /** Deletes the hour rows whose key sorts before `beforeKey`. */
-  prune: (beforeKey: string) => Promise<void>;
-};
 
 async function readSetting(key: string): Promise<string | null> {
   const [row] = await db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, key)).limit(1);
@@ -496,23 +491,22 @@ async function writeSetting(key: string, value: string): Promise<void> {
     .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date() } });
 }
 
-export const dbWriteHourStore: WriteHourStore = {
-  async read(hourKey) {
-    return parseWriteHourState(await readSetting(hourKey));
-  },
-  async write(hourKey, state) {
-    await writeSetting(hourKey, JSON.stringify(state));
-  },
-  async prune(beforeKey) {
-    await db.delete(appSettings).where(and(like(appSettings.key, `${WRITE_HOUR_PREFIX}%`), lt(appSettings.key, beforeKey)));
-  },
-};
+/** Splits `<prefix><userId>:<family>`; null when the family is not a known one. */
+function splitStateKey(key: string, prefix: string): { userId: string; family: ToolFamily } | null {
+  const rest = key.slice(prefix.length);
+  const i = rest.lastIndexOf(":");
+  const family = rest.slice(i + 1);
+  if (i <= 0 || !(TOOL_FAMILIES as readonly string[]).includes(family)) return null;
+  return { userId: rest.slice(0, i), family: family as ToolFamily };
+}
 
-/** The read state store, injectable so unit tests run without a database. */
+/** The read state store (+ the daily pass's list), injectable so unit tests run without a database. */
 export type ToolOutcomeStateStore = {
   read: (userId: string, family: ToolFamily) => Promise<ToolOutcomeState | null>;
   write: (userId: string, family: ToolFamily, state: ToolOutcomeState) => Promise<void>;
   clear: (userId: string, family: ToolFamily) => Promise<void>;
+  /** Every stored read state; `state` null = a row that cannot be read (skipped, logged). */
+  list: () => Promise<Array<{ userId: string; family: ToolFamily; state: ToolOutcomeState | null }>>;
 };
 
 export const dbToolOutcomeStateStore: ToolOutcomeStateStore = {
@@ -525,14 +519,24 @@ export const dbToolOutcomeStateStore: ToolOutcomeStateStore = {
   async clear(userId, family) {
     await db.delete(appSettings).where(eq(appSettings.key, toolOutcomeStateKey(userId, family)));
   },
+  async list() {
+    const rows = await db.select({ key: appSettings.key, value: appSettings.value }).from(appSettings).where(like(appSettings.key, `${READ_STATE_PREFIX}%`));
+    const out: Array<{ userId: string; family: ToolFamily; state: ToolOutcomeState | null }> = [];
+    for (const r of rows) {
+      const id = splitStateKey(r.key, READ_STATE_PREFIX);
+      if (id) out.push({ ...id, state: parseToolOutcomeState(r.value) });
+    }
+    return out;
+  },
 };
 
-/** The write state store (+ the sweep's list), injectable for tests. */
+/** The write state store (+ the daily pass's list), injectable for tests. */
 export type WriteStateStore = {
   read: (userId: string, family: ToolFamily) => Promise<WriteState | null>;
   write: (userId: string, family: ToolFamily, state: WriteState) => Promise<void>;
   clear: (userId: string, family: ToolFamily) => Promise<void>;
-  list: () => Promise<Array<{ userId: string; family: ToolFamily; state: WriteState }>>;
+  /** Every stored write state; `state` null = a row that cannot be read (skipped, logged). */
+  list: () => Promise<Array<{ userId: string; family: ToolFamily; state: WriteState | null }>>;
 };
 
 export const dbWriteStateStore: WriteStateStore = {
@@ -547,14 +551,10 @@ export const dbWriteStateStore: WriteStateStore = {
   },
   async list() {
     const rows = await db.select({ key: appSettings.key, value: appSettings.value }).from(appSettings).where(like(appSettings.key, `${WRITE_STATE_PREFIX}%`));
-    const out: Array<{ userId: string; family: ToolFamily; state: WriteState }> = [];
+    const out: Array<{ userId: string; family: ToolFamily; state: WriteState | null }> = [];
     for (const r of rows) {
-      const rest = r.key.slice(WRITE_STATE_PREFIX.length);
-      const i = rest.lastIndexOf(":");
-      const family = rest.slice(i + 1);
-      const state = parseWriteState(r.value);
-      if (i <= 0 || !state || !(TOOL_FAMILIES as readonly string[]).includes(family)) continue;
-      out.push({ userId: rest.slice(0, i), family: family as ToolFamily, state });
+      const id = splitStateKey(r.key, WRITE_STATE_PREFIX);
+      if (id) out.push({ ...id, state: parseWriteState(r.value) });
     }
     return out;
   },
@@ -564,7 +564,8 @@ export type ToolOutcomeAlertDeps = {
   alert: (args: AlertArgs) => Promise<unknown>;
   state: ToolOutcomeStateStore;
   writeState: WriteStateStore;
-  writeHour: WriteHourStore;
+  /** The collapse hour rows of every kind (lib/agent/alert-grouping.ts). */
+  hour: CollapseHourStore;
   now: () => number;
 };
 
@@ -573,7 +574,7 @@ export const toolOutcomeDeps: ToolOutcomeAlertDeps = {
   alert: (args) => alertAdmins(args),
   state: dbToolOutcomeStateStore,
   writeState: dbWriteStateStore,
-  writeHour: dbWriteHourStore,
+  hour: dbCollapseHourStore,
   now: () => Date.now(),
 };
 
@@ -585,12 +586,6 @@ const okCheckedAt = new Map<string, number>();
 /** Tests only: forget the done-path memo. */
 export function resetToolOutcomeOkMemo(): void {
   okCheckedAt.clear();
-}
-
-/** The class of a thrown value, never its message (it may carry data). */
-function errorClass(e: unknown): string {
-  if (e instanceof Error) return e.constructor?.name || "Error";
-  return typeof e;
 }
 
 async function sendSafely(d: ToolOutcomeAlertDeps, args: AlertArgs): Promise<boolean> {
@@ -608,6 +603,25 @@ async function safely(what: string, run: () => Promise<unknown>): Promise<void> 
   } catch (e) {
     console.warn(`[tool-outcome] ${what} failed (${errorClass(e)})`);
   }
+}
+
+/** One account × family message through its kind's collapse; true = the state may move. */
+function collapsed(
+  d: ToolOutcomeAlertDeps,
+  kind: "tool_outcome_read" | "tool_outcome_write" | "tool_outcome_read_recovered" | "tool_outcome_write_recovered",
+  userId: string,
+  family: ToolFamily,
+  single: AlertArgs,
+  now: number,
+): Promise<boolean> {
+  const collapse = (lines: string[], accounts: number) =>
+    kind === "tool_outcome_read"
+      ? readCollapseArgs(lines, accounts, now)
+      : kind === "tool_outcome_write"
+        ? writeCollapseArgs(lines, accounts, now)
+        : recoveryCollapseArgs(kind === "tool_outcome_read_recovered" ? "read" : "write", lines, accounts, now);
+  // A second family of an account already alerted this hour is folded into that account's message.
+  return runCollapsed({ kind, account: userId, detail: family, single, collapse, hour: d.hour, send: (a) => sendSafely(d, a), now, tag: "tool-outcome" });
 }
 
 /** One sanitized tool_outcome event of `userId`: the read state, then the write state. Never throws. */
@@ -648,8 +662,12 @@ async function onReadSide(args: { userId: string; fields: ToolOutcomeFields }, f
     return;
   }
   const decided = decideToolOutcomeAlert(state, args, now);
-  // Not sent (quiet hours, no channel, the ledger holding the slot): the state stays, the next event retries.
-  if (decided.alert && !(await sendSafely(d, decided.alert))) return;
+  if (decided.alert) {
+    const kind = decided.collapse === "recovery" ? "tool_outcome_read_recovered" : "tool_outcome_read";
+    // Not sent (quiet hours, no channel, the ledger holding the slot): the state stays, the next event retries
+    // (after quiet hours, through the same collapse).
+    if (!(await collapsed(d, kind, args.userId, family, decided.alert, now))) return;
+  }
   const next = decided.next;
   if (next !== undefined) await safely("alert state write", () => (next === null ? d.state.clear(args.userId, family) : d.state.write(args.userId, family, next)));
   if (done) okCheckedAt.set(memoKey, now);
@@ -668,12 +686,12 @@ async function onWriteDone(userId: string, family: ToolFamily, d: ToolOutcomeAle
     return;
   }
   const decided = decideWriteState(state, { type: "done" }, { userId, family }, now);
-  if (decided.alert && !(await sendSafely(d, decided.alert))) return;
+  if (decided.alert && !(await collapsed(d, "tool_outcome_write_recovered", userId, family, decided.alert, now))) return;
   if (decided.next === null) await safely("write state clear", () => d.writeState.clear(userId, family));
   okCheckedAt.set(memoKey, now);
 }
 
-/** A write not_known: count it, or on a TRANSITION alert (per account / collapse / muted) and announce. */
+/** A write not_known: count it, or on a TRANSITION alert (per account / collapse / folded / muted) and announce. */
 async function onWriteNotKnown(args: { userId: string; fields: ToolOutcomeFields }, family: ToolFamily, d: ToolOutcomeAlertDeps, now: number): Promise<void> {
   const { userId } = args;
   okCheckedAt.delete(`w:${userId}:${family}`);
@@ -689,58 +707,74 @@ async function onWriteNotKnown(args: { userId: string; fields: ToolOutcomeFields
   const decided = decideWriteState(state, { type: "not_known", kind: args.fields.kind }, { userId, family }, now);
   const next = decided.next;
   if (!next) return;
-  const announce = () => safely("write state write", () => d.writeState.write(userId, family, next));
-  if (!decided.transition) {
-    await announce();
-    return;
-  }
-  const hourKey = toolOutcomeWriteHourKey(now);
-  let hour: WriteHourState | null;
-  try {
-    hour = await d.writeHour.read(hourKey);
-  } catch (e) {
-    // Fail-open: the per-account transition, no collapse.
-    console.warn(`[tool-outcome] write hour read failed (${errorClass(e)})`);
-    if (await sendSafely(d, decided.alert!)) await announce();
-    return;
-  }
-  const collapse = decideWriteAlert(hour, args, now);
-  if (collapse.alert) {
-    // Not sent: neither the hour row nor the state change, the next write retries.
-    if (!(await sendSafely(d, collapse.alert))) return;
-    const nextHour = collapse.next!;
-    if (hour === null) {
-      const cutoff = toolOutcomeWriteHourKey(now - WRITE_HOUR_KEEP_MS);
-      await safely("write hour prune", () => d.writeHour.prune(cutoff));
-    }
-    await safely("write hour write", () => d.writeHour.write(hourKey, nextHour));
-  }
-  // Sent per account, sent as the collapse, or muted by it: the incident is tracked.
-  await announce();
+  // Not sent: neither the hour row nor the state change, the next write retries.
+  if (decided.transition && !(await collapsed(d, "tool_outcome_write", userId, family, decided.alert!, now))) return;
+  // Counted, or sent per account / as the collapse / folded / muted: the incident is tracked.
+  await safely("write state write", () => d.writeState.write(userId, family, next));
 }
 
+// ── The daily combined message: what this module hands it ─────────────────
+
 /**
- * The monitor sweep (lib/monitoring.ts runMonitorTick, every 5 min): each
- * announced write incident gets its daily reminder or, after 3 quiet days,
- * its closing line. Never throws; returns the alerts sent.
+ * Every read and write incident whose daily reminder or 3-day close is due
+ * at `now`, as line parts for the combined message (lib/agent/daily-reminders.ts).
+ * Each item's commit applies its state change on the CURRENT row (re-read:
+ * an event in between is kept; a row that changed incident is left alone).
+ * An unreadable row is skipped (logged). Throws only when a list throws.
  */
-export async function sweepToolOutcomeWriteStates(d: ToolOutcomeAlertDeps = toolOutcomeDeps): Promise<number> {
-  let sent = 0;
-  try {
-    const now = d.now();
-    const rows = await d.writeState.list();
-    for (const r of rows) {
-      const decided = decideWriteState(r.state, { type: "tick" }, { userId: r.userId, family: r.family }, now);
-      if (!decided.alert || !(await sendSafely(d, decided.alert))) continue;
-      sent++;
-      const next = decided.next;
-      if (next === null) await safely("write state clear", () => d.writeState.clear(r.userId, r.family));
-      else if (next) await safely("write state write", () => d.writeState.write(r.userId, r.family, next));
+export async function collectToolOutcomeDue(d: ToolOutcomeAlertDeps, now: number): Promise<DueItem[]> {
+  const items: DueItem[] = [];
+  let skipped = 0;
+  for (const r of await d.state.list()) {
+    if (!r.state) {
+      skipped++;
+      continue;
     }
-  } catch (e) {
-    console.warn(`[tool-outcome] write sweep failed (${errorClass(e)})`);
+    const due = readReminderDue(r.state, r.family, now);
+    if (!due) continue;
+    const since = r.state.failingSince;
+    items.push({
+      section: "tool_outcome_read",
+      account: r.userId,
+      text: due.text,
+      severity: "warning",
+      early: due.early,
+      commit: async () => {
+        const cur = await d.state.read(r.userId, r.family);
+        if (!cur || cur.failingSince !== since) return;
+        await d.state.write(r.userId, r.family, { ...cur, lastAlertAt: now, failedAgainAt: null });
+      },
+    });
   }
-  return sent;
+  for (const r of await d.writeState.list()) {
+    if (!r.state) {
+      skipped++;
+      continue;
+    }
+    const decided = decideWriteState(r.state, { type: "tick" }, { userId: r.userId, family: r.family }, now);
+    if (!decided.due) continue;
+    const listed = r.state;
+    const close = decided.due.type === "close";
+    items.push({
+      section: close ? "closed" : "tool_outcome_write",
+      account: r.userId,
+      text: decided.due.text,
+      severity: decided.due.severity,
+      early: decided.due.early === true,
+      commit: async () => {
+        const cur = await d.writeState.read(r.userId, r.family);
+        if (!cur || cur.failingSince !== listed.failingSince) return;
+        if (close) {
+          // A write not_known since the listing: not quiet any more, kept open.
+          if (cur.lastNotKnownAt === listed.lastNotKnownAt) await d.writeState.clear(r.userId, r.family);
+          return;
+        }
+        await d.writeState.write(r.userId, r.family, { ...cur, lastAlertAt: now });
+      },
+    });
+  }
+  if (skipped) console.warn(`[tool-outcome] daily pass: ${skipped} unreadable state row(s) skipped`);
+  return items;
 }
 
 // The side effects in flight, so a test can wait for them (the intake never does).
