@@ -27,8 +27,18 @@
 //     per animation frame, the white wordmark over light content under a
 //     transparent bar; its DURATION in ms is printed (a measurement).
 //     Presence: that state planted for >= 200 ms is counted.
+// (e) the publisher's legal mention (10/12): on the he x 390 landing already
+//     loaded by (c), the footer's publisher line (messages he Footer.publisher)
+//     is VISIBLE once scrolled into view (a box, inside the viewport, not
+//     hidden, not transparent) next to the legal-notice link; then ONE extra
+//     load, /fr/legal, answers 200 and shows the fr sentence in its
+//     publisher paragraph. Presence: the same visibility sensor on the line
+//     planted hidden is RED.
 // Captures (only with --captures): the landing at 390 fr + he, hero and
-// scrolled.
+// scrolled; the he 390 footer (vp390-he-footer).
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import type { Page } from "playwright-core";
 
 import { installSrgb } from "./focus-measure";
@@ -44,6 +54,27 @@ const MIN_GRAPHIC_RATIO = 3;
 
 const t0 = Date.now();
 const timing = (what: string) => console.log(`timing: ${what} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+
+/** The approved publisher sentence of a locale, read from the messages (never typed here). */
+const publisherOf = (l: Locale): string =>
+  (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", `${l}.json`), "utf8")) as { Footer: { publisher: string } }).Footer.publisher;
+
+/** The footer's publisher line: its text, and whether a person can see it (box in the viewport, not hidden, opaque). */
+async function footerPublisher(page: Page): Promise<{ text: string; visible: boolean; legalLink: string | null }> {
+  return page.evaluate(() => {
+    const el = document.querySelector("footer [data-footer-publisher]") as HTMLElement | null;
+    const link = document.querySelector("footer a[data-footer-legal]") as HTMLAnchorElement | null;
+    if (!el) return { text: "", visible: false, legalLink: link?.getAttribute("href") ?? null };
+    const r = el.getBoundingClientRect();
+    let opaque = true;
+    for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) < 0.1) opaque = false;
+    }
+    const inView = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    return { text: (el.textContent ?? "").trim(), visible: opaque && inView, legalLink: link?.getAttribute("href") ?? null };
+  });
+}
 
 // ── (a) The settle sensor ────────────────────────────────────────────────
 type Settle = { settled: boolean; ms: number; moving: string[] };
@@ -329,10 +360,37 @@ void runSuite(async () => {
         ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
         if (w === 390) await captureForReview(page, `vp390-${l}-${state}`);
       }
+      // (e) The publisher line in the he 390 footer, on this same load (no extra page).
+      if (l === "he" && w === 390) {
+        await page.evaluate(() => document.querySelector("footer [data-footer-publisher]")?.scrollIntoView({ block: "center" }));
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const f = await footerPublisher(page);
+        assert.equal(f.text, publisherOf("he"), `he x 390: the footer's publisher line reads the approved sentence, got "${f.text}"`);
+        assert.ok(f.visible, "he x 390: the footer's publisher line is not visible once scrolled into view");
+        assert.equal(f.legalLink, "/he/legal", `he x 390: the footer links the legal notice, got ${f.legalLink}`);
+        ok("he x 390: the footer's publisher line is visible, the approved sentence, next to the legal-notice link (/he/legal)");
+        await captureForReview(page, "vp390-he-footer");
+        // Presence: the same sensor on the line planted hidden is RED.
+        await page.evaluate(() => (document.querySelector("footer [data-footer-publisher]") as HTMLElement).style.setProperty("visibility", "hidden", "important"));
+        assert.equal((await footerPublisher(page)).visible, false, "presence: the publisher line planted hidden must read as not visible");
+        ok("presence: the publisher line planted hidden reads as not visible");
+      }
       await context.close();
     }
   }
   timing("wordmark contrast");
+
+  // ── (e) The legal notice answers on aitamara (ONE extra load) ───────────
+  {
+    const { context, page } = await newSession("fr", 390);
+    const res = await page.goto(`${BASE()}/fr/legal`, { waitUntil: "load" });
+    assert.equal(res?.status(), 200, `/fr/legal: HTTP ${res?.status()}`);
+    const said = await page.evaluate(() => (document.querySelector("[data-legal-publisher]")?.textContent ?? "").trim());
+    assert.equal(said, publisherOf("fr"), `/fr/legal: the publisher paragraph reads the approved sentence, got "${said}"`);
+    ok("/fr/legal: 200, the publisher paragraph = the approved fr sentence");
+    await context.close();
+  }
+  timing("legal notice");
 
 
   // ── (d) The header after a Tab-driven scroll to the live demo ───────────

@@ -31,8 +31,11 @@
 import { formatVoxMoney, type VoxPricing } from "../components/vox/pricing";
 import { TRIAL_COPY_VALUES } from "../lib/trial-copy";
 import { VOX_LEGAL_CONFIG, type VoxLegalConfig, type VoxPublisherStatus } from "../lib/vox-legal-config";
+import receptionEn from "../messages/en.json";
+import receptionFr from "../messages/fr.json";
 import en from "../messages/vox/en.json";
 import fr from "../messages/vox/fr.json";
+import { SITE_HOSTING } from "./site-hosting";
 
 export const VOX_LEGAL_PAGES = ["legal", "privacy", "terms"] as const;
 export type VoxLegalPage = (typeof VOX_LEGAL_PAGES)[number];
@@ -129,6 +132,15 @@ function fieldValue(config: VoxLegalConfig, field: VoxLegalField, locale: Locale
 
 // ── The texts ───────────────────────────────────────────────────────────────
 
+/**
+ * The publisher statement (approved wording, 10/12): the SAME sentence as
+ * aitamara.com's footer and legal notice, read from the reception messages
+ * (Footer.publisher), the one place it is written. It replaces the former
+ * « société en cours de constitution » sentence and the publication-director
+ * section of the legal notice.
+ */
+const PUBLISHER: Record<Locale, string> = { fr: receptionFr.Footer.publisher, en: receptionEn.Footer.publisher };
+
 const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
   fr: (f) => ({
     sections: [
@@ -137,10 +149,9 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
         paragraphs: [
           f.publisherStatus === "registered"
             ? `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, ${f.legalForm}, immatriculée sous le numéro ${f.registrationNumber}, dont le siège est situé ${f.address}.`
-            : `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, société en cours de constitution. Son numéro d'immatriculation et l'adresse de son siège seront indiqués ici dès qu'elle sera immatriculée.`,
+            : PUBLISHER.fr,
         ],
       },
-      { heading: "Directeur de la publication", paragraphs: [`${f.publicationDirector}.`] },
       {
         heading: "Contact",
         paragraphs: ["Vous pouvez nous écrire par WhatsApp depuis le lien « Nous écrire » présent sur le site."],
@@ -148,7 +159,7 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
       },
       {
         heading: "Hébergement",
-        paragraphs: ["Le site et sa base de données sont hébergés par Railway Corporation, sur des serveurs situés dans l'Union européenne (Pays-Bas)."],
+        paragraphs: [SITE_HOSTING.fr!],
       },
       {
         heading: "Propriété intellectuelle",
@@ -165,10 +176,9 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
         paragraphs: [
           f.publisherStatus === "registered"
             ? `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, ${f.legalForm}, registered under number ${f.registrationNumber}, whose registered office is located at ${f.address}.`
-            : `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, a company being incorporated. Its registration number and the address of its registered office will be given here as soon as it is registered.`,
+            : PUBLISHER.en,
         ],
       },
-      { heading: "Publication director", paragraphs: [`${f.publicationDirector}.`] },
       {
         heading: "Contact",
         paragraphs: ["You can write to us on WhatsApp from the \"Write to us\" link on the website."],
@@ -176,7 +186,7 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
       },
       {
         heading: "Hosting",
-        paragraphs: ["The website and its database are hosted by Railway Corporation, on servers located in the European Union (the Netherlands)."],
+        paragraphs: [SITE_HOSTING.en!],
       },
       {
         heading: "Intellectual property",

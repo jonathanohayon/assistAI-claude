@@ -497,10 +497,17 @@
       "dashboard": "Dashboard",
       "medical": "Cabinets médicaux",
       "beauty": "Salons de beauté",
-      "barbers": "Coiffeurs"
+      "barbers": "Coiffeurs",
+      "legal": "Mentions légales"
     },
     "copyright": "© {year} Tamara · Réceptionniste IA",
-    "copyrightPlain": "© {year} Tamara"
+    "copyrightPlain": "© {year} Tamara",
+    "publisher": "Tamara est édité par Ohayon Stephane Jonathan (Aromesso)."
+  },
+  "LegalNotice": {
+    "publisherHeading": "Éditeur du site",
+    "contactHeading": "Contact",
+    "hostingHeading": "Hébergement"
   },
   "LocaleSwitcher": {
     "label": "Langue"

@@ -497,10 +497,17 @@
       "dashboard": "Dashboard",
       "medical": "Medical practices",
       "beauty": "Beauty salons",
-      "barbers": "Barbershops"
+      "barbers": "Barbershops",
+      "legal": "Legal notice"
     },
     "copyright": "© {year} Tamara · AI receptionist",
-    "copyrightPlain": "© {year} Tamara"
+    "copyrightPlain": "© {year} Tamara",
+    "publisher": "Tamara is published by Ohayon Stephane Jonathan (Aromesso)."
+  },
+  "LegalNotice": {
+    "publisherHeading": "Publisher",
+    "contactHeading": "Contact",
+    "hostingHeading": "Hosting"
   },
   "LocaleSwitcher": {
     "label": "Language"

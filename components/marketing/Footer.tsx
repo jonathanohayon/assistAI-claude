@@ -1,9 +1,11 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 
 import { Logo } from "@/components/ui/Logo";
+
+import { LEGAL_NOTICE_PATH } from "./legal-path";
 
 export function Footer({
   anchorBase = "",
@@ -16,6 +18,7 @@ export function Footer({
   tagline?: string;
 } = {}) {
   const t = useTranslations("Footer");
+  const locale = useLocale();
 
   const CATEGORIES = [
     {
@@ -77,6 +80,11 @@ export function Footer({
         <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-[#e2e8f0] pt-6 text-xs text-[#475569]">
           {/* A page with its own line (the landing pages) also gets the plain copyright: the home's names the receptionist. */}
           <p>{t(tagline ? "copyrightPlain" : "copyright", { year: new Date().getFullYear() })}</p>
+          {/* The publisher (legal mention, approved wording) and the legal notice: same weight as the copyright. */}
+          <p data-footer-publisher>{t("publisher")}</p>
+          <Link href={`/${locale}${LEGAL_NOTICE_PATH}`} className="transition-colors hover:text-[#18181b]" data-footer-legal>
+            {t("links.legal")}
+          </Link>
         </div>
       </div>
     </footer>

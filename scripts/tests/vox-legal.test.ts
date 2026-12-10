@@ -42,6 +42,8 @@ import {
   type VoxLegalTemplates,
 } from "../../content/vox-legal";
 import { VOX_LEGAL_CONFIG, type VoxLegalConfig } from "../../lib/vox-legal-config";
+import receptionEn from "../../messages/en.json";
+import receptionFr from "../../messages/fr.json";
 import { formatVoxMoney, voxPricing, type VoxPricing, type VoxPricingRow } from "../../components/vox/pricing";
 import { defaultProductCatalogue } from "../../lib/product-catalogue";
 import { TRIAL_COPY_VALUES } from "../../lib/trial-copy";
@@ -149,10 +151,11 @@ const violations = (content: VoxLegalContent, config: VoxLegalConfig): string[] 
     }
   return out;
 };
-const INCORPORATING = {
-  fr: "société en cours de constitution. Son numéro d'immatriculation et l'adresse de son siège seront indiqués ici dès qu'elle sera immatriculée.",
-  en: "a company being incorporated. Its registration number and the address of its registered office will be given here as soon as it is registered.",
-};
+// The publisher statement (approved wording, 10/12): the reception messages' Footer.publisher,
+// the same sentence as aitamara.com's footer; it replaced the « en cours de constitution »
+// sentence and the publication-director section (scripts/tests/legal-publisher.test.ts pins it).
+const PUBLISHER: Record<VoxLocale, string> = { fr: receptionFr.Footer.publisher, en: receptionEn.Footer.publisher };
+const INCORPORATING = /en cours de constitution|being incorporated|Directeur de la publication|Publication director/;
 
 // The fields each page needs, per status (what Jonathan's config must hold).
 assert.deepEqual(VOX_LEGAL_FIELDS, {
@@ -182,8 +185,8 @@ assert.deepEqual(violations(VOX_LEGAL, VOX_LEGAL_CONFIG), []);
 assert.deepEqual(voxLegalGate(VOX_LEGAL, PLACEHOLDERS), [], "the launch gate's legal texts pass on the real config");
 const REAL_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
   legal: {
-    fr: [`est édité par aitamara, ${INCORPORATING.fr}`, "Jonathan Ohayon."],
-    en: [`is published by aitamara, ${INCORPORATING.en}`, "Jonathan Ohayon."],
+    fr: [PUBLISHER.fr],
+    en: [PUBLISHER.en],
   },
   privacy: {
     fr: ["Dernière mise à jour : 7 décembre 2026.", "aitamara, société en cours de constitution et éditeur de Vox Tamara, est responsable des données décrites ici."],
@@ -217,12 +220,14 @@ console.log("  ✓ the real config: every page FR + EN renders its full text, da
   for (const l of VOX_LOCALES) {
     const f = voxLegalStrings(forming.legal[l]!).join("\n");
     const r = voxLegalStrings(registered.legal[l]!).join("\n");
-    // in_formation: the « seront indiqués ici » sentence, no number or address (even when set).
-    assert.ok(f.includes(INCORPORATING[l]), `${l}: in_formation → the incorporation sentence`);
+    // in_formation: the approved publisher sentence, no director, no number or address (even when set).
+    assert.ok(f.split("\n").includes(PUBLISHER[l]), `${l}: in_formation → the approved publisher sentence`);
+    assert.doesNotMatch(f, INCORPORATING, `${l}: in_formation → no incorporation sentence, no director line`);
     const formingButSet = voxLegalStrings(voxLegalContent({ ...MOCK, publisherStatus: "in_formation" }).legal[l]!).join("\n");
     assert.ok(!formingButSet.includes("RCS Exemple") && !formingButSet.includes("1 rue de l'Exemple"), `${l}: in_formation never shows a number or an address`);
     // registered: the number + address replace it.
-    assert.ok(!r.includes(INCORPORATING[l]), `${l}: registered → no incorporation sentence`);
+    assert.ok(!r.includes(PUBLISHER[l]), `${l}: registered → the registered-company sentence instead`);
+    assert.doesNotMatch(r, INCORPORATING, `${l}: registered → no incorporation sentence, no director line`);
     for (const v of ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris"]) assert.ok(r.includes(v), `${l}: registered shows "${v}"`);
     // registered with a number / address / form unset → the legal notice falls back; the others keep their text.
     for (const f2 of ["registrationNumber", "address", "legalForm"] as const) {
@@ -234,13 +239,13 @@ console.log("  ✓ the real config: every page FR + EN renders its full text, da
     assert.ok(voxLegalStrings(registered.privacy[l]!).join("\n").includes(l === "fr" ? "Société Exemple SAS, éditeur de Vox Tamara, est responsable" : "Société Exemple SAS, publisher of Vox Tamara, is responsible"));
   }
 }
-console.log("  ✓ in_formation: the « seront indiqués ici » sentence, no number/address required; registered: both required and shown");
+console.log("  ✓ in_formation: the approved publisher sentence, no number/address required; registered: both required and shown");
 
 // A complete (mock) config → each page shows its text, the mock values, no bracket, no placeholder.
 const MOCK_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
   legal: {
-    fr: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris", "Jeanne Exemple"],
-    en: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris", "Jeanne Exemple"],
+    fr: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris"],
+    en: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris"],
   },
   privacy: { fr: ["Société Exemple SAS", "10 décembre 2026"], en: ["Société Exemple SAS", "10 December 2026"] },
   terms: { fr: ["10 décembre 2026", "soumises au droit exemplien"], en: ["10 December 2026", "governed by Examplish law"] },
@@ -331,8 +336,7 @@ console.log("  ✓ « Nous écrire »: the WhatsApp (else the e-mail where allow
 const frText = (p: Page) => voxLegalStrings(VOX_LEGAL[p].fr!).join("\n");
 const PINNED: Record<Page, string[]> = {
   legal: [
-    "Le site vox.aitamara.com (« Vox Tamara ») est édité par aitamara, société en cours de constitution. Son numéro d'immatriculation et l'adresse de son siège seront indiqués ici dès qu'elle sera immatriculée.",
-    "Jonathan Ohayon.",
+    PUBLISHER.fr,
     "Vous pouvez nous écrire par WhatsApp depuis le lien « Nous écrire » présent sur le site.",
     "Le site et sa base de données sont hébergés par Railway Corporation, sur des serveurs situés dans l'Union européenne (Pays-Bas).",
     "Votre agent, son code et ses contenus restent les vôtres.",

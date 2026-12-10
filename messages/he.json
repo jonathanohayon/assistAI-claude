@@ -497,10 +497,17 @@
       "dashboard": "דאשבורד",
       "medical": "מרפאות",
       "beauty": "מכוני יופי",
-      "barbers": "ספרים"
+      "barbers": "ספרים",
+      "legal": "מידע משפטי"
     },
     "copyright": "© {year} Tamara · פקידת קבלה AI",
-    "copyrightPlain": "© {year} Tamara"
+    "copyrightPlain": "© {year} Tamara",
+    "publisher": "השירות Tamara מופעל על ידי Ohayon Stephane Jonathan (Aromesso)."
+  },
+  "LegalNotice": {
+    "publisherHeading": "מפעיל השירות",
+    "contactHeading": "יצירת קשר",
+    "hostingHeading": "אחסון"
   },
   "LocaleSwitcher": {
     "label": "שפה"
