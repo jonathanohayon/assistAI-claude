@@ -932,13 +932,19 @@ async function onWriteNotKnown(args: { userId: string; fields: ToolOutcomeFields
   if (!next) return;
   // Another family of the account already failing: this one joins the account's incident, no alert.
   // Otherwise not sent: neither the hour row nor the state change, the next write retries.
+  let toWrite: WriteState = next;
   if (decided.transition) {
     const joins = await accountAlreadyFailing(d, "write", userId, family, now);
     if (!(await collapsed(d, "tool_outcome_write", userId, family, decided.alert!, now, joins))) return;
     if (!joins) await dropHeldSiblings(writeOps(d), userId, family);
+    // A family that had left a STILL-OPEN incident fails again: it rejoins CARRYING its count and its
+    // start, so the incident's « OK again » totals every unconfirmed write since the incident started.
+    else if (state !== null && state.recoveredAt !== undefined) {
+      toWrite = { failingSince: state.failingSince, lastAlertAt: state.lastAlertAt, count: state.count + next.count, lastNotKnownAt: now };
+    }
   }
   // Counted, or sent per account / as the collapse / folded / muted: the incident is tracked.
-  await safely("write state write", () => d.writeState.write(userId, family, next));
+  await safely("write state write", () => d.writeState.write(userId, family, toWrite));
 }
 
 // ── The daily combined message: what this module hands it ─────────────────

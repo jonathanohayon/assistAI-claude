@@ -533,6 +533,26 @@ async function main() {
       assert.match(sent[1].body, /- acc-s: calendar: [^\n]*; contacts: [^\n]*$/, "day 2: only the families still failing");
       assert.doesNotMatch(sent[1].body, /orders/);
       assert.equal(sent.filter((s) => /OK again/.test(s.subject)).length, 0, "(b) never fully cleared → no « OK again »");
+      // A family that left a still-open incident and fails again CARRIES its count and the incident's start.
+      reset();
+      now = T0;
+      await ev("acc-r", wr("calendar"));
+      await ev("acc-r", wr("calendar")); // A: 2 unconfirmed writes
+      now = T0 + 10 * MIN;
+      await ev("acc-r", wr("orders")); // B joins
+      now = T0 + HOUR;
+      await ev("acc-r", wr("calendar", "done")); // A leaves (B still fails)
+      to.resetToolOutcomeOkMemo();
+      now = T0 + 2 * HOUR;
+      for (let i = 0; i < 3; i++) await ev("acc-r", wr("calendar")); // A fails again: 3 more
+      assert.deepEqual([writes.get("acc-r:calendar")!.count, writes.get("acc-r:calendar")!.failingSince, writes.get("acc-r:calendar")!.recoveredAt], [5, T0, undefined], "the rejoined family carries its count and start");
+      sent.length = 0;
+      now = T0 + 3 * HOUR;
+      to.resetToolOutcomeOkMemo();
+      await ev("acc-r", wr("calendar", "done"));
+      await ev("acc-r", wr("orders", "done"));
+      assert.equal(sent.length, 1);
+      assert.match(sent[0].body, /calendar, orders; 6 unconfirmed writes in total since 2026-12-09T12:00:00\.000Z/, "the incident's « OK again »: A's 5 (2 + 3) + B's 1, since the original start");
       console.log("ok: 14. ONE « OK again » per account incident (families, since, count), only when it fully clears; a family recovering alone → no message; the reminder line shrinks");
     }
 
