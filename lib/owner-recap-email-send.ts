@@ -16,7 +16,8 @@ import { logEvent } from "@/lib/logger";
 import type { OwnerMessage } from "@/lib/owner-message";
 import type { Site } from "@/lib/sites";
 import { ownerRecapEmailTarget, redactEmailError } from "@/lib/owner-recap-email";
-import { ownerEmailRecapGate } from "@/lib/owner-recap-gates";
+import { ownerRecapChannels } from "@/lib/owner-recap-gates";
+import type { UnconfirmedLine } from "@/lib/owner-recap/unconfirmed-lines";
 import { summarySignature } from "@/lib/summarize";
 
 /** Same window as the owner WhatsApp recap's dedup. */
@@ -70,6 +71,13 @@ export interface OwnerRecapEmailInput {
   transcriptEntries: number;
   /** SITE4: the tenant's site (users.site): the recap's sender and brand. */
   site: Site;
+  /**
+   * The unconfirmed-write lines (lib/owner-recap/unconfirmed-lines.ts), shown
+   * at the top. Non-empty → the call-specific skips (transcript ≤ 1 entry,
+   * the 5-minute dedup) do not apply: the line must reach the owner. The
+   * channel gate still does. Absent / empty = as before.
+   */
+  unconfirmedLines?: UnconfirmedLine[];
 }
 
 export type OwnerRecapEmailOutcome =
@@ -91,10 +99,14 @@ export async function sendOwnerRecapEmailBestEffort(input: OwnerRecapEmailInput)
   // Default OFF: no address or switch off → nothing at all, not even a query.
   if (!to) return "off";
   try {
-    const gate = ownerEmailRecapGate(input.cfg, input.recapFeatureOn, () => ownerRecapEmailDeps.senderConfigured(input.site));
+    const gate = ownerRecapChannels(input.cfg, { whatsapp_recap: input.recapFeatureOn }, () =>
+      ownerRecapEmailDeps.senderConfigured(input.site),
+    ).email;
     if (gate === "off") return "off";
     if (gate === "feature_off") return "feature_off";
-    if (input.transcriptEntries <= 1) return "transcript_too_short";
+    const lines = input.unconfirmedLines ?? [];
+    const carriesLines = lines.length > 0;
+    if (!carriesLines && input.transcriptEntries <= 1) return "transcript_too_short";
     // A tenant never triggers an email from the supplier's default sender:
     // no configured sender for the site → nothing sent, one event (no
     // address, no config name or value in it).
@@ -110,7 +122,7 @@ export async function sendOwnerRecapEmailBestEffort(input: OwnerRecapEmailInput)
       return "sender_not_configured";
     }
     const since = new Date(ownerRecapEmailDeps.now() - OWNER_RECAP_EMAIL_DEDUP_MS);
-    if (await ownerRecapEmailDeps.recentSent(input.userId, since)) {
+    if (!carriesLines && (await ownerRecapEmailDeps.recentSent(input.userId, since))) {
       await ownerRecapEmailDeps.log({
         source: "email",
         event: "email_skipped_owner_dedup",
@@ -127,6 +139,7 @@ export async function sendOwnerRecapEmailBestEffort(input: OwnerRecapEmailInput)
       locale: input.cfg.primaryLanguage ?? "fr",
       site: input.site,
       ...(input.ownerMessage ? { ownerMessage: input.ownerMessage } : {}),
+      ...(carriesLines ? { unconfirmedLines: lines } : {}),
     });
     if (r.ok) {
       await ownerRecapEmailDeps.log({

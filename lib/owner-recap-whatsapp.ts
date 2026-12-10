@@ -18,6 +18,7 @@
 import { ltrIsolate } from "./phone-utils";
 import type { RecapLocale, RecapStrings } from "./owner-recap-email";
 import { clipRecap, ownerMessageLine, ownerMessageLineWithin, type OwnerMessage } from "./owner-message";
+import { renderUnconfirmedBlock, type UnconfirmedLine } from "./owner-recap/unconfirmed-lines";
 import { sendWhatsApp, type WhatsAppOptions, type WhatsAppResult } from "./whatsapp";
 
 const RECAP_LOCALES: readonly RecapLocale[] = ["fr", "he", "en"];
@@ -61,17 +62,35 @@ export function ownerRecapWhatsAppText(
     fromNumber: string | null | undefined;
     ownerMessage?: OwnerMessage | null;
     locale?: RecapLocale;
+    /**
+     * The unconfirmed-write lines (lib/owner-recap/unconfirmed-lines.ts): one
+     * block right after the heading, part of the head, so no cut ever
+     * removes it. Absent / empty = as before, byte for byte.
+     */
+    unconfirmedLines?: UnconfirmedLine[] | null;
   },
   t: RecapStrings,
   max: number = OWNER_WHATSAPP_MAX,
 ): string {
   // ltrIsolate: the recap may be Hebrew (RTL); keep the "+" in front.
   const caller = input.fromNumber ? ltrIsolate(input.fromNumber) : t("unknownNumber");
-  const head = `${t("heading")}\n\n`;
+  const locale = input.locale ?? "fr";
+  const block = renderUnconfirmedBlock(input.unconfirmedLines, locale);
+  const head = block ? `${t("heading")}\n\n${block}\n\n` : `${t("heading")}\n\n`;
   const tail = `\n\n— ${caller}`;
   const msg = input.ownerMessage ?? null;
-  if (!msg) return `${head}${input.forOwner}${tail}`;
-  const locale = input.locale ?? "fr";
+  if (!msg && !block) return `${head}${input.forOwner}${tail}`;
+  if (!msg) {
+    // The lines, then the model's recap (if any), then the caller; the recap
+    // gives way first, with a visible "…", and the lines and caller stay.
+    const minimal = `${t("heading")}\n\n${block}${tail}`;
+    const recap = input.forOwner.trim();
+    if (!recap) return minimal;
+    const full = `${head}${recap}${tail}`;
+    if (full.length <= max) return full;
+    const room = max - head.length - tail.length;
+    return room >= MIN_RECAP_ROOM ? `${head}${clipRecap(recap, room)}${tail}` : minimal;
+  }
   const lead = `${head}${ownerMessageLine(msg, locale)}${tail}`;
   const recap = input.forOwner.trim();
   const full = recap ? `${lead}\n\n${recap}` : lead;
@@ -106,6 +125,8 @@ export function ownerRecapWhatsAppMessage(
     primaryLanguage: string | null | undefined;
     /** The caller's dictated message (lib/owner-message.ts); absent = as before. */
     ownerMessage?: OwnerMessage | null;
+    /** The unconfirmed-write lines, at the top; absent = as before. */
+    unconfirmedLines?: UnconfirmedLine[] | null;
   },
   t: RecapStrings,
   env: Record<string, string | undefined>,

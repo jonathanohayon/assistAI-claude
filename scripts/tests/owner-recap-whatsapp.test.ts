@@ -198,8 +198,12 @@ async function main() {
   {
     const route = read("app/api/calls/end/route.ts");
     assert.doesNotMatch(route, /Nouvel appel reçu|numéro inconnu/, "route: no hard-coded French wrapper");
-    assert.match(route, /sendOwnerRecapWhatsApp\(/, "route: owner recap via the module");
-    assert.match(route, /namespace: "Email\.ownerRecap"/, "route: same strings as the email");
+    // The route's owner recap runs lib/owner-recap/run.ts, wired in lib/owner-recap/deps.ts.
+    assert.match(route, /runOwnerRecap\(/, "route: owner recap via the runner");
+    const wiring = read("lib/owner-recap/deps.ts");
+    assert.match(wiring, /sendOwnerRecapWhatsApp\(/, "wiring: owner recap via the module");
+    assert.match(wiring, /namespace: "Email\.ownerRecap"/, "wiring: same strings as the email");
+    assert.doesNotMatch(read("lib/owner-recap/run.ts"), /Nouvel appel reçu|numéro inconnu/, "runner: no hard-coded French wrapper");
   }
 
   console.log("ALL OWNER RECAP WHATSAPP TESTS PASSED");

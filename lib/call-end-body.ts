@@ -3,6 +3,7 @@
 
 import { parseCallId } from "./call-id";
 import { productForCall } from "./call-product";
+import { parseUnconfirmedWrites, type UnconfirmedWrite } from "./owner-recap/unconfirmed-lines";
 import { parseTurnMetrics, type StoredTurnMetrics, type TurnMetricsMismatch } from "./calls/turn-metrics";
 
 export type TranscriptEntry = { role: "user" | "assistant"; text: string };
@@ -49,6 +50,12 @@ export interface CallEndInput {
    * `true` marks it; absent, false or any other value = a real call (false).
    */
   isTest: boolean;
+  /**
+   * Optional: writes whose outcome the worker could not establish, for the
+   * owner recap's line (contract: lib/owner-recap/unconfirmed-lines.ts).
+   * Strict; absent / invalid = [] (today's behaviour).
+   */
+  unconfirmedWrites: UnconfirmedWrite[];
 }
 
 export function parseCallEndBody(raw: unknown): CallEndInput {
@@ -72,6 +79,7 @@ export function parseCallEndBody(raw: unknown): CallEndInput {
     connectorRoute: b.connectorRoute,
     ...turnMetricsOf(b),
     isTest: b.isTest === true,
+    unconfirmedWrites: parseUnconfirmedWrites(b.unconfirmedWrites),
   };
 }
 

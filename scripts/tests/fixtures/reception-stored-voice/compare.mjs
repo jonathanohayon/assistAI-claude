@@ -11,6 +11,8 @@
 // Exit 1 with one line per problem.
 import { readFileSync } from "node:fs";
 
+import { dropAddedSincePin } from "../payload-added-since-pin.mjs";
+
 const [mode, aFile, bFile, expFile] = process.argv.slice(2);
 const load = (f) => JSON.parse(readFileSync(f, "utf8"));
 const B64URL = /^[A-Za-z0-9_-]+$/;
@@ -58,7 +60,9 @@ function diff(a, b) {
       out[k] = ["<case missing>"];
       continue;
     }
-    const l = leaves(body(a[k].text), body(b[k].text));
+    // Keys added after the pin (canDeliverOwnerRecap), checked then set aside.
+    const x = body(a[k].text);
+    const l = leaves(x, dropAddedSincePin(x, body(b[k].text)));
     if (a[k].status !== b[k].status) l.unshift("<status>");
     out[k] = l;
   }
