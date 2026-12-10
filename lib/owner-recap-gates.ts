@@ -48,3 +48,43 @@ export function ownerEmailRecapGate(
   if (!senderConfigured()) return "sender_not_configured";
   return "on";
 }
+
+/** The owner recap's channels for this account: what the call-end route sends on. */
+export interface OwnerRecapChannels {
+  /** The WhatsApp recap is attempted (ownerWhatsAppRecapOn). */
+  whatsapp: boolean;
+  /** The e-mail recap's gate (ownerEmailRecapGate); "on" = attempted. */
+  email: OwnerEmailRecapGate;
+}
+
+/**
+ * THE channel decision of the owner recap, in the senders' order (WhatsApp,
+ * then e-mail). The call-end route picks WhatsApp from it, the e-mail sender
+ * (lib/owner-recap-email-send.ts) its gate, and canDeliverOwnerRecap is read
+ * from it: the three cannot drift.
+ */
+export function ownerRecapChannels(
+  cfg: OwnerRecapConfig,
+  planFeatures: { whatsapp_recap?: boolean } | null | undefined,
+  senderConfigured: () => boolean,
+): OwnerRecapChannels {
+  return {
+    whatsapp: ownerWhatsAppRecapOn(cfg, planFeatures),
+    email: ownerEmailRecapGate(cfg, recapFeatureOn(planFeatures), senderConfigured),
+  };
+}
+
+/**
+ * The recap sender will actually deliver to this owner: at least one channel
+ * is attempted. A recap that carries an unconfirmed-write line bypasses the
+ * call-specific skips (lib/owner-recap/run.ts), so this is exactly when such
+ * a line reaches the owner. Served to the worker as `canDeliverOwnerRecap`.
+ */
+export function canDeliverOwnerRecap(
+  cfg: OwnerRecapConfig,
+  planFeatures: { whatsapp_recap?: boolean } | null | undefined,
+  senderConfigured: () => boolean,
+): boolean {
+  const c = ownerRecapChannels(cfg, planFeatures, senderConfigured);
+  return c.whatsapp || c.email === "on";
+}

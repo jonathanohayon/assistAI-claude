@@ -12,6 +12,7 @@
 // Nothing here names a supplier: the email reaches the tenant.
 
 import { ownerMessageLine, type OwnerMessage } from "./owner-message";
+import { renderUnconfirmedBlock, type UnconfirmedLine } from "./owner-recap/unconfirmed-lines";
 import { ltrIsolate } from "./phone-utils";
 import { signClientMessage } from "./summarize";
 
@@ -135,6 +136,13 @@ export interface RecapInput {
    * FIRST, then the caller, then the owner recap. Absent / null = as before.
    */
   ownerMessage?: OwnerMessage | null;
+  /**
+   * The unconfirmed-write lines (lib/owner-recap/unconfirmed-lines.ts): one
+   * block right under the heading, before everything else. Absent / empty =
+   * as before, byte for byte. With them, an empty owner recap is left out
+   * (the minimal recap: heading, lines, caller).
+   */
+  unconfirmedLines?: UnconfirmedLine[] | null;
 }
 
 export interface RenderedEmail {
@@ -163,9 +171,11 @@ export function ownerRecapText(input: RecapInput, t: RecapStrings): string {
     : t("caller", { number: t("unknownNumber") });
   const msg = input.ownerMessage ?? null;
   const recap = input.forOwner.trim();
+  const block = renderUnconfirmedBlock(input.unconfirmedLines, input.locale);
+  const top = block ? [t("heading"), block] : [t("heading")];
   const body = msg
-    ? [t("heading"), ownerMessageLine(msg, input.locale), caller, ...(recap ? [recap] : [])].join("\n\n")
-    : `${t("heading")}\n\n${recap}\n\n${caller}`;
+    ? [...top, ownerMessageLine(msg, input.locale), caller, ...(recap ? [recap] : [])].join("\n\n")
+    : [...top, ...(recap || !block ? [recap] : []), caller].join("\n\n");
   return signClientMessage(body, input.businessName.trim());
 }
 
@@ -182,11 +192,17 @@ export function renderOwnerRecapEmail(input: RecapInput, t: RecapStrings): Rende
   const callerP = `
     <p style="font-size:14px;line-height:1.6;margin:0 0 20px;color:#475569;">${callerLine}</p>`;
   const msg = input.ownerMessage ?? null;
+  // The unconfirmed-write lines, when any, come before everything else.
+  const block = renderUnconfirmedBlock(input.unconfirmedLines, input.locale);
+  const blockP = block
+    ? `
+    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;font-weight:600;white-space:pre-line;">${escapeHtml(block)}</p>`
+    : "";
   // A dictated message comes first: the quote, the caller, then the recap.
   const blocks = msg
-    ? `
+    ? `${blockP}
     <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#1f2937;white-space:pre-line;">${escapeHtml(ownerMessageLine(msg, input.locale))}</p>${callerP}${input.forOwner.trim() ? recapP : ""}`
-    : `${recapP}${callerP}`;
+    : `${blockP}${block && !input.forOwner.trim() ? "" : recapP}${callerP}`;
   const html = `<div dir="${dir}" lang="${input.locale}" style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:0 auto;padding:0;background:#fff;text-align:${dir === "rtl" ? "right" : "left"};">
   <div style="background:linear-gradient(135deg,#be185d 0%,#db2777 100%);padding:28px 32px;border-radius:16px 16px 0 0;">
     <p style="margin:0 0 6px;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#fff;font-weight:600;">${escapeHtml(t("eyebrow"))}</p>

@@ -43,7 +43,7 @@ import { featuresForPlan } from "@/lib/plan-features";
 import { getPlanFeatureMatrix } from "@/lib/plan-features-storage";
 import { PLANS, type PlanKey } from "@/lib/plans";
 import { fireSafely } from "@/lib/agent/fire-safely";
-import { hasOwnerChannelSafely } from "@/lib/owner-channel";
+import { canDeliverOwnerRecapSafely, hasOwnerChannelSafely } from "@/lib/owner-channel";
 import { callerIsAccountStaffSafely } from "@/lib/caller-staff";
 import { accountSite } from "@/lib/site-url";
 import { calendarPlacesField } from "@/lib/booking-hours-config";
@@ -647,6 +647,11 @@ export async function buildInboundConfig(params: URLSearchParams, fx: InboundEff
     // then lets the agent offer to take a message; false = it says the plain
     // truth (noted in the call log). Fail-open: any error → false.
     hasOwnerChannel: hasOwnerChannelSafely(tenant.config, planFeatures, accountSite(tenant.user.site)),
+    // The owner recap WILL be delivered (lib/owner-recap-gates.ts
+    // canDeliverOwnerRecap, the function the recap senders pick their channel
+    // from): the worker says it passes a request on (NEXT-WITH) ONLY when
+    // true; absent / false → NEXT-WITHOUT. Fail-closed: any error → false.
+    canDeliverOwnerRecap: canDeliverOwnerRecapSafely(tenant.config, planFeatures, accountSite(tenant.user.site)),
     // A2b: the caller is the account's owner (owner WhatsApp number) or a
     // platform admin (ADMIN_PHONE_NUMBERS): the worker then plays the OWNER
     // variant of the provider-refusal message. Always a boolean; no caller

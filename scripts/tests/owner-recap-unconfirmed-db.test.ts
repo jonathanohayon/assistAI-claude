@@ -1,8 +1,9 @@
 // POST /api/calls/end with the optional `unconfirmedWrites` key — the REAL
-// route handler against a THROWAWAY Postgres. PROBE: what the route does
-// TODAY with a payload that reports an unconfirmed write: the key is ignored,
-// and every owner recap skip path (failed summary, empty / short transcript,
-// the 5-minute dedup) drops the recap.
+// route handler against a THROWAWAY Postgres: an absent key changes nothing;
+// a reported unconfirmed write puts its line at the top of the owner recap
+// ("done" when the call's own success event proves it), and the line reaches
+// the owner through every skip path — a THROWING summariser, an empty or
+// one-entry transcript, the 5-minute dedup — once per call.
 //
 // Nothing leaves the process: global fetch is replaced BEFORE any module loads
 // and answers only the URLs the route may call (Twilio Messages, OpenAI chat
@@ -104,40 +105,82 @@ async function main() {
   };
   const owner = () => sent.filter((s) => s.to === `whatsapp:${OWNER}`);
 
-  // ── Today: a normal call reporting an unconfirmed write → the recap carries no line ──
+  const BOOK_LINE = "À vérifier : une demande de rendez-vous pour le lundi 14 décembre à 14:30 n'a pas pu être confirmée pendant cet appel. Vérifiez votre agenda et rappelez la personne.";
+  const HEAD = "📞 Nouvel appel reçu";
+  const tail = `— \u2066${CALLER}\u2069`;
+  const ownerText = (i: number) => owner()[i].body ?? "";
+
+  // ── Absent key: today's behaviour (no line) ──
   await reset();
-  let r = await post({ unconfirmedWrites: WRITES });
+  let r = await post();
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(owner().length, 1);
-  assert.ok(!owner()[0].raw.includes("vérifier"), "probe: no unconfirmed line today");
+  assert.ok(!ownerText(0).includes("vérifier"), "no key → no line");
 
-  // ── Today: a THROWING summariser → no owner recap at all ──
+  // ── A normal call reporting an unconfirmed write → the line at the top ──
+  await reset();
+  r = await post({ unconfirmedWrites: WRITES });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(owner().length, 1);
+  assert.equal(ownerText(0), `${HEAD}\n\n${BOOK_LINE}\n\n${RECAP_OWNER}\n\n${tail}`);
+
+  // ── A fact beats a maybe: the call's own book_success → the "done" line ──
+  await reset();
+  await exec(sql`INSERT INTO events (source, event, message, level, user_id, metadata)
+    VALUES ('calendar', 'book_success', 'mock', 'info', ${USER}, ${JSON.stringify({ callId: hashCallId("room-done"), eventId: "gcal-1", date: "2026-12-14", time: "14:30" })}::jsonb)`);
+  await post({ room: "room-done", unconfirmedWrites: WRITES });
+  assert.ok(ownerText(0).startsWith(`${HEAD}\n\nÀ vérifier : un rendez-vous a été enregistré le lundi 14 décembre à 14:30 pendant cet appel`));
+
+  // ── A THROWING summariser → the minimal recap still goes (the route still answers 500) ──
   await reset();
   mockState.openaiFails = true;
   r = await post({ unconfirmedWrites: WRITES });
-  assert.equal(r.status, 500);
-  assert.equal(owner().length, 0, "probe: a failed summary drops the recap today");
+  assert.equal(r.status, 500, "the summary failure is still reported");
+  assert.equal(owner().length, 1, "a failed summary no longer drops the line");
+  assert.equal(ownerText(0), `${HEAD}\n\n${BOOK_LINE}\n\n${tail}`, "minimal: heading, line, caller");
+  // Without the key: no recap, as before.
+  await reset();
+  mockState.openaiFails = true;
+  await post();
+  assert.equal(owner().length, 0);
 
-  // ── Today: an empty transcript → no owner recap ──
+  // ── An empty transcript → the minimal recap ──
   await reset();
   r = await post({ unconfirmedWrites: WRITES, transcript: [] });
-  assert.equal(r.json.skipped, "empty transcript");
-  assert.equal(owner().length, 0, "probe: an empty transcript drops the recap today");
+  assert.equal(r.json.skipped, "empty transcript", "the response is unchanged");
+  assert.equal(owner().length, 1);
+  assert.equal(ownerText(0), `${HEAD}\n\n${BOOK_LINE}\n\n${tail}`);
+  await reset();
+  await post({ transcript: [] });
+  assert.equal(owner().length, 0, "no key: nothing, as before");
 
-  // ── Today: a one-entry transcript → no owner recap ──
+  // ── A one-entry transcript → the line goes ──
   await reset();
   r = await post({ unconfirmedWrites: WRITES, transcript: TRANSCRIPT.slice(0, 1) });
   assert.equal(r.status, 200);
-  assert.equal(owner().length, 0, "probe: a short transcript drops the recap today");
+  assert.equal(owner().length, 1);
+  assert.ok(ownerText(0).startsWith(`${HEAD}\n\n${BOOK_LINE}`));
 
-  // ── Today: a recap sent < 5 min ago → the next call's recap is deduped ──
+  // ── The 5-minute dedup → the line goes; and only ONCE per call ──
   await reset();
   await post();
   assert.equal(owner().length, 1);
-  await post({ unconfirmedWrites: WRITES });
-  assert.equal(owner().length, 1, "probe: the 5-minute dedup drops the second recap today");
+  await post({ room: "room-dedup", unconfirmedWrites: WRITES });
+  assert.equal(owner().length, 2, "the dedup window does not drop the line");
+  assert.ok(ownerText(1).startsWith(`${HEAD}\n\n${BOOK_LINE}`));
+  await post({ room: "room-dedup", unconfirmedWrites: WRITES });
+  assert.equal(owner().length, 2, "a retried call-end sends no second line (and the dedup holds)");
+  mockState.openaiFails = true;
+  await post({ room: "room-dedup", unconfirmedWrites: WRITES });
+  assert.equal(owner().length, 2, "nor a second minimal recap");
 
-  console.log("ALL OWNER-RECAP-UNCONFIRMED DB PROBES PASSED (today's behaviour)");
+  // ── The stored event carries no date, time, number or text ──
+  const evs = (await exec(sql`SELECT event, message, metadata::text AS m FROM events WHERE event LIKE 'owner_recap_lines_%'`)) as unknown as { event: string; message: string; m: string }[];
+  const list = Array.isArray(evs) ? evs : (evs as unknown as { rows: typeof evs }).rows;
+  assert.ok(list.some((e) => e.event === "owner_recap_lines_sent"));
+  for (const e of list) assert.doesNotMatch(`${e.message} ${e.m}`, /2026-12-14|14:30|555555|vérifier/, e.event);
+
+  console.log("ALL OWNER-RECAP-UNCONFIRMED DB TESTS PASSED");
   process.exit(0);
 }
 

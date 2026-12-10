@@ -191,6 +191,9 @@ export const EVENT_CLASSES: Record<string, EventClass> = {
   owner_digest_failed: "tenant", // web
   owner_digest_sent: "tenant", // web
   owner_recap_email_updated: "tenant", // web
+  owner_recap_lines_duplicate: "admin", // web; NEW admin: a retried call-end, the unconfirmed-write line not repeated (ops)
+  owner_recap_lines_failed: "admin", // web; NEW admin: a line-bearing owner recap reached no channel (ops)
+  owner_recap_lines_sent: "admin", // web; NEW admin: the once-per-call record of a line-bearing owner recap (ops)
   owner_unconfigured: "tenant", // web
   password_reset_completed: "tenant", // web
   password_reset_limiter_failed: "admin", // web; W2 admin: our rate limiter failing (infra)
