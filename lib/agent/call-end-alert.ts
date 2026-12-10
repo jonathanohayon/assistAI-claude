@@ -183,6 +183,13 @@ export type CallEndState = {
   unconfirmedWrites: number;
   /** The last not-delivered event (epoch ms): the 3-day close counts from it. */
   lastAt: number;
+  /**
+   * The recovery evidence (a delivered call-end) whose « delivered again » is
+   * held (quiet hours, a failed send); absent = none. Never listed as failing;
+   * the monitor tick releases the message (releaseHeldCallEndRecoveries),
+   * then the state is cleared.
+   */
+  recoveredAt?: number;
 };
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -193,9 +200,10 @@ export function parseCallEndState(raw: string | null): CallEndState | null {
   try {
     const v = JSON.parse(raw) as Record<string, unknown>;
     if (!v || typeof v !== "object") return null;
-    const { failingSince, lastAlertAt, count, unconfirmedWrites, lastAt } = v;
+    const { failingSince, lastAlertAt, count, unconfirmedWrites, lastAt, recoveredAt } = v;
+    if (!(recoveredAt === undefined || recoveredAt === null || isNum(recoveredAt))) return null;
     if (!isNum(failingSince) || !isNum(lastAlertAt) || !isNum(count) || !isNum(unconfirmedWrites) || !isNum(lastAt)) return null;
-    return { failingSince, lastAlertAt, count, unconfirmedWrites, lastAt };
+    return { failingSince, lastAlertAt, count, unconfirmedWrites, lastAt, ...(isNum(recoveredAt) ? { recoveredAt } : {}) };
   } catch {
     return null;
   }
@@ -228,11 +236,12 @@ export function decideCallEndState(
   input: CallEndInput,
   userId: string,
   now: number,
-): { alert?: AlertArgs; due?: CallEndDue; next?: CallEndState | null; transition?: true; escalation?: true } {
+): { alert?: AlertArgs; due?: CallEndDue; next?: CallEndState | null; transition?: true; escalation?: true; held?: CallEndState } {
   const quiet = state !== null && now - state.lastAt >= CALL_END_QUIET_CLOSE_MS;
   if (input.type === "not_delivered") {
     const n = input.fields.unconfirmedWrites;
-    if (state === null || quiet) {
+    // No incident, a quiet one, or one recovered whose message is still held → a NEW incident.
+    if (state === null || quiet || state.recoveredAt !== undefined) {
       return {
         alert: callEndTransitionArgs(userId, input.fields),
         next: { failingSince: now, lastAlertAt: now, count: 1, unconfirmedWrites: n, lastAt: now },
@@ -257,18 +266,22 @@ export function decideCallEndState(
   }
   if (state === null) return {};
   if (input.type === "delivered") {
-    if (now - state.lastAt < CALL_END_RECOVERY_SETTLE_MS) return {};
+    if (state.recoveredAt === undefined && now - state.lastAt < CALL_END_RECOVERY_SETTLE_MS) return {};
+    const recoveredAt = state.recoveredAt ?? now;
     return {
       alert: {
         key: `call_end_delivered_again:${userId}:${utcHour(now)}`,
         subject: "Call-end delivered again",
-        body: `Account ${userId}: a call record reached the web again at ${iso(now)}; ${state.count} lost since ${iso(state.failingSince)}, with ${state.unconfirmedWrites} unconfirmed writes in them.`,
+        body: `Account ${userId}: a call record reached the web again at ${iso(recoveredAt)}; ${state.count} lost since ${iso(state.failingSince)}, with ${state.unconfirmedWrites} unconfirmed writes in them.`,
         dedupMs: HOUR_MS,
         severity: "info",
       },
       next: null,
+      held: { ...state, recoveredAt },
     };
   }
+  // Recovered, its message held: no reminder, no close (releaseHeldCallEndRecoveries sends it).
+  if (state.recoveredAt !== undefined) return {};
   if (quiet) {
     return {
       due: {
@@ -474,7 +487,12 @@ export async function onCallEndDelivered(userId: string, d: CallEndAlertDeps = c
     const decided = decideCallEndState(state, { type: "delivered" }, userId, now);
     // Not sent (quiet hours, no channel, the ledger): the state stays, the next success retries
     // (after quiet hours, through the same collapse).
-    if (decided.alert && !(await collapsed(d, "call_end_recovered", userId, decided.alert, (lines, n) => callEndRecoveryCollapseArgs(lines, n, now), now))) return;
+    if (decided.alert && !(await collapsed(d, "call_end_recovered", userId, decided.alert, (lines, n) => callEndRecoveryCollapseArgs(lines, n, now), now))) {
+      // Held: the evidence recorded (no longer listed as failing); the monitor tick releases the message.
+      const held = decided.held;
+      if (held && state?.recoveredAt === undefined) await safely("held recovery write", () => d.state.write(userId, held));
+      return;
+    }
     if (decided.next === null) await safely("state clear", () => d.state.clear(userId));
     // An incident still settling: no memo, the next success reads again.
     if (state === null || decided.next === null) okCheckedAt.set(userId, now);
@@ -534,6 +552,33 @@ export async function collectCallEndDue(d: CallEndAlertDeps, now: number): Promi
   }
   if (skipped) console.warn(`[call-end-alert] daily pass: ${skipped} unreadable state row(s) skipped`);
   return items;
+}
+
+/**
+ * The monitor tick: every « delivered again » held (quiet hours, a failed
+ * send) goes out through the SAME recovery collapse, and only then is its
+ * state cleared (unless a new lost record replaced it meanwhile). Never
+ * throws; returns the recoveries released (sent, collapsed or muted).
+ */
+export async function releaseHeldCallEndRecoveries(d: CallEndAlertDeps, now: number): Promise<number> {
+  let released = 0;
+  try {
+    for (const r of await d.state.list()) {
+      const st = r.state;
+      if (!st || st.recoveredAt === undefined) continue;
+      const at = st.recoveredAt;
+      const alert = decideCallEndState(st, { type: "delivered" }, r.userId, now).alert!;
+      if (!(await collapsed(d, "call_end_recovered", r.userId, alert, (lines, n) => callEndRecoveryCollapseArgs(lines, n, now), now))) continue;
+      released++;
+      await safely("held recovery clear", async () => {
+        const cur = await d.state.read(r.userId);
+        if (cur && cur.recoveredAt === at) await d.state.clear(r.userId);
+      });
+    }
+  } catch (e) {
+    console.warn(`[call-end-alert] release failed (${errorClass(e)})`);
+  }
+  return released;
 }
 
 // The side effects in flight, so a test can wait for them (the routes never do).

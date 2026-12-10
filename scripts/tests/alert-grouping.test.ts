@@ -124,7 +124,7 @@ async function main() {
   const ids = (n: number, p = "acc") => Array.from({ length: n }, (_, i) => `${p}-${String(i + 1).padStart(2, "0")}`);
   // Announced incidents, stored as their state machines leave them.
   const readIncident = (u: string, f: Fam, at: number, failedAgainAt: number | null = at + HOUR): void =>
-    void reads.set(`${u}:${f}`, { pendingReads: [], failingSince: at, lastAlertAt: at, access: "read", kinds: ["timeout"], failedAgainAt });
+    void reads.set(`${u}:${f}`, { pendingReads: [], failingSince: at, lastAlertAt: at, access: "read", kinds: ["timeout"], failedAgainAt, recoveredAt: null });
   const writeIncident = (u: string, f: Fam, at: number, lastNotKnownAt = at + HOUR): void =>
     void writes.set(`${u}:${f}`, { failingSince: at, lastAlertAt: at, count: 2, lastNotKnownAt });
   const callEndIncident = (u: string, at: number, lastAt = at + HOUR): void =>
@@ -307,14 +307,39 @@ async function main() {
     await ev("acc-04", wr("contacts"));
     assert.deepEqual([sent.length, sent[3].subject], [4, "Unconfirmed writes on several accounts: 4"], "the 4th ACCOUNT → the collapse");
     assert.match(sent[3].body, /- acc-01 \(calendar, orders\)\n- acc-02 \(calendar, orders\)\n- acc-03 \(calendar, orders\)\n- acc-04 \(contacts\)/);
-    // Another hour: per family again.
-    now = T0 + HOUR;
+    // The per-ACCOUNT incident: another family failing in a LATER hour joins the account's incident.
     reset();
+    now = T0 + HOUR;
     for (let i = 0; i < 3; i++) await ev("acc-y", rd("calendar"));
+    await ev("acc-y", wr("calendar"));
     now = T0 + 2 * HOUR;
     for (let i = 0; i < 3; i++) await ev("acc-y", rd("orders"));
-    assert.equal(sent.length, 2, "a single account's per-family transitions in different hours → one each, as before");
-    console.log("ok: 8. counting per account: one account's families in one hour → one alert; the collapse at the 4th ACCOUNT; other hours per family");
+    await ev("acc-y", wr("orders"));
+    now = T0 + 3 * HOUR;
+    for (let i = 0; i < 3; i++) await ev("acc-y", rd("contacts"));
+    await ev("acc-y", wr("contacts"));
+    assert.deepEqual(sent.map((s) => s.subject), ["Agent calendar tool failing (read)", "Agent calendar tool failing (write)"], "one account's families failing in 3 different hours → ONE alert per access");
+    for (const f of ["orders", "contacts"] as Fam[]) {
+      assert.ok(reads.get(`acc-y:${f}`)!.failingSince !== null && writes.get(`acc-y:${f}`), `the joined family is announced (${f})`);
+    }
+    now = T0 + 2 * DAY;
+    for (const f of ["calendar", "orders", "contacts"] as Fam[]) await ev("acc-y", rd(f));
+    sent.length = 0;
+    await daily();
+    assert.match(sent[0].body, /- acc-y: calendar \(read\)[^\n]*; orders \(read\)[^\n]*; contacts \(read\)/, "… and shows in the account's reminder line");
+    assert.match(sent[0].body, /- acc-y: calendar: [^\n]*; orders: [^\n]*; contacts: /);
+    // Once the account recovered, a new family failing is a new transition.
+    sent.length = 0;
+    now = T0 + 3 * DAY;
+    for (const f of ["calendar", "orders", "contacts"] as Fam[]) {
+      await ev("acc-y", rd(f, "done"));
+      await ev("acc-y", wr(f, "done"));
+    }
+    assert.equal(reads.size + writes.size, 0, "every family recovered (each its own « OK again », folded per hour)");
+    now += 2 * HOUR;
+    await ev("acc-y", wr("orders"));
+    assert.equal(sent.at(-1)!.subject, "Agent orders tool failing (write)", "after the recovery, a new failure is a new transition");
+    console.log("ok: 8. counting per account: one account's families in one hour → one alert; the collapse at the 4th ACCOUNT; a family failing in a later hour joins the account's incident");
 
     // ── 9. Recoveries ─────────────────────────────────────────────────────
     reset();
@@ -406,6 +431,66 @@ async function main() {
       console.log("ok: 11. runMonitorTick's default wiring sends the combined message of both modules");
     }
 
+    // ── 13. A recovery held by quiet hours ──────────────────────────────
+    // (The previous commit's probe: the 07:00 combined message listed it as still failing.)
+    reset();
+    {
+      const D0 = Date.parse("2026-12-09T20:00:00Z"); // 22:00 in Jerusalem, the day before
+      const held = ids(10, "held");
+      for (const u of held) {
+        writeIncident(u, "orders", D0);
+        readIncident(u, "calendar", D0);
+        callEndIncident(u, D0);
+      }
+      writeIncident("acc-still", "orders", D0); // still failing: listed
+      now = Date.parse("2026-12-10T21:10:00Z"); // 23:10 in Jerusalem: the tools work again
+      for (const u of held) {
+        await ev(u, wr("orders", "done"));
+        await ev(u, rd("calendar", "done"));
+        await delivered(u);
+      }
+      assert.equal(sent.length, 0, "the « OK again » messages are held (quiet hours)");
+      assert.equal(writes.get("held-01:orders")!.recoveredAt, now, "… the recovery evidence recorded");
+      assert.equal(reads.get("held-01:calendar")!.recoveredAt, now);
+      assert.equal(callEnds.get("held-01")!.recoveredAt, now);
+      now = Date.parse("2026-12-10T22:00:00Z"); // 00:00: a quiet-hours tick releases nothing
+      assert.equal(await to.releaseHeldToolOutcomeRecoveries(toDeps, now), 0);
+      now = Date.parse("2026-12-11T05:00:00Z"); // 07:00 in Jerusalem
+      assert.equal(await daily(), 1, "the 07:00 combined message: the still-failing account only");
+      assert.doesNotMatch(sent[0].body, /held-/, "a recovered account is NEVER listed as failing");
+      assert.match(sent[0].body, /- acc-still: orders/);
+      sent.length = 0;
+      assert.equal((await to.releaseHeldToolOutcomeRecoveries(toDeps, now)) + (await ce.releaseHeldCallEndRecoveries(ceDeps, now)), 30, "the tick releases the 30 held recoveries");
+      assert.deepEqual(
+        sent.map((s) => s.subject),
+        [
+          "Agent calendar tool OK again", "Agent calendar tool OK again", "Agent calendar tool OK again", "4 accounts recovered: agent reads OK again",
+          "Agent orders writes OK again", "Agent orders writes OK again", "Agent orders writes OK again", "4 accounts recovered: agent writes OK again",
+          "Call-end delivered again", "Call-end delivered again", "Call-end delivered again", "4 accounts recovered: call-end delivered again",
+        ],
+        "… through the SAME recovery collapse: ≤ 4 messages per kind",
+      );
+      assert.match(sent[0].body, /OK again at 2026-12-10 21:10 UTC/, "the « OK again » names the recovery instant");
+      assert.equal(reads.size + callEnds.size, 0, "… then the states cleared");
+      assert.deepEqual([...writes.keys()], ["acc-still:orders"]);
+      // A failure after the held recovery → a NEW incident.
+      reset();
+      writeIncident("acc-new", "orders", D0);
+      callEndIncident("acc-new", D0);
+      now = Date.parse("2026-12-10T21:10:00Z");
+      await ev("acc-new", wr("orders", "done"));
+      await delivered("acc-new");
+      now = Date.parse("2026-12-11T00:00:00Z"); // 02:00 in Jerusalem
+      await ev("acc-new", wr("orders"));
+      await lost("acc-new", 2);
+      assert.deepEqual(sent.map((s) => s.subject), ["Agent orders tool failing (write)", "Call-end not delivered; 2 unconfirmed writes in it"], "a failure at 02:00 after the recovery → a new transition (critical)");
+      assert.deepEqual([writes.get("acc-new:orders")!.failingSince, writes.get("acc-new:orders")!.recoveredAt], [now, undefined], "a new incident, the evidence cleared");
+      assert.equal(callEnds.get("acc-new")!.recoveredAt, undefined);
+      now = Date.parse("2026-12-11T05:00:00Z");
+      assert.equal(await to.releaseHeldToolOutcomeRecoveries(toDeps, now), 0, "the replaced held recovery is never released");
+      console.log("ok: 13. a recovery held at 23:10 is never listed as failing at 07:00; released after 07:00 through the recovery collapse, then cleared; a failure at 02:00 starts a new incident");
+    }
+
     // ── 12. The arithmetic table's scenarios, through the real functions ──
     type Tally = Record<string, number>;
     const classify = (s: AlertArgs & { at: number }) => {
@@ -424,40 +509,45 @@ async function main() {
       return t;
     };
     // Every account calls every 10 min (offset by its index in minutes); each call
-    // touches the 3 families with one read and one write. Failing until `failUntil`,
-    // then working until `end`. The monitor tick runs every 5 min.
-    const simulate = async (accounts: string[], families: Fam[], start: number, failUntil: number, end: number) => {
+    // touches each family with one read and one write: failing while
+    // failing(account index, family index, t), else done. The monitor tick runs
+    // every 5 min: held recoveries released, then the daily combined message.
+    const FAMS: Fam[] = ["calendar", "orders", "contacts"];
+    const simulate = async (accounts: string[], families: Fam[], start: number, end: number, failing: (i: number, j: number, t: number) => boolean) => {
       for (let t = start; t < end; t += MIN) {
         now = t;
         const minute = Math.round((t - start) / MIN);
         for (const [i, u] of accounts.entries()) {
           if ((minute - i) % 10 !== 0) continue;
-          for (const f of families) {
-            const ok = t >= failUntil;
-            await ev(u, rd(f, ok ? "done" : "not_known"));
-            await ev(u, wr(f, ok ? "done" : "not_known"));
+          for (const [j, f] of families.entries()) {
+            const bad = failing(i, j, t);
+            await ev(u, rd(f, bad ? "not_known" : "done"));
+            await ev(u, wr(f, bad ? "not_known" : "done"));
           }
         }
-        if (minute % 5 === 0) await daily();
+        if (minute % 5 === 0) {
+          await to.releaseHeldToolOutcomeRecoveries(toDeps, now);
+          await daily();
+        }
       }
     };
     const A_START = Date.parse("2026-12-14T21:00:00Z"); // 23:00 in Jerusalem
     const A_OK = Date.parse("2026-12-15T07:00:00Z"); // 09:00 in Jerusalem
     // (A) 10 accounts × 3 families failing 23:00 → 09:00, then working for an hour.
     reset();
-    await simulate(ids(10), ["calendar", "orders", "contacts"], A_START, A_OK, A_OK + HOUR);
+    await simulate(ids(10), FAMS, A_START, A_OK + HOUR, (_i, _j, t) => t < A_OK);
     const a = tally();
     assert.deepEqual(a, { "night transition critical": 3, "night collapse critical": 1, "day transition warning": 3, "day collapse warning": 1, "day recovery info": 8 }, `scenario A: ${JSON.stringify(a)}`);
     assert.equal(sent.length, 16, "scenario A: 16 messages (100 before grouping)");
     // (B) one account, one family, the same night.
     reset();
-    await simulate(["acc-solo"], ["calendar"], A_START, A_OK, A_OK + HOUR);
+    await simulate(["acc-solo"], ["calendar"], A_START, A_OK + HOUR, (_i, _j, t) => t < A_OK);
     const b = tally();
     assert.deepEqual(b, { "night transition critical": 1, "day transition warning": 1, "day recovery info": 2 }, `scenario B: ${JSON.stringify(b)}`);
     // (C) 10 × 3 failing for three days (23:00 day 0 → 23:00 day 3), then working until 09:00 day 4.
     reset();
     const C_OK = A_START + 3 * DAY;
-    await simulate(ids(10), ["calendar", "orders", "contacts"], A_START, C_OK, Date.parse("2026-12-18T07:00:00Z"));
+    await simulate(ids(10), FAMS, A_START, Date.parse("2026-12-18T07:00:00Z"), (_i, _j, t) => t < C_OK);
     const c = tally();
     const dailies = sent.filter((s) => /^Daily reminder/.test(s.subject));
     assert.deepEqual(
@@ -465,13 +555,23 @@ async function main() {
       [
         ["2026-12-16T05:00:00.000Z", "Daily reminder: 60 open incidents on 10 accounts"],
         ["2026-12-17T05:00:00.000Z", "Daily reminder: 60 open incidents on 10 accounts"],
-        // acc-01 calls at 07:00 sharp, just before the tick: already recovered.
-        ["2026-12-18T05:00:00.000Z", "Daily reminder: 54 open incidents on 9 accounts"],
       ],
-      "scenario C: ONE combined message a day, at 07:00 in Jerusalem",
+      "scenario C: ONE combined message a day while failing; none listing the accounts recovered at 23:00",
     );
-    assert.deepEqual(c, { "night transition critical": 3, "night collapse critical": 1, "day transition warning": 3, "day collapse warning": 1, "day daily warning": 3, "day recovery info": 8 }, `scenario C: ${JSON.stringify(c)}`);
-    console.log(`ok: 12. scenarios through the real functions: A ${JSON.stringify(a)}; B ${JSON.stringify(b)}; C ${JSON.stringify(c)}`);
+    assert.deepEqual(c, { "night transition critical": 3, "night collapse critical": 1, "day transition warning": 3, "day collapse warning": 1, "day daily warning": 2, "day recovery info": 8 }, `scenario C: ${JSON.stringify(c)}`);
+    assert.equal(reads.size + writes.size, 0, "scenario C: every held recovery released and cleared");
+    // (D) the staggered worst case: 10 × 3, the 30 account × family failures
+    // start one after another, 3 per UTC hour (pair p = account p % 10, family
+    // ⌊p / 10⌋, from the hour ⌊p / 3⌋ after 23:00): no hour has more than 3 new
+    // accounts, each account's 3 families start in 3 DIFFERENT hours (3-4 hours
+    // apart); all fail until 09:00, then work for an hour.
+    reset();
+    const dStart = (i: number, j: number) => A_START + Math.floor((j * 10 + i) / 3) * HOUR + ((j * 10 + i) % 3) * 15 * MIN;
+    await simulate(ids(10), FAMS, A_START, A_OK + HOUR, (i, j, t) => t >= dStart(i, j) && t < A_OK);
+    const dd = tally();
+    assert.deepEqual(dd, { "night transition critical": 10, "day transition warning": 3, "day collapse warning": 1, "day recovery info": 8 }, `scenario D: ${JSON.stringify(dd)}`);
+    assert.equal(sent.filter((s) => s.severity === "critical").length, 10, "scenario D: ONE critical transition per ACCOUNT (30 per account × family before the per-account incident rule)");
+    console.log(`ok: 12. scenarios through the real functions: A ${JSON.stringify(a)}; B ${JSON.stringify(b)}; C ${JSON.stringify(c)}; D ${JSON.stringify(dd)}`);
   } finally {
     console.warn = warn;
   }

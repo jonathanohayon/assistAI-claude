@@ -40,7 +40,19 @@
 //     that account's message (no second message; its family is recorded and
 //     named in the hour's collapse message if one comes, and in the daily
 //     combined message while it is still open);
-//   - the same account and family twice in one hour → muted.
+//   - the same account and family twice in one hour → muted;
+//   - THE PER-ACCOUNT INCIDENT (tool-outcome transitions, any hour): an
+//     account already announced as failing for a kind (another family's
+//     state still failing) gets NO new transition message for another family
+//     of that kind ("joined"): the family joins the account's incident, its
+//     state announced (it shows in the account's daily reminder line and gets
+//     its own « OK again », per family: the states are per family, and every
+//     « OK again » is true; the recovery collapse folds them per hour).
+//   - HELD RECOVERIES: a recovery that cannot go out (quiet hours, a failed
+//     send) records its evidence on the state (recoveredAt): that state is
+//     never listed as failing again; the monitor tick releases its message
+//     through the same recovery collapse, then clears it. A new failure after
+//     it starts a new incident (the held message dropped).
 // A muted / folded / collapsed message still lets the caller apply its state
 // change (the incident is tracked: reminders and recoveries work). A message
 // that does not go out changes neither the hour row nor the state: the next
@@ -146,7 +158,8 @@ export type CollapseOutcome = "single" | "collapse" | "folded" | "muted";
  */
 export function decideCollapse(
   hour: CollapseHour | null,
-  ev: { account: string; detail?: string },
+  /** joined: the account already has an announced incident of this kind (another family): never a message. */
+  ev: { account: string; detail?: string; joined?: boolean },
   build: { single: () => AlertArgs; collapse: (lines: string[], accounts: number) => AlertArgs },
   now: number,
 ): { alert?: AlertArgs; next?: CollapseHour; outcome: CollapseOutcome } {
@@ -156,6 +169,10 @@ export function decideCollapse(
   const known = h.details[account] ?? [];
   const withDetail = (row: CollapseHour): CollapseHour =>
     detail === undefined || known.includes(detail) ? row : { ...row, details: { ...row.details, [account]: [...known, detail] } };
+  if (ev.joined) {
+    // Recorded for this hour's list when the account is in it; never sent, never counted.
+    return h.alerted.includes(account) && detail !== undefined && !known.includes(detail) ? { next: withDetail(h), outcome: "folded" } : { outcome: "muted" };
+  }
   if (h.alerted.includes(account)) {
     if (detail === undefined || known.includes(detail)) return { outcome: "muted" };
     return { next: withDetail(h), outcome: "folded" };
@@ -212,6 +229,8 @@ export async function runCollapsed(args: {
   kind: CollapseKind;
   account: string;
   detail?: string;
+  /** The account already has an announced incident of this kind: recorded, never sent (decideCollapse). */
+  joined?: boolean;
   single: AlertArgs;
   collapse: (lines: string[], accounts: number) => AlertArgs;
   hour: CollapseHourStore;
@@ -227,11 +246,11 @@ export async function runCollapsed(args: {
     try {
       hour = await args.hour.read(hourKey);
     } catch (e) {
-      // Fail-open: the per-account message, no collapse.
+      // Fail-open: the per-account message, no collapse (a joined family: nothing to send).
       warn(`${kind} hour read`, e);
-      return await args.send(args.single);
+      return args.joined ? true : await args.send(args.single);
     }
-    const decided = decideCollapse(hour, { account: args.account, detail: args.detail }, { single: () => args.single, collapse: args.collapse }, now);
+    const decided = decideCollapse(hour, { account: args.account, detail: args.detail, joined: args.joined }, { single: () => args.single, collapse: args.collapse }, now);
     if (decided.alert && !(await args.send(decided.alert))) return false;
     if (decided.next) {
       const nextHour = decided.next;

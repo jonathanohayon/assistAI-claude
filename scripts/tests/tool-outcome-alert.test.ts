@@ -401,7 +401,8 @@ async function main() {
     assert.equal(wstates.get(wkey("acc-1", "calendar"))!.count, 1, "… its incident still tracked");
     now += HOUR;
     await ev("acc-1", write("contacts"));
-    assert.equal(sent.length, 3, "another family in another hour → its own transition");
+    assert.equal(sent.length, 2, "another family in a later hour while the account is announced → joins its incident, no alert");
+    assert.equal(wstates.get(wkey("acc-1", "contacts"))!.count, 1, "… its state announced (reminder line, own « OK again »)");
     await ev("acc-1", fields({ family: "calendar", access: "write", outcome: "done" }));
     assert.ok(wstates.has(wkey("acc-1", "orders")), "a calendar write done never recovers the orders incident");
     assert.ok(!wstates.has(wkey("acc-1", "calendar")));

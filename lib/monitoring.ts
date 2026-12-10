@@ -4,9 +4,9 @@
 
 import { and, eq, gte, sql } from "drizzle-orm";
 
-import { callEndDeps, collectCallEndDue } from "@/lib/agent/call-end-alert";
+import { callEndDeps, collectCallEndDue, releaseHeldCallEndRecoveries } from "@/lib/agent/call-end-alert";
 import { sendDailyReminders } from "@/lib/agent/daily-reminders";
-import { collectToolOutcomeDue, toolOutcomeDeps } from "@/lib/agent/tool-outcome-alert";
+import { collectToolOutcomeDue, releaseHeldToolOutcomeRecoveries, toolOutcomeDeps } from "@/lib/agent/tool-outcome-alert";
 import { countEnabledLegacyBrains } from "@/lib/agent-brain";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -51,6 +51,12 @@ export type MonitorTickDeps = {
    * call-end, in ONE message. Returns the parts sent.
    */
   dailyReminders: (now: number, alert: typeof alertAdmins) => Promise<number>;
+  /**
+   * The « OK again » held by quiet hours (or a failed send) of the agent's
+   * tools and of call-end: released through their recovery collapse, then
+   * the states cleared. Returns the recoveries released.
+   */
+  releaseHeldRecoveries: (now: number, alert: typeof alertAdmins) => Promise<number>;
 };
 
 const defaultTickDeps: MonitorTickDeps = {
@@ -68,6 +74,9 @@ const defaultTickDeps: MonitorTickDeps = {
       },
       now,
     ),
+  releaseHeldRecoveries: async (now, alert) =>
+    (await releaseHeldToolOutcomeRecoveries({ ...toolOutcomeDeps, alert }, now)) +
+    (await releaseHeldCallEndRecoveries({ ...callEndDeps, alert }, now)),
 };
 
 /**
@@ -103,8 +112,10 @@ export async function runMonitorTick(now = Date.now(), deps: Partial<MonitorTick
   // Fail-open: a failure here never stops the tick.
   const recoveriesSent = await d.deliverRecoveries(now, d.alert).catch(() => 0);
   // Never throws (fail-open inside); the catch only guards an injected one.
+  // Held « OK again » first (a recovered account is never listed as failing either way).
+  const heldRecoveries = await d.releaseHeldRecoveries(now, d.alert).catch(() => 0);
   const dailyReminders = await d.dailyReminders(now, d.alert).catch(() => 0);
-  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, logFailures, recoveriesSent, dailyReminders };
+  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, logFailures, recoveriesSent, heldRecoveries, dailyReminders };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {
