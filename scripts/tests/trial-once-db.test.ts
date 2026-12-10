@@ -101,7 +101,7 @@ async function main() {
   const { sql } = await import("drizzle-orm");
   const { NextRequest } = await import("next/server");
   const { db } = await import("../../lib/db");
-  const { alertAdmins } = await import("../../lib/alerts");
+  const { alertAdmins, alertClock } = await import("../../lib/alerts");
   const { provisionTenant } = await import("../../lib/auth/provision-tenant");
   const { issueSetupToken, activateWithSetup } = await import("../../lib/auth/signup-setup");
   const { googleSignIn } = await import("../../lib/auth/google-sign-in");
@@ -168,6 +168,22 @@ async function main() {
     });
   };
   th.trialHistoryDeps.alert = realAlert;
+  // ONE clock for the whole suite: every alert claims the shared ledger at the
+  // suite's instant, including the ones raised by code the suite does not call
+  // with deps (e.g. the "New trial signup" alert). With the real clock there,
+  // its claim prunes this suite's DAYTIME entries once the real date is past
+  // DAYTIME + 7 days (the ledger's keep window): the suite went red on
+  // 2026-12-10 10:00 UTC for that reason alone.
+  alertClock.now = () => alertNow;
+  /** Every ledger entry was claimed at one of the suite's instants (never the real clock). */
+  const assertLedgerOnSuiteClock = async (label: string) => {
+    const [l] = await rows<{ value: string }>(sql`SELECT value FROM app_settings WHERE key = 'admin_alert_ledger'`);
+    const entries = Object.entries(l ? (JSON.parse(l.value) as Record<string, number>) : {});
+    assert.ok(entries.length > 0, `${label}: the ledger holds this suite's claims (the sensor sees entries)`);
+    for (const [key, at] of entries) {
+      assert.ok(at >= DAYTIME && at <= DAYTIME + 26 * 3600_000, `${label}: ledger entry ${key} claimed at ${new Date(at).toISOString()}, not on the suite's clock`);
+    }
+  };
   numberClaimDeps.alert = async () => true;
   const ofKey = (list: Sent[], k: string) => list.filter((s) => s.key === k);
   const K = th.TRIAL_ONCE_ALERT_KEYS;
@@ -429,6 +445,7 @@ async function main() {
   alertNow = DAYTIME;
   process.env.TRIAL_EMAIL_KEY = KEY;
   console.log("ok: missing key → a normal trial (fail open), nothing remembered, exactly one critical alert a day");
+  await assertLedgerOnSuiteClock("after the missing-key section");
 
   // ── 9. The admin override → a fresh trial + ONE number ──────────────────
   await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_status, email_verified, site) VALUES (${ADMIN}, 'admin@example.test', 'x', 'admin', 'active', true, 'reception')`); // provoked: the caller
@@ -500,6 +517,8 @@ async function main() {
   await cleanupWithEmail();
   assert.equal((await userBy("minutes@example.com", "vox")).subscription_status, "trial_paused", "used again → paused again");
   console.log("ok: the call gate on the loaded row: NULL = all-time count; after an override only the calls since it; not re-paused until the minutes are used again");
+  await assertLedgerOnSuiteClock("end of suite");
+  console.log("ok: every alert ledger claim of the suite is on the suite's clock (no real-clock alert)");
 
   // ── 11. Neither new column reaches a worker payload ──────────────────────
   // Both columns set on `again` (reused at creation, restarted by the override);
