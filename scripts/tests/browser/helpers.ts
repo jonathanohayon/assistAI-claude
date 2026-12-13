@@ -216,9 +216,8 @@ export const ACCOUNTS = {
   // migration); no flow signs in with it yet.
   admin: [23],
   // site "vox" in the seed (accounts are per site): suite 93 (e) signs in
-  // with it on the vox host (the agent wizard's « i » notes, the
-  // « Documentation » link); role admin in the seed, so the runner's
-  // CONNECTORS_WRITE=admin + CLIENT_AGENT=admin open the wizard for it only.
+  // with it on the vox host, as a CUSTOMER (the agent wizard's « i » notes,
+  // the « Documentation » link; the wizard is writable under prod's switches).
   vox: [24],
   "tile-open": [25, 26],
   switches: [27, 28],

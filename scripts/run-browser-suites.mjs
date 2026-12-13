@@ -353,12 +353,6 @@ try {
         // pages (http://vox.localhost:<port>/fr…). localhost itself is not
         // listed: it stays reception, as without SITE_HOSTS.
         SITE_HOSTS: VOX_LOCAL_SITE_HOSTS,
-        // Suite 93 (e): the vox agent wizard is writable only with the
-        // connector writes open; "admin" opens them for ADMIN sessions only
-        // (the seed's browser-23 and the vox browser-24), never for a
-        // reception flow account (their pages are unchanged).
-        CONNECTORS_WRITE: "admin",
-        CLIENT_AGENT: "admin",
       }),
     });
     console.log(`server: next start on ${base} (PID ${state.server.pid})`);

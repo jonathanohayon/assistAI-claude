@@ -37,11 +37,6 @@ update users set role = 'admin' where email = 'browser-23@example.com';
 -- browser-24: the VOX mock account (helpers.ts ACCOUNTS.vox): accounts are
 -- per site (users.site), so the vox sign-in only knows a site = 'vox' account.
 update users set site = 'vox' where email = 'browser-24@example.com';
--- ... and role admin: the runner opens the connector writes for ADMIN
--- sessions only (CONNECTORS_WRITE=admin, CLIENT_AGENT=admin), so the vox
--- wizard is writable for this account and for no reception flow account
--- (suite 93 (e): the « i » notes of the wizard's step 1).
-update users set role = 'admin' where email = 'browser-24@example.com';
 
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';

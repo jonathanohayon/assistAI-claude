@@ -36,10 +36,9 @@
 //     a press outside closes it, the open note stays inside 390 (and the page
 //     gains no horizontal scroll). Presence: a planted hover-only variant (a
 //     non-focusable « i ») and a planted dead clone (a real button whose focus
-//     and click open nothing) are each RED on the same sensor. Needs the vox
-//     wizard writable: the standalone runner sets CONNECTORS_WRITE=admin +
-//     CLIENT_AGENT=admin and the seed makes browser-24 an admin; a --base-url
-//     app must be started the same way, else (e) fails with a sentence.
+//     and click open nothing) are each RED on the same sensor. Runs as a CUSTOMER:
+//     the wizard is writable under prod's switches (CONNECTORS_WRITE=on +
+//     CLIENT_AGENT=all); an app started without them fails (e) with a sentence.
 // Captures (only with --captures): the landing at 390 fr + he, hero and
 // scrolled; the wizard at 390 fr with the address note open.
 import type { Page } from "playwright-core";
@@ -445,7 +444,7 @@ void runSuite(async () => {
     assert.equal(
       await page.locator(BTN).count(),
       1,
-      `vox wizard: no address « i » (data-wizard=${kind}). The wizard must be writable for the vox account: the standalone runner sets CONNECTORS_WRITE=admin + CLIENT_AGENT=admin and the seed makes browser-24 an admin; a --base-url app must be started with both`,
+      `vox wizard: no address « i » (data-wizard=${kind}). The wizard must be writable for the vox customer: the app must run with prod's switches (CONNECTORS_WRITE=on + CLIENT_AGENT=all)`,
     );
     const help = page.locator("[data-wizard-help] a");
     assert.equal(await help.getAttribute("href"), "/fr/aide/demarrer", "« Besoin d'aide » → /fr/aide/demarrer");
