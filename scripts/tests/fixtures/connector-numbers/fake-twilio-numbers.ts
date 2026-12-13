@@ -11,6 +11,7 @@ s.loaded.push("twilio-numbers");
 export async function searchAvailableNumbers(opts: { countryCode: string; limit?: number }) {
   s.calls.push(`search ${opts.countryCode} ${opts.limit}`);
   if (s.fail.search) throw new Error("fake twilio search error");
+  if (s.fail.searchTimeout) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
   return s.available.slice(0, opts.limit ?? 5).map((n) => ({ phoneNumber: n, friendlyName: n, locality: "Mock City", region: "", capabilities: { voice: true } }));
 }
 export async function purchaseNumber(opts: { phoneNumber: string; friendlyName?: string; trunkSid?: string }) {

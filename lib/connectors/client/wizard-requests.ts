@@ -11,10 +11,13 @@
 //   update  → PATCH /api/dashboard/connectors/[id] (back to step 1 after the
 //             create: the same connector is edited, never a second create).
 //   test    → connector-requests.ts (the existing route, no duration kept).
-//   propose → GET  /api/dashboard/connectors/numbers/propose?country=IL[&exclude=…]
-//             → 200 { number: { e164 } | null } (search only, never buys).
+//   propose → GET  /api/dashboard/connectors/numbers/propose?country=IL&connectorId=…[&exclude=…]
+//             → 200 { numbers: [{ e164 }…≤ 5], number, offerToken } (search
+//             only, never buys; an older answer with `number` alone reads as
+//             a list of one).
 //   claim   → POST /api/dashboard/connectors/numbers/claim
-//             { connectorId, e164, country, idempotencyKey }: ONE atomic step,
+//             { connectorId, e164, country, idempotencyKey, offerToken }
+//             (the token of the proposal that showed this number): ONE atomic step,
 //             buy then attach to that connector (the contract tamaraVlad is
 //             building on top of B5; the attach is what lets it go online).
 //             → 201 { phoneNumberId, e164 }.
@@ -81,6 +84,8 @@ export type ClaimRefusal =
   | "number_entitlement_trial_used"
   | "number_entitlement_none"
   | "purchase_failed"
+  /** 400 offer_expired / offer_invalid: the proposal is stale (> 10 min) or not this one; propose again. */
+  | "offer_stale"
   | "country_unavailable"
   | "invalid"
   | "rate_limited"
@@ -111,6 +116,7 @@ export function claimRefusal(status: number, body: unknown): ClaimRefusal {
   if (status === 404) return "not_found";
   if (status === 429) return "rate_limited";
   if (status === 400 && error === "country_unavailable") return "country_unavailable";
+  if (status === 400 && (error === "offer_expired" || error === "offer_invalid")) return "offer_stale";
   if (status === 400) return "invalid";
   if (status === 502 && error === "purchase_failed") return "purchase_failed";
   if (status === 409 && error === "idempotency_conflict") return "key_conflict";
@@ -156,9 +162,10 @@ export type CreateResult =
   | { ok: true; connector: Pick<ConnectorView, "id" | "name" | "mode"> | null; generatedSecret: string | null }
   | { ok: false; refused: CreateRefusal; fields: string[] };
 
-export type ProposeResult = { ok: true; e164: string | null } | { ok: false; refused: ProposeRefusal };
+/** numbers: the offered E.164s (≤ 5, the API's order); offerToken: what the claim must carry (null = none given). */
+export type ProposeResult = { ok: true; numbers: string[]; offerToken: string | null } | { ok: false; refused: ProposeRefusal };
 
-export type ClaimBody = { connectorId: string; e164: string; country: string; idempotencyKey: string };
+export type ClaimBody = { connectorId: string; e164: string; country: string; idempotencyKey: string; offerToken: string };
 export type ClaimResult = { ok: true; e164: string } | { ok: false; refused: ClaimRefusal };
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -197,16 +204,20 @@ export function wizardRequests(fetchImpl: FetchLike) {
         return { ok: false, refused: "generic", fields: [] };
       }
     },
-    async propose(exclude: readonly string[]): Promise<ProposeResult> {
-      const q = new URLSearchParams({ country: WIZARD_COUNTRY });
+    async propose(connectorId: string, exclude: readonly string[]): Promise<ProposeResult> {
+      const q = new URLSearchParams({ country: WIZARD_COUNTRY, connectorId });
       if (exclude.length) q.set("exclude", exclude.slice(-50).join(","));
       try {
         const res = await fetchImpl(`/api/dashboard/connectors/numbers/propose?${q.toString()}`, { method: "GET" });
-        const data = (await read(res)) as { number?: { e164?: unknown } | null } | null;
+        const data = (await read(res)) as { numbers?: unknown; number?: { e164?: unknown } | null; offerToken?: unknown } | null;
         if (!res.ok) return { ok: false, refused: proposeRefusal(res.status, data) };
-        const e164 = data?.number && typeof data.number.e164 === "string" ? data.number.e164 : null;
-        // The customer sees the number only: a label the API may send is dropped here.
-        return { ok: true, e164 };
+        const listed = Array.isArray(data?.numbers)
+          ? (data.numbers as unknown[]).map((n) => (n && typeof n === "object" ? (n as { e164?: unknown }).e164 : undefined))
+          : [data?.number?.e164];
+        const numbers = [...new Set(listed.filter((e): e is string => typeof e === "string" && e !== ""))];
+        const offerToken = typeof data?.offerToken === "string" && data.offerToken ? data.offerToken : null;
+        // The customer sees the numbers only: a label the API may send is dropped here.
+        return { ok: true, numbers, offerToken };
       } catch {
         return { ok: false, refused: "generic" };
       }

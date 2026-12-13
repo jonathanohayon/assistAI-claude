@@ -152,9 +152,9 @@ function removeSamples(rowIds: string[]): void {
   if (rowIds.length) psql(`delete from voice_samples where id::text = any(string_to_array(:'ids', ','));`, { ids: rowIds.join(",") });
 }
 
-/** The server helper's rate for the seeded OpenAI account (seed.sql browser-29: legacy columns, pace fast, a tenant). */
+/** The server helper's rate for the seeded OpenAI account (seed.sql browser-30: legacy columns, pace fast, a tenant). */
 function expectedOpenaiRate(): number {
-  const row = { userId: "browser-29", voice: "marin", model: "gpt-realtime-2", speed: 1, realtimeProvider: null, voiceProfile: { pace: "fast" }, noiseReductionLevel: 8, primaryLanguage: "fr", voiceConfig: null };
+  const row = { userId: "browser-30", voice: "marin", model: "gpt-realtime-2", speed: 1, realtimeProvider: null, voiceProfile: { pace: "fast" }, noiseReductionLevel: 8, primaryLanguage: "fr", voiceConfig: null };
   const r = receptionistListenRate(row, currentInboundVoice(null, row), "openai", false, {});
   assert.ok(r, "the helper gives the OpenAI account a rate");
   return r.stored;

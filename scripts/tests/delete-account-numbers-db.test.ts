@@ -82,6 +82,8 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const { db } = await import("../../lib/db");
   const claimRoute = await import("../../app/api/dashboard/connectors/numbers/claim/route");
+  // The claim needs propose's offer token: these suites claim without proposing (fixtures/connector-numbers/offer.ts).
+  const { offerFor } = await import("./fixtures/connector-numbers/offer");
   const collection = await import("../../app/api/dashboard/connectors/route");
   const deleteRoute = await import("../../app/api/dashboard/delete-account/route");
   const numbersCron = await import("../../app/api/cron/connector-numbers/route");
@@ -154,7 +156,7 @@ async function main() {
       await claimRoute.POST(
         new NextRequest("http://localhost/api/dashboard/connectors/numbers/claim", {
           method: "POST",
-          body: JSON.stringify({ e164, country: "IL", idempotencyKey: key(k), connectorId }),
+          body: JSON.stringify({ e164, country: "IL", idempotencyKey: key(k), connectorId, offerToken: offerFor(g.__delacctSession!.user.id, connectorId, e164) }),
           headers: { "content-type": "application/json" },
         }),
       ),

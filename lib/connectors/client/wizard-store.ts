@@ -14,9 +14,17 @@
 //               pass with this try's time, V10). Continuing without a
 //               passing test is allowed. A mode saved after a finished test
 //               turns it into "mode_changed" (run it again).
-//   3 "number"  Son numéro: propose (search only) → claim WITH an
-//               idempotencyKey, bought AND attached to this connector in one
-//               step. The attach is what lets the agent go online.
+//   3 "number"  Son numéro: propose (search only, for this connector: up to
+//               5 numbers + the signed offer token) → claim one of them WITH
+//               an idempotencyKey and that token, bought AND attached to this
+//               connector in one step. The attach is what lets the agent go
+//               online. A number whose purchase failed (purchase_failed) or
+//               that is taken (number_taken) is DROPPED from the list and the
+//               next one is offered (never the dead number again); a stale
+//               offer (offer_stale: > 10 min, or not this proposal) is
+//               proposed again automatically (a fresh token), never claimed
+//               by itself. "En voir un autre" = propose with every shown
+//               number excluded (a fresh token).
 // Nothing is created before the step that creates it; back is always
 // possible (step 1's back is the list, the caller's link).
 //
@@ -66,8 +74,12 @@ export type DetailsProblem =
   | { field: "form"; reason: CreateRefusal };
 
 export type NumberState = {
-  /** The offered number (E.164, as the API gave it), or null. */
+  /** The offered number (E.164, as the API gave it): the one a claim takes (offers[0] unless chooseOffer picked another), or null. */
   offer: string | null;
+  /** The current proposal's numbers still claimable (failed / taken ones dropped), the API's order. */
+  offers: string[];
+  /** The current proposal's signed token, sent with the claim (null = none). */
+  offerToken: string | null;
   offerState: "idle" | "loading" | "ready" | "none" | "refused";
   proposeError: ProposeRefusal | null;
   /** Every number shown so far ("En voir un autre" excludes them). */
@@ -135,6 +147,8 @@ export type WizardResume = { id: string; name: string; mode: ConnectorMode; url?
 
 const freshNumber = (): NumberState => ({
   offer: null,
+  offers: [],
+  offerToken: null,
   offerState: "idle",
   proposeError: null,
   shown: [],
@@ -226,13 +240,23 @@ export function createWizard(input: WizardInput) {
 
   let claimInFlight: Promise<void> | null = null;
 
-  const propose = async () => {
+  /** keepClaimError: the automatic re-proposal after a stale offer keeps its line. */
+  const proposeNow = async (keepClaimError = false) => {
     if (!writable || !numbersOpen || !state.connector || state.number.offerState === "loading" || state.number.claimed || state.number.blocked) return;
-    setNumber({ offerState: "loading", proposeError: null, claimError: state.number.blocked ? state.number.claimError : null });
-    const r = await req.propose(state.number.shown);
-    if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, offer: null });
-    if (!r.e164) return setNumber({ offerState: "none", offer: null });
-    setNumber({ offerState: "ready", offer: r.e164, shown: state.number.shown.includes(r.e164) ? state.number.shown : [...state.number.shown, r.e164] });
+    setNumber({ offerState: "loading", proposeError: null, claimError: state.number.blocked || keepClaimError ? state.number.claimError : null });
+    const r = await req.propose(state.connector.id, state.number.shown);
+    const none = { offer: null, offers: [], offerToken: null };
+    if (!r.ok) return setNumber({ offerState: "refused", proposeError: r.refused, ...none });
+    if (!r.numbers.length) return setNumber({ offerState: "none", ...none });
+    const shown = [...state.number.shown, ...r.numbers.filter((e) => !state.number.shown.includes(e))];
+    setNumber({ offerState: "ready", offers: r.numbers, offer: r.numbers[0], offerToken: r.offerToken, shown });
+  };
+  const propose = () => proposeNow(false);
+
+  /** Drops a dead number from the proposal and offers the next one (none left → "idle": the customer asks for more). */
+  const dropOffer = (e164: string): Partial<NumberState> => {
+    const offers = state.number.offers.filter((e) => e !== e164);
+    return offers.length ? { offers, offer: offers[0], offerState: "ready" } : { offers, offer: null, offerState: "idle" };
   };
 
   const claimOnce = async () => {
@@ -242,7 +266,8 @@ export function createWizard(input: WizardInput) {
     const a = state.number.attempt;
     const attempt = a && a.connectorId === connector.id && a.e164 === offer ? a : { key: newKey(), connectorId: connector.id, e164: offer };
     setNumber({ attempt, claiming: true, claimError: null });
-    const send = () => req.claim({ connectorId: attempt.connectorId, e164: attempt.e164, country: WIZARD_COUNTRY, idempotencyKey: attempt.key });
+    const offerToken = state.number.offerToken ?? "";
+    const send = () => req.claim({ connectorId: attempt.connectorId, e164: attempt.e164, country: WIZARD_COUNTRY, idempotencyKey: attempt.key, offerToken });
     // A twin request still buying: a few short automatic retries with the SAME
     // key (the server then answers the twin's result), then the sentence.
     let r = await send();
@@ -253,15 +278,19 @@ export function createWizard(input: WizardInput) {
     if (r.ok) return setNumber({ claiming: false, attempt: null, claimed: r.e164, claimError: null });
     const keep = CLAIM_RETRY_SAME_KEY.includes(r.refused);
     const blocked = CLAIM_BLOCKING.includes(r.refused);
-    // A taken number can't be bought: the customer asks for another one.
-    const taken = r.refused === "number_taken";
+    // A taken number, or one whose purchase failed: never offered again, the next one is.
+    const dead = r.refused === "number_taken" || r.refused === "purchase_failed";
+    const stale = r.refused === "offer_stale";
     setNumber({
       claiming: false,
       claimError: r.refused,
       attempt: keep ? attempt : null,
       blocked,
-      ...(taken ? { offer: null, offerState: "idle" as const } : {}),
+      ...(dead ? dropOffer(attempt.e164) : {}),
+      // A stale offer: this proposal's numbers may still be free; ask again for them (a fresh token).
+      ...(stale ? { offers: [], offer: null, offerToken: null, offerState: "idle" as const, shown: state.number.shown.filter((e) => !state.number.offers.includes(e)) } : {}),
     });
+    if (stale) await proposeNow(true);
   };
 
   return {
@@ -327,8 +356,13 @@ export function createWizard(input: WizardInput) {
       goTo("number");
       if (state.number.offerState === "idle" && !state.number.claimed) await propose();
     },
-    /** "En voir un autre" (or the first proposal on a resumed agent). */
+    /** "En voir un autre" (or the first proposal on a resumed agent): every shown number excluded, a fresh token. */
     propose,
+    /** Picks another number of the current proposal (the list UI); anything else is ignored. */
+    chooseOffer(e164: string) {
+      if (state.number.claiming || !state.number.offers.includes(e164)) return;
+      setNumber({ offer: e164 });
+    },
     /** "Prendre ce numéro": a click while a claim is in flight returns that claim. */
     claim(): Promise<void> {
       if (!writable || !numbersOpen || state.number.claimed || state.number.blocked) return Promise.resolve();

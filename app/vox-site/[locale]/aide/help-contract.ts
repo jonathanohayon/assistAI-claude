@@ -8,7 +8,7 @@
 import { VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS } from "@/components/vox/contract-facts";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
-import { EXAMPLE_AGENT_URL, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
+import { EXAMPLE_AGENT_URL, exampleRequestBody, exampleRequestText, type ExampleWords } from "@/lib/tools/client-agent-help";
 import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
 import {
   CLIENT_AGENT_TEST_MAX_BYTES,
@@ -52,6 +52,14 @@ export const GREETING_TURN_ID = (JSON.parse(clientAgentTestBody("fr")) as { turn
  */
 export const TEST_RATE_LIMIT = { count: 5, minutes: 10 };
 
+/**
+ * The request's HTTP method: the first word of the help's own request sample
+ * (lib/tools/client-agent-help.ts exampleRequestText, built from the same
+ * constants as the request Tamara sends). Read by the agent forms' notes
+ * (../compte/agent-tips.ts) and the OpenAPI document (./openapi.ts).
+ */
+export const REQUEST_METHOD = exampleRequestText("fr", { question: "", callerSaid: "", prevUser: "", prevAgent: "", answer: "" }).split(" ", 1)[0];
+
 /** Mock secret of the examples: obviously fake, unprefixed (it must not look like a real format). */
 export const EXAMPLE_SECRET = "mock-secret-5f1d0c";
 
@@ -92,7 +100,19 @@ export function formatSeconds(locale: VoxLocale, ms: number): string {
   return `${new Intl.NumberFormat(locale === "en" ? "en-US" : "fr-FR", { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
 }
 
-export type VoxServerWords = { answer: string; secretComment: string; logicComment: string; runComment: string };
+/**
+ * The environment variable the sample servers read the signing secret from
+ * (both samples and the start page's steps read THIS constant).
+ */
+export const SAMPLE_SECRET_ENV = "AGENT_SECRET";
+
+/**
+ * The sample servers' words. `provisional`: the first-launch sentence (the
+ * secret exists only once the agent is created); `marker`: the end-of-line
+ * comment on the ONE line to replace (the start page says « la ligne
+ * marquée »). Both optional: the help's older tests build the server without them.
+ */
+export type VoxServerWords = { answer: string; secretComment: string; logicComment: string; runComment: string; provisionalComment?: string; marker?: string };
 
 /** The compact body as it travels (the bytes that are signed). */
 export function voxRawBody(language: string, w: ExampleWords): string {
@@ -108,14 +128,14 @@ export function voxSignatureText(language: string, w: ExampleWords, f: VoxHelpFa
 /** A minimal Node server (no dependency): checks the signature, answers. */
 export function voxServerText(w: VoxServerWords, locale: VoxLocale, f: VoxHelpFacts = voxHelpFacts): string {
   return `// server.mjs (${SAMPLE_RUNTIME}, no dependency)
-// ${w.runComment}: AGENT_SECRET=${EXAMPLE_SECRET} node server.mjs
+// ${w.runComment}: ${SAMPLE_SECRET_ENV}=${EXAMPLE_SECRET} node server.mjs
 import { createServer } from "node:http";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// ${w.secretComment}
-const SECRET = process.env.AGENT_SECRET;
+// ${w.secretComment}${w.provisionalComment ? `\n// ${w.provisionalComment}` : ""}
+const SECRET = process.env.${SAMPLE_SECRET_ENV};
 if (!SECRET) {
-  console.error("AGENT_SECRET is required");
+  console.error("${SAMPLE_SECRET_ENV} is required");
   process.exit(1);
 }
 
@@ -132,11 +152,52 @@ createServer((req, res) => {
     }
     const { question } = JSON.parse(raw.toString("utf8"));
     // ${w.logicComment}
-    const ${f.responseField} = ${JSON.stringify(w.answer)};
+    const ${f.responseField} = ${JSON.stringify(w.answer)};${w.marker ? ` // ${w.marker}` : ""}
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ ${f.responseField} }));
   });
 }).listen(Number(process.env.PORT ?? 3000));`;
+}
+
+/** The same server in Python 3 (standard library only): checks the signature, answers. */
+export function voxServerPythonText(w: VoxServerWords, f: VoxHelpFacts = voxHelpFacts): string {
+  return `# server.py (${PYTHON_RUNTIME}, standard library only)
+# ${w.runComment}: ${SAMPLE_SECRET_ENV}=${EXAMPLE_SECRET} python3 server.py
+import hashlib
+import hmac
+import json
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+# ${w.secretComment}${w.provisionalComment ? `\n# ${w.provisionalComment}` : ""}
+SECRET = os.environ.get("${SAMPLE_SECRET_ENV}")
+if not SECRET:
+    print("${SAMPLE_SECRET_ENV} is required", file=sys.stderr)
+    sys.exit(1)
+
+
+class Agent(BaseHTTPRequestHandler):
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))  # the raw bytes, before json.loads
+        expected = hmac.new(SECRET.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+        got = self.headers.get("${f.header}") or ""
+        if not hmac.compare_digest(expected.encode("ascii"), got.encode("utf-8")):
+            self.send_response(401)
+            self.end_headers()
+            return
+        question = json.loads(raw.decode("utf-8"))["question"]
+        # ${w.logicComment}
+        ${f.responseField} = ${JSON.stringify(w.answer)}${w.marker ? `  # ${w.marker}` : ""}
+        body = json.dumps({"${f.responseField}": ${f.responseField}}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+HTTPServer(("", int(os.environ.get("PORT", "3000"))), Agent).serve_forever()`;
 }
 
 export type VoxVerifyWords = { runComment: string; fnComment: string; headerComment: string; workedComment: string };

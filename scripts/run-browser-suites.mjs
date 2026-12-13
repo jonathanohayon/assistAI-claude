@@ -63,6 +63,7 @@ import { headlessShellStatus, missingBrowserSentence, webkitStatus } from "./lib
 import { secretLeaks } from "./lib/browser-secret-scan.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "./lib/browser-verdict.mjs";
 import { discoverBrowserSuites } from "./lib/test-discovery.mjs";
+import { withProdSwitches } from "./lib/prod-switches.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -343,7 +344,8 @@ try {
       cwd: ROOT,
       detached: true,
       stdio: ["ignore", out, out],
-      env: cleanEnv({
+      // Prod's switches (scripts/lib/prod-switches.mjs, the ONE block).
+      env: cleanEnv(withProdSwitches({
         NODE_ENV: "production",
         DATABASE_URL: databaseUrl,
         AUTH_SECRET: authSecret,
@@ -353,7 +355,7 @@ try {
         // pages (http://vox.localhost:<port>/fr…). localhost itself is not
         // listed: it stays reception, as without SITE_HOSTS.
         SITE_HOSTS: VOX_LOCAL_SITE_HOSTS,
-      }),
+      })),
     });
     console.log(`server: next start on ${base} (PID ${state.server.pid})`);
     let exited = null;

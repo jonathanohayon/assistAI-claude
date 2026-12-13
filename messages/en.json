@@ -497,10 +497,17 @@
       "dashboard": "Dashboard",
       "medical": "Medical practices",
       "beauty": "Beauty salons",
-      "barbers": "Barbershops"
+      "barbers": "Barbershops",
+      "legal": "Legal notice"
     },
     "copyright": "© {year} Tamara · AI receptionist",
-    "copyrightPlain": "© {year} Tamara"
+    "copyrightPlain": "© {year} Tamara",
+    "publisher": "Tamara is published by Ohayon Stephane Jonathan (Aromesso)."
+  },
+  "LegalNotice": {
+    "publisherHeading": "Publisher",
+    "contactHeading": "Contact",
+    "controller": "Ohayon Stephane Jonathan (Aromesso) is the data controller."
   },
   "LocaleSwitcher": {
     "label": "Language"
@@ -2239,7 +2246,8 @@
     "loading": "Voices: loading…",
     "error": "Voices: counts unavailable",
     "numbers": "Numbers: {n} recorded on our side that the carrier no longer lists",
-    "numbersNotChecked": "Numbers: check not done on the last run"
+    "numbersNotChecked": "Numbers: check not done on the last run",
+    "retiringModel": "Models: {n, plural, one {# account} other {# accounts}} with a stored model OpenAI is retiring"
   },
   "AdminVoiceProfile": {
     "title": "Voice profile",
