@@ -144,6 +144,8 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { alertAdmins } = await import("../../lib/alerts");
   const claimRoute = await import("../../app/api/dashboard/connectors/numbers/claim/route");
+  // The claim needs propose's offer token: these suites claim without proposing (fixtures/connector-numbers/offer.ts).
+  const { offerFor } = await import("./fixtures/connector-numbers/offer");
   const collection = await import("../../app/api/dashboard/connectors/route");
   const item = await import("../../app/api/dashboard/connectors/[id]/route");
   const numbersCron = await import("../../app/api/cron/connector-numbers/route");
@@ -194,7 +196,7 @@ async function main() {
       await claimRoute.POST(
         new NextRequest("http://localhost/api/dashboard/connectors/numbers/claim", {
           method: "POST",
-          body: JSON.stringify({ e164, country: "IL", idempotencyKey: key(k), connectorId }),
+          body: JSON.stringify({ e164, country: "IL", idempotencyKey: key(k), connectorId, offerToken: offerFor(g.__campgateSession!.user.id, connectorId, e164) }),
           headers: { "content-type": "application/json" },
         }),
       ),
@@ -294,8 +296,8 @@ async function main() {
     await new Promise((r) => setTimeout(r, 400));
   });
   const race = await Promise.all([
-    claimNumber({ userId: RACE } as never, "twilio", { e164: IL(3), country: "IL", idempotencyKey: key(3), connectorId: r1 }),
-    claimNumber({ userId: RACE } as never, "twilio", { e164: IL(4), country: "IL", idempotencyKey: key(4), connectorId: r2 }),
+    claimNumber({ userId: RACE } as never, "twilio", { e164: IL(3), country: "IL", idempotencyKey: key(3), connectorId: r1, offerToken: offerFor(RACE, r1, IL(3)) }),
+    claimNumber({ userId: RACE } as never, "twilio", { e164: IL(4), country: "IL", idempotencyKey: key(4), connectorId: r2, offerToken: offerFor(RACE, r2, IL(4)) }),
   ]);
   setCapAfterCountForTests(null);
   assert.deepEqual(race.map((r) => r.status).sort(), [201, 409], `two parallel claims → one 201, one 409 (${JSON.stringify(race.map((r) => r.body))})`);

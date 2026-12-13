@@ -146,6 +146,11 @@ async function main() {
   const { claimAttachDeps } = await import("../../lib/connectors/numbers");
   const { unattachedClaimCount } = await import("../../lib/connectors/number-claims");
   const { oldLinkedKey } = await import("../../lib/connectors/claim-connector");
+  const offerTok = await import("../../lib/connectors/offer-token");
+  const { currentKeyForDerivation } = await import("../../lib/crypto/secret-box");
+  // The claim needs propose's offer token: a claim sent without one gets a valid token for its own number (fixtures/connector-numbers/offer.ts);
+  // section 11 sends its tokens explicitly.
+  const { withOffer } = await import("./fixtures/connector-numbers/offer");
   /** The 0070 columns of a claim: [idempotency_key, connector_id]. */
   const claimCols = async (claimId: string) =>
     Object.values((await rows<{ k: string; c: string | null }>(sql`SELECT idempotency_key AS k, connector_id AS c FROM connector_number_claims WHERE id = ${claimId}`))[0]);
@@ -181,14 +186,16 @@ async function main() {
     const text = await r.text();
     return { status: r.status, body: (text ? JSON.parse(text) : null) as Json };
   };
-  const proposeNum = async (country: string | undefined, extra: { exclude?: string; asUserId?: string } = {}) =>
+  const proposeNum = async (country: string | undefined, extra: { exclude?: string; asUserId?: string; connectorId?: string } = {}) =>
     res(await propose.GET(new NextRequest(`http://localhost/api/dashboard/connectors/numbers/propose${qs({ country, ...extra })}`)));
+  /** propose's answer as the older clients read it: the status and `number` alone. */
+  const first = (r: { status: number; body: Json }) => ({ status: r.status, number: r.body.number });
   const claim = async (body: unknown, asUserId?: string) =>
     res(
       await claimRoute.POST(
         new NextRequest(`http://localhost/api/dashboard/connectors/numbers/claim${qs({ asUserId })}`, {
           method: "POST",
-          body: JSON.stringify(body),
+          body: JSON.stringify(withOffer(asUserId ?? g.__campgateSession?.user.id ?? "", body)),
           headers: { "content-type": "application/json" },
         }),
       ),
@@ -321,18 +328,23 @@ async function main() {
   setEnv("CONNECTOR_NUMBERS", "dry");
   setEnv("CONNECTORS_WRITE", "on");
   as(TV);
-  const p1 = await proposeNum("IL");
-  assert.deepEqual(p1, { status: 200, body: { number: { e164: "+15559720001", label: "Mock" } } }, "dry: the first deterministic mock number");
-  const p2 = await proposeNum("IL", { exclude: "+15559720001" });
-  assert.deepEqual(p2.body, { number: { e164: "+15559720002", label: "Mock" } }, "« En voir un autre » = ?exclude");
-  assert.deepEqual(await proposeNum("FR"), { status: 400, body: { error: "country_unavailable" } }, "FR → 400 country_unavailable");
-  assert.deepEqual(await proposeNum(undefined), { status: 400, body: { error: "country_unavailable" } });
-  assert.equal(await n(sql`SELECT count(*) AS n FROM connector_number_claims`), 0, "propose never claims");
-  assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE user_id = ${TV}`), 0, "propose never buys");
-  // The agent first: a numberless connector, tested, THEN its number.
+  // The agent first: a numberless connector (propose is for a connector), tested, THEN its number.
   const tvDraft = await createDraft(1);
   assert.equal(tvDraft.status, 201, "dry: a connector created without a number");
   const tvConn = draftId(tvDraft);
+  const p1 = await proposeNum("IL", { connectorId: tvConn });
+  assert.deepEqual(first(p1), { status: 200, number: { e164: "+15559720001", label: "Mock" } }, "dry: the first deterministic mock number");
+  assert.deepEqual(
+    (p1.body.numbers as Json[]).map((x) => x.e164),
+    ["+15559720001", "+15559720002", "+15559720003", "+15559720004", "+15559720005"],
+    "dry: five numbers, the first one = `number`",
+  );
+  const p2 = await proposeNum("IL", { exclude: "+15559720001", connectorId: tvConn });
+  assert.deepEqual(p2.body.number, { e164: "+15559720002", label: "Mock" }, "« En voir un autre » = ?exclude");
+  assert.deepEqual(await proposeNum("FR", { connectorId: tvConn }), { status: 400, body: { error: "country_unavailable" } }, "FR → 400 country_unavailable");
+  assert.deepEqual(await proposeNum(undefined, { connectorId: tvConn }), { status: 400, body: { error: "country_unavailable" } });
+  assert.equal(await n(sql`SELECT count(*) AS n FROM connector_number_claims`), 0, "propose never claims");
+  assert.equal(await n(sql`SELECT count(*) AS n FROM phone_numbers WHERE user_id = ${TV}`), 0, "propose never buys");
   assert.equal((await connOf(tvConn)).phone_number_id, null, "numberless");
   assert.deepEqual(
     [(tvDraft.body.connector as Json).state, (tvDraft.body.connector as Json).setupIssue, (tvDraft.body.connector as Json).deleteReleasesNumber],
@@ -368,7 +380,7 @@ async function main() {
   const [dryClaim] = await claimsOf(TV);
   assert.deepEqual([dryClaim.status, dryClaim.provider, dryClaim.site, dryClaim.phone_number_id], ["active", "dry", "vox", dryRow.id], "the claim: active, dry, the claimer's site");
   assert.deepEqual(await claimCols(dryClaim.id), [key(0x11), tvConn], "0070, dry: the claim writes connector_id; its key is the client key only");
-  assert.deepEqual((await proposeNum("IL")).body, { number: { e164: "+15559720002", label: "Mock" } }, "a taken mock number is never proposed again");
+  assert.deepEqual((await proposeNum("IL", { connectorId: tvConn })).body.number, { e164: "+15559720002", label: "Mock" }, "a taken mock number is never proposed again");
   await db.execute(sql`UPDATE users SET subscription_status = 'canceled' WHERE id = ${TV}`); // provoked: the first connector becomes deletable
   const dDel = await del(tvConn);
   assert.deepEqual([dDel.status, dDel.body.numberKept, dDel.body.numberRelease], [200, false, "released"], "dry: the claimed number released on delete");
@@ -380,22 +392,23 @@ async function main() {
   console.log("ok: dry (create numberless → test → claim attaches → delete releases; zero real calls, no client loaded)");
 
   // ── 3/4. Admin mode, then on ───────────────────────────────────────────
+  as(T2);
+  const t2Conn = draftId(await createDraft(3)); // before admin mode: propose is for a connector
   fake.available = ["+15550009999", IL(1), IL(2), IL(3), IL(4), IL(5), IL(6), IL(7), IL(8), IL(9), IL(10), IL(11), IL(12), IL(13), IL(14), IL(15), IL(16), IL(17), IL(18), IL(19), IL(20)];
   setEnv("CONNECTOR_NUMBERS", "admin");
   as(T2);
   assert.deepEqual(await proposeNum("IL"), { status: 404, body: { error: "connector_numbers_off" } }, "admin mode: a tenant is refused");
   assert.deepEqual(fake.loaded, [], "admin mode, tenant: nothing loaded");
   as(ADMIN);
-  const ap = await proposeNum("IL", { asUserId: T2 });
-  assert.deepEqual(ap, { status: 200, body: { number: { e164: IL(1), label: "Mock City" } } }, "admin mode: an admin gets the real path (non-IL numbers filtered)");
+  const ap = await proposeNum("IL", { asUserId: T2, connectorId: t2Conn });
+  assert.deepEqual(first(ap), { status: 200, number: { e164: IL(1), label: "Mock City" } }, "admin mode: an admin gets the real path (non-IL numbers filtered)");
   assert.deepEqual(fake.calls, ["search IL 20"], "propose: a search, never a purchase");
   fake.calls.length = 0;
 
   setEnv("CONNECTOR_NUMBERS", "on");
   as(T2);
-  assert.deepEqual((await proposeNum("IL", { exclude: `${IL(1)},${IL(2)}` })).body, { number: { e164: IL(3), label: "Mock City" } }, "exclude several");
+  assert.deepEqual((await proposeNum("IL", { exclude: `${IL(1)},${IL(2)}`, connectorId: t2Conn })).body.number, { e164: IL(3), label: "Mock City" }, "exclude several");
   assert.equal(purchases(), 0, "propose never buys");
-  const t2Conn = draftId(await createDraft(3));
   const c1 = await claimFor(t2Conn, IL(1), 0x21);
   assert.equal(c1.status, 201, "on: claim { connectorId } → 201");
   const [t2Num] = await numbersOf(T2);
@@ -745,16 +758,95 @@ async function main() {
   console.log("ok: 0070 (connector_id written; old-form replay / conflict / in flight; unattachedClaimCount over both forms)");
 
 
-  // ── 11. PROBE (today, before the offer token): what the claim accepts ──
+  // ── 11. The offer: propose → ≤ 5 numbers + a signed token; the claim buys only an offered number ─
+  // Provoked DB state (declared): one connector of OFA inserted directly and soft-deleted (a 2nd connector of a paid
+  // account, which no route creates: the "another connector" case).
   setEnv("CONNECTOR_NUMBERS", "on");
   fake.available = Array.from({ length: 20 }, (_, k) => IL(60 + k));
+  const T0 = Date.parse("2026-12-01T10:00:00.000Z");
+  offerTok.offerTokenDeps.now = () => T0;
   as(OFA);
-  const probeConn = draftId(await createDraft(22));
-  const probeOffer = await proposeNum("IL");
-  assert.deepEqual(Object.keys(probeOffer.body), ["number"], "PROBE today: propose answers ONE number, no list, no token");
-  const unproposed = await claimFor(probeConn, IL(150), 0xd1);
-  assert.equal(unproposed.status, 201, "PROBE today: the claim ACCEPTS a +972 number nobody proposed (no offer check)");
-  console.log("ok: 11. PROBE today: one number proposed; an unproposed number bought");
+  const xa = draftId(await createDraft(22));
+  const ya = id(0x6a1);
+  await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, deleted_at) VALUES (${ya}, ${OFA}, 'Bot Y', 'https://boty.example.com/hook', 'lead', now())`);
+  as(OFB);
+  const xb = draftId(await createDraft(23));
+  as(OFA);
+  fake.calls.length = 0;
+  assert.deepEqual(await proposeNum("IL"), { status: 400, body: { error: "invalid_query", fields: ["connectorId"] } }, "propose needs its connectorId");
+  assert.deepEqual(await proposeNum("IL", { connectorId: "nope" }), { status: 400, body: { error: "invalid_query", fields: ["connectorId"] } });
+  assert.deepEqual(await proposeNum("IL", { connectorId: xb }), { status: 404, body: { error: "not_found" } }, "another account's connector → 404, no oracle");
+  assert.deepEqual(await proposeNum("IL", { connectorId: ya }), { status: 404, body: { error: "not_found" } }, "a deleted connector → 404");
+  assert.deepEqual(fake.calls, [], "refused proposals never search");
+
+  const o1 = await proposeNum("IL", { connectorId: xa });
+  assert.equal(o1.status, 200);
+  const n1 = (o1.body.numbers as Json[]).map((x) => x.e164 as string);
+  assert.deepEqual(n1, [IL(60), IL(61), IL(62), IL(63), IL(64)], "propose → FIVE numbers (the search still asks for 20)");
+  assert.deepEqual(fake.calls, ["search IL 20"]);
+  assert.deepEqual(o1.body.number, (o1.body.numbers as Json[])[0], "`number` = numbers[0] (older clients)");
+  const tok1 = o1.body.offerToken as string;
+  assert.match(tok1, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/, "a base64url body.mac token");
+  const before11 = [await snapshot(), purchases()];
+
+  const offerClaim = (connectorId: string, e164: string, k: number, offerToken?: string) =>
+    claim({ e164, country: "IL", idempotencyKey: key(k), connectorId, offerToken: offerToken ?? "" });
+  const INVALID = { status: 400, body: { error: "offer_invalid" } };
+  assert.deepEqual(await offerClaim(xa, IL(150), 0xd1, tok1), INVALID, "an UNPROPOSED +972 number → 400 offer_invalid (today's probe: bought)");
+  assert.deepEqual(await offerClaim(xa, n1[0], 0xd2), INVALID, "no token → 400 offer_invalid");
+  assert.deepEqual(await offerClaim(xa, n1[0], 0xd2, "x.y"), INVALID, "garbage → offer_invalid");
+  // Tampered: the body re-encoded naming another number, the old MAC kept; and the MAC altered.
+  const [body1, mac1] = tok1.split(".");
+  const claims1 = JSON.parse(Buffer.from(body1, "base64url").toString("utf8")) as Record<string, unknown>;
+  const forged = Buffer.from(JSON.stringify({ ...claims1, n: [IL(150)] }), "utf8").toString("base64url");
+  assert.deepEqual(await offerClaim(xa, IL(150), 0xd3, `${forged}.${mac1}`), INVALID, "a tampered body → offer_invalid");
+  const flipped = `${body1}.${mac1.slice(0, -2)}${mac1.endsWith("AA") ? "BB" : "AA"}`;
+  assert.deepEqual(await offerClaim(xa, n1[0], 0xd3, flipped), INVALID, "a tampered MAC → offer_invalid");
+  // Signed with the RAW SECRETS_KEY (no derivation label): refused; the same claims under the derived key pass below.
+  const raw = currentKeyForDerivation()!;
+  const exp1 = claims1.exp as number;
+  const rawTok = offerTok.signOffer({ userId: OFA, connectorId: xa, e164s: n1, exp: exp1 }, raw);
+  assert.deepEqual(await offerClaim(xa, n1[0], 0xd4, rawTok), INVALID, "a token signed with the raw secret → offer_invalid");
+  assert.equal(offerTok.signOffer({ userId: OFA, connectorId: xa, e164s: n1, exp: exp1 }, offerTok.offerKey()!), tok1, "the derived key re-signs the same token");
+  // Another connector of the SAME account: refused with A/X's token; its own token passes the offer (then 404: deleted).
+  assert.deepEqual(await offerClaim(ya, n1[0], 0xd5, tok1), INVALID, "A/X's token for connector Y → offer_invalid");
+  const tokY = offerTok.signOffer({ userId: OFA, connectorId: ya, e164s: n1, exp: exp1 }, offerTok.offerKey()!);
+  assert.deepEqual(await offerClaim(ya, n1[0], 0xd5, tokY), { status: 404, body: { error: "not_found" } }, "PRESENCE: Y's own token passes the offer check (404 = the connector check after it)");
+  // Another account: A/X's token refused for B, on A's connector and on B's own.
+  as(OFB);
+  assert.deepEqual(await offerClaim(xa, n1[0], 0xd6, tok1), INVALID, "A/X's token used by user B (connector X) → offer_invalid");
+  assert.deepEqual(await offerClaim(xb, n1[0], 0xd6, tok1), INVALID, "A/X's token used by user B on B's connector → offer_invalid");
+  const ob = await proposeNum("IL", { connectorId: xb, exclude: n1.join(",") }); // B's own offer, not A's numbers (both are bought below)
+  assert.deepEqual(await offerClaim(xa, (ob.body.number as Json).e164 as string, 0xd7, ob.body.offerToken as string), INVALID, "B's own token (for B's connector) on A's connector → offer_invalid");
+  assert.deepEqual([await snapshot(), purchases()], before11, "every refusal: nothing written, nothing bought");
+
+  // « Voir d'autres numéros »: a FRESH token naming the new numbers only; the old one stays valid for its own until it expires.
+  as(OFA);
+  const o2 = await proposeNum("IL", { connectorId: xa, exclude: n1.join(",") });
+  const n2 = (o2.body.numbers as Json[]).map((x) => x.e164 as string);
+  assert.deepEqual(n2, [IL(65), IL(66), IL(67), IL(68), IL(69)], "see others → the next five");
+  assert.notEqual(o2.body.offerToken, tok1, "a fresh token");
+  assert.deepEqual(await offerClaim(xa, n1[0], 0xd8, o2.body.offerToken as string), INVALID, "the new token does not name the old numbers");
+  // Expiry at fixed instants (the clock injected): exp = T0 + 10 min.
+  offerTok.offerTokenDeps.now = () => T0 + offerTok.OFFER_TTL_MS;
+  assert.deepEqual(await offerClaim(xa, n1[0], 0xd9, tok1), { status: 400, body: { error: "offer_expired" } }, "at T0 + 10 min → 400 offer_expired");
+  assert.deepEqual([await snapshot(), purchases()], before11, "expired: nothing written, nothing bought");
+  offerTok.offerTokenDeps.now = () => T0 + offerTok.OFFER_TTL_MS - 1;
+  const okA = await offerClaim(xa, n1[0], 0xd9, tok1);
+  assert.equal(okA.status, 201, `PRESENCE: A/X's own token, 1 ms before expiry, for a number it names → 201 (${JSON.stringify(okA.body)})`);
+  assert.equal(okA.body.e164, n1[0]);
+  assert.equal(purchases(), (before11[1] as number) + 1, "one purchase");
+  as(OFB);
+  const okB = await offerClaim(xb, (ob.body.number as Json).e164 as string, 0xda, ob.body.offerToken as string);
+  assert.equal(okB.status, 201, "PRESENCE: B's own token on B's own connector → 201");
+
+  // The search timeout → 502 search_failed, no token.
+  offerTok.offerTokenDeps.now = () => Date.now();
+  as(OFA);
+  fake.fail.searchTimeout = true;
+  assert.deepEqual(await proposeNum("IL", { connectorId: xa }), { status: 502, body: { error: "search_failed" } }, "a search timeout → 502 search_failed");
+  fake.fail.searchTimeout = false;
+  console.log("ok: 11. offer: ≤ 5 numbers + a token; unproposed / tampered / raw-secret / other user / other connector → offer_invalid; expired → offer_expired; fresh token on see-others; search timeout → 502");
 
   assert.deepEqual(network, [], "no network at all");
   console.log("connector-numbers-db: ok");
