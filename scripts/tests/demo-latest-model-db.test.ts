@@ -197,10 +197,13 @@ async function main() {
       // The ONLY difference: model (same key order, so the bytes compare).
       const put = { ...sent, session: { ...sent.session, model: wasSent.session.model } };
       assert.equal(JSON.stringify(put), JSON.stringify(was.sent), `${label} ${key}: a field other than model moved`);
-      const resp = is.response as { webrtc_url: string };
-      const wasResp = was.response as { webrtc_url: string };
+      const resp = is.response as { webrtc_url: string; model?: unknown };
+      const wasResp = was.response as { webrtc_url: string; model?: unknown };
       const putResp = {
         ...resp,
+        // The response names the session's model too (the dashboard with no
+        // model): the same one leaf, put back to main's value.
+        ...(resp.model === latest ? { model: wasResp.model } : {}),
         webrtc_url: resp.webrtc_url.replace(
           `?model=${encodeURIComponent(latest)}`,
           `?model=${encodeURIComponent(String(wasSent.session.model))}`,

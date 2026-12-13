@@ -199,7 +199,8 @@ async function main() {
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.products.map((p: { product: string }) => p.product), ["reception_multi", "sales"]);
     assert.deepEqual(r.body.products[0].resolved, { engine: "xai", model: REALTIME_PROVIDER_MODEL.xai, source: "client" });
-    assert.deepEqual(r.body.products[1].resolved, { engine: "openai", model: "gpt-realtime", source: "default" });
+    // Sales with no override: OpenAI's latest offered (lib/voice/serve.ts outboundModel; was the retiring literal).
+    assert.deepEqual(r.body.products[1].resolved, { engine: "openai", model: (await import("../../lib/openai-latest-model")).latestOpenaiModel(), source: "default" });
     assert.equal(typeof r.body.products[1].costPerMinUsd, "number");
   }
   await cat(ADMIN, "PUT", { catalogue: { reception: { engineOverride: { engine: "xai", model: null } }, sales: { engineOverride: { engine: "openai", model: "gpt-realtime-2.1" } } } });

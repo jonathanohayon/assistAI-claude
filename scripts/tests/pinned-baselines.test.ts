@@ -107,7 +107,7 @@ const ALLOW: Allow[] = [
 
 /** `git rev-parse --short HEAD` used only to PRINT which tree ran (never compared). */
 const DISPLAY_ONLY: DisplayOnly[] = [
-  { file: "scripts/openai-latest-model-db.sh", line: 75, reason: "prints the branch commit next to the pinned base; never compared" },
+  { file: "scripts/openai-latest-model-db.sh", line: 82, reason: "prints the branch commit next to the pinned base; never compared" },
 ];
 
 const SHA40 = /^[0-9a-f]{40}$/;

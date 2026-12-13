@@ -315,7 +315,21 @@ async function main() {
     // latest offered, i.e. the default model this table makes mute in Hebrew.
     const p1 = await cat("PUT", { catalogue: { reception_multi: { engineOverride: { engine: "openai", model: "gpt-realtime-mini" } } } });
     assert.equal(p1.status, 200, "a default engine change is NOT refused");
-    assert.equal(p1.body.wouldFallBack, 0, "PUT: computed with the NEW override (b and the admin account, both reception_multi, now covered)");
+    // Reception is covered; ONE account still falls back on its SALES path:
+    // sales runs on OpenAI's latest offered (lib/voice/serve.ts outboundModel,
+    // no longer the retiring literal), which table3 makes mute in Hebrew, and
+    // a reception_multi override does not reach sales. Under the default table
+    // (lib/engine-languages.ts: every OpenAI model speaks fr / en / he) it speaks.
+    assert.equal(p1.body.wouldFallBack, 1, "PUT: computed with the NEW override (reception covered; one Hebrew sales path on the latest)");
+    // Control (no write): the SAME overrides with the latest speaking Hebrew → 0,
+    // so the one left is exactly the latest's Hebrew, not another path.
+    const { countLanguageFallbacks } = await import("../../lib/engine-language-fallback-count");
+    assert.ok(p1.body.engineOverrides, "the PUT answers the stored overrides");
+    assert.equal(
+      await countLanguageFallbacks(p1.body.engineOverrides, { languages: async () => ({ ...table3, openai: { "*": ["fr", "en", "he"] } }) }),
+      0,
+      "control: the latest speaking Hebrew → no account falls back",
+    );
     const p2 = await cat("PUT", { catalogue: { reception_multi: { engineOverride: null } } });
     assert.equal(p2.body.wouldFallBack, 2, "cleared → back to 2");
     const p3 = await cat("PUT", { catalogue: {} });
