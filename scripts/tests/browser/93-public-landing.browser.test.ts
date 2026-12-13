@@ -307,13 +307,21 @@ async function tabScrollTrace(page: Page, what: string) {
 }
 
 
-/** Keyboard focus on `target` (focus, then Shift+Tab, Tab), so it matches :focus-visible; centred for the capture. */
+/** Keyboard focus on `target` (Shift+Tab, Tab; else Tab, Shift+Tab), so it matches :focus-visible; centred for the capture. */
 async function focusByKeyboard(page: Page, target: Locator, what: string): Promise<void> {
   await target.scrollIntoViewIfNeeded();
+  const isVisible = () => target.evaluate((e) => document.activeElement === e && e.matches(":focus-visible"));
   await target.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
-  const ok = await target.evaluate((e) => document.activeElement === e && e.matches(":focus-visible"));
+  // The element BEFORE may be an « i » whose note opens on focus (Tab then enters the note): come back the other way.
+  if (!(await isVisible())) {
+    await page.keyboard.press("Escape");
+    await target.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+  }
+  const ok = await isVisible();
   assert.ok(ok, `${what}: keyboard focus (:focus-visible) for the capture`);
   await target.evaluate((e) => e.scrollIntoView({ block: "center" }));
 }
@@ -692,7 +700,7 @@ void runSuite(async () => {
         await captureForReview(page, `vp${w}-${l}-vox-wizard-address-note`);
         // VP: the focus ring over the NEW pill shadows. Keyboard focus (Shift+Tab, Tab) so :focus-visible holds.
         await page.keyboard.press("Escape");
-        await focusByKeyboard(page, page.locator("form .vx-btn--primary").first(), `vox wizard ${l} ${w}: the primary pill`);
+        await focusByKeyboard(page, page.locator(".vx-btn--primary[data-next=\"details\"]"), `vox wizard ${l} ${w}: the primary pill`);
         await captureForReview(page, `vp${w}-${l}-vox-focus-primary-pill`);
         await load(page, `${VOX}/${l}/aide/demarrer`, `vox /aide/demarrer ${l} ${w}`);
         await captureForReview(page, `vp${w}-${l}-vox-demarrer`, { fullPage: true }); // the whole page: both paths + « Le test échoue ? »
