@@ -74,6 +74,16 @@ export type AlertDeps = {
   now?: () => number;
 };
 
+/**
+ * The clock alertAdmins uses when the caller passes no `now` (every production
+ * caller). Production: the real time. A test that pins a fixed instant sets
+ * `alertClock.now` so EVERY alert it triggers, including those raised by code
+ * it doesn't call directly with deps, claims the ledger at that instant: two
+ * clocks in one ledger prune each other's entries (the claim prunes entries
+ * older than LEDGER_KEEP_MS relative to ITS now).
+ */
+export const alertClock: { now: () => number } = { now: () => Date.now() };
+
 const defaultDeps: AlertDeps = {
   emailRecipients: recipients,
   whatsappRecipients,
@@ -95,7 +105,7 @@ export async function alertAdmins(args: {
   severity?: AlertSeverity;
 }, deps: AlertDeps = defaultDeps): Promise<boolean> {
   try {
-    const now = deps.now ? deps.now() : Date.now();
+    const now = deps.now ? deps.now() : alertClock.now();
     // Not recorded during quiet hours: a PERIODIC check (cron) re-detects and
     // sends it after 07:00; a one-off event warning raised at night is dropped.
     if (!shouldDeliver(args.severity ?? "critical", new Date(now))) return false;
