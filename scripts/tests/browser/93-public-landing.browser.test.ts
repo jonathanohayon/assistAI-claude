@@ -27,7 +27,15 @@
 //     per animation frame, the white wordmark over light content under a
 //     transparent bar; its DURATION in ms is printed (a measurement).
 //     Presence: that state planted for >= 200 ms is counted.
-// (e) the vox agent wizard's « i » notes (docs discoverability), signed in
+// (e) the publisher's legal mention (10/12): on the he x 390 landing already
+//     loaded by (c), the footer's publisher line (messages he Footer.publisher)
+//     is VISIBLE once scrolled into view (a box, inside the viewport, not
+//     hidden, not transparent) next to the legal-notice link; the name is ONE
+//     line at 390 and the page never overflows at 320; then ONE extra load,
+//     /fr/legal, answers 200 and shows the fr sentence in its publisher
+//     paragraph. Presence: the line planted display:none (a stylesheet rule,
+//     2 frames) is RED on the same sensor.
+// (f) the vox agent wizard's « i » notes (docs discoverability), signed in
 //     as the vox account (ACCOUNTS.vox) on vox.localhost, fr × 390, ONE page
 //     load (the wizard) after the sign-in: the sign-in lands on « Mes agents »,
 //     whose nav shows « Documentation » → /fr/aide; on the wizard, the address
@@ -38,9 +46,14 @@
 //     non-focusable « i ») and a planted dead clone (a real button whose focus
 //     and click open nothing) are each RED on the same sensor. Runs as a CUSTOMER:
 //     the wizard is writable under prod's switches (CONNECTORS_WRITE=on +
-//     CLIENT_AGENT=all); an app started without them fails (e) with a sentence.
+//     CLIENT_AGENT=all, scripts/lib/prod-switches.mjs); an app started without
+//     them fails (f) with a sentence.
 // Captures (only with --captures): the landing at 390 fr + he, hero and
-// scrolled; the wizard at 390 fr with the address note open.
+// scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
+// note open.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import type { Page } from "playwright-core";
 
 import { installSrgb } from "./focus-measure";
@@ -56,6 +69,27 @@ const MIN_GRAPHIC_RATIO = 3;
 
 const t0 = Date.now();
 const timing = (what: string) => console.log(`timing: ${what} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+
+/** The approved publisher sentence of a locale, read from the messages (never typed here). */
+const publisherOf = (l: Locale): string =>
+  (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", `${l}.json`), "utf8")) as { Footer: { publisher: string } }).Footer.publisher;
+
+/** The footer's publisher line: its text, and whether a person can see it (box in the viewport, not hidden, opaque). */
+async function footerPublisher(page: Page): Promise<{ text: string; visible: boolean; legalLink: string | null }> {
+  return page.evaluate(() => {
+    const el = document.querySelector("footer [data-footer-publisher]") as HTMLElement | null;
+    const link = document.querySelector("footer a[data-footer-legal]") as HTMLAnchorElement | null;
+    if (!el) return { text: "", visible: false, legalLink: link?.getAttribute("href") ?? null };
+    const r = el.getBoundingClientRect();
+    let opaque = true;
+    for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) < 0.1) opaque = false;
+    }
+    const inView = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    return { text: (el.textContent ?? "").trim(), visible: opaque && inView, legalLink: link?.getAttribute("href") ?? null };
+  });
+}
 
 // ── (a) The settle sensor ────────────────────────────────────────────────
 type Settle = { settled: boolean; ms: number; moving: string[] };
@@ -390,10 +424,73 @@ void runSuite(async () => {
         ok(`${l} × ${w} ${state}: wordmark ${fmt(c)} >= ${MIN_GRAPHIC_RATIO}`);
         if (w === 390) await captureForReview(page, `vp390-${l}-${state}`);
       }
+      // (e) The publisher line in the he 390 footer, on this same load (no extra page).
+      if (l === "he" && w === 390) {
+        await page.evaluate(() => document.querySelector("footer [data-footer-publisher]")?.scrollIntoView({ block: "center" }));
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const f = await footerPublisher(page);
+        assert.equal(f.text, publisherOf("he"), `he x 390: the footer's publisher line reads the approved sentence, got "${f.text}"`);
+        assert.ok(f.visible, "he x 390: the footer's publisher line is not visible once scrolled into view");
+        assert.equal(f.legalLink, "/he/legal", `he x 390: the footer links the legal notice, got ${f.legalLink}`);
+        ok("he x 390: the footer's publisher line is visible, the approved sentence, next to the legal-notice link (/he/legal)");
+        await captureForReview(page, "vp390-he-footer");
+        // The name (one <bdi dir="ltr">) stays on ONE line at 390 with no sideways overflow; at 320 it
+        // may wrap (below 340 px) and the page still doesn't overflow. Same page, viewport resized.
+        const fit = async () =>
+          page.evaluate(() => {
+            const b = document.querySelector("footer [data-publisher-name]") as HTMLElement | null;
+            const lines = b ? b.getClientRects().length : -1;
+            return { lines, width: b ? Math.round(b.getBoundingClientRect().width) : -1, overflow: document.documentElement.scrollWidth - innerWidth };
+          });
+        const at390 = await fit();
+        assert.ok(at390.lines === 1 && at390.overflow <= 0, `he x 390: the name must sit on ONE line with no overflow, got ${JSON.stringify(at390)}`);
+        ok(`he x 390: the publisher name is one unbroken line (${at390.width} px), page overflow ${at390.overflow} px`);
+        await page.setViewportSize({ width: 320, height: 800 });
+        // The resize moves the scroll position: bring the footer line back into view before measuring / capturing.
+        await page.evaluate(() => document.querySelector("footer [data-footer-publisher]")?.scrollIntoView({ block: "center" }));
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const at320 = await fit();
+        assert.ok(at320.overflow <= 0, `he x 320: the page must not overflow sideways, got ${JSON.stringify(at320)}`);
+        ok(`he x 320: the name ${at320.lines === 1 ? "still fits on one line" : `wraps over ${at320.lines} lines`} (${at320.width} px), page overflow ${at320.overflow} px`);
+        await captureForReview(page, "vp320-he-footer");
+        await page.setViewportSize({ width: 390, height: 844 });
+        // Presence: the same sensor on the line planted hidden is RED. Planted as a STYLESHEET rule with
+        // display: none (13/12: a planted `visibility: hidden !important`, inline and as a stylesheet rule,
+        // read as computed "visible" in 1 of 2 identical runs while the rule was in the document and the
+        // line was the only one: consistent with a transition on `visibility`, which outranks !important;
+        // not established). display is not transitionable, so the plant can't be overridden that way.
+        await page.addStyleTag({ content: "footer [data-footer-publisher] { display: none !important; }" });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const hidden = await footerPublisher(page);
+        // On failure, say WHY: how many lines exist, each one's computed visibility, whether the planted rule
+        // is still in the document, and the document's identity (a reload / navigation would drop the plant).
+        const why = hidden.visible
+          ? await page.evaluate(() => ({
+              href: location.href,
+              navEntries: performance.getEntriesByType("navigation").length,
+              lines: [...document.querySelectorAll("[data-footer-publisher]")].map((e) => ({ inFooter: !!e.closest("footer"), visibility: getComputedStyle(e).visibility, display: getComputedStyle(e).display, transition: getComputedStyle(e).transitionProperty, animations: e.getAnimations({ subtree: false }).length })),
+              plantInDom: [...document.querySelectorAll("style")].some((s) => (s.textContent ?? "").includes("data-footer-publisher")),
+            }))
+          : null;
+        assert.equal(hidden.visible, false, `presence: the publisher line planted hidden must read as not visible, got ${JSON.stringify(hidden)}; why: ${JSON.stringify(why)}`);
+        ok("presence: the publisher line planted hidden reads as not visible");
+      }
       await context.close();
     }
   }
   timing("wordmark contrast");
+
+  // ── (e) The legal notice answers on aitamara (ONE extra load) ───────────
+  {
+    const { context, page } = await newSession("fr", 390);
+    const res = await page.goto(`${BASE()}/fr/legal`, { waitUntil: "load" });
+    assert.equal(res?.status(), 200, `/fr/legal: HTTP ${res?.status()}`);
+    const said = await page.evaluate(() => (document.querySelector("[data-legal-publisher]")?.textContent ?? "").trim());
+    assert.equal(said, publisherOf("fr"), `/fr/legal: the publisher paragraph reads the approved sentence, got "${said}"`);
+    ok("/fr/legal: 200, the publisher paragraph = the approved fr sentence");
+    await context.close();
+  }
+  timing("legal notice");
 
 
   // ── (d) The header after a Tab-driven scroll to the live demo ───────────
@@ -427,7 +524,7 @@ void runSuite(async () => {
   }
   timing("header after a Tab-driven scroll");
 
-  // ── (e) The vox wizard's « i » notes + « Documentation » ────────────────
+  // ── (f) The vox wizard's « i » notes + « Documentation » ────────────────
   {
     const { context, page } = await newSession("fr", 390);
     await signInVox(page, "fr", ACCOUNTS.vox[0], VOX);

@@ -64,7 +64,7 @@ build) » and the build's duration. `--skip-build` reuses this worktree's
 npm run test:browser -- --port <web> --pg-port <pg> [--skip-build]
 ```
 
-The standalone server lists the vox site on `vox.localhost` (`SITE_HOSTS=vox=vox.localhost`; `localhost` stays reception), and the runner's own Chromium launch arg (`--host-resolver-rules … EXCLUDE *.localhost`) resolves `*.localhost` to loopback: suite 93 reaches the vox public pages there. A `--base-url` caller must start the app with `SITE_HOSTS=vox=vox.localhost`, else suite 93 fails with a sentence saying so.
+The standalone server lists the vox site on `vox.localhost` (`SITE_HOSTS=vox=vox.localhost`; `localhost` stays reception), and the runner's own Chromium launch arg (`--host-resolver-rules … EXCLUDE *.localhost`) resolves `*.localhost` to loopback: suite 93 reaches the vox public pages there. A `--base-url` caller must start the app with `SITE_HOSTS=vox=vox.localhost`, else suite 93 fails with a sentence saying so. The standalone server runs with prod's switches (the block in `scripts/lib/prod-switches.mjs`: `PROD_SWITCHES` set, `PROD_UNSET` never passed); a `--base-url` caller should start its app the same way.
 
 **Reduced motion:** `MotionConfig reducedMotion="user"` cancels only TRANSFORMS; any looping opacity / box-shadow / script animation must read the reduced-motion store (`lib/use-reduced-motion-after-mount.ts`, which follows `matchMedia` live). Source guard: `scripts/tests/reduced-motion-live.test.ts`; behavioural proof: suite 93's settle check.
 
