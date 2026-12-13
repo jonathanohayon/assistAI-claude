@@ -605,4 +605,32 @@ void runSuite(async () => {
     await context.close();
   }
   timing("vox wizard « i »");
+
+  // ── (f') VP's review captures of task A: ONLY with --captures (never in a ceiling run) ─────
+  // fr + en × 390 + 1280: the wizard with the address note OPEN, the agent editor (the account's
+  // first agent, if it has one), /aide/demarrer. Captures only: no assertion beyond "the page loaded".
+  if (process.env.BROWSER_CAPTURES_DIR) {
+    for (const l of ["fr", "en"] as Locale[])
+      for (const w of [390, 1280] as Width[]) {
+        const { context, page } = await newSession(l, w);
+        await signInVox(page, l, ACCOUNTS.vox[0], VOX);
+        await networkQuiet(page, `vox ${l} ${w} « Mes agents »`, 500, 20_000);
+        const firstAgent = await page.evaluate(() => {
+          const a = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/compte/agents/"]')].find((e) => !/\/nouveau$/.test(e.getAttribute("href") ?? ""));
+          return a?.getAttribute("href") ?? null;
+        });
+        await load(page, `${VOX}/${l}/compte/agents/nouveau`, `vox wizard ${l} ${w}`);
+        await page.locator('[data-infotip-button="address"]').click();
+        await captureForReview(page, `vp${w}-${l}-vox-wizard-address-note`);
+        if (firstAgent) {
+          await load(page, `${VOX}${firstAgent}`, `vox editor ${l} ${w}`);
+          await captureForReview(page, `vp${w}-${l}-vox-editor`);
+        } else ok(`captures ${l} ${w}: the vox account has no agent, so no editor capture`);
+        await load(page, `${VOX}/${l}/aide/demarrer`, `vox /aide/demarrer ${l} ${w}`);
+        await captureForReview(page, `vp${w}-${l}-vox-demarrer`);
+        await context.close();
+      }
+    ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) × fr + en × 390 + 1280");
+    timing("task A review captures");
+  }
 });
