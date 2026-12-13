@@ -2,6 +2,10 @@
 // EXTERNAL uptime check. NOT the Railway healthcheck (that stays /api/health,
 // which never touches the database: a DB blip must not fail a release).
 //
+// It answers on every host on purpose (the main site AND vox's: one service,
+// one database, /api/* outside the proxy matcher): an outside check may probe
+// vox's host. Do not "fix" that.
+//
 // Unauthenticated, read-only (`select 1`), no data in the answer: 200 { ok: true }
 // or 503 { ok: false }. Timeout, shared in-flight ping and a short result reuse
 // live in lib/health-db.ts.
