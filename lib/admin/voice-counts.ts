@@ -28,6 +28,8 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
+import { retiringOpenaiModelIds } from "@/lib/openai-retiring-models";
 import { personaFromInbound, type InboundPersonaColumns } from "@/lib/persona/adapters";
 import { personaToInboundColumns } from "@/lib/persona/columns";
 import { parsePersona } from "@/lib/persona/contract";
@@ -88,4 +90,30 @@ export async function getVoiceCounts(): Promise<VoiceCounts> {
         FROM agent_configs`,
   )) as unknown as VoiceCountRow[];
   return countVoices(Array.from(rows));
+}
+
+/**
+ * The ids counted by countRetiringModelAccounts: the retiring list
+ * (lib/openai-retiring-models.ts) WITHOUT the default marker. A stored
+ * "gpt-realtime-2" (LEGACY_DEFAULT_OPENAI_MODEL, the column default) means
+ * "OpenAI's default": it is resolved to the latest offered model before any
+ * call (lib/openai-latest-model.ts) and never sent, so it is not counted.
+ */
+export function countedRetiringModelIds(): string[] {
+  return retiringOpenaiModelIds().filter((id) => id !== LEGACY_DEFAULT_OPENAI_MODEL);
+}
+
+/**
+ * Accounts (DISTINCT agent_configs.user_id) whose stored `model` is LITERALLY
+ * an id of countedRetiringModelIds (exact match: an explicit choice a call
+ * would send as is). One SELECT, read-only, a count only.
+ */
+export async function countRetiringModelAccounts(): Promise<number> {
+  const ids = countedRetiringModelIds();
+  if (ids.length === 0) return 0;
+  const rows = (await db.execute(
+    sql`SELECT count(DISTINCT user_id)::int AS n FROM agent_configs
+        WHERE model IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`,
+  )) as unknown as Array<{ n: number }>;
+  return Number(Array.from(rows)[0]?.n ?? 0);
 }

@@ -20,12 +20,20 @@
 //      with no reconciliation state; the state of a run that CHECKED → its
 //      count; the state of a run that SKIPPED → null (never its old count,
 //      never a zero); a tenant 403; nothing written (the app_settings md5
-//      sensor first proven on the planted row).
+//      sensor first proven on the planted row);
+//   6. the SIXTH value, retiringModel (lib/admin/voice-counts.ts
+//      countRetiringModelAccounts): an account storing the retiring id
+//      "gpt-realtime" → counted (n = 1); one storing the default marker
+//      "gpt-realtime-2" (LEGACY_DEFAULT_OPENAI_MODEL, resolved before any
+//      call, never sent) → not counted; one storing "gpt-realtime-2.1" → not
+//      counted; a padded " gpt-realtime " → not counted (a literal match);
+//      the other counts unchanged; a tenant 403; nothing written.
 // Provoked DB states (declared): agent_configs rows with a NULL voice_config,
 // a '' voice column, a v1 voice_config without `style` (unreadable), a v2
 // voice_config, a persona_config differing from its columns, an unreadable
 // persona_config, a primary_language 'xx' (mock); the reconciliation's
-// app_settings provider_numbers_stale_state row (5: checked, then skipped). The session is a module double. Plain `npm test`
+// app_settings provider_numbers_stale_state row (5: checked, then skipped);
+// agent_configs rows storing the models of 6 (mock accounts). The session is a module double. Plain `npm test`
 // skips it. Run it with:  bash scripts/voice-counts-db.sh
 // Only a 127.0.0.1/localhost URL is accepted; mock data only (example.com).
 
@@ -192,7 +200,8 @@ async function main() {
   assert.deepEqual(Object.keys(body).sort(), [...VOICE_COUNTS_RESPONSE_KEYS].sort(), "only the four count keys + staleNumbers");
   for (const k of VOICE_COUNT_KEYS) assert.ok(Number.isInteger(body[k]), `${k} is an integer`);
   // No reconciliation has run in this database: the fifth value is « not checked », never a zero.
-  assert.deepEqual(body, { ...expected, staleNumbers: null });
+  // Every seeded row stores the column default (the marker): no retiring model counted.
+  assert.deepEqual(body, { ...expected, staleNumbers: null, retiringModel: 0 });
   const leaks = [ADMIN, TENANT, ...cases.map(([n]) => id(0x7d0 + n)), ...seeded.map((s) => String(s.id)), ...emails, ...names, "cedar", "ash", "marin", "Mock", "greeting"]
     .filter((s) => r.text.includes(s));
   assert.deepEqual(leaks, [], "no id / e-mail / name / voice id in the body");
@@ -225,7 +234,7 @@ async function main() {
   const c = await get();
   assert.equal(c.status, 200);
   const cBody = JSON.parse(c.text) as Record<string, unknown>;
-  assert.deepEqual(cBody, { ...expected, staleNumbers: 2 }, "the last run checked: its count");
+  assert.deepEqual(cBody, { ...expected, staleNumbers: 2, retiringModel: 0 }, "the last run checked: its count");
   assert.ok(!c.text.includes("+1555") && !c.text.includes("PN"), "a count only: no number in the body");
   await new Promise((res) => setTimeout(res, 300));
   assert.deepEqual(await snapshot(), a1, "reading the fifth value writes nothing");
@@ -234,7 +243,7 @@ async function main() {
   const a2 = await snapshot();
   const k = await get();
   assert.equal(k.status, 200);
-  assert.deepEqual(JSON.parse(k.text), { ...expected, staleNumbers: null }, "the last run skipped: null");
+  assert.deepEqual(JSON.parse(k.text), { ...expected, staleNumbers: null, retiringModel: 0 }, "the last run skipped: null");
   await new Promise((res) => setTimeout(res, 300));
   assert.deepEqual(await snapshot(), a2, "still nothing written");
   as(TENANT);
@@ -242,6 +251,39 @@ async function main() {
   assert.equal(t.status, 403);
   assert.ok(!t.text.includes("staleNumbers"), "a tenant gets no fifth value either");
   console.log("ok: the fifth value — a count when the last run checked, null when it skipped; admin-only, nothing written");
+
+  // ── 6. The SIXTH value (accounts with a stored model on the retiring list) ──
+  // Mock accounts, each with a warm stored voice = its column and no persona:
+  // counted nowhere in the four voice counts.
+  const MODELS: Array<[number, string]> = [
+    [0x7e1, "gpt-realtime"], // on the retiring list, an explicit id: counted
+    [0x7e2, "gpt-realtime-2"], // the default marker: resolved before any call, not counted
+    [0x7e3, "gpt-realtime-2.1"], // the offered latest: not counted
+    [0x7e4, " gpt-realtime "], // padded: not literally a listed id, not counted
+  ];
+  for (const [n, model] of MODELS) {
+    await db.execute(sql`INSERT INTO users (id, email, password_hash, role, email_verified, display_name)
+      VALUES (${id(n)}, ${`retiring-${n}@example.com`}, 'x', 'user', true, ${`Retiring Account ${n}`})`);
+    await db.execute(sql`INSERT INTO agent_configs (user_id, instructions, greeting_instructions, voice, voice_config, model)
+      VALUES (${id(n)}, 'Mock persona.', 'Mock greeting.', 'marin', ${JSON.stringify(v1())}::jsonb, ${model})`);
+  }
+  const storedModels = (await rows(sql`SELECT model FROM agent_configs WHERE user_id IN (${id(0x7e1)}, ${id(0x7e2)}, ${id(0x7e3)}, ${id(0x7e4)}) ORDER BY user_id`)).map(
+    (x) => String(x.model),
+  );
+  assert.deepEqual(storedModels, MODELS.map(([, m]) => m), "the four models stored as seeded");
+  const m0 = await snapshot();
+  as(ADMIN);
+  const m = await get();
+  assert.equal(m.status, 200);
+  assert.deepEqual(JSON.parse(m.text), { ...expected, staleNumbers: null, retiringModel: 1 }, "n = 1: only the literal retiring id");
+  assert.ok(!m.text.includes("gpt-realtime"), "a count only: no model id in the body");
+  await new Promise((res) => setTimeout(res, 300));
+  assert.deepEqual(await snapshot(), m0, "reading the sixth value writes nothing");
+  as(TENANT);
+  const mt = await get();
+  assert.equal(mt.status, 403);
+  assert.ok(!mt.text.includes("retiringModel"), "a tenant gets no sixth value");
+  console.log("ok: the sixth value — the retiring id counted, the marker / the latest / a padded id not; admin-only, nothing written");
 }
 
 main()

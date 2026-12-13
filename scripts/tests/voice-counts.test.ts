@@ -16,10 +16,13 @@
 //      placeholders, and the formatter fills them; isVoiceCounts accepts only
 //      the four integer keys; the FIFTH value (phone rows the carrier no
 //      longer lists): FR / EN / HE verbatim, a count or the « not checked »
-//      sentence (never a number), isVoiceCountsResponse = exactly five keys;
+//      sentence (never a number); the SIXTH value (accounts with a stored
+//      model on the retiring list): an ICU plural per locale (fr / en / he),
+//      isVoiceCountsResponse = exactly six keys;
 //   4. the import graph: only admin entries reach the server module (with the
 //      database), no "use client" module does, and the admin line is a client
-//      module reaching only the import-free policy.
+//      module reaching only the import-free policy and the sixth segment's
+//      formatter (lib/admin/retiring-model-line.ts, next-intl only).
 // Mock data only, no database.
 // Run with:  npx tsx scripts/tests/voice-counts.test.ts
 
@@ -47,6 +50,7 @@ import {
   VOICE_COUNT_KEYS,
   VOICE_COUNTS_RESPONSE_KEYS,
 } from "../../lib/admin/voice-counts-policy";
+import { formatRetiringModelLine } from "../../lib/admin/retiring-model-line";
 import { ADMIN_ONLY_NAMESPACES } from "../../i18n/public-namespaces";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -208,7 +212,7 @@ const msgs = Object.fromEntries(
 assert.equal(msgs.fr!.AdminVoiceCounts!.line, FR_LINE, "FR copy verbatim");
 for (const l of ["fr", "en", "he"]) {
   const ns = msgs[l]!.AdminVoiceCounts!;
-  assert.deepEqual(Object.keys(ns).sort(), ["error", "line", "loading", "numbers", "numbersNotChecked"], `${l} keys`);
+  assert.deepEqual(Object.keys(ns).sort(), ["error", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
   assert.deepEqual(ns.numbers!.match(/\{[a-z]+\}/g), ["{n}"], `${l} numbers placeholder`);
   assert.equal(ns.numbersNotChecked!.match(/\{/g), null, `${l}: the not-checked sentence carries no number`);
   assert.ok(!/COPY PENDING/i.test(JSON.stringify(ns)), `${l}: no pending copy`);
@@ -246,18 +250,52 @@ assert.equal(formatStaleNumbersLine(frNs, 3), "Numéros : 3 enregistrés chez no
 assert.equal(formatStaleNumbersLine(frNs, 0), "Numéros : 0 enregistrés chez nous que l'opérateur ne liste plus", "a checked zero is a zero");
 assert.equal(formatStaleNumbersLine(frNs, null), "Numéros : vérification non faite au dernier passage", "skipped → the sentence, never a number");
 assert.ok(!/\d/.test(formatStaleNumbersLine(frNs, null)), "skipped: no digit at all (never a stale zero)");
-// The body: 4 voice counts + the fifth, exactly five keys.
-assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers"]);
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2 }));
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null }));
+// The SIXTH value: an ICU plural through next-intl, per locale.
+const RETIRING = {
+  fr: [
+    [0, "Modèles : 0 compte avec un modèle enregistré qu’OpenAI va retirer"],
+    [1, "Modèles : 1 compte avec un modèle enregistré qu’OpenAI va retirer"],
+    [3, "Modèles : 3 comptes avec un modèle enregistré qu’OpenAI va retirer"],
+  ],
+  en: [
+    [0, "Models: 0 accounts with a stored model OpenAI is retiring"],
+    [1, "Models: 1 account with a stored model OpenAI is retiring"],
+    [3, "Models: 3 accounts with a stored model OpenAI is retiring"],
+  ],
+  he: [
+    [1, "מודלים: חשבון אחד עם מודל שמור ש-OpenAI מוציאה משימוש"],
+    [2, "מודלים: שני חשבונות עם מודל שמור ש-OpenAI מוציאה משימוש"],
+    [3, "מודלים: 3 חשבונות עם מודל שמור ש-OpenAI מוציאה משימוש"],
+  ],
+} as const;
+for (const [l, rows] of Object.entries(RETIRING)) {
+  const template = msgs[l]!.AdminVoiceCounts!.retiringModel!;
+  assert.match(template, /\{n, plural,/, `${l}: an ICU plural on {n}`);
+  for (const [n, want] of rows) assert.equal(formatRetiringModelLine(template, n, l), want, `${l} n=${n}`);
+}
+assert.equal(
+  formatRetiringModelLine(msgs.fr!.AdminVoiceCounts!.retiringModel!, 2),
+  "Modèles : 2 comptes avec un modèle enregistré qu’OpenAI va retirer",
+  "the admin console's default locale is fr",
+);
+// The body: 4 voice counts + the fifth + the sixth, exactly six keys.
+assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel"]);
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0 }));
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3 }));
 for (const bad of [
   counts, // the 4-key body alone
-  { ...counts, staleNumbers: -1 },
-  { ...counts, staleNumbers: 1.5 },
-  { ...counts, staleNumbers: "2" },
-  { ...counts, staleNumbers: [] },
-  { ...counts, staleNumbers: 2, numbers: ["+15550000001"] },
-  { nonWarmStyle: 1, noStoredVoice: 2, voiceIdDrift: 3, staleNumbers: 0 },
+  { ...counts, staleNumbers: 2 }, // the five-key body (no sixth value)
+  { ...counts, staleNumbers: -1, retiringModel: 0 },
+  { ...counts, staleNumbers: 1.5, retiringModel: 0 },
+  { ...counts, staleNumbers: "2", retiringModel: 0 },
+  { ...counts, staleNumbers: [], retiringModel: 0 },
+  { ...counts, staleNumbers: 2, retiringModel: 0, numbers: ["+15550000001"] },
+  { ...counts, staleNumbers: 2, retiringModel: -1 },
+  { ...counts, staleNumbers: 2, retiringModel: 1.5 },
+  { ...counts, staleNumbers: 2, retiringModel: null },
+  { ...counts, staleNumbers: 2, retiringModel: "1" },
+  { ...counts, staleNumbers: 2, retiringModel: 1, models: ["mock-model"] },
+  { nonWarmStyle: 1, noStoredVoice: 2, voiceIdDrift: 3, staleNumbers: 0, retiringModel: 0 },
 ]) assert.equal(isVoiceCountsResponse(bad), false, JSON.stringify(bad));
 console.log("ok: FR line verbatim, EN/HE same placeholders, formatter, response shape (4 counts + the fifth: a count or « not checked »)");
 
@@ -324,6 +362,11 @@ assert.ok(entries.filter((e) => reach(e).has(LINE)).map(rel).includes("app/admin
 const isClient = (f: string) => /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)\s*)*["']use client["']/.test(source.get(f)!);
 assert.ok(isClient(LINE), "the line is a client module (detector works)");
 for (const c of files.filter(isClient)) assert.ok(!reach(c).has(SERVER), `client module ${rel(c)} reaches lib/admin/voice-counts.ts`);
-assert.deepEqual([...reach(LINE)].map(rel).sort(), ["app/admin/voice-counts-line.tsx", "lib/admin/voice-counts-policy.ts"]);
+assert.deepEqual([...reach(LINE)].map(rel).sort(), [
+  "app/admin/voice-counts-line.tsx",
+  "lib/admin/retiring-model-line.ts",
+  "lib/admin/voice-counts-policy.ts",
+]);
+assert.deepEqual(edges.get(path.join(ROOT, "lib/admin/retiring-model-line.ts")), [], "the sixth segment's formatter imports no repo module");
 assert.deepEqual(edges.get(POLICY), [], "the policy is import-free");
 console.log(`ok: ${entries.length} entries walked; only the admin route reaches the counts query; no client module does`);
