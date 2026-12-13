@@ -19,6 +19,7 @@ import path from "node:path";
 
 import { VOX_SAMPLE_AGENT_LIVE } from "../../components/vox/sample-agent";
 import { handleSampleAgent, type SampleAgentDeps } from "../../lib/sample-agent-handler";
+import { RECEPTION_PUBLIC_ORIGIN } from "../../lib/site-url";
 import {
   SAMPLE_AGENT_LANGUAGES,
   SAMPLE_AGENT_LIMIT,
@@ -172,6 +173,8 @@ async function main() {
   const route = path.join(ROOT, "app/api/public/sample-agent/route.ts");
   assert.equal(new URL(SAMPLE_AGENT_URL).pathname, "/api/public/sample-agent", "the URL's path is the route's");
   assert.equal(new URL(SAMPLE_AGENT_URL).protocol, "https:");
+  // The literal stays the app's public origin (lib/site-url.ts), never a drifting copy.
+  assert.equal(new URL(SAMPLE_AGENT_URL).origin, RECEPTION_PUBLIC_ORIGIN, "the sample's origin = RECEPTION_PUBLIC_ORIGIN");
   if (VOX_SAMPLE_AGENT_LIVE) assert.ok(existsSync(route), "the sample is LIVE in the UI ⇒ its route exists");
   assert.ok(existsSync(route), "the route ships");
   assert.equal(existsSync(path.join(ROOT, "app/api/v1/demo-agent/route.ts")), false, "the old demo-agent route is gone");
