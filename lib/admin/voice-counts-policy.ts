@@ -51,10 +51,22 @@ export const RETIRING_MODEL_KEY = "retiringModel";
 export const CONFIG_FALLBACKS_KEY = "configFallbacks30d";
 export const CONFIG_FALLBACKS_WINDOW_DAYS = 30;
 
-/** The ONLY keys the response body carries: the four voice counts + the fifth, sixth and seventh. */
-export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY, RETIRING_MODEL_KEY, CONFIG_FALLBACKS_KEY] as const;
+/**
+ * The EIGHTH value: rows of the stored engine language table that drop a
+ * default language (lib/engine-languages.ts rowsDroppingDefaultLanguages),
+ * e.g. an OpenAI model row without "he". Expected 0.
+ */
+export const LANGUAGE_ROWS_KEY = "languageRowsDroppingDefault";
 
-export type VoiceCountsResponse = VoiceCounts & { staleNumbers: number | null; retiringModel: number; configFallbacks30d: number };
+/** The ONLY keys the response body carries: the four voice counts + the fifth to the eighth. */
+export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY, RETIRING_MODEL_KEY, CONFIG_FALLBACKS_KEY, LANGUAGE_ROWS_KEY] as const;
+
+export type VoiceCountsResponse = VoiceCounts & {
+  staleNumbers: number | null;
+  retiringModel: number;
+  configFallbacks30d: number;
+  languageRowsDroppingDefault: number;
+};
 
 export type StaleNumbersCopy = { numbers: string; numbersNotChecked: string };
 
@@ -64,18 +76,19 @@ export function formatStaleNumbersLine(copy: StaleNumbersCopy, n: number | null)
 }
 
 /**
- * A response body is exactly the seven keys: four non-negative integers +
- * staleNumbers (an integer or null) + retiringModel and configFallbacks30d
- * (non-negative integers).
+ * A response body is exactly the eight keys: four non-negative integers +
+ * staleNumbers (an integer or null) + retiringModel, configFallbacks30d and
+ * languageRowsDroppingDefault (non-negative integers).
  */
 export function isVoiceCountsResponse(v: unknown): v is VoiceCountsResponse {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const keys = Object.keys(v).sort();
   if (keys.join() !== [...VOICE_COUNTS_RESPONSE_KEYS].sort().join()) return false;
-  const { staleNumbers, retiringModel, configFallbacks30d, ...four } = v as Record<string, unknown>;
+  const { staleNumbers, retiringModel, configFallbacks30d, languageRowsDroppingDefault, ...four } = v as Record<string, unknown>;
   if (!(staleNumbers === null || (typeof staleNumbers === "number" && Number.isInteger(staleNumbers) && staleNumbers >= 0))) return false;
-  if (!(typeof retiringModel === "number" && Number.isInteger(retiringModel) && retiringModel >= 0)) return false;
-  if (!(typeof configFallbacks30d === "number" && Number.isInteger(configFallbacks30d) && configFallbacks30d >= 0)) return false;
+  for (const n of [retiringModel, configFallbacks30d, languageRowsDroppingDefault]) {
+    if (!(typeof n === "number" && Number.isInteger(n) && n >= 0)) return false;
+  }
   return isVoiceCounts(four);
 }
 

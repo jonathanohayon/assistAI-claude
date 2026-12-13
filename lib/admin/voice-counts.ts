@@ -28,6 +28,9 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { rowsDroppingDefaultLanguages } from "@/lib/engine-languages";
+import { getEngineLanguages } from "@/lib/engine-languages-storage";
+import { getSetting } from "@/lib/settings";
 import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
 import { retiringOpenaiModelIds } from "@/lib/openai-retiring-models";
 import { personaFromInbound, type InboundPersonaColumns } from "@/lib/persona/adapters";
@@ -132,4 +135,14 @@ export async function countConfigFallbacks(now: Date = new Date()): Promise<numb
           AND created_at >= ${since.toISOString()} AND created_at <= ${now.toISOString()}`,
   )) as unknown as Array<{ n: number }>;
   return Number(Array.from(rows)[0]?.n ?? 0);
+}
+
+/**
+ * Rows of the engine language table IN FORCE that drop a default language
+ * (lib/engine-languages.ts rowsDroppingDefaultLanguages). Read-only: an
+ * invalid stored table serves the defaults (→ 0) WITHOUT the reader's alert,
+ * so a count writes nothing.
+ */
+export async function countLanguageRowsDroppingDefault(): Promise<number> {
+  return rowsDroppingDefaultLanguages(await getEngineLanguages({ read: getSetting, onInvalid: () => undefined }));
 }

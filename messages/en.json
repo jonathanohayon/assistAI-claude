@@ -2248,7 +2248,8 @@
     "numbers": "Numbers: {n} recorded on our side that the carrier no longer lists",
     "numbersNotChecked": "Numbers: check not done on the last run",
     "retiringModel": "Models: {n, plural, one {# account} other {# accounts}} with a stored model OpenAI is retiring",
-    "configFallbacks": "Fallback config: {n, plural, one {# use} other {# uses}} in the last 30 days"
+    "configFallbacks": "Fallback config: {n, plural, one {# use} other {# uses}} in the last 30 days",
+    "languageRows": "Languages: {n, plural, one {# stored row drops} other {# stored rows drop}} a default language (expected 0)"
   },
   "AdminVoiceProfile": {
     "title": "Voice profile",

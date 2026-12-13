@@ -51,7 +51,8 @@ import {
   VOICE_COUNT_KEYS,
   VOICE_COUNTS_RESPONSE_KEYS,
 } from "../../lib/admin/voice-counts-policy";
-import { formatConfigFallbacksLine, formatRetiringModelLine } from "../../lib/admin/retiring-model-line";
+import { formatConfigFallbacksLine, formatLanguageRowsLine, formatRetiringModelLine } from "../../lib/admin/retiring-model-line";
+import { defaultEngineLanguages, rowsDroppingDefaultLanguages } from "../../lib/engine-languages";
 import { ADMIN_ONLY_NAMESPACES } from "../../i18n/public-namespaces";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -213,7 +214,7 @@ const msgs = Object.fromEntries(
 assert.equal(msgs.fr!.AdminVoiceCounts!.line, FR_LINE, "FR copy verbatim");
 for (const l of ["fr", "en", "he"]) {
   const ns = msgs[l]!.AdminVoiceCounts!;
-  assert.deepEqual(Object.keys(ns).sort(), ["configFallbacks", "error", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
+  assert.deepEqual(Object.keys(ns).sort(), ["configFallbacks", "error", "languageRows", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
   assert.deepEqual(ns.numbers!.match(/\{[a-z]+\}/g), ["{n}"], `${l} numbers placeholder`);
   assert.equal(ns.numbersNotChecked!.match(/\{/g), null, `${l}: the not-checked sentence carries no number`);
   assert.ok(!/COPY PENDING/i.test(JSON.stringify(ns)), `${l}: no pending copy`);
@@ -303,15 +304,53 @@ for (const [l, rows] of Object.entries(FALLBACKS)) {
   for (const [n, want] of rows) assert.equal(formatConfigFallbacksLine(template, n, l), want, `${l} n=${n}`);
 }
 assert.equal(CONFIG_FALLBACKS_WINDOW_DAYS, 30, "the window the copy names");
-// The body: 4 voice counts + the fifth + the sixth + the seventh, exactly seven keys.
-assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel", "configFallbacks30d"]);
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0 }));
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3, configFallbacks30d: 5 }));
-const full = { staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0 };
+// The EIGHTH value: stored language rows dropping a default language (expected 0).
+{
+  const d = defaultEngineLanguages();
+  assert.equal(rowsDroppingDefaultLanguages(d), 0, "the defaults drop nothing");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, openai: { ...d.openai, "mock-model": ["fr", "en"] } }), 1, "an OpenAI model row without he → 1 (sensor)");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, openai: { ...d.openai, "mock-model": ["fr", "en", "he", "es"] } }), 0, "a row ADDING a language drops nothing");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, openai: { "*": ["fr", "en"] } }), 1, "the engine's own * without he → 1");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, xai: { ...d.xai, "mock-grok": ["en"] } }), 1, "a Grok row without fr → 1");
+  assert.equal(rowsDroppingDefaultLanguages({ ...d, xai: { ...d.xai, "mock-grok": ["fr", "en"] } }), 0, "a Grok row without he: he is no Grok default");
+  assert.equal(
+    rowsDroppingDefaultLanguages({ openai: { "*": ["fr", "en", "he"], a: ["fr"], b: ["he"] }, gemini: d.gemini, xai: d.xai }),
+    2,
+    "one per row",
+  );
+}
+const LANG_ROWS = {
+  fr: [
+    [0, "Langues : 0 ligne enregistrée retire une langue par défaut (attendu : 0)"],
+    [2, "Langues : 2 lignes enregistrées retirent une langue par défaut (attendu : 0)"],
+  ],
+  en: [
+    [0, "Languages: 0 stored rows drop a default language (expected 0)"],
+    [1, "Languages: 1 stored row drops a default language (expected 0)"],
+  ],
+  he: [
+    [1, "שפות: שורה שמורה אחת משמיטה שפת ברירת מחדל (צפוי: 0)"],
+    [2, "שפות: שתי שורות שמורות משמיטות שפת ברירת מחדל (צפוי: 0)"],
+    [3, "שפות: 3 שורות שמורות משמיטות שפת ברירת מחדל (צפוי: 0)"],
+  ],
+} as const;
+for (const [l, rows] of Object.entries(LANG_ROWS)) {
+  const template = msgs[l]!.AdminVoiceCounts!.languageRows!;
+  assert.match(template, /\{n, plural,/, `${l}: an ICU plural on {n}`);
+  for (const [n, want] of rows) assert.equal(formatLanguageRowsLine(template, n, l), want, `${l} n=${n}`);
+}
+// The body: 4 voice counts + the fifth to the eighth, exactly eight keys.
+assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel", "configFallbacks30d", "languageRowsDroppingDefault"]);
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRowsDroppingDefault: 0 }));
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3, configFallbacks30d: 5, languageRowsDroppingDefault: 1 }));
+const full = { staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRowsDroppingDefault: 0 };
 for (const bad of [
   counts, // the 4-key body alone
   { ...counts, staleNumbers: 2 }, // the five-key body (no sixth value)
   { ...counts, staleNumbers: 2, retiringModel: 0 }, // the six-key body (no seventh value)
+  { ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0 }, // the seven-key body (no eighth value)
+  { ...counts, ...full, languageRowsDroppingDefault: -1 },
+  { ...counts, ...full, languageRowsDroppingDefault: "0" },
   { ...counts, ...full, staleNumbers: -1 },
   { ...counts, ...full, staleNumbers: 1.5 },
   { ...counts, ...full, staleNumbers: "2" },

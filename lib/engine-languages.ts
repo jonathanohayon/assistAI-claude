@@ -32,6 +32,23 @@ export const DEFAULT_ENGINE_LANGUAGES: EngineLanguages = {
   xai: { [ANY_MODEL]: ["fr", "en"] },
 };
 
+/**
+ * Rows of a table that DROP a default language: every entry (a per-model row
+ * or an engine's "*") whose list lacks one of DEFAULT_ENGINE_LANGUAGES'
+ * languages for that engine (e.g. an OpenAI model row without "he": calls on
+ * that model would fall back for Hebrew). The defaults themselves → 0. Pure.
+ */
+export function rowsDroppingDefaultLanguages(t: EngineLanguages): number {
+  let n = 0;
+  for (const engine of Object.keys(DEFAULT_ENGINE_LANGUAGES) as RealtimeProvider[]) {
+    const want = DEFAULT_ENGINE_LANGUAGES[engine][ANY_MODEL] ?? [];
+    for (const langs of Object.values(t[engine] ?? {})) {
+      if (want.some((l) => !langs.includes(l))) n++;
+    }
+  }
+  return n;
+}
+
 /** A fresh deep copy of the defaults (callers may mutate it). */
 export function defaultEngineLanguages(): EngineLanguages {
   return structuredClone(DEFAULT_ENGINE_LANGUAGES);

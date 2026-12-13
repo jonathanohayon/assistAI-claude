@@ -23,3 +23,13 @@ export function formatConfigFallbacksLine(template: string, n: number, locale: s
   });
   return t("configFallbacks", { n });
 }
+
+/** The EIGHTH segment: « languages: n stored rows dropping a default language » (AdminVoiceCounts.languageRows). */
+export function formatLanguageRowsLine(template: string, n: number, locale: string = "fr"): string {
+  const t = createTranslator({
+    locale,
+    messages: { AdminVoiceCounts: { languageRows: template } },
+    namespace: "AdminVoiceCounts",
+  });
+  return t("languageRows", { n });
+}
