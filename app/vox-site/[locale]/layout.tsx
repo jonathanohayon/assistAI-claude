@@ -6,6 +6,7 @@ import { voxDir } from "@/components/vox/locales";
 import { SessionKeepAlive } from "@/components/vox/SessionKeepAlive";
 import { SkipLink, VOX_MAIN_ID, VoxFooter, VoxHeader } from "@/components/vox/Shell";
 import { ToastProvider } from "@/components/vox/Toast";
+import { VoxHover } from "@/components/vox/VoxHover";
 import { VoxIntlProvider } from "@/components/vox/VoxIntlProvider";
 
 import { voxSignOutAction } from "./auth-actions";
@@ -66,6 +67,8 @@ export default async function VoxRootLayout({
         <VoxIntlProvider locale={locale} messages={voxClientMessages(locale, "public")} timeZone={timeZone}>
           <ToastProvider>
             <SkipLink locale={locale} />
+            {/* Direction C: the kit's hover lifts (renders nothing; none under reduced motion). */}
+            <VoxHover />
             {/* #507: the client-navigation keep-alive, for a signed-in visitor only. */}
             {signedIn ? <SessionKeepAlive /> : null}
             <VoxHeader locale={locale} signedIn={signedIn} signOutAction={voxSignOutAction.bind(null, locale)} />

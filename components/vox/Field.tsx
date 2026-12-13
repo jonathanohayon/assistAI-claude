@@ -1,8 +1,8 @@
 // Field (label + help + error around ONE control), Input and Select.
-// C3 fields: white field, 1 px ultramarine border, square (v1 decision 11:
-// white fields on a paper panel). Field wires the control itself: it clones
-// its child with id, aria-describedby and aria-invalid, so a caller cannot
-// forget them.
+// C3 fields: white field, 1 px ultramarine border (v1 decision 11), rounded
+// (direction C, 13/12: radius 14, a soft ring on hover; focus = the kit's
+// ring). Field wires the control itself: it clones its child with id,
+// aria-describedby and aria-invalid, so a caller cannot forget them.
 import { cloneElement, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
 
 type ControlProps = { id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean | "true" | "false" };
