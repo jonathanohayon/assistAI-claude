@@ -423,17 +423,17 @@ async function main() {
 
       // Path 2: a real <ol> in the kit's numbered-steps style, six items, each with its visible numeral.
       const p2 = off.slice(off.indexOf('data-start-path="2"'), off.indexOf(`id="${START_SAMPLES_ID}"`));
-      const ol = p2.match(/<ol class="vx-steps" data-start-steps="">([\s\S]*?)<\/ol>/)?.[1] ?? "";
+      const ol = p2.match(/<ol class="vx-steps" data-start-steps="(?:true)?">([\s\S]*?)<\/ol>/)?.[1] ?? "";
       assert.ok(ol, `${l}: Path 2's steps are an <ol class="vx-steps"> (the home's « Trois étapes » style)`);
       const items = ol.split(/<li\b/).slice(1);
       assert.equal(items.length, 6, `${l}: six <li>`);
-      items.forEach((it, i) => assert.ok(it.includes(`<span class="vx-steps__k" aria-hidden="true" data-step-k="">${i + 1}</span>`), `${l}: step ${i + 1} draws its numeral`));
+      items.forEach((it, i) => assert.match(it, new RegExp(`<span class="vx-steps__k" aria-hidden="true" data-step-k="(?:true)?">${i + 1}</span>`), `${l}: step ${i + 1} draws its numeral`));
       const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
       assert.match(css, /\.vx-steps__k \{[^}]*font-size: var\(--vx-text-numeral\)/, "the numeral style is the kit's (not hidden, display numeral)");
       // Step 4: the step, then its note as a separate element (no parenthesis inline).
       assert.ok(!G.path2.s4.includes("(") && !G.path2.s4Note.includes("("), `${l}: step 4 holds no parenthesis`);
       const s4 = esc(G.path2.s4.replace("{secretEnv}", SAMPLE_SECRET_ENV));
-      assert.ok(items[3].includes(`<span data-step-text="">${s4}</span><p class="vx-note" data-step-note="">${esc(G.path2.s4Note)}</p>`), `${l}: step 4's note follows the step text, its own paragraph`);
+      assert.ok(items[3].includes(`<span data-step-text="true">${s4}</span><p class="vx-note" data-step-note="true">${esc(G.path2.s4Note)}</p>`), `${l}: step 4's note follows the step text, its own paragraph`);
       assert.equal((ol.match(/data-step-note/g) ?? []).length, 1, `${l}: one note (step 4's)`);
 
       // « Le test échoue ? »: only the first words are the link; the approved wording is kept byte for byte.
