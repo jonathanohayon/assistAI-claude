@@ -669,7 +669,11 @@
         "body": "Un serveur Node sans dépendance qui vérifie la signature et répond. Placez-le derrière HTTPS, et remplacez la réponse fixe par l'appel à votre agent.",
         "secretComment": "Le secret de signature de l'agent, copié à sa création",
         "logicComment": "La logique de votre agent : répondre à `question` en moins de {voice} ({lead} si Tamara mène)",
-        "runComment": "À lancer derrière HTTPS"
+        "runComment": "À lancer derrière HTTPS",
+        "provisionalComment": "Premier lancement : mettez une valeur provisoire ; remplacez-la par le secret affiché sur la page de l'agent, puis redémarrez.",
+        "marker": "← la ligne marquée : remplacez-la par l'appel à votre agent ou à votre modèle",
+        "moved": "Les deux serveurs d'exemple, Node et Python, sont sur la page Démarrer, avec les étapes pour les mettre en ligne.",
+        "movedLink": "Voir les serveurs d'exemple"
       },
       "errors": {
         "body": "Ces cas comptent comme un échec : le délai dépassé, un statut hors {ok} (une redirection comprise), une réponse de plus de {kb} Ko, un corps qui n'est pas du JSON, un champ <c>{field}</c> absent ou vide, une adresse refusée.",
@@ -718,7 +722,8 @@
           "rate_limited": "{count} tests au maximum toutes les {minutes} minutes : attendez avant de relancer."
         }
       },
-      "startLink": "Vous ne développez pas ? Commencez par la page Démarrer."
+      "startLink": "Vous ne développez pas ? Commencez par la page Démarrer.",
+      "contractDownload": "Télécharger le contrat (OpenAPI)"
     },
     "account": {
       "meta": {
@@ -737,7 +742,8 @@
         "agents": "Mes agents",
         "calls": "Appels",
         "settings": "Paramètres",
-        "billing": "Facturation"
+        "billing": "Facturation",
+        "docs": "Documentation"
       },
       "agents": {
         "h1": "Mes agents",
@@ -916,7 +922,10 @@
               "unavailable": "Réessayez dans un instant.",
               "generic": "L'enregistrement a échoué. Réessayez."
             }
-          }
+          },
+          "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
+          "helpLink": "Démarrer en cinq minutes",
+          "sampleAgentUse": "Utiliser l'agent d'exemple"
         },
         "test": {
           "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
@@ -1329,6 +1338,44 @@
         "usWa": "Pour votre compte et le service, écrivez-nous <wa>sur WhatsApp</wa>.",
         "usBoth": "Pour votre compte et le service, écrivez-nous <wa>sur WhatsApp</wa> ou à <mail>{email}</mail>.",
         "subject": "Une question sur Vox Tamara"
+      },
+      "guide": {
+        "title": "Démarrer en cinq minutes",
+        "lede": "Deux chemins. Vous voulez d'abord entendre la voix : prenez l'agent d'exemple. Vous avez déjà un agent : branchez-le.",
+        "ledeOne": "Vous avez déjà un agent, ou vous voulez écrire le vôtre : branchez-le en six étapes.",
+        "path1": {
+          "label": "Premier chemin",
+          "title": "Je n'ai pas encore de serveur",
+          "s1": "Créez un agent. Dans « {urlLabel} », cliquez « {sampleLabel} ».",
+          "s2": "Cliquez « {testLabel} ». L'agent d'exemple répond tout de suite.",
+          "s3": "Choisissez une voix, puis « {micLabel} » : parlez-lui.",
+          "note": "L'agent d'exemple joue une boutique fictive. Il ne vérifie pas la signature ; le vôtre doit le faire. Vous le remplacerez par votre adresse quand vous voudrez, sans recréer l'agent."
+        },
+        "path2": {
+          "label": "Second chemin",
+          "labelOne": "Le chemin",
+          "title": "J'ai un agent, ou je veux écrire le mien",
+          "s1": "Copiez le serveur d'exemple (Node ou Python, plus bas). Il reçoit la question et renvoie un JSON avec le champ {field}. Remplacez la ligne marquée par l'appel à votre agent ou à votre modèle.",
+          "s2": "Mettez-le en ligne. Il lui faut une adresse publique en HTTPS, sur le port {ports}. Une adresse locale (localhost, .local, une adresse privée) est refusée. Pour un essai depuis votre poste, un tunnel HTTPS public convient.",
+          "s3": "Créez l'agent ici : collez l'adresse, choisissez le rôle.",
+          "s4": "Copiez le secret affiché sur la page de l'agent. Placez-le dans la variable {secretEnv} de votre serveur, puis redémarrez-le.",
+          "s4Note": "Le serveur d'exemple refuse de démarrer sans secret : pour le tout premier lancement, mettez une valeur provisoire, vous la remplacerez à cette étape.",
+          "s5": "Cliquez « {testLabel} ». « {okLabel} » : c'est branché.",
+          "s6": "Choisissez la voix, testez au micro.",
+          "samplesLabel": "Les serveurs d'exemple"
+        },
+        "numbers": {
+          "closed": "Les numéros ouvrent bientôt : vous prendrez le vôtre ici dès leur ouverture.",
+          "open": "Prenez un numéro et appelez-le."
+        },
+        "fail": {
+          "label": "En cas d’échec",
+          "title": "Le test échoue ?",
+          "timeout": "<t>Pas de réponse à temps</t> : votre agent doit répondre dans le délai du contrat ({voice} ou {lead} selon le rôle).",
+          "bad": "<t>Réponse refusée</t> : renvoyez un statut {ok} et un JSON avec {field}, non vide.",
+          "address": "<t>Adresse refusée</t> : HTTPS, port {ports}, adresse publique."
+        },
+        "contract": "Le contrat complet"
       }
     },
     "legal": {
@@ -1349,6 +1396,27 @@
           "description": "Les conditions d'utilisation de Vox Tamara : les règles qui encadrent le service.",
           "h1": "Conditions d'utilisation"
         }
+      }
+    },
+    "agentTips": {
+      "open": "Aide : {topic}",
+      "address": {
+        "body": "Votre point d'accès HTTPS : pour chaque question, Tamara y envoie un {method} signé ; votre agent répond {shape}.",
+        "ports": "Ports acceptés : {ports}.",
+        "time": "Temps de réponse : {voice} quand Tamara prête sa voix, {lead} quand elle mène.",
+        "sampleAgent": "l'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire",
+        "start": "Démarrer en cinq minutes",
+        "contract": "Contrat complet"
+      },
+      "role": {
+        "lead": "Tamara mène : elle conduit l'appel et interroge votre agent quand il le faut (réponse en {seconds}).",
+        "voice": "Voix seule : chaque phrase de l'appelant va à votre agent et Tamara dit sa réponse (réponse en {seconds}).",
+        "link": "Les deux rôles en détail"
+      },
+      "secret": {
+        "body": "Chaque requête porte l'en-tête {header} : une signature du corps brut, calculée avec ce secret. Vérifiez-la avant de répondre.",
+        "once": "Le secret ne s'affiche qu'une fois : gardez-le côté serveur, jamais dans une page.",
+        "link": "La signature en détail"
       }
     }
   }

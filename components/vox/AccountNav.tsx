@@ -2,7 +2,8 @@
 // "Facturation", V8 "Paramètres"), under the
 // page head. Plain links (44 px targets); the current one carries
 // aria-current="page" and a 3 px ultramarine rule (shape + weight, never
-// colour alone). Copy: Vox.account.nav (no figure in it).
+// colour alone). Copy: Vox.account.nav (no figure in it). After the
+// sections, « Documentation » → /aide (a link out, never aria-current).
 import Link from "next/link";
 
 import { voxT } from "./i18n";
@@ -24,6 +25,12 @@ export function AccountNav({ locale, current }: { locale: VoxLocale; current: Ac
             </Link>
           </li>
         ))}
+        {/* The developer documentation (/aide): always one click away from the customer space. */}
+        <li className="vx-accnav__docs">
+          <Link href={voxHref(locale, "help")} data-docs>
+            {t("account.nav.docs")}
+          </Link>
+        </li>
       </ul>
     </nav>
   );

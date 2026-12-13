@@ -112,7 +112,9 @@ function contractOffenders(html: string, locale: VoxLocale, f: VoxHelpFacts): st
   need(`languages ${f.languages.join(",")}`, JSON.stringify(listed("languages")) === JSON.stringify([...f.languages]));
   need(`history ${f.historyTurns}`, new RegExp(`\\b${f.historyTurns} (derniers tours|turns)`).test(t));
   need(`call id ${f.callIdLength}`, new RegExp(`: ${f.callIdLength} (caractères|lowercase)`).test(t));
-  need(`answer field ${f.responseField}`, html.includes(`JSON.stringify({ ${f.responseField} })`) && html.includes(`>${f.responseField}</code>`));
+  // The answer field is named on /aide in its response paragraph (not the legacy one); the sample servers that return it
+  // (`JSON.stringify({ answer })`) live on /aide/demarrer since task A (VP 13/12), checked by vox-infotip.
+  need(`answer field ${f.responseField}`, /data-fact="response-body"[^>]*>[\s\S]*?<\/p>/.exec(html)?.[0].includes(`>${f.responseField}</code>`) ?? false);
   need(`ok status ${f.okStatus}`, t.includes(`${f.okStatus} `));
   need(`greeting turn ${f.greetingTurn}`, html.includes(`turn_id</code> ${locale === "fr" ? "à " : ""}${f.greetingTurn}`));
   need("links to /fonctionnement", [VOX_ANCHORS.modes, VOX_ANCHORS.contract, VOX_ANCHORS.timing].every((a) => html.includes(`href="/${locale}${VOX_PATHS.how}#${a}"`)));
@@ -647,8 +649,8 @@ async function main() {
     need("limits: hold clause", limits.includes(HOLD_CLAUSE[l]));
     // 5: the language field.
     need("language: hebrew else primary", t.includes(l === "fr" ? `Langue de l'appel : ${f.hebrewLanguage} si l'appelant parle hébreu, sinon la langue principale du compte (` : `The call's language: ${f.hebrewLanguage} if the caller speaks Hebrew, otherwise the account's main language (`));
-    // 7: the server sample and the timeout row.
-    need("server comment", html.includes(l === "fr" ? `en moins de ${voice} (${lead} si Tamara mène)` : `in under ${voice} (${lead} when Tamara leads)`));
+    // 7: the timeout row. (The server sample's comment moved with the servers to /aide/demarrer
+    //    (task A, VP 13/12): its word-for-word check lives in vox-infotip.test.ts.)
     const timeoutRow = /data-outcome="timeout"[\s\S]*?<\/tr>/.exec(html)?.[0] ?? "";
     need("timeout row: both budgets", text(timeoutRow).includes(voice) && text(timeoutRow).includes(lead));
     // B: the must-have contract lines, word for word.

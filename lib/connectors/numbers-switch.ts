@@ -27,6 +27,15 @@ export function connectorNumbersProvider(mode: ConnectorNumbersSwitch, sessionIs
   return null;
 }
 
+/**
+ * Whether the number step is OPEN for this session: the ONE rule the wizard
+ * (compte/wizard-source.ts), the agents page and /aide/demarrer read. A
+ * signed-out visitor (the public start page) is not an admin.
+ */
+export function connectorNumbersOpen(sessionIsAdmin: boolean, env: Record<string, string | undefined> = process.env): boolean {
+  return connectorNumbersProvider(connectorNumbersMode(env), sessionIsAdmin) !== null;
+}
+
 export const CONNECTOR_NUMBERS_OFF = { status: 404, body: { error: "connector_numbers_off" } } as const;
 
 /**

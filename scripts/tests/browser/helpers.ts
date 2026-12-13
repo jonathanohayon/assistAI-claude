@@ -144,6 +144,46 @@ export async function installRequestBlock(context: BrowserContext): Promise<void
   );
 }
 
+/**
+ * MIRROR PROD'S PORT-LESS ORIGIN on server-action POSTs to the local SITE hosts (vox.localhost).
+ * Why (VP 13/12, option B, harness only): proxy.ts sets X-Forwarded-Host to the SITE_HOSTS host,
+ * port stripped (lib/sites.ts normalizeHost), and Next compares it with the request's Origin. In
+ * prod the Origin has no port (the public https site host) so they match; here it is
+ * http://vox.localhost:<port>, so every vox server action would 500. This drops ONLY the port, and
+ * ONLY when the Origin is that same local site host; any other Origin passes untouched.
+ * LIMIT: with this, the suites do NOT prove the action-origin check; 93 (f) proves it is still
+ * alive with a foreign Origin (500).
+ */
+export const LOCAL_SITE_HOSTS = ["vox.localhost"] as const;
+/** The port-less Origin to send instead, or null to leave the request untouched. */
+export function portlessSiteOrigin(origin: string | undefined, method: string, url: string): string | null {
+  if (method !== "POST" || !origin) return null;
+  let o: URL, u: URL;
+  try {
+    o = new URL(origin);
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!(LOCAL_SITE_HOSTS as readonly string[]).includes(u.hostname) || o.hostname !== u.hostname || !o.port) return null;
+  return `${o.protocol}//${o.hostname}`;
+}
+export async function mirrorProdPortlessOrigin(context: BrowserContext): Promise<void> {
+  await context.route(
+    (u) => (LOCAL_SITE_HOSTS as readonly string[]).includes(u.hostname),
+    async (route) => {
+      const req = route.request();
+      const next = portlessSiteOrigin(req.headers()["origin"], req.method(), req.url());
+      if (!next) return route.fallback();
+      // Chromium ignores an Origin override on a continued request (measured 13/12: the server still
+      // saw the port), so the harness SENDS this one itself (route.fetch: the context's cookies, the
+      // new Origin) and hands the response back to the page (redirects left to the page).
+      const res = await route.fetch({ headers: { ...req.headers(), origin: next }, maxRedirects: 0 });
+      return route.fulfill({ response: res });
+    },
+  );
+}
+
 // ── Sessions ────────────────────────────────────────────────────────────
 export type Locale = "fr" | "en" | "he";
 export type Width = 390 | 1280;
@@ -183,6 +223,8 @@ export async function newSession(l: Locale, w: Width, opts: { serviceWorkers?: "
   });
   context.setDefaultTimeout(DEFAULT_TIMEOUT_MS);
   await installRequestBlock(context);
+  // Vox server actions only work with prod's port-less Origin (see mirrorProdPortlessOrigin's LIMIT).
+  await mirrorProdPortlessOrigin(context);
   await context.addCookies([{ name: "NEXT_LOCALE", value: l, url: BASE() }]);
   // tsx (esbuild keepNames) wraps named functions in __name(...): a function
   // passed to page.evaluate would throw "__name is not defined" in the page.
@@ -215,9 +257,12 @@ export const ACCOUNTS = {
   // role "admin" in the seed: the admin pages' focus sweep (focus-style
   // migration); no flow signs in with it yet.
   admin: [23],
-  // site "vox" in the seed (accounts are per site): the vox pages' focus
-  // sweep signs in with it on the vox host; no flow uses it yet.
-  vox: [24],
+  // site "vox" in the seed (accounts are per site): suite 93 (e) signs in
+  // with it on the vox host, as a CUSTOMER (the agent wizard's « i » notes,
+  // the « Documentation » link; the wizard is writable under prod's switches).
+  // [1] = browser-29, a second vox account seeded with ONE mock agent: suite
+  // 93 (f') captures its agent editor (no flow writes with it).
+  vox: [24, 29],
   "tile-open": [25, 26],
   switches: [27, 28],
 } as const;
@@ -253,6 +298,28 @@ export async function signIn(page: Page, l: Locale, n: number, pass: string = pa
   await page.locator('input[name="password"]').fill(pass);
   await page.locator('input[name="password"]').press("Enter");
   await until(`the sign-in of ${accountEmail(n)} to leave /login`, page.waitForURL((u) => !/\/login(\/|$)/.test(u.pathname), { timeout: 30_000 }));
+}
+
+/**
+ * Signs in on the VOX site through its REAL sign-in page (/<l>/connexion on
+ * `voxOrigin`, e.g. http://vox.localhost:<port>): vox accounts only
+ * (users.site = 'vox', ACCOUNTS.vox).
+ */
+export async function signInVox(page: Page, l: Locale, n: number, voxOrigin: string, pass: string = password()): Promise<void> {
+  await page.goto(`${voxOrigin}/${l}/connexion`);
+  await page.locator('input[name="email"]').fill(accountEmail(n));
+  await page.locator('input[name="password"]').fill(pass);
+  await page.locator('input[name="password"]').press("Enter");
+  try {
+    await until(`the vox sign-in of ${accountEmail(n)} to leave /connexion`, page.waitForURL((u) => !/\/connexion(\/|$)/.test(u.pathname), { timeout: 30_000 }));
+  } catch (e) {
+    // Say WHY the page stayed: where it is and what it shows (an error line, a notice), plus a capture.
+    const why = await page
+      .evaluate(() => ({ url: location.href, alerts: [...document.querySelectorAll('[role="alert"], [aria-live], .vx-field__error, [data-error]')].map((x) => (x.textContent ?? "").trim()).filter(Boolean).slice(0, 5) }))
+      .catch(() => null);
+    await captureForReview(page, `signin-vox-${n}-failed`);
+    throw new Error(`${(e as Error).message}; the page: ${JSON.stringify(why)}`);
+  }
 }
 
 /** The settings page on its Business tile, loaded. */
@@ -486,11 +553,11 @@ export async function armFormEvents(page: Page): Promise<() => Promise<{ submits
 }
 
 /** Saves a capture, only when the caller gave a folder (never committed). */
-export async function capture(page: Page, name: string): Promise<void> {
+export async function capture(page: Page, name: string, opts: { fullPage?: boolean } = {}): Promise<void> {
   const dir = process.env.BROWSER_CAPTURES_DIR;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
-  await page.screenshot({ path: path.join(dir, `${SUITE}-${name}.png`) });
+  await page.screenshot({ path: path.join(dir, `${SUITE}-${name}.png`), fullPage: opts.fullPage ?? false });
 }
 
 /**
@@ -500,9 +567,9 @@ export async function capture(page: Page, name: string): Promise<void> {
  * "capture missing: <name>: <reason>" and returns false. A review capture is
  * evidence for a person, never part of a verdict.
  */
-export async function captureForReview(page: Pick<Page, "screenshot">, name: string): Promise<boolean> {
+export async function captureForReview(page: Pick<Page, "screenshot">, name: string, opts: { fullPage?: boolean } = {}): Promise<boolean> {
   try {
-    await capture(page as Page, name);
+    await capture(page as Page, name, opts);
     return true;
   } catch (e) {
     console.log(`capture missing: ${name}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
