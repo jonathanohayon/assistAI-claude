@@ -176,6 +176,10 @@ async function main() {
     assert.match(tipCss, /\.vx-infotip__close \{\s*display: none;\s*\}/, "the close button is display: none by default (fine pointer, wide)");
     const touch = tipCss.slice(tipCss.indexOf("@media (pointer: coarse), (width < 40rem)"));
     assert.ok(touch.startsWith("@media (pointer: coarse), (width < 40rem)"), "touch widths: a coarse pointer OR narrower than 640 px");
+    // « Fermer »'s word sits at the note's own inline inset (VP 13/12: it touched the edge at 390): its end
+    // margin cancels only its own padding (--vx-space-3), never the note's (--vx-space-4).
+    assert.match(touch, /\.vx-infotip__close \{[^}]*margin-inline: var\(--vx-space-2\) calc\(-1 \* var\(--vx-space-3\)\);/, "« Fermer » keeps the note's inline inset");
+    assert.doesNotMatch(touch, /\.vx-infotip__close \{[^}]*margin-inline:[^;]*-1 \* var\(--vx-space-4\)/, "« Fermer » never pulled to the note's edge");
     const closeTouch = touch.slice(0, touch.indexOf("}"));
     for (const d of ["display: inline-flex", "min-width: var(--vx-hit)", "min-height: var(--vx-hit)", "float: inline-end"]) assert.ok(closeTouch.includes(d), `touch close button: ${d}`);
     assert.match(css, /--vx-hit: 44px;/, "the hit token is 44 px");

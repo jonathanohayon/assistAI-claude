@@ -2458,7 +2458,9 @@
       min-width: var(--vx-hit);
       min-height: var(--vx-hit);
       margin-block: calc(-1 * var(--vx-space-3)) 0;
-      margin-inline: var(--vx-space-2) calc(-1 * var(--vx-space-4));
+      /* Its WORD sits at the note's own inline inset (the title's, --vx-space-4): only the button's
+         own padding (--vx-space-3) reaches past it, so the 44 px target never touches the edge (VP 13/12). */
+      margin-inline: var(--vx-space-2) calc(-1 * var(--vx-space-3));
       padding: 0 var(--vx-space-3);
       border: 0;
       background: var(--vx-ground);
