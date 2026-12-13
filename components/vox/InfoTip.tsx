@@ -1,0 +1,166 @@
+"use client";
+
+// InfoTip: an « i » BUTTON beside a field's label that opens a short note
+// (a few lines, an optional code sample, links to the help). The disclosure
+// pattern, not role="tooltip": the note holds links, so it must be reachable
+// by Tab. Opens on hover, on focus AND on tap / click (info-tip-state.ts: never
+// hover-only); a click pins it; Escape closes it and puts focus back on the
+// button; a press outside closes it. The note is position: fixed and placed
+// by info-tip-place.ts (flips above, clamped to the viewport: 390 px safe).
+// No animation at all (reduced-motion safe by construction). The focus sign
+// is vox's ONE definition (vox.css :focus-visible): nothing here overrides it.
+// Content arrives as plain strings built on the server from the contract
+// facts (app/vox-site/[locale]/compte/agent-tips.ts): no constant here.
+import Link from "next/link";
+import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, type CSSProperties, type FocusEvent } from "react";
+
+import { INFO_TIP_GUTTER, placeInfoTip } from "./info-tip-place";
+import { INFO_TIP_CLOSED, infoTipNext } from "./info-tip-state";
+
+/** How long a hover-out waits (the pointer crossing the gap into the note). */
+export const HOVER_OUT_MS = 200;
+
+export type InfoTipLink = { href: string; text: string };
+
+export type InfoTipContent = {
+  /** The topic, said by the button's accessible name and the note's heading. */
+  title: string;
+  /** The button's accessible name (e.g. « Aide : Adresse de l'agent »). */
+  buttonLabel: string;
+  lines: readonly string[];
+  /** A few lines of code (request / response), shown LTR in mono. */
+  sample?: string;
+  links: readonly InfoTipLink[];
+};
+
+/** The three notes of the agent forms (wizard step 1 and the agent editor). */
+export type VoxAgentTips = { address: InfoTipContent; role: InfoTipContent; secret: InfoTipContent };
+
+export function InfoTip({ content, topic }: { content: InfoTipContent; topic: string }) {
+  const id = useId();
+  const noteId = `${id}-note`;
+  const [s, send] = useReducer(infoTipNext, INFO_TIP_CLOSED);
+  const root = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const note = useRef<HTMLDivElement>(null);
+  // Hover-out waits a moment, so the pointer can cross the gap into the note.
+  const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelLeave = () => {
+    if (leave.current) clearTimeout(leave.current);
+    leave.current = null;
+  };
+  useEffect(() => cancelLeave, []);
+
+  const measure = useCallback(() => {
+    const b = button.current?.getBoundingClientRect();
+    const n = note.current;
+    if (!b || !n) return;
+    const viewport = { width: document.documentElement.clientWidth, height: window.innerHeight };
+    // The width cap first, so the measured width is the one shown.
+    n.style.maxWidth = `${Math.max(0, viewport.width - 2 * INFO_TIP_GUTTER)}px`;
+    const p = placeInfoTip({ x: b.x, y: b.y, width: b.width, height: b.height }, { width: n.offsetWidth, height: n.offsetHeight }, viewport);
+    // Written straight to the note (an external system for React): no extra render.
+    // Logical properties: vox is LTR only, so the inline start is x.
+    n.style.insetInlineStart = `${p.x}px`;
+    n.style.insetBlockStart = `${p.y}px`;
+    n.style.maxWidth = `${p.maxWidth}px`;
+    n.style.visibility = "visible";
+    n.dataset.side = p.side;
+  }, []);
+
+  // Placed before paint (no visible jump); re-placed on scroll / resize while open.
+  useLayoutEffect(() => {
+    if (s.open) measure();
+  }, [s.open, measure]);
+
+  useEffect(() => {
+    if (!s.open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) send("outside");
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      send("escape");
+      // Focus back on the button. It is inside the root, so no "focus-in" is sent (no reopen).
+      button.current?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure, true);
+    };
+  }, [s.open, measure]);
+
+  // Focus entering / leaving the root as a whole (button ↔ note moves are internal).
+  const outsideOf = (e: FocusEvent) => !root.current?.contains(e.relatedTarget as Node | null);
+  // Until measured (first layout pass), the note is hidden: never shown at a wrong place.
+  const style: CSSProperties = { insetInlineStart: 0, insetBlockStart: 0, visibility: "hidden" };
+
+  return (
+    <span
+      ref={root}
+      className="vx-infotip"
+      data-infotip={topic}
+      data-open={s.open ? "true" : "false"}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        cancelLeave();
+        send("hover-in");
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "mouse") return;
+        cancelLeave();
+        leave.current = setTimeout(() => send("hover-out"), HOVER_OUT_MS);
+      }}
+      onFocus={(e) => {
+        if (outsideOf(e)) send("focus-in");
+      }}
+      onBlur={(e) => {
+        if (outsideOf(e)) send("focus-out");
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="vx-infotip__btn"
+        aria-label={content.buttonLabel}
+        aria-expanded={s.open}
+        aria-controls={noteId}
+        data-infotip-button={topic}
+        onClick={() => send("click")}
+      >
+        <span aria-hidden="true">i</span>
+      </button>
+      <div ref={note} id={noteId} className="vx-infotip__note" hidden={!s.open} style={s.open ? style : undefined} data-infotip-note={topic}>
+        <p className="vx-infotip__title">{content.title}</p>
+        {content.lines.map((l) => (
+          <p key={l} className="vx-infotip__line">
+            {l}
+          </p>
+        ))}
+        {content.sample ? (
+          <pre className="vx-infotip__sample" dir="ltr">
+            <code>{content.sample}</code>
+          </pre>
+        ) : null}
+        {content.links.length ? (
+          <ul className="vx-infotip__links">
+            {content.links.map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} className="vx-lnk">
+                  {l.text}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </span>
+  );
+}

@@ -1,0 +1,90 @@
+// The InfoTip notes of the agent forms (wizard step 1, the agent editor):
+// the address, Tamara's role, the signing secret. Built on the SERVER from the
+// contract facts (../aide/help-contract.ts voxHelpFacts, which reads the code
+// that sends the request; components/vox/contract-facts.ts): every number and
+// name below is a fact passed into the copy, never typed in it. The `facts`
+// parameter exists so the test proves it (change a fact → the text changes).
+// SERVER-ONLY by import (help-contract → client-agent-test uses node:crypto):
+// the client components receive the finished strings.
+import { VOX_CONTRACT } from "@/components/vox/contract-facts";
+import { voxT } from "@/components/vox/i18n";
+import type { InfoTipContent, VoxAgentTips } from "@/components/vox/InfoTip";
+import type { VoxLocale } from "@/components/vox/locales";
+import { voxHref } from "@/components/vox/routes";
+
+import { formatSeconds, REQUEST_METHOD, voxHelpFacts } from "../aide/help-contract";
+
+export type AgentTipFacts = {
+  method: string;
+  header: string;
+  responseField: string;
+  ports: readonly number[];
+  voiceBudgetMs: number;
+  leadBudgetMs: number;
+  exampleUrl: string;
+  /** The status of the response sample (VOX_CONTRACT.okStatus). */
+  okStatus: number;
+  modes: readonly ("lead" | "voice")[];
+};
+
+export const agentTipFacts: AgentTipFacts = {
+  method: REQUEST_METHOD,
+  header: voxHelpFacts.header,
+  responseField: voxHelpFacts.responseField,
+  ports: voxHelpFacts.ports,
+  voiceBudgetMs: voxHelpFacts.voiceBudgetMs,
+  leadBudgetMs: voxHelpFacts.leadBudgetMs,
+  exampleUrl: voxHelpFacts.exampleUrl,
+  okStatus: VOX_CONTRACT.okStatus,
+  modes: voxHelpFacts.modes,
+};
+
+/** The /aide anchors the notes link to (HelpContent.tsx: the sections' ids + the roles' sub-heading). */
+export const AGENT_TIP_ANCHORS = { address: "address", modes: "modes", signature: "signature" } as const;
+
+export type AgentTipOptions = {
+  /**
+   * Task C (the default sample agent): adds the sample-agent line to the
+   * address note. OFF until that route lands (no sentence shown before).
+   */
+  sampleAgent?: boolean;
+};
+
+/** The 3-line request / response sample: method + address, the question, the answer. */
+export function agentTipSample(f: AgentTipFacts, words: { question: string; answer: string }): string {
+  return [`${f.method} ${f.exampleUrl}`, `${JSON.stringify({ question: words.question }).slice(0, -1)}, …}`, `${f.okStatus} ${JSON.stringify({ [f.responseField]: words.answer })}`].join("\n");
+}
+
+export function voxAgentTips(locale: VoxLocale, opts: AgentTipOptions = {}, f: AgentTipFacts = agentTipFacts): VoxAgentTips {
+  const t = voxT(locale);
+  const s = (ms: number) => formatSeconds(locale, ms);
+  const ports = new Intl.ListFormat(locale === "en" ? "en-US" : "fr-FR", { type: "disjunction" }).format(f.ports.map(String));
+  const help = (anchor: string) => `${voxHref(locale, "help")}#${anchor}`;
+  const note = (title: string, rest: Omit<InfoTipContent, "title" | "buttonLabel">): InfoTipContent => ({
+    title,
+    buttonLabel: t("agentTips.open", { topic: title }),
+    ...rest,
+  });
+  const address = note(t("account.wizard.details.url"), {
+    lines: [
+      t("agentTips.address.body", { method: f.method, shape: `{"${f.responseField}": …}` }),
+      t("agentTips.address.ports", { ports }),
+      t("agentTips.address.time", { voice: s(f.voiceBudgetMs), lead: s(f.leadBudgetMs) }),
+      ...(opts.sampleAgent ? [t("agentTips.address.sampleAgent")] : []),
+    ],
+    sample: agentTipSample(f, { question: t("contract.example.question"), answer: t("contract.example.answer") }),
+    links: [
+      { href: voxHref(locale, "start"), text: t("agentTips.address.start") },
+      { href: help(AGENT_TIP_ANCHORS.address), text: t("agentTips.address.contract") },
+    ],
+  });
+  const role = note(t("account.wizard.details.role"), {
+    lines: f.modes.map((m) => t(`agentTips.role.${m}`, { seconds: s(m === "lead" ? f.leadBudgetMs : f.voiceBudgetMs) })),
+    links: [{ href: help(AGENT_TIP_ANCHORS.modes), text: t("agentTips.role.link") }],
+  });
+  const secret = note(t("account.wizard.details.secret"), {
+    lines: [t("agentTips.secret.body", { header: f.header }), t("agentTips.secret.once")],
+    links: [{ href: help(AGENT_TIP_ANCHORS.signature), text: t("agentTips.secret.link") }],
+  });
+  return { address, role, secret };
+}

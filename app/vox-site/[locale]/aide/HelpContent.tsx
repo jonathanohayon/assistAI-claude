@@ -33,6 +33,7 @@ import {
   voxVerifyPythonText,
   type VoxHelpFacts,
 } from "./help-contract";
+import { HELP_CONTRACT_FILENAME, HELP_CONTRACT_SEGMENT } from "./openapi";
 
 /** The page's sections, in order: the table of contents and the anchors. */
 export const HELP_SECTIONS = ["address", "request", "response", "limits", "signature", "server", "errors", "test"] as const;
@@ -126,6 +127,12 @@ export function HelpContent({
         <h1 className="vx:text-h2 vx:mt-3 vx:mb-0">{t("help.title")}</h1>
         <p className="vx:text-lede vx:mt-6 vx:mb-0 vx:max-w-[36em]">{t("help.lede")}</p>
         <More href={voxHref(locale, "start")}>{t("help.startLink")}</More>
+        {/* The contract as OpenAPI 3.1, generated from the same facts (./contrat/route.ts). A plain <a download>: a file, not a page. */}
+        <p className="vx:m-0 vx:mt-4">
+          <a href={`${voxHref(locale, "help")}/${HELP_CONTRACT_SEGMENT}`} download={HELP_CONTRACT_FILENAME} className="vx-lnk vx:inline-flex vx:items-center vx:min-h-10" data-contract-download>
+            {t("help.contractDownload")}
+          </a>
+        </p>
       </header>
 
       <div className="vx-grid vx:mt-11 vx:gap-y-9 vx:items-start">
@@ -151,7 +158,8 @@ export function HelpContent({
           {/* § 1 the address; what each role sends (the roles themselves: /fonctionnement) */}
           <Section id="address" n={n("address")} title={t("help.toc.address")}>
             <p className={P}>{t.rich("help.address.body", { c: code, ports: () => list("ports", facts.ports.map(String)) })}</p>
-            <h3 className={H3}>{t("help.address.rolesTitle")}</h3>
+            {/* id "modes": the agent forms' role note links here (compte/agent-tips.ts AGENT_TIP_ANCHORS). */}
+            <h3 id="modes" className={`${H3} vx:scroll-mt-6`}>{t("help.address.rolesTitle")}</h3>
             <p className={P}>{t("help.address.rolesBody")}</p>
             <ul className="vx:list-none vx:m-0 vx:mt-6 vx:p-0 vx:grid vx:gap-6 vx:wide:grid-cols-2">
               {facts.modes.map((m) => (

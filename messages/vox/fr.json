@@ -718,7 +718,8 @@
           "rate_limited": "{count} tests au maximum toutes les {minutes} minutes : attendez avant de relancer."
         }
       },
-      "startLink": "Vous ne développez pas ? Commencez par la page Démarrer."
+      "startLink": "Vous ne développez pas ? Commencez par la page Démarrer.",
+      "contractDownload": "Télécharger le contrat (OpenAPI)"
     },
     "account": {
       "meta": {
@@ -737,7 +738,8 @@
         "agents": "Mes agents",
         "calls": "Appels",
         "settings": "Paramètres",
-        "billing": "Facturation"
+        "billing": "Facturation",
+        "docs": "Documentation"
       },
       "agents": {
         "h1": "Mes agents",
@@ -916,7 +918,9 @@
               "unavailable": "Réessayez dans un instant.",
               "generic": "L'enregistrement a échoué. Réessayez."
             }
-          }
+          },
+          "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
+          "helpLink": "Démarrer en 5 minutes"
         },
         "test": {
           "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
@@ -1348,6 +1352,27 @@
           "description": "Les conditions d'utilisation de Vox Tamara : les règles qui encadrent le service.",
           "h1": "Conditions d'utilisation"
         }
+      }
+    },
+    "agentTips": {
+      "open": "Aide : {topic}",
+      "address": {
+        "body": "Votre point d'accès HTTPS : pour chaque question, Tamara y envoie un {method} signé ; votre agent répond {shape}.",
+        "ports": "Ports acceptés : {ports}.",
+        "time": "Temps de réponse : {voice} quand Tamara prête sa voix, {lead} quand elle mène.",
+        "sampleAgent": "l'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire",
+        "start": "Démarrer en 5 minutes",
+        "contract": "Contrat complet"
+      },
+      "role": {
+        "lead": "Tamara mène : elle conduit l'appel et interroge votre agent quand il le faut (réponse en {seconds}).",
+        "voice": "Voix seule : chaque phrase de l'appelant va à votre agent et Tamara dit sa réponse (réponse en {seconds}).",
+        "link": "Les deux rôles en détail"
+      },
+      "secret": {
+        "body": "Chaque requête porte l'en-tête {header} : une signature du corps brut, calculée avec ce secret. Vérifiez-la avant de répondre.",
+        "once": "Le secret ne s'affiche qu'une fois : gardez-le côté serveur, jamais dans une page.",
+        "link": "La signature en détail"
       }
     }
   }

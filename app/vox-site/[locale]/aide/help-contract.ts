@@ -8,7 +8,7 @@
 import { VOX_CONTRACT, VOX_HOLD_LINES, VOX_HOLD_MS } from "@/components/vox/contract-facts";
 import type { VoxLocale } from "@/components/vox/locales";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
-import { EXAMPLE_AGENT_URL, exampleRequestBody, type ExampleWords } from "@/lib/tools/client-agent-help";
+import { EXAMPLE_AGENT_URL, exampleRequestBody, exampleRequestText, type ExampleWords } from "@/lib/tools/client-agent-help";
 import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
 import {
   CLIENT_AGENT_TEST_MAX_BYTES,
@@ -51,6 +51,14 @@ export const GREETING_TURN_ID = (JSON.parse(clientAgentTestBody("fr")) as { turn
  * against that line.
  */
 export const TEST_RATE_LIMIT = { count: 5, minutes: 10 };
+
+/**
+ * The request's HTTP method: the first word of the help's own request sample
+ * (lib/tools/client-agent-help.ts exampleRequestText, built from the same
+ * constants as the request Tamara sends). Read by the agent forms' notes
+ * (../compte/agent-tips.ts) and the OpenAPI document (./openapi.ts).
+ */
+export const REQUEST_METHOD = exampleRequestText("fr", { question: "", callerSaid: "", prevUser: "", prevAgent: "", answer: "" }).split(" ", 1)[0];
 
 /** Mock secret of the examples: obviously fake, unprefixed (it must not look like a real format). */
 export const EXAMPLE_SECRET = "mock-secret-5f1d0c";

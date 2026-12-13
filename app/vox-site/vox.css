@@ -2285,6 +2285,103 @@
       gap: 0 16px;
     }
   }
+  /* Documentation: the account nav's link to the help, after the sections
+     (never aria-current: it leaves the customer space). */
+  .vx-accnav__docs a {
+    color: var(--vx-accent);
+  }
+  /* InfoTip (components/vox/InfoTip.tsx): an « i » button beside a label and
+     its note (position: fixed, placed in JS inside the viewport). No
+     animation, no transform: reduced-motion safe by construction. The focus
+     sign is the base :focus-visible (nothing overridden here). */
+  .vx-infotip {
+    display: inline-block;
+    vertical-align: middle;
+    margin-inline-start: var(--vx-space-2);
+  }
+  .vx-infotip__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--vx-accent);
+    cursor: pointer;
+  }
+  .vx-infotip__btn > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: var(--vx-border-hair-w) solid currentColor;
+    border-radius: var(--vx-radius-dot);
+    font-family: var(--vx-font-text);
+    font-size: var(--vx-text-meta);
+    font-weight: var(--vx-weight-bold);
+    font-style: normal;
+    line-height: var(--vx-lh-tight);
+  }
+  .vx-infotip__btn[aria-expanded="true"] > span {
+    background: var(--vx-accent);
+    color: var(--vx-on-accent);
+  }
+  .vx-infotip__note {
+    position: fixed;
+    z-index: 95;
+    box-sizing: border-box;
+    width: 22rem;
+    padding: var(--vx-space-3) var(--vx-space-4);
+    background: var(--vx-surface-raised);
+    color: var(--vx-on-surface);
+    border: var(--vx-border-hair);
+    border-block-start: var(--vx-border-heavy-w) solid var(--vx-accent);
+    font-family: var(--vx-font-text);
+    font-size: var(--vx-text-body-sm);
+    font-weight: var(--vx-weight-regular);
+    line-height: var(--vx-lh-body-sm);
+    text-align: start;
+    white-space: normal;
+  }
+  .vx-infotip__note[hidden] {
+    display: none;
+  }
+  .vx-infotip__title {
+    margin: 0;
+    font-weight: var(--vx-weight-semibold);
+  }
+  .vx-infotip__line {
+    margin: var(--vx-space-2) 0 0;
+  }
+  .vx-infotip__sample {
+    margin: var(--vx-space-3) 0 0;
+    padding: var(--vx-space-2) var(--vx-space-3);
+    overflow-x: auto;
+    background: var(--vx-surface);
+    border: var(--vx-border-hair);
+    font-family: var(--vx-font-mono);
+    font-size: var(--vx-text-meta);
+    line-height: var(--vx-lh-code);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .vx-infotip__links {
+    margin: var(--vx-space-3) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-infotip__links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--vx-hit);
+  }
+  /* Task C's slot: the « Pas encore d'agent ? » button lands here, beside the address field. */
+  .vx-wizard__sample-agent {
+    margin-block-start: var(--vx-space-2);
+  }
   .vx-calls__period ul {
     display: flex;
     flex-wrap: wrap;

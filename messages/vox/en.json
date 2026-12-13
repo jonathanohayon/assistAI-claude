@@ -718,7 +718,8 @@
           "rate_limited": "No more than {count} tests every {minutes} minutes: wait before running it again."
         }
       },
-      "startLink": "Not a developer? Start with the Get started page."
+      "startLink": "Not a developer? Start with the Get started page.",
+      "contractDownload": "Download the contract (OpenAPI)"
     },
     "account": {
       "meta": {
@@ -737,7 +738,8 @@
         "agents": "My agents",
         "calls": "Calls",
         "settings": "Settings",
-        "billing": "Billing"
+        "billing": "Billing",
+        "docs": "Documentation"
       },
       "agents": {
         "h1": "My agents",
@@ -916,7 +918,9 @@
               "unavailable": "Try again in a moment.",
               "generic": "Saving failed. Try again."
             }
-          }
+          },
+          "helpQuestion": "Need help creating the address?",
+          "helpLink": "Get started in 5 minutes"
         },
         "test": {
           "intro": "Tamara sends a test question to your agent and checks that it answers as expected.",
@@ -1348,6 +1352,27 @@
           "description": "The terms of use of Vox Tamara: the rules that govern the service.",
           "h1": "Terms of use"
         }
+      }
+    },
+    "agentTips": {
+      "open": "Help: {topic}",
+      "address": {
+        "body": "Your HTTPS endpoint: for each question, Tamara sends it a signed {method}; your agent answers {shape}.",
+        "ports": "Allowed ports: {ports}.",
+        "time": "Response time: {voice} when Tamara lends her voice, {lead} when she leads.",
+        "sampleAgent": "the sample agent doesn't verify the signature; yours must",
+        "start": "Get started in 5 minutes",
+        "contract": "Full contract"
+      },
+      "role": {
+        "lead": "Tamara leads: she runs the call and asks your agent when needed (answer within {seconds}).",
+        "voice": "Voice only: each of the caller's sentences goes to your agent and Tamara says its answer (answer within {seconds}).",
+        "link": "Both roles in detail"
+      },
+      "secret": {
+        "body": "Every request carries the {header} header: a signature of the raw body, computed with this secret. Check it before answering.",
+        "once": "The secret is shown once: keep it on your server, never in a page.",
+        "link": "The signature in detail"
       }
     }
   }

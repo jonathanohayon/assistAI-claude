@@ -34,6 +34,7 @@ import { useLeaveWarning } from "./leave-warning";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Input, Select } from "./Field";
+import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import type { VoxLocale } from "./locales";
 import { Panel, PanelRow } from "./Panel";
 import { NumberCopy } from "./NumberCopy";
@@ -66,6 +67,8 @@ export type AgentEditorProps = {
   voiceStyle?: ReactNode;
   /** M3: « Voix et style » carries the « Moteur vocal » row (switch on + the view's engine choice): no read-only engine row here. */
   engineInVoiceStyle?: boolean;
+  /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
+  tips?: VoxAgentTips;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -85,7 +88,7 @@ function statusKey(s: EditorStatus): string | null {
   return s.kind === "saved" ? "saved" : `refused.${s.refused}`;
 }
 
-export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false }: AgentEditorProps) {
+export function AgentEditor({ locale, timeZone, agent, write, lastCallText, lastTestText, savedUrl, voiceChoice, voiceStyle, engineInVoiceStyle = false, tips }: AgentEditorProps) {
   const t = useTranslations("Vox");
   const router = useRouter();
   const toast = useToast();
@@ -185,7 +188,14 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             <span className="vx-editor__value">{name}</span>
           )}
         </PanelRow>
-        <PanelRow label={canWrite ? <label htmlFor={`${ids}-url`}>{t("account.agent.url")}</label> : t("account.agent.url")}>
+        <PanelRow
+          label={
+            <>
+              {canWrite ? <label htmlFor={`${ids}-url`}>{t("account.agent.url")}</label> : t("account.agent.url")}
+              {tips ? <InfoTip content={tips.address} topic="address" /> : null}
+            </>
+          }
+        >
           {canWrite ? (
             <>
               <Input
@@ -209,8 +219,24 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
             <span className="vx-editor__value">{t("account.agent.urlKept")}</span>
           )}
         </PanelRow>
-        <PanelRow label={t("account.agent.secret")}>{secretRow()}</PanelRow>
-        <PanelRow label={canWrite ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")}>
+        <PanelRow
+          label={
+            <>
+              {t("account.agent.secret")}
+              {tips ? <InfoTip content={tips.secret} topic="secret" /> : null}
+            </>
+          }
+        >
+          {secretRow()}
+        </PanelRow>
+        <PanelRow
+          label={
+            <>
+              {canWrite ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")}
+              {tips ? <InfoTip content={tips.role} topic="role" /> : null}
+            </>
+          }
+        >
           {canWrite ? (
             <Select
               id={`${ids}-mode`}
