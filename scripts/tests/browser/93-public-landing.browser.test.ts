@@ -27,13 +27,26 @@
 //     per animation frame, the white wordmark over light content under a
 //     transparent bar; its DURATION in ms is printed (a measurement).
 //     Presence: that state planted for >= 200 ms is counted.
+// (e) the vox agent wizard's « i » notes (docs discoverability), signed in
+//     as the vox account (ACCOUNTS.vox) on vox.localhost, fr × 390, ONE page
+//     load (the wizard) after the sign-in: the sign-in lands on « Mes agents »,
+//     whose nav shows « Documentation » → /fr/aide; on the wizard, the address
+//     « i » opens on FOCUS by real Tab presses and on a CLICK (pinned: the
+//     mouse leaving keeps it), Escape closes it and focus is back on the « i »,
+//     a press outside closes it, the open note stays inside 390 (and the page
+//     gains no horizontal scroll). Presence: a planted hover-only variant (a
+//     non-focusable « i ») and a planted dead clone (a real button whose focus
+//     and click open nothing) are each RED on the same sensor. Needs the vox
+//     wizard writable: the standalone runner sets CONNECTORS_WRITE=admin +
+//     CLIENT_AGENT=admin and the seed makes browser-24 an admin; a --base-url
+//     app must be started the same way, else (e) fails with a sentence.
 // Captures (only with --captures): the landing at 390 fr + he, hero and
-// scrolled.
+// scrolled; the wizard at 390 fr with the address note open.
 import type { Page } from "playwright-core";
 
 import { installSrgb } from "./focus-measure";
 import { fmt, wordmarkContrast } from "./wordmark-measure";
-import { BASE, assert, blocked, captureForReview, networkQuiet, newSession, ok, runSuite, until, waitUntil, type Locale, type Width } from "./helpers";
+import { ACCOUNTS, BASE, assert, blocked, captureForReview, networkQuiet, newSession, ok, runSuite, signInVox, until, waitUntil, type Locale, type Width } from "./helpers";
 
 /** A page must settle within this (the measured pages settle in ~1–2 s). */
 const SETTLE_MS = 6_000;
@@ -96,6 +109,55 @@ async function load(page: Page, url: string, what: string): Promise<void> {
   await networkQuiet(page, `${what} loaded`, 500, 20_000);
 }
 
+
+// ── (e) The « i » sensor: opens on Tab focus AND on a click ──────────────
+type TipState = { expanded: boolean; noteShown: boolean; noteBox: { x: number; right: number } | null };
+
+/** The « i » `selector`'s state: aria-expanded and its controlled note shown (not hidden, a real box). */
+async function tipState(page: Page, selector: string): Promise<TipState> {
+  return page.evaluate((sel) => {
+    const b = document.querySelector(sel);
+    const id = b?.getAttribute("aria-controls");
+    const n = id ? document.getElementById(id) : null;
+    const r = n && !n.hidden ? n.getBoundingClientRect() : null;
+    const shown = !!r && r.width > 0 && r.height > 0 && getComputedStyle(n!).visibility !== "hidden";
+    return { expanded: b?.getAttribute("aria-expanded") === "true", noteShown: shown, noteBox: shown ? { x: r!.x, right: r!.right } : null };
+  }, selector);
+}
+
+/** A press on the wizard's step heading: outside every « i », a link-free spot (also the Tab start point). */
+const NEUTRAL = "h2.vx-account__title";
+async function pressNeutral(page: Page): Promise<void> {
+  await page.locator(NEUTRAL).click();
+}
+
+/** Real Tab presses from the step heading until `selector` has focus (false: never reached). */
+async function tabTo(page: Page, selector: string, max = 60): Promise<boolean> {
+  await pressNeutral(page);
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press("Tab");
+    if (await page.evaluate((sel) => document.activeElement === document.querySelector(sel), selector)) return true;
+  }
+  return false;
+}
+
+/** The sensor: does the « i » open on a Tab focus, and (closed again) on a click? */
+async function opensOnFocusAndClick(page: Page, selector: string): Promise<{ focus: boolean; click: boolean }> {
+  const reached = await tabTo(page, selector);
+  const focus = reached && (await tipState(page, selector)).noteShown;
+  await page.keyboard.press("Escape");
+  await pressNeutral(page);
+  let click = false;
+  try {
+    await page.locator(selector).click({ timeout: 3_000 });
+    click = (await tipState(page, selector)).noteShown;
+  } catch {
+    click = false;
+  }
+  await page.keyboard.press("Escape");
+  await pressNeutral(page);
+  return { focus, click };
+}
 
 /** Scrolls until the nav shows its white bar (its own scrolled state). */
 async function scrollPastHero(page: Page): Promise<void> {
@@ -365,4 +427,86 @@ void runSuite(async () => {
     await context.close();
   }
   timing("header after a Tab-driven scroll");
+
+  // ── (e) The vox wizard's « i » notes + « Documentation » ────────────────
+  {
+    const { context, page } = await newSession("fr", 390);
+    await signInVox(page, "fr", ACCOUNTS.vox[0], VOX);
+    await networkQuiet(page, "vox « Mes agents » after the sign-in", 500, 20_000);
+    const docs = page.locator("a[data-docs]");
+    assert.equal(await docs.count(), 1, `vox account nav: one « Documentation » link (at ${page.url()})`);
+    assert.equal(await docs.getAttribute("href"), "/fr/aide", "« Documentation » → /fr/aide");
+    assert.ok(await docs.isVisible(), "« Documentation » visible at 390");
+    ok("vox 390: the account nav shows « Documentation » → /fr/aide");
+
+    await load(page, `${VOX}/fr/compte/agents/nouveau`, "vox wizard 390");
+    const BTN = '[data-infotip-button="address"]';
+    const kind = await page.evaluate(() => document.querySelector("[data-wizard]")?.getAttribute("data-wizard") ?? null);
+    assert.equal(
+      await page.locator(BTN).count(),
+      1,
+      `vox wizard: no address « i » (data-wizard=${kind}). The wizard must be writable for the vox account: the standalone runner sets CONNECTORS_WRITE=admin + CLIENT_AGENT=admin and the seed makes browser-24 an admin; a --base-url app must be started with both`,
+    );
+    const help = page.locator("[data-wizard-help] a");
+    assert.equal(await help.getAttribute("href"), "/fr/aide/demarrer", "« Besoin d'aide » → /fr/aide/demarrer");
+    ok("vox wizard 390: « Besoin d'aide pour créer l'adresse ? » → /fr/aide/demarrer");
+
+    // Focus by real Tab presses opens it; Escape closes it and focus is back on the « i ».
+    assert.ok(await tabTo(page, BTN), "the address « i » is reached by Tab");
+    const focused = await tipState(page, BTN);
+    assert.ok(focused.expanded && focused.noteShown, `Tab focus opens the note (aria-expanded ${focused.expanded}, shown ${focused.noteShown})`);
+    const vw = await page.evaluate(() => document.documentElement.clientWidth);
+    assert.ok(focused.noteBox!.x >= 0 && focused.noteBox!.right <= vw, `the open note stays inside ${vw} px (${focused.noteBox!.x.toFixed(1)} → ${focused.noteBox!.right.toFixed(1)})`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, `no horizontal scroll with the note open (+${overflow} px)`);
+    ok(`vox wizard 390: Tab focus opens the address note, inside ${vw} px (${focused.noteBox!.x.toFixed(0)} → ${focused.noteBox!.right.toFixed(0)}), no horizontal scroll`);
+    await captureForReview(page, "vp390-fr-vox-wizard-infotip");
+    await page.keyboard.press("Escape");
+    const escaped = await tipState(page, BTN);
+    const back = await page.evaluate((sel) => document.activeElement === document.querySelector(sel), BTN);
+    assert.ok(!escaped.expanded && !escaped.noteShown && back, `Escape closes it and focus returns to the « i » (expanded ${escaped.expanded}, focus back ${back})`);
+    ok("vox wizard 390: Escape closes the note, focus back on the « i »");
+
+    // A click opens and pins it (the mouse leaving keeps it); a press outside closes it.
+    await pressNeutral(page);
+    await page.locator(BTN).click();
+    // The mouse leaves; then waits past the hover-out delay (InfoTip HOVER_OUT_MS = 200), measured in-page.
+    await page.locator(NEUTRAL).hover();
+    const left = await page.evaluate(() => performance.now());
+    await waitUntil("300 ms after the mouse left the « i »", () => page.evaluate((t) => performance.now() - t >= 300, left));
+    const clicked = await tipState(page, BTN);
+    assert.ok(clicked.expanded && clicked.noteShown, "a click opens the note and the mouse leaving keeps it (pinned)");
+    await pressNeutral(page);
+    const outside = await tipState(page, BTN);
+    assert.ok(!outside.expanded && !outside.noteShown, "a press outside closes it");
+    ok("vox wizard 390: a click opens + pins the note; a press outside closes it");
+
+    // The sensor, then its presence controls: a hover-only « i » and a dead clone are RED.
+    const real = await opensOnFocusAndClick(page, BTN);
+    assert.ok(real.focus && real.click, `sensor on the real « i »: focus ${real.focus}, click ${real.click}`);
+    await page.evaluate((sel) => {
+      const b = document.querySelector(sel)!;
+      // Planted OUTSIDE the real InfoTip's root, so its own hover / focus handlers never see them.
+      const host = b.closest("[data-infotip]")!.parentElement!;
+      // (1) hover-only: a non-focusable span that opens on mouseenter only.
+      const span = document.createElement("span");
+      span.setAttribute("data-infotip-button", "planted-hover-only");
+      span.setAttribute("aria-expanded", "false");
+      span.textContent = "i";
+      span.addEventListener("mouseenter", () => span.setAttribute("aria-expanded", "true"));
+      host.appendChild(span);
+      // (2) a dead clone: a real button, no handler (focus and click open nothing).
+      const clone = b.cloneNode(true) as HTMLElement;
+      clone.setAttribute("data-infotip-button", "planted-dead-clone");
+      host.appendChild(clone);
+    }, BTN);
+    const hoverOnly = await opensOnFocusAndClick(page, '[data-infotip-button="planted-hover-only"]');
+    assert.ok(!(hoverOnly.focus && hoverOnly.click), "presence: a planted hover-only « i » must FAIL the focus + click sensor");
+    ok(`presence: a planted hover-only « i » → RED (focus ${hoverOnly.focus}, click ${hoverOnly.click})`);
+    const dead = await opensOnFocusAndClick(page, '[data-infotip-button="planted-dead-clone"]');
+    assert.ok(!(dead.focus && dead.click), "presence: a planted dead clone (focus does not open) must FAIL the sensor");
+    ok(`presence: a planted « i » whose focus and click open nothing → RED (focus ${dead.focus}, click ${dead.click})`);
+    await context.close();
+  }
+  timing("vox wizard « i »");
 });

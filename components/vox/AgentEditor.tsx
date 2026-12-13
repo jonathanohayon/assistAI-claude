@@ -96,6 +96,8 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
   const name = agent.name.trim() === "" ? t("account.agents.defaultName") : agent.name;
   // An OFF legacy card can't be written (its writes 404): no switch, no Tester, no field.
   const canWrite = write && !(agent.derived && !agent.enabled);
+  // The « i » notes are controls: only where the panel can be written (write off → zero controls, as before).
+  const tip = canWrite ? tips : undefined;
   const voices = voxPickableVoices(voiceChoice);
   // Picked = the current voice when listed; a current voice outside the list
   // is named in one line, and no radio is checked (saving without a pick sends nothing).
@@ -192,7 +194,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           label={
             <>
               {canWrite ? <label htmlFor={`${ids}-url`}>{t("account.agent.url")}</label> : t("account.agent.url")}
-              {tips ? <InfoTip content={tips.address} topic="address" /> : null}
+              {tip ? <InfoTip content={tip.address} topic="address" /> : null}
             </>
           }
         >
@@ -223,7 +225,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           label={
             <>
               {t("account.agent.secret")}
-              {tips ? <InfoTip content={tips.secret} topic="secret" /> : null}
+              {tip ? <InfoTip content={tip.secret} topic="secret" /> : null}
             </>
           }
         >
@@ -233,7 +235,7 @@ export function AgentEditor({ locale, timeZone, agent, write, lastCallText, last
           label={
             <>
               {canWrite ? <label htmlFor={`${ids}-mode`}>{t("account.agent.role")}</label> : t("account.agent.role")}
-              {tips ? <InfoTip content={tips.role} topic="role" /> : null}
+              {tip ? <InfoTip content={tip.role} topic="role" /> : null}
             </>
           }
         >

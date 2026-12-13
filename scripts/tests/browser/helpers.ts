@@ -215,8 +215,10 @@ export const ACCOUNTS = {
   // role "admin" in the seed: the admin pages' focus sweep (focus-style
   // migration); no flow signs in with it yet.
   admin: [23],
-  // site "vox" in the seed (accounts are per site): the vox pages' focus
-  // sweep signs in with it on the vox host; no flow uses it yet.
+  // site "vox" in the seed (accounts are per site): suite 93 (e) signs in
+  // with it on the vox host (the agent wizard's « i » notes, the
+  // « Documentation » link); role admin in the seed, so the runner's
+  // CONNECTORS_WRITE=admin + CLIENT_AGENT=admin open the wizard for it only.
   vox: [24],
   "tile-open": [25, 26],
   switches: [27, 28],
@@ -253,6 +255,19 @@ export async function signIn(page: Page, l: Locale, n: number, pass: string = pa
   await page.locator('input[name="password"]').fill(pass);
   await page.locator('input[name="password"]').press("Enter");
   await until(`the sign-in of ${accountEmail(n)} to leave /login`, page.waitForURL((u) => !/\/login(\/|$)/.test(u.pathname), { timeout: 30_000 }));
+}
+
+/**
+ * Signs in on the VOX site through its REAL sign-in page (/<l>/connexion on
+ * `voxOrigin`, e.g. http://vox.localhost:<port>): vox accounts only
+ * (users.site = 'vox', ACCOUNTS.vox).
+ */
+export async function signInVox(page: Page, l: Locale, n: number, voxOrigin: string, pass: string = password()): Promise<void> {
+  await page.goto(`${voxOrigin}/${l}/connexion`);
+  await page.locator('input[name="email"]').fill(accountEmail(n));
+  await page.locator('input[name="password"]').fill(pass);
+  await page.locator('input[name="password"]').press("Enter");
+  await until(`the vox sign-in of ${accountEmail(n)} to leave /connexion`, page.waitForURL((u) => !/\/connexion(\/|$)/.test(u.pathname), { timeout: 30_000 }));
 }
 
 /** The settings page on its Business tile, loaded. */

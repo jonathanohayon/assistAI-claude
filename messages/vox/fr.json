@@ -920,7 +920,7 @@
             }
           },
           "helpQuestion": "Besoin d'aide pour créer l'adresse ?",
-          "helpLink": "Démarrer en 5 minutes"
+          "helpLink": "Démarrer en cinq minutes"
         },
         "test": {
           "intro": "Tamara envoie une question d'essai à votre agent et vérifie qu'il répond comme prévu.",
@@ -1361,7 +1361,7 @@
         "ports": "Ports acceptés : {ports}.",
         "time": "Temps de réponse : {voice} quand Tamara prête sa voix, {lead} quand elle mène.",
         "sampleAgent": "l'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire",
-        "start": "Démarrer en 5 minutes",
+        "start": "Démarrer en cinq minutes",
         "contract": "Contrat complet"
       },
       "role": {
