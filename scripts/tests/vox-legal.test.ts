@@ -470,8 +470,9 @@ console.log("  ✓ FR text = the drafts' wording (pinned sentences), EN keeps th
   const shown = voxLegalContent(config);
   shown.privacy.fr = mockContent.privacy.fr;
   assert.ok(violations(shown, config).some((v) => v.includes("field unset")), "mutant caught: text with a field unset");
-  const forgetful = { ...VOX_LEGAL_FIELDS, legal: { ...VOX_LEGAL_FIELDS.legal, registered: VOX_LEGAL_FIELDS.legal.registered.filter((f) => f !== "registrationNumber") } };
-  assert.equal(voxLegalPageText(without(MOCK, "registrationNumber"), "legal", "fr", VOX_LEGAL_TEXTS, forgetful), null, "mutant: forgotten field → placeholder");
+  //    The forgotten field must be one the text USES: `address` (registrationNumber is required but never rendered since 10/12).
+  const forgetful = { ...VOX_LEGAL_FIELDS, legal: { ...VOX_LEGAL_FIELDS.legal, registered: VOX_LEGAL_FIELDS.legal.registered.filter((f) => f !== "address") } };
+  assert.equal(voxLegalPageText(without(MOCK, "address"), "legal", "fr", VOX_LEGAL_TEXTS, forgetful), null, "mutant: forgotten field → placeholder");
   // 3. A text withheld although every field is set is flagged too.
   const hidden = voxLegalContent(MOCK);
   hidden.terms.en = null;
