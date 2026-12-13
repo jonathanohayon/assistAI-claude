@@ -126,17 +126,6 @@ export function defaultOpenaiModel(): string {
 }
 
 /**
- * The OpenAI model when nothing is chosen (no account, no request, no stored
- * value): REALTIME_MODEL when set (non-blank), else defaultOpenaiModel() (the
- * latest offered; fail-open to the legacy column default + one alert). Never
- * a typed id: the former literal defaults ("gpt-realtime" in /api/session and
- * the outbound model) named a model OpenAI shuts down. Never throws.
- */
-export function envOrDefaultOpenaiModel(): string {
-  return process.env.REALTIME_MODEL?.trim() || defaultOpenaiModel();
-}
-
-/**
  * The model a call SERVED on `engine` runs on: on OpenAI, servedOpenaiModel;
  * every other engine's value untouched (today's bytes).
  */

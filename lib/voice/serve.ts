@@ -5,17 +5,12 @@
 // model, voice, speed, noiseReductionLevel, voiceProfile) unchanged, so the
 // worker live today behaves exactly as before.
 
-import { envOrDefaultOpenaiModel } from "@/lib/openai-latest-model";
 import { fromInboundColumns, fromOutboundColumns, type InboundVoiceColumns, type OutboundVoiceColumns } from "@/lib/voice/adapters";
 import type { Voice } from "@/lib/voice/contract";
 
-/**
- * Model of outbound calls (not stored per agent): REALTIME_MODEL when set,
- * else the latest offered OpenAI model (lib/openai-latest-model.ts). It was
- * the literal "gpt-realtime", a model OpenAI shuts down.
- */
+/** Model of outbound calls (not stored per agent): same env rule as today. */
 export function outboundModel(): string {
-  return envOrDefaultOpenaiModel();
+  return process.env.REALTIME_MODEL || "gpt-realtime";
 }
 
 export function servedInboundVoice(row: InboundVoiceColumns, defaultModel: string): Voice {

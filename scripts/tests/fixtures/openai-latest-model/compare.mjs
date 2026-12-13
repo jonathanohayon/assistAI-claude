@@ -8,18 +8,13 @@
 //     → per case: deep-equal once every `model` leaf is removed; each `model`
 //       leaf that differs is <today> on main and <latest> on the branch; the
 //       cases with such a diff are EXACTLY the listed ones.
-//   … model-only <main> <branch> <today> <latest> <cases> <envToday> <envCases>
-//     → the same, plus a second group: on <envCases> a differing `model` leaf
-//       is <envToday> on main (main's literal env default, gone since E0) and
-//       <latest> on the branch; the changed cases are EXACTLY <cases> ∪ <envCases>.
 // Exit 1 with one line per problem.
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 import { dropAddedSincePin } from "../payload-added-since-pin.mjs";
 
-const [mode, mainFile, branchFile, today, latest, listed, envToday, envListed] = process.argv.slice(2);
-const envCases = new Set((envListed ?? "").split(",").filter(Boolean));
+const [mode, mainFile, branchFile, today, latest, listed] = process.argv.slice(2);
 const load = (f) => JSON.parse(readFileSync(f, "utf8"));
 const B64URL = /^[A-Za-z0-9_-]+$/;
 
@@ -104,15 +99,14 @@ for (const k of Object.keys(a).sort()) {
   } catch {
     problems.push(`${k}: differs beyond the model id: ${leafDiff("", sx, sy).slice(0, 8).join(", ")}`);
   }
-  const from = envCases.has(k) ? envToday : today;
   for (const [p, u, v] of diffs) {
-    if (u !== from || v !== latest) problems.push(`${k}${p}: ${u} → ${v} (want ${from} → ${latest})`);
+    if (u !== today || v !== latest) problems.push(`${k}${p}: ${u} → ${v} (want ${today} → ${latest})`);
   }
   if (diffs.length) changed.push(k);
   console.log(`${k}\t${diffs.length ? diffs.map(([p]) => p).join(" ") : "unchanged"}`);
 }
 if (mode === "model-only") {
-  const want = [...new Set([...(listed ?? "").split(",").filter(Boolean), ...envCases])].sort();
+  const want = (listed ?? "").split(",").filter(Boolean).sort();
   if (JSON.stringify(changed.sort()) !== JSON.stringify(want)) problems.push(`changed cases ${JSON.stringify(changed)} ≠ expected ${JSON.stringify(want)}`);
 }
 if (problems.length) {
