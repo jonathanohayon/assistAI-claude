@@ -18,11 +18,12 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { ENGINE_CSS_TOKENS, MOTION_TOKENS, parseMs, pulseShare, readMotionTokens, wavePitch } from "../../components/vox/motion/plan";
+import { ENGINE_CSS_TOKENS, LIFT_TOKENS, MOTION_TOKENS, parseMs, pulseShare, readMotionTokens, wavePitch } from "../../components/vox/motion/plan";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const DURATION_KEYS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type", "pop"] as const;
-const KNOWN_MOTION = new Set<string>(Object.values(MOTION_TOKENS));
+// The motion tokens the engine reads: MOTION_TOKENS, plus the hover-lift set read APART (LIFT_TOKENS).
+const KNOWN_MOTION = new Set<string>([...Object.values(MOTION_TOKENS), ...Object.values(LIFT_TOKENS)]);
 
 /** Every `--vx-*: value` declaration in a stylesheet (minified or not), all values per name. */
 export function cssTokens(css: string): Map<string, string[]> {
@@ -40,7 +41,12 @@ export function builtCssOffenders(css: string): string[] {
   const out: string[] = [];
   const motionNames = [...tokens.keys()].filter((n) => n.startsWith("--vx-motion-"));
   if (motionNames.length === 0) return ["no --vx-motion-* token in the CSS"];
-  for (const n of motionNames) if (!KNOWN_MOTION.has(n)) out.push(`${n}: shipped but not read by the engine (MOTION_TOKENS)`);
+  for (const n of motionNames) if (!KNOWN_MOTION.has(n)) out.push(`${n}: shipped but not read by the engine (MOTION_TOKENS / LIFT_TOKENS)`);
+  // The hover lift's duration parses as shipped (minified) too.
+  for (const v of tokens.get(LIFT_TOKENS.hover) ?? []) {
+    const ms = parseMs(v);
+    if (ms === null || !(ms > 0)) out.push(`${LIFT_TOKENS.hover}: "${v}" refused by parseMs`);
+  }
   for (const k of DURATION_KEYS) {
     const name = MOTION_TOKENS[k];
     const values = tokens.get(name);
