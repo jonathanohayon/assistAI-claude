@@ -42,6 +42,8 @@ import {
   type VoxLegalTemplates,
 } from "../../content/vox-legal";
 import { VOX_LEGAL_CONFIG, type VoxLegalConfig } from "../../lib/vox-legal-config";
+import receptionEn from "../../messages/en.json";
+import receptionFr from "../../messages/fr.json";
 import { formatVoxMoney, voxPricing, type VoxPricing, type VoxPricingRow } from "../../components/vox/pricing";
 import { defaultProductCatalogue } from "../../lib/product-catalogue";
 import { TRIAL_COPY_VALUES } from "../../lib/trial-copy";
@@ -113,11 +115,10 @@ const MOCK: VoxLegalConfig = {
   legalForm: "société par actions simplifiée (exemple)",
   registrationNumber: "RCS Exemple 000 000 000",
   address: "1 rue de l'Exemple, 75000 Paris",
-  publicationDirector: "Jeanne Exemple",
   governingLaw: { fr: "au droit exemplien", en: "Examplish law" },
   lastUpdated: "2026-12-10",
 };
-// MOCK_FORMING: the same publisher being incorporated: no form, number or address.
+// MOCK_FORMING: the same publisher, status "in_formation": no form, number or address.
 const MOCK_FORMING: VoxLegalConfig = { ...MOCK, publisherStatus: "in_formation", legalForm: null, registrationNumber: null, address: null };
 const FIELDS = Object.keys(MOCK) as VoxLegalField[];
 type Page = (typeof VOX_LEGAL_PAGES)[number];
@@ -149,16 +150,19 @@ const violations = (content: VoxLegalContent, config: VoxLegalConfig): string[] 
     }
   return out;
 };
-const INCORPORATING = {
-  fr: "société en cours de constitution. Son numéro d'immatriculation et l'adresse de son siège seront indiqués ici dès qu'elle sera immatriculée.",
-  en: "a company being incorporated. Its registration number and the address of its registered office will be given here as soon as it is registered.",
-};
+// The publisher statement (approved wording, 10/12): the reception messages' Footer.publisher,
+// the same sentence as aitamara.com's footer; it replaced the « en cours de constitution »
+// sentence and the publication-director section (scripts/tests/legal-publisher.test.ts pins it).
+const PUBLISHER: Record<VoxLocale, string> = { fr: receptionFr.Footer.publisher, en: receptionEn.Footer.publisher };
+// The privacy page's controller sentence (approved wording, 10/12): LegalNotice.controller.
+const CONTROLLER: Record<VoxLocale, string> = { fr: receptionFr.LegalNotice.controller, en: receptionEn.LegalNotice.controller };
+const INCORPORATING = /en cours de constitution|being incorporated|Directeur de la publication|Publication director/;
 
 // The fields each page needs, per status (what Jonathan's config must hold).
 assert.deepEqual(VOX_LEGAL_FIELDS, {
   legal: {
-    in_formation: ["publisherName", "publisherStatus", "publicationDirector"],
-    registered: ["publisherName", "publisherStatus", "publicationDirector", "legalForm", "registrationNumber", "address"],
+    in_formation: ["publisherName", "publisherStatus"],
+    registered: ["publisherName", "publisherStatus", "legalForm", "registrationNumber", "address"],
   },
   privacy: { in_formation: ["publisherName", "publisherStatus", "lastUpdated"], registered: ["publisherName", "publisherStatus", "lastUpdated"] },
   terms: { in_formation: ["lastUpdated", "governingLaw"], registered: ["lastUpdated", "governingLaw"] },
@@ -166,14 +170,13 @@ assert.deepEqual(VOX_LEGAL_FIELDS, {
 assert.ok(FIELDS.every((f) => VOX_LEGAL_PAGES.some((p) => VOX_LEGAL_FIELDS[p].registered.includes(f))), "every config field is used by a page");
 
 // THE REAL CONFIG (07/12, VP: published in this deploy): every page, FR + EN, renders its full text,
-// the date formatted per locale, the publisher being incorporated; no placeholder, no bracket.
+// the date formatted per locale, status "in_formation"; no placeholder, no bracket.
 assert.deepEqual(VOX_LEGAL_CONFIG, {
   publisherName: "aitamara",
   publisherStatus: "in_formation",
   legalForm: null,
   registrationNumber: null,
   address: null,
-  publicationDirector: "Jonathan Ohayon",
   governingLaw: { fr: "au droit français", en: "French law" },
   lastUpdated: "2026-12-07",
 });
@@ -182,12 +185,12 @@ assert.deepEqual(violations(VOX_LEGAL, VOX_LEGAL_CONFIG), []);
 assert.deepEqual(voxLegalGate(VOX_LEGAL, PLACEHOLDERS), [], "the launch gate's legal texts pass on the real config");
 const REAL_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
   legal: {
-    fr: [`est édité par aitamara, ${INCORPORATING.fr}`, "Jonathan Ohayon."],
-    en: [`is published by aitamara, ${INCORPORATING.en}`, "Jonathan Ohayon."],
+    fr: [PUBLISHER.fr],
+    en: [PUBLISHER.en],
   },
   privacy: {
-    fr: ["Dernière mise à jour : 7 décembre 2026.", "aitamara, société en cours de constitution et éditeur de Vox Tamara, est responsable des données décrites ici."],
-    en: ["Last updated: 7 December 2026.", "aitamara, a company being incorporated and publisher of Vox Tamara, is responsible for the data described here."],
+    fr: ["Dernière mise à jour : 7 décembre 2026.", `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`],
+    en: ["Last updated: 7 December 2026.", `${CONTROLLER.en} For any question or request: the "Write to us" link on the website.`],
   },
   terms: {
     fr: ["Dernière mise à jour : 7 décembre 2026.", "Ces conditions sont soumises au droit français, et les litiges relèvent des tribunaux français compétents, sous réserve des règles impératives qui vous protègent."],
@@ -217,13 +220,16 @@ console.log("  ✓ the real config: every page FR + EN renders its full text, da
   for (const l of VOX_LOCALES) {
     const f = voxLegalStrings(forming.legal[l]!).join("\n");
     const r = voxLegalStrings(registered.legal[l]!).join("\n");
-    // in_formation: the « seront indiqués ici » sentence, no number or address (even when set).
-    assert.ok(f.includes(INCORPORATING[l]), `${l}: in_formation → the incorporation sentence`);
+    // in_formation: the approved publisher sentence, no director, no number or address (even when set).
+    assert.ok(f.split("\n").includes(PUBLISHER[l]), `${l}: in_formation → the approved publisher sentence`);
+    assert.doesNotMatch(f, INCORPORATING, `${l}: in_formation → no incorporation sentence, no director line`);
     const formingButSet = voxLegalStrings(voxLegalContent({ ...MOCK, publisherStatus: "in_formation" }).legal[l]!).join("\n");
     assert.ok(!formingButSet.includes("RCS Exemple") && !formingButSet.includes("1 rue de l'Exemple"), `${l}: in_formation never shows a number or an address`);
     // registered: the number + address replace it.
-    assert.ok(!r.includes(INCORPORATING[l]), `${l}: registered → no incorporation sentence`);
-    for (const v of ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris"]) assert.ok(r.includes(v), `${l}: registered shows "${v}"`);
+    assert.ok(!r.includes(PUBLISHER[l]), `${l}: registered → the registered-company sentence instead`);
+    assert.doesNotMatch(r, INCORPORATING, `${l}: registered → no incorporation sentence, no director line`);
+    for (const v of ["Société Exemple SAS", "société par actions simplifiée (exemple)", "1 rue de l'Exemple, 75000 Paris"]) assert.ok(r.includes(v), `${l}: registered shows "${v}"`);
+    assert.ok(!r.includes("RCS Exemple"), `${l}: registered never shows the registration number (VP 10/12)`);
     // registered with a number / address / form unset → the legal notice falls back; the others keep their text.
     for (const f2 of ["registrationNumber", "address", "legalForm"] as const) {
       const c = voxLegalContent(without(MOCK, f2));
@@ -234,13 +240,13 @@ console.log("  ✓ the real config: every page FR + EN renders its full text, da
     assert.ok(voxLegalStrings(registered.privacy[l]!).join("\n").includes(l === "fr" ? "Société Exemple SAS, éditeur de Vox Tamara, est responsable" : "Société Exemple SAS, publisher of Vox Tamara, is responsible"));
   }
 }
-console.log("  ✓ in_formation: the « seront indiqués ici » sentence, no number/address required; registered: both required and shown");
+console.log("  ✓ in_formation: the approved publisher sentence, no number/address required; registered: both required and shown");
 
 // A complete (mock) config → each page shows its text, the mock values, no bracket, no placeholder.
 const MOCK_VALUES: Record<Page, Record<VoxLocale, string[]>> = {
   legal: {
-    fr: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris", "Jeanne Exemple"],
-    en: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "RCS Exemple 000 000 000", "1 rue de l'Exemple, 75000 Paris", "Jeanne Exemple"],
+    fr: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "1 rue de l'Exemple, 75000 Paris"],
+    en: ["Société Exemple SAS", "société par actions simplifiée (exemple)", "1 rue de l'Exemple, 75000 Paris"],
   },
   privacy: { fr: ["Société Exemple SAS", "10 décembre 2026"], en: ["Société Exemple SAS", "10 December 2026"] },
   terms: { fr: ["10 décembre 2026", "soumises au droit exemplien"], en: ["10 December 2026", "governed by Examplish law"] },
@@ -266,6 +272,28 @@ for (const p of VOX_LEGAL_PAGES) {
   }
 }
 console.log("  ✓ publisher config: complete mock → full text, mock values, no bracket");
+
+// VP 10/12: the registration number is never rendered (a sole proprietor's number is a
+// personal identifier). Behavioural: status "registered" with a PLANTED number → absent
+// from every page, every locale, through the page's own component; mutant: a template
+// that reads the field again → the number shows (the sensor sees it).
+{
+  const PLANTED = "516000000";
+  const planted: VoxLegalConfig = { ...MOCK, registrationNumber: PLANTED };
+  const content = voxLegalContent(planted);
+  for (const p of VOX_LEGAL_PAGES)
+    for (const l of VOX_LOCALES) {
+      const html = render(l, p, content);
+      assert.match(html, /data-legal-state="text"/, `${p} ${l}: the registered text renders`);
+      assert.ok(!html.includes(PLANTED), `${p} ${l}: the planted registration number is absent`);
+    }
+  const readsIt: VoxLegalTemplates = {
+    ...VOX_LEGAL_TEXTS,
+    legal: { ...VOX_LEGAL_TEXTS.legal, fr: (f, pr) => ({ sections: [...VOX_LEGAL_TEXTS.legal.fr(f, pr).sections, { paragraphs: [`Numéro ${f.registrationNumber}.`] }] }) },
+  };
+  assert.ok(render("fr", "legal", voxLegalContent(planted, readsIt)).includes(PLANTED), "mutant caught: the field re-added to the render shows the number");
+}
+console.log("  ✓ registered + a planted registration number → absent from every page and locale (mutant: re-added → seen)");
 
 // One field unset (null, blank, or itself a bracket) → every page needing it falls back; the others keep their text.
 for (const base of [MOCK, MOCK_FORMING]) {
@@ -331,14 +359,13 @@ console.log("  ✓ « Nous écrire »: the WhatsApp (else the e-mail where allow
 const frText = (p: Page) => voxLegalStrings(VOX_LEGAL[p].fr!).join("\n");
 const PINNED: Record<Page, string[]> = {
   legal: [
-    "Le site vox.aitamara.com (« Vox Tamara ») est édité par aitamara, société en cours de constitution. Son numéro d'immatriculation et l'adresse de son siège seront indiqués ici dès qu'elle sera immatriculée.",
-    "Jonathan Ohayon.",
+    PUBLISHER.fr,
     "Vous pouvez nous écrire par WhatsApp depuis le lien « Nous écrire » présent sur le site.",
     "Le site et sa base de données sont hébergés par Railway Corporation, sur des serveurs situés dans l'Union européenne (Pays-Bas).",
     "Votre agent, son code et ses contenus restent les vôtres.",
   ],
   privacy: [
-    "aitamara, société en cours de constitution et éditeur de Vox Tamara, est responsable des données décrites ici. Pour toute question ou demande : le lien « Nous écrire » du site.",
+    `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`,
     "Les mots de passe ne sont jamais stockés en clair : ils sont hachés. Les secrets de vos agents sont chiffrés au repos.",
     "À ce jour : Railway (hébergement du site, du moteur d'appels et de la base de données, aux Pays-Bas) ;",
     "Nous ne conservons pas l'enregistrement audio des appels : seule la transcription est gardée.",
@@ -443,8 +470,9 @@ console.log("  ✓ FR text = the drafts' wording (pinned sentences), EN keeps th
   const shown = voxLegalContent(config);
   shown.privacy.fr = mockContent.privacy.fr;
   assert.ok(violations(shown, config).some((v) => v.includes("field unset")), "mutant caught: text with a field unset");
-  const forgetful = { ...VOX_LEGAL_FIELDS, legal: { ...VOX_LEGAL_FIELDS.legal, registered: VOX_LEGAL_FIELDS.legal.registered.filter((f) => f !== "registrationNumber") } };
-  assert.equal(voxLegalPageText(without(MOCK, "registrationNumber"), "legal", "fr", VOX_LEGAL_TEXTS, forgetful), null, "mutant: forgotten field → placeholder");
+  //    The forgotten field must be one the text USES: `address` (registrationNumber is required but never rendered since 10/12).
+  const forgetful = { ...VOX_LEGAL_FIELDS, legal: { ...VOX_LEGAL_FIELDS.legal, registered: VOX_LEGAL_FIELDS.legal.registered.filter((f) => f !== "address") } };
+  assert.equal(voxLegalPageText(without(MOCK, "address"), "legal", "fr", VOX_LEGAL_TEXTS, forgetful), null, "mutant: forgotten field → placeholder");
   // 3. A text withheld although every field is set is flagged too.
   const hidden = voxLegalContent(MOCK);
   hidden.terms.en = null;
