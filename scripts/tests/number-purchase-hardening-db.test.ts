@@ -42,6 +42,9 @@ if (Object.keys(process.env).some((k) => /^(LIVEKIT|TWILIO|RESEND|WHATSAPP|GOOGL
 if (!(globalThis as { __connectorNumbersHooks?: boolean }).__connectorNumbersHooks) throw new Error("module hooks missing: run through scripts/number-purchase-hardening-db.sh");
 process.env.DATABASE_URL = url;
 process.env.CONNECTOR_NUMBER_DAILY_CAP = "1000";
+// A mock key: the claim needs propose's offer token, signed under a key derived from SECRETS_KEY (fixtures/connector-numbers/offer.ts).
+process.env.SECRETS_KEY = Buffer.alloc(32, 7).toString("base64");
+process.env.SECRETS_KEY_ID = "mocktest";
 
 // Nothing leaves the process.
 globalThis.fetch = (async (input: string | URL | Request) => {
@@ -74,6 +77,7 @@ async function main() {
   const { claimNumber, claimAttachDeps, claimTimeouts, runConnectorNumberCleanup } = await import("../../lib/connectors/numbers");
   const { EVENT_CLASSES } = await import("../../lib/event-classes");
   const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
+  const { offerFor } = await import("./fixtures/connector-numbers/offer");
 
   const alerts: string[] = [];
   numberClaimDeps.alert = async (a) => {
@@ -122,7 +126,7 @@ async function main() {
   const realAttach = claimAttachDeps.attach;
   claimAttachDeps.attach = async () => false;
   fake.fail.removeFromTrunk = true;
-  const ra = await claimNumber(actor(R1), "twilio", { e164: IL(1), country: "IL", idempotencyKey: key(1), connectorId: CONN1 });
+  const ra = await claimNumber(actor(R1), "twilio", { e164: IL(1), country: "IL", idempotencyKey: key(1), connectorId: CONN1, offerToken: offerFor(R1, CONN1, IL(1)) });
   fake.fail.removeFromTrunk = false;
   claimAttachDeps.attach = realAttach;
   assert.deepEqual([ra.status, ra.body], [502, { error: "purchase_failed" }], "the answer is unchanged: 502 purchase_failed");
@@ -154,7 +158,7 @@ async function main() {
   claimAttachDeps.attach = async () => false;
   fake.fail.hangRemoveFromTrunk = true;
   claimTimeouts.trunkRemoveMs = 100;
-  const callC = claimNumber(actor(R5), "twilio", { e164: IL(5), country: "IL", idempotencyKey: key(5), connectorId: CONN5 });
+  const callC = claimNumber(actor(R5), "twilio", { e164: IL(5), country: "IL", idempotencyKey: key(5), connectorId: CONN5, offerToken: offerFor(R5, CONN5, IL(5)) });
   const firstC = await Promise.race([callC.then(() => "returned" as const), sleep(1500).then(() => "hung" as const)]);
   assert.equal(firstC, "returned", "the claim answers past the removal's bound");
   const rc = await callC;
@@ -178,7 +182,7 @@ async function main() {
   fake.calls.length = 0;
   fake.fail.hangAddToTrunk = true;
   claimTimeouts.trunkAddMs = 100;
-  const call = claimNumber(actor(R2), "twilio", { e164: IL(2), country: "IL", idempotencyKey: key(2), connectorId: CONN2 });
+  const call = claimNumber(actor(R2), "twilio", { e164: IL(2), country: "IL", idempotencyKey: key(2), connectorId: CONN2, offerToken: offerFor(R2, CONN2, IL(2)) });
   const first = await Promise.race([call.then(() => "returned" as const), sleep(1500).then(() => "hung" as const)]);
   assert.equal(first, "returned", "the claim answers at the trunk add's timeout");
   const rb = await call;
@@ -201,7 +205,7 @@ async function main() {
   assert.equal(await numbersOf(R2), 0);
   assert.equal(await connNumber(CONN2), null);
   // The same key again → still in progress, no second purchase.
-  const again = await claimNumber(actor(R2), "twilio", { e164: IL(2), country: "IL", idempotencyKey: key(2), connectorId: CONN2 });
+  const again = await claimNumber(actor(R2), "twilio", { e164: IL(2), country: "IL", idempotencyKey: key(2), connectorId: CONN2, offerToken: offerFor(R2, CONN2, IL(2)) });
   assert.deepEqual([again.status, again.body], [409, { error: "claim_in_progress" }]);
   assert.equal(fake.calls.filter((c) => c.startsWith("purchase")).length, 1, "no second purchase");
   // The cleanup (5 min later): the number found by its friendly name → attached.

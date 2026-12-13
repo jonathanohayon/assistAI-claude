@@ -217,7 +217,9 @@ async function main() {
     assert.deepEqual(bad({ e164: "+972355500001", country: "IL", idempotencyKey: key }), [400, { error: "invalid_body", fields: ["connectorId"] }], "connectorId is required");
     assert.deepEqual(bad({ e164: "+972355500001", country: "IL", idempotencyKey: key, connectorId: "legacy" }), [400, { error: "invalid_body", fields: ["connectorId"] }], "the derived legacy card is not a target");
     const ok = parseClaim({ e164: "+972355500001", country: "il", idempotencyKey: key.toUpperCase(), connectorId: conn.toUpperCase() });
-    assert.deepEqual(ok, { ok: true, value: { e164: "+972355500001", country: "IL", idempotencyKey: key, connectorId: conn } });
+    assert.deepEqual(ok, { ok: true, value: { e164: "+972355500001", country: "IL", idempotencyKey: key, connectorId: conn, offerToken: "" } }, "no token → \"\" (the claim refuses it: offer_invalid)");
+    const withTok = parseClaim({ e164: "+972355500001", country: "IL", idempotencyKey: key, connectorId: conn, offerToken: "body.mac" });
+    assert.equal(withTok.ok && withTok.value.offerToken, "body.mac", "the offer token passed through as is");
 
     // The claim's connector (0070): the column first, else the old key form, else none.
     const other = "00000000-0000-4000-8000-0000000000c2";

@@ -4,12 +4,22 @@
 //   - no answer (timeout / network), a 5xx, an unreadable 2xx → a
 //     PurchaseUnknownError (the number MAY be bought); a 4xx → a plain Error
 //     (a refusal: nothing bought); a 2xx → the number;
-//   - the list follows next_page_uri, passes FriendlyName, only GETs.
+//   - the list follows next_page_uri, passes FriendlyName, only GETs;
+//   - the SEARCH is sent with a TWILIO_SEARCH_TIMEOUT_MS (8 s) abort signal
+//     and a timeout rejects (the propose route's 502 search_failed); the
+//     ExcludeLocalAddressRequired filter stays OFF until confirmed.
 // Mock data only (ACmock, +97225550…).
 import assert from "node:assert/strict";
 
 import { isPurchaseUnknown } from "../../lib/phone/purchase-unknown";
-import { listIncomingNumbers, purchaseNumber, TWILIO_PURCHASE_TIMEOUT_MS } from "../../lib/twilio-numbers";
+import {
+  listIncomingNumbers,
+  purchaseNumber,
+  searchAvailableNumbers,
+  TWILIO_PURCHASE_TIMEOUT_MS,
+  TWILIO_SEARCH_EXCLUDE_ADDRESS_REQUIRED,
+  TWILIO_SEARCH_TIMEOUT_MS,
+} from "../../lib/twilio-numbers";
 
 process.env.TWILIO_ACCOUNT_SID = "ACmock";
 process.env.TWILIO_AUTH_TOKEN = "mock-token";
@@ -79,6 +89,24 @@ async function main() {
   await listIncomingNumbers({ friendlyName: "connector claim c1" });
   assert.equal(new URL(calls[0].url).searchParams.get("FriendlyName"), "connector claim c1", "the friendly-name lookup");
   console.log("ok: the list (pages followed, FriendlyName filter, GET only)");
+
+  // The search: bounded, and the address filter off by default.
+  assert.equal(TWILIO_SEARCH_TIMEOUT_MS, 8_000);
+  assert.equal(TWILIO_SEARCH_EXCLUDE_ADDRESS_REQUIRED, false, "OFF until the Twilio console confirms IL Local may require an address");
+  calls.length = 0;
+  answer = async () =>
+    new Response(JSON.stringify({ available_phone_numbers: [{ phone_number: "+97225550009", friendly_name: "x", locality: "Mock City", region: "" }] }));
+  const found = await searchAvailableNumbers({ countryCode: "IL", limit: 20 });
+  assert.deepEqual(found.map((n) => n.phoneNumber), ["+97225550009"]);
+  assert.ok(calls[0].signal instanceof AbortSignal, "the search carries an abort signal (the timeout)");
+  assert.equal(calls[0].method, "GET");
+  const q = new URL(calls[0].url).searchParams;
+  assert.deepEqual([q.get("PageSize"), q.get("VoiceEnabled"), q.get("ExcludeLocalAddressRequired")], ["20", "true", null], "no address filter sent");
+  answer = async () => {
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  };
+  await assert.rejects(searchAvailableNumbers({ countryCode: "IL", limit: 20 }), /timeout/i, "a search timeout rejects (→ 502 search_failed)");
+  console.log("ok: the search (8 s timeout signal; a timeout rejects; no address filter)");
 }
 
 main().catch((e) => {
