@@ -6,7 +6,11 @@
 // by Tab. Opens on hover, on focus AND on tap / click (info-tip-state.ts: never
 // hover-only); a click pins it; Escape closes it and puts focus back on the
 // button; a press outside closes it. The note is position: fixed and placed
-// by info-tip-place.ts (flips above, clamped to the viewport: 390 px safe).
+// by info-tip-place.ts: ALWAYS below the « i », clamped to the viewport (390 px
+// safe), its height capped (it scrolls inside on short screens). At touch
+// widths (vox.css: pointer: coarse OR narrower than 640 px) a « Fermer »
+// button (44 px target) in its top inline-end corner closes it and puts focus
+// back on the « i »; elsewhere that button is display: none.
 // Opening: opacity + a small rise (info-tip-motion.ts, the vox motion tokens,
 // WAAPI through vxAnimate), NONE under reduced motion; closing is instant. The focus sign
 // is vox's ONE definition (vox.css :focus-visible): nothing here overrides it.
@@ -32,6 +36,8 @@ export type InfoTipContent = {
   title: string;
   /** The button's accessible name (e.g. « Aide : Adresse de l'agent »). */
   buttonLabel: string;
+  /** The note's close button (« Fermer » / "Close", the kit's own word). */
+  closeLabel: string;
   lines: readonly string[];
   /** A few lines of code (request / response), shown LTR in mono. */
   sample?: string;
@@ -69,8 +75,8 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
     n.style.insetInlineStart = `${p.x}px`;
     n.style.insetBlockStart = `${p.y}px`;
     n.style.maxWidth = `${p.maxWidth}px`;
+    n.style.maxHeight = `${p.maxHeight}px`;
     n.style.visibility = "visible";
-    n.dataset.side = p.side;
   }, []);
 
   // Placed before paint (no visible jump); re-placed on scroll / resize while open.
@@ -107,6 +113,12 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       window.removeEventListener("scroll", measure, true);
     };
   }, [s.open, measure]);
+
+  // The close button (touch widths): close, then focus back on the « i » (inside the root: no reopen).
+  const close = () => {
+    send("escape");
+    button.current?.focus();
+  };
 
   // Focus entering / leaving the root as a whole (button ↔ note moves are internal).
   const outsideOf = (e: FocusEvent) => !root.current?.contains(e.relatedTarget as Node | null);
@@ -149,6 +161,9 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
         <span aria-hidden="true">i</span>
       </button>
       <div ref={note} id={noteId} className="vx-infotip__note" hidden={!s.open} style={s.open ? style : undefined} data-infotip-note={topic}>
+        <button type="button" className="vx-infotip__close" onClick={close} data-infotip-close={topic}>
+          {content.closeLabel}
+        </button>
         <p className="vx-infotip__title">{content.title}</p>
         {content.lines.map((l) => (
           <p key={l} className="vx-infotip__line">

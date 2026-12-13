@@ -1340,7 +1340,8 @@
       },
       "guide": {
         "title": "Get started in five minutes",
-        "lede": "Two paths. To hear the voice first, take the sample agent. If you already have an agent, plug it in.",
+        "lede": "Two paths. To hear the voice first, take the sample agent. If you already have an agent, connect it.",
+        "ledeOne": "You already have an agent, or want to write your own: connect it in six steps.",
         "path1": {
           "label": "First path",
           "title": "I don't have a server yet",
@@ -1351,11 +1352,13 @@
         },
         "path2": {
           "label": "Second path",
+          "labelOne": "The path",
           "title": "I have an agent, or I want to write my own",
           "s1": "Copy the sample server (Node or Python, below). It receives the question and returns JSON with an {field} field. Replace the marked line with a call to your agent or your model.",
           "s2": "Put it online. It needs a public HTTPS address on port {ports}. A local address (localhost, .local, a private address) is refused. To try it from your own machine, a public HTTPS tunnel works.",
           "s3": "Create the agent here: paste the address, pick the role.",
-          "s4": "Copy the secret shown on the agent's page. Put it in your server's {secretEnv} variable, then restart it. (The sample server won't start without a secret: for the very first launch, set a temporary value; you'll replace it at this step.)",
+          "s4": "Copy the secret shown on the agent's page. Put it in your server's {secretEnv} variable, then restart it.",
+          "s4Note": "The sample server won't start without a secret: for the very first launch, set a temporary value; you'll replace it at this step.",
           "s5": "Click \"{testLabel}\". \"{okLabel}\": you're connected.",
           "s6": "Pick the voice, test with the mic.",
           "samplesLabel": "The sample servers"
@@ -1367,9 +1370,9 @@
         "fail": {
           "label": "If it fails",
           "title": "Is the test failing?",
-          "timeout": "No answer in time: your agent must answer within the contract's limit ({voice} or {lead} depending on the role).",
-          "bad": "Answer refused: return a {ok} status and JSON with a non-empty {field}.",
-          "address": "Address refused: HTTPS, port {ports}, a public address."
+          "timeout": "<t>No answer in time</t>: your agent must answer within the contract's limit ({voice} or {lead} depending on the role).",
+          "bad": "<t>Answer refused</t>: return a {ok} status and JSON with a non-empty {field}.",
+          "address": "<t>Address refused</t>: HTTPS, port {ports}, a public address."
         },
         "contract": "The full contract"
       }

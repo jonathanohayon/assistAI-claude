@@ -2346,9 +2346,39 @@
     line-height: var(--vx-lh-body-sm);
     text-align: start;
     white-space: normal;
+    /* its max-height is set by info-tip-place.ts (viewport bottom − top − gutter): it scrolls inside */
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .vx-infotip__note[hidden] {
     display: none;
+  }
+  /* The note's close button: only at touch widths (a coarse pointer, OR a
+     viewport under 640 px where the note spans the screen). Elsewhere hover-out,
+     Esc and a press outside close it, and the button is display: none. */
+  .vx-infotip__close {
+    display: none;
+  }
+  @media (pointer: coarse), (max-width: 39.999rem) {
+    .vx-infotip__close {
+      position: sticky;
+      inset-block-start: 0;
+      float: inline-end;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: var(--vx-hit);
+      min-height: var(--vx-hit);
+      margin-block: calc(-1 * var(--vx-space-3)) 0;
+      margin-inline: var(--vx-space-2) calc(-1 * var(--vx-space-4));
+      padding: 0 var(--vx-space-3);
+      border: 0;
+      background: var(--vx-surface-raised);
+      color: var(--vx-accent);
+      font: inherit;
+      font-weight: var(--vx-weight-semibold);
+      cursor: pointer;
+    }
   }
   .vx-infotip__title {
     margin: 0;

@@ -1,7 +1,8 @@
 // The vox docs discoverability item (VP, from Jonathan's « il manque une doc
 // pour créer l'adresse… un contrat d'API… une icône info au survol »):
-//   1. InfoTip placement (pure): inside a 390 px viewport with its gutter,
-//      flips above near the bottom, width capped;
+//   1. InfoTip placement (pure): always BELOW the « i », inside a 390 px
+//      viewport with its gutter, width + height capped (an upward-flip
+//      mutant is RED);
 //   2. InfoTip open / close rules (pure): opens on focus AND click AND hover
 //      (never hover-only), a click pins, Escape / outside close; a hover-only
 //      mutant is RED;
@@ -42,7 +43,7 @@ import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { InfoTip, type InfoTipContent, type VoxAgentTips } from "../../components/vox/InfoTip";
 import { INFO_TIP_MOTION_TOKENS, infoTipOpenMotion } from "../../components/vox/info-tip-motion";
 import { VOX_SAMPLE_AGENT_LIVE } from "../../components/vox/sample-agent";
-import { StartGuide, startServerWords, startUiLabels } from "../../app/vox-site/[locale]/aide/demarrer/StartGuide";
+import { StartGuide, startGuideLede, startServerWords, startUiLabels } from "../../app/vox-site/[locale]/aide/demarrer/StartGuide";
 import { START_FAILURES, START_SAMPLES_ID, helpOutcomeAnchor } from "../../app/vox-site/[locale]/aide/start-anchors";
 import { SAMPLE_SECRET_ENV, voxServerPythonText, voxServerText } from "../../app/vox-site/[locale]/aide/help-contract";
 import { TEST_OUTCOMES, testOutcomeId } from "../../components/vox/test-result";
@@ -87,25 +88,46 @@ const allText = (c: InfoTipContent) => [c.title, c.buttonLabel, ...c.lines, c.sa
 const tipsText = (t: VoxAgentTips) => [t.address, t.role, t.secret].map(allText).join("\n");
 
 async function main() {
-  // ── 1. Placement: inside 390, flips, width capped ────────────────────────
+  // ── 1. Placement: always below, inside 390, width + height capped ────────
   {
     const vp = { width: 390, height: 844 };
     const pop = { width: 352, height: 300 };
-    for (const x of [0, 16, 120, 300, 362]) {
-      const p = placeInfoTip({ x, y: 200, width: 28, height: 28 }, pop, vp);
-      assert.ok(p.x >= INFO_TIP_GUTTER && p.x + Math.min(pop.width, p.maxWidth) <= vp.width - INFO_TIP_GUTTER, `button at x=${x}: the note stays inside 390 (x=${p.x})`);
-      assert.equal(p.side, "below", `button at x=${x}, room below → below`);
-    }
+    type Place = typeof placeInfoTip;
+    // The rule, as one check run on the real placement AND on the old upward-flip mutant.
+    const checkPlacement = (place: Place) => {
+      for (const x of [0, 16, 120, 300, 362]) {
+        for (const y of [100, 200, 500, 760, 800]) {
+          const a = { x, y, width: 28, height: 28 };
+          const p = place(a, pop, vp);
+          assert.ok(p.x >= INFO_TIP_GUTTER && p.x + Math.min(pop.width, p.maxWidth) <= vp.width - INFO_TIP_GUTTER, `button at x=${x}: the note stays inside 390 (x=${p.x})`);
+          assert.ok(p.y >= a.y + a.height, `button at y=${y}: the note opens BELOW the « i » (note.y=${p.y})`);
+          assert.equal(p.maxHeight, Math.max(0, vp.height - p.y - INFO_TIP_GUTTER), `button at y=${y}: max-height = viewport bottom − top − gutter`);
+          assert.ok(p.y + Math.min(pop.height, p.maxHeight) <= vp.height - INFO_TIP_GUTTER || p.maxHeight === 0, `button at y=${y}: the shown note ends inside the viewport`);
+        }
+      }
+    };
+    checkPlacement(placeInfoTip);
     const wide = placeInfoTip({ x: 300, y: 100, width: 28, height: 28 }, { width: 600, height: 200 }, vp);
     assert.equal(wide.maxWidth, vp.width - 2 * INFO_TIP_GUTTER, "width capped to the viewport minus both gutters");
     assert.equal(wide.x, INFO_TIP_GUTTER, "a capped note starts at the gutter");
-    const low = placeInfoTip({ x: 40, y: 760, width: 28, height: 28 }, pop, vp);
-    assert.equal(low.side, "above", "near the bottom → flips above");
-    assert.ok(low.y >= INFO_TIP_GUTTER && low.y + pop.height <= 760, "above: ends over the button, starts inside the viewport");
+    const low = placeInfoTip({ x: 40, y: 600, width: 28, height: 28 }, pop, vp);
+    assert.ok(low.maxHeight < pop.height, "control: near the bottom the note is taller than the room left (it scrolls inside)");
     // Presence: a placement without the clamp would overflow at 390 (the check is not vacuous).
     assert.ok(300 + pop.width > vp.width - INFO_TIP_GUTTER, "control: an unclamped note at x=300 WOULD overflow");
+    // Mutant: the old rule (flips above when it does not fit below) → RED.
+    const upwardFlip: Place = (anchor, p, v, gutter = INFO_TIP_GUTTER) => {
+      const r = placeInfoTip(anchor, p, v, gutter);
+      const spaceBelow = v.height - gutter - r.y;
+      const spaceAbove = anchor.y - 6 - gutter;
+      if (p.height > spaceBelow && spaceAbove > spaceBelow) {
+        const y = Math.max(gutter, anchor.y - 6 - p.height);
+        return { ...r, y, maxHeight: Math.max(0, v.height - y - gutter) };
+      }
+      return r;
+    };
+    assert.throws(() => checkPlacement(upwardFlip), assert.AssertionError, "mutant: the old upward flip is caught");
   }
-  console.log("  ✓ placement: inside 390 with its gutter, width capped, flips above near the bottom");
+  console.log("  ✓ placement: always below the « i », inside 390 with its gutter, width + height capped; upward-flip mutant RED");
 
   // ── 2. Open / close rules: never hover-only ──────────────────────────────
   {
@@ -131,7 +153,7 @@ async function main() {
 
   // ── 3. Markup ────────────────────────────────────────────────────────────
   {
-    const content: InfoTipContent = { title: "T", buttonLabel: "Aide : T", lines: ["L"], sample: "S", links: [{ href: "/fr/aide", text: "doc" }] };
+    const content: InfoTipContent = { title: "T", buttonLabel: "Aide : T", closeLabel: "Fermer", lines: ["L"], sample: "S", links: [{ href: "/fr/aide", text: "doc" }] };
     const html = wrap("fr", h(InfoTip, { content, topic: "address" }));
     const btn = html.match(/<button[^>]*data-infotip-button="address"[^>]*>/)?.[0] ?? "";
     assert.ok(btn.startsWith('<button type="button"'), "a real <button type=\"button\">");
@@ -148,8 +170,18 @@ async function main() {
     const tipCss = css.slice(css.indexOf(".vx-infotip {"), css.indexOf(".vx-wizard__sample-agent"));
     assert.doesNotMatch(tipCss, /transform|transition|animation/, "no CSS motion: the open motion is WAAPI (info-tip-motion.ts), none under reduce");
     assert.doesNotMatch(tipCss, /outline|:focus/, "the focus sign is the base :focus-visible (nothing overridden)");
+    // The touch close button: a real button inside the note, first (top corner), named by the kit's word.
+    assert.match(html, /class="vx-infotip__note" hidden=""[^>]*><button type="button" class="vx-infotip__close" data-infotip-close="address">Fermer<\/button>/, "the note's first child is a real « Fermer » button");
+    assert.ok(block(".vx-infotip__note").includes("overflow-y: auto"), "the note scrolls inside (max-height from the placement)");
+    assert.match(tipCss, /\.vx-infotip__close \{\s*display: none;\s*\}/, "the close button is display: none by default (fine pointer, wide)");
+    const touch = tipCss.slice(tipCss.indexOf("@media (pointer: coarse), (max-width: 39.999rem)"));
+    assert.ok(touch.startsWith("@media (pointer: coarse), (max-width: 39.999rem)"), "touch widths: a coarse pointer OR narrower than 640 px");
+    const closeTouch = touch.slice(0, touch.indexOf("}"));
+    for (const d of ["display: inline-flex", "min-width: var(--vx-hit)", "min-height: var(--vx-hit)", "float: inline-end"]) assert.ok(closeTouch.includes(d), `touch close button: ${d}`);
+    assert.match(css, /--vx-hit: 44px;/, "the hit token is 44 px");
+    for (const l of VOX_LOCALES) assert.equal(voxAgentTips(l).address.closeLabel, VOX_MESSAGES[l].Vox.kit.close, `${l}: the close label is the kit's « ${VOX_MESSAGES[l].Vox.kit.close} »`);
   }
-  console.log("  ✓ markup: button, aria-expanded, aria-controls → hidden note; no CSS motion; base focus sign");
+  console.log("  ✓ markup: button, aria-expanded, aria-controls → hidden note; no CSS motion; base focus sign; touch « Fermer » button (44 px, coarse OR < 640 px)");
 
   // ── 3b. The open motion: tokens; NONE under reduced motion ──────────────
   {
@@ -375,6 +407,64 @@ async function main() {
         assert.match(off, new RegExp(`<li[^>]*data-failure="${x.outcome}"[^>]*><a[^>]*href="${href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), `${l}: « ${x.key} » links to ${href}`);
       }
       assert.ok(off.includes(`href="${voxHref(l, "help")}"`) && off.includes(`href="${voxHref(l, "help")}/${HELP_CONTRACT_SEGMENT}"`), `${l}: closing links (contract, OpenAPI)`);
+      // The lede + eyebrows follow the constant (VP 13/12): one path while it is off, two once on.
+      const LEDE_ONE = { fr: "Vous avez déjà un agent, ou vous voulez écrire le vôtre : branchez-le en six étapes.", en: "You already have an agent, or want to write your own: connect it in six steps." }[l];
+      const LEDE_TWO = {
+        fr: "Deux chemins. Vous voulez d'abord entendre la voix : prenez l'agent d'exemple. Vous avez déjà un agent : branchez-le.",
+        en: "Two paths. To hear the voice first, take the sample agent. If you already have an agent, connect it.",
+      }[l];
+      const EYEBROW = { fr: { one: "Le chemin", first: "Premier chemin", second: "Second chemin" }, en: { one: "The path", first: "First path", second: "Second path" } }[l];
+      assert.equal(startGuideLede(l, false), LEDE_ONE, `${l}: constant off → the one-path lede`);
+      assert.equal(startGuideLede(l, true), LEDE_TWO, `${l}: constant on → the two-path lede`);
+      assert.deepEqual([G.path2.labelOne, G.path1.label, G.path2.label], [EYEBROW.one, EYEBROW.first, EYEBROW.second], `${l}: the eyebrows' words`);
+      assert.ok(off.includes(`>${esc(EYEBROW.one)}<`) && !off.includes(esc(EYEBROW.first)) && !off.includes(esc(EYEBROW.second)), `${l}: off → « ${EYEBROW.one} » only`);
+      assert.ok(on.includes(`>${esc(EYEBROW.first)}<`) && on.includes(`>${esc(EYEBROW.second)}<`) && !on.includes(`>${esc(EYEBROW.one)}<`), `${l}: on → « ${EYEBROW.first} » + « ${EYEBROW.second} »`);
+      assert.match(page, /lede=\{startGuideLede\(locale, sampleAgent\)\}/, "the page's lede reads the same constant");
+
+      // Path 2: a real <ol> in the kit's numbered-steps style, six items, each with its visible numeral.
+      const p2 = off.slice(off.indexOf('data-start-path="2"'), off.indexOf(`id="${START_SAMPLES_ID}"`));
+      const ol = p2.match(/<ol class="vx-steps" data-start-steps="">([\s\S]*?)<\/ol>/)?.[1] ?? "";
+      assert.ok(ol, `${l}: Path 2's steps are an <ol class="vx-steps"> (the home's « Trois étapes » style)`);
+      const items = ol.split(/<li\b/).slice(1);
+      assert.equal(items.length, 6, `${l}: six <li>`);
+      items.forEach((it, i) => assert.ok(it.includes(`<span class="vx-steps__k" aria-hidden="true" data-step-k="">${i + 1}</span>`), `${l}: step ${i + 1} draws its numeral`));
+      const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
+      assert.match(css, /\.vx-steps__k \{[^}]*font-size: var\(--vx-text-numeral\)/, "the numeral style is the kit's (not hidden, display numeral)");
+      // Step 4: the step, then its note as a separate element (no parenthesis inline).
+      assert.ok(!G.path2.s4.includes("(") && !G.path2.s4Note.includes("("), `${l}: step 4 holds no parenthesis`);
+      const s4 = esc(G.path2.s4.replace("{secretEnv}", SAMPLE_SECRET_ENV));
+      assert.ok(items[3].includes(`<span data-step-text="">${s4}</span><p class="vx-note" data-step-note="">${esc(G.path2.s4Note)}</p>`), `${l}: step 4's note follows the step text, its own paragraph`);
+      assert.equal((ol.match(/data-step-note/g) ?? []).length, 1, `${l}: one note (step 4's)`);
+
+      // « Le test échoue ? »: only the first words are the link; the approved wording is kept byte for byte.
+      const FIRST = { fr: { timeout: "Pas de réponse à temps", bad: "Réponse refusée", address: "Adresse refusée" }, en: { timeout: "No answer in time", bad: "Answer refused", address: "Address refused" } }[l];
+      const APPROVED = {
+        fr: {
+          timeout: "Pas de réponse à temps : votre agent doit répondre dans le délai du contrat ({voice} ou {lead} selon le rôle).",
+          bad: "Réponse refusée : renvoyez un statut {ok} et un JSON avec {field}, non vide.",
+          address: "Adresse refusée : HTTPS, port {ports}, adresse publique.",
+        },
+        en: {
+          timeout: "No answer in time: your agent must answer within the contract's limit ({voice} or {lead} depending on the role).",
+          bad: "Answer refused: return a {ok} status and JSON with a non-empty {field}.",
+          address: "Address refused: HTTPS, port {ports}, a public address.",
+        },
+      }[l];
+      for (const x of START_FAILURES) {
+        const key = x.key as keyof typeof FIRST;
+        const msg = G.fail[key];
+        assert.equal(msg.replace(/<\/?t>/g, ""), APPROVED[key], `${l}: « ${x.key} » keeps the approved words`);
+        assert.ok(msg.startsWith(`<t>${FIRST[key]}</t>`), `${l}: « ${x.key} »: the tag wraps exactly the first words`);
+        const href = `${voxHref(l, "help")}#${helpOutcomeAnchor(x.outcome)}`;
+        const li = off.match(new RegExp(`<li[^>]*data-failure="${x.outcome}"[^>]*>([\\s\\S]*?)</li>`))?.[1] ?? "";
+        const links = li.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+        assert.equal(links.length, 1, `${l}: « ${x.key} »: one link`);
+        assert.equal(links[0].replace(/<[^>]+>/g, ""), esc(FIRST[key]), `${l}: « ${x.key} »: the link text = « ${FIRST[key]} »`);
+        assert.ok(links[0].includes(`href="${href}"`), `${l}: « ${x.key} » → ${href}`);
+        const rest = li.slice(li.indexOf(links[0]) + links[0].length);
+        assert.ok(rest.length > 2 && !/<a\b/.test(rest), `${l}: « ${x.key} »: the rest is plain text`);
+      }
+
       // The samples: both carry the marker and the first-launch line; /aide § 6 points to them.
       const w = startServerWords(l);
       for (const [name, text] of [["node", voxServerText(w, l)], ["python", voxServerPythonText(w)]] as const) {
@@ -388,7 +478,7 @@ async function main() {
       assert.ok(off.includes(`id="${START_SAMPLES_ID}"`) && aide.includes(`href="${voxHref(l, "start")}#${START_SAMPLES_ID}"`), `${l}: /aide § 6 → the start page's samples`);
     }
   }
-  console.log("  ✓ /aide/demarrer: Path 2 + failures now, Path 1 behind the constant, numbers closed / open (fr, en), UI labels, facts, row links, sample markers");
+  console.log("  ✓ /aide/demarrer: Path 2 + failures now, Path 1 behind the constant, lede + eyebrows per constant, Path 2 a numbered <ol> + step 4's note, first-words links, numbers closed / open (fr, en), UI labels, facts, row links, sample markers");
 }
 
 main().then(

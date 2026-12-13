@@ -1341,6 +1341,7 @@
       "guide": {
         "title": "Démarrer en cinq minutes",
         "lede": "Deux chemins. Vous voulez d'abord entendre la voix : prenez l'agent d'exemple. Vous avez déjà un agent : branchez-le.",
+        "ledeOne": "Vous avez déjà un agent, ou vous voulez écrire le vôtre : branchez-le en six étapes.",
         "path1": {
           "label": "Premier chemin",
           "title": "Je n'ai pas encore de serveur",
@@ -1351,11 +1352,13 @@
         },
         "path2": {
           "label": "Second chemin",
+          "labelOne": "Le chemin",
           "title": "J'ai un agent, ou je veux écrire le mien",
           "s1": "Copiez le serveur d'exemple (Node ou Python, plus bas). Il reçoit la question et renvoie un JSON avec le champ {field}. Remplacez la ligne marquée par l'appel à votre agent ou à votre modèle.",
           "s2": "Mettez-le en ligne. Il lui faut une adresse publique en HTTPS, sur le port {ports}. Une adresse locale (localhost, .local, une adresse privée) est refusée. Pour un essai depuis votre poste, un tunnel HTTPS public convient.",
           "s3": "Créez l'agent ici : collez l'adresse, choisissez le rôle.",
-          "s4": "Copiez le secret affiché sur la page de l'agent. Placez-le dans la variable {secretEnv} de votre serveur, puis redémarrez-le. (Le serveur d'exemple refuse de démarrer sans secret : pour le tout premier lancement, mettez une valeur provisoire, vous la remplacerez à cette étape.)",
+          "s4": "Copiez le secret affiché sur la page de l'agent. Placez-le dans la variable {secretEnv} de votre serveur, puis redémarrez-le.",
+          "s4Note": "Le serveur d'exemple refuse de démarrer sans secret : pour le tout premier lancement, mettez une valeur provisoire, vous la remplacerez à cette étape.",
           "s5": "Cliquez « {testLabel} ». « {okLabel} » : c'est branché.",
           "s6": "Choisissez la voix, testez au micro.",
           "samplesLabel": "Les serveurs d'exemple"
@@ -1367,9 +1370,9 @@
         "fail": {
           "label": "En cas d’échec",
           "title": "Le test échoue ?",
-          "timeout": "Pas de réponse à temps : votre agent doit répondre dans le délai du contrat ({voice} ou {lead} selon le rôle).",
-          "bad": "Réponse refusée : renvoyez un statut {ok} et un JSON avec {field}, non vide.",
-          "address": "Adresse refusée : HTTPS, port {ports}, adresse publique."
+          "timeout": "<t>Pas de réponse à temps</t> : votre agent doit répondre dans le délai du contrat ({voice} ou {lead} selon le rôle).",
+          "bad": "<t>Réponse refusée</t> : renvoyez un statut {ok} et un JSON avec {field}, non vide.",
+          "address": "<t>Adresse refusée</t> : HTTPS, port {ports}, adresse publique."
         },
         "contract": "Le contrat complet"
       }

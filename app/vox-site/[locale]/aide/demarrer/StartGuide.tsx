@@ -3,7 +3,15 @@
 //     when `sampleAgent` is on (components/vox/sample-agent.ts, a code
 //     constant Task C flips; no env).
 //   Path 2 (« J'ai un agent… »): ships now, with the two sample servers
-//     (Node, Python) under it.
+//     (Node, Python) under it. Its six steps are a real <ol> drawn with the
+//     kit's numbered steps (vox.css .vx-steps / .vx-steps__k, the vox home's
+//     « Trois étapes »: components/vox/Steps.tsx); step 4's first-launch remark
+//     is a note under the step (.vx-note), not inline.
+//   The lede (startGuideLede) and the eyebrows follow the same constant: one
+//     path (« Le chemin ») while the sample agent is off; « Premier chemin » /
+//     « Second chemin » once it is on.
+//   « Le test échoue ? »: only each line's first words are the link (the
+//     message's <t> tag), the rest is plain text.
 //   The number sentence (Path 1 step 4, Path 2 step 6): the wizard's own rule
 //     (lib/connectors/numbers-switch.ts connectorNumbersOpen), read by the page
 //     for a signed-out visitor.
@@ -11,6 +19,8 @@
 // secret's variable) comes from ../help-contract.ts; every quoted UI label is
 // read from the UI's own message key (never retyped). `facts` exists so the
 // test proves it.
+import type { ReactNode } from "react";
+
 import { TextLink } from "@/components/vox/Button";
 import { CodeBlock } from "@/components/vox/CodeBlock";
 import { voxT } from "@/components/vox/i18n";
@@ -62,6 +72,36 @@ export function startServerWords(locale: VoxLocale, f: VoxHelpFacts = voxHelpFac
 const LIST = "vx-intro vx:m-0 vx:ps-6";
 const ITEM = "vx:mt-3 vx:first:mt-0";
 
+/** The page's lede: two paths when the sample agent is live, else the one path (the same constant). */
+export function startGuideLede(locale: VoxLocale, sampleAgent: boolean): string {
+  return voxT(locale)(sampleAgent ? "start.guide.lede" : "start.guide.ledeOne");
+}
+
+type StartStep = { text: ReactNode; note?: string; attrs?: Record<string, string> };
+
+/** Numbered steps in the kit's style (vox.css .vx-steps, as the home's « Trois étapes »). */
+function NumberedSteps({ items }: { items: readonly StartStep[] }) {
+  return (
+    <ol className="vx-steps" data-start-steps>
+      {items.map((x, i) => (
+        <li key={i} {...x.attrs}>
+          <span className="vx-steps__k" aria-hidden="true" data-step-k>
+            {i + 1}
+          </span>
+          <div>
+            <span data-step-text>{x.text}</span>
+            {x.note ? (
+              <p className="vx-note" data-step-note>
+                {x.note}
+              </p>
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function StartGuide({
   locale,
   numbersOpen,
@@ -101,20 +141,18 @@ export function StartGuide({
           </div>
         </Section>
       ) : null}
-      <Section id="votre-agent" n={n++} label={t("start.guide.path2.label")} title={t("start.guide.path2.title")} flush>
+      <Section id="votre-agent" n={n++} label={t(sampleAgent ? "start.guide.path2.label" : "start.guide.path2.labelOne")} title={t("start.guide.path2.title")} flush>
         <div className="vx-grid" data-start-path="2">
-          <ol className={LIST}>
-            <li className={ITEM}>{t("start.guide.path2.s1", { field: facts.responseField })}</li>
-            <li className={ITEM} data-fact="ports">
-              {t("start.guide.path2.s2", { ports })}
-            </li>
-            <li className={ITEM}>{t("start.guide.path2.s3")}</li>
-            <li className={ITEM}>{t("start.guide.path2.s4", { secretEnv: SAMPLE_SECRET_ENV })}</li>
-            <li className={ITEM}>{t("start.guide.path2.s5", { testLabel: ui.testLabel, okLabel: ui.okLabel })}</li>
-            <li className={ITEM} data-numbers={numbersOpen ? "open" : "closed"}>
-              {t("start.guide.path2.s6")} {numbers}
-            </li>
-          </ol>
+          <NumberedSteps
+            items={[
+              { text: t("start.guide.path2.s1", { field: facts.responseField }) },
+              { text: t("start.guide.path2.s2", { ports }), attrs: { "data-fact": "ports" } },
+              { text: t("start.guide.path2.s3") },
+              { text: t("start.guide.path2.s4", { secretEnv: SAMPLE_SECRET_ENV }), note: t("start.guide.path2.s4Note") },
+              { text: t("start.guide.path2.s5", { testLabel: ui.testLabel, okLabel: ui.okLabel }) },
+              { text: `${t("start.guide.path2.s6")} ${numbers}`, attrs: { "data-numbers": numbersOpen ? "open" : "closed" } },
+            ]}
+          />
           <div id={START_SAMPLES_ID} className="vx:scroll-mt-6" aria-label={t("start.guide.path2.samplesLabel")} role="group">
             <div data-sample="node">
               <CodeBlock label="server.mjs" meta={SAMPLE_RUNTIME}>
@@ -134,9 +172,15 @@ export function StartGuide({
           <ul className={LIST}>
             {START_FAILURES.map((x) => (
               <li key={x.key} className={ITEM} data-failure={x.outcome}>
-                <TextLink href={`${help}#${helpOutcomeAnchor(x.outcome)}`}>
-                  {t(`start.guide.fail.${x.key}`, { voice: s(facts.voiceBudgetMs), lead: s(facts.leadBudgetMs), ok: facts.okStatus, field: facts.responseField, ports })}
-                </TextLink>
+                {t.rich(`start.guide.fail.${x.key}`, {
+                  voice: s(facts.voiceBudgetMs),
+                  lead: s(facts.leadBudgetMs),
+                  ok: facts.okStatus,
+                  field: facts.responseField,
+                  ports,
+                  // Only the first words are the link (VP 13/12).
+                  t: (c) => <TextLink href={`${help}#${helpOutcomeAnchor(x.outcome)}`}>{c}</TextLink>,
+                })}
               </li>
             ))}
           </ul>

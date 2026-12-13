@@ -60,9 +60,10 @@ export function voxAgentTips(locale: VoxLocale, opts: AgentTipOptions = {}, f: A
   const s = (ms: number) => formatSeconds(locale, ms);
   const ports = new Intl.ListFormat(locale === "en" ? "en-US" : "fr-FR", { type: "disjunction" }).format(f.ports.map(String));
   const help = (anchor: string) => `${voxHref(locale, "help")}#${anchor}`;
-  const note = (title: string, rest: Omit<InfoTipContent, "title" | "buttonLabel">): InfoTipContent => ({
+  const note = (title: string, rest: Omit<InfoTipContent, "title" | "buttonLabel" | "closeLabel">): InfoTipContent => ({
     title,
     buttonLabel: t("agentTips.open", { topic: title }),
+    closeLabel: t("kit.close"),
     ...rest,
   });
   const address = note(t("account.wizard.details.url"), {

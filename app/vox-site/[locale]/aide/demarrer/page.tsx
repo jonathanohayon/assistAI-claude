@@ -15,7 +15,7 @@ import { requireVox } from "../../guard";
 import { withVoxAlternates } from "../../indexed-metadata";
 import { voxPublicPageMetadata } from "../../page-metadata";
 import { formatSeconds } from "../help-contract";
-import { StartGuide, startGuideSections } from "./StartGuide";
+import { StartGuide, startGuideLede, startGuideSections } from "./StartGuide";
 
 // V10: the start page (/<locale>/aide/demarrer). VP 13/12: « Démarrer en cinq
 // minutes », two paths (StartGuide: the sample agent, behind the code constant
@@ -42,7 +42,7 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
   const after = 2 + startGuideSections(sampleAgent);
   return (
     <div data-vox-start>
-      <PageHead label={t("start.rail")} title={t("start.guide.title")} lede={t("start.guide.lede")} />
+      <PageHead label={t("start.rail")} title={t("start.guide.title")} lede={startGuideLede(locale, sampleAgent)} />
       <Section id="service" n={1} label={t("start.what.label")} title={t("start.what.title")}>
         <div className="vx-grid">
           <p className="vx-intro">{t("start.what.body")}</p>
