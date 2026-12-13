@@ -634,6 +634,15 @@ async function main() {
     assert.notEqual(a, b, "purchase_failed → a new key");
   }
   {
+    // PROBE (today): a failed purchase leaves the DEAD number on offer; the retry claims it again.
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: () => ({ status: 502, body: { error: "purchase_failed" } }) });
+    const w = await toStep3(f);
+    await w.claim();
+    assert.equal(w.get().number.offer, OFFERS[0], "PROBE today: the failed number is still offered");
+    await w.claim();
+    assert.deepEqual(f.of("claim").map((c) => c.body!.e164), [OFFERS[0], OFFERS[0]], "PROBE today: the dead number is claimed again");
+  }
+  {
     // Another number → a new key (the old one was for the old number).
     const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i === 0 ? "throw" : { status: 201, body: { e164: c.body!.e164 } }) });
     const w = await toStep3(f);

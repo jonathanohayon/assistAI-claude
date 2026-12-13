@@ -127,6 +127,8 @@ const CLEAN = id(0x5c); // active: cleanup
 const CLEAN2 = id(0x5d); // active: cleanup, attached (kept)
 const OLDF = id(0x5e); // active vox: replay of old-form rows (0070)
 const OLDP = id(0x5f); // active vox: old-form pending in flight, unattachedClaimCount (0070)
+const OFA = id(0x60); // active vox: the offer token (section 11)
+const OFB = id(0x61); // active vox: the offer token, another user (section 11)
 
 type Json = Record<string, unknown> & { error?: string };
 
@@ -272,6 +274,8 @@ async function main() {
     [CLEAN2, "user", "active", "vox"],
     [OLDF, "user", "active", "vox"],
     [OLDP, "user", "active", "vox"],
+    [OFA, "user", "active", "vox"],
+    [OFB, "user", "active", "vox"],
   ] as const) {
     await db.execute(sql`INSERT INTO users (id, email, password_hash, role, subscription_plan, subscription_status, subscription_period, paid_until, email_verified, locale, site)
       VALUES (${uid}, ${`${uid.slice(-4)}@connector-numbers.example.test`}, 'x', ${role}, 'premium', ${status}, 'monthly', ${paidUntil}, true, 'fr', ${site})`);
@@ -739,6 +743,18 @@ async function main() {
   assert.equal(await unattachedClaimCount(db, OLDP), 1, "slots: a pre-link pending claim (no connector) is counted");
   assert.deepEqual([purchases(), fake.calls], [buys, []], "0070 replays and refusals: never a purchase, never a provider call");
   console.log("ok: 0070 (connector_id written; old-form replay / conflict / in flight; unattachedClaimCount over both forms)");
+
+
+  // ── 11. PROBE (today, before the offer token): what the claim accepts ──
+  setEnv("CONNECTOR_NUMBERS", "on");
+  fake.available = Array.from({ length: 20 }, (_, k) => IL(60 + k));
+  as(OFA);
+  const probeConn = draftId(await createDraft(22));
+  const probeOffer = await proposeNum("IL");
+  assert.deepEqual(Object.keys(probeOffer.body), ["number"], "PROBE today: propose answers ONE number, no list, no token");
+  const unproposed = await claimFor(probeConn, IL(150), 0xd1);
+  assert.equal(unproposed.status, 201, "PROBE today: the claim ACCEPTS a +972 number nobody proposed (no offer check)");
+  console.log("ok: 11. PROBE today: one number proposed; an unproposed number bought");
 
   assert.deepEqual(network, [], "no network at all");
   console.log("connector-numbers-db: ok");
