@@ -31,6 +31,8 @@
 import { formatVoxMoney, type VoxPricing } from "../components/vox/pricing";
 import { TRIAL_COPY_VALUES } from "../lib/trial-copy";
 import { VOX_LEGAL_CONFIG, type VoxLegalConfig, type VoxPublisherStatus } from "../lib/vox-legal-config";
+import receptionEn from "../messages/en.json";
+import receptionFr from "../messages/fr.json";
 import en from "../messages/vox/en.json";
 import fr from "../messages/vox/fr.json";
 
@@ -74,8 +76,8 @@ export type VoxLegalFields = Record<VoxLegalPage, Record<VoxPublisherStatus, rea
  */
 export const VOX_LEGAL_FIELDS: VoxLegalFields = {
   legal: {
-    in_formation: ["publisherName", "publisherStatus", "publicationDirector"],
-    registered: ["publisherName", "publisherStatus", "publicationDirector", "legalForm", "registrationNumber", "address"],
+    in_formation: ["publisherName", "publisherStatus"],
+    registered: ["publisherName", "publisherStatus", "legalForm", "registrationNumber", "address"],
   },
   privacy: {
     in_formation: ["publisherName", "publisherStatus", "lastUpdated"],
@@ -100,7 +102,6 @@ type Facts = {
   legalForm: string;
   registrationNumber: string;
   address: string;
-  publicationDirector: string;
   governingLaw: string;
   lastUpdated: string;
 };
@@ -129,18 +130,39 @@ function fieldValue(config: VoxLegalConfig, field: VoxLegalField, locale: Locale
 
 // ── The texts ───────────────────────────────────────────────────────────────
 
+/**
+ * The publisher statement (approved wording, 10/12): the SAME sentence as
+ * aitamara.com's footer and legal notice, read from the reception messages
+ * (Footer.publisher), the one place it is written. It replaces the former
+ * incorporation sentence and the publication-director section of the legal
+ * notice.
+ */
+const PUBLISHER: Record<Locale, string> = { fr: receptionFr.Footer.publisher, en: receptionEn.Footer.publisher };
+
+/**
+ * The privacy page's data-controller sentence (approved wording, 10/12): the
+ * reception messages' LegalNotice.controller, the only place the name is
+ * written besides Footer.publisher. It replaced the former incorporation
+ * wording as its subject; the rest of the paragraph is unchanged.
+ */
+const CONTROLLER: Record<Locale, string> = { fr: receptionFr.LegalNotice.controller, en: receptionEn.LegalNotice.controller };
+
 const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
   fr: (f) => ({
     sections: [
       {
         heading: "Éditeur du site",
         paragraphs: [
+          // VP 10/12: no registration number in the render. The rule is about TODAY:
+          // a sole proprietor's number is a personal identifier. The day a company
+          // is incorporated, its company number is ordinary public information a
+          // legal notice normally shows: adding it back is a deliberate small PR
+          // with Jonathan's word, not a config switch.
           f.publisherStatus === "registered"
-            ? `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, ${f.legalForm}, immatriculée sous le numéro ${f.registrationNumber}, dont le siège est situé ${f.address}.`
-            : `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, société en cours de constitution. Son numéro d'immatriculation et l'adresse de son siège seront indiqués ici dès qu'elle sera immatriculée.`,
+            ? `Le site vox.aitamara.com (« Vox Tamara ») est édité par ${f.publisherName}, ${f.legalForm}, dont le siège est situé ${f.address}.`
+            : PUBLISHER.fr,
         ],
       },
-      { heading: "Directeur de la publication", paragraphs: [`${f.publicationDirector}.`] },
       {
         heading: "Contact",
         paragraphs: ["Vous pouvez nous écrire par WhatsApp depuis le lien « Nous écrire » présent sur le site."],
@@ -163,12 +185,16 @@ const LEGAL: Record<Locale, (f: Facts) => VoxLegalText> = {
       {
         heading: "Publisher",
         paragraphs: [
+          // VP 10/12: no registration number in the render. The rule is about TODAY:
+          // a sole proprietor's number is a personal identifier. The day a company
+          // is incorporated, its company number is ordinary public information a
+          // legal notice normally shows: adding it back is a deliberate small PR
+          // with Jonathan's word, not a config switch.
           f.publisherStatus === "registered"
-            ? `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, ${f.legalForm}, registered under number ${f.registrationNumber}, whose registered office is located at ${f.address}.`
-            : `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, a company being incorporated. Its registration number and the address of its registered office will be given here as soon as it is registered.`,
+            ? `The website vox.aitamara.com ("Vox Tamara") is published by ${f.publisherName}, ${f.legalForm}, whose registered office is located at ${f.address}.`
+            : PUBLISHER.en,
         ],
       },
-      { heading: "Publication director", paragraphs: [`${f.publicationDirector}.`] },
       {
         heading: "Contact",
         paragraphs: ["You can write to us on WhatsApp from the \"Write to us\" link on the website."],
@@ -197,7 +223,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
         paragraphs: [
           f.publisherStatus === "registered"
             ? `${f.publisherName}, éditeur de Vox Tamara, est responsable des données décrites ici. Pour toute question ou demande : le lien « Nous écrire » du site.`
-            : `${f.publisherName}, société en cours de constitution et éditeur de Vox Tamara, est responsable des données décrites ici. Pour toute question ou demande : le lien « Nous écrire » du site.`,
+            : `${CONTROLLER.fr} Pour toute question ou demande : le lien « Nous écrire » du site.`,
         ],
         contact: "any",
       },
@@ -282,7 +308,7 @@ const PRIVACY: Record<Locale, (f: Facts) => VoxLegalText> = {
         paragraphs: [
           f.publisherStatus === "registered"
             ? `${f.publisherName}, publisher of Vox Tamara, is responsible for the data described here. For any question or request: the "Write to us" link on the website.`
-            : `${f.publisherName}, a company being incorporated and publisher of Vox Tamara, is responsible for the data described here. For any question or request: the "Write to us" link on the website.`,
+            : `${CONTROLLER.en} For any question or request: the "Write to us" link on the website.`,
         ],
         contact: "any",
       },
