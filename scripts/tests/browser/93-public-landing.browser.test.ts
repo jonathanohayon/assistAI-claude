@@ -698,8 +698,20 @@ void runSuite(async () => {
     // keyboard FOCUS) closes both and leaves focus on the address « i »; the role « i » is never focused
     // (before the fix every open tip called focus() on ANY Escape: focus jumped to the hovered « i » and
     // the address note reopened). One load, ROUNDS rounds in-page; focus() counted per « i ».
-    await page.evaluate(() => {
-      const w = window as unknown as { __focusCalls: Record<string, number> };
+    // The role note's close is read from a log, not from its state after the Escape: the address note
+    // closing UNCOVERS the role « i » under the resting pointer, and the browser's hover update can then
+    // reopen the role note by HOVER (right: the pointer is on it), a few frames later or not (load).
+    await page.evaluate((role) => {
+      const w = window as unknown as { __focusCalls: Record<string, number>; __escAt: number | null; __roleClosedAfterEsc: boolean };
+      w.__escAt = null;
+      w.__roleClosedAfterEsc = false;
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") w.__escAt = performance.now();
+      }, true);
+      const r = document.querySelector(role)!;
+      new MutationObserver(() => {
+        if (w.__escAt !== null && r.getAttribute("aria-expanded") === "false") w.__roleClosedAfterEsc = true;
+      }).observe(r, { attributes: true, attributeFilter: ["aria-expanded"] });
       w.__focusCalls = {};
       const orig = HTMLElement.prototype.focus;
       HTMLElement.prototype.focus = function (this: HTMLElement, ...a: [FocusOptions?]) {
@@ -707,7 +719,7 @@ void runSuite(async () => {
         if (k) w.__focusCalls[k] = (w.__focusCalls[k] ?? 0) + 1;
         return orig.apply(this, a);
       };
-    });
+    }, ROLE);
     const ROUNDS = 50;
     const escapeRound = async (round: number): Promise<string | null> => {
       // The role note by hover: the pointer leaves, then rests on the role « i » (it stays there).
@@ -717,6 +729,9 @@ void runSuite(async () => {
         async ({ addr, role }) => {
           const a = document.querySelector<HTMLElement>(addr)!;
           const r = document.querySelector<HTMLElement>(role)!;
+          const w = window as unknown as { __escAt: number | null; __roleClosedAfterEsc: boolean };
+          w.__escAt = null;
+          w.__roleClosedAfterEsc = false;
           a.blur();
           a.focus();
           await new Promise((res) => requestAnimationFrame(res));
@@ -729,14 +744,15 @@ void runSuite(async () => {
       const post = await page.evaluate(
         async ({ addr, role }) => {
           await new Promise((res) => requestAnimationFrame(res));
-          const w = window as unknown as { __focusCalls: Record<string, number> };
+          const w = window as unknown as { __focusCalls: Record<string, number>; __roleClosedAfterEsc: boolean };
           const a = document.querySelector<HTMLElement>(addr)!;
           const r = document.querySelector<HTMLElement>(role)!;
           const act = document.activeElement;
           return {
             addrOpen: a.getAttribute("aria-expanded") === "true",
             addrNoteHidden: !!document.getElementById(a.getAttribute("aria-controls")!)?.hidden,
-            roleOpen: r.getAttribute("aria-expanded") === "true",
+            roleClosedByEscape: w.__roleClosedAfterEsc,
+            roleOpenNow: r.getAttribute("aria-expanded") === "true",
             focusOnAddr: act === a,
             active: act ? `${act.tagName.toLowerCase()}${act.getAttribute("data-infotip-button") ? "[i:" + act.getAttribute("data-infotip-button") + "]" : ""}` : "none",
             roleFocusCalls: w.__focusCalls.role ?? 0,
@@ -744,14 +760,14 @@ void runSuite(async () => {
         },
         { addr: BTN, role: ROLE },
       );
-      return !post.addrOpen && post.addrNoteHidden && !post.roleOpen && post.focusOnAddr && post.roleFocusCalls === 0 ? null : `round ${round}: ${JSON.stringify(post)}`;
+      return !post.addrOpen && post.addrNoteHidden && post.roleClosedByEscape && post.focusOnAddr && post.roleFocusCalls === 0 ? null : `round ${round}: ${JSON.stringify(post)}`;
     };
     const t0 = Date.now();
     for (let i = 1; i <= ROUNDS; i++) {
       const fail = await escapeRound(i);
       assert.ok(fail === null, `Escape with a hover-open role note + a focus-open address note: both close, focus stays on the address « i », the role « i » is never focused | ${fail}`);
     }
-    ok(`vox wizard 390: Escape with two notes open (hover + focus): ${ROUNDS}/${ROUNDS} rounds green (both closed, focus on the address « i », role focus() 0 calls) in ${Date.now() - t0} ms`);
+    ok(`vox wizard 390: Escape with two notes open (hover + focus): ${ROUNDS}/${ROUNDS} rounds green (both closed by the Escape, focus on the address « i », role focus() 0 calls) in ${Date.now() - t0} ms`);
     // Presence: the old behaviour re-planted (the role « i » grabs focus on Escape, a capture-phase
     // keydown listener, ahead of the tips' own) must make the same check RED.
     await page.evaluate((role) => {
