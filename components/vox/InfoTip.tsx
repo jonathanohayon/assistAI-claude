@@ -4,9 +4,11 @@
 // (a few lines, an optional code sample, links to the help). The disclosure
 // pattern, not role="tooltip": the note holds links, so it must be reachable
 // by Tab. Opens on hover, on focus AND on tap / click (info-tip-state.ts: never
-// hover-only); a click pins it; Escape closes it and puts focus back on the
-// button; a press outside closes it. The note is position: fixed and placed
-// by info-tip-place.ts: ALWAYS below the « i », clamped to the viewport (390 px
+// hover-only); a click pins it; Escape closes it and, when focus is inside it,
+// puts focus back on the button (info-tip-escape.ts); a press outside closes
+// it. Hover-out (the pointer leaving the « i » AND its note: the note is inside
+// the root) closes it after HOVER_OUT_MS unless focus or a click holds it. The
+// note is position: fixed and placed by info-tip-place.ts: ALWAYS below the « i », clamped to the viewport (390 px
 // safe), its height capped (it scrolls inside on short screens). At touch
 // widths (vox.css: pointer: coarse OR narrower than 640 px) a « Fermer »
 // button (44 px target) in its top inline-end corner closes it and puts focus
@@ -25,6 +27,7 @@ import { INFO_TIP_GUTTER, placeInfoTip } from "./info-tip-place";
 import { infoTipOpenMotion } from "./info-tip-motion";
 import { vxAnimate } from "./motion/plan";
 import { INFO_TIP_CLOSED, infoTipNext } from "./info-tip-state";
+import { infoTipEscape } from "./info-tip-escape";
 
 /** How long a hover-out waits (the pointer crossing the gap into the note). */
 export const HOVER_OUT_MS = 200;
@@ -56,6 +59,8 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
   const note = useRef<HTMLDivElement>(null);
   // Hover-out waits a moment, so the pointer can cross the gap into the note.
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The pointer has MOVED inside the tip since it entered (hover opens only then). */
+  const hovering = useRef(false);
   const cancelLeave = () => {
     if (leave.current) clearTimeout(leave.current);
     leave.current = null;
@@ -98,9 +103,9 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
-      send("escape");
-      // Focus back on the button. It is inside the root, so no "focus-in" is sent (no reopen).
-      button.current?.focus();
+      // Every open note closes; only the tip HOLDING focus puts it back on its « i » (a hover-opened
+      // tip never steals focus from another one: info-tip-escape.ts).
+      infoTipEscape({ root: root.current, button: button.current, close: () => send("escape") }, document.activeElement);
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
@@ -115,6 +120,8 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
   }, [s.open, measure]);
 
   // The close button (touch widths): close, then focus back on the « i » (inside the root: no reopen).
+  // No "holds focus" test needed here: « Fermer » sits inside this tip's root, so pressing it means
+  // this tip holds focus by construction (a mouse press on it focuses it too).
   const close = () => {
     send("escape");
     button.current?.focus();
@@ -131,13 +138,22 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       className="vx-infotip"
       data-infotip={topic}
       data-open={s.open ? "true" : "false"}
+      // Hover opens on a REAL pointer MOVE inside the tip, never on an enter alone (VP 13/12): when the
+      // page moves under a resting pointer (a scroll, another note closing), the browser fires
+      // pointerenter with no move, and a note popping open then is unwanted.
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
+        cancelLeave();
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "mouse" || hovering.current) return;
+        hovering.current = true;
         cancelLeave();
         send("hover-in");
       }}
       onPointerLeave={(e) => {
         if (e.pointerType !== "mouse") return;
+        hovering.current = false;
         cancelLeave();
         leave.current = setTimeout(() => send("hover-out"), HOVER_OUT_MS);
       }}

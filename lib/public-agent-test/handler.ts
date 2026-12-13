@@ -34,6 +34,8 @@
 //   7. the URL's static shape (no DNS): a refused shape answers
 //      { ok: false, reason: "blocked_address" } without counting the host
 //   8. per target host 10 / hour (the host's HMAC is the key)  → 429
+//      (not for the vox sample agent's exact URL, lib/sample-agent.ts: its
+//      visitors would share one host bucket; per IP + global still apply)
 //   9. global 200 / hour; hitting it raises ONE admin alert per day → 429
 //  10. the test: checkAgentUrl + safeFetch (connect-time re-resolution, no
 //      redirects, 2.5 s, 64 KB), labelled body (VP (d)).
@@ -42,6 +44,7 @@ import { createHmac, hkdfSync } from "node:crypto";
 
 import { checkAgentUrlShape, safeFetch, type Resolver, type Transport } from "@/lib/net/safe-url";
 import type { RateLimitResult } from "@/lib/rate-limit-db-core";
+import { SAMPLE_AGENT_URL } from "@/lib/sample-agent";
 import { isRelayed, relayedClientIp, resolveSite, siteHostMap, type SiteEnv } from "@/lib/site-resolve";
 import { siteOrigin } from "@/lib/sites";
 import { CLIENT_AGENT_BUDGET_MS } from "@/lib/tools/client-agent-budgets";
@@ -149,6 +152,11 @@ async function readBody(req: Request): Promise<{ url: string; language: PublicAg
   return { url: b.url.trim(), language: (b.language as PublicAgentTestLanguage | undefined) ?? "fr" };
 }
 
+/** The sample agent's exact URL (lib/sample-agent.ts), compared after URL normalisation. */
+export function isSampleAgentUrl(url: URL): boolean {
+  return url.href === new URL(SAMPLE_AGENT_URL).href;
+}
+
 export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestDeps): Promise<Response> {
   const { env } = deps;
   if (!publicAgentTestEnabled(env)) return empty(404);
@@ -181,8 +189,13 @@ export async function handlePublicAgentTest(req: Request, deps: PublicAgentTestD
     const shape = checkAgentUrlShape(body.url);
     if (!shape.ok) return json({ ok: false, reason: "blocked_address" } satisfies ClientAgentTestResult);
 
-    const perHost = await consume(PUBLIC_AGENT_TEST_LIMITS.host, limiterKey(key, "host", shape.hostname));
-    if (!perHost.ok) return rateLimited(perHost.retryAfterSec);
+    // The vox SAMPLE agent's exact URL is not counted per host: every visitor
+    // trying the sample would otherwise share its one host bucket (10 / hour).
+    // The per-IP and global buckets still apply. Exact URL only, never its host.
+    if (!isSampleAgentUrl(shape.url)) {
+      const perHost = await consume(PUBLIC_AGENT_TEST_LIMITS.host, limiterKey(key, "host", shape.hostname));
+      if (!perHost.ok) return rateLimited(perHost.retryAfterSec);
+    }
 
     const global = await consume(PUBLIC_AGENT_TEST_LIMITS.global, GLOBAL_KEY);
     if (!global.ok) {

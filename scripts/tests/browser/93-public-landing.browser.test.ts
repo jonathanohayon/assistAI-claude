@@ -41,6 +41,12 @@
 //     whose nav shows « Documentation » → /fr/aide; on the wizard, the address
 //     « i » opens on FOCUS by real Tab presses and on a CLICK (pinned: the
 //     mouse leaving keeps it), Escape closes it and focus is back on the « i »,
+//     a hover-opened note (role « i ») stays open while the pointer moves into
+//     it and closes once it leaves both (≤ 200 ms + 2 frames), a focus-opened
+//     one stays open on hover-out; Escape with TWO notes open (role by hover,
+//     address by focus) closes both and keeps focus on the address « i », 50
+//     in-page rounds, the role « i »'s focus() never called (presence: the old
+//     unconditional focus() planted is RED),
 //     a press outside closes it, the open note stays inside 390 (and the page
 //     gains no horizontal scroll), opens BELOW the « i » and ends inside the
 //     viewport; the note's « Fermer » button (touch widths) is visible, 44 px,
@@ -646,6 +652,200 @@ void runSuite(async () => {
           });
     assert.ok(!escaped.expanded && !escaped.noteShown && back, `Escape closes it and focus returns to the « i » (expanded ${escaped.expanded}, focus back ${back})${why}`);
     ok("vox wizard 390: Escape closes the note, focus back on the « i »");
+
+    // VP 14/12: a HOVER-opened note closes when the pointer leaves BOTH the « i » and its note; the
+    // pointer moving from the « i » into the note keeps it open (the note is inside the root). The
+    // role « i » (the address one stays clear of the mouse).
+    const ROLE = '[data-infotip-button="role"]';
+    const ROLE_NOTE = '[data-infotip-note="role"]';
+    assert.equal(await page.locator(ROLE).count(), 1, "vox wizard: the role « i »");
+    await pressNeutral(page);
+    const roleBox = (await page.locator(ROLE).boundingBox())!;
+    const roleCenter = { x: roleBox.x + roleBox.width / 2, y: roleBox.y + roleBox.height / 2 };
+    await page.mouse.move(roleCenter.x, roleCenter.y, { steps: 3 });
+    assert.ok((await tipState(page, ROLE)).noteShown, "hovering the role « i » opens its note");
+    const roleNote = (await page.locator(ROLE_NOTE).boundingBox())!;
+    // Into the note's body (below its « Fermer » corner), crossing the gap in a few steps.
+    await page.mouse.move(roleNote.x + 12, roleNote.y + Math.min(roleNote.height - 4, 60), { steps: 4 });
+    const inNote = await page.evaluate(() => performance.now());
+    await waitUntil("300 ms with the pointer in the role note", () => page.evaluate((t) => performance.now() - t >= 300, inNote));
+    assert.ok((await tipState(page, ROLE)).noteShown, "the pointer moved from the role « i » into its note: still open 300 ms later");
+    // Out of both: closed within HOVER_OUT_MS (InfoTip, 200) + 2 frames, timed in-page from the root's pointerleave.
+    await page.evaluate(() => {
+      const w = window as unknown as { __roleLeftAt: number | null; __roleClosedAt: number | null };
+      w.__roleLeftAt = null;
+      w.__roleClosedAt = null;
+      const b = document.querySelector('[data-infotip-button="role"]')!;
+      b.closest("[data-infotip]")!.addEventListener("pointerleave", () => (w.__roleLeftAt ??= performance.now()));
+      new MutationObserver(() => {
+        if (b.getAttribute("aria-expanded") === "false") w.__roleClosedAt ??= performance.now();
+      }).observe(b, { attributes: true, attributeFilter: ["aria-expanded"] });
+    });
+    await page.mouse.move(2, 2);
+    const hoverOut = await page.evaluate(async () => {
+      const w = window as unknown as { __roleLeftAt: number | null; __roleClosedAt: number | null };
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      const t0 = performance.now();
+      while (w.__roleLeftAt === null && performance.now() - t0 < 1000) await frame();
+      if (w.__roleLeftAt === null) return { left: false, closed: false, ms: -1 };
+      await new Promise((r) => setTimeout(r, Math.max(0, 200 - (performance.now() - w.__roleLeftAt!))));
+      await frame();
+      await frame();
+      const b = document.querySelector('[data-infotip-button="role"]')!;
+      return { left: true, closed: b.getAttribute("aria-expanded") === "false", ms: w.__roleClosedAt === null ? -1 : w.__roleClosedAt - w.__roleLeftAt };
+    });
+    assert.ok(hoverOut.left && hoverOut.closed, `the pointer leaving the role « i » AND its note closes it within 200 ms + 2 frames (${JSON.stringify(hoverOut)})`);
+    ok(`vox wizard 390: hover note: « i » → note keeps it open; leaving both closes it (${hoverOut.ms.toFixed(0)} ms after the leave)`);
+
+    // VP 14/12: NO hover-open when the page moves UNDER a resting pointer. The pointer rests 100 px above
+    // the role « i »; the page scrolls 100 px, so the « i » lands under the still pointer (the browser fires
+    // pointerenter with no move). Presence of the situation: that pointerenter is recorded and the « i » is
+    // under the pointer. Then a REAL 1-px move opens it.
+    {
+      const at = (await page.locator(ROLE).boundingBox())!;
+      const px = at.x + at.width / 2;
+      const py = at.y + at.height / 2 - 100;
+      await page.mouse.move(px, py, { steps: 2 });
+      await page.evaluate(() => {
+        const w = window as unknown as { __roleEnter: number };
+        w.__roleEnter = 0;
+        document.querySelector('[data-infotip-button="role"]')!.closest("[data-infotip]")!.addEventListener("pointerenter", () => w.__roleEnter++);
+        window.scrollBy(0, 100);
+      });
+      const rested = await page.evaluate(
+        async ({ x, y }) => {
+          const frame = () => new Promise((r) => requestAnimationFrame(r));
+          for (let i = 0; i < 3; i++) await frame();
+          await new Promise((r) => setTimeout(r, 300));
+          const b = document.querySelector('[data-infotip-button="role"]')!;
+          const under = document.elementFromPoint(x, y);
+          return {
+            enters: (window as unknown as { __roleEnter: number }).__roleEnter,
+            underPointer: !!under && !!b.closest("[data-infotip]")!.contains(under),
+            open: b.getAttribute("aria-expanded") === "true",
+          };
+        },
+        { x: px, y: py },
+      );
+      assert.ok(rested.underPointer, `the scroll put the role « i » under the resting pointer (${JSON.stringify(rested)})`);
+      assert.ok(rested.enters > 0, `presence: the browser fired pointerenter on the role « i » with no move (${JSON.stringify(rested)})`);
+      assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED (${JSON.stringify(rested)})`);
+      await page.mouse.move(px + 1, py, { steps: 1 });
+      assert.ok((await tipState(page, ROLE)).noteShown, "a real 1-px pointer move over the role « i » opens its note");
+      ok(`vox wizard 390: the page moving under a resting pointer opens nothing (pointerenter ×${rested.enters}, note closed); a real move opens it`);
+      // Leave the page as found: the pointer away, the scroll back (the next checks use the « i » positions read before).
+      await page.mouse.move(2, 2);
+      await page.evaluate(() => window.scrollBy(0, -100));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    }
+
+    // A FOCUS-opened note does NOT close on hover-out (keyboard users): the address note, opened by
+    // focus, hovered then left by the pointer, is still open 300 ms later.
+    const addrBox = (await page.locator(BTN).boundingBox())!;
+    await page.evaluate((sel) => {
+      const b = document.querySelector<HTMLElement>(sel)!;
+      b.blur();
+      b.focus();
+    }, BTN);
+    assert.ok((await tipState(page, BTN)).noteShown, "focus opens the address note");
+    await page.mouse.move(addrBox.x + addrBox.width / 2, addrBox.y + addrBox.height / 2, { steps: 2 });
+    await page.mouse.move(2, 2, { steps: 2 });
+    const outAt = await page.evaluate(() => performance.now());
+    await waitUntil("300 ms after the pointer left the focused address « i »", () => page.evaluate((t) => performance.now() - t >= 300, outAt));
+    assert.ok((await tipState(page, BTN)).noteShown, "a focus-opened note stays open after the pointer hovers it and leaves (300 ms)");
+    await page.keyboard.press("Escape");
+    ok("vox wizard 390: a focus-opened note stays open on hover-out");
+
+    // VP 14/12, DETERMINISTIC: Escape with TWO notes open (the role one by HOVER, the address one by
+    // keyboard FOCUS) closes both and leaves focus on the address « i »; the role « i » is never focused
+    // (before the fix every open tip called focus() on ANY Escape: focus jumped to the hovered « i » and
+    // the address note reopened). One load, ROUNDS rounds in-page; focus() counted per « i ».
+    // The role note's close is read from a log, not from its state after the Escape: the address note
+    // closing UNCOVERS the role « i » under the resting pointer, and the browser's hover update can then
+    // reopen the role note by HOVER (right: the pointer is on it), a few frames later or not (load).
+    await page.evaluate((role) => {
+      const w = window as unknown as { __focusCalls: Record<string, number>; __escAt: number | null; __roleClosedAfterEsc: boolean };
+      w.__escAt = null;
+      w.__roleClosedAfterEsc = false;
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") w.__escAt = performance.now();
+      }, true);
+      const r = document.querySelector(role)!;
+      new MutationObserver(() => {
+        if (w.__escAt !== null && r.getAttribute("aria-expanded") === "false") w.__roleClosedAfterEsc = true;
+      }).observe(r, { attributes: true, attributeFilter: ["aria-expanded"] });
+      w.__focusCalls = {};
+      const orig = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (this: HTMLElement, ...a: [FocusOptions?]) {
+        const k = this.getAttribute("data-infotip-button");
+        if (k) w.__focusCalls[k] = (w.__focusCalls[k] ?? 0) + 1;
+        return orig.apply(this, a);
+      };
+    }, ROLE);
+    const ROUNDS = 50;
+    const escapeRound = async (round: number): Promise<string | null> => {
+      // The role note by hover: the pointer leaves, then rests on the role « i » (it stays there).
+      await page.mouse.move(2, 2);
+      await page.mouse.move(roleCenter.x, roleCenter.y);
+      const pre = await page.evaluate(
+        async ({ addr, role }) => {
+          const a = document.querySelector<HTMLElement>(addr)!;
+          const r = document.querySelector<HTMLElement>(role)!;
+          const w = window as unknown as { __escAt: number | null; __roleClosedAfterEsc: boolean };
+          w.__escAt = null;
+          w.__roleClosedAfterEsc = false;
+          a.blur();
+          a.focus();
+          await new Promise((res) => requestAnimationFrame(res));
+          return { roleOpen: r.getAttribute("aria-expanded") === "true", addrOpen: a.getAttribute("aria-expanded") === "true", addrFocused: document.activeElement === a };
+        },
+        { addr: BTN, role: ROLE },
+      );
+      if (!pre.roleOpen || !pre.addrOpen || !pre.addrFocused) return `round ${round}: setup failed (both notes must be open, focus on the address « i »): ${JSON.stringify(pre)}`;
+      await page.keyboard.press("Escape");
+      const post = await page.evaluate(
+        async ({ addr, role }) => {
+          await new Promise((res) => requestAnimationFrame(res));
+          const w = window as unknown as { __focusCalls: Record<string, number>; __roleClosedAfterEsc: boolean };
+          const a = document.querySelector<HTMLElement>(addr)!;
+          const r = document.querySelector<HTMLElement>(role)!;
+          const act = document.activeElement;
+          return {
+            addrOpen: a.getAttribute("aria-expanded") === "true",
+            addrNoteHidden: !!document.getElementById(a.getAttribute("aria-controls")!)?.hidden,
+            roleClosedByEscape: w.__roleClosedAfterEsc,
+            roleOpenNow: r.getAttribute("aria-expanded") === "true",
+            focusOnAddr: act === a,
+            active: act ? `${act.tagName.toLowerCase()}${act.getAttribute("data-infotip-button") ? "[i:" + act.getAttribute("data-infotip-button") + "]" : ""}` : "none",
+            roleFocusCalls: w.__focusCalls.role ?? 0,
+          };
+        },
+        { addr: BTN, role: ROLE },
+      );
+      return !post.addrOpen && post.addrNoteHidden && post.roleClosedByEscape && post.focusOnAddr && post.roleFocusCalls === 0 ? null : `round ${round}: ${JSON.stringify(post)}`;
+    };
+    const t0 = Date.now();
+    for (let i = 1; i <= ROUNDS; i++) {
+      const fail = await escapeRound(i);
+      assert.ok(fail === null, `Escape with a hover-open role note + a focus-open address note: both close, focus stays on the address « i », the role « i » is never focused | ${fail}`);
+    }
+    ok(`vox wizard 390: Escape with two notes open (hover + focus): ${ROUNDS}/${ROUNDS} rounds green (both closed by the Escape, focus on the address « i », role focus() 0 calls) in ${Date.now() - t0} ms`);
+    // Presence: the old behaviour re-planted (the role « i » grabs focus on Escape, a capture-phase
+    // keydown listener, ahead of the tips' own) must make the same check RED.
+    await page.evaluate((role) => {
+      const w = window as unknown as { __plant: (e: KeyboardEvent) => void };
+      w.__plant = (e) => {
+        if (e.key === "Escape") document.querySelector<HTMLElement>(role)!.focus();
+      };
+      document.addEventListener("keydown", w.__plant, true);
+    }, ROLE);
+    const planted = await escapeRound(0);
+    await page.evaluate(() => {
+      const w = window as unknown as { __plant: (e: KeyboardEvent) => void };
+      document.removeEventListener("keydown", w.__plant, true);
+    });
+    assert.ok(planted !== null, "presence: the role « i » focused on Escape (the old behaviour, planted) must FAIL the round check");
+    ok(`presence: the old unconditional focus() planted → RED (${planted})`);
 
     // A click opens and pins it (the mouse leaving keeps it); a press outside closes it.
     await pressNeutral(page);

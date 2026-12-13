@@ -49,6 +49,7 @@ import {
   patienceToScreen,
   choiceVoices,
   hasDescriptor,
+  listenPlaybackRate,
   paceFill,
   paceNotch,
   paceResettable,
@@ -166,6 +167,8 @@ export function VoiceBrick({
   const sample = choice
     ? (choice.options.find((o) => o.id === chosen)?.sampleUrl ?? null)
     : sampleFor(value.voiceId, value.style);
+  // The call's tempo for the pace on screen (server-computed; 1 when the call has no numeric speed or no choice).
+  const rate = listenPlaybackRate(choice, value);
 
   return (
     <div className="flex flex-col gap-5">
@@ -198,7 +201,7 @@ export function VoiceBrick({
       {/* Pace (V9b): level 1, the same on every engine. */}
       {showPace && <PaceSlider value={value} onPace={(pace) => apply({ pace })} />}
 
-      <TestActions sample={sample} liveTestLink={liveTestLink} />
+      <TestActions sample={sample} rate={rate} liveTestLink={liveTestLink} />
 
       {error && (
         <p role="alert" className="text-xs font-semibold text-[#b91c1c]">
@@ -449,9 +452,12 @@ function PickerGrid({
 
 function TestActions({
   sample,
+  rate,
   liveTestLink,
 }: {
   sample: string | null;
+  /** The playback rate (listenPlaybackRate): the sample at the call's tempo. */
+  rate: number;
   liveTestLink?: VoiceBrickProps["liveTestLink"];
 }) {
   const t = useTranslations("VoiceBrick");
@@ -466,6 +472,10 @@ function TestActions({
     audio.current?.pause();
     audio.current = null;
   }, [sample]);
+  // The pace moved while it plays: the playing sample follows.
+  useEffect(() => {
+    if (audio.current) applyRate(audio.current, rate);
+  }, [rate]);
 
   if (!sample && !liveTestLink) return null;
 
@@ -477,6 +487,7 @@ function TestActions({
       return;
     }
     const a = new Audio(sample);
+    applyRate(a, rate);
     a.onended = () => setPlayingSample(null);
     a.onerror = () => {
       setPlayingSample(null);
@@ -527,6 +538,15 @@ function TestActions({
   );
 }
 
+
+/** The tempo change keeps the voice's pitch (explicit: never a chipmunk / slowed-down voice). */
+function applyRate(a: HTMLAudioElement, rate: number): void {
+  a.preservesPitch = true;
+  (a as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+  // The default too: a media load resets playbackRate to defaultPlaybackRate.
+  a.defaultPlaybackRate = rate;
+  a.playbackRate = rate;
+}
 
 /** The pace thumb (the native track is transparent; ours is drawn behind it). */
 const PACE_THUMB = [

@@ -14,12 +14,14 @@ import { Readable } from "node:stream";
 import type { ResolvedAddress, Resolver, Transport } from "../../lib/net/safe-url";
 import {
   handlePublicAgentTest,
+  isSampleAgentUrl,
   PUBLIC_AGENT_TEST_ALERT,
   PUBLIC_AGENT_TEST_LIMITS,
   publicAgentTestEnabled,
   type ConsumeArgs,
   type PublicAgentTestDeps,
 } from "../../lib/public-agent-test/handler";
+import { SAMPLE_AGENT_URL } from "../../lib/sample-agent";
 import { decideRateLimit, type RateLimitLedger } from "../../lib/rate-limit-db-core";
 import { CLIENT_AGENT_TEST_QUESTIONS, CLIENT_AGENT_USER_AGENT, clientAgentTestBody } from "../../lib/tools/client-agent-test";
 
@@ -476,6 +478,28 @@ async function main() {
     assert.equal((await call(relayed({ url: "https://other.example.com/ask" }, { clientIp: "198.51.100.98" }), d)).status, 200);
     limiter.clock.now += 60 * 60_000;
     assert.equal((await call(relayed({ url: AGENT }, { clientIp: "198.51.100.97" }), d)).status, 200);
+  });
+  await run("the sample agent's EXACT URL is not counted per host; its host otherwise is (both ways)", async () => {
+    const { d, limiter } = deps();
+    d.resolver = async () => [v(PUBLIC4)];
+    const hostBucket = () => limiter.calls.filter((c) => c.bucket === PUBLIC_AGENT_TEST_LIMITS.host.bucket).length;
+    // 12 visitors (> the 10 / hour host limit) test the sample URL: all 200, no host count.
+    for (let i = 0; i < 12; i++) {
+      const r = await call(relayed({ url: SAMPLE_AGENT_URL }, { clientIp: `198.51.100.${120 + i}` }), d);
+      assert.equal(r.status, 200, `sample test ${i + 1}`);
+    }
+    assert.equal(hostBucket(), 0, "the sample URL never touches the host bucket");
+    assert.equal(limiter.calls.filter((c) => c.bucket === PUBLIC_AGENT_TEST_LIMITS.ip.bucket).length, 12, "the per-IP bucket still counts it");
+    assert.equal(limiter.calls.filter((c) => c.bucket === PUBLIC_AGENT_TEST_LIMITS.global.bucket).length, 12, "the global bucket still counts it");
+    // The SAME host on another path IS counted (an exact-URL exemption, never a host one).
+    const other = SAMPLE_AGENT_URL.replace("/sample-agent", "/other-path");
+    assert.equal(new URL(other).hostname, new URL(SAMPLE_AGENT_URL).hostname);
+    assert.equal((await call(relayed({ url: other }, { clientIp: "198.51.100.150" }), d)).status, 200);
+    assert.equal(hostBucket(), 1, "another URL on the sample's host is counted per host");
+    for (const u of [`${SAMPLE_AGENT_URL}?x=1`, `${SAMPLE_AGENT_URL}/`, SAMPLE_AGENT_URL.replace("https://", "https://www.")]) {
+      assert.equal(isSampleAgentUrl(new URL(u)), false, `${u}: not the exact URL`);
+    }
+    assert.equal(isSampleAgentUrl(new URL(SAMPLE_AGENT_URL.replace("aitamara.com", "AITAMARA.COM"))), true, "case-normalised host = the same URL");
   });
   await run("limits everyone together to 200 tests per hour, with one admin alert", async () => {
     const { d, alerts, limiter } = deps();
