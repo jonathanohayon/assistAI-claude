@@ -89,6 +89,45 @@ async function main() {
   assert.equal(shared, 1, "five concurrent checks → ONE query");
   console.log("ok: 2e. concurrent checks share one in-flight ping");
 
+  // 2f. A HUNG database: ten requests over 30 s of (fake) time, a query that never settles.
+  {
+    let hungPings = 0;
+    let ft = 5_000_000;
+    const hungForever = makeHealthDbCheck({ ping: () => (hungPings++, new Promise(() => {})), now: () => ft, timeoutMs: 5 });
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await hungForever(), false, "a hung database → down");
+      ft += 3_000;
+    }
+    // A query that never settles holds its pool connection: never a second one.
+    assert.equal(hungPings, 1, `a hung database → exactly ONE query outstanding, got ${hungPings}`);
+    console.log("ok: 2f. a hung database, 10 requests over 30 s → ONE query (never more than one outstanding)");
+  }
+
+  // 2g. Once the stuck query SETTLES, the next check (after the reuse window) queries again.
+  {
+    let n = 0;
+    let settle: () => void = () => {};
+    let gt = 9_000_000;
+    const recovering = makeHealthDbCheck({
+      ping: () => {
+        n++;
+        return n === 1 ? new Promise<void>((r) => (settle = r)) : Promise.resolve();
+      },
+      now: () => gt,
+      timeoutMs: 5,
+    });
+    assert.equal(await recovering(), false, "the first query hangs → down");
+    gt += 6_000;
+    assert.equal(await recovering(), false, "still outstanding → down, no new query");
+    assert.equal(n, 1);
+    settle();
+    await new Promise((r) => setTimeout(r, 0));
+    gt += 6_000;
+    assert.equal(await recovering(), true, "settled → a new query, up again");
+    assert.equal(n, 2);
+    console.log("ok: 2g. after the stuck query settles, checks query again (nothing stuck on down)");
+  }
+
   // 3. The proxy never runs on it; /api/health is still database-free.
   const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server");
   const { config } = await import("../../proxy");
