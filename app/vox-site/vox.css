@@ -201,6 +201,7 @@
   --vx-motion-ease: cubic-bezier(0.2, 0, 0, 1);
   --vx-motion-ease-in-out: cubic-bezier(0.5, 0, 0.2, 1);
   --vx-motion-rise: 0.5em; /* how far a revealed line rises */
+  --vx-motion-pop: 160ms; /* a small note opening (InfoTip): short, it answers a press */
   --vx-progress-h: 3px; /* the scroll progress rule */
   /* the signal path's pulse (J2, VP note: visible on a phone): a short bright
      head with a soft tail, as wide as --vx-pulse-w of its wire (the engine

@@ -27,13 +27,13 @@ import {
   SAMPLE_RUNTIME,
   formatSeconds,
   voxHelpFacts,
-  voxServerText,
   voxSignatureText,
   voxVerifyNodeText,
   voxVerifyPythonText,
   type VoxHelpFacts,
 } from "./help-contract";
 import { HELP_CONTRACT_FILENAME, HELP_CONTRACT_SEGMENT } from "./openapi";
+import { START_SAMPLES_ID, helpOutcomeAnchor } from "./start-anchors";
 
 /** The page's sections, in order: the table of contents and the anchors. */
 export const HELP_SECTIONS = ["address", "request", "response", "limits", "signature", "server", "errors", "test"] as const;
@@ -94,12 +94,6 @@ export function HelpContent({
     prevUser: t("contract.example.prevUser"),
     prevAgent: t("contract.example.prevAgent"),
     answer: t("contract.example.answer"),
-  };
-  const serverWords = {
-    answer: words.answer,
-    secretComment: t("help.server.secretComment"),
-    logicComment: t("help.server.logicComment", { voice: s(facts.voiceBudgetMs), lead: s(facts.leadBudgetMs) }),
-    runComment: t("help.server.runComment"),
   };
   const verifyWords = {
     runComment: t("help.signature.verify.runComment"),
@@ -283,14 +277,11 @@ export function HelpContent({
             </div>
           </Section>
 
-          {/* § 6 a complete server */}
+          {/* § 6 a complete server: the two samples (Node, Python) live on /aide/demarrer, with the steps
+              to put them online (one block per page: vox-pages.test.ts); this section points there. */}
           <Section id="server" n={n("server")} title={t("help.toc.server")}>
-            <p className={P}>{t("help.server.body")}</p>
-            <div className="vx:mt-6">
-              <CodeBlock label="server.mjs" meta={SAMPLE_RUNTIME}>
-                {voxServerText(serverWords, locale, facts)}
-              </CodeBlock>
-            </div>
+            <p className={P}>{t("help.server.moved")}</p>
+            <More href={`${voxHref(locale, "start")}#${START_SAMPLES_ID}`}>{t("help.server.movedLink")}</More>
           </Section>
 
           {/* § 7 failures */}
@@ -324,6 +315,8 @@ export function HelpContent({
                 rows={TEST_OUTCOMES.map((o) => {
                   const id = testOutcomeId(o) as OutcomeKey;
                   return {
+                    // The row's anchor: /aide/demarrer's « Le test échoue ? » links here (helpOutcomeAnchor).
+                    id: helpOutcomeAnchor(id),
                     key: (
                       <span dir="ltr" className="vx:font-mono" data-outcome={id}>
                         {id === "generic" ? t("help.test.genericKey") : id}

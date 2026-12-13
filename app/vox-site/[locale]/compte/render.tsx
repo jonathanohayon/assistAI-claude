@@ -18,7 +18,7 @@ import type { VoiceSampleUrls } from "@/lib/voice/connector-voice-samples";
 import { toBrowserView, type ConnectorVoiceView } from "@/lib/voice/connector-voice-view";
 import { PageHead } from "@/components/vox/Section";
 import { ZoneLine } from "@/components/vox/ZoneLine";
-import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
+import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
 import { voxMicTestEnabled } from "@/lib/live-test/voice-test";
 import { voxEngineChoiceEnabled } from "@/lib/voice/engine-choice-switch";
 import { supportWhatsappUrl } from "@/lib/support-contact";
@@ -26,6 +26,7 @@ import { voxSupportEmail } from "@/lib/vox-support-email";
 
 import { requireVox } from "../guard";
 import { voxAgentTips } from "./agent-tips";
+import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { loadVoxAccount, type VoxAccountDeps } from "./account-source";
 import { loadVoxWizard } from "./wizard-source";
 
@@ -36,7 +37,7 @@ export async function renderAgentsPage(locale: string, deps: VoxAccountDeps) {
   const { view, isAdmin, timeZone, numberReleasedAtPause, trialPaused } = account;
   // Task G: CONNECTOR_NUMBERS read HERE with the wizard's own rule
   // (wizard-source.ts); the empty state gets the boolean only.
-  const numbersOpen = connectorNumbersProvider(connectorNumbersMode(deps.env), isAdmin) !== null;
+  const numbersOpen = connectorNumbersOpen(isAdmin, deps.env);
   return (
     <>
       <PageHead label={t("account.rail")} title={t("account.agents.h1")} lede={t("account.agents.lede")} />
@@ -115,7 +116,7 @@ export async function renderWizardPage(locale: string, deps: VoxAccountDeps, res
       {head}
       <div className="vx-wrap vx-account__wrap">
         {reused ? <TrialReusedLine t={t} locale={l} /> : null}
-        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l)} />
+        <AgentWizard locale={l} numbersOpen={w.numbersOpen} allowedPorts={w.allowedPorts} resume={w.resume} supportEmail={voxSupportEmail(deps.env)} supportUrl={supportWhatsappUrl("vox", l, deps.env)} voiceChoice={w.voiceChoice} engineChoice={voxEngineChoiceEnabled(deps.env)} tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })} />
       </div>
     </>
   );
@@ -214,7 +215,7 @@ export async function renderAgentPage(locale: string, id: string, deps: VoxAccou
           savedUrl={detail?.url ? detail.url : null}
           voiceChoice={block ? null : voiceChoice}
           {...(engineRow ? { engineInVoiceStyle: true } : {})}
-          tips={voxAgentTips(l)}
+          tips={voxAgentTips(l, { sampleAgent: VOX_SAMPLE_AGENT_LIVE })}
           voiceStyle={blockProps ? mic ? <VoiceStyleWithMic {...blockProps} mode={agent.mode} /> : <VoiceStyleBlock {...blockProps} /> : undefined}
         />
         {/* F4: the zone of the last call / last test, named once. */}

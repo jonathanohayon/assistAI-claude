@@ -40,6 +40,13 @@ import { AgentWizard } from "../../components/vox/AgentWizard";
 import { VOX_CONTRACT } from "../../components/vox/contract-facts";
 import { VOX_MESSAGES, voxMessages } from "../../components/vox/i18n";
 import { InfoTip, type InfoTipContent, type VoxAgentTips } from "../../components/vox/InfoTip";
+import { INFO_TIP_MOTION_TOKENS, infoTipOpenMotion } from "../../components/vox/info-tip-motion";
+import { VOX_SAMPLE_AGENT_LIVE } from "../../components/vox/sample-agent";
+import { StartGuide, startServerWords, startUiLabels } from "../../app/vox-site/[locale]/aide/demarrer/StartGuide";
+import { START_FAILURES, START_SAMPLES_ID, helpOutcomeAnchor } from "../../app/vox-site/[locale]/aide/start-anchors";
+import { SAMPLE_SECRET_ENV, voxServerPythonText, voxServerText } from "../../app/vox-site/[locale]/aide/help-contract";
+import { TEST_OUTCOMES, testOutcomeId } from "../../components/vox/test-result";
+import { connectorNumbersOpen } from "../../lib/connectors/numbers-switch";
 import { INFO_TIP_GUTTER, placeInfoTip } from "../../components/vox/info-tip-place";
 import { INFO_TIP_CLOSED, infoTipNext, type InfoTipEvent, type InfoTipState } from "../../components/vox/info-tip-state";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -126,10 +133,30 @@ async function main() {
     const block = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf("}", css.indexOf(`${sel} {`)));
     assert.ok(block(".vx-infotip__note").includes("position: fixed"), "the note is fixed (never clipped by the panel)");
     const tipCss = css.slice(css.indexOf(".vx-infotip {"), css.indexOf(".vx-wizard__sample-agent"));
-    assert.doesNotMatch(tipCss, /transform|transition|animation/, "no motion at all (reduced-motion safe)");
+    assert.doesNotMatch(tipCss, /transform|transition|animation/, "no CSS motion: the open motion is WAAPI (info-tip-motion.ts), none under reduce");
     assert.doesNotMatch(tipCss, /outline|:focus/, "the focus sign is the base :focus-visible (nothing overridden)");
   }
-  console.log("  ✓ markup: button, aria-expanded, aria-controls → hidden note; no motion; base focus sign");
+  console.log("  ✓ markup: button, aria-expanded, aria-controls → hidden note; no CSS motion; base focus sign");
+
+  // ── 3b. The open motion: tokens; NONE under reduced motion ──────────────
+  {
+    const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
+    const token = (name: string) => css.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
+    for (const name of Object.values(INFO_TIP_MOTION_TOKENS)) assert.ok(token(name), `${name} is defined in vox.css`);
+    const on = infoTipOpenMotion(false, token);
+    assert.ok(on, "motion when not reduced");
+    assert.deepEqual(on!.frames.map((f) => Object.keys(f).sort()), [["opacity", "transform"], ["opacity", "transform"]], "opacity + a rise only");
+    assert.equal(on!.frames[0].opacity, 0);
+    assert.equal(on!.frames[0].transform, `translateY(${token(INFO_TIP_MOTION_TOKENS.rise)})`, "the rise is the token");
+    assert.equal(on!.options.easing, token(INFO_TIP_MOTION_TOKENS.ease), "the easing is the token");
+    assert.ok(Number(on!.options.duration) > 0 && Number(on!.options.duration) <= 250, `a short duration from --vx-motion-pop (${on!.options.duration} ms)`);
+    assert.equal(infoTipOpenMotion(true, token), null, "reduced motion → no animation at all");
+    assert.equal(infoTipOpenMotion(false, (n) => (n === INFO_TIP_MOTION_TOKENS.duration ? "" : token(n))), null, "a missing token → no animation");
+    const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");
+    assert.match(src, /infoTipOpenMotion\(readReducedMotion\(\)/, "the live reduced-motion preference is read at each open");
+    assert.match(src, /vxAnimate\(n, m\.frames, m\.options\)/, "through the vox motion's one door");
+  }
+  console.log("  ✓ open motion: opacity + rise from the tokens, none under reduced motion or a missing token");
 
   // ── 4. The notes are built from the facts ────────────────────────────────
   {
@@ -212,7 +239,7 @@ async function main() {
       assert.ok(dl.includes(`href="${voxHref(l, "help")}/${HELP_CONTRACT_SEGMENT}"`) && dl.includes(`download="${HELP_CONTRACT_FILENAME}"`), `${l}: « Télécharger le contrat » → the OpenAPI route`);
     }
     const render = readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/render.tsx"), "utf8");
-    assert.equal(render.match(/tips=\{voxAgentTips\(l\)\}/g)?.length, 2, "render.tsx hands the notes to the wizard AND the editor");
+    assert.equal(render.match(/tips=\{voxAgentTips\(l, \{ sampleAgent: VOX_SAMPLE_AGENT_LIVE \}\)\}/g)?.length, 2, "render.tsx hands the notes (sample line = the code constant) to the wizard AND the editor");
     const editor = readFileSync(path.join(ROOT, "components/vox/AgentEditor.tsx"), "utf8");
     assert.match(editor, /const tip = canWrite \? tips : undefined;/, "the editor's « i » only where it can write (write off → zero controls)");
     for (const k of ["address", "role", "secret"]) assert.ok(editor.includes(`<InfoTip content={tip.${k}} topic="${k}" />`), `the editor carries the ${k} note`);
@@ -261,6 +288,83 @@ async function main() {
     assert.equal(off.status, 404, "off the vox site → 404");
   }
   console.log("  ✓ OpenAPI: path / method / header / fields / response / limits = the facts; route on vox only, as openapi.json");
+
+  // ── 7. /aide/demarrer: Path 2 + failures now, Path 1 behind the constant, numbers per state ──
+  {
+    assert.equal(VOX_SAMPLE_AGENT_LIVE, false, "the sample agent is not live yet (Task C flips the constant)");
+    const page = readFileSync(path.join(ROOT, "app/vox-site/[locale]/aide/demarrer/page.tsx"), "utf8");
+    assert.match(page, /const sampleAgent = VOX_SAMPLE_AGENT_LIVE;/, "the page reads the code constant (no env)");
+    assert.match(page, /connectorNumbersOpen\(false\)/, "the page reads the wizard's number rule, signed out (not an admin)");
+    for (const [mode, open] of [[undefined, false], ["off", false], ["admin", false], ["on", true], ["dry", true]] as const) {
+      assert.equal(connectorNumbersOpen(false, { CONNECTOR_NUMBERS: mode }), open, `CONNECTOR_NUMBERS=${mode} → a visitor's numbers ${open ? "open" : "closed"}`);
+    }
+    for (const l of VOX_LOCALES) {
+      const G = VOX_MESSAGES[l].Vox.start.guide;
+      const render = (o: { numbersOpen: boolean; sampleAgent: boolean; facts?: typeof voxHelpFacts }) => wrap(l, h(StartGuide, { locale: l, firstN: 2, ...o }));
+      const off = render({ numbersOpen: false, sampleAgent: false });
+      assert.ok(!off.includes('data-start-path="1"') && !off.includes(esc(G.path1.note)), `${l}: Path 1 absent while the constant is off`);
+      assert.ok(off.includes('data-start-path="2"') && off.includes("data-start-fail"), `${l}: Path 2 + the failure block ship now`);
+      const on = render({ numbersOpen: false, sampleAgent: true });
+      assert.ok(on.includes('data-start-path="1"') && on.includes(esc(G.path1.note)), `${l}: Path 1 renders with the constant on`);
+      // Numbers: closed / open, in BOTH paths.
+      const open = render({ numbersOpen: true, sampleAgent: true });
+      assert.equal((on.match(new RegExp(esc(G.numbers.closed).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2, `${l}: numbers closed → the closed sentence in both paths`);
+      assert.ok(!on.includes(esc(G.numbers.open)), `${l}: closed → never « take a number »`);
+      assert.equal((open.match(new RegExp(esc(G.numbers.open).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 2, `${l}: numbers open → the open sentence in both paths`);
+      assert.ok(!open.includes(esc(G.numbers.closed)), `${l}: open → never « open soon »`);
+      assert.ok(off.includes(esc(`${G.path2.s6} ${G.numbers.closed}`)), `${l}: Path 2 step 6 = the voice + mic sentence, then the number sentence`);
+      // Quoted UI labels = the UI's own strings.
+      const ui = startUiLabels(l);
+      const V = VOX_MESSAGES[l].Vox;
+      assert.deepEqual(ui, {
+        urlLabel: V.account.wizard.details.url,
+        sampleLabel: V.account.wizard.details.sampleAgentUse,
+        testLabel: V.account.wizard.test.run,
+        micLabel: V.account.voiceStyle.mic.idle,
+        okLabel: V.testResult.ok.replace(/\.$/, ""),
+      }, `${l}: the quoted labels are the UI's`);
+      for (const v of Object.values(ui)) assert.ok(on.includes(esc(v)), `${l}: « ${v} » quoted`);
+      // Facts: from the modules; a changed fact changes the text.
+      const ports = new Intl.ListFormat(l === "en" ? "en-US" : "fr-FR", { type: "disjunction" }).format(voxHelpFacts.ports.map(String));
+      for (const v of [ports, formatSeconds(l, voxHelpFacts.voiceBudgetMs), formatSeconds(l, voxHelpFacts.leadBudgetMs), voxHelpFacts.okStatus, voxHelpFacts.responseField, SAMPLE_SECRET_ENV]) {
+        assert.ok(off.includes(esc(v)), `${l}: the fact ${v} shows`);
+      }
+      const mutated = { ...voxHelpFacts, ports: [9443], voiceBudgetMs: 3300, leadBudgetMs: 4200, responseField: "mock_field", okStatus: "2yy" };
+      const changed = render({ numbersOpen: false, sampleAgent: false, facts: mutated });
+      for (const v of ["9443", formatSeconds(l, 3300), formatSeconds(l, 4200), "mock_field", "2yy"]) {
+        assert.ok(changed.includes(esc(v)) && !off.includes(esc(v)), `${l}: a changed fact shows: ${v}`);
+      }
+      // The copy types no fact.
+      for (const v of flatValues(G)) {
+        for (const fact of [voxHelpFacts.responseField, SAMPLE_SECRET_ENV, voxHelpFacts.okStatus, ...voxHelpFacts.ports.map(String)]) {
+          assert.ok(!v.includes(fact), `${l}: the start copy types "${fact}": ${v}`);
+        }
+      }
+      assert.deepEqual(copyFigureOffenders(l, flatValues(G)), [], `${l}: numbers in words`);
+      // The three failure lines link to existing /aide outcome rows.
+      const aide = wrap(l, h(HelpContent, { locale: l, supportEmail: null, supportUrl: null }));
+      const ids = TEST_OUTCOMES.map((o) => helpOutcomeAnchor(testOutcomeId(o)));
+      for (const id of ids) assert.ok(aide.includes(`<tr id="${id}"`), `${l}: /aide row ${id}`);
+      for (const x of START_FAILURES) {
+        const href = `${voxHref(l, "help")}#${helpOutcomeAnchor(x.outcome)}`;
+        assert.ok(ids.includes(helpOutcomeAnchor(x.outcome)), `${l}: ${x.outcome} is a real outcome row`);
+        assert.match(off, new RegExp(`<li[^>]*data-failure="${x.outcome}"[^>]*><a[^>]*href="${href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), `${l}: « ${x.key} » links to ${href}`);
+      }
+      assert.ok(off.includes(`href="${voxHref(l, "help")}"`) && off.includes(`href="${voxHref(l, "help")}/${HELP_CONTRACT_SEGMENT}"`), `${l}: closing links (contract, OpenAPI)`);
+      // The samples: both carry the marker and the first-launch line; /aide § 6 points to them.
+      const w = startServerWords(l);
+      for (const [name, text] of [["node", voxServerText(w, l)], ["python", voxServerPythonText(w)]] as const) {
+        assert.ok(text.includes(V.help.server.marker), `${l} ${name}: the marker`);
+        assert.ok(text.includes(V.help.server.provisionalComment), `${l} ${name}: the first-launch line`);
+        assert.equal(text.split("\n").filter((x) => x.includes(V.help.server.marker)).length, 1, `${l} ${name}: ONE marked line`);
+        assert.ok(text.split("\n").find((x) => x.includes(V.help.server.marker))!.includes(voxHelpFacts.responseField), `${l} ${name}: the marked line is the answer line`);
+        assert.ok(text.includes(SAMPLE_SECRET_ENV) && text.includes(name === "node" ? voxHelpFacts.header.toLowerCase() : voxHelpFacts.header), `${l} ${name}: secret variable + header from the facts`);
+        assert.ok(off.includes(`data-sample="${name}"`), `${l}: the ${name} sample is on the start page`);
+      }
+      assert.ok(off.includes(`id="${START_SAMPLES_ID}"`) && aide.includes(`href="${voxHref(l, "start")}#${START_SAMPLES_ID}"`), `${l}: /aide § 6 → the start page's samples`);
+    }
+  }
+  console.log("  ✓ /aide/demarrer: Path 2 + failures now, Path 1 behind the constant, numbers closed / open (fr, en), UI labels, facts, row links, sample markers");
 }
 
 main().then(

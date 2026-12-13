@@ -7,14 +7,19 @@
 // hover-only); a click pins it; Escape closes it and puts focus back on the
 // button; a press outside closes it. The note is position: fixed and placed
 // by info-tip-place.ts (flips above, clamped to the viewport: 390 px safe).
-// No animation at all (reduced-motion safe by construction). The focus sign
+// Opening: opacity + a small rise (info-tip-motion.ts, the vox motion tokens,
+// WAAPI through vxAnimate), NONE under reduced motion; closing is instant. The focus sign
 // is vox's ONE definition (vox.css :focus-visible): nothing here overrides it.
 // Content arrives as plain strings built on the server from the contract
 // facts (app/vox-site/[locale]/compte/agent-tips.ts): no constant here.
 import Link from "next/link";
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, type CSSProperties, type FocusEvent } from "react";
 
+import { readReducedMotion } from "@/lib/reduced-motion-query";
+
 import { INFO_TIP_GUTTER, placeInfoTip } from "./info-tip-place";
+import { infoTipOpenMotion } from "./info-tip-motion";
+import { vxAnimate } from "./motion/plan";
 import { INFO_TIP_CLOSED, infoTipNext } from "./info-tip-state";
 
 /** How long a hover-out waits (the pointer crossing the gap into the note). */
@@ -70,7 +75,13 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
 
   // Placed before paint (no visible jump); re-placed on scroll / resize while open.
   useLayoutEffect(() => {
-    if (s.open) measure();
+    if (!s.open) return;
+    measure();
+    // The open motion (opacity + a small rise, tokens), read live: none under reduced motion.
+    const n = note.current;
+    const css = getComputedStyle(document.documentElement);
+    const m = n ? infoTipOpenMotion(readReducedMotion(), (name) => css.getPropertyValue(name)) : null;
+    if (n && m) vxAnimate(n, m.frames, m.options);
   }, [s.open, measure]);
 
   useEffect(() => {

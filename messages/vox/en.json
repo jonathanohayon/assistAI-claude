@@ -669,7 +669,11 @@
         "body": "A Node server with no dependency that checks the signature and answers. Put it behind HTTPS, and replace the fixed answer with the call to your agent.",
         "secretComment": "The agent's signing secret, copied when the agent was created",
         "logicComment": "Your agent's logic goes here: answer `question` in under {voice} ({lead} when Tamara leads)",
-        "runComment": "Run behind HTTPS"
+        "runComment": "Run behind HTTPS",
+        "provisionalComment": "First launch: set a temporary value; replace it with the secret shown on the agent's page, then restart.",
+        "marker": "← the marked line: replace it with a call to your agent or your model",
+        "moved": "Both sample servers, Node and Python, are on the Get started page, with the steps to put them online.",
+        "movedLink": "See the sample servers"
       },
       "errors": {
         "body": "These count as a failure: the limit passed, a status outside {ok} (a redirect included), a response over {kb} KB, a body that is not JSON, a missing or empty <c>{field}</c> field, a refused address.",
@@ -920,7 +924,8 @@
             }
           },
           "helpQuestion": "Need help creating the address?",
-          "helpLink": "Get started in five minutes"
+          "helpLink": "Get started in five minutes",
+          "sampleAgentUse": "Use the sample agent"
         },
         "test": {
           "intro": "Tamara sends a test question to your agent and checks that it answers as expected.",
@@ -1332,6 +1337,41 @@
         "usWa": "For your account and the service, write to us <wa>on WhatsApp</wa>.",
         "usBoth": "For your account and the service, write to us <wa>on WhatsApp</wa> or at <mail>{email}</mail>.",
         "subject": "A question about Vox Tamara"
+      },
+      "guide": {
+        "title": "Get started in five minutes",
+        "lede": "Two paths. To hear the voice first, take the sample agent. If you already have an agent, plug it in.",
+        "path1": {
+          "label": "First path",
+          "title": "I don't have a server yet",
+          "s1": "Create an agent. In \"{urlLabel}\", click \"{sampleLabel}\".",
+          "s2": "Click \"{testLabel}\". The sample agent answers right away.",
+          "s3": "Pick a voice, then \"{micLabel}\": talk to it.",
+          "note": "The sample agent plays a fictional shop. It doesn't verify the signature; yours must. Replace it with your own address whenever you like, without recreating the agent."
+        },
+        "path2": {
+          "label": "Second path",
+          "title": "I have an agent, or I want to write my own",
+          "s1": "Copy the sample server (Node or Python, below). It receives the question and returns JSON with an {field} field. Replace the marked line with a call to your agent or your model.",
+          "s2": "Put it online. It needs a public HTTPS address on port {ports}. A local address (localhost, .local, a private address) is refused. To try it from your own machine, a public HTTPS tunnel works.",
+          "s3": "Create the agent here: paste the address, pick the role.",
+          "s4": "Copy the secret shown on the agent's page. Put it in your server's {secretEnv} variable, then restart it. (The sample server won't start without a secret: for the very first launch, set a temporary value; you'll replace it at this step.)",
+          "s5": "Click \"{testLabel}\". \"{okLabel}\": you're connected.",
+          "s6": "Pick the voice, test with the mic.",
+          "samplesLabel": "The sample servers"
+        },
+        "numbers": {
+          "closed": "Numbers open soon: you'll take yours here as soon as they do.",
+          "open": "Take a number and call it."
+        },
+        "fail": {
+          "label": "If it fails",
+          "title": "Is the test failing?",
+          "timeout": "No answer in time: your agent must answer within the contract's limit ({voice} or {lead} depending on the role).",
+          "bad": "Answer refused: return a {ok} status and JSON with a non-empty {field}.",
+          "address": "Address refused: HTTPS, port {ports}, a public address."
+        },
+        "contract": "The full contract"
       }
     },
     "legal": {

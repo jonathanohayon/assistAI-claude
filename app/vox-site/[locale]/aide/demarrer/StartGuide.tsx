@@ -1,0 +1,159 @@
+// /aide/demarrer's two paths and « Le test échoue ? » (VP copy, 13/12).
+//   Path 1 (« Je n'ai pas encore de serveur »): the sample agent; rendered ONLY
+//     when `sampleAgent` is on (components/vox/sample-agent.ts, a code
+//     constant Task C flips; no env).
+//   Path 2 (« J'ai un agent… »): ships now, with the two sample servers
+//     (Node, Python) under it.
+//   The number sentence (Path 1 step 4, Path 2 step 6): the wizard's own rule
+//     (lib/connectors/numbers-switch.ts connectorNumbersOpen), read by the page
+//     for a signed-out visitor.
+// Every fact (ports, limits, response field, status class, header, the
+// secret's variable) comes from ../help-contract.ts; every quoted UI label is
+// read from the UI's own message key (never retyped). `facts` exists so the
+// test proves it.
+import { TextLink } from "@/components/vox/Button";
+import { CodeBlock } from "@/components/vox/CodeBlock";
+import { voxT } from "@/components/vox/i18n";
+import type { VoxLocale } from "@/components/vox/locales";
+import { voxHref } from "@/components/vox/routes";
+import { Section } from "@/components/vox/Section";
+
+import {
+  PYTHON_RUNTIME,
+  SAMPLE_RUNTIME,
+  SAMPLE_SECRET_ENV,
+  formatSeconds,
+  voxHelpFacts,
+  voxServerPythonText,
+  voxServerText,
+  type VoxHelpFacts,
+  type VoxServerWords,
+} from "../help-contract";
+import { HELP_CONTRACT_FILENAME, HELP_CONTRACT_SEGMENT } from "../openapi";
+import { START_FAILURES, START_SAMPLES_ID, helpOutcomeAnchor } from "../start-anchors";
+
+/** The UI labels the steps quote, from the UI's own keys (the wizard, the mic test, the test result). */
+export function startUiLabels(locale: VoxLocale) {
+  const t = voxT(locale);
+  return {
+    urlLabel: t("account.wizard.details.url"),
+    sampleLabel: t("account.wizard.details.sampleAgentUse"),
+    testLabel: t("account.wizard.test.run"),
+    micLabel: t("account.voiceStyle.mic.idle"),
+    // The test's pass sentence, without its final period (quoted inside a sentence).
+    okLabel: t("testResult.ok").replace(/[.。]\s*$/, ""),
+  };
+}
+
+/** The sample servers' words (the help's server comments + the first-launch line + the marker). */
+export function startServerWords(locale: VoxLocale, f: VoxHelpFacts = voxHelpFacts): VoxServerWords {
+  const t = voxT(locale);
+  const s = (ms: number) => formatSeconds(locale, ms);
+  return {
+    answer: t("contract.example.answer"),
+    secretComment: t("help.server.secretComment"),
+    logicComment: t("help.server.logicComment", { voice: s(f.voiceBudgetMs), lead: s(f.leadBudgetMs) }),
+    runComment: t("help.server.runComment"),
+    provisionalComment: t("help.server.provisionalComment"),
+    marker: t("help.server.marker"),
+  };
+}
+
+const LIST = "vx-intro vx:m-0 vx:ps-6";
+const ITEM = "vx:mt-3 vx:first:mt-0";
+
+export function StartGuide({
+  locale,
+  numbersOpen,
+  sampleAgent,
+  firstN,
+  facts = voxHelpFacts,
+}: {
+  locale: VoxLocale;
+  numbersOpen: boolean;
+  sampleAgent: boolean;
+  /** The § number of the first section drawn here. */
+  firstN: number;
+  facts?: VoxHelpFacts;
+}) {
+  const t = voxT(locale);
+  const s = (ms: number) => formatSeconds(locale, ms);
+  const ports = new Intl.ListFormat(locale === "en" ? "en-US" : "fr-FR", { type: "disjunction" }).format(facts.ports.map(String));
+  const ui = startUiLabels(locale);
+  const numbers = t(numbersOpen ? "start.guide.numbers.open" : "start.guide.numbers.closed");
+  const words = startServerWords(locale, facts);
+  const help = voxHref(locale, "help");
+  let n = firstN;
+  return (
+    <>
+      {sampleAgent ? (
+        <Section id="sans-serveur" n={n++} label={t("start.guide.path1.label")} title={t("start.guide.path1.title")} flush>
+          <div className="vx-grid" data-start-path="1">
+            <ol className={LIST}>
+              <li className={ITEM}>{t("start.guide.path1.s1", { urlLabel: ui.urlLabel, sampleLabel: ui.sampleLabel })}</li>
+              <li className={ITEM}>{t("start.guide.path1.s2", { testLabel: ui.testLabel })}</li>
+              <li className={ITEM}>{t("start.guide.path1.s3", { micLabel: ui.micLabel })}</li>
+              <li className={ITEM} data-numbers={numbersOpen ? "open" : "closed"}>
+                {numbers}
+              </li>
+            </ol>
+            <p className="vx-intro">{t("start.guide.path1.note")}</p>
+          </div>
+        </Section>
+      ) : null}
+      <Section id="votre-agent" n={n++} label={t("start.guide.path2.label")} title={t("start.guide.path2.title")} flush>
+        <div className="vx-grid" data-start-path="2">
+          <ol className={LIST}>
+            <li className={ITEM}>{t("start.guide.path2.s1", { field: facts.responseField })}</li>
+            <li className={ITEM} data-fact="ports">
+              {t("start.guide.path2.s2", { ports })}
+            </li>
+            <li className={ITEM}>{t("start.guide.path2.s3")}</li>
+            <li className={ITEM}>{t("start.guide.path2.s4", { secretEnv: SAMPLE_SECRET_ENV })}</li>
+            <li className={ITEM}>{t("start.guide.path2.s5", { testLabel: ui.testLabel, okLabel: ui.okLabel })}</li>
+            <li className={ITEM} data-numbers={numbersOpen ? "open" : "closed"}>
+              {t("start.guide.path2.s6")} {numbers}
+            </li>
+          </ol>
+          <div id={START_SAMPLES_ID} className="vx:scroll-mt-6" aria-label={t("start.guide.path2.samplesLabel")} role="group">
+            <div data-sample="node">
+              <CodeBlock label="server.mjs" meta={SAMPLE_RUNTIME}>
+                {voxServerText(words, locale, facts)}
+              </CodeBlock>
+            </div>
+            <div className="vx:mt-6" data-sample="python">
+              <CodeBlock label="server.py" meta={PYTHON_RUNTIME}>
+                {voxServerPythonText(words, facts)}
+              </CodeBlock>
+            </div>
+          </div>
+        </div>
+      </Section>
+      <Section id="echec" n={n++} label={t("start.guide.fail.label")} title={t("start.guide.fail.title")} flush>
+        <div className="vx-grid" data-start-fail>
+          <ul className={LIST}>
+            {START_FAILURES.map((x) => (
+              <li key={x.key} className={ITEM} data-failure={x.outcome}>
+                <TextLink href={`${help}#${helpOutcomeAnchor(x.outcome)}`}>
+                  {t(`start.guide.fail.${x.key}`, { voice: s(facts.voiceBudgetMs), lead: s(facts.leadBudgetMs), ok: facts.okStatus, field: facts.responseField, ports })}
+                </TextLink>
+              </li>
+            ))}
+          </ul>
+          <p className="vx-intro" data-start-contract>
+            <TextLink href={help}>{t("start.guide.contract")}</TextLink>
+            {" · "}
+            <a href={`${help}/${HELP_CONTRACT_SEGMENT}`} download={HELP_CONTRACT_FILENAME} className="vx-lnk" data-contract-download>
+              {t("help.contractDownload")}
+            </a>
+          </p>
+        </div>
+      </Section>
+    </>
+  );
+}
+
+/** How many sections StartGuide draws (the page numbers what follows). */
+export function startGuideSections(sampleAgent: boolean): number {
+  return sampleAgent ? 3 : 2;
+}
