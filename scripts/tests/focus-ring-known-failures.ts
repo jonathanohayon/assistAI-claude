@@ -114,8 +114,6 @@ export const KNOWN_FOCUS_FAILURES: KnownFocusFailure[] = [
   { file: "app/[locale]/verify-email/verify-form.tsx", rule: "b", area: "other", count: 2 },
   { file: "app/admin/admin-shell.tsx", rule: "a", area: "other", count: 2 },
   { file: "app/admin/admin-shell.tsx", rule: "b", area: "other", count: 2 },
-  { file: "components/LiveTestPanel.tsx", rule: "a", area: "other", count: 1 },
-  { file: "components/LiveTestPanel.tsx", rule: "b", area: "other", count: 1 },
   { file: "components/agent-help/AgentHelpTest.tsx", rule: "a", area: "other", count: 2 },
   { file: "components/agent-help/AgentHelpTest.tsx", rule: "b", area: "other", count: 2 },
   { file: "components/agent-help/CopyBlock.tsx", rule: "a", area: "other", count: 1 },

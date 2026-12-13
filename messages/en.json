@@ -2239,7 +2239,8 @@
     "loading": "Voices: loading…",
     "error": "Voices: counts unavailable",
     "numbers": "Numbers: {n} recorded on our side that the carrier no longer lists",
-    "numbersNotChecked": "Numbers: check not done on the last run"
+    "numbersNotChecked": "Numbers: check not done on the last run",
+    "retiringModel": "Models: {n, plural, one {# account} other {# accounts}} with a stored model OpenAI is retiring"
   },
   "AdminVoiceProfile": {
     "title": "Voice profile",

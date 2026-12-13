@@ -2239,7 +2239,8 @@
     "loading": "Voix : chargement…",
     "error": "Voix : comptes indisponibles",
     "numbers": "Numéros : {n} enregistrés chez nous que l'opérateur ne liste plus",
-    "numbersNotChecked": "Numéros : vérification non faite au dernier passage"
+    "numbersNotChecked": "Numéros : vérification non faite au dernier passage",
+    "retiringModel": "Modèles : {n, plural, one {# compte} other {# comptes}} avec un modèle enregistré qu’OpenAI va retirer"
   },
   "AdminVoiceProfile": {
     "title": "Profil vocal",

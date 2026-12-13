@@ -151,10 +151,12 @@ async function main() {
   {
     const t = await campaign("d1", "e1");
     assert.notEqual(t, todayCampaign);
-    assert.equal(t.replaceAll('"gpt-realtime-2"', '"gpt-realtime"'), todayCampaign, "campaign: only the model leaves move (to gpt-realtime-2)");
+    // Today's sales model = the latest offered (lib/voice/serve.ts outboundModel, no longer a typed id).
+    const salesToday = JSON.stringify(latestOpenaiModel());
+    assert.equal(t.replaceAll('"gpt-realtime-2"', salesToday), todayCampaign, "campaign: only the model leaves move (to gpt-realtime-2)");
     assert.doesNotMatch(t, /realtimeProvider/, "no new served field on sales payloads");
     const o = await otest("c1");
-    assert.equal(o.replaceAll('"gpt-realtime-2"', '"gpt-realtime"'), todayOtest, "outbound test: same");
+    assert.equal(o.replaceAll('"gpt-realtime-2"', salesToday), todayOtest, "outbound test: same");
   }
   // Sales: no OpenAI model speaks French → today's bytes (never a failed call) + the alert.
   await clearSettings();
