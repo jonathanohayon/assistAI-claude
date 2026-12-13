@@ -12,7 +12,7 @@ export type DevOAuthCallbackDeps = {
   loadOAuthClient: () => Promise<CodeExchanger>;
 };
 
-// Same body as the other disabled routes (e.g. /api/v1/demo-agent): no hint.
+// Same body as the other disabled routes: no hint.
 export const notFound = () => NextResponse.json({ error: "not_found" }, { status: 404 });
 
 const esc = (s: string) =>

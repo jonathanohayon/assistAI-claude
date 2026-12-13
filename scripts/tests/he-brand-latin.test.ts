@@ -24,13 +24,9 @@ const FORBIDDEN = /תמרה/;
 
 // Explicit allow-list, one entry per file:line, each with the reason.
 // The occurrence must still be on that exact line (a stale entry fails too).
-const ALLOW: { file: string; line: number; reason: string }[] = [
-  // spoken: pending a listening test. The demo agent's Hebrew greeting is
-  // returned as `{ reply }` to the tamaravox voice layer (POST turn webhook),
-  // which SAYS it through TTS; a Latin "Tamara" inside Hebrew TTS text may be
-  // pronounced differently, so it changes only after someone listens.
-  { file: "app/api/v1/demo-agent/route.ts", line: 72, reason: "spoken: pending a listening test" },
-];
+// (Empty since the old /api/v1/demo-agent route was deleted; the sample agent
+// that replaced it, lib/sample-agent.ts, names no brand in Hebrew.)
+const ALLOW: { file: string; line: number; reason: string }[] = [];
 
 const isScanned = (f: string) =>
   !f.startsWith("docs/") &&
@@ -44,7 +40,8 @@ const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--
   .filter(isScanned);
 assert.ok(files.includes("messages/he.json"), "the scan covers messages/he.json");
 assert.ok(files.includes("lib/marketing/landings/connect.ts"), "the scan covers the landings");
-assert.ok(files.includes("app/api/v1/demo-agent/route.ts"), "the scan covers app/api routes");
+assert.ok(files.includes("app/api/public/agent-test/route.ts"), "the scan covers app/api routes");
+assert.ok(files.includes("lib/sample-agent.ts"), "the scan covers the sample agent's Hebrew script");
 
 const allowed = new Set(ALLOW.map((a) => `${a.file}:${a.line}`));
 const hits: string[] = [];
