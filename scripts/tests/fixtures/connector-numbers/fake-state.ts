@@ -8,6 +8,8 @@ export type FakeProviderState = {
   available: string[];
   fail: {
     search?: boolean;
+    /** The search times out (the real module's abort signal: a TimeoutError). */
+    searchTimeout?: boolean;
     purchase?: boolean;
     /** The purchase's outcome is unknown: "bought" (Twilio holds it) or "nothing" (it never landed). */
     purchaseUnknown?: "bought" | "nothing";

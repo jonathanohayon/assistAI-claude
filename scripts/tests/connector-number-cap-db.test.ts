@@ -80,6 +80,8 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { alertAdmins } = await import("../../lib/alerts");
   const claimRoute = await import("../../app/api/dashboard/connectors/numbers/claim/route");
+  // The claim needs propose's offer token: these suites claim without proposing (fixtures/connector-numbers/offer.ts).
+  const { offerFor, withOffer } = await import("./fixtures/connector-numbers/offer");
   const collection = await import("../../app/api/dashboard/connectors/route");
   const { numberClaimDeps } = await import("../../lib/connectors/number-claims");
   const { claimNumber } = await import("../../lib/connectors/numbers");
@@ -131,7 +133,7 @@ async function main() {
       await claimRoute.POST(
         new NextRequest("http://localhost/api/dashboard/connectors/numbers/claim", {
           method: "POST",
-          body: JSON.stringify(body),
+          body: JSON.stringify(withOffer(g.__campgateSession!.user.id, body)),
           headers: { "content-type": "application/json" },
         }),
       ),
@@ -247,8 +249,8 @@ async function main() {
   });
   // claimNumber itself (the route's gate reads ONE global mock session): two actors at once.
   const race = await Promise.all([
-    claimNumber({ userId: A[3] } as never, "dry", { e164: MOCK(6), country: "IL", idempotencyKey: key(6), connectorId: c3 }),
-    claimNumber({ userId: A[4] } as never, "dry", { e164: MOCK(7), country: "IL", idempotencyKey: key(7), connectorId: c4 }),
+    claimNumber({ userId: A[3] } as never, "dry", { e164: MOCK(6), country: "IL", idempotencyKey: key(6), connectorId: c3, offerToken: offerFor(A[3], c3, MOCK(6)) }),
+    claimNumber({ userId: A[4] } as never, "dry", { e164: MOCK(7), country: "IL", idempotencyKey: key(7), connectorId: c4, offerToken: offerFor(A[4], c4, MOCK(7)) }),
   ]);
   const statuses = race.map((r) => r.status).sort();
   assert.deepEqual(statuses, [201, 409], `two at cap-1 → one 201, one 409 (${JSON.stringify(race.map((r) => r.body))})`);

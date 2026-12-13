@@ -178,7 +178,18 @@ function fakeServer(script: Partial<Record<"create" | "update" | "test" | "propo
 }
 const CREATED = (id = "11111111-1111-4111-8111-111111111111") => ({ status: 201, body: { connector: { id, name: "agent-commandes", mode: "lead", numberLabel: LABEL }, generatedSecret: SECRET, page: {} } });
 const OFFERS = ["+972500000101", "+972500000102", "+972500000103"];
-const PROPOSE = (_c: Call, i: number): Answer => ({ status: 200, body: { number: { e164: OFFERS[i] ?? null, label: LABEL } } });
+// One number per proposal (each with its own token), the shape the API answers with one number left.
+const PROPOSE = (_c: Call, i: number): Answer =>
+  OFFERS[i]
+    ? { status: 200, body: { numbers: [{ e164: OFFERS[i], label: LABEL }], number: { e164: OFFERS[i], label: LABEL }, offerToken: `tok-${i}` } }
+    : { status: 200, body: { numbers: [], number: null, offerToken: null } };
+// The list API: five numbers per proposal (+972500000201…), a fresh token each time.
+const LIST = (i: number) => Array.from({ length: 5 }, (_, k) => `+9725000002${String(i * 5 + k + 1).padStart(2, "0")}`);
+const PROPOSE_LIST = (_c: Call, i: number): Answer => ({
+  status: 200,
+  body: { numbers: LIST(i).map((e164) => ({ e164, label: LABEL })), number: { e164: LIST(i)[0], label: LABEL }, offerToken: `list-tok-${i}` },
+});
+const CONNECTOR_Q = `connectorId=${encodeURIComponent("11111111-1111-4111-8111-111111111111")}`;
 let keys = 0;
 const input = (f: ReturnType<typeof fakeServer>, over: Partial<WizardInput> = {}): WizardInput => ({
   writable: true,
@@ -552,17 +563,17 @@ async function main() {
     assert.equal(w.get().step, "number");
     assert.equal(f.of("test").length, 0, "no test required");
     assert.equal(w.get().number.offer, OFFERS[0]);
-    assert.equal(f.of("propose")[0].url, "/api/dashboard/connectors/numbers/propose?country=IL", "IL only, nothing excluded yet");
+    assert.equal(f.of("propose")[0].url, `/api/dashboard/connectors/numbers/propose?country=IL&${CONNECTOR_Q}`, "IL only, for this connector, nothing excluded yet");
     await w.propose();
     assert.equal(w.get().number.offer, OFFERS[1]);
-    assert.equal(f.of("propose")[1].url, `/api/dashboard/connectors/numbers/propose?country=IL&exclude=${encodeURIComponent(OFFERS[0])}`, "see another → the shown ones excluded");
+    assert.equal(f.of("propose")[1].url, `/api/dashboard/connectors/numbers/propose?country=IL&${CONNECTOR_Q}&exclude=${encodeURIComponent(OFFERS[0])}`, "see another → the shown ones excluded");
     assert.ok(!JSON.stringify(w.get()).includes(LABEL), "the API's label is dropped (number only)");
     w.back();
     assert.equal(w.get().step, "test", "back from step 3");
   }
   {
     // No number available → its line; a failed search → its kind.
-    const f = fakeServer({ create: () => CREATED(), propose: () => ({ status: 200, body: { number: null } }) });
+    const f = fakeServer({ create: () => CREATED(), propose: () => ({ status: 200, body: { numbers: [], number: null, offerToken: null } }) });
     const w = await toStep3(f);
     assert.equal(w.get().number.offerState, "none");
     const g = fakeServer({ create: () => CREATED(), propose: () => ({ status: 502, body: { error: "search_failed" } }) });
@@ -578,7 +589,8 @@ async function main() {
     await Promise.all([w.claim(), w.claim(), w.claim()]);
     assert.equal(f.of("claim").length, 1, "double click → one claim");
     const b = f.of("claim")[0].body!;
-    assert.deepEqual(Object.keys(b).sort(), ["connectorId", "country", "e164", "idempotencyKey"]);
+    assert.deepEqual(Object.keys(b).sort(), ["connectorId", "country", "e164", "idempotencyKey", "offerToken"]);
+    assert.equal(b.offerToken, "tok-0", "the claim carries the token of the proposal that showed the number");
     assert.equal(b.connectorId, "11111111-1111-4111-8111-111111111111");
     assert.equal(b.e164, OFFERS[0]);
     assert.equal(b.country, "IL");
@@ -623,8 +635,8 @@ async function main() {
     assert.equal(w2.get().number.claimed, OFFERS[0]);
   }
   {
-    // A terminal refusal (purchase_failed: the same key replays the failure) → a NEW key next time.
-    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE, claim: (c, i) => (i === 0 ? { status: 502, body: { error: "purchase_failed" } } : { status: 201, body: { e164: c.body!.e164 } }) });
+    // A terminal refusal (purchase_failed: the same key replays the failure) → a NEW key next time (for the next number).
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE_LIST, claim: (c, i) => (i === 0 ? { status: 502, body: { error: "purchase_failed" } } : { status: 201, body: { e164: c.body!.e164 } }) });
     const w = await toStep3(f);
     await w.claim();
     assert.equal(w.get().number.claimError, "purchase_failed");
@@ -632,6 +644,74 @@ async function main() {
     await w.claim();
     const [a, b] = f.of("claim").map((c) => c.body!.idempotencyKey);
     assert.notEqual(a, b, "purchase_failed → a new key");
+  }
+  {
+    // A failed purchase DROPS the dead number: the next one of the list is offered, never the dead one again (probe flipped).
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE_LIST, claim: () => ({ status: 502, body: { error: "purchase_failed" } }) });
+    const w = await toStep3(f);
+    const L = LIST(0);
+    assert.deepEqual([w.get().number.offers, w.get().number.offer, w.get().number.offerToken], [L, L[0], "list-tok-0"], "the list, the first offered, the token");
+    await w.claim();
+    assert.equal(w.get().number.claimError, "purchase_failed", "the failure still has its sentence");
+    assert.deepEqual([w.get().number.offer, w.get().number.offers, w.get().number.offerState], [L[1], L.slice(1), "ready"], "the dead number dropped, the next offered");
+    await w.claim();
+    assert.deepEqual(f.of("claim").map((c) => c.body!.e164), [L[0], L[1]], "the dead number is never claimed again");
+    assert.deepEqual(f.of("claim").map((c) => c.body!.offerToken), ["list-tok-0", "list-tok-0"], "the same proposal's token");
+    // Down to the last: each failure drops one; none left → idle (« En voir d'autres »), no claim on nothing.
+    for (let k = 0; k < 3; k++) await w.claim();
+    assert.deepEqual([w.get().number.offer, w.get().number.offers, w.get().number.offerState], [null, [], "idle"]);
+    await w.claim();
+    assert.equal(f.of("claim").length, 5, "no offer left → no claim");
+  }
+  {
+    // number_taken: the same drop, the next offered.
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE_LIST, claim: (c, i) => (i === 0 ? { status: 409, body: { error: "number_taken" } } : { status: 201, body: { e164: c.body!.e164 } }) });
+    const w = await toStep3(f);
+    await w.claim();
+    assert.equal(w.get().number.offer, LIST(0)[1], "a taken number dropped, the next offered");
+    await w.claim();
+    assert.equal(w.get().number.claimed, LIST(0)[1]);
+  }
+  {
+    // « Voir d'autres »: EVERY shown number excluded, a fresh token, used by the next claim.
+    const f = fakeServer({ create: () => CREATED(), propose: PROPOSE_LIST, claim: (c) => ({ status: 201, body: { e164: c.body!.e164 } }) });
+    const w = await toStep3(f);
+    await w.propose();
+    assert.equal(
+      f.of("propose")[1].url,
+      `/api/dashboard/connectors/numbers/propose?country=IL&${CONNECTOR_Q}&exclude=${encodeURIComponent(LIST(0).join(","))}`,
+      "see others → all five shown numbers excluded",
+    );
+    assert.deepEqual([w.get().number.offers, w.get().number.offerToken, w.get().number.shown], [LIST(1), "list-tok-1", [...LIST(0), ...LIST(1)]]);
+    // The list UI picks another number of the same proposal; a number outside it is ignored.
+    w.chooseOffer(LIST(1)[2]);
+    w.chooseOffer(LIST(0)[0]);
+    assert.equal(w.get().number.offer, LIST(1)[2], "chooseOffer: only a number of the current proposal");
+    await w.claim();
+    assert.deepEqual([f.of("claim")[0].body!.e164, f.of("claim")[0].body!.offerToken], [LIST(1)[2], "list-tok-1"], "the fresh token");
+  }
+  {
+    // A stale offer (400 offer_expired / offer_invalid): proposed again AUTOMATICALLY (fresh token, its numbers may come back),
+    // never claimed by itself; the line says why.
+    const f = fakeServer({
+      create: () => CREATED(),
+      propose: PROPOSE_LIST,
+      claim: (c, i) => (i === 0 ? { status: 400, body: { error: "offer_expired" } } : { status: 201, body: { e164: c.body!.e164 } }),
+    });
+    const w = await toStep3(f);
+    await w.claim();
+    assert.equal(f.of("propose").length, 2, "proposed again");
+    assert.equal(f.of("propose")[1].url, `/api/dashboard/connectors/numbers/propose?country=IL&${CONNECTOR_Q}`, "the stale proposal's numbers are not excluded");
+    assert.deepEqual([w.get().number.claimError, w.get().number.offerToken, w.get().number.offerState], ["offer_stale", "list-tok-1", "ready"]);
+    assert.equal(f.of("claim").length, 1, "no automatic claim");
+    await w.claim();
+    assert.equal(f.of("claim")[1].body!.offerToken, "list-tok-1");
+  }
+  {
+    // An older API answer (`number` alone, no list, no token) still reads as a list of one.
+    const f = fakeServer({ create: () => CREATED(), propose: () => ({ status: 200, body: { number: { e164: OFFERS[0] } } }) });
+    const w = await toStep3(f);
+    assert.deepEqual([w.get().number.offers, w.get().number.offer, w.get().number.offerToken], [[OFFERS[0]], OFFERS[0], null]);
   }
   {
     // Another number → a new key (the old one was for the old number).
@@ -693,6 +773,8 @@ async function main() {
     [409, "idempotency_conflict", "key_conflict"],
     [409, "something_new", "generic"],
     [502, "purchase_failed", "purchase_failed"],
+    [400, "offer_expired", "offer_stale"],
+    [400, "offer_invalid", "offer_stale"],
     [400, "country_unavailable", "country_unavailable"],
     [400, "invalid_body", "invalid"],
     [429, "rate_limited", "rate_limited"],
@@ -702,7 +784,7 @@ async function main() {
   const ALL_CLAIM: Record<ClaimRefusal, true> = {
     numbers_off: true, write_off: true, not_found: true, number_wrong_site: true, connector_has_number: true, key_conflict: true, trial_limit: true,
     orders_closed: true, max_reached: true, extra_number_unavailable: true, number_taken: true, account_inactive: true, claim_in_progress: true,
-    claim_released: true, daily_purchase_cap: true, number_entitlement_plan_full: true, number_entitlement_trial_used: true, number_entitlement_none: true, purchase_failed: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
+    claim_released: true, daily_purchase_cap: true, number_entitlement_plan_full: true, number_entitlement_trial_used: true, number_entitlement_none: true, purchase_failed: true, offer_stale: true, country_unavailable: true, invalid: true, rate_limited: true, network: true, generic: true,
   };
   const ALL_PROPOSE: Record<ProposeRefusal, true> = { numbers_off: true, write_off: true, rate_limited: true, country_unavailable: true, search_failed: true, generic: true };
   const ALL_CREATE: Record<CreateRefusal, true> = {

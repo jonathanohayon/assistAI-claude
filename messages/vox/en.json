@@ -985,6 +985,7 @@
             "number_entitlement_trial_used": "Your trial includes one number only.",
             "number_entitlement_none": "Your plan does not include a number.",
             "purchase_failed": "The number could not be assigned. Nothing was charged. Try again.",
+            "offer_stale": "This offer has expired. Here are up-to-date numbers: pick one.",
             "country_unavailable": "Numbers are not offered in this country yet.",
             "invalid": "This number can't be taken. See another one.",
             "rate_limited": "Too many requests in a row. Try again in a few minutes.",

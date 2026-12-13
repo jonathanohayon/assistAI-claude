@@ -327,12 +327,23 @@ async function main() {
   }
   {
     const before = await snapshot();
+    // A valid offer token (the claim checks it first), under a mock SECRETS_KEY set for this call only: the refusal
+    // must be the site's, not the offer's. The rest of this suite runs without SECRETS_KEY, as before.
+    const keyBefore = [process.env.SECRETS_KEY, process.env.SECRETS_KEY_ID] as const;
+    process.env.SECRETS_KEY = Buffer.alloc(32, 7).toString("base64");
+    process.env.SECRETS_KEY_ID = "mocktest";
+    const { offerFor } = await import("./fixtures/connector-numbers/offer");
     const r = await claimNumber({ userId: LEADS } as never, "dry", {
       country: "US",
       e164: "+15550102002",
       idempotencyKey: "00000000-0000-4000-8000-00000000c1a1",
       connectorId: "00000000-0000-4000-8000-00000000c0c0",
+      offerToken: offerFor(LEADS, "00000000-0000-4000-8000-00000000c0c0", "+15550102002"),
     } as never);
+    for (const [k, v] of [["SECRETS_KEY", keyBefore[0]], ["SECRETS_KEY_ID", keyBefore[1]]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
     assert.deepEqual([r.status, r.body], [409, { error: "wrong_site" }], "connector number claim for leads: 409 wrong_site");
     const after = await snapshot();
     assert.deepEqual({ ...after, users: null }, { ...before, users: null }, "claim: nothing bought or written");
