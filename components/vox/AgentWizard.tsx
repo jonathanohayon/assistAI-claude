@@ -18,7 +18,7 @@
 //     store's one idempotency key per attempt), then the number big in mono
 //     and "Appelez-le" (tel:). Numbers closed → one neutral line.
 // Every refusal is one sentence from the copy, by kind: never a raw code.
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { createSeesPlan } from "@/lib/connectors/client/claim-see-plan";
@@ -31,6 +31,7 @@ import { formatPhone } from "@/lib/format-phone";
 import { Button, TextLink } from "./Button";
 import { ClaimNotice } from "./ClaimNotice";
 import { DrawnCheck } from "./DrawnCheck";
+import { InfoTip, type VoxAgentTips } from "./InfoTip";
 import { Input, Select } from "./Field";
 import type { VoxLocale } from "./locales";
 import { numberCountryLine } from "./number-country";
@@ -59,6 +60,13 @@ export type AgentWizardProps = {
   voiceChoice: VoxVoiceChoice | null;
   /** M3: the server switch VOX_ENGINE_CHOICE (voxEngineChoiceEnabled, read by the page): the engine is chosen per agent. */
   engineChoice?: boolean;
+  /** The « i » notes (address, role, secret), built on the server from the contract facts (compte/agent-tips.ts); absent = none. */
+  tips?: VoxAgentTips;
+  /**
+   * Task C's slot: the future « Pas encore d'agent ? Utiliser l'agent d'exemple »
+   * control, drawn under the address field. Absent (today) = nothing drawn.
+   */
+  sampleAgent?: ReactNode;
 };
 
 const MODES: readonly ConnectorMode[] = ["lead", "voice"];
@@ -67,7 +75,7 @@ function problemKey(p: DetailsProblem | null, field: DetailsProblem["field"]): s
   return p && p.field === field ? `account.wizard.details.problem.${p.field}.${p.reason}` : null;
 }
 
-export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false }: AgentWizardProps) {
+export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, supportEmail, supportUrl, voiceChoice, engineChoice = false, tips, sampleAgent }: AgentWizardProps) {
   const t = useTranslations("Vox");
   const ids = useId();
   // The voices offered: the server's voiceChoice, through ONE function (components/vox/voices.ts).
@@ -115,6 +123,11 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
     return (
       <>
         <p className="vx-wizard__intro">{t("account.wizard.details.intro")}</p>
+        {/* Discoverability: the no-code start page, right under the intro. */}
+        <p className="vx-wizard__intro" data-wizard-help>
+          {t("account.wizard.details.helpQuestion")}{" "}
+          <TextLink href={voxHref(locale, "start")}>{t("account.wizard.details.helpLink")}</TextLink>
+        </p>
         <Panel title={stepTitle("details")}>
           <PanelRow label={<label htmlFor={`${ids}-name`}>{t("account.wizard.details.name")}</label>}>
             <Input
@@ -136,7 +149,14 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
               </p>
             ) : null}
           </PanelRow>
-          <PanelRow label={<label htmlFor={`${ids}-url`}>{t("account.wizard.details.url")}</label>}>
+          <PanelRow
+            label={
+              <>
+                <label htmlFor={`${ids}-url`}>{t("account.wizard.details.url")}</label>
+                {tips ? <InfoTip content={tips.address} topic="address" /> : null}
+              </>
+            }
+          >
             <Input
               id={`${ids}-url`}
               mono
@@ -159,8 +179,20 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
                 {urlErr}
               </p>
             ) : null}
+            {sampleAgent ? (
+              <div className="vx-wizard__sample-agent" data-sample-agent-slot>
+                {sampleAgent}
+              </div>
+            ) : null}
           </PanelRow>
-          <PanelRow label={<label htmlFor={`${ids}-mode`}>{t("account.wizard.details.role")}</label>}>
+          <PanelRow
+            label={
+              <>
+                <label htmlFor={`${ids}-mode`}>{t("account.wizard.details.role")}</label>
+                {tips ? <InfoTip content={tips.role} topic="role" /> : null}
+              </>
+            }
+          >
             <Select
               id={`${ids}-mode`}
               value={w.draft.mode}
@@ -199,7 +231,14 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
           </PanelRow>
           ) : null}
           {w.secret ? (
-            <PanelRow label={t("account.wizard.details.secret")}>
+            <PanelRow
+              label={
+                <>
+                  {t("account.wizard.details.secret")}
+                  {tips ? <InfoTip content={tips.secret} topic="secret" /> : null}
+                </>
+              }
+            >
               <p className="vx-wizard__note" data-created>
                 {t("account.wizard.details.created")}
               </p>

@@ -4,8 +4,9 @@
 
 import { and, eq, gte, sql } from "drizzle-orm";
 
-import { callEndDeps, sweepCallEndStates } from "@/lib/agent/call-end-alert";
-import { sweepToolOutcomeWriteStates, toolOutcomeDeps } from "@/lib/agent/tool-outcome-alert";
+import { callEndDeps, collectCallEndDue, releaseHeldCallEndRecoveries } from "@/lib/agent/call-end-alert";
+import { sendDailyReminders } from "@/lib/agent/daily-reminders";
+import { collectToolOutcomeDue, releaseHeldToolOutcomeRecoveries, toolOutcomeDeps } from "@/lib/agent/tool-outcome-alert";
 import { countEnabledLegacyBrains } from "@/lib/agent-brain";
 import { alertAdmins } from "@/lib/alerts";
 import { db } from "@/lib/db";
@@ -44,10 +45,18 @@ export type MonitorTickDeps = {
   alert: typeof alertAdmins;
   /** Deferred « provider OK again » messages (quiet hours), lib/provider-refused-alert.ts. */
   deliverRecoveries: (now: number, alert: typeof alertAdmins) => Promise<number>;
-  /** The open write incidents of the agent's tools: daily reminder / 3-day close (lib/agent/tool-outcome-alert.ts). */
-  sweepToolWrites: (now: number, alert: typeof alertAdmins) => Promise<number>;
-  /** The open « call-end not delivered » incidents: daily reminder / 3-day close (lib/agent/call-end-alert.ts). */
-  sweepCallEnd: (now: number, alert: typeof alertAdmins) => Promise<number>;
+  /**
+   * The daily combined message (lib/agent/daily-reminders.ts): every due
+   * reminder and 3-day close of the agent's tool reads / writes and of
+   * call-end, in ONE message. Returns the parts sent.
+   */
+  dailyReminders: (now: number, alert: typeof alertAdmins) => Promise<number>;
+  /**
+   * The « OK again » held by quiet hours (or a failed send) of the agent's
+   * tools and of call-end: released through their recovery collapse, then
+   * the states cleared. Returns the recoveries released.
+   */
+  releaseHeldRecoveries: (now: number, alert: typeof alertAdmins) => Promise<number>;
 };
 
 const defaultTickDeps: MonitorTickDeps = {
@@ -57,8 +66,17 @@ const defaultTickDeps: MonitorTickDeps = {
   // « readable again » (lib/voice/style-opened.ts). Each never throws.
   deliverRecoveries: async (now, alert) =>
     (await deliverPendingRecoveries(now, { alert })) + (await deliverStyleOpenedPendingRecovery(now, { alert })),
-  sweepToolWrites: (now, alert) => sweepToolOutcomeWriteStates({ ...toolOutcomeDeps, alert, now: () => now }),
-  sweepCallEnd: (now, alert) => sweepCallEndStates({ ...callEndDeps, alert, now: () => now }),
+  dailyReminders: (now, alert) =>
+    sendDailyReminders(
+      {
+        sources: [(n) => collectToolOutcomeDue(toolOutcomeDeps, n), (n) => collectCallEndDue(callEndDeps, n)],
+        send: alert,
+      },
+      now,
+    ),
+  releaseHeldRecoveries: async (now, alert) =>
+    (await releaseHeldToolOutcomeRecoveries({ ...toolOutcomeDeps, alert }, now)) +
+    (await releaseHeldCallEndRecoveries({ ...callEndDeps, alert }, now)),
 };
 
 /**
@@ -94,9 +112,10 @@ export async function runMonitorTick(now = Date.now(), deps: Partial<MonitorTick
   // Fail-open: a failure here never stops the tick.
   const recoveriesSent = await d.deliverRecoveries(now, d.alert).catch(() => 0);
   // Never throws (fail-open inside); the catch only guards an injected one.
-  const toolWriteAlerts = await d.sweepToolWrites(now, d.alert).catch(() => 0);
-  const callEndAlerts = await d.sweepCallEnd(now, d.alert).catch(() => 0);
-  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, logFailures, recoveriesSent, toolWriteAlerts, callEndAlerts };
+  // Held « OK again » first (a recovered account is never listed as failing either way).
+  const heldRecoveries = await d.releaseHeldRecoveries(now, d.alert).catch(() => 0);
+  const dailyReminders = await d.dailyReminders(now, d.alert).catch(() => 0);
+  return { heartbeat: hb, problem, trialKey, migrationsNotApplied: migrations.notApplied, logFailures, recoveriesSent, heldRecoveries, dailyReminders };
 }
 
 async function synthetic(): Promise<{ config: number | "error"; greeting: number | "error" } | null> {

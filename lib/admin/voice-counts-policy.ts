@@ -35,10 +35,17 @@ export function formatVoiceCountsLine(template: string, counts: VoiceCounts): st
  */
 export const STALE_NUMBERS_KEY = "staleNumbers";
 
-/** The ONLY keys the response body carries: the four voice counts + the fifth. */
-export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY] as const;
+/**
+ * The SIXTH value: accounts whose stored OpenAI model is literally an id on
+ * the supplier's retiring list, the default marker excluded
+ * (lib/admin/voice-counts.ts countRetiringModelAccounts). A count, never an id.
+ */
+export const RETIRING_MODEL_KEY = "retiringModel";
 
-export type VoiceCountsResponse = VoiceCounts & { staleNumbers: number | null };
+/** The ONLY keys the response body carries: the four voice counts + the fifth + the sixth. */
+export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY, RETIRING_MODEL_KEY] as const;
+
+export type VoiceCountsResponse = VoiceCounts & { staleNumbers: number | null; retiringModel: number };
 
 export type StaleNumbersCopy = { numbers: string; numbersNotChecked: string };
 
@@ -47,13 +54,17 @@ export function formatStaleNumbersLine(copy: StaleNumbersCopy, n: number | null)
   return n === null ? copy.numbersNotChecked : copy.numbers.replace(/\{n\}/g, String(n));
 }
 
-/** A response body is exactly the five keys: four non-negative integers + staleNumbers (an integer or null). */
+/**
+ * A response body is exactly the six keys: four non-negative integers +
+ * staleNumbers (an integer or null) + retiringModel (a non-negative integer).
+ */
 export function isVoiceCountsResponse(v: unknown): v is VoiceCountsResponse {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const keys = Object.keys(v).sort();
   if (keys.join() !== [...VOICE_COUNTS_RESPONSE_KEYS].sort().join()) return false;
-  const { staleNumbers, ...four } = v as Record<string, unknown>;
+  const { staleNumbers, retiringModel, ...four } = v as Record<string, unknown>;
   if (!(staleNumbers === null || (typeof staleNumbers === "number" && Number.isInteger(staleNumbers) && staleNumbers >= 0))) return false;
+  if (!(typeof retiringModel === "number" && Number.isInteger(retiringModel) && retiringModel >= 0)) return false;
   return isVoiceCounts(four);
 }
 

@@ -29,7 +29,7 @@ select format('browser-%s@example.com', lpad(n::text, 2, '0')),
        'trialing',
        now() + interval '10 days',
        'Europe/Paris'
-from generate_series(1, 28) as n;
+from generate_series(1, 29) as n;
 
 -- browser-23: the admin mock account (helpers.ts ACCOUNTS.admin).
 update users set role = 'admin' where email = 'browser-23@example.com';
@@ -37,6 +37,17 @@ update users set role = 'admin' where email = 'browser-23@example.com';
 -- browser-24: the VOX mock account (helpers.ts ACCOUNTS.vox): accounts are
 -- per site (users.site), so the vox sign-in only knows a site = 'vox' account.
 update users set site = 'vox' where email = 'browser-24@example.com';
+
+-- browser-29: the second VOX mock account (ACCOUNTS.vox[1]) and its ONE mock
+-- agent (connectors: user_id, name, url, mode; every other column at its
+-- default: no secret, no number, enabled, never tested), so suite 93's (f')
+-- captures can draw the agent editor. A separate account, not browser-24:
+-- the trial allows one agent (lib/connectors/limits.ts trial: 1), so an agent
+-- on browser-24 would turn its wizard (suite 93 (f)) into the limit page.
+update users set site = 'vox' where email = 'browser-29@example.com';
+insert into connectors (user_id, name, url, mode)
+select id, 'Agent exemple', 'https://agent.example.com/vox', 'voice'
+from users where email = 'browser-29@example.com';
 
 insert into agent_configs (user_id, instructions, greeting_instructions)
 select id, '', '' from users where email like 'browser-%@example.com';

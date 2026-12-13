@@ -1,5 +1,5 @@
-// Connector numbers (B5): propose one number, claim it (explicit, idempotent),
-// and the cleanup. SERVER-ONLY. The routes (app/api/dashboard/connectors/
+// Connector numbers (B5): propose a short list of numbers with a signed offer
+// token, claim one of them (explicit, idempotent), and the cleanup. SERVER-ONLY. The routes (app/api/dashboard/connectors/
 // numbers/*) gate first (lib/connectors/numbers-gate.ts: CONNECTOR_NUMBERS,
 // then CONNECTORS_WRITE); `kind` is the provider the switch picked for this
 // session (dry = the fake, twilio = real money).
@@ -12,7 +12,11 @@
 //   1. the body: country in CONNECTOR_NUMBER_COUNTRIES (else 400
 //      country_unavailable), an E.164 the provider could sell for it (real:
 //      the country's prefix; dry: a +1555 mock), a UUID idempotencyKey, a
-//      UUID connectorId (REQUIRED);
+//      UUID connectorId (REQUIRED); then THE OFFER (lib/connectors/
+//      offer-token.ts): a valid offerToken issued by propose to this account
+//      for this connector, naming this number, not expired, else 400
+//      offer_invalid / offer_expired (before the replay, the rate limit and
+//      any DB write);
 //   2. the key already used by this account → the SAME result, no purchase
 //      (active → the same 201; pending → 409 claim_in_progress, retry; failed
 //      → the same 502 purchase_failed; releasing / released → 409
@@ -82,7 +86,7 @@ import { connectorNumberClaims, phoneNumbers, users } from "@/lib/db/schema";
 import { logEvent } from "@/lib/logger";
 import type { ProviderKind } from "@/lib/phone/provider";
 import { isDryNumber } from "@/lib/phone/dry-provider";
-import { provisionNumber } from "@/lib/phone/provision";
+import { boundedTrunkCall, provisionNumber, TRUNK_ADD_TIMEOUT_MS, TRUNK_REMOVE_TIMEOUT_MS } from "@/lib/phone/provision";
 import { getCatalogueRow } from "@/lib/products";
 import { consumeRateLimit } from "@/lib/rate-limit-db";
 
@@ -106,10 +110,18 @@ import {
 } from "./number-claims";
 import { COUNTRY_E164_PREFIX, connectorNumberCountry } from "./numbers-switch";
 import { isConnectorUuid } from "./validate";
+import { issueOffer, OFFER_MAX_NUMBERS, offerKey, offerTokenDeps, verifyOffer } from "./offer-token";
 import { attachClaimedNumber, claimTarget, connectorSlotsUsed, type ConnectorActor, type WriteOutcome } from "./write";
 
 /** The attach step, swappable by the tests (production never reassigns it). */
 export const claimAttachDeps = { attach: attachClaimedNumber };
+
+/**
+ * The claim's bound on the LiveKit trunk add, and the bound on the trunk
+ * removal (the claim's rollback and the reconcile) (lib/phone/provision.ts TRUNK_ADD_TIMEOUT_MS / TRUNK_REMOVE_TIMEOUT_MS);
+ * the tests shorten them, production never reassigns them.
+ */
+export const claimTimeouts = { trunkAddMs: TRUNK_ADD_TIMEOUT_MS, trunkRemoveMs: TRUNK_REMOVE_TIMEOUT_MS };
 
 type Refused = Extract<WriteOutcome, { ok: false }>;
 const no = (status: Refused["status"] | 502, body: Refused["body"]) => ({ ok: false as const, status, body });
@@ -138,10 +150,25 @@ async function rateLimited(bucket: string, accountId: string, rule: typeof CLAIM
 
 // ── GET …/numbers/propose ───────────────────────────────────────────────
 
-/** ?country=IL[&exclude=+972…,+972…] → { number: { e164, label? } | null }. Never buys. */
-export async function proposeNumber(a: ConnectorActor, kind: ProviderKind, q: { country: string | null; exclude: string | null }): Promise<NumbersOutcome> {
+/**
+ * ?country=IL&connectorId=<uuid>[&exclude=+972…,+972…] → { numbers: [≤ 5 ×
+ * { e164, label? }], number: numbers[0] ?? null, offerToken }. Never buys.
+ * `number` stays for the clients that read one number. connectorId is
+ * REQUIRED (the token is bound to it): the caller's own, live connector, else
+ * 404 not_found (never an oracle on another account's ids). Each call issues
+ * a FRESH token naming exactly the numbers it answers ("Voir d'autres" =
+ * propose again with the shown ones in ?exclude); an earlier token stays
+ * valid for its own numbers until it expires. No numbers → offerToken null.
+ */
+export async function proposeNumber(
+  a: ConnectorActor,
+  kind: ProviderKind,
+  q: { country: string | null; exclude: string | null; connectorId?: string | null },
+): Promise<NumbersOutcome> {
   const country = connectorNumberCountry(q.country);
   if (!country) return no(400, { error: "country_unavailable" });
+  if (!isConnectorUuid(q.connectorId)) return no(400, { error: "invalid_query", fields: ["connectorId"] });
+  const connectorId = (q.connectorId as string).toLowerCase();
   const exclude = new Set(
     (q.exclude ?? "")
       .split(",")
@@ -151,6 +178,10 @@ export async function proposeNumber(a: ConnectorActor, kind: ProviderKind, q: { 
   );
   const [account] = await db.select({ id: users.id }).from(users).where(eq(users.id, a.userId)).limit(1);
   if (!account) return no(404, { error: "not_found" });
+  const target = await claimTarget(db, connectorId);
+  if (!target || target.userId !== a.userId || target.deletedAt !== null) return no(404, { error: "not_found" });
+  // No key → no claim could ever pass: refuse before searching (fail closed).
+  if (!offerKey()) return no(503, { error: "offer_unavailable" });
   const limited = await rateLimited("connector_number_propose", a.userId, PROPOSE_RATE);
   if (limited) return limited;
   let found;
@@ -179,13 +210,19 @@ export async function proposeNumber(a: ConnectorActor, kind: ProviderKind, q: { 
         ).map((r) => r.e164),
       )
     : new Set<string>();
-  const pick = candidates.find((n) => !taken.has(n.e164)) ?? null;
-  return { ok: true, status: 200, body: { number: pick ? { e164: pick.e164, ...(pick.label ? { label: pick.label } : {}) } : null } };
+  const seen = new Set<string>();
+  const numbers = candidates
+    .filter((n) => !taken.has(n.e164) && !seen.has(n.e164) && seen.add(n.e164))
+    .slice(0, OFFER_MAX_NUMBERS)
+    .map((n) => ({ e164: n.e164, ...(n.label ? { label: n.label } : {}) }));
+  const offerToken = numbers.length ? issueOffer({ userId: a.userId, connectorId, e164s: numbers.map((n) => n.e164) }) : null;
+  return { ok: true, status: 200, body: { numbers, number: numbers[0] ?? null, offerToken } };
 }
 
 // ── POST …/numbers/claim ────────────────────────────────────────────────
 
-export type ClaimInput = { e164: string; country: string; idempotencyKey: string; connectorId: string };
+/** offerToken: propose's token ("" when the body had none: refused as offer_invalid by the claim). */
+export type ClaimInput = { e164: string; country: string; idempotencyKey: string; connectorId: string; offerToken: string };
 
 /** The body → the input, or a 400 (country_unavailable first: FR is refused as such). */
 export function parseClaim(body: unknown): { ok: true; value: ClaimInput } | { ok: false; outcome: NumbersOutcome } {
@@ -205,6 +242,7 @@ export function parseClaim(body: unknown): { ok: true; value: ClaimInput } | { o
       country: country!,
       idempotencyKey: (b.idempotencyKey as string).toLowerCase(),
       connectorId: (b.connectorId as string).toLowerCase(),
+      offerToken: typeof b.offerToken === "string" ? b.offerToken : "",
     },
   };
 }
@@ -274,6 +312,10 @@ async function safeAlert(args: Parameters<typeof numberClaimDeps.alert>[0]): Pro
 
 export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: ClaimInput): Promise<NumbersOutcome> {
   if (!sellable(kind, input.country, input.e164)) return no(400, { error: "invalid_body", fields: ["e164"] });
+  // THE OFFER: only a number propose offered THIS account for THIS connector,
+  // in the last OFFER_TTL_MS. Before the replay, the rate limit and any write.
+  const offer = verifyOffer(input.offerToken, { userId: a.userId, connectorId: input.connectorId, e164: input.e164 }, offerKey(), offerTokenDeps.now());
+  if (offer) return no(400, { error: offer });
   const [prior] = await findKey(db, a.userId, input.idempotencyKey);
   if (prior) return replay(prior, input.connectorId);
   const limited = await rateLimited("connector_number_claim", a.userId, CLAIM_RATE);
@@ -374,6 +416,23 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
     friendlyName: `connector claim ${claimId}`,
     rollbackTrunk: true,
     onReleaseError: () => undefined,
+    trunkAddTimeoutMs: claimTimeouts.trunkAddMs,
+    // The DB step failed after the trunk add and the trunk removal failed too:
+    // the number may stay on the LiveKit allow-list (it is released at the
+    // provider all the same). One admin-only line, fire-and-forget: a reason
+    // class only, never the number or the provider's message.
+    // Bounded (claimTimeouts.trunkRemoveMs): a hung removal never holds the claim; reported reason "timeout".
+    trunkRemoveTimeoutMs: claimTimeouts.trunkRemoveMs,
+    onTrunkRemoveFailed: (reason) => {
+      void logEvent({
+        source: source(a),
+        event: "connector_number_trunk_remove_failed",
+        message: "Retrait du numéro du trunk LiveKit échoué après un achat annulé",
+        level: "warn",
+        userId: a.userId,
+        metadata: { claimId, connectorId: input.connectorId, provider: kind, where: "claim", reason },
+      }).catch(() => undefined);
+    },
     persist: async (purchased) =>
       db.transaction(async (tx) => {
         // The account lock again: a concurrent DELETE of the connector waits or wins.
@@ -394,6 +453,27 @@ export async function claimNumber(a: ConnectorActor, kind: ProviderKind, input: 
       }),
   });
 
+  if (!result.ok && result.stage === "trunk") {
+    // Bought, but the LiveKit trunk add did not answer within the timeout:
+    // nothing persisted, nothing released. "unknown" (only from "pending":
+    // the guard against any second writer): the cleanup looks it up at the
+    // provider by its friendly name, then attaches it (the trunk add again,
+    // idempotent) or removes + releases it (reconcileUnknownClaim). The
+    // add's late completion changes nothing (provision.ts step 7).
+    await db
+      .update(connectorNumberClaims)
+      .set({ status: "unknown", updatedAt: new Date() })
+      .where(and(eq(connectorNumberClaims.id, claimId), eq(connectorNumberClaims.status, "pending")));
+    await logEvent({
+      source: source(a),
+      event: "connector_number_trunk_add_timeout",
+      message: "Ajout du numéro au trunk LiveKit sans réponse : réglé par le nettoyage",
+      level: "error",
+      userId: a.userId,
+      metadata: { claimId, connectorId: input.connectorId, provider: kind, timeoutMs: claimTimeouts.trunkAddMs },
+    });
+    return no(409, { error: "claim_in_progress" });
+  }
   if (!result.ok && result.stage === "purchase" && result.unknown) {
     // The answer was lost (timeout / network / 5xx): the number MAY be bought.
     // "unknown" counts against the cap and the entitlement; the cleanup looks
@@ -583,7 +663,24 @@ export async function reconcileUnknownClaim(c: typeof connectorNumberClaims.$inf
     await alertReconciled(c.id, "attached", n.phoneNumber);
     return "attached";
   }
-  await provider.removeFromTrunk(n.phoneNumber).catch(() => undefined);
+  // Best effort, bounded (claimTimeouts.trunkRemoveMs): a failure or a
+  // timeout → ONE admin-only connector_number_trunk_remove_failed (where
+  // "reconcile", a reason class, never the number), fire-and-forget; the
+  // release below runs either way, as before.
+  const removed = await boundedTrunkCall(() => provider.removeFromTrunk(n.phoneNumber), claimTimeouts.trunkRemoveMs);
+  if (!removed.ok) {
+    void (async () => {
+      const owner = await claimEventUserId(c);
+      await logEvent({
+        source: "web",
+        event: "connector_number_trunk_remove_failed",
+        message: "Retrait du numéro du trunk LiveKit échoué (achat sans réponse vérifié, numéro libéré)",
+        level: "warn",
+        userId: owner.userId,
+        metadata: { claimId: c.id, ...owner.metadata, connectorId, provider: c.provider, where: "reconcile", reason: removed.reason },
+      });
+    })().catch(() => undefined);
+  }
   let released = true;
   try {
     await provider.release(n.sid);

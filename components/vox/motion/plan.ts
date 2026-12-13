@@ -44,6 +44,7 @@ export const MOTION_TOKENS = {
   turn: "--vx-motion-turn",
   bar: "--vx-motion-bar",
   type: "--vx-motion-type",
+  pop: "--vx-motion-pop", // a small note opening (InfoTip), components/vox/info-tip-motion.ts
   ease: "--vx-motion-ease",
   easeInOut: "--vx-motion-ease-in-out",
   rise: "--vx-motion-rise",
@@ -59,12 +60,13 @@ export type MotionTokens = {
   turn: number;
   bar: number;
   type: number;
+  pop: number;
   ease: string;
   easeInOut: string;
   rise: string;
 };
 
-const DURATIONS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type"] as const;
+const DURATIONS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type", "pop"] as const;
 
 /** "560ms" / "0.56s" → 560; anything else → null. */
 export function parseMs(v: string): number | null {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { formatRetiringModelLine } from "@/lib/admin/retiring-model-line";
 import {
   formatStaleNumbersLine,
   formatVoiceCountsLine,
@@ -17,7 +18,7 @@ import {
 // The fifth value (the carrier's numbers): « Numéros : {n} … », or the
 // « vérification non faite au dernier passage » sentence when the last run
 // skipped the check (staleNumbers null), appended after the voice counts.
-export type VoiceCountsCopy = { line: string; loading: string; error: string; numbers: string; numbersNotChecked: string };
+export type VoiceCountsCopy = { line: string; loading: string; error: string; numbers: string; numbersNotChecked: string; retiringModel: string };
 
 export function VoiceCountsLine({ copy }: { copy: VoiceCountsCopy }) {
   const [counts, setCounts] = useState<VoiceCountsResponse | null>(null);
@@ -41,7 +42,7 @@ export function VoiceCountsLine({ copy }: { copy: VoiceCountsCopy }) {
   }, []);
 
   const text = counts
-    ? `${formatVoiceCountsLine(copy.line, counts)} · ${formatStaleNumbersLine(copy, counts.staleNumbers)}`
+    ? `${formatVoiceCountsLine(copy.line, counts)} · ${formatStaleNumbersLine(copy, counts.staleNumbers)} · ${formatRetiringModelLine(copy.retiringModel, counts.retiringModel)}`
     : failed
       ? copy.error
       : copy.loading;

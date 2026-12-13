@@ -9,7 +9,10 @@ export const dynamic = "force-dynamic";
 
 // POST /api/dashboard/connectors/numbers/claim (B5, behind CONNECTOR_NUMBERS
 // then CONNECTORS_WRITE)
-//   { e164, country, idempotencyKey (a client UUID), connectorId (REQUIRED) }
+//   { e164, country, idempotencyKey (a client UUID), connectorId (REQUIRED),
+//     offerToken (REQUIRED: propose's token naming this number, for this
+//     account and this connector, < 10 min old; else 400 offer_invalid /
+//     offer_expired) }
 //   → 201 { phoneNumberId, e164, connectorId, connector, page }: the number is
 //   BOUGHT and attached to that connector (the caller's own, live, numberless,
 //   created first by B4's POST without a number and tested), atomically: any

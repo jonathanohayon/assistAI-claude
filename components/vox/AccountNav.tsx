@@ -3,6 +3,8 @@
 // page head. Plain links (44 px targets); the current one carries
 // aria-current="page" and is a raised white row (direction C, 13/12: radius 16,
 // a soft shadow, bold; shape + weight, never colour alone). Copy: Vox.account.nav (no figure in it).
+// After the sections, « Documentation » → /aide (a link out, styled as a
+// non-current row, never aria-current).
 import Link from "next/link";
 
 import { voxT } from "./i18n";
@@ -24,6 +26,12 @@ export function AccountNav({ locale, current }: { locale: VoxLocale; current: Ac
             </Link>
           </li>
         ))}
+        {/* The developer documentation (/aide): always one click away from the customer space. */}
+        <li className="vx-accnav__docs">
+          <Link href={voxHref(locale, "help")} data-docs>
+            {t("account.nav.docs")}
+          </Link>
+        </li>
       </ul>
     </nav>
   );

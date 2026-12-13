@@ -128,8 +128,10 @@ const amountsWithoutSource = (text: string) => text.match(/\d+(?:[.,]\d+)?\s?€
 async function main() {
   // The "aitamara" exception is the legal pages' publisher only (mutants on mock HTML, no render).
   {
+    // Since 10/12 the real legal and privacy texts name the publisher by the approved
+    // sentences (no "aitamara" left in them): the allowance is 0 there, and one is an offence.
     const legalFr = voxLegalStrings(VOX_LEGAL.legal.fr!).join(" ");
-    assert.ok(/aitamara/.test(legalFr) && !namesOtherSites("legal", "fr", legalFr), "the legal text itself is allowed");
+    assert.ok(!namesOtherSites("legal", "fr", legalFr), "the legal text itself is allowed");
     assert.ok(namesOtherSites("legal", "fr", `${legalFr} <footer>aitamara</footer>`), "mutant caught: one more aitamara on a legal page");
     assert.ok(namesOtherSites("home", "fr", "<p>Édité par aitamara.</p>"), "mutant caught: aitamara on another vox page");
     assert.ok(namesOtherSites("help", "en", "see vox.aitamara.com"), "mutant caught: the address on a non-legal page");
@@ -378,8 +380,12 @@ async function main() {
       [],
       `${locale}: no block on two pages`,
     );
-    // V10: the start page carries no code, and links to the developer help.
-    assert.doesNotMatch(st.slice(st.indexOf("<main"), st.indexOf("</main>")), /<pre|<code/, `${locale}: no code on the start page`);
+    // V10, VP 13/12: the start page's only code is the two sample servers (Node, Python: /aide § 6 points
+    // there, it holds no copy), and it links to the developer help.
+    const stMain = st.slice(st.indexOf("<main"), st.indexOf("</main>"));
+    assert.equal((stMain.match(/<pre\b/g) ?? []).length, 2, `${locale}: two code blocks on the start page`);
+    assert.ok(stMain.includes('data-sample="node"') && stMain.includes('data-sample="python"'), `${locale}: they are the two sample servers`);
+    assert.ok(!ad.includes('aria-label="server.mjs"'), `${locale}: /aide no longer repeats the Node server`);
     assert.ok(st.includes(`href="/${locale}/aide"`) && ad.includes(`href="/${locale}/aide/demarrer"`), `${locale}: start ↔ help links`);
     // VP 05/12: no « écrivez-nous » without an address (the VOX_SUPPORT_EMAIL env unset here; § 5 sets it).
     assert.equal(voxSupportEmail(), null, "the env is unset for these renders");

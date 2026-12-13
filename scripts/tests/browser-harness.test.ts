@@ -19,7 +19,7 @@ import { acquireBrowserLock, lockHolder, lockPath, pidAlive, releaseBrowserLock 
 import { headlessShellStatus } from "../lib/browser-presence.mjs";
 import { FLOWS, flowListProblems, suiteVerdict } from "../lib/browser-verdict.mjs";
 import { discoverBrowserSuites, discoverUnitTests } from "../lib/test-discovery.mjs";
-import { ACCOUNTS, accountProblems } from "./browser/helpers";
+import { ACCOUNTS, accountProblems, portlessSiteOrigin } from "./browser/helpers";
 
 const root = path.resolve(__dirname, "..", "..");
 
@@ -193,6 +193,21 @@ async function main() {
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+
+// mirrorProdPortlessOrigin's rule (VP 13/12, option B): ONLY the port goes, ONLY on a POST, ONLY
+// when the Origin is the same LOCAL site host as the request; anything else is left untouched.
+{
+  const url = "http://vox.localhost:3973/fr/connexion";
+  assert.equal(portlessSiteOrigin("http://vox.localhost:3973", "POST", url), "http://vox.localhost", "same local site host: the port goes");
+  assert.equal(portlessSiteOrigin("http://foreign.example.com", "POST", url), null, "a foreign Origin is left untouched (the check must still refuse it)");
+  assert.equal(portlessSiteOrigin("http://localhost:3973", "POST", url), null, "another local host is left untouched");
+  assert.equal(portlessSiteOrigin("http://vox.localhost:3973", "GET", url), null, "not a POST: untouched");
+  assert.equal(portlessSiteOrigin(undefined, "POST", url), null, "no Origin: untouched");
+  assert.equal(portlessSiteOrigin("http://vox.localhost", "POST", url), null, "already port-less: untouched");
+  assert.equal(portlessSiteOrigin("http://localhost:3973", "POST", "http://localhost:3973/fr/login"), null, "the reception host is not a site host: untouched");
+  console.log("  ✓ mirrorProdPortlessOrigin: only the port of the same local site host's Origin, only on POST");
 }
 
 main().catch((e) => {

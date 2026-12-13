@@ -8,6 +8,14 @@ const TWILIO_API = "https://api.twilio.com/2010-04-01";
 
 /** The BUY request's timeout (VP 04/12): past it the outcome is UNKNOWN (PurchaseUnknownError), never "nothing bought". */
 export const TWILIO_PURCHASE_TIMEOUT_MS = 20_000;
+/** The available-numbers SEARCH's timeout: past it the search fails (the propose route's 502 search_failed). */
+export const TWILIO_SEARCH_TIMEOUT_MS = 8_000;
+/**
+ * Whether the search asks Twilio to leave out numbers that require an address
+ * (ExcludeLocalAddressRequired=true). OFF: enable once confirmed in the Twilio
+ * console that IL Local numbers may require an address.
+ */
+export const TWILIO_SEARCH_EXCLUDE_ADDRESS_REQUIRED = false;
 /** Each page of the READ-ONLY list of the account's numbers. */
 export const TWILIO_LIST_TIMEOUT_MS = 20_000;
 /** The list's page size and page ceiling (50 000 numbers: far above this account). */
@@ -57,9 +65,11 @@ export async function searchAvailableNumbers(opts: {
   });
   if (opts.areaCode) params.set("AreaCode", opts.areaCode);
   if (opts.voiceEnabled !== false) params.set("VoiceEnabled", "true");
+  if (TWILIO_SEARCH_EXCLUDE_ADDRESS_REQUIRED) params.set("ExcludeLocalAddressRequired", "true");
 
   const url = `${TWILIO_API}/Accounts/${creds.accountSid}/AvailablePhoneNumbers/${opts.countryCode}/Local.json?${params}`;
-  const res = await fetch(url, { headers: { Authorization: authHeader(creds) } });
+  // Bounded: a hung search throws (TimeoutError) instead of holding the request.
+  const res = await fetch(url, { headers: { Authorization: authHeader(creds) }, signal: AbortSignal.timeout(TWILIO_SEARCH_TIMEOUT_MS) });
   if (!res.ok) {
     const err = await res.text();
     throw new Error(`Twilio search ${res.status}: ${err.slice(0, 300)}`);
