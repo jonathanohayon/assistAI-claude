@@ -181,7 +181,7 @@ for (const bad of [`<p className="vx:rounded-full"/>`, `<p className="vx:wide:sh
 assert.match(css, /\.vx-btn \{[^}]*border-radius: var\(--vx-radius-pill\);/, "pill buttons");
 assert.match(css, /\.vx-input,\s*\.vx-select select \{[^}]*border-radius: var\(--vx-radius-field\);/, "fields 14");
 assert.match(css, /\.vx-panel \{[^}]*border-radius: var\(--vx-radius-card\);[^}]*box-shadow: var\(--vx-shadow-card\);/, "the card: 24 + a soft shadow");
-assert.doesNotMatch(css.slice(css.indexOf(".vx-panel {"), css.indexOf("}", css.indexOf(".vx-panel {"))), /border/, "the card has no border");
+assert.doesNotMatch(css.slice(css.indexOf(".vx-panel {"), css.indexOf("}", css.indexOf(".vx-panel {"))), /border(?!-radius)/, "the card has no border (its radius aside)");
 assert.match(css, /\.vx-voices__row \{[^}]*border-radius: var\(--vx-radius-row\);/, "choice rows 16");
 assert.match(css, /\.vx-switch__track \{[^}]*border-radius: var\(--vx-radius-pill\);/, "pill track");
 assert.match(css, /\.vx-switch__track::after \{[^}]*border-radius: var\(--vx-radius-dot\);/, "round knob");

@@ -221,13 +221,13 @@ async function main() {
     for (const r of rules(src)) {
       for (const sel of r.sel.split(",").map((s) => s.trim())) {
         if (!FIELD.test(sel)) continue;
-        const soft = /--vx-shadow-field-hover/.test(r.body);
+        const soft = /var\(--vx-shadow-field-hover\)/.test(r.body);
         if (soft && !(/:hover/.test(sel) && /:not\(:focus-visible\)/.test(sel))) out.push(`soft ring outside :hover:not(:focus-visible): ${sel}`);
         if (/:focus/.test(sel) && !/:not\(:focus/.test(sel) && /box-shadow|border-color/.test(r.body)) out.push(`a field focus rule of its own: ${sel}`);
       }
     }
-    // the soft ring is used by the fields only
-    for (const r of rules(src)) if (/--vx-shadow-field-hover/.test(r.body) && !r.sel.split(",").every((s) => FIELD.test(s))) out.push(`soft ring off a field: ${r.sel}`);
+    // the soft ring is used by the fields only (a use is var(...): the :root definition is not one)
+    for (const r of rules(src)) if (/var\(--vx-shadow-field-hover\)/.test(r.body) && !r.sel.split(",").every((s) => FIELD.test(s))) out.push(`soft ring off a field: ${r.sel}`);
     return out;
   }
   {

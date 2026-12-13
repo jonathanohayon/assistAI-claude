@@ -179,6 +179,15 @@ async function main() {
     const closeTouch = touch.slice(0, touch.indexOf("}"));
     for (const d of ["display: inline-flex", "min-width: var(--vx-hit)", "min-height: var(--vx-hit)", "float: inline-end"]) assert.ok(closeTouch.includes(d), `touch close button: ${d}`);
     assert.match(css, /--vx-hit: 44px;/, "the hit token is 44 px");
+    // Direction C skin: an ink panel (the inverse ground, so the base focus rule swaps its pair),
+    // borderless, the card radius (the spec's 20 is off the scale) and the card's soft shadow.
+    assert.match(html, /class="vx-infotip__note" hidden=""[^>]*data-ground="inverse"/, "the note is an inverse (ink) ground");
+    for (const d of ["background: var(--vx-ground)", "color: var(--vx-on-ground)", "border: 0", "border-radius: var(--vx-radius-card)", "box-shadow: var(--vx-shadow-card)"]) assert.ok(block(".vx-infotip__note").includes(d), `the ink note: ${d}`);
+    assert.ok(!/surface-raised|--vx-accent\b/.test(block(".vx-infotip__note")), "no white panel / accent rule left on the note");
+    for (const d of ["color: var(--vx-on-ground)", "border-radius: var(--vx-radius-row)", "background: transparent"]) assert.ok(block(".vx-infotip__sample").includes(d), `the code sample on ink: ${d}`);
+    assert.ok(closeTouch.includes("background: var(--vx-ground)") && closeTouch.includes("color: var(--vx-on-ground)"), "« Fermer » on ink: the ground's pair (never accent on ink)");
+    const btnTouch = touch.slice(touch.indexOf(".vx-infotip__btn {"), touch.indexOf("}", touch.indexOf(".vx-infotip__btn {")));
+    assert.ok(btnTouch.includes("width: var(--vx-hit)") && btnTouch.includes("height: var(--vx-hit)"), "the « i » button: a 44 px target on touch");
     for (const l of VOX_LOCALES) assert.equal(voxAgentTips(l).address.closeLabel, VOX_MESSAGES[l].Vox.kit.close, `${l}: the close label is the kit's « ${VOX_MESSAGES[l].Vox.kit.close} »`);
   }
   console.log("  ✓ markup: button, aria-expanded, aria-controls → hidden note; no CSS motion; base focus sign; touch « Fermer » button (44 px, coarse OR < 640 px)");
@@ -282,12 +291,17 @@ async function main() {
       const docs = nav.match(/<a[^>]*data-docs="true"[^>]*>[^<]*<\/a>/)?.[0] ?? "";
       assert.ok(docs.includes(`href="${voxHref(l, "help")}"`) && docs.includes(`>${esc(VOX_MESSAGES[l].Vox.account.nav.docs)}</a>`), `${l}: « Documentation » → /aide`);
       assert.doesNotMatch(docs, /aria-current/, `${l}: never the current section`);
+      assert.doesNotMatch(docs, /class=/, `${l}: « Documentation » carries no class of its own: styled as any non-current row`);
 
       const aide = wrap(l, h(HelpContent, { locale: l, supportEmail: null, supportUrl: null }));
       assert.match(aide, /<h3 id="modes"/, `${l}: /aide has the #modes anchor the role note links to`);
       for (const a of Object.values(AGENT_TIP_ANCHORS)) assert.ok(aide.includes(`id="${a}"`), `${l}: /aide#${a} exists`);
       const dl = aide.match(/<a[^>]*data-contract-download="true"[^>]*>[^<]*<\/a>/)?.[0] ?? "";
       assert.ok(dl.includes(`href="${voxHref(l, "help")}/${HELP_CONTRACT_SEGMENT}"`) && dl.includes(`download="${HELP_CONTRACT_FILENAME}"`), `${l}: « Télécharger le contrat » → the OpenAPI route`);
+    }
+    {
+      const css = readFileSync(path.join(ROOT, "app/vox-site/vox.css"), "utf8");
+      assert.ok(!css.includes(".vx-accnav__docs a {"), "no colour override on the Documentation row (it reads as the other rows)");
     }
     const render = readFileSync(path.join(ROOT, "app/vox-site/[locale]/compte/render.tsx"), "utf8");
     assert.equal(render.match(/tips=\{voxAgentTips\(l, \{ sampleAgent: VOX_SAMPLE_AGENT_LIVE \}\)\}/g)?.length, 2, "render.tsx hands the notes (sample line = the code constant) to the wizard AND the editor");

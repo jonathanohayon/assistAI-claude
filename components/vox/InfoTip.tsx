@@ -160,7 +160,7 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       >
         <span aria-hidden="true">i</span>
       </button>
-      <div ref={note} id={noteId} className="vx-infotip__note" hidden={!s.open} style={s.open ? style : undefined} data-infotip-note={topic}>
+      <div ref={note} id={noteId} className="vx-infotip__note" hidden={!s.open} style={s.open ? style : undefined} data-infotip-note={topic} data-ground="inverse">
         <button type="button" className="vx-infotip__close" onClick={close} data-infotip-close={topic}>
           {content.closeLabel}
         </button>

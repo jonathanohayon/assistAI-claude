@@ -2371,15 +2371,14 @@
       gap: 4px 8px;
     }
   }
-  /* Documentation: the account nav's link to the help, after the sections
-     (never aria-current: it leaves the customer space). */
-  .vx-accnav__docs a {
-    color: var(--vx-accent);
-  }
+  /* Documentation: the account nav's link to the help, after the sections,
+     styled as any non-current row (direction C) and never aria-current: it
+     leaves the customer space. */
   /* InfoTip (components/vox/InfoTip.tsx): an « i » button beside a label and
      its note (position: fixed, placed in JS inside the viewport). No
      animation, no transform: reduced-motion safe by construction. The focus
-     sign is the base :focus-visible (nothing overridden here). */
+     sign is the base :focus-visible (nothing overridden here); the note is a
+     data-ground="inverse" ground, so the base rule swaps the pair on ink. */
   .vx-infotip {
     display: inline-block;
     vertical-align: middle;
@@ -2421,10 +2420,14 @@
     box-sizing: border-box;
     width: 22rem;
     padding: var(--vx-space-3) var(--vx-space-4);
-    background: var(--vx-surface-raised);
-    color: var(--vx-on-surface);
-    border: var(--vx-border-hair);
-    border-block-start: var(--vx-border-heavy-w) solid var(--vx-accent);
+    /* Direction C: an ink panel (data-ground="inverse": white on ink, 16.96:1),
+       borderless, radius 24 (the spec's 20 is off the scale: the card step,
+       as a floating panel), the card's soft shadow. */
+    background: var(--vx-ground);
+    color: var(--vx-on-ground);
+    border: 0;
+    border-radius: var(--vx-radius-card);
+    box-shadow: var(--vx-shadow-card);
     font-family: var(--vx-font-text);
     font-size: var(--vx-text-body-sm);
     font-weight: var(--vx-weight-regular);
@@ -2458,11 +2461,16 @@
       margin-inline: var(--vx-space-2) calc(-1 * var(--vx-space-4));
       padding: 0 var(--vx-space-3);
       border: 0;
-      background: var(--vx-surface-raised);
-      color: var(--vx-accent);
+      background: var(--vx-ground);
+      color: var(--vx-on-ground);
       font: inherit;
       font-weight: var(--vx-weight-semibold);
       cursor: pointer;
+    }
+    /* The « i » button: a full 44 px target on touch (28 px with a fine pointer). */
+    .vx-infotip__btn {
+      width: var(--vx-hit);
+      height: var(--vx-hit);
     }
   }
   .vx-infotip__title {
@@ -2476,8 +2484,12 @@
     margin: var(--vx-space-3) 0 0;
     padding: var(--vx-space-2) var(--vx-space-3);
     overflow-x: auto;
-    background: var(--vx-surface);
-    border: var(--vx-border-hair);
+    /* on the ink note: the note's white text (16.96:1), a decorative light hairline, the
+       code-inside-a-card radius */
+    background: transparent;
+    color: var(--vx-on-ground);
+    border: var(--vx-border-hair-w) solid var(--vx-line-on-accent);
+    border-radius: var(--vx-radius-row);
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-meta);
     line-height: var(--vx-lh-code);
