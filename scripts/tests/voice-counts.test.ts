@@ -47,6 +47,7 @@ import {
   formatStaleNumbersLine,
   formatVoiceCountsLine,
   isVoiceCounts,
+  isLanguageRowsValue,
   isVoiceCountsResponse,
   VOICE_COUNT_KEYS,
   VOICE_COUNTS_RESPONSE_KEYS,
@@ -214,7 +215,7 @@ const msgs = Object.fromEntries(
 assert.equal(msgs.fr!.AdminVoiceCounts!.line, FR_LINE, "FR copy verbatim");
 for (const l of ["fr", "en", "he"]) {
   const ns = msgs[l]!.AdminVoiceCounts!;
-  assert.deepEqual(Object.keys(ns).sort(), ["configFallbacks", "error", "languageRows", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
+  assert.deepEqual(Object.keys(ns).sort(), ["configFallbacks", "error", "languageRows", "languageRowsInvalid", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
   assert.deepEqual(ns.numbers!.match(/\{[a-z]+\}/g), ["{n}"], `${l} numbers placeholder`);
   assert.equal(ns.numbersNotChecked!.match(/\{/g), null, `${l}: the not-checked sentence carries no number`);
   assert.ok(!/COPY PENDING/i.test(JSON.stringify(ns)), `${l}: no pending copy`);
@@ -334,23 +335,37 @@ const LANG_ROWS = {
     [3, "שפות: 3 שורות שמורות משמיטות שפת ברירת מחדל (צפוי: 0)"],
   ],
 } as const;
+const LANG_INVALID = {
+  fr: "Langues : la table enregistrée est invalide, valeurs par défaut en vigueur",
+  en: "Languages: the stored table is invalid, defaults in force",
+  he: "שפות: הטבלה השמורה אינה תקינה, ברירות המחדל בתוקף",
+} as const;
 for (const [l, rows] of Object.entries(LANG_ROWS)) {
-  const template = msgs[l]!.AdminVoiceCounts!.languageRows!;
-  assert.match(template, /\{n, plural,/, `${l}: an ICU plural on {n}`);
-  for (const [n, want] of rows) assert.equal(formatLanguageRowsLine(template, n, l), want, `${l} n=${n}`);
+  const ns = msgs[l]!.AdminVoiceCounts! as { languageRows: string; languageRowsInvalid: string };
+  assert.match(ns.languageRows, /\{n, plural,/, `${l}: an ICU plural on {n}`);
+  for (const [n, want] of rows) assert.equal(formatLanguageRowsLine(ns, { state: "ok", n }, l), want, `${l} n=${n}`);
+  // The invalid table: its own sentence, verbatim, with NO digit (never a 0).
+  const inv = formatLanguageRowsLine(ns, { state: "invalid" }, l);
+  assert.equal(inv, LANG_INVALID[l as keyof typeof LANG_INVALID], `${l}: the invalid state verbatim`);
+  assert.ok(!/\d/.test(inv), `${l}: the invalid state carries no number`);
+}
+assert.ok(isLanguageRowsValue({ state: "ok", n: 0 }) && isLanguageRowsValue({ state: "ok", n: 2 }) && isLanguageRowsValue({ state: "invalid" }));
+for (const bad of [0, null, {}, { state: "ok" }, { state: "ok", n: -1 }, { state: "ok", n: 1.5 }, { state: "ok", n: "1" }, { state: "invalid", n: 0 }, { state: "other" }, { state: "ok", n: 0, rows: [] }]) {
+  assert.equal(isLanguageRowsValue(bad), false, JSON.stringify(bad));
 }
 // The body: 4 voice counts + the fifth to the eighth, exactly eight keys.
-assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel", "configFallbacks30d", "languageRowsDroppingDefault"]);
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRowsDroppingDefault: 0 }));
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3, configFallbacks30d: 5, languageRowsDroppingDefault: 1 }));
-const full = { staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRowsDroppingDefault: 0 };
+assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel", "configFallbacks30d", "languageRows"]);
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRows: { state: "ok", n: 0 } }));
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3, configFallbacks30d: 5, languageRows: { state: "invalid" } }));
+const full = { staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRows: { state: "ok", n: 0 } };
 for (const bad of [
   counts, // the 4-key body alone
   { ...counts, staleNumbers: 2 }, // the five-key body (no sixth value)
   { ...counts, staleNumbers: 2, retiringModel: 0 }, // the six-key body (no seventh value)
   { ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0 }, // the seven-key body (no eighth value)
-  { ...counts, ...full, languageRowsDroppingDefault: -1 },
-  { ...counts, ...full, languageRowsDroppingDefault: "0" },
+  { ...counts, ...full, languageRows: 0 }, // a bare number: the invalid state could not be told apart
+  { ...counts, ...full, languageRows: { state: "ok", n: -1 } },
+  { ...counts, ...full, languageRows: { state: "invalid", n: 0 } },
   { ...counts, ...full, staleNumbers: -1 },
   { ...counts, ...full, staleNumbers: 1.5 },
   { ...counts, ...full, staleNumbers: "2" },

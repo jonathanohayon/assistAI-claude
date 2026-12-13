@@ -28,9 +28,8 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { rowsDroppingDefaultLanguages } from "@/lib/engine-languages";
-import { getEngineLanguages } from "@/lib/engine-languages-storage";
-import { getSetting } from "@/lib/settings";
+import { engineLanguagesFromStored, rowsDroppingDefaultLanguages } from "@/lib/engine-languages";
+import { getSetting, SETTING_KEYS } from "@/lib/settings";
 import { LEGACY_DEFAULT_OPENAI_MODEL } from "@/lib/openai-latest-model";
 import { retiringOpenaiModelIds } from "@/lib/openai-retiring-models";
 import { personaFromInbound, type InboundPersonaColumns } from "@/lib/persona/adapters";
@@ -38,7 +37,7 @@ import { personaToInboundColumns } from "@/lib/persona/columns";
 import { parsePersona } from "@/lib/persona/contract";
 import { DEFAULT_VOICE_ID, DEFAULT_VOICE_STYLE } from "@/lib/voice/public";
 import { readStoredVoiceCore } from "@/lib/voice/read";
-import { CONFIG_FALLBACKS_WINDOW_DAYS, type VoiceCounts } from "@/lib/admin/voice-counts-policy";
+import { CONFIG_FALLBACKS_WINDOW_DAYS, type LanguageRowsValue, type VoiceCounts } from "@/lib/admin/voice-counts-policy";
 
 /** The voice id the call uses from the column ('' / NULL → the default). */
 export function columnVoiceId(voice: string | null): string {
@@ -138,11 +137,15 @@ export async function countConfigFallbacks(now: Date = new Date()): Promise<numb
 }
 
 /**
- * Rows of the engine language table IN FORCE that drop a default language
- * (lib/engine-languages.ts rowsDroppingDefaultLanguages). Read-only: an
- * invalid stored table serves the defaults (→ 0) WITHOUT the reader's alert,
- * so a count writes nothing.
+ * The engine language table's rows that drop a default language
+ * (lib/engine-languages.ts rowsDroppingDefaultLanguages): { state: "ok", n }
+ * for the table in force (none stored → the defaults → 0), or
+ * { state: "invalid" } when the stored table fails the strict parse (the
+ * defaults are in force; never reported as a 0). Read-only: one setting read,
+ * through the pure parser, without the call path's alert.
  */
-export async function countLanguageRowsDroppingDefault(): Promise<number> {
-  return rowsDroppingDefaultLanguages(await getEngineLanguages({ read: getSetting, onInvalid: () => undefined }));
+export async function languageRowsDroppingDefault(): Promise<LanguageRowsValue> {
+  const r = engineLanguagesFromStored(await getSetting(SETTING_KEYS.ENGINE_LANGUAGES));
+  if (r.source === "invalid") return { state: "invalid" };
+  return { state: "ok", n: rowsDroppingDefaultLanguages(r.languages) };
 }

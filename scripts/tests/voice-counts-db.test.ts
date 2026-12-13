@@ -34,10 +34,10 @@
 //      event name (voice_contract_fallback) are not. Through the route (the
 //      real clock): events 1 d and 29 d ago counted, 31 d ago not; a tenant
 //      403; nothing written;
-//   8. the EIGHTH value, languageRowsDroppingDefault: no stored language
+//   8. the EIGHTH value, languageRows: no stored language
 //      table → 0; a stored OpenAI model row without "he" → 1; a stored table
-//      keeping every default → 0; an invalid stored table → the defaults → 0
-//      with NO alert; a tenant 403; nothing written.
+//      keeping every default → 0; an invalid stored table → { state:
+//      "invalid" } (never a 0), with NO alert; a tenant 403; nothing written.
 // Provoked DB states (declared): agent_configs rows with a NULL voice_config,
 // a '' voice column, a v1 voice_config without `style` (unreadable), a v2
 // voice_config, a persona_config differing from its columns, an unreadable
@@ -215,7 +215,7 @@ async function main() {
   for (const k of VOICE_COUNT_KEYS) assert.ok(Number.isInteger(body[k]), `${k} is an integer`);
   // No reconciliation has run in this database: the fifth value is « not checked », never a zero.
   // Every seeded row stores the column default (the marker): no retiring model counted.
-  assert.deepEqual(body, { ...expected, staleNumbers: null, retiringModel: 0, configFallbacks30d: 0, languageRowsDroppingDefault: 0 });
+  assert.deepEqual(body, { ...expected, staleNumbers: null, retiringModel: 0, configFallbacks30d: 0, languageRows: { state: "ok", n: 0 } });
   const leaks = [ADMIN, TENANT, ...cases.map(([n]) => id(0x7d0 + n)), ...seeded.map((s) => String(s.id)), ...emails, ...names, "cedar", "ash", "marin", "Mock", "greeting"]
     .filter((s) => r.text.includes(s));
   assert.deepEqual(leaks, [], "no id / e-mail / name / voice id in the body");
@@ -248,7 +248,7 @@ async function main() {
   const c = await get();
   assert.equal(c.status, 200);
   const cBody = JSON.parse(c.text) as Record<string, unknown>;
-  assert.deepEqual(cBody, { ...expected, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRowsDroppingDefault: 0 }, "the last run checked: its count");
+  assert.deepEqual(cBody, { ...expected, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0, languageRows: { state: "ok", n: 0 } }, "the last run checked: its count");
   assert.ok(!c.text.includes("+1555") && !c.text.includes("PN"), "a count only: no number in the body");
   await new Promise((res) => setTimeout(res, 300));
   assert.deepEqual(await snapshot(), a1, "reading the fifth value writes nothing");
@@ -257,7 +257,7 @@ async function main() {
   const a2 = await snapshot();
   const k = await get();
   assert.equal(k.status, 200);
-  assert.deepEqual(JSON.parse(k.text), { ...expected, staleNumbers: null, retiringModel: 0, configFallbacks30d: 0, languageRowsDroppingDefault: 0 }, "the last run skipped: null");
+  assert.deepEqual(JSON.parse(k.text), { ...expected, staleNumbers: null, retiringModel: 0, configFallbacks30d: 0, languageRows: { state: "ok", n: 0 } }, "the last run skipped: null");
   await new Promise((res) => setTimeout(res, 300));
   assert.deepEqual(await snapshot(), a2, "still nothing written");
   as(TENANT);
@@ -289,7 +289,7 @@ async function main() {
   as(ADMIN);
   const m = await get();
   assert.equal(m.status, 200);
-  assert.deepEqual(JSON.parse(m.text), { ...expected, staleNumbers: null, retiringModel: 1, configFallbacks30d: 0, languageRowsDroppingDefault: 0 }, "n = 1: only the literal retiring id");
+  assert.deepEqual(JSON.parse(m.text), { ...expected, staleNumbers: null, retiringModel: 1, configFallbacks30d: 0, languageRows: { state: "ok", n: 0 } }, "n = 1: only the literal retiring id");
   assert.ok(!m.text.includes("gpt-realtime"), "a count only: no model id in the body");
   await new Promise((res) => setTimeout(res, 300));
   assert.deepEqual(await snapshot(), m0, "reading the sixth value writes nothing");
@@ -322,7 +322,7 @@ async function main() {
   as(ADMIN);
   const f = await get();
   assert.equal(f.status, 200);
-  assert.deepEqual(JSON.parse(f.text), { ...expected, staleNumbers: null, retiringModel: 1, configFallbacks30d: 2, languageRowsDroppingDefault: 0 }, "1 d and 29 d ago counted, 31 d ago not");
+  assert.deepEqual(JSON.parse(f.text), { ...expected, staleNumbers: null, retiringModel: 1, configFallbacks30d: 2, languageRows: { state: "ok", n: 0 } }, "1 d and 29 d ago counted, 31 d ago not");
   await new Promise((res) => setTimeout(res, 300));
   assert.deepEqual(await snapshot(), f0, "reading the seventh value writes nothing");
   as(TENANT);
@@ -346,29 +346,29 @@ async function main() {
     return JSON.parse(res.text) as Record<string, unknown>;
   };
   // No stored table: the defaults are in force → 0.
-  assert.deepEqual(await langBody(), { ...after7, languageRowsDroppingDefault: 0 }, "the default table → 0");
+  assert.deepEqual(await langBody(), { ...after7, languageRows: { state: "ok", n: 0 } }, "the default table → 0");
   // A stored OpenAI model row without "he" (the release condition's case) → 1. SENSOR: the md5 sees the write.
   const l0 = (await snapshot()).app_settings;
   await plantLanguages(JSON.stringify({ openai: { "*": ["fr", "en", "he"], "mock-openai-model": ["fr", "en"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } }));
   const l1 = await snapshot();
   assert.notEqual(l1.app_settings, l0, "sensor: the app_settings md5 sees the planted table");
-  assert.deepEqual(await langBody(), { ...after7, languageRowsDroppingDefault: 1 }, "a stored model row without he → 1");
+  assert.deepEqual(await langBody(), { ...after7, languageRows: { state: "ok", n: 1 } }, "a stored model row without he → 1");
   await new Promise((res) => setTimeout(res, 300));
   assert.deepEqual(await snapshot(), l1, "reading the eighth value writes nothing");
   // A stored table that keeps every default (a row adding a language) → 0.
   await plantLanguages(JSON.stringify({ openai: { "*": ["fr", "en", "he"], "mock-openai-model": ["fr", "en", "he", "es"] }, gemini: { "*": ["fr", "en"] }, xai: { "*": ["fr", "en"] } }));
-  assert.deepEqual(await langBody(), { ...after7, languageRowsDroppingDefault: 0 }, "a stored table keeping the defaults → 0");
+  assert.deepEqual(await langBody(), { ...after7, languageRows: { state: "ok", n: 0 } }, "a stored table keeping the defaults → 0");
   // An INVALID stored table: the defaults are served (→ 0) and the count raises NO alert (nothing written).
   await plantLanguages("{not json");
   const l2 = await snapshot();
-  assert.deepEqual(await langBody(), { ...after7, languageRowsDroppingDefault: 0 }, "an invalid table → the defaults → 0");
+  assert.deepEqual(await langBody(), { ...after7, languageRows: { state: "invalid" } }, "an invalid table → its own state, never a 0");
   await new Promise((res) => setTimeout(res, 300));
   assert.deepEqual(await snapshot(), l2, "an invalid table: no alert, nothing written");
   as(TENANT);
   const lt = await get();
   assert.equal(lt.status, 403);
-  assert.ok(!lt.text.includes("languageRowsDroppingDefault"), "a tenant gets no eighth value");
-  console.log("ok: the eighth value — the defaults 0, a stored model row without he 1, a kept table 0, an invalid one 0 with no alert; admin-only, nothing written");
+  assert.ok(!lt.text.includes("languageRows"), "a tenant gets no eighth value");
+  console.log("ok: the eighth value — the defaults 0, a stored model row without he 1, a kept table 0, an invalid one its own state with no alert; admin-only, nothing written");
 }
 
 main()

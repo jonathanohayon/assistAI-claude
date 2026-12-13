@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/api/auth-guards";
 import { safeErrorResponse } from "@/lib/api/safe-error";
-import { countConfigFallbacks, countLanguageRowsDroppingDefault, countRetiringModelAccounts, getVoiceCounts } from "@/lib/admin/voice-counts";
+import { countConfigFallbacks, countRetiringModelAccounts, getVoiceCounts, languageRowsDroppingDefault } from "@/lib/admin/voice-counts";
 import type { VoiceCountsResponse } from "@/lib/admin/voice-counts-policy";
 import { staleNumbersForAdmin } from "@/lib/connectors/stale-numbers";
 
@@ -17,9 +17,10 @@ import { staleNumbersForAdmin } from "@/lib/connectors/stale-numbers";
 //   model is literally an id OpenAI is retiring, the default marker excluded
 //   (lib/admin/voice-counts.ts countRetiringModelAccounts; a count only) +
 //   configFallbacks30d: the worker's config_fallback_used events in the last
-//   30 days (countConfigFallbacks; a count only) + languageRowsDroppingDefault:
-//   rows of the engine language table in force that drop a default language,
-//   e.g. an OpenAI model row without "he" (expected 0; a count only).
+//   30 days (countConfigFallbacks; a count only) + languageRows: { state: "ok", n }
+//   = rows of the engine language table in force that drop a default language,
+//   e.g. an OpenAI model row without "he" (expected 0), or { state: "invalid" }
+//   when the stored table fails the parse (defaults in force; never a 0).
 //   Signed out 401, a tenant 403.
 //   A failed read → 500 { error: "internal" } (W1 safe error: the detail goes
 //   to the log and the admin-only event, never on the wire).
@@ -27,14 +28,14 @@ export async function GET() {
   const guard = await requireAdmin();
   if (!guard.ok) return guard.response;
   try {
-    const [counts, staleNumbers, retiringModel, configFallbacks30d, languageRowsDroppingDefault] = await Promise.all([
+    const [counts, staleNumbers, retiringModel, configFallbacks30d, languageRows] = await Promise.all([
       getVoiceCounts(),
       staleNumbersForAdmin(),
       countRetiringModelAccounts(),
       countConfigFallbacks(),
-      countLanguageRowsDroppingDefault(),
+      languageRowsDroppingDefault(),
     ]);
-    const body: VoiceCountsResponse = { ...counts, staleNumbers, retiringModel, configFallbacks30d, languageRowsDroppingDefault };
+    const body: VoiceCountsResponse = { ...counts, staleNumbers, retiringModel, configFallbacks30d, languageRows };
     return NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return safeErrorResponse({ code: "internal", route: "admin/voice-counts", error, userId: guard.admin.id });
