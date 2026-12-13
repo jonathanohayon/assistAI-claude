@@ -5,7 +5,9 @@
 //      mutant is RED);
 //   2. InfoTip open / close rules (pure): opens on focus AND click AND hover
 //      (never hover-only), a click pins, Escape / outside close; a hover-only
-//      mutant is RED;
+//      mutant is RED; hover-out closes unless focus holds it; Escape with two
+//      open notes moves focus only for the tip holding it (an unconditional-
+//      focus mutant is RED);
 //   3. InfoTip markup: a real <button type="button">, aria-expanded,
 //      aria-controls → the note's id, the note hidden while closed;
 //   4. the notes' text is BUILT from the contract facts: every fact shows,
@@ -50,6 +52,7 @@ import { TEST_OUTCOMES, testOutcomeId } from "../../components/vox/test-result";
 import { connectorNumbersOpen } from "../../lib/connectors/numbers-switch";
 import { INFO_TIP_GUTTER, placeInfoTip } from "../../components/vox/info-tip-place";
 import { INFO_TIP_CLOSED, infoTipNext, type InfoTipEvent, type InfoTipState } from "../../components/vox/info-tip-state";
+import { infoTipEscape, type InfoTipEscapeTarget } from "../../components/vox/info-tip-escape";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
 import { voxHref } from "../../components/vox/routes";
 import { ToastProvider } from "../../components/vox/Toast";
@@ -150,6 +153,83 @@ async function main() {
     assert.ok(!opensOnFocusAndClick(hoverOnly), "mutant: a hover-only tip fails the focus + click rule");
   }
   console.log("  ✓ open rules: hover + focus + click, click pins, Escape / outside close; hover-only mutant RED");
+
+  // ── 2b. Hover-out: leaving the « i » AND its note closes; focus holds it ──
+  // The note is inside the root (InfoTip.tsx: onPointerLeave on the root), so moving « i » → note fires
+  // no hover-out; crossing the gap fires one whose HOVER_OUT_MS timer the re-entry cancels (hover-in
+  // again). A FOCUS-opened note (keyboard user) never closes on hover-out.
+  {
+    const run = (events: InfoTipEvent[], next = infoTipNext) => events.reduce(next, INFO_TIP_CLOSED);
+    const focusHolds = (next: typeof infoTipNext) => run(["focus-in", "hover-in", "hover-out"], next).open && run(["focus-in", "hover-out"], next).open;
+    assert.ok(!run(["hover-in", "hover-out"]).open, "hover-opened: the pointer leaving the « i » and its note closes it");
+    assert.ok(run(["hover-in", "hover-in"]).open, "hover-opened: the pointer re-entering (gap → note) keeps it open");
+    assert.ok(focusHolds(infoTipNext), "focus-opened: the pointer leaving keeps it open");
+    assert.ok(!run(["focus-in", "hover-in", "hover-out", "focus-out"]).open, "focus-opened then hovered: focus leaving after the pointer left closes it");
+    // Presence: a hover-out that always closes is RED.
+    const hoverOutCloses: typeof infoTipNext = (s, e) => (e === "hover-out" ? { ...s, hovered: false, open: false } : infoTipNext(s, e));
+    assert.ok(!focusHolds(hoverOutCloses), "mutant: a hover-out that closes a focus-opened note fails");
+  }
+  console.log("  ✓ hover-out: leaving the « i » + note closes, re-entry keeps it, a focus-opened note stays open; always-close mutant RED");
+
+  // ── 2c. Escape with TWO open notes (one by hover, one by keyboard focus) ─
+  // Two tips over a fake focus: focus() moves the active element and sends focus-out / focus-in to
+  // the tips whose root it leaves / enters (the root's onBlur / onFocus), like the browser. Escape runs
+  // every OPEN tip's document keydown handler (both registration orders). Expected: both closed, focus
+  // on the focus-opened tip's « i », the hover-opened tip's focus() never called. Mutant: the pre-14/12
+  // handler (close, then focus() unconditionally) is RED in both orders.
+  {
+    type Tip = { name: string; state: InfoTipState; nodes: Set<object>; button: { focus(): void }; focusCalls: number };
+    type EscapeImpl = (t: InfoTipEscapeTarget, active: unknown) => void;
+    const world = (impl: EscapeImpl, order: ("hover" | "focus")[]) => {
+      let active: object | null = null;
+      const tips: Tip[] = [];
+      const focusTo = (el: object) => {
+        const prev = active;
+        if (prev === el) return;
+        active = el;
+        for (const t of tips) {
+          const was = !!prev && t.nodes.has(prev);
+          const is = t.nodes.has(el);
+          if (was && !is) t.state = infoTipNext(t.state, "focus-out");
+          if (!was && is) t.state = infoTipNext(t.state, "focus-in");
+        }
+      };
+      const mk = (name: string): Tip => {
+        const btn = { name: `${name}-i` };
+        const t: Tip = { name, state: INFO_TIP_CLOSED, nodes: new Set<object>([btn, { name: `${name}-link` }]), focusCalls: 0, button: { focus: () => (t.focusCalls++, focusTo(btn)) } };
+        Object.assign(t, { btnNode: btn });
+        tips.push(t);
+        return t;
+      };
+      const hover = mk("role");
+      const focus = mk("address");
+      hover.state = infoTipNext(hover.state, "hover-in");
+      focusTo((focus as unknown as { btnNode: object }).btnNode);
+      assert.ok(hover.state.open && focus.state.open, "setup: both notes open (one by hover, one by focus)");
+      // The keydown: the handlers of the tips open when it starts (each registered while open).
+      const byName = { hover, focus };
+      const open = order.map((k) => byName[k]).filter((t) => t.state.open);
+      for (const t of open) impl({ root: { contains: (n) => t.nodes.has(n as object) }, button: t.button, close: () => (t.state = infoTipNext(t.state, "escape")) }, active);
+      const focusBtn = (focus as unknown as { btnNode: object }).btnNode;
+      return { hoverOpen: hover.state.open, focusOpen: focus.state.open, focusBack: active === focusBtn, hoverFocusCalls: hover.focusCalls };
+    };
+    const good = (r: ReturnType<typeof world>) => !r.hoverOpen && !r.focusOpen && r.focusBack && r.hoverFocusCalls === 0;
+    const unconditional: EscapeImpl = (t) => {
+      t.close();
+      t.button?.focus();
+    };
+    for (const order of [["hover", "focus"], ["focus", "hover"]] as ("hover" | "focus")[][]) {
+      const r = world(infoTipEscape, order);
+      assert.ok(good(r), `Escape (${order.join(" → ")}): both closed, focus on the focused tip's « i », the hovered tip never focuses (${JSON.stringify(r)})`);
+      const m = world(unconditional, order);
+      assert.ok(!good(m), `mutant: the unconditional focus() is RED (${order.join(" → ")}: ${JSON.stringify(m)})`);
+    }
+    // The component runs this helper (and no other focus() call) in its Escape handler.
+    const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");
+    const onKey = src.slice(src.indexOf("const onKey"), src.indexOf("document.addEventListener(\"pointerdown\""));
+    assert.ok(onKey.includes("infoTipEscape(") && !onKey.includes(".focus("), "InfoTip's onKey calls infoTipEscape and no focus() of its own");
+  }
+  console.log("  ✓ Escape with a hover-open + a focus-open note: both close, focus stays on the focused « i », the hovered « i » never focuses; unconditional-focus mutant RED (both orders)");
 
   // ── 3. Markup ────────────────────────────────────────────────────────────
   {
