@@ -677,6 +677,48 @@ void runSuite(async () => {
     assert.ok(hoverOut.left && hoverOut.closed, `the pointer leaving the role « i » AND its note closes it within 200 ms + 2 frames (${JSON.stringify(hoverOut)})`);
     ok(`vox wizard 390: hover note: « i » → note keeps it open; leaving both closes it (${hoverOut.ms.toFixed(0)} ms after the leave)`);
 
+    // VP 14/12: NO hover-open when the page moves UNDER a resting pointer. The pointer rests 100 px above
+    // the role « i »; the page scrolls 100 px, so the « i » lands under the still pointer (the browser fires
+    // pointerenter with no move). Presence of the situation: that pointerenter is recorded and the « i » is
+    // under the pointer. Then a REAL 1-px move opens it.
+    {
+      const at = (await page.locator(ROLE).boundingBox())!;
+      const px = at.x + at.width / 2;
+      const py = at.y + at.height / 2 - 100;
+      await page.mouse.move(px, py, { steps: 2 });
+      await page.evaluate(() => {
+        const w = window as unknown as { __roleEnter: number };
+        w.__roleEnter = 0;
+        document.querySelector('[data-infotip-button="role"]')!.closest("[data-infotip]")!.addEventListener("pointerenter", () => w.__roleEnter++);
+        window.scrollBy(0, 100);
+      });
+      const rested = await page.evaluate(
+        async ({ x, y }) => {
+          const frame = () => new Promise((r) => requestAnimationFrame(r));
+          for (let i = 0; i < 3; i++) await frame();
+          await new Promise((r) => setTimeout(r, 300));
+          const b = document.querySelector('[data-infotip-button="role"]')!;
+          const under = document.elementFromPoint(x, y);
+          return {
+            enters: (window as unknown as { __roleEnter: number }).__roleEnter,
+            underPointer: !!under && !!b.closest("[data-infotip]")!.contains(under),
+            open: b.getAttribute("aria-expanded") === "true",
+          };
+        },
+        { x: px, y: py },
+      );
+      assert.ok(rested.underPointer, `the scroll put the role « i » under the resting pointer (${JSON.stringify(rested)})`);
+      assert.ok(rested.enters > 0, `presence: the browser fired pointerenter on the role « i » with no move (${JSON.stringify(rested)})`);
+      assert.ok(!rested.open, `the page moved under a resting pointer: the role note stays CLOSED (${JSON.stringify(rested)})`);
+      await page.mouse.move(px + 1, py, { steps: 1 });
+      assert.ok((await tipState(page, ROLE)).noteShown, "a real 1-px pointer move over the role « i » opens its note");
+      ok(`vox wizard 390: the page moving under a resting pointer opens nothing (pointerenter ×${rested.enters}, note closed); a real move opens it`);
+      // Leave the page as found: the pointer away, the scroll back (the next checks use the « i » positions read before).
+      await page.mouse.move(2, 2);
+      await page.evaluate(() => window.scrollBy(0, -100));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    }
+
     // A FOCUS-opened note does NOT close on hover-out (keyboard users): the address note, opened by
     // focus, hovered then left by the pointer, is still open 300 ms later.
     const addrBox = (await page.locator(BTN).boundingBox())!;

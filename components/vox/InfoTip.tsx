@@ -59,6 +59,8 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
   const note = useRef<HTMLDivElement>(null);
   // Hover-out waits a moment, so the pointer can cross the gap into the note.
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The pointer has MOVED inside the tip since it entered (hover opens only then). */
+  const hovering = useRef(false);
   const cancelLeave = () => {
     if (leave.current) clearTimeout(leave.current);
     leave.current = null;
@@ -136,13 +138,22 @@ export function InfoTip({ content, topic }: { content: InfoTipContent; topic: st
       className="vx-infotip"
       data-infotip={topic}
       data-open={s.open ? "true" : "false"}
+      // Hover opens on a REAL pointer MOVE inside the tip, never on an enter alone (VP 13/12): when the
+      // page moves under a resting pointer (a scroll, another note closing), the browser fires
+      // pointerenter with no move, and a note popping open then is unwanted.
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
+        cancelLeave();
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "mouse" || hovering.current) return;
+        hovering.current = true;
         cancelLeave();
         send("hover-in");
       }}
       onPointerLeave={(e) => {
         if (e.pointerType !== "mouse") return;
+        hovering.current = false;
         cancelLeave();
         leave.current = setTimeout(() => send("hover-out"), HOVER_OUT_MS);
       }}
