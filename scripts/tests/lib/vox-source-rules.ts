@@ -293,3 +293,44 @@ export function tokenBlock(css: string, sel: string): Record<string, string> {
   const body = src.slice(at + sel.length + 2, src.indexOf("}", at));
   return Object.fromEntries([...body.matchAll(/(--vx-[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 }
+
+// ── Direction C (VP decision 13/12, Jonathan chose direction C) ──────────────
+// Every border-radius and box-shadow of the vox CSS goes through the :root
+// scales: a radius is ONE var(--vx-radius-<step>); a shadow is `none`, or
+// layers that are each a var(--vx-shadow-*), a ring / halo prefix completed
+// by a colour token (`var(--vx-ring-mark) var(--vx-accent)`), or the focus
+// ring (`0 0 0 var(--vx-focus-w) var(--vx-focus-ring|outline)`). No literal.
+export const RADIUS_STEPS = ["field", "row", "card", "media", "pill", "dot"] as const;
+const RADIUS_OK = new RegExp(`^var\\(--vx-radius-(?:${RADIUS_STEPS.join("|")})\\)$`);
+const SHADOW_LAYER_OK = [
+  /^none$/,
+  /^var\(--vx-shadow-[a-z0-9-]+\)$/,
+  /^var\(--vx-(?:ring|halo)-[a-z0-9-]+\) var\(--vx-[a-z0-9-]+\)$/,
+  /^0 0 0 var\(--vx-focus-w\) var\(--vx-focus-(?:ring|outline)\)$/,
+];
+
+/** border-radius / box-shadow declarations (outside the token blocks) that bypass the scales. */
+export function shapeOffenders(css: string): string[] {
+  const out: string[] = [];
+  for (const m of outsideTokenBlocks(css).matchAll(/(?:^|[;{\s])(border(?:-[a-z-]+)?-radius|box-shadow)\s*:\s*([^;{}]+)(?=;|})/g)) {
+    const [prop, raw] = [m[1], m[2].trim().replace(/\s+/g, " ")];
+    if (prop === "box-shadow") {
+      if (!raw.split(/\s*,\s*/).every((layer) => SHADOW_LAYER_OK.some((re) => re.test(layer)))) out.push(`${prop}: ${raw}`);
+    } else if (!RADIUS_OK.test(raw)) {
+      out.push(`${prop}: ${raw}`);
+    }
+  }
+  return out;
+}
+
+/** vx: Tailwind utilities or inline styles that set a radius or a shadow in vox TSX (static ones like rounded-full included). */
+export function shapeUtilityOffenders(files: readonly { file: string; src: string }[]): string[] {
+  const out: string[] = [];
+  for (const { file, src } of files) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const code = stripComments(src);
+    for (const m of code.matchAll(/\bvx:(?:[a-z0-9-]+:)*(?:rounded|shadow|inset-shadow|ring|drop-shadow)(?:-[^\s"'`]*)?(?=[\s"'`]|$)/g)) out.push(`${file}: ${m[0]}`);
+    for (const m of code.matchAll(/\b(?:borderRadius|boxShadow|border[A-Z][a-zA-Z]*Radius)\s*:/g)) out.push(`${file}: ${m[0]}`);
+  }
+  return out;
+}
