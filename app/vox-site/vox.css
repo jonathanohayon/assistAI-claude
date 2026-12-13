@@ -2359,7 +2359,7 @@
   .vx-infotip__close {
     display: none;
   }
-  @media (pointer: coarse), (max-width: 39.999rem) {
+  @media (pointer: coarse), (width < 40rem) {
     .vx-infotip__close {
       position: sticky;
       inset-block-start: 0;

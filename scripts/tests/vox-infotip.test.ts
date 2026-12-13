@@ -174,8 +174,8 @@ async function main() {
     assert.match(html, /class="vx-infotip__note" hidden=""[^>]*><button type="button" class="vx-infotip__close" data-infotip-close="address">Fermer<\/button>/, "the note's first child is a real « Fermer » button");
     assert.ok(block(".vx-infotip__note").includes("overflow-y: auto"), "the note scrolls inside (max-height from the placement)");
     assert.match(tipCss, /\.vx-infotip__close \{\s*display: none;\s*\}/, "the close button is display: none by default (fine pointer, wide)");
-    const touch = tipCss.slice(tipCss.indexOf("@media (pointer: coarse), (max-width: 39.999rem)"));
-    assert.ok(touch.startsWith("@media (pointer: coarse), (max-width: 39.999rem)"), "touch widths: a coarse pointer OR narrower than 640 px");
+    const touch = tipCss.slice(tipCss.indexOf("@media (pointer: coarse), (width < 40rem)"));
+    assert.ok(touch.startsWith("@media (pointer: coarse), (width < 40rem)"), "touch widths: a coarse pointer OR narrower than 640 px");
     const closeTouch = touch.slice(0, touch.indexOf("}"));
     for (const d of ["display: inline-flex", "min-width: var(--vx-hit)", "min-height: var(--vx-hit)", "float: inline-end"]) assert.ok(closeTouch.includes(d), `touch close button: ${d}`);
     assert.match(css, /--vx-hit: 44px;/, "the hit token is 44 px");
