@@ -57,6 +57,19 @@ import { SITE_HEADER } from "../../lib/site-from-headers";
 import { copyFigureOffenders } from "./lib/vox-source-rules";
 import { setRequestHeaders } from "./lib/site-render-harness";
 
+/**
+ * Does copy text TYPE a contract fact (instead of reading it from the facts)? A whole token, not a
+ * substring. The response field's name is also an English word ("answer within…", "it answers"),
+ * so for it only the FIELD form counts: quoted, in code, or `answer:`.
+ */
+function typesFact(v: string, fact: string): boolean {
+  const e = fact.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return fact === voxHelpFacts.responseField
+    ? new RegExp(`["'\`]${e}["'\`]|<c>${e}</c>|\\b${e}\\s*:`).test(v)
+    : new RegExp(`(?<![A-Za-z0-9_-])${e}(?![A-Za-z0-9_-])`).test(v);
+}
+
+
 const ROOT = path.resolve(__dirname, "..", "..");
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
@@ -180,11 +193,17 @@ async function main() {
       assert.ok(!tips.address.lines.includes(line), `${l}: sample-agent line off by default`);
       assert.ok(voxAgentTips(l, { sampleAgent: true }).address.lines.includes(line), `${l}: sample-agent line on with the flag`);
       // The copy types no fact: no figure, no header, no field, no method, no port.
+      // Mutant: the field typed as a field in a note is still caught (the English-word exemption is narrow).
+      {
+        const e = voxHelpFacts.responseField;
+        for (const bad of [`returns {"${e}": "…"}`, `the <c>${e}</c> field`, `${e}: "text"`]) assert.ok(typesFact(bad, e), `mutant caught: ${bad}`);
+        assert.ok(!typesFact("your agent answers right away", e) && typesFact("port 443 only", "443"), "the plain verb passes; a typed port is caught");
+      }
       const copy = flatValues(VOX_MESSAGES[l].Vox.agentTips);
       assert.deepEqual(copyFigureOffenders(l, copy), [], `${l}: no figure in the notes' copy`);
       for (const v of copy) {
         for (const fact of [voxHelpFacts.header, voxHelpFacts.responseField, REQUEST_METHOD, voxHelpFacts.exampleUrl, ...agentTipFacts.ports.map(String)]) {
-          assert.ok(!v.includes(fact), `${l}: the copy types "${fact}": ${v}`);
+          assert.ok(!typesFact(v, fact), `${l}: the copy types "${fact}": ${v}`);
         }
       }
     }
@@ -329,6 +348,11 @@ async function main() {
       for (const v of [ports, formatSeconds(l, voxHelpFacts.voiceBudgetMs), formatSeconds(l, voxHelpFacts.leadBudgetMs), voxHelpFacts.okStatus, voxHelpFacts.responseField, SAMPLE_SECRET_ENV]) {
         assert.ok(off.includes(esc(v)), `${l}: the fact ${v} shows`);
       }
+      // The sample server's comment, word for word (VP's V10 fact-check; it moved here with the servers).
+      const voice = formatSeconds(l, voxHelpFacts.voiceBudgetMs);
+      const lead = formatSeconds(l, voxHelpFacts.leadBudgetMs);
+      const comment = l === "fr" ? `en moins de ${voice} (${lead} si Tamara mène)` : `in under ${voice} (${lead} when Tamara leads)`;
+      assert.ok(off.includes(esc(comment)), `${l}: the sample server's comment « ${comment} » on /aide/demarrer`);
       const mutated = { ...voxHelpFacts, ports: [9443], voiceBudgetMs: 3300, leadBudgetMs: 4200, responseField: "mock_field", okStatus: "2yy" };
       const changed = render({ numbersOpen: false, sampleAgent: false, facts: mutated });
       for (const v of ["9443", formatSeconds(l, 3300), formatSeconds(l, 4200), "mock_field", "2yy"]) {
@@ -337,7 +361,7 @@ async function main() {
       // The copy types no fact.
       for (const v of flatValues(G)) {
         for (const fact of [voxHelpFacts.responseField, SAMPLE_SECRET_ENV, voxHelpFacts.okStatus, ...voxHelpFacts.ports.map(String)]) {
-          assert.ok(!v.includes(fact), `${l}: the start copy types "${fact}": ${v}`);
+          assert.ok(!typesFact(v, fact), `${l}: the start copy types "${fact}": ${v}`);
         }
       }
       assert.deepEqual(copyFigureOffenders(l, flatValues(G)), [], `${l}: numbers in words`);

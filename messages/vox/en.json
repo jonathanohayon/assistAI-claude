@@ -1399,7 +1399,7 @@
       "address": {
         "body": "Your HTTPS endpoint: for each question, Tamara sends it a signed {method}; your agent answers {shape}.",
         "ports": "Allowed ports: {ports}.",
-        "time": "Response time: {voice} when Tamara lends her voice, {lead} when she leads.",
+        "time": "Response time: {voice} when Tamara lends her voice, {lead} when she leads the conversation.",
         "sampleAgent": "the sample agent doesn't verify the signature; yours must",
         "start": "Get started in five minutes",
         "contract": "Full contract"

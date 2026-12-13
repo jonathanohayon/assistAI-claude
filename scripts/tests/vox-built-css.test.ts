@@ -21,7 +21,7 @@ import path from "node:path";
 import { ENGINE_CSS_TOKENS, MOTION_TOKENS, parseMs, pulseShare, readMotionTokens, wavePitch } from "../../components/vox/motion/plan";
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const DURATION_KEYS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type"] as const;
+const DURATION_KEYS = ["reveal", "stagger", "draw", "step", "rest", "sweep", "turn", "bar", "type", "pop"] as const;
 const KNOWN_MOTION = new Set<string>(Object.values(MOTION_TOKENS));
 
 /** Every `--vx-*: value` declaration in a stylesheet (minified or not), all values per name. */
@@ -86,7 +86,7 @@ function loudSkip(why: string): never {
 // ── 1. Mutation proofs (always run, build or not) ───────────────────────────
 const SHIPPED_LIKE =
   ":root{--vx-on-signal:#0c0f5c;--vx-border-hair-w:1px;--vx-bar-w:3px;--vx-motion-reveal:.56s;--vx-motion-stagger:90ms;--vx-motion-draw:.7s;--vx-motion-step:.9s;" +
-  "--vx-motion-rest:1.4s;--vx-motion-sweep:3.2s;--vx-motion-turn:2.6s;--vx-motion-bar:.52s;--vx-motion-type:70ms;--vx-motion-ease:cubic-bezier(.2,0,0,1);" +
+  "--vx-motion-rest:1.4s;--vx-motion-sweep:3.2s;--vx-motion-turn:2.6s;--vx-motion-bar:.52s;--vx-motion-type:70ms;--vx-motion-pop:.16s;--vx-motion-ease:cubic-bezier(.2,0,0,1);" +
   "--vx-motion-ease-in-out:cubic-bezier(.5,0,.2,1);--vx-motion-rise:.5em;--vx-pulse-w:40%}:root:dir(rtl){--vx-origin-start:right}";
 assert.deepEqual(builtCssOffenders(SHIPPED_LIKE), [], "a minified sheet like the shipped one parses");
 assert.deepEqual(cssTokens(SHIPPED_LIKE).get("--vx-motion-ease"), ["cubic-bezier(.2,0,0,1)"], "values with parentheses are whole");

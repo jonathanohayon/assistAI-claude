@@ -208,7 +208,9 @@ export function HelpContent({
 
           {/* § 3 the response */}
           <Section id="response" n={n("response")} title={t("help.toc.response")}>
-            <p className={P}>{t.rich("help.response.body", { c: code, field: facts.responseField, ok })}</p>
+            <p className={P} data-fact="response-body">
+              {t.rich("help.response.body", { c: code, field: facts.responseField, ok })}
+            </p>
             <p className={P}>{t("help.response.size", { kb })}</p>
             <p className={P} data-fact="legacy-field">
               {t.rich("help.response.legacy", { c: code, legacy: facts.legacyResponseField, field: facts.responseField })}

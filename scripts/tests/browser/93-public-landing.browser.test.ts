@@ -48,6 +48,10 @@
 //     the wizard is writable under prod's switches (CONNECTORS_WRITE=on +
 //     CLIENT_AGENT=all, scripts/lib/prod-switches.mjs); an app started without
 //     them fails (f) with a sentence.
+//     LIMIT: vox server actions run with mirrorProdPortlessOrigin (helpers.ts:
+//     the Origin's port dropped, like prod's port-less origin), so this suite does
+//     NOT prove the action-origin check; (f)'s negative case proves it is still
+//     alive (a FOREIGN Origin on the same action → 500).
 // Captures (only with --captures): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
 // note open.
@@ -527,8 +531,23 @@ void runSuite(async () => {
   // ── (f) The vox wizard's « i » notes + « Documentation » ────────────────
   {
     const { context, page } = await newSession("fr", 390);
+    // The real sign-in request (a server action), kept to replay it with a FOREIGN Origin below.
+    let action: { url: string; headers: Record<string, string>; body: string } | null = null;
+    page.on("request", (r) => {
+      if (!action && r.method() === "POST" && new URL(r.url()).pathname === "/fr/connexion" && r.headers()["next-action"]) action = { url: r.url(), headers: r.headers(), body: r.postData() ?? "" };
+    });
     await signInVox(page, "fr", ACCOUNTS.vox[0], VOX);
     await networkQuiet(page, "vox « Mes agents » after the sign-in", 500, 20_000);
+    // NEGATIVE CASE (VP 13/12): the action-origin check is still ALIVE under the harness. The same
+    // action, replayed straight to the server (not through the page, so mirrorProdPortlessOrigin
+    // never touches it) with a FOREIGN Origin, is refused (500 « Invalid Server Actions request »).
+    {
+      const a = action as { url: string; headers: Record<string, string>; body: string } | null;
+      assert.ok(a, "the vox sign-in sent a server action (Next-Action header) to replay");
+      const res = await context.request.post(a.url, { headers: { ...a.headers, origin: "http://foreign.example" }, data: a.body, maxRedirects: 0, failOnStatusCode: false });
+      assert.equal(res.status(), 500, `a FOREIGN Origin on the vox sign-in action must be refused (500), got ${res.status()}`);
+      ok("negative: the vox sign-in action with a FOREIGN Origin is refused (500): the action-origin check is alive");
+    }
     const docs = page.locator("a[data-docs]");
     assert.equal(await docs.count(), 1, `vox account nav: one « Documentation » link (at ${page.url()})`);
     assert.equal(await docs.getAttribute("href"), "/fr/aide", "« Documentation » → /fr/aide");
@@ -627,7 +646,7 @@ void runSuite(async () => {
           await captureForReview(page, `vp${w}-${l}-vox-editor`);
         } else ok(`captures ${l} ${w}: the vox account has no agent, so no editor capture`);
         await load(page, `${VOX}/${l}/aide/demarrer`, `vox /aide/demarrer ${l} ${w}`);
-        await captureForReview(page, `vp${w}-${l}-vox-demarrer`);
+        await captureForReview(page, `vp${w}-${l}-vox-demarrer`, { fullPage: true }); // the whole page: both paths + « Le test échoue ? »
         await context.close();
       }
     ok("captures: task A's review set (wizard note open, editor, /aide/demarrer) × fr + en × 390 + 1280");
