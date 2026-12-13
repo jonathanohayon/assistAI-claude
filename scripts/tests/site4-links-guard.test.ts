@@ -19,6 +19,7 @@ const DOMAIN_ALLOWED: Record<string, string> = {
   "lib/site-url.ts": "the helper itself: reception's public origin with SITE_HOSTS unset",
   "lib/website-scan/crawl.ts": "the crawler's User-Agent contact URL, sent to third-party sites, not a customer link",
   "lib/payment-base.ts": "an example value in the admin alert's text (\"Set APP_URL (e.g. https://aitamara.com)\"), not a link",
+  "lib/sample-agent.ts": "the vox sample agent's fixed address (a client-safe constant the wizard fills in; lib/site-url.ts reaches node:crypto); scripts/tests/sample-agent.test.ts pins it to RECEPTION_PUBLIC_ORIGIN",
 };
 
 const APP_URL_ALLOWED: Record<string, string> = {
