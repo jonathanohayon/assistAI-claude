@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/api/auth-guards";
 import { safeErrorResponse } from "@/lib/api/safe-error";
-import { countRetiringModelAccounts, getVoiceCounts } from "@/lib/admin/voice-counts";
+import { countConfigFallbacks, countRetiringModelAccounts, getVoiceCounts } from "@/lib/admin/voice-counts";
 import type { VoiceCountsResponse } from "@/lib/admin/voice-counts-policy";
 import { staleNumbersForAdmin } from "@/lib/connectors/stale-numbers";
 
@@ -15,7 +15,9 @@ import { staleNumbersForAdmin } from "@/lib/connectors/stale-numbers";
 //   when that run skipped the check (lib/connectors/stale-numbers.ts; a count,
 //   never a number nor an account) + retiringModel: the accounts whose stored
 //   model is literally an id OpenAI is retiring, the default marker excluded
-//   (lib/admin/voice-counts.ts countRetiringModelAccounts; a count only).
+//   (lib/admin/voice-counts.ts countRetiringModelAccounts; a count only) +
+//   configFallbacks30d: the worker's config_fallback_used events in the last
+//   30 days (countConfigFallbacks; a count only).
 //   Signed out 401, a tenant 403.
 //   A failed read → 500 { error: "internal" } (W1 safe error: the detail goes
 //   to the log and the admin-only event, never on the wire).
@@ -23,12 +25,13 @@ export async function GET() {
   const guard = await requireAdmin();
   if (!guard.ok) return guard.response;
   try {
-    const [counts, staleNumbers, retiringModel] = await Promise.all([
+    const [counts, staleNumbers, retiringModel, configFallbacks30d] = await Promise.all([
       getVoiceCounts(),
       staleNumbersForAdmin(),
       countRetiringModelAccounts(),
+      countConfigFallbacks(),
     ]);
-    const body: VoiceCountsResponse = { ...counts, staleNumbers, retiringModel };
+    const body: VoiceCountsResponse = { ...counts, staleNumbers, retiringModel, configFallbacks30d };
     return NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return safeErrorResponse({ code: "internal", route: "admin/voice-counts", error, userId: guard.admin.id });

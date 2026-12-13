@@ -13,3 +13,13 @@ export function formatRetiringModelLine(template: string, n: number, locale: str
   });
   return t("retiringModel", { n });
 }
+
+/** The SEVENTH segment: « fallback config: n uses in the last 30 days » (AdminVoiceCounts.configFallbacks), same ICU path. */
+export function formatConfigFallbacksLine(template: string, n: number, locale: string = "fr"): string {
+  const t = createTranslator({
+    locale,
+    messages: { AdminVoiceCounts: { configFallbacks: template } },
+    namespace: "AdminVoiceCounts",
+  });
+  return t("configFallbacks", { n });
+}

@@ -43,6 +43,7 @@ import { columnVoiceId, countVoices, personaDiffers, type VoiceCountRow } from "
 import { personaFromInbound, type InboundPersonaColumns } from "../../lib/persona/adapters";
 import type { Persona } from "../../lib/persona/contract";
 import {
+  CONFIG_FALLBACKS_WINDOW_DAYS,
   formatStaleNumbersLine,
   formatVoiceCountsLine,
   isVoiceCounts,
@@ -50,7 +51,7 @@ import {
   VOICE_COUNT_KEYS,
   VOICE_COUNTS_RESPONSE_KEYS,
 } from "../../lib/admin/voice-counts-policy";
-import { formatRetiringModelLine } from "../../lib/admin/retiring-model-line";
+import { formatConfigFallbacksLine, formatRetiringModelLine } from "../../lib/admin/retiring-model-line";
 import { ADMIN_ONLY_NAMESPACES } from "../../i18n/public-namespaces";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -212,7 +213,7 @@ const msgs = Object.fromEntries(
 assert.equal(msgs.fr!.AdminVoiceCounts!.line, FR_LINE, "FR copy verbatim");
 for (const l of ["fr", "en", "he"]) {
   const ns = msgs[l]!.AdminVoiceCounts!;
-  assert.deepEqual(Object.keys(ns).sort(), ["error", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
+  assert.deepEqual(Object.keys(ns).sort(), ["configFallbacks", "error", "line", "loading", "numbers", "numbersNotChecked", "retiringModel"], `${l} keys`);
   assert.deepEqual(ns.numbers!.match(/\{[a-z]+\}/g), ["{n}"], `${l} numbers placeholder`);
   assert.equal(ns.numbersNotChecked!.match(/\{/g), null, `${l}: the not-checked sentence carries no number`);
   assert.ok(!/COPY PENDING/i.test(JSON.stringify(ns)), `${l}: no pending copy`);
@@ -278,24 +279,54 @@ assert.equal(
   "Modèles : 2 comptes avec un modèle enregistré qu’OpenAI va retirer",
   "the admin console's default locale is fr",
 );
-// The body: 4 voice counts + the fifth + the sixth, exactly six keys.
-assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel"]);
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0 }));
-assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3 }));
+// The SEVENTH value: the fallback-config uses in the last 30 days, an ICU plural.
+const FALLBACKS = {
+  fr: [
+    [0, "Configuration de secours : 0 utilisation sur les 30 derniers jours"],
+    [1, "Configuration de secours : 1 utilisation sur les 30 derniers jours"],
+    [4, "Configuration de secours : 4 utilisations sur les 30 derniers jours"],
+  ],
+  en: [
+    [0, "Fallback config: 0 uses in the last 30 days"],
+    [1, "Fallback config: 1 use in the last 30 days"],
+    [4, "Fallback config: 4 uses in the last 30 days"],
+  ],
+  he: [
+    [1, "תצורת גיבוי: שימוש אחד ב-30 הימים האחרונים"],
+    [2, "תצורת גיבוי: שני שימושים ב-30 הימים האחרונים"],
+    [4, "תצורת גיבוי: 4 שימושים ב-30 הימים האחרונים"],
+  ],
+} as const;
+for (const [l, rows] of Object.entries(FALLBACKS)) {
+  const template = msgs[l]!.AdminVoiceCounts!.configFallbacks!;
+  assert.match(template, /\{n, plural,/, `${l}: an ICU plural on {n}`);
+  for (const [n, want] of rows) assert.equal(formatConfigFallbacksLine(template, n, l), want, `${l} n=${n}`);
+}
+assert.equal(CONFIG_FALLBACKS_WINDOW_DAYS, 30, "the window the copy names");
+// The body: 4 voice counts + the fifth + the sixth + the seventh, exactly seven keys.
+assert.deepEqual([...VOICE_COUNTS_RESPONSE_KEYS], [...VOICE_COUNT_KEYS, "staleNumbers", "retiringModel", "configFallbacks30d"]);
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0 }));
+assert.ok(isVoiceCountsResponse({ ...counts, staleNumbers: null, retiringModel: 3, configFallbacks30d: 5 }));
+const full = { staleNumbers: 2, retiringModel: 0, configFallbacks30d: 0 };
 for (const bad of [
   counts, // the 4-key body alone
   { ...counts, staleNumbers: 2 }, // the five-key body (no sixth value)
-  { ...counts, staleNumbers: -1, retiringModel: 0 },
-  { ...counts, staleNumbers: 1.5, retiringModel: 0 },
-  { ...counts, staleNumbers: "2", retiringModel: 0 },
-  { ...counts, staleNumbers: [], retiringModel: 0 },
-  { ...counts, staleNumbers: 2, retiringModel: 0, numbers: ["+15550000001"] },
-  { ...counts, staleNumbers: 2, retiringModel: -1 },
-  { ...counts, staleNumbers: 2, retiringModel: 1.5 },
-  { ...counts, staleNumbers: 2, retiringModel: null },
-  { ...counts, staleNumbers: 2, retiringModel: "1" },
-  { ...counts, staleNumbers: 2, retiringModel: 1, models: ["mock-model"] },
-  { nonWarmStyle: 1, noStoredVoice: 2, voiceIdDrift: 3, staleNumbers: 0, retiringModel: 0 },
+  { ...counts, staleNumbers: 2, retiringModel: 0 }, // the six-key body (no seventh value)
+  { ...counts, ...full, staleNumbers: -1 },
+  { ...counts, ...full, staleNumbers: 1.5 },
+  { ...counts, ...full, staleNumbers: "2" },
+  { ...counts, ...full, staleNumbers: [] },
+  { ...counts, ...full, numbers: ["+15550000001"] },
+  { ...counts, ...full, retiringModel: -1 },
+  { ...counts, ...full, retiringModel: 1.5 },
+  { ...counts, ...full, retiringModel: null },
+  { ...counts, ...full, retiringModel: "1" },
+  { ...counts, ...full, models: ["mock-model"] },
+  { ...counts, ...full, configFallbacks30d: -1 },
+  { ...counts, ...full, configFallbacks30d: 0.5 },
+  { ...counts, ...full, configFallbacks30d: null },
+  { ...counts, ...full, configFallbacks30d: "3" },
+  { nonWarmStyle: 1, noStoredVoice: 2, voiceIdDrift: 3, ...full },
 ]) assert.equal(isVoiceCountsResponse(bad), false, JSON.stringify(bad));
 console.log("ok: FR line verbatim, EN/HE same placeholders, formatter, response shape (4 counts + the fifth: a count or « not checked »)");
 

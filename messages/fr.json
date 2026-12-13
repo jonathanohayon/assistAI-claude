@@ -2247,7 +2247,8 @@
     "error": "Voix : comptes indisponibles",
     "numbers": "Numéros : {n} enregistrés chez nous que l'opérateur ne liste plus",
     "numbersNotChecked": "Numéros : vérification non faite au dernier passage",
-    "retiringModel": "Modèles : {n, plural, one {# compte} other {# comptes}} avec un modèle enregistré qu’OpenAI va retirer"
+    "retiringModel": "Modèles : {n, plural, one {# compte} other {# comptes}} avec un modèle enregistré qu’OpenAI va retirer",
+    "configFallbacks": "Configuration de secours : {n, plural, one {# utilisation} other {# utilisations}} sur les 30 derniers jours"
   },
   "AdminVoiceProfile": {
     "title": "Profil vocal",

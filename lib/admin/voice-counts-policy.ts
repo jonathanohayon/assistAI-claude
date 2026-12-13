@@ -42,10 +42,19 @@ export const STALE_NUMBERS_KEY = "staleNumbers";
  */
 export const RETIRING_MODEL_KEY = "retiringModel";
 
-/** The ONLY keys the response body carries: the four voice counts + the fifth + the sixth. */
-export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY, RETIRING_MODEL_KEY] as const;
+/**
+ * The SEVENTH value: how many times the worker fell back to its neutral config
+ * (event `config_fallback_used`, inbound and outbound) in the last
+ * CONFIG_FALLBACKS_WINDOW_DAYS days (lib/admin/voice-counts.ts
+ * countConfigFallbacks). On that path the worker serves its OWN default model.
+ */
+export const CONFIG_FALLBACKS_KEY = "configFallbacks30d";
+export const CONFIG_FALLBACKS_WINDOW_DAYS = 30;
 
-export type VoiceCountsResponse = VoiceCounts & { staleNumbers: number | null; retiringModel: number };
+/** The ONLY keys the response body carries: the four voice counts + the fifth, sixth and seventh. */
+export const VOICE_COUNTS_RESPONSE_KEYS = [...VOICE_COUNT_KEYS, STALE_NUMBERS_KEY, RETIRING_MODEL_KEY, CONFIG_FALLBACKS_KEY] as const;
+
+export type VoiceCountsResponse = VoiceCounts & { staleNumbers: number | null; retiringModel: number; configFallbacks30d: number };
 
 export type StaleNumbersCopy = { numbers: string; numbersNotChecked: string };
 
@@ -55,16 +64,18 @@ export function formatStaleNumbersLine(copy: StaleNumbersCopy, n: number | null)
 }
 
 /**
- * A response body is exactly the six keys: four non-negative integers +
- * staleNumbers (an integer or null) + retiringModel (a non-negative integer).
+ * A response body is exactly the seven keys: four non-negative integers +
+ * staleNumbers (an integer or null) + retiringModel and configFallbacks30d
+ * (non-negative integers).
  */
 export function isVoiceCountsResponse(v: unknown): v is VoiceCountsResponse {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const keys = Object.keys(v).sort();
   if (keys.join() !== [...VOICE_COUNTS_RESPONSE_KEYS].sort().join()) return false;
-  const { staleNumbers, retiringModel, ...four } = v as Record<string, unknown>;
+  const { staleNumbers, retiringModel, configFallbacks30d, ...four } = v as Record<string, unknown>;
   if (!(staleNumbers === null || (typeof staleNumbers === "number" && Number.isInteger(staleNumbers) && staleNumbers >= 0))) return false;
   if (!(typeof retiringModel === "number" && Number.isInteger(retiringModel) && retiringModel >= 0)) return false;
+  if (!(typeof configFallbacks30d === "number" && Number.isInteger(configFallbacks30d) && configFallbacks30d >= 0)) return false;
   return isVoiceCounts(four);
 }
 

@@ -35,7 +35,7 @@ import { personaToInboundColumns } from "@/lib/persona/columns";
 import { parsePersona } from "@/lib/persona/contract";
 import { DEFAULT_VOICE_ID, DEFAULT_VOICE_STYLE } from "@/lib/voice/public";
 import { readStoredVoiceCore } from "@/lib/voice/read";
-import type { VoiceCounts } from "@/lib/admin/voice-counts-policy";
+import { CONFIG_FALLBACKS_WINDOW_DAYS, type VoiceCounts } from "@/lib/admin/voice-counts-policy";
 
 /** The voice id the call uses from the column ('' / NULL → the default). */
 export function columnVoiceId(voice: string | null): string {
@@ -114,6 +114,22 @@ export async function countRetiringModelAccounts(): Promise<number> {
   const rows = (await db.execute(
     sql`SELECT count(DISTINCT user_id)::int AS n FROM agent_configs
         WHERE model IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`,
+  )) as unknown as Array<{ n: number }>;
+  return Number(Array.from(rows)[0]?.n ?? 0);
+}
+
+/**
+ * The `config_fallback_used` events (the worker could not use the web config:
+ * inbound calls ran on the neutral fallback, outbound calls were dropped) in
+ * the CONFIG_FALLBACKS_WINDOW_DAYS days up to `now`. One SELECT, read-only, a
+ * count only. `now` is a parameter so tests pin the instant.
+ */
+export async function countConfigFallbacks(now: Date = new Date()): Promise<number> {
+  const since = new Date(now.getTime() - CONFIG_FALLBACKS_WINDOW_DAYS * 24 * 3600_000);
+  const rows = (await db.execute(
+    sql`SELECT count(*)::int AS n FROM events
+        WHERE event = 'config_fallback_used'
+          AND created_at >= ${since.toISOString()} AND created_at <= ${now.toISOString()}`,
   )) as unknown as Array<{ n: number }>;
   return Number(Array.from(rows)[0]?.n ?? 0);
 }
