@@ -557,7 +557,7 @@ void runSuite(async () => {
     {
       const a = action as { url: string; headers: Record<string, string>; body: string } | null;
       assert.ok(a, "the vox sign-in sent a server action (Next-Action header) to replay");
-      const res = await context.request.post(a.url, { headers: { ...a.headers, origin: "http://foreign.example" }, data: a.body, maxRedirects: 0, failOnStatusCode: false });
+      const res = await context.request.post(a.url, { headers: { ...a.headers, origin: "http://foreign.example.com" }, data: a.body, maxRedirects: 0, failOnStatusCode: false });
       assert.equal(res.status(), 500, `a FOREIGN Origin on the vox sign-in action must be refused (500), got ${res.status()}`);
       ok("negative: the vox sign-in action with a FOREIGN Origin is refused (500): the action-origin check is alive");
     }

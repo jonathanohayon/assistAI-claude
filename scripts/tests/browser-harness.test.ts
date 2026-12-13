@@ -201,7 +201,7 @@ async function main() {
 {
   const url = "http://vox.localhost:3973/fr/connexion";
   assert.equal(portlessSiteOrigin("http://vox.localhost:3973", "POST", url), "http://vox.localhost", "same local site host: the port goes");
-  assert.equal(portlessSiteOrigin("http://foreign.example", "POST", url), null, "a foreign Origin is left untouched (the check must still refuse it)");
+  assert.equal(portlessSiteOrigin("http://foreign.example.com", "POST", url), null, "a foreign Origin is left untouched (the check must still refuse it)");
   assert.equal(portlessSiteOrigin("http://localhost:3973", "POST", url), null, "another local host is left untouched");
   assert.equal(portlessSiteOrigin("http://vox.localhost:3973", "GET", url), null, "not a POST: untouched");
   assert.equal(portlessSiteOrigin(undefined, "POST", url), null, "no Origin: untouched");

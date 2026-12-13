@@ -148,7 +148,7 @@ export async function installRequestBlock(context: BrowserContext): Promise<void
  * MIRROR PROD'S PORT-LESS ORIGIN on server-action POSTs to the local SITE hosts (vox.localhost).
  * Why (VP 13/12, option B, harness only): proxy.ts sets X-Forwarded-Host to the SITE_HOSTS host,
  * port stripped (lib/sites.ts normalizeHost), and Next compares it with the request's Origin. In
- * prod the Origin has no port (https://vox.aitamara.com) so they match; here it is
+ * prod the Origin has no port (the public https site host) so they match; here it is
  * http://vox.localhost:<port>, so every vox server action would 500. This drops ONLY the port, and
  * ONLY when the Origin is that same local site host; any other Origin passes untouched.
  * LIMIT: with this, the suites do NOT prove the action-origin check; 93 (f) proves it is still
