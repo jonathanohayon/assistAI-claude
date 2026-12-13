@@ -580,6 +580,24 @@ void runSuite(async () => {
     ok("vox wizard 390: « Besoin d'aide pour créer l'adresse ? » → /fr/aide/demarrer");
 
     // Focus by real Tab presses opens it; Escape closes it and focus is back on the « i ».
+    // A log of what happens around the open and the Escape (focus moves, aria-expanded flips, the Escape
+    // keydown), printed if the Escape check fails: where focus went and when (13/12: a 1-in-4 red).
+    await page.evaluate((sel) => {
+      const w = window as unknown as { __tipLog: string[]; __openAt: number | null };
+      w.__tipLog = [];
+      w.__openAt = null;
+      const at = () => performance.now().toFixed(1);
+      const desc = (e: EventTarget | null) => (e instanceof Element ? `${e.tagName.toLowerCase()}${e.id ? "#" + e.id : ""}${e.getAttribute("data-infotip-button") ? "[i:" + e.getAttribute("data-infotip-button") + "]" : ""}${e.className && typeof e.className === "string" ? "." + e.className.split(" ").slice(0, 2).join(".") : ""}` : String(e));
+      document.addEventListener("focusin", (e) => w.__tipLog.push(`${at()} focusin ${desc(e.target)}`), true);
+      document.addEventListener("focusout", (e) => w.__tipLog.push(`${at()} focusout ${desc(e.target)} → ${desc((e as FocusEvent).relatedTarget)}`), true);
+      document.addEventListener("keydown", (e) => w.__tipLog.push(`${at()} keydown ${e.key} on ${desc(e.target)}`), true);
+      const b = document.querySelector(sel)!;
+      new MutationObserver(() => {
+        const v = b.getAttribute("aria-expanded");
+        if (v === "true" && w.__openAt === null) w.__openAt = performance.now();
+        w.__tipLog.push(`${at()} aria-expanded=${v}`);
+      }).observe(b, { attributes: true, attributeFilter: ["aria-expanded"] });
+    }, BTN);
     assert.ok(await tabTo(page, BTN), "the address « i » is reached by Tab");
     const focused = await tipState(page, BTN);
     assert.ok(focused.expanded && focused.noteShown, `Tab focus opens the note (aria-expanded ${focused.expanded}, shown ${focused.noteShown})`);
@@ -598,7 +616,15 @@ void runSuite(async () => {
     await page.keyboard.press("Escape");
     const escaped = await tipState(page, BTN);
     const back = await page.evaluate((sel) => document.activeElement === document.querySelector(sel), BTN);
-    assert.ok(!escaped.expanded && !escaped.noteShown && back, `Escape closes it and focus returns to the « i » (expanded ${escaped.expanded}, focus back ${back})`);
+    const why =
+      !escaped.expanded && !escaped.noteShown && back
+        ? ""
+        : await page.evaluate(() => {
+            const w = window as unknown as { __tipLog: string[]; __openAt: number | null };
+            const a = document.activeElement;
+            return ` | active: ${a ? a.tagName.toLowerCase() + (a.className && typeof a.className === "string" ? "." + a.className.split(" ").slice(0, 2).join(".") : "") : "none"}; ms since the open: ${w.__openAt === null ? "never opened" : (performance.now() - w.__openAt).toFixed(1)}; log: ${w.__tipLog.join(" ; ")}`;
+          });
+    assert.ok(!escaped.expanded && !escaped.noteShown && back, `Escape closes it and focus returns to the « i » (expanded ${escaped.expanded}, focus back ${back})${why}`);
     ok("vox wizard 390: Escape closes the note, focus back on the « i »");
 
     // A click opens and pins it (the mouse leaving keeps it); a press outside closes it.
