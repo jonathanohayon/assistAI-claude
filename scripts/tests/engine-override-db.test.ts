@@ -223,7 +223,10 @@ async function main() {
     assert.equal(aSales.costPerMinUsd, salesOpt.costPerMinUsd, "sales openai 2.1: banner = catalogue");
     const a = (await banner(ADMIN, A)).body.products;
     assert.deepEqual(a[0].resolved.source, "client", "reception_multi: client set, no override for it anyway");
-    assert.deepEqual(a[1].resolved, { engine: "openai", model: "gpt-realtime-2.1", source: "product" });
+    // Sales already runs on the latest offered (lib/voice/serve.ts outboundModel), so a 2.1
+    // override equals today: no change, today's path (lib/engine-override.ts engineForCall).
+    // An override that DOES apply on sales (gpt-realtime-mini, source product) is in section 6.
+    assert.deepEqual(a[1].resolved, { engine: "openai", model: "gpt-realtime-2.1", source: "default" });
     assert.deepEqual(a[1].byLanguage?.map((x: { language: string }) => x.language) ?? [a[1].language], ["fr"]);
   }
   console.log("ok: banner endpoint (gates, today, product, ignored)");
