@@ -382,18 +382,33 @@ void runSuite(async () => {
         assert.ok(at390.lines === 1 && at390.overflow <= 0, `he x 390: the name must sit on ONE line with no overflow, got ${JSON.stringify(at390)}`);
         ok(`he x 390: the publisher name is one unbroken line (${at390.width} px), page overflow ${at390.overflow} px`);
         await page.setViewportSize({ width: 320, height: 800 });
+        // The resize moves the scroll position: bring the footer line back into view before measuring / capturing.
+        await page.evaluate(() => document.querySelector("footer [data-footer-publisher]")?.scrollIntoView({ block: "center" }));
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         const at320 = await fit();
         assert.ok(at320.overflow <= 0, `he x 320: the page must not overflow sideways, got ${JSON.stringify(at320)}`);
         ok(`he x 320: the name ${at320.lines === 1 ? "still fits on one line" : `wraps over ${at320.lines} lines`} (${at320.width} px), page overflow ${at320.overflow} px`);
         await captureForReview(page, "vp320-he-footer");
         await page.setViewportSize({ width: 390, height: 844 });
-        // Presence: the same sensor on the line planted hidden is RED. Planted as a STYLESHEET rule, which
-        // holds even if a re-render replaces the element. 13/12: an inline style planted on the element
-        // read as VISIBLE (cause not established; a replaced node is the leading suspect).
-        await page.addStyleTag({ content: "footer [data-footer-publisher] { visibility: hidden !important; }" });
+        // Presence: the same sensor on the line planted hidden is RED. Planted as a STYLESHEET rule with
+        // display: none (13/12: a planted `visibility: hidden !important`, inline and as a stylesheet rule,
+        // read as computed "visible" in 1 of 2 identical runs while the rule was in the document and the
+        // line was the only one: consistent with a transition on `visibility`, which outranks !important;
+        // not established). display is not transitionable, so the plant can't be overridden that way.
+        await page.addStyleTag({ content: "footer [data-footer-publisher] { display: none !important; }" });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         const hidden = await footerPublisher(page);
-        assert.equal(hidden.visible, false, `presence: the publisher line planted hidden must read as not visible, got ${JSON.stringify(hidden)}`);
+        // On failure, say WHY: how many lines exist, each one's computed visibility, whether the planted rule
+        // is still in the document, and the document's identity (a reload / navigation would drop the plant).
+        const why = hidden.visible
+          ? await page.evaluate(() => ({
+              href: location.href,
+              navEntries: performance.getEntriesByType("navigation").length,
+              lines: [...document.querySelectorAll("[data-footer-publisher]")].map((e) => ({ inFooter: !!e.closest("footer"), visibility: getComputedStyle(e).visibility, display: getComputedStyle(e).display, transition: getComputedStyle(e).transitionProperty, animations: e.getAnimations({ subtree: false }).length })),
+              plantInDom: [...document.querySelectorAll("style")].some((s) => (s.textContent ?? "").includes("data-footer-publisher")),
+            }))
+          : null;
+        assert.equal(hidden.visible, false, `presence: the publisher line planted hidden must read as not visible, got ${JSON.stringify(hidden)}; why: ${JSON.stringify(why)}`);
         ok("presence: the publisher line planted hidden reads as not visible");
       }
       await context.close();
