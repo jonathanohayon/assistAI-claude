@@ -33,6 +33,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { Footer } from "../../components/marketing/Footer";
 import { LEGAL_NOTICE_PATH } from "../../components/marketing/legal-path";
+import { splitPublisherName } from "../../components/marketing/PublisherSentence";
 import { VOX_LEGAL, VOX_LEGAL_PAGES, voxLegalStrings } from "../../content/vox-legal";
 import { SITE_HEADER } from "../../lib/site-from-headers";
 import { PUBLIC_PATHS } from "../public-paths.mjs";
@@ -51,7 +52,6 @@ const messages = (l: L) => JSON.parse(readFileSync(join(ROOT, `messages/${l}.jso
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const h = createElement as unknown as (type: unknown, props?: object | null, ...children: ReactNode[]) => ReactElement;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const ROUTER = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
 const withRouter = (node: ReactNode) => h(AppRouterContext.Provider, { value: ROUTER }, node);
 const Intl = NextIntlClientProvider as unknown as ComponentType<{ locale: string; messages: unknown; timeZone?: string; children?: ReactNode }>;
@@ -129,6 +129,19 @@ const formingHits = (files: { file: string; src: string }[]) =>
 console.log("  ✓ 6. no « en cours de constitution » / being formed / in formation / being incorporated / בהקמה wording in either site (identifier in_formation allowed)");
 
 // ── 3 + 4. The footer and the legal notice, rendered ───────────────────────
+
+// The name splitter: in every locale it finds ONE Latin "Name (Trade name)" run, and the three parts
+// rebuild the approved sentence exactly; no Hebrew inside the name; a sentence without it → null.
+for (const l of LOCALES) {
+  const sentence = messages(l).Footer.publisher;
+  const parts = splitPublisherName(sentence);
+  assert.ok(parts, `${l}: the publisher name is found`);
+  assert.equal(parts.join(""), sentence, `${l}: before + name + after = the approved sentence`);
+  assert.ok(/^[A-Za-z]/.test(parts[1]) && parts[1].endsWith(")") && !/[\u0590-\u05FF]/.test(parts[1]), `${l}: the name is one Latin run ending in its trade name: ${parts[1]}`);
+}
+assert.equal(splitPublisherName("Tamara est édité par une société."), null, "no Latin « Name (Trade) » run → null (rendered as plain text)");
+console.log("  ✓ the publisher name is split out as one Latin run in fr / en / he; the parts rebuild the sentence");
+
 async function main() {
   setRequestHeaders({ [SITE_HEADER]: "reception" });
   const LocaleLayout = (await import("../../app/[locale]/layout")).default;
@@ -143,9 +156,20 @@ async function main() {
     for await (const chunk of prelude) out += String(chunk);
     return out;
   };
+  // The rendered sentence = the approved message (tags stripped), and the Latin
+  // name sits in ONE <bdi dir="ltr"> kept on one line from 340 px (VP 13/12).
+  const publisherOk = (html: string, re: RegExp, sentence: string, where: string) => {
+    const inner = re.exec(html)?.[1];
+    assert.ok(inner !== undefined, `${where}: element present`);
+    const text = inner.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+    assert.equal(text, sentence, `${where}: the rendered text is the approved sentence, byte for byte`);
+    const parts = splitPublisherName(sentence);
+    assert.ok(parts, `${where}: the Latin name is found in the sentence`);
+    assert.ok(inner.includes(`<bdi dir="ltr" class="min-[340px]:whitespace-nowrap" data-publisher-name="true">${esc(parts[1])}</bdi>`), `${where}: the name is ONE <bdi dir="ltr">, nowrap from 340 px`);
+  };
   const footerOk = (html: string, l: L, where: string) => {
     const m = messages(l);
-    assert.match(html, new RegExp(`<p data-footer-publisher="true">${reEsc(esc(m.Footer.publisher))}</p>`), `${where}: the publisher line in the footer`);
+    publisherOk(html, /<p data-footer-publisher="true">([\s\S]*?)<\/p>/, m.Footer.publisher, `${where}: the publisher line in the footer`);
     assert.ok(html.includes(`href="/${l}${LEGAL_NOTICE_PATH}"`), `${where}: the footer links /${l}${LEGAL_NOTICE_PATH}`);
     assert.ok(html.includes(`>${esc(m.Footer.links.legal)}</a>`), `${where}: the link reads « ${m.Footer.links.legal} »`);
   };
@@ -164,7 +188,7 @@ async function main() {
       const bare = await inLayout(l, (await Legal({ params: Promise.resolve({ locale: l }) })) as ReactElement);
       if (l === "fr") legalFr = bare;
       assert.ok(bare.includes(`>${esc(m.Footer.links.legal)}</h1>`), `${l} legal: h1 « ${m.Footer.links.legal} »`);
-      assert.ok(bare.includes(`<p class="mt-2 text-sm leading-relaxed text-[#334155]" data-legal-publisher="true">${esc(m.Footer.publisher)}</p>`), `${l} legal: the publisher sentence`);
+      publisherOk(bare, /<p class="mt-2 text-sm leading-relaxed text-\[#334155\]" data-legal-publisher="true">([\s\S]*?)<\/p>/, m.Footer.publisher, `${l} legal: the publisher sentence`);
       assert.ok(!bare.includes("data-legal-contact"), `${l} legal: no contact while the site shows none`);
       assert.ok(!/data-legal-hosting|Hébergement|>Hosting<|אחסון/.test(bare), `${l} legal: no hosting paragraph or heading`);
       assert.equal(hits(bare).size, 0, `${l} legal: no supplier name on the page (${[...hits(bare).keys()].join(", ")})`);

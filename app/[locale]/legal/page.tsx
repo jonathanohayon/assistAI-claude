@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { Footer } from "@/components/marketing/Footer";
 import { Nav } from "@/components/marketing/Nav";
+import { PublisherSentence } from "@/components/marketing/PublisherSentence";
 import { supportContact } from "@/lib/support-contact";
 
 // aitamara.com's legal notice (« Mentions légales » / "Legal notice" /
@@ -41,7 +42,7 @@ export default async function LegalNoticePage({ params }: { params: Promise<{ lo
         <section className="mt-8">
           <h2 className={H2}>{t("publisherHeading")}</h2>
           <p className={P} data-legal-publisher>
-            {footer("publisher")}
+            <PublisherSentence sentence={footer("publisher")} />
           </p>
         </section>
         {contact ? (

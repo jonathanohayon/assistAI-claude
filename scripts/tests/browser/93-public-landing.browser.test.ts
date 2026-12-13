@@ -370,9 +370,30 @@ void runSuite(async () => {
         assert.equal(f.legalLink, "/he/legal", `he x 390: the footer links the legal notice, got ${f.legalLink}`);
         ok("he x 390: the footer's publisher line is visible, the approved sentence, next to the legal-notice link (/he/legal)");
         await captureForReview(page, "vp390-he-footer");
-        // Presence: the same sensor on the line planted hidden is RED.
-        await page.evaluate(() => (document.querySelector("footer [data-footer-publisher]") as HTMLElement).style.setProperty("visibility", "hidden", "important"));
-        assert.equal((await footerPublisher(page)).visible, false, "presence: the publisher line planted hidden must read as not visible");
+        // The name (one <bdi dir="ltr">) stays on ONE line at 390 with no sideways overflow; at 320 it
+        // may wrap (below 340 px) and the page still doesn't overflow. Same page, viewport resized.
+        const fit = async () =>
+          page.evaluate(() => {
+            const b = document.querySelector("footer [data-publisher-name]") as HTMLElement | null;
+            const lines = b ? b.getClientRects().length : -1;
+            return { lines, width: b ? Math.round(b.getBoundingClientRect().width) : -1, overflow: document.documentElement.scrollWidth - innerWidth };
+          });
+        const at390 = await fit();
+        assert.ok(at390.lines === 1 && at390.overflow <= 0, `he x 390: the name must sit on ONE line with no overflow, got ${JSON.stringify(at390)}`);
+        ok(`he x 390: the publisher name is one unbroken line (${at390.width} px), page overflow ${at390.overflow} px`);
+        await page.setViewportSize({ width: 320, height: 800 });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const at320 = await fit();
+        assert.ok(at320.overflow <= 0, `he x 320: the page must not overflow sideways, got ${JSON.stringify(at320)}`);
+        ok(`he x 320: the name ${at320.lines === 1 ? "still fits on one line" : `wraps over ${at320.lines} lines`} (${at320.width} px), page overflow ${at320.overflow} px`);
+        await captureForReview(page, "vp320-he-footer");
+        await page.setViewportSize({ width: 390, height: 844 });
+        // Presence: the same sensor on the line planted hidden is RED. Planted as a STYLESHEET rule, which
+        // holds even if a re-render replaces the element. 13/12: an inline style planted on the element
+        // read as VISIBLE (cause not established; a replaced node is the leading suspect).
+        await page.addStyleTag({ content: "footer [data-footer-publisher] { visibility: hidden !important; }" });
+        const hidden = await footerPublisher(page);
+        assert.equal(hidden.visible, false, `presence: the publisher line planted hidden must read as not visible, got ${JSON.stringify(hidden)}`);
         ok("presence: the publisher line planted hidden reads as not visible");
       }
       await context.close();

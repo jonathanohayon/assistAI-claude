@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Logo } from "@/components/ui/Logo";
 
 import { LEGAL_NOTICE_PATH } from "./legal-path";
+import { PublisherSentence } from "@/components/marketing/PublisherSentence";
 
 export function Footer({
   anchorBase = "",
@@ -81,7 +82,9 @@ export function Footer({
           {/* A page with its own line (the landing pages) also gets the plain copyright: the home's names the receptionist. */}
           <p>{t(tagline ? "copyrightPlain" : "copyright", { year: new Date().getFullYear() })}</p>
           {/* The publisher (legal mention, approved wording) and the legal notice: same weight as the copyright. */}
-          <p data-footer-publisher>{t("publisher")}</p>
+          <p data-footer-publisher>
+            <PublisherSentence sentence={t("publisher")} />
+          </p>
           <Link href={`/${locale}${LEGAL_NOTICE_PATH}`} className="transition-colors hover:text-[#18181b]" data-footer-legal>
             {t("links.legal")}
           </Link>
