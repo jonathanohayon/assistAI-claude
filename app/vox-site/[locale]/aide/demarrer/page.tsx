@@ -5,8 +5,9 @@ import { VOX_APOLOGY_LINES, VOX_HOLD_LINES, VOX_HOLD_MS } from "@/components/vox
 import { voxT } from "@/components/vox/i18n";
 import { voxHref } from "@/components/vox/routes";
 import { PageHead, Section } from "@/components/vox/Section";
-import { Steps } from "@/components/vox/Steps";
+import { VOX_SAMPLE_AGENT_LIVE } from "@/components/vox/sample-agent";
 import { StartAskUs } from "@/components/vox/SupportSentence";
+import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
 import { supportWhatsappUrl } from "@/lib/support-contact";
 import { voxSupportEmail } from "@/lib/vox-support-email";
 
@@ -14,11 +15,13 @@ import { requireVox } from "../../guard";
 import { withVoxAlternates } from "../../indexed-metadata";
 import { voxPublicPageMetadata } from "../../page-metadata";
 import { formatSeconds } from "../help-contract";
+import { StartGuide, startGuideLede, startGuideSections } from "./StartGuide";
 
-// V10: the NON-developer start page (/<locale>/aide/demarrer). Plain words:
-// what Vox Tamara does, what you need, the three steps (the wizard's: address,
-// test, number), what the caller hears, who to ask. No code; the one figure is
-// the contract's holding delay, from its owner. The developer reference is /aide.
+// V10: the start page (/<locale>/aide/demarrer). VP 13/12: « Démarrer en cinq
+// minutes », two paths (StartGuide: the sample agent, behind the code constant
+// VOX_SAMPLE_AGENT_LIVE; your own agent + the two sample servers), « Le test
+// échoue ? », then what the caller hears and who to ask. Every figure comes
+// from the contract modules. The developer reference is /aide.
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = await requireVox((await params).locale);
   const t = voxT(locale);
@@ -33,31 +36,21 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
   // The exact words callers hear, from the worker's mirror (never retyped in the copy).
   const holdLine = VOX_HOLD_LINES[locale];
   const apology = VOX_APOLOGY_LINES[locale];
+  // The number step's own rule (the wizard's), for a signed-out visitor: not an admin.
+  const numbersOpen = connectorNumbersOpen(false);
+  const sampleAgent = VOX_SAMPLE_AGENT_LIVE;
+  const after = 2 + startGuideSections(sampleAgent);
   return (
     <div data-vox-start>
-      <PageHead label={t("start.rail")} title={t("start.h1")} lede={t("start.lede")} />
+      <PageHead label={t("start.rail")} title={t("start.guide.title")} lede={startGuideLede(locale, sampleAgent)} />
       <Section id="service" n={1} label={t("start.what.label")} title={t("start.what.title")}>
         <div className="vx-grid">
           <p className="vx-intro">{t("start.what.body")}</p>
           <p className="vx-intro">{t("start.what.kept")}</p>
         </div>
       </Section>
-      <Section id="besoin" n={2} label={t("start.need.label")} title={t("start.need.title")} flush>
-        <div className="vx-grid">
-          <p className="vx-intro">{t("start.need.agent")}</p>
-          <p className="vx-intro">{t("start.need.account")}</p>
-        </div>
-      </Section>
-      <Section id="etapes" n={3} label={t("start.steps.label")} title={t("start.steps.title")} flush>
-        <div className="vx-grid vx-how">
-          <div className="vx-how__steps">
-            <Steps
-              items={(["address", "test", "number"] as const).map((k) => ({ title: t(`start.steps.${k}.title`), text: t(`start.steps.${k}.text`) }))}
-            />
-          </div>
-        </div>
-      </Section>
-      <Section id="appelants" n={4} label={t("start.caller.label")} title={t("start.caller.title")} flush>
+      <StartGuide locale={locale} numbersOpen={numbersOpen} sampleAgent={sampleAgent} firstN={2} />
+      <Section id="appelants" n={after} label={t("start.caller.label")} title={t("start.caller.title")} flush>
         <div className="vx-grid">
           <p className="vx-intro">{t("start.caller.voice")}</p>
           <p className="vx-intro">{t("start.caller.hold", { hold, holdLine })}</p>
@@ -69,7 +62,7 @@ export default async function VoxStartPage({ params }: { params: Promise<{ local
             })}</p>
         </div>
       </Section>
-      <Section id="contact" n={5} label={t("start.ask.label")} title={t("start.ask.title")} flush>
+      <Section id="contact" n={after + 1} label={t("start.ask.label")} title={t("start.ask.title")} flush>
         <div className="vx-grid">
           <div className="vx-intro">
             <p className="vx:m-0">{t("start.ask.dev")}</p>

@@ -380,8 +380,12 @@ async function main() {
       [],
       `${locale}: no block on two pages`,
     );
-    // V10: the start page carries no code, and links to the developer help.
-    assert.doesNotMatch(st.slice(st.indexOf("<main"), st.indexOf("</main>")), /<pre|<code/, `${locale}: no code on the start page`);
+    // V10, VP 13/12: the start page's only code is the two sample servers (Node, Python: /aide § 6 points
+    // there, it holds no copy), and it links to the developer help.
+    const stMain = st.slice(st.indexOf("<main"), st.indexOf("</main>"));
+    assert.equal((stMain.match(/<pre\b/g) ?? []).length, 2, `${locale}: two code blocks on the start page`);
+    assert.ok(stMain.includes('data-sample="node"') && stMain.includes('data-sample="python"'), `${locale}: they are the two sample servers`);
+    assert.ok(!ad.includes('aria-label="server.mjs"'), `${locale}: /aide no longer repeats the Node server`);
     assert.ok(st.includes(`href="/${locale}/aide"`) && ad.includes(`href="/${locale}/aide/demarrer"`), `${locale}: start ↔ help links`);
     // VP 05/12: no « écrivez-nous » without an address (the VOX_SUPPORT_EMAIL env unset here; § 5 sets it).
     assert.equal(voxSupportEmail(), null, "the env is unset for these renders");

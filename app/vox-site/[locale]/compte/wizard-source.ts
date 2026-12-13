@@ -25,7 +25,7 @@ import type { VoxAddView, VoxAgentsView } from "@/components/vox/agents";
 import type { VoxLocale } from "@/components/vox/locales";
 import { voxAgentHref, voxResumeHref } from "@/components/vox/routes";
 import { voxVoiceChoiceView, type VoxVoiceChoice } from "@/components/vox/voices";
-import { connectorNumbersMode, connectorNumbersProvider } from "@/lib/connectors/numbers-switch";
+import { connectorNumbersOpen } from "@/lib/connectors/numbers-switch";
 import type { WizardResume } from "@/lib/connectors/client/wizard-store";
 import { ALLOWED_PORTS } from "@/lib/net/safe-url";
 
@@ -83,7 +83,7 @@ export function voxWizardView(
   }
   return {
     kind: "wizard",
-    numbersOpen: connectorNumbersProvider(connectorNumbersMode(env), isAdmin) !== null,
+    numbersOpen: connectorNumbersOpen(isAdmin, env),
     allowedPorts: [...ALLOWED_PORTS],
     resume,
     voiceChoice: null,

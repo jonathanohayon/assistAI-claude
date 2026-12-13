@@ -11,6 +11,8 @@ export type SpecRow = {
   meta?: ReactNode;
   /** The meta reads as a fixed limit (C3 .fx: red 600 on paper/white). */
   fixed?: boolean;
+  /** The row's own anchor (e.g. /aide's outcome rows, linked from /aide/demarrer). */
+  id?: string;
 };
 
 export function SpecTable({
@@ -47,7 +49,7 @@ export function SpecTable({
       </thead>
       <tbody>
         {rows.map((r, i) => (
-          <tr key={r.ref ?? i}>
+          <tr key={r.ref ?? i} id={r.id}>
             {withRef ? <td className="vx-spec__ref">{r.ref}</td> : null}
             <th scope="row">{r.key}</th>
             <td className="vx-spec__v">{r.value}</td>

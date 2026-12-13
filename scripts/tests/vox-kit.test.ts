@@ -166,7 +166,8 @@ assert.match(css, /\[data-ground="signal"\] :focus-visible \{\s*outline-color: v
 assert.doesNotMatch(css, /outline:\s*(none|0)\b/, "no focus outline removed");
 // prefers-reduced-motion: the only motion (smooth scroll) is behind no-preference; no animation in V0.
 assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*html \{\s*scroll-behavior: smooth;/);
-assert.equal(css.match(/scroll-behavior/g)?.length, 1);
+// The property itself, not `overscroll-behavior` (the InfoTip note keeps its inner scroll from chaining).
+assert.equal(css.match(/(?<![-\w])scroll-behavior/g)?.length, 1);
 assert.doesNotMatch(css, /@keyframes|animation:|transition:/, "no animation in V0");
 // The signal button sits on a dark ground only: the type requires `ground`, and every use passes one.
 for (const s of sources) {
