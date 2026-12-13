@@ -243,9 +243,12 @@ export function accountProblems(accounts: Record<string, readonly number[]>, see
 export const accountEmail = (n: number) => `browser-${String(n).padStart(2, "0")}@example.com`;
 const password = () => (JSON.parse(readFileSync(env("BROWSER_ACCOUNTS_FILE"), "utf8")) as { password: string }).password;
 
-/** Signs in through the REAL sign-in page, as a user would. */
-export async function signIn(page: Page, l: Locale, n: number, pass: string = password()): Promise<void> {
-  await page.goto(`${BASE()}/${l}/login`);
+/**
+ * Signs in through the REAL sign-in page, as a user would. `base`: another
+ * local app on the same database (BROWSER_MAIN_BASE_URL, main's build).
+ */
+export async function signIn(page: Page, l: Locale, n: number, pass: string = password(), base: string = BASE()): Promise<void> {
+  await page.goto(`${base}/${l}/login`);
   await page.locator('input[name="email"]').fill(accountEmail(n));
   await page.locator('input[name="password"]').fill(pass);
   await page.locator('input[name="password"]').press("Enter");

@@ -20,6 +20,11 @@
 //       `next start` on <web>. ONE HEAVY JOB: needs slot approval. Both ports
 //       come from the caller's range; the run refuses a busy one. Needs at
 //       least 5 GiB free on the disk.
+//       --main-base-url <url>: a SECOND already-started app built from
+//       origin/main, on the SAME --database-url (the seed's mock accounts sign
+//       in there too); suites read it as BROWSER_MAIN_BASE_URL to measure
+//       main's behaviour before the fix in the same run (suite 91 section 0).
+//       Local only; with --base-url only.
 //   --only <name>      one flow suite (the presence controls always run first)
 //   --engine webkit    run on WebKit instead of Chromium (the default), from
 //                      the cache only (never downloaded); a suite reads
@@ -85,11 +90,11 @@ function usage(msg) {
   if (msg) console.error(msg);
   console.error(
     "usage: run-browser-suites.mjs [--list] [--only <name>] [--captures <dir>]\n" +
-      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>]) | (--port <web> --pg-port <pg> [--skip-build])",
+      "         (--base-url <url> --database-url <url> [--auth-secret-file <path>] [--main-base-url <url>]) | (--port <web> --pg-port <pg> [--skip-build])",
   );
   process.exit(1);
 }
-const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium" };
+const opts = { list: false, only: "", baseUrl: "", mainBaseUrl: "", databaseUrl: "", authSecretFile: "", port: 0, pgPort: 0, skipBuild: false, captures: "", engine: "chromium" };
 {
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
@@ -98,6 +103,7 @@ const opts = { list: false, only: "", baseUrl: "", databaseUrl: "", authSecretFi
       case "--list": opts.list = true; break;
       case "--only": opts.only = v(); break;
       case "--base-url": opts.baseUrl = v(); break;
+      case "--main-base-url": opts.mainBaseUrl = v(); break;
       case "--database-url": opts.databaseUrl = v(); break;
       case "--auth-secret-file": opts.authSecretFile = path.resolve(v()); break;
       case "--port": opts.port = Number(v()); break;
@@ -133,6 +139,7 @@ const isLocalHost = (h) => h === "localhost" || h === "127.0.0.1" || h === "[::1
 if (standalone) {
   if (opts.databaseUrl) usage("--database-url goes with --base-url (standalone mode makes its own database)");
   if (opts.authSecretFile) usage("--auth-secret-file goes with --base-url (standalone mode generates its own AUTH_SECRET)");
+  if (opts.mainBaseUrl) usage("--main-base-url goes with --base-url (main's app must share the run's database)");
   for (const [k, p] of [["--port", opts.port], ["--pg-port", opts.pgPort]]) {
     if (!Number.isInteger(p) || p < 1024 || p > 65535) usage(`standalone mode needs ${k} <port> from your range`);
   }
@@ -148,6 +155,15 @@ if (standalone) {
   }
   if (!isLocalHost(u.hostname)) usage(`refusing: --base-url must be local (localhost / 127.0.0.1), got ${u.hostname}`);
   if (!isLocalHost(d.hostname)) usage(`refusing: --database-url must be local (127.0.0.1 / localhost), got ${d.hostname}`);
+  if (opts.mainBaseUrl) {
+    let m;
+    try {
+      m = new URL(opts.mainBaseUrl);
+    } catch {
+      usage("--main-base-url must be a URL");
+    }
+    if (!isLocalHost(m.hostname)) usage(`refusing: --main-base-url must be local (localhost / 127.0.0.1), got ${m.hostname}`);
+  }
 }
 if (opts.captures && opts.captures.startsWith(ROOT + path.sep)) {
   const ignored = spawnSync("git", ["check-ignore", "-q", opts.captures], { cwd: ROOT }).status === 0;
@@ -399,6 +415,7 @@ try {
         BROWSER_SUITE: s.name,
         BROWSER_ENGINE: opts.engine,
         BROWSER_BASE_URL: base,
+        ...(opts.mainBaseUrl ? { BROWSER_MAIN_BASE_URL: opts.mainBaseUrl.replace(/\/$/, "") } : {}),
         BROWSER_WS_ENDPOINT: server.wsEndpoint(),
         BROWSER_ACCOUNTS_FILE: accountsFile,
         // The throwaway database (local, checked above): the scan limiter
