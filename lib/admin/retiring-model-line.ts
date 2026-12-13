@@ -1,0 +1,15 @@
+// The admin voice counts' SIXTH segment: « accounts with a stored model on
+// the retiring list: n », an ICU plural (messages AdminVoiceCounts.retiringModel)
+// formatted through next-intl. The admin console renders in French (app/admin/page.tsx
+// passes the fr messages), hence the default locale. Client-safe: no catalogue,
+// no database, no model id.
+import { createTranslator } from "next-intl";
+
+export function formatRetiringModelLine(template: string, n: number, locale: string = "fr"): string {
+  const t = createTranslator({
+    locale,
+    messages: { AdminVoiceCounts: { retiringModel: template } },
+    namespace: "AdminVoiceCounts",
+  });
+  return t("retiringModel", { n });
+}
