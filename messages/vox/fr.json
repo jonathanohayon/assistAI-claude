@@ -822,7 +822,10 @@
         "noNumber": "Pas encore de numéro",
         "numberReleased": "Numéro libéré",
         "paused": "En pause",
-        "unreachable": "Tamara répond seule en attendant.",
+        "unreachableByRole": {
+          "lead": "Tamara répond seule en attendant.",
+          "voice": "Tamara s'excuse auprès de l'appelant en attendant."
+        },
         "setup": {
           "no_secret": "Générez un secret pour que votre agent réponde.",
           "secret_unreadable": "Régénérez le secret de votre agent : l'ancien n'est plus utilisable.",

@@ -86,7 +86,8 @@ const REMOVED: Array<[namespace: string, key: string]> = [
   ["Security", "badges.soc2"],
 ];
 // Vox keys removed (messages/vox/<l>.json, namespace "Vox"; key relative to it).
-const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample"];
+// account.agents.unreachable: M10 (VP 14/12) split it by role (account.agents.unreachableByRole.{lead,voice}).
+const VOX_REMOVED = ["tryAgent.note", "tryAgent.noteSample", "account.agents.unreachable"];
 // Whole namespaces removed: no translator may be bound to them.
 const REMOVED_NAMESPACES = ["HowItWorks", "AgentBrain"];
 const at = (m: Record<string, unknown>, path: string) =>

@@ -822,7 +822,10 @@
         "noNumber": "No number yet",
         "numberReleased": "Number released",
         "paused": "Paused",
-        "unreachable": "Tamara answers on her own in the meantime.",
+        "unreachableByRole": {
+          "lead": "Tamara answers on her own in the meantime.",
+          "voice": "Tamara apologises to the caller in the meantime."
+        },
         "setup": {
           "no_secret": "Generate a secret so your agent can answer.",
           "secret_unreadable": "Regenerate your agent's secret: the old one can no longer be used.",
