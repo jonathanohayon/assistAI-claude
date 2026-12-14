@@ -205,7 +205,7 @@ assert.deepEqual(typographyOffenders(frMic), [], "fr: U+202F before ; : ? ! and 
 // VP 14/12: the header's test uses the SAVED voice and style; the hint says so (never « ci‑dessus » / « plus bas »).
 for (const l of ["fr", "en"] as const) {
   const hint = (VOX_MESSAGES[l].Vox.account as unknown as { voiceStyle: { mic: { rowHint: string } } }).voiceStyle.mic.rowHint;
-  assert.equal(hint, l === "fr" ? "Avec la voix et le style enregistrés, sans numéro." : "With the saved voice and style, no number needed.", `${l}: the hint`);
+  assert.equal(hint, l === "fr" ? "Avec la voix et le style enregistrés, sans passer par le numéro." : "With the saved voice and style, without going through the number.", `${l}: the hint`);
 }
 assert.deepEqual(typographyOffenders(["Parlez : votre agent", "Parlez: votre agent", "« micro »"]).length, 3, "mutant: the typography check catches a plain space, none, and bare guillemets");
 console.log("✓ view: the nine states' sentences (fr, en), the stated lines, calm alerts, the 429 sentence, typography");

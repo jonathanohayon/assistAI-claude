@@ -1,13 +1,14 @@
 // V4: the frame of the vox account pages (sign-in, sign-up, forgotten
 // password, reset, verification): the page head is the kit's PageHead; this
-// is the white form panel under it (C3 field ground: white fields on paper,
-// the panel's 3 px ultramarine top rule) and its one-line notices.
+// is the form under it on the kit's card (.vx-panel: white, radius card,
+// shadow card, no border; .vx-auth__panel adds the layout only) and its
+// one-line notices.
 import type { ReactNode } from "react";
 
 export function AuthPanel({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="vx-wrap vx-auth">
-      <div className="vx-auth__panel">{children}</div>
+      <div className="vx-panel vx-auth__panel" data-auth-card="">{children}</div>
       {aside ? <div className="vx-auth__aside">{aside}</div> : null}
     </div>
   );

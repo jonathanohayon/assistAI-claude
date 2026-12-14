@@ -185,7 +185,7 @@ async function main() {
     for (const v of [S.hold, S.holdValue, S.holdNote, VOX_MESSAGES[l].Vox.limits.hold, VOX_MESSAGES[l].Vox.help.limits.body]) assert.doesNotMatch(v, EDITABLE, `${l}: the holding line is not editable: ${v}`);
     const holdRow = inIntl(l, h(SettingsSection, { locale: l, n: 1, tabl: 1 })).match(/<tr><td class="vx-spec__ref">R5<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
     assert.ok(holdRow.includes(S.hold.replace(/'/g, "&#x27;")), `${l}: R5 is the holding line`);
-    assert.match(holdRow, new RegExp(`<td class="vx-spec__m vx-spec__fixed">${S.fixed}</td></tr>$`), `${l}: R5 reads fixed`);
+    assert.match(holdRow, new RegExp(`<td class="vx-spec__m"><span class="vx-tag" data-fixed-tag="">${S.fixed}</span></td></tr>$`), `${l}: R5 reads fixed (the kit's neutral tag)`);
   }
   // Mutants: the old copy is caught.
   for (const bad of ["votre texte", "your text", "le texte est modifiable", "réglable : le texte"]) assert.match(bad, EDITABLE, `editable mutant caught: ${bad}`);
