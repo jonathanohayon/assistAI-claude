@@ -445,8 +445,8 @@ export function AgentWizard({ locale, numbersOpen, allowedPorts, resume, support
 
   return (
     <div className="vx-editor vx-wizard" data-step={w.step}>
-      {numberRefusal ? (
-        // Said up front (VP 14/12): this account can't take a number now, so step 3 is no surprise.
+      {numberRefusal && w.step !== "number" ? (
+        // Said up front on steps 1 and 2 only (VP 14/12: the early warning); step 3 says it once, inside its card.
         <p className="vx-note vx-account__readonly" data-number-refusal-intro={numberRefusal}>
           {t(`account.wizard.number.claim.${numberRefusal}`)}
         </p>

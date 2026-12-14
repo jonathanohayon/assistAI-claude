@@ -426,8 +426,8 @@ async function main() {
       const out: string[] = [];
       const said = W(l).number.claim[r as keyof ReturnType<typeof W>["number"]["claim"]];
       if (!html.includes(`data-claim-error="${r}">${said}</p>`)) out.push("the claim sentence");
-      if (!html.includes(`data-number-refusal-intro="${r}">${said}</p>`)) out.push("the sentence above the stepper");
-      if (html.indexOf("data-number-refusal-intro") > html.indexOf("vx-wizard__steps")) out.push("the intro sentence after the stepper");
+      // Step 3 says it ONCE, inside its card (VP 14/12): the intro note is for steps 1 and 2 only (vox-wizard-blocked-ink).
+      if (html.includes("data-number-refusal-intro")) out.push("the intro note on step 3");
       if (!html.includes("data-see-plan")) out.push("the way on (« Voir votre offre »)");
       if (/data-another|data-number-list|data-number-row|data-claim=|data-number-summary|data-number-cost/.test(html)) out.push("a list / « Voir d'autres » / « Prendre ce numéro » / a cost line");
       if (html.includes("data-number-country")) out.push("the « Choisissez… » sentence");
@@ -438,7 +438,7 @@ async function main() {
         assert.ok(W(l).number.claim[r as keyof ReturnType<typeof W>["number"]["claim"]], `${l} ${r}: an existing claim sentence`);
         assert.deepEqual(blockedOffenders(draw(l, r), l, r), [], `${l} ${r}`);
         // Mutant: the prop ignored (the page drawn as an entitled one) → caught.
-        assert.ok(blockedOffenders(draw(l, null), l, r).length >= 3, `${l} ${r}: the prop ignored is caught`);
+        assert.ok(blockedOffenders(draw(l, null), l, r).length >= 2, `${l} ${r}: the prop ignored is caught`);
       }
       // Presence / absence: an entitled account → the list path (« Voir d'autres »), no claim refusal, no intro sentence.
       const entitled = draw(l, null);
@@ -463,7 +463,7 @@ async function main() {
     // Wiring: the server prop reaches the store; the page passes the server's value.
     assert.match(read("components/vox/AgentWizard.tsx"), /useWizard\(\{[^}]*numberRefusal \}\)/);
     assert.match(read("app/vox-site/[locale]/compte/render.tsx"), /numberRefusal=\{w\.numberRefusal\}/);
-    ok("F: each gate refusal → blocked from the first state (its claim sentence above the stepper and on step 3, « Voir votre offre », no list / take / cost line), 0 propose / 0 claim through every action; mutants caught; an entitled account gets the list; the claim's 409 still blocks");
+    ok("F: each gate refusal → blocked from the first state (its claim sentence on step 3, « Voir votre offre », no list / take / cost line), 0 propose / 0 claim through every action; mutants caught; an entitled account gets the list; the claim's 409 still blocks");
   }
 
   console.log(`vox-wizard-review: all assertions passed (${passed} groups)`);

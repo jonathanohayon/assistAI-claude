@@ -3003,6 +3003,10 @@
   .vx-editor__status:empty {
     min-height: 0;
   }
+  /* a plan limit (VP 14/12): a fact about the plan, in ink, never error red */
+  .vx-editor__status--plan {
+    color: var(--vx-on-surface);
+  }
   .vx-editor__status--error {
     color: var(--vx-danger);
     font-weight: var(--vx-weight-semibold);

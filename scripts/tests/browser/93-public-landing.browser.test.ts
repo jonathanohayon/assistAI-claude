@@ -759,6 +759,9 @@ async function numbersDryPass(VOX: string): Promise<void> {
       await networkQuiet(page, `numbers-dry: vox ${l} ${w} « Mes agents » (refused)`, 500, 20_000);
       const seen = await routeWizard(page);
       await load(page, `${VOX}/${l}/compte/agents/nouveau`, `numbers-dry: vox wizard ${l} ${w} (refused)`);
+      // Step 1: the early warning, once, above the stepper.
+      const early = copyOf(l).number.claim.number_entitlement_trial_used;
+      assert.equal((await page.locator('[data-number-refusal-intro="number_entitlement_trial_used"]').innerText()).trim(), early, `numbers-dry ${l} ${w} (refused): step 1's intro note`);
       await wizardTo(page, "number", `numbers-dry: vox wizard ${l} ${w} (refused)`);
       await blockedStepChecks(page, seen, copyOf(l), `numbers-dry: vox wizard ${l} ${w} (refused)`);
       if (process.env.BROWSER_CAPTURES_DIR) await captureForReview(page, `vp${w}-${l}-vox-wizard-numbers-blocked`, { fullPage: true });
@@ -889,14 +892,38 @@ async function blockedStepChecks(page: Page, seen: WizardRoutes, copy: VoxWizard
   const said = copy.number.claim[code];
   await networkQuiet(page, `${what}: step 3`, 500, 20_000);
   assert.equal((await page.locator(`[data-claim-error="${code}"]`).innerText()).trim(), said, `${what}: step 3 says the claim's own sentence`);
-  assert.equal((await page.locator(`[data-number-refusal-intro="${code}"]`).innerText()).trim(), said, `${what}: the same sentence above the stepper`);
-  assert.equal(await page.locator("[data-see-plan]").count(), 1, `${what}: « Voir votre offre »`);
+  // VP 14/12: ONCE on step 3 (inside the card, no intro note), in INK (a plan fact), « Voir votre offre » right under it.
+  assert.equal(await page.locator("[data-number-refusal-intro]").count(), 0, `${what}: no intro note on step 3`);
+  const look = await page.evaluate((s) => {
+    const shown = [...document.querySelectorAll<HTMLElement>("p")].filter((e) => e.getClientRects().length > 0 && e.innerText.trim() === s);
+    const probe = (v: string) => {
+      const p = document.body.appendChild(document.createElement("span"));
+      p.style.color = `var(${v})`;
+      const c = getComputedStyle(p).color;
+      p.remove();
+      return c;
+    };
+    const line = shown[0];
+    const card = line?.closest(".vx-panel");
+    const next = line?.nextElementSibling as HTMLElement | null;
+    return { count: shown.length, inCard: !!card && !!line?.closest('[data-wizard-split="number"]'), color: line ? getComputedStyle(line).color : "", ink: probe("--vx-on-surface"), danger: probe("--vx-danger"), planNext: !!next?.matches("[data-see-plan]") };
+  }, said);
+  assert.equal(look.count, 1, `${what}: the sentence once on step 3 (${look.count})`);
+  assert.ok(look.inCard, `${what}: inside step 3's card`);
+  assert.equal(look.color, look.ink, `${what}: the sentence in the ink token (${look.color} vs ink ${look.ink})`);
+  assert.notEqual(look.color, look.danger, `${what}: not the error token`);
+  assert.ok(look.planNext, `${what}: « Voir votre offre » right under it`);
+  // Presence: the error class planted on the line → the colour sensor sees the error token.
+  await page.locator(`[data-claim-error="${code}"]`).evaluate((e) => e.classList.add("vx-editor__status--error"));
+  const red = await page.locator(`[data-claim-error="${code}"]`).evaluate((e) => getComputedStyle(e).color);
+  assert.equal(red, look.danger, `${what}: presence: a planted error class reads as the error token (${red})`);
+  await page.locator(`[data-claim-error="${code}"]`).evaluate((e) => e.classList.remove("vx-editor__status--error"));
   assert.equal(await page.locator("[data-number-row], [data-another], [data-claim], [data-number-summary]").count(), 0, `${what}: no list, no « Voir d'autres », no « Prendre ce numéro »`);
   assert.equal(seen.proposals.length, 0, `${what}: NO propose request`);
   // Presence: the sensor sees a propose when one is sent (a fetch from the page, routed: the count moves).
   await page.evaluate(() => fetch("/api/dashboard/connectors/numbers/propose?country=IL&connectorId=presence-mock").then(() => null));
   assert.equal(seen.proposals.length, 1, `${what}: presence: a propose sent from the page is counted`);
-  ok(`${what}: blocked from the load (« ${said} » above the stepper and on step 3, « Voir votre offre »), no list / take button, 0 propose (the counter sees a planted one)`);
+  ok(`${what}: blocked from the load (« ${said} » once on step 3, inside the card, ink ${look.color}, « Voir votre offre » under it; a planted error class reads ${red}), no list / take button, 0 propose (the counter sees a planted one)`);
 }
 
 void runSuite(async () => {
