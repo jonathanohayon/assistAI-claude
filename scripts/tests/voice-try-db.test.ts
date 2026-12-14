@@ -82,6 +82,7 @@ async function main() {
   const { db } = await import("../../lib/db");
   const { ensureTryAccount, TRY_ACCOUNT_ID, TRY_CONNECTOR_ID, TRY_AGENT_CONFIG_ID, TRY_ACCOUNT_EMAIL } = await import("../../lib/voice-try/account");
   const { handleVoiceTry } = await import("../../lib/voice-try/handler");
+  const { SAMPLE_AGENT_URL } = await import("../../lib/sample-agent");
   const { voiceTryDeps } = await import("../../lib/voice-try/deps");
   const { purgeTryHistory, pruneTryLedgers, runVoiceTryCleanup, VOICE_TRY_CLEANUP_DEPS } = await import("../../lib/voice-try/purge");
   const { VOICE_TRY_BUCKETS } = await import("../../lib/voice-try/policy");
@@ -129,7 +130,7 @@ async function main() {
     const c = await rows(sql`SELECT id, url, mode, enabled, secret, deleted_at, phone_number_id FROM connectors WHERE user_id = ${TRY_ACCOUNT_ID}`);
     assert.equal(c.length, 1);
     assert.equal(c[0].id, TRY_CONNECTOR_ID);
-    assert.equal(c[0].url, "https://aitamara.com/api/public/sample-agent");
+    assert.equal(c[0].url, SAMPLE_AGENT_URL);
     assert.equal(c[0].mode, "voice");
     assert.equal(c[0].enabled, true);
     assert.ok(typeof c[0].secret === "string" && c[0].secret !== "", "a secret: a connector without one is never served");
@@ -191,7 +192,7 @@ async function main() {
     await db.execute(sql`UPDATE connectors SET url = 'https://agent.example.com/other' WHERE id = ${TRY_CONNECTOR_ID}`);
     assert.deepEqual(await ensureTryAccount(), { ok: false, drift: ["connectors"] });
     assert.equal((await one(sql`SELECT url FROM connectors WHERE id = ${TRY_CONNECTOR_ID}`)).url, "https://agent.example.com/other");
-    await db.execute(sql`UPDATE connectors SET url = 'https://aitamara.com/api/public/sample-agent' WHERE id = ${TRY_CONNECTOR_ID}`);
+    await db.execute(sql`UPDATE connectors SET url = ${SAMPLE_AGENT_URL} WHERE id = ${TRY_CONNECTOR_ID}`);
 
     const second = id(0x9b9);
     await db.execute(sql`INSERT INTO connectors (id, user_id, name, url, mode, secret) VALUES (${second}, ${TRY_ACCOUNT_ID}, 'Extra', 'https://agent.example.com/x', 'lead', 'x')`);
