@@ -2,7 +2,8 @@
 // pour créer l'adresse… un contrat d'API… une icône info au survol »):
 //   1. InfoTip placement (pure, VP 14/12): an open note always shows at
 //      least min(160 px, its height) inside the viewport; below with room;
-//      keyboard / tap with no room → a scroll amount, then below; hover with
+//      keyboard / tap → a scroll amount for the WHOLE note (MIN the
+//      floor when the page can't), then below; hover with
 //      no room → up; end of page → up; both sides short → the larger side,
 //      max-height > 0; inside 390 with its gutter, width capped; the old
 //      below-only `Math.max(0, …)` mutant and a scrolling-hover mutant are RED;
@@ -110,15 +111,38 @@ async function main() {
       assert.equal(p.y, 100 + 28 + INFO_TIP_GAP, `${source}: a gap under the « i »`);
       assert.equal(p.maxHeight, vp.height - p.y - G, `${source}: max-height = viewport bottom − top − gutter`);
     }
-    // Keyboard / tap at the bottom edge (the measured defect: maxHeight 0): a scroll amount, then below.
+    // Keyboard / tap at the bottom edge (the measured defect: maxHeight 0): scroll to show the WHOLE note
+    // (VP's second decision), then below.
     const bottomY = vp.height - 28 - 2; // the « i » Tab brought into view at the bottom edge
+    const roomAt = (y: number) => vp.height - (y + 28 + INFO_TIP_GAP) - G;
     for (const source of ["focus", "click"] as const) {
       const p = placeInfoTip(A(bottomY), pop, vp, { source, scrollRoom: 2000 });
-      const roomBefore = vp.height - (bottomY + 28 + INFO_TIP_GAP) - G;
-      assert.equal(p.side, "below", `${source}, no room below: still below (after a scroll)`);
-      assert.equal(p.scrollBy, Math.ceil(INFO_TIP_MIN_VISIBLE - roomBefore), `${source}: scrolls JUST enough (${p.scrollBy} px)`);
+      assert.equal(p.side, "below", `${source}, no room below: below (after a scroll)`);
+      assert.equal(p.scrollBy, Math.ceil(pop.height - roomAt(bottomY)), `${source}: scrolls exactly enough for the whole note (${p.scrollBy} px)`);
       assert.equal(p.y, bottomY - p.scrollBy + 28 + INFO_TIP_GAP, `${source}: placed from the « i »'s box after the scroll`);
-      assert.ok(p.maxHeight >= INFO_TIP_MIN_VISIBLE, `${source}: ${p.maxHeight} px below after the scroll`);
+      assert.ok(p.maxHeight >= pop.height, `${source}: the whole note fits below after the scroll (${p.maxHeight} ≥ ${pop.height})`);
+    }
+    // Room for MIN but not the whole note: a keyboard / tap open still scrolls for the whole note; a hover does not.
+    {
+      const y = 600; // room below 194: ≥ MIN, < 300
+      assert.ok(roomAt(y) >= INFO_TIP_MIN_VISIBLE && roomAt(y) < pop.height, "control: room for MIN, not for the whole note");
+      const k = placeInfoTip(A(y), pop, vp, { source: "focus", scrollRoom: 2000 });
+      assert.deepEqual([k.side, k.scrollBy], ["below", Math.ceil(pop.height - roomAt(y))], "focus: scrolls for the whole note");
+      const hv = placeInfoTip(A(y), pop, vp, { source: "hover", scrollRoom: 2000 });
+      assert.deepEqual([hv.side, hv.scrollBy, hv.maxHeight], ["below", 0, roomAt(y)], "hover: below as is, no scroll (scrolls inside)");
+    }
+    // A note taller than the viewport allows: the target is capped so the « i » stays on screen (its top at the gutter).
+    {
+      const tall = { width: 352, height: 2000 };
+      const p = placeInfoTip(A(bottomY), tall, vp, { source: "focus", scrollRoom: 5000 });
+      assert.equal(bottomY - p.scrollBy, G, "a too-tall note: the « i » ends at the top gutter, still on screen");
+      assert.equal(p.maxHeight, vp.height - 2 * G - 28 - INFO_TIP_GAP, "a too-tall note: all the room below the « i » (it scrolls inside)");
+    }
+    // The page can scroll only part of the way: MIN is the floor (below if the partial scroll gives MIN, else up).
+    {
+      const part = placeInfoTip(A(bottomY), pop, vp, { source: "focus", scrollRoom: 200 });
+      assert.deepEqual([part.side, part.scrollBy, part.maxHeight], ["below", 200, roomAt(bottomY - 200)], "partial scroll room 200: all of it, below, ≥ MIN");
+      assert.ok(part.maxHeight >= INFO_TIP_MIN_VISIBLE && part.maxHeight < pop.height, "partial: MIN holds, the note scrolls inside");
     }
     // Hover at the bottom edge: never scrolls, flips UP (its bottom a gap above the « i »).
     {
@@ -160,6 +184,9 @@ async function main() {
                   assert.ok(infoTipVisible(p, h, v.height) >= min, `${at}: visible ${infoTipVisible(p, h, v.height).toFixed(0)} ≥ MIN ${min} (${p.side}, max-height ${p.maxHeight})`);
                   assert.ok(p.scrollBy >= 0 && p.scrollBy <= scrollRoom, `${at}: scrolls within the page (${p.scrollBy})`);
                   if (source === "hover") assert.equal(p.scrollBy, 0, `${at}: a hover never scrolls`);
+                  // Keyboard / tap with the page's room: the WHOLE note (capped so the « i » stays on screen) shows.
+                  const whole = Math.min(h, v.height - 2 * G - a.height - INFO_TIP_GAP);
+                  if (source !== "hover" && scrollRoom === 2000 && y >= G) assert.ok(p.side === "below" && infoTipVisible(p, h, v.height) >= whole, `${at}: the whole note shows (${infoTipVisible(p, h, v.height).toFixed(0)} ≥ ${whole}, ${p.side})`);
                   const top = a.y - p.scrollBy;
                   if (p.side === "below") assert.ok(p.y >= top + a.height, `${at}: below, not over the « i »`);
                   else assert.ok(p.y + shown <= top, `${at}: above, not over the « i »`);
@@ -181,11 +208,20 @@ async function main() {
     };
     assert.equal(infoTipVisible(belowOnly(A(bottomY), pop, vp, { source: "focus", scrollRoom: 0 }), pop.height, vp.height), 0, "control: the old rule shows 0 px at the bottom edge");
     assert.throws(() => checkInvariant(belowOnly), assert.AssertionError, "mutant: the old below-only Math.max(0, …) rule is caught");
+    // MUTANT: a keyboard / tap open that scrolls only to MIN while the page has room for the whole note → RED.
+    const onlyToMin: Place = (anchor, p, v, o) => {
+      const r = placeInfoTip(anchor, p, v, o);
+      if (r.side !== "below" || r.scrollBy === 0) return r;
+      const room = v.height - (anchor.y + anchor.height + INFO_TIP_GAP) - G;
+      const s = Math.max(0, Math.ceil(infoTipMin(p.height) - room));
+      return { ...r, scrollBy: s, y: anchor.y - s + anchor.height + INFO_TIP_GAP, maxHeight: room + s };
+    };
+    assert.throws(() => checkInvariant(onlyToMin), assert.AssertionError, "mutant: scrolling only to MIN when the whole note fits is caught");
     // MUTANT: a hover that scrolls like a keyboard open → RED.
     const hoverScrolls: Place = (anchor, p, v, o) => placeInfoTip(anchor, p, v, { ...o, source: o.source === "hover" ? "focus" : o.source });
     assert.throws(() => checkInvariant(hoverScrolls), assert.AssertionError, "mutant: a hover that scrolls the page is caught");
   }
-  console.log("  ✓ placement: ≥ min(160, height) visible on every grid point; below / scroll-then-below / up / larger side; inside 390; below-only + hover-scroll mutants RED");
+  console.log("  ✓ placement: ≥ min(160, height) visible on every grid point; below / scroll-then-below / up / larger side; inside 390; below-only + only-to-MIN + hover-scroll mutants RED; keyboard / tap show the whole note");
 
   // ── 2. Open / close rules: never hover-only ──────────────────────────────
   {
@@ -405,8 +441,8 @@ async function main() {
         }
       }
     }
-    assert.equal(VOX_MESSAGES.fr.Vox.agentTips.address.sampleAgent, "l'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire", "fr: VP's words verbatim");
-    assert.equal(VOX_MESSAGES.en.Vox.agentTips.address.sampleAgent, "the sample agent doesn't verify the signature; yours must", "en: VP's words verbatim");
+    assert.equal(VOX_MESSAGES.fr.Vox.agentTips.address.sampleAgent, "L'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire.", "fr: VP's words verbatim");
+    assert.equal(VOX_MESSAGES.en.Vox.agentTips.address.sampleAgent, "The sample agent doesn't verify the signature; yours must.", "en: VP's words verbatim");
     // Change a fact → the text changes (and the old value is gone).
     const mutated: AgentTipFacts = {
       ...agentTipFacts,

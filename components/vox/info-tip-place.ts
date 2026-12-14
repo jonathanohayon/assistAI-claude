@@ -3,11 +3,12 @@
 // THE INVARIANT (VP 14/12): an OPEN note always shows at least
 // MIN = min(INFO_TIP_MIN_VISIBLE, its natural height) INSIDE the viewport,
 // whatever opened it. The rules, in order:
-//   1. room below ≥ MIN → BELOW the « i » (the default, every width).
-//   2. opened by KEYBOARD (focus) or TAP / CLICK with less than MIN below:
-//      SCROLL the page just enough (`scrollBy`, an output: the caller scrolls),
-//      then BELOW. Only when the page can scroll that far (`scrollRoom`) and
-//      the « i » stays on screen after it.
+//   1. room below ≥ MIN → BELOW the « i » (the default, every width; for a
+//      keyboard / tap open, after rule 2's scroll).
+//   2. opened by KEYBOARD (focus) or TAP / CLICK: SCROLL the page (`scrollBy`,
+//      an output: the caller scrolls) so the WHOLE note shows below (its
+//      natural height, capped so the « i » stays on screen), as far as the
+//      page can (`scrollRoom`); then BELOW when that leaves ≥ MIN below.
 //   3. opened by HOVER: never scroll; less than MIN below → FLIP UP.
 //   4. END OF PAGE (the scroll cannot give the room): FLIP UP, last resort.
 //   5. BOTH sides under MIN (a very short viewport): the LARGER side, its
@@ -73,14 +74,18 @@ export function placeInfoTip(anchor: Box, pop: { width: number; height: number }
     return { x, y: anchor.y - INFO_TIP_GAP - Math.min(pop.height, maxHeight), maxWidth, maxHeight, side: "above", scrollBy: 0 };
   };
 
-  // 1. Room below.
-  if (roomBelow(anchor.y) >= min) return below(0);
-  // 2. Keyboard / tap: scroll just enough, then below (only if the page can, and the « i » stays on screen).
+  // 2. Keyboard / tap (VP 14/12, second decision): scroll to show the WHOLE note when the page can.
+  // The target room below = its natural height, capped so the « i » stays on screen (its top at the
+  // gutter at least); MIN stays the floor when the page cannot scroll that far.
   if (opts.source !== "hover") {
-    const need = Math.ceil(min - roomBelow(anchor.y));
+    const target = Math.min(pop.height, viewport.height - gutter - anchor.height - INFO_TIP_GAP - gutter);
+    const need = Math.max(0, Math.ceil(target - roomBelow(anchor.y)));
     const canScroll = Math.min(Math.max(0, opts.scrollRoom), Math.max(0, anchor.y - gutter));
-    if (need <= canScroll) return below(need);
+    const scroll = Math.min(need, canScroll);
+    if (roomBelow(anchor.y - scroll) >= min) return below(scroll);
   }
+  // 1. Room below (hover; a keyboard / tap open that reached here has less than MIN even after scrolling).
+  if (roomBelow(anchor.y) >= min) return below(0);
   // 3 + 4. Hover, or the end of the page: flip up.
   if (roomAbove >= min) return above();
   // 5. Both sides short: the larger one, the note scrolls inside.

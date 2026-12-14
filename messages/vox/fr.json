@@ -1407,7 +1407,7 @@
         "body": "Votre point d'accès HTTPS : pour chaque question, Tamara y envoie un {method} signé ; votre agent répond {shape}.",
         "ports": "Ports acceptés : {ports}.",
         "time": "Temps de réponse : {voice} quand Tamara prête sa voix, {lead} quand elle mène.",
-        "sampleAgent": "l'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire",
+        "sampleAgent": "L'agent d'exemple ne vérifie pas la signature ; le vôtre doit le faire.",
         "start": "Démarrer en cinq minutes",
         "contract": "Contrat complet"
       },
