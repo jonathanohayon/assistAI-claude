@@ -4044,7 +4044,8 @@
     line-height: var(--vx-lh-body-sm);
     color: var(--vx-on-surface-muted);
   }
-  .vx-try__hear a {
+  .vx-try__hear a,
+  .vx-try__res a {
     color: var(--vx-accent);
     font-weight: var(--vx-weight-semibold);
     text-decoration: underline;
@@ -4077,6 +4078,57 @@
   .vx-try__res--ok {
     font-family: var(--vx-font-mono);
     font-size: var(--vx-text-data);
+  }
+  /* task F: the sample's preset question chips (the kit's secondary sm
+     buttons), and its answer as the hero's two bubbles (.vx-bubble), static.
+     On the white card the caller's bubble takes the inset paper (the hero's
+     translucent white is for the photo). Tokens only. */
+  .vx-try__ask {
+    display: grid;
+    gap: var(--vx-space-2);
+  }
+  /* the chips' instruction (tryAgent.sampleStatus), above them in every sample state */
+  .vx-try__ask-hint {
+    margin: 0;
+    font-size: var(--vx-text-label);
+    line-height: var(--vx-lh-body-sm);
+    color: var(--vx-on-surface-muted);
+  }
+  .vx-try__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--vx-space-2);
+  }
+  /* the chosen chip: the kit's SELECTED state, as the choice rows
+     (.vx-voices__row:has(input:checked)): a yellow fill, ink text, an ink
+     edge (drawn as the secondary's ring: no layout shift), no lift. Ink on
+     yellow and the ink edge on white are checked (vox-tokens, suite 93 (g)). */
+  .vx-try__chips .vx-btn[aria-pressed="true"] {
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-on-signal),
+      var(--vx-shadow-rest);
+  }
+  .vx-try__chips .vx-btn[aria-pressed="true"]:focus-visible {
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-on-signal),
+      0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
+  }
+  .vx-try__convo {
+    display: grid;
+    gap: var(--vx-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .vx-try__convo .vx-bubble--you {
+    background: var(--vx-surface-inset);
+  }
+  /* the sample answered: the live region holds only the screen-reader line */
+  .vx-try__res--sample {
+    min-height: 0;
+    margin: 0;
   }
 
   /* "Écouter un appel": play button, title, position, drawn waveform */

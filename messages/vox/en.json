@@ -258,12 +258,21 @@
       "own": "Your agent (paste its address)",
       "start": "Test the agent",
       "status": "A written question goes to the agent; you read here whether it answers, and how fast.",
+      "sampleStatus": "Pick a question: the sample agent answers here, in writing.",
       "hear": "To hear it: <link>create an account</link>, then \"{micLabel}\".",
       "sampleAnswered": {
         "ok": "The sample agent answered.",
         "fitsBoth": "The sample agent answered in {seconds} on this try: it suits both modes.",
         "fitsLead": "The sample agent answered in {seconds} on this try: it suits only the mode where Tamara leads the conversation."
       },
+      "ask": "Pick a question",
+      "convo": {
+        "label": "The question and the sample agent's answer",
+        "you": "You",
+        "agent": "Sample agent",
+        "speaker": "{who}: "
+      },
+      "sampleLimited": "You've tried the sample agent a lot: try again in a few minutes, or <link>create an account</link> to hear it.",
       "empty": "Paste your agent's address first.",
       "refused": {
         "invalid_body": "This address could not be read. Check it and try again.",

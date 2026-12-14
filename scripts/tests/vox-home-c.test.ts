@@ -18,8 +18,9 @@
 //      engine is caught by the source guard;
 //   4. the public header's heavy rule is softened to the hairline token;
 //   5. the new copy: no figure, no other site, no supplier, no shop;
-//   6. VP 14/12, the try card is HONEST: « Tester l'agent », a status line
-//      that says what happens, no « appel » / "call" anywhere on the card
+//   6. VP 14/12, the try card is HONEST: « Tester l'agent » (own URL only;
+//      with the sample a chip click sends at once), a status line that says
+//      what happens (the sample has its own idle line), no « appel » / "call" anywhere on the card
 //      (its rendered text in every state: idle, in flight, answered, each
 //      error), the voice bars only in flight, under it the line to the real
 //      voice (the sign-up page + the mic button's REAL label);
@@ -216,7 +217,10 @@ async function main() {
       assert.deepEqual(opts, [["sample", W.sample], ["own", W.own]], `${l}: the two options`);
       assert.match(on, /<label class="vx-try__title" for="[^"]+-choice">/, `${l}: the select is labelled by the card's title`);
       assert.doesNotMatch(on, /<input/, `${l}: the sample needs no address field`);
-      assert.ok(textOf(on).includes(W.start) && textOf(on).includes(V.status), `${l}: « ${W.start} » + the status line`);
+      // VP 14/12 (one gesture): the sample has no « Tester l'agent » button, a chip sends; its own idle line
+      assert.ok(!textOf(on).includes(W.start) && !/type="submit"/.test(on), `${l}: the sample → no « ${W.start} » button`);
+      assert.ok(textOf(on).includes(V.sampleStatus) && !textOf(on).includes(V.status), `${l}: the sample's idle line`);
+      for (const html of [view(l, true, "own"), view(l, false, "own")]) assert.ok(textOf(html).includes(W.start) && textOf(html).includes(V.status), `${l}: own URL → « ${W.start} » + her status line`);
       // VP 14/12: the « Tamara enverra une requête d'essai… » line is gone (the status line alone says what happens)
       for (const html of [on, view(l, true, "own"), view(l, false, "own")]) {
         assert.doesNotMatch(textOf(html), /requête d'essai|test request/i, `${l}: no « requête d'essai » line on the card`);
@@ -267,10 +271,11 @@ async function main() {
       };
       try {
         renderPublic(l, h(Probe));
-        const props = () => (el as unknown as ReactElement).props as { onSubmit: (e: unknown) => Promise<void>; onChoice: (c: "sample" | "own") => void; choice: string };
+        const props = () =>
+          (el as unknown as ReactElement).props as { onSubmit: (e: unknown) => Promise<void>; onChoice: (c: "sample" | "own") => void; onQuestion: (q: "hours") => Promise<void>; choice: string };
         assert.equal(props().choice, "sample", `${l}: flag on → the sample is the default choice`);
-        await props().onSubmit({ preventDefault() {} });
-        assert.deepEqual(sent, [{ url: SAMPLE_AGENT_URL, language: l }], `${l}: the sample's address, once, through the public test`);
+        await props().onQuestion("hours");
+        assert.deepEqual(sent, [{ url: SAMPLE_AGENT_URL, language: l, question: "hours" }], `${l}: a chip click → the sample's address, once, through the public test`);
         // switching to « Votre agent » with no address sends nothing
         props().onChoice("own");
         renderPublic(l, h(Probe));
@@ -308,7 +313,7 @@ async function main() {
     // the source never types the address, reads no env, opens no microphone
     const src = strip(read("components/vox/AgentTester.tsx"));
     assert.doesNotMatch(src, /https?:\/\/|aitamara|process\.env|getUserMedia|mic-room|mic-transport|livekit/i, "AgentTester: no typed address, no env, no microphone");
-    assert.match(src, /import \{ SAMPLE_AGENT_URL \} from "\.\/sample-agent";/, "the address is imported");
+    assert.match(src, /import \{ SAMPLE_AGENT_URL\b[^}]*\} from "\.\/sample-agent";/, "the address is imported");
     // the home's static import graph reaches no room SDK (dynamic import() = a click-time chunk)
     const graph = homeGraphPackages(["app/vox-site/[locale]/page.tsx", "app/vox-site/[locale]/layout.tsx"]);
     assert.ok(graph.files.has(path.join(ROOT, "components/vox/AgentTester.tsx")) && graph.files.has(path.join(ROOT, "components/vox/motion/engine.ts")), "the walk reaches the try card and the engine");
@@ -564,6 +569,7 @@ async function main() {
   {
     const { signUpPath } = await import("../../lib/auth/sign-in-path");
     const { PUBLIC_TEST_REASONS, PUBLIC_TEST_REFUSALS } = await import("../../components/vox/test-result");
+    const { SAMPLE_QUESTIONS, SAMPLE_SCRIPT } = await import("../../lib/sample-agent");
     type TesterState = Parameters<typeof AgentTesterView>[0]["state"];
     const CALL_WORD = /\bappel|\bcall/i;
     const TRUE = {
@@ -590,6 +596,9 @@ async function main() {
         ...PUBLIC_TEST_REFUSALS.map((refused) => ({ kind: "refused" as const, refused })),
         ...PUBLIC_TEST_REASONS.map((reason) => ({ kind: "failed" as const, reason })),
         { kind: "failed", reason: "generic" },
+        // task F: the sample's own 429, and the sample answered (each chip, the scripted answer) as bubbles
+        { kind: "refused", refused: "sample_rate_limited", retryAfterS: 60 },
+        ...(["hours", "prices", "booking"] as const).map((q) => ({ kind: "ok" as const, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l][q], answer: SAMPLE_SCRIPT[l][q] } })),
       ];
       for (const sampleAgent of [true, false]) {
         for (const choice of ["sample", "own"] as const) {
@@ -598,14 +607,23 @@ async function main() {
             const what = `${l} ${sampleAgent ? "flag" : "no flag"} ${choice} ${JSON.stringify(state)}`;
             assert.doesNotMatch(textOf(html), CALL_WORD, `${what}: no « appel » / "call" on the card`);
             assert.ok(!barsWrong(html, state), `${what}: bars only in flight`);
-            // the line to the real voice: under the answer, always; the sign-up page; the REAL mic label
+            // the line to the real voice: under the answer; the sign-up page; the REAL mic label. VP 14/12: hidden
+            // in the sample's own limit (its sentence already links the sign-up page: the same invitation twice)
+            const sampleCard = sampleAgent && choice === "sample";
+            const sampleLimit = sampleCard && state !== null && typeof state === "object" && state.kind === "refused" && state.refused === "sample_rate_limited";
             const hear = html.match(/<p class="vx-try__hear" data-vx-try-hear="">([\s\S]*?)<\/p>/);
+            if (sampleLimit) {
+              assert.equal(hear, null, `${what}: no « hear » line in the sample's limit`);
+              assert.doesNotMatch(html, /data-vx-try-hear/, `${what}: … not rendered at all`);
+              continue;
+            }
             assert.ok(hear, `${what}: the line to the real voice`);
             assert.ok(html.indexOf('role="status"') < html.indexOf("data-vx-try-hear"), `${what}: under the answer`);
             assert.match(hear![1], new RegExp(`<a href="${voiceWay.signupHref}">`), `${what}: the link = the sign-up page`);
             assert.ok(dec(hear![1]).includes(micLabel), `${what}: the mic button's real label`);
-            // the status line: what happens, while nothing has run yet
-            assert.equal(textOf(html).includes(TRUE[l].status), state === null, `${what}: the status line at rest only`);
+            // the status line: what happens, while nothing has run yet (own URL); the sample's line is the chips' instruction, in EVERY state
+            assert.equal(textOf(html).includes(TRUE[l].status), state === null && !sampleCard, `${what}: her status line at rest, own URL only`);
+            assert.equal(textOf(html).includes(V.tryAgent.sampleStatus), sampleCard, `${what}: the sample's instruction in every sample state, sample only`);
           }
         }
       }

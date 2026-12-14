@@ -198,7 +198,8 @@ async function main() {
     // the sample option live (#658): the sample is the default choice (no address field); off: the address field.
     // VP 14/12: no « Tamara enverra une requête d'essai… » line any more: the status line alone says what happens
     if (VOX_SAMPLE_AGENT_LIVE) {
-      assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.status), `${l}: title, button, the status line`);
+      // VP 14/12 (one gesture): with the sample chosen a chip click sends: no « Tester l'agent » button, the sample's idle line
+      assert.ok(t.includes(V.tryAgent.title) && !t.includes(V.tryAgent.start) && t.includes(V.tryAgent.sampleStatus), `${l}: title, no button, the sample's idle line`);
       assert.match(heroOf(tester), /<option value="sample"/, `${l}: the sample option`);
     } else {
       assert.ok(t.includes(V.tryAgent.title) && t.includes(V.tryAgent.label) && t.includes(V.tryAgent.start) && t.includes(V.tryAgent.status), `${l}: title, label, button, the status line`);

@@ -185,6 +185,8 @@ const CONTROLS: [string, string, "border" | "box-shadow"][] = [
   ["switch track", ".vx-switch__track", "box-shadow"],
   ["copy value", ".vx-copy__value", "border"],
   ["style scale stop", ".vx-acct-scale__dot", "border"],
+  // VP 14/12: the try card's pressed chip takes the choice rows' selected state (ink edge on the white card)
+  ["try card's pressed chip", '.vx-try__chips .vx-btn[aria-pressed="true"]', "box-shadow"],
 ];
 const GROUNDS = ["--vx-surface-raised", "--vx-surface", "--vx-surface-inset"];
 assert.equal(root["--vx-surface-inset"], "#f1f1ec", "the inset tint");
@@ -210,6 +212,35 @@ for (const [from, to] of [
 ]) {
   assert.ok(css.includes(from), "the mutant applies");
   assert.ok(boundaryOffenders(css.replace(from, to)).length > 0, `boundary mutant caught: ${to.split("\n")[0]}`);
+}
+// VP 14/12: the try card's pressed chip = the choice rows' SELECTED state, by the same tokens
+// (yellow fill, ink text, ink edge), and its pairs: ink on yellow ≥ 4.5 (text), the ink edge on the white card ≥ 3.
+{
+  const ruleBody = (sel: string) => {
+    const src = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const at = src.indexOf(`${sel} {`);
+    assert.ok(at >= 0, `rule ${sel}`);
+    return src.slice(src.indexOf("{", at) + 1, src.indexOf("}", at));
+  };
+  const row = ruleBody(".vx-voices__row:has(input:checked)");
+  const chip = ruleBody('.vx-try__chips .vx-btn[aria-pressed="true"]');
+  for (const decl of ["background: var(--vx-signal);", "color: var(--vx-on-signal);"]) {
+    assert.ok(row.includes(decl), `the choice row's selected state: ${decl}`);
+    assert.ok(chip.includes(decl), `the pressed chip reuses it: ${decl}`);
+  }
+  assert.match(row, /border-color: var\(--vx-on-signal\);/, "the choice row's ink edge");
+  assert.match(chip, /box-shadow:\s*var\(--vx-ring-mark\) var\(--vx-on-signal\),/, "the pressed chip's ink edge (the secondary's ring, in ink)");
+  assert.doesNotMatch(chip, /transform|translate/, "no lift on the pressed chip");
+  const text = contrast(root["--vx-on-signal"], root["--vx-signal"]);
+  const edge = contrast(boundaryColour(css, '.vx-try__chips .vx-btn[aria-pressed="true"]', "box-shadow")!, root["--vx-surface-raised"]);
+  assert.ok(text >= 4.5, `pressed chip: ink on yellow = ${text.toFixed(2)} (AA 4.5)`);
+  assert.ok(edge >= 3, `pressed chip: the ink edge on the white card = ${edge.toFixed(2)} (≥ 3)`);
+  assert.equal(text.toFixed(2), "12.01");
+  assert.equal(edge.toFixed(2), "16.96");
+  // mutant: a pale edge on the pressed chip is caught by the boundary sensor
+  const pale = css.replace(/(\.vx-try__chips \.vx-btn\[aria-pressed="true"\] \{[^}]*?)var\(--vx-ring-mark\) var\(--vx-on-signal\)/, "$1var(--vx-ring-mark) var(--vx-line)");
+  assert.notEqual(pale, css, "the pale-edge mutant applies");
+  assert.ok(boundaryOffenders(pale).some((o) => o.startsWith("try card's pressed chip")), "mutant caught: a pale pressed-chip edge");
 }
 // The primary button's hover: a darker ultramarine, white text kept ≥ 4.5 (12.59).
 assert.equal(root["--vx-accent-hover"], "#1418a0");
