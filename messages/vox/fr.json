@@ -1293,7 +1293,7 @@
           "failed": "L'enregistrement n'a pas abouti. Réessayez dans un instant."
         },
         "mic": {
-          "rowHint": "Avec la voix et le style enregistrés, sans numéro.",
+          "rowHint": "Avec la voix et le style enregistrés, sans passer par le numéro.",
           "lines": {
             "relay": "Chaque phrase que vous dites part vers votre agent ; Tamara dit sa réponse.",
             "notRecorded": "Le test n'est pas enregistré et n'apparaît pas dans vos appels.",
