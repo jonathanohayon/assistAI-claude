@@ -36,7 +36,7 @@ import { CALL_START_LANGUAGES, GEMINI_VOICES, GROK_VOICES, isCallStartLanguage }
 // OpenedStyles is exported by ui-core/voice-style only (0.4.1's "tamara-voice/ui-core" index exports the mic).
 import { callLanguages, scaleState, styleControls, type OpenedStyles, type StyleKey, type StyleViewer, type VoiceLanguageCatalogue } from "tamara-voice/ui-core/voice-style";
 
-import { accountConfig, connectorCallVoice, connectorServedVoice, inDisplayOrder, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
+import { accountConfig, connectorCallVoice, connectorServedVoice, liveConnectorVoiceConfig } from "@/lib/connectors/voice-choice";
 import { speaksOn } from "@/lib/engine-language-guard";
 import { engineLanguagesFor, type EngineLanguages } from "@/lib/engine-languages";
 import { effectiveRealtimeProvider, REALTIME_PROVIDER_MODEL, REALTIME_PROVIDERS, type RealtimeProvider } from "@/lib/realtime-provider";
@@ -150,6 +150,14 @@ export type ConnectorVoiceView = {
   servedByOption?: Record<string, Partial<Record<CallLanguage | "auto", ServedOnLanguage>>>;
   /** M3, SERVER-ONLY: option key → its (engine, model). */
   optionPairs?: Record<string, EnginePair>;
+  /**
+   * SERVER-ONLY (#666): our catalogue id of the voice the calls SPEAK on the
+   * resolved engine (the stored voice through the engine's own voice: an
+   * override, the mapping, its gender default). profile.voiceId is the stored
+   * OpenAI-column name; on Gemini / Grok the voice is the override, so the
+   * browser's slug is built from THIS (toBrowserView), never from that column.
+   */
+  profileVoice?: string;
 };
 
 export type ConnectorVoiceViewDeps = {
@@ -389,8 +397,7 @@ export async function loadConnectorVoiceView(
     const lists = new Map<CallLanguage, { s: Served; voices: LanguageVoiceOption[] }>();
     for (const l of offered) {
       const s = served[l]!;
-      // In the pickers' display order at the source (inDisplayOrder: the same order as the agent's choice).
-      const voices = inDisplayOrder(tenantVoiceChoice(s.voice, s.engine)).options.map((o) => ({ id: o.id, gender: o.gender, recommended: o.recommended }));
+      const voices = tenantVoiceChoice(s.voice, s.engine).options.map((o) => ({ id: o.id, gender: o.gender, recommended: o.recommended }));
       lists.set(l, { s, voices });
     }
     const keys = [...new Set([...[...lists.values()].flatMap((x) => x.voices.map((v) => v.id)), ...(storedId ? [storedId] : [])])];
@@ -425,7 +432,7 @@ export async function loadConnectorVoiceView(
     return out;
   };
 
-  const view: ConnectorVoiceView = { profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut(served) };
+  const view: ConnectorVoiceView = { profile, engine, model, ifMatch, display: { controls, languages }, byLanguage, served: servedOut(served), ...(storedId ? { profileVoice: storedId } : {}) };
   if (!choiceOn) return view;
 
   // ── M3 (switch on): the engine choice ────────────────────────────────
@@ -568,7 +575,8 @@ export function toBrowserView(view: ConnectorVoiceView, site?: string | null): B
     const { engine: _engine, model: _model, ...rest } = view.profile;
     void _engine;
     void _model;
-    profile = { ...rest, voiceId: slugForVoice(rest.voiceId) ?? rest.voiceId };
+    // The voice the calls speak on the resolved engine (profileVoice), else the stored id itself.
+    profile = { ...rest, voiceId: slugForVoice(view.profileVoice ?? rest.voiceId) ?? rest.voiceId };
   }
   const engineTag = view.engine && view.model ? engineTagFor(view.engine, view.model) : null;
   const vox = site === "vox";

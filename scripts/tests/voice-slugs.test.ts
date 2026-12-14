@@ -43,6 +43,22 @@ for (const v of VOICE_CATALOGUE) {
   assert.ok(!(SUPPLIER_VOICE_NAMES as string[]).some((n) => n.toLowerCase() === slug), `${slug}: not a supplier voice name`);
   assert.ok(!/^voice-/.test(slug));
 }
+// #666 (VP): slugs are UNIQUE across ALL engines, so every slug lookup may be engine-free; and the
+// supplier names too (a stored name maps to ONE voice whatever block it is in).
+{
+  const slugs = VOICE_CATALOGUE.map((v) => voiceSlug(v.id));
+  assert.equal(new Set(slugs).size, VOICE_CATALOGUE.length, `${VOICE_CATALOGUE.length} voices, ${new Set(slugs).size} distinct slugs across every engine`);
+  assert.equal(VOICE_CATALOGUE.length, 71, "the catalogue's 71 voices");
+  const names = VOICE_CATALOGUE.map((v) => v.name.toLowerCase());
+  assert.equal(new Set(names).size, names.length, "no supplier name shared by two engines (case folded, as the Grok lookup folds it)");
+  for (const v of VOICE_CATALOGUE) {
+    assert.equal(catalogueIdOfStored(v.name), v.id, `${v.engine} ${v.id}: its stored name → itself, never another block`);
+    assert.equal(slugForVoice(v.name), voiceSlug(v.id), `${v.id}: the name map's slug`);
+  }
+  // Mutant: a POSITIONAL slug (the place within its engine's block) would collide across engines → RED.
+  const positional = VOICE_CATALOGUE.map((v) => `${VOICE_CATALOGUE.filter((x) => x.engine === v.engine).indexOf(v)}`);
+  assert.ok(new Set(positional).size < positional.length, "presence: a positional key collides across engines (the sensor sees it)");
+}
 assert.equal(catalogueIdForSlug("marin"), null, "a supplier name is not a slug");
 assert.equal(catalogueIdForSlug("voice-101"), null, "our id is not a slug");
 assert.equal(catalogueIdForSlug(42), null);

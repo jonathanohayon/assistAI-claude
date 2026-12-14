@@ -25,7 +25,6 @@ import type { ChoiceAccountRow } from "@/lib/voice/choice-load";
 import type { Voice } from "@/lib/voice/contract";
 import { inboundCallLanguage } from "@/lib/voice/inbound-call-voice";
 import { readStoredVoice, storedVoiceRow, type VoiceV2 } from "@/lib/voice/read";
-import { voiceDisplayRank } from "@/lib/voice/voice-label";
 
 import { connectorVoiceForCall } from "./voice-engine";
 
@@ -35,22 +34,10 @@ export async function accountConfig(userId: string) {
   return cfg ?? null;
 }
 
-/**
- * A connector's (an agent's) voice options in the pickers' DISPLAY order
- * (lib/voice/voice-label.ts voiceDisplayRank: VOICE_DISPLAY_ORDER for the first
- * block, the other engines by id): THE order every agent list is served in, so
- * the picker, the view's byLanguage lists and this choice agree (issue #666:
- * the browser has no id to sort by). The receptionist's own picker keeps its
- * served order (lib/voice/choice-load.ts voiceChoiceFor, not this).
- */
-export function inDisplayOrder<T extends { options: readonly { id: string }[] }>(choice: T): T {
-  return { ...choice, options: [...choice.options].sort((a, b) => voiceDisplayRank(a.id) - voiceDisplayRank(b.id)) };
-}
-
 /** The account's choice on the account's engine: what a NEW connector starts from (the wizard). */
 export async function accountVoiceChoice(userId: string, isAdmin: boolean): Promise<TenantVoiceChoice | null> {
   const cfg = await accountConfig(userId);
-  return cfg ? inDisplayOrder(await accountVoiceChoiceWithoutRate(cfg, isAdmin)) : null;
+  return cfg ? accountVoiceChoiceWithoutRate(cfg, isAdmin) : null;
 }
 
 /** A LIVE connector row of this account (its stored voice_config only); null = no such live row. */
@@ -129,11 +116,11 @@ export async function connectorCallVoice(
 export async function connectorVoiceChoice(userId: string, connectorId: string | null, isAdmin: boolean): Promise<TenantVoiceChoice | null> {
   const cfg = await accountConfig(userId);
   if (!cfg) return null;
-  if (!connectorId) return inDisplayOrder(await accountVoiceChoiceWithoutRate(cfg, isAdmin));
+  if (!connectorId) return accountVoiceChoiceWithoutRate(cfg, isAdmin);
   const row = await liveConnectorVoiceConfig(userId, connectorId);
   const served = await connectorServedVoice(cfg, connectorId, row?.voiceConfig);
-  if (!served) return inDisplayOrder(await accountVoiceChoiceWithoutRate(cfg, isAdmin));
+  if (!served) return accountVoiceChoiceWithoutRate(cfg, isAdmin);
   // The agent's stored language is the call's (the engine guard + the samples' language).
   const agentV2 = connectorOwnVoice(row?.voiceConfig, { id: connectorId, userId })?.v2 ?? null;
-  return inDisplayOrder(await voiceChoiceOn(served, voiceEngineOf(served), inboundCallLanguage(cfg, agentV2), isAdmin));
+  return voiceChoiceOn(served, voiceEngineOf(served), inboundCallLanguage(cfg, agentV2), isAdmin);
 }
