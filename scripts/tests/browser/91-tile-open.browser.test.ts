@@ -1091,7 +1091,14 @@ async function receptionVoiceCaptures(): Promise<void> {
               assert.ok(planted.some((x) => x.startsWith("planted")), `presence control: the planted over-wide row is not seen (${planted.join("; ")})`);
               const real = await priceListOverflow(admin.page, false);
               assert.deepEqual(real, [], "a compact list row overflows at 390");
-              ok(`#684 390: the compact list fits (no row wider than its container); presence: a planted over-wide row is seen (${planted.join("; ")})`);
+              // #671: the GPT-Live row (the longest label) must be IN the list, so it was measured above.
+              const live = await admin.page.evaluate(() => {
+                const li = document.querySelector<HTMLElement>('[data-engine-price-list] li[data-engine-price="openai-live"]');
+                return li ? { scroll: li.scrollWidth, client: li.clientWidth, text: (li.textContent ?? "").replace(/\s+/g, " ").trim() } : null;
+              });
+              assert.ok(live, "#671: the GPT-Live row is not in the compact list (no gptLive state on this page): it was not measured");
+              assert.ok(live.scroll <= live.client, `#671: the GPT-Live row overflows (${live.scroll} > ${live.client})`);
+              ok(`#684 390: the compact list fits (no row wider than its container), incl. the GPT-Live row « ${live.text} » (${live.scroll} px in ${live.client} px); presence: a planted over-wide row is seen (${planted.join("; ")})`);
             });
           }
         }
