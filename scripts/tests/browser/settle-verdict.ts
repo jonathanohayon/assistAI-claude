@@ -17,6 +17,29 @@ export const BAND_PX = 24;
 /** The landing write must put scrollY on the page's final scrollY within this. */
 export const ON_TARGET_PX = 0.5;
 
+/**
+ * Suite 91's presence control: the OLD animation's ending re-planted, on
+ * TIMERS (never frames: under load frame-paced steps bunched up inside the
+ * window or came after the read, and the control passed). Two real, visible
+ * window.scrollTo writes, both past the SMOOTH_MS window by construction:
+ *   1. at SMOOTH_MS + 150 ms (450): a late step OFF the landing, the page
+ *      moved back OLD_ENDING_STEP_PX (the old animation still moving);
+ *   2. at SMOOTH_MS + 300 ms (600): the late landing, back on the position
+ *      the page had (the old animation's late landing, like its 396 ms one).
+ * The page ends where the app put it (the heading's band is not what fails):
+ * the verdict is RED for the right reason, 2 scroll writes after SMOOTH_MS.
+ * Pinned by scripts/tests/browser-settle-verdict.test.ts.
+ */
+export const OLD_ENDING_STEP_PX = 24;
+export const OLD_ENDING_LATE_MS: readonly [number, number] = [SMOOTH_MS + 150, SMOOTH_MS + 300];
+/** The planted writes for a page that landed on `landY` (ms since the click, the scrollY each writes). */
+export function oldEndingPlant(landY: number): SettleWrite[] {
+  return [
+    { t: OLD_ENDING_LATE_MS[0], kind: "window.scrollTo", to: landY - OLD_ENDING_STEP_PX },
+    { t: OLD_ENDING_LATE_MS[1], kind: "window.scrollTo", to: landY },
+  ];
+}
+
 export type SettleFrame = { t: number; top: number; y: number };
 /**
  * One page scroll write (window.scrollTo / scroll / scrollBy, or an

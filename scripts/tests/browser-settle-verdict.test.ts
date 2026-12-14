@@ -5,7 +5,7 @@
 // Run with:  npx tsx scripts/tests/browser-settle-verdict.test.ts
 import assert from "node:assert/strict";
 
-import { LANDING_CEILING_MS, settleVerdict, type SettleFrame, type SettleWrite } from "./browser/settle-verdict";
+import { LANDING_CEILING_MS, OLD_ENDING_LATE_MS, OLD_ENDING_STEP_PX, SMOOTH_MS, oldEndingPlant, settleVerdict, type SettleFrame, type SettleWrite } from "./browser/settle-verdict";
 
 const HEADER = 69;
 const TARGET = 1058;
@@ -108,6 +108,29 @@ const verdict = (o: { frames: SettleFrame[]; writes: SettleWrite[] }) => settleV
   const flat = { frames: o.frames.map((f) => ({ ...f, y: TARGET })), writes: [{ t: 20, kind: "window.scrollTo", to: TARGET }] };
   assert.match(String(verdict(flat).problem), /not animated/);
   console.log("ok: no write / not animated → fail");
+}
+
+// Suite 91's timed old-ending plant (oldEndingPlant): both writes past the window BY CONSTRUCTION
+// (read from SMOOTH_MS, never retyped), visible (24 px off the landing, then back), and the verdict
+// on an app that landed in time + the plant is RED for the late writes (not for the heading's band).
+{
+  const [a, b] = OLD_ENDING_LATE_MS;
+  assert.deepEqual([a, b], [SMOOTH_MS + 150, SMOOTH_MS + 300], "the plant's late times: the window + 150 / + 300 ms");
+  assert.ok(a > LANDING_CEILING_MS && b > a, "both past the window and past the landing ceiling, in order");
+  const plant = oldEndingPlant(TARGET);
+  assert.ok(plant.every((w) => w.t > SMOOTH_MS), "every planted write is past SMOOTH_MS");
+  assert.equal(plant[0].to, TARGET - OLD_ENDING_STEP_PX, "the first late write moves the page OFF the landing");
+  assert.ok(OLD_ENDING_STEP_PX >= 8, "a visible step");
+  assert.equal(plant[1].to, TARGET, "the second is the late landing back on the app's position");
+  const o = open(250, 284);
+  o.writes.push(...plant);
+  o.frames = o.frames.map((f) => (f.t >= plant[0].t && f.t < plant[1].t ? { ...f, y: TARGET - OLD_ENDING_STEP_PX, top: f.top + OLD_ENDING_STEP_PX } : f));
+  const v = verdict(o);
+  assert.equal(v.after, 2, "the sensor sees both late writes");
+  assert.match(String(v.problem), new RegExp(`^2 scroll writes after ${SMOOTH_MS} ms .*: ${a} ms, ${b} ms`));
+  // Presence of the pass side: the same app run WITHOUT the plant passes (the plant alone turns it RED).
+  assert.equal(verdict(open(250, 284)).problem, null);
+  console.log(`ok: the timed plant (${a} / ${b} ms, past SMOOTH_MS=${SMOOTH_MS}; 24 px off then back) → RED for 2 late writes; without it → pass`);
 }
 
 console.log("ALL BROWSER-SETTLE-VERDICT TESTS PASSED");

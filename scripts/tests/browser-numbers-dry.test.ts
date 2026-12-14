@@ -9,6 +9,9 @@
 //   3. only suite 93's number list gets dry: the suite env marker is set in
 //      the dry pass alone, the dry pass runs that one suite, its time is not
 //      the flows' (the ceiling), and suite 93 returns after numbersDryPass.
+//   4. prod's "on" (14/12): the default env says "on" (a planted "admin" is
+//      RED), suite 93 no longer calls "admin" prod's value, and its (h) 3 runs
+//      the list through routeWizard (propose / claim fulfilled in-page).
 // No browser, no server, no DB. Run with:  npx tsx scripts/tests/browser-numbers-dry.test.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -91,5 +94,27 @@ const run = (...args: string[]) => spawnSync(process.execPath, [RUNNER, ...args]
   assert.match(runner, /NUMBERS_DRY_BANNER/);
   assert.equal(NUMBERS_DRY_BANNER, "numbers: dry (not prod's value)");
   console.log("ok: the marker only in the dry pass, suite 93 alone, its time outside the flows', and suite 93 runs only its number list there");
+}
+// ── 4. prod's "on" (14/12): the default run's number list RUNS, routed ───────
+{
+  // The default run's server env says "on" (prod's value; rollback "admin"): a customer gets the list path.
+  const opensForCustomer = (env: Record<string, string>) => env.CONNECTOR_NUMBERS === "on" || env.CONNECTOR_NUMBERS === "dry";
+  assert.equal(withProdSwitches({ NODE_ENV: "production" }).CONNECTOR_NUMBERS, "on", "the default run: CONNECTOR_NUMBERS=on");
+  assert.ok(opensForCustomer(withProdSwitches({ NODE_ENV: "production" })), "the default run opens numbers for a customer");
+  assert.ok(!opensForCustomer({ ...withProdSwitches({ NODE_ENV: "production" }), CONNECTOR_NUMBERS: "admin" }), "presence: a planted \"admin\" closes them (RED)");
+  // Suite 93 no longer says prod's value is "admin" (a stale NOT RUN reason); presence: a planted one is seen.
+  const suite = readFileSync(path.join(ROOT, "scripts/tests/browser/93-public-landing.browser.test.ts"), "utf8");
+  const staleAdmin = (src: string) => /prod's (CONNECTOR_NUMBERS=admin|CONNECTOR_NUMBERS is "?admin)/.test(src);
+  assert.ok(!staleAdmin(suite), "suite 93 never calls \"admin\" prod's value");
+  assert.ok(staleAdmin(`${suite}\n// prod's CONNECTOR_NUMBERS=admin`), "presence: a planted stale claim is seen");
+  // The default (h) 3 still runs the list through the ROUTED checks: routeWizard before the wizard load,
+  // numberListChecks in the open branch (the route counts and fulfils propose / claim: no provider).
+  const h = suite.slice(suite.indexOf("// ── (h) The wizard on the kit (direction C, PR 3), at 1280"), suite.indexOf("// ── (h') the wizard's captures"));
+  assert.ok(h.length > 0, "suite 93's (h) section found");
+  assert.ok(h.indexOf("const seen = await routeWizard(page);") >= 0 && h.indexOf("const seen = await routeWizard(page);") < h.indexOf("compte/agents/nouveau"), "(h): routed before the wizard loads");
+  assert.match(h, /\} else \{\n\s*await numberListChecks\(page, seen, copy, "vox wizard 1280"\);/, "(h) 3: the open branch runs the routed list checks");
+  assert.match(suite, /if \(p === "\/api\/dashboard\/connectors\/numbers\/claim"\) \{[^]*?return json\(502, \{ error: "purchase_failed" \}\);/, "routeWizard fulfils the claim (a 502), never continues it");
+  assert.match(suite, /if \(p === "\/api\/dashboard\/connectors\/numbers\/propose"\) \{[^]*?return json\(200,/, "routeWizard fulfils the propose");
+  console.log("ok: the default run's CONNECTOR_NUMBERS is \"on\" (a planted \"admin\" is RED); suite 93's (h) 3 runs the list routed (propose / claim fulfilled in-page)");
 }
 console.log("browser-numbers-dry: all passed");
