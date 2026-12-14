@@ -81,10 +81,11 @@
 //     pricing), and every header nav link on the home lands: a hash on a
 //     section id of the page (« Fonctionnement » → #fonctionnement), a path
 //     on a vox route; presence: a planted dead anchor in the nav is RED.
-//     VP 14/12: the meeting card's title is white and >= 4.5:1 against the
-//     darkest AND the lightest pixel of the photo + scrim behind it, at 390
-//     and 1280 (forced ultramarine RED); the solid cards' titles >= 4.5:1 on
-//     their card (the numbers title forced ultramarine RED).
+//     VP 14/12: at 390 the try card's select spans the card and the sample's
+//     words fit in it (a planted wide padding RED); the meeting card's title
+//     is white and >= 4.5:1 against the darkest AND the lightest pixel of the
+//     photo + scrim behind it, at 390 and 1280 (forced ultramarine RED); the
+//     solid cards' titles >= 4.5:1 on their card (numbers forced blue RED).
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
@@ -300,6 +301,26 @@ async function textOverPhotoContrast(page: Page, scratch: Page, selector: string
     { png: surface.toString("base64"), color: text },
   );
   return { ...r, text };
+}
+
+/** The sample option's words against the room the select gives them (its content box), in the select's own font. */
+async function selectFit(page: Page): Promise<{ label: string; textW: number; roomW: number; selectW: number; cardInnerW: number }> {
+  return page.evaluate(() => {
+    const s = document.querySelector<HTMLSelectElement>(".vx-try__choice select")!;
+    const card = s.closest<HTMLElement>("[data-vx-try]")!;
+    const cs = getComputedStyle(s);
+    const ccs = getComputedStyle(card);
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const label = s.options[s.selectedIndex]?.text ?? "";
+    return {
+      label,
+      textW: Math.ceil(ctx.measureText(label).width),
+      roomW: s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+      selectW: s.getBoundingClientRect().width,
+      cardInnerW: card.clientWidth - parseFloat(ccs.paddingLeft) - parseFloat(ccs.paddingRight),
+    };
+  });
 }
 
 
@@ -604,6 +625,17 @@ void runSuite(async () => {
       assert.equal(at390.animations, 0, "reduced motion: no animation on the vox home (the new loops do not start)");
       assert.deepEqual(at390.bubbles, [1, 1, 1], "reduced motion: the three bubbles are shown (the static frame)");
       ok(`vox /fr 390: try card borderless, radius ${at390.tryRadius} = --vx-radius-card; feature grid 1 column, photo card ${photo390} px; no animation, 3 bubbles shown`);
+      // VP 14/12: the select spans the card and the sample's words fit at 390 (not cut)
+      const fit = await selectFit(page);
+      assert.equal(fit.label, "Agent d'exemple : un salon de coiffure", "390: the sample option is the default choice");
+      assert.ok(Math.abs(fit.selectW - fit.cardInnerW) <= 1, `390: the select takes the card's full width (${fit.selectW} px vs ${fit.cardInnerW} px)`);
+      assert.ok(fit.textW <= fit.roomW, `390: « ${fit.label} » fits in the select (${fit.textW} px text, ${fit.roomW} px room)`);
+      ok(`vox /fr 390: the select spans the card (${fit.selectW} px) and « ${fit.label} » fits (${fit.textW} px in ${fit.roomW} px)`);
+      await plantRule(page, "planted-select-pad", ".vx-try__choice select{padding-inline-start:120px !important}");
+      const cut = await selectFit(page);
+      await unplant(page, "planted-select-pad");
+      assert.ok(cut.textW > cut.roomW, `presence: a planted wide padding must cut the words (${cut.textW} px in ${cut.roomW} px)`);
+      ok(`presence: a planted 120 px padding → the words cut → RED (${cut.textW} px in ${cut.roomW} px)`);
       // VP 14/12 (A): the meeting card's title, WHITE on the ink scrim, >= 4.5:1 against every pixel behind it
       await installSrgb(context, page);
       const scratch = await context.newPage();
