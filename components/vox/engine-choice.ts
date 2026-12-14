@@ -25,11 +25,12 @@ export type GroupKey = string;
 export type EngineName = ServedDisplay;
 /**
  * An option, plus its per-minute cost (issue #670): tamaraVlad's
- * EngineOptionView.cost (branch feat/per-minute-estimates @ 4483975a), set
- * by GET /api/admin/users/[userId]/connectors/[id]/voice for the ADMIN viewer
- * only; the tenant route (GET /api/vox/connectors/[id]/voice) never carries
- * the key. Absent → no price at all; null → « prix inconnu »
- * (lib/admin-engine-cost.ts).
+ * EngineOptionView.cost (#680, branch feat/per-minute-estimates @ 3527cb1e),
+ * the same path and shape from both routes: GET
+ * /api/admin/users/[userId]/connectors/[id]/voice (the admin viewer), and GET
+ * /api/vox/connectors/[id]/voice WHEN THE SESSION IS AN ADMIN (users.role,
+ * server-side); absent for any other session. Absent → no price at all;
+ * null → « prix inconnu » (lib/admin-engine-cost.ts).
  */
 export type EngineOption = EngineOptionView & { cost?: EngineCost | null };
 export type EngineChoice = EngineChoiceView;

@@ -985,6 +985,29 @@ const PRICE_ON_SCREEN =
     ["a tenant render with a line"],
     "RED: a tenant render with a line",
   );
+  // The TENANT route (GET /api/vox/connectors/[id]/voice, #680 @ 3527cb1e): `cost` for an ADMIN session on its own
+  // account, absent for every other session. Same select, the response decides.
+  const tenantRoute = (adminSession: boolean) => ({
+    ...MOCK_ENGINE_CHOICE,
+    options: MOCK_ENGINE_CHOICE.options.map((o) =>
+      adminSession ? { ...o, cost: PUBLISHED } : { ...o },
+    ),
+  });
+  const ownAdmin = voxRender(tenantRoute(true));
+  assert.ok(
+    voxOptionTexts(ownAdmin).every((o) =>
+      o.text.endsWith(` — ${engineCostLabel(PUBLISHED, "fr")}`),
+    ),
+    "admin session on its own agent: every option shows its price",
+  );
+  assert.match(ownAdmin, /data-prices-note/);
+  const otherSession = voxRender(tenantRoute(false));
+  assert.deepEqual(
+    tenantProblems(otherSession),
+    [],
+    "any other session: nothing",
+  );
+  assert.ok(voxOptionTexts(otherSession).every((o) => !o.text.includes(" — ")));
   // Presence control: every admin label trips the same detector.
   for (const l of LOCALES)
     for (const c of [STORED, PUBLISHED, FLOOR, null])
