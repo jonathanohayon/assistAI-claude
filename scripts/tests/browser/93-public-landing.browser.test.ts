@@ -98,7 +98,16 @@
 //     chip click alone sends; in flight the three chips are aria-disabled and
 //     a second click sends nothing; focus stays on the pressed chip through
 //     the answer; Enter / Space on a chip send; the own URL: the button, no
-//     chips, her idle line, the body exactly { url, language }.
+//     chips, her idle line, the body exactly { url, language }. VP 14/12
+//     (design): the instruction (tryAgent.sampleStatus) is ABOVE the chips
+//     (DOM order + y) idle / in flight / answered / limited, not a live
+//     region, the group named by aria-label only; the pressed chip's computed
+//     fill = --vx-signal, text + edge = --vx-on-signal, ink on yellow >= 4.5,
+//     the edge on the card >= 3, no lift; the limit (Retry-After 2): the link
+//     is an <a href="/fr/inscription"> inside the sentence, the invitation
+//     line not rendered, no chip pressed, the chips aria-disabled (a click
+//     sends nothing) and enabled again after 2 s. Presence: a planted
+//     invitation line (visible, then display:none by a stylesheet rule) is RED.
 // Captures (only with --captures; task C adds the wizard's sample-agent
 // button and the editor's sample marker): the landing at 390 fr + he, hero and
 // scrolled; the he 390 + 320 footer; the wizard at 390 fr with the address
@@ -136,8 +145,8 @@ const publisherOf = (l: Locale): string =>
   (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", `${l}.json`), "utf8")) as { Footer: { publisher: string } }).Footer.publisher;
 
 /** The try card's words of a locale, read from the vox messages (never typed here). */
-const tryWords = (l: Locale): { start: string; status: string; sampleStatus: string } =>
-  (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as { Vox: { tryAgent: { start: string; status: string; sampleStatus: string } } }).Vox.tryAgent;
+const tryWords = (l: Locale): { start: string; status: string; sampleStatus: string; ask: string } =>
+  (JSON.parse(readFileSync(path.join(__dirname, "..", "..", "..", "messages", "vox", `${l}.json`), "utf8")) as { Vox: { tryAgent: { start: string; status: string; sampleStatus: string; ask: string } } }).Vox.tryAgent;
 
 /** The footer's publisher line: its text, and whether a person can see it (box in the viewport, not hidden, opaque). */
 async function footerPublisher(page: Page): Promise<{ text: string; visible: boolean; legalLink: string | null }> {
@@ -810,6 +819,34 @@ void runSuite(async () => {
         assert.equal(sampleIdle.submit, 0, "vox /fr: no « Tester l'agent » button with the sample");
         assert.ok(!sampleIdle.text.includes(W.start), "vox /fr: no « Tester l'agent » words with the sample");
         assert.ok(sampleIdle.text.includes(W.sampleStatus) && !sampleIdle.text.includes(W.status), "vox /fr: the sample's idle line");
+        // VP 14/12: the instruction (tryAgent.sampleStatus) ABOVE the chips (DOM order + y), no visible group label (aria-label only)
+        const instruction = () =>
+          card.evaluate((e) => {
+            const ins = e.querySelector<HTMLElement>("[data-vx-try-instruction]");
+            const chip = e.querySelector<HTMLElement>("[data-vx-try-question]");
+            const group = e.querySelector<HTMLElement>("[data-vx-try-ask]");
+            return {
+              text: ins?.textContent ?? null,
+              before: !!ins && !!chip && !!(ins.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING),
+              insBottom: ins ? ins.getBoundingClientRect().bottom : null,
+              chipTop: chip ? chip.getBoundingClientRect().top : null,
+              live: ins ? ins.closest("[role=status],[aria-live]") !== null : null,
+              groupLabel: group?.getAttribute("aria-label") ?? null,
+              labelNodes: [...e.querySelectorAll<HTMLElement>("*")].filter((x) => x.children.length === 0 && (x.textContent ?? "").trim() === group?.getAttribute("aria-label")).length,
+            };
+          });
+        const insAt = async (what: string) => {
+          const r = await instruction();
+          assert.equal(r.text, W.sampleStatus, `vox /fr ${what}: the instruction's words`);
+          assert.ok(r.before, `vox /fr ${what}: the instruction precedes the chips in the DOM`);
+          assert.ok(r.insBottom !== null && r.chipTop !== null && r.insBottom <= r.chipTop, `vox /fr ${what}: the instruction above the chips (bottom ${r.insBottom} <= chip top ${r.chipTop})`);
+          assert.equal(r.live, false, `vox /fr ${what}: the instruction is not a live region`);
+          assert.equal(r.groupLabel, W.ask, `vox /fr ${what}: the group's aria-label`);
+          assert.equal(r.labelNodes, 0, `vox /fr ${what}: no visible group label`);
+          return r;
+        };
+        const idleIns = await insAt("idle");
+        ok(`vox /fr: the instruction above the chips (bottom ${idleIns.insBottom?.toFixed(1)} <= chip top ${idleIns.chipTop?.toFixed(1)}), not a live region; the group's name is an aria-label only`);
         // the chip click alone sends; the request is held to see the in-flight card
         let release: () => void = () => undefined;
         const held = new Promise<void>((r) => (release = r));
@@ -821,6 +858,7 @@ void runSuite(async () => {
         await waitUntil("vox /fr: the chip click sends at once", () => card.locator('[data-vx-state="live"]').count().then((n) => n === 1));
         const busy = await card.evaluate((e) => [...e.querySelectorAll<HTMLButtonElement>("[data-vx-try-question]")].map((b) => ({ aria: b.getAttribute("aria-disabled"), disabled: b.disabled })));
         assert.deepEqual(busy, TRY_QUESTION_IDS.map(() => ({ aria: "true", disabled: false })), "vox /fr: in flight, every chip aria-disabled (not disabled: focus stays)");
+        await insAt("in flight");
         // a second click while in flight sends nothing (dispatched: the chip is aria-disabled)
         await card.locator('[data-vx-try-question="hours"]').evaluate((b: HTMLButtonElement) => b.click());
         release();
@@ -851,6 +889,40 @@ void runSuite(async () => {
         assert.deepEqual(got.pressed, ["prices"], "vox /fr: the chosen chip is aria-pressed");
         assert.equal(got.figure, false, "vox /fr: no time line for the sample");
         ok(`vox /fr: chip « prices » → question "prices" sent; two bubbles, the answer as text (« ${MOCK_ANSWER} » literal); aria-pressed; no time`);
+        await insAt("answered");
+        // VP 14/12: the pressed chip = the kit's SELECTED state (yellow fill, ink text, ink edge); the others unchanged
+        await page.mouse.move(0, 0);
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const chipLook = await card.evaluate((e) => {
+          const srgb = (globalThis as unknown as { __srgb: (x: string) => string }).__srgb;
+          const rgb = (x: string) => srgb(x).match(/[\d.]+/g)!.slice(0, 3).map(Number);
+          const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+          const lum = ([r, g, b]: number[]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+          const ratio = (a: number[], b: number[]) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+          const root = getComputedStyle(document.documentElement);
+          const tok = (n: string) => rgb(root.getPropertyValue(n).trim());
+          const look = (b: HTMLElement) => {
+            const cs = getComputedStyle(b);
+            const edge = cs.boxShadow.match(/rgba?\([^)]*\)/)?.[0] ?? "";
+            return { id: b.dataset.vxTryQuestion, fill: rgb(cs.backgroundColor), text: rgb(cs.color), edge: edge ? rgb(edge) : [], transform: cs.transform };
+          };
+          const chips = [...e.querySelectorAll<HTMLElement>("[data-vx-try-question]")].map(look);
+          const pressed = chips.find((c) => c.id === "prices")!;
+          const cardBg = rgb(getComputedStyle(e).backgroundColor);
+          return { chips, signal: tok("--vx-signal"), ink: tok("--vx-on-signal"), raised: tok("--vx-surface-raised"), cardBg, textRatio: ratio(pressed.text, pressed.fill), edgeRatio: ratio(pressed.edge, cardBg) };
+        });
+        const pressedLook = chipLook.chips.find((c) => c.id === "prices")!;
+        assert.deepEqual(pressedLook.fill, chipLook.signal, "vox /fr: the pressed chip's fill = --vx-signal (yellow)");
+        assert.deepEqual(pressedLook.text, chipLook.ink, "vox /fr: its text = --vx-on-signal (ink)");
+        assert.deepEqual(pressedLook.edge, chipLook.ink, "vox /fr: its edge = --vx-on-signal (ink)");
+        assert.ok(pressedLook.transform === "none", `vox /fr: no lift on the pressed chip (transform ${pressedLook.transform})`);
+        assert.ok(chipLook.textRatio >= 4.5, `vox /fr: ink on yellow ${chipLook.textRatio.toFixed(2)}:1 >= 4.5`);
+        assert.ok(chipLook.edgeRatio >= 3, `vox /fr: the ink edge on the card ${chipLook.edgeRatio.toFixed(2)}:1 >= 3`);
+        for (const c of chipLook.chips.filter((x) => x.id !== "prices")) {
+          assert.deepEqual(c.fill, chipLook.raised, `vox /fr: ${c.id} (not pressed) keeps the white fill`);
+          assert.notDeepEqual(c.text, chipLook.ink, `vox /fr: ${c.id} (not pressed) keeps its accent text`);
+        }
+        ok(`vox /fr: the pressed chip = the selected state: fill rgb(${pressedLook.fill}), text + edge rgb(${pressedLook.text}); ink on yellow ${chipLook.textRatio.toFixed(2)}:1, edge on the card ${chipLook.edgeRatio.toFixed(2)}:1; the other two unchanged`);
         // presence: an answer planted as HTML in the agent bubble → RED on the same sensor
         await card.evaluate((e, a) => {
           const agent = e.querySelector<HTMLElement>(".vx-try__convo .vx-bubble--agent");
@@ -858,19 +930,64 @@ void runSuite(async () => {
         }, MOCK_ANSWER);
         assert.equal((await answeredCard()).answerHtml, true, "presence: an answer rendered as HTML must be seen");
         ok("presence: an answer planted as HTML in the agent bubble → RED");
-        // the sample's own 429: the VP's sentence and the sign-up link
-        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) =>
-          route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "60" }, body: JSON.stringify({ error: "sample_rate_limited" }) }),
-        );
+        // the sample's own 429: the VP's sentence and the sign-up link (Retry-After 2 s: the chips come back within the run)
+        const limitBodies: Record<string, unknown>[] = [];
+        await page.route(`**${PUBLIC_AGENT_TEST_PATH}`, (route) => {
+          limitBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+          return route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "2" }, body: JSON.stringify({ error: "sample_rate_limited" }) });
+        });
         // the keyboard: Space on a real button sends
         await card.locator('[data-vx-try-question="booking"]').focus();
         await page.keyboard.press("Space");
         const VP_429 = "Vous avez beaucoup testé l'agent d'exemple : réessayez dans quelques minutes, ou créez un compte pour l'entendre.";
         await waitUntil("vox /fr: the sample's 429 sentence", () => card.locator('[role="status"]').textContent().then((t) => (t ?? "").trim() === VP_429));
-        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
-        const link = await card.locator('[role="status"] a').evaluate((a) => ({ href: a.getAttribute("href"), text: a.textContent }));
-        assert.deepEqual(link, { href: "/fr/inscription", text: "créez un compte" }, "vox /fr: « créez un compte » = the sign-up page");
+        const link = await card.locator('[role="status"] a').evaluate((a) => {
+          const cs = getComputedStyle(a);
+          const p = a.parentElement!;
+          return {
+            tag: a.tagName,
+            href: a.getAttribute("href"),
+            text: a.textContent,
+            inStatus: p.getAttribute("role") === "status",
+            before: (a.previousSibling?.textContent ?? "").trim().length > 0,
+            after: (a.nextSibling?.textContent ?? "").trim().length > 0,
+            underline: cs.textDecorationLine.includes("underline"),
+          };
+        });
+        assert.deepEqual(link, { tag: "A", href: "/fr/inscription", text: "créez un compte", inStatus: true, before: true, after: true, underline: true }, "vox /fr: « créez un compte » IS an <a href=/fr/inscription> inside the sentence, underlined");
         assert.equal(await card.locator(".vx-try__convo").count(), 0, "vox /fr: the 429 shows no bubbles");
+        await insAt("limited");
+        // VP 14/12: the limit → the « Pour l'entendre » line not rendered, no chip pressed, the chips aria-disabled until Retry-After
+        const hearCount = () => card.locator("[data-vx-try-hear]").count();
+        const limitChips = () => card.evaluate((e) => [...e.querySelectorAll<HTMLElement>("[data-vx-try-question]")].map((b) => ({ pressed: b.getAttribute("aria-pressed"), aria: b.getAttribute("aria-disabled") })));
+        assert.equal(await hearCount(), 0, "vox /fr: the invitation line is not rendered in the limit");
+        assert.deepEqual(await limitChips(), TRY_QUESTION_IDS.map(() => ({ pressed: "false", aria: "true" })), "vox /fr: no chip pressed, every chip aria-disabled while Retry-After runs");
+        await card.locator('[data-vx-try-question="prices"]').evaluate((b: HTMLButtonElement) => b.click());
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        assert.equal(limitBodies.length, 1, "vox /fr: a click while locked sends nothing");
+        // presence: a planted copy of the invitation line → RED on the same sensor, visible AND hidden by a stylesheet display:none
+        // (the sensor is DOM absence, not visibility: a hidden copy is still RED)
+        await card.evaluate((e) => {
+          const p = document.createElement("p");
+          p.className = "vx-try__hear";
+          p.setAttribute("data-vx-try-hear", "");
+          p.setAttribute("data-planted-hear", "");
+          p.textContent = "planted";
+          e.append(p);
+        });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        assert.equal(await hearCount(), 1, "presence: a planted visible invitation line must be seen");
+        await plantRule(page, "planted-hear-hidden", "[data-planted-hear]{display:none !important}");
+        assert.equal(await hearCount(), 1, "presence: a planted invitation line hidden by display:none is still seen (absence = not in the DOM)");
+        await unplant(page, "planted-hear-hidden");
+        await card.evaluate((e) => e.querySelector("[data-planted-hear]")?.remove());
+        assert.equal(await hearCount(), 0);
+        ok("presence: a planted invitation line (visible, then display:none) → RED");
+        // Retry-After (2 s) passed: the chips are enabled again, still none pressed, the sentence stays
+        await waitUntil("vox /fr: the chips re-enabled after Retry-After", () => card.locator('[data-vx-try-question][aria-disabled="true"]').count().then((n) => n === 0));
+        assert.deepEqual(await limitChips(), TRY_QUESTION_IDS.map(() => ({ pressed: "false", aria: null })), "vox /fr: after Retry-After the chips are enabled, none pressed");
+        await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        ok("vox /fr: the limit: the link inside the sentence, no invitation line, no chip pressed, chips aria-disabled (a click sends nothing) until Retry-After (2 s), then enabled");
         ok("vox /fr: a mock 429 sample_rate_limited (Space on a chip) → the VP sentence + « créez un compte » → /fr/inscription");
         ok("vox /fr: one gesture: no submit button + the sample's idle line; the chip click sends at once; in flight the chips are aria-disabled and a second click sends nothing; focus stays on the pressed chip");
         // Enter on a chip sends too
@@ -1648,6 +1765,7 @@ void runSuite(async () => {
         const card = page.locator("[data-vx-try]");
         const shoot = async (name: string) => {
           await card.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
           await captureForReview(page, `vp${w}-${l}-vox-try-${name}`);
         };
@@ -1670,6 +1788,8 @@ void runSuite(async () => {
         await card.locator('[data-vx-try-question="hours"]').click();
         await waitUntil(`captures ${l} ${w}: the sample's limit`, () => card.locator('[role="status"] a').count().then((n) => n === 1));
         await page.unroute(`**${PUBLIC_AGENT_TEST_PATH}`);
+        assert.equal(await card.locator("[data-vx-try-hear]").count(), 0, `captures ${l} ${w}: no invitation line in the limit`);
+        assert.equal(await card.locator('[data-vx-try-question][aria-pressed="true"]').count(), 0, `captures ${l} ${w}: no chip pressed in the limit`);
         await shoot("sample-limited");
         // 4. the own URL card idle: the button, her idle line, no chips
         await card.locator(".vx-try__choice select").selectOption("own");

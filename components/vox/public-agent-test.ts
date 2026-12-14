@@ -27,9 +27,9 @@ export async function runPublicAgentTest(url: string, language: VoxLocale, fetch
       headers: { "Content-Type": "application/json" },
       body: publicAgentTestBody(url, language, question),
     });
-    // 200: the outcome; 429: which limit (the sample's own, or the ordinary one).
+    // 200: the outcome; 429: which limit (the sample's own, or the ordinary one) and its Retry-After.
     const body: unknown = res.status === 200 || res.status === 429 ? await res.json().catch(() => null) : null;
-    return publicTestOutcome(res.status, body);
+    return publicTestOutcome(res.status, body, res.status === 429 ? res.headers.get("Retry-After") : null);
   } catch {
     return { kind: "failed", reason: "generic" };
   }

@@ -3967,7 +3967,8 @@
     line-height: var(--vx-lh-body-sm);
     color: var(--vx-on-surface-muted);
   }
-  .vx-try__hear a {
+  .vx-try__hear a,
+  .vx-try__res a {
     color: var(--vx-accent);
     font-weight: var(--vx-weight-semibold);
     text-decoration: underline;
@@ -4009,7 +4010,8 @@
     display: grid;
     gap: var(--vx-space-2);
   }
-  .vx-try__ask-label {
+  /* the chips' instruction (tryAgent.sampleStatus), above them in every sample state */
+  .vx-try__ask-hint {
     margin: 0;
     font-size: var(--vx-text-label);
     line-height: var(--vx-lh-body-sm);
@@ -4020,12 +4022,21 @@
     flex-wrap: wrap;
     gap: var(--vx-space-2);
   }
-  /* the chosen chip: the inset paper and an accent ring (two cues, not colour alone); focus keeps its ring */
-  .vx-try__chips .vx-btn[aria-pressed="true"]:not(:focus-visible) {
-    background: var(--vx-surface-inset);
+  /* the chosen chip: the kit's SELECTED state, as the choice rows
+     (.vx-voices__row:has(input:checked)): a yellow fill, ink text, an ink
+     edge (drawn as the secondary's ring: no layout shift), no lift. Ink on
+     yellow and the ink edge on white are checked (vox-tokens, suite 93 (g)). */
+  .vx-try__chips .vx-btn[aria-pressed="true"] {
+    background: var(--vx-signal);
+    color: var(--vx-on-signal);
     box-shadow:
-      var(--vx-ring-mark) var(--vx-accent),
+      var(--vx-ring-mark) var(--vx-on-signal),
       var(--vx-shadow-rest);
+  }
+  .vx-try__chips .vx-btn[aria-pressed="true"]:focus-visible {
+    box-shadow:
+      var(--vx-ring-mark) var(--vx-on-signal),
+      0 0 0 var(--vx-focus-w) var(--vx-focus-ring);
   }
   .vx-try__convo {
     display: grid;

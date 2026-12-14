@@ -112,7 +112,9 @@ export type PublicTesterRefusal = PublicTestRefusal | "sample_rate_limited";
 export type PublicTestOutcome =
   | { kind: "ok"; ms: number | null; fitsVoice: boolean; sample?: SampleExchange }
   | { kind: "failed"; reason: PublicTestReason | "generic" }
-  | { kind: "refused"; refused: PublicTesterRefusal }
+  | { kind: "refused"; refused: PublicTestRefusal }
+  /** The sample's own 429: the chips stay aria-disabled for `retryAfterS` seconds (its Retry-After header). */
+  | { kind: "refused"; refused: "sample_rate_limited"; retryAfterS: number }
   /** 404: the switch is off (or the request did not come through the vox site): hide the block. */
   | { kind: "off" };
 
@@ -137,15 +139,38 @@ function sampleExchange(v: unknown): SampleExchange | null {
   return typeof s.question === "string" && typeof s.answer === "string" ? { question: s.question, answer: s.answer } : null;
 }
 
+/** The sample's lock when its 429 sends no readable Retry-After (seconds). */
+export const SAMPLE_RETRY_DEFAULT_S = 60;
+/** The longest lock a Retry-After can set (one day; a timer beyond ~24.8 days would fire at once). */
+export const SAMPLE_RETRY_MAX_S = 86_400;
+
+/**
+ * A Retry-After header → whole seconds (delta-seconds only: digits, at most
+ * SAMPLE_RETRY_MAX_S). Absent, an HTTP date, a fraction, a sign, anything
+ * else → SAMPLE_RETRY_DEFAULT_S.
+ */
+export function retryAfterSeconds(header: string | null | undefined): number {
+  const v = (header ?? "").trim();
+  if (!/^\d{1,6}$/.test(v)) return SAMPLE_RETRY_DEFAULT_S;
+  const n = Number(v);
+  return n <= SAMPLE_RETRY_MAX_S ? n : SAMPLE_RETRY_DEFAULT_S;
+}
+
+/** The sample's own 429 (its lock), else null. */
+export function sampleLimitOf(state: PublicTesterState): { retryAfterS: number } | null {
+  return state !== null && typeof state === "object" && state.kind === "refused" && state.refused === "sample_rate_limited" ? { retryAfterS: state.retryAfterS } : null;
+}
+
 /**
  * The route's status + JSON body → the outcome. Nothing it sent becomes words,
  * except the SAMPLE's exchange (our own scripted text), kept as data for the
- * bubbles (rendered as text). A 429's body tells the sample's own limit apart.
+ * bubbles (rendered as text). A 429's body tells the sample's own limit apart;
+ * that one carries its Retry-After (`retryAfter`, the header) as seconds.
  */
-export function publicTestOutcome(status: number, body: unknown): PublicTestOutcome {
+export function publicTestOutcome(status: number, body: unknown, retryAfter: string | null = null): PublicTestOutcome {
   if (status === 404) return { kind: "off" };
   const b = (body && typeof body === "object" ? body : {}) as { ok?: unknown; ms?: unknown; fitsVoice?: unknown; reason?: unknown; error?: unknown; sample?: unknown };
-  if (status === 429 && b.error === "sample_rate_limited") return { kind: "refused", refused: "sample_rate_limited" };
+  if (status === 429 && b.error === "sample_rate_limited") return { kind: "refused", refused: "sample_rate_limited", retryAfterS: retryAfterSeconds(retryAfter) };
   if (status !== 200) return Object.hasOwn(PUBLIC_STATUS, status) ? { kind: "refused", refused: PUBLIC_STATUS[status] } : { kind: "failed", reason: "generic" };
   if (b.ok === true) {
     const ok = { kind: "ok" as const, ms: typeof b.ms === "number" ? b.ms : null, fitsVoice: b.fitsVoice === true };

@@ -597,7 +597,7 @@ async function main() {
         ...PUBLIC_TEST_REASONS.map((reason) => ({ kind: "failed" as const, reason })),
         { kind: "failed", reason: "generic" },
         // task F: the sample's own 429, and the sample answered (each chip, the scripted answer) as bubbles
-        { kind: "refused", refused: "sample_rate_limited" },
+        { kind: "refused", refused: "sample_rate_limited", retryAfterS: 60 },
         ...(["hours", "prices", "booking"] as const).map((q) => ({ kind: "ok" as const, ms: 0, fitsVoice: true, sample: { question: SAMPLE_QUESTIONS[l][q], answer: SAMPLE_SCRIPT[l][q] } })),
       ];
       for (const sampleAgent of [true, false]) {
@@ -607,16 +607,23 @@ async function main() {
             const what = `${l} ${sampleAgent ? "flag" : "no flag"} ${choice} ${JSON.stringify(state)}`;
             assert.doesNotMatch(textOf(html), CALL_WORD, `${what}: no « appel » / "call" on the card`);
             assert.ok(!barsWrong(html, state), `${what}: bars only in flight`);
-            // the line to the real voice: under the answer, always; the sign-up page; the REAL mic label
+            // the line to the real voice: under the answer; the sign-up page; the REAL mic label. VP 14/12: hidden
+            // in the sample's own limit (its sentence already links the sign-up page: the same invitation twice)
+            const sampleCard = sampleAgent && choice === "sample";
+            const sampleLimit = sampleCard && state !== null && typeof state === "object" && state.kind === "refused" && state.refused === "sample_rate_limited";
             const hear = html.match(/<p class="vx-try__hear" data-vx-try-hear="">([\s\S]*?)<\/p>/);
+            if (sampleLimit) {
+              assert.equal(hear, null, `${what}: no « hear » line in the sample's limit`);
+              assert.doesNotMatch(html, /data-vx-try-hear/, `${what}: … not rendered at all`);
+              continue;
+            }
             assert.ok(hear, `${what}: the line to the real voice`);
             assert.ok(html.indexOf('role="status"') < html.indexOf("data-vx-try-hear"), `${what}: under the answer`);
             assert.match(hear![1], new RegExp(`<a href="${voiceWay.signupHref}">`), `${what}: the link = the sign-up page`);
             assert.ok(dec(hear![1]).includes(micLabel), `${what}: the mic button's real label`);
-            // the status line: what happens, while nothing has run yet (the sample's own line with the sample chosen)
-            const sampleCard = sampleAgent && choice === "sample";
+            // the status line: what happens, while nothing has run yet (own URL); the sample's line is the chips' instruction, in EVERY state
             assert.equal(textOf(html).includes(TRUE[l].status), state === null && !sampleCard, `${what}: her status line at rest, own URL only`);
-            assert.equal(textOf(html).includes(V.tryAgent.sampleStatus), state === null && sampleCard, `${what}: the sample's idle line at rest, sample only`);
+            assert.equal(textOf(html).includes(V.tryAgent.sampleStatus), sampleCard, `${what}: the sample's instruction in every sample state, sample only`);
           }
         }
       }

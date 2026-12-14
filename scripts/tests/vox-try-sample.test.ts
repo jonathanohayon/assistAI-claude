@@ -88,7 +88,7 @@ async function main() {
   type VoxLocale = (typeof VOX_LOCALES)[number];
   const { voxClientMessages } = await import("../../components/vox/client-messages");
   const { VoxIntlProvider } = await import("../../components/vox/VoxIntlProvider");
-  const { AgentTester, AgentTesterView } = await import("../../components/vox/AgentTester");
+  const { AgentTester, AgentTesterView, createRetryLock } = await import("../../components/vox/AgentTester");
   type ViewProps = Parameters<typeof AgentTesterView>[0];
   type TesterState = ViewProps["state"];
   const { SAMPLE_AGENT_URL, SAMPLE_QUESTIONS, TRY_QUESTION_IDS } = await import("../../components/vox/sample-agent");
@@ -131,8 +131,14 @@ async function main() {
         assert.match(c.attrs, /class="vx-btn vx-btn--secondary vx-btn--sm"/, `${l} ${c.id}: the kit's secondary sm`);
         assert.match(c.attrs, /aria-pressed="false"/, `${l} ${c.id}: not pressed before any chip`);
       }
-      assert.match(on, /<div class="vx-try__ask" role="group" aria-labelledby="([^"]+)"[^>]*><p class="vx-try__ask-label" id="\1">/, `${l}: a labelled group`);
-      assert.ok(textOf(on).includes(VOX_MESSAGES[l].Vox.tryAgent.ask), `${l}: the group's label`);
+      // VP 14/12: the group's name is an aria-label only (no visible « Choisissez une question »); the instruction sits above the chips
+      const ask = VOX_MESSAGES[l].Vox.tryAgent.ask;
+      assert.ok(on.includes(`role="group" aria-label="${ask.replace(/'/g, "&#x27;")}"`), `${l}: the group's aria-label`);
+      // (the instruction starts with the same words, so: no element whose whole text is the label)
+      const labelNode = new RegExp(`>\\s*${ask.replace(/'/g, "&#x27;")}\\s*<`);
+      assert.doesNotMatch(on, labelNode, `${l}: no visible group label`);
+      assert.match(`<p class="vx-try__ask-label">${ask.replace(/'/g, "&#x27;")}</p>`, labelNode, `${l}: mutant caught: a visible label paragraph`);
+      assert.doesNotMatch(on, /vx-try__ask-label/, `${l}: no label paragraph`);
       for (const p of [{ sampleAgent: true, choice: "own" as const }, { sampleAgent: false, choice: "own" as const }, { sampleAgent: false, choice: "sample" as const }]) {
         const html = view(l, p);
         assert.deepEqual(chipsOf(html), [], `${l} ${JSON.stringify(p)}: no chip`);
@@ -306,7 +312,7 @@ async function main() {
     const viaFetch = async (body: unknown) =>
       runPublicAgentTest(SAMPLE_AGENT_URL, l, (async () => new Response(body === undefined ? null : JSON.stringify(body), { status: 429, headers: { "Retry-After": "60" } })) as typeof fetch);
     const sampleLimited = await viaFetch({ error: "sample_rate_limited" });
-    assert.deepEqual(sampleLimited, { kind: "refused", refused: "sample_rate_limited" }, `${l}: the sample's 429 is told apart`);
+    assert.deepEqual(sampleLimited, { kind: "refused", refused: "sample_rate_limited", retryAfterS: 60 }, `${l}: the sample's 429 is told apart, with its Retry-After`);
     assert.deepEqual(await viaFetch({ error: "rate_limited" }), { kind: "refused", refused: "rate_limited" }, `${l}: the ordinary 429`);
     assert.deepEqual(await viaFetch(undefined), { kind: "refused", refused: "rate_limited" }, `${l}: a 429 without a body → ordinary`);
     for (const choice of ["sample", "own"] as const) {
@@ -314,6 +320,10 @@ async function main() {
       const res = html.match(/role="status">([\s\S]*?)<\/p>/)![1];
       assert.equal(textOf(res).trim(), VP_429[l], `${l} ${choice}: the VP's verbatim sentence`);
       assert.match(res, new RegExp(`<a href="/${l}/inscription">${VP_LINK[l]}</a>`), `${l} ${choice}: « ${VP_LINK[l]} » = the sign-up page`);
+      // VP 14/12: the link is INSIDE the sentence (text before and after it), and the « hear » line is gone (sample only)
+      const [before, after] = dec(res).split(/<a [^>]*>[^<]*<\/a>/);
+      assert.ok(before.trim().length > 0 && after.trim().length > 0, `${l} ${choice}: the link sits inside the sentence`);
+      if (choice === "sample") assert.doesNotMatch(html, /data-vx-try-hear/, `${l}: no « hear » line in the sample's limit (the same invitation twice)`);
     }
     // without voiceWay the link still goes to the sign-up page
     assert.match(view(l, { sampleAgent: true, choice: "sample", state: sampleLimited }), new RegExp(`<a href="/${l}/inscription">`));
@@ -323,6 +333,169 @@ async function main() {
     assert.ok(!textOf(ordinary).includes(VP_429[l]), `${l}: never the sample's sentence for the ordinary limit`);
   }
   console.log("  ✓ fr/en: sample_rate_limited → the VP sentence + /{l}/inscription; rate_limited (or no body) → today's sentence");
+
+  // ── 4b. VP 14/12: the instruction, the pressed chip, the limit state ──────
+  console.log("4b. VP 14/12: instruction above the chips, the selected chip, the limit lock");
+  const instructionAbove = (html: string) => {
+    const ins = html.indexOf("data-vx-try-instruction");
+    const chips = html.indexOf('class="vx-try__chips"');
+    return ins >= 0 && chips > ins && html.indexOf("data-vx-try-question") > ins;
+  };
+  const limitedState: TesterState = { kind: "refused", refused: "sample_rate_limited", retryAfterS: 60 };
+  for (const l of VOX_LOCALES) {
+    const V = VOX_MESSAGES[l].Vox.tryAgent;
+    check(`${l}: the instruction above the chips in every sample state (idle, in flight, answered, limited), never a live region`, () => {
+      const states: [string, Partial<ViewProps>][] = [
+        ["idle", { state: null }],
+        ["in flight", { state: "running", question: "prices" }],
+        ["answered", { state: answered(l, "prices"), question: "prices" }],
+        ["limited", { state: limitedState, question: "hours", locked: true }],
+        ["failed", { state: { kind: "failed", reason: "timeout" } }],
+      ];
+      for (const [name, p] of states) {
+        const html = view(l, { sampleAgent: true, choice: "sample", voiceWay: { signupHref: signUpPath("vox", l), micLabel: "m" }, ...p });
+        const ins = html.match(/<p class="vx-try__ask-hint" id="([^"]+)" data-vx-try-instruction="">([^<]*)<\/p>/);
+        assert.ok(ins, `${l} ${name}: the instruction`);
+        assert.equal(dec(ins![2]), V.sampleStatus, `${l} ${name}: its words = tryAgent.sampleStatus`);
+        assert.ok(instructionAbove(html), `${l} ${name}: above the chips`);
+        assert.equal(html.split(V.sampleStatus.replace(/'/g, "&#x27;")).length - 1, 1, `${l} ${name}: shown once`);
+        assert.ok(html.includes(`aria-describedby="${ins![1]}"`), `${l} ${name}: the group is described by it`);
+        assert.doesNotMatch(ins![0], /role=|aria-live/, `${l} ${name}: not a live region`);
+      }
+      // the own-URL card: untouched (no instruction)
+      assert.doesNotMatch(view(l, { sampleAgent: true, choice: "own" }), /data-vx-try-instruction/, `${l} own: no instruction`);
+    });
+    check(`${l}: the pressed chip = aria-pressed on that chip only (the CSS selected state keys on it); none in the limit`, () => {
+      const html = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "booking"), question: "booking" });
+      const chips = chipsOf(html);
+      assert.deepEqual(chips.map((c) => [c.id, c.pressed]), [["hours", false], ["prices", false], ["booking", true]]);
+      for (const c of chips) assert.match(c.attrs, /class="vx-btn vx-btn--secondary vx-btn--sm"/, `${l} ${c.id}: the same kit class (the selected look is aria-pressed's rule)`);
+    });
+    check(`${l}: the limit → the link inside the sentence, no « hear » line, no chip pressed, chips aria-disabled while locked`, () => {
+      const html = view(l, { sampleAgent: true, choice: "sample", state: limitedState, question: "hours", locked: true, voiceWay: { signupHref: signUpPath("vox", l), micLabel: "m" } });
+      const res = html.match(/role="status">([\s\S]*?)<\/p>/)![1];
+      assert.match(res, new RegExp(`^[^<]+<a href="/${l}/inscription">${VP_LINK[l]}</a>[^<]+$`), `${l}: <a href="/${l}/inscription"> inside the sentence`);
+      assert.doesNotMatch(html, /data-vx-try-hear/, `${l}: the invitation line is not rendered`);
+      const chips = chipsOf(html);
+      assert.equal(chips.length, 3);
+      assert.deepEqual(chips.filter((c) => c.pressed), [], `${l}: no chip pressed`);
+      for (const c of chips) assert.match(c.attrs, /aria-disabled="true"/, `${l} ${c.id}: aria-disabled while locked`);
+      // unlocked (Retry-After passed): the sentence stays, the chips are enabled again, still none pressed
+      const after = chipsOf(view(l, { sampleAgent: true, choice: "sample", state: limitedState, question: "hours", locked: false }));
+      for (const c of after) assert.doesNotMatch(c.attrs, /aria-disabled/, `${l} ${c.id}: enabled after the lock`);
+      // presence: the sensors see a hear line and a pressed chip outside the limit
+      const answeredHtml = view(l, { sampleAgent: true, choice: "sample", state: answered(l, "hours"), question: "hours", voiceWay: { signupHref: signUpPath("vox", l), micLabel: "m" } });
+      assert.match(answeredHtml, /data-vx-try-hear/, `${l}: control: the hear line shows when answered`);
+      assert.equal(chipsOf(answeredHtml).filter((c) => c.pressed).length, 1, `${l}: control: a pressed chip when answered`);
+    });
+  }
+  // Retry-After: the header's seconds; 60 when absent or not delta-seconds
+  check("Retry-After → seconds (default 60 when absent / invalid)", () => {
+    const cases: [string | null, number][] = [["120", 120], ["0", 0], [" 30 ", 30], [null, 60], ["", 60], ["abc", 60], ["-5", 60], ["1.5", 60], ["Wed, 21 Oct 2026 07:28:00 GMT", 60], ["9999999", 60], ["86400", 86_400]];
+    for (const [hdr, want] of cases) assert.equal(T.retryAfterSeconds(hdr), want, `Retry-After ${JSON.stringify(hdr)} → ${want}`);
+    assert.deepEqual(T.publicTestOutcome(429, { error: "sample_rate_limited" }, "90"), { kind: "refused", refused: "sample_rate_limited", retryAfterS: 90 });
+    assert.deepEqual(T.publicTestOutcome(429, { error: "rate_limited" }, "90"), { kind: "refused", refused: "rate_limited" }, "the ordinary 429 carries no lock");
+  });
+  // Driven, fake timers: the 429 locks the chips for Retry-After seconds, clicks are ignored meanwhile, then unlocked; an unmount clears the timer
+  {
+    const { mock } = await import("node:test");
+    for (const [hdr, seconds] of [["45", 45], [null, 60]] as const) {
+      for (const l of VOX_LOCALES) {
+        mock.timers.enable({ apis: ["setTimeout"] });
+        const sent: Sent[] = [];
+        let n = 0;
+        globalThis.fetch = (async (_u: string, init?: RequestInit) => {
+          sent.push(JSON.parse(String(init?.body)) as Sent);
+          n++;
+          if (n === 1) return new Response(JSON.stringify({ error: "sample_rate_limited" }), { status: 429, headers: hdr === null ? {} : { "Retry-After": hdr } });
+          return new Response(JSON.stringify(sampleReply(l)(sent[sent.length - 1]).body), { status: 200 });
+        }) as typeof fetch;
+        driver.store = [];
+        let el: ReactElement | null = null;
+        const Probe = () => {
+          driver.cursor = 0;
+          el = AgentTester({ locale: l, sampleAgent: true }) as ReactElement;
+          return el;
+        };
+        const render = () => renderPublic(l, h(Probe));
+        const p = () => (el as unknown as ReactElement).props as ViewProps;
+        try {
+          render();
+          await p().onQuestion!("hours");
+          let html = render();
+          assert.equal(p().locked, true, `${l} ${hdr}: locked after the 429`);
+          assert.equal(chipsOf(html).filter((c) => /aria-disabled="true"/.test(c.attrs)).length, 3, `${l} ${hdr}: the chips aria-disabled`);
+          assert.deepEqual(chipsOf(html).filter((c) => c.pressed), [], `${l} ${hdr}: no chip pressed`);
+          await p().onQuestion!("prices");
+          assert.equal(sent.length, 1, `${l} ${hdr}: a click while locked sends nothing`);
+          mock.timers.tick(seconds * 1000 - 1);
+          render();
+          assert.equal(p().locked, true, `${l} ${hdr}: still locked 1 ms before ${seconds} s`);
+          mock.timers.tick(1);
+          html = render();
+          assert.equal(p().locked, false, `${l} ${hdr}: unlocked after ${seconds} s`);
+          assert.equal(chipsOf(html).filter((c) => /aria-disabled/.test(c.attrs)).length, 0, `${l} ${hdr}: the chips enabled again`);
+          await p().onQuestion!("prices");
+          assert.equal(sent.length, 2, `${l} ${hdr}: a click after the lock sends`);
+        } finally {
+          driver.store = null;
+          globalThis.fetch = realFetch;
+          mock.timers.reset();
+        }
+      }
+    }
+    // unmount: the effect's cleanup clears the pending lock timer (no update after the card is gone);
+    // control: the same drive WITHOUT the cleanup unlocks at 30 s (the sensor sees a live timer)
+    for (const unmount of [true, false]) {
+      mock.timers.enable({ apis: ["setTimeout"] });
+      globalThis.fetch = (async () => new Response(JSON.stringify({ error: "sample_rate_limited" }), { status: 429, headers: { "Retry-After": "30" } })) as typeof fetch;
+      driver.store = [];
+      driver.effects = [];
+      try {
+        let el: ReactElement | null = null;
+        const Probe = () => {
+          driver.cursor = 0;
+          el = AgentTester({ locale: "fr", sampleAgent: true }) as ReactElement;
+          return el;
+        };
+        renderPublic("fr", h(Probe));
+        const cleanups = driver.effects.map((e) => e()).filter((c): c is () => void => typeof c === "function");
+        assert.ok(cleanups.length >= 1, "the card registers an unmount cleanup");
+        await ((el as unknown as ReactElement).props as ViewProps).onQuestion!("hours");
+        renderPublic("fr", h(Probe));
+        assert.equal(((el as unknown as ReactElement).props as ViewProps).locked, true, "locked before");
+        if (unmount) for (const c of cleanups) c();
+        mock.timers.tick(30_000);
+        renderPublic("fr", h(Probe));
+        assert.equal(((el as unknown as ReactElement).props as ViewProps).locked, unmount, unmount ? "unmounted: the cleared timer never fires" : "control (no unmount): the timer fires and unlocks");
+      } finally {
+        driver.store = null;
+        driver.effects = null;
+        globalThis.fetch = realFetch;
+        mock.timers.reset();
+      }
+    }
+    // the lock controller itself: lock → true, false after the seconds; dispose before → never false
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const seen: boolean[] = [];
+      const lock = createRetryLock((v) => seen.push(v));
+      lock.lock(10);
+      mock.timers.tick(9_999);
+      assert.deepEqual(seen, [true]);
+      mock.timers.tick(1);
+      assert.deepEqual(seen, [true, false], "unlocked after 10 s");
+      const seen2: boolean[] = [];
+      const lock2 = createRetryLock((v) => seen2.push(v));
+      lock2.lock(10);
+      lock2.dispose();
+      mock.timers.tick(60_000);
+      assert.deepEqual(seen2, [true], "dispose clears the pending unlock");
+    } finally {
+      mock.timers.reset();
+    }
+    console.log("  ✓ fr/en: driven 429 (Retry-After 45, and absent → 60) locks the chips, a click meanwhile sends nothing, unlocked at exactly the seconds (fake timers); unmount clears the timer");
+  }
 
   // ── 5. A visitor's own address: the card exactly as in PR 2 ───────────────
   console.log("5. own address unchanged");
@@ -362,7 +535,7 @@ async function main() {
       }
       // every sample-answered card state: no call word (the scripted answers included)
       for (const q of TRY_QUESTION_IDS) assert.doesNotMatch(textOf(view(l, { sampleAgent: true, choice: "sample", state: answered(l, q), question: q })), CALL_WORD, `${l} ${q}: no call word`);
-      assert.doesNotMatch(textOf(view(l, { sampleAgent: true, choice: "sample", state: { kind: "refused", refused: "sample_rate_limited" } })), CALL_WORD);
+      assert.doesNotMatch(textOf(view(l, { sampleAgent: true, choice: "sample", state: { kind: "refused", refused: "sample_rate_limited", retryAfterS: 60 } })), CALL_WORD);
     }
     assert.match("Démarrer l'appel", CALL_WORD, "mutant caught: a call word");
     assert.equal(VOX_MESSAGES.fr.Vox.tryAgent.sampleStatus, "Choisissez une question : l'agent d'exemple vous répond ici, par écrit.", "fr: the VP's idle line verbatim");
