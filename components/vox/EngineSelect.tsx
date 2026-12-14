@@ -10,11 +10,9 @@
 // the bundle allow-list can admit names for this component and those two
 // keys only (components/vox/engine-choice.ts documents the shape).
 import { useId } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
-import { PRICES_NOTE, anyCostKey, withCostLabel, type AdminLocale } from "@/lib/admin-engine-cost";
-
-import { engineGroups, optionText, type EngineChoice, type EngineName, type EngineOption, type OptionKey } from "./engine-choice";
+import { engineGroups, optionText, type EngineChoice, type EngineName, type OptionKey } from "./engine-choice";
 import { PanelRow } from "./Panel";
 
 export type EngineSelectProps = {
@@ -38,12 +36,6 @@ export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatc
   // under the select. Every other adminOnly option keeps the suffix inside the open list.
   const admin = (o: { key: string; adminOnly?: true }) => (o.adminOnly && o.key !== value ? ` ${t("account.engineSelect.adminOnly")}` : "");
   const selected = engineChoice.options.find((o) => o.key === value);
-  // Issue #670: the per-minute cost, ADMIN responses only. The tenant response has no `cost` key → nothing at all
-  // (no price, no « prix inconnu », no line); null → « prix inconnu » (lib/admin-engine-cost.ts).
-  const appLocale = useLocale();
-  const costLocale: AdminLocale = appLocale === "en" || appLocale === "he" ? appLocale : "fr";
-  const priced = anyCostKey(engineChoice.options);
-  const text = (o: EngineOption) => withCostLabel(optionText(o) + admin(o), o.cost, costLocale);
   return (
     // data-vx-engine-select on the ROOT: scripts/tenant-bundle-match.mjs (outsideEngineSelect) cuts out this subtree, the ONE place names render.
     <PanelRow label={<label htmlFor={`${id}-engine`}>{t("settings.engine")}</label>} data-vx-engine-select>
@@ -54,13 +46,13 @@ export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatc
             {engineGroups(engineChoice).map((g) =>
               g.options.length === 1 ? (
                 <option key={g.options[0].key} value={g.options[0].key}>
-                  {text(g.options[0])}
+                  {optionText(g.options[0]) + admin(g.options[0])}
                 </option>
               ) : (
                 <optgroup key={g.group} label={g.options[0].supplier} data-engine-group={g.group}>
                   {g.options.map((o) => (
                     <option key={o.key} value={o.key}>
-                      {text(o)}
+                      {optionText(o) + admin(o)}
                     </option>
                   ))}
                 </optgroup>
@@ -68,11 +60,6 @@ export function EngineSelect({ engineChoice, value, onChange, servedNow, mismatc
             )}
           </select>
         </span>
-        {priced ? (
-          <p className="vx-note" data-prices-note>
-            {PRICES_NOTE[costLocale].before + PRICES_NOTE[costLocale].finance + PRICES_NOTE[costLocale].after}
-          </p>
-        ) : null}
         {selected?.adminOnly ? (
           <span className="vx-acct-engine-tag" data-engine-admin-only>
             {t("account.engineSelect.adminOnly")}

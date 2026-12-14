@@ -2231,14 +2231,10 @@ void runSuite(async () => {
 
   // ── issue #670, ONLY with --captures: the « Moteur vocal » selects, FR × 390 + 1280. Read-only: page
   // loads and a disclosure click, no write.
-  //   vox-engine-select-tenant  browser-29 (ACCOUNTS.vox[1], a customer) on its own vox agent page: the
-  //           vox EngineSelect, no price, no line.
-  //   vox-engine-select-admin   browser-33 (ACCOUNTS["vox-admin"], seeded site vox + role admin with its
-  //           OWN mock agent) on its own vox agent page: the same select as an ADMIN session (the tenant
-  //           route carries `cost` for an admin session: price lines + the line under it).
-  //   reception-engine-select-admin  the vox EngineSelect has no admin page for ANOTHER account (only
-  //           the API route /api/admin/users/[userId]/connectors/[id]/voice): the RECEPTION select, the
-  //           seeded admin (browser-23, ACCOUNTS.admin) on
+  //   vox-engine-select-tenant  the CONTROL: browser-29 (ACCOUNTS.vox[1], a customer) on its own vox
+  //           agent page: the vox EngineSelect, price-free (no price, no line).
+  //   reception-engine-select-admin  the RECEPTION select (prices on admin places only): the seeded
+  //           admin (browser-23, ACCOUNTS.admin) on
   //           /admin/users/<browser-29's id>/my-agent?tile=voice, « Réglages développeur » → the
   //           « Moteur vocal » select (VoiceAdminFields, each option « name — its cost » + the line).
   // Each select is shown as a list (size = its option count): a DOM attribute only, no change event.
@@ -2251,7 +2247,7 @@ void runSuite(async () => {
       await root.scrollIntoViewIfNeeded();
       await root.screenshot({ path: path.join(process.env.BROWSER_CAPTURES_DIR!, `${process.env.BROWSER_SUITE ?? "public-landing"}-${name}.png`) });
     };
-    /** A vox account on its OWN agent page, the vox engine select open. */
+    /** A vox customer on its OWN agent page, the vox engine select open (the price-free control). */
     const voxEngineSelect = async (account: number, w: Width, name: string): Promise<void> => {
       const t = await newSession("fr", w);
       try {
@@ -2280,7 +2276,6 @@ void runSuite(async () => {
     }
     for (const w of [390, 1280] as Width[]) {
       await voxEngineSelect(ACCOUNTS.vox[1], w, `vp${w}-fr-vox-engine-select-tenant`);
-      await voxEngineSelect(ACCOUNTS["vox-admin"][0], w, `vp${w}-fr-vox-engine-select-admin`);
       // The reception select: browser-23 on the admin view of browser-29's account.
       if (!tenantId) continue;
       const a = await newSession("fr", w);

@@ -14,7 +14,6 @@
 // those field paths only.
 import type { BrowserVoiceView, EngineChoiceView, EngineOptionView, VoiceLanguageEntry } from "@/lib/voice/connector-voice-view";
 import type { ServedDisplay } from "@/lib/voice/engine-choice";
-import type { EngineCost } from "@/lib/admin-engine-cost";
 
 /** Opaque: one engine + model ("o" + 12 hex). */
 export type OptionKey = string;
@@ -23,16 +22,7 @@ export type GroupKey = string;
 
 /** An engine + model's display name: « {supplier} · {name} {version} », or `raw` as is when unknown. */
 export type EngineName = ServedDisplay;
-/**
- * An option, plus its per-minute cost (issue #670): tamaraVlad's
- * EngineOptionView.cost (#680, branch feat/per-minute-estimates @ 3527cb1e),
- * the same path and shape from both routes: GET
- * /api/admin/users/[userId]/connectors/[id]/voice (the admin viewer), and GET
- * /api/vox/connectors/[id]/voice WHEN THE SESSION IS AN ADMIN (users.role,
- * server-side); absent for any other session. Absent → no price at all;
- * null → « prix inconnu » (lib/admin-engine-cost.ts).
- */
-export type EngineOption = EngineOptionView & { cost?: EngineCost | null };
+export type EngineOption = EngineOptionView;
 export type EngineChoice = EngineChoiceView;
 /** One language entry of an option (its `served` is set under byOption). */
 export type OptionLanguageEntry = VoiceLanguageEntry;
