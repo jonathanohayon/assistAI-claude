@@ -1,8 +1,11 @@
 // The vox docs discoverability item (VP, from Jonathan's « il manque une doc
 // pour créer l'adresse… un contrat d'API… une icône info au survol »):
-//   1. InfoTip placement (pure): always BELOW the « i », inside a 390 px
-//      viewport with its gutter, width + height capped (an upward-flip
-//      mutant is RED);
+//   1. InfoTip placement (pure, VP 14/12): an open note always shows at
+//      least min(160 px, its height) inside the viewport; below with room;
+//      keyboard / tap with no room → a scroll amount, then below; hover with
+//      no room → up; end of page → up; both sides short → the larger side,
+//      max-height > 0; inside 390 with its gutter, width capped; the old
+//      below-only `Math.max(0, …)` mutant and a scrolling-hover mutant are RED;
 //   2. InfoTip open / close rules (pure): opens on focus AND click AND hover
 //      (never hover-only), a click pins, Escape / outside close; a hover-only
 //      mutant is RED; hover-out closes unless focus holds it; Escape with two
@@ -50,7 +53,7 @@ import { START_FAILURES, START_SAMPLES_ID, helpOutcomeAnchor } from "../../app/v
 import { SAMPLE_SECRET_ENV, voxServerPythonText, voxServerText } from "../../app/vox-site/[locale]/aide/help-contract";
 import { TEST_OUTCOMES, testOutcomeId } from "../../components/vox/test-result";
 import { connectorNumbersOpen } from "../../lib/connectors/numbers-switch";
-import { INFO_TIP_GUTTER, placeInfoTip } from "../../components/vox/info-tip-place";
+import { INFO_TIP_GAP, INFO_TIP_GUTTER, INFO_TIP_MIN_VISIBLE, infoTipMin, infoTipVisible, placeInfoTip, type InfoTipSource } from "../../components/vox/info-tip-place";
 import { INFO_TIP_CLOSED, infoTipNext, type InfoTipEvent, type InfoTipState } from "../../components/vox/info-tip-state";
 import { infoTipEscape, type InfoTipEscapeTarget } from "../../components/vox/info-tip-escape";
 import { VOX_LOCALES, type VoxLocale } from "../../components/vox/locales";
@@ -91,46 +94,98 @@ const allText = (c: InfoTipContent) => [c.title, c.buttonLabel, ...c.lines, c.sa
 const tipsText = (t: VoxAgentTips) => [t.address, t.role, t.secret].map(allText).join("\n");
 
 async function main() {
-  // ── 1. Placement: always below, inside 390, width + height capped ────────
+  // ── 1. Placement: the visible minimum, whatever opened it (VP 14/12) ───────
   {
     const vp = { width: 390, height: 844 };
     const pop = { width: 352, height: 300 };
+    const A = (y: number, x = 40) => ({ x, y, width: 28, height: 28 });
+    const G = INFO_TIP_GUTTER;
+    const SOURCES: InfoTipSource[] = ["hover", "focus", "click"];
     type Place = typeof placeInfoTip;
-    // The rule, as one check run on the real placement AND on the old upward-flip mutant.
-    const checkPlacement = (place: Place) => {
-      for (const x of [0, 16, 120, 300, 362]) {
-        for (const y of [100, 200, 500, 760, 800]) {
-          const a = { x, y, width: 28, height: 28 };
-          const p = place(a, pop, vp);
-          assert.ok(p.x >= INFO_TIP_GUTTER && p.x + Math.min(pop.width, p.maxWidth) <= vp.width - INFO_TIP_GUTTER, `button at x=${x}: the note stays inside 390 (x=${p.x})`);
-          assert.ok(p.y >= a.y + a.height, `button at y=${y}: the note opens BELOW the « i » (note.y=${p.y})`);
-          assert.equal(p.maxHeight, Math.max(0, vp.height - p.y - INFO_TIP_GUTTER), `button at y=${y}: max-height = viewport bottom − top − gutter`);
-          assert.ok(p.y + Math.min(pop.height, p.maxHeight) <= vp.height - INFO_TIP_GUTTER || p.maxHeight === 0, `button at y=${y}: the shown note ends inside the viewport`);
-        }
-      }
+
+    // Below with room: no scroll, below, max-height = viewport bottom − top − gutter.
+    for (const source of SOURCES) {
+      const p = placeInfoTip(A(100), pop, vp, { source, scrollRoom: 2000 });
+      assert.deepEqual([p.side, p.scrollBy], ["below", 0], `${source}, room below: below, no scroll`);
+      assert.equal(p.y, 100 + 28 + INFO_TIP_GAP, `${source}: a gap under the « i »`);
+      assert.equal(p.maxHeight, vp.height - p.y - G, `${source}: max-height = viewport bottom − top − gutter`);
+    }
+    // Keyboard / tap at the bottom edge (the measured defect: maxHeight 0): a scroll amount, then below.
+    const bottomY = vp.height - 28 - 2; // the « i » Tab brought into view at the bottom edge
+    for (const source of ["focus", "click"] as const) {
+      const p = placeInfoTip(A(bottomY), pop, vp, { source, scrollRoom: 2000 });
+      const roomBefore = vp.height - (bottomY + 28 + INFO_TIP_GAP) - G;
+      assert.equal(p.side, "below", `${source}, no room below: still below (after a scroll)`);
+      assert.equal(p.scrollBy, Math.ceil(INFO_TIP_MIN_VISIBLE - roomBefore), `${source}: scrolls JUST enough (${p.scrollBy} px)`);
+      assert.equal(p.y, bottomY - p.scrollBy + 28 + INFO_TIP_GAP, `${source}: placed from the « i »'s box after the scroll`);
+      assert.ok(p.maxHeight >= INFO_TIP_MIN_VISIBLE, `${source}: ${p.maxHeight} px below after the scroll`);
+    }
+    // Hover at the bottom edge: never scrolls, flips UP (its bottom a gap above the « i »).
+    {
+      const p = placeInfoTip(A(bottomY), pop, vp, { source: "hover", scrollRoom: 2000 });
+      assert.deepEqual([p.side, p.scrollBy], ["above", 0], "hover, no room below: up, no scroll");
+      assert.equal(p.maxHeight, bottomY - INFO_TIP_GAP - G, "up: max-height = the room above (anchor top − gap − gutter)");
+      assert.equal(p.y + pop.height, bottomY - INFO_TIP_GAP, "up: the note ends a gap above the « i »");
+    }
+    // End of the page (cannot scroll, or not far enough): up, last resort.
+    for (const scrollRoom of [0, 20]) {
+      const p = placeInfoTip(A(bottomY), pop, vp, { source: "focus", scrollRoom });
+      assert.deepEqual([p.side, p.scrollBy], ["above", 0], `focus, end of page (scroll room ${scrollRoom}): up, no scroll`);
+    }
+    // Both sides short (a 300 px tall viewport): the LARGER side, max-height > 0, the note scrolls inside.
+    {
+      const short = { width: 390, height: 300 };
+      const lowSide = placeInfoTip(A(150), pop, short, { source: "hover", scrollRoom: 0 }); // above 128, below 100
+      assert.deepEqual([lowSide.side, lowSide.maxHeight], ["above", 150 - INFO_TIP_GAP - G], "both short, more room above: up");
+      const highSide = placeInfoTip(A(120), pop, short, { source: "hover", scrollRoom: 0 }); // above 98, below 130
+      assert.deepEqual([highSide.side, highSide.maxHeight], ["below", short.height - (120 + 28 + INFO_TIP_GAP) - G], "both short, more room below: below");
+      for (const p of [lowSide, highSide]) assert.ok(p.maxHeight > 0 && p.maxHeight < pop.height, `both short: ${p.side}, max-height ${p.maxHeight} > 0 (scrolls inside)`);
+    }
+
+    // THE INVARIANT over a grid: anchor positions × sources × scroll room × note heights × 2 viewports.
+    // An open note shows ≥ MIN = min(160, its height) inside the viewport, never over its « i », inside
+    // the gutters; a hover never scrolls.
+    const checkInvariant = (place: Place) => {
+      for (const v of [vp, { width: 1280, height: 800 }])
+        for (const h of [80, 300, 900])
+          for (const y of Array.from({ length: Math.floor((v.height - 28) / 7) + 1 }, (_, i) => i * 7))
+            for (const x of [0, 120, v.width - 28])
+              for (const source of SOURCES)
+                for (const scrollRoom of [0, 50, 2000]) {
+                  const a = A(y, x);
+                  const p = place(a, { width: 352, height: h }, v, { source, scrollRoom });
+                  const at = `${v.width}×${v.height}, note ${h}, « i » at (${x}, ${y}), ${source}, scroll room ${scrollRoom}`;
+                  const min = infoTipMin(h);
+                  const shown = Math.min(h, p.maxHeight);
+                  assert.ok(infoTipVisible(p, h, v.height) >= min, `${at}: visible ${infoTipVisible(p, h, v.height).toFixed(0)} ≥ MIN ${min} (${p.side}, max-height ${p.maxHeight})`);
+                  assert.ok(p.scrollBy >= 0 && p.scrollBy <= scrollRoom, `${at}: scrolls within the page (${p.scrollBy})`);
+                  if (source === "hover") assert.equal(p.scrollBy, 0, `${at}: a hover never scrolls`);
+                  const top = a.y - p.scrollBy;
+                  if (p.side === "below") assert.ok(p.y >= top + a.height, `${at}: below, not over the « i »`);
+                  else assert.ok(p.y + shown <= top, `${at}: above, not over the « i »`);
+                  assert.ok(p.y >= G - 0.5 && p.y + shown <= v.height - G + 0.5, `${at}: inside the gutters (${p.y} → ${p.y + shown})`);
+                  assert.ok(p.x >= G && p.x + Math.min(352, p.maxWidth) <= v.width - G, `${at}: inside the width with its gutter (x=${p.x})`);
+                }
     };
-    checkPlacement(placeInfoTip);
-    const wide = placeInfoTip({ x: 300, y: 100, width: 28, height: 28 }, { width: 600, height: 200 }, vp);
-    assert.equal(wide.maxWidth, vp.width - 2 * INFO_TIP_GUTTER, "width capped to the viewport minus both gutters");
-    assert.equal(wide.x, INFO_TIP_GUTTER, "a capped note starts at the gutter");
-    const low = placeInfoTip({ x: 40, y: 600, width: 28, height: 28 }, pop, vp);
-    assert.ok(low.maxHeight < pop.height, "control: near the bottom the note is taller than the room left (it scrolls inside)");
-    // Presence: a placement without the clamp would overflow at 390 (the check is not vacuous).
-    assert.ok(300 + pop.width > vp.width - INFO_TIP_GUTTER, "control: an unclamped note at x=300 WOULD overflow");
-    // Mutant: the old rule (flips above when it does not fit below) → RED.
-    const upwardFlip: Place = (anchor, p, v, gutter = INFO_TIP_GUTTER) => {
-      const r = placeInfoTip(anchor, p, v, gutter);
-      const spaceBelow = v.height - gutter - r.y;
-      const spaceAbove = anchor.y - 6 - gutter;
-      if (p.height > spaceBelow && spaceAbove > spaceBelow) {
-        const y = Math.max(gutter, anchor.y - 6 - p.height);
-        return { ...r, y, maxHeight: Math.max(0, v.height - y - gutter) };
-      }
-      return r;
+    checkInvariant(placeInfoTip);
+    const wide = placeInfoTip(A(100, 300), { width: 600, height: 200 }, vp, { source: "focus", scrollRoom: 0 });
+    assert.equal(wide.maxWidth, vp.width - 2 * G, "width capped to the viewport minus both gutters");
+    assert.equal(wide.x, G, "a capped note starts at the gutter");
+    // Presence: a placement without the clamp would overflow at 390 (the width check is not vacuous).
+    assert.ok(300 + pop.width > vp.width - G, "control: an unclamped note at x=300 WOULD overflow");
+    // MUTANT: the old rule (below only, max-height floored at 0) → RED (the bottom-edge note is invisible).
+    const belowOnly: Place = (anchor, p, v) => {
+      const r = placeInfoTip(anchor, p, v, { source: "hover", scrollRoom: 0 });
+      const y = anchor.y + anchor.height + INFO_TIP_GAP;
+      return { ...r, y, maxHeight: Math.max(0, v.height - y - G), side: "below", scrollBy: 0 };
     };
-    assert.throws(() => checkPlacement(upwardFlip), assert.AssertionError, "mutant: the old upward flip is caught");
+    assert.equal(infoTipVisible(belowOnly(A(bottomY), pop, vp, { source: "focus", scrollRoom: 0 }), pop.height, vp.height), 0, "control: the old rule shows 0 px at the bottom edge");
+    assert.throws(() => checkInvariant(belowOnly), assert.AssertionError, "mutant: the old below-only Math.max(0, …) rule is caught");
+    // MUTANT: a hover that scrolls like a keyboard open → RED.
+    const hoverScrolls: Place = (anchor, p, v, o) => placeInfoTip(anchor, p, v, { ...o, source: o.source === "hover" ? "focus" : o.source });
+    assert.throws(() => checkInvariant(hoverScrolls), assert.AssertionError, "mutant: a hover that scrolls the page is caught");
   }
-  console.log("  ✓ placement: always below the « i », inside 390 with its gutter, width + height capped; upward-flip mutant RED");
+  console.log("  ✓ placement: ≥ min(160, height) visible on every grid point; below / scroll-then-below / up / larger side; inside 390; below-only + hover-scroll mutants RED");
 
   // ── 2. Open / close rules: never hover-only ──────────────────────────────
   {
@@ -148,6 +203,14 @@ async function main() {
     assert.ok(!run(["click", "escape"]).open && !run(["click", "escape"]).pinned, "Escape closes and unpins");
     assert.ok(!run(["click", "outside"]).open, "a press outside closes");
     assert.ok(run(["click", "focus-out"]).open, "pinned: focus leaving keeps it open (until outside / Escape)");
+    // How it opened reaches the placement: `via` = the event that OPENED it, kept while open, null when closed.
+    assert.equal(run(["focus-in"]).via, "focus", "via: a Tab focus open");
+    assert.equal(run(["click"]).via, "click", "via: a tap / click open");
+    assert.equal(run(["hover-in"]).via, "hover", "via: a hover open");
+    assert.equal(run(["hover-in", "click"]).via, "hover", "via: kept while open (a click pinning a hover-opened note)");
+    assert.equal(run(["focus-in", "click"]).via, "focus", "via: a mouse click (focus first) is the focus open");
+    assert.equal(run(["click", "escape"]).via, null, "via: null once closed");
+    assert.equal(run(["hover-in", "hover-out", "focus-in"]).via, "focus", "via: a new open sets it again");
     // Presence: a hover-only variant (focus and click do nothing) is RED.
     const hoverOnly: typeof infoTipNext = (s, e) => (e === "hover-in" ? { ...s, open: true } : e === "hover-out" ? { ...s, open: false } : s);
     assert.ok(!opensOnFocusAndClick(hoverOnly), "mutant: a hover-only tip fails the focus + click rule");
@@ -288,6 +351,15 @@ async function main() {
     assert.equal(on!.frames[0].transform, `translateY(${token(INFO_TIP_MOTION_TOKENS.rise)})`, "the rise is the token");
     assert.equal(on!.options.easing, token(INFO_TIP_MOTION_TOKENS.ease), "the easing is the token");
     assert.ok(Number(on!.options.duration) > 0 && Number(on!.options.duration) <= 250, `a short duration from --vx-motion-pop (${on!.options.duration} ms)`);
+    // A FLIPPED-UP note: the same fade, a translate toward its resting place from below, 8–18 px (a token).
+    const up = infoTipOpenMotion(false, token, "above");
+    assert.ok(up, "motion for a flipped-up note");
+    assert.equal(up!.frames[0].opacity, 0, "up: the same fade");
+    assert.equal(up!.frames[0].transform, `translateY(${token(INFO_TIP_MOTION_TOKENS.flipRise)})`, "up: the flip rise is the token");
+    const flipPx = Number(token(INFO_TIP_MOTION_TOKENS.flipRise).replace(/px$/, ""));
+    assert.ok(flipPx >= 8 && flipPx <= 18 && flipPx > 0, `up: starts ${flipPx} px BELOW its place (positive translateY: rises into place), 8–18 px`);
+    assert.equal(up!.frames[1].transform, "translateY(0)", "up: ends at its place");
+    assert.equal(infoTipOpenMotion(true, token, "above"), null, "reduced motion → no flip animation either");
     assert.equal(infoTipOpenMotion(true, token), null, "reduced motion → no animation at all");
     assert.equal(infoTipOpenMotion(false, (n) => (n === INFO_TIP_MOTION_TOKENS.duration ? "" : token(n))), null, "a missing token → no animation");
     const src = readFileSync(path.join(ROOT, "components/vox/InfoTip.tsx"), "utf8");

@@ -2385,6 +2385,8 @@
     margin-inline-start: var(--vx-space-2);
   }
   .vx-infotip__btn {
+    /* focus scrolling (Tab) leaves room under the « i » for its note (info-tip-place.ts scrolls the rest) */
+    scroll-margin-block-end: var(--vx-space-14);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2434,7 +2436,7 @@
     line-height: var(--vx-lh-body-sm);
     text-align: start;
     white-space: normal;
-    /* its max-height is set by info-tip-place.ts (viewport bottom − top − gutter): it scrolls inside */
+    /* its max-height is set by info-tip-place.ts (the room on its side, below or above): it scrolls inside */
     overflow-y: auto;
     overscroll-behavior: contain;
   }
