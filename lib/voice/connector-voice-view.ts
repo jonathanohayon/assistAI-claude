@@ -49,6 +49,8 @@ import { parseVoice, type Voice } from "@/lib/voice/contract";
 import { effectiveCallLanguage } from "@/lib/voice/engine";
 import { inboundTodayModel } from "@/lib/voice/inbound-call-voice";
 import { servedModelOn } from "@/lib/openai-latest-model";
+import { perMinuteDisplay, type PerMinuteDisplay, type PerMinuteUsd } from "@/lib/finance/rates";
+import { getStoredPerMinuteUsd } from "@/lib/finance/rates-storage";
 import { readStoredVoice, storedVoiceRow } from "@/lib/voice/read";
 import { currentInboundVoice } from "@/lib/voice/store";
 import { byDisplayOrder, slugForVoice, slugOption } from "@/lib/voice/voice-slugs";
@@ -108,6 +110,12 @@ export type EngineOptionView = { key: string; group: string } & ServedDisplay & 
   languages: CallLanguage[];
   /** Present (true) only on a pair a tenant is NOT offered: an admin pin, or listed to an admin viewer. */
   adminOnly?: true;
+  /**
+   * ADMIN VIEWER ONLY (absent for a tenant): the per-minute figure the admin
+   * « Moteur vocal » select shows (lib/finance/rates.ts perMinuteDisplay: the
+   * stored rate card's figure, else the code's published / floor one, else null).
+   */
+  cost?: PerMinuteDisplay | null;
 };
 
 /** M3: the engine choice of an agent (vox only, switch on). */
@@ -182,6 +190,8 @@ export type ConnectorVoiceViewDeps = {
   voiceLanguages: (engine: RealtimeProvider) => VoiceLanguageCatalogue["voices"];
   /** M3's switch (default: voxEngineChoiceEnabled, read at request time). */
   engineChoiceOn?: () => boolean;
+  /** The rate card's perMinuteUsd AS STORED, for the admin viewer's option costs (default: getStoredPerMinuteUsd). */
+  storedPerMinute?: () => Promise<PerMinuteUsd | null>;
 };
 
 /** Each engine's catalogue voice list (tamara-voice): the voice names a call on that engine can speak. */
@@ -484,11 +494,21 @@ export async function loadConnectorVoiceView(
   byOption.auto = { byLanguage: autoBuild.byLanguage };
   servedByOption.auto = servedOut(autoBuild.served);
   const options: EngineOptionView[] = [];
+  // The admin viewer's option costs: the stored rate card first (display only; a read failure → the code figures).
+  const storedRates =
+    viewer === "admin" ? await (deps.storedPerMinute ?? getStoredPerMinuteUsd)().catch(() => null) : null;
   for (const p of pairs) {
     const speaks = (l: string) => speaksOn(p.engine, p.model, l, table);
     const b = await buildLanguages(withEngine(base, p.engine, p.model), speaks, true);
     const key = optionKeyFor(p.engine, p.model);
-    options.push({ key, group: groupKeyFor(p.engine), ...servedDisplay(p.model), languages: b.offered, ...(isOfferedPair(p) ? {} : { adminOnly: true as const }) });
+    options.push({
+      key,
+      group: groupKeyFor(p.engine),
+      ...servedDisplay(p.model),
+      languages: b.offered,
+      ...(isOfferedPair(p) ? {} : { adminOnly: true as const }),
+      ...(viewer === "admin" ? { cost: perMinuteDisplay(storedRates, p.engine, p.model) } : {}),
+    });
     byOption[key] = { byLanguage: b.byLanguage };
     // Server-side: the served pair per saved language the option speaks ("auto" = the account's language).
     const sv: Partial<Record<CallLanguage | "auto", Served>> = {};
