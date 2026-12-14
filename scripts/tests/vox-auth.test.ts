@@ -584,7 +584,7 @@ async function main() {
           for (const [page, html] of pages) {
             assert.equal(html.includes(esc(A.google)), google, `${name} ${l} ${page}: Google button ${google ? "shown" : "hidden"}`);
             assert.equal(html.includes('class="vx-auth__or"'), google, `${name} ${l} ${page}: separator ${google ? "shown" : "hidden"}`);
-            assert.equal(/<div class="vx-auth__panel"><form/.test(html), !google, `${name} ${l} ${page}: ${google ? "Google first" : "the e-mail form first, no gap"}`);
+            assert.equal(/<div class="vx-panel vx-auth__panel" data-auth-card=""><form/.test(html), !google, `${name} ${l} ${page}: ${google ? "Google first" : "the e-mail form first, no gap"}`);
           }
         }
       }
