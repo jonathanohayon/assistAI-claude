@@ -28,6 +28,15 @@
 // counts the pages and chunks scanned: a PASS on nothing is a FAIL.
 
 import { createServer } from "node:http";
+
+// Next's OWN cache-busting helpers (Next 16): the fake canary server answers an
+// RSC request exactly as `next start` does (base-server.js: a missing / wrong
+// `_rsc` → 307 to the URL carrying the expected one), so the canary exercises
+// the same request shape and the same follow as the real scan.
+import { createRequire } from "node:module";
+const nodeRequire = createRequire(import.meta.url);
+const nextRscHash = nodeRequire("next/dist/shared/lib/router/utils/cache-busting-search-param.js");
+export const nextRscParam = nodeRequire("next/dist/client/components/router-reducer/set-cache-busting-search-param.js");
 import { pathToFileURL } from "node:url";
 import { hits, rscHits } from "./tenant-bundle-match.mjs";
 
@@ -71,17 +80,31 @@ export function createClient(base) {
 export const escapedSpelling = (word) => (word.length < 2 ? word : `${word[0]}\\u${word.charCodeAt(1).toString(16).padStart(4, "0")}${word.slice(2)}`);
 
 /**
- * The page's RSC payload as a client navigation fetches it: `RSC: 1`; a 307
- * to the same page with Next's `_rsc` cache-busting value is followed once.
- * Returns { status, type, text }.
+ * A Location carrying Next's `_rsc` cache-busting key. With no router header
+ * (a full-page RSC request) Next's expected hash is EMPTY and it writes the
+ * key alone, `/fr/dashboard?_rsc` (set-cache-busting-search-param.js), no `=`:
+ * measured on `next start`, the reason the first version's `_rsc=` test never
+ * followed it (« RSC: HTTP 307 (no type) » on every page).
+ */
+export const RSC_UNION_LOCATION = /[?&]_rsc(?:=|&|$)/;
+
+/**
+ * The page's RSC payload as a client navigation fetches it: `RSC: 1`; Next's
+ * 307 to the same page with its `_rsc` key is followed ONCE (any other
+ * redirect is not: it is reported with its Location). Cookies ride on both
+ * requests (the client's jar). Returns { status, type, text, location }.
  */
 export async function fetchRsc(client, page) {
   const headers = { rsc: "1" };
   let res = await client.get(page, { headers });
-  const to = res.headers.get("location");
-  if ((res.status === 307 || res.status === 308) && to && /[?&]_rsc=/.test(to)) res = await client.get(to, { headers });
-  return { status: res.status, type: res.headers.get("content-type") ?? "", text: await res.text() };
+  let location = res.headers.get("location");
+  if ((res.status === 307 || res.status === 308) && location && RSC_UNION_LOCATION.test(location)) {
+    res = await client.get(location, { headers });
+    location = res.headers.get("location");
+  }
+  return { status: res.status, type: res.headers.get("content-type") ?? "", text: await res.text(), location };
 }
+const rscRead = (r) => r.status === 200 && r.type.includes("text/x-component");
 
 export const chunkPaths = (text) => new Set([...text.matchAll(/\/_next\/static\/[A-Za-z0-9_\-./~]+?\.js/g)].map((m) => m[0]));
 
@@ -114,8 +137,8 @@ export async function scanPage(client, page, { match = hits, matchRsc = rscHits,
   // nothing: a failure, never a silent pass.
   const rsc = await fetchRsc(client, page);
   let rscPageHits = new Map();
-  if (rsc.status !== 200 || !rsc.type.includes("text/x-component")) {
-    log(`  ✗ ${page} RSC: HTTP ${rsc.status} ${rsc.type || "(no type)"}, not an RSC payload`);
+  if (!rscRead(rsc)) {
+    log(`  ✗ ${page} RSC: HTTP ${rsc.status} ${rsc.type || "(no type)"}${rsc.location ? ` → ${rsc.location}` : ""}, not an RSC payload`);
     failed = true;
   } else {
     rscPageHits = matchRsc(rsc.text);
@@ -139,7 +162,7 @@ export async function scanPage(client, page, { match = hits, matchRsc = rscHits,
     const h = match(await chunk(q));
     if (h.size) log(`  · on demand ${q}: ${[...h.keys()].join(", ")}`);
   }
-  return { failed, pageHits, chunkHits, loaded, rscHits: rscPageHits, rscRead: rsc.status === 200 && rsc.type.includes("text/x-component") };
+  return { failed, pageHits, chunkHits, loaded, rscHits: rscPageHits, rscRead: rscRead(rsc) };
 }
 
 /**
@@ -149,12 +172,17 @@ export async function scanPage(client, page, { match = hits, matchRsc = rscHits,
  * sensor or plant nothing. The server is always closed.
  */
 export async function runCanary({ match = hits, matchRsc = rscHits, words = CANARY_WORDS } = {}) {
-  const server = createServer((req, res) => {
-    if (req.url === "/canary" && req.headers.rsc === "1") {
-      // Like Next: no `_rsc` value yet → a 307 to the URL that carries it.
-      res.writeHead(307, { location: "/canary?_rsc=canary" });
-      res.end();
-    } else if (req.url === "/canary?_rsc=canary" && req.headers.rsc === "1") {
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname === "/canary" && req.headers.rsc === "1") {
+      // Exactly as Next 16's base-server: the expected `_rsc` from the router headers; a mismatch → 307.
+      const h = req.headers;
+      const expected = await nextRscHash.computeCacheBustingSearchParam(h["next-router-prefetch"], h["next-router-segment-prefetch"], h["next-router-state-tree"], h["next-url"]);
+      if (url.searchParams.get("_rsc") !== expected) {
+        nextRscParam.setCacheBustingSearchParamWithHash(url, expected);
+        res.writeHead(307, { location: `${url.pathname}${url.search}` });
+        return void res.end();
+      }
       res.writeHead(200, { "content-type": "text/x-component" });
       res.end(`0:["$","p",null,{"children":"canary ${words.rsc}"}]\n`);
     } else if (req.url === "/canary") {
@@ -189,12 +217,36 @@ export async function runCanary({ match = hits, matchRsc = rscHits, words = CANA
   }
 }
 
+/**
+ * The presence control ON THE REAL APP (the built app the scan reads): a
+ * planted word must come back through the real fetchRsc and the real inline
+ * decoding. No test-only code or env: the plant rides on an EXISTING public
+ * page that reflects its query into a client component's props, so into the
+ * page's RSC payload: /fr/verify-email?email=<word> (lib/auth/check-inbox.ts
+ * emailFromQuery → CheckInbox's `email` prop). The word is a supplier VOICE
+ * NAME, so it proves the strictest rule (an exact JSON string literal:
+ * `"email":"marin"`) on both reads. Production serves the page as always;
+ * nothing is stored.
+ */
+export const REAL_RSC_CANARY = { page: "/fr/verify-email", word: "marin" };
+export async function runRealRscCanary(client, { match = hits, matchRsc = rscHits, word = REAL_RSC_CANARY.word } = {}) {
+  const page = `${REAL_RSC_CANARY.page}?email=${encodeURIComponent(word)}`;
+  const res = await client.get(page);
+  const html = res.status === 200 ? await res.text() : "";
+  const inlineSeen = res.status === 200 && match(html).has(`payload voice name "${word}"`);
+  const rsc = await fetchRsc(client, page);
+  const rscSeen = rscRead(rsc) && matchRsc(rsc.text, { exempt: false }).has(`rsc voice name "${word}"`);
+  return { page, seen: inlineSeen && rscSeen, inlineSeen, rscSeen, status: res.status, rsc: `HTTP ${rsc.status} ${rsc.type || "(no type)"}${rsc.location ? ` → ${rsc.location}` : ""}` };
+}
+export const realCanaryLine = (r) =>
+  `RSC canary: ${r.page} (a real page) inline payload ${r.inlineSeen ? "SEEN" : "MISSED"}, RSC fetch ${r.rscSeen ? "SEEN" : "MISSED"} (page HTTP ${r.status}, RSC ${r.rsc})`;
+
 const seenWord = (b) => (b ? "SEEN" : "MISSED");
 const canaryLine = (c) =>
   `canary: HTML "${CANARY_WORDS.html}" ${seenWord(c.htmlSeen)}, chunk "${CANARY_WORDS.chunk}" ${seenWord(c.chunkSeen)}, inline payload "${CANARY_WORDS.payload}" ${seenWord(c.payloadSeen)}, RSC fetch "${CANARY_WORDS.rsc}" ${seenWord(c.rscSeen)}`;
 
 /** The command; returns the exit code. */
-export async function main(argv, { canary = runCanary } = {}) {
+export async function main(argv, { canary = runCanary, realCanary = runRealRscCanary } = {}) {
   const c = await canary();
   console.log(canaryLine(c));
   if (!c.seen) {
@@ -212,6 +264,14 @@ export async function main(argv, { canary = runCanary } = {}) {
     return 2;
   }
   const client = createClient(base);
+
+  // The presence control on the REAL app, before any page: the RSC read must see a planted word.
+  const rc = await realCanary(createClient(base));
+  console.log(realCanaryLine(rc));
+  if (!rc.seen) {
+    console.log("FAIL: the RSC canary was not seen on the real app (its inline payload and its RSC fetch must both report it)");
+    return 1;
+  }
 
   // Sign in (NextAuth credentials).
   {
@@ -243,14 +303,16 @@ export async function main(argv, { canary = runCanary } = {}) {
 
   // Unique chunks loaded with the pages (on-demand chunks are reported, not counted).
   const counts = `${pages} pages, ${payloads} RSC payloads, ${chunks.size} chunks scanned`;
-  if (pages === 0 || chunks.size === 0) {
-    console.log(`FAIL: nothing to prove on (canary seen; ${counts})`);
+  console.log(`RSC payloads scanned: ${payloads} of ${pages} pages`);
+  // Silence is not a pass: no page, no chunk, or no RSC payload read → FAIL.
+  if (pages === 0 || chunks.size === 0 || payloads === 0) {
+    console.log(`FAIL: nothing to prove on (canary seen; RSC canary SEEN; ${counts})`);
     return 1;
   }
   console.log(
     failed
-      ? `FAIL: supplier or tool names reach a tenant page (canary seen; ${counts})`
-      : `PASS: 0 matches in tenant HTML, payloads and loaded chunks (canary seen; ${counts})`,
+      ? `FAIL: supplier or tool names reach a tenant page (canary seen; RSC canary SEEN; ${counts})`
+      : `PASS: 0 matches in tenant HTML, payloads and loaded chunks (canary seen; RSC canary SEEN; ${counts})`,
   );
   return failed ? 1 : 0;
 }

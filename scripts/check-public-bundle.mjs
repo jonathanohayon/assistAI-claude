@@ -13,7 +13,7 @@
 // the self.__next_f.push strings) and fetched once with `RSC: 1`, like a
 // client navigation (check-tenant-bundle.mjs fetchRsc).
 import { hits, rscHits } from "./tenant-bundle-match.mjs";
-import { createClient, fetchRsc } from "./check-tenant-bundle.mjs";
+import { createClient, fetchRsc, realCanaryLine, runRealRscCanary } from "./check-tenant-bundle.mjs";
 import { PUBLIC_PATHS } from "./public-paths.mjs";
 
 const [base] = process.argv.slice(2);
@@ -36,6 +36,13 @@ const show = (label, h) => {
 };
 
 const rscClient = createClient(base);
+// The presence control on the real app first (check-tenant-bundle.mjs runRealRscCanary).
+const rc = await runRealRscCanary(createClient(base));
+console.log(realCanaryLine(rc));
+if (!rc.seen) {
+  console.log("FAIL: the RSC canary was not seen on the real app");
+  process.exit(1);
+}
 let failed = false;
 let scanned = 0;
 let payloads = 0;
@@ -53,7 +60,7 @@ for (const page of PAGES) {
   if (h.size) failed = true;
   const rsc = await fetchRsc(rscClient, page);
   if (rsc.status !== 200 || !rsc.type.includes("text/x-component")) {
-    console.log(`  ✗ ${page} RSC: HTTP ${rsc.status} ${rsc.type || "(no type)"}, not an RSC payload`);
+    console.log(`  ✗ ${page} RSC: HTTP ${rsc.status} ${rsc.type || "(no type)"}${rsc.location ? ` → ${rsc.location}` : ""}, not an RSC payload`);
     failed = true;
   } else {
     payloads++;
@@ -67,13 +74,14 @@ for (const page of PAGES) {
     if (hc.size) failed = true;
   }
 }
-if (scanned === 0) {
-  console.log("FAIL: no public page answered 200");
+console.log(`RSC payloads scanned: ${payloads} of ${scanned} pages`);
+if (scanned === 0 || payloads === 0) {
+  console.log(scanned === 0 ? "FAIL: no public page answered 200" : "FAIL: no RSC payload scanned");
   process.exit(1);
 }
 console.log(
   failed
-    ? "FAIL: supplier, model, tool or instruction text reaches a public page"
-    : `PASS: 0 matches in ${scanned} public pages, ${payloads} RSC payloads and their loaded chunks`,
+    ? "FAIL: supplier, model, tool or instruction text reaches a public page (RSC canary SEEN)"
+    : `PASS: 0 matches in ${scanned} public pages, ${payloads} RSC payloads and their loaded chunks (RSC canary SEEN)`,
 );
 process.exit(failed ? 1 : 0);
