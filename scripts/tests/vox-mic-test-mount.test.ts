@@ -7,6 +7,8 @@
 //     components/vox/VoiceStyleWithMic, and VoiceStyleWithMic is imported ONLY
 //     by the agent page's renderer (app/vox-site/[locale]/compte/render.tsx),
 //     which the agent page reaches;
+//   - #669: the home try card's voice row (VoiceTry + voice-try) is the
+//     second mount, imported only by the try card (AgentTester);
 //   - VoiceStyleBlock itself imports no mic file (the slot is filled from
 //     outside);
 //   - the « Voix et style » API routes (GET / PATCH /api/vox/connectors/[id]/voice
@@ -35,6 +37,13 @@ const EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs"];
 const MIC = /(?:^|\/)(?:MicTest|use-mic-test|mic-transport|mic-room|mic-room-core)(?:\.[a-z]+)?$/;
 const WITH_MIC = "components/vox/VoiceStyleWithMic.tsx";
 const RENDERER = "app/vox-site/[locale]/compte/render.tsx";
+// #669: the home try card's voice row is the mic's SECOND mount: VoiceTry (+ its client logic
+// voice-try) may import the mic files; VoiceTry is imported ONLY by the try card (AgentTester),
+// voice-try only by VoiceTry and the card; the card renders the row only with the page's
+// server-read `voiceTry` (vox-claims C7).
+const VOICE_TRY = "components/vox/VoiceTry.tsx";
+const VOICE_TRY_CORE = "components/vox/voice-try.ts";
+const TRY_CARD = "components/vox/AgentTester.tsx";
 
 const SPEC_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["']([^"']+)["']/g;
 function stripComments(src: string): string {
@@ -91,8 +100,10 @@ function reach(roots: string[], read: (f: string) => string = (f) => readFileSyn
 function offenders(edges: [string, string][]): string[] {
   const out: string[] = [];
   for (const [from, to] of edges) {
-    if (MIC.test(to) && !MIC.test(from) && from !== WITH_MIC) out.push(`${from} imports ${to}`);
+    if (MIC.test(to) && !MIC.test(from) && from !== WITH_MIC && from !== VOICE_TRY && from !== VOICE_TRY_CORE) out.push(`${from} imports ${to}`);
     if (to === WITH_MIC && from !== RENDERER) out.push(`${from} imports ${to}`);
+    if (to === VOICE_TRY && from !== TRY_CARD) out.push(`${from} imports ${to}`);
+    if (to === VOICE_TRY_CORE && from !== VOICE_TRY && from !== TRY_CARD) out.push(`${from} imports ${to}`);
   }
   return [...new Set(out)].sort();
 }
@@ -133,6 +144,17 @@ assert.deepEqual(offenders([[rel(page), "components/vox/MicTest.tsx"]]), ["app/v
 assert.deepEqual(offenders([["components/vox/VoiceStyleBlock.tsx", "components/vox/use-mic-test.ts"]]).length, 1, "mutant: the block importing the mic");
 assert.deepEqual(offenders([["components/vox/AgentEditor.tsx", WITH_MIC]]).length, 1, "mutant: a second importer of the mount");
 assert.deepEqual(offenders([[WITH_MIC, "components/vox/MicTest.tsx"], [RENDERER, WITH_MIC], ["components/vox/mic-transport.ts", "components/vox/mic-room.ts"]]), [], "the allowed edges");
+// #669 mutants: the voice row's files imported anywhere but the try card; the allowed edges pass.
+assert.deepEqual(offenders([[TRY_CARD, VOICE_TRY], [VOICE_TRY, VOICE_TRY_CORE], [VOICE_TRY, "components/vox/use-mic-test.ts"], [VOICE_TRY_CORE, "components/vox/mic-room.ts"]]), [], "the voice row's allowed edges");
+assert.deepEqual(offenders([["app/vox-site/[locale]/page.tsx", VOICE_TRY]]).length, 1, "mutant: a page importing the voice row directly");
+assert.deepEqual(offenders([["components/vox/Hero.tsx", VOICE_TRY_CORE]]).length, 1, "mutant: another file importing the voice row's logic");
+// The voice row reaches the room SDK only through the dynamic import, like mic-transport.
+{
+  const core = stripComments(readFileSync(path.join(ROOT, VOICE_TRY_CORE), "utf8"));
+  assert.ok(/\bimport\(\s*["']\.\/mic-room["']\s*\)/.test(core), "voice-try loads ./mic-room with a dynamic import()");
+  assert.ok(!/^\s*import\s[^;]*["']\.\/mic-room["']/m.test(core), "voice-try: no static import of ./mic-room");
+  for (const f of [VOICE_TRY, VOICE_TRY_CORE]) assert.ok(!/livekit/i.test(stripComments(readFileSync(path.join(ROOT, f), "utf8"))), `${f}: no SDK import`);
+}
 
 // The switch: a server boolean, "on" in any case; unset / anything else = off.
 assert.equal(voxMicTestEnabled({}), false);
