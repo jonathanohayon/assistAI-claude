@@ -176,4 +176,57 @@ assert.equal(outboundVoiceFromWire("nobody"), null);
 {
 }
 
+// THE CLIENT GRAPH (#666): no module a client file can reach (every "use client" file under
+// components / app / lib and everything it imports, static or dynamic, type imports excepted)
+// is one of the server-only modules that hold supplier voice names or map them.
+{
+  const ROOT = path.resolve(__dirname, "..", "..");
+  const SERVER_ONLY = ["lib/voice/stored-voice-names.ts", "lib/voice/supplier-voices.json", "lib/voice/catalogue.ts", "lib/voice/voice-slugs.ts", "lib/voice/stored-defaults.ts", "lib/voice/default-sample-plan.ts", "lib/voice/samples.ts"];
+  const graph = (entries: string[]) => {
+    const resolve = (from: string, spec: string): string | null => {
+      const base = spec.startsWith("@/") ? path.join(ROOT, spec.slice(2)) : spec.startsWith(".") ? path.resolve(path.dirname(path.join(ROOT, from)), spec) : null;
+      if (!base) return null;
+      for (const ext of ["", ".ts", ".tsx", "/index.ts", "/index.tsx", ".json"]) {
+        try {
+          if (readFileSync(base + ext) && !base.endsWith("/") ) return path.relative(ROOT, base + ext);
+        } catch {
+          // not this extension
+        }
+      }
+      return null;
+    };
+    const deps = (f: string): string[] => {
+      if (f.endsWith(".json")) return [];
+      const src = readFileSync(path.join(ROOT, f), "utf8").replace(/\/\/.*$/gm, "");
+      const specs: string[] = [];
+      for (const m of src.matchAll(/(?:^|\n)\s*(?:import|export)\s+(type\s+)?[^;]*?from\s+["']([^"']+)["']/g)) if (!m[1]) specs.push(m[2]);
+      for (const m of src.matchAll(/import\(\s*["']([^"']+)["']\s*\)/g)) specs.push(m[1]);
+      for (const m of src.matchAll(/(?:^|\n)\s*import\s+["']([^"']+)["']/g)) specs.push(m[1]);
+      return specs.map((d) => resolve(f, d)).filter((x): x is string => !!x);
+    };
+    const by = new Map<string, string | null>();
+    const queue: [string, string | null][] = entries.map((f) => [f, null]);
+    while (queue.length) {
+      const [f, from] = queue.shift()!;
+      if (by.has(f)) continue;
+      by.set(f, from);
+      for (const d of deps(f)) if (!by.has(d)) queue.push([d, f]);
+    }
+    return by;
+  };
+  const chain = (by: Map<string, string | null>, f: string) => {
+    const out = [f];
+    for (let c = by.get(f); c; c = by.get(c)) out.push(c);
+    return out.reverse().join(" → ");
+  };
+  const all = execSync("git ls-files components app lib", { cwd: ROOT }).toString().trim().split("\n").filter((f) => /\.(ts|tsx)$/.test(f));
+  const clients = all.filter((f) => /^\s*["']use client["']/.test(readFileSync(path.join(ROOT, f), "utf8")));
+  const by = graph(clients);
+  assert.ok(clients.length > 50 && by.size > clients.length, `the graph walks the client modules (${clients.length} entries, ${by.size} reachable)`);
+  for (const bad of SERVER_ONLY) assert.ok(!by.has(bad), `a client module reaches ${bad}: ${by.has(bad) ? chain(by, bad) : ""}`);
+  // Presence control: from a server module the same walker DOES reach them.
+  const server = graph(["lib/voice/connector-voice-save.ts"]);
+  assert.ok(server.has("lib/voice/voice-slugs.ts") && server.has("lib/voice/stored-voice-names.ts"), "presence: the walker sees a real import chain");
+}
+
 console.log("ALL VOICE-SLUGS TESTS PASSED");

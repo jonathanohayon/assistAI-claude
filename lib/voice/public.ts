@@ -6,32 +6,17 @@
 
 export type VoiceGender = "f" | "m";
 
-/** Gender of each voice — the ONE table (lib/voice-tuning re-exports it). */
-export const VOICE_GENDER: Record<string, VoiceGender> = {
-  marin: "f",
-  cedar: "m",
-  ballad: "m",
-  sage: "f",
-  verse: "m",
-  alloy: "m",
-  shimmer: "f",
-  echo: "m",
-  fable: "m",
-  onyx: "m",
-  nova: "f",
-  coral: "f",
-  ash: "m",
-};
-
-export const VOICE_IDS = Object.keys(VOICE_GENDER);
+// The first block's voices by their SUPPLIER names (VOICE_GENDER, VOICE_IDS) are
+// server-only: lib/voice/stored-voice-names.ts (issue #666). This file ships to
+// browsers and names voices by slug only.
 
 // ── The same voices as a BROWSER knows them (issue #666) ────────────────
 // By name SLUG (lib/voice/voice-label.ts voiceSlug), never by a supplier
 // voice name: the stored forms (DEFAULT_VOICE_ID, RECOMMENDED_VOICE_IDS) are
 // server-only (lib/voice/stored-defaults.ts). scripts/tests/voice-slugs.test.ts
-// pins these tables to VOICE_GENDER / the catalogue.
+// pins these tables to lib/voice/stored-voice-names.ts / the catalogue.
 
-/** The first block's voices by slug, in VOICE_IDS's order, with their gender. */
+/** The first block's voices by slug, in the catalogue's order (voice-101…), with their gender. */
 export const VOICE_SLUG_GENDER: Readonly<Record<string, VoiceGender>> = {
   liat: "f",
   noam: "m",

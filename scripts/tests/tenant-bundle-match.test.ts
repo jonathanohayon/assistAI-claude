@@ -8,7 +8,7 @@ import { anonymousDemoInstructions } from "../../lib/demo-instructions";
 import { REALTIME_INSTRUCTIONS } from "../../lib/realtime";
 import { ADMIN_ONLY_MARKERS, hits, INSTRUCTION_MARKERS, inBase64Run, inBase64UrlRun, inlinePayload, inlinePayloadHits, payloadVoiceNamesExempt, rscHits, SUPPLIER_VOICE_NAMES, VOICE_NAME_EXEMPTIONS, exemptionProblems } from "../tenant-bundle-match.mjs";
 import { VOICE_CATALOGUE } from "../../lib/voice/catalogue";
-import { VOICE_IDS } from "../../lib/voice/public";
+import { VOICE_IDS } from "../../lib/voice/stored-voice-names";
 import SUPPLIER_VOICES from "../../lib/voice/supplier-voices.json";
 
 const found = (text: string) => [...(hits(text) as Map<string, string[]>).keys()];
@@ -158,6 +158,20 @@ assert.deepEqual(found("/_next/static/chunks/app/openai-abc123DEF456ghi789.js"),
   assert.deepEqual(keys(rscHits('0:["$","p",null,{"voice":"cedar","x":"twilio"}]', { exempt: false })), ['rsc voice name "cedar"', "rsc twilio"]);
   assert.deepEqual(keys(rscHits('0:["$","p",null,{"voice":"cedar"}]', { exempt: true })), []);
   assert.equal(rscHits('0:["$","p",null,{"voice":"liat"}]', { exempt: false }).size, 0, "a slug is not a supplier name");
+}
+
+// A supplier voice name used as an OBJECT KEY (#666: a client table keyed by supplier names).
+{
+  const keys = (t: string) => [...hits(t).keys()];
+  assert.deepEqual(keys('var t={marin:"f",cedar:"m"};'), ["voice name key marin", "voice name key cedar"], "a planted {marin:\"f\"} chunk → hit");
+  assert.deepEqual(keys('e={a:1, ash :2}'), ["voice name key ash"], "after a comma, spaces allowed");
+  assert.deepEqual(keys('{"marin":"f"}'), ['voice name "marin"'], "a quoted key: the literal rule");
+  // Presence control the other way: prose, other case, a longer word → no hit.
+  assert.deepEqual(keys("<p>marin: a breeze</p>"), [], "prose in an HTML text node: no hit");
+  assert.deepEqual(keys('{Marin:1,marina:2,"liat":3}'), [], "exact case, the whole name; a slug is not a supplier name");
+  // The table that used to ship (lib/voice/public.ts VOICE_GENDER, now server-only) would be RED.
+  const formerTable = `x={${VOICE_IDS.map((n) => `${n}:"f"`).join(",")}}`;
+  assert.equal(keys(formerTable).length, VOICE_IDS.length, "every key of the former client table is a hit");
 }
 
 console.log("ALL TENANT-BUNDLE-MATCH TESTS PASSED");

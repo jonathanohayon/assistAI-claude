@@ -245,8 +245,20 @@ export const hits = (text) => {
   for (const [k, ctx] of inlinePayloadHits(text)) out.set(k, ctx);
   return out;
 };
+// The same names used as an OBJECT KEY (issue #666: a client table keyed by
+// supplier voice names, `{marin:"f",cedar:"m"}`, minifies to unquoted keys the
+// literal rule never sees): exact case, the whole name, right after `{` or `,`
+// and right before `:`. A quoted key ("marin":) is the literal rule's. Prose
+// ("marin: a breeze") has neither `{` nor `,` before it: never a hit.
+const VOICE_KEY = new RegExp(`[{,]\\s*(${SUPPLIER_VOICE_NAMES.map(escapeRe).join("|")})\\s*:`, "g");
 const baseHits = (text) => {
   const out = new Map();
+  for (const m of text.matchAll(VOICE_KEY)) {
+    const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");
+    const key = `voice name key ${m[1]}`;
+    if (!out.has(key)) out.set(key, []);
+    if (out.get(key).length < 3) out.get(key).push(ctx);
+  }
   for (const m of text.matchAll(VOICE_LITERAL)) {
     if (exempted(text, m.index, m[0].length)) continue;
     const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).replace(/\s+/g, " ");

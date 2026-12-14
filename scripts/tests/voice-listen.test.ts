@@ -12,7 +12,7 @@ import {
   sampleFor,
 } from "../../components/bricks/voice/voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "../../lib/engine-languages";
-import { defaultEngineSamplePlan } from "../../lib/voice/sample-plans";
+import { defaultEngineSamplePlan } from "../../lib/voice/default-sample-plan";
 import { sampleUrl, versionedSampleUrl, VOICE_SAMPLE_VERSION } from "../../lib/voice/samples";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });

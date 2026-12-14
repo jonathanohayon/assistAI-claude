@@ -30,7 +30,7 @@ import { useVoiceLabel } from "../../lib/use-voice-label";
 import { engineVoices } from "../../lib/voice/catalogue";
 import { tenantVoiceChoice } from "../../lib/voice/choice";
 import { VOICE_DISPLAY_NAMES } from "../../lib/voice/display-names";
-import { VOICE_GENDER, VOICE_IDS } from "../../lib/voice/public";
+import { VOICE_GENDER, VOICE_IDS } from "../../lib/voice/stored-voice-names";
 import { currentInboundVoice } from "../../lib/voice/store";
 import { receptionVoiceSummary, storedVoiceLabel, voiceCatalogueId } from "../../lib/voice/reception-voice-label";
 import { DEFAULT_VOICE_CATALOGUE_ID, LRI, PDI, VOICE_DISPLAY_ORDER, voiceLabel, voiceName } from "../../lib/voice/voice-label";
@@ -45,7 +45,8 @@ import { voxPickableVoices, voxVoiceChoiceView } from "../../components/vox/voic
 import { catalogueVoice } from "../../lib/voice/catalogue";
 import { DEFAULT_VOICE } from "../../lib/voice/contract";
 import { DEFAULT_VOICE_ID } from "../../lib/voice/stored-defaults";
-import { legacyVoiceCatalogueId as openaiCatalogueId } from "../../lib/voice/reception-voice-label";
+import { slugForVoice } from "../../lib/voice/voice-slugs";
+import { legacyVoiceCatalogueId as openaiCatalogueId } from "../../lib/voice/stored-voice-names";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -192,14 +193,15 @@ export function numberingOffenders(files: { path: string; text: string }[]): str
   for (const l of LOCALES) {
     const t = tVoices(l);
     const rtl = l === "he";
-    // A stored OpenAI voice (legacy columns) and our catalogue id name the same voice.
-    assert.deepEqual([storedVoiceLabel(t, "marin", undefined, rtl), storedVoiceLabel(t, "cedar", undefined, rtl)], want[l], `${l}: stored names`);
+    // A stored OpenAI voice (legacy columns) reaches the browser as its slug (#666, server-side) and names the same voice as our id.
+    assert.deepEqual([storedVoiceLabel(t, slugForVoice("marin")!, undefined, rtl), storedVoiceLabel(t, slugForVoice("cedar")!, undefined, rtl)], want[l], `${l}: stored names, served as slugs`);
+    assert.equal(storedVoiceLabel(t, "marin", undefined, rtl), messagesFor(l).Voices.custom, `${l}: the client never maps a supplier name (no table of them client-side)`);
     assert.deepEqual([voiceLabel(t, "voice-101", "f", rtl), voiceLabel(t, "voice-102", "m", rtl)], want[l], `${l}: our ids`);
     assert.equal(voiceLabel(t, "voice-999", "f", rtl), messagesFor(l).Voices.custom, `${l}: an id we cannot name → « custom », never a number`);
     for (const id of Object.keys(VOICE_DISPLAY_NAMES)) assert.doesNotMatch(voiceLabel(t, id, "f", rtl), /\d/, `${l} ${id}: no figure`);
   }
   // Every OpenAI voice name and our id agree (the ONE OpenAI order).
-  for (const v of engineVoices("openai")) assert.equal(voiceName(voiceCatalogueId(v.name)!), voiceName(v.id), v.name);
+  for (const v of engineVoices("openai")) assert.equal(voiceName(voiceCatalogueId(slugForVoice(v.name)!)!), voiceName(v.id), v.name);
   assert.equal(DEFAULT_VOICE_CATALOGUE_ID, openaiCatalogueId(DEFAULT_VOICE_ID), "the default voice's id agrees");
   ok("one helper: « Liat · féminine » / « Liat · female » / « Liat · נשי », the same for a stored OpenAI voice and our id; an unnamed id → « custom »");
 }
@@ -220,12 +222,12 @@ export function rtlProblem(label: string, name: string): string | null {
   function Probe({ id }: { id: string }) {
     return createElement("span", { "data-probe": "" }, useVoiceLabel()(id));
   }
-  const he = wrap("he", createElement(Probe, { id: "marin" }));
+  const he = wrap("he", createElement(Probe, { id: "liat" }));
   const shown = he.match(/<span data-probe="">([^<]*)<\/span>/)![1];
   assert.equal(rtlProblem(shown, "Liat"), null, "he: the hook's label isolates the name, first");
   assert.equal(shown, `${LRI}Liat${PDI} · נשי`, "he: the Latin name, the Hebrew gender word");
   for (const l of ["fr", "en"] as const) {
-    const s = wrap(l, createElement(Probe, { id: "marin" }));
+    const s = wrap(l, createElement(Probe, { id: "liat" }));
     assert.ok(!s.includes(LRI) && !s.includes(PDI), `${l}: no isolate marks left-to-right`);
   }
   // The he hero (status card) carries the same isolated label.
@@ -259,14 +261,15 @@ export function rtlProblem(label: string, name: string): string | null {
       for (const stored of VOICE_IDS) {
         const voice = currentInboundVoice(null, row(engine, stored));
         const choice = tenantVoiceChoice(voice, engine);
-        const tile = receptionVoiceSummary(t, rtl, choice, voice.voiceId);
+        // The browser holds the stored voice by its slug (config-page.tsx browserVoice).
+        const tile = receptionVoiceSummary(t, rtl, choice, slugForVoice(voice.voiceId)!);
         // The hero renders what config-form hands it: the tile's summary.
         const hero = wrap(l, createElement(HeroSection, { supportUrl: null, primaryPhone: null, lastUpdatedLabel: "", planLabel: "Pro", voiceLabel: tile, currentLangLabel: "—" }));
         assert.ok(hero.includes(tile.replace(/&/g, "&amp;")), `${l} ${engine} ${stored}: the hero shows the tile's label « ${tile} »`);
         assert.doesNotMatch(tile, /\d/, `${l} ${engine} ${stored}: a name, never a number`);
         compared++;
         // Presence: the OLD hero rule (the stored OpenAI voice's own label).
-        const oldHero = voiceLabel(t, voiceCatalogueId(voice.voiceId), VOICE_GENDER[voice.voiceId] ?? "other", rtl);
+        const oldHero = voiceLabel(t, openaiCatalogueId(voice.voiceId), VOICE_GENDER[voice.voiceId] ?? "other", rtl);
         if (oldHero !== tile) oldDisagreed++;
       }
     }

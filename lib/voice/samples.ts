@@ -17,7 +17,7 @@ import {
   type SampleLanguage,
   type VoiceStyle,
 } from "@/lib/voice/public";
-import { legacyVoiceCatalogueId } from "@/lib/voice/reception-voice-label";
+import { legacyVoiceCatalogueId } from "@/lib/voice/stored-voice-names";
 import { RECOMMENDED_VOICE_IDS } from "@/lib/voice/stored-defaults";
 import { voiceSlug } from "@/lib/voice/voice-label";
 

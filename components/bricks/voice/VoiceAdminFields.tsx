@@ -30,7 +30,7 @@ import { ADMIN_ENGINE_OPTIONS, engineOptionOf, engineOptionPatch } from "./voice
 import { generateAllSamples, type GenerateProgress, type GenerateResponse } from "./generate-samples";
 import { getSamples, loadSamples, subscribeSamples } from "./voice-samples-store";
 import { ANY_MODEL, DEFAULT_ENGINE_LANGUAGES } from "@/lib/engine-languages";
-import { defaultEngineSamplePlan } from "@/lib/voice/sample-plans";
+import { defaultEngineSampleCount } from "@/lib/voice/sample-plans";
 import { useVoiceLabel } from "@/lib/use-voice-label";
 
 const OPTION_KEY: Record<string, string> = {
@@ -248,7 +248,7 @@ const SAMPLE_ENGINES: readonly SampleEngine[] = ["openai", "gemini", "xai"];
  * (V8c): the six recommended voices, "warm" only, fr/en (12 each) — mirror
  * of lib/voice/engine-samples.ts (server-only), pinned by a test.
  */
-export const SAMPLE_TOTALS: Record<SampleEngine, number> = { openai: defaultEngineSamplePlan(DEFAULT_ENGINE_LANGUAGES, ANY_MODEL).length, gemini: 12, xai: 12 };
+export const SAMPLE_TOTALS: Record<SampleEngine, number> = { openai: defaultEngineSampleCount(DEFAULT_ENGINE_LANGUAGES, ANY_MODEL), gemini: 12, xai: 12 };
 /** Which engine a listed sample belongs to: our ids 2xx = Gemini, 3xx = Grok; OpenAI keys are voice names. */
 export const sampleEngineOf = (voiceId: string): SampleEngine =>
   voiceId.startsWith("voice-2") ? "gemini" : voiceId.startsWith("voice-3") ? "xai" : "openai";

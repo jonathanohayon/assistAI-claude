@@ -19,7 +19,7 @@
 // (an old open tab sending our id or a stored voice name) is still taken as
 // before. Remove that path (and say so in #666) once the release is out.
 import { catalogueIdFor, catalogueVoice } from "./catalogue";
-import { legacyVoiceCatalogueId } from "./reception-voice-label";
+import { legacyVoiceCatalogueId } from "./stored-voice-names";
 import { catalogueIdOfSlug, UNNAMED_SLUG, voiceDisplayRank, voiceName, voiceSlug } from "./voice-label";
 
 /** Our catalogue id of a slug, or null (not a slug of ours). */
